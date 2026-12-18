@@ -5,22 +5,26 @@
 <h1 align="center">Lectern</h1>
 
 <p align="center">
-  <b>Lecture transcription that runs on your own Mac.</b><br>
-  Record on your iPhone, iPad or Mac. Get a speaker-labelled transcript in minutes, and a more accurate one overnight, sorted into the right class.
+  <b>Lecture transcription that runs on your MacBook.</b><br>
+  Record a class from the menu bar. Get a speaker-labelled transcript in minutes, and a more accurate one overnight, sorted into the right class.
 </p>
 
 <p align="center">
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-black?logo=apple">
   <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple%20Silicon-required-black">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
-  <img alt="Runs locally" src="https://img.shields.io/badge/audio-stays%20on%20your%20devices-2ea44f">
+  <img alt="Runs locally" src="https://img.shields.io/badge/audio-stays%20on%20your%20Mac-2ea44f">
 </p>
 
 ---
 
-Lectern is a small set of tools for students who record their lectures. Recordings are
-transcribed on the Mac's Neural Engine and GPU, with nothing uploaded and no subscription.
-Each transcript is filed under its course and comes with study material.
+Lectern is a small set of tools for students who bring a MacBook to class. You record from
+the menu bar, and the same Mac transcribes the lecture on its Neural Engine and GPU, with
+nothing uploaded and no subscription. Each transcript is filed under its course and comes with
+study material.
+
+> **Mac only, for now.** Lectern is built around one MacBook that records and transcribes.
+> There is no iPhone or iPad support at the moment.
 
 <p align="center">
   <img src="docs/images/status-window.png" width="560" alt="Lectern's status window: pipeline health, recent lectures with audio quality and notes, and reminder settings">
@@ -28,8 +32,9 @@ Each transcript is filed under its course and comes with study material.
 
 ## What it does
 
-- **Record anywhere.** Use Voice Memos on an iPhone or iPad, or the Lectern menu bar button on
-  a Mac. Recordings reach the Mac through iCloud Drive, and Lectern picks them up there.
+- **Record from the menu bar.** One click on the Lectern menu bar button, or **Record for
+  class ▸** to name it after the class. The file goes straight into Lectern's Inbox when you
+  stop. You can also drop in any audio or video file you already have.
 - **A fast draft in minutes.** [Parakeet TDT](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2)
   on the Apple Neural Engine transcribes an hour-long lecture in about 80 seconds, with word
   timestamps and speaker labels (pyannote community-1). Both run through
@@ -40,14 +45,13 @@ Each transcript is filed under its course and comes with study material.
   `[unclear]`, never made up. If you have a Linux box with an NVIDIA GPU, the pass can run
   there over SSH instead, about 100 s per lecture.
 - **Course vocabulary.** Each class has a plain-text word list: terms to boost, plus known
-  mishearings to fix (`Toulmin: Toolman, Tolman`). You can edit it from your phone.
+  mishearings to fix (`Toulmin: Toolman, Tolman`).
 - **Sorted automatically.** Lectern learns your weekly timetable from what it has already
   sorted and scores each transcript against every class's vocabulary. In one student's
   semester it filed 37 of 42 lectures correctly and the other 5 as unsorted, never into the
   wrong class.
 - **Reminds you to record.** When a class on your calendar starts and you're at your Mac, a
-  quiet banner asks whether to record it. An iPad Shortcuts automation does the same when you
-  open your notes app.
+  quiet banner asks whether to record it.
 - **Tells you when something breaks.** A watchdog notifies you when a recording is stuck, an
   agent can't start, or drafts are waiting too long. The status window shows the rest.
 - **Extras.** Rates each lecture's audio quality, keeps the clearer of two recordings of the
@@ -66,8 +70,8 @@ A transcript looks like this:
 
 ## Privacy
 
-By default, **audio and transcripts never leave your devices**: recording, transcription,
-speaker labels and sorting all run on the Mac, and files move through your own iCloud Drive.
+By default, **audio and transcripts never leave your Mac**: recording, transcription,
+speaker labels and sorting all run on it. Lectern's folder lives in your own iCloud Drive.
 
 Some optional features send data off the Mac. Each is off until you turn it on:
 
@@ -109,9 +113,11 @@ a short explanation. Everything defaults to **no**:
 | `gpu` | The same pass on your own Linux machine with an NVIDIA GPU, over SSH |
 | `watchdog` | A notification when a recording gets stuck or an agent stops |
 | `recorder` | The menu bar app: Record button, status window, record reminder |
-| `importer` | Copies iPhone/iPad Voice Memos into the Inbox (needs Full Disk Access) |
 | `sorting` | Claude Haiku sorts recordings the local rules can't (sends ~1,000 words) |
 | `notes` | Claude writes study notes from each transcript (sends the transcript text) |
+
+The installer still offers an `importer` part, left over from an earlier iPhone/iPad
+setup. It isn't supported for now: answer no.
 
 Change your mind at any time: `./install.sh --with watchdog,recorder` adds parts,
 `./install.sh --remove notes` takes them out, `./install.sh --status` shows what's on, and
@@ -123,6 +129,9 @@ icon at the top right of the screen. Its menu has **Record…**, **Record for cl
 **Status…** (⌘,). It starts at login; to open it after quitting, run
 `open ~/Applications/MeetingRecorder.app` (Spotlight finds it as *MeetingRecorder*).
 
+**Keep the lid open while you record.** A MacBook cuts its built-in microphone in hardware
+when the lid closes, so Lectern stops and saves the recording at that point.
+
 Then add your classes: copy a file from [`examples/vocab/`](examples/vocab/) into
 `iCloud Drive/Meetings/Vocab/`, rename it to the class (`Calculus.txt`), and edit its `@match:`
 line to the names you use on your calendar and in file names (`Calc, MATH101`).
@@ -130,9 +139,9 @@ line to the names you use on your calendar and in file names (`Calc, MATH101`).
 ## How it works
 
 ```
- iPhone / iPad (Voice Memos) ─┐
- Mac (menu bar / terminal) ───┼──▶ iCloud Drive/Meetings/Inbox
- Otter.ai exports ────────────┘              │ launchd sees new files
+ MacBook (menu bar / terminal) ─┐
+ audio files, Otter.ai exports ─┴──▶ iCloud Drive/Meetings/Inbox
+                                             │ launchd sees new files
                                              ▼
                       Fast pass: Parakeet TDT + pyannote on the Neural Engine
                                              │  sort into a class (timetable + vocabulary)
@@ -146,8 +155,7 @@ line to the names you use on your calendar and in file names (`Calc, MATH101`).
 ```
 
 Everything is plain files: Markdown transcripts, JSON, and word lists you can edit by hand.
-The pipeline is a Python script driven by launchd agents. The recorder and the Voice Memos
-importer are small Swift apps.
+The pipeline is a Python script driven by launchd agents. The recorder is a small Swift app.
 
 ## Accuracy
 
@@ -156,14 +164,14 @@ Qwen3-ASR 1.7B on public test sets, measured with the tools in [`bench/`](bench/
 | Set | Mac (MLX 8-bit) | NVIDIA GPU (bf16) |
 |---|---|---|
 | TED-LIUM 3, whole talks (lecture-like) | 2.06% WER | 2.04% WER |
-| AMI, single distant mic (phone at the back) | 19.86% WER | 19.48% WER |
+| AMI, single distant mic (a far-off recorder) | 19.86% WER | 19.48% WER |
 
 Real lecture halls are harder than both sets. The [guide](docs/GUIDE.md#measuring-accuracy)
 compares five other open models and describes how to measure on your own corrected clips.
 
 ## Documentation
 
-The **[full guide](docs/GUIDE.md)** covers every setting, the iPad reminder automation, the
+The **[full guide](docs/GUIDE.md)** covers every setting, the record reminder, the
 GPU host setup, how sorting decides, writing good word lists, importing from Otter,
 troubleshooting and uninstalling.
 

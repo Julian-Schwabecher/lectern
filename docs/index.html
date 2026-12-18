@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lectern: lecture transcription on your own Mac</title>
-<meta name="description" content="Record lectures on your iPhone, iPad or Mac. Lectern transcribes them on your Mac with speaker labels, sorts them by course and improves them overnight. Open source and private by default.">
-<meta property="og:title" content="Lectern: lecture transcription on your own Mac">
-<meta property="og:description" content="A draft in minutes, an accurate transcript overnight, sorted into the right class. Runs locally on Apple Silicon.">
+<title>Lectern: lecture transcription on your MacBook</title>
+<meta name="description" content="Record lectures from your MacBook's menu bar. Lectern transcribes them on the same Mac with speaker labels, sorts them by course and improves them overnight. Open source and private by default.">
+<meta property="og:title" content="Lectern: lecture transcription on your MacBook">
+<meta property="og:description" content="Record from the menu bar. A draft in minutes, an accurate transcript overnight, sorted into the right class. Runs locally on Apple Silicon.">
 <meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/icon-256.png">
 <link rel="icon" href="images/icon-256.png">
 <style>
@@ -98,13 +98,13 @@
   <div class="wrap hero-grid">
     <div class="hero-copy">
       <div class="brand"><img src="images/icon-256.png" alt=""><span>Lectern</span></div>
-      <h1>Your lectures, transcribed <em>on your own Mac.</em></h1>
-      <p class="lede">Record on your iPhone, iPad or Mac. Lectern gives you a speaker-labelled draft in minutes and a more accurate transcript overnight, filed under the right course, without uploading a second of audio.</p>
+      <h1>Your lectures, transcribed <em>on your MacBook.</em></h1>
+      <p class="lede">Press record in the menu bar. Lectern gives you a speaker-labelled draft in minutes and a more accurate transcript overnight, filed under the right course, without uploading a second of audio.</p>
       <div class="buttons">
         <a class="btn primary" href="https://github.com/Julian-Schwabecher/lectern">View on GitHub</a>
         <a class="btn ghost" href="https://github.com/Julian-Schwabecher/lectern/blob/main/docs/GUIDE.md">Read the guide</a>
       </div>
-      <p class="meta">Free and open source (MIT) · Apple Silicon · macOS 13+</p>
+      <p class="meta">Free and open source (MIT) · Apple Silicon MacBooks · macOS 13+ · Mac only for now</p>
     </div>
     <div class="shot"><img src="images/status-window.png" alt="Lectern's status window showing recent lectures, audio quality and notes"></div>
   </div>
@@ -113,15 +113,15 @@
 <main>
 <section>
   <div class="wrap">
-    <h2>Built for the way students actually record</h2>
-    <p class="sub">A phone at the back of the hall, an iPad near the front, a laptop on the desk. Lectern takes whatever you record and turns it into transcripts you can search, skim and study from.</p>
+    <h2>Built for the laptop you already bring to class</h2>
+    <p class="sub">Open your MacBook, press record, take notes. Lectern turns the lecture into a transcript you can search, skim and study from, on the same machine.</p>
     <div class="grid">
-      <div class="card"><div class="dot">1</div><h3>Record anywhere</h3><p>Voice Memos on an iPhone or iPad, or a one-click menu bar button on the Mac. Everything reaches the Mac through iCloud Drive.</p></div>
+      <div class="card"><div class="dot">1</div><h3>One click to record</h3><p>A menu bar button on your MacBook. Pick the class and it names the recording for you. Already have audio? Drop the file in.</p></div>
       <div class="card"><div class="dot">2</div><h3>A draft in minutes</h3><p>Parakeet on the Neural Engine transcribes an hour-long lecture in about 80 seconds, with timestamps and speaker labels.</p></div>
       <div class="card"><div class="dot">3</div><h3>Accurate overnight</h3><p>While the Mac charges, Qwen3-ASR runs a second pass with your course's vocabulary. Where it can't hear clearly, it marks <code>[unclear]</code> and never makes text up.</p></div>
       <div class="card"><div class="dot">4</div><h3>Sorted by course</h3><p>It learns your weekly timetable and checks every class's vocabulary. Unsure? It leaves the file unsorted instead of guessing.</p></div>
-      <div class="card"><div class="dot">5</div><h3>Knows your jargon</h3><p>Per-class word lists boost terms like “epsilon-delta” and fix known mishearings (“Toolman” → “Toulmin”). Edit them from your phone.</p></div>
-      <div class="card"><div class="dot">6</div><h3>Reminds you to record</h3><p>Ten minutes into a class on your calendar, a quiet banner asks whether to record it. An iPad automation does the same.</p></div>
+      <div class="card"><div class="dot">5</div><h3>Knows your jargon</h3><p>Per-class word lists boost terms like “epsilon-delta” and fix known mishearings (“Toolman” → “Toulmin”). Plain text you edit by hand.</p></div>
+      <div class="card"><div class="dot">6</div><h3>Reminds you to record</h3><p>Ten minutes into a class on your calendar, a quiet banner on your Mac asks whether to record it.</p></div>
     </div>
   </div>
 </section>
@@ -130,7 +130,7 @@
   <div class="wrap two">
     <div>
       <h2>Private by default</h2>
-      <p class="sub">Recording, transcription, speaker labels and sorting all run on your Mac. Files move only through your own iCloud Drive. A few optional extras send data elsewhere, and each one is off until you turn it on.</p>
+      <p class="sub">Recording, transcription, speaker labels and sorting all run on your Mac. Lectern's folder lives in your own iCloud Drive. A few optional extras send data elsewhere, and each one is off until you turn it on.</p>
       <div class="note"><b>Record responsibly.</b> Many schools require the instructor's permission to record a class, and some courses forbid uploading course material to AI services. Check the rules before recording, and before turning on the Claude features.</div>
     </div>
     <table>
@@ -148,7 +148,7 @@
     <h2>How it works</h2>
     <p class="sub">Plain files, launchd agents and open models. No accounts, no server, no subscription.</p>
     <div class="flow">
-      <div class="card"><div class="t">Record</div><p>Voice Memos, the menu bar app, the terminal, or Otter.ai exports land in <code>iCloud Drive/Meetings/Inbox</code>.</p></div>
+      <div class="card"><div class="t">Record</div><p>The menu bar app, the terminal, or audio files and Otter.ai exports you drop into <code>iCloud Drive/Meetings/Inbox</code>.</p></div>
       <div class="card"><div class="t">Draft</div><p>Parakeet TDT + pyannote on the Neural Engine. Markdown, subtitles and JSON in minutes.</p></div>
       <div class="card"><div class="t">Refine</div><p>Qwen3-ASR 1.7B overnight, or on your NVIDIA GPU in about 100 s per lecture. Instructor and Student labels, audio rating.</p></div>
       <div class="card"><div class="t">Study</div><p>Slide markers from your course PDFs, a copy in your course folder, optional notes and cloze cards.</p></div>
@@ -161,20 +161,17 @@
     <div>
       <h2>Install in a few minutes</h2>
       <ol class="steps">
-        <li>You need an Apple Silicon Mac, Xcode Command Line Tools and Homebrew (<code>brew install python@3.12 ffmpeg</code>).</li>
-        <li>Clone the repo and run the installer. It sets up the transcriber, the overnight pass and a watchdog.</li>
+        <li>You need an Apple Silicon MacBook, Xcode Command Line Tools and Homebrew (<code>brew install python@3.12 ffmpeg</code>).</li>
+        <li>Clone the repo and run the installer. It sets up the transcriber, then asks about each extra: the menu bar recorder, the overnight pass, a watchdog.</li>
         <li>Copy an example word list for each class into <code>iCloud Drive/Meetings/Vocab/</code>, then start recording.</li>
       </ol>
     </div>
-    <pre><span class="c"># the transcriber, overnight pass and watchdog</span>
+    <pre><span class="c"># the transcriber, then a question per extra</span>
 git clone https://github.com/Julian-Schwabecher/lectern.git
 cd lectern && ./install.sh
 
-<span class="c"># the menu bar recorder, at every login</span>
-app/build.sh --login
-
-<span class="c"># optional: import iPhone/iPad Voice Memos</span>
-importer/build.sh</pre>
+<span class="c"># or say up front what you want</span>
+./install.sh --with recorder,accurate,watchdog</pre>
   </div>
 </section>
 
@@ -185,7 +182,7 @@ importer/build.sh</pre>
     <table>
       <tr><th>Test set</th><th>Mac (MLX 8-bit)</th><th>NVIDIA GPU (bf16)</th></tr>
       <tr><td>TED-LIUM 3 whole talks (lecture-like)</td><td>2.06%</td><td>2.04%</td></tr>
-      <tr><td>AMI single distant mic (a phone at the back)</td><td>19.86%</td><td>19.48%</td></tr>
+      <tr><td>AMI single distant mic (a recorder far from the speaker)</td><td>19.86%</td><td>19.48%</td></tr>
     </table>
     <p class="sub" style="margin-top:18px">Five other open models were tested the same way. Results and method are in the <a href="https://github.com/Julian-Schwabecher/lectern/blob/main/docs/GUIDE.md#measuring-accuracy">guide</a>.</p>
   </div>

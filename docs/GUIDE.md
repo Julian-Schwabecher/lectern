@@ -3,10 +3,10 @@
 The [README](../README.md) is the short version. This is everything: how each part works, every
 setting, and the measurements behind the defaults.
 
-Record on your iPhone, iPad or Mac. Files sync through iCloud Drive, and your
-Mac transcribes them with speaker labels whenever it's awake. Recording,
-transcription and speaker labelling all run on the Mac, and the audio never
-leaves your own iCloud, unless you set `ACCURATE_HOST`: then the accurate pass
+Record on your MacBook, from the menu bar or the terminal, or drop in an audio
+file. The same Mac transcribes it with speaker labels whenever it's awake.
+Recording, transcription and speaker labelling all run on the Mac, and the audio
+never leaves your own iCloud, unless you set `ACCURATE_HOST`: then the accurate pass
 runs on a GPU machine of yours, and the audio goes there over SSH.
 
 Two optional steps call out, and both are off unless you turn them on: sorting a
@@ -17,7 +17,7 @@ recordings whose folder and file name don't already name a class), and study not
 the timetable and word lists alone and nothing leaves the Mac.
 
 ```
-iPhone / iPad / Mac ──record──▶ iCloud Drive/Meetings/Inbox
+MacBook ──record──▶ iCloud Drive/Meetings/Inbox
                                           │  (launchd notices new files, or checks every 10 min)
                                           ▼
                     Mac: Parakeet TDT (speech→text, word timestamps)
@@ -29,6 +29,11 @@ iPhone / iPad / Mac ──record──▶ iCloud Drive/Meetings/Inbox
 
 Models run on the Apple Neural Engine through [FluidAudio](https://github.com/FluidInference/FluidAudio).
 They download automatically the first time. No Hugging Face token needed.
+
+**Mac only, for now.** Lectern is built around one MacBook that records and transcribes.
+iPhone and iPad aren't supported at the moment. Some pieces from an earlier iPhone/iPad
+setup are still in the repo (the `importer` part, an iPad reminder file); they are described
+under [Not supported for now](#not-supported-for-now-iphone-and-ipad) and may be removed.
 
 ## Install (once, on the Mac)
 
@@ -57,7 +62,7 @@ everything is off). `./install.sh --help` lists the options.
 | `gpu` | the same agent with `ACCURATE_HOST` set (asks for the SSH login); no venv on the Mac | [On a GPU machine instead](#on-a-gpu-machine-instead-accurate_host) |
 | `watchdog` | `com.$USER.meeting-transcriber.watchdog` | [If something stops](#if-something-stops-the-watchdog) |
 | `recorder` | `~/Applications/MeetingRecorder.app`, started at login | [Mac: menu bar button](#mac-menu-bar-button-lectern-built-as-meetingrecorderapp) |
-| `importer` | `~/Applications/VoiceMemoImporter.app` and its two agents | [iPhone / iPad](#iphone--ipad-just-use-voice-memos) |
+| `importer` | not supported for now: `~/Applications/VoiceMemoImporter.app` and its two agents | [Not supported for now](#not-supported-for-now-iphone-and-ipad) |
 | `sorting` | `CLASSIFIER=haiku` in the agents | [Haiku](#haiku-classifierhaiku-opt-in) |
 | `notes` | `NOTES=1` in the agents (offered only with an accurate pass) | [What you get](#what-you-get) |
 
@@ -117,48 +122,6 @@ if the symlink isn't accepted).
 **Tip for better speaker labels:** put the headcount in the name, e.g.
 `Game night (5 people)`. The transcriber reads `N people`, `N speakers` or `Np`.
 
-### iPhone / iPad: just use Voice Memos
-
-Record in **Voice Memos** and stop. That's all: the memo syncs to the Mac
-through iCloud, and `VoiceMemoImporter.app` copies it into `Inbox/` within
-5 minutes of arriving, as `2026-10-01 14.15 <memo title>.m4a`. Voice Memos keeps
-recording with the screen locked, which the Shortcuts "Record Audio" action is
-reported not to do.
-
-One-time setup:
-1. On each device, and on the Mac: Settings → *your name* → iCloud → **Voice Memos** on.
-2. On the Mac: `./install.sh --with importer`, then System Settings → Privacy & Security →
-   **Full Disk Access** → `+` → `~/Applications/VoiceMemoImporter.app`. macOS
-   protects the Voice Memos folder; this grants access to that one small tool
-   rather than to Python. Repeat the grant after any rebuild of the importer.
-
-Details:
-- **Voice Memos stays open on the Mac, hidden.** This Mac only downloads memos
-  from iCloud while the Voice Memos app is running (measured: nothing arrived
-  for 20 minutes until it was opened; nudging `voicememod` alone did nothing).
-  `importer/build.sh` installs a second job, `com.$USER.voicememo-sync`, that
-  starts the app hidden every 5 minutes if it isn't running. You'll see its
-  Dock icon; quitting it is harmless, it comes back.
-- Only memos recorded **after the first run** are imported, so your existing
-  memos stay private. For older ones: `VoiceMemoImporter --since 2026-09-01`.
-  `--dry-run` shows what would be imported.
-- Renaming a memo to include the course (`Calc`, `Physics`…) or a headcount is
-  optional; the class is detected from content. An untitled memo is imported as
-  `… Voice Memo.m4a` (Voice Memos labels those with a raw timestamp, which is
-  ignored).
-- A memo with no speech in it ends up in `Meetings/Failed/` ("no speech
-  recognised"), with a notification.
-- A memo is left alone until it has been unchanged for 2 minutes, so nothing is
-  imported mid-recording or mid-sync.
-- Every memo is imported, class or not. Non-class memos just end up unsorted in
-  `Transcripts/`; delete what you don't want.
-- **iPad:** a closed Smart Folio-style cover disconnects the microphone in
-  hardware (iPads from 2020 on). Keep the cover open, or use the phone.
-- Log lines start with `voicememo-import:` in `~/Library/Logs/meeting-transcriber.log`.
-
-Without the importer: open the memo → Share → **Save to Files** →
-`iCloud Drive/Meetings/Inbox`.
-
 ### Mac: menu bar button (Lectern, built as MeetingRecorder.app)
 
 The app icon (a lectern with a waveform on its front) is `app/icon/lectern.svg`;
@@ -181,7 +144,7 @@ the nightly agent, which knows the host).
 - **Recent lectures:** the newest six with their audio rating. Click the class for the
   transcript, or **Notes** for the notes.
 - **Settings:** whether this Mac asks to record when a class starts, and how long after
-  the start it asks (10 minutes by default). The iPad's table follows the same time.
+  the start it asks (10 minutes by default).
 
 The menu has no status line. A message that needs seeing, such as unsaved recordings, no
 microphone access, a failed save or a recording cut short by the lid, appears as a ⚠ item
@@ -214,7 +177,7 @@ exactly as Stop & save would. Two further guards:
 - after 10 s of dead-silent input with the lid open (muted or wrong input
   device) the app plays an alert sound and the menu bar shows `⚠ no audio`.
 
-To record with the laptop shut, use the phone instead.
+So keep the lid open for the whole class. There is no way to record with the laptop shut.
 
 Self-tests (not run by `app/build.sh`; run them after changing the app):
 - `MeetingRecorder --selftest <folder>` records 3 s into that folder and quits:
@@ -254,10 +217,10 @@ common audio or video format works: m4a, mp3, wav, mp4, mov, and so on.
 Record with the [Craig bot](https://craig.chat). It gives one track per
 person, and you can drop the mixed file into the Inbox.
 
-### Record reminder (Mac and iPad)
+### Record reminder
 
-Ten minutes after a lecture is due to start (10 past the hour), the device you're
-using asks whether to record it. Tutorials count only for classes that ask for them;
+Ten minutes after a lecture is due to start (10 past the hour), your Mac asks
+whether to record it. Tutorials count only for classes that ask for them;
 labs, office hours and the like are left out.
 
 - **Schedule: your calendar.** At launch and every 6 hours, Lectern reads the next
@@ -286,12 +249,10 @@ labs, office hours and the like are left out.
   recording starts. Each class is asked about once. (It's the app's own banner,
   not a system notification: macOS refuses notifications to this ad-hoc signed
   app: "Notifications are not allowed for this application".)
-- **iPad.** The app also writes `Meetings/record-reminder.json` to iCloud
-  Drive: every minute of every reminder window → the class, e.g.
-  `"2026-10-22 14:10": "MATH101 lecture, Hall 1130 (Thu Oct 22 14:00)"`. A
-  Shortcuts automation reads it when you open GoodNotes (setup below) and
-  starts a Voice Memos recording if you say so. Keep the Smart Folio open:
-  closed, it cuts the iPad's mic.
+- The app also writes `Meetings/record-reminder.json` to iCloud Drive (every
+  minute of every reminder window → the class). It was read by an iPad
+  automation that isn't supported for now
+  ([iPad record reminder](#ipad-record-reminder)).
 - Log lines start with `record-reminder:` in `~/Library/Logs/meeting-transcriber.log`.
 - Tests: `app/build.sh --build-only && app/selftest.sh` (schedule parsing on
   `app/testdata/`, the iPad table, December → January, the reminder's decisions
@@ -301,29 +262,6 @@ labs, office hours and the like are left out.
   to `<folder>/status.png`.
   `open -a MeetingRecorder --args --test-reminder` shows a sample banner for
   20 s; its Record button only writes a log line.
-
-**iPad setup (once, about 5 minutes).** Shortcuts → **Automation** → **+** →
-**App** → GoodNotes → **Is Opened** → **Run Immediately** → Next → **New
-Blank Automation**, then add:
-
-1. **Get File**: iCloud Drive, path `Meetings/record-reminder.json`; turn off
-   *Error If Not Found*.
-2. **Get Dictionary from Input** (the file).
-3. **Format Date**: *Current Date*, custom format `yyyy-MM-dd HH:mm`.
-4. **Get Dictionary Value**: get *Value* for *Formatted Date* in *Dictionary*.
-5. **If** *Dictionary Value* has any value:
-   1. **Get File**: iCloud Drive, path `Shortcuts/record-reminder-asked.txt`;
-      turn off *Error If Not Found*.
-   2. **If** *File* contains *Dictionary Value* → **Stop This Shortcut**.
-      End If.
-   3. **Save File**: the text *Dictionary Value* to iCloud Drive,
-      `Shortcuts/record-reminder-asked.txt`; *Ask Where to Save* off,
-      *Overwrite If File Exists* on. (So you're asked once per class, however
-      often you open GoodNotes.)
-   4. **Choose from Menu**, prompt "Record the *Dictionary Value*?", items
-      **Record** and **Not now**. Under Record: **Record a new voice memo**
-      (Voice Memos). Under Not now: nothing.
-6. End If.
 
 ## What you get
 
@@ -398,7 +336,7 @@ After the accurate pass, two more things change in course recordings:
   - Only the transcript's text goes to Claude, never the audio. A 50-minute lecture takes
     about 25 s.
 
-- **Two recordings of one lecture** (phone at the back, iPad near the front, say) are
+- **Two recordings of one lecture** (the menu bar app and a file you dropped in, say) are
   recognised after the accurate pass: same class, at least 10 minutes each, similar
   lengths, overlapping by at least half the shorter one.
   - The clearer one (more words a minute, then fewer failed turns) stays in the course folder.
@@ -511,7 +449,7 @@ scoring runs in the bench venv on the GPU host (`~/meeting-asr/bench-venv`: `dat
 
 - **Public sets with human transcripts.** `bench/prep_sets.py ted_long ami_sdm` saves:
   - the 11 TED-LIUM 3 test talks whole (148 min, lecture-like);
-  - 250 random AMI meeting clips from a single distant microphone (20 min, like a phone at
+  - 250 random AMI meeting clips from a single distant microphone (20 min, like a laptop at
     the back of a hall).
 - **Your own lectures.** Six 3-minute reference clips live in `iCloud Drive/Meetings/Reference/`,
   from clear to very noisy audio. Each `.md` holds the current transcript of its clip:
@@ -600,7 +538,7 @@ done
 A class is simply a word list at `iCloud Drive/Meetings/Vocab/<Class>.txt`: the file name is the
 class's name, used for its `Transcripts/` and `Processed/` folders, the recorder's menu and
 transcript names. Start from the examples in [`examples/vocab/`](../examples/vocab/) (copy one,
-rename it, edit its `@` lines); you can edit them from your phone. There is also an optional
+rename it, edit its `@` lines). There is also an optional
 `Vocab/_common.txt`, which applies to every recording.
 
 | Line | Meaning |
@@ -619,7 +557,7 @@ civility                        # term alone = boost recognition only
 ```
 
 A recording belongs to a class if either of these holds:
-1. it's dropped into `Inbox/<Class>/` (on iPhone, a "Choose from Menu" step in the Shortcut can pick the folder);
+1. it's dropped into `Inbox/<Class>/`;
 2. its file name contains the class name or an `@match` name (`Calc_otter_ai.mp3`, `MATH101 week 3.m4a`).
 
 Otherwise the class is worked out after the fast pass, by Claude Haiku when it
@@ -673,8 +611,8 @@ existing transcripts again and compare with the folders they are in.
 #### The rules (`CLASSIFIER=rules`, the default)
 
 3. **it started in a weekly slot that has always been one class.** The start time
-   comes from the file name (`2026-10-02 14.11 …`, which Voice Memos imports and the
-   menu bar recorder both produce). If at least 2 earlier recordings
+   comes from the file name (`2026-10-02 14.11 …`, which the menu bar recorder
+   produces). If at least 2 earlier recordings
    (`TIMETABLE_MIN`) began on the same weekday within 25 minutes
    (`TIMETABLE_WINDOW`), and all are in one class, that's the class. Nothing to
    configure: the timetable is read from what's already sorted. Measured on 41
@@ -793,3 +731,79 @@ If the files are already on the Mac, you can skip the iCloud upload with
 
 Speed is about 80 s per 47-minute lecture on an M3, so 10 hours of audio takes
 roughly 20 minutes.
+
+## Not supported for now: iPhone and iPad
+
+Lectern is focused on recording with a MacBook, and nothing below is supported or tested at the
+moment. It describes code still in the repo from an earlier setup and may be removed. To
+transcribe a recording made elsewhere, copy the file into `iCloud Drive/Meetings/Inbox`.
+
+### Voice Memos importer
+
+Record in **Voice Memos** and stop. That's all: the memo syncs to the Mac
+through iCloud, and `VoiceMemoImporter.app` copies it into `Inbox/` within
+5 minutes of arriving, as `2026-10-01 14.15 <memo title>.m4a`. Voice Memos keeps
+recording with the screen locked, which the Shortcuts "Record Audio" action is
+reported not to do.
+
+One-time setup:
+1. On each device, and on the Mac: Settings → *your name* → iCloud → **Voice Memos** on.
+2. On the Mac: `./install.sh --with importer`, then System Settings → Privacy & Security →
+   **Full Disk Access** → `+` → `~/Applications/VoiceMemoImporter.app`. macOS
+   protects the Voice Memos folder; this grants access to that one small tool
+   rather than to Python. Repeat the grant after any rebuild of the importer.
+
+Details:
+- **Voice Memos stays open on the Mac, hidden.** This Mac only downloads memos
+  from iCloud while the Voice Memos app is running (measured: nothing arrived
+  for 20 minutes until it was opened; nudging `voicememod` alone did nothing).
+  `importer/build.sh` installs a second job, `com.$USER.voicememo-sync`, that
+  starts the app hidden every 5 minutes if it isn't running. You'll see its
+  Dock icon; quitting it is harmless, it comes back.
+- Only memos recorded **after the first run** are imported, so your existing
+  memos stay private. For older ones: `VoiceMemoImporter --since 2026-09-01`.
+  `--dry-run` shows what would be imported.
+- Renaming a memo to include the course (`Calc`, `Physics`…) or a headcount is
+  optional; the class is detected from content. An untitled memo is imported as
+  `… Voice Memo.m4a` (Voice Memos labels those with a raw timestamp, which is
+  ignored).
+- A memo with no speech in it ends up in `Meetings/Failed/` ("no speech
+  recognised"), with a notification.
+- A memo is left alone until it has been unchanged for 2 minutes, so nothing is
+  imported mid-recording or mid-sync.
+- Every memo is imported, class or not. Non-class memos just end up unsorted in
+  `Transcripts/`; delete what you don't want.
+- Log lines start with `voicememo-import:` in `~/Library/Logs/meeting-transcriber.log`.
+
+Without the importer: open the memo → Share → **Save to Files** →
+`iCloud Drive/Meetings/Inbox`.
+
+### iPad record reminder
+
+The Mac app writes `Meetings/record-reminder.json` to iCloud Drive: every minute of every
+reminder window → the class, e.g. `"2026-10-22 14:10": "MATH101 lecture, Hall 1130 (Thu Oct 22 14:00)"`.
+This Shortcuts automation read it when GoodNotes opened and offered to start a Voice Memos
+recording. Setup: Shortcuts → **Automation** → **+** →
+**App** → GoodNotes → **Is Opened** → **Run Immediately** → Next → **New
+Blank Automation**, then add:
+
+1. **Get File**: iCloud Drive, path `Meetings/record-reminder.json`; turn off
+   *Error If Not Found*.
+2. **Get Dictionary from Input** (the file).
+3. **Format Date**: *Current Date*, custom format `yyyy-MM-dd HH:mm`.
+4. **Get Dictionary Value**: get *Value* for *Formatted Date* in *Dictionary*.
+5. **If** *Dictionary Value* has any value:
+   1. **Get File**: iCloud Drive, path `Shortcuts/record-reminder-asked.txt`;
+      turn off *Error If Not Found*.
+   2. **If** *File* contains *Dictionary Value* → **Stop This Shortcut**.
+      End If.
+   3. **Save File**: the text *Dictionary Value* to iCloud Drive,
+      `Shortcuts/record-reminder-asked.txt`; *Ask Where to Save* off,
+      *Overwrite If File Exists* on. (So you're asked once per class, however
+      often you open GoodNotes.)
+   4. **Choose from Menu**, prompt "Record the *Dictionary Value*?", items
+      **Record** and **Not now**. Under Record: **Record a new voice memo**
+      (Voice Memos). Under Not now: nothing.
+6. End If.
+
+Keep a Smart Folio-style cover open while recording: closed, it cuts the iPad's mic in hardware.
