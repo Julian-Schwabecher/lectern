@@ -364,10 +364,156 @@ After the accurate pass, two more things change in course recordings:
     tune it on.
 
 To rename speakers, find/replace `Speaker 2` → `Alex`. You also get `.srt`
-(subtitles) and `.json`.
+(subtitles) and `.json`. Other services should read the JSON; see
+[The transcript JSON](#the-transcript-json).
 
 After processing, originals move to `Processed/`. Files that fail move to
 `Failed/`, and you get a macOS notification either way.
+
+## The transcript JSON
+
+`<name>.json` sits next to the Markdown transcript in `Transcripts/` (or
+`Transcripts/<Class>/`). It is the handoff: class, speakers, turns, slide
+markers, audio quality, and which turns kept the draft. Times in the file
+are seconds from the start of the recording. Lectern writes it pretty-printed.
+
+Until the accurate pass finishes, `<name>.json` is the fast draft. After that
+pass, the draft is kept as `<name>.fast.json` and `<name>.json` is rewritten
+with the accurate text. If the accurate pass is off, the draft JSON is the
+finished transcript. Skip files whose names end in `.fast.json` when you want
+the current lecture.
+
+Word times, recording marks, chapter breaks, and uncertain-span marks will be
+documented here when those additions land. On this branch a turn has only
+`speaker`, `start`, `end`, and `text`.
+
+### Fast draft, and `.fast.json`
+
+The draft JSON, and the `.fast.json` kept after the accurate pass, have these
+fields:
+
+| Field | Meaning |
+|---|---|
+| `source` | File name of the recording that was transcribed |
+| `duration` | Length of the recording, in seconds |
+| `engine` | `parakeet` |
+| `asr_model` | Draft model id that ran: `v2`, `110m`, `ultra`, `v3`, or `redux` (see [Models](#models)). Below macOS 15, a Redux choice writes `v3` |
+| `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
+| `audio` | Path to the recording after processing (`Processed/…`), or the original path when the file was transcribed in place. `null` if no path was stored |
+| `speakers` | Speaker labels in header order: `Speaker 1`, `Speaker 2`, … |
+| `turns` | The conversation, in time order |
+
+Each turn:
+
+| Field | Meaning |
+|---|---|
+| `speaker` | Who spoke, matching an entry in `speakers` |
+| `start` | When the turn starts, in seconds |
+| `end` | When the turn ends, in seconds |
+| `text` | What was said |
+
+The examples below keep one or two turns so the shape is easy to read.
+
+```json
+{
+  "source": "2026-11-04 14.10 Calculus.m4a",
+  "duration": 2962.157125,
+  "engine": "parakeet",
+  "asr_model": "v2",
+  "class": "Calculus",
+  "audio": "/Users/you/Library/Mobile Documents/com~apple~CloudDocs/Meetings/Processed/Calculus/2026-11-04 14.10 Calculus.m4a",
+  "speakers": ["Speaker 1", "Speaker 2"],
+  "turns": [
+    {
+      "speaker": "Speaker 1",
+      "start": 0.24,
+      "end": 24.32,
+      "text": "Okay, last time we finished the epsilon-delta definition of a limit."
+    }
+  ]
+}
+```
+
+### After the accurate pass
+
+The accurate JSON keeps the draft fields and adds the rest. `engine` becomes
+`qwen3-asr`. `asr_model` stays the draft model id. On a course recording where
+one voice has at least 60% of the talking time, `speakers` and each turn's
+`speaker` become `Instructor` and `Student 1`, `Student 2`, … in the order
+they first speak. Other recordings keep `Speaker N`.
+
+| Field | Meaning |
+|---|---|
+| `model` | Accurate-pass model repo, for example `mlx-community/Qwen3-ASR-1.7B-8bit` on this Mac or `Qwen/Qwen3-ASR-1.7B` on a GPU host |
+| `draft_turns_kept` | How many turns kept the draft's text because the accurate model failed. Those turns' `text` starts with `[unclear] ` |
+| `pipeline` | Version of the accurate pass that wrote the file. This branch writes `3` |
+| `quality` | How readable the recording was. See below |
+| `slides` | Slide markers, when the lecture matched course PDFs. The key is omitted when there are none |
+| `alternate_of` | Stem of the clearer recording of the same lecture, when this file is the second recording. Added after the accurate pass. The key is omitted otherwise |
+
+`quality`:
+
+| Field | Meaning |
+|---|---|
+| `rating` | `good`, `fair`, or `poor` |
+| `words_per_min` | Words in the transcript divided by the recording length in minutes, rounded |
+| `draft_share` | `draft_turns_kept` divided by the number of turns, rounded to three decimals |
+| `why` | The same numbers as a sentence, matching the Markdown header |
+
+Each `slides` entry:
+
+| Field | Meaning |
+|---|---|
+| `turn` | Index into `turns`, counting from 0, of the turn the marker sits above |
+| `marker` | The same line the Markdown shows, such as `▸ Slides: class17preclass.pdf p. 9 · Rotational Kinematics` |
+
+```json
+{
+  "source": "2026-11-04 14.10 Calculus.m4a",
+  "duration": 2962.157125,
+  "engine": "qwen3-asr",
+  "asr_model": "v2",
+  "class": "Calculus",
+  "audio": "/Users/you/Library/Mobile Documents/com~apple~CloudDocs/Meetings/Processed/Calculus/2026-11-04 14.10 Calculus.m4a",
+  "speakers": ["Instructor", "Student 1"],
+  "model": "mlx-community/Qwen3-ASR-1.7B-8bit",
+  "draft_turns_kept": 1,
+  "pipeline": 3,
+  "quality": {
+    "rating": "good",
+    "words_per_min": 160,
+    "draft_share": 0.023,
+    "why": "160 words a minute; the accurate model failed on 1 of 44 turns"
+  },
+  "slides": [
+    {
+      "turn": 0,
+      "marker": "▸ Slides: class17preclass.pdf p. 9 · Rotational Kinematics"
+    }
+  ],
+  "turns": [
+    {
+      "speaker": "Instructor",
+      "start": 0.24,
+      "end": 24.32,
+      "text": "Okay, last time we finished the epsilon-delta definition of a limit."
+    },
+    {
+      "speaker": "Student 1",
+      "start": 252.1,
+      "end": 258.4,
+      "text": "[unclear] Does the squeeze theorem need both bounds to be continuous?"
+    }
+  ]
+}
+```
+
+A finished lecture always has `draft_turns_kept`, `pipeline`, and `quality`
+after the accurate pass. `slides` appears only when markers were found.
+`alternate_of` appears only on the second recording of a lecture.
+
+Transcripts already on disk may omit `asr_model` and `model` until they are
+written again: those two keys are part of the JSON this branch writes.
 
 ## Fast draft now, accurate version overnight
 
