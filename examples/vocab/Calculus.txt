@@ -1,0 +1,130 @@
+# Example class vocabulary. Copy it into iCloud Drive/Meetings/Vocab/, rename it to
+# your class ("Calculus.txt" names recordings "Calculus"), and edit the @ lines.
+#
+# Format: one term per line.
+#   Term
+#   Term: misheard version, another misheard version
+# The term alone boosts recognition of that word. Anything after the ":" is a known
+# mis-hearing that is ALWAYS replaced with the term, so only list aliases that would
+# never be a correct word in this class.
+#
+# @match:  other names in recording titles and calendar events that mean this class
+#          (a nickname, the course code). The first course code is shown in reminders.
+# @about:  one line on the course, for telling classes apart.
+# @folder: where a copy of each transcript goes (optional).
+# @remind: lectures, or lectures, tutorials: which calendar events get a record reminder.
+
+@match: Calc, MATH101, Calculus
+@about: MATH101 Calculus I: limits and continuity with epsilon-delta proofs, derivatives, integrals, logarithms and exponentials, differential equations.
+@folder: ~/School/MATH101/Lectures
+@remind: lectures, tutorials
+
+epsilon
+delta
+epsilon-delta: epsilon delta, epsilon Delta
+epsilon-delta proof
+precise definition of a limit
+left-hand limit
+right-hand limit
+two-sided limit
+limit laws
+squeeze theorem
+vertical asymptote
+horizontal asymptote
+Heaviside function
+piecewise function
+rationalizing
+continuity
+discontinuity
+intermediate value theorem
+interval notation
+half-open interval
+absolute value
+triangle inequality
+contradiction
+unit circle
+arc length
+radians
+trigonometric identities
+even function
+odd function
+function composition
+# Derivatives unit (October). Terms shared with other courses (chain rule is in
+# Physics) are left out on purpose: they would blur the content match.
+derivative
+differentiable
+differentiation
+product rule
+quotient rule
+power rule
+tangent line
+rate of change
+f prime
+implicit differentiation
+higher derivatives
+mean value theorem
+
+
+
+# Weeks 5-6: applications of derivatives
+related rates
+linear approximation
+critical number
+extreme value theorem
+Rolle's theorem
+local maximum
+local minimum
+absolute maximum
+inflection point
+concavity
+first derivative test
+second derivative test
+curve sketching
+slant asymptote
+limits at infinity
+antiderivative
+sigma notation
+
+# Weeks 7-9: integrals and applications
+Riemann sum
+definite integral
+indefinite integral
+integrand
+fundamental theorem of calculus
+net change theorem
+substitution rule
+area between curves
+solid of revolution
+disk method
+washer method
+cylindrical shells
+average value of a function
+
+# Weeks 9-11: inverse functions, logs, exponentials
+inverse function
+one-to-one function
+natural logarithm
+logarithmic differentiation
+natural exponential function
+inverse trigonometric functions
+arctangent
+indeterminate form
+L'Hospital's rule: L'Hopital's rule, L'Hôpital's rule, Lopital's rule
+exponential growth
+exponential decay
+
+# Weeks 11-13: differential equations and complex numbers
+separable equation
+logistic equation
+integrating factor
+complex number
+complex conjugate
+De Moivre's theorem
+Euler's formula
+second order linear equation
+nonhomogeneous equation
+auxiliary equation
+characteristic equation
+undetermined coefficients
+complementary solution
+particular solution

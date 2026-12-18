@@ -1,0 +1,110 @@
+# Example class vocabulary. Copy it into iCloud Drive/Meetings/Vocab/, rename it to
+# your class ("Calculus.txt" names recordings "Calculus"), and edit the @ lines.
+#
+# Format: one term per line.
+#   Term
+#   Term: misheard version, another misheard version
+# The term alone boosts recognition of that word. Anything after the ":" is a known
+# mis-hearing that is ALWAYS replaced with the term, so only list aliases that would
+# never be a correct word in this class.
+#
+# @match:  other names in recording titles and calendar events that mean this class
+#          (a nickname, the course code). The first course code is shown in reminders.
+# @about:  one line on the course, for telling classes apart.
+# @folder: where a copy of each transcript goes (optional).
+# @remind: lectures, or lectures, tutorials: which calendar events get a record reminder.
+
+@match: Physics, PHYS110
+@about: PHYS110 Classical Mechanics: kinematics, Newton's laws, friction, energy, momentum, rotation, gravitation, fluids, oscillations and waves.
+@folder: ~/School/PHYS110/Lectures
+@remind: lectures
+
+displacement
+velocity
+instantaneous velocity
+average velocity
+acceleration
+kinematics
+kinematic equations
+projectile motion
+free fall
+circular motion
+centripetal acceleration
+tangential acceleration
+angular velocity
+angular momentum
+linear momentum
+Galilean transformation
+reference frame
+relative motion
+Newton's third law
+normal force
+static friction
+kinetic friction
+similar triangles
+chain rule
+air resistance
+unit vectors
+Newton's second law
+Newton's first law
+net force
+trajectory
+
+
+
+# Weeks 4-6: forces, energy, momentum
+centripetal force
+drag force
+terminal speed
+numerical simulation
+kinetic energy
+work-energy theorem
+conservative force
+non-conservative force
+conservation of energy
+mechanical energy
+impulse
+conservation of momentum
+elastic collision
+inelastic collision
+rocket propulsion
+
+# Weeks 7-8: rotation
+rotational kinematics
+angular acceleration
+rolling without slipping
+conservation of angular momentum
+gyroscope
+precession
+
+# Weeks 9-10: gravitation
+universal gravitation
+Kepler's laws
+escape velocity
+gravitational field
+tidal forces
+general relativity
+
+# Weeks 10-11: fluids
+Pascal's principle
+Archimedes' principle
+buoyancy
+buoyant force
+Bernoulli's equation
+viscosity
+turbulence
+fluid dynamics
+
+# Weeks 11-13: oscillations and waves
+simple harmonic motion
+pendulum
+damped oscillation
+driven oscillation
+angular frequency
+traveling wave
+transverse wave
+standing wave
+wave interference
+
+# Practicals
+propagation of uncertainty

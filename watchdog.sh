@@ -1,0 +1,172 @@
+#!/bin/zsh -f
+# Watchdog for the transcriber: a notification when recordings get stuck. Every 30 min it checks
+#   - the pipeline's launchd agents: not loaded, or the last run failed
+#     (exit 78 = launchd could not start the program at all),
+#   - that the fast pass still finishes runs (it rewrites a status file each time),
+#   - recordings that sat in Meetings/Inbox for over STUCK_MINUTES (default 120),
+#   - lectures (2 min or longer) still a fast draft after DRAFT_DAYS (default 3) days.
+# A problem must turn up on two checks in a row before it notifies (the first check after a wake
+# can run before the transcriber has caught up), then again at most every REPEAT_HOURS (6; 24
+# for drafts). Plain zsh and system tools only, so it keeps working when Homebrew's Python
+# breaks: on 2026-10-13 a brew upgrade stopped both transcriber agents for 8 days without a word.
+# macOS doesn't let zsh under launchd into iCloud Drive, so the Inbox and the drafts are read
+# from the status file the transcriber writes (~/Library/Caches/meeting-transcriber.status).
+#
+#   watchdog.sh             one check (what launchd runs)
+#   watchdog.sh --dry-run   print what is wrong right now; no notification, no state kept
+#   watchdog.sh --install   write and (re)load the launchd agent com.$USER.meeting-transcriber.watchdog
+zmodload zsh/datetime
+zmodload -F zsh/stat b:zstat
+
+HERE="${0:A:h}"
+U="${USER:-$(id -un)}"
+LABEL="com.$U.meeting-transcriber.watchdog"
+LOG="$HOME/Library/Logs/meeting-transcriber.log"
+STATUS="$HOME/Library/Caches/meeting-transcriber.status"
+STATE="$HOME/Library/Caches/meeting-transcriber-watchdog.state"
+STUCK_MINUTES="${STUCK_MINUTES:-120}"
+STALE_MINUTES="${STALE_MINUTES:-60}"
+DRAFT_DAYS="${DRAFT_DAYS:-3}"
+REPEAT_HOURS="${REPEAT_HOURS:-6}"
+FAST=com.$U.meeting-transcriber
+AGENTS=($FAST $FAST.nightly com.$U.voicememo-import com.$U.voicememo-sync)
+
+log() { print -r -- "$(strftime '%Y-%m-%d %H:%M:%S' $EPOCHSECONDS) watchdog: $1" }
+when() { strftime '%b %d %H:%M' $1 }
+
+if [[ $1 == --install ]]; then
+  plist="$HOME/Library/LaunchAgents/$LABEL.plist"
+  mkdir -p "${plist:h}"
+  cat > "$plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-f</string>
+    <string>$HERE/watchdog.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- No Homebrew on purpose: the watchdog has to outlive a broken brew. -->
+    <key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>STUCK_MINUTES</key><string>$STUCK_MINUTES</string>
+    <key>STALE_MINUTES</key><string>$STALE_MINUTES</string>
+    <key>DRAFT_DAYS</key><string>$DRAFT_DAYS</string>
+    <key>REPEAT_HOURS</key><string>$REPEAT_HOURS</string>
+  </dict>
+  <key>StartInterval</key><integer>1800</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>$LOG</string>
+  <key>StandardErrorPath</key><string>$LOG</string>
+</dict>
+</plist>
+EOF
+  launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null
+  launchctl bootstrap "gui/$(id -u)" "$plist" || exit 1
+  print "Installed $LABEL (checks every 30 min, writes to $LOG)"
+  exit 0
+fi
+
+typeset -A found  # problem key -> sentence for the notification
+
+# 1. The launchd agents: loaded, and their last run exited 0.
+listing=$(launchctl list)
+fast_pid=
+for a in $AGENTS; do
+  [[ -e $HOME/Library/LaunchAgents/$a.plist ]] || continue  # e.g. no phone importer installed
+  line=$(print -r -- $listing | awk -F'\t' -v l=$a '$3 == l')
+  row=(${(ps:\t:)line})  # PID, status, label
+  [[ $a == $FAST ]] && fast_pid=${row[1]:#-}
+  name=${a#com.$U.}
+  case ${row[2]} in
+    0) ;;
+    '') found[agent:$a]="$name is not loaded." ;;
+    78) found[agent:$a]="$name cannot start (exit 78)." ;;
+    77) found[agent:$a]="$name was refused access (exit 77; Full Disk Access?)." ;;
+    -*) found[agent:$a]="$name was killed (signal ${row[2]#-})." ;;
+    *) found[agent:$a]="$name failed (exit ${row[2]})." ;;
+  esac
+done
+
+# 2. The fast pass rewrites the status file after every run (every 10 min while awake). Judge
+#    that only once the Mac has been awake longer than STALE_MINUTES: during sleep it wakes for
+#    seconds at a time, too short for the transcriber to get its turn.
+written=0
+[[ -e $STATUS ]] && { zstat -A s +mtime -- $STATUS; written=$s }
+woke=$(sysctl -n kern.waketime 2>/dev/null); woke=${${woke#*sec = }%%,*}  # "{ sec = 1792602528, usec = …"
+if (( ! woke )); then woke=$(sysctl -n kern.boottime); woke=${${woke#*sec = }%%,*}; fi
+limit=$(( STALE_MINUTES * 60 ))
+if [[ -z $fast_pid ]] && (( EPOCHSECONDS - woke > limit && EPOCHSECONDS - written > limit )); then
+  if (( written )); then
+    found[stale]="The transcriber hasn't finished a run since $(when $written)."
+  else
+    found[stale]="The transcriber has never written ${STATUS/#$HOME/~}."
+  fi
+fi
+
+# 3. and 4. From the status file: recordings the last run left in the Inbox that had already
+#    waited STUCK_MINUTES by then, and drafts the accurate pass hasn't replaced in DRAFT_DAYS.
+stuck=0 oldest=0 old_drafts=0
+if (( written )); then
+  while read -r kind t rest; do
+    case $kind in
+      inbox)
+        (( written - t > STUCK_MINUTES * 60 )) || continue
+        (( stuck += 1 ))
+        (( oldest == 0 || t < oldest )) && oldest=$t ;;
+      draft)
+        (( ${rest%% *} >= 120 && EPOCHSECONDS - t > DRAFT_DAYS * 86400 )) && (( old_drafts += 1 )) ;;
+    esac
+  done < $STATUS
+fi
+(( stuck == 1 )) && found[inbox]="1 recording has waited in Meetings/Inbox since $(when $oldest)."
+(( stuck > 1 )) && found[inbox]="$stuck recordings have waited in Meetings/Inbox since $(when $oldest)."
+wait_note="after $DRAFT_DAYS days: the accurate pass needs the Mac awake on power 01:00-07:00."
+(( old_drafts == 1 )) && found[drafts]="1 lecture is still a fast draft $wait_note"
+(( old_drafts > 1 )) && found[drafts]="$old_drafts lectures are still fast drafts $wait_note"
+
+order=(${(o)${(k)found}:#(stale|inbox|drafts)} stale inbox drafts)  # causes first
+
+if [[ $1 == --dry-run ]]; then
+  for k in $order; do (( ${+found[$k]} )) && print -r -- ${found[$k]}; done
+  (( $#found )) || print "All good."
+  exit 0
+fi
+
+# Two checks in a row, then at most every REPEAT_HOURS. State: key, first seen, last notified.
+typeset -A first last
+if [[ -r $STATE ]]; then
+  while IFS=$'\t' read -r k f l; do first[$k]=$f last[$k]=$l; done < $STATE
+fi
+due=()
+for k in $order; do
+  (( ${+found[$k]} )) || continue
+  if (( ! ${+first[$k]} )); then
+    first[$k]=$EPOCHSECONDS last[$k]=0
+    log "seen, will notify if still there next check: ${found[$k]}"
+    continue
+  fi
+  [[ $k == drafts ]] && every=86400 || every=$(( REPEAT_HOURS * 3600 ))
+  if (( EPOCHSECONDS - last[$k] >= every )); then
+    due+=${found[$k]}
+    last[$k]=$EPOCHSECONDS
+  fi
+done
+for k in ${(k)first}; do
+  (( ${+found[$k]} )) && continue
+  log "cleared: $k"
+  unset "first[$k]" "last[$k]"
+done
+mkdir -p "${STATE:h}"
+for k in ${(k)first}; do print -r -- "$k"$'\t'"${first[$k]}"$'\t'"${last[$k]}"; done > $STATE
+
+if (( $#due )); then
+  log "notify: ${(j: :)due}"
+  osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' \
+    -e 'end run' "Lectern needs a look" "${(j: :)due}" >/dev/null
+fi
+exit 0

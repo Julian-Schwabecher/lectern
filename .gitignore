@@ -1,0 +1,8 @@
+vendor
+__pycache__/
+.DS_Store
+.claude/
+app/build/
+importer/build/
+recovery/
+tools/recover_aac

@@ -1,0 +1,21 @@
+#!/bin/zsh
+# Record from the Mac's mic into the meetings Inbox. Ctrl-C to stop.
+#   record-meeting "Game night (5 people)"
+# MIC=<index> picks another input (list them: record-meeting --list).
+set -euo pipefail
+
+MEETINGS_DIR="${MEETINGS_DIR:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/Meetings}"
+if [[ "${1:-}" == "--list" ]]; then
+  ffmpeg -hide_banner -f avfoundation -list_devices true -i "" 2>&1 | grep -A20 "audio devices"
+  exit 0
+fi
+
+name="$(date '+%Y-%m-%d %H.%M') ${1:-Meeting}"
+tmp="$(mktemp -d)/$name.m4a"
+echo "Recording \"$name\" — press Ctrl-C to stop."
+# Record to a temp file first so the transcriber never sees a half-written file.
+ffmpeg -hide_banner -loglevel error -f avfoundation -i ":${MIC:-0}" \
+  -ac 1 -ar 48000 -c:a aac -b:a 96k "$tmp" || true
+mkdir -p "$MEETINGS_DIR/Inbox"
+mv "$tmp" "$MEETINGS_DIR/Inbox/"
+echo "Saved to Inbox: $name.m4a"
