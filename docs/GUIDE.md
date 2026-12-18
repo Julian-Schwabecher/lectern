@@ -355,6 +355,11 @@ After the accurate pass, two more things change in course recordings:
   - `SLIDE_TERMS=1` also gives the accurate model the matched pages' distinctive words as
     hotwords. It's off until the reference clips show whether it helps.
 
+- **Chapter breaks.** After the accurate pass, a heading is cut at a long pause, about every
+  few minutes, with no language model. The `.md` gets a line like `## 12:34`, and the `.json`
+  gets a `chapters` list (`turn`, `start`, `heading`). Slide markers stay when a course PDF
+  matches. A lecture whose slides aren't in the course folder still gets these breaks.
+
 - **Study notes**, `<name>.notes.md`, copied to the course folder next to the transcript.
   Off unless you tick **Write study notes** in More settings… (`NOTES=1`). `notes.py` asks Claude (`claude -p`, Sonnet, your claude.ai login) to turn the transcript into
   notes, using only what it says, with words that were probably misheard marked (?):
