@@ -2,16 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>MeetingRecorder</string>
+  <key>CFBundleName</key><string>Lectern</string>
   <key>CFBundleDisplayName</key><string>Lectern</string>
   <key>CFBundleIdentifier</key><string>com.example.meeting-recorder</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleExecutable</key><string>MeetingRecorder</string>
+  <key>CFBundleExecutable</key><string>Lectern</string>
   <key>CFBundleIconFile</key><string>Lectern</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
-  <key>LSUIElement</key><true/>
+  <key>LSUIElement</key><false/>
   <key>NSMicrophoneUsageDescription</key>
   <string>Lectern records lectures and meetings into iCloud Drive/Meetings/Inbox for transcription on this Mac.</string>
   <key>NSCalendarsFullAccessUsageDescription</key>

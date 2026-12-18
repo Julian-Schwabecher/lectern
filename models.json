@@ -1,0 +1,126 @@
+{
+  "default_fast": "v2",
+  "default_accurate": "qwen17-8bit",
+  "fast": [
+    {
+      "id": "v2",
+      "menu": "English, Parakeet v2",
+      "name": "Parakeet v2",
+      "ram_gb": 0.8,
+      "disk_mb": 450,
+      "for": "English, 8 GB and up",
+      "blurb": "Draft is Parakeet v2 on the Neural Engine: English only, about 0.8 GB. Highest English recall of these on-device models (LibriSpeech test-clean about 2.0%)."
+    },
+    {
+      "id": "110m",
+      "menu": "English, 110M",
+      "name": "Parakeet 110M",
+      "ram_gb": 0.3,
+      "disk_mb": 220,
+      "for": "8 GB, smallest draft",
+      "blurb": "Draft is Parakeet 110M: English only, about 0.3 GB. LibriSpeech test-clean about 3.0%, against about 2.0% for v2. For a Mac that is short on memory during the draft."
+    },
+    {
+      "id": "ultra",
+      "menu": "25 languages, Ultra",
+      "name": "Parakeet Ultra",
+      "ram_gb": 0.8,
+      "disk_mb": 600,
+      "for": "when it isn't English",
+      "blurb": "Draft is Parakeet Ultra: 25 European languages, about 0.8 GB, same speed class as v3. Better than v3 on those languages (FLEURS mean 11.7% vs 14.8%) and on noisy English. v2 still leads on clean English."
+    },
+    {
+      "id": "v3",
+      "menu": "25 languages, v3",
+      "name": "Parakeet v3",
+      "ram_gb": 0.8,
+      "disk_mb": 480,
+      "for": "25 languages, older",
+      "blurb": "Draft is Parakeet v3: 25 European languages, about 0.8 GB. English test-clean about 2.3%. Ultra is the stronger multilingual model; v3 is the one this pipeline used before Ultra shipped."
+    },
+    {
+      "id": "redux",
+      "menu": "25 languages, Redux",
+      "name": "Parakeet Redux",
+      "ram_gb": 0.5,
+      "disk_mb": 220,
+      "min_macos": 15,
+      "fallback": "v3",
+      "for": "small disk, macOS 15",
+      "blurb": "Draft is Parakeet Redux: the same 25 languages in a 220 MB download. Needs macOS 15. Weaker English (test-clean about 2.7%) and slower than v3. For a small disk, not for accuracy."
+    }
+  ],
+  "accurate": [
+    {
+      "id": "off",
+      "menu": "Off, keep the draft",
+      "name": "off",
+      "ram_gb": 0,
+      "vram_gb": 0,
+      "for": "any Mac",
+      "blurb": "No accurate pass. The draft is the transcript, and the watchdog will not nag that a lecture is still a draft."
+    },
+    {
+      "id": "qwen06-4bit",
+      "menu": "Smallest, 0.6B 4-bit (~0.5 GB)",
+      "name": "Qwen3-ASR 0.6B 4-bit",
+      "ram_gb": 0.5,
+      "vram_gb": 4,
+      "for": "8 GB, smallest",
+      "mlx": "mlx-community/Qwen3-ASR-0.6B-4bit",
+      "cuda": "Qwen/Qwen3-ASR-0.6B",
+      "blurb": "Accurate pass is Qwen3-ASR 0.6B 4-bit, about 0.5 GB. On a 100-clip clean-English sample it is close to the 8-bit 0.6B (2.37% vs 2.33%). Not scored on these lectures."
+    },
+    {
+      "id": "qwen06",
+      "menu": "Light, 0.6B (~1 GB)",
+      "name": "Qwen3-ASR 0.6B 8-bit",
+      "ram_gb": 1.0,
+      "vram_gb": 4,
+      "for": "8 GB",
+      "mlx": "mlx-community/Qwen3-ASR-0.6B-8bit",
+      "cuda": "Qwen/Qwen3-ASR-0.6B",
+      "blurb": "Accurate pass is Qwen3-ASR 0.6B 8-bit, about 1 GB. That clean-English sample is 2.33%, against 1.94% for 1.7B. Not scored on these lectures. Fits an 8 GB Mac."
+    },
+    {
+      "id": "qwen17-4bit",
+      "menu": "Compact, 1.7B 4-bit (~2.5 GB)",
+      "name": "Qwen3-ASR 1.7B 4-bit",
+      "ram_gb": 2.5,
+      "vram_gb": 8,
+      "for": "16 GB, more free memory",
+      "mlx": "mlx-community/Qwen3-ASR-1.7B-4bit",
+      "cuda": "Qwen/Qwen3-ASR-1.7B",
+      "blurb": "Accurate pass is Qwen3-ASR 1.7B 4-bit, about 2.5 GB. Faster than 8-bit, a little less exact on conversational audio. Not the build measured on TED and AMI."
+    },
+    {
+      "id": "qwen17-8bit",
+      "menu": "Standard, 1.7B 8-bit (~3 GB)",
+      "name": "Qwen3-ASR 1.7B 8-bit",
+      "ram_gb": 3.3,
+      "vram_gb": 8,
+      "for": "16 GB and up",
+      "mlx": "mlx-community/Qwen3-ASR-1.7B-8bit",
+      "cuda": "Qwen/Qwen3-ASR-1.7B",
+      "blurb": "Accurate pass is Qwen3-ASR 1.7B 8-bit, about 3.3 GB. The measured model on this pipeline: TED-LIUM 2.06%, AMI distant mic 19.86%."
+    },
+    {
+      "id": "qwen17",
+      "menu": "Full, 1.7B (~5 GB)",
+      "name": "Qwen3-ASR 1.7B",
+      "ram_gb": 4.8,
+      "vram_gb": 8,
+      "for": "24 GB, or a GPU with 8 GB",
+      "mlx": "mlx-community/Qwen3-ASR-1.7B-bf16",
+      "cuda": "Qwen/Qwen3-ASR-1.7B",
+      "blurb": "Accurate pass is Qwen3-ASR 1.7B at full precision, about 5 GB. On this pipeline the 8-bit build matches it (TED 2.06% vs 2.04% on the GPU). For the unquantized weights, not a better transcript."
+    }
+  ],
+  "levels": [
+    {"id": "8", "memory_gb": 8, "label": "8 GB Mac — Light, 0.6B", "fast": "v2", "accurate": "qwen06"},
+    {"id": "16", "memory_gb": 16, "label": "16 GB Mac — Standard, 1.7B 8-bit", "fast": "v2", "accurate": "qwen17-8bit"},
+    {"id": "24", "memory_gb": 24, "label": "24 GB Mac — Standard; Full fits", "fast": "v2", "accurate": "qwen17-8bit"},
+    {"id": "gpu8", "label": "GPU 8 GB — 1.7B full precision", "fast": "v2", "accurate": "qwen17"},
+    {"id": "gpu4", "label": "GPU 4 GB — 0.6B", "fast": "v2", "accurate": "qwen06"}
+  ]
+}

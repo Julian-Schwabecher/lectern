@@ -28,6 +28,8 @@ import re
 import sys
 
 BACKEND = os.environ.get("ACCURATE_BACKEND", "mlx")
+# The menu's model choice (models.py) sets ACCURATE_MODEL to a Qwen3-ASR repo before
+# this process starts. Unset, the measured default stays: 1.7B 8-bit on the Mac, bf16 on CUDA.
 MODEL = os.environ.get("ACCURATE_MODEL") or (
     "Qwen/Qwen3-ASR-1.7B" if BACKEND == "cuda" else "mlx-community/Qwen3-ASR-1.7B-8bit")
 SR = 16000

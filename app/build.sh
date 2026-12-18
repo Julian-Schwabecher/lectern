@@ -1,6 +1,7 @@
 #!/bin/zsh
-# Build MeetingRecorder.app (Lectern's menu bar Record/Stop button) and install it to
-# ~/Applications. Options:
+# Build Lectern.app and install it to ~/Applications. The app is the Dock icon, the menu bar
+# mic, and the transcriber: the pipeline is copied into the bundle, and the installed app
+# points its launchd agents at that copy.
 #   --login       also start it at every login
 #   --build-only  compile and sign, don't install
 #   --when-idle   if a recording is in progress, wait for it to finish before installing
@@ -8,27 +9,52 @@
 # --when-idle the script refuses to install while one is in progress.
 set -euo pipefail
 HERE="${0:A:h}"
+ROOT="${HERE:h}"
 # The bundle ID is what macOS remembers microphone and calendar access by: keep it the same across rebuilds.
 BUNDLE_ID="${BUNDLE_ID:-com.$USER.meeting-recorder}"
 MODE="${1:-}"
-WORK="$HOME/Library/Application Support/MeetingRecorder"
-OUT="$HERE/build/MeetingRecorder.app"
-DEST="$HOME/Applications/MeetingRecorder.app"
+SUPPORT="$HOME/Library/Application Support"
+OLD_SUPPORT="$SUPPORT/MeetingRecorder"
+NEW_SUPPORT="$SUPPORT/Lectern"
+OUT="$HERE/build/Lectern.app"
+DEST="$HOME/Applications/Lectern.app"
 
 rm -rf "$OUT"
-mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
+mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources/Pipeline"
 swiftc -O -framework Cocoa -framework AVFoundation -framework EventKit \
-  "$HERE/main.swift" -o "$OUT/Contents/MacOS/MeetingRecorder"
+  -framework Vision -framework PDFKit -framework ImageIO -framework UniformTypeIdentifiers \
+  "$HERE/main.swift" "$HERE/window.swift" "$HERE/glass.swift" "$HERE/onboarding.swift" "$HERE/tour.swift" \
+  "$HERE/schedule.swift" "$HERE/schedule_review.swift" "$HERE/advanced.swift" "$HERE/demo.swift" -o "$OUT/Contents/MacOS/Lectern"
 cp "$HERE/Info.plist" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$OUT/Contents/Info.plist"
+/usr/bin/plutil -replace CFBundleExecutable -string Lectern "$OUT/Contents/Info.plist"
+/usr/bin/plutil -replace CFBundleName -string Lectern "$OUT/Contents/Info.plist"
 cp "$HERE/icon/Lectern.icns" "$OUT/Contents/Resources/Lectern.icns"
+for f in transcribe_meetings.py accurate_worker.py models.py notes.py slides.py models.json watchdog.sh install-accurate.sh; do
+  cp "$ROOT/$f" "$OUT/Contents/Resources/Pipeline/$f"
+done
+chmod +x "$OUT/Contents/Resources/Pipeline/watchdog.sh" "$OUT/Contents/Resources/Pipeline/install-accurate.sh" \
+  "$OUT/Contents/Resources/Pipeline/transcribe_meetings.py"
+FLUID="$ROOT/vendor/FluidAudio/.build/release/fluidaudiocli"
+if [[ ! -x "$FLUID" && -d "$ROOT/vendor/FluidAudio" ]]; then
+  (cd "$ROOT/vendor/FluidAudio" && swift build -c release --product fluidaudiocli)
+fi
+if [[ -x "$FLUID" ]]; then
+  cp "$FLUID" "$OUT/Contents/MacOS/fluidaudiocli"
+  chmod +x "$OUT/Contents/MacOS/fluidaudiocli"
+  codesign --force --sign - "$OUT/Contents/MacOS/fluidaudiocli" >/dev/null
+fi
+# On-device sentence embedding, for sorting a recording into a class.
+swiftc -O -framework NaturalLanguage -o "$OUT/Contents/MacOS/embed" "$ROOT/tools/embed.swift"
+codesign --force --sign - "$OUT/Contents/MacOS/embed" >/dev/null
 # Ad-hoc signature gives the app a stable identifier (macOS re-asks for the mic after a rebuild).
 codesign --force --sign - --identifier "$BUNDLE_ID" "$OUT" >/dev/null
 [[ "$MODE" == "--build-only" ]] && { echo "Built $OUT"; exit 0; }
 
-# A recording in progress is a meeting-*.m4a in the app's work folder (no glob: zsh
-# prints "no matches found" when the pattern matches nothing).
-recording_in_progress() { ls "$WORK" 2>/dev/null | grep -q '^meeting-.*\.m4a$'; }
+# A recording in progress is a meeting-*.m4a in the app's work folder.
+recording_in_progress() {
+  ls "$OLD_SUPPORT" "$NEW_SUPPORT" 2>/dev/null | grep -q '^meeting-.*\.m4a$'
+}
 
 if recording_in_progress; then
   if [[ "$MODE" == "--when-idle" ]]; then
@@ -36,16 +62,50 @@ if recording_in_progress; then
     while recording_in_progress; do sleep 30; done
     echo "Recording finished at $(date '+%H:%M'); installing."
   else
-    echo "A recording is in progress ($WORK). Installing now would end it." >&2
+    echo "A recording is in progress ($NEW_SUPPORT). Installing now would end it." >&2
     echo "Stop the recording first, or run: app/build.sh --when-idle" >&2
     exit 1
   fi
 fi
 
 mkdir -p "$HOME/Applications"
-osascript -e 'quit app "MeetingRecorder"' 2>/dev/null || true
-rm -rf "$DEST" && cp -R "$OUT" "$DEST"
+osascript -e 'quit app "Lectern"' -e 'quit app "MeetingRecorder"' 2>/dev/null || true
+# Files from before the rename. An empty Lectern folder (a self-test creates one) does not block the move.
+if [[ -d "$OLD_SUPPORT" ]]; then
+  mkdir -p "$NEW_SUPPORT"
+  for name in "$OLD_SUPPORT"/*(N) "$OLD_SUPPORT"/.[!.]*(N); do
+    [[ -e "$name" ]] || continue
+    base="${name:t}"
+    if [[ ! -e "$NEW_SUPPORT/$base" ]]; then
+      mv "$name" "$NEW_SUPPORT/$base"
+    fi
+  done
+  rmdir "$OLD_SUPPORT" 2>/dev/null || true
+fi
+if [[ ! -e "$NEW_SUPPORT/venv" && -d "$ROOT/vendor/venv" ]]; then
+  mkdir -p "$NEW_SUPPORT"
+  # A running accurate pass has the old venv open. Copy then, so that run can finish.
+  if python3 -c 'import fcntl, os, sys
+p=os.path.expanduser("~/Library/Caches/meeting-transcriber-nightly.lock")
+try:
+    fd=os.open(p, os.O_RDONLY)
+except FileNotFoundError:
+    sys.exit(1)
+try:
+    fcntl.flock(fd, fcntl.LOCK_EX|fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(0)
+sys.exit(1)'; then
+    echo "Accurate pass is running; copying its tools so that run can finish."
+    cp -a "$ROOT/vendor/venv" "$NEW_SUPPORT/venv"
+  else
+    mv "$ROOT/vendor/venv" "$NEW_SUPPORT/venv"
+  fi
+fi
+rm -rf "$DEST" "$HOME/Applications/MeetingRecorder.app"
+cp -R "$OUT" "$DEST"
 echo "Installed $DEST"
+"$DEST/Contents/MacOS/Lectern" --install-pipeline
 
 if [[ "${1:-}" == "--login" ]]; then
   LABEL="$BUNDLE_ID"
@@ -56,7 +116,7 @@ if [[ "${1:-}" == "--login" ]]; then
 <plist version="1.0">
 <dict>
   <key>Label</key><string>$LABEL</string>
-  <key>ProgramArguments</key><array><string>$DEST/Contents/MacOS/MeetingRecorder</string></array>
+  <key>ProgramArguments</key><array><string>$DEST/Contents/MacOS/Lectern</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><false/>
 </dict>

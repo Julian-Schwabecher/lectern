@@ -1,10 +1,10 @@
 #!/bin/zsh -f
-# Self-tests of the Lectern menu bar app (MeetingRecorder.app) that need no microphone or clicks: the record reminder's schedule parsing (fixtures in
+# Self-tests of Lectern.app that need no microphone or clicks: the record reminder's schedule parsing (fixtures in
 # app/testdata) and its decisions (a made-up class, a stand-in notification). Build first: app/build.sh --build-only.
 #   app/selftest.sh            → "selftest: OK" or what failed (exit 1)
 set -u
 HERE="${0:A:h}"
-BIN="$HERE/build/MeetingRecorder.app/Contents/MacOS/MeetingRecorder"
+BIN="$HERE/build/Lectern.app/Contents/MacOS/Lectern"
 OUT="$(mktemp -d)"
 fail=0
 check() { if [[ "$2" == "$3" ]]; then print "ok   $1"; else print "FAIL $1: expected «$3», got «$2»"; fail=1; fi }
@@ -33,23 +33,94 @@ check "calendar: recordings named after the vocab class" \
   "Calculus,Structures,Physics,Eng Math,Calculus,Praxis,Physics,Structures,Programming,Calculus"
 check "calendar: the label has the room from the event" \
   "$(/usr/bin/jq -r '.slots[2].label' "$OUT/cal.json")" "PHYS110 lecture, Sci 102 (Thu Oct 22 16:00)"
+
+# The reminder's settings as they ship, whatever they are set to on this Mac (the app shares its preferences with this build)
+SET=(-reminderOn YES -reminderMinutes 10)
+
+# An uploaded schedule: the same classes, from a photo's text, a weekly list, a spreadsheet, an .ics, HTML or JSON.
+LOOSE="MATH101 lecture 2026-10-22 14:00 | CS110 lecture 2026-10-23 12:00 | DSGN100 lecture 2026-10-26 11:00 | CS110 lecture 2026-10-26 12:00 | MATH101 tutorial 2026-10-27 10:00 | CS110 lecture 2026-10-28 12:00 | MATH101 lecture 2026-10-29 14:00 | CS110 lecture 2026-10-30 12:00 | DSGN100 lecture 2026-11-02 11:00 | CS110 lecture 2026-11-02 12:00 | MATH101 tutorial 2026-11-03 10:00 | CS110 lecture 2026-11-04 12:00"
+"$BIN" --selftest-import "$HERE/testdata/schedule-loose.txt" 2026-10-22 "$OUT/loose.json" $SET
+check "upload: a weekly list keeps lectures and Calc tutorials, for the next 14 days" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/loose.json")" "$LOOSE"
+check "upload: a nickname on the list is the vocab class, and the room is kept" \
+  "$(/usr/bin/jq -r '[.slots[].className] | join(",")' "$OUT/loose.json") | $(/usr/bin/jq -r '.slots[0].label' "$OUT/loose.json")" \
+  "Calculus,Programming,Praxis,Programming,Calculus,Programming,Calculus,Programming,Praxis,Programming,Calculus,Programming | MATH101 lecture, Hall 1130 (Thu Oct 22 14:00)"
+"$BIN" --selftest-import "$HERE/testdata/schedule-week.csv" 2026-10-22 "$OUT/csv.json" $SET
+check "upload: a calendar spreadsheet, 12-hour times included; labs, practicals and all-day events left out" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/csv.json")" \
+  "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00 | MATH101 tutorial 2026-11-03 10:00"
+"$BIN" --selftest-import "$HERE/testdata/schedule-week.ics" 2026-10-22 "$OUT/ics.json" $SET
+check "upload: an .ics file, weekly rule included; cancelled, all-day and other tutorials left out" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/ics.json")" \
+  "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00 | PHYS110 lecture 2026-10-29 16:00 | MATH101 tutorial 2026-11-03 10:00"
+check "upload: a folded .ics location is the room" \
+  "$(/usr/bin/jq -r '.slots[0].label' "$OUT/ics.json")" "MATH101 lecture, Hall 1130 (Thu Oct 22 14:00)"
+"$BIN" --selftest-import "$HERE/testdata/schedule.html" 2026-10-22 "$OUT/html.json" $SET
+check "upload: an HTML timetable" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/html.json")" "MATH101 lecture 2026-10-22 14:00"
+"$BIN" --selftest-import "$HERE/testdata/schedule-simple.json" 2026-10-22 "$OUT/simple.json" $SET
+check "upload: a JSON list of classes" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/simple.json")" \
+  "MATH101 lecture 2026-10-22 14:00 | MATH101 tutorial 2026-11-03 10:00"
+"$BIN" --selftest-import "$HERE/testdata/calendar-week.json" 2026-10-22 "$OUT/upcal.json" $SET
+check "upload: a Google Calendar JSON export is the same classes as the calendar" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/upcal.json")" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/cal.json")"
+"$BIN" --selftest-import "$HERE/testdata/schedule-monday.txt" 2026-12-30 "$OUT/monday.json" $SET
+check "upload: a weekday with no date rolls into January" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/monday.json")" \
+  "MATH101 lecture 2027-01-04 12:00 | MATH101 lecture 2027-01-11 12:00"
+"$BIN" --selftest-import "$HERE/testdata/schedule-loose.txt" 2026-10-22 "$OUT/loose-end.json" --end-date 2026-10-29 $SET
+check "upload: a last day of classes keeps that day and drops later ones" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/loose-end.json")" \
+  "MATH101 lecture 2026-10-22 14:00 | CS110 lecture 2026-10-23 12:00 | DSGN100 lecture 2026-10-26 11:00 | CS110 lecture 2026-10-26 12:00 | MATH101 tutorial 2026-10-27 10:00 | CS110 lecture 2026-10-28 12:00 | MATH101 lecture 2026-10-29 14:00"
+"$BIN" --selftest-import "$HERE/testdata/schedule-week.ics" 2026-10-22 "$OUT/ics-end.json" --end-date 2026-10-29 $SET
+check "upload: a last day of classes also stops a dated .ics" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/ics-end.json")" \
+  "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00 | PHYS110 lecture 2026-10-29 16:00"
+"$BIN" --selftest-import "$HERE/testdata/schedule-loose.txt" 2026-11-05 "$OUT/loose-after.json" --end-date 2026-10-29 $SET
+check "upload: after the last day of classes the weekly list is empty" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/loose-after.json")" ""
+"$BIN" --selftest-import-ui "$HERE/testdata/schedule-loose.txt" 2026-10-22 "$OUT/import-ui" $SET
+IU="$(cat "$OUT/import-ui/import.txt" 2>/dev/null)"
+igot() { [[ "$IU" == *"$1"* ]] && print yes || print no }
+check "import ui: the schedule imported, with the classes it found" \
+  "$(igot 'Schedule imported') $(igot 'schedule-loose.txt') $(igot 'Calculus') $(igot 'Programming') $(igot 'Praxis')" \
+  "yes yes yes yes yes"
+check "import ui: one week, Monday through Friday, with Thursday's MATH101 lecture and its room" \
+  "$(igot '12 classes') $(igot 'Mon') $(igot 'Tue') $(igot 'Wed') $(igot 'Thu') $(igot 'Fri') $(igot '14:00') $(igot 'MATH101') $(igot 'Hall 1130')" \
+  "yes yes yes yes yes yes yes yes yes"
+check "import ui: a picture of the window" "$([[ -s "$OUT/import-ui/import.png" ]] && print yes || print no)" "yes"
+"$BIN" --selftest-grid 2026-10-22 "$OUT/grid.json" $SET
+check "upload: a photo of a weekly grid, read from where each course sits" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/grid.json")" \
+  "MATH101 lecture 2026-10-22 14:00 | MATH101 tutorial 2026-10-27 10:00 | MATH101 lecture 2026-10-29 14:00 | MATH101 tutorial 2026-11-03 10:00"
+"$BIN" --selftest-ocr 2026-10-22 "$OUT/ocr.json" $SET
+ocr_slots="$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/ocr.json")"
+ocr_text="$(/usr/bin/jq -r '.text' "$OUT/ocr.json")"
+check "upload: a picture of a timetable is read" "$ocr_slots" \
+  "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00"
+[[ "$ocr_slots" == "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00" ]] || print "ocr text: $ocr_text"
 rm "$OUT/meetings/Vocab/Structures.txt" "$OUT/meetings/Vocab/Programming.txt" "$OUT/meetings/Vocab/Eng Math.txt"
 
 # The reminder's settings as they ship, whatever they are set to on this Mac (the app shares its preferences with this build)
 SET=(-reminderOn YES -reminderMinutes 10)
 "$BIN" --selftest-schedule "$HERE/testdata/schedule-oct.txt" 2026-10-22 "$OUT/oct.json" $SET
+OCT="PHYS110 lecture 2026-10-22 10:00 | MATH101 lecture 2026-10-22 14:00 | ENGR120 lecture 2026-10-22 16:00 | DSGN100 lecture 2026-10-23 11:00 | CS110 lecture 2026-10-23 12:00 | DSGN100 lecture 2026-11-03 09:00 | MATH101 tutorial 2026-11-03 10:00 | MATH120 lecture 2026-11-03 16:00"
 check "lectures of every course and MATH101 tutorials; no practicals, studios or other tutorials" \
-  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/oct.json")" \
-  "PHYS110 lecture 2026-10-22 10:00 | MATH101 lecture 2026-10-22 14:00 | ENGR120 lecture 2026-10-22 16:00 | DSGN100 lecture 2026-10-23 11:00 | CS110 lecture 2026-10-23 12:00 | DSGN100 lecture 2026-11-03 09:00 | MATH101 tutorial 2026-11-03 10:00 | MATH120 lecture 2026-11-03 16:00"
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/oct.json")" "$OCT"
+"$BIN" --selftest-import "$HERE/testdata/schedule-oct.txt" 2026-10-22 "$OUT/upoct.json" $SET
+check "upload: the course-hub timetable text is the same classes" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/upoct.json")" "$OCT"
 check "recordings are named after the vocab class (the code when there is none)" \
   "$(/usr/bin/jq -r '[.slots[].className] | join(",")' "$OUT/oct.json")" \
   "Physics,Calculus,ENGR120,Praxis,CS110,Praxis,Calculus,MATH120"
 check "the label carries the room and the date" \
   "$(/usr/bin/jq -r '.slots[1].label' "$OUT/oct.json")" "MATH101 lecture, Hall 1130 (Thu Oct 22 14:00)"
-check "the iPad table: 10 to 17 min after each start, minute by minute, nothing on the hour" \
-  "$(/usr/bin/jq -r '[.ipad["2026-10-22 14:00"], .ipad["2026-10-22 14:09"], .ipad["2026-10-22 14:10"], .ipad["2026-10-22 14:17"], .ipad["2026-10-22 14:18"]] | map(. // "-") | join(" | ")' "$OUT/oct.json")" \
+check "reminder windows: 10 to 17 min after each start, minute by minute, nothing on the hour" \
+  "$(/usr/bin/jq -r '[.windows["2026-10-22 14:00"], .windows["2026-10-22 14:09"], .windows["2026-10-22 14:10"], .windows["2026-10-22 14:17"], .windows["2026-10-22 14:18"]] | map(. // "-") | join(" | ")' "$OUT/oct.json")" \
   "- | - | MATH101 lecture, Hall 1130 (Thu Oct 22 14:00) | MATH101 lecture, Hall 1130 (Thu Oct 22 14:00) | -"
-check "8 minutes for each of the 8 classes" "$(/usr/bin/jq '.ipad | length' "$OUT/oct.json")" "64"
+check "8 minutes for each of the 8 classes" "$(/usr/bin/jq '.windows | length' "$OUT/oct.json")" "64"
 
 "$BIN" --selftest-schedule "$HERE/testdata/schedule-newyear.txt" 2026-12-30 "$OUT/ny.json" $SET
 check "January after a December start is next year" \
@@ -61,8 +132,8 @@ check "reminder decisions (once per class, only in its window, only while someon
 
 # The settings do what they say
 "$BIN" --selftest-schedule "$HERE/testdata/schedule-oct.txt" 2026-10-22 "$OUT/five.json" -reminderOn YES -reminderMinutes 5
-check "setting: asking 5 min after the start moves the iPad table too" \
-  "$(/usr/bin/jq -r '[.ipad["2026-10-22 14:04"], .ipad["2026-10-22 14:05"], .ipad["2026-10-22 14:12"], .ipad["2026-10-22 14:13"]] | map(if . then "y" else "-" end) | join("")' "$OUT/five.json")" "-yy-"
+check "setting: asking 5 min after the start moves the reminder window" \
+  "$(/usr/bin/jq -r '[.windows["2026-10-22 14:04"], .windows["2026-10-22 14:05"], .windows["2026-10-22 14:12"], .windows["2026-10-22 14:13"]] | map(if . then "y" else "-" end) | join("")' "$OUT/five.json")" "-yy-"
 "$BIN" --selftest-reminder "$OUT/off" -reminderOn NO -reminderMinutes 10
 check "setting: reminders off means no asking (the decisions test then reports what's missing)" \
   "$([[ "$(cat "$OUT/off/reminder-status.txt" 2>/dev/null)" == *"expected one reminder"* ]] && print yes || print no)" "yes"
@@ -77,22 +148,177 @@ touch "$C/meeting-transcriber-remote/unreachable"
 /usr/bin/plutil -create xml1 "$A/com.$USER.meeting-transcriber.nightly.plist"
 /usr/bin/plutil -insert EnvironmentVariables -dictionary "$A/com.$USER.meeting-transcriber.nightly.plist"
 /usr/bin/plutil -insert EnvironmentVariables.ACCURATE_HOST -string me@gpu "$A/com.$USER.meeting-transcriber.nightly.plist"
-print -l '#!/bin/zsh -f' 'print "voicememo-import cannot start (exit 78)."' > "$OUT/watchdog.sh"
+print -l '#!/bin/zsh -f' 'print "meeting-transcriber.nightly cannot start (exit 78)."' > "$OUT/watchdog.sh"
 print '{"engine": "qwen3-asr", "quality": {"rating": "good"}}' > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.json"
 print notes > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.notes.md"
 print '{"engine": "parakeet"}' > "$T/Praxis/2026-11-03 09.18 University of Somewhere - Main Campus 34.json"
 print '{"engine": "parakeet"}' > "$T/Praxis/2026-11-03 09.18 University of Somewhere - Main Campus 34.fast.json"
-CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" "$BIN" --selftest-status "$OUT/status" $SET
+CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" \
+  MODEL_CONFIG="$OUT/models-choice.json" "$BIN" --selftest-status "$OUT/status" $SET
 S="$(cat "$OUT/status/status.txt" 2>/dev/null)"
 got() { [[ "$S" == *"$1"* ]] && print yes || print no }
-check "status: the watchdog's problem shows, not All good" "$(got 'voicememo-import cannot start (exit 78).') $(got 'All good')" "yes no"
+check "status: the watchdog's problem shows, not All good" "$(got 'meeting-transcriber.nightly cannot start (exit 78).') $(got 'All good')" "yes no"
 check "status: what waits" "$(got '1 waiting') $(got '2 waiting for the accurate pass')" "yes yes"
 check "status: GPU host down, one job out (the failed one doesn't count)" "$(got 'GPU host unreachable, drafts wait (me@gpu), 1 out')" "yes"
 check "status: lectures, newest first, without place names or .fast" \
   "$(print -r -- "$S" | /usr/bin/grep -E '^(Calc|Praxis)( |$)|^Wed|^Tue|^Audio|^Fast|^Notes' | tr '\n' '|')" \
   "Wed Nov 4, 14:10|Calc – Limits and continuity|Audio good|Notes|Tue Nov 3, 09:18|Praxis|Fast draft|"
 check "status: the settings show what's set" "$(got 'Ask to record on this Mac when a class starts') $(got '[popup] 10 min after it starts')" "yes yes"
+check "status: setup can be opened again" "$(got 'Set up…') $(got 'More settings…')" "yes yes"
+check "status: a schedule can be uploaded or cleared" "$(got 'Upload schedule…') $(got 'Paste schedule') $(got 'Calendar') $(got 'Clear schedule')" "yes yes yes yes"
+check "status: folders, the log and a manual accurate pass" \
+  "$(got 'Transcripts') $(got 'Inbox') $(got 'Log') $(got 'Run accurate pass now')" "yes yes yes yes"
+check "status: the rest of the settings" \
+  "$(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…')" "yes yes yes"
+MENU="$(cat "$OUT/status/menu.txt" 2>/dev/null)"
+want=$'●  Record…\nRecord for class\n  Calculus\n  Physics\n  Praxis\nOpen Lectern\nQuit'
+check "menu: record, open the app, quit" "$MENU" "$want"
+check "status: model menus default to the measured pair" \
+  "$(got '[popup] English, Parakeet v2') $(got '[popup] Standard, 1.7B 8-bit (~3 GB)') $(got 'Next run picks this up.')" "yes yes yes"
+check "status: the models page recommends a machine and names the other models" \
+  "$(got '8 GB Mac — Light, 0.6B') $(got 'Also in the menus') $(got 'Next run picks this up.')" "yes yes yes"
 check "status: a picture of the window" "$([[ -s "$OUT/status/status.png" ]] && print yes || print no)" "yes"
+check "status: where recordings are saved" "$(got 'Saved in')" "yes"
+CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" \
+  MODEL_CONFIG="$OUT/models-choice.json" "$BIN" --selftest-status "$OUT/status-cleared" $SET -scheduleCleared YES
+S2="$(cat "$OUT/status-cleared/status.txt" 2>/dev/null)"
+got2() { [[ "$S2" == *"$1"* ]] && print yes || print no }
+check "status: a cleared schedule says so, offers the calendar back, and can't be cleared again" \
+  "$(got2 'None (cleared)') $(got2 'Use calendar') $(got2 'Clear schedule')" "yes yes no"
+
+# First-run setup. The agents and the model choice are the temp copies, not this Mac's.
+mkdir -p "$OUT/onb"
+SETUP_FILE="$OUT/onb/setup.json" LAUNCH_AGENTS_DIR="$OUT/onb/agents" MODEL_CONFIG="$OUT/onb/models.json" \
+  "$BIN" --selftest-onboarding "$OUT/onb"
+if [[ -f "$OUT/onb/FAILED" ]]; then
+  print "FAIL onboarding setup: $(cat "$OUT/onb/FAILED")"
+  fail=1
+fi
+P="$OUT/onb/pages.txt"
+has() { grep -F -q "$1" "$P" && print yes || print no }
+check "onboarding: where recordings go" \
+  "$(has 'Where should recordings go?') $(has 'iCloud Drive') $(has 'This Mac only') $(has 'Another folder')" \
+  "yes yes yes yes"
+I="$OUT/onb/icloud.txt"
+check "onboarding: a folder chosen in iCloud Drive" \
+  "$(sed -n 's/^custom: //p' "$I") | $(sed -n 's/^outside: //p' "$I") | $(sed -n 's/^empty: //p' "$I") | $(sed -n 's/^root: //p' "$I")" \
+  "iCloud Drive/School/Lectures | iCloud Drive/Meetings | iCloud Drive/Meetings | iCloud Drive/Meetings"
+check "onboarding: an app's iCloud folder gets a Meetings folder" \
+  "$(sed -n 's/^app: //p' "$I")" "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Meetings"
+check "onboarding: the summary names the iCloud folder" \
+  "$(sed -n 's/^review: //p' "$I")" "Recordings and transcripts go in iCloud Drive/School, backed up by iCloud."
+check "onboarding: a recommendation for each machine, and the other models" \
+  "$(has '8 GB Mac — Light, 0.6B') $(has '16 GB Mac — Standard, 1.7B 8-bit') $(has '24 GB Mac — Standard; Full fits') $(has 'GPU 8 GB — 1.7B full precision') $(has 'GPU 4 GB — 0.6B') $(has 'this Mac') $(has "Other pairs, or no accurate pass, are in the status window's menus: 110M, Ultra, v3, Redux, 0.6B 4-bit, 1.7B 4-bit, Full, and Off.")" \
+  "yes yes yes yes yes yes yes"
+# Set up… is one page: the folder and the models. The rest is More settings….
+Q="$(awk '/^--- page 0$/{on=1; next} /^--- page/{on=0} on' "$P")"
+qhas() { print -r -- "$Q" | grep -F -q "$1" && print yes || print no }
+check "onboarding: Set up… asks only where and which model" \
+  "$(qhas 'Where should recordings go?') $(qhas 'Which model?') $(qhas 'Start') $(qhas 'Class schedule') $(qhas 'Claude (optional)') $(has 'How will the audio get in?')" \
+  "yes yes yes no no no"
+check "onboarding: the questions" \
+  "$(has 'Set up Lectern') $(has 'Which model?') $(has 'Class schedule') $(has 'Word lists from course files') $(has 'The mic stays in the menu bar') $(has 'When should a recording be transcribed?') $(has 'Only when plugged in') $(has 'An always-on machine') $(has 'When this Mac is asleep') $(has 'Wake it at 1:30') $(has 'Fast drafts only') $(has 'Claude (optional)') $(has 'Sort recordings with Claude Haiku') $(has 'Write study notes')" \
+  "yes yes yes yes yes yes yes yes yes yes yes yes yes yes"
+T="$OUT/onb/terms.txt"
+yn() { grep -F -q "$1" "$2" && print y || print n }
+check "onboarding: words kept from a course file" \
+  "$(yn 'Rotational kinematics' "$T") $(yn 'moment of inertia' "$T") $(yn 'parallel axis theorem' "$T") $(yn 'epsilon-delta' "$T") $(yn 'Jourawski' "$T")" \
+  "y y y y y"
+check "onboarding: ordinary lines and course codes left out" \
+  "$(yn 'Introduction to the course' "$T") $(yn 'PHYS110' "$T") $(yn 'the and of' "$T")" \
+  "n n n"
+V="$OUT/onb/meetings/Vocab/Physics.txt"
+check "onboarding: the class word list" \
+  "$(yn 'moment of inertia' "$V") $(yn '@match: PHYS110, Physics' "$V") $(yn 'Introduction to the course' "$V")" \
+  "y y n"
+E="$OUT/onb/expect.json"
+fastp="$OUT/onb/agents/com.$USER.meeting-transcriber.plist"
+nightp="$OUT/onb/agents/com.$USER.meeting-transcriber.nightly.plist"
+want() { /usr/bin/jq -r ".$1" "$E"; }
+gotp() { /usr/bin/plutil -extract "$1" raw "$2"; }
+check "onboarding: fast pass timing and folder" \
+  "$(gotp EnvironmentVariables.ONLY_ON_AC "$fastp") $(gotp EnvironmentVariables.TRANSCRIBE_WHEN "$fastp") $(gotp EnvironmentVariables.MEETINGS_DIR "$fastp") $(gotp EnvironmentVariables.DIARIZER "$fastp")" \
+  "$(want onlyOnAC) $(want transcribeWhen) $(want meetingsDir) nemotron"
+check "onboarding: the inbox the agent watches" "$(gotp WatchPaths.0 "$fastp")" "$(want inbox)"
+check "onboarding: home machine and night window" \
+  "$(gotp EnvironmentVariables.ACCURATE_HOST "$nightp") $(gotp EnvironmentVariables.NIGHT_START "$nightp") $(gotp EnvironmentVariables.NIGHT_END "$nightp")" \
+  "$(want host) $(want nightStart) $(want nightEnd)"
+dogp="$OUT/onb/agents/com.$USER.meeting-transcriber.watchdog.plist"
+check "onboarding: Claude sorts but writes no notes, on both passes" \
+  "$(gotp EnvironmentVariables.CLASSIFIER "$fastp") $(gotp EnvironmentVariables.NOTES "$fastp") $(gotp EnvironmentVariables.CLASSIFIER "$nightp") $(gotp EnvironmentVariables.NOTES "$nightp")" \
+  "haiku 0 haiku 0"
+check "onboarding: advanced values reach the passes and the watchdog" \
+  "$(gotp EnvironmentVariables.DIARIZER "$nightp") $(gotp EnvironmentVariables.STUCK_MINUTES "$dogp") $(gotp EnvironmentVariables.STUCK_MINUTES "$fastp" 2>/dev/null || print none)" \
+  "nemotron 200 none"
+check "onboarding: the summary says what goes to Claude" "$(yn 'Claude sorts recordings' "$OUT/onb/review.txt")" "y"
+check "onboarding: skip the overnight pass" \
+  "$(/usr/bin/jq -r '[.nightStart, .nightEnd, .transcribeWhen, .onlyOnAC] | join(" ")' "$OUT/onb/skip.json")" \
+  "0 0 soon 0"
+check "onboarding: no accurate pass means no home machine" "$(/usr/bin/jq -r .host "$OUT/onb/offhost.json")" ""
+check "onboarding: model choice" "$(/usr/bin/jq -r '[.fast, .accurate] | join(" ")' "$OUT/onb/models.json")" "v2 qwen17-8bit"
+check "onboarding: setup saved" \
+  "$(/usr/bin/jq -r '[.completed, .when, .appearance, .host, .classes[0].name] | join(" ")' "$OUT/onb/setup.json")" \
+  "true plugged app lab@gpu Physics"
+check "onboarding: the summary names the machine, the class and when" \
+  "$(yn 'lab@gpu' "$OUT/onb/review.txt") $(yn Physics "$OUT/onb/review.txt") $(yn 'plugged in' "$OUT/onb/review.txt")" \
+  "y y y"
+check "onboarding: pictures of the pages" \
+  "$([[ -s "$OUT/onb/save.png" && -s "$OUT/onb/review.png" ]] && print yes || print no)" "yes"
+TR="$OUT/onb/tour.txt"
+check "onboarding: the tour is not the setup page" \
+  "$(qhas 'Record from the menu bar') $(qhas 'Set it up')" "no no"
+check "onboarding: the tour walks through how a recording becomes a transcript" \
+  "$(yn 'Record from the menu bar' "$TR") $(yn 'A draft, in about a minute' "$TR") $(yn 'Sorted into the class' "$TR") $(yn 'A second pass overnight' "$TR") $(yn 'not uploaded' "$TR") $(yn 'stays unsorted' "$TR") $(yn 'marked unclear' "$TR") $(yn 'Set it up' "$TR")" \
+  "y y y y y y y y"
+check "onboarding: pictures of the tour" \
+  "$([[ -s "$OUT/onb/tour-0.png" && -s "$OUT/onb/tour-1.png" && -s "$OUT/onb/tour-2.png" && -s "$OUT/onb/tour-3.png" ]] && print yes || print no)" "yes"
+# Advanced settings…: the rows, a bad number refused, and a save into setup.json and the agents.
+mkdir -p "$OUT/adv"
+SETUP_FILE="$OUT/adv/setup.json" LAUNCH_AGENTS_DIR="$OUT/adv/agents" "$BIN" --selftest-advanced "$OUT/adv"
+A="$OUT/adv/advanced.txt"
+check "advanced: every section, and the current value or the default" \
+  "$(yn 'Speaker labels' "$A") $(yn 'Sorting into classes' "$A") $(yn 'Watchdog' "$A") $(yn '3.0' "$A") $(yn '[60]' "$A") $(yn 'pyannote (default)' "$A")" \
+  "y y y y y y"
+check "advanced: a word where a number goes is refused" "$(head -1 "$OUT/adv/advanced-save.txt")" "Wait for a file to finish (seconds): a whole number, please."
+afast="$OUT/adv/agents/com.$USER.meeting-transcriber.plist"
+check "advanced: saved to both passes; a cleared field goes back to the default" \
+  "$(gotp EnvironmentVariables.SETTLE_SECONDS "$afast") $(gotp EnvironmentVariables.DIARIZER "$OUT/adv/agents/com.$USER.meeting-transcriber.nightly.plist") $(gotp EnvironmentVariables.CLASSIFY_MARGIN "$afast" 2>/dev/null || print default)" \
+  "90 nemotron default"
+check "advanced: the watchdog's threshold, and setup.json keeps them all" \
+  "$(gotp EnvironmentVariables.DRAFT_DAYS "$OUT/adv/agents/com.$USER.meeting-transcriber.watchdog.plist") $(/usr/bin/jq -r '.advanced | to_entries | map("\(.key)=\(.value)") | sort | join(",")' "$OUT/adv/setup.json")" \
+  "5 DIARIZER=nemotron,DRAFT_DAYS=5,SETTLE_SECONDS=90"
+
+# --apply-setup (what install.sh runs): setup.json's choices onto freshly written agents.
+mkdir -p "$OUT/apply/agents"
+for a in meeting-transcriber meeting-transcriber.nightly; do
+  /usr/bin/plutil -create xml1 "$OUT/apply/agents/com.$USER.$a.plist"
+  /usr/bin/plutil -insert EnvironmentVariables -dictionary "$OUT/apply/agents/com.$USER.$a.plist"
+  /usr/bin/plutil -insert EnvironmentVariables.CLASSIFIER -string rules "$OUT/apply/agents/com.$USER.$a.plist"
+done
+print '{"completed": true, "save": "folder", "meetingsDir": "'"$OUT/apply/meetings"'", "claudeNotes": true, "advanced": {"SETTLE_SECONDS": "30"}, "when": "plugged"}' > "$OUT/apply/setup.json"
+SETUP_FILE="$OUT/apply/setup.json" LAUNCH_AGENTS_DIR="$OUT/apply/agents" MODEL_CONFIG="$OUT/apply/models.json" \
+  WORK_DIR="$OUT/apply" "$BIN" --apply-setup >/dev/null
+apfast="$OUT/apply/agents/com.$USER.meeting-transcriber.plist"
+check "apply-setup: notes on, sorting left as the agent had it, timing and advanced values" \
+  "$(gotp EnvironmentVariables.NOTES "$apfast") $(gotp EnvironmentVariables.CLASSIFIER "$apfast") $(gotp EnvironmentVariables.ONLY_ON_AC "$apfast") $(gotp EnvironmentVariables.SETTLE_SECONDS "$apfast")" \
+  "1 rules 1 30"
+
+when_ok() {
+  ROOT="${HERE:h}" TRANSCRIBE_WHEN="$1" ONLY_ON_AC=0 /usr/bin/python3 -c '
+import os, sys
+sys.path.insert(0, os.environ["ROOT"])
+import transcribe_meetings as t
+when = os.environ["TRANSCRIBE_WHEN"]
+if when == "overnight":
+    ok = t.fast_pass_allowed() == (t.in_night_window() and t.on_ac_power())
+elif when == "plugged":
+    ok = t.fast_pass_allowed() == t.on_ac_power()
+else:
+    ok = t.fast_pass_allowed() is True
+sys.exit(0 if ok else 1)
+' && print yes || print no
+}
+check "onboarding: when a recording is transcribed" "$(when_ok soon) $(when_ok plugged) $(when_ok overnight)" "yes yes yes"
 
 rm -rf "$OUT"
 (( fail )) && { print "selftest: FAILED"; exit 1 }

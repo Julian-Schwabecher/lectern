@@ -6,13 +6,13 @@ setting, and the measurements behind the defaults.
 Record on your MacBook, from the menu bar or the terminal, or drop in an audio
 file. The same Mac transcribes it with speaker labels whenever it's awake.
 Recording, transcription and speaker labelling all run on the Mac, and the audio
-never leaves your own iCloud, unless you set `ACCURATE_HOST`: then the accurate pass
-runs on a GPU machine of yours, and the audio goes there over SSH.
+never leaves your own iCloud, unless you name a GPU machine in More settings… (`ACCURATE_HOST`):
+then the accurate pass runs there, and the audio goes there over SSH.
 
-Two optional steps call out, and both are off unless you turn them on: sorting a
-recording into its class with Claude Haiku (`CLASSIFIER=haiku`: about 1,000 words of
-the transcript go to Claude through the Claude Code CLI, `claude -p`, and only for
-recordings whose folder and file name don't already name a class), and study notes
+Two optional steps call out, and both are off unless you tick them on the Claude page of
+More settings…: sorting a recording into its class with Claude Haiku (`CLASSIFIER=haiku`: about
+1,000 words of the transcript go to Claude through the Claude Code CLI, `claude -p`, and
+only for recordings whose folder and file name don't already name a class), and study notes
 (`NOTES=1`: the transcript's text goes to Claude). With the defaults, sorting uses
 the timetable and word lists alone and nothing leaves the Mac.
 
@@ -31,9 +31,8 @@ Models run on the Apple Neural Engine through [FluidAudio](https://github.com/Fl
 They download automatically the first time. No Hugging Face token needed.
 
 **Mac only, for now.** Lectern is built around one MacBook that records and transcribes.
-iPhone and iPad aren't supported at the moment. Some pieces from an earlier iPhone/iPad
-setup are still in the repo (the `importer` part, an iPad reminder file); they are described
-under [Not supported for now](#not-supported-for-now-iphone-and-ipad) and may be removed.
+iPhone and iPad aren't supported at the moment: see
+[Not supported for now](#not-supported-for-now-iphone-and-ipad).
 
 ## Install (once, on the Mac)
 
@@ -43,43 +42,39 @@ cd lectern
 ./install.sh
 ```
 
-The base install, always done:
-- builds the FluidAudio CLI
-- creates `iCloud Drive/Meetings/{Inbox,Transcripts,Processed,Vocab}`
-- loads a launchd agent, `com.$USER.meeting-transcriber`, run by Homebrew's
-  version-pinned Python (`/opt/homebrew/opt/python@3.14/bin/python3.14`, or 3.13/3.12),
-  never the `python3` on PATH: a brew upgrade on 2026-10-13 left
-  `/opt/homebrew/bin/python3` unlinked and launchd could not start the agent for a
-  week (`launchctl list` showed exit 78). If that ever happens again, re-run
-  `./install.sh`.
+`install.sh` has no options. It installs only what a first transcript needs:
+- checks for the Command Line Tools, and installs Homebrew's Python 3.12+ and `ffmpeg` if
+  they are missing
+- builds the FluidAudio CLI (the draft model and speaker labels)
+- builds **Lectern.app** and installs it to `~/Applications`. It is the Dock app and the menu bar,
+  and the transcriber is inside it. The app loads two launchd agents, `com.$USER.meeting-transcriber`
+  (the draft) and `.nightly` (the accurate pass), pointed at that copy, with the defaults:
+  recordings in `iCloud Drive/Meetings` (`~/Documents/Lectern` without iCloud Drive), nothing sent
+  to Claude. They run Homebrew's version-pinned Python
+  (`/opt/homebrew/opt/python@3.14/bin/python3.14`, or 3.13/3.12), never the `python3` on PATH:
+  a brew upgrade on 2026-10-13 left `/opt/homebrew/bin/python3` unlinked and launchd could not
+  start the agent for a week (`launchctl list` showed exit 78). If that ever happens again,
+  re-run `./install.sh`.
+- loads the watchdog, `com.$USER.meeting-transcriber.watchdog` (see below), from the same app
+- starts Lectern at every login. Its first launch walks through recording, the draft, sorting and the overnight pass, then opens **Set up…**.
 
-Then it asks about each optional part (Enter keeps what you have now; on a new install
-everything is off). `./install.sh --help` lists the options.
+`install-agents.sh` only prepares Python, ffmpeg and FluidAudio. Lectern.app writes the agents
+on launch and points them at the pipeline in its own bundle. An agent that already exists keeps
+its settings. A folder already chosen in Set up… is the folder those agents use.
 
-| Part | Installs | Section |
-|---|---|---|
-| `accurate` | the nightly agent `com.$USER.meeting-transcriber.nightly` and the mlx-audio venv in `vendor/venv` | [Fast draft now, accurate version overnight](#fast-draft-now-accurate-version-overnight) |
-| `gpu` | the same agent with `ACCURATE_HOST` set (asks for the SSH login); no venv on the Mac | [On a GPU machine instead](#on-a-gpu-machine-instead-accurate_host) |
-| `watchdog` | `com.$USER.meeting-transcriber.watchdog` | [If something stops](#if-something-stops-the-watchdog) |
-| `recorder` | `~/Applications/MeetingRecorder.app`, started at login | [Mac: menu bar button](#mac-menu-bar-button-lectern-built-as-meetingrecorderapp) |
-| `importer` | not supported for now: `~/Applications/VoiceMemoImporter.app` and its two agents | [Not supported for now](#not-supported-for-now-iphone-and-ipad) |
-| `sorting` | `CLASSIFIER=haiku` in the agents | [Haiku](#haiku-classifierhaiku-opt-in) |
-| `notes` | `NOTES=1` in the agents (offered only with an accurate pass) | [What you get](#what-you-get) |
+Everything else is a choice in the app (**Open Lectern** in the menu bar):
+- **Set up…**: where recordings go and which models. The first time, that page follows a short
+  tour of how Lectern works. Everything else starts at its default.
+- **More settings…**: a class schedule, word lists from course files, when to
+  transcribe, a GPU machine, waking the Mac at night, and Claude. Finishing either installs what
+  the choices need, in the background:
+  the accurate pass's tools (`install-accurate.sh`: mlx-audio in `~/Library/Application Support/Lectern/venv`, only when that
+  pass runs on this Mac; tried again at each launch until it works).
+- **Advanced settings…**: speaker labels, sorting thresholds, Claude's models and timeouts, the
+  GPU machine's folder, the watchdog's thresholds. See [Settings](#settings).
 
-```sh
-./install.sh                      # ask about each part
-./install.sh --minimal            # the base only, no questions (installed parts are kept)
-./install.sh --with accurate,watchdog,recorder
-./install.sh --remove watchdog    # take a part out; recordings and transcripts are not touched
-./install.sh --status             # what is installed
-./install.sh --rebuild            # also rebuild the apps (macOS asks for mic/Full Disk Access again)
-./install.sh --upgrade            # upgrade the accurate pass's Python packages
-```
-
-Re-running keeps every part and setting you have. Installed apps are not rebuilt unless you
-pass `--rebuild`: a rebuild changes their signature, so macOS asks for the microphone again and
-the importer loses Full Disk Access. Without the accurate pass, the fast drafts are the final
-transcripts and the watchdog doesn't count them as late.
+Re-running `install.sh` is safe: an agent that exists keeps its settings, and only its program
+paths are refreshed. Choices saved in Set up… or More settings… before the agents existed are applied to them.
 
 The log is in `~/Library/Logs/meeting-transcriber.log`. No `processing` lines while
 recordings sit in `Meetings/Inbox` means the agent isn't starting: check
@@ -89,8 +84,8 @@ recordings sit in `Meetings/Inbox` means the agent isn't starting: check
 
 `watchdog.sh` runs every 30 minutes and posts a "Lectern needs a look"
 notification when:
-- an agent of the pipeline (`meeting-transcriber`, `.nightly`, `voicememo-import`,
-  `voicememo-sync`) isn't loaded or its last run failed. Exit 78 means launchd could not
+- an agent of the pipeline (`meeting-transcriber`, `.nightly`, and on older installs
+  `voicememo-import` and `voicememo-sync`) isn't loaded or its last run failed. Exit 78 means launchd could not
   start the program at all, as in the 2026-10-13 outage;
 - the fast pass hasn't finished a run for an hour (`STALE_MINUTES`) while the Mac has been
   awake;
@@ -122,7 +117,7 @@ if the symlink isn't accepted).
 **Tip for better speaker labels:** put the headcount in the name, e.g.
 `Game night (5 people)`. The transcriber reads `N people`, `N speakers` or `Np`.
 
-### Mac: menu bar button (Lectern, built as MeetingRecorder.app)
+### Lectern.app (Dock and menu bar)
 
 The app icon (a lectern with a waveform on its front) is `app/icon/lectern.svg`;
 `app/icon/make_icon.sh` renders it to the committed `Lectern.icns` after an edit.
@@ -131,24 +126,39 @@ A mic icon in the menu bar. Click it → **Record…** (name the meeting, e.g.
 `Design review (3 people)`) or **Record for class ▸** (one click, named after the
 class). While recording, the icon turns into a red dot with the elapsed time.
 Click → **Stop & save** and the file lands in `Inbox/`, where the transcriber
-picks it up within minutes. The menu also opens the Transcripts/Inbox folders and
-the log, and can start the accurate pass by hand (with a GPU host set, that starts
-the nightly agent, which knows the host).
+picks it up within minutes. The menu is only that, plus **Open Lectern** and **Quit**.
+Schedule, settings, folders, the log and running the accurate pass by hand are in the app.
 
-**Status…** (⌘,) opens a window with:
-- **Health:** "All good", or the problems `watchdog.sh --dry-run` finds (the same check
-  that notifies).
-- **Pipeline:** the recording in progress, what waits in the Inbox, drafts waiting for
-  the accurate pass, where that pass runs and how many jobs are out, when the transcriber
-  last ran, and the next class with when it will ask.
-- **Recent lectures:** the newest six with their audio rating. Click the class for the
-  transcript, or **Notes** for the notes.
+**Open Lectern** (⌘,) opens the app: a sidebar of pages beside grouped settings, with
+**Record** in the toolbar (it turns into **Stop** while recording, and the window's subtitle
+shows the elapsed time). On macOS 26 and later the sidebar, toolbar and buttons are Liquid
+Glass; older macOS gets the same layout in the previous look. The menu bar of the app
+(**File**, **View**, **Lectern → Settings…**) is there while the window is open. The status
+item stays **Record…**, **Open Lectern** and **Quit**.
+
+- **Overview:** "All good", or the problems `watchdog.sh --dry-run` finds (the same check
+  that notifies). A **Record** card (pick a class, or name the recording), then the pipeline:
+  where recordings are saved, what waits in the Inbox, drafts waiting for the accurate pass,
+  where that pass runs and how many jobs are out, when the transcriber last ran, and the next
+  class with when it will ask. Buttons open the Transcripts and Inbox folders and the log, and
+  run the accurate pass now (with a GPU host set, that starts the nightly agent, which knows
+  the host).
+- **Lectures:** the newest six with their audio rating. Click the title for the transcript,
+  or **Notes** for the notes.
+- **Schedule:** where the class times come from and the next class. Drop a photo, PDF or
+  calendar file on the window, upload or paste one, or go back to the calendar.
+  **Clear schedule** forgets the upload and the class times: no reminders until you upload
+  or paste a schedule, or choose **Use calendar** (the calendar isn't read in the meantime).
+  A successful import shows the week it kept and the classes it detected.
+- **Models:** which draft and accurate model to run, sized to this Mac's memory.
+  See [Models](#models).
 - **Settings:** whether this Mac asks to record when a class starts, and how long after
-  the start it asks (10 minutes by default).
+  the start it asks (10 minutes by default). **Set up…**, **More settings…** and
+  **Advanced settings…** are here too.
 
 The menu has no status line. A message that needs seeing, such as unsaved recordings, no
 microphone access, a failed save or a recording cut short by the lid, appears as a ⚠ item
-that opens the window.
+that opens the app.
 
 ```sh
 app/build.sh              # build, install to ~/Applications, launch
@@ -180,15 +190,15 @@ exactly as Stop & save would. Two further guards:
 So keep the lid open for the whole class. There is no way to record with the laptop shut.
 
 Self-tests (not run by `app/build.sh`; run them after changing the app):
-- `MeetingRecorder --selftest <folder>` records 3 s into that folder and quits:
+- `Lectern --selftest <folder>` records 3 s into that folder and quits:
   record → stop → save works and the menu thread stays free (the first version
   froze its own menu while recording).
-- `MeetingRecorder --selftest-lid <folder>` simulates a lid close 2 s in; the
+- `Lectern --selftest-lid <folder>` simulates a lid close 2 s in; the
   status file must say `stopped because the lid was closed`.
 
 #### Recovering an unsaved recording
 
-In-progress audio lives in `~/Library/Application Support/MeetingRecorder/`
+In-progress audio lives in `~/Library/Application Support/Lectern/`
 until Stop moves it to the Inbox. If the app is killed mid-recording, that
 `.m4a` has all the audio but no index ("moov atom not found"). To rebuild it:
 
@@ -223,7 +233,7 @@ Ten minutes after a lecture is due to start (10 past the hour), your Mac asks
 whether to record it. Tutorials count only for classes that ask for them;
 labs, office hours and the like are left out.
 
-- **Schedule: your calendar.** At launch and every 6 hours, Lectern reads the next
+- **Schedule: your calendar, or a file you upload.** At launch and every 6 hours, Lectern reads the next
   14 days of the calendars in the macOS Calendar app (iCloud, Google, Exchange:
   whatever you've added there; it asks for access once), so a class you move or
   cancel is followed. An event counts when its title is a vocab class's `@match:`
@@ -232,15 +242,27 @@ labs, office hours and the like are left out.
   `@remind: lectures, tutorials`). `Calc Lab`, `Physics Practical`,
   `Calc Office hours`, all-day and cancelled events don't. The recording is named
   after that vocab class (Calc → Calculus). The last schedule is cached in
-  `~/Library/Application Support/MeetingRecorder/classes.json`; if the calendar
+  `~/Library/Application Support/Lectern/classes.json`; if the calendar
   can't be read, the cache stays.
   - Alternatives: if `~/.config/google-calendar-mcp/` holds a
     [Google Calendar MCP](https://github.com/nspady/google-calendar-mcp) sign-in
     (`GOOGLE_CALENDAR_MCP_DIR`), Lectern reads your primary Google Calendar through
     Google's API instead. `CANVAS_MCP_URL` can name an MCP server with a
     `class_schedule` tool, used only when there's no schedule at all yet.
-- **Mac.** From 10 to 17 minutes after a class's calendar start (the 10 is a
-  setting in the **Status…** window, which can also turn this off), if you've used the Mac
+  - **Or upload one.** **Open Lectern** takes a
+    photo or screenshot, a PDF, an `.ics`, a `.csv`, a `.json`, or plain text. Lectern reads the
+    courses it knows (a code like `MATH101`, or a name from that class's `@match:` list) and a
+    start time. Labs, practicals, studios and tutorials you didn't ask for are left out, same as
+    the calendar. The next 14 days are kept, and the file is read again every 6 hours, so a
+    weekly timetable moves forward and later dates in a term list come up on their own. When
+    you import, you can set the last day of classes; after that day the uploaded schedule
+    stops, and Lectern shows the week it kept and the classes it detected. While
+    an upload is loaded it replaces the calendar; **Use calendar** goes back.
+    **Clear schedule** forgets the upload and the class times until then.
+    Dropping a file on the window does the same thing. A banner asks you to record when
+    each class starts (macOS won't post a system notification for this app).
+- **Mac.** From 10 to 17 minutes after a class's start (the 10 is a
+  setting in the app (**Open Lectern**), which can also turn this off), if you've used the Mac
   in the last 2 minutes, the lid is open, the screen is unlocked and nothing is
   recording, a banner in the top-right corner asks "Record the MATH101
   lecture?". **Record** starts recording under the class's name; **Not
@@ -249,18 +271,14 @@ labs, office hours and the like are left out.
   recording starts. Each class is asked about once. (It's the app's own banner,
   not a system notification: macOS refuses notifications to this ad-hoc signed
   app: "Notifications are not allowed for this application".)
-- The app also writes `Meetings/record-reminder.json` to iCloud Drive (every
-  minute of every reminder window → the class). It was read by an iPad
-  automation that isn't supported for now
-  ([iPad record reminder](#ipad-record-reminder)).
 - Log lines start with `record-reminder:` in `~/Library/Logs/meeting-transcriber.log`.
 - Tests: `app/build.sh --build-only && app/selftest.sh` (schedule parsing on
-  `app/testdata/`, the iPad table, December → January, the reminder's decisions
+  `app/testdata/`, the reminder windows, December → January, the reminder's decisions
   with a stand-in, the real banner opening and closing, the settings, and the
   status window on a made-up pipeline).
   `--selftest-status <folder>` draws that window with the real data, with no mic,
   to `<folder>/status.png`.
-  `open -a MeetingRecorder --args --test-reminder` shows a sample banner for
+  `open -a Lectern --args --test-reminder` shows a sample banner for
   20 s; its Record button only writes a log line.
 
 ## What you get
@@ -321,7 +339,7 @@ After the accurate pass, two more things change in course recordings:
     hotwords. It's off until the reference clips show whether it helps.
 
 - **Study notes**, `<name>.notes.md`, copied to the course folder next to the transcript.
-  Off unless `NOTES=1`. `notes.py` asks Claude (`claude -p`, Sonnet, your claude.ai login) to turn the transcript into
+  Off unless you tick **Write study notes** in More settings… (`NOTES=1`). `notes.py` asks Claude (`claude -p`, Sonnet, your claude.ai login) to turn the transcript into
   notes, using only what it says, with words that were probably misheard marked (?):
   - a summary; key terms with the definitions given in class; formulas in LaTeX;
   - **logistics** (deadlines, tests, labs, what to prepare, room or time changes), each with
@@ -332,7 +350,7 @@ After the accurate pass, two more things change in course recordings:
   (`NOTES_PER_RUN`), so a big `--redo-all` doesn't use up the plan's limits.
   - Logistics also go into `Meetings/notices.json`. Those from lectures of the last 7 days
     send a notification.
-  - `./transcribe_meetings.py --notes [--limit N]` writes notes by hand; `NOTES=0` turns them off.
+  - `./transcribe_meetings.py --notes [--limit N]` writes notes by hand; unticking the box turns them off.
   - Only the transcript's text goes to Claude, never the audio. A 50-minute lecture takes
     about 25 s.
 
@@ -360,7 +378,7 @@ Every recording is transcribed twice:
 2. **Accurate pass (overnight, plugged in).** A second launchd job,
    `com.$USER.meeting-transcriber.nightly`, checks every 30 minutes. Between
    01:00 and 07:00, while on AC power, it re-transcribes every draft with
-   **Qwen3-ASR 1.7B** (mlx-audio, `vendor/venv`), about 5–6 minutes per
+   **Qwen3-ASR 1.7B** (mlx-audio, in Application Support/Lectern/venv), about 5–6 minutes per
    lecture. It works in this order:
    - takes the fast draft's turns (who spoke when), plus any speech pyannote hears that the
      draft has no words for;
@@ -386,8 +404,9 @@ Every recording is transcribed twice:
    It stops at 07:00, or when you unplug, and picks up where it left off the
    next night.
 
-The Mac has to be awake for the accurate pass. To wake it every night, run once:
-`sudo pmset repeat wakeorpoweron MTWRFSU 01:30:00`. One night awake and plugged in
+The Mac has to be awake for the accurate pass. To wake it every night, choose **Wake it at
+1:30** in More settings… (it runs `pmset repeat wakeorpoweron MTWRFSU 01:30:00` and asks for your
+password). One night awake and plugged in
 clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog
 says so.
 
@@ -427,12 +446,9 @@ uv venv --python 3.12 ~/meeting-asr/venv
 uv pip install --python ~/meeting-asr/venv/bin/python qwen-asr soundfile numpy
 ~/meeting-asr/venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3-ASR-1.7B')"
 ```
-Then authorize the Mac's key on it (`ssh-copy-id me@gpu-box`) and choose the `gpu` part:
-```sh
-ACCURATE_HOST=me@gpu-box ./install.sh --with gpu
-```
-(Without `ACCURATE_HOST`, the installer asks for the login.) It replaces the accurate pass on
-this Mac if you had that; `./install.sh --with accurate` switches back.
+Then authorize the Mac's key on it (`ssh-copy-id me@gpu-box`) and name it in More settings… →
+**An always-on machine** → Another machine (`me@gpu-box`). That writes `ACCURATE_HOST` into
+the nightly agent and reloads it.
 Jobs in progress are listed in `~/Library/Caches/meeting-transcriber-remote/`, and on the
 host in `~/meeting-asr/jobs/`.
 
@@ -488,39 +504,107 @@ A three-model majority vote never beat the best single model on either set, so t
 doesn't vote. Granite 5.0 is the only candidate left, and only the corrected lecture clips
 can say whether it helps on real lectures.
 
+## Models
+
+The default stays what those measurements picked: Parakeet v2 for the draft, Qwen3-ASR 1.7B
+8-bit for the accurate pass. The other rows are the same families at sizes that fit a smaller
+Mac, or a multilingual draft when a lecture is not in English. They are not new architectures.
+Granite, Canary, VibeVoice and Voxtral stayed out: on the sets above they lost, or the MLX
+build produced empty output.
+
+Switch in the app (**Open Lectern** → Models). A choice for each machine sets the
+recommended pair: **8 GB** Light 0.6B, **16 GB** Standard 1.7B 8-bit, **24 GB** Standard
+(Full fits there too), **GPU 8 GB** 1.7B at full precision, **GPU 4 GB** 0.6B. This Mac's
+row is marked. The two menus still list every model, including 110M, Ultra, v3, Redux, the
+4-bit builds, and Off. The choice is saved to
+`~/Library/Application Support/Lectern/models.json` and the next pipeline run reads
+it. The first run of a model downloads it. Transcripts already finished are left as they are.
+`MODEL_FAST` and `MODEL_ACCURATE` override the file for one run (`110m`, `qwen06`, `off`, …).
+With no file, `ASR_MODEL` / `ACCURATE_MODEL` still apply, which is how an existing install
+behaves until the window is used.
+
+On a GPU host the accurate pass is full precision. 4-bit and 8-bit are the Mac's copy of the
+same size: 0.6B or 1.7B. A 0.6B job downloads `Qwen/Qwen3-ASR-0.6B` on the host the first time.
+
+The window tags an accurate model **tight** when less than 6 GB would be left after it loads,
+and **too big** under 4 GB. The tag uses this Mac's memory. Draft models all sit under 1 GB
+on the Neural Engine, so the tag is about the accurate pass.
+
+| Draft | Memory | What it is |
+|---|---|---|
+| English, Parakeet v2 | ~0.8 GB | English only. Highest English recall of these. LibriSpeech test-clean ~2.0% (Core ML int8, not this pipeline's lectures). Default |
+| English, 110M | ~0.3 GB | English only. Test-clean ~3.0%, 102× realtime, peak 0.3 GB (FluidAudio, M2) |
+| 25 languages, Ultra | ~0.8 GB | 25 European languages. LibriSpeech 2.13% / 3.81%, FLEURS mean 11.7% vs v3's 14.8% (FluidAudio, full sets) |
+| 25 languages, v3 | ~0.8 GB | The previous multilingual draft. LibriSpeech 2.27% / 4.12% |
+| 25 languages, Redux | 220 MB download | Same languages as v3, macOS 15+. Test-clean 2.71% and slower (84× vs 129×). For a small disk |
+
+| Accurate pass | On this Mac | On a GPU host | What it is |
+|---|---|---|---|
+| Off | — | — | The draft stands. The watchdog does not call a draft late |
+| Smallest, 0.6B 4-bit | ~0.5 GB | 0.6B bf16, ~4 GB | Clean-English sample 2.37% vs 2.33% for 8-bit 0.6B. Not scored here |
+| Light, 0.6B | ~1 GB | 0.6B bf16, ~4 GB | Same sample 2.33%, against 1.94% for 1.7B. Fits an 8 GB Mac |
+| Compact, 1.7B 4-bit | ~2.5 GB | 1.7B bf16, ~8 GB | Faster than 8-bit. Not the build measured on TED and AMI |
+| Standard, 1.7B 8-bit | ~3.3 GB | 1.7B bf16, ~8 GB | Measured here: TED-LIUM 2.06%, AMI distant mic 19.86%. Default |
+| Full, 1.7B | ~5 GB | 1.7B bf16, ~8 GB | Same weights as the host. TED 2.04% there, against 2.06% for 8-bit |
+
+Sources for the rows that are not this pipeline's own table: FluidAudio's Parakeet Ultra and
+Redux notes and the 110M model card; mlx-qwen3-asr's 100-clip LibriSpeech sample (Sept 2026);
+an M5 MLX memory benchmark for the 1.7B peaks (4-bit 2.5 GB, 8-bit 3.3 GB, bf16 4.8 GB).
+An 8 GB Mac can run the draft and the 0.6B accurate pass. 16 GB fits Standard. Full wants
+about 5 GB, so on 16 GB it still fits overnight; it is comfortable on 24 GB.
+
 ## Settings
 
-Pass these as environment variables to `install.sh`, e.g. `DIARIZER=nemotron ./install.sh --minimal`.
-`CLASSIFIER` and `NOTES` are set by the `sorting` and `notes` parts, and `ACCURATE_HOST` by `gpu`.
-Re-running the installer keeps the values the agents already have:
+Every setting is in the app; `install.sh` takes none. The app writes them into the launchd
+agents' environment (`~/Library/LaunchAgents/com.$USER.meeting-transcriber*.plist`) and keeps a
+copy in `~/Library/Application Support/Lectern/setup.json`, which a re-install applies
+again.
+
+**Set up…** (Open Lectern → Settings):
+
+| In the app | Variable | Default |
+|---|---|---|
+| Where should recordings go? | `MEETINGS_DIR` | iCloud Drive/Meetings, or any folder you choose in iCloud Drive. Any synced folder works, e.g. Dropbox, Google Drive or Syncthing (use this for Android) |
+| Which model? (and Open Lectern → Models) | `models.json` choice; `ASR_MODEL` / `ACCURATE_MODEL` only without one | the pair recommended for this Mac |
+
+**More settings…** (Open Lectern):
+
+| In the app | Variable | Default |
+|---|---|---|
+| When should a recording be transcribed? | `ONLY_ON_AC`, `TRANSCRIBE_WHEN` | soon, on battery too |
+| An always-on machine | `ACCURATE_HOST` | empty: this Mac, overnight |
+| When this Mac is asleep | `NIGHT_START` / `NIGHT_END` (`0`/`0` = fast drafts only), the 1:30 wake | `1` / `7`, no wake |
+| Claude → Sort recordings with Claude Haiku | `CLASSIFIER` | `rules`: timetable and word lists only, nothing leaves the Mac. Ticked: `haiku`, falling back to the rules |
+| Claude → Write study notes | `NOTES` | `0` |
+
+**Advanced settings…** (Open Lectern). An empty field is the default:
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `DIARIZER` | `pyannote` | `pyannote` = community-1: any number of speakers, uses the headcount hint. `nemotron` = NVIDIA Nemotron 3: at most 8 speakers, ignores the hint |
-| `ASR_MODEL` | `v2` | Parakeet `v2` (English only, most accurate) or `v3` (25 European languages) |
-| `MEETINGS_DIR` | iCloud Drive/Meetings | Any synced folder, e.g. Dropbox, Google Drive or Syncthing (use this for Android) |
 | `SETTLE_SECONDS` | `60` | A file must be unchanged this long before it's processed (still being written or synced). The job waits this out in the same run rather than leaving the file for the 10-minute fallback |
-| `ONLY_ON_AC` | `0` | `1` = only process while plugged in |
 | `VOCAB_MIN_SIM` | `0.85` | How closely a heard word must match a vocab term before it's swapped |
-| `NIGHT_START` / `NIGHT_END` | `1` / `7` | Hours when the accurate pass may run |
-| `CLASSIFIER` | `rules` | `rules` = timetable and word lists only, nothing leaves the Mac; `haiku` = ask Claude Haiku via `claude -p`, falling back to the rules |
-| `CLASSIFIER_MIN_CONFIDENCE` | `0.7` | Below this, Haiku's answer counts as "don't know" and the file stays unsorted |
-| `CLASSIFIER_TIMEOUT` | `90` | Seconds to wait for Haiku before using the rules |
-| `CLASSIFIER_MODEL` / `CLAUDE_BIN` | `haiku` / auto | Model alias for `claude -p`, and where the `claude` binary is (default `~/.local/bin/claude`) |
+| `SLIDE_TERMS` | `0` | `1` = add the matched slides' distinctive words to the accurate model's hotwords |
 | `CLASSIFY_MARGIN` | `2.0` | (Rules) How clearly the best class must beat the runner-up before a file is auto-sorted by content |
 | `CLASSIFY_MIN_SCORE` | `0.8` | The least a class must score at all before a file is auto-sorted into it |
 | `CLASSIFY_BREADTH` | `10` | Different class terms that must be heard for a full score |
+| `SEM_MIN` / `SEM_GAP` | `0.55` / `0.05` | (Rules) How close what was said must be to one class, and how far ahead of the next, before semantic similarity sorts it |
 | `TIMETABLE_WINDOW` / `TIMETABLE_MIN` | `25` / `2` | Minutes either side of a start time that count as the same weekly slot / earlier recordings needed in it |
-| `ACCURATE_MODEL` | `mlx-community/Qwen3-ASR-1.7B-8bit` | MLX model for the accurate pass (on a GPU host: `Qwen/Qwen3-ASR-1.7B`) |
-| `ACCURATE_HOST` | (empty) | SSH login on a machine with an NVIDIA GPU to run the accurate pass on, whenever a draft waits. Empty = this Mac, overnight |
-| `ACCURATE_REMOTE_DIR` | `meeting-asr` | On that host, the folder under `$HOME` holding `venv/` and `jobs/` |
+| `CLASSIFIER_MODEL` | `haiku` | Model alias for `claude -p` when sorting |
+| `CLASSIFIER_MIN_CONFIDENCE` | `0.7` | Below this, Haiku's answer counts as "don't know" and the file stays unsorted |
+| `CLASSIFIER_TIMEOUT` | `90` | Seconds to wait for Haiku before using the rules |
+| `NOTES_MODEL` / `NOTES_PER_RUN` / `NOTES_TIMEOUT` | `sonnet` / `4` / `420` | Study notes: the `claude -p` model, how many lectures per run, seconds per lecture |
+| `CLAUDE_BIN` | auto | Where the `claude` binary is (default `~/.local/bin/claude`, or PATH) |
+| `ACCURATE_REMOTE_DIR` | `meeting-asr` | On the GPU host, the folder under `$HOME` holding `venv/` and `jobs/` |
 | `ACCURATE_WAIT_MINUTES` | `10` | How long one run keeps collecting the jobs it sent before it hands back to the 30-minute schedule |
-| `SLIDE_TERMS` | `0` | `1` = add the matched slides' distinctive words to the accurate model's hotwords |
-| `NOTES` / `NOTES_MODEL` / `NOTES_PER_RUN` | `0` / `sonnet` / `4` | Study notes after the accurate pass: on/off, the `claude -p` model, how many lectures per run |
 | `STUCK_MINUTES` | `120` | (Watchdog) How long a recording may sit in the Inbox |
 | `STALE_MINUTES` | `60` | (Watchdog) How long the Mac may be awake without the fast pass finishing a run |
 | `DRAFT_DAYS` | `3` | (Watchdog) Days a lecture may stay a fast draft |
 | `REPEAT_HOURS` | `6` | (Watchdog) Hours between repeat notifications for the same problem (drafts: 24) |
+
+For one run by hand, the scripts still read environment variables: `MODEL_FAST` /
+`MODEL_ACCURATE` override the saved model choice (a menu id such as `v2`, `110m`, `ultra`,
+`qwen06`, `qwen17-8bit`, `off`), and any variable above works the same way.
 
 To transcribe a file by hand, without moving it anywhere:
 `./transcribe_meetings.py ~/Downloads/call.m4a`
@@ -528,10 +612,14 @@ To transcribe a file by hand, without moving it anywhere:
 ## Uninstall
 
 ```sh
-for l in com.$USER.meeting-transcriber com.$USER.meeting-transcriber.nightly com.$USER.meeting-transcriber.watchdog com.$USER.voicememo-import com.$USER.voicememo-sync; do
+for l in com.$USER.meeting-transcriber com.$USER.meeting-transcriber.nightly com.$USER.meeting-transcriber.watchdog com.$USER.voicememo-import com.$USER.voicememo-sync com.$USER.meeting-recorder; do
   launchctl bootout gui/$(id -u)/$l; rm ~/Library/LaunchAgents/$l.plist
 done
+osascript -e 'quit app "Lectern"' -e 'quit app "MeetingRecorder"'
+rm -rf ~/Applications/Lectern.app ~/Applications/MeetingRecorder.app ~/Applications/VoiceMemoImporter.app
 ```
+Your recordings and transcripts stay where Set up… put them, and the app's choices stay in
+`~/Library/Application Support/Lectern/`.
 
 ## Classes and custom vocabulary
 
@@ -563,7 +651,7 @@ A recording belongs to a class if either of these holds:
 Otherwise the class is worked out after the fast pass, by Claude Haiku when it
 can be reached and by the rules below when it can't.
 
-#### Haiku (`CLASSIFIER=haiku`, opt-in)
+#### Haiku (opt-in: More settings… → Claude, `CLASSIFIER=haiku`)
 
 `claude -p --model haiku` is given each class's `@about:` description and first
 25 terms, the recording's start time and length, the weekly-slot history as a
@@ -608,7 +696,7 @@ the fallback exists for; normal use is a handful of calls a day.
 To re-check after changing the prompt or the class descriptions, classify the
 existing transcripts again and compare with the folders they are in.
 
-#### The rules (`CLASSIFIER=rules`, the default)
+#### The rules (the default, `CLASSIFIER=rules`)
 
 3. **it started in a weekly slot that has always been one class.** The start time
    comes from the file name (`2026-10-02 14.11 …`, which the menu bar recorder
@@ -624,6 +712,13 @@ existing transcripts again and compare with the folders they are in.
    down when fewer than 10 different terms are heard (`CLASSIFY_BREADTH`). Real
    lectures score a median of about 11; without the floor, two AI-conference
    talks with tiny scores were once filed as Programming.
+5. **what was said is semantically close to one class.** When the word list doesn't
+   decide, the transcript is compared with each class's `@about` line and terms by
+   the Mac's on-device sentence embedding. Nothing is uploaded. The nearest class
+   is used only when it scores at least 0.55 (`SEM_MIN`), leads the runner-up by
+   0.05 (`SEM_GAP`), and is closer than a club meeting, a conference talk, or a
+   deadline announcement. A recording whose name already contains the class is not
+   re-sorted. **Record…** with no class in the name is the path that uses this.
 
 If the timetable and the content each name a different class, the file is left
 unsorted. Unsorted files land in `Transcripts/` directly and the log says why
@@ -734,76 +829,15 @@ roughly 20 minutes.
 
 ## Not supported for now: iPhone and iPad
 
-Lectern is focused on recording with a MacBook, and nothing below is supported or tested at the
-moment. It describes code still in the repo from an earlier setup and may be removed. To
-transcribe a recording made elsewhere, copy the file into `iCloud Drive/Meetings/Inbox`.
+Lectern is built around one MacBook that records and transcribes. Earlier versions had two
+iPhone/iPad pieces, both removed in December 2026 and kept only in the git history:
 
-### Voice Memos importer
+- **The Voice Memos importer** (`importer/`, `VoiceMemoImporter.app`), which copied memos
+  synced from an iPhone or iPad into the Inbox, and the **iPhone or iPad** choice in Set up….
+- **The iPad record reminder**: the app wrote `Meetings/record-reminder.json` for a Shortcuts
+  automation that offered to start a Voice Memos recording when GoodNotes opened.
 
-Record in **Voice Memos** and stop. That's all: the memo syncs to the Mac
-through iCloud, and `VoiceMemoImporter.app` copies it into `Inbox/` within
-5 minutes of arriving, as `2026-10-01 14.15 <memo title>.m4a`. Voice Memos keeps
-recording with the screen locked, which the Shortcuts "Record Audio" action is
-reported not to do.
-
-One-time setup:
-1. On each device, and on the Mac: Settings → *your name* → iCloud → **Voice Memos** on.
-2. On the Mac: `./install.sh --with importer`, then System Settings → Privacy & Security →
-   **Full Disk Access** → `+` → `~/Applications/VoiceMemoImporter.app`. macOS
-   protects the Voice Memos folder; this grants access to that one small tool
-   rather than to Python. Repeat the grant after any rebuild of the importer.
-
-Details:
-- **Voice Memos stays open on the Mac, hidden.** This Mac only downloads memos
-  from iCloud while the Voice Memos app is running (measured: nothing arrived
-  for 20 minutes until it was opened; nudging `voicememod` alone did nothing).
-  `importer/build.sh` installs a second job, `com.$USER.voicememo-sync`, that
-  starts the app hidden every 5 minutes if it isn't running. You'll see its
-  Dock icon; quitting it is harmless, it comes back.
-- Only memos recorded **after the first run** are imported, so your existing
-  memos stay private. For older ones: `VoiceMemoImporter --since 2026-09-01`.
-  `--dry-run` shows what would be imported.
-- Renaming a memo to include the course (`Calc`, `Physics`…) or a headcount is
-  optional; the class is detected from content. An untitled memo is imported as
-  `… Voice Memo.m4a` (Voice Memos labels those with a raw timestamp, which is
-  ignored).
-- A memo with no speech in it ends up in `Meetings/Failed/` ("no speech
-  recognised"), with a notification.
-- A memo is left alone until it has been unchanged for 2 minutes, so nothing is
-  imported mid-recording or mid-sync.
-- Every memo is imported, class or not. Non-class memos just end up unsorted in
-  `Transcripts/`; delete what you don't want.
-- Log lines start with `voicememo-import:` in `~/Library/Logs/meeting-transcriber.log`.
-
-Without the importer: open the memo → Share → **Save to Files** →
-`iCloud Drive/Meetings/Inbox`.
-
-### iPad record reminder
-
-The Mac app writes `Meetings/record-reminder.json` to iCloud Drive: every minute of every
-reminder window → the class, e.g. `"2026-10-22 14:10": "MATH101 lecture, Hall 1130 (Thu Oct 22 14:00)"`.
-This Shortcuts automation read it when GoodNotes opened and offered to start a Voice Memos
-recording. Setup: Shortcuts → **Automation** → **+** →
-**App** → GoodNotes → **Is Opened** → **Run Immediately** → Next → **New
-Blank Automation**, then add:
-
-1. **Get File**: iCloud Drive, path `Meetings/record-reminder.json`; turn off
-   *Error If Not Found*.
-2. **Get Dictionary from Input** (the file).
-3. **Format Date**: *Current Date*, custom format `yyyy-MM-dd HH:mm`.
-4. **Get Dictionary Value**: get *Value* for *Formatted Date* in *Dictionary*.
-5. **If** *Dictionary Value* has any value:
-   1. **Get File**: iCloud Drive, path `Shortcuts/record-reminder-asked.txt`;
-      turn off *Error If Not Found*.
-   2. **If** *File* contains *Dictionary Value* → **Stop This Shortcut**.
-      End If.
-   3. **Save File**: the text *Dictionary Value* to iCloud Drive,
-      `Shortcuts/record-reminder-asked.txt`; *Ask Where to Save* off,
-      *Overwrite If File Exists* on. (So you're asked once per class, however
-      often you open GoodNotes.)
-   4. **Choose from Menu**, prompt "Record the *Dictionary Value*?", items
-      **Record** and **Not now**. Under Record: **Record a new voice memo**
-      (Voice Memos). Under Not now: nothing.
-6. End If.
-
-Keep a Smart Folio-style cover open while recording: closed, it cuts the iPad's mic in hardware.
+An older install keeps working until you remove it: the importer's agents
+(`com.$USER.voicememo-import`, `com.$USER.voicememo-sync`) and the app stay where they are,
+and the uninstall commands above still remove them. To transcribe a recording made on
+another device, copy the file into `Meetings/Inbox`.

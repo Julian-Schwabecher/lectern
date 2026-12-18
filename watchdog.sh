@@ -5,6 +5,7 @@
 #   - that the fast pass still finishes runs (it rewrites a status file each time),
 #   - recordings that sat in Meetings/Inbox for over STUCK_MINUTES (default 120),
 #   - lectures (2 min or longer) still a fast draft after DRAFT_DAYS (default 3) days.
+#     A status line "accurate off" means that pass was turned off, so a draft is not late.
 # A problem must turn up on two checks in a row before it notifies (the first check after a wake
 # can run before the transcriber has caught up), then again at most every REPEAT_HOURS (6; 24
 # for drafts). Plain zsh and system tools only, so it keeps working when Homebrew's Python
@@ -22,8 +23,16 @@ HERE="${0:A:h}"
 U="${USER:-$(id -un)}"
 LABEL="com.$U.meeting-transcriber.watchdog"
 LOG="$HOME/Library/Logs/meeting-transcriber.log"
-STATUS="$HOME/Library/Caches/meeting-transcriber.status"
+STATUS="${WATCHDOG_STATUS:-$HOME/Library/Caches/meeting-transcriber.status}"
 STATE="$HOME/Library/Caches/meeting-transcriber-watchdog.state"
+# --install keeps the thresholds the installed agent has (Advanced settings… in the app writes them there).
+if [[ $1 == --install && -f "$HOME/Library/LaunchAgents/$LABEL.plist" ]]; then
+  for k in STUCK_MINUTES STALE_MINUTES DRAFT_DAYS REPEAT_HOURS; do
+    [[ -n "${(P)k:-}" ]] && continue
+    v="$(/usr/bin/plutil -extract "EnvironmentVariables.$k" raw "$HOME/Library/LaunchAgents/$LABEL.plist" 2>/dev/null || true)"
+    [[ -n "$v" ]] && typeset -g "$k=$v"
+  done
+fi
 STUCK_MINUTES="${STUCK_MINUTES:-120}"
 STALE_MINUTES="${STALE_MINUTES:-60}"
 DRAFT_DAYS="${DRAFT_DAYS:-3}"
@@ -110,7 +119,7 @@ fi
 
 # 3. and 4. From the status file: recordings the last run left in the Inbox that had already
 #    waited STUCK_MINUTES by then, and drafts the accurate pass hasn't replaced in DRAFT_DAYS.
-stuck=0 oldest=0 old_drafts=0
+stuck=0 oldest=0 old_drafts=0 accurate_off=0
 if (( written )); then
   while read -r kind t rest; do
     case $kind in
@@ -120,11 +129,12 @@ if (( written )); then
         (( oldest == 0 || t < oldest )) && oldest=$t ;;
       draft)
         (( ${rest%% *} >= 120 && EPOCHSECONDS - t > DRAFT_DAYS * 86400 )) && (( old_drafts += 1 )) ;;
+      accurate)
+        [[ $t == off ]] && accurate_off=1 ;;
     esac
   done < $STATUS
 fi
-# Without the accurate pass installed, drafts are the final transcripts.
-[[ -e $HOME/Library/LaunchAgents/$FAST.nightly.plist ]] || old_drafts=0
+(( accurate_off )) && old_drafts=0
 (( stuck == 1 )) && found[inbox]="1 recording has waited in Meetings/Inbox since $(when $oldest)."
 (( stuck > 1 )) && found[inbox]="$stuck recordings have waited in Meetings/Inbox since $(when $oldest)."
 wait_note="after $DRAFT_DAYS days: the accurate pass needs the Mac awake on power 01:00-07:00."

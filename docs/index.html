@@ -43,8 +43,13 @@
   .btn:hover { filter: brightness(1.06); }
   .meta { margin-top: 20px; font-size: 14px; color: #a9b0c0; }
   .shot { align-self: end; }
-  .shot img { width: 100%; display: block; border-radius: 14px 14px 0 0; background: #fff;
+  .shot img, .shot video { width: 100%; display: block; border-radius: 14px 14px 0 0; background: #141a27;
               box-shadow: 0 -10px 60px rgba(0, 0, 0, .45); }
+  @media (prefers-reduced-motion: reduce) {
+    .shot video { display: none; }
+    .shot img.poster { display: block; }
+  }
+  .shot img.poster { display: none; }
 
   section { padding: 80px 0; }
   section + section { border-top: 1px solid var(--line); }
@@ -106,7 +111,11 @@
       </div>
       <p class="meta">Free and open source (MIT) · Apple Silicon MacBooks · macOS 13+ · Mac only for now</p>
     </div>
-    <div class="shot"><img src="images/status-window.png" alt="Lectern's status window showing recent lectures, audio quality and notes"></div>
+    <div class="shot">
+      <video src="images/demo.mp4" poster="images/demo-poster.png" autoplay muted loop playsinline
+             aria-label="Lectern recording a Calculus lecture, then showing recent transcripts and the class schedule"></video>
+      <img class="poster" src="images/demo-poster.png" alt="Lectern recording a Calculus lecture from the Overview page">
+    </div>
   </div>
 </header>
 
@@ -148,7 +157,7 @@
     <h2>How it works</h2>
     <p class="sub">Plain files, launchd agents and open models. No accounts, no server, no subscription.</p>
     <div class="flow">
-      <div class="card"><div class="t">Record</div><p>The menu bar app, the terminal, or audio files and Otter.ai exports you drop into <code>iCloud Drive/Meetings/Inbox</code>.</p></div>
+      <div class="card"><div class="t">Record</div><p>Lectern, from the menu bar or the Dock, or audio files and Otter.ai exports you drop into <code>iCloud Drive/Meetings/Inbox</code>.</p></div>
       <div class="card"><div class="t">Draft</div><p>Parakeet TDT + pyannote on the Neural Engine. Markdown, subtitles and JSON in minutes.</p></div>
       <div class="card"><div class="t">Refine</div><p>Qwen3-ASR 1.7B overnight, or on your NVIDIA GPU in about 100 s per lecture. Instructor and Student labels, audio rating.</p></div>
       <div class="card"><div class="t">Study</div><p>Slide markers from your course PDFs, a copy in your course folder, optional notes and cloze cards.</p></div>
@@ -162,16 +171,15 @@
       <h2>Install in a few minutes</h2>
       <ol class="steps">
         <li>You need an Apple Silicon MacBook, Xcode Command Line Tools and Homebrew (<code>brew install python@3.12 ffmpeg</code>).</li>
-        <li>Clone the repo and run the installer. It sets up the transcriber, then asks about each extra: the menu bar recorder, the overnight pass, a watchdog.</li>
+        <li>Clone the repo and run the installer. It installs Lectern, which records and transcribes. <b>Set up…</b> lets you pick the rest: models, the overnight pass, Claude.</li>
         <li>Copy an example word list for each class into <code>iCloud Drive/Meetings/Vocab/</code>, then start recording.</li>
       </ol>
     </div>
-    <pre><span class="c"># the transcriber, then a question per extra</span>
+    <pre><span class="c"># Lectern: the Dock app, the menu bar and the transcriber</span>
 git clone https://github.com/Julian-Schwabecher/lectern.git
 cd lectern && ./install.sh
 
-<span class="c"># or say up front what you want</span>
-./install.sh --with recorder,accurate,watchdog</pre>
+<span class="c"># everything else: the app's Set up… window</span></pre>
   </div>
 </section>
 

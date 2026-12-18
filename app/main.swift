@@ -1,20 +1,29 @@
-// Lectern (built as MeetingRecorder.app): a menu bar Record/Stop button that saves into iCloud Drive/Meetings/Inbox,
-// where transcribe_meetings.py picks the file up. Build with app/build.sh.
+// Lectern.app: the Dock app and the menu bar recorder. The transcriber is inside the app
+// (Contents/Resources/Pipeline). Launchd runs that copy. Build with app/build.sh.
 import Cocoa
 import AVFoundation
+import Darwin
 import IOKit
 import EventKit
+import UniformTypeIdentifiers
 
 let home = FileManager.default.homeDirectoryForCurrentUser
 let env = ProcessInfo.processInfo.environment
-let meetingsDir = URL(fileURLWithPath: env["MEETINGS_DIR"]
-    ?? home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs/Meetings").path)
-let inbox = meetingsDir.appendingPathComponent("Inbox")
-let transcripts = meetingsDir.appendingPathComponent("Transcripts")
-let vocabDir = meetingsDir.appendingPathComponent("Vocab")
+var meetingsDir = initialMeetingsDirectory()
+var inbox = meetingsDir.appendingPathComponent("Inbox")
+var transcripts = meetingsDir.appendingPathComponent("Transcripts")
+var vocabDir = meetingsDir.appendingPathComponent("Vocab")
 let logURL = home.appendingPathComponent("Library/Logs/meeting-transcriber.log")
-let script = URL(fileURLWithPath: env["TRANSCRIBER"]
-    ?? home.appendingPathComponent("claude/meeting-transcriber/transcribe_meetings.py").path)
+/// The pipeline shipped in this app. TRANSCRIBER (a path to transcribe_meetings.py) overrides it.
+let pipelineDir: URL = {
+    if let t = env["TRANSCRIBER"], !t.isEmpty { return URL(fileURLWithPath: t).deletingLastPathComponent() }
+    if let res = Bundle.main.resourceURL?.appendingPathComponent("Pipeline"),
+       FileManager.default.fileExists(atPath: res.appendingPathComponent("transcribe_meetings.py").path) {
+        return res
+    }
+    return Bundle.main.bundleURL.deletingLastPathComponent()
+}()
+let script = pipelineDir.appendingPathComponent("transcribe_meetings.py")
 
 // MARK: record reminder
 // A nudge to record a class that has just started. The schedule comes from your calendar, read at launch and every
@@ -24,11 +33,14 @@ let script = URL(fileURLWithPath: env["TRANSCRIBER"]
 // ("Calc", "MATH101": a lecture), optionally followed by "Lecture"/"Lec", or by "Tut"/"Tutorial" (a tutorial, only for
 // classes whose vocab file says `@remind: lectures, tutorials`); "Calc Lab", "Calc Office hours" and the like don't.
 // If the calendar can't be read, the last schedule stays; with none yet and CANVAS_MCP_URL set, a course hub's MCP
-// `class_schedule` tool is the fallback. Mac: from 10 (a setting) to 17 min after the class's start, if the Mac is in use
+// `class_schedule` tool is the fallback. An uploaded schedule (Open Lectern: a photo, PDF, .ics, .csv, .json or text)
+// is used instead of the calendar until you choose Use calendar; its text is kept and read again every 6 h.
+// Importing can set a last day of classes, after which the uploaded schedule stops, and then shows the week it kept.
+// Clear schedule forgets the upload and the class times until the next upload or Use calendar.
+// Mac: from 10 (a setting) to 17 min after the class's start, if the Mac is in use
 // (input in the last 2 min, lid open, screen unlocked) and nothing is recording, a banner asks to record it; Record
 // records under the class's vocab name. The banner is the app's own: macOS refuses system notifications to an ad-hoc
-// signed app. iPad: the same windows, minute by minute, go to iCloud Drive/Meetings/record-reminder.json for a Shortcuts
-// automation (README "Record reminder").
+// signed app.
 let canvasURL: URL? = env["CANVAS_MCP_URL"].flatMap { $0.isEmpty ? nil : URL(string: $0) }
 // Settings, from the status window. The reminder window is in seconds after the class's calendar start.
 UserDefaults.standard.register(defaults: ["reminderOn": true, "reminderMinutes": 10])
@@ -43,7 +55,7 @@ struct ClassSlot: Codable, Equatable {
     let room: String
     let className: String   // the vocab class the recording is named after: Calculus
     var key: String { "\(course) \(kind) \(stamp(start, "yyyy-MM-dd HH:mm"))" }
-    /// What the reminder asks about, dated so the iPad can remember it already asked: "MATH101 lecture, Hall 1130 (Thu Oct 22 14:00)".
+    /// What the reminder asks about: "MATH101 lecture, Hall 1130 (Thu Oct 22 14:00)".
     var label: String { "\(course) \(kind)\(room.isEmpty ? "" : ", \(room)") (\(stamp(start, "EEE MMM d HH:mm")))" }
 }
 
@@ -142,17 +154,10 @@ func calendarSlots(_ items: [[String: Any]], nicknames: [(word: String, classNam
         guard (e["status"] as? String) != "cancelled",
               let title = (e["summary"] as? String)?.trimmingCharacters(in: .whitespaces),
               let startText = (e["start"] as? [String: Any])?["dateTime"] as? String,
-              let start = iso.date(from: startText) else { continue }
-        guard let n = nicknames.first(where: { title.lowercased() == $0.word.lowercased()
-            || title.lowercased().hasPrefix($0.word.lowercased() + " ") }) else { continue }
-        let rest = title.dropFirst(n.word.count).trimmingCharacters(in: .whitespaces).lowercased()
-        let kind: String
-        if rest.isEmpty || rest == "lecture" || rest == "lec" { kind = "lecture" }
-        else if rest == "tut" || rest == "tutorial" { kind = "tutorial" }
-        else { continue }
-        if kind == "tutorial" && !n.tutorials { continue }
+              let start = iso.date(from: startText),
+              let m = classMeeting(title: title, nicknames: nicknames) else { continue }
         let room = ((e["location"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
-        out.append(ClassSlot(start: start, course: n.code.isEmpty ? n.className : n.code, kind: kind, room: room, className: n.className))
+        out.append(ClassSlot(start: start, course: m.course, kind: m.kind, room: room, className: m.className))
     }
     return out.sorted { $0.start < $1.start }
 }
@@ -227,8 +232,8 @@ func googleCalendarEvents(from start: Date, days: Int) async throws -> [[String:
     return items
 }
 
-/// The iPad's lookup table: every minute of each reminder window → the class's label.
-func ipadTable(_ slots: [ClassSlot]) -> [String: String] {
+/// Every minute of each reminder window → the class's label (the self-test checks the windows with it).
+func reminderWindows(_ slots: [ClassSlot]) -> [String: String] {
     var t: [String: String] = [:]
     for s in slots {
         var m = s.start.addingTimeInterval(reminderFrom)
@@ -294,11 +299,149 @@ struct PipelineStatus {
     var allGood: Bool { health == ["All good."] }
 }
 
-/// The GPU host the installed nightly agent hands the accurate pass to, if any.
-func accurateHost() -> String {
-    let plist = launchAgentsDir.appendingPathComponent("com.\(NSUserName()).meeting-transcriber.nightly.plist")
+func launchAgentEnv(_ agent: String, _ key: String) -> String {
+    let plist = launchAgentsDir.appendingPathComponent("com.\(NSUserName()).\(agent).plist")
     let d = NSDictionary(contentsOf: plist) as? [String: Any]
-    return (d?["EnvironmentVariables"] as? [String: Any])?["ACCURATE_HOST"] as? String ?? ""
+    return (d?["EnvironmentVariables"] as? [String: Any])?[key] as? String ?? ""
+}
+
+/// The GPU host the installed nightly agent hands the accurate pass to, if any.
+func accurateHost() -> String { launchAgentEnv("meeting-transcriber.nightly", "ACCURATE_HOST") }
+
+// MARK: model choice
+// The catalogue is models.json next to transcribe_meetings.py (the same file models.py reads).
+// The choice is a small JSON file the next pipeline run picks up; nothing is written until a menu changes.
+
+struct ModelOption: Decodable {
+    let id: String
+    let menu: String
+    let name: String
+    let blurb: String
+    let ramGB: Double
+    let vramGB: Double?
+    let mlx: String?
+    let cuda: String?
+    let minMacOS: Int?
+    /// Which machine this option is for, shown on the menu.
+    let forHardware: String?
+    enum CodingKeys: String, CodingKey {
+        case id, menu, name, blurb, mlx, cuda
+        case ramGB = "ram_gb"
+        case vramGB = "vram_gb"
+        case minMacOS = "min_macos"
+        case forHardware = "for"
+    }
+}
+
+struct HardwareLevel: Decodable {
+    let id: String
+    let label: String
+    let memoryGB: Int?
+    let fast: String
+    let accurate: String
+    enum CodingKeys: String, CodingKey {
+        case id, label, fast, accurate
+        case memoryGB = "memory_gb"
+    }
+}
+
+struct ModelCatalog: Decodable {
+    let defaultFast: String
+    let defaultAccurate: String
+    let fast: [ModelOption]
+    let accurate: [ModelOption]
+    let levels: [HardwareLevel]
+    enum CodingKeys: String, CodingKey {
+        case defaultFast = "default_fast"
+        case defaultAccurate = "default_accurate"
+        case fast, accurate, levels
+    }
+}
+
+func modelCatalogURL() -> URL {
+    if let p = env["MODEL_CATALOG"] { return URL(fileURLWithPath: p) }
+    return script.deletingLastPathComponent().appendingPathComponent("models.json")
+}
+
+func modelChoiceURL() -> URL {
+    if let p = env["MODEL_CONFIG"] { return URL(fileURLWithPath: p) }
+    return lecternSupportDir.appendingPathComponent("models.json")
+}
+
+func loadModelCatalog() -> ModelCatalog? {
+    guard let data = try? Data(contentsOf: modelCatalogURL()) else { return nil }
+    return try? JSONDecoder().decode(ModelCatalog.self, from: data)
+}
+
+func machineMemoryGB() -> Int {
+    Int((Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824).rounded())
+}
+
+func machineChip() -> String {
+    var size = 0
+    guard sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0) == 0, size > 1 else { return "This Mac" }
+    var buf = [CChar](repeating: 0, count: size)
+    guard sysctlbyname("machdep.cpu.brand_string", &buf, &size, nil, 0) == 0 else { return "This Mac" }
+    let trimmed = String(cString: buf).replacingOccurrences(of: "Apple ", with: "")
+    return trimmed.isEmpty ? "This Mac" : trimmed
+}
+
+/// Free memory after the model is loaded. Under 4 GB left is too big for this Mac; under 6 GB is tight.
+func modelRoom(ramGB: Double, memoryGB: Int) -> String {
+    let free = Double(memoryGB) - ramGB
+    if free < 4 { return "too big" }
+    if free < 6 { return "tight" }
+    return "fits"
+}
+
+func savedModelChoice() -> (fast: String, accurate: String, level: String?)? {
+    guard let data = try? Data(contentsOf: modelChoiceURL()),
+          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let fast = obj["fast"] as? String, let accurate = obj["accurate"] as? String else { return nil }
+    return (fast, accurate, obj["level"] as? String)
+}
+
+func writeModelChoice(fast: String, accurate: String, level: String?) {
+    let url = modelChoiceURL()
+    try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    var obj: [String: String] = ["accurate": accurate, "fast": fast]
+    if let level { obj["level"] = level }
+    guard let data = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]) else { return }
+    try? data.write(to: url, options: .atomic)
+}
+
+/// The Mac-memory row this machine belongs on: the largest listed size it meets.
+func thisMacLevelId(_ levels: [HardwareLevel]) -> String? {
+    let gb = machineMemoryGB()
+    return levels.filter { ($0.memoryGB ?? 0) > 0 && ($0.memoryGB ?? 0) <= gb }
+        .max { ($0.memoryGB ?? 0) < ($1.memoryGB ?? 0) }?.id
+}
+
+/// Which hardware row matches a saved pair. An explicit level wins when it still fits those models.
+func recommendedLevelId(fast: String, accurate: String, saved: String?) -> String? {
+    guard let catalog = loadModelCatalog() else { return nil }
+    if let saved, !saved.isEmpty,
+       let level = catalog.levels.first(where: { $0.id == saved }),
+       level.fast == fast, level.accurate == accurate {
+        return saved
+    }
+    let matches = catalog.levels.filter { $0.fast == fast && $0.accurate == accurate }
+    if let mac = thisMacLevelId(catalog.levels), matches.contains(where: { $0.id == mac }) { return mac }
+    return matches.first?.id
+}
+
+func modelMenuTitle(_ option: ModelOption, accurate: Bool, hostIsEmpty: Bool) -> String {
+    var title = option.menu
+    if let hw = option.forHardware { title += " — \(hw)" }
+    if let need = option.minMacOS, ProcessInfo.processInfo.operatingSystemVersion.majorVersion < need {
+        title += " — needs macOS \(need)"
+    }
+    if accurate, option.id != "off", hostIsEmpty {
+        let room = modelRoom(ramGB: option.ramGB, memoryGB: machineMemoryGB())
+        if room == "too big" { title += " — too big for this Mac" }
+        else if room == "tight" { title += " — tight on this Mac" }
+    }
+    return title
 }
 
 func watchdogLines() -> [String] {
@@ -397,197 +540,155 @@ func ago(_ d: Date, now: Date = Date()) -> String {
     return "\(m / 1440) days ago"
 }
 
-final class LinkButton: NSButton { var url: URL? }
 
-final class StatusWindow: NSObject, NSWindowDelegate, @unchecked Sendable {
-    let window: NSWindow
-    private let root = NSStackView()
-    private let dynamic = NSStackView()
-    private var timer: Timer?
-    private let reminderCheck = NSButton(checkboxWithTitle: "Ask to record on this Mac when a class starts", target: nil, action: nil)
-    private let reminderDelay = NSPopUpButton()
-    private static let delays = [0, 2, 5, 10, 15]
-    /// What only the app knows: the recording in progress, its last message, the next class.
-    var live: () -> (recording: String, message: String, next: String) = { ("", "", "") }
-    var onDelayChange: () -> Void = {}
-    private let width: CGFloat = 520
+// MARK: pipeline inside the app
+// The draft, the overnight pass and the watchdog are launchd agents whose programs live in this
+// app bundle. A launch rewrites only the program path and the paths that move with the app
+// (FluidAudio, the accurate-pass venv). Choices already on an agent stay.
 
-    override init() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 480), styleMask: [.titled, .closable, .miniaturizable],
-                          backing: .buffered, defer: false)
-        super.init()
-        window.title = "Lectern"
-        window.isReleasedWhenClosed = false
-        window.delegate = self
-        for s in [root, dynamic] { s.orientation = .vertical; s.alignment = .leading; s.spacing = 8 }
-        root.spacing = 18
-        root.edgeInsets = NSEdgeInsets(top: 18, left: 20, bottom: 18, right: 20)
-        root.translatesAutoresizingMaskIntoConstraints = false
-        root.addArrangedSubview(dynamic)
-        root.addArrangedSubview(settings())
-        let holder = NSView()
-        holder.addSubview(root)
-        NSLayoutConstraint.activate([root.topAnchor.constraint(equalTo: holder.topAnchor), root.leadingAnchor.constraint(equalTo: holder.leadingAnchor),
-                                     root.trailingAnchor.constraint(equalTo: holder.trailingAnchor), root.bottomAnchor.constraint(equalTo: holder.bottomAnchor),
-                                     holder.widthAnchor.constraint(equalToConstant: width)])
-        window.contentView = holder
-    }
-
-    private func heading(_ text: String) -> NSTextField {
-        let l = NSTextField(labelWithString: text)
-        l.font = .systemFont(ofSize: 11, weight: .semibold); l.textColor = .secondaryLabelColor
-        return l
-    }
-
-    private func settings() -> NSView {
-        reminderCheck.target = self; reminderCheck.action = #selector(toggleReminder)
-        reminderDelay.target = self; reminderDelay.action = #selector(pickDelay)
-        reminderDelay.addItems(withTitles: Self.delays.map { $0 == 0 ? "at the start" : "\($0) min after it starts" })
-        let label = NSTextField(labelWithString: "Ask")
-        let row = NSStackView(views: [label, reminderDelay])
-        row.spacing = 6
-        let note = NSTextField(labelWithString: "The iPad's reminder (record-reminder.json) follows the same time.")
-        note.font = .systemFont(ofSize: 11); note.textColor = .secondaryLabelColor
-        let box = NSStackView(views: [heading("SETTINGS"), reminderCheck, row, note])
-        box.orientation = .vertical; box.alignment = .leading; box.spacing = 8
-        return box
-    }
-
-    private func syncSettings() {
-        let d = UserDefaults.standard
-        reminderCheck.state = d.bool(forKey: "reminderOn") ? .on : .off
-        reminderDelay.selectItem(at: Self.delays.firstIndex(of: d.integer(forKey: "reminderMinutes")) ?? 3)
-        reminderDelay.isEnabled = d.bool(forKey: "reminderOn")
-    }
-
-    @objc private func toggleReminder() {
-        UserDefaults.standard.set(reminderCheck.state == .on, forKey: "reminderOn")
-        syncSettings()
-    }
-
-    @objc private func pickDelay() {
-        UserDefaults.standard.set(Self.delays[reminderDelay.indexOfSelectedItem], forKey: "reminderMinutes")
-        onDelayChange()
-    }
-
-    @objc private func openLink(_ sender: LinkButton) {
-        if let u = sender.url { NSWorkspace.shared.open(u) }
-    }
-
-    /// Fill the window from a status just read (it can take a moment, so that happens off the main thread).
-    func fill(_ s: PipelineStatus) {
-        let l = live()
-        dynamic.arrangedSubviews.forEach { $0.removeFromSuperview() }
-
-        let dot = NSTextField(labelWithString: "●")
-        dot.textColor = s.allGood ? .systemGreen : .systemOrange
-        let first = NSTextField(wrappingLabelWithString: s.allGood ? "All good" : s.health.joined(separator: "\n"))
-        first.font = s.allGood ? .systemFont(ofSize: 15, weight: .semibold) : .systemFont(ofSize: 13)
-        first.preferredMaxLayoutWidth = width - 70
-        let top = NSStackView(views: [dot, first])
-        top.alignment = .firstBaseline; top.spacing = 6
-        dynamic.addArrangedSubview(top)
-        if !l.message.isEmpty {
-            let m = NSTextField(wrappingLabelWithString: l.message)
-            m.preferredMaxLayoutWidth = width - 40
-            dynamic.addArrangedSubview(m)
-        }
-
-        addSection("PIPELINE")
-        var accurate = s.host.isEmpty ? "On this Mac, overnight on power" : "On the GPU host (\(s.host))"
-        if !s.host.isEmpty && s.hostDown { accurate = "GPU host unreachable, drafts wait (\(s.host))" }
-        if s.jobs > 0 { accurate += ", \(s.jobs) out" }
-        let rows: [(String, String)] = [
-            ("Recording", l.recording.isEmpty ? "Not recording" : l.recording),
-            ("Inbox", s.inbox == 0 ? "Empty" : "\(s.inbox) waiting"),
-            ("Drafts", s.drafts == 0 ? "None waiting" : "\(s.drafts) waiting for the accurate pass"),
-            ("Accurate pass", accurate),
-            ("Last run", s.lastRun.map { ago($0) } ?? "Never"),
-            ("Next class", l.next.isEmpty ? "None in the next 14 days" : l.next),
-        ]
-        let grid = NSGridView(views: rows.map { row in
-            let k = NSTextField(labelWithString: row.0); k.textColor = .secondaryLabelColor
-            let v = NSTextField(labelWithString: row.1); v.lineBreakMode = .byTruncatingMiddle
-            return [k, v]
-        })
-        grid.rowSpacing = 4; grid.columnSpacing = 12
-        grid.column(at: 1).width = width - 40 - 100
-        dynamic.addArrangedSubview(grid)
-
-        addSection("RECENT LECTURES")
-        if s.lectures.isEmpty { dynamic.addArrangedSubview(NSTextField(labelWithString: "None yet")) }
-        let lectureRows: [[NSView]] = s.lectures.map { x in
-            let when = NSTextField(labelWithString: x.when); when.textColor = .secondaryLabelColor
-            let open = LinkButton(title: x.title, target: self, action: #selector(openLink(_:)))
-            open.url = x.transcript; open.isBordered = false; open.contentTintColor = .linkColor; open.alignment = .left
-            open.lineBreakMode = .byTruncatingTail
-            let detail = NSTextField(labelWithString: x.detail)
-            detail.textColor = x.rating == "good" ? .systemGreen : x.rating == "poor" ? .systemRed : x.rating == "fair" ? .systemOrange : .secondaryLabelColor
-            let notes = LinkButton(title: x.notes == nil ? "" : "Notes", target: self, action: #selector(openLink(_:)))
-            notes.url = x.notes; notes.isBordered = false; notes.contentTintColor = .linkColor; notes.isEnabled = x.notes != nil
-            return [when, open, detail, notes]
-        }
-        if !lectureRows.isEmpty {
-            let table = NSGridView(views: lectureRows)
-            table.rowSpacing = 4; table.columnSpacing = 10
-            table.column(at: 1).width = 210
-            dynamic.addArrangedSubview(table)
-        }
-        syncSettings()
-        window.layoutIfNeeded()
-        window.setContentSize(NSSize(width: width, height: root.fittingSize.height))
-    }
-
-    /// A section heading: more room above it than below (custom spacing needs the view already in the stack).
-    private func addSection(_ title: String) {
-        if let prev = dynamic.arrangedSubviews.last { dynamic.setCustomSpacing(14, after: prev) }
-        let h = heading(title)
-        dynamic.addArrangedSubview(h)
-        dynamic.setCustomSpacing(4, after: h)
-    }
-
-    private func refresh() {
-        DispatchQueue.global(qos: .userInitiated).async {
-            let s = readPipelineStatus()
-            DispatchQueue.main.async { self.fill(s) }
+func homebrewPython() -> String? {
+    for v in ["3.14", "3.13", "3.12"] {
+        for prefix in ["/opt/homebrew", "/usr/local"] {
+            let candidate = "\(prefix)/opt/python@\(v)/bin/python\(v)"
+            if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
         }
     }
+    return nil
+}
 
-    func show() {
-        if !window.isVisible {
-            fill(PipelineStatus(health: ["Checking…"]))
-            window.center()
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
-        refresh()
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.refresh() }
+func fluidBinary() -> String {
+    Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/fluidaudiocli").path
+}
+
+func venvPython() -> String {
+    lecternSupportDir.appendingPathComponent("venv/bin/python").path
+}
+
+func lockHeld(_ path: String) -> Bool {
+    let fd = open(path, O_RDONLY)
+    if fd < 0 { return false }
+    defer { close(fd) }
+    return flock(fd, LOCK_EX | LOCK_NB) != 0
+}
+
+func stringEnv(_ raw: Any?) -> [String: String] {
+    guard let e = raw as? [String: Any] else { return [:] }
+    var out: [String: String] = [:]
+    for (k, v) in e { out[k] = v as? String ?? "\(v)" }
+    return out
+}
+
+func bootAgent(_ label: String, _ plist: URL) {
+    if env["LAUNCH_AGENTS_DIR"] != nil { return }
+    let uid = getuid()
+    let bootout = Process()
+    bootout.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+    bootout.arguments = ["bootout", "gui/\(uid)/\(label)"]
+    try? bootout.run(); bootout.waitUntilExit()
+    let boot = Process()
+    boot.executableURL = bootout.executableURL
+    boot.arguments = ["bootstrap", "gui/\(uid)", plist.path]
+    try? boot.run(); boot.waitUntilExit()
+}
+
+/// Write one transcriber agent. True when a run had the lock, so this launch left that agent as it was.
+func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: Int, watch: Bool, defaults: [String: String]) -> Bool {
+    let label = "com.\(NSUserName()).\(suffix)"
+    let plist = launchAgentsDir.appendingPathComponent("\(label).plist")
+    var envVars = stringEnv((NSDictionary(contentsOf: plist) as? [String: Any])?["EnvironmentVariables"])
+    if envVars.isEmpty { envVars = defaults }
+    for (k, v) in defaults where envVars[k] == nil { envVars[k] = v }
+    envVars["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    envVars["FLUIDAUDIO_BIN"] = fluidBinary()
+    envVars["VENV_PYTHON"] = venvPython()
+    let inbox = URL(fileURLWithPath: envVars["MEETINGS_DIR"] ?? defaults["MEETINGS_DIR"] ?? "").appendingPathComponent("Inbox").path
+    var root: [String: Any] = [
+        "Label": label,
+        "ProgramArguments": args,
+        "EnvironmentVariables": envVars,
+        "StartInterval": interval,
+        "Nice": nice,
+        "StandardOutPath": logURL.path,
+        "StandardErrorPath": logURL.path,
+    ]
+    if watch {
+        root["WatchPaths"] = [inbox]
+        root["RunAtLoad"] = true
     }
+    let tracked = ["PATH": envVars["PATH"]!, "FLUIDAUDIO_BIN": envVars["FLUIDAUDIO_BIN"]!, "VENV_PYTHON": envVars["VENV_PYTHON"]!]
+    let unchanged: Bool = {
+        guard let old = NSDictionary(contentsOf: plist) as? [String: Any],
+              (old["ProgramArguments"] as? [String]) == args else { return false }
+        let have = stringEnv(old["EnvironmentVariables"])
+        if tracked.contains(where: { have[$0.key] != $0.value }) { return false }
+        if watch { return (old["WatchPaths"] as? [String]) == [inbox] }
+        return true
+    }()
+    if unchanged { return false }
+    let lock = suffix == "meeting-transcriber" ? "meeting-transcriber.lock" : "meeting-transcriber-nightly.lock"
+    if lockHeld(home.appendingPathComponent("Library/Caches/\(lock)").path) { return true }
+    try? FileManager.default.createDirectory(at: launchAgentsDir, withIntermediateDirectories: true)
+    guard (root as NSDictionary).write(to: plist, atomically: true) else { return false }
+    bootAgent(label, plist)
+    return false
+}
 
-    func windowWillClose(_: Notification) { timer?.invalidate(); timer = nil }
-
-    /// Self-test: every piece of text in the window, and the window as an image (no screen-recording permission needed).
-    func dump(toText text: URL, image: URL) {
-        var lines: [String] = []
-        func walk(_ v: NSView) {
-            if let t = v as? NSTextField { lines.append(t.stringValue); return }
-            if let b = v as? NSPopUpButton { lines.append("[popup] \(b.titleOfSelectedItem ?? "")"); return }
-            if let b = v as? NSButton { if !b.title.isEmpty { lines.append(b.title) }; return }
-            v.subviews.forEach(walk)
-        }
-        walk(window.contentView!)
-        try? lines.joined(separator: "\n").write(to: text, atomically: true, encoding: .utf8)
-        // Off screen this draws on a white canvas without the window's background, so draw it light (dark mode's white
-        // text would vanish). The colours are the system's own and follow the real window's appearance.
-        window.appearance = NSAppearance(named: .aqua)
-        let view = window.contentView!
-        view.layoutSubtreeIfNeeded()
-        if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-            view.cacheDisplay(in: view.bounds, to: rep)
-            try? rep.representation(using: .png, properties: [:])?.write(to: image)
-        }
+func installWatchdog() {
+    let dog = pipelineDir.appendingPathComponent("watchdog.sh")
+    guard FileManager.default.fileExists(atPath: dog.path) else { return }
+    let plist = launchAgentsDir.appendingPathComponent("com.\(NSUserName()).meeting-transcriber.watchdog.plist")
+    if let root = NSDictionary(contentsOf: plist) as? [String: Any],
+       let args = root["ProgramArguments"] as? [String], args.contains(dog.path) {
+        return
     }
+    if env["LAUNCH_AGENTS_DIR"] != nil { return }
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    p.arguments = ["-f", dog.path, "--install"]
+    var e = env
+    e["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+    p.environment = e
+    try? p.run()
+    p.waitUntilExit()
+}
+
+/// Point the draft, the overnight pass and the watchdog at this copy of Lectern. Empty when nothing is wrong.
+func refreshPipelineAgents() -> [String] {
+    if env["LAUNCH_AGENTS_DIR"] != nil { return [] }
+    guard let py = homebrewPython() else {
+        return ["Lectern needs Homebrew Python 3.12 or newer. Run install.sh."]
+    }
+    guard FileManager.default.fileExists(atPath: script.path) else {
+        return ["The transcriber is missing from the Lectern app."]
+    }
+    let meetings = initialMeetingsDirectory().path
+    let busy = installPipelineAgent(
+        suffix: "meeting-transcriber",
+        args: [py, script.path],
+        interval: 600, nice: 5, watch: true,
+        defaults: ["DIARIZER": "pyannote", "CLASSIFIER": "rules", "NOTES": "0",
+                   "ASR_MODEL": "v2", "ONLY_ON_AC": "0", "TRANSCRIBE_WHEN": "soon",
+                   "MEETINGS_DIR": meetings])
+    let nightBusy = installPipelineAgent(
+        suffix: "meeting-transcriber.nightly",
+        args: [py, script.path, "--nightly"],
+        interval: 1800, nice: 10, watch: false,
+        defaults: ["DIARIZER": "pyannote", "CLASSIFIER": "rules", "NOTES": "0",
+                   "NIGHT_START": "1", "NIGHT_END": "7", "ACCURATE_HOST": "",
+                   "MEETINGS_DIR": meetings])
+    let root = URL(fileURLWithPath: meetings)
+    for name in ["Inbox", "Transcripts", "Processed", "Vocab"] {
+        try? FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+    }
+    installWatchdog()
+    var notes: [String] = []
+    if !FileManager.default.isExecutableFile(atPath: fluidBinary()) {
+        notes.append("The draft model is missing from the Lectern app. Run install.sh.")
+    }
+    if busy || nightBusy {
+        notes.append("A transcript is in progress. Lectern switches that pass to the app when it finishes.")
+    }
+    return notes
 }
 
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -600,9 +701,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var status = ""
     private var worker: Process?
     private var activity: NSObjectProtocol?
-    private var saveDir = inbox
+    private var saveDirOverride: URL?
+    private var saveDir: URL { saveDirOverride ?? inbox }
+    private lazy var onboarding = OnboardingWindow()
+    private lazy var advancedWindow = AdvancedWindow()
+    private var installer: Process?                // install-accurate.sh, one at a time
+    private var queuedInstalls: [(URL, (Bool) -> Void)] = []
     // In-progress recordings live here (not in the system temp folder, which can be purged).
-    private let workDir = URL(fileURLWithPath: env["WORK_DIR"] ?? home.appendingPathComponent("Library/Application Support/MeetingRecorder").path)
+    private let workDir = lecternSupportDir
     // record reminder: the classes ahead, which ones were already asked about (kept 3 days), and self-test hooks
     private var slots: [ClassSlot] = []
     private var asked: [String: Date] = (UserDefaults.standard.dictionary(forKey: "reminderAsked") as? [String: Date]) ?? [:]
@@ -611,7 +717,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var banner: NSPanel?
     private var bannerSlot: ClassSlot?
     private var inUseOverride: Bool?               // self-test: stands in for "is someone at the Mac"
-    private lazy var statusWindow: StatusWindow = {
+    private var uploadedName: String?
+    private var uploadedEnd: Date?
+    private var statusWindowCache: StatusWindow?
+    private var scheduleReview: ScheduleReviewWindow?
+    private var uploadFile: URL { workDir.appendingPathComponent("schedule-upload.json") }
+
+    private func statusWindow() -> StatusWindow {
+        if let w = statusWindowCache { return w }
         let w = StatusWindow()
         w.live = { [unowned self] in
             let now = Date()
@@ -620,19 +733,51 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 ? ", asks at \(stamp(next!.start.addingTimeInterval(reminderFrom), "HH:mm"))" : ""
             return (recorder == nil ? "" : "“\(name)”, \(elapsed())", status, next.map { $0.label + asks } ?? "")
         }
-        w.onDelayChange = { [unowned self] in writeIpadTable(slots) }
+        w.scheduleSummary = { [unowned self] in
+            if self.scheduleCleared && self.uploadedName == nil { return "None (cleared)" }
+            guard let name = self.uploadedName else { return "Calendar" }
+            if let end = self.uploadedEnd, Calendar.current.startOfDay(for: Date()) > end {
+                return "\(name) · ended \(stamp(end, "MMM d"))"
+            }
+            var s = "\(name) · \(self.slots.count) in the next 14 days"
+            if let end = self.uploadedEnd { s += " · through \(stamp(end, "MMM d"))" }
+            return s
+        }
+        w.hasUpload = { [unowned self] in self.uploadedName != nil }
+        w.scheduleCleared = { [unowned self] in self.scheduleCleared && self.uploadedName == nil }
+        w.onClear = { [unowned self] in self.clearSchedule() }
+        w.onUpload = { [unowned self] in self.chooseSchedule() }
+        w.onPaste = { [unowned self] in self.pasteSchedule() }
+        w.onUseCalendar = { [unowned self] in self.useCalendar() }
+        w.onFile = { [unowned self] in self.importSchedule(from: $0) }
+        w.classNames = { [unowned self] in self.classNames() }
+        w.onRecord = { [unowned self] cls in
+            guard self.recorder == nil else { return }
+            if let cls { self.name = cls; self.start() } else { self.recordPrompt() }
+        }
+        w.onStop = { [unowned self] in if self.recorder != nil { self.stop() } }
+        w.onSetup = { [unowned self] in self.showSetup() }
+        w.onMore = { [unowned self] in self.showMoreSettings() }
+        w.onAdvanced = { [unowned self] in self.showAdvanced() }
+        w.onRunAccurate = { [unowned self] in self.runAccurate() }
+        w.accurateRunning = { [unowned self] in self.worker != nil }
+        w.onOpenTranscripts = { [unowned self] in self.openTranscripts() }
+        w.onOpenInbox = { [unowned self] in self.openInbox() }
+        w.onOpenLog = { [unowned self] in self.openLog() }
+        statusWindowCache = w
         return w
-    }()
+    }
 
     func applicationDidFinishLaunching(_: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.menu = NSMenu()
         item.menu?.delegate = self
+        NSApp.mainMenu = mainMenu()
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
         let leftovers = ((try? FileManager.default.contentsOfDirectory(atPath: workDir.path)) ?? [])
             .filter { $0.hasSuffix(".m4a") }
         if !leftovers.isEmpty {
-            status = "\(leftovers.count) unsaved recording(s) in Application Support/MeetingRecorder: see README “Recovering”"
+            status = "\(leftovers.count) unsaved recording(s) in Application Support/Lectern: see README “Recovering”"
         }
         // Closing the lid ends the recording (see tick()). This covers the other way the
         // Mac can go to sleep mid-recording: save what we have first.
@@ -652,7 +797,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let args = CommandLine.arguments
         if let i = args.firstIndex(where: { $0 == "--selftest" || $0 == "--selftest-lid" }), i + 1 < args.count {
             let lidTest = args[i] == "--selftest-lid"
-            saveDir = URL(fileURLWithPath: args[i + 1]); name = lidTest ? "selftest-lid" : "selftest"
+            saveDirOverride = URL(fileURLWithPath: args[i + 1]); name = lidTest ? "selftest-lid" : "selftest"
             beginRecording()   // straight in: the test is about threading and file handling, not permission
             if lidTest { fakeLidCloseAt = Date().addingTimeInterval(2) }
             Timer.scheduledTimer(withTimeInterval: lidTest ? 6 : 3, repeats: false) { _ in
@@ -669,7 +814,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         // `--selftest-schedule <in.txt> <yyyy-MM-dd> <out.json>`: parse a class_schedule text as of that day; write the
-        // classes kept and the iPad table. `--selftest-reminder <folder>`: the reminder's decisions with made-up classes
+        // classes kept and the reminder windows. `--selftest-reminder <folder>`: the reminder's decisions with made-up classes
         // and a stand-in banner; "OK" or what failed goes to <folder>/reminder-status.txt. `--test-reminder`: also show
         // one sample banner for 20 s (its Record button only logs).
         if let i = args.firstIndex(of: "--selftest-schedule"), i + 3 < args.count {
@@ -694,14 +839,183 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let out = URL(fileURLWithPath: args[i + 1])
             try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
             if let d = try? Data(contentsOf: slotsFile), let s = try? JSONDecoder().decode([ClassSlot].self, from: d) { slots = s }
-            statusWindow.fill(PipelineStatus(health: ["Checking…"]))   // as show() does, then filled again as refresh() does
-            statusWindow.fill(readPipelineStatus())
-            statusWindow.fill(readPipelineStatus())
-            statusWindow.dump(toText: out.appendingPathComponent("status.txt"), image: out.appendingPathComponent("status.png"))
+            statusWindow().fill(PipelineStatus(health: ["Checking…"]))   // as show() does, then filled again as refresh() does
+            statusWindow().fill(readPipelineStatus())
+            statusWindow().fill(readPipelineStatus())
+            statusWindow().dump(toText: out.appendingPathComponent("status.txt"), image: out.appendingPathComponent("status.png"))
+            try? menuDump().write(to: out.appendingPathComponent("menu.txt"), atomically: true, encoding: .utf8)
+            exit(0)
+        }
+        // `--selftest-onboarding <folder>`: page text, a word list from a syllabus, and the launchd
+        // environment a finished setup would write. Needs LAUNCH_AGENTS_DIR, SETUP_FILE and MODEL_CONFIG.
+        if let i = args.firstIndex(of: "--selftest-onboarding"), i + 1 < args.count {
+            runOnboardingSelftest(URL(fileURLWithPath: args[i + 1]))
+            exit(0)
+        }
+        if let i = args.firstIndex(of: "--selftest-import"), i + 3 < args.count {
+            let url = URL(fileURLWithPath: args[i + 1])
+            let day = dayArgument(args[i + 2])
+            let loaded = (try? loadSchedule(at: url)) ?? (text: "", boxes: [])
+            let slots = parseUploadedSchedule(loaded.text, from: day, nicknames: vocabNicknames(), classes: vocabClasses(), boxes: loaded.boxes, until: endDateArgument(args))
+            writeSlotFile(slots, args[i + 3], text: loaded.text)
+        }
+        // `--selftest-import-ui <file> <yyyy-MM-dd> <folder>`: the window a successful upload shows
+        // (the timetable and the classes it kept). Nothing is written to the real schedule file.
+        if let i = args.firstIndex(of: "--selftest-import-ui"), i + 3 < args.count {
+            let url = URL(fileURLWithPath: args[i + 1])
+            let day = dayArgument(args[i + 2])
+            let out = URL(fileURLWithPath: args[i + 3])
+            try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+            let loaded = (try? loadSchedule(at: url)) ?? (text: "", boxes: [])
+            let slots = parseUploadedSchedule(loaded.text, from: day, nicknames: vocabNicknames(), classes: vocabClasses(), boxes: loaded.boxes)
+            let review = ScheduleReviewWindow()
+            review.fill(slots: slots, source: url.lastPathComponent)
+            review.dump(toText: out.appendingPathComponent("import.txt"), image: out.appendingPathComponent("import.png"))
+            exit(0)
+        }
+        if let i = args.firstIndex(of: "--selftest-grid"), i + 2 < args.count {
+            let day = dayArgument(args[i + 1])
+            let boxes = [
+                OcrBox(text: "Mon", box: CGRect(x: 0.30, y: 0.90, width: 0.08, height: 0.04)),
+                OcrBox(text: "Tue", box: CGRect(x: 0.50, y: 0.90, width: 0.08, height: 0.04)),
+                OcrBox(text: "Thu", box: CGRect(x: 0.70, y: 0.90, width: 0.08, height: 0.04)),
+                OcrBox(text: "14:00", box: CGRect(x: 0.02, y: 0.70, width: 0.10, height: 0.04)),
+                OcrBox(text: "10:00", box: CGRect(x: 0.02, y: 0.50, width: 0.10, height: 0.04)),
+                OcrBox(text: "MATH101 lecture Hall 1130", box: CGRect(x: 0.66, y: 0.70, width: 0.20, height: 0.05)),
+                OcrBox(text: "MATH101 tutorial Hall B025", box: CGRect(x: 0.46, y: 0.50, width: 0.20, height: 0.05)),
+                OcrBox(text: "DSGN100 practical", box: CGRect(x: 0.26, y: 0.70, width: 0.16, height: 0.05)),
+            ]
+            let slots = parseUploadedSchedule("", from: day, nicknames: vocabNicknames(), classes: vocabClasses(), boxes: boxes, until: endDateArgument(args))
+            writeSlotFile(slots, args[i + 2])
+        }
+        if let i = args.firstIndex(of: "--selftest-ocr"), i + 2 < args.count {
+            let day = dayArgument(args[i + 1])
+            let boxes = ocrBoxes(scheduleTestImage())
+            let text = readingOrder(boxes)
+            let slots = parseUploadedSchedule(text, from: day, nicknames: vocabNicknames(), classes: vocabClasses(), boxes: boxes, until: endDateArgument(args))
+            writeSlotFile(slots, args[i + 2], text: text)
+        }
+        // `--selftest-advanced <folder>`: Advanced settings… rows and a save. Needs LAUNCH_AGENTS_DIR and SETUP_FILE.
+        if let i = args.firstIndex(of: "--selftest-advanced"), i + 1 < args.count {
+            runAdvancedSelftest(URL(fileURLWithPath: args[i + 1]))
             exit(0)
         }
         if args.contains(where: { $0.hasPrefix("--selftest") }) { return }
+        migrateLecternSupport()
+        let pipelineNotes = refreshPipelineAgents()
+        if status.isEmpty, !pipelineNotes.isEmpty { status = pipelineNotes.joined(separator: " ") }
+        decideOnboarding()
+        if let s = loadSetup(), s.completed { ensureAccurateTools(s) }
         startReminders(test: args.contains("--test-reminder"))
+        // `--record-demo <folder>`: drive the window through a short session and write PNG frames.
+        // Used to film the GitHub lander; fixtures come from the environment, as in the self-tests.
+        if let i = args.firstIndex(of: "--record-demo"), i + 1 < args.count {
+            recordDemo(to: URL(fileURLWithPath: args[i + 1]))
+        }
+    }
+
+    /// A new Meetings folder gets the setup window. An install that already has recordings does not;
+    /// Set up… in the app opens it either way.
+    private func decideOnboarding() {
+        if let s = loadSetup() {
+            if s.completed { return }
+            openSetup(s)
+            return
+        }
+        if meetingsHaveRecordings(workDir) {
+            seedExistingSetup()
+            return
+        }
+        openSetup(Setup())
+    }
+
+    private func openSetup(_ s: Setup, more: Bool = false) {
+        onboarding.onFinish = { [unowned self] chosen in self.finishSetup(chosen) }
+        onboarding.present(s, more: more)
+    }
+
+    @objc private func showSetup() { openSetup(loadSetup() ?? Setup()) }
+    @objc private func showMoreSettings() { openSetup(loadSetup() ?? Setup(), more: true) }
+    @objc private func showAdvanced() { advancedWindow.show() }
+
+    // MARK: what install.sh leaves to the app
+    // install.sh installs only what a first draft needs. The accurate pass's tools (mlx-audio, a few GB with its
+    // model) are only needed when that pass runs on this Mac. They install in the background, into the log.
+
+    /// mlx-audio in Application Support/Lectern/venv, as install-accurate.sh leaves it.
+    private var accurateToolsReady: Bool {
+        let lib = lecternSupportDir.appendingPathComponent("venv/lib")
+        let versions = (try? FileManager.default.contentsOfDirectory(atPath: lib.path)) ?? []
+        return versions.contains { FileManager.default.fileExists(atPath: lib.appendingPathComponent("\($0)/site-packages/mlx_audio").path) }
+    }
+
+    @discardableResult
+    private func ensureAccurateTools(_ s: Setup) -> [String] {
+        guard s.accurateModel != "off", normalizedSetup(s).host.isEmpty, !accurateToolsReady else { return [] }
+        let started = runInstaller(pipelineDir.appendingPathComponent("install-accurate.sh"), done: { [unowned self] ok in
+            self.status = ok ? "" : "The accurate pass's tools did not install: see the log. Lectern tries again at the next launch."
+        })
+        return started ? ["Installing the accurate pass's tools in the background (a few minutes). Drafts work meanwhile."] : []
+    }
+
+    /// Runs install-accurate.sh from this app, its output into the log; after the one running, if any.
+    /// False if the script is missing, already waiting, or this is a test copy (LAUNCH_AGENTS_DIR set).
+    private func runInstaller(_ url: URL, done: @escaping (Bool) -> Void) -> Bool {
+        guard env["LAUNCH_AGENTS_DIR"] == nil, FileManager.default.isExecutableFile(atPath: url.path) else { return false }
+        if installer?.arguments?.first == url.path || queuedInstalls.contains(where: { $0.0 == url }) { return false }
+        if installer != nil {
+            queuedInstalls.append((url, done))
+            return true
+        }
+        return startInstaller(url, done: done)
+    }
+
+    private func startInstaller(_ url: URL, done: @escaping (Bool) -> Void) -> Bool {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        p.arguments = [url.path]
+        p.currentDirectoryURL = lecternSupportDir
+        var e = env
+        e["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        e["LECTERN_SUPPORT"] = lecternSupportDir.path
+        p.environment = e
+        if !FileManager.default.fileExists(atPath: logURL.path) { FileManager.default.createFile(atPath: logURL.path, contents: nil) }
+        if let log = try? FileHandle(forWritingTo: logURL) {
+            log.seekToEndOfFile()
+            p.standardOutput = log
+            p.standardError = log
+        }
+        p.terminationHandler = { proc in
+            let ok = proc.terminationStatus == 0
+            DispatchQueue.main.async {
+                self.installer = nil
+                done(ok)
+                while !self.queuedInstalls.isEmpty {
+                    let (next, then) = self.queuedInstalls.removeFirst()
+                    if self.startInstaller(next, done: then) { break }
+                    then(false)
+                }
+            }
+        }
+        do { try p.run() } catch { return false }
+        installer = p
+        return true
+    }
+
+    private func finishSetup(_ chosen: Setup) -> [String] {
+        var s = normalizedSetup(chosen)
+        s.completed = true
+        var notes = refreshPipelineAgents()
+        notes += applySetup(s, attemptWake: s.overnight == "wake")
+        notes += ensureAccurateTools(s)
+        UserDefaults.standard.set(s.schedule == "calendar", forKey: "reminderOn")
+        NSApp.setActivationPolicy(.regular)
+        return notes
+    }
+
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { statusWindow().show() }
+        return true
     }
 
     // MARK: record reminder
@@ -721,7 +1035,52 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ]
     }
 
+    private func loadUpload() -> StoredUpload? {
+        guard let data = try? Data(contentsOf: uploadFile) else { return nil }
+        return try? JSONDecoder().decode(StoredUpload.self, from: data)
+    }
+
+    private func applySchedule(_ s: [ClassSlot], source: String) {
+        slots = s
+        if let data = try? JSONEncoder().encode(s) { try? data.write(to: slotsFile, options: .atomic) }
+        appendLog("record-reminder: \(s.count) classes in the next 14 days, from \(source)")
+        if statusWindowCache?.window.isVisible == true { statusWindow().fill(readPipelineStatus()) }
+    }
+
+    /// Clear schedule: no class times at all (no reminders) until an upload, a paste or Use calendar.
+    private var scheduleCleared: Bool {
+        get { UserDefaults.standard.bool(forKey: "scheduleCleared") }
+        set { UserDefaults.standard.set(newValue, forKey: "scheduleCleared") }
+    }
+
+    @objc private func clearSchedule() {
+        let a = NSAlert()
+        a.messageText = "Clear the class schedule?"
+        a.informativeText = "Lectern forgets \(uploadedName.map { "“\($0)” and " } ?? "")the class times it has, and won't ask to record until you upload or paste a schedule, or choose Use calendar."
+        a.addButton(withTitle: "Clear")
+        a.addButton(withTitle: "Cancel")
+        if #available(macOS 11, *) { a.buttons.first?.hasDestructiveAction = true }
+        NSApp.activate(ignoringOtherApps: true)
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        try? FileManager.default.removeItem(at: uploadFile)
+        uploadedName = nil
+        uploadedEnd = nil
+        scheduleCleared = true
+        applySchedule([], source: "nothing: the schedule was cleared")
+    }
+
     private func fetchSchedule() {
+        if let up = loadUpload() {
+            let end = up.endDate.flatMap(scheduleDay)
+            let s = parseUploadedSchedule(up.text, from: Date(), nicknames: vocabNicknames(), classes: vocabClasses(), until: end)
+            uploadedName = up.fileName
+            uploadedEnd = end
+            applySchedule(s, source: "uploaded \(up.fileName)")
+            return
+        }
+        uploadedName = nil
+        uploadedEnd = nil
+        if scheduleCleared { return }
         let today = Date()
         let haveSchedule = !slots.isEmpty
         Task {
@@ -745,19 +1104,171 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 appendLog("record-reminder: keeping the last schedule (\(haveSchedule ? "cached" : "none yet"))")
                 return
             }
-            DispatchQueue.main.async {
-                self.slots = s
-                if let d = try? JSONEncoder().encode(s) { try? d.write(to: self.slotsFile, options: .atomic) }
-                self.writeIpadTable(s)
-                appendLog("record-reminder: \(s.count) classes in the next 14 days, from \(source)")
+            DispatchQueue.main.async { self.applySchedule(s, source: source) }
+        }
+    }
+
+    private func tell(_ title: String, _ body: String) {
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = body
+        a.addButton(withTitle: "OK")
+        NSApp.activate(ignoringOtherApps: true)
+        a.runModal()
+    }
+
+    @objc private func chooseSchedule() {
+        let panel = NSOpenPanel()
+        panel.title = "Class schedule"
+        panel.message = "A photo, screenshot, PDF, or a calendar file (.ics, .csv, .json, .txt)."
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowsOtherFileTypes = true
+        var types: [UTType] = [.image, .pdf, .plainText, .commaSeparatedText, .json, .html, .rtf]
+        for ext in ["ics", "tsv", "md", "markdown"] {
+            if let t = UTType(filenameExtension: ext) { types.append(t) }
+        }
+        panel.allowedContentTypes = types
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        importSchedule(from: url)
+    }
+
+    @objc private func pasteSchedule() {
+        let pb = NSPasteboard.general
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], let url = urls.first {
+            importSchedule(from: url)
+            return
+        }
+        if let images = pb.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage],
+           let image = images.first, let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            DispatchQueue.global(qos: .userInitiated).async {
+                let boxes = ocrBoxes(cg)
+                let text = readingOrder(boxes)
+                DispatchQueue.main.async {
+                    if boxes.isEmpty {
+                        self.tell("No text in the image", "The paste didn't contain any words Lectern could read.")
+                        return
+                    }
+                    self.finishImport(text: text, boxes: boxes, name: "Pasted image")
+                }
+            }
+            return
+        }
+        if let s = pb.string(forType: .string), s.count > 12 {
+            finishImport(text: s, boxes: [], name: "Pasted text")
+            return
+        }
+        tell("Nothing to paste", "Copy a schedule image, or the text of a timetable, first.")
+    }
+
+    private func importSchedule(from url: URL) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let loaded = try loadSchedule(at: url)
+                DispatchQueue.main.async { self.finishImport(text: loaded.text, boxes: loaded.boxes, name: url.lastPathComponent) }
+            } catch {
+                let message = error.localizedDescription
+                DispatchQueue.main.async { self.tell("Couldn't read \(url.lastPathComponent)", message) }
             }
         }
     }
 
-    private func writeIpadTable(_ s: [ClassSlot]) {
-        if let d = try? JSONSerialization.data(withJSONObject: ipadTable(s), options: [.prettyPrinted, .sortedKeys]) {
-            try? d.write(to: meetingsDir.appendingPathComponent("record-reminder.json"), options: .atomic)
+    /// Checkbox and date for the last day of classes, shown when a schedule is imported.
+    private final class LastDayBox: NSView {
+        let check = NSButton(checkboxWithTitle: "Last day of classes", target: nil, action: nil)
+        let picker = NSDatePicker()
+
+        init(existing: Date?) {
+            super.init(frame: NSRect(x: 0, y: 0, width: 280, height: 54))
+            check.frame = NSRect(x: 0, y: 30, width: 240, height: 20)
+            check.target = self
+            check.action = #selector(sync)
+            picker.frame = NSRect(x: 18, y: 2, width: 180, height: 24)
+            picker.datePickerStyle = .textFieldAndStepper
+            picker.datePickerElements = .yearMonthDay
+            let today = Calendar.current.startOfDay(for: Date())
+            picker.minDate = today
+            picker.dateValue = Calendar.current.date(byAdding: .month, value: 3, to: today) ?? today
+            if let existing {
+                if existing < today { picker.minDate = existing }
+                picker.dateValue = existing
+                check.state = .on
+            }
+            addSubview(check)
+            addSubview(picker)
+            sync()
         }
+
+        required init?(coder: NSCoder) { nil }
+
+        @objc private func sync() { picker.isEnabled = check.state == .on }
+
+        var lastDay: Date? {
+            check.state == .on ? Calendar.current.startOfDay(for: picker.dateValue) : nil
+        }
+    }
+
+    private struct ImportChoice {
+        var lastDay: Date?
+    }
+
+    /// After a schedule parses, ask whether it should stop on the last day of classes. Cancel leaves the current schedule alone.
+    private func confirmImport(name: String, parsed: [ClassSlot], existing: Date?) -> ImportChoice? {
+        let preview = parsed.prefix(6).map { "• \($0.label)" }.joined(separator: "\n")
+        let more = parsed.count > 6 ? "\n• … and \(parsed.count - 6) more" : ""
+        let noun = parsed.count == 1 ? "class" : "classes"
+        let box = LastDayBox(existing: existing)
+        let a = NSAlert()
+        a.messageText = "Schedule from \(name)"
+        a.informativeText = "\(parsed.count) \(noun) in the next 14 days. A weekly timetable keeps rolling forward until you set the last day of classes.\n\n\(preview)\(more)"
+        a.addButton(withTitle: "Use this schedule")
+        a.addButton(withTitle: "Cancel")
+        a.accessoryView = box
+        NSApp.activate(ignoringOtherApps: true)
+        guard a.runModal() == .alertFirstButtonReturn else { return nil }
+        return ImportChoice(lastDay: box.lastDay)
+    }
+
+    private func finishImport(text: String, boxes: [OcrBox], name: String) {
+        let nicks = vocabNicknames()
+        let classes = vocabClasses()
+        let parsed = parseUploadedSchedule(text, from: Date(), nicknames: nicks, classes: classes, boxes: boxes)
+        if parsed.isEmpty {
+            appendLog("record-reminder: upload \(name) had no classes. text: \(text.prefix(400))")
+            tell("No classes in \(name)", "Lectern looks for a course it knows — a code like MATH101, or a name from that class's @match: list — together with a start time. Labs, practicals, studios and tutorials you didn't ask to record are left out.")
+            return
+        }
+        let existing = loadUpload()?.endDate.flatMap(scheduleDay)
+        guard let choice = confirmImport(name: name, parsed: parsed, existing: existing) else { return }
+        let kept = storedScheduleText(text, boxes: boxes, from: Date(), nicknames: nicks, classes: classes)
+        let slots = parseUploadedSchedule(kept, from: Date(), nicknames: nicks, classes: classes, until: choice.lastDay)
+        if slots.isEmpty {
+            let when = choice.lastDay.map { stamp($0, "MMM d") } ?? "that day"
+            tell("No classes through \(when)", "The last day of classes is before the next class on this schedule. Import again and pick a later day, or leave the last day unset.")
+            return
+        }
+        let stored = StoredUpload(fileName: name, text: kept, endDate: choice.lastDay.map(scheduleDayString))
+        if let data = try? JSONEncoder().encode(stored) {
+            try? data.write(to: uploadFile, options: .atomic)
+        }
+        UserDefaults.standard.set(true, forKey: "reminderOn")
+        scheduleCleared = false
+        uploadedName = name
+        uploadedEnd = choice.lastDay
+        applySchedule(slots, source: "uploaded \(name)")
+        let review = scheduleReview ?? ScheduleReviewWindow()
+        scheduleReview = review
+        let through = choice.lastDay.map { stamp($0, "MMM d") }
+        review.present(slots: slots, source: name, through: through)
+    }
+
+    private func useCalendar() {
+        try? FileManager.default.removeItem(at: uploadFile)
+        uploadedName = nil
+        uploadedEnd = nil
+        scheduleCleared = false
+        fetchSchedule()
     }
 
     /// The class in its reminder window (10 to 17 min after its calendar start) not asked about yet.
@@ -846,7 +1357,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
         let text = (try? String(contentsOfFile: input, encoding: .utf8)) ?? ""
         let s = parseSchedule(text, from: f.date(from: day) ?? Date(), classes: vocabClasses())
-        let out: [String: Any] = ["slots": s.map { ["key": $0.key, "label": $0.label, "className": $0.className] }, "ipad": ipadTable(s)]
+        let out: [String: Any] = ["slots": s.map { ["key": $0.key, "label": $0.label, "className": $0.className] }, "windows": reminderWindows(s)]
         if let d = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? d.write(to: URL(fileURLWithPath: output))
         }
@@ -895,8 +1406,112 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: menu
 
+    /// The menu bar while the Lectern window is open. The status item stays record, Open Lectern, and Quit.
+    private func mainMenu() -> NSMenu {
+        let bar = NSMenu()
+        func menu(_ title: String, _ items: [NSMenuItem]) {
+            let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            let m = NSMenu(title: title)
+            items.forEach(m.addItem)
+            holder.submenu = m
+            bar.addItem(holder)
+        }
+        func item(_ title: String, _ action: Selector?, _ key: String = "", _ mods: NSEvent.ModifierFlags = .command,
+                  target: AnyObject? = nil) -> NSMenuItem {
+            let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            i.keyEquivalentModifierMask = mods
+            i.target = target
+            return i
+        }
+        menu("Lectern", [
+            item("About Lectern", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            .separator(),
+            item("Settings…", #selector(showSettingsPage), ",", target: self),
+            item("Set up…", #selector(showSetup), target: self),
+            item("More settings…", #selector(showMoreSettings), target: self),
+            item("Advanced settings…", #selector(showAdvanced), target: self),
+            .separator(),
+            item("Hide Lectern", #selector(NSApplication.hide(_:)), "h"),
+            item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
+            item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
+            .separator(),
+            item("Quit Lectern", #selector(quit), "q", target: self),
+        ])
+        menu("File", [
+            item("Record…", #selector(recordFromMenu), "r", target: self),
+            item("Stop & Save", #selector(stopFromMenu), "s", target: self),
+            .separator(),
+            item("Upload Schedule…", #selector(chooseSchedule), "u", target: self),
+            item("Paste Schedule", #selector(pasteSchedule), target: self),
+            item("Clear Schedule…", #selector(clearSchedule), target: self),
+            .separator(),
+            item("Open Transcripts", #selector(openTranscripts), "t", [.command, .shift], target: self),
+            item("Open Inbox", #selector(openInbox), "i", [.command, .shift], target: self),
+            item("Open Log", #selector(openLog), target: self),
+            .separator(),
+            item("Run Accurate Pass Now", #selector(runAccurate), target: self),
+            .separator(),
+            item("Close", #selector(NSWindow.performClose(_:)), "w"),
+        ])
+        menu("Edit", [
+            item("Undo", Selector(("undo:")), "z"),
+            item("Redo", Selector(("redo:")), "z", [.command, .shift]),
+            .separator(),
+            item("Cut", #selector(NSText.cut(_:)), "x"),
+            item("Copy", #selector(NSText.copy(_:)), "c"),
+            item("Paste", #selector(NSText.paste(_:)), "v"),
+            item("Select All", #selector(NSText.selectAll(_:)), "a"),
+        ])
+        var view: [NSMenuItem] = Page.allCases.map { p in
+            let i = item(p.title, #selector(showPage(_:)), "\(p.rawValue + 1)", target: self)
+            i.tag = p.rawValue
+            return i
+        }
+        view += [.separator(), item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control])]
+        menu("View", view)
+        let window = [item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+                      item("Zoom", #selector(NSWindow.performZoom(_:))),
+                      .separator(),
+                      item("Lectern", #selector(showStatus), "0", target: self),
+                      .separator(),
+                      item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:)))]
+        menu("Window", window)
+        NSApp.windowsMenu = bar.items.last?.submenu
+        menu("Help", [item("Lectern Guide", #selector(openGuide), target: self)])
+        NSApp.helpMenu = bar.items.last?.submenu
+        return bar
+    }
+
+    @objc private func showSettingsPage() { statusWindow().show(.settings) }
+    @objc private func showPage(_ sender: NSMenuItem) { statusWindow().show(Page(rawValue: sender.tag) ?? .overview) }
+    @objc private func recordFromMenu() { if recorder == nil { recordPrompt() } }
+    @objc private func stopFromMenu() { if recorder != nil { stop() } }
+    @objc private func openGuide() {
+        // A development build lives at app/build/Lectern.app, three folders under the checkout.
+        let dev = Bundle.main.bundleURL
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("docs/GUIDE.md")
+        if FileManager.default.fileExists(atPath: dev.path) {
+            NSWorkspace.shared.open(dev)
+            return
+        }
+        if let url = URL(string: "https://github.com/Julian-Schwabecher/lectern/blob/main/docs/GUIDE.md") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(recordFromMenu): return recorder == nil
+        case #selector(stopFromMenu): return recorder != nil
+        case #selector(runAccurate): return worker == nil
+        default: return true
+        }
+    }
+
     func menuWillOpen(_ menu: NSMenu) { rebuild() }
 
+    /// The menu bar records and opens the app. Schedule, settings, folders, the log and the accurate pass are in the window.
     private func rebuild() {
         let m = item.menu!
         m.removeAllItems()
@@ -921,18 +1536,24 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             m.addItem(withTitle: "⚠  " + (status.count > 60 ? String(status.prefix(57)) + "…" : status),
                       action: #selector(showStatus), keyEquivalent: "")
         }
-        m.addItem(withTitle: "Status…", action: #selector(showStatus), keyEquivalent: ",")
-        m.addItem(withTitle: "Open Transcripts", action: #selector(openTranscripts), keyEquivalent: "t")
-        m.addItem(withTitle: "Open Inbox", action: #selector(openInbox), keyEquivalent: "i")
-        m.addItem(withTitle: "Open log", action: #selector(openLog), keyEquivalent: "")
-        m.addItem(.separator())
-        let acc = NSMenuItem(title: worker == nil ? "Run accurate pass now" : "Accurate pass running…",
-                             action: #selector(runAccurate), keyEquivalent: "")
-        acc.isEnabled = worker == nil
-        m.addItem(acc)
+        m.addItem(withTitle: "Open Lectern", action: #selector(showStatus), keyEquivalent: ",")
         m.addItem(.separator())
         m.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "q")
         for mi in m.items where mi.target == nil { mi.target = self }
+    }
+
+    /// Menu titles, for the self-test. Submenus are indented; separators are skipped.
+    private func menuDump() -> String {
+        rebuild()
+        func lines(_ menu: NSMenu, _ indent: String) -> [String] {
+            menu.items.flatMap { item -> [String] in
+                if item.isSeparatorItem { return [] }
+                var out = [indent + item.title]
+                if let sub = item.submenu { out += lines(sub, indent + "  ") }
+                return out
+            }
+        }
+        return lines(item.menu!, "").joined(separator: "\n")
     }
 
     private func refresh() {
@@ -964,7 +1585,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func recordPrompt() {
         let a = NSAlert()
         a.messageText = "Record a meeting"
-        a.informativeText = "Name it; add the class and headcount if you know them, e.g. “Praxis (3 people)”."
+        a.informativeText = "Name it, and add the headcount if you know it, e.g. “Praxis (3 people)”. Leave the class out of the name and Lectern files the recording by how close what was said is to each class."
         a.addButton(withTitle: "Record"); a.addButton(withTitle: "Cancel")
         let tf = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
         tf.stringValue = name; tf.placeholderString = "Meeting"
@@ -1105,7 +1726,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         !status.isEmpty && (!status.hasPrefix("Saved") || status.contains("stopped because"))
     }
 
-    @objc private func showStatus() { statusWindow.show() }
+    @objc private func showStatus() { statusWindow().show() }
     @objc private func openTranscripts() { NSWorkspace.shared.open(transcripts) }
     @objc private func openInbox() { NSWorkspace.shared.open(inbox) }
     @objc private func openLog() { NSWorkspace.shared.open(logURL) }
@@ -1121,11 +1742,24 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        p.arguments = ["python3", script.path, "--nightly", "--force"]
-        var e = env; e["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (e["PATH"] ?? "/usr/bin:/bin")
+        let py = homebrewPython() ?? "/usr/bin/python3"
+        p.executableURL = URL(fileURLWithPath: py)
+        p.arguments = [script.path, "--nightly", "--force"]
+        // The nightly agent's settings (Claude, the folder, advanced values), so a run by hand does what it would.
+        var e = env
+        let nightly = launchAgentsDir.appendingPathComponent("com.\(NSUserName()).meeting-transcriber.nightly.plist")
+        if let agent = (NSDictionary(contentsOf: nightly) as? [String: Any])?["EnvironmentVariables"] as? [String: String] {
+            e.merge(agent) { _, b in b }
+        }
+        e["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
         p.environment = e
-        p.terminationHandler = { _ in DispatchQueue.main.async { self.worker = nil; self.status = "" } }
+        p.terminationHandler = { _ in
+            DispatchQueue.main.async {
+                self.worker = nil
+                self.status = ""
+                self.statusWindowCache?.noteChange()
+            }
+        }
         do { try p.run(); worker = p }
         catch { status = "Could not start accurate pass: \(error.localizedDescription)" }
     }
@@ -1134,13 +1768,85 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if recorder != nil { stop() }
         NSApp.terminate(nil)
     }
+
+    /// Opens the window, records Calculus, stops, and walks Lectures and Schedule. Frames land in `folder`.
+    private func recordDemo(to folder: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let window = statusWindow()
+        NSApp.appearance = NSAppearance(named: .aqua)
+        window.window.appearance = NSAppearance(named: .aqua)
+        window.show(.overview)
+        window.window.setContentSize(NSSize(width: 920, height: 680))
+        window.window.center()
+        window.demoScrollTop()
+
+        let fps = 12.0
+        var frame = 0
+        var elapsed = 0.0
+        var startedMic = false
+
+        func snap() {
+            window.window.displayIfNeeded()
+            guard let image = snapshotDemoFrame(window: window.window, statusButton: item.button, selectedPage: window.current.rawValue) else { return }
+            let url = folder.appendingPathComponent(String(format: "frame-%04d.png", frame))
+            try? image.write(to: url)
+            frame += 1
+        }
+
+        func beginTake() {
+            Timer.scheduledTimer(withTimeInterval: 1.0 / fps, repeats: true) { timer in
+                elapsed += 1.0 / fps
+                // 0.0–1.4 overview, 1.4 pick Calculus, 2.2 record, 6.4 stop, 7.4 lectures, 10.0 schedule, 12.4 overview
+                if elapsed >= 1.4 && elapsed < 1.4 + 1.0 / fps { window.demoChooseClass("Calculus") }
+                if elapsed >= 2.2 && !startedMic {
+                    startedMic = true
+                    window.demoRecord()
+                }
+                if elapsed >= 6.4 && self.recorder != nil { window.demoStop() }
+                if elapsed >= 7.4 && elapsed < 7.4 + 1.0 / fps { window.show(.lectures); window.demoScrollTop() }
+                if elapsed >= 10.0 && elapsed < 10.0 + 1.0 / fps { window.show(.schedule); window.demoScrollTop() }
+                if elapsed >= 12.4 && elapsed < 12.4 + 1.0 / fps { window.show(.overview); window.demoScrollTop() }
+                snap()
+                if elapsed >= 14.2 {
+                    timer.invalidate()
+                    if self.recorder != nil { self.stop() }
+                    NSApp.terminate(nil)
+                }
+            }
+        }
+
+        // Give the first pipeline read a moment, and the mic prompt if this build has not been allowed yet.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            switch AVCaptureDevice.authorizationStatus(for: .audio) {
+            case .notDetermined:
+                AVCaptureDevice.requestAccess(for: .audio) { _ in
+                    DispatchQueue.main.async { beginTake() }
+                }
+            default:
+                beginTake()
+            }
+        }
+    }
 }
 
 // App lives on the main thread; the reminder's network fetch hands its result back with DispatchQueue.main.
 extension App: @unchecked Sendable {}
 
+// `--install-pipeline`: point the launchd agents at this app, then quit. build.sh runs it; no window opens.
+// `--apply-setup`: put setup.json's choices on those agents, then quit.
+migrateLecternSupport()
+if CommandLine.arguments.contains("--install-pipeline") {
+    for note in refreshPipelineAgents() { print(note) }
+    exit(0)
+}
+if CommandLine.arguments.contains("--apply-setup") {
+    guard let s = loadSetup(), s.completed else { exit(0) }
+    for note in applySetup(s, attemptWake: false) { print(note) }
+    exit(0)
+}
+
 let app = NSApplication.shared
 let delegate = App()
 app.delegate = delegate
-app.setActivationPolicy(.accessory)   // menu bar only, no Dock icon
+app.setActivationPolicy(.regular)   // Dock app; the mic stays in the menu bar
 app.run()

@@ -20,6 +20,7 @@ from __future__ import annotations
 import difflib
 import fcntl
 import json
+import math
 import os
 import re
 import shutil
@@ -33,6 +34,39 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+
+
+def app_support() -> Path:
+    """Lectern's files. A folder left from before the rename is used until the app moves it."""
+    new = Path.home() / "Library/Application Support/Lectern"
+    old = Path.home() / "Library/Application Support/MeetingRecorder"
+    if new.exists() or not old.exists():
+        return new
+    return old
+
+
+def _fluid_bin() -> Path:
+    if os.environ.get("FLUIDAUDIO_BIN"):
+        return Path(os.environ["FLUIDAUDIO_BIN"])
+    bundled = HERE.parent.parent / "MacOS" / "fluidaudiocli"
+    if bundled.is_file():
+        return bundled
+    return HERE / "vendor/FluidAudio/.build/release/fluidaudiocli"
+
+
+def _venv_python() -> Path:
+    candidates = []
+    if os.environ.get("VENV_PYTHON"):
+        candidates.append(Path(os.environ["VENV_PYTHON"]))
+    candidates += [
+        app_support() / "venv/bin/python",
+        HERE / "vendor/venv/bin/python",
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0]
+
 
 MEETINGS_DIR = Path(
     os.environ.get(
@@ -51,21 +85,20 @@ NOTICES = MEETINGS_DIR / "notices.json"
 # Per-class vocabulary: Vocab/<Class>.txt (+ Vocab/_common.txt for everything).
 VOCAB = MEETINGS_DIR / "Vocab"
 
-FLUIDAUDIO = Path(
-    os.environ.get(
-        "FLUIDAUDIO_BIN",
-        HERE / "vendor/FluidAudio/.build/release/fluidaudiocli",
-    )
-)
+FLUIDAUDIO = _fluid_bin()
 # "pyannote" (community-1, any number of speakers, honours speaker-count hint)
 # or "nemotron" (NVIDIA Nemotron 3, up to 8 speakers).
 DIARIZER = os.environ.get("DIARIZER", "pyannote")
-# Parakeet TDT version: "v2" (English only, default) or "v3" (25 European languages).
+# Parakeet version for the fast draft. The status window's model choice (models.py)
+# replaces this on each run when one is saved; ASR_MODEL remains the fallback.
 ASR_MODEL = os.environ.get("ASR_MODEL", "v2")
 # Skip files modified in the last N seconds (still recording / still syncing).
 SETTLE_SECONDS = int(os.environ.get("SETTLE_SECONDS", "60"))
-# Only process when plugged in.
+# Only process when plugged in. TRANSCRIBE_WHEN is the setup window's timing:
+# soon (whenever this Mac is awake), plugged (AC only), overnight (the night window, on AC).
+# A file named on the command line is transcribed either way.
 ONLY_ON_AC = os.environ.get("ONLY_ON_AC", "0") == "1"
+TRANSCRIBE_WHEN = os.environ.get("TRANSCRIBE_WHEN", "soon")
 # How close a heard word must be to a vocab term before it is swapped (0-1).
 # Lower = more aggressive; FluidAudio's default over-replaces ordinary words.
 VOCAB_MIN_SIM = os.environ.get("VOCAB_MIN_SIM", "0.85")
@@ -82,7 +115,7 @@ STATUS_PATH = Path.home() / "Library/Caches/meeting-transcriber.status"
 
 # Nightly accurate pass (Qwen3-ASR via mlx-audio in its own venv): only runs
 # between NIGHT_START and NIGHT_END o'clock, on AC power.
-VENV_PYTHON = Path(os.environ.get("VENV_PYTHON", HERE / "vendor/venv/bin/python"))
+VENV_PYTHON = _venv_python()
 NIGHT_START = int(os.environ.get("NIGHT_START", "1"))
 NIGHT_END = int(os.environ.get("NIGHT_END", "7"))
 # Or hand it to another machine's NVIDIA GPU over SSH ("me@gpu-box") whenever a draft
@@ -384,7 +417,7 @@ def claude_json(model: str, system: str, schema: dict, prompt: str, timeout: int
     # Only ever the claude.ai login: an API key in the environment would bill per token.
     env = {k: v for k, v in os.environ.items()
            if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
-    cwd = Path.home() / "Library/Application Support/MeetingRecorder" / folder
+    cwd = app_support() / folder
     cwd.mkdir(parents=True, exist_ok=True)   # empty folder: no project settings or CLAUDE.md
     # Own process group, so a timeout takes the CLI's child processes down with it;
     # otherwise they keep the pipes open and the timeout overruns (141 s seen for 90).
@@ -536,20 +569,178 @@ def llm_classify(text: str, when: datetime | None, minutes: float | None = None,
     return cls, f"haiku {conf:.2f}: {reason}"
 
 
+# Semantic similarity, used when the file name doesn't name a class and the word-list
+# score doesn't either. The Mac's own sentence embedding (NaturalLanguage): nothing is
+# uploaded. Measured 2026-12-18 on the example Calculus and Physics lists. Lectures that
+# use a course's language score about 0.59–0.68 for the right class. A club meeting, a
+# conference talk and a deadline announcement stay closer to those non-course anchors, or
+# under 0.55. A paraphrase that never uses the course's words lands around 0.25–0.42 and
+# is left unsorted: a wrong folder is worse than none.
+SEM_MIN = float(os.environ.get("SEM_MIN", "0.55"))
+SEM_GAP = float(os.environ.get("SEM_GAP", "0.05"))
+_NON_COURSE = (
+    "A student club meeting about planning events, posters, snacks, and collecting dues.",
+    "A research conference talk presenting a new model, its architecture, and benchmark scores.",
+    "A short announcement about the exam date, the homework deadline, the room, and office hours.",
+)
+
+
+def _unit(v: list[float]) -> list[float] | None:
+    n = math.sqrt(sum(x * x for x in v))
+    if n == 0:
+        return None
+    return [x / n for x in v]
+
+
+def _blend(a: list[float] | None, b: list[float] | None, w: float = 0.5) -> list[float] | None:
+    """Average two normalised vectors. The course description and its terms weigh the same."""
+    if a and b and len(a) == len(b):
+        return _unit([w * x + (1 - w) * y for x, y in zip(a, b)])
+    return a or b
+
+
+def _dot(a: list[float], b: list[float]) -> float:
+    return sum(x * y for x, y in zip(a, b))
+
+
+def pick_similar(scores: dict[str, float], non_course: float) -> tuple[str | None, str]:
+    """The class a recording is close to, or none when it isn't clearly one class."""
+    if not scores:
+        return None, "no classes"
+    ranked = sorted(scores.items(), key=lambda kv: -kv[1])
+    best_name, best = ranked[0]
+    second_name, second = ranked[1] if len(ranked) > 1 else ("—", 0.0)
+    gap = best - second
+    reason = (f"{best_name} {best:.2f} vs {second_name} {second:.2f} "
+              f"(gap {gap:.2f}), non-course {non_course:.2f}")
+    if best < SEM_MIN:
+        return None, "not close to a class: " + reason
+    if gap < SEM_GAP:
+        return None, "two classes are close: " + reason
+    if best < non_course + SEM_GAP:
+        return None, "closer to something that is not a class: " + reason
+    return best_name, reason
+
+
+def embed_binary() -> Path | None:
+    """The on-device embedder. The app ships it; a checkout compiles tools/embed.swift once."""
+    if os.environ.get("EMBED_BIN"):
+        path = Path(os.environ["EMBED_BIN"])
+        if path.is_file():
+            return path
+    bundled = HERE.parent.parent / "MacOS" / "embed"
+    if bundled.is_file():
+        return bundled
+    built = HERE / "app" / "build" / "Lectern.app" / "Contents" / "MacOS" / "embed"
+    if built.is_file():
+        return built
+    src = HERE / "tools" / "embed.swift"
+    if not src.is_file():
+        return None
+    dest = app_support() / "embed"
+    if dest.is_file() and dest.stat().st_mtime >= src.stat().st_mtime:
+        return dest
+    swiftc = shutil.which("swiftc")
+    if not swiftc:
+        return None
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name("embed.tmp")
+    proc = subprocess.run(
+        [swiftc, "-O", "-framework", "NaturalLanguage", "-o", str(tmp), str(src)],
+        capture_output=True, text=True)
+    if proc.returncode != 0 or not tmp.is_file():
+        tmp.unlink(missing_ok=True)
+        return None
+    tmp.replace(dest)
+    return dest
+
+
+def embed_texts(texts: list[str]) -> list[list[float] | None] | None:
+    binary = embed_binary()
+    if binary is None:
+        return None
+    try:
+        proc = subprocess.run([str(binary)], input=json.dumps({"texts": texts}).encode(),
+                              capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    try:
+        vectors = json.loads(proc.stdout).get("vectors")
+    except (ValueError, AttributeError):
+        return None
+    if not isinstance(vectors, list) or len(vectors) != len(texts):
+        return None
+    out: list[list[float] | None] = []
+    for v in vectors:
+        out.append(v if isinstance(v, list) and v else None)
+    return out
+
+
+def semantic_class(text: str) -> tuple[str | None, str]:
+    """The class whose description is closest to what was said, when one class is clearly closest."""
+    files = class_files()
+    if not files:
+        return None, "no classes"
+    sample = " ".join(body for _, body in excerpts(text))
+    abouts, terms, names = [], [], []
+    for vf in files:
+        about, term_line = class_about(vf), ""
+        words = _class_terms(vf)[:80]
+        if words:
+            term_line = "Typical terms: " + ", ".join(words) + "."
+        if not about and not term_line:
+            continue
+        names.append(vf.stem)
+        abouts.append(about or term_line)
+        terms.append(term_line or about)
+    if not names:
+        return None, "no class descriptions"
+    vectors = embed_texts(abouts + terms + list(_NON_COURSE) + [sample])
+    if vectors is None:
+        return None, "semantic similarity unavailable"
+    n = len(names)
+    anchors = len(_NON_COURSE)
+    profiles = [_blend(vectors[i], vectors[n + i]) for i in range(n)]
+    negatives = [v for v in vectors[2 * n:2 * n + anchors] if v]
+    spoken = vectors[-1]
+    if spoken is None or not negatives or not any(profiles):
+        return None, "semantic similarity unavailable"
+    scores = {name: _dot(spoken, profile) for name, profile in zip(names, profiles) if profile}
+    non_course = max(_dot(spoken, neg) for neg in negatives)
+    return pick_similar(scores, non_course)
+
+
+def content_class(text: str) -> tuple[str | None, str]:
+    """What the recording is about: exact vocabulary when that is sure, otherwise semantic similarity.
+
+    A confident word-list decision stands. It was measured to misfile nothing. Semantic
+    similarity only files a recording the word list would have left unsorted.
+    """
+    exact_cls, exact_why = classify_text(text)
+    if exact_cls:
+        return exact_cls, exact_why
+    sem_cls, sem_why = semantic_class(text)
+    if sem_cls:
+        return sem_cls, "semantic similarity: " + sem_why
+    return None, f"{exact_why}; semantic similarity: {sem_why}"
+
+
 def classify(text: str, when: datetime | None, minutes: float | None = None,
              title: str | None = None) -> tuple[str | None, str]:
     """Class for a recording whose folder and name say nothing.
 
     Haiku decides when it can be reached (it is shown the weekly-slot history too).
-    Otherwise the rules: weekly slot first, vocabulary second, and if both have an
-    opinion and they differ the file is left unsorted, because a wrong folder is
-    worse than none.
+    Otherwise the rules: weekly slot first, then what was said (vocabulary, then semantic
+    similarity), and if the slot and the content disagree the file is left unsorted,
+    because a wrong folder is worse than none.
     """
     if CLASSIFIER == "haiku":
         got = llm_classify(text, when, minutes, title)
         if got is not None:
             return got
-    c_cls, c_why = classify_text(text)
+    c_cls, c_why = content_class(text)
     t_cls, t_why = timetable_class(when) if when else (None, "no start time in the file name")
     if t_cls and c_cls and t_cls != c_cls:
         return None, f"timetable says {t_cls} ({t_why}) but content says {c_cls} ({c_why})"
@@ -841,6 +1032,23 @@ ENGINE_NOTES = {
 }
 
 
+def transcript_note(engine: str) -> str:
+    """Header line naming the model that ran. With no saved choice, the old wording stays."""
+    import models
+    if engine == "parakeet":
+        name = models.fast_name()
+        if models.accurate_id == "off":
+            return f"Fast draft ({name or 'Parakeet'}); the accurate pass is off, so this is the transcript"
+        if not name:
+            return ENGINE_NOTES["parakeet"]
+        where = "on the GPU host" if ACCURATE_HOST else "overnight while plugged in"
+        return f"Fast draft ({name}); an accurate version replaces it {where}"
+    name = models.accurate_name()
+    if not name:
+        return ENGINE_NOTES["qwen3-asr"]
+    return f"Accurate pass ({name}); the fast draft is kept as `{{stem}}.fast.md`"
+
+
 def speaker_order(s: str) -> tuple[int, int]:
     """Instructor first, then Student N / Speaker N by number."""
     last = s.split()[-1]
@@ -850,7 +1058,8 @@ def speaker_order(s: str) -> tuple[int, int]:
 def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
                   out_dir: Path, engine: str = "parakeet", audio: Path | None = None,
                   cls: str | None = None, kept: int | None = None,
-                  quality: dict | None = None, markers: dict[int, str] | None = None) -> Path:
+                  quality: dict | None = None, markers: dict[int, str] | None = None,
+                  model: str | None = None) -> Path:
     """kept: for the accurate pass, how many turns kept the draft's text; quality: its rating;
     markers: turn index -> "▸ Slides: ..." line to put above that turn."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -860,7 +1069,7 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
     md = [f"# {stem}", ""]
     md.append(f"- Recorded file: `{src.name}`")
     md.append(f"- Length: {hms(duration)}  ·  Transcribed {datetime.now():%Y-%m-%d %H:%M}")
-    note = ENGINE_NOTES[engine].format(stem=stem)
+    note = transcript_note(engine).format(stem=stem)
     if kept:
         note += (f"; {kept} of {len(turns)} turns keep the draft's text where the accurate model "
                  "failed, marked [unclear]")
@@ -886,8 +1095,10 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
         srt += [str(i), f"{srt_time(t.start)} --> {srt_time(t.end)}", f"{t.speaker}: {t.text}", ""]
     (out_dir / f"{stem}.srt").write_text("\n".join(srt))
 
-    data = {"source": src.name, "duration": duration, "engine": engine, "class": cls,
-            "audio": str(audio) if audio else None, "speakers": speakers}
+    data = {"source": src.name, "duration": duration, "engine": engine, "asr_model": ASR_MODEL,
+            "class": cls, "audio": str(audio) if audio else None, "speakers": speakers}
+    if model:
+        data["model"] = model
     if kept is not None:
         data["draft_turns_kept"] = kept
     if quality is not None:
@@ -1061,7 +1272,7 @@ def process_file(src: Path) -> Path:
     companions = find_companions(src)
     otter = read_otter(companions)
     log(f"processing {src.name} (class: {cls or 'to be worked out'}, speaker hint: {hint or 'auto'}, "
-        f"diarizer: {DIARIZER}, otter files: {len(companions)})")
+        f"draft: {ASR_MODEL}, diarizer: {DIARIZER}, otter files: {len(companions)})")
     t0 = time.time()
     with tempfile.TemporaryDirectory(prefix="meeting-") as tmp:
         tmp = Path(tmp)
@@ -1073,8 +1284,9 @@ def process_file(src: Path) -> Path:
         if not words:
             raise RuntimeError("no speech recognised")
         if cls is None:
-            # Nothing in the name or folder: go by the weekly slot and by what was said,
-            # then apply that class's alias fixes to the words we already have.
+            # Nothing in the name or folder: go by the weekly slot and by what was said
+            # (vocabulary hits, then semantic similarity to each class), then apply that
+            # class's alias fixes to the words we already have.
             text = " ".join(w.text for w in words) + " " + " ".join(otter.keywords or [])
             when = stem_start(src.stem)
             if not when and otter.date and (otter.date.hour or otter.date.minute):
@@ -1119,6 +1331,15 @@ def process_file(src: Path) -> Path:
 
 def in_night_window() -> bool:
     return NIGHT_START <= datetime.now().hour < NIGHT_END
+
+
+def fast_pass_allowed() -> bool:
+    """Whether the inbox pass may run now. A path on the command line is not gated by this."""
+    if TRANSCRIBE_WHEN == "overnight":
+        return in_night_window() and on_ac_power()
+    if TRANSCRIBE_WHEN == "plugged" or ONLY_ON_AC:
+        return on_ac_power()
+    return True
 
 
 def drafts() -> list[Path]:
@@ -1324,7 +1545,8 @@ def pick_alternates(j: Path) -> bool:
     return False
 
 
-def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str) -> Path:
+def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
+           model: str | None = None) -> Path:
     """Replace draft j with the worker's turns (aliases applied); keep the draft as .fast.*"""
     if not raw:
         raise RuntimeError("accurate pass produced no text")
@@ -1348,7 +1570,7 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str) -> 
             (out_dir / f"{stem}{ext}").replace(out_dir / f"{stem}.fast{ext}")
     md = write_outputs(stem, Path(d["source"]), turns, duration, out_dir,
                        engine="qwen3-asr", audio=audio, cls=cls, kept=kept, quality=quality,
-                       markers=markers)
+                       markers=markers, model=model)
     publish(cls, stem, out_dir)  # replace the draft copy in the course folder
     log(f"accurate done {stem}: {hms(duration)} audio, {len({t.speaker for t in turns})} speakers, "
         f"draft text kept for {kept} of {len(turns)} turns, audio {quality['rating']}, {how}")
@@ -1362,15 +1584,20 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str) -> 
 def upgrade(j: Path, audio: Path) -> Path:
     """Re-transcribe one draft on this Mac with the accurate model, turn by turn along the
     draft's own turns; keep the draft as .fast.*"""
-    log(f"accurate pass: {j.stem} (class: {draft_class(j, json.loads(j.read_text())) or '-'})")
+    import models
+    repo = models.accurate_repo("mlx")
+    if repo:
+        os.environ["ACCURATE_MODEL"] = repo
+    log(f"accurate pass: {j.stem} ({repo or 'default model'}, "
+        f"class: {draft_class(j, json.loads(j.read_text())) or '-'})")
     t0 = time.time()
     with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
         tmp = Path(tmp)
         duration = prepare(j, audio, tmp)
         run([VENV_PYTHON, HERE / "accurate_worker.py", tmp / "audio.wav", tmp / "segments.json",
              tmp / "acc.json"])
-        raw = json.loads((tmp / "acc.json").read_text())["turns"]
-    return finish(j, audio, raw, duration, f"{time.time() - t0:.0f}s")
+        payload = json.loads((tmp / "acc.json").read_text())
+    return finish(j, audio, payload["turns"], duration, f"{time.time() - t0:.0f}s", payload.get("model"))
 
 
 # ---------------------------------------------------------------- accurate pass on ACCURATE_HOST
@@ -1416,14 +1643,22 @@ def scp(*args: str | Path) -> None:
     run(["scp", "-q", *SSH_OPTS, *args])
 
 
+def runner_script() -> str:
+    """The host's job script. The model id is a catalogue repo, so it needs no shell quoting."""
+    import models
+    repo = models.accurate_repo("cuda") or "Qwen/Qwen3-ASR-1.7B"
+    return RUNNER.replace("ACCURATE_BACKEND=cuda", f"ACCURATE_BACKEND=cuda ACCURATE_MODEL={repo}", 1)
+
+
 def submit(j: Path, audio: Path) -> None:
     """Send one draft to ACCURATE_HOST and start its job there."""
+    import models
     job = f"{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}-{len(list(REMOTE_JOBS.glob('*.json')))}"
     rdir = f"{REMOTE_DIR}/jobs/{job}"
     with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
         tmp = Path(tmp)
         duration = prepare(j, audio, tmp)
-        (tmp / "run.sh").write_text(RUNNER)
+        (tmp / "run.sh").write_text(runner_script())
         ssh("mkdir", "-p", rdir)
         try:
             scp(HERE / "accurate_worker.py", tmp / "segments.json", tmp / "run.sh", f"{ACCURATE_HOST}:{rdir}/")
@@ -1435,7 +1670,8 @@ def submit(j: Path, audio: Path) -> None:
     REMOTE_JOBS.mkdir(parents=True, exist_ok=True)
     (REMOTE_JOBS / f"{job}.json").write_text(json.dumps(
         {"job": job, "draft": str(j), "audio": str(audio), "duration": duration, "sent": time.time()}))
-    log(f"accurate pass: sent {j.stem} to {ACCURATE_HOST} ({hms(duration)} audio, job {job})")
+    log(f"accurate pass: sent {j.stem} to {ACCURATE_HOST} "
+        f"({models.accurate_repo('cuda') or 'Qwen/Qwen3-ASR-1.7B'}, {hms(duration)} audio, job {job})")
 
 
 def collect() -> int:
@@ -1477,9 +1713,10 @@ def collect() -> int:
             continue
         with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
             scp(f"{ACCURATE_HOST}:{rdir}/acc.json", Path(tmp) / "acc.json")
-            raw = json.loads((Path(tmp) / "acc.json").read_text())["turns"]
-        finish(j, Path(job["audio"]), raw, job["duration"],
-               f"on {ACCURATE_HOST}, sent {datetime.fromtimestamp(job['sent']):%m-%d %H:%M}")
+            payload = json.loads((Path(tmp) / "acc.json").read_text())
+        finish(j, Path(job["audio"]), payload["turns"], job["duration"],
+               f"on {ACCURATE_HOST}, sent {datetime.fromtimestamp(job['sent']):%m-%d %H:%M}",
+               payload.get("model"))
         ssh("rm", "-rf", rdir, check=False)
         f.unlink()
         done += 1
@@ -1675,12 +1912,17 @@ def notes_pass(limit: int = NOTES_PER_RUN) -> int:
 
 
 def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
+    import models
+    if models.accurate_id == "off":
+        log("accurate pass is off (model choice); drafts stand")
+        notes_pass()
+        return 0
     if ACCURATE_HOST:
         status = nightly_remote(audio_dirs, limit)
         notes_pass()
         return status
     if not VENV_PYTHON.exists():
-        log(f"accurate pass skipped: {VENV_PYTHON} missing (run install.sh)")
+        log(f"accurate pass skipped: {VENV_PYTHON} missing (open Lectern, which installs it, or run install-accurate.sh)")
         return 1
     done = 0
     for j in drafts():
@@ -1758,6 +2000,9 @@ def write_status() -> None:
         for j in drafts():
             duration = json.loads(j.read_text()).get("duration") or 0
             lines.append(f"draft {j.stat().st_mtime:.0f} {duration:.0f} {j.relative_to(TRANSCRIPTS)}")
+        import models
+        if models.accurate_id == "off":
+            lines.append("accurate off")
         tmp = STATUS_PATH.with_name(f".{STATUS_PATH.name}.{os.getpid()}")
         tmp.write_text("\n".join(lines) + "\n")
         tmp.replace(STATUS_PATH)
@@ -1765,7 +2010,53 @@ def write_status() -> None:
         log(f"could not write {STATUS_PATH}: {e}")
 
 
+def semantic_selftest() -> int:
+    """The decision, then the embedder on the example classes. Prints OK or what failed."""
+    problems = []
+
+    def check(name: str, got, want) -> None:
+        if got != want:
+            problems.append(f"{name}: want {want}, got {got}")
+
+    check("picks a clear class", pick_similar({"Calculus": 0.66, "Physics": 0.48}, 0.20),
+          ("Calculus", "Calculus 0.66 vs Physics 0.48 (gap 0.18), non-course 0.20"))
+    check("too low stays unsorted", pick_similar({"Calculus": 0.40, "Physics": 0.22}, 0.10)[0], None)
+    check("a close pair stays unsorted", pick_similar({"Calculus": 0.62, "Physics": 0.60}, 0.10)[0], None)
+    check("a conference talk stays unsorted", pick_similar({"Programming": 0.46}, 0.65)[0], None)
+
+    global VOCAB
+    VOCAB = HERE / "examples" / "vocab"
+    fluids = ("Classical mechanics today is fluids and gravitation. Pressure in a fluid, "
+              "and the orbit of a satellite under gravity.")
+    calculus = ("Today we differentiate polynomials. The derivative of x squared is 2x, and the "
+                "chain rule says the derivative of a composition is the product of the derivatives. "
+                "We then integrate to recover the original function and talk about the fundamental theorem.")
+    club = ("The film club is meeting to pick next month's screenings and who brings snacks. "
+            "Please sign up for the poster board and remember dues are ten dollars.")
+    # Fluids and gravitation are in the Physics description, not as enough listed terms for the
+    # word-list score, which is the case semantic similarity is there for.
+    got, why = semantic_class(fluids)
+    if got != "Physics":
+        problems.append(f"embed Physics: got {got} ({why})")
+    got, why = content_class(fluids)
+    if got != "Physics" or not why.startswith("semantic similarity:"):
+        problems.append(f"content uses semantic similarity: got {got} ({why})")
+    got, why = semantic_class(calculus)
+    if got != "Calculus":
+        problems.append(f"embed Calculus: got {got} ({why})")
+    got, why = semantic_class(club)
+    if got is not None:
+        problems.append(f"embed club: got {got} ({why})")
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
 def main() -> int:
+    if "--selftest-semantic" in sys.argv:
+        return semantic_selftest()
     for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
         d.mkdir(parents=True, exist_ok=True)
     if not FLUIDAUDIO.exists():
@@ -1779,6 +2070,14 @@ def main() -> int:
     #   transcribe_meetings.py --redo-all [--dry-run]        every one from an older accurate pass
     #   transcribe_meetings.py --notes [--limit N]           study notes for lectures without them
     #   transcribe_meetings.py --rename-all [--dry-run]      course transcripts get lecture_name()
+    import models
+    global ASR_MODEL
+    models.activate()
+    for w in models.warnings:
+        log(w)
+    if models.running_fast:
+        ASR_MODEL = models.running_fast
+
     args, files, quiet = sys.argv[1:], [], False
     is_nightly, force, audio_dirs, limit, do_publish = False, False, [], None, False
     redo, redo_all, dry_run, do_notes, do_rename = False, False, False, False, False
@@ -1835,9 +2134,6 @@ def main() -> int:
     if do_publish:
         return publish_all()
 
-    if ONLY_ON_AC and not on_ac_power():
-        write_status()
-        return 0
     made: list[Path] = []
 
     def handle(src: Path) -> None:
@@ -1855,6 +2151,10 @@ def main() -> int:
     if files:
         for src in files:
             handle(src)
+        return 0
+
+    if not fast_pass_allowed():
+        write_status()
         return 0
 
     # Inbox mode. launchd starts us the moment a file appears, which is before it has

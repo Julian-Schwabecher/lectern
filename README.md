@@ -26,8 +26,9 @@ study material.
 > **Mac only, for now.** Lectern is built around one MacBook that records and transcribes.
 > There is no iPhone or iPad support at the moment.
 
+
 <p align="center">
-  <img src="docs/images/status-window.png" width="560" alt="Lectern's status window: pipeline health, recent lectures with audio quality and notes, and reminder settings">
+  <img src="docs/images/demo-poster.png" width="560" alt="Lectern recording a Calculus lecture: Overview shows the timer, pipeline health, and the next class">
 </p>
 
 ## What it does
@@ -43,15 +44,17 @@ study material.
   [Qwen3-ASR 1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) runs a second pass, using your
   course vocabulary as hotwords. Where that model fails, the draft's text is kept and marked
   `[unclear]`, never made up. If you have a Linux box with an NVIDIA GPU, the pass can run
-  there over SSH instead, about 100 s per lecture.
+  there over SSH instead, about 100 s per lecture. The status window can switch both passes
+  to a smaller model when the Mac has less memory. The [guide](docs/GUIDE.md#models) lists them.
 - **Course vocabulary.** Each class has a plain-text word list: terms to boost, plus known
   mishearings to fix (`Toulmin: Toolman, Tolman`).
 - **Sorted automatically.** Lectern learns your weekly timetable from what it has already
   sorted and scores each transcript against every class's vocabulary. In one student's
   semester it filed 37 of 42 lectures correctly and the other 5 as unsorted, never into the
   wrong class.
-- **Reminds you to record.** When a class on your calendar starts and you're at your Mac, a
-  quiet banner asks whether to record it.
+- **Reminds you to record.** When a class starts and you're at your Mac, a quiet banner asks
+  whether to record it. The times come from your calendar, or from a schedule you upload
+  (a photo, PDF or calendar file).
 - **Tells you when something breaks.** A watchdog notifies you when a recording is stuck, an
   agent can't start, or drafts are waiting too long. The status window shows the rest.
 - **Extras.** Rates each lecture's audio quality, keeps the clearer of two recordings of the
@@ -75,22 +78,22 @@ speaker labels and sorting all run on it. Lectern's folder lives in your own iCl
 
 Some optional features send data off the Mac. Each is off until you turn it on:
 
-| Setting | What leaves the Mac |
+| Choice in More settings… | What leaves the Mac |
 |---|---|
-| `ACCURATE_HOST=me@gpu-box` | Audio goes over SSH to your own GPU machine for the accurate pass |
-| `CLASSIFIER=haiku` | ~1,000 words of an unsorted transcript go to Claude Haiku (via the [Claude Code](https://claude.com/claude-code) CLI) to pick its class |
-| `NOTES=1` | The transcript's text goes to Claude to write study notes: summary, key terms, formulas, logistics, Anki cloze cards |
+| An always-on machine → Another machine | Audio goes over SSH to your own GPU machine for the accurate pass |
+| Claude → Sort recordings with Claude Haiku | ~1,000 words of an unsorted transcript go to Claude Haiku (via the [Claude Code](https://claude.com/claude-code) CLI) to pick its class |
+| Claude → Write study notes | The transcript's text goes to Claude to write study notes: summary, key terms, formulas, logistics, Anki cloze cards |
 
 > **Record responsibly.** Many schools require the instructor's permission to record a
 > class, and some courses forbid uploading course material to AI services. Check your
-> school's and your instructors' rules before recording, and before turning on `CLASSIFIER=haiku`
-> or `NOTES=1`.
+> school's and your instructors' rules before recording, and before turning on Claude sorting
+> or study notes.
 
 ## Requirements
 
 - A Mac with Apple Silicon (M1 or later), macOS 13 or later
 - Xcode Command Line Tools (`xcode-select --install`) for Swift
-- [Homebrew](https://brew.sh) with Python 3.12+ and ffmpeg: `brew install python@3.12 ffmpeg`
+- [Homebrew](https://brew.sh) (the installer adds Python 3.12+ and ffmpeg if they are missing)
 - Optional: `poppler` for slide markers, the [Claude Code](https://claude.com/claude-code) CLI
   for Haiku sorting and notes, a Linux machine with an NVIDIA GPU for the fast accurate pass
 
@@ -102,32 +105,17 @@ cd lectern
 ./install.sh
 ```
 
-The base install is the minimum: it builds the FluidAudio CLI, creates
-`iCloud Drive/Meetings/{Inbox,Transcripts,Processed,Vocab}` and loads one launchd agent that
-transcribes whatever lands in `Inbox/`. The installer then asks about each optional part, with
-a short explanation. Everything defaults to **no**:
+`install.sh` has no options. It installs the least needed for a first transcript: FluidAudio,
+then Lectern.app, which is the Dock app, the menu bar, and the transcriber. It starts at login.
+Models download on first use; no Hugging Face token is needed.
 
-| Part | What it adds |
-|---|---|
-| `accurate` | The overnight second pass on this Mac (Qwen3-ASR, ~2.5 GB download) |
-| `gpu` | The same pass on your own Linux machine with an NVIDIA GPU, over SSH |
-| `watchdog` | A notification when a recording gets stuck or an agent stops |
-| `recorder` | The menu bar app: Record button, status window, record reminder |
-| `sorting` | Claude Haiku sorts recordings the local rules can't (sends ~1,000 words) |
-| `notes` | Claude writes study notes from each transcript (sends the transcript text) |
-
-The installer still offers an `importer` part, left over from an earlier iPhone/iPad
-setup. It isn't supported for now: answer no.
-
-Change your mind at any time: `./install.sh --with watchdog,recorder` adds parts,
-`./install.sh --remove notes` takes them out, `./install.sh --status` shows what's on, and
-`./install.sh --minimal` installs the base without asking. Models download on first use; no
-Hugging Face token is needed.
-
-**The recorder is a menu bar app.** It has no Dock icon and opens no window: look for the mic
-icon at the top right of the screen. Its menu has **Record…**, **Record for class ▸** and
-**Status…** (⌘,). It starts at login; to open it after quitting, run
-`open ~/Applications/MeetingRecorder.app` (Spotlight finds it as *MeetingRecorder*).
+Everything else is in the app. Its first launch walks through how a recording becomes a
+transcript, then opens **Set up…**: where recordings go and which models. Everything else
+starts at its default. The menu bar
+records, stops, and opens the app. **More settings…** in the app has the rest: a class
+schedule, word lists, when to transcribe, a GPU machine, waking the Mac at night, and Claude
+(off unless you tick it). Finishing either installs what the choices need, such as the accurate
+pass's tools. **Advanced settings…** has the tuning knobs.
 
 **Keep the lid open while you record.** A MacBook cuts its built-in microphone in hardware
 when the lid closes, so Lectern stops and saves the recording at that point.
@@ -155,7 +143,7 @@ line to the names you use on your calendar and in file names (`Calc, MATH101`).
 ```
 
 Everything is plain files: Markdown transcripts, JSON, and word lists you can edit by hand.
-The pipeline is a Python script driven by launchd agents. The recorder is a small Swift app.
+Lectern.app does the recording and the transcription. Launchd runs the pipeline that ships inside the app.
 
 ## Accuracy
 
