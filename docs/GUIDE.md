@@ -381,9 +381,12 @@ After the accurate pass, two more things change in course recordings:
     tune it on.
 
 To rename speakers, find/replace `Speaker 2` → `Alex`. You also get `.srt`
-(subtitles) and `.json`. A mark made while recording is its own line in the
-`.md` (`**Mark** [mm:ss]: didn't follow`) and the `.srt` (`Mark: didn't follow`),
-and a `marks` entry in the `.json` (`t` in seconds, `label`).
+(subtitles) and `.json`. Each turn in the `.json` lists `words` with `text`,
+`start`, and `end`. The fast draft uses Parakeet's word times. The accurate
+pass keeps those times, aligned to the new text when the model replaced the
+draft; a turn with no word times has `words: null`. A mark made while recording
+is its own line in the `.md` (`**Mark** [mm:ss]: didn't follow`) and the `.srt`
+(`Mark: didn't follow`), and a `marks` entry in the `.json` (`t` in seconds, `label`).
 
 After processing, originals move to `Processed/`. Files that fail move to
 `Failed/`, and you get a macOS notification either way.
