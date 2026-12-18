@@ -29,7 +29,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -192,6 +192,8 @@ class Turn:
     end: float
     text: str
     words: list[Word] | None = None  # None: this turn has no word times
+    kept_draft: bool = False  # accurate pass failed; draft text kept, marked [unclear]
+    alias: bool = False       # vocab alias rewrote this turn's text
 
 
 # ---------------------------------------------------------------- steps
@@ -1180,7 +1182,14 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
         data["slides"] = [{"turn": i, "marker": m} for i, m in sorted(markers.items())]
     if marks:
         data["marks"] = [{"t": m["t"], "label": m["label"]} for m in marks]
-    data["turns"] = [asdict(t) for t in turns]
+    data["turns"] = []
+    for t in turns:
+        rec = asdict(t)
+        if not rec["kept_draft"]:
+            del rec["kept_draft"]
+        if not rec["alias"]:
+            del rec["alias"]
+        data["turns"].append(rec)
     (out_dir / f"{stem}.json").write_text(json.dumps(data, indent=2))
     return md_path
 
@@ -1564,7 +1573,7 @@ def label_speakers(turns: list[Turn], cls: str | None) -> list[Turn]:
     names = {top: "Instructor"}
     for t in turns:
         names.setdefault(t.speaker, f"Student {len(names)}")
-    return [Turn(names[t.speaker], t.start, t.end, t.text, t.words) for t in turns]
+    return [replace(t, speaker=names[t.speaker]) for t in turns]
 
 
 def recorded_span(j: Path, d: dict) -> tuple[datetime, datetime] | None:
@@ -1644,17 +1653,24 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
         turns, kept = [], 0
         for r in raw:  # inside the with-block: the merged vocab file lives in tmp
             # Where the accurate model failed, the draft's text stands in: say so, so neither
-            # the reader nor the notes pass takes it at face value.
-            text = f"[unclear] {r['text']}" if r["kept_draft"] else \
-                apply_aliases(r["text"], vocab) if vocab else r["text"]
+            # the reader nor the notes pass takes it at face value. The JSON carries the same
+            # mark, and also notes a turn whose words an alias rewrote.
+            kept_draft = bool(r["kept_draft"])
+            if kept_draft:
+                text, aliased = f"[unclear] {r['text']}", False
+            else:
+                raw_text = r["text"]
+                text = apply_aliases(raw_text, vocab) if vocab else raw_text
+                aliased = text != raw_text
             words = draft_words(d["turns"], r["start"], r["end"], r["speaker"])
             # Qwen3-ASR returns text only. Keep the draft's word times: unchanged when the
             # draft text was kept, aligned onto the new text otherwise. No draft words
             # (an older draft, or speech the draft missed) leaves words as None.
-            if words is not None and not r["kept_draft"]:
+            if words is not None and not kept_draft:
                 words = realign(words, text)
-            turns.append(Turn(r["speaker"], r["start"], r["end"], text, words))
-            kept += r["kept_draft"]
+            turns.append(Turn(r["speaker"], r["start"], r["end"], text, words,
+                              kept_draft=kept_draft, alias=aliased))
+            kept += kept_draft
     quality = rate_quality(turns, duration, kept)
     turns = label_speakers(turns, cls)
     markers = slide_markers(turns, cls, j)
