@@ -29,7 +29,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -191,6 +191,7 @@ class Turn:
     start: float
     end: float
     text: str
+    words: list[Word] | None = None  # None: this turn has no word times
 
 
 # ---------------------------------------------------------------- steps
@@ -1007,8 +1008,9 @@ def build_turns(words: list[Word], labels: list[str], max_gap: float = 3.0) -> l
         if turns and turns[-1].speaker == spk and w.start - turns[-1].end <= max_gap:
             turns[-1].text += " " + w.text
             turns[-1].end = w.end
+            turns[-1].words.append(w)
         else:
-            turns.append(Turn(spk, w.start, w.end, w.text))
+            turns.append(Turn(spk, w.start, w.end, w.text, [w]))
     return turns
 
 
@@ -1106,7 +1108,7 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
         data["quality"] = quality
     if markers:
         data["slides"] = [{"turn": i, "marker": m} for i, m in sorted(markers.items())]
-    data["turns"] = [t.__dict__ for t in turns]
+    data["turns"] = [asdict(t) for t in turns]
     (out_dir / f"{stem}.json").write_text(json.dumps(data, indent=2))
     return md_path
 
@@ -1488,7 +1490,7 @@ def label_speakers(turns: list[Turn], cls: str | None) -> list[Turn]:
     names = {top: "Instructor"}
     for t in turns:
         names.setdefault(t.speaker, f"Student {len(names)}")
-    return [Turn(names[t.speaker], t.start, t.end, t.text) for t in turns]
+    return [Turn(names[t.speaker], t.start, t.end, t.text, t.words) for t in turns]
 
 
 def recorded_span(j: Path, d: dict) -> tuple[datetime, datetime] | None:
@@ -1545,6 +1547,17 @@ def pick_alternates(j: Path) -> bool:
     return False
 
 
+def draft_words(draft_turns: list[dict], start: float, end: float, speaker: str) -> list[Word] | None:
+    """Word times from the matching draft turn, or None if that draft has none."""
+    for t in draft_turns:
+        if t["start"] == start and t["end"] == end and t["speaker"] == speaker:
+            raw = t.get("words")
+            if not raw:
+                return None
+            return [Word(w["text"], float(w["start"]), float(w["end"])) for w in raw]
+    return None
+
+
 def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
            model: str | None = None) -> Path:
     """Replace draft j with the worker's turns (aliases applied); keep the draft as .fast.*"""
@@ -1560,7 +1573,13 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
             # the reader nor the notes pass takes it at face value.
             text = f"[unclear] {r['text']}" if r["kept_draft"] else \
                 apply_aliases(r["text"], vocab) if vocab else r["text"]
-            turns.append(Turn(r["speaker"], r["start"], r["end"], text))
+            words = draft_words(d["turns"], r["start"], r["end"], r["speaker"])
+            # Qwen3-ASR returns text only. Keep the draft's word times: unchanged when the
+            # draft text was kept, aligned onto the new text otherwise. No draft words
+            # (an older draft, or speech the draft missed) leaves words as None.
+            if words is not None and not r["kept_draft"]:
+                words = realign(words, text)
+            turns.append(Turn(r["speaker"], r["start"], r["end"], text, words))
             kept += r["kept_draft"]
     quality = rate_quality(turns, duration, kept)
     turns = label_speakers(turns, cls)

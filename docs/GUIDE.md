@@ -364,7 +364,10 @@ After the accurate pass, two more things change in course recordings:
     tune it on.
 
 To rename speakers, find/replace `Speaker 2` → `Alex`. You also get `.srt`
-(subtitles) and `.json`.
+(subtitles) and `.json`. Each turn in the `.json` lists `words` with `text`,
+`start`, and `end`. The fast draft uses Parakeet's word times. The accurate
+pass keeps those times, aligned to the new text when the model replaced the
+draft; a turn with no word times has `words: null`.
 
 After processing, originals move to `Processed/`. Files that fail move to
 `Failed/`, and you get a macOS notification either way.
