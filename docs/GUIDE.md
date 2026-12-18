@@ -126,12 +126,15 @@ A mic icon in the menu bar. Click it → **Record…** (name the meeting, e.g.
 `Design review (3 people)`) or **Record for class ▸** (one click, named after the
 class). While recording, the icon turns into a red dot with the elapsed time.
 Click → **Stop & save** and the file lands in `Inbox/`, where the transcriber
-picks it up within minutes. The menu is only that, plus **Open Lectern** and **Quit**.
+picks it up within minutes. While recording, the menu also offers three marks:
+**Didn't follow**, **This matters**, and **Deadline**. Each mark is a timestamp
+written beside the audio as `<name>.marks.json`. The idle menu is otherwise only
+Record, **Open Lectern** and **Quit**.
 Schedule, settings, folders, the log and running the accurate pass by hand are in the app.
 
 **Open Lectern** (⌘,) opens the app: a sidebar of pages beside grouped settings, with
 **Record** in the toolbar (it turns into **Stop** while recording, and the window's subtitle
-shows the elapsed time). On macOS 26 and later the sidebar, toolbar and buttons are Liquid
+shows the elapsed time). While recording, the Record card also has the three marks. On macOS 26 and later the sidebar, toolbar and buttons are Liquid
 Glass; older macOS gets the same layout in the previous look. The menu bar of the app
 (**File**, **View**, **Lectern → Settings…**) is there while the window is open. The status
 item stays **Record…**, **Open Lectern** and **Quit**.
@@ -195,6 +198,8 @@ Self-tests (not run by `app/build.sh`; run them after changing the app):
   froze its own menu while recording).
 - `Lectern --selftest-lid <folder>` simulates a lid close 2 s in; the
   status file must say `stopped because the lid was closed`.
+- `Lectern --selftest-marks <folder>` records, places the three marks, and
+  stops; `<name>.marks.json` beside the saved audio must hold those marks.
 
 #### Recovering an unsaved recording
 
@@ -364,7 +369,9 @@ After the accurate pass, two more things change in course recordings:
     tune it on.
 
 To rename speakers, find/replace `Speaker 2` → `Alex`. You also get `.srt`
-(subtitles) and `.json`.
+(subtitles) and `.json`. A mark made while recording is its own line in the
+`.md` (`**Mark** [mm:ss]: didn't follow`) and the `.srt` (`Mark: didn't follow`),
+and a `marks` entry in the `.json` (`t` in seconds, `label`).
 
 After processing, originals move to `Processed/`. Files that fail move to
 `Failed/`, and you get a macOS notification either way.
