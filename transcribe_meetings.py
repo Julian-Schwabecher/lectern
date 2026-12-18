@@ -1021,6 +1021,30 @@ def hms(t: float) -> str:
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
 
 
+# After the accurate pass: a heading at a long pause, about every few minutes, with no model.
+# Wait CHAPTER_EVERY, then cut at the next pause of CHAPTER_GAP or more; if none comes by
+# 1.5× that, cut at the next turn so a lecture with no matching slides still gets breaks.
+CHAPTER_EVERY = 300.0  # seconds
+CHAPTER_GAP = 4.0      # seconds between turns (turns already split at 3 s)
+
+
+def chapter_breaks(turns: list[Turn], every: float = CHAPTER_EVERY,
+                   gap: float = CHAPTER_GAP) -> dict[int, str]:
+    """Turn index -> heading time, where a new chapter starts. The opening turn is not marked."""
+    if len(turns) < 2:
+        return {}
+    out: dict[int, str] = {}
+    block0 = turns[0].start
+    for i in range(1, len(turns)):
+        prev, cur = turns[i - 1], turns[i]
+        long_pause = cur.start - prev.end >= gap
+        too_long = cur.start - block0 >= every
+        if too_long and (long_pause or cur.start - block0 >= every * 1.5):
+            out[i] = hms(cur.start)
+            block0 = cur.start
+    return out
+
+
 def srt_time(t: float) -> str:
     ms = int(round(t * 1000))
     return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
@@ -1059,9 +1083,10 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
                   out_dir: Path, engine: str = "parakeet", audio: Path | None = None,
                   cls: str | None = None, kept: int | None = None,
                   quality: dict | None = None, markers: dict[int, str] | None = None,
-                  model: str | None = None) -> Path:
+                  model: str | None = None, chapters: dict[int, str] | None = None) -> Path:
     """kept: for the accurate pass, how many turns kept the draft's text; quality: its rating;
-    markers: turn index -> "▸ Slides: ..." line to put above that turn."""
+    markers: turn index -> "▸ Slides: ..." line to put above that turn;
+    chapters: turn index -> heading time, written as ## in the .md and as JSON entries."""
     out_dir.mkdir(parents=True, exist_ok=True)
     speakers = sorted({t.speaker for t in turns}, key=speaker_order)
     talk = {s: sum(t.end - t.start for t in turns if t.speaker == s) for s in speakers}
@@ -1083,6 +1108,8 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
         md.append(f"  - **{s}** ({hms(talk[s])} talking) — first said: “{first}”")
     md += ["", "---", ""]
     for i, t in enumerate(turns):
+        if chapters and i in chapters:
+            md += [f"## {chapters[i]}", ""]
         if markers and i in markers:
             md += [f"*{markers[i]}*", ""]
         md.append(f"**{t.speaker}** [{hms(t.start)}]: {t.text}")
@@ -1106,6 +1133,9 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
         data["quality"] = quality
     if markers:
         data["slides"] = [{"turn": i, "marker": m} for i, m in sorted(markers.items())]
+    if chapters:
+        data["chapters"] = [{"turn": i, "start": turns[i].start, "heading": h}
+                            for i, h in sorted(chapters.items())]
     data["turns"] = [t.__dict__ for t in turns]
     (out_dir / f"{stem}.json").write_text(json.dumps(data, indent=2))
     return md_path
@@ -1565,15 +1595,17 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
     quality = rate_quality(turns, duration, kept)
     turns = label_speakers(turns, cls)
     markers = slide_markers(turns, cls, j)
+    chapters = chapter_breaks(turns)
     for ext in (".md", ".json", ".srt"):  # keep the draft for comparison
         if (out_dir / f"{stem}{ext}").exists():
             (out_dir / f"{stem}{ext}").replace(out_dir / f"{stem}.fast{ext}")
     md = write_outputs(stem, Path(d["source"]), turns, duration, out_dir,
                        engine="qwen3-asr", audio=audio, cls=cls, kept=kept, quality=quality,
-                       markers=markers, model=model)
+                       markers=markers, model=model, chapters=chapters)
     publish(cls, stem, out_dir)  # replace the draft copy in the course folder
     log(f"accurate done {stem}: {hms(duration)} audio, {len({t.speaker for t in turns})} speakers, "
-        f"draft text kept for {kept} of {len(turns)} turns, audio {quality['rating']}, {how}")
+        f"draft text kept for {kept} of {len(turns)} turns, audio {quality['rating']}, "
+        f"{len(chapters)} chapter(s), {how}")
     alternate = pick_alternates(j)  # a clearer recording of the same lecture exists
     if quality["rating"] == "poor" and class_folder(cls) and duration >= 600 and not alternate:
         notify("Lecture audio was poor", f"{cls} {stem[:16]}: {quality['why']}. "
