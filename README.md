@@ -95,18 +95,33 @@ Some optional features send data off the Mac. Each is off until you turn it on:
 ```sh
 git clone https://github.com/Julian-Schwabecher/lectern.git
 cd lectern
-./install.sh                 # transcriber + nightly pass + watchdog (launchd agents)
-app/build.sh --login         # the menu bar recorder, started at login
-importer/build.sh            # optional: import iPhone/iPad Voice Memos automatically
+./install.sh
 ```
 
-`install.sh` builds FluidAudio and creates `iCloud Drive/Meetings/{Inbox,Transcripts,Processed,Vocab}`.
-Models download on first use; no Hugging Face token is needed. To have the Mac wake for the
-overnight pass:
+The base install is the minimum: it builds the FluidAudio CLI, creates
+`iCloud Drive/Meetings/{Inbox,Transcripts,Processed,Vocab}` and loads one launchd agent that
+transcribes whatever lands in `Inbox/`. The installer then asks about each optional part, with
+a short explanation. Everything defaults to **no**:
 
-```sh
-sudo pmset repeat wakeorpoweron MTWRFSU 01:30:00
-```
+| Part | What it adds |
+|---|---|
+| `accurate` | The overnight second pass on this Mac (Qwen3-ASR, ~2.5 GB download) |
+| `gpu` | The same pass on your own Linux machine with an NVIDIA GPU, over SSH |
+| `watchdog` | A notification when a recording gets stuck or an agent stops |
+| `recorder` | The menu bar app: Record button, status window, record reminder |
+| `importer` | Copies iPhone/iPad Voice Memos into the Inbox (needs Full Disk Access) |
+| `sorting` | Claude Haiku sorts recordings the local rules can't (sends ~1,000 words) |
+| `notes` | Claude writes study notes from each transcript (sends the transcript text) |
+
+Change your mind at any time: `./install.sh --with watchdog,recorder` adds parts,
+`./install.sh --remove notes` takes them out, `./install.sh --status` shows what's on, and
+`./install.sh --minimal` installs the base without asking. Models download on first use; no
+Hugging Face token is needed.
+
+**The recorder is a menu bar app.** It has no Dock icon and opens no window: look for the mic
+icon at the top right of the screen. Its menu has **Record…**, **Record for class ▸** and
+**Status…** (⌘,). It starts at login; to open it after quitting, run
+`open ~/Applications/MeetingRecorder.app` (Spotlight finds it as *MeetingRecorder*).
 
 Then add your classes: copy a file from [`examples/vocab/`](examples/vocab/) into
 `iCloud Drive/Meetings/Vocab/`, rename it to the class (`Calculus.txt`), and edit its `@match:`

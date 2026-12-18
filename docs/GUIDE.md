@@ -38,16 +38,43 @@ cd lectern
 ./install.sh
 ```
 
-`install.sh` does the following:
+The base install, always done:
 - builds the FluidAudio CLI
-- creates `iCloud Drive/Meetings/{Inbox,Transcripts,Processed}`
+- creates `iCloud Drive/Meetings/{Inbox,Transcripts,Processed,Vocab}`
 - loads a launchd agent, `com.$USER.meeting-transcriber`, run by Homebrew's
   version-pinned Python (`/opt/homebrew/opt/python@3.14/bin/python3.14`, or 3.13/3.12),
   never the `python3` on PATH: a brew upgrade on 2026-10-13 left
   `/opt/homebrew/bin/python3` unlinked and launchd could not start the agent for a
   week (`launchctl list` showed exit 78). If that ever happens again, re-run
   `./install.sh`.
-- loads the watchdog, `com.$USER.meeting-transcriber.watchdog` (see below)
+
+Then it asks about each optional part (Enter keeps what you have now; on a new install
+everything is off). `./install.sh --help` lists the options.
+
+| Part | Installs | Section |
+|---|---|---|
+| `accurate` | the nightly agent `com.$USER.meeting-transcriber.nightly` and the mlx-audio venv in `vendor/venv` | [Fast draft now, accurate version overnight](#fast-draft-now-accurate-version-overnight) |
+| `gpu` | the same agent with `ACCURATE_HOST` set (asks for the SSH login); no venv on the Mac | [On a GPU machine instead](#on-a-gpu-machine-instead-accurate_host) |
+| `watchdog` | `com.$USER.meeting-transcriber.watchdog` | [If something stops](#if-something-stops-the-watchdog) |
+| `recorder` | `~/Applications/MeetingRecorder.app`, started at login | [Mac: menu bar button](#mac-menu-bar-button-lectern-built-as-meetingrecorderapp) |
+| `importer` | `~/Applications/VoiceMemoImporter.app` and its two agents | [iPhone / iPad](#iphone--ipad-just-use-voice-memos) |
+| `sorting` | `CLASSIFIER=haiku` in the agents | [Haiku](#haiku-classifierhaiku-opt-in) |
+| `notes` | `NOTES=1` in the agents (offered only with an accurate pass) | [What you get](#what-you-get) |
+
+```sh
+./install.sh                      # ask about each part
+./install.sh --minimal            # the base only, no questions (installed parts are kept)
+./install.sh --with accurate,watchdog,recorder
+./install.sh --remove watchdog    # take a part out; recordings and transcripts are not touched
+./install.sh --status             # what is installed
+./install.sh --rebuild            # also rebuild the apps (macOS asks for mic/Full Disk Access again)
+./install.sh --upgrade            # upgrade the accurate pass's Python packages
+```
+
+Re-running keeps every part and setting you have. Installed apps are not rebuilt unless you
+pass `--rebuild`: a rebuild changes their signature, so macOS asks for the microphone again and
+the importer loses Full Disk Access. Without the accurate pass, the fast drafts are the final
+transcripts and the watchdog doesn't count them as late.
 
 The log is in `~/Library/Logs/meeting-transcriber.log`. No `processing` lines while
 recordings sit in `Meetings/Inbox` means the agent isn't starting: check
@@ -100,7 +127,7 @@ reported not to do.
 
 One-time setup:
 1. On each device, and on the Mac: Settings → *your name* → iCloud → **Voice Memos** on.
-2. On the Mac: `importer/build.sh`, then System Settings → Privacy & Security →
+2. On the Mac: `./install.sh --with importer`, then System Settings → Privacy & Security →
    **Full Disk Access** → `+` → `~/Applications/VoiceMemoImporter.app`. macOS
    protects the Voice Memos folder; this grants access to that one small tool
    rather than to Python. Repeat the grant after any rebuild of the importer.
@@ -462,14 +489,12 @@ uv venv --python 3.12 ~/meeting-asr/venv
 uv pip install --python ~/meeting-asr/venv/bin/python qwen-asr soundfile numpy
 ~/meeting-asr/venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3-ASR-1.7B')"
 ```
-Then authorize the Mac's key on it (`ssh-copy-id me@gpu-box`) and pass the setting
-to `install.sh` (`ACCURATE_HOST=me@gpu-box ./install.sh`). Or add it to the
-installed nightly agent alone:
+Then authorize the Mac's key on it (`ssh-copy-id me@gpu-box`) and choose the `gpu` part:
 ```sh
-P=~/Library/LaunchAgents/com.$USER.meeting-transcriber.nightly.plist
-plutil -insert EnvironmentVariables.ACCURATE_HOST -string me@gpu-box "$P"
-launchctl bootout gui/$(id -u)/com.$USER.meeting-transcriber.nightly; launchctl bootstrap gui/$(id -u) "$P"
+ACCURATE_HOST=me@gpu-box ./install.sh --with gpu
 ```
+(Without `ACCURATE_HOST`, the installer asks for the login.) It replaces the accurate pass on
+this Mac if you had that; `./install.sh --with accurate` switches back.
 Jobs in progress are listed in `~/Library/Caches/meeting-transcriber-remote/`, and on the
 host in `~/meeting-asr/jobs/`.
 
@@ -527,7 +552,9 @@ can say whether it helps on real lectures.
 
 ## Settings
 
-Pass these as environment variables to `install.sh`, e.g. `DIARIZER=nemotron ./install.sh`:
+Pass these as environment variables to `install.sh`, e.g. `DIARIZER=nemotron ./install.sh --minimal`.
+`CLASSIFIER` and `NOTES` are set by the `sorting` and `notes` parts, and `ACCURATE_HOST` by `gpu`.
+Re-running the installer keeps the values the agents already have:
 
 | Variable | Default | Meaning |
 |---|---|---|

@@ -123,6 +123,8 @@ if (( written )); then
     esac
   done < $STATUS
 fi
+# Without the accurate pass installed, drafts are the final transcripts.
+[[ -e $HOME/Library/LaunchAgents/$FAST.nightly.plist ]] || old_drafts=0
 (( stuck == 1 )) && found[inbox]="1 recording has waited in Meetings/Inbox since $(when $oldest)."
 (( stuck > 1 )) && found[inbox]="$stuck recordings have waited in Meetings/Inbox since $(when $oldest)."
 wait_note="after $DRAFT_DAYS days: the accurate pass needs the Mac awake on power 01:00-07:00."
