@@ -1055,16 +1055,69 @@ def speaker_order(s: str) -> tuple[int, int]:
     return (0 if s == "Instructor" else 1, int(last) if last.isdigit() else 0)
 
 
+def marks_sidecar(audio: Path) -> Path:
+    """`lecture.m4a` → `lecture.marks.json`, written by the recorder beside the audio."""
+    return audio.with_name(f"{audio.stem}.marks.json")
+
+
+def load_marks(audio: Path | None) -> list[dict]:
+    """Marks saved beside a recording: [{"t": seconds, "label": "didn't follow"}, ...]."""
+    if audio is None:
+        return []
+    path = marks_sidecar(audio)
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        log(f"could not read marks beside {audio.name}")
+        return []
+    raw = data.get("marks") if isinstance(data, dict) else data
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for m in raw:
+        if not isinstance(m, dict):
+            continue
+        try:
+            t = float(m["t"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        label = str(m.get("label") or "").strip()
+        if label:
+            out.append({"t": t, "label": label})
+    out.sort(key=lambda m: m["t"])
+    return out
+
+
+def move_marks(src: Path, dest: Path) -> None:
+    """Keep the marks sidecar with the audio when the recording is moved."""
+    side = marks_sidecar(src)
+    if side.exists():
+        shutil.move(side, marks_sidecar(dest))
+
+
 def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
                   out_dir: Path, engine: str = "parakeet", audio: Path | None = None,
                   cls: str | None = None, kept: int | None = None,
                   quality: dict | None = None, markers: dict[int, str] | None = None,
-                  model: str | None = None) -> Path:
+                  model: str | None = None, marks: list[dict] | None = None) -> Path:
     """kept: for the accurate pass, how many turns kept the draft's text; quality: its rating;
-    markers: turn index -> "▸ Slides: ..." line to put above that turn."""
+    markers: turn index -> "▸ Slides: ..." line to put above that turn;
+    marks: recording marks, each {"t": seconds, "label": ...}."""
     out_dir.mkdir(parents=True, exist_ok=True)
     speakers = sorted({t.speaker for t in turns}, key=speaker_order)
     talk = {s: sum(t.end - t.start for t in turns if t.speaker == s) for s in speakers}
+    pending = list(marks or [])
+    mi = 0
+
+    def take_marks(until: float, inclusive: bool = False) -> list[dict]:
+        nonlocal mi
+        taken = []
+        while mi < len(pending) and (pending[mi]["t"] <= until if inclusive else pending[mi]["t"] < until):
+            taken.append(pending[mi])
+            mi += 1
+        return taken
 
     md = [f"# {stem}", ""]
     md.append(f"- Recorded file: `{src.name}`")
@@ -1083,16 +1136,33 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
         md.append(f"  - **{s}** ({hms(talk[s])} talking) — first said: “{first}”")
     md += ["", "---", ""]
     for i, t in enumerate(turns):
+        for m in take_marks(t.start):
+            md += [f"**Mark** [{hms(m['t'])}]: {m['label']}", ""]
         if markers and i in markers:
             md += [f"*{markers[i]}*", ""]
         md.append(f"**{t.speaker}** [{hms(t.start)}]: {t.text}")
         md.append("")
+        for m in take_marks(t.end, inclusive=True):
+            md += [f"**Mark** [{hms(m['t'])}]: {m['label']}", ""]
+    for m in pending[mi:]:
+        md += [f"**Mark** [{hms(m['t'])}]: {m['label']}", ""]
     md_path = out_dir / f"{stem}.md"
     md_path.write_text("\n".join(md))
 
+    cues: list[tuple[float, float, str]] = []
+    mi = 0
+    pending = list(marks or [])
+    for t in turns:
+        for m in take_marks(t.start):
+            cues.append((m["t"], m["t"] + 1.0, f"Mark: {m['label']}"))
+        cues.append((t.start, t.end, f"{t.speaker}: {t.text}"))
+        for m in take_marks(t.end, inclusive=True):
+            cues.append((m["t"], m["t"] + 1.0, f"Mark: {m['label']}"))
+    for m in pending[mi:]:
+        cues.append((m["t"], m["t"] + 1.0, f"Mark: {m['label']}"))
     srt = []
-    for i, t in enumerate(turns, 1):
-        srt += [str(i), f"{srt_time(t.start)} --> {srt_time(t.end)}", f"{t.speaker}: {t.text}", ""]
+    for i, (start, end, text) in enumerate(cues, 1):
+        srt += [str(i), f"{srt_time(start)} --> {srt_time(end)}", text, ""]
     (out_dir / f"{stem}.srt").write_text("\n".join(srt))
 
     data = {"source": src.name, "duration": duration, "engine": engine, "asr_model": ASR_MODEL,
@@ -1106,6 +1176,8 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
         data["quality"] = quality
     if markers:
         data["slides"] = [{"turn": i, "marker": m} for i, m in sorted(markers.items())]
+    if marks:
+        data["marks"] = [{"t": m["t"], "label": m["label"]} for m in marks]
     data["turns"] = [t.__dict__ for t in turns]
     (out_dir / f"{stem}.json").write_text(json.dumps(data, indent=2))
     return md_path
@@ -1271,6 +1343,7 @@ def process_file(src: Path) -> Path:
     cls = detect_class(src)
     companions = find_companions(src)
     otter = read_otter(companions)
+    marks = load_marks(src)
     log(f"processing {src.name} (class: {cls or 'to be worked out'}, speaker hint: {hint or 'auto'}, "
         f"draft: {ASR_MODEL}, diarizer: {DIARIZER}, otter files: {len(companions)})")
     t0 = time.time()
@@ -1310,7 +1383,7 @@ def process_file(src: Path) -> Path:
         # Where the audio will live afterwards (the nightly accurate pass needs it).
         done_dir = PROCESSED / cls if cls else PROCESSED
         audio_home = unique_dest(done_dir, src.name) if INBOX in src.parents else src
-        md = write_outputs(stem, src, turns, duration, out_dir, audio=audio_home, cls=cls)
+        md = write_outputs(stem, src, turns, duration, out_dir, audio=audio_home, cls=cls, marks=marks)
     if otter.transcript:
         (out_dir / f"{stem}.otter.txt").write_text(otter.transcript)
     if otter.summary:
@@ -1318,6 +1391,7 @@ def process_file(src: Path) -> Path:
     publish(cls, stem, out_dir)
     if INBOX in src.parents:
         shutil.move(src, audio_home)
+        move_marks(src, audio_home)
         for f in companions:
             shutil.move(f, unique_dest(done_dir, f.name))
     n_spk = len({t.speaker for t in turns})
@@ -1565,12 +1639,13 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
     quality = rate_quality(turns, duration, kept)
     turns = label_speakers(turns, cls)
     markers = slide_markers(turns, cls, j)
+    marks = d.get("marks") or load_marks(audio)
     for ext in (".md", ".json", ".srt"):  # keep the draft for comparison
         if (out_dir / f"{stem}{ext}").exists():
             (out_dir / f"{stem}{ext}").replace(out_dir / f"{stem}.fast{ext}")
     md = write_outputs(stem, Path(d["source"]), turns, duration, out_dir,
                        engine="qwen3-asr", audio=audio, cls=cls, kept=kept, quality=quality,
-                       markers=markers, model=model)
+                       markers=markers, model=model, marks=marks)
     publish(cls, stem, out_dir)  # replace the draft copy in the course folder
     log(f"accurate done {stem}: {hms(duration)} audio, {len({t.speaker for t in turns})} speakers, "
         f"draft text kept for {kept} of {len(turns)} turns, audio {quality['rating']}, {how}")
@@ -2145,7 +2220,9 @@ def main() -> int:
         except Exception as e:  # keep going with the other files
             log(f"FAILED {src.name}: {e}")
             if INBOX in src.parents and src.exists():
-                shutil.move(src, unique_dest(FAILED, src.name))
+                dest = unique_dest(FAILED, src.name)
+                shutil.move(src, dest)
+                move_marks(src, dest)
             notify("Meeting transcription failed", f"{src.name}: {str(e)[:120]}")
 
     if files:

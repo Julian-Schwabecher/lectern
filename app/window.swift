@@ -137,6 +137,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onRecord: (String?) -> Void = { _ in }   // a class name, or nil to ask for a name
     var onRecordSystem: (String?) -> Void = { _ in }   // this Mac's audio, not the microphone
     var onStop: () -> Void = {}
+    var onMark: (String) -> Void = { _ in }
     var onSetup: () -> Void = {}
     var onMore: () -> Void = {}
     var onAdvanced: () -> Void = {}
@@ -378,6 +379,17 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             let stop = glassButton("Stop & save", symbol: "stop.fill", role: .destructive, target: self, action: #selector(stopClicked))
             recordCard.add(formRow("Recording", icon: IconTile("record.circle.fill", color: .systemRed),
                                    accessory: hstack([now, stop], spacing: 12)), minHeight: 56)
+            let marks = [
+                ("Didn't follow", "didn't follow"),
+                ("This matters", "this matters"),
+                ("Deadline", "deadline"),
+            ].map { title, label -> NSButton in
+                let b = glassButton(title, target: self, action: #selector(markClicked(_:)))
+                b.identifier = .init(label)
+                return b
+            }
+            recordCard.add(formRow("Mark", subtitle: "A timestamp in the transcript.",
+                                   accessory: hstack(marks, spacing: 8)), minHeight: 44)
         } else {
             let picked = classPopup.titleOfSelectedItem
             classPopup.removeAllItems()
@@ -413,6 +425,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func stopClicked() {
         onStop()
         DispatchQueue.main.async { self.updateLive() }
+    }
+
+    @objc private func markClicked(_ sender: NSButton) {
+        if let label = sender.identifier?.rawValue { onMark(label) }
     }
 
     @objc private func runAccurateClicked() { onRunAccurate(); DispatchQueue.main.async { self.fillOverview(self.lastStatus) } }

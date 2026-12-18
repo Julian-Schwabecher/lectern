@@ -702,6 +702,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var isRecording: Bool { recorder != nil || systemRecorder != nil || systemAudioStarting }
     private var tempURL: URL?
     private var name = "Meeting"
+    /// Marks made while this recording is running. Each is a timestamp beside the audio.
+    private var marks: [(t: TimeInterval, label: String)] = []
     private var timer: Timer?
     private var status = ""
     private var worker: Process?
@@ -765,6 +767,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let cls { self.name = cls; self.startSystemAudio() } else { self.recordSystemPrompt() }
         }
         w.onStop = { [unowned self] in if self.isRecording { self.stop() } }
+        w.onMark = { [unowned self] label in self.mark(label) }
         w.onSetup = { [unowned self] in self.showSetup() }
         w.onMore = { [unowned self] in self.showMoreSettings() }
         w.onAdvanced = { [unowned self] in self.showAdvanced() }
@@ -803,12 +806,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // free while recording and that the file is finalised and moved.
         // `--selftest-lid <folder>`: pretend the lid closes 2 s in; the recording must
         // stop and save by itself before the 6 s watchdog.
+        // `--selftest-marks <folder>`: record, place the three marks, stop; the sidecar
+        // beside the audio must hold those three timestamps.
         let args = CommandLine.arguments
-        if let i = args.firstIndex(where: { $0 == "--selftest" || $0 == "--selftest-lid" }), i + 1 < args.count {
+        if let i = args.firstIndex(where: { $0 == "--selftest" || $0 == "--selftest-lid" || $0 == "--selftest-marks" }), i + 1 < args.count {
             let lidTest = args[i] == "--selftest-lid"
-            saveDirOverride = URL(fileURLWithPath: args[i + 1]); name = lidTest ? "selftest-lid" : "selftest"
+            let marksTest = args[i] == "--selftest-marks"
+            saveDirOverride = URL(fileURLWithPath: args[i + 1])
+            name = lidTest ? "selftest-lid" : marksTest ? "selftest-marks" : "selftest"
             beginRecording()   // straight in: the test is about threading and file handling, not permission
             if lidTest { fakeLidCloseAt = Date().addingTimeInterval(2) }
+            if marksTest {
+                Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { _ in self.mark("didn't follow") }
+                Timer.scheduledTimer(withTimeInterval: 0.8, repeats: false) { _ in self.mark("this matters") }
+                Timer.scheduledTimer(withTimeInterval: 1.2, repeats: false) { _ in self.mark("deadline") }
+            }
             Timer.scheduledTimer(withTimeInterval: lidTest ? 6 : 3, repeats: false) { _ in
                 if !lidTest {
                     self.stop()
@@ -816,6 +828,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.stop()
                     self.status = "FAILED: lid close did not stop the recording"
                 }
+                if marksTest { self.checkSavedMarks() }
                 try? self.status.write(to: self.saveDir.appendingPathComponent("\(self.name)-status.txt"),
                                        atomically: true, encoding: .utf8)
                 NSApp.terminate(nil)
@@ -1538,6 +1551,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item("Record…", #selector(recordFromMenu), "r", target: self),
             item("Record this Mac's audio…", #selector(recordSystemFromMenu), "r", [.command, .shift], target: self),
             item("Stop & Save", #selector(stopFromMenu), "s", target: self),
+            item("Didn't follow", #selector(markDidntFollow), target: self),
+            item("This matters", #selector(markThisMatters), target: self),
+            item("Deadline", #selector(markDeadline), target: self),
             .separator(),
             item("Upload Schedule…", #selector(chooseSchedule), "u", target: self),
             item("Paste Schedule", #selector(pasteSchedule), target: self),
@@ -1585,6 +1601,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func recordFromMenu() { if !isRecording { recordPrompt() } }
     @objc private func recordSystemFromMenu() { if !isRecording { recordSystemPrompt() } }
     @objc private func stopFromMenu() { if isRecording { stop() } }
+    @objc private func markDidntFollow() { mark("didn't follow") }
+    @objc private func markThisMatters() { mark("this matters") }
+    @objc private func markDeadline() { mark("deadline") }
     @objc private func openGuide() {
         // A development build lives at app/build/Lectern.app, three folders under the checkout.
         let dev = Bundle.main.bundleURL
@@ -1604,6 +1623,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case #selector(recordFromMenu): return !isRecording
         case #selector(recordSystemFromMenu): return !isRecording
         case #selector(stopFromMenu): return isRecording
+        case #selector(markDidntFollow), #selector(markThisMatters), #selector(markDeadline):
+            return isRecording
         case #selector(runAccurate): return worker == nil
         default: return true
         }
@@ -1618,6 +1639,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if isRecording {
             let mode = recordSource == .systemAudio ? "this Mac, " : ""
             m.addItem(withTitle: "■  Stop & save “\(name)”  (\(mode)\(elapsed()))", action: #selector(stop), keyEquivalent: "s")
+            m.addItem(withTitle: "Didn't follow", action: #selector(markDidntFollow), keyEquivalent: "")
+            m.addItem(withTitle: "This matters", action: #selector(markThisMatters), keyEquivalent: "")
+            m.addItem(withTitle: "Deadline", action: #selector(markDeadline), keyEquivalent: "")
         } else {
             m.addItem(withTitle: "●  Record…", action: #selector(recordPrompt), keyEquivalent: "r")
             m.addItem(withTitle: "Record this Mac's audio…", action: #selector(recordSystemPrompt), keyEquivalent: "")
@@ -1735,6 +1759,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             r.isMeteringEnabled = true
             guard r.record() else { status = "Could not start recording"; return }
             recorder = r; recordSource = .microphone; tempURL = url; startedAt = Date(); status = ""; silentSeconds = 0
+            marks = []
             closeBanner()   // a record reminder is answered once anything records
             startRecordingClock()
         } catch {
@@ -1794,6 +1819,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         systemAudioStarting = true
         tempURL = url
         startedAt = Date()
+        marks = []
         status = ""
         silentSeconds = 0
         closeBanner()
@@ -1900,6 +1926,52 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refresh()
     }
 
+    /// Sidecar beside the audio: `lecture.m4a` → `lecture.marks.json`.
+    private func marksURL(for audio: URL) -> URL {
+        audio.deletingPathExtension().appendingPathExtension("marks.json")
+    }
+
+    /// Write the marks made so far next to `audio`. Empty when nothing was marked.
+    private func writeMarks(beside audio: URL) {
+        let url = marksURL(for: audio)
+        if marks.isEmpty {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        let payload: [String: Any] = ["marks": marks.map { ["t": $0.t, "label": $0.label] }]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    /// A mark during class: timestamp from the recorder, or from the start of this Mac's audio.
+    private func mark(_ label: String) {
+        guard isRecording, let tmp = tempURL else { return }
+        let t = recorder?.currentTime ?? Date().timeIntervalSince(startedAt ?? Date())
+        marks.append((t, label))
+        writeMarks(beside: tmp)
+    }
+
+    /// `--selftest-marks`: the saved sidecar must hold the three marks, in order.
+    private func checkSavedMarks() {
+        let files = ((try? FileManager.default.contentsOfDirectory(at: saveDir, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "m4a" }
+        guard let audio = files.first else {
+            status = "FAILED: marks self-test saved no recording"
+            return
+        }
+        let url = marksURL(for: audio)
+        guard let data = try? Data(contentsOf: url),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let saved = obj["marks"] as? [[String: Any]] else {
+            status = "FAILED: marks sidecar missing beside \(audio.lastPathComponent)"
+            return
+        }
+        let labels = saved.compactMap { $0["label"] as? String }
+        if labels != ["didn't follow", "this matters", "deadline"] {
+            status = "FAILED: marks sidecar has \(labels)"
+        }
+    }
+
     @objc private func stop() {
         guard isRecording, let tmp = tempURL else { return }
         systemStartID = UUID()
@@ -1923,6 +1995,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 dest = saveDir.appendingPathComponent("\(f.string(from: startedAt ?? Date())) \(safe) (\(n)).m4a"); n += 1
             }
             try FileManager.default.moveItem(at: tmp, to: dest)
+            writeMarks(beside: dest)
+            try? FileManager.default.removeItem(at: marksURL(for: tmp))
+            marks = []
+            tempURL = nil
             status = "Saved “\(dest.lastPathComponent)”; transcribing in the background"
         } catch {
             status = "Could not save: \(error.localizedDescription)"
