@@ -694,7 +694,12 @@ func refreshPipelineAgents() -> [String] {
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem!
     private var recorder: AVAudioRecorder?
+    private var systemRecorder: SystemAudioRecorder?
+    private var recordSource: RecordSource?
+    private var systemAudioStarting = false
+    private var systemStartID = UUID()
     private var startedAt: Date?
+    private var isRecording: Bool { recorder != nil || systemRecorder != nil || systemAudioStarting }
     private var tempURL: URL?
     private var name = "Meeting"
     private var timer: Timer?
@@ -731,7 +736,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let next = slots.filter { $0.start > now }.min { $0.start < $1.start }
             let asks = UserDefaults.standard.bool(forKey: "reminderOn") && next != nil
                 ? ", asks at \(stamp(next!.start.addingTimeInterval(reminderFrom), "HH:mm"))" : ""
-            return (recorder == nil ? "" : "“\(name)”, \(elapsed())", status, next.map { $0.label + asks } ?? "")
+            return (isRecording ? recordingCaption() : "", status, next.map { $0.label + asks } ?? "")
         }
         w.scheduleSummary = { [unowned self] in
             if self.scheduleCleared && self.uploadedName == nil { return "None (cleared)" }
@@ -752,10 +757,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onFile = { [unowned self] in self.importSchedule(from: $0) }
         w.classNames = { [unowned self] in self.classNames() }
         w.onRecord = { [unowned self] cls in
-            guard self.recorder == nil else { return }
+            guard !self.isRecording else { return }
             if let cls { self.name = cls; self.start() } else { self.recordPrompt() }
         }
-        w.onStop = { [unowned self] in if self.recorder != nil { self.stop() } }
+        w.onRecordSystem = { [unowned self] cls in
+            guard !self.isRecording else { return }
+            if let cls { self.name = cls; self.startSystemAudio() } else { self.recordSystemPrompt() }
+        }
+        w.onStop = { [unowned self] in if self.isRecording { self.stop() } }
         w.onSetup = { [unowned self] in self.showSetup() }
         w.onMore = { [unowned self] in self.showMoreSettings() }
         w.onAdvanced = { [unowned self] in self.showAdvanced() }
@@ -784,7 +793,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
         ) { _ in
-            guard self.recorder != nil else { return }
+            guard self.isRecording else { return }
             self.stop()
             self.status += " (stopped because the Mac went to sleep)"
         }
@@ -899,6 +908,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let i = args.firstIndex(of: "--selftest-advanced"), i + 1 < args.count {
             runAdvancedSelftest(URL(fileURLWithPath: args[i + 1]))
             exit(0)
+        }
+        // `--selftest-system-audio <folder>`: the Inbox file format, the lid rule for this mode,
+        // the menu, and a real capture when Screen & System Audio Recording is already allowed.
+        if let i = args.firstIndex(of: "--selftest-system-audio"), i + 1 < args.count {
+            selftestSystemAudio(URL(fileURLWithPath: args[i + 1]))
+            return
         }
         if args.contains(where: { $0.hasPrefix("--selftest") }) { return }
         migrateLecternSupport()
@@ -1287,7 +1302,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func checkReminder(now: Date = Date()) {
-        guard UserDefaults.standard.bool(forKey: "reminderOn"), recorder == nil,
+        guard UserDefaults.standard.bool(forKey: "reminderOn"), !isRecording,
               let s = dueSlot(at: now), macInUse() else { return }
         asked[s.key] = now
         if let n = notifier { n(s); return }
@@ -1341,7 +1356,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let s = bannerSlot
         closeBanner()
         guard let s else { appendLog("record-reminder: test banner: Record clicked"); return }
-        guard recorder == nil else { return }
+        guard !isRecording else { return }
         name = s.className
         start()
         appendLog("record-reminder: recording “\(s.className)” from the reminder")
@@ -1404,6 +1419,88 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         exit(0)
     }
 
+    /// File format, lid rule, menu titles, and a capture when permission is already granted.
+    private func selftestSystemAudio(_ folder: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var problems: [String] = []
+        let tone = folder.appendingPathComponent("tone.m4a")
+        do {
+            try LectureAudioFile.writeTone(to: tone)
+            let size = (try FileManager.default.attributesOfItem(atPath: tone.path)[.size] as? NSNumber)?.intValue ?? 0
+            if size < 1000 { problems.append("tone file too small (\(size) bytes)") }
+            let read = try AVAudioFile(forReading: tone)
+            if read.length < 40_000 { problems.append("tone file has \(read.length) frames") }
+        } catch {
+            problems.append("could not write the Inbox m4a: \(error.localizedDescription)")
+        }
+        if RecordSource.microphone.stopsWhenLidCloses != true {
+            problems.append("microphone recordings must still stop when the lid closes")
+        }
+        if RecordSource.systemAudio.stopsWhenLidCloses != false {
+            problems.append("system audio must keep recording when the lid closes")
+        }
+        let menu = menuDump()
+        try? menu.write(to: folder.appendingPathComponent("menu.txt"), atomically: true, encoding: .utf8)
+        if !menu.contains("Record this Mac's audio…") {
+            problems.append("the menu is missing Record this Mac's audio…")
+        }
+        if !menu.contains("●  Record…") {
+            problems.append("the microphone Record… item is missing")
+        }
+        try? (SystemAudioCapture.allowed ? "allowed" : "needed")
+            .write(to: folder.appendingPathComponent("permission.txt"), atomically: true, encoding: .utf8)
+
+        func finish(_ extra: [String] = []) {
+            let all = problems + extra
+            let status = all.isEmpty ? "OK" : "FAILED: " + all.joined(separator: "; ")
+            try? status.write(to: folder.appendingPathComponent("system-audio-status.txt"), atomically: true, encoding: .utf8)
+            exit(all.isEmpty ? 0 : 1)
+        }
+
+        guard SystemAudioCapture.allowed else {
+            try? "skipped: Screen & System Audio Recording is not allowed yet"
+                .write(to: folder.appendingPathComponent("capture.txt"), atomically: true, encoding: .utf8)
+            finish()
+            return
+        }
+
+        saveDirOverride = folder
+        name = "selftest-system-audio"
+        fakeLidCloseAt = Date().addingTimeInterval(1.5)
+        beginSystemAudioRecording()
+        // Play from another process so excludesCurrentProcessAudio does not hide the tone.
+        let player = Process()
+        player.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
+        player.arguments = ["/System/Library/Sounds/Glass.aiff"]
+        try? player.run()
+        Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { _ in
+            player.terminate()
+            if self.systemAudioStarting {
+                self.stop()
+                finish(["capture did not start"])
+                return
+            }
+            if self.systemRecorder == nil {
+                finish(["lid close stopped system audio, or capture never started: \(self.status)"])
+                return
+            }
+            self.stop()
+            let saved = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+                .filter { $0.hasSuffix(".m4a") && $0 != "tone.m4a" }
+            if saved.isEmpty { finish(["capture saved no m4a: \(self.status)"]); return }
+            let url = folder.appendingPathComponent(saved[0])
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+            var extra: [String] = []
+            if size < 1000 { extra.append("captured file too small (\(size) bytes)") }
+            if let read = try? AVAudioFile(forReading: url), read.length < 8_000 {
+                extra.append("captured file has \(read.length) frames")
+            }
+            try? "saved \(saved[0]) (\(size) bytes)"
+                .write(to: folder.appendingPathComponent("capture.txt"), atomically: true, encoding: .utf8)
+            finish(extra)
+        }
+    }
+
     // MARK: menu
 
     /// The menu bar while the Lectern window is open. The status item stays record, Open Lectern, and Quit.
@@ -1439,6 +1536,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ])
         menu("File", [
             item("Record…", #selector(recordFromMenu), "r", target: self),
+            item("Record this Mac's audio…", #selector(recordSystemFromMenu), "r", [.command, .shift], target: self),
             item("Stop & Save", #selector(stopFromMenu), "s", target: self),
             .separator(),
             item("Upload Schedule…", #selector(chooseSchedule), "u", target: self),
@@ -1484,8 +1582,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func showSettingsPage() { statusWindow().show(.settings) }
     @objc private func showPage(_ sender: NSMenuItem) { statusWindow().show(Page(rawValue: sender.tag) ?? .overview) }
-    @objc private func recordFromMenu() { if recorder == nil { recordPrompt() } }
-    @objc private func stopFromMenu() { if recorder != nil { stop() } }
+    @objc private func recordFromMenu() { if !isRecording { recordPrompt() } }
+    @objc private func recordSystemFromMenu() { if !isRecording { recordSystemPrompt() } }
+    @objc private func stopFromMenu() { if isRecording { stop() } }
     @objc private func openGuide() {
         // A development build lives at app/build/Lectern.app, three folders under the checkout.
         let dev = Bundle.main.bundleURL
@@ -1502,8 +1601,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
-        case #selector(recordFromMenu): return recorder == nil
-        case #selector(stopFromMenu): return recorder != nil
+        case #selector(recordFromMenu): return !isRecording
+        case #selector(recordSystemFromMenu): return !isRecording
+        case #selector(stopFromMenu): return isRecording
         case #selector(runAccurate): return worker == nil
         default: return true
         }
@@ -1515,10 +1615,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func rebuild() {
         let m = item.menu!
         m.removeAllItems()
-        if recorder != nil {
-            m.addItem(withTitle: "■  Stop & save “\(name)”  (\(elapsed()))", action: #selector(stop), keyEquivalent: "s")
+        if isRecording {
+            let mode = recordSource == .systemAudio ? "this Mac, " : ""
+            m.addItem(withTitle: "■  Stop & save “\(name)”  (\(mode)\(elapsed()))", action: #selector(stop), keyEquivalent: "s")
         } else {
             m.addItem(withTitle: "●  Record…", action: #selector(recordPrompt), keyEquivalent: "r")
+            m.addItem(withTitle: "Record this Mac's audio…", action: #selector(recordSystemPrompt), keyEquivalent: "")
             let classes = classNames()
             if !classes.isEmpty {
                 let sub = NSMenu()
@@ -1559,15 +1661,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func refresh() {
         let b = item.button!
         b.imagePosition = .imageLeading
-        if recorder != nil {
+        if isRecording {
             // The red is baked into the symbol. Tinting the status-item button was ignored
             // in the dark menu bar, which left a black dot on a black background.
             let red = NSImage.SymbolConfiguration(paletteColors: [.systemRed])
-            let dot = NSImage(systemSymbolName: "record.circle.fill", accessibilityDescription: "Recording")?
+            let label = recordSource == .systemAudio ? "Recording this Mac's audio" : "Recording"
+            let dot = NSImage(systemSymbolName: "record.circle.fill", accessibilityDescription: label)?
                 .withSymbolConfiguration(red)
             dot?.isTemplate = false
             b.image = dot
-            let text = (silentSeconds >= 10 ? " ⚠ no audio " : " ") + elapsed()
+            let prefix = recordSource == .systemAudio ? " Mac " : " "
+            let text = (silentSeconds >= 10 ? " ⚠ no audio " : prefix) + elapsed()
             b.attributedTitle = NSAttributedString(string: text, attributes: [
                 .foregroundColor: NSColor.systemRed,
                 .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium),
@@ -1630,18 +1734,121 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let r = try AVAudioRecorder(url: url, settings: settings)
             r.isMeteringEnabled = true
             guard r.record() else { status = "Could not start recording"; return }
-            recorder = r; tempURL = url; startedAt = Date(); status = ""; silentSeconds = 0
+            recorder = r; recordSource = .microphone; tempURL = url; startedAt = Date(); status = ""; silentSeconds = 0
             closeBanner()   // a record reminder is answered once anything records
-            timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.tick() }
-            // Keep the Mac from idle-sleeping while recording. beginActivity returns a token
-            // immediately; the block form (performActivity) runs synchronously and would
-            // freeze the menu bar for the whole recording.
-            activity = ProcessInfo.processInfo.beginActivity(
-                options: [.idleSystemSleepDisabled, .userInitiated], reason: "Recording a meeting")
+            startRecordingClock()
         } catch {
             status = "Recording failed: \(error.localizedDescription)"
         }
         refresh()
+    }
+
+    @objc private func recordSystemPrompt() {
+        let a = NSAlert()
+        a.messageText = "Record this Mac's audio"
+        a.informativeText = "Lectern records what this Mac is playing, not the microphone. A class in a browser, a lecture video, or a call on headphones. Name it; the file goes to the Inbox and is transcribed like any other recording."
+        a.addButton(withTitle: "Record"); a.addButton(withTitle: "Cancel")
+        let tf = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        tf.stringValue = name; tf.placeholderString = "Meeting"
+        a.accessoryView = tf; a.window.initialFirstResponder = tf
+        NSApp.activate(ignoringOtherApps: true)
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        name = tf.stringValue.trimmingCharacters(in: .whitespaces)
+        if name.isEmpty { name = "Meeting" }
+        startSystemAudio()
+    }
+
+    private func startSystemAudio() {
+        if SystemAudioCapture.allowed {
+            beginSystemAudioRecording()
+            return
+        }
+        // First use asks. A previous denial is not re-prompted.
+        if SystemAudioCapture.request() {
+            beginSystemAudioRecording()
+            return
+        }
+        systemAudioDenied()
+    }
+
+    private func systemAudioDenied() {
+        status = SystemAudioCapture.deniedMessage
+        SystemAudioCapture.openSettings()
+        refresh()
+    }
+
+    /// Starts ScreenCaptureKit on a background task so the menu bar stays free. The red dot
+    /// appears as soon as the user asked, so this mode never records without showing it.
+    private func beginSystemAudioRecording() {
+        guard !isRecording else { return }
+        let url = workDir.appendingPathComponent("meeting-\(UUID().uuidString).m4a")
+        let rec = SystemAudioRecorder(url: url)
+        rec.onStopped = { [weak self] error in
+            guard let self, self.systemRecorder === rec, let error else { return }
+            self.stop()
+            self.status = "This Mac's audio stopped: \(error.localizedDescription)"
+            self.refresh()
+        }
+        systemRecorder = rec
+        recordSource = .systemAudio
+        systemAudioStarting = true
+        tempURL = url
+        startedAt = Date()
+        status = ""
+        silentSeconds = 0
+        closeBanner()
+        startRecordingClock()
+        refresh()
+        let id = UUID()
+        systemStartID = id
+        Task {
+            do {
+                try await rec.start()
+                await MainActor.run {
+                    guard self.systemStartID == id, self.systemRecorder === rec else {
+                        rec.stop()
+                        return
+                    }
+                    self.systemAudioStarting = false
+                    self.refresh()
+                }
+            } catch {
+                await MainActor.run {
+                    rec.stop()
+                    guard self.systemStartID == id else { return }
+                    self.systemRecorder = nil
+                    self.systemAudioStarting = false
+                    self.recordSource = nil
+                    self.tempURL = nil
+                    self.timer?.invalidate(); self.timer = nil
+                    if let a = self.activity { ProcessInfo.processInfo.endActivity(a); self.activity = nil }
+                    try? FileManager.default.removeItem(at: url)
+                    if SystemAudioCapture.isDeclined(error) || !SystemAudioCapture.allowed {
+                        self.systemAudioDenied()
+                    } else {
+                        self.status = "Could not record this Mac's audio: \(error.localizedDescription)"
+                        self.refresh()
+                    }
+                }
+            }
+        }
+    }
+
+    private func startRecordingClock() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.tick() }
+        // Keep the Mac from idle-sleeping while recording. beginActivity returns a token
+        // immediately; the block form (performActivity) runs synchronously and would
+        // freeze the menu bar for the whole recording.
+        if activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(
+                options: [.idleSystemSleepDisabled, .userInitiated], reason: "Recording a meeting")
+        }
+    }
+
+    private func recordingCaption() -> String {
+        let mode = recordSource == .systemAudio ? "this Mac, " : ""
+        return "“\(name)”, \(mode)\(elapsed())"
     }
 
     // A MacBook disconnects its built-in mic when the lid is closed, and a muted or wrong
@@ -1661,9 +1868,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func tick() {
-        // Closing the lid ends the session: the built-in mic is cut off with the lid shut,
-        // and the Mac doesn't always sleep (so the sleep hook alone isn't enough).
-        if recorder != nil, lidClosed() {
+        // Closing the lid ends a microphone recording: the built-in mic is cut off with the
+        // lid shut, and the Mac doesn't always sleep (so the sleep hook alone isn't enough).
+        // System audio is a separate mode and keeps going.
+        if recordSource?.stopsWhenLidCloses == true, recorder != nil, lidClosed() {
             stop()
             status += " (stopped because the lid was closed)"
             return
@@ -1677,13 +1885,33 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } else if silentSeconds == 0, status.hasPrefix("No audio") {
                 status = ""
             }
+        } else if let s = systemRecorder, !systemAudioStarting {
+            silentSeconds = s.averagePower < -100 ? silentSeconds + 1 : 0
+            if silentSeconds == 10 {
+                NSSound(named: "Funk")?.play()
+                status = "No audio is playing on this Mac"
+            } else if silentSeconds == 0, status.hasPrefix("No audio") {
+                status = ""
+            }
+            if let err = s.writeError, status.isEmpty {
+                status = "Could not write this Mac's audio: \(err)"
+            }
         }
         refresh()
     }
 
     @objc private func stop() {
-        guard let r = recorder, let tmp = tempURL else { return }
-        r.stop(); recorder = nil; timer?.invalidate(); timer = nil
+        guard isRecording, let tmp = tempURL else { return }
+        systemStartID = UUID()
+        recorder?.stop(); recorder = nil
+        if let s = systemRecorder {
+            s.onStopped = nil
+            s.stop()
+            systemRecorder = nil
+        }
+        systemAudioStarting = false
+        recordSource = nil
+        timer?.invalidate(); timer = nil
         if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm"
         let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: ".")
@@ -1765,7 +1993,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func quit() {
-        if recorder != nil { stop() }
+        if isRecording { stop() }
         NSApp.terminate(nil)
     }
 
@@ -1802,14 +2030,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     startedMic = true
                     window.demoRecord()
                 }
-                if elapsed >= 6.4 && self.recorder != nil { window.demoStop() }
+                if elapsed >= 6.4 && self.isRecording { window.demoStop() }
                 if elapsed >= 7.4 && elapsed < 7.4 + 1.0 / fps { window.show(.lectures); window.demoScrollTop() }
                 if elapsed >= 10.0 && elapsed < 10.0 + 1.0 / fps { window.show(.schedule); window.demoScrollTop() }
                 if elapsed >= 12.4 && elapsed < 12.4 + 1.0 / fps { window.show(.overview); window.demoScrollTop() }
                 snap()
                 if elapsed >= 14.2 {
                     timer.invalidate()
-                    if self.recorder != nil { self.stop() }
+                    if self.isRecording { self.stop() }
                     NSApp.terminate(nil)
                 }
             }

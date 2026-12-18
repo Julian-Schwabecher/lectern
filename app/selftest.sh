@@ -171,8 +171,9 @@ check "status: folders, the log and a manual accurate pass" \
 check "status: the rest of the settings" \
   "$(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…')" "yes yes yes"
 MENU="$(cat "$OUT/status/menu.txt" 2>/dev/null)"
-want=$'●  Record…\nRecord for class\n  Calculus\n  Physics\n  Praxis\nOpen Lectern\nQuit'
-check "menu: record, open the app, quit" "$MENU" "$want"
+want=$'●  Record…\nRecord this Mac\'s audio…\nRecord for class\n  Calculus\n  Physics\n  Praxis\nOpen Lectern\nQuit'
+check "menu: record, this Mac's audio, open the app, quit" "$MENU" "$want"
+check "status: this Mac's audio is a separate record mode" "$(got "This Mac's audio") $(got 'Record this Mac') $(got 'Not the microphone')" "yes yes yes"
 check "status: model menus default to the measured pair" \
   "$(got '[popup] English, Parakeet v2') $(got '[popup] Standard, 1.7B 8-bit (~3 GB)') $(got 'Next run picks this up.')" "yes yes yes"
 check "status: the models page recommends a machine and names the other models" \
@@ -319,6 +320,17 @@ sys.exit(0 if ok else 1)
 ' && print yes || print no
 }
 check "onboarding: when a recording is transcribed" "$(when_ok soon) $(when_ok plugged) $(when_ok overnight)" "yes yes yes"
+
+# System audio: Inbox m4a format, lid rule, menu. A real capture runs only when permission is already granted.
+mkdir -p "$OUT/system-audio"
+"$BIN" --selftest-system-audio "$OUT/system-audio"
+check "system audio: writer, lid rule, menu" \
+  "$(cat "$OUT/system-audio/system-audio-status.txt" 2>/dev/null)" "OK"
+check "system audio: the menu offers this Mac's audio beside the microphone" \
+  "$(grep -F -x "Record this Mac's audio…" "$OUT/system-audio/menu.txt" >/dev/null && print yes || print no)" "yes"
+check "system audio: permission is reported rather than captured silently" \
+  "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" \
+  "$([[ "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" == allowed ]] && print allowed || print needed)"
 
 rm -rf "$OUT"
 (( fail )) && { print "selftest: FAILED"; exit 1 }

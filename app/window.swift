@@ -135,6 +135,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     // What the window's buttons do: the app's own menu actions.
     var classNames: () -> [String] = { [] }
     var onRecord: (String?) -> Void = { _ in }   // a class name, or nil to ask for a name
+    var onRecordSystem: (String?) -> Void = { _ in }   // this Mac's audio, not the microphone
     var onStop: () -> Void = {}
     var onSetup: () -> Void = {}
     var onMore: () -> Void = {}
@@ -389,12 +390,23 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             recordCard.add(formRow("Record now", subtitle: "Saved into the inbox and transcribed on this Mac.",
                                    icon: IconTile("mic.fill", color: .systemRed),
                                    accessory: hstack([classPopup, rec], spacing: 8)), vertical: 10, minHeight: 56)
+            let recMac = glassButton("Record this Mac", symbol: "speaker.wave.2.fill", role: .destructive,
+                                     target: self, action: #selector(recordSystemFromCard))
+            recordCard.add(formRow("This Mac's audio", subtitle: "A class playing here, or a call on headphones. Not the microphone.",
+                                   icon: IconTile("speaker.wave.2.fill", color: .systemOrange),
+                                   accessory: recMac), vertical: 10, minHeight: 56)
         }
     }
 
     @objc private func recordFromCard() {
         let i = classPopup.indexOfSelectedItem
         onRecord(i <= 0 ? nil : classPopup.titleOfSelectedItem)
+        DispatchQueue.main.async { self.updateLive() }
+    }
+
+    @objc private func recordSystemFromCard() {
+        let i = classPopup.indexOfSelectedItem
+        onRecordSystem(i <= 0 ? nil : classPopup.titleOfSelectedItem)
         DispatchQueue.main.async { self.updateLive() }
     }
 

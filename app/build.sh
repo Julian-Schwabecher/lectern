@@ -23,8 +23,10 @@ rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources/Pipeline"
 swiftc -O -framework Cocoa -framework AVFoundation -framework EventKit \
   -framework Vision -framework PDFKit -framework ImageIO -framework UniformTypeIdentifiers \
+  -framework ScreenCaptureKit -framework CoreMedia -framework CoreGraphics \
   "$HERE/main.swift" "$HERE/window.swift" "$HERE/glass.swift" "$HERE/onboarding.swift" "$HERE/tour.swift" \
-  "$HERE/schedule.swift" "$HERE/schedule_review.swift" "$HERE/advanced.swift" "$HERE/demo.swift" -o "$OUT/Contents/MacOS/Lectern"
+  "$HERE/schedule.swift" "$HERE/schedule_review.swift" "$HERE/advanced.swift" "$HERE/demo.swift" \
+  "$HERE/system_audio.swift" -o "$OUT/Contents/MacOS/Lectern"
 cp "$HERE/Info.plist" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleExecutable -string Lectern "$OUT/Contents/Info.plist"

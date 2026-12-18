@@ -14,6 +14,10 @@
   <key>LSUIElement</key><false/>
   <key>NSMicrophoneUsageDescription</key>
   <string>Lectern records lectures and meetings into iCloud Drive/Meetings/Inbox for transcription on this Mac.</string>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>Lectern records the audio playing on this Mac — a class, a lecture video, or a call on headphones — into the Inbox for transcription. The screen is not saved.</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Lectern records the audio playing on this Mac — a class, a lecture video, or a call on headphones — into the Inbox for transcription on this Mac.</string>
   <key>NSCalendarsFullAccessUsageDescription</key>
   <string>Lectern reads your class times from your calendar to remind you to record a lecture. Nothing is changed or sent anywhere.</string>
   <key>NSCalendarsUsageDescription</key>
