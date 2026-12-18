@@ -658,7 +658,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         page.section("Record reminder", reminder)
 
         let setup = CardView()
-        setup.add(formRow("Set up…", subtitle: "Where recordings go and which models.",
+        setup.add(formRow("Set up…", subtitle: "Where recordings go, which models, and the 1:30 wake.",
                           icon: IconTile("slider.horizontal.3", color: .systemBlue),
                           accessory: glassButton("Open", target: self, action: #selector(setupClicked))), separatorInset: 48)
         setup.add(formRow("More settings…", subtitle: "Schedule, audio, Claude, and when transcripts run.",

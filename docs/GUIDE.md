@@ -64,10 +64,11 @@ on launch and points them at the pipeline in its own bundle. An agent that alrea
 its settings. A folder already chosen in Set up… is the folder those agents use.
 
 Everything else is a choice in the app (**Open Lectern** in the menu bar):
-- **Set up…**: where recordings go and which models. The first time, that page follows a short
-  tour of how Lectern works. Everything else starts at its default.
+- **Set up…**: where recordings go, which models, and whether to wake this Mac at 1:30 for the
+  more accurate pass. That pass runs only while the Mac is plugged in. The first time, the page
+  follows a short tour of how Lectern works. Everything else starts at its default.
 - **More settings…**: a class schedule, word lists from course files, when to
-  transcribe, a GPU machine, waking the Mac at night, and Claude. Finishing either installs what
+  transcribe, a GPU machine, the same wake, and Claude. Finishing either installs what
   the choices need, in the background:
   the accurate pass's tools (`install-accurate.sh`: mlx-audio in `~/Library/Application Support/Lectern/venv`, only when that
   pass runs on this Mac; tried again at each launch until it works).

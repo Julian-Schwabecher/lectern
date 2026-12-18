@@ -36,7 +36,7 @@ fi
 
 echo
 echo "Lectern is installed. It is the app in the Dock and the microphone in the menu bar."
-echo "  Set up…              where recordings go, and the models"
+echo "  Set up…              where recordings go, the models, and the 1:30 wake"
 echo "  More settings…       when to transcribe, a GPU machine, Claude, class schedule, word lists"
 echo "  Advanced settings…   speaker labels, sorting thresholds, the watchdog"
 if [[ -n "$MEETINGS_DIR" ]]; then

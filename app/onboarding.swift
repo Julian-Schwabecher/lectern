@@ -969,13 +969,25 @@ extension OnboardingWindow {
         return l
     }
 
-    /// The whole first-run setup: a folder and a model pair. Everything else starts at its default
-    /// and lives in More settings… and Advanced settings….
+    /// The first-run setup: a folder, a model pair, and whether to wake at 1:30 for the accurate pass.
+    /// Everything else starts at its default and lives in More settings… and Advanced settings….
     private func fillQuick() {
         body.addArrangedSubview(heading("Set up Lectern"))
-        body.addArrangedSubview(wrap("Two choices. Everything else starts at a sensible default: change it later in the app, More settings….", size: 12, color: .secondaryLabelColor))
+        body.addArrangedSubview(wrap("Where recordings go, which models, and whether this Mac wakes at 1:30 for the more accurate pass. Everything else starts at a sensible default: change it later in the app, More settings….", size: 12, color: .secondaryLabelColor))
         fillSave()
         fillModels()
+        fillWake()
+    }
+
+    /// The accurate pass runs on this Mac between 1:00 and 7:00, and only on power. Ask once, here.
+    private func fillWake() {
+        guard setup.accurateModel != "off" else { return }
+        body.addArrangedSubview(section("Would you like this Mac to wake at 1:30?"))
+        body.addArrangedSubview(wrap("That is when the more accurate pass runs, and only while this Mac is plugged in. A sleeping Mac doesn't run it."))
+        choice("Wake it at 1:30", "Every night, and only on power. macOS asks for your password. This replaces any other scheduled wake.",
+               on: setup.overnight == "wake", action: #selector(pickOnboardWake(_:)), tag: 1)
+        choice("Don't wake this Mac", "The pass runs if you leave the Mac awake and plugged in overnight.",
+               on: setup.overnight != "wake", action: #selector(pickOnboardWake(_:)), tag: 0)
     }
 
     private func fillSave() {
@@ -1363,6 +1375,11 @@ extension OnboardingWindow {
     @objc private func pickOvernight(_ sender: NSButton) {
         setup.overnight = ["leave", "wake", "skip"][sender.tag]
         showPage(OnboardPage.overnight)
+    }
+
+    @objc private func pickOnboardWake(_ sender: NSButton) {
+        setup.overnight = sender.tag == 1 ? "wake" : "leave"
+        showPage(OnboardPage.quick)
     }
 
     private func chooseFolder(_ message: String, start: URL? = nil) -> URL? {

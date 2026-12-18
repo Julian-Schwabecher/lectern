@@ -211,12 +211,12 @@ check "onboarding: the summary names the iCloud folder" \
 check "onboarding: a recommendation for each machine, and the other models" \
   "$(has '8 GB Mac — Light, 0.6B') $(has '16 GB Mac — Standard, 1.7B 8-bit') $(has '24 GB Mac — Standard; Full fits') $(has 'GPU 8 GB — 1.7B full precision') $(has 'GPU 4 GB — 0.6B') $(has 'this Mac') $(has "Other pairs, or no accurate pass, are in the status window's menus: 110M, Ultra, v3, Redux, 0.6B 4-bit, 1.7B 4-bit, Full, and Off.")" \
   "yes yes yes yes yes yes yes"
-# Set up… is one page: the folder and the models. The rest is More settings….
+# Set up… is one page: the folder, the models, and the 1:30 wake. The rest is More settings….
 Q="$(awk '/^--- page 0$/{on=1; next} /^--- page/{on=0} on' "$P")"
 qhas() { print -r -- "$Q" | grep -F -q "$1" && print yes || print no }
-check "onboarding: Set up… asks only where and which model" \
-  "$(qhas 'Where should recordings go?') $(qhas 'Which model?') $(qhas 'Start') $(qhas 'Class schedule') $(qhas 'Claude (optional)') $(has 'How will the audio get in?')" \
-  "yes yes yes no no no"
+check "onboarding: Set up… asks where, which model, and the 1:30 wake" \
+  "$(qhas 'Where should recordings go?') $(qhas 'Which model?') $(qhas 'Would you like this Mac to wake at 1:30?') $(qhas 'only while this Mac is plugged in') $(qhas 'Start') $(qhas 'Class schedule') $(qhas 'Claude (optional)') $(has 'How will the audio get in?')" \
+  "yes yes yes yes yes no no no"
 check "onboarding: the questions" \
   "$(has 'Set up Lectern') $(has 'Which model?') $(has 'Class schedule') $(has 'Word lists from course files') $(has 'The mic stays in the menu bar') $(has 'When should a recording be transcribed?') $(has 'Only when plugged in') $(has 'An always-on machine') $(has 'When this Mac is asleep') $(has 'Wake it at 1:30') $(has 'Fast drafts only') $(has 'Claude (optional)') $(has 'Sort recordings with Claude Haiku') $(has 'Write study notes')" \
   "yes yes yes yes yes yes yes yes yes yes yes yes yes yes"
@@ -331,6 +331,16 @@ check "system audio: the menu offers this Mac's audio beside the microphone" \
 check "system audio: permission is reported rather than captured silently" \
   "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" \
   "$([[ "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" == allowed ]] && print allowed || print needed)"
+
+# Recording marks: three timestamps beside the saved audio.
+mkdir -p "$OUT/marks"
+"$BIN" --selftest-marks "$OUT/marks"
+check "marks: the sidecar beside the recording holds the three marks" \
+  "$(cat "$OUT/marks/selftest-marks-status.txt" 2>/dev/null | grep -F FAILED >/dev/null && print failed || print ok)" "ok"
+MARKS="$(find "$OUT/marks" -name '*.marks.json' | head -1)"
+check "marks: didn't follow, this matters, deadline" \
+  "$(/usr/bin/jq -r '[.marks[].label] | join(",")' "$MARKS" 2>/dev/null)" \
+  "didn't follow,this matters,deadline"
 
 rm -rf "$OUT"
 (( fail )) && { print "selftest: FAILED"; exit 1 }

@@ -112,11 +112,11 @@ then Lectern.app, which is the Dock app, the menu bar, and the transcriber. It s
 Models download on first use; no Hugging Face token is needed.
 
 Everything else is in the app. Its first launch walks through how a recording becomes a
-transcript, then opens **Set up…**: where recordings go and which models. Everything else
-starts at its default. The menu bar
-records, stops, and opens the app. **More settings…** in the app has the rest: a class
-schedule, word lists, when to transcribe, a GPU machine, waking the Mac at night, and Claude
-(off unless you tick it). Finishing either installs what the choices need, such as the accurate
+transcript, then opens **Set up…**: where recordings go, which models, and whether to wake
+this Mac at 1:30 for the more accurate pass, which runs only while it is plugged in.
+Everything else starts at its default. The menu bar records, stops, and opens the app.
+**More settings…** in the app has the rest: a class schedule, word lists, when to transcribe,
+a GPU machine, and Claude (off unless you tick it). Finishing either installs what the choices need, such as the accurate
 pass's tools. **Advanced settings…** has the tuning knobs.
 
 **Keep the lid open while you record the microphone.** A MacBook cuts its built-in microphone
