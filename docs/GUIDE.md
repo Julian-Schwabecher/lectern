@@ -3,8 +3,9 @@
 The [README](../README.md) is the short version. This is everything: how each part works, every
 setting, and the measurements behind the defaults.
 
-Record on your MacBook, from the menu bar or the terminal, or drop in an audio
-file. The same Mac transcribes it with speaker labels whenever it's awake.
+Record on your MacBook, from the menu bar (the microphone, or this Mac's audio)
+or the terminal, or drop in an audio file. The same Mac transcribes it with
+speaker labels whenever it's awake.
 Recording, transcription and speaker labelling all run on the Mac, and the audio
 never leaves your own iCloud, unless you name a GPU machine in More settings… (`ACCURATE_HOST`):
 then the accurate pass runs there, and the audio goes there over SSH.
@@ -124,20 +125,25 @@ The app icon (a lectern with a waveform on its front) is `app/icon/lectern.svg`;
 
 A mic icon in the menu bar. Click it → **Record…** (name the meeting, e.g.
 `Design review (3 people)`) or **Record for class ▸** (one click, named after the
-class). While recording, the icon turns into a red dot with the elapsed time.
-Click → **Stop & save** and the file lands in `Inbox/`, where the transcriber
-picks it up within minutes. The menu is only that, plus **Open Lectern** and **Quit**.
-Schedule, settings, folders, the log and running the accurate pass by hand are in the app.
+class). **Record this Mac's audio…** is a separate mode: it records what this Mac
+is playing, not the microphone, so a class in a browser or a call on headphones
+lands in the same Inbox. While either mode is recording, the icon turns into a red
+dot with the elapsed time; system audio also shows `Mac` beside the time, and the
+menu names the mode. Click → **Stop & save** and the file lands in `Inbox/`, where
+the transcriber picks it up within minutes. The menu is only that, plus **Open
+Lectern** and **Quit**. Schedule, settings, folders, the log and running the
+accurate pass by hand are in the app.
 
 **Open Lectern** (⌘,) opens the app: a sidebar of pages beside grouped settings, with
 **Record** in the toolbar (it turns into **Stop** while recording, and the window's subtitle
 shows the elapsed time). On macOS 26 and later the sidebar, toolbar and buttons are Liquid
 Glass; older macOS gets the same layout in the previous look. The menu bar of the app
 (**File**, **View**, **Lectern → Settings…**) is there while the window is open. The status
-item stays **Record…**, **Open Lectern** and **Quit**.
+item stays **Record…**, **Record this Mac's audio…**, **Open Lectern** and **Quit**.
 
 - **Overview:** "All good", or the problems `watchdog.sh --dry-run` finds (the same check
-  that notifies). A **Record** card (pick a class, or name the recording), then the pipeline:
+  that notifies). A **Record** card (pick a class, or name the recording; **Record this Mac**
+  captures playback on this Mac), then the pipeline:
   where recordings are saved, what waits in the Inbox, drafts waiting for the accurate pass,
   where that pass runs and how many jobs are out, when the transcriber last ran, and the next
   class with when it will ask. Buttons open the Transcripts and Inbox folders and the log, and
@@ -157,8 +163,8 @@ item stays **Record…**, **Open Lectern** and **Quit**.
   **Advanced settings…** are here too.
 
 The menu has no status line. A message that needs seeing, such as unsaved recordings, no
-microphone access, a failed save or a recording cut short by the lid, appears as a ⚠ item
-that opens the app.
+microphone access, no permission to record this Mac's audio, a failed save or a recording
+cut short by the lid, appears as a ⚠ item that opens the app.
 
 ```sh
 app/build.sh              # build, install to ~/Applications, launch
@@ -173,21 +179,25 @@ While recording, the menu bar shows a red dot and the elapsed time in red (the
 colour is baked into the symbol; a tinted template image came out black on the
 dark menu bar).
 
-The first Record after each rebuild asks for microphone permission. The Mac
-won't idle-sleep while recording. It records the mic only; for a Zoom/Discord
-call you're in, use Craig (Discord) or a system-audio app like Meetily instead.
+The first Record after each rebuild asks for microphone permission. **Record this
+Mac's audio** asks for Screen & System Audio Recording (macOS uses that setting
+for system audio; Lectern saves only the audio, not the screen). If permission
+was denied, Lectern opens that Settings pane and does not start. The Mac won't
+idle-sleep while recording. Lectern never starts either mode on its own: the
+menu bar shows the red dot for as long as a recording is running.
 
-**Closing the lid ends the recording.** A MacBook disconnects its built-in mic
-in hardware when the lid closes, so anything recorded after that would be
-digital silence. The app checks the lid once a second while recording
-(`AppleClamshellState`) and, when it closes, stops and saves to the Inbox
-exactly as Stop & save would. Two further guards:
-- if the Mac goes to sleep for any other reason, the recording is stopped and
+**Closing the lid ends a microphone recording.** A MacBook disconnects its
+built-in mic in hardware when the lid closes, so anything recorded after that
+would be digital silence. The app checks the lid once a second while the
+microphone is recording (`AppleClamshellState`) and, when it closes, stops and
+saves to the Inbox exactly as Stop & save would. System audio is a separate
+mode and is not stopped by the lid. Two further guards:
+- if the Mac goes to sleep for any other reason, either recording is stopped and
   saved first;
-- after 10 s of dead-silent input with the lid open (muted or wrong input
-  device) the app plays an alert sound and the menu bar shows `⚠ no audio`.
+- after 10 s of dead-silent input (muted or wrong microphone, or nothing playing
+  on this Mac) the app plays an alert sound and the menu bar shows `⚠ no audio`.
 
-So keep the lid open for the whole class. There is no way to record with the laptop shut.
+Keep the lid open for a microphone recording of a class in the room.
 
 Self-tests (not run by `app/build.sh`; run them after changing the app):
 - `Lectern --selftest <folder>` records 3 s into that folder and quits:
@@ -195,6 +205,9 @@ Self-tests (not run by `app/build.sh`; run them after changing the app):
   froze its own menu while recording).
 - `Lectern --selftest-lid <folder>` simulates a lid close 2 s in; the
   status file must say `stopped because the lid was closed`.
+- `Lectern --selftest-system-audio <folder>` writes the same `.m4a` the
+  Inbox expects, checks that system audio does not use the lid-close rule, and
+  records a few seconds of this Mac's audio when permission is already granted.
 
 #### Recovering an unsaved recording
 

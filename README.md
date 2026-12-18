@@ -33,9 +33,11 @@ study material.
 
 ## What it does
 
-- **Record from the menu bar.** One click on the Lectern menu bar button, or **Record for
-  class ▸** to name it after the class. The file goes straight into Lectern's Inbox when you
-  stop. You can also drop in any audio or video file you already have.
+- **Record from the menu bar.** One click on the Lectern menu bar button records the
+  microphone, or **Record for class ▸** names it after the class. **Record this Mac's audio…**
+  is a separate mode for a class playing on this Mac, or a call on headphones. The file goes
+  straight into Lectern's Inbox when you stop. You can also drop in any audio or video file
+  you already have.
 - **A fast draft in minutes.** [Parakeet TDT](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2)
   on the Apple Neural Engine transcribes an hour-long lecture in about 80 seconds, with word
   timestamps and speaker labels (pyannote community-1). Both run through
@@ -117,8 +119,9 @@ schedule, word lists, when to transcribe, a GPU machine, waking the Mac at night
 (off unless you tick it). Finishing either installs what the choices need, such as the accurate
 pass's tools. **Advanced settings…** has the tuning knobs.
 
-**Keep the lid open while you record.** A MacBook cuts its built-in microphone in hardware
-when the lid closes, so Lectern stops and saves the recording at that point.
+**Keep the lid open while you record the microphone.** A MacBook cuts its built-in microphone
+in hardware when the lid closes, so Lectern stops and saves that recording at that point.
+**Record this Mac's audio** is a separate mode and is not tied to the built-in microphone.
 
 Then add your classes: copy a file from [`examples/vocab/`](examples/vocab/) into
 `iCloud Drive/Meetings/Vocab/`, rename it to the class (`Calculus.txt`), and edit its `@match:`
