@@ -387,7 +387,8 @@ Every recording is transcribed twice:
    - checks each turn against the draft. When the model loops ("wait wait wait …") or
      returns far fewer or far more words than the draft for the same stretch, it redoes the
      turn in 15 s pieces. If that fails too, it keeps the draft's text for that turn, marked
-     `[unclear]` (that stretch was hard to hear), and the header says how many turns did;
+     `[unclear]` (that stretch was hard to hear), and the header says how many turns did.
+     The `.json` marks that turn `kept_draft`, and marks a turn an alias rewrote `alias`;
    - keeps the draft as `<name>.fast.md` / `.fast.json` / `.fast.srt`.
 
    Before 2026-10-21 it transcribed only what pyannote called speech, which on some lectures
