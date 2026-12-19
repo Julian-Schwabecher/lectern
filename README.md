@@ -10,6 +10,14 @@
 </p>
 
 <p align="center">
+  <a href="https://julian-schwabecher.github.io/lectern/">Website</a>
+  ·
+  <a href="docs/GUIDE.md">Guide</a>
+  ·
+  <a href="https://github.com/Julian-Schwabecher/lectern/releases">Releases</a>
+</p>
+
+<p align="center">
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-black?logo=apple">
   <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple%20Silicon-required-black">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
@@ -18,14 +26,9 @@
 
 ---
 
-Lectern is a small set of tools for students who bring a MacBook to class. You record from
-the menu bar, and the same Mac transcribes the lecture on its Neural Engine and GPU, with
-nothing uploaded and no subscription. Each transcript is filed under its course and comes with
-study material.
+Lectern is for students who bring a MacBook to class. You record from the menu bar, and the same Mac transcribes the lecture, with nothing uploaded and no subscription.
 
-> **Mac only, for now.** Lectern is built around one MacBook that records and transcribes.
-> There is no iPhone or iPad support at the moment.
-
+> **Mac only, for now.** Lectern is built around one MacBook that records and transcribes. There is no iPhone or iPad support at the moment.
 
 <p align="center">
   <img src="docs/images/demo-poster.png" width="560" alt="Lectern recording a Calculus lecture: Overview shows the timer, pipeline health, and the next class">
@@ -33,54 +36,14 @@ study material.
 
 ## What it does
 
-- **Record from the menu bar.** One click starts recording. If a class or known event is on
-  now, that names the file; otherwise the transcript names it from what was said. **Record for class ▸**
-  still names it after a class you pick. **⋯** on the Record card, or **More ▸ One-off recording**,
-  starts a career fair, a guest talk, or anything that isn't a class: the transcript stays in
-  its own folder and is never filed as a course. **Record system audio**
-  is a separate mode for one app: a class in a browser, or a call on headphones. The file goes
-  straight into Lectern's Inbox when you stop. You can also drop in any audio or video file
-  you already have. A microphone recording uses this Mac's built-in mic, or a USB desk mic
-  if one is plugged in, even when AirPods are connected. **Settings → Audio** can
-  pick a different input, and set volume, quality, the silence warning, and lid-close stop.
-- **A fast draft in minutes.** [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)
-  on the Apple Neural Engine transcribes a lecture with word timestamps and speaker labels
-  (pyannote community-1). Both run through
-  [FluidAudio](https://github.com/FluidInference/FluidAudio). While you record, Lectern
-  already drafts finished stretches of the lecture in short full-speed bursts, so Stop only
-  has the tail and the speaker labels left. Other tools can read `Meetings/live-draft.json`
-  while the class is still going.
-- **An accurate version overnight.** While the Mac is plugged in at night,
-  [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) runs a second pass.
-  Where that model fails, the draft's text is kept and marked
-  `[unclear]`, never made up. If you have a Linux box with an NVIDIA GPU, the pass can run
-  there over SSH instead. **Models → Cloud clients** can add OpenAI, Groq, Deepgram,
-  AssemblyAI, or a compatible server, and assign one to the draft or the accurate pass.
-  The status window can switch both passes
-  to a smaller model when the Mac has less memory. The [guide](docs/GUIDE.md#models) lists them.
-- **Course vocabulary.** Each class has a plain-text word list: known
-  mishearings to fix (`Toulmin: Toolman, Tolman`). Qwen3-ASR, if you pick it, also uses the list as hotwords.
-  **Schedule → Canvas** takes the school's Canvas address and an access token, lists your
-  classes, and writes a word list per class from that class's documents. A word two classes
-  share is left out.
-- **Sorted automatically.** Lectern learns your weekly timetable from what it has already
-  sorted and scores each transcript against every class's vocabulary. In one student's
-  semester it filed 37 of 42 lectures correctly and the other 5 as unsorted, never into the
-  wrong class.
-- **Reminds you to record.** When a class starts and you're at your Mac, a quiet banner asks
-  whether to record it. The times come from your calendar, or from a schedule you upload
-  (a photo, PDF or calendar file).
-- **Read transcripts in the app.** Lectures lists every recording. Pick one to read the
-  speaker-labelled transcript, search by class or by what was said, and play the audio if the file is still there.
-  Hover a word and click it to start playback from that word. Copying a selection keeps
-  the speaker and the timestamp. **Show file** lists the
-  transcript, recording, notes and other files, and reveals the one you pick in Finder.
-- **Tells you when something breaks.** A watchdog notifies you when a recording is stuck, an
-  agent can't start, or drafts are waiting too long. The status window shows the rest.
-- **Extras.** Rates each lecture's audio quality, writes peak, loudness, clipping, and rumble
-  into the transcript JSON, keeps the clearer of two recordings of the same lecture, adds slide
-  markers from the course PDFs, labels the Instructor and Students, writes `.srt` subtitles
-  split into short cues, and imports Otter.ai exports.
+- **Record from the menu bar.** One click, or drop in an audio or video file you already have.
+- **A fast draft in seconds.** Speaker-labelled on this Mac, starting while you record.
+- **An accurate version overnight.** A second pass while the Mac is plugged in. Unclear stretches stay marked `[unclear]`.
+- **Course vocabulary.** Each class has a word list of known mishearings, such as `Toolman` → `Toulmin`.
+- **Sorted into the right class.** Timetable plus vocabulary. Unsure files stay unsorted. In one student's semester it filed 37 of 42 lectures correctly and left the other 5 unsorted.
+- **Reminds you to record.** A quiet banner when a class on your calendar starts.
+- **Read it in the app.** Search, play from a clicked word, copy with speaker and time.
+- **Also included.** System-audio recording, one-off events, slide markers, `.srt` subtitles, Otter.ai import, and a watchdog if something stalls.
 
 A transcript looks like this:
 
@@ -94,8 +57,7 @@ A transcript looks like this:
 
 ## Privacy
 
-By default, **audio and transcripts never leave your Mac**: recording, transcription,
-speaker labels and sorting all run on it. Lectern's folder lives in your own iCloud Drive.
+By default, **audio and transcripts never leave your Mac**. Recording, transcription, speaker labels and sorting all run on it. Lectern's folder lives in your own iCloud Drive.
 
 Some optional features send data off the Mac. Each is off until you turn it on:
 
@@ -107,20 +69,11 @@ Some optional features send data off the Mac. Each is off until you turn it on:
 | Claude → Write study notes | The transcript's text goes to Claude to write study notes: summary, key terms, formulas, logistics, Anki cloze cards |
 | Schedule → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac |
 
-> **Record responsibly.** Many schools require the instructor's permission to record a
-> class, and some courses forbid uploading course material to AI services. Check your
-> school's and your instructors' rules before recording, and before turning on Claude sorting
-> or study notes, or before assigning a cloud client.
-
-## Requirements
-
-- A Mac with Apple Silicon (M1 or later), macOS 13 or later
-- Xcode Command Line Tools (`xcode-select --install`) for Swift
-- [Homebrew](https://brew.sh) (the installer adds Python 3.12+ and ffmpeg if they are missing)
-- Optional: `poppler` for slide markers, the [Claude Code](https://claude.com/claude-code) CLI
-  for Haiku sorting and notes, a Linux machine with an NVIDIA GPU for the fast accurate pass
+> **Record responsibly.** Many schools require the instructor's permission to record a class, and some courses forbid uploading course material to AI services. Check your school's and your instructors' rules before recording, and before turning on Claude sorting or study notes, or before assigning a cloud client.
 
 ## Install
+
+You need an Apple Silicon Mac (M1 or later) on macOS 13 or later, [Xcode Command Line Tools](https://developer.apple.com/xcode/resources/) (`xcode-select --install`), and [Homebrew](https://brew.sh). The installer adds Python 3.12+ and ffmpeg if they are missing.
 
 ```sh
 git clone https://github.com/Julian-Schwabecher/lectern.git
@@ -128,36 +81,17 @@ cd lectern
 ./install.sh
 ```
 
-`install.sh` has no options. It installs the least needed for a first transcript: FluidAudio,
-then Lectern.app, which is the Dock app, the menu bar, and the transcriber. It starts at login.
-Models download on first use; no Hugging Face token is needed. **Open Lectern → Models**
-is a marketplace: it recommends a draft and an accurate model for this Mac, can
-remove unused downloads, and can add cloud clients for either pass.
+The installer sets up Lectern.app: the Dock app, the menu bar, and the transcriber. It starts at login. Models download on first use.
 
-Everything else is in the app. Its first launch walks through how a recording becomes a
-transcript, then opens **Set up…**: where recordings go, which models, and whether to wake
-this Mac at 1:30 for the more accurate pass, which runs only while it is plugged in.
-Everything else starts at its default. The menu bar records, stops, and opens the app.
-**More settings…** in the app has the rest: a class schedule, word lists, when to transcribe,
-a GPU machine, and Claude (off unless you tick it). **Schedule → Canvas** can list your
-classes from an access token and write those word lists from the course documents. Finishing either installs what the choices need, such as the accurate
-pass's tools. **Advanced settings…** has the tuning knobs. **Settings** also has the app
-icon in nine colours, each light or dark, and the menu bar: show it, its icon, the
-recording display, and which commands it offers.
+On first launch, **Set up…** asks where recordings go, which models to use, and whether to wake this Mac at 1:30 for the overnight pass. That pass runs only while the Mac is plugged in.
 
-**Keep the lid open while you record the microphone.** A MacBook cuts its built-in microphone
-in hardware when the lid closes, so Lectern stops and saves that recording at that point.
-Connected AirPods stay available for playback; the lecture is recorded from this Mac's
-microphone, or from a USB desk mic if one is plugged in. **Settings → Audio** can
-choose another input, including AirPods, and set volume, quality, the silence
-warning, and whether closing the lid stops the recording.
-**Record system audio** is a separate mode and is not tied to the built-in microphone.
+**Keep the lid open while you record the microphone.** A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording. A lecture is recorded from this Mac's microphone, or a USB desk mic, even when AirPods are connected.
 
-Then add your classes: copy a file from [`examples/vocab/`](examples/vocab/) into
-`iCloud Drive/Meetings/Vocab/`, rename it to the class (`Calculus.txt`), and edit its `@match:`
-line to the names you use on your calendar and in file names (`Calc, MATH101`).
-**Open Lectern → Schedule → Canvas** can do this from an access token: it lists your
-classes and writes a word list per class from the documents on Canvas.
+Then add your classes. Copy a file from [`examples/vocab/`](examples/vocab/) into `iCloud Drive/Meetings/Vocab/`, rename it to the class (`Calculus.txt`), and edit its `@match:` line to the names you use on your calendar (`Calc, MATH101`). **Schedule → Canvas** can write those word lists from an access token.
+
+The [guide](docs/GUIDE.md) covers recording modes, audio input, models, Canvas, and every setting.
+
+Optional extras: `poppler` for slide markers, the [Claude Code](https://claude.com/claude-code) CLI for Haiku sorting and notes, and a Linux machine with an NVIDIA GPU for a faster accurate pass.
 
 ## How it works
 
@@ -178,7 +112,6 @@ classes and writes a word list per class from the documents on Canvas.
 ```
 
 Everything is plain files: Markdown transcripts, JSON, and word lists you can edit by hand.
-Lectern.app does the recording and the transcription. Launchd runs the pipeline that ships inside the app.
 
 ## Accuracy
 
@@ -189,16 +122,14 @@ Qwen3-ASR 1.7B on public test sets, measured with the tools in [`bench/`](bench/
 | TED-LIUM 3, whole talks (lecture-like) | 2.06% WER | 2.04% WER |
 | AMI, single distant mic (a far-off recorder) | 19.86% WER | 19.48% WER |
 
-Real lecture halls are harder than both sets. The [guide](docs/GUIDE.md#measuring-accuracy)
-compares five other open models and describes how to measure on your own corrected clips.
+Real lecture halls are harder than both sets. The [guide](docs/GUIDE.md#measuring-accuracy) compares five other open models and describes how to measure on your own corrected clips.
 
 ## Documentation
 
-The **[full guide](docs/GUIDE.md)** covers every setting, the record reminder, the
-GPU host setup, cloud clients, how sorting decides, writing good word lists, importing from Otter,
-troubleshooting and uninstalling. **[FORMAT.md](docs/FORMAT.md)** is the transcript format
-for tools that read Lectern's output. The transcript JSON carries `schema_version` and has a
-[JSON Schema](docs/schema/transcript-v1.schema.json).
+- **[Website](https://julian-schwabecher.github.io/lectern/)** — overview, demo, and FAQ
+- **[Guide](docs/GUIDE.md)** — every setting, recording, models, sorting, word lists, troubleshooting, uninstall
+- **[FORMAT.md](docs/FORMAT.md)** — transcript format for tools that read Lectern's output
+- **[JSON Schema](docs/schema/transcript-v1.schema.json)** — `schema_version` 1
 
 ## Credits
 
