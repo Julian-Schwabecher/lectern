@@ -163,8 +163,11 @@ item stays **Record…**, **Record system audio…**, **Open Lectern** and **Qui
   class with when it will ask. Buttons open the Transcripts and Inbox folders and the log, and
   run the accurate pass now (with a GPU host set, that starts the nightly agent, which knows
   the host).
-- **Lectures:** the newest six with their audio rating. Click the title for the transcript,
-  or **Notes** for the notes.
+- **Lectures:** every recording, newest first, including unsorted ones. Pick one to read
+  the transcript in the window: speakers, times, slide lines and marks. Search by title or
+  class. **Notes** shows the study notes when they exist. If the audio file is still on
+  this Mac, **Play** plays it, and a time in the transcript jumps there. **Show file**
+  reveals the Markdown in Finder.
 - **Schedule:** where the class times come from and the next class. Drop a photo, PDF or
   calendar file on the window, upload or paste one, or go back to the calendar.
   **Clear schedule** forgets the upload and the class times: no reminders until you upload

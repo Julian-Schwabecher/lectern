@@ -57,6 +57,8 @@ study material.
 - **Reminds you to record.** When a class starts and you're at your Mac, a quiet banner asks
   whether to record it. The times come from your calendar, or from a schedule you upload
   (a photo, PDF or calendar file).
+- **Read transcripts in the app.** Lectures lists every recording. Pick one to read the
+  speaker-labelled transcript, search by class, and play the audio if the file is still there.
 - **Tells you when something breaks.** A watchdog notifies you when a recording is stuck, an
   agent can't start, or drafts are waiting too long. The status window shows the rest.
 - **Extras.** Rates each lecture's audio quality, keeps the clearer of two recordings of the

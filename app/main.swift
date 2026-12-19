@@ -290,6 +290,9 @@ struct PipelineStatus {
         let rating: String?     // good | fair | poor; nil while a fast draft
         let transcript: URL
         let notes: URL?
+        let json: URL
+        let cls: String
+        let audio: URL?
     }
     var health: [String] = []   // ["All good."] or the problems
     var inbox = 0, drafts = 0, jobs = 0
@@ -480,34 +483,9 @@ func lectureHeading(_ stem: String, cls: String) -> (when: String, title: String
     return (when, rest.isEmpty ? cls : "\(cls) – \(rest)")
 }
 
-/// The newest transcripts across the class folders.
+/// The newest transcripts, for callers that still want a short list.
 func recentLectures(_ count: Int) -> [PipelineStatus.Lecture] {
-    let fm = FileManager.default
-    var found: [(stem: String, file: URL, cls: String)] = []
-    for cls in (try? fm.contentsOfDirectory(atPath: transcripts.path)) ?? [] {
-        let folder = transcripts.appendingPathComponent(cls)
-        var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: folder.path, isDirectory: &isDir), isDir.boolValue else { continue }
-        for f in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where f.hasSuffix(".json") && !f.hasSuffix(".fast.json") {
-            found.append((String(f.dropLast(5)), folder.appendingPathComponent(f), cls))
-        }
-    }
-    let newest = found.filter { $0.stem.range(of: #"^\d{4}-\d{2}-\d{2}"#, options: .regularExpression) != nil }
-        .sorted { $0.stem > $1.stem }.prefix(count)
-    return newest.compactMap { item in
-        guard let head = lectureHeading(item.stem, cls: item.cls) else { return nil }
-        let folder = item.file.deletingLastPathComponent()
-        let d = (try? JSONSerialization.jsonObject(with: Data(contentsOf: item.file))) as? [String: Any] ?? [:]
-        let rating = (d["quality"] as? [String: Any])?["rating"] as? String
-        let detail: String
-        if d["alternate_of"] != nil { detail = "Second recording" }
-        else if let rating { detail = "Audio \(rating)" }
-        else { detail = (d["engine"] as? String) == "qwen3-asr" ? "Accurate" : "Fast draft" }
-        let notes = folder.appendingPathComponent("\(item.stem).notes.md")
-        return .init(when: head.when, title: head.title, detail: detail, rating: rating,
-                     transcript: folder.appendingPathComponent("\(item.stem).md"),
-                     notes: fm.fileExists(atPath: notes.path) ? notes : nil)
-    }
+    Array(allRecordings().prefix(count))
 }
 
 func readPipelineStatus() -> PipelineStatus {
@@ -529,7 +507,7 @@ func readPipelineStatus() -> PipelineStatus {
         s.jobs += 1
     }
     s.host = accurateHost()
-    s.lectures = recentLectures(6)
+    s.lectures = allRecordings()
     return s
 }
 
@@ -883,8 +861,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let i = args.firstIndex(of: "--selftest-import"), i + 3 < args.count {
             let url = URL(fileURLWithPath: args[i + 1])
             let day = dayArgument(args[i + 2])
-            let loaded = (try? loadSchedule(at: url)) ?? (text: "", boxes: [])
-            let slots = parseUploadedSchedule(loaded.text, from: day, nicknames: vocabNicknames(), classes: vocabClasses(), boxes: loaded.boxes, until: endDateArgument(args))
+            let loaded = (try? loadSchedule(at: url)) ?? (text: "", boxes: [], image: nil)
+            let slots = parseUploadedSchedule(loaded.text, from: day, nicknames: vocabNicknames(), classes: vocabClasses(), boxes: loaded.boxes, image: loaded.image, until: endDateArgument(args))
             writeSlotFile(slots, args[i + 3], text: loaded.text)
         }
         // `--selftest-import-ui <file> <yyyy-MM-dd> <folder>`: the window a successful upload shows
@@ -894,8 +872,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let day = dayArgument(args[i + 2])
             let out = URL(fileURLWithPath: args[i + 3])
             try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-            let loaded = (try? loadSchedule(at: url)) ?? (text: "", boxes: [])
-            let slots = parseUploadedSchedule(loaded.text, from: day, nicknames: vocabNicknames(), classes: vocabClasses(), boxes: loaded.boxes)
+            let loaded = (try? loadSchedule(at: url)) ?? (text: "", boxes: [], image: nil)
+            let slots = parseUploadedSchedule(loaded.text, from: day, nicknames: vocabNicknames(), classes: vocabClasses(), boxes: loaded.boxes, image: loaded.image)
             let review = ScheduleReviewWindow()
             review.fill(slots: slots, source: url.lastPathComponent)
             review.dump(toText: out.appendingPathComponent("import.txt"), image: out.appendingPathComponent("import.png"))

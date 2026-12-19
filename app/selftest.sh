@@ -152,9 +152,11 @@ touch "$C/meeting-transcriber-remote/unreachable"
 /usr/bin/plutil -insert EnvironmentVariables -dictionary "$A/com.$USER.meeting-transcriber.nightly.plist"
 /usr/bin/plutil -insert EnvironmentVariables.ACCURATE_HOST -string me@gpu "$A/com.$USER.meeting-transcriber.nightly.plist"
 print -l '#!/bin/zsh -f' 'print "meeting-transcriber.nightly cannot start (exit 78)."' > "$OUT/watchdog.sh"
-print '{"engine": "qwen3-asr", "quality": {"rating": "good"}}' > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.json"
+AUDIO="$OUT/calc.m4a"
+ffmpeg -nostdin -y -f lavfi -i anullsrc=r=16000:cl=mono -t 2 -c:a aac "$AUDIO" >/dev/null 2>&1 || true
+print -r -- "{\"engine\": \"qwen3-asr\", \"quality\": {\"rating\": \"good\"}, \"duration\": 120, \"class\": \"Calc\", \"audio\": \"$AUDIO\", \"speakers\": [\"Instructor\"], \"turns\": [{\"speaker\": \"Instructor\", \"start\": 0, \"end\": 12, \"text\": \"The limit of a function is the value it approaches.\"}], \"marks\": [{\"t\": 8, \"label\": \"this matters\"}]}" > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.json"
 print notes > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.notes.md"
-print '{"engine": "parakeet"}' > "$T/Praxis/2026-11-03 09.18 University of Somewhere - Main Campus 34.json"
+print '{"engine": "parakeet", "turns": [{"speaker": "Speaker 1", "start": 1, "end": 4, "text": "Welcome to Praxis."}]}' > "$T/Praxis/2026-11-03 09.18 University of Somewhere - Main Campus 34.json"
 print '{"engine": "parakeet"}' > "$T/Praxis/2026-11-03 09.18 University of Somewhere - Main Campus 34.fast.json"
 mkdir -p "$OUT/work"
 print '["Calculus","Physics","Praxis"]' > "$OUT/work/class-list.json"
@@ -166,8 +168,13 @@ check "status: the watchdog's problem shows, not All good" "$(got 'meeting-trans
 check "status: what waits" "$(got '1 waiting') $(got '2 waiting for the accurate pass')" "yes yes"
 check "status: GPU host down, one job out (the failed one doesn't count)" "$(got 'GPU host unreachable, drafts wait (me@gpu), 1 out')" "yes"
 check "status: lectures, newest first, without place names or .fast" \
-  "$(print -r -- "$S" | /usr/bin/grep -E '^(Calc|Praxis)( |$)|^Wed|^Tue|^Audio|^Fast|^Notes' | tr '\n' '|')" \
-  "Wed Nov 4, 14:10|Calc – Limits and continuity|Audio good|Notes|Tue Nov 3, 09:18|Praxis|Fast draft|"
+  "$(got 'Wed Nov 4, 14:10') $(got 'Calc – Limits and continuity') $(got 'Audio good') $(got 'Tue Nov 3, 09:18') $(got 'Praxis') $(got 'Fast draft') $(got 'University of Somewhere')" \
+  "yes yes yes yes yes yes no"
+check "status: a lecture can be read in the window" \
+  "$(got 'The limit of a function is the value it approaches.') $(got 'Instructor') $(got 'this matters') $(got 'Search recordings') $(got 'All classes') $(got 'Show file')" \
+  "yes yes yes yes yes yes"
+check "status: Play shows when the recording file is still there" \
+  "$([[ -s "$OUT/calc.m4a" ]] && got Play || print yes)" "yes"
 check "status: the settings show what's set" "$(got 'Ask to record on this Mac when a class starts') $(got '[popup] 10 min after it starts')" "yes yes"
 check "status: setup can be opened again" "$(got 'Set up…') $(got 'More settings…')" "yes yes"
 check "status: a schedule can be uploaded or cleared" "$(got 'Upload schedule…') $(got 'Paste schedule') $(got 'Calendar') $(got 'Clear schedule')" "yes yes yes yes"

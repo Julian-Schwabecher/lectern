@@ -1,5 +1,6 @@
 // The Lectern window: a sidebar of pages (Overview, Lectures, Schedule, Models, Settings) beside scrolling
-// grouped cards, with Record in the toolbar. On macOS 26 and later the sidebar and toolbar are Liquid Glass.
+// grouped cards, with Record in the toolbar. Lectures is a recording view: the list, and the transcript to read.
+// On macOS 26 and later the sidebar and toolbar are Liquid Glass.
 // What it shows comes from the pipeline's own files (readPipelineStatus) and from the app (live, the hooks below);
 // it writes only the settings it shows (reminder, model choice).
 import Cocoa
@@ -97,6 +98,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let sidebar = NSTableView()
     private let detail = NSViewController()
     private var pages: [Page: PageView] = [:]
+    private let recordings = RecordingBrowser()
     private(set) var current: Page = .overview
     private var timer: Timer?
     private var liveTimer: Timer?
@@ -242,15 +244,15 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if sidebar.selectedRow != page.rawValue {
             sidebar.selectRowIndexes(IndexSet(integer: page.rawValue), byExtendingSelection: false)
         }
-        let scroll = pages[page]!.scroll
+        let pane: NSView = page == .lectures ? recordings : pages[page]!.scroll
         detail.view.subviews.forEach { $0.removeFromSuperview() }
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        detail.view.addSubview(scroll)
+        pane.translatesAutoresizingMaskIntoConstraints = false
+        detail.view.addSubview(pane)
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: detail.view.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: detail.view.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: detail.view.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: detail.view.bottomAnchor),
+            pane.topAnchor.constraint(equalTo: detail.view.topAnchor),
+            pane.leadingAnchor.constraint(equalTo: detail.view.leadingAnchor),
+            pane.trailingAnchor.constraint(equalTo: detail.view.trailingAnchor),
+            pane.bottomAnchor.constraint(equalTo: detail.view.bottomAnchor),
         ])
     }
 
@@ -440,44 +442,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     // MARK: lectures
 
     private func fillLectures(_ s: PipelineStatus) {
-        let page = pages[.lectures]!
-        page.clear()
-        let card = CardView()
-        if s.lectures.isEmpty {
-            card.add(formRow("None yet", subtitle: "Transcripts show up here once a recording has been through the fast pass."))
-        }
-        for x in s.lectures {
-            let when = label(x.when, size: 11, color: .secondaryLabelColor)
-            let open = LinkButton(title: x.title, target: self, action: #selector(openLink(_:)))
-            open.url = x.transcript
-            open.isBordered = false
-            open.alignment = .left
-            open.font = .systemFont(ofSize: 13, weight: .medium)
-            open.lineBreakMode = .byTruncatingTail
-            open.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            let text = vstack([when, open], spacing: 1)
-            let detail = label(x.detail, size: 12, weight: .medium)
-            detail.textColor = x.rating == "good" ? .systemGreen : x.rating == "poor" ? .systemRed
-                : x.rating == "fair" ? .systemOrange : .secondaryLabelColor
-            var trailing: [NSView] = [detail]
-            if let notes = x.notes {
-                let b = LinkButton(title: "Notes", target: self, action: #selector(openLink(_:)))
-                b.url = notes
-                if #available(macOS 26, *) { b.bezelStyle = .glass; b.borderShape = .capsule } else { b.bezelStyle = .push }
-                b.controlSize = .small
-                trailing.append(b)
-            }
-            let color: NSColor = x.rating == nil ? .systemGray : .systemBlue
-            let row = hstack([IconTile(x.rating == nil ? "doc.text" : "doc.text.fill", color: color, side: 28), text, spacer(),
-                              hstack(trailing, spacing: 10)], spacing: 12)
-            card.add(row, separatorInset: 54, vertical: 9)
-        }
-        page.section("Newest first", card)
-        page.add(hstack([glassButton("Show all in Finder", symbol: "folder", target: self, action: #selector(transcriptsClicked)), spacer()]))
-    }
-
-    @objc private func openLink(_ sender: LinkButton) {
-        if let u = sender.url { NSWorkspace.shared.open(u) }
+        recordings.onOpenTranscripts = { [weak self] in self?.onOpenTranscripts() }
+        recordings.reload(s.lectures)
     }
 
     // MARK: schedule
@@ -769,7 +735,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             if let b = v as? NSButton { if !b.title.isEmpty { lines.append(b.title) }; return }
             v.subviews.forEach(walk)
         }
-        for p in Page.allCases { walk(pages[p]!.column) }
+        for p in Page.allCases {
+            if p == .lectures { lines.append(contentsOf: recordings.dumpLines()); continue }
+            walk(pages[p]!.column)
+        }
         try? lines.joined(separator: "\n").write(to: text, atomically: true, encoding: .utf8)
         // Off screen this draws on a white canvas without the window's background, so draw it light (dark mode's white
         // text would vanish). The colours are the system's own and follow the real window's appearance.
@@ -793,8 +762,12 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         for p in Page.allCases {
             select(p)
             window.contentView?.layoutSubtreeIfNeeded()
-            let doc = pages[p]!.scroll.documentView!
-            png(doc, image.deletingLastPathComponent().appendingPathComponent("page-\(p.title.lowercased()).png"))
+            if p == .lectures {
+                png(recordings, image.deletingLastPathComponent().appendingPathComponent("page-lectures.png"))
+            } else {
+                let doc = pages[p]!.scroll.documentView!
+                png(doc, image.deletingLastPathComponent().appendingPathComponent("page-\(p.title.lowercased()).png"))
+            }
         }
         select(first)
         png(window.contentView!, image)
@@ -807,7 +780,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     func demoRecord() { recordFromCard() }
     func demoStop() { stopClicked() }
     func demoScrollTop() {
-        guard let doc = pages[current]?.scroll.documentView else { return }
+        guard current != .lectures, let doc = pages[current]?.scroll.documentView else { return }
         doc.scroll(.zero)
         pages[current]?.scroll.reflectScrolledClipView(pages[current]!.scroll.contentView)
     }
