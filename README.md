@@ -34,14 +34,14 @@ study material.
 ## What it does
 
 - **Record from the menu bar.** One click on the Lectern menu bar button records the
-  microphone, or **Record for class ▸** names it after a class on the calendar. **More ▸ Record event…**
-  is for a career fair, a guest talk, or anything that isn't a class: the transcript stays in
-  its own folder and is never filed as a course. **Record system audio…**
+  microphone, or **Record for class ▸** names it after a class on the calendar. **⋯** on the
+  Record card, or **More ▸ One-off recording…**, is for a career fair, a guest talk, or anything
+  that isn't a class: the transcript stays in its own folder and is never filed as a course. **Record system audio…**
   is a separate mode for a class playing on this Mac, or a call on headphones. The file goes
   straight into Lectern's Inbox when you stop. You can also drop in any audio or video file
   you already have. A microphone recording uses this Mac's built-in mic, or a USB desk mic
-  if one is plugged in, even when AirPods are connected. **Settings → Microphone** can
-  pick a different input.
+  if one is plugged in, even when AirPods are connected. **Settings → Audio** can
+  pick a different input, and set volume, quality, the silence warning, and lid-close stop.
 - **A fast draft in minutes.** [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)
   on the Apple Neural Engine transcribes a lecture with word timestamps and speaker labels
   (pyannote community-1). Both run through
@@ -65,6 +65,8 @@ study material.
   (a photo, PDF or calendar file).
 - **Read transcripts in the app.** Lectures lists every recording. Pick one to read the
   speaker-labelled transcript, search by class, and play the audio if the file is still there.
+  Hover a word and click it to start playback from that word. **Show file** lists the
+  transcript, recording, notes and other files, and reveals the one you pick in Finder.
 - **Tells you when something breaks.** A watchdog notifies you when a recording is stuck, an
   agent can't start, or drafts are waiting too long. The status window shows the rest.
 - **Extras.** Rates each lecture's audio quality, keeps the clearer of two recordings of the
@@ -128,13 +130,15 @@ Everything else starts at its default. The menu bar records, stops, and opens th
 **More settings…** in the app has the rest: a class schedule, word lists, when to transcribe,
 a GPU machine, and Claude (off unless you tick it). Finishing either installs what the choices need, such as the accurate
 pass's tools. **Advanced settings…** has the tuning knobs. **Settings** also has the app
-icon in nine colours, each light or dark.
+icon in nine colours, each light or dark, and the menu bar: show it, its icon, the
+recording display, and which commands it offers.
 
 **Keep the lid open while you record the microphone.** A MacBook cuts its built-in microphone
 in hardware when the lid closes, so Lectern stops and saves that recording at that point.
 Connected AirPods stay available for playback; the lecture is recorded from this Mac's
-microphone, or from a USB desk mic if one is plugged in. **Settings → Microphone** can
-choose another input, including AirPods.
+microphone, or from a USB desk mic if one is plugged in. **Settings → Audio** can
+choose another input, including AirPods, and set volume, quality, the silence
+warning, and whether closing the lid stops the recording.
 **Record system audio** is a separate mode and is not tied to the built-in microphone.
 
 Then add your classes: copy a file from [`examples/vocab/`](examples/vocab/) into

@@ -13,7 +13,43 @@ enum RecordSource: String {
     case microphone
     case systemAudio
 
-    var stopsWhenLidCloses: Bool { self == .microphone }
+    var stopsWhenLidCloses: Bool { self == .microphone && AudioPref.lidCloseStopsOn }
+}
+
+/// Recording settings from the Audio card in Settings.
+enum AudioPref {
+    static let qualityKey = "audioQuality"
+    static let silenceKey = "silenceWarnOn"
+    static let lidKey = "lidCloseStopsOn"
+
+    static let defaults: [String: Any] = [
+        qualityKey: "standard",
+        silenceKey: true,
+        lidKey: true,
+    ]
+
+    static let qualities: [(id: String, title: String)] = [
+        ("compact", "Compact (64 kbps)"),
+        ("standard", "Standard (96 kbps)"),
+        ("high", "High (160 kbps)"),
+    ]
+
+    static var quality: String {
+        let id = UserDefaults.standard.string(forKey: qualityKey) ?? "standard"
+        return qualities.contains(where: { $0.id == id }) ? id : "standard"
+    }
+
+    static var bitRate: Int {
+        switch quality {
+        case "compact": return 64_000
+        case "high": return 160_000
+        default: return 96_000
+        }
+    }
+
+    static var ffmpegBitRate: String { "\(bitRate / 1000)k" }
+    static var silenceWarnOn: Bool { UserDefaults.standard.bool(forKey: silenceKey) }
+    static var lidCloseStopsOn: Bool { UserDefaults.standard.bool(forKey: lidKey) }
 }
 
 enum SystemAudioCapture {
@@ -45,7 +81,7 @@ enum SystemAudioCapture {
 /// Writes 48 kHz mono AAC, matching the microphone recorder's file.
 enum LectureAudioFile {
     static let sampleRate: Double = 48_000
-    static let bitRate = 96_000
+    static var bitRate: Int { AudioPref.bitRate }
 
     static var settings: [String: Any] {
         [

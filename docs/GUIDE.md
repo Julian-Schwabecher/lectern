@@ -157,18 +157,17 @@ To add a colour, add a row to `palettes.tsv` and run the script.
 A mic icon in the menu bar. Click it → **Record…** (name the meeting, e.g.
 `Design review (3 people)`) or **Record for class ▸** (one click, named after the
 class). That list is the classes on the calendar, or on an uploaded schedule,
-written to `class-list.json` when the schedule is read. **More ▸ Record event…**
-(and the Record card's **⋯** menu) is for a career fair, a guest talk, or anything
+written to `class-list.json` when the schedule is read. **⋯** on the Record card,
+and **More ▸ One-off recording…**, are for a career fair, a guest talk, or anything
 that isn't a class: name it, and the file lands in `Inbox/<name>/`, so the
 transcript stays in `Transcripts/<name>/` and is never sorted into a course. The
-first recording writes `Vocab/<name>.txt` with `@noclass`. After that, the same
-menu lists events already recorded, and a calendar title that names the event
-gets the same record reminder as a lecture.
+first recording writes `Vocab/<name>.txt` with `@noclass`. After that, a calendar
+title that names the recording gets the same record reminder as a lecture.
 **Record system audio…** is a separate mode: it records what this Mac
 is playing, not the microphone, so a class in a browser or a call on headphones
 lands in the same Inbox. While either mode is recording, the icon turns into a red
 dot with the elapsed time; system audio also shows `Mac` beside the time, and the
-menu names the mode. Click → **Stop & save** and the file lands in `Inbox/`, where
+menu names the mode. **Settings → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and choose which commands the menu offers. Click → **Stop & save** and the file lands in `Inbox/`, where
 the transcriber picks it up within minutes. While recording, the menu also offers
 three marks: **Didn't follow**, **This matters**, and **Deadline**. Each mark is a
 timestamp written beside the audio as `<name>.marks.json`. The idle menu is
@@ -184,30 +183,38 @@ item stays **Record…**, **Record system audio…**, **More**, **Open Lectern**
 
 - **Overview:** "All good", or the problems `watchdog.sh --dry-run` finds (the same check
   that notifies). A **Record** card (pick a class, or name the recording; **⋯**
-  holds **Record event…** for a career fair or other one-off; **Record system audio**
+  starts a one-off recording for a career fair or anything that isn't a class; **Record system audio**
   captures playback on this Mac), then the pipeline:
   where recordings are saved, what waits in the Inbox, drafts waiting for the accurate pass,
   where that pass runs and how many jobs are out, when the transcriber last ran, and the next
   class with when it will ask. Buttons open the Transcripts and Inbox folders and the log, and
   run the accurate pass now (with a GPU host set, that starts the nightly agent, which knows
-  the host).
+  the host). While that pass is running, Overview shows **Active job**, and the line at the
+  top follows the lecture it is on. When it finishes, that line says what happened, including
+  a draft skipped because its recording is missing.
 - **Lectures:** every recording, newest first, including unsorted ones. Pick one to read
   the transcript in the window: speakers, times, slide lines and marks. Search by title or
   class. **Notes** shows the study notes when they exist. If the audio file is still on
-  this Mac, **Play** plays it, and a time in the transcript jumps there. **Show file**
-  reveals the Markdown in Finder.
+  this Mac, **Play** plays it, a time in the transcript jumps there, and hovering a word
+  then clicking it starts playback from that word. **Show file** lists the files that
+  belong to that lecture and are still on this Mac: the transcript, the recording, notes,
+  subtitles, JSON, and the copy in the course folder. Each item shows its path; pick one
+  to reveal it in Finder.
 - **Schedule:** where the class times come from and the next class. Drop a photo, PDF or
   calendar file on the window, upload or paste one, or go back to the calendar.
   **Clear schedule** forgets the upload and the class times: no reminders until you upload
   or paste a schedule, or choose **Use calendar** (the calendar isn't read in the meantime).
-  A successful import shows the lecture schedule and the classes it detected. Click a cell to correct a lecture the photo got wrong, or to add one it missed.
+  A successful import shows the lecture schedule and the classes it detected. The start of classes and the end of classes can be set there. Click a cell to correct a lecture the photo got wrong, or to add one it missed.
 - **Models:** a marketplace of draft and accurate models, with a pair recommended
   from this Mac's memory, macOS, and GPU host. **On this Mac** lists every download
   and its size, and can remove unused ones. See [Models](#models).
-- **Settings:** the microphone input, whether this Mac asks to record when a class starts,
+- **Settings:** the audio input, its volume, recording quality, the silence warning,
+  whether closing the lid stops a microphone recording, the menu bar (show it, its icon, the recording
+  display, and which commands it offers), whether this Mac asks to record when a class starts,
   and how long after the start it asks (10 minutes by default). **Automatic** uses this
   Mac's microphone, or a desk mic, while AirPods are connected. A named input is used
-  until it is unplugged. **Set up…**, **More settings…**,
+  until it is unplugged. Quality is Compact (64 kbps), Standard (96 kbps) or High
+  (160 kbps). **Set up…**, **More settings…**,
   **Advanced settings…** and **Check for Updates…** are here too, and **App icon**: the
   icon's colour, light or dark.
 
@@ -226,32 +233,38 @@ Installing quits the running app, which would end a recording in progress, so
 `build.sh` refuses to install while one is running unless given `--when-idle`.
 While recording, the menu bar shows a red dot and the elapsed time in red (the
 colour is baked into the symbol; a tinted template image came out black on the
-dark menu bar).
+dark menu bar). **Settings → Menu bar** turns the red dot and the elapsed time
+on or off separately. With both off, the idle icon stays, and the menu still has
+**Stop & save**. The same page can hide Lectern from the menu bar, pick another
+idle icon, and leave commands off the menu.
 
 The first Record after each rebuild asks for microphone permission. **Record system
 audio** asks for Screen & System Audio Recording (macOS uses that setting
 for system audio; Lectern saves only the audio, not the screen). If permission
 was denied, Lectern opens that Settings pane and does not start. The Mac won't
-idle-sleep while recording. Lectern never starts either mode on its own: the
-menu bar shows the red dot for as long as a recording is running.
+idle-sleep while recording. Lectern never starts either mode on its own. While
+a recording is running, the menu bar shows the red dot when that display is on.
 
-A microphone recording uses **Settings → Microphone**. **Automatic** picks the
+A microphone recording uses **Settings → Audio**. **Automatic** picks the
 input: this Mac's built-in microphone when AirPods or another headset is
 connected, so a class in the room is captured, or a USB or Thunderbolt desk
 mic when one is plugged in. A named input is used until it is unplugged.
 AirPods stay the system default for playback and for other apps. The Record
-card names the microphone Lectern will use.
+card names the microphone Lectern will use. Input volume, quality, the silence
+warning and lid-close stop are on the same card.
 
-**Closing the lid ends a microphone recording.** A MacBook disconnects its
-built-in mic in hardware when the lid closes, so anything recorded after that
-would be digital silence. The app checks the lid once a second while the
-microphone is recording (`AppleClamshellState`) and, when it closes, stops and
-saves to the Inbox exactly as Stop & save would. System audio is a separate
-mode and is not stopped by the lid. Two further guards:
+**Closing the lid ends a microphone recording**, unless **Settings → Audio**
+turns that off. A MacBook disconnects its built-in mic in hardware when the
+lid closes, so anything recorded after that would be digital silence. The app
+checks the lid once a second while the microphone is recording
+(`AppleClamshellState`) and, when it closes, stops and saves to the Inbox
+exactly as Stop & save would. System audio is a separate mode and is not
+stopped by the lid. Two further guards:
 - if the Mac goes to sleep for any other reason, either recording is stopped and
   saved first;
 - after 10 s of dead-silent input (muted or wrong microphone, or nothing playing
-  on this Mac) the app plays an alert sound and the menu bar shows `⚠ no audio`.
+  on this Mac) the app plays an alert sound and, when the recording display is
+  on, the menu bar shows `⚠ no audio`. **Warn when silent** turns that off.
 
 Keep the lid open for a microphone recording of a class in the room.
 
@@ -269,6 +282,11 @@ Self-tests (not run by `app/build.sh`; run them after changing the app):
 - `Lectern --selftest-mic-input <folder>` checks which microphone a lecture
   would use: Automatic prefers the built-in mic over AirPods, a USB desk mic
   wins, and a Settings choice of AirPods is kept. Nothing is recorded.
+- `Lectern --selftest-menubar <folder>` writes what the menu bar shows idle
+  and while a recording is drawn, including with the recording display off, the
+  status item hidden, another icon, or commands left off the menu.
+- `Lectern --selftest-transcript <json> <out>` writes each transcript word and
+  the time a click on it would start playback from.
 
 #### Recovering an unsaved recording
 
@@ -318,7 +336,7 @@ labs, office hours and the like are left out.
   `Tut`/`Tutorial` (a tutorial, kept only when the class's vocab file has
   `@remind: lectures, tutorials`). `Calc Lab`, `Physics Practical`,
   `Calc Office hours`, all-day and cancelled events don't. A title that names a
-  one-off event already recorded with **Record event…** (a `Vocab/<name>.txt` with
+  one-off recording already made with **One-off recording…** (a `Vocab/<name>.txt` with
   `@noclass`) is kept as that event. The recording is named
   after that vocab class (Calc → Calculus). The last schedule is cached in
   `~/Library/Application Support/Lectern/classes.json`; if the calendar
@@ -334,8 +352,9 @@ labs, office hours and the like are left out.
     start time. Labs, practicals, studios and tutorials you didn't ask for are left out, same as
     the calendar. The next 14 days are kept, and the file is read again every 6 hours, so a
     weekly timetable moves forward and later dates in a term list come up on their own. The
-    lecture schedule opens as soon as the file is read. On that window you can set the last
-    day of classes; after that day the uploaded schedule stops. Click a cell to correct a lecture the photo got wrong, or to add one it missed. While
+    lecture schedule opens as soon as the file is read. On that window you can set the start
+    of classes and the end of classes. Reminders wait until the start, and the uploaded schedule
+    stops after the end. Click a cell to correct a lecture the photo got wrong, or to add one it missed. While
     an upload is loaded it replaces the calendar; **Use calendar** goes back.
     **Clear schedule** forgets the upload and the class times until then.
     Dropping a file on the window does the same thing. A banner asks you to record when
@@ -864,6 +883,15 @@ again.
 (`appIconColour`, `appIconLook`), not in the agents or `setup.json`: Amber, and Automatic on
 macOS 26 and later.
 
+**Menu bar** (Open Lectern → Settings) is the same kind of preference, all on by
+default except the icon, which starts as the microphone (`menuBarIcon`):
+`menuBarOn` shows Lectern in the menu bar; `menuBarDotOn` and `menuBarTimeOn` are
+the red dot and the elapsed time while recording; `menuBarItemRecord`,
+`menuBarItemSystemAudio`, `menuBarItemClass`, `menuBarItemOneOff`,
+`menuBarItemMarks`, `menuBarItemProblem`, `menuBarItemOpen` and `menuBarItemQuit`
+choose the status menu. Off for the menu bar leaves the Dock app and the window.
+**Stop & save** stays on the menu while a recording is running.
+
 **Advanced settings…** (Open Lectern). An empty field is the default:
 
 | Variable | Default | Meaning |
@@ -926,7 +954,7 @@ rename it, edit its `@` lines). There is also an optional
 | `@about: …` | One line on the course, used when telling classes apart |
 | `@folder: ~/School/MATH101/Lectures` | Where copies of its transcripts go (optional) |
 | `@remind: lectures, tutorials` | Which calendar events get a record reminder (default: lectures) |
-| `@noclass` | Vocabulary for a folder that isn't a class (see below). **Record event…** writes this. |
+| `@noclass` | Vocabulary for a folder that isn't a class (see below). **One-off recording…** writes this. |
 
 ```
 Toulmin: Toolman, Tolman        # term, then misheard versions that are always replaced
@@ -1085,7 +1113,7 @@ These stay unsorted in `Transcripts/` by default. To group some, make a folder
 and move the files in (move the `.md`, `.json` and `.srt` together); the nightly
 pass finds drafts in any subfolder.
 
-**Record event…** does this for you: it files the recording in `Inbox/<name>/`
+**One-off recording…** does this for you: it files the recording in `Inbox/<name>/`
 and writes `Vocab/<name>.txt` with `@noclass`. You can also make that folder and
 word list by hand. Nothing is ever auto-sorted into an `@noclass` folder, the
 recorder's "Record for class" menu leaves it out, and its terms and aliases are

@@ -17,7 +17,7 @@ func cafToM4a(_ caf: URL, _ m4a: URL) throws {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: ffmpegBinary())
     p.arguments = ["-nostdin", "-y", "-i", caf.path, "-ac", "1", "-ar", "48000",
-                   "-c:a", "aac", "-b:a", "96k", m4a.path]
+                   "-c:a", "aac", "-b:a", AudioPref.ffmpegBitRate, m4a.path]
     p.standardOutput = FileHandle.nullDevice
     p.standardError = FileHandle.nullDevice
     try p.run()

@@ -2,8 +2,8 @@
 // ClassSlots the record reminder already uses. Lectures, and tutorials of classes that ask for them
 // (`@remind: lectures, tutorials`); labs, practicals, studios and office hours are left out, as they are
 // for the calendar. A weekly timetable has no dates, so it is expanded across the next 14 days and the
-// saved text is parsed again every 6 hours, which rolls that window forward. An optional last day of
-// classes stops that window, so reminders end when the term does.
+// saved text is parsed again every 6 hours, which rolls that window forward. An optional start of
+// classes holds that window until term begins, and an optional end of classes stops it.
 import AppKit
 import Vision
 import PDFKit
@@ -23,6 +23,7 @@ struct ScheduleReadError: LocalizedError {
 struct StoredUpload: Codable {
     var fileName: String
     var text: String
+    var startDate: String? = nil // yyyy-MM-dd, the first day of classes, if one was set
     var endDate: String? = nil // yyyy-MM-dd, the last day of classes, if one was set
 }
 
@@ -1003,8 +1004,19 @@ func readingOrder(_ items: [OcrBox]) -> String {
     return lines.joined(separator: "\n")
 }
 
+/// The day the 14-day window opens. A start of classes still ahead moves that window forward,
+/// so a timetable imported before term shows the first classes.
+func scheduleAnchor(_ now: Date, start firstDay: Date?) -> Date {
+    guard let firstDay else { return now }
+    let cal = Calendar.current
+    let first = cal.startOfDay(for: firstDay)
+    return first > cal.startOfDay(for: now) ? first : now
+}
+
 /// Whatever the file held, as the classes to remind about in the 14 days from `start`, or through `lastDay` if that is sooner.
-func parseUploadedSchedule(_ text: String, from start: Date, nicknames: [Nickname], classes: [String: String], boxes: [OcrBox] = [], image: CGImage? = nil, until lastDay: Date? = nil) -> [ClassSlot] {
+/// A start of classes still ahead opens that window on the first day.
+func parseUploadedSchedule(_ text: String, from start: Date, nicknames: [Nickname], classes: [String: String], boxes: [OcrBox] = [], image: CGImage? = nil, until lastDay: Date? = nil, since firstDay: Date? = nil) -> [ClassSlot] {
+    let start = scheduleAnchor(start, start: firstDay)
     let body = normalizeSchedule(text)
     if !boxes.isEmpty, let lines = timetableLines(boxes, image: image) {
         let filled = fillMissingCourses(lines, classes: classes)
@@ -1028,10 +1040,27 @@ func parseUploadedSchedule(_ text: String, from start: Date, nicknames: [Nicknam
     } else {
         parsed = parseLoose(plain, from: start, nicknames: nicknames, classes: classes, until: lastDay)
     }
-    // Last day of classes ends the lectures; a career fair after that day still counts, inside the 14 days.
+    // End of classes stops the lectures; a career fair after that day still counts, inside the 14 days.
     let lectures = inWindow(parsed.filter { !$0.isEvent }, from: start, until: lastDay)
     let events = inWindow(parsed.filter { $0.isEvent }, from: start, until: nil)
     return dedupe(lectures + events)
+}
+
+/// Classes for an upload. With no start of classes, a dated term that has not entered the next
+/// 14 days is still found, so the import can open and the start can be set.
+func uploadedScheduleSlots(_ text: String, from start: Date, nicknames: [Nickname], classes: [String: String], boxes: [OcrBox] = [], image: CGImage? = nil, until lastDay: Date? = nil, since firstDay: Date? = nil) -> [ClassSlot] {
+    let slots = parseUploadedSchedule(text, from: start, nicknames: nicknames, classes: classes, boxes: boxes, image: image, until: lastDay, since: firstDay)
+    if !slots.isEmpty || firstDay != nil { return slots }
+    let cal = Calendar.current
+    let from = scheduleAnchor(start, start: firstDay)
+    if let lastDay, cal.startOfDay(for: from) > cal.startOfDay(for: lastDay) { return [] }
+    for week in 1...26 {
+        guard let later = cal.date(byAdding: .day, value: week * 7, to: from) else { break }
+        if let lastDay, cal.startOfDay(for: later) > cal.startOfDay(for: lastDay) { break }
+        let next = parseUploadedSchedule(text, from: later, nicknames: nicknames, classes: classes, boxes: boxes, image: image, until: lastDay)
+        if !next.isEmpty { return next }
+    }
+    return []
 }
 
 /// The timetable lines to keep, so a weekly grid still parses after the image itself is gone.
@@ -1159,6 +1188,11 @@ func scheduleDayString(_ d: Date) -> String {
 
 func endDateArgument(_ args: [String]) -> Date? {
     guard let i = args.firstIndex(of: "--end-date"), i + 1 < args.count else { return nil }
+    return scheduleDay(args[i + 1])
+}
+
+func startDateArgument(_ args: [String]) -> Date? {
+    guard let i = args.firstIndex(of: "--start-date"), i + 1 < args.count else { return nil }
     return scheduleDay(args[i + 1])
 }
 

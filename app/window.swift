@@ -2,7 +2,7 @@
 // grouped cards, with Record in the toolbar. Lectures is a recording view: the list, and the transcript to read.
 // On macOS 26 and later the sidebar and toolbar are Liquid Glass.
 // What it shows comes from the pipeline's own files (readPipelineStatus) and from the app (live, the hooks below);
-// it writes only the settings it shows (reminder, microphone, model choice).
+// it writes only the settings it shows (reminder, audio, menu bar, model choice).
 import Cocoa
 
 final class LinkButton: NSButton { var url: URL? }
@@ -113,13 +113,26 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let classPopup = NSPopUpButton()
     private var recordItem: NSToolbarItem?
     private var recordingShown: Bool?
+    /// Overview's accurate-pass row and hero follow a running job without waiting for the 15 s refresh.
+    private var accurateShown: Bool?
+    private var messageShown: String?
     /// The Schedule page's class list. Open until the header is clicked; a refresh keeps that choice.
     private var classListOpen = true
     // Settings and Models, built once and kept in step by syncSettings()
     private let reminderSwitch = NSSwitch()
     private let reminderDelay = NSPopUpButton()
+    private let menuBarShowSwitch = NSSwitch()
+    private let menuBarIconPopup = NSPopUpButton()
+    private let menuBarDotSwitch = NSSwitch()
+    private let menuBarTimeSwitch = NSSwitch()
+    private var menuBarItemSwitches: [String: NSSwitch] = [:]
     private let micInputPopup = NSPopUpButton()
     private var micInputUIDs: [String] = []
+    private let micVolumeSlider = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
+    private let micVolumeLabel = valueLabel("—")
+    private let audioQualityPopup = NSPopUpButton()
+    private let silenceWarnSwitch = NSSwitch()
+    private let lidCloseSwitch = NSSwitch()
     private let catalog: ModelCatalog?
     private let specNote = wrappingLabel(" ", size: 12, color: .secondaryLabelColor)
     private let recommendCard = CardView()
@@ -136,6 +149,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     /// What only the app knows: the recording in progress, its last message, the next class.
     var live: () -> (recording: String, message: String, next: String) = { ("", "", "") }
     var onDelayChange: () -> Void = {}
+    var onMenuBarChange: () -> Void = {}
     var scheduleSummary: () -> String = { "Calendar" }
     var hasUpload: () -> Bool = { false }
     var onUpload: () -> Void = {}
@@ -146,7 +160,6 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onFile: (URL) -> Void = { _ in }
     // What the window's buttons do: the app's own menu actions.
     var classNames: () -> [String] = { [] }
-    var eventNames: () -> [String] = { [] }
     var onRecord: (String?) -> Void = { _ in }   // a class name, or nil to ask for a name
     var onRecordSystem: (String?) -> Void = { _ in }   // this Mac's audio, not the microphone
     var onRecordEvent: () -> Void = {}
@@ -344,11 +357,14 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
         page.section("Record", recordCard)
         recordingShown = nil
+        accurateShown = accurateRunning()
+        messageShown = l.message
         updateLive()
 
         var accurate = s.host.isEmpty ? "On this Mac, overnight on power" : "On the GPU host (\(s.host))"
         if !s.host.isEmpty && s.hostDown { accurate = "GPU host unreachable, drafts wait (\(s.host))" }
         if s.jobs > 0 { accurate += ", \(s.jobs) out" }
+        if accurateRunning() { accurate = "Active job" }
         let rows: [(String, String, NSColor, String)] = [
             ("Saved in", "folder.fill", .systemBlue, shortHomePath(meetingsDir)),
             ("Inbox", "tray.fill", .systemIndigo, s.inbox == 0 ? "Empty" : "\(s.inbox) waiting"),
@@ -379,6 +395,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let recording = !l.recording.isEmpty
         window.subtitle = recording ? "Recording \(l.recording)" : ""
         updateRecordItem(recording: recording)
+        if current == .overview, let shown = accurateShown, shown != accurateRunning() || messageShown != l.message {
+            fillOverview(lastStatus)
+            return
+        }
         if recordingShown == recording {
             // Only the elapsed time moves: change the text in place.
             func find(_ v: NSView) -> NSTextField? {
@@ -417,9 +437,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             classPopup.target = nil
             if #available(macOS 26, *) { classPopup.bezelStyle = .glass; classPopup.borderShape = .capsule }
             let rec = glassButton("Record", symbol: "record.circle", role: .destructive, target: self, action: #selector(recordFromCard))
-            let more = glassButton("⋯", target: self, action: #selector(recordMoreClicked(_:)))
-            more.toolTip = "More recording options"
-            more.setAccessibilityLabel("More recording options")
+            let more = glassButton("⋯", target: self, action: #selector(recordEventFromCard))
+            more.toolTip = "One-off recording"
+            more.setAccessibilityLabel("One-off recording")
             more.setContentCompressionResistancePriority(.required, for: .horizontal)
             more.setContentHuggingPriority(.required, for: .horizontal)
             let micLine: String
@@ -455,30 +475,6 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     @objc private func recordEventFromCard() {
         onRecordEvent()
-        DispatchQueue.main.async { self.updateLive() }
-    }
-
-    /// Record event and any event already recorded, off the main Record row.
-    @objc private func recordMoreClicked(_ sender: NSButton) {
-        let m = NSMenu()
-        let named = NSMenuItem(title: "Record event…", action: #selector(recordEventFromCard), keyEquivalent: "")
-        named.target = self
-        m.addItem(named)
-        let events = eventNames()
-        if !events.isEmpty {
-            m.addItem(.separator())
-            for e in events {
-                let mi = NSMenuItem(title: e, action: #selector(recordKnownEventFromCard(_:)), keyEquivalent: "")
-                mi.target = self
-                mi.representedObject = e
-                m.addItem(mi)
-            }
-        }
-        m.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
-    }
-
-    @objc private func recordKnownEventFromCard(_ sender: NSMenuItem) {
-        if let name = sender.representedObject as? String { onRecord(name) }
         DispatchQueue.main.async { self.updateLive() }
     }
 
@@ -531,19 +527,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         page.add(classListHeader(), after: classListOpen ? 6 : 22)
         if classListOpen { page.add(classes, after: 22) }
 
-        let events = eventNames()
-        if !events.isEmpty {
-            let eventCard = CardView()
-            for name in events {
-                eventCard.add(formRow(name, subtitle: "One-off event. Record for event files it in its own folder.",
-                                      icon: IconTile("person.3.fill", color: .systemPurple)), separatorInset: 48)
-            }
-            page.section("Events", eventCard)
-        }
-
         let drop = DropZone()
         drop.onDrop = { [weak self] url in self?.onFile(url) }
-        let hint = wrappingLabel("A photo, PDF, or calendar file. Labs and practicals are left out. You can set the last day of classes when you import.", size: 12, color: .secondaryLabelColor)
+        let hint = wrappingLabel("A photo, PDF, or calendar file. Labs and practicals are left out. You can set the start and end of classes when you import.", size: 12, color: .secondaryLabelColor)
         hint.alignment = .center
         let dropText = vstack([NSImageView(image: NSImage(systemSymbolName: "square.and.arrow.down",
                                                           accessibilityDescription: nil)!.withSymbolConfiguration(.init(pointSize: 22, weight: .light))!),
@@ -726,10 +712,76 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         micInputPopup.target = self
         micInputPopup.action = #selector(pickMicInput)
         if #available(macOS 26, *) { micInputPopup.bezelStyle = .glass; micInputPopup.borderShape = .capsule }
-        let mic = CardView()
-        mic.add(formRow("Input", subtitle: "Automatic uses this Mac's microphone, or a desk mic, while AirPods are connected.",
-                        icon: IconTile("mic.fill", color: .systemRed), accessory: micInputPopup), separatorInset: 48)
-        page.section("Microphone", mic)
+        micVolumeSlider.target = self
+        micVolumeSlider.action = #selector(changeMicVolume)
+        micVolumeSlider.isContinuous = true
+        micVolumeSlider.widthAnchor.constraint(equalToConstant: 140).isActive = true
+        audioQualityPopup.target = self
+        audioQualityPopup.action = #selector(pickAudioQuality)
+        for q in AudioPref.qualities {
+            audioQualityPopup.addItem(withTitle: q.title)
+            audioQualityPopup.lastItem?.representedObject = q.id
+        }
+        if #available(macOS 26, *) { audioQualityPopup.bezelStyle = .glass; audioQualityPopup.borderShape = .capsule }
+        silenceWarnSwitch.target = self
+        silenceWarnSwitch.action = #selector(toggleSilenceWarn)
+        lidCloseSwitch.target = self
+        lidCloseSwitch.action = #selector(toggleLidClose)
+        menuBarShowSwitch.target = self
+        menuBarShowSwitch.action = #selector(toggleMenuBarShow)
+        menuBarIconPopup.target = self
+        menuBarIconPopup.action = #selector(pickMenuBarIcon)
+        for icon in MenuBarPref.icons {
+            menuBarIconPopup.addItem(withTitle: icon.title)
+            menuBarIconPopup.lastItem?.representedObject = icon.id
+        }
+        if #available(macOS 26, *) { menuBarIconPopup.bezelStyle = .glass; menuBarIconPopup.borderShape = .capsule }
+        menuBarDotSwitch.target = self
+        menuBarDotSwitch.action = #selector(toggleMenuBarDot)
+        menuBarTimeSwitch.target = self
+        menuBarTimeSwitch.action = #selector(toggleMenuBarTime)
+        let audio = CardView()
+        audio.add(formRow("Input", subtitle: "Automatic uses this Mac's microphone, or a desk mic, while AirPods are connected.",
+                          icon: IconTile("mic.fill", color: .systemRed), accessory: micInputPopup), separatorInset: 48)
+        audio.add(formRow("Input volume", subtitle: "The level of the microphone a recording will use.",
+                          icon: IconTile("speaker.wave.2.fill", color: .systemBlue),
+                          accessory: hstack([micVolumeSlider, micVolumeLabel], spacing: 8)), separatorInset: 48)
+        audio.add(formRow("Quality", subtitle: "The Inbox recording. Standard is 96 kbps, enough for a lecture.",
+                          icon: IconTile("waveform", color: .systemPurple), accessory: audioQualityPopup), separatorInset: 48)
+        audio.add(formRow("Warn when silent", subtitle: "After 10 s of dead-silent input, play an alert.",
+                          icon: IconTile("speaker.slash.fill", color: .systemOrange), accessory: silenceWarnSwitch), separatorInset: 48)
+        audio.add(formRow("Stop when the lid closes", subtitle: "A MacBook cuts the built-in microphone when the lid shuts.",
+                          icon: IconTile("laptopcomputer", color: .systemGray), accessory: lidCloseSwitch), separatorInset: 48)
+        page.section("Audio", audio)
+        let menuBar = CardView()
+        menuBar.add(formRow("Show Lectern in the menu bar",
+                            subtitle: "The Dock app and this window stay. Turn this back on here.",
+                            icon: IconTile("menubar.rectangle", color: .systemBlue), accessory: menuBarShowSwitch),
+                    separatorInset: 48)
+        menuBar.add(formRow("Icon", subtitle: "The idle icon. Recording can still replace it with the red dot.",
+                            icon: IconTile("mic", color: .systemRed), accessory: menuBarIconPopup),
+                    separatorInset: 48)
+        menuBar.add(formRow("Show the red dot while recording",
+                            subtitle: "The menu bar icon turns into a red recording dot.",
+                            icon: IconTile("record.circle.fill", color: .systemRed), accessory: menuBarDotSwitch),
+                    separatorInset: 48)
+        menuBar.add(formRow("Show the elapsed time while recording",
+                            subtitle: "The time in red beside the icon. System audio also shows Mac.",
+                            icon: IconTile("timer", color: .systemOrange), accessory: menuBarTimeSwitch),
+                    separatorInset: 48)
+        page.section("Menu bar", menuBar)
+        let menuItems = CardView()
+        for item in MenuBarPref.items {
+            let sw = NSSwitch()
+            sw.target = self
+            sw.action = #selector(toggleMenuBarItem(_:))
+            sw.identifier = NSUserInterfaceItemIdentifier(item.key)
+            menuBarItemSwitches[item.key] = sw
+            menuItems.add(formRow(item.title, subtitle: item.subtitle,
+                                  icon: IconTile("filemenu.and.selection", color: .systemIndigo), accessory: sw),
+                          separatorInset: 48)
+        }
+        page.section("Menu bar items", menuItems)
         let reminder = CardView()
         reminder.add(formRow("Ask to record on this Mac when a class starts", subtitle: "A banner at the top right, with no sound.",
                              icon: IconTile("bell.badge.fill", color: .systemRed), accessory: reminderSwitch), separatorInset: 48)
@@ -773,7 +825,27 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         reminderSwitch.state = d.bool(forKey: "reminderOn") ? .on : .off
         reminderDelay.selectItem(at: Self.delays.firstIndex(of: d.integer(forKey: "reminderMinutes")) ?? 3)
         reminderDelay.isEnabled = d.bool(forKey: "reminderOn")
+        let menuBarOn = d.bool(forKey: MenuBarPref.showKey)
+        menuBarShowSwitch.state = menuBarOn ? .on : .off
+        if let i = MenuBarPref.icons.firstIndex(where: { $0.id == MenuBarPref.iconID }) {
+            menuBarIconPopup.selectItem(at: i)
+        }
+        menuBarDotSwitch.state = d.bool(forKey: MenuBarPref.dotKey) ? .on : .off
+        menuBarTimeSwitch.state = d.bool(forKey: MenuBarPref.timeKey) ? .on : .off
+        menuBarIconPopup.isEnabled = menuBarOn
+        menuBarDotSwitch.isEnabled = menuBarOn
+        menuBarTimeSwitch.isEnabled = menuBarOn
+        for (key, sw) in menuBarItemSwitches {
+            sw.state = d.bool(forKey: key) ? .on : .off
+            sw.isEnabled = menuBarOn
+        }
         syncMicInputPopup()
+        syncMicVolume()
+        if let i = AudioPref.qualities.firstIndex(where: { $0.id == AudioPref.quality }) {
+            audioQualityPopup.selectItem(at: i)
+        }
+        silenceWarnSwitch.state = AudioPref.silenceWarnOn ? .on : .off
+        lidCloseSwitch.state = AudioPref.lidCloseStopsOn ? .on : .off
         refreshDownloads()
         iconPicker.sync()
         guard catalog != nil else { return }
@@ -871,6 +943,36 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         syncSettings()
     }
 
+    @objc private func toggleMenuBarShow() {
+        UserDefaults.standard.set(menuBarShowSwitch.state == .on, forKey: MenuBarPref.showKey)
+        onMenuBarChange()
+        syncSettings()
+    }
+
+    @objc private func pickMenuBarIcon() {
+        let id = menuBarIconPopup.selectedItem?.representedObject as? String ?? "mic"
+        UserDefaults.standard.set(id, forKey: MenuBarPref.iconKey)
+        onMenuBarChange()
+    }
+
+    @objc private func toggleMenuBarDot() {
+        UserDefaults.standard.set(menuBarDotSwitch.state == .on, forKey: MenuBarPref.dotKey)
+        onMenuBarChange()
+        syncSettings()
+    }
+
+    @objc private func toggleMenuBarTime() {
+        UserDefaults.standard.set(menuBarTimeSwitch.state == .on, forKey: MenuBarPref.timeKey)
+        onMenuBarChange()
+        syncSettings()
+    }
+
+    @objc private func toggleMenuBarItem(_ sender: NSSwitch) {
+        guard let key = sender.identifier?.rawValue else { return }
+        UserDefaults.standard.set(sender.state == .on, forKey: key)
+        onMenuBarChange()
+    }
+
     @objc private func pickDelay() {
         UserDefaults.standard.set(Self.delays[reminderDelay.indexOfSelectedItem], forKey: "reminderMinutes")
         onDelayChange()
@@ -900,6 +1002,36 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     @objc private func pickMicInput() {
         MicInput.setChosenUID(micInputPopup.selectedItem?.representedObject as? String ?? "")
+        syncMicVolume()
+    }
+
+    private func syncMicVolume() {
+        if let volume = MicInput.inputVolume(), MicInput.inputVolumeSettable() {
+            micVolumeSlider.isEnabled = true
+            micVolumeSlider.floatValue = volume
+            micVolumeLabel.stringValue = "\(Int((volume * 100).rounded()))%"
+        } else {
+            micVolumeSlider.isEnabled = false
+            micVolumeLabel.stringValue = "—"
+        }
+    }
+
+    @objc private func changeMicVolume() {
+        MicInput.setInputVolume(micVolumeSlider.floatValue)
+        micVolumeLabel.stringValue = "\(Int((micVolumeSlider.floatValue * 100).rounded()))%"
+    }
+
+    @objc private func pickAudioQuality() {
+        let id = audioQualityPopup.selectedItem?.representedObject as? String ?? "standard"
+        UserDefaults.standard.set(id, forKey: AudioPref.qualityKey)
+    }
+
+    @objc private func toggleSilenceWarn() {
+        UserDefaults.standard.set(silenceWarnSwitch.state == .on, forKey: AudioPref.silenceKey)
+    }
+
+    @objc private func toggleLidClose() {
+        UserDefaults.standard.set(lidCloseSwitch.state == .on, forKey: AudioPref.lidKey)
     }
 
     // MARK: filling and showing

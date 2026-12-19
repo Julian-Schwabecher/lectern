@@ -1,12 +1,58 @@
 // The Lectures page: every recording on the left, the transcript on the right, so a lecture
 // can be read in the window. Times in the transcript jump the player when the audio file is still there.
+// Hover a word and click it to start playback from that word. Show file lists the lecture's
+// files on this Mac and reveals the one you pick in Finder.
 import Cocoa
 import AVFoundation
+
+struct TranscriptWord {
+    let text: String
+    let start: Double
+    let end: Double
+}
 
 struct TranscriptTurn {
     let speaker: String
     let start: Double
+    let end: Double
     let text: String
+    let words: [TranscriptWord]
+}
+
+let transcriptTimeKey = NSAttributedString.Key("lecternTime")
+
+func jsonSeconds(_ any: Any?) -> Double? {
+    if let d = any as? Double { return d }
+    if let n = any as? NSNumber { return n.doubleValue }
+    if let i = any as? Int { return Double(i) }
+    return nil
+}
+
+func loadWords(_ raw: Any?) -> [TranscriptWord] {
+    guard let arr = raw as? [[String: Any]] else { return [] }
+    return arr.compactMap { w in
+        let text = (w["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let start = jsonSeconds(w["start"]) else { return nil }
+        return TranscriptWord(text: text, start: start, end: jsonSeconds(w["end"]) ?? start)
+    }
+}
+
+/// Word starts for a turn: JSON times when they line up with the text, otherwise spread across the turn.
+func timedWords(_ turn: TranscriptTurn) -> [(text: String, start: Double)] {
+    let tokens = turn.text.split(whereSeparator: \.isWhitespace).map(String.init)
+    guard !tokens.isEmpty else { return [] }
+    var body = tokens
+    var prefix: [(text: String, start: Double)] = []
+    if body.first == "[unclear]" {
+        prefix.append(("[unclear]", turn.start))
+        body.removeFirst()
+    }
+    if !body.isEmpty, turn.words.count == body.count {
+        return prefix + zip(body, turn.words).map { (text: $0.0, start: $0.1.start) }
+    }
+    let end = max(turn.end, turn.start + 0.01)
+    let step = (end - turn.start) / Double(tokens.count)
+    return tokens.enumerated().map { i, t in (t, turn.start + Double(i) * step) }
 }
 
 struct TranscriptMark {
@@ -73,6 +119,67 @@ func audioURL(from d: [String: Any]) -> URL? {
     return FileManager.default.fileExists(atPath: url.path) ? url : nil
 }
 
+struct LectureFile {
+    let title: String
+    let url: URL
+}
+
+/// A path as Finder would name it: iCloud Drive, then ~.
+func displayPath(_ url: URL) -> String {
+    let path = url.path
+    let homePath = home.path
+    let icloud = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs").path
+    if path == icloud { return "iCloud Drive" }
+    if path.hasPrefix(icloud + "/") { return "iCloud Drive" + String(path.dropFirst(icloud.count)) }
+    if path == homePath { return "~" }
+    if path.hasPrefix(homePath + "/") { return "~" + String(path.dropFirst(homePath.count)) }
+    return path
+}
+
+/// The class vocab file's `@folder:` line, if it names a course folder.
+func classCourseFolder(_ cls: String) -> URL? {
+    guard !cls.isEmpty else { return nil }
+    let file = vocabDir.appendingPathComponent("\(cls).txt")
+    guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+    for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.lowercased().hasPrefix("@folder:") else { continue }
+        let path = trimmed.dropFirst("@folder:".count).trimmingCharacters(in: .whitespaces)
+        return path.isEmpty ? nil : URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+    }
+    return nil
+}
+
+/// Files that belong to this lecture and are still on this Mac.
+func lectureFiles(_ lecture: PipelineStatus.Lecture) -> [LectureFile] {
+    let fm = FileManager.default
+    let folder = lecture.json.deletingLastPathComponent()
+    let stem = lecture.json.deletingPathExtension().lastPathComponent
+    var files: [LectureFile] = []
+    func add(_ title: String, _ url: URL?) {
+        guard let url, fm.fileExists(atPath: url.path) else { return }
+        files.append(.init(title: title, url: url))
+    }
+    add("Show transcript", lecture.transcript)
+    let d = (try? JSONSerialization.jsonObject(with: Data(contentsOf: lecture.json))) as? [String: Any] ?? [:]
+    if let audio = lecture.audio ?? audioURL(from: d) {
+        add("Show recording", audio)
+    } else if let path = d["audio"] as? String, !path.isEmpty {
+        let parent = URL(fileURLWithPath: path).deletingLastPathComponent()
+        var isDir: ObjCBool = false
+        if fm.fileExists(atPath: parent.path, isDirectory: &isDir), isDir.boolValue {
+            files.append(.init(title: "Show recording folder", url: parent))
+        }
+    }
+    add("Show notes", lecture.notes ?? folder.appendingPathComponent("\(stem).notes.md"))
+    add("Show subtitles", folder.appendingPathComponent("\(stem).srt"))
+    add("Show JSON", lecture.json)
+    if let dest = classCourseFolder(lecture.cls) {
+        add("Show course copy", dest.appendingPathComponent("\(stem).md"))
+    }
+    return files
+}
+
 /// Every finished transcript: class folders, then unsorted files in Transcripts/. Newest first.
 func allRecordings() -> [PipelineStatus.Lecture] {
     let fm = FileManager.default
@@ -112,8 +219,10 @@ func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
     for raw in d["turns"] as? [[String: Any]] ?? [] {
         let text = (raw["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { continue }
+        let start = jsonSeconds(raw["start"]) ?? 0
         turns.append(.init(speaker: raw["speaker"] as? String ?? "Speaker",
-                           start: raw["start"] as? Double ?? 0, text: text))
+                           start: start, end: jsonSeconds(raw["end"]) ?? start, text: text,
+                           words: loadWords(raw["words"])))
     }
     var marks: [TranscriptMark] = []
     for raw in d["marks"] as? [[String: Any]] ?? [] {
@@ -147,6 +256,35 @@ func speakerColor(_ name: String) -> NSColor {
     if name.hasPrefix("Student") { return .systemOrange }
     if name == "Mark" { return .systemPurple }
     return .labelColor
+}
+
+/// Spoken text of a turn: each word carries its start time when the recording can be played.
+func addTurnSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
+                   body: [NSAttributedString.Key: Any], timed: Bool) {
+    let spans = timedWords(turn)
+    let tokens = turn.text.split(whereSeparator: \.isWhitespace).map(String.init)
+    guard timed, spans.count == tokens.count else {
+        out.append(NSAttributedString(string: turn.text, attributes: body))
+        return
+    }
+    var i = turn.text.startIndex
+    var wi = 0
+    while i < turn.text.endIndex {
+        if turn.text[i].isWhitespace {
+            var j = i
+            while j < turn.text.endIndex && turn.text[j].isWhitespace { j = turn.text.index(after: j) }
+            out.append(NSAttributedString(string: String(turn.text[i..<j]), attributes: body))
+            i = j
+        } else {
+            var j = i
+            while j < turn.text.endIndex && !turn.text[j].isWhitespace { j = turn.text.index(after: j) }
+            var attrs = body
+            if wi < spans.count { attrs[transcriptTimeKey] = NSNumber(value: spans[wi].start) }
+            out.append(NSAttributedString(string: String(turn.text[i..<j]), attributes: attrs))
+            wi += 1
+            i = j
+        }
+    }
 }
 
 /// The transcript as selectable text: speakers, times, slide lines, marks and chapters.
@@ -200,7 +338,8 @@ func transcriptAttributed(_ doc: TranscriptDoc, showingNotes: Bool) -> NSAttribu
         add(clockStamp(turn.start) + "\n", [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular),
                                             .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: para,
                                             .link: URL(string: "lectern://t/\(turn.start)")!])
-        add(turn.text + "\n", body)
+        addTurnSpeech(out, turn, body: body, timed: doc.audio != nil)
+        add("\n", body)
     }
     flushMarks(before: .greatestFiniteMagnitude)
     return out
@@ -212,6 +351,97 @@ final class RecordingRow: NSTableRowView {
         guard selectionHighlightStyle != .none else { return }
         NSColor.controlAccentColor.withAlphaComponent(isEmphasized ? 0.18 : 0.10).setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 6, dy: 3), xRadius: 8, yRadius: 8).fill()
+    }
+}
+
+/// Transcript text that highlights the word under the pointer and starts playback from that word.
+final class TranscriptTextView: NSTextView {
+    var seekEnabled = false
+    var onSeek: ((Double) -> Void)?
+    private var hoverRange: NSRange?
+    private var tracking: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let next = NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(next)
+        tracking = next
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        window?.acceptsMouseMovedEvents = true
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if hoverRange != nil { NSCursor.pointingHand.set() }
+        else { super.cursorUpdate(with: event) }
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        updateHover(at: convert(event.locationInWindow, from: nil))
+        if hoverRange != nil { NSCursor.pointingHand.set() }
+        else { super.mouseMoved(with: event) }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        clearHover()
+        super.mouseExited(with: event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        super.mouseDown(with: event)
+        guard seekEnabled, selectedRange().length == 0, let t = time(at: point) else { return }
+        onSeek?(t)
+    }
+
+    func clearHover() {
+        if let hoverRange, hoverRange.location + hoverRange.length <= (textStorage?.length ?? 0) {
+            layoutManager?.removeTemporaryAttribute(.backgroundColor, forCharacterRange: hoverRange)
+        }
+        hoverRange = nil
+    }
+
+    private func updateHover(at point: NSPoint) {
+        let next = seekEnabled ? wordRange(at: point) : nil
+        if next?.location == hoverRange?.location && next?.length == hoverRange?.length { return }
+        clearHover()
+        guard let next else { return }
+        layoutManager?.addTemporaryAttribute(.backgroundColor,
+                                             value: NSColor.controlAccentColor.withAlphaComponent(0.18),
+                                             forCharacterRange: next)
+        hoverRange = next
+    }
+
+    private func time(at point: NSPoint) -> Double? {
+        guard let range = wordRange(at: point) else { return nil }
+        return (textStorage?.attribute(transcriptTimeKey, at: range.location, effectiveRange: nil) as? NSNumber)?.doubleValue
+    }
+
+    private func wordRange(at point: NSPoint) -> NSRange? {
+        guard let index = characterIndex(at: point), let textStorage, index < textStorage.length else { return nil }
+        guard textStorage.attribute(transcriptTimeKey, at: index, effectiveRange: nil) != nil else { return nil }
+        var start = index, end = index
+        while start > 0, textStorage.attribute(transcriptTimeKey, at: start - 1, effectiveRange: nil) != nil { start -= 1 }
+        while end + 1 < textStorage.length, textStorage.attribute(transcriptTimeKey, at: end + 1, effectiveRange: nil) != nil {
+            end += 1
+        }
+        return NSRange(location: start, length: end - start + 1)
+    }
+
+    private func characterIndex(at point: NSPoint) -> Int? {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return nil }
+        let local = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        var fraction: CGFloat = 0
+        let glyph = layoutManager.glyphIndex(for: local, in: textContainer, fractionOfDistanceThroughGlyph: &fraction)
+        guard glyph < layoutManager.numberOfGlyphs else { return nil }
+        let rect = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
+        guard rect.insetBy(dx: -1, dy: -2).contains(local) else { return nil }
+        let index = layoutManager.characterIndexForGlyph(at: glyph)
+        return index < textStorage.length ? index : nil
     }
 }
 
@@ -235,7 +465,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     private let notesButton = glassButton("Notes", target: nil, action: nil)
     private let fileButton = glassButton("Show file", symbol: "folder", target: nil, action: nil)
     private let emptyLabel = wrappingLabel("Pick a recording to read its transcript.", size: 13, color: .secondaryLabelColor)
-    private let textView = NSTextView()
+    private let textView = TranscriptTextView()
     private let textScroll = NSScrollView()
     private let playRow = NSStackView()
     var onOpenTranscripts: () -> Void = {}
@@ -277,7 +507,8 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         notesButton.target = self
         notesButton.action = #selector(toggleNotes)
         fileButton.target = self
-        fileButton.action = #selector(showFile)
+        fileButton.action = #selector(showFile(_:))
+        fileButton.toolTip = "Show this lecture's files in Finder"
         timeLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         playRow.orientation = .horizontal
         playRow.alignment = .centerY
@@ -293,6 +524,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         textView.drawsBackground = false
         textView.isRichText = true
         textView.delegate = self
+        textView.onSeek = { [weak self] t in self?.seek(t) }
         textView.textContainerInset = NSSize(width: 8, height: 8)
         textView.isAutomaticLinkDetectionEnabled = false
         textView.linkTextAttributes = [
@@ -394,7 +626,15 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         lines.append(metaLabel.stringValue)
         if !playButton.isHidden { lines.append(playButton.title) }
         if !notesButton.isHidden { lines.append(notesButton.title) }
-        if !fileButton.isHidden { lines.append(fileButton.title) }
+        if !fileButton.isHidden {
+            lines.append(fileButton.title)
+            if let json = selectedJSON, let lecture = lectures.first(where: { $0.json == json }) {
+                for file in lectureFiles(lecture) {
+                    lines.append(file.title)
+                    lines.append(displayPath(file.url))
+                }
+            }
+        }
         if !emptyLabel.isHidden { lines.append(emptyLabel.stringValue) }
         if !textView.string.isEmpty { lines.append(textView.string) }
         return lines.filter { !$0.isEmpty }
@@ -494,10 +734,12 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         metaLabel.isHidden = false
         playRow.isHidden = false
         let kept = textScroll.contentView.bounds.origin
+        textView.clearHover()
         textView.textStorage?.setAttributedString(transcriptAttributed(doc, showingNotes: showingNotes))
         if switching { textView.scrollToBeginningOfDocument(nil) }
         else { textScroll.contentView.scroll(to: kept); textScroll.reflectScrolledClipView(textScroll.contentView) }
         preparePlayer(doc.audio, duration: doc.duration, keep: !switching)
+        textView.seekEnabled = player != nil && !showingNotes
     }
 
     private func showEmpty(_ message: String) {
@@ -507,6 +749,8 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         textScroll.isHidden = true
         emptyLabel.isHidden = false
         emptyLabel.stringValue = message
+        textView.clearHover()
+        textView.seekEnabled = false
         textView.string = ""
         notesButton.isHidden = true
         fileButton.isHidden = true
@@ -594,9 +838,52 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         }
     }
 
-    @objc private func showFile() {
+    @objc private func showFile(_ sender: NSButton) {
         guard let json = selectedJSON, let lecture = lectures.first(where: { $0.json == json }) else { return }
-        let url = showingNotes ? (lecture.notes ?? lecture.transcript) : lecture.transcript
+        let files = lectureFiles(lecture)
+        if files.isEmpty {
+            NSWorkspace.shared.activateFileViewerSelecting([lecture.transcript])
+            return
+        }
+        if files.count == 1 {
+            NSWorkspace.shared.activateFileViewerSelecting([files[0].url])
+            return
+        }
+        let menu = NSMenu()
+        for file in files {
+            let item = NSMenuItem(title: file.title, action: #selector(revealLectureFile(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = file.url
+            item.toolTip = displayPath(file.url)
+            if #available(macOS 14.4, *) { item.subtitle = displayPath(file.url) }
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    @objc private func revealLectureFile(_ sender: NSMenuItem) {
+        guard let url = sender.representedObject as? URL else { return }
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
+}
+
+/// `--selftest-transcript <json> <out>`: each word and the time a click on it would start from.
+func selftestTranscript(_ json: URL, _ out: URL) {
+    let lecture = PipelineStatus.Lecture(when: "", title: json.deletingPathExtension().lastPathComponent, detail: "",
+                                         rating: nil, transcript: json.deletingPathExtension().appendingPathExtension("md"),
+                                         notes: nil, json: json, cls: "", audio: nil)
+    let doc = loadTranscript(lecture)
+    var lines: [String] = []
+    for turn in doc.turns {
+        for w in timedWords(turn) {
+            lines.append(String(format: "%.2f\t%@", w.start, w.text))
+        }
+    }
+    let attr = transcriptAttributed(doc, showingNotes: false)
+    var timed = 0
+    attr.enumerateAttribute(transcriptTimeKey, in: NSRange(location: 0, length: attr.length)) { value, _, _ in
+        if value != nil { timed += 1 }
+    }
+    lines.append("timed-runs \(timed)")
+    try? (lines.joined(separator: "\n") + "\n").write(to: out, atomically: true, encoding: .utf8)
 }

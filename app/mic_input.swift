@@ -92,6 +92,28 @@ enum MicInput {
         chosenMicInput(devices(), uid: chosenUID())
     }
 
+    /// Input volume of the mic a recording would use, 0…1. Nil when that device has no volume control.
+    static func inputVolume() -> Float? {
+        guard let uid = selected()?.uid, let id = coreAudioDeviceID(uid: uid) else { return nil }
+        return readInputVolume(id)
+    }
+
+    static func inputVolumeSettable() -> Bool {
+        guard let uid = selected()?.uid, let id = coreAudioDeviceID(uid: uid) else { return false }
+        return inputVolumeElement(id) != nil
+    }
+
+    static func setInputVolume(_ value: Float) {
+        guard let uid = selected()?.uid, let id = coreAudioDeviceID(uid: uid),
+              let element = inputVolumeElement(id) else { return }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyVolumeScalar,
+            mScope: kAudioDevicePropertyScopeInput,
+            mElement: element)
+        var v = max(0, min(1, value))
+        AudioObjectSetPropertyData(id, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &v)
+    }
+
     /// Capture device for this input, matching Core Audio's UID to AVCaptureDevice.uniqueID.
     static func captureDevice(for input: MicInputDevice) -> AVCaptureDevice? {
         audioCaptureDevices().first { $0.uniqueID == input.uid }
@@ -415,6 +437,50 @@ private func coreAudioInputs() -> [MicInputDevice] {
             transport: fourCC(u32(id, kAudioDevicePropertyTransportType)),
             manufacturer: cfString(id, kAudioObjectPropertyManufacturer) ?? "")
     }
+}
+
+private func coreAudioDeviceID(uid: String) -> AudioDeviceID? {
+    var address = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDevices,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain)
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr else {
+        return nil
+    }
+    let count = Int(size) / MemoryLayout<AudioDeviceID>.size
+    var ids = [AudioDeviceID](repeating: 0, count: count)
+    guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids) == noErr else {
+        return nil
+    }
+    return ids.first { cfString($0, kAudioDevicePropertyDeviceUID) == uid }
+}
+
+private func inputVolumeElement(_ id: AudioDeviceID) -> UInt32? {
+    for element: UInt32 in [kAudioObjectPropertyElementMain, 1] {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyVolumeScalar,
+            mScope: kAudioDevicePropertyScopeInput,
+            mElement: element)
+        var settable: DarwinBoolean = false
+        if AudioObjectHasProperty(id, &address),
+           AudioObjectIsPropertySettable(id, &address, &settable) == noErr, settable.boolValue {
+            return element
+        }
+    }
+    return nil
+}
+
+private func readInputVolume(_ id: AudioDeviceID) -> Float? {
+    guard let element = inputVolumeElement(id) else { return nil }
+    var address = AudioObjectPropertyAddress(
+        mSelector: kAudioDevicePropertyVolumeScalar,
+        mScope: kAudioDevicePropertyScopeInput,
+        mElement: element)
+    var value: Float32 = 0
+    var size = UInt32(MemoryLayout<Float32>.size)
+    guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr else { return nil }
+    return value
 }
 
 private func inputChannelCount(_ id: AudioDeviceID) -> Int {

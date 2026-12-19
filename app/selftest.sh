@@ -46,7 +46,7 @@ check "calendar: the event label is the name, the room and the time" \
 rm "$OUT/meetings/Vocab/Career Fair.txt"
 
 # The reminder's settings as they ship, whatever they are set to on this Mac (the app shares its preferences with this build)
-SET=(-reminderOn YES -reminderMinutes 10 -micInputUID '')
+SET=(-reminderOn YES -reminderMinutes 10 -micInputUID '' -scheduleCleared NO -menuBarOn YES -menuBarIcon mic -menuBarDotOn YES -menuBarTimeOn YES -menuBarItemRecord YES -menuBarItemSystemAudio YES -menuBarItemClass YES -menuBarItemOneOff YES -menuBarItemMarks YES -menuBarItemProblem YES -menuBarItemOpen YES -menuBarItemQuit YES -audioQuality standard -silenceWarnOn YES -lidCloseStopsOn YES)
 
 # An uploaded schedule: the same classes, from a photo's text, a weekly list, a spreadsheet, an .ics, HTML or JSON.
 LOOSE="MATH101 lecture 2026-10-22 14:00 | CS110 lecture 2026-10-23 12:00 | DSGN100 lecture 2026-10-26 11:00 | CS110 lecture 2026-10-26 12:00 | MATH101 tutorial 2026-10-27 10:00 | CS110 lecture 2026-10-28 12:00 | MATH101 lecture 2026-10-29 14:00 | CS110 lecture 2026-10-30 12:00 | DSGN100 lecture 2026-11-02 11:00 | CS110 lecture 2026-11-02 12:00 | MATH101 tutorial 2026-11-03 10:00 | CS110 lecture 2026-11-04 12:00"
@@ -92,6 +92,14 @@ check "upload: a last day of classes also stops a dated .ics" \
 "$BIN" --selftest-import "$HERE/testdata/schedule-loose.txt" 2026-11-05 "$OUT/loose-after.json" --end-date 2026-10-29 $SET
 check "upload: after the last day of classes the weekly list is empty" \
   "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/loose-after.json")" ""
+"$BIN" --selftest-import "$HERE/testdata/schedule-loose.txt" 2026-10-22 "$OUT/loose-start.json" --start-date 2026-10-26 --end-date 2026-10-29 $SET
+check "upload: a start of classes drops the days before it" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/loose-start.json")" \
+  "DSGN100 lecture 2026-10-26 11:00 | CS110 lecture 2026-10-26 12:00 | MATH101 tutorial 2026-10-27 10:00 | CS110 lecture 2026-10-28 12:00 | MATH101 lecture 2026-10-29 14:00"
+"$BIN" --selftest-import "$HERE/testdata/schedule-loose.txt" 2026-10-22 "$OUT/loose-later.json" --start-date 2026-11-05 $SET
+check "upload: a start of classes still ahead opens on that day" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/loose-later.json")" \
+  "MATH101 lecture 2026-11-05 14:00 | CS110 lecture 2026-11-06 12:00 | DSGN100 lecture 2026-11-09 11:00 | CS110 lecture 2026-11-09 12:00 | MATH101 tutorial 2026-11-10 10:00 | CS110 lecture 2026-11-11 12:00 | MATH101 lecture 2026-11-12 14:00 | CS110 lecture 2026-11-13 12:00 | DSGN100 lecture 2026-11-16 11:00 | CS110 lecture 2026-11-16 12:00 | MATH101 tutorial 2026-11-17 10:00 | CS110 lecture 2026-11-18 12:00"
 "$BIN" --selftest-import-ui "$HERE/testdata/schedule-loose.txt" 2026-10-22 "$OUT/import-ui" $SET
 IU="$(cat "$OUT/import-ui/import.txt" 2>/dev/null)"
 igot() { [[ "$IU" == *"$1"* ]] && print yes || print no }
@@ -99,12 +107,14 @@ check "import ui: the classes it found, without the file name or the count line"
   "$(igot 'Calculus') $(igot 'Programming') $(igot 'Praxis') $(igot 'Schedule imported') $(igot 'schedule-loose.txt') $(igot '12 classes')" \
   "yes yes yes no no no"
 check "import ui: one week, Monday through Friday, with Thursday's MATH101 lecture and no room" \
-  "$(igot 'LECTURE SCHEDULE') $(igot 'Mon') $(igot 'Tue') $(igot 'Wed') $(igot 'Thu') $(igot 'Fri') $(igot '14:00') $(igot 'MATH101') $(igot 'Hall 1130')" \
+  "$(igot 'Lecture schedule') $(igot 'Mon') $(igot 'Tue') $(igot 'Wed') $(igot 'Thu') $(igot 'Fri') $(igot '14:00') $(igot 'MATH101') $(igot 'Hall 1130')" \
   "yes yes yes yes yes yes yes yes no"
 check "import ui: a picture of the window" "$([[ -s "$OUT/import-ui/import.png" ]] && print yes || print no)" "yes"
 E="$(cat "$OUT/import-ui/edit.txt" 2>/dev/null)"
 check "import ui: a correction replaces Thursday's lecture and stays on the week" \
-  "$([[ "$E" == *PHYS110* ]] && print yes || print no) $([[ "$E" == *LECTURE\ SCHEDULE* ]] && print yes || print no)" "yes yes"
+  "$([[ "$E" == *PHYS110* ]] && print yes || print no) $([[ "$E" == *Lecture\ schedule* ]] && print yes || print no)" "yes yes"
+check "import ui: start of classes and end of classes can be set" \
+  "$(igot 'Start of classes') $(igot 'End of classes')" "yes yes"
 "$BIN" --selftest-grid 2026-10-22 "$OUT/grid.json" $SET
 check "upload: a photo of a weekly grid, read from where each course sits" \
   "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/grid.json")" \
@@ -118,7 +128,7 @@ check "upload: a picture of a timetable is read" "$ocr_slots" \
 rm "$OUT/meetings/Vocab/Structures.txt" "$OUT/meetings/Vocab/Programming.txt" "$OUT/meetings/Vocab/Eng Math.txt"
 
 # The reminder's settings as they ship, whatever they are set to on this Mac (the app shares its preferences with this build)
-SET=(-reminderOn YES -reminderMinutes 10 -micInputUID '')
+SET=(-reminderOn YES -reminderMinutes 10 -micInputUID '' -scheduleCleared NO -menuBarOn YES -menuBarIcon mic -menuBarDotOn YES -menuBarTimeOn YES -menuBarItemRecord YES -menuBarItemSystemAudio YES -menuBarItemClass YES -menuBarItemOneOff YES -menuBarItemMarks YES -menuBarItemProblem YES -menuBarItemOpen YES -menuBarItemQuit YES -audioQuality standard -silenceWarnOn YES -lidCloseStopsOn YES)
 "$BIN" --selftest-schedule "$HERE/testdata/schedule-oct.txt" 2026-10-22 "$OUT/oct.json" $SET
 OCT="PHYS110 lecture 2026-10-22 10:00 | MATH101 lecture 2026-10-22 14:00 | ENGR120 lecture 2026-10-22 16:00 | DSGN100 lecture 2026-10-23 11:00 | CS110 lecture 2026-10-23 12:00 | DSGN100 lecture 2026-11-03 09:00 | MATH101 tutorial 2026-11-03 10:00 | MATH120 lecture 2026-11-03 16:00"
 check "lectures of every course and MATH101 tutorials; no practicals, studios or other tutorials" \
@@ -165,8 +175,13 @@ touch "$C/meeting-transcriber-remote/unreachable"
 print -l '#!/bin/zsh -f' 'print "meeting-transcriber.nightly cannot start (exit 78)."' > "$OUT/watchdog.sh"
 AUDIO="$OUT/calc.m4a"
 ffmpeg -nostdin -y -f lavfi -i anullsrc=r=16000:cl=mono -t 2 -c:a aac "$AUDIO" >/dev/null 2>&1 || true
-print -r -- "{\"engine\": \"qwen3-asr\", \"quality\": {\"rating\": \"good\"}, \"duration\": 120, \"class\": \"Calc\", \"audio\": \"$AUDIO\", \"speakers\": [\"Instructor\"], \"turns\": [{\"speaker\": \"Instructor\", \"start\": 0, \"end\": 12, \"text\": \"The limit of a function is the value it approaches.\"}], \"marks\": [{\"t\": 8, \"label\": \"this matters\"}]}" > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.json"
+print -r -- "{\"engine\": \"qwen3-asr\", \"quality\": {\"rating\": \"good\"}, \"duration\": 120, \"class\": \"Calc\", \"audio\": \"$AUDIO\", \"speakers\": [\"Instructor\"], \"turns\": [{\"speaker\": \"Instructor\", \"start\": 0, \"end\": 12, \"text\": \"The limit of a function is the value it approaches.\", \"words\": [{\"text\": \"The\", \"start\": 0.0, \"end\": 0.3}, {\"text\": \"limit\", \"start\": 0.4, \"end\": 0.8}, {\"text\": \"of\", \"start\": 0.9, \"end\": 1.1}, {\"text\": \"a\", \"start\": 1.2, \"end\": 1.3}, {\"text\": \"function\", \"start\": 1.4, \"end\": 2.0}, {\"text\": \"is\", \"start\": 2.1, \"end\": 2.3}, {\"text\": \"the\", \"start\": 2.4, \"end\": 2.6}, {\"text\": \"value\", \"start\": 2.7, \"end\": 3.2}, {\"text\": \"it\", \"start\": 3.3, \"end\": 3.5}, {\"text\": \"approaches.\", \"start\": 3.6, \"end\": 4.2}]}], \"marks\": [{\"t\": 8, \"label\": \"this matters\"}]}" > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.json"
 print notes > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.notes.md"
+print '# Calc' > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.md"
+print '1' > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.srt"
+mkdir -p "$OUT/course/Calc"
+print "@folder: $OUT/course/Calc" > "$OUT/meetings/Vocab/Calc.txt"
+print copy > "$OUT/course/Calc/2026-11-04 14.10 Calc – Limits and continuity.md"
 print '{"engine": "parakeet", "turns": [{"speaker": "Speaker 1", "start": 1, "end": 4, "text": "Welcome to Praxis."}]}' > "$T/Praxis/2026-11-03 09.18 University of Somewhere - Main Campus 34.json"
 print '{"engine": "parakeet"}' > "$T/Praxis/2026-11-03 09.18 University of Somewhere - Main Campus 34.fast.json"
 mkdir -p "$OUT/work"
@@ -190,11 +205,30 @@ check "status: lectures, newest first, without place names or .fast" \
 check "status: a lecture can be read in the window" \
   "$(got 'The limit of a function is the value it approaches.') $(got 'Instructor') $(got 'this matters') $(got 'Search recordings') $(got 'All classes') $(got 'Show file')" \
   "yes yes yes yes yes yes"
+check "status: Show file lists the lecture's files and where they are" \
+  "$(got 'Show transcript') $(got 'Show recording') $(got 'Show notes') $(got 'Show subtitles') $(got 'Show JSON') $(got 'Show course copy') $(got "$AUDIO") $(got "$OUT/course/Calc")" \
+  "yes yes yes yes yes yes yes yes"
 check "status: Play shows when the recording file is still there" \
   "$([[ -s "$OUT/calc.m4a" ]] && got Play || print yes)" "yes"
+"$BIN" --selftest-transcript "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.json" "$OUT/calc-words.txt"
+check "transcript: a word keeps the start time from the JSON" \
+  "$(grep -F $'0.40\tlimit' "$OUT/calc-words.txt" >/dev/null && print yes || print no)" "yes"
+check "transcript: playable words carry a seek time" \
+  "$(grep -F 'timed-runs 10' "$OUT/calc-words.txt" >/dev/null && print yes || print no)" "yes"
+"$BIN" --selftest-transcript "$T/Praxis/2026-11-03 09.18 University of Somewhere - Main Campus 34.json" "$OUT/praxis-words.txt"
+check "transcript: a turn without word times still gives each word a start" \
+  "$(grep -F $'1.00\tWelcome' "$OUT/praxis-words.txt" >/dev/null && grep -F $'2.00\tto' "$OUT/praxis-words.txt" >/dev/null && grep -F $'3.00\tPraxis.' "$OUT/praxis-words.txt" >/dev/null && print yes || print no)" "yes"
+check "transcript: no audio means words are not seek targets" \
+  "$(grep -F 'timed-runs 0' "$OUT/praxis-words.txt" >/dev/null && print yes || print no)" "yes"
 check "status: the settings show what's set" "$(got 'Ask to record on this Mac when a class starts') $(got '[popup] 10 min after it starts')" "yes yes"
 check "status: Settings can choose the microphone" \
-  "$(got 'Microphone') $(got 'Automatic uses this Mac') $(got '[popup] Automatic')" "yes yes yes"
+  "$(got 'Audio') $(got 'Automatic uses this Mac') $(got '[popup] Automatic')" "yes yes yes"
+check "status: Settings has the rest of the audio controls" \
+  "$(got 'Input volume') $(got '[popup] Standard (96 kbps)') $(got 'Warn when silent') $(got 'Stop when the lid closes')" \
+  "yes yes yes yes"
+check "status: Settings can hide the menu bar, change its icon, and choose its items" \
+  "$(got 'Show Lectern in the menu bar') $(got '[popup] Microphone') $(got 'Show the red dot while recording') $(got 'Show the elapsed time while recording') $(got 'Menu bar items') $(got 'Record for class') $(got 'One-off recording')" \
+  "yes yes yes yes yes yes yes"
 check "status: setup can be opened again" "$(got 'Set up…') $(got 'More settings…')" "yes yes"
 check "status: a schedule can be uploaded or cleared" "$(got 'Upload schedule…') $(got 'Paste schedule') $(got 'Calendar') $(got 'Clear schedule')" "yes yes yes yes"
 check "status: the schedule shows the class list" "$(got 'Class list') $(got 'Calculus') $(got 'Physics') $(got 'Praxis')" "yes yes yes yes"
@@ -203,15 +237,46 @@ check "status: the class list collapses" \
   "$([[ "$C" == *'Class list'* ]] && print yes || print no) $([[ "$C" == *$'\nCalculus\n'* ]] && print yes || print no)" "yes no"
 check "status: folders, the log and a manual accurate pass" \
   "$(got 'Transcripts') $(got 'Inbox') $(got 'Log') $(got 'Run accurate pass now')" "yes yes yes yes"
+# A held nightly lock is an accurate pass in progress, including one launchd started.
+# $C is the collapsed class-list dump by now, so the lock lives under the caches folder.
+python3 -c '
+import fcntl, os, sys, time
+p = sys.argv[1]
+open(p, "a").close()
+fd = os.open(p, os.O_RDWR)
+fcntl.flock(fd, fcntl.LOCK_EX)
+print("held", flush=True)
+time.sleep(30)
+' "$OUT/caches/meeting-transcriber-nightly.lock" &
+LOCKPID=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  python3 -c 'import fcntl, os, sys
+fd=os.open(sys.argv[1], os.O_RDONLY)
+try:
+    fcntl.flock(fd, fcntl.LOCK_EX|fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(0)
+sys.exit(1)' "$OUT/caches/meeting-transcriber-nightly.lock" && break
+  sleep 0.1
+done
+CACHES_DIR="$OUT/caches" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work" \
+  MODEL_CONFIG="$OUT/models-choice.json" FLUIDAUDIO_MODELS="$OUT/fluid-models" \
+  HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status-running" $SET -appIconColour teal -appIconLook dark
+kill "$LOCKPID" 2>/dev/null || true
+wait "$LOCKPID" 2>/dev/null || true
+R="$(cat "$OUT/status-running/status.txt" 2>/dev/null)"
+check "status: a running accurate pass shows as an active job" \
+  "$([[ "$R" == *'Active job'* ]] && print yes || print no) $([[ "$R" == *'Accurate pass running…'* ]] && print yes || print no) $([[ "$R" == *'Run accurate pass now'* ]] && print yes || print no)" \
+  "yes yes no"
 check "status: the rest of the settings" \
   "$(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…') $(got 'Check for Updates…')" "yes yes yes yes"
 MENU="$(cat "$OUT/status/menu.txt" 2>/dev/null)"
-want=$'●  Record…\nRecord system audio…\nRecord for class\n  Calculus\n  Physics\n  Praxis\nMore\n  Record event…\nOpen Lectern\nQuit'
+want=$'●  Record…\nRecord system audio…\nRecord for class\n  Calculus\n  Physics\n  Praxis\nMore\n  One-off recording…\nOpen Lectern\nQuit'
 check "menu: record, system audio, open the app, quit" "$MENU" "$want"
 check "status: system audio is a separate record mode" "$(got 'System audio') $(got 'Record system audio') $(got 'Not the microphone')" "yes yes yes"
 check "status: the Record card names the microphone Lectern will use" \
   "$([[ "$(got 'Records from')" == yes || "$(got 'Saved into the inbox and transcribed on this Mac.')" == yes ]] && print yes || print no)" "yes"
-check "status: a one-off event is in More recording options, not its own Record card row" \
+check "status: one-off recording is the Record card's more button, not its own row" \
   "$(got '⋯') $(got 'One-off event') $(got 'Kept in its own folder')" "yes no no"
 check "status: the models page is a marketplace with a pair for this Mac" \
   "$(got 'Recommended for this Mac') $(got 'Draft marketplace') $(got 'Accurate pass marketplace') $(got 'Cohere Transcribe 2.0 Nano') $(got 'Parakeet Ultra') $(got 'Qwen3-ASR 1.7B 8-bit') $(got 'Next run picks this up.')" \
@@ -230,6 +295,7 @@ S2="$(cat "$OUT/status-cleared/status.txt" 2>/dev/null)"
 got2() { [[ "$S2" == *"$1"* ]] && print yes || print no }
 check "status: a cleared schedule says so, offers the calendar back, and can't be cleared again" \
   "$(got2 'None (cleared)') $(got2 'Use calendar') $(got2 'Clear schedule')" "yes yes no"
+rm -f "$OUT/meetings/Vocab/Calc.txt"
 
 # The app icon's colours (app/icon/palettes.tsv): every drawing is in the bundle, the Dock is given the right one,
 # clicks in the picker change it, and the picker fits the Settings card. The clicks save to a dictionary in the test,
@@ -395,7 +461,7 @@ check "onboarding: when a recording is transcribed" "$(when_ok soon) $(when_ok p
 
 # System audio: Inbox m4a format, lid rule, menu. A real capture runs only when permission is already granted.
 mkdir -p "$OUT/system-audio"
-"$BIN" --selftest-system-audio "$OUT/system-audio"
+"$BIN" --selftest-system-audio "$OUT/system-audio" $SET
 check "system audio: writer, lid rule, menu" \
   "$(cat "$OUT/system-audio/system-audio-status.txt" 2>/dev/null)" "OK"
 check "system audio: the menu offers system audio beside the microphone" \
@@ -403,6 +469,34 @@ check "system audio: the menu offers system audio beside the microphone" \
 check "system audio: permission is reported rather than captured silently" \
   "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" \
   "$([[ "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" == allowed ]] && print allowed || print needed)"
+
+# Menu bar: show or hide it, the idle icon, the recording dot and time, and which commands the menu offers.
+mkdir -p "$OUT/menubar-on" "$OUT/menubar-off" "$OUT/menubar-hidden" "$OUT/menubar-icon" "$OUT/menubar-items"
+"$BIN" --selftest-menubar "$OUT/menubar-on" $SET
+"$BIN" --selftest-menubar "$OUT/menubar-off" $SET -menuBarDotOn NO -menuBarTimeOn NO
+"$BIN" --selftest-menubar "$OUT/menubar-hidden" $SET -menuBarOn NO
+"$BIN" --selftest-menubar "$OUT/menubar-icon" $SET -menuBarIcon waveform
+"$BIN" --selftest-menubar "$OUT/menubar-items" $SET -menuBarItemSystemAudio NO -menuBarItemQuit NO
+ON="$(cat "$OUT/menubar-on/menubar.txt" 2>/dev/null)"
+OFF="$(cat "$OUT/menubar-off/menubar.txt" 2>/dev/null)"
+check "menu bar: idle is the mic, with no time" \
+  "$(print -r -- "$ON" | awk -F '\t' '$1=="idle" {print $2 "|" $3 "|" $4 "|" $5}')" "Record meeting||visible|mic"
+check "menu bar: recording shows the recording label and the elapsed time" \
+  "$(print -r -- "$ON" | awk -F '\t' '$1=="recording" {print $2}') $(print -r -- "$ON" | awk -F '\t' '$1=="recording" {print $3}' | grep -E '^ [0-9]{2}:[0-9]{2}$' >/dev/null && print yes || print no)" \
+  "Recording yes"
+check "menu bar: system audio shows Mac beside the time" \
+  "$(print -r -- "$ON" | awk -F '\t' '$1=="system" {print $2}') $(print -r -- "$ON" | awk -F '\t' '$1=="system" {print $3}' | grep -E '^ Mac [0-9]{2}:[0-9]{2}$' >/dev/null && print yes || print no)" \
+  "Recording system audio yes"
+check "menu bar: the setting hides the recording label's time and keeps a mic" \
+  "$(print -r -- "$OFF" | awk -F '\t' '$1=="idle" {print $2 "|" $3}') $(print -r -- "$OFF" | awk -F '\t' '$1=="recording" {print $2 "|" $3}') $(print -r -- "$OFF" | awk -F '\t' '$1=="system" {print $2 "|" $3}')" \
+  "Record meeting| Recording| Recording system audio|"
+check "menu bar: the show setting hides the status item" \
+  "$(awk -F '\t' '$1=="idle" {print $4}' "$OUT/menubar-hidden/menubar.txt")" "hidden"
+check "menu bar: Settings can change the idle icon" \
+  "$(awk -F '\t' '$1=="idle" {print $5}' "$OUT/menubar-icon/menubar.txt")" "waveform"
+check "menu bar: Settings can leave commands off the menu" \
+  "$(grep -F -x 'Record system audio…' "$OUT/menubar-items/menu.txt" >/dev/null && print yes || print no) $(grep -F -x 'Quit' "$OUT/menubar-items/menu.txt" >/dev/null && print yes || print no) $(grep -F -x '●  Record…' "$OUT/menubar-items/menu.txt" >/dev/null && print yes || print no)" \
+  "no no yes"
 
 # Microphone input: AirPods must not beat this Mac's mic; a USB desk mic wins. No recording.
 mkdir -p "$OUT/mic-input"
