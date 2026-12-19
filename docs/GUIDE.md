@@ -204,8 +204,10 @@ item stays **Record…**, **Record system audio…**, **More**, **Open Lectern**
 - **Models:** a marketplace of draft and accurate models, with a pair recommended
   from this Mac's memory, macOS, and GPU host. **On this Mac** lists every download
   and its size, and can remove unused ones. See [Models](#models).
-- **Settings:** whether this Mac asks to record when a class starts, and how long after
-  the start it asks (10 minutes by default). **Set up…**, **More settings…**,
+- **Settings:** the microphone input, whether this Mac asks to record when a class starts,
+  and how long after the start it asks (10 minutes by default). **Automatic** uses this
+  Mac's microphone, or a desk mic, while AirPods are connected. A named input is used
+  until it is unplugged. **Set up…**, **More settings…**,
   **Advanced settings…** and **Check for Updates…** are here too, and **App icon**: the
   icon's colour, light or dark.
 
@@ -233,9 +235,10 @@ was denied, Lectern opens that Settings pane and does not start. The Mac won't
 idle-sleep while recording. Lectern never starts either mode on its own: the
 menu bar shows the red dot for as long as a recording is running.
 
-A microphone recording picks the input itself. This Mac's built-in microphone
-is used when AirPods or another headset is connected, so a class in the room
-is captured. A USB or Thunderbolt desk mic is used when one is plugged in.
+A microphone recording uses **Settings → Microphone**. **Automatic** picks the
+input: this Mac's built-in microphone when AirPods or another headset is
+connected, so a class in the room is captured, or a USB or Thunderbolt desk
+mic when one is plugged in. A named input is used until it is unplugged.
 AirPods stay the system default for playback and for other apps. The Record
 card names the microphone Lectern will use.
 
@@ -264,8 +267,8 @@ Self-tests (not run by `app/build.sh`; run them after changing the app):
 - `Lectern --selftest-marks <folder>` records, places the three marks, and
   stops; `<name>.marks.json` beside the saved audio must hold those marks.
 - `Lectern --selftest-mic-input <folder>` checks which microphone a lecture
-  would use: AirPods lose to the built-in mic, and a USB desk mic wins. Nothing
-  is recorded.
+  would use: Automatic prefers the built-in mic over AirPods, a USB desk mic
+  wins, and a Settings choice of AirPods is kept. Nothing is recorded.
 
 #### Recovering an unsaved recording
 

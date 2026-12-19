@@ -178,7 +178,7 @@ func startTime(in line: String) -> (h: Int, m: Int)? {
 }
 
 /// A printed range ("9:00-12:00", "1:00 - 2:00"), not a bare row label ("9:00").
-private func timeRange(in line: String) -> (h: Int, m: Int)? {
+func timeRange(in line: String) -> (h: Int, m: Int)? {
     guard line.range(of: #"(?i)\d{1,2}:\d{2}\s*(?:a\.?m\.?|p\.?m\.?)?\s*(?:-|to)\s*\d{1,2}:\d{2}"#, options: .regularExpression) != nil else { return nil }
     return startTime(in: line)
 }
@@ -417,7 +417,7 @@ private func occurrences(weekday: Int, time: (h: Int, m: Int), from start: Date,
     return out
 }
 
-private func weekdayName(_ day: Int) -> String {
+func weekdayName(_ day: Int) -> String {
     ["", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][day]
 }
 
@@ -745,7 +745,7 @@ private func stripHTML(_ s: String) -> String {
 /// A photo of a weekly grid: a row of weekday names, a column of times, and a course in each cell.
 /// Text is left-aligned in its day, so a cell belongs to the column it sits in, not the nearest header.
 /// Everything in one column nearest the same time row is one class ("Thursday 14:00 MATH101H1 LEC 0101 BA 1130").
-private func gridLines(_ items: [OcrBox], image: CGImage? = nil) -> [String]? {
+func gridLines(_ items: [OcrBox], image: CGImage? = nil) -> [String]? {
     guard items.count >= 4 else { return nil }
     let sorted = items.sorted { $0.box.midY > $1.box.midY }
     var rows: [[OcrBox]] = []
@@ -903,7 +903,7 @@ private func blockTop(_ image: CGImage, around boxes: [CGRect], column day: Int,
 }
 
 /// Top and bottom of the coloured block, Vision coordinates. Nil when the page has no block there.
-private func blockSpan(_ image: CGImage, around boxes: [CGRect], column day: Int, headers: [(day: Int, x: CGFloat)], gap: CGFloat) -> (top: CGFloat, bottom: CGFloat)? {
+func blockSpan(_ image: CGImage, around boxes: [CGRect], column day: Int, headers: [(day: Int, x: CGFloat)], gap: CGFloat) -> (top: CGFloat, bottom: CGFloat)? {
     guard blockTop(image, around: boxes, column: day, headers: headers, gap: gap) != nil else { return nil }
     guard let header = headers.first(where: { $0.day == day }), let seedBox = boxes.first else { return nil }
     let rep = NSBitmapImageRep(cgImage: image)
@@ -973,7 +973,7 @@ private func fillMissingCourses(_ lines: [String], classes: [String: String]) ->
     }
 }
 
-private func weekdayToken(_ text: String) -> Int? {
+func weekdayToken(_ text: String) -> Int? {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         .trimmingCharacters(in: CharacterSet.punctuationCharacters)
         .lowercased()
@@ -1006,7 +1006,7 @@ func readingOrder(_ items: [OcrBox]) -> String {
 /// Whatever the file held, as the classes to remind about in the 14 days from `start`, or through `lastDay` if that is sooner.
 func parseUploadedSchedule(_ text: String, from start: Date, nicknames: [Nickname], classes: [String: String], boxes: [OcrBox] = [], image: CGImage? = nil, until lastDay: Date? = nil) -> [ClassSlot] {
     let body = normalizeSchedule(text)
-    if !boxes.isEmpty, let lines = gridLines(boxes, image: image) {
+    if !boxes.isEmpty, let lines = timetableLines(boxes, image: image) {
         let filled = fillMissingCourses(lines, classes: classes)
         let gridSlots = dedupe(inWindow(parseLoose(filled.joined(separator: "\n"), from: start, nicknames: nicknames, classes: classes, until: lastDay), from: start, until: lastDay))
         if !gridSlots.isEmpty { return gridSlots }
@@ -1036,7 +1036,7 @@ func parseUploadedSchedule(_ text: String, from start: Date, nicknames: [Nicknam
 
 /// The timetable lines to keep, so a weekly grid still parses after the image itself is gone.
 func storedScheduleText(_ text: String, boxes: [OcrBox], from start: Date, nicknames: [Nickname], classes: [String: String], image: CGImage? = nil) -> String {
-    if let lines = gridLines(boxes, image: image) {
+    if let lines = timetableLines(boxes, image: image) {
         let joined = fillMissingCourses(lines, classes: classes).joined(separator: "\n")
         if !parseLoose(joined, from: start, nicknames: nicknames, classes: classes).isEmpty { return joined }
     }
@@ -1091,9 +1091,9 @@ func loadSchedule(at url: URL) throws -> (text: String, boxes: [OcrBox], image: 
     let ext = url.pathExtension.lowercased()
     if imageExtensions.contains(ext) {
         guard let image = cgImage(at: url) else { throw ScheduleReadError(message: "That image couldn't be opened.") }
-        let boxes = ocrBoxes(image)
-        if boxes.isEmpty { throw ScheduleReadError(message: "No text found in the image.") }
-        return (readingOrder(boxes), boxes, image)
+        let read = readScheduleImage(image)
+        if read.boxes.isEmpty { throw ScheduleReadError(message: "No text found in the image.") }
+        return (read.text, read.boxes, read.image)
     }
     let magic = try? Data(contentsOf: url).prefix(4)
     if ext == "pdf" || magic == Data("%PDF".utf8) as Data? {
@@ -1112,8 +1112,8 @@ func loadSchedule(at url: URL) throws -> (text: String, boxes: [OcrBox], image: 
         return (text, [], nil)
     }
     if let image = cgImage(at: url) {
-        let boxes = ocrBoxes(image)
-        if !boxes.isEmpty { return (readingOrder(boxes), boxes, image) }
+        let read = readScheduleImage(image)
+        if !read.boxes.isEmpty { return (read.text, read.boxes, read.image) }
     }
     throw ScheduleReadError(message: "Lectern can't read that file. Use a photo, PDF, .ics, .csv, .json or text.")
 }

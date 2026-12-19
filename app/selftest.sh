@@ -46,7 +46,7 @@ check "calendar: the event label is the name, the room and the time" \
 rm "$OUT/meetings/Vocab/Career Fair.txt"
 
 # The reminder's settings as they ship, whatever they are set to on this Mac (the app shares its preferences with this build)
-SET=(-reminderOn YES -reminderMinutes 10)
+SET=(-reminderOn YES -reminderMinutes 10 -micInputUID '')
 
 # An uploaded schedule: the same classes, from a photo's text, a weekly list, a spreadsheet, an .ics, HTML or JSON.
 LOOSE="MATH101 lecture 2026-10-22 14:00 | CS110 lecture 2026-10-23 12:00 | DSGN100 lecture 2026-10-26 11:00 | CS110 lecture 2026-10-26 12:00 | MATH101 tutorial 2026-10-27 10:00 | CS110 lecture 2026-10-28 12:00 | MATH101 lecture 2026-10-29 14:00 | CS110 lecture 2026-10-30 12:00 | DSGN100 lecture 2026-11-02 11:00 | CS110 lecture 2026-11-02 12:00 | MATH101 tutorial 2026-11-03 10:00 | CS110 lecture 2026-11-04 12:00"
@@ -118,7 +118,7 @@ check "upload: a picture of a timetable is read" "$ocr_slots" \
 rm "$OUT/meetings/Vocab/Structures.txt" "$OUT/meetings/Vocab/Programming.txt" "$OUT/meetings/Vocab/Eng Math.txt"
 
 # The reminder's settings as they ship, whatever they are set to on this Mac (the app shares its preferences with this build)
-SET=(-reminderOn YES -reminderMinutes 10)
+SET=(-reminderOn YES -reminderMinutes 10 -micInputUID '')
 "$BIN" --selftest-schedule "$HERE/testdata/schedule-oct.txt" 2026-10-22 "$OUT/oct.json" $SET
 OCT="PHYS110 lecture 2026-10-22 10:00 | MATH101 lecture 2026-10-22 14:00 | ENGR120 lecture 2026-10-22 16:00 | DSGN100 lecture 2026-10-23 11:00 | CS110 lecture 2026-10-23 12:00 | DSGN100 lecture 2026-11-03 09:00 | MATH101 tutorial 2026-11-03 10:00 | MATH120 lecture 2026-11-03 16:00"
 check "lectures of every course and MATH101 tutorials; no practicals, studios or other tutorials" \
@@ -193,6 +193,8 @@ check "status: a lecture can be read in the window" \
 check "status: Play shows when the recording file is still there" \
   "$([[ -s "$OUT/calc.m4a" ]] && got Play || print yes)" "yes"
 check "status: the settings show what's set" "$(got 'Ask to record on this Mac when a class starts') $(got '[popup] 10 min after it starts')" "yes yes"
+check "status: Settings can choose the microphone" \
+  "$(got 'Microphone') $(got 'Automatic uses this Mac') $(got '[popup] Automatic')" "yes yes yes"
 check "status: setup can be opened again" "$(got 'Set up…') $(got 'More settings…')" "yes yes"
 check "status: a schedule can be uploaded or cleared" "$(got 'Upload schedule…') $(got 'Paste schedule') $(got 'Calendar') $(got 'Clear schedule')" "yes yes yes yes"
 check "status: the schedule shows the class list" "$(got 'Class list') $(got 'Calculus') $(got 'Physics') $(got 'Praxis')" "yes yes yes yes"

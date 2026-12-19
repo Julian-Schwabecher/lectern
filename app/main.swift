@@ -46,7 +46,7 @@ let script = pipelineDir.appendingPathComponent("transcribe_meetings.py")
 // signed app.
 let canvasURL: URL? = env["CANVAS_MCP_URL"].flatMap { $0.isEmpty ? nil : URL(string: $0) }
 // Settings, from the status window. The reminder window is in seconds after the class's calendar start.
-UserDefaults.standard.register(defaults: ["reminderOn": true, "reminderMinutes": 10])
+UserDefaults.standard.register(defaults: ["reminderOn": true, "reminderMinutes": 10, "micInputUID": ""])
 var reminderFrom: TimeInterval { TimeInterval(UserDefaults.standard.integer(forKey: "reminderMinutes") * 60) }
 var reminderUntil: TimeInterval { reminderFrom + 420 }
 let idleLimit: TimeInterval = 120
@@ -1489,14 +1489,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let images = pb.readObjects(forClasses: [NSImage.self], options: nil) as? [NSImage],
            let image = images.first, let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
             DispatchQueue.global(qos: .userInitiated).async {
-                let boxes = ocrBoxes(cg)
-                let text = readingOrder(boxes)
+                let read = readScheduleImage(cg)
                 DispatchQueue.main.async {
-                    if boxes.isEmpty {
+                    if read.boxes.isEmpty {
                         self.tell("No text in the image", "The paste didn't contain any words Lectern could read.")
                         return
                     }
-                    self.finishImport(text: text, boxes: boxes, name: "Pasted image", image: cg)
+                    self.finishImport(text: read.text, boxes: read.boxes, name: "Pasted image", image: read.image)
                 }
             }
             return
@@ -2119,7 +2118,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func beginRecording() {
         // PCM CAF stays readable while the lecture is still being written. Stop converts it to the Inbox m4a.
-        // The input is chosen here: this Mac's microphone, or a desk mic, rather than connected AirPods.
+        // Settings → Microphone picks the input. Automatic uses this Mac's mic, or a desk mic, while AirPods are connected.
         let url = workDir.appendingPathComponent("meeting-\(UUID().uuidString).caf")
         let devices = MicInput.rankedCaptureDevices()
         guard !devices.isEmpty else {

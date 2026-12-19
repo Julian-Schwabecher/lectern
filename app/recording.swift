@@ -339,9 +339,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
             split.bottomAnchor.constraint(equalTo: bottomAnchor),
             left.widthAnchor.constraint(greaterThanOrEqualToConstant: 250),
             left.widthAnchor.constraint(lessThanOrEqualToConstant: 340),
-            // Lectures fills the window under the title bar. Keep the search field and the
-            // transcript heading below the title and toolbar.
-            search.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 14),
+            search.topAnchor.constraint(equalTo: left.topAnchor, constant: 14),
             search.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 12),
             search.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -12),
             classPopup.topAnchor.constraint(equalTo: search.bottomAnchor, constant: 8),
@@ -351,7 +349,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
             listScroll.leadingAnchor.constraint(equalTo: left.leadingAnchor),
             listScroll.trailingAnchor.constraint(equalTo: left.trailingAnchor),
             listScroll.bottomAnchor.constraint(equalTo: left.bottomAnchor),
-            titleLabel.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 18),
+            titleLabel.topAnchor.constraint(equalTo: right.topAnchor, constant: 18),
             titleLabel.leadingAnchor.constraint(equalTo: right.leadingAnchor, constant: 22),
             titleLabel.trailingAnchor.constraint(equalTo: right.trailingAnchor, constant: -22),
             metaLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
@@ -371,25 +369,6 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         split.setHoldingPriority(.defaultLow + 1, forSubviewAt: 0)
         left.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         showEmpty("Transcripts show up here once a recording has been through the fast pass.")
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        noteLayout("move")
-    }
-
-    override func layout() {
-        super.layout()
-        noteLayout("layout")
-    }
-
-    private func noteLayout(_ why: String) {
-        let line = "\(why) safeTop=\(safeAreaInsets.top) superTop=\(superview?.safeAreaInsets.top ?? -1) search=\(search.frame) bounds=\(bounds) layout=\(window?.contentLayoutRect ?? .zero)\n"
-        if let h = FileHandle(forWritingAtPath: "/tmp/lectern-ui/layout.txt") {
-            h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
-        } else {
-            try? line.write(toFile: "/tmp/lectern-ui/layout.txt", atomically: true, encoding: .utf8)
-        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }

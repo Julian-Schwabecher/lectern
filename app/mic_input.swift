@@ -62,7 +62,23 @@ func preferredMicInput(_ devices: [MicInputDevice]) -> MicInputDevice? {
     rankedMicInputs(devices).first
 }
 
+/// The Settings choice if that input is connected, otherwise Automatic.
+func chosenMicInput(_ devices: [MicInputDevice], uid: String) -> MicInputDevice? {
+    if !uid.isEmpty, let match = devices.first(where: { $0.uid == uid }) { return match }
+    return preferredMicInput(devices)
+}
+
 enum MicInput {
+    static let defaultsKey = "micInputUID"
+
+    static func chosenUID() -> String {
+        UserDefaults.standard.string(forKey: defaultsKey) ?? ""
+    }
+
+    static func setChosenUID(_ uid: String) {
+        UserDefaults.standard.set(uid, forKey: defaultsKey)
+    }
+
     static func devices() -> [MicInputDevice] {
         coreAudioInputs()
     }
@@ -71,16 +87,28 @@ enum MicInput {
         preferredMicInput(devices())
     }
 
+    /// The input a recording will use: the Settings choice if it is connected, otherwise Automatic.
+    static func selected() -> MicInputDevice? {
+        chosenMicInput(devices(), uid: chosenUID())
+    }
+
     /// Capture device for this input, matching Core Audio's UID to AVCaptureDevice.uniqueID.
     static func captureDevice(for input: MicInputDevice) -> AVCaptureDevice? {
         audioCaptureDevices().first { $0.uniqueID == input.uid }
     }
 
-    /// Ranked capture devices Lectern can open, preferred first. Falls back to the system default.
+    /// Capture devices Lectern can open. The Settings choice comes first when it is connected,
+    /// then Automatic's ranking. Falls back to the system default.
     static func rankedCaptureDevices() -> [AVCaptureDevice] {
         let capture = audioCaptureDevices()
+        var inputs = rankedMicInputs(devices())
+        let uid = chosenUID()
+        if !uid.isEmpty, let i = inputs.firstIndex(where: { $0.uid == uid }) {
+            let chosen = inputs.remove(at: i)
+            inputs.insert(chosen, at: 0)
+        }
         var out: [AVCaptureDevice] = []
-        for input in rankedMicInputs(devices()) {
+        for input in inputs {
             if let match = capture.first(where: { $0.uniqueID == input.uid }), !out.contains(where: { $0.uniqueID == match.uniqueID }) {
                 out.append(match)
             }
@@ -345,6 +373,18 @@ func micInputSelftestProblems() -> [String] {
     expect([airpods, speaker], speaker.name, "Bluetooth speakerphone")
     expect([blackhole], blackhole.name, "virtual only")
     expect([], "none", "no inputs")
+    let chosenAirPods = chosenMicInput([airpods, builtIn], uid: airpods.uid)?.name ?? "none"
+    if chosenAirPods != airpods.name {
+        problems.append("Settings choice of AirPods: expected \(airpods.name), got \(chosenAirPods)")
+    }
+    let missing = chosenMicInput([airpods, builtIn], uid: "gone")?.name ?? "none"
+    if missing != builtIn.name {
+        problems.append("missing Settings choice should fall back to Automatic, got \(missing)")
+    }
+    let automatic = chosenMicInput([airpods, builtIn], uid: "")?.name ?? "none"
+    if automatic != builtIn.name {
+        problems.append("Automatic with AirPods connected: expected \(builtIn.name), got \(automatic)")
+    }
     return problems
 }
 

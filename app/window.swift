@@ -2,7 +2,7 @@
 // grouped cards, with Record in the toolbar. Lectures is a recording view: the list, and the transcript to read.
 // On macOS 26 and later the sidebar and toolbar are Liquid Glass.
 // What it shows comes from the pipeline's own files (readPipelineStatus) and from the app (live, the hooks below);
-// it writes only the settings it shows (reminder, model choice).
+// it writes only the settings it shows (reminder, microphone, model choice).
 import Cocoa
 
 final class LinkButton: NSButton { var url: URL? }
@@ -118,6 +118,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     // Settings and Models, built once and kept in step by syncSettings()
     private let reminderSwitch = NSSwitch()
     private let reminderDelay = NSPopUpButton()
+    private let micInputPopup = NSPopUpButton()
+    private var micInputUIDs: [String] = []
     private let catalog: ModelCatalog?
     private let specNote = wrappingLabel(" ", size: 12, color: .secondaryLabelColor)
     private let recommendCard = CardView()
@@ -258,8 +260,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         detail.view.subviews.forEach { $0.removeFromSuperview() }
         pane.translatesAutoresizingMaskIntoConstraints = false
         detail.view.addSubview(pane)
+        // Lectures is a plain view under the title bar. Keep the page below the title and toolbar
+        // so the window title and the search field each have their own row.
+        let top = page == .lectures ? detail.view.safeAreaLayoutGuide.topAnchor : detail.view.topAnchor
         NSLayoutConstraint.activate([
-            pane.topAnchor.constraint(equalTo: detail.view.topAnchor),
+            pane.topAnchor.constraint(equalTo: top),
             pane.leadingAnchor.constraint(equalTo: detail.view.leadingAnchor),
             pane.trailingAnchor.constraint(equalTo: detail.view.trailingAnchor),
             pane.bottomAnchor.constraint(equalTo: detail.view.bottomAnchor),
@@ -418,7 +423,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             more.setContentCompressionResistancePriority(.required, for: .horizontal)
             more.setContentHuggingPriority(.required, for: .horizontal)
             let micLine: String
-            if let mic = MicInput.preferred()?.name {
+            if let mic = MicInput.selected()?.name {
                 micLine = "Saved into the inbox and transcribed on this Mac. Records from \(mic)."
             } else {
                 micLine = "Saved into the inbox and transcribed on this Mac."
@@ -718,6 +723,13 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         reminderDelay.action = #selector(pickDelay)
         reminderDelay.addItems(withTitles: Self.delays.map { $0 == 0 ? "at the start" : "\($0) min after it starts" })
         if #available(macOS 26, *) { reminderDelay.bezelStyle = .glass; reminderDelay.borderShape = .capsule }
+        micInputPopup.target = self
+        micInputPopup.action = #selector(pickMicInput)
+        if #available(macOS 26, *) { micInputPopup.bezelStyle = .glass; micInputPopup.borderShape = .capsule }
+        let mic = CardView()
+        mic.add(formRow("Input", subtitle: "Automatic uses this Mac's microphone, or a desk mic, while AirPods are connected.",
+                        icon: IconTile("mic.fill", color: .systemRed), accessory: micInputPopup), separatorInset: 48)
+        page.section("Microphone", mic)
         let reminder = CardView()
         reminder.add(formRow("Ask to record on this Mac when a class starts", subtitle: "A banner at the top right, with no sound.",
                              icon: IconTile("bell.badge.fill", color: .systemRed), accessory: reminderSwitch), separatorInset: 48)
@@ -761,6 +773,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         reminderSwitch.state = d.bool(forKey: "reminderOn") ? .on : .off
         reminderDelay.selectItem(at: Self.delays.firstIndex(of: d.integer(forKey: "reminderMinutes")) ?? 3)
         reminderDelay.isEnabled = d.bool(forKey: "reminderOn")
+        syncMicInputPopup()
         refreshDownloads()
         iconPicker.sync()
         guard catalog != nil else { return }
@@ -861,6 +874,32 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func pickDelay() {
         UserDefaults.standard.set(Self.delays[reminderDelay.indexOfSelectedItem], forKey: "reminderMinutes")
         onDelayChange()
+    }
+
+    /// Connected inputs, plus Automatic. A stored choice that is unplugged stays stored and the popup shows Automatic.
+    private func syncMicInputPopup() {
+        let devices = MicInput.devices().sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let uids = [""] + devices.map(\.uid)
+        if uids != micInputUIDs {
+            micInputUIDs = uids
+            micInputPopup.removeAllItems()
+            micInputPopup.addItem(withTitle: "Automatic")
+            micInputPopup.lastItem?.representedObject = ""
+            for d in devices {
+                micInputPopup.addItem(withTitle: d.name)
+                micInputPopup.lastItem?.representedObject = d.uid
+            }
+        }
+        let chosen = MicInput.chosenUID()
+        if let i = micInputPopup.itemArray.firstIndex(where: { ($0.representedObject as? String) == chosen }) {
+            micInputPopup.selectItem(at: i)
+        } else {
+            micInputPopup.selectItem(at: 0)
+        }
+    }
+
+    @objc private func pickMicInput() {
+        MicInput.setChosenUID(micInputPopup.selectedItem?.representedObject as? String ?? "")
     }
 
     // MARK: filling and showing
