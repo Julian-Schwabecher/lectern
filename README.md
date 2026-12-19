@@ -115,14 +115,19 @@ Everything is plain files: Markdown transcripts, JSON, and word lists you can ed
 
 ## Accuracy
 
-Qwen3-ASR 1.7B on public test sets, measured with the tools in [`bench/`](bench/):
+Word error rate (WER) is the share of words a transcript gets wrong: substitutions, deletions and insertions, divided by the words in the human transcript. Lower is better. 2% WER is about two wrong words in a hundred. Before scoring, the usual English normalizer lowercases the text, drops punctuation, and removes fillers such as “um” ([Srivastav et al., 2026](https://arxiv.org/abs/2510.06961); [Mack et al., 2026](https://arxiv.org/abs/2612.19230)).
 
-| Set | Mac (MLX 8-bit) | NVIDIA GPU (bf16) |
-|---|---|---|
-| TED-LIUM 3, whole talks (lecture-like) | 2.06% WER | 2.04% WER |
-| AMI, single distant mic (a far-off recorder) | 19.86% WER | 19.48% WER |
+The default accurate pass is [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) on a 16 GB Mac or a GPU host, and [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) on an 8 GB Mac. Both are Apache 2.0. Published scores:
 
-Real lecture halls are harder than both sets. The [guide](docs/GUIDE.md#measuring-accuracy) compares five other open models and describes how to measure on your own corrected clips.
+| Set | Recording the score assumes | Cohere 2.0 | Nano |
+|---|---|---|---|
+| TED-LIUM 3 | Long-form TED talks: one prepared speaker, close microphone, lecture-like content ([Hernandez et al., 2018](https://doi.org/10.1007/978-3-319-99579-3_21); [Mack et al., 2026, Table 14](https://arxiv.org/abs/2612.19230)) | 1.88% WER | 2.00% WER |
+| AMI | Spontaneous meetings on each speaker’s headset microphone, cut into short clips ([Carletta et al., 2006](https://doi.org/10.1007/11677482_3); [Gandhi et al., 2022](https://arxiv.org/abs/2210.13352); [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard)) | 6.52% WER | 7.70% WER |
+| Far-field ASR | Hidden-test far-field speech, scored independently of the model authors ([Saini et al., 2026](https://arxiv.org/abs/2609.38897); [model card](https://huggingface.co/CohereLabs/cohere-transcribe-2.0)) | 8.13% WER | 12.95% WER |
+
+TED-LIUM is the closest of these to a lecture in content, and the easiest in recording: a presenter on a stage microphone. AMI on the leaderboard is meeting speech, but from headset mics, not a laptop across the room. Far-field is the nearer match to a MacBook in a hall. A real lecture can still be harder than all three: room noise, a distant built-in mic, and overlapping student questions.
+
+These are the models’ published GPU scores, not a run of Lectern’s Mac pipeline. The [guide](docs/GUIDE.md#measuring-accuracy) keeps Lectern’s own measurements, including AMI from a single distant microphone, and how to score a model on your clips.
 
 ## Documentation
 
