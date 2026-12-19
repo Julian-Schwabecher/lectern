@@ -737,13 +737,14 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     /// more: false is Set up… (folder and models), true is More settings… (the rest).
     /// A setup that isn't finished yet starts with the tour. Set up… after that goes straight to the choices.
-    func present(_ s: Setup, more: Bool) {
+    /// tour: true replays the walkthrough even after setup is finished.
+    func present(_ s: Setup, more: Bool, tour: Bool = false) {
         setup = s
         hostOn = validHost(s.host)
         didFinish = false
         applying = false
         flow = more ? OnboardPage.moreFlow : OnboardPage.quickFlow
-        if !more && !s.completed {
+        if !more && (tour || !s.completed) {
             showTour(0)
         } else {
             showPage(flow[0])

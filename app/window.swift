@@ -197,6 +197,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onStop: () -> Void = {}
     var onMark: (String) -> Void = { _ in }
     var onSetup: () -> Void = {}
+    var onReplayOnboarding: () -> Void = {}
     var onMore: () -> Void = {}
     var onAdvanced: () -> Void = {}
     var onCheckForUpdates: () -> Void = {}
@@ -1483,6 +1484,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         page.section("Record reminder", reminder)
 
         let setup = CardView()
+        setup.add(formRow("Rerun onboarding…", subtitle: "Watch how a recording becomes a transcript.",
+                          icon: IconTile("play.circle.fill", color: .systemBlue),
+                          accessory: glassButton("Show", target: self, action: #selector(replayOnboardingClicked))), separatorInset: 48)
         setup.add(formRow("Set up…", subtitle: "Where recordings go, which models, and the 1:30 wake.",
                           icon: IconTile("slider.horizontal.3", color: .systemBlue),
                           accessory: glassButton("Open", target: self, action: #selector(setupClicked))), separatorInset: 48)
@@ -1510,6 +1514,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
 
     @objc private func setupClicked() { onSetup() }
+    @objc private func replayOnboardingClicked() { onReplayOnboarding() }
     @objc private func moreClicked() { onMore() }
     @objc private func advancedClicked() { onAdvanced() }
     @objc private func updatesClicked() { onCheckForUpdates() }

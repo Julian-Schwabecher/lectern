@@ -318,7 +318,7 @@ check "status: Settings can set a global shortcut to start a recording" \
 check "status: Settings can hide the menu bar, change its icon, and edit its items" \
   "$(got 'Show Lectern in the menu bar') $(got '[popup] Microphone') $(got 'Show the red dot while recording') $(got 'Show the elapsed time while recording') $(got 'Menu bar editor') $(got 'Available buttons') $(got 'Idle menu') $(got 'While recording') $(got 'Stop & save') $(got 'Record for class') $(got 'One-off recording') $(got "Didn't follow")" \
   "yes yes yes yes yes yes yes yes yes yes yes yes"
-check "status: setup can be opened again" "$(got 'Set up…') $(got 'More settings…')" "yes yes"
+check "status: setup can be opened again" "$(got 'Rerun onboarding…') $(got 'Set up…') $(got 'More settings…')" "yes yes yes"
 check "status: a schedule can be uploaded or cleared" "$(got 'Upload schedule…') $(got 'Paste schedule') $(got 'Calendar') $(got 'Clear schedule')" "yes yes yes yes"
 SCHED="$(page_text "$OUT/status/status.txt" Schedule)"
 INTEG="$(page_text "$OUT/status/status.txt" Integrations)"
@@ -371,7 +371,7 @@ check "status: a running accurate pass shows as an active job" \
   "$([[ "$R" == *'Active job'* ]] && print yes || print no) $([[ "$R" == *'Accurate pass running…'* ]] && print yes || print no) $([[ "$R" == *'Run accurate pass now'* ]] && print yes || print no)" \
   "yes yes no"
 check "status: the rest of the settings" \
-  "$(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…') $(got 'Check for Updates…')" "yes yes yes yes"
+  "$(got 'Rerun onboarding…') $(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…') $(got 'Check for Updates…')" "yes yes yes yes yes"
 MENU="$(cat "$OUT/status/menu.txt" 2>/dev/null)"
 want=$'●  Record\nRecord system audio\nRecord for class\n  Calculus\n  Physics\n  Praxis\nOne-off recording\nOpen Lectern\nQuit'
 check "menu: record, system audio, open the app, quit" "$MENU" "$want"

@@ -1220,6 +1220,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onStop = { [unowned self] in if self.isRecording { self.stop() } }
         w.onMark = { [unowned self] label in self.mark(label) }
         w.onSetup = { [unowned self] in self.showSetup() }
+        w.onReplayOnboarding = { [unowned self] in self.showOnboardingTour() }
         w.onMenuBarChange = { [unowned self] in self.applyMenuBar() }
         w.onMore = { [unowned self] in self.showMoreSettings() }
         w.onAdvanced = { [unowned self] in self.showAdvanced() }
@@ -1543,6 +1544,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func showSetup() { openSetup(loadSetup() ?? Setup()) }
+    /// Settings → Rerun onboarding…. Plays the walkthrough even after setup is finished.
+    @objc private func showOnboardingTour() {
+        onboarding.onFinish = { [unowned self] chosen in self.finishSetup(chosen) }
+        onboarding.present(loadSetup() ?? Setup(), more: false, tour: true)
+    }
     @objc private func showMoreSettings() { openSetup(loadSetup() ?? Setup(), more: true) }
     @objc private func showAdvanced() { advancedWindow.show() }
 

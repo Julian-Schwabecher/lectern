@@ -251,9 +251,10 @@ item stays **Record**, **Record system audio**, **One-off recording**, **Open Le
   and how long after the start it asks (10 minutes by default). **Automatic** uses this
   Mac's microphone, or a desk mic, while AirPods are connected. A named input is used
   until it is unplugged. Quality is Compact (64 kbps), Standard (96 kbps) or High
-  (160 kbps). **Set up…**, **More settings…**,
+  (160 kbps). **Rerun onboarding…**, **Set up…**, **More settings…**,
   **Advanced settings…** and **Check for Updates…** are here too, and **App icon**: the
-  colour in use, which opens to the nine colours, light or dark.
+  colour in use, which opens to the nine colours, light or dark. **Rerun onboarding…**
+  plays the first-launch walkthrough again.
 
 The menu has no status line. A message that needs seeing, such as unsaved recordings, no
 microphone access, no permission to record system audio, a failed save or a recording
