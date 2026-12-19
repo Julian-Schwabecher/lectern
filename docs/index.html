@@ -356,7 +356,9 @@
   .r-pane p b { color: var(--fg); font-weight: 650; }
   .r-pane time { margin: 0 3px 0 1px; padding: 1px 5px; border-radius: 5px; color: var(--dim); font: 11px var(--mono); }
   .r-pane .now { color: var(--fg); }
-  .r-pane .now time { background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--c); }
+  .r-pane .now time { color: var(--c); }
+  /* the word under the pointer: a click starts playback from it */
+  .r-pane mark { margin: 0 -2px; padding: 1px 2px; border-radius: 4px; background: color-mix(in srgb, var(--c) 22%, transparent); color: inherit; }
 
   /* recommended models art */
   .art-models { place-items: center stretch; padding-top: 22px; }
@@ -804,7 +806,7 @@ civility</pre>
             <div class="r-pane">
               <div class="r-bar"><span class="r-play"><svg class="i f"><use href="#i-play"/></svg>Play</span><span>Notes</span><span>Show file</span></div>
               <p><b>Instructor</b> <time>00:00</time> Okay, last time we finished the epsilon-delta definition of a limit…</p>
-              <p class="now"><b>Student 1</b> <time>04:12</time> Does the squeeze theorem need both bounds to be continuous?</p>
+              <p class="now"><b>Student 1</b> <time>04:12</time> Does the <mark>squeeze</mark> theorem need both bounds to be continuous?</p>
               <p><b>Instructor</b> <time>04:18</time> Good question. No, only that they have the same limit at that point…</p>
             </div>
           </div>
@@ -812,7 +814,7 @@ civility</pre>
         <div class="card-body">
           <p class="k"><svg class="i"><use href="#i-doc"/></svg>Read</p>
           <h3>Read it in the app</h3>
-          <p>Lectures lists every recording. Pick one to read the transcript in the window, search by class, and play the audio. <b>Click a time and playback jumps there.</b></p>
+          <p>Lectures lists every recording. Pick one to read the transcript in the window, search by class, and play the audio. <b>Click any word and playback starts from it.</b></p>
         </div>
       </article>
 
@@ -1169,8 +1171,26 @@ civility</pre>
     }).observe(c);
   }
 
-  // The sample transcript opens on the draft, then shows the accurate pass once.
+  // The sample transcript: two passes behind one toggle.
   var tx = d.getElementById('tx'), pd = d.getElementById('pass-draft'), pa = d.getElementById('pass-acc');
+  if (tx && pd && pa) {
+    // The passes differ in height. The card's column holds the taller one's height,
+    // so the card and the page below it stay where they are when the pass changes.
+    var col = tx.parentNode, colW = -1, colT = 0;
+    var hold = function () {
+      if (col.clientWidth === colW) return;
+      colW = col.clientWidth;
+      var shown = pa.checked ? pa : pd;
+      col.style.minHeight = '';
+      pa.checked = true; var h = col.offsetHeight;
+      pd.checked = true; h = Math.max(h, col.offsetHeight);
+      shown.checked = true;
+      col.style.minHeight = (h + 1) + 'px';   // offsetHeight rounds; one more pixel covers the fraction
+    };
+    hold();
+    window.addEventListener('resize', function () { clearTimeout(colT); colT = setTimeout(hold, 150); });
+  }
+  // It opens on the draft, then shows the accurate pass once.
   if (tx && pd && pa && hasIO && !still) {
     var touched = false;
     [pd, pa].forEach(function (r) { r.addEventListener('change', function () { touched = true; }); });
