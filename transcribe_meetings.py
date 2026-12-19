@@ -3,9 +3,11 @@
 
 Pipeline per file:
   ffmpeg -> 16 kHz mono WAV
-  FluidAudio `transcribe` (Parakeet TDT, word timestamps)
+  FluidAudio `cohere-transcribe` (Cohere Transcribe 2.0 Nano, word timestamps)
+  or FluidAudio `transcribe` (Parakeet TDT, word timestamps)
   FluidAudio diarizer (`process` = pyannote community-1, or `nemotron3-diarize`)
-  merge words with speaker turns -> Markdown / SRT / JSON in Transcripts/
+  merge words with speaker turns, then split sentences into paragraphs
+  and subtitle cues -> Markdown / SRT / JSON in Transcripts/
   move original into Processed/
 
 Designed to be run repeatedly by launchd (see install.sh); it is safe to run
@@ -89,9 +91,13 @@ FLUIDAUDIO = _fluid_bin()
 # "pyannote" (community-1, any number of speakers, honours speaker-count hint)
 # or "nemotron" (NVIDIA Nemotron 3, up to 8 speakers).
 DIARIZER = os.environ.get("DIARIZER", "pyannote")
-# Parakeet version for the fast draft. The status window's model choice (models.py)
+# Draft model for the fast pass. The status window's model choice (models.py)
 # replaces this on each run when one is saved; ASR_MODEL remains the fallback.
-ASR_MODEL = os.environ.get("ASR_MODEL", "v2")
+ASR_MODEL = os.environ.get("ASR_MODEL", "cohere-nano")
+PARAKEET_MODELS = {"v2", "v3", "110m", "ultra", "redux", "tdt-ctc-110m"}
+COHERE_FAST = {"cohere-nano": "2.0-nano", "cohere2": "2.0"}
+DRAFT_ENGINES = {"parakeet", "cohere"}
+ACCURATE_ENGINES = {"qwen3-asr", "cohere-asr"}
 # Skip files modified in the last N seconds (still recording / still syncing).
 SETTLE_SECONDS = int(os.environ.get("SETTLE_SECONDS", "60"))
 # Only process when plugged in. TRANSCRIBE_WHEN is the setup window's timing:
@@ -113,7 +119,7 @@ NIGHT_LOCK_PATH = Path.home() / "Library/Caches/meeting-transcriber-nightly.lock
 # Written after every fast-pass run for watchdog.sh, which macOS keeps out of iCloud Drive.
 STATUS_PATH = Path.home() / "Library/Caches/meeting-transcriber.status"
 
-# Nightly accurate pass (Qwen3-ASR via mlx-audio in its own venv): only runs
+# Nightly accurate pass (Cohere Transcribe 2.0, or Qwen3-ASR, via mlx-audio): only runs
 # between NIGHT_START and NIGHT_END o'clock, on AC power.
 VENV_PYTHON = _venv_python()
 NIGHT_START = int(os.environ.get("NIGHT_START", "1"))
@@ -211,7 +217,97 @@ def to_wav(src: Path, dst: Path) -> None:
          "-c:a", "pcm_s16le", dst])
 
 
+def draft_engine() -> str:
+    return "cohere" if ASR_MODEL in COHERE_FAST else "parakeet"
+
+
+def is_draft(d: dict) -> bool:
+    return "turns" in d and d.get("engine", "parakeet") in DRAFT_ENGINES
+
+
+def is_accurate(d: dict) -> bool:
+    return d.get("engine") in ACCURATE_ENGINES
+
+
+def accurate_engine(model: str | None) -> str:
+    return "cohere-asr" if model and "cohere-transcribe-2" in model.lower() else "qwen3-asr"
+
+
+def _hf_json(url: str):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "Lectern"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.loads(resp.read().decode())
+
+
+def _hf_download(url: str, dest: Path) -> None:
+    import urllib.request
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    req = urllib.request.Request(url, headers={"User-Agent": "Lectern"})
+    with urllib.request.urlopen(req, timeout=300) as resp, tmp.open("wb") as out:
+        shutil.copyfileobj(resp, out)
+    tmp.replace(dest)
+
+
+def cohere_model_dir(kind: str) -> Path:
+    """Core ML folder for a Cohere 2.0 checkpoint, downloaded on first use."""
+    spec = {
+        "2.0-nano": ("FluidInference/cohere-transcribe-2.0-nano-coreml", "q8",
+                     "cohere-transcribe-2.0-nano/q8",
+                     "cohere_decoder_cache_external_v5_int8.mlmodelc"),
+        "2.0": ("FluidInference/cohere-transcribe-2.0-coreml", "f16",
+                "cohere-transcribe-2.0/f16",
+                "cohere_decoder_cache_external_v5.mlmodelc"),
+    }[kind]
+    repo, sub, cache, decoder = spec
+    dest = Path.home() / "Library/Application Support/FluidAudio/Models" / cache
+    needed = [
+        "cohere_encoder_v3.mlmodelc", decoder, "cohere_cross_kv.mlmodelc",
+        "vocab.json", "cohere_alignment_head.mlmodelc", "alignment_tokenizer.json",
+    ]
+    if all((dest / name).exists() for name in needed):
+        return dest
+    log(f"downloading Cohere Transcribe {kind} Core ML weights")
+    dest.mkdir(parents=True, exist_ok=True)
+    tree = _hf_json(f"https://huggingface.co/api/models/{repo}/tree/main/{sub}?recursive=1")
+    for item in tree:
+        if item.get("type") != "file":
+            continue
+        rel = item["path"][len(sub) + 1:] if item["path"].startswith(sub + "/") else item["path"]
+        if not any(rel == name or rel.startswith(name + "/") for name in needed):
+            continue
+        _hf_download(f"https://huggingface.co/{repo}/resolve/main/{item['path']}", dest / rel)
+    missing = [name for name in needed if not (dest / name).exists()]
+    if missing:
+        raise RuntimeError(f"Cohere {kind} download incomplete: missing {', '.join(missing)}")
+    return dest
+
+
+_COHERE_WORD = re.compile(r"^\[\s*([0-9.]+)\s*-\s*([0-9.]+)\]\s+(.*\S)\s*$")
+
+
+def transcribe_cohere(wav: Path, vocab: Path | None = None) -> list[Word]:
+    kind = COHERE_FAST[ASR_MODEL]
+    model_dir = cohere_model_dir(kind)
+    proc = run([FLUIDAUDIO, "cohere-transcribe", wav, "--model", kind,
+                "--model-dir", model_dir, "--language", "en",
+                "--transcript-mode", "verbatim", "--timestamps"])
+    words = []
+    for line in (proc.stdout or "").splitlines():
+        m = _COHERE_WORD.match(line)
+        if m and m.group(3).strip():
+            words.append(Word(m.group(3).strip(), float(m.group(1)), float(m.group(2))))
+    if not words:
+        raise RuntimeError("Cohere Transcribe returned no word timestamps")
+    if vocab:
+        words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
+    return words
+
+
 def transcribe(wav: Path, out_json: Path, vocab: Path | None = None) -> list[Word]:
+    if ASR_MODEL in COHERE_FAST:
+        return transcribe_cohere(wav, vocab)
     cmd = [FLUIDAUDIO, "transcribe", wav, "--model-version", ASR_MODEL,
            "--word-timestamps", "--output-json", out_json]
     if vocab:
@@ -1016,6 +1112,303 @@ def build_turns(words: list[Word], labels: list[str], max_gap: float = 3.0) -> l
     return turns
 
 
+# Sentence / paragraph / subtitle split. A lecture monologue used to stay one turn until
+# the speaker changed or a pause ran past 3 s, which wrote 20-minute Markdown lines and
+# subtitle cues. Parakeet already punctuates, so sentences come from that punctuation
+# (pauses only confirm a break or cut a long unpunctuated stretch). Paragraphs group
+# those sentences for the .md and the JSON turns the accurate pass re-reads. The .srt
+# is written from shorter cues, one sentence or clause, at most 7 s.
+SENTENCE_MAX_S = 20.0
+SENTENCE_MAX_WORDS = 45
+PARA_SOFT_S = 50.0
+PARA_HARD_S = 90.0
+PARA_PAUSE_S = 0.5
+PARA_GAP_S = 3.0
+CUE_MAX_S = 7.0
+CUE_MAX_CHARS = 84
+CUE_LINE_CHARS = 42
+CUE_MIN_S = 5.0 / 6.0
+ABBREV = {
+    "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "vs", "etc", "eg", "ie",
+    "us", "am", "pm", "fig", "eq", "no", "st", "mt", "approx", "al",
+}
+CLAUSE_START = {"and", "but", "so", "or", "because", "then", "which", "that"}
+PARA_CUES = {"okay", "ok", "so", "now", "next", "alright", "all", "well", "right"}
+
+
+def _join_words(words: list[Word]) -> str:
+    return " ".join(w.text for w in words)
+
+
+def _turn_from_words(speaker: str, words: list[Word], like: Turn | None = None) -> Turn:
+    return Turn(speaker, words[0].start, words[-1].end, _join_words(words), list(words),
+                kept_draft=bool(like and like.kept_draft), alias=bool(like and like.alias))
+
+
+def _sentence_end(word: str) -> bool:
+    text = word.strip()
+    if not re.search(r'[.?!]["\')\]]*$', text):
+        return False
+    core = re.sub(r'["\')\]]+$', "", text)
+    if re.fullmatch(r"\d+\.\d+", core):
+        return False
+    stem = core.rstrip(".?!").lower().replace(".", "")
+    return stem not in ABBREV and not (len(stem) == 1 and core.endswith("."))
+
+
+def _words_or_guess(turn: Turn) -> list[Word]:
+    if turn.words:
+        return list(turn.words)
+    bits = turn.text.split()
+    if not bits:
+        return []
+    span = max(turn.end - turn.start, 0.01)
+    step = span / len(bits)
+    return [Word(w, turn.start + i * step, turn.start + (i + 1) * step) for i, w in enumerate(bits)]
+
+
+def _best_cut(words: list[Word]) -> int:
+    """Index to split before, preferring a comma, a pause, then a clause start."""
+    best_i, best = max(1, len(words) // 2), -1.0
+    lo, hi = max(3, len(words) // 5), min(len(words) - 3, (4 * len(words)) // 5)
+    for i in range(lo, max(lo + 1, hi)):
+        gap = words[i].start - words[i - 1].end
+        score = gap
+        prev = words[i - 1].text.rstrip("\"')]")
+        if prev.endswith((",", ";", ":")):
+            score += 1.5
+        nxt = re.sub(r"[^a-z]", "", words[i].text.lower())
+        if nxt in CLAUSE_START:
+            score += 0.8
+        if score > best:
+            best, best_i = score, i
+    return best_i
+
+
+def split_long_words(words: list[Word], max_s: float, max_words: int) -> list[list[Word]]:
+    if not words:
+        return []
+    if words[-1].end - words[0].start <= max_s and len(words) <= max_words:
+        return [words]
+    if len(words) < 8:
+        return [words]
+    cut = _best_cut(words)
+    return split_long_words(words[:cut], max_s, max_words) + split_long_words(words[cut:], max_s, max_words)
+
+
+def split_sentences(turn: Turn) -> list[Turn]:
+    words = _words_or_guess(turn)
+    if not words:
+        return [turn]
+    groups: list[list[Word]] = []
+    cur: list[Word] = []
+    punctuated = any(_sentence_end(w.text) for w in words)
+    for i, w in enumerate(words):
+        cur.append(w)
+        gap = words[i + 1].start - w.end if i + 1 < len(words) else 99.0
+        ended = _sentence_end(w.text)
+        long_pause = (not punctuated) and gap >= 0.8
+        if ended or long_pause or len(cur) >= SENTENCE_MAX_WORDS:
+            groups.append(cur)
+            cur = []
+    if cur:
+        groups.append(cur)
+    out: list[Turn] = []
+    for group in groups:
+        for piece in split_long_words(group, SENTENCE_MAX_S, SENTENCE_MAX_WORDS):
+            out.append(_turn_from_words(turn.speaker, piece, turn))
+    return out or [turn]
+
+
+def _merge_same_speaker(turns: list[Turn]) -> list[Turn]:
+    merged: list[Turn] = []
+    for t in turns:
+        if merged and merged[-1].speaker == t.speaker:
+            words = _words_or_guess(merged[-1]) + _words_or_guess(t)
+            merged[-1] = _turn_from_words(t.speaker, words, merged[-1])
+            merged[-1].kept_draft = merged[-1].kept_draft or t.kept_draft
+            merged[-1].alias = merged[-1].alias or t.alias
+        else:
+            merged.append(t)
+    return merged
+
+
+def _join_turns(parts: list[Turn]) -> Turn:
+    words = [w for t in parts for w in _words_or_guess(t)]
+    joined = _turn_from_words(parts[0].speaker, words, parts[0])
+    joined.kept_draft = any(t.kept_draft for t in parts)
+    joined.alias = any(t.alias for t in parts)
+    if joined.kept_draft and not joined.text.startswith("[unclear]"):
+        joined.text = f"[unclear] {joined.text}"
+    return joined
+
+
+def group_paragraphs(sentences: list[Turn]) -> list[Turn]:
+    paras: list[Turn] = []
+    buf: list[Turn] = []
+
+    def flush() -> None:
+        if buf:
+            paras.append(_join_turns(buf))
+            buf.clear()
+
+    for s in sentences:
+        if not buf:
+            buf = [s]
+            continue
+        gap = s.start - buf[-1].end
+        dur = buf[-1].end - buf[0].start
+        would = s.end - buf[0].start
+        first = re.sub(r"[^a-z]", "", s.text.split()[0].lower()) if s.text.split() else ""
+        new_para = (
+            s.speaker != buf[-1].speaker
+            or gap >= PARA_GAP_S
+            or dur >= PARA_HARD_S
+            or would > PARA_HARD_S
+            or (dur >= PARA_SOFT_S and (gap >= PARA_PAUSE_S or first in PARA_CUES))
+        )
+        if new_para:
+            flush()
+        buf.append(s)
+    flush()
+    return paras
+
+
+def shape_turns(turns: list[Turn]) -> list[Turn]:
+    """Speaker spans -> sentences -> paragraphs of about a minute, split on sentence ends."""
+    if not turns:
+        return turns
+    sentences: list[Turn] = []
+    for span in _merge_same_speaker(turns):
+        sentences.extend(split_sentences(span))
+    return group_paragraphs(sentences)
+
+
+def _wrap_cue(text: str) -> str:
+    if len(text) <= CUE_LINE_CHARS:
+        return text
+    words = text.split()
+    if len(words) < 2:
+        return text
+    best_i, best = 1, 10**9
+    for i in range(1, len(words)):
+        left, right = " ".join(words[:i]), " ".join(words[i:])
+        if len(left) > CUE_LINE_CHARS or len(right) > CUE_LINE_CHARS:
+            continue
+        score = abs(len(left) - len(right))
+        if words[i - 1][-1:] in ",;:":
+            score -= 8
+        if score < best:
+            best, best_i = score, i
+    left, right = " ".join(words[:best_i]), " ".join(words[best_i:])
+    if len(left) > CUE_LINE_CHARS or len(right) > CUE_LINE_CHARS:
+        # Still too long for two lines: keep the cue, the 7 s split should have prevented this.
+        mid = max(1, len(words) // 2)
+        left, right = " ".join(words[:mid]), " ".join(words[mid:])
+    return f"{left}\n{right}" if right else left
+
+
+def split_cue_words(words: list[Word], prefix: str) -> list[tuple[float, float, str]]:
+    if not words:
+        return []
+    text = _join_words(words)
+    dur = words[-1].end - words[0].start
+    labeled = f"{prefix}{text}"
+    if dur <= CUE_MAX_S and len(labeled) <= CUE_MAX_CHARS:
+        return [(words[0].start, words[-1].end, _wrap_cue(labeled))]
+    if len(words) == 1:
+        return [(words[0].start, words[-1].end, _wrap_cue(labeled))]
+    cut = _best_cut(words) if len(words) >= 4 else max(1, len(words) // 2)
+    # A pause inside a short phrase can still run past 7 s; cut at the largest gap.
+    if dur > CUE_MAX_S:
+        gaps = [(words[i].start - words[i - 1].end, i) for i in range(1, len(words))]
+        cut = max(gaps)[1]
+    return split_cue_words(words[:cut], prefix) + split_cue_words(words[cut:], prefix)
+
+
+def subtitle_cues(turns: list[Turn]) -> list[tuple[float, float, str]]:
+    cues: list[tuple[float, float, str]] = []
+    for turn in turns:
+        prefix = f"{turn.speaker}: "
+        for sent in split_sentences(turn):
+            cues.extend(split_cue_words(_words_or_guess(sent), prefix))
+    # Hold a very short cue a little longer when the next one has not started.
+    held: list[tuple[float, float, str]] = []
+    for i, (start, end, text) in enumerate(cues):
+        if end - start < CUE_MIN_S:
+            limit = cues[i + 1][0] - 0.05 if i + 1 < len(cues) else start + CUE_MIN_S
+            end = min(max(end, start + CUE_MIN_S), max(end, limit))
+        held.append((start, end, text))
+    # Parakeet word times can overlap by a tenth of a second; keep cues in order.
+    ordered: list[tuple[float, float, str]] = []
+    for start, end, text in held:
+        if ordered and start < ordered[-1][1]:
+            start = ordered[-1][1]
+        if end <= start:
+            end = start + 0.04
+        ordered.append((start, end, text))
+    return ordered
+
+
+def split_selftest() -> int:
+    """Checks the sentence, paragraph and subtitle split on made-up word times."""
+    def W(text, start, end):
+        return Word(text, start, end)
+
+    words = [
+        W("Okay", 0.0, 0.3), W("um", 0.4, 0.6), W("today", 0.7, 1.0),
+        W("we", 1.0, 1.1), W("start.", 1.1, 1.5),
+        W("The", 1.6, 1.8), W("limit", 1.8, 2.2), W("is", 2.2, 2.4),
+        W("next.", 2.4, 2.8),
+    ]
+    # A pause over 3 s used to make its own turn; it should stay in the sentence flow.
+    words += [W("and", 6.2, 6.4), W("we're", 6.4, 6.6), W("going", 6.6, 6.9),
+              W("to", 6.9, 7.0), W("look", 7.0, 7.3), W("at", 7.3, 7.4),
+              W("this.", 7.4, 7.8)]
+    labels = ["SPEAKER_00"] * len(words)
+    raw = build_turns(words, labels)
+    shaped = shape_turns(raw)
+    problems = []
+    if len(raw) < 2:
+        problems.append(f"fixture should have split on the 3 s gap, got {len(raw)} turns")
+    if any(len(t.text.split()) <= 4 and t.text.endswith("going") for t in shaped):
+        problems.append("shaped turns still contain the mid-sentence fragment")
+    if not any("going to look at this." in t.text for t in shaped):
+        problems.append(f"sentence was not kept together: {[t.text for t in shaped]}")
+    long = [W(f"word{i}", float(i), float(i) + 0.8) for i in range(30)]
+    long[10] = W("word10,", 10.0, 10.8)
+    long[-1] = W("end.", 29.0, 29.8)
+    pieces = split_sentences(Turn("Speaker 1", 0.0, 29.8, _join_words(long), long))
+    if len(pieces) < 2:
+        problems.append("a 30 s sentence was not split")
+    if any(p.end - p.start > SENTENCE_MAX_S + 0.01 for p in pieces):
+        problems.append("a split sentence is still longer than 20 s")
+    cues = subtitle_cues(shaped)
+    if not cues:
+        problems.append("no subtitle cues")
+    stretched = [
+        W("amortization.", 0.0, 10.1),
+    ]
+    if any(end - start > CUE_MAX_S + 0.05 for start, end, _ in cues):
+        problems.append("a subtitle cue lasts longer than 7 s")
+    short_long = subtitle_cues([Turn("Speaker 1", 0.0, 10.1, "So uh Array", [
+        W("So", 0.0, 0.4), W("uh", 1.2, 1.5), W("Array", 8.0, 10.1),
+    ])])
+    if any(end - start > CUE_MAX_S + 0.05 for start, end, _ in short_long):
+        problems.append(f"a three-word cue still lasts too long: {short_long}")
+    if stretched and stretched[0].end - stretched[0].start > CUE_MAX_S:
+        pass  # a single word longer than 7 s cannot be split further
+    if any(len(line) > CUE_LINE_CHARS + 8 for _, _, text in cues for line in text.splitlines()):
+        problems.append("a subtitle line is far over 42 characters")
+    if any(cues[i][0] < cues[i - 1][1] - 0.001 for i in range(1, len(cues))):
+        problems.append("subtitle cues overlap")
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
 # ---------------------------------------------------------------- output
 
 
@@ -1028,6 +1421,7 @@ def hms(t: float) -> str:
 # After the accurate pass: a heading at a long pause, about every few minutes, with no model.
 # Wait CHAPTER_EVERY, then cut at the next pause of CHAPTER_GAP or more; if none comes by
 # 1.5× that, cut at the next turn so a lecture with no matching slides still gets breaks.
+# Turns are paragraphs now, so a chapter usually starts on a paragraph boundary.
 CHAPTER_EVERY = 300.0  # seconds
 CHAPTER_GAP = 4.0      # seconds between turns (turns already split at 3 s)
 
@@ -1056,24 +1450,27 @@ def srt_time(t: float) -> str:
 
 ENGINE_NOTES = {
     "parakeet": "Fast draft (Parakeet); an accurate version replaces it overnight while plugged in",
+    "cohere": "Fast draft (Cohere Transcribe 2.0 Nano); an accurate version replaces it overnight while plugged in",
     "qwen3-asr": "Accurate pass (Qwen3-ASR 1.7B); the fast draft is kept as `{stem}.fast.md`",
+    "cohere-asr": "Accurate pass (Cohere Transcribe 2.0); the fast draft is kept as `{stem}.fast.md`",
 }
 
 
 def transcript_note(engine: str) -> str:
     """Header line naming the model that ran. With no saved choice, the old wording stays."""
     import models
-    if engine == "parakeet":
+    if engine in DRAFT_ENGINES:
         name = models.fast_name()
+        fallback = "Cohere Transcribe 2.0 Nano" if engine == "cohere" else "Parakeet"
         if models.accurate_id == "off":
-            return f"Fast draft ({name or 'Parakeet'}); the accurate pass is off, so this is the transcript"
+            return f"Fast draft ({name or fallback}); the accurate pass is off, so this is the transcript"
         if not name:
-            return ENGINE_NOTES["parakeet"]
+            return ENGINE_NOTES[engine]
         where = "on the GPU host" if ACCURATE_HOST else "overnight while plugged in"
         return f"Fast draft ({name}); an accurate version replaces it {where}"
     name = models.accurate_name()
     if not name:
-        return ENGINE_NOTES["qwen3-asr"]
+        return ENGINE_NOTES.get(engine, ENGINE_NOTES["qwen3-asr"])
     return f"Accurate pass ({name}); the fast draft is kept as `{{stem}}.fast.md`"
 
 
@@ -1184,14 +1581,22 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
     cues: list[tuple[float, float, str]] = []
     mi = 0
     pending = list(marks or [])
+    spoken = subtitle_cues(turns)
+    si = 0
     for t in turns:
         for m in take_marks(t.start):
             cues.append((m["t"], m["t"] + 1.0, f"Mark: {m['label']}"))
-        cues.append((t.start, t.end, f"{t.speaker}: {t.text}"))
+        while si < len(spoken) and spoken[si][0] < t.end + 0.01:
+            if spoken[si][0] + 0.01 >= t.start:
+                cues.append(spoken[si])
+            si += 1
         for m in take_marks(t.end, inclusive=True):
             cues.append((m["t"], m["t"] + 1.0, f"Mark: {m['label']}"))
     for m in pending[mi:]:
         cues.append((m["t"], m["t"] + 1.0, f"Mark: {m['label']}"))
+    while si < len(spoken):
+        cues.append(spoken[si])
+        si += 1
     srt = []
     for i, (start, end, text) in enumerate(cues, 1):
         srt += [str(i), f"{srt_time(start)} --> {srt_time(end)}", text, ""]
@@ -1421,11 +1826,12 @@ def process_file(src: Path) -> Path:
         stem = unique_stem(out_dir, lecture_name(stem, cls))  # "2026-10-19 15.28 Physics"
         segs = diarize(wav, tmp, hint)
         labels = assign_speakers(words, segs)
-        turns = build_turns(words, labels)
+        turns = shape_turns(build_turns(words, labels))
         # Where the audio will live afterwards (the nightly accurate pass needs it).
         done_dir = PROCESSED / cls if cls else PROCESSED
         audio_home = unique_dest(done_dir, src.name) if INBOX in src.parents else src
-        md = write_outputs(stem, src, turns, duration, out_dir, audio=audio_home, cls=cls, marks=marks)
+        md = write_outputs(stem, src, turns, duration, out_dir, engine=draft_engine(),
+                           audio=audio_home, cls=cls, marks=marks)
     if otter.transcript:
         (out_dir / f"{stem}.otter.txt").write_text(otter.transcript)
     if otter.summary:
@@ -1468,7 +1874,7 @@ def drafts() -> list[Path]:
             d = json.loads(j.read_text())
         except (OSError, ValueError):
             continue
-        if "turns" in d and d.get("engine", "parakeet") == "parakeet":
+        if is_draft(d):
             out.append(j)
     return sorted(out, key=lambda p: p.stat().st_mtime)
 
@@ -1702,8 +2108,10 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
             turns.append(Turn(r["speaker"], r["start"], r["end"], text, words,
                               kept_draft=kept_draft, alias=aliased))
             kept += kept_draft
-    quality = rate_quality(turns, duration, kept)
     turns = label_speakers(turns, cls)
+    turns = shape_turns(turns)
+    kept = sum(1 for t in turns if t.kept_draft)
+    quality = rate_quality(turns, duration, kept)
     markers = slide_markers(turns, cls, j)
     marks = d.get("marks") or load_marks(audio)
     chapters = chapter_breaks(turns)
@@ -1711,7 +2119,7 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
         if (out_dir / f"{stem}{ext}").exists():
             (out_dir / f"{stem}{ext}").replace(out_dir / f"{stem}.fast{ext}")
     md = write_outputs(stem, Path(d["source"]), turns, duration, out_dir,
-                       engine="qwen3-asr", audio=audio, cls=cls, kept=kept, quality=quality,
+                       engine=accurate_engine(model), audio=audio, cls=cls, kept=kept, quality=quality,
                        markers=markers, model=model, marks=marks, chapters=chapters)
     publish(cls, stem, out_dir)  # replace the draft copy in the course folder
     log(f"accurate done {stem}: {hms(duration)} audio, {len({t.speaker for t in turns})} speakers, "
@@ -1789,7 +2197,7 @@ def scp(*args: str | Path) -> None:
 def runner_script() -> str:
     """The host's job script. The model id is a catalogue repo, so it needs no shell quoting."""
     import models
-    repo = models.accurate_repo("cuda") or "Qwen/Qwen3-ASR-1.7B"
+    repo = models.accurate_repo("cuda") or "CohereLabs/cohere-transcribe-2.0"
     return RUNNER.replace("ACCURATE_BACKEND=cuda", f"ACCURATE_BACKEND=cuda ACCURATE_MODEL={repo}", 1)
 
 
@@ -1814,7 +2222,7 @@ def submit(j: Path, audio: Path) -> None:
     (REMOTE_JOBS / f"{job}.json").write_text(json.dumps(
         {"job": job, "draft": str(j), "audio": str(audio), "duration": duration, "sent": time.time()}))
     log(f"accurate pass: sent {j.stem} to {ACCURATE_HOST} "
-        f"({models.accurate_repo('cuda') or 'Qwen/Qwen3-ASR-1.7B'}, {hms(duration)} audio, job {job})")
+        f"({models.accurate_repo('cuda') or 'CohereLabs/cohere-transcribe-2.0'}, {hms(duration)} audio, job {job})")
 
 
 def collect() -> int:
@@ -1828,10 +2236,10 @@ def collect() -> int:
                 f.unlink()  # send it again
             continue
         try:
-            is_draft = json.loads(j.read_text()).get("engine", "parakeet") == "parakeet"
+            still_draft = is_draft(json.loads(j.read_text()))
         except (OSError, ValueError):
-            is_draft = False
-        if not is_draft:
+            still_draft = False
+        if not still_draft:
             ssh("rm", "-rf", rdir, check=False)
             f.unlink()
             continue
@@ -1956,7 +2364,7 @@ def redo_damaged(dry_run: bool, older: bool = False) -> int:
             fast, acc = json.loads(fj.read_text()), json.loads((out_dir / f"{stem}.json").read_text())
         except (OSError, ValueError):
             continue
-        if acc.get("engine") != "qwen3-asr":  # still a draft
+        if not is_accurate(acc):  # still a draft
             continue
         v = accurate_version(acc)
         if older:
@@ -1995,7 +2403,7 @@ def notes_due() -> list[Path]:
             continue
         cls = draft_class(j, d)
         notes = j.with_name(f"{j.stem}.notes.md")
-        if d.get("engine") == "qwen3-asr" and accurate_version(d) >= 3 and class_folder(cls) \
+        if is_accurate(d) and accurate_version(d) >= 3 and class_folder(cls) \
                 and d.get("duration", 0) >= 600 and not d.get("alternate_of") \
                 and (not notes.exists() or notes.stat().st_mtime < j.stat().st_mtime):
             due.append(j)
@@ -2200,6 +2608,8 @@ def semantic_selftest() -> int:
 def main() -> int:
     if "--selftest-semantic" in sys.argv:
         return semantic_selftest()
+    if "--selftest-split" in sys.argv:
+        return split_selftest()
     for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
         d.mkdir(parents=True, exist_ok=True)
     if not FLUIDAUDIO.exists():

@@ -434,6 +434,90 @@ func recommendedLevelId(fast: String, accurate: String, saved: String?) -> Strin
     return matches.first?.id
 }
 
+struct DownloadedModel {
+    let id: String
+    let name: String
+    let role: String
+    let status: String
+    let size: String
+    let canRemove: Bool
+}
+
+struct ModelInventory {
+    let total: String
+    let unused: String
+    let unusedBytes: Int
+    let items: [DownloadedModel]
+    let error: String?
+}
+
+func modelsScript() -> URL {
+    pipelineDir.appendingPathComponent("models.py")
+}
+
+/// Run models.py (inventory, remove, prune). Cache folders follow FLUIDAUDIO_MODELS and the Hugging Face hub env.
+func runModelsPy(_ args: [String]) -> (ok: Bool, json: [String: Any]?, error: String) {
+    let py = homebrewPython() ?? "/usr/bin/python3"
+    let script = modelsScript()
+    guard FileManager.default.fileExists(atPath: script.path) else {
+        return (false, nil, "models.py is missing (\(script.path))")
+    }
+    let p = Process(), out = Pipe(), err = Pipe()
+    p.executableURL = URL(fileURLWithPath: py)
+    p.arguments = [script.path] + args
+    var e = env
+    e["MODEL_CATALOG"] = modelCatalogURL().path
+    e["MODEL_CONFIG"] = modelChoiceURL().path
+    e["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+    p.environment = e
+    p.standardOutput = out
+    p.standardError = err
+    do { try p.run() } catch { return (false, nil, error.localizedDescription) }
+    p.waitUntilExit()
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    let errText = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if p.terminationStatus != 0 {
+        return (false, nil, errText.isEmpty ? "models.py exited \(p.terminationStatus)" : errText)
+    }
+    let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    return (true, obj, "")
+}
+
+func currentDiarizer() -> String {
+    let value = launchAgentEnv("meeting-transcriber", "DIARIZER")
+    return value.isEmpty ? "pyannote" : value
+}
+
+func modelInventoryArgs(fast: String, accurate: String) -> [String] {
+    ["--json", "--fast", fast, "--accurate", accurate, "--diarizer", currentDiarizer(), "--host", accurateHost()]
+}
+
+func readModelInventory(fast: String, accurate: String) -> ModelInventory {
+    let result = runModelsPy(["inventory"] + modelInventoryArgs(fast: fast, accurate: accurate))
+    guard result.ok, let obj = result.json else {
+        return ModelInventory(total: "", unused: "", unusedBytes: 0, items: [], error: result.error)
+    }
+    let items = (obj["items"] as? [[String: Any]] ?? []).compactMap { row -> DownloadedModel? in
+        guard let id = row["id"] as? String, let name = row["name"] as? String else { return nil }
+        return DownloadedModel(
+            id: id,
+            name: name,
+            role: row["role"] as? String ?? "",
+            status: row["status"] as? String ?? "",
+            size: row["size"] as? String ?? "",
+            canRemove: row["can_remove"] as? Bool ?? false
+        )
+    }
+    return ModelInventory(
+        total: obj["total"] as? String ?? "",
+        unused: obj["unused"] as? String ?? "",
+        unusedBytes: (obj["unused_bytes"] as? Int) ?? (obj["unused_bytes"] as? NSNumber)?.intValue ?? 0,
+        items: items,
+        error: nil
+    )
+}
+
 func modelMenuTitle(_ option: ModelOption, accurate: Bool, hostIsEmpty: Bool) -> String {
     var title = option.menu
     if let hw = option.forHardware { title += " — \(hw)" }
@@ -646,7 +730,7 @@ func refreshPipelineAgents() -> [String] {
         args: [py, script.path],
         interval: 600, nice: 5, watch: true,
         defaults: ["DIARIZER": "pyannote", "CLASSIFIER": "rules", "NOTES": "0",
-                   "ASR_MODEL": "v2", "ONLY_ON_AC": "0", "TRANSCRIBE_WHEN": "soon",
+                   "ASR_MODEL": "cohere-nano", "ONLY_ON_AC": "0", "TRANSCRIBE_WHEN": "soon",
                    "MEETINGS_DIR": meetings])
     let nightBusy = installPipelineAgent(
         suffix: "meeting-transcriber.nightly",
@@ -849,6 +933,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusWindow().fill(readPipelineStatus())
             statusWindow().fill(readPipelineStatus())
             statusWindow().dump(toText: out.appendingPathComponent("status.txt"), image: out.appendingPathComponent("status.png"))
+            statusWindow().setClassListOpen(false)
+            statusWindow().dump(toText: out.appendingPathComponent("status-collapsed.txt"), image: out.appendingPathComponent("status-collapsed.png"))
             try? menuDump().write(to: out.appendingPathComponent("menu.txt"), atomically: true, encoding: .utf8)
             exit(0)
         }
@@ -957,11 +1043,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // install.sh installs only what a first draft needs. The accurate pass's tools (mlx-audio, a few GB with its
     // model) are only needed when that pass runs on this Mac. They install in the background, into the log.
 
-    /// mlx-audio in Application Support/Lectern/venv, as install-accurate.sh leaves it.
+    /// mlx-audio with Cohere Transcribe 2 in Application Support/Lectern/venv, as install-accurate.sh leaves it.
     private var accurateToolsReady: Bool {
         let lib = lecternSupportDir.appendingPathComponent("venv/lib")
         let versions = (try? FileManager.default.contentsOfDirectory(atPath: lib.path)) ?? []
-        return versions.contains { FileManager.default.fileExists(atPath: lib.appendingPathComponent("\($0)/site-packages/mlx_audio").path) }
+        return versions.contains {
+            FileManager.default.fileExists(atPath: lib.appendingPathComponent("\($0)/site-packages/mlx_audio/stt/models/cohere_asr_v2").path)
+        }
     }
 
     @discardableResult
@@ -1177,7 +1265,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         self.tell("No text in the image", "The paste didn't contain any words Lectern could read.")
                         return
                     }
-                    self.finishImport(text: text, boxes: boxes, name: "Pasted image")
+                    self.finishImport(text: text, boxes: boxes, name: "Pasted image", image: cg)
                 }
             }
             return
@@ -1193,7 +1281,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 let loaded = try loadSchedule(at: url)
-                DispatchQueue.main.async { self.finishImport(text: loaded.text, boxes: loaded.boxes, name: url.lastPathComponent) }
+                DispatchQueue.main.async { self.finishImport(text: loaded.text, boxes: loaded.boxes, name: url.lastPathComponent, image: loaded.image) }
             } catch {
                 let message = error.localizedDescription
                 DispatchQueue.main.async { self.tell("Couldn't read \(url.lastPathComponent)", message) }
@@ -1257,10 +1345,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return ImportChoice(lastDay: box.lastDay)
     }
 
-    private func finishImport(text: String, boxes: [OcrBox], name: String) {
+    private func finishImport(text: String, boxes: [OcrBox], name: String, image: CGImage? = nil) {
         let nicks = vocabNicknames()
         let classes = vocabClasses()
-        let parsed = parseUploadedSchedule(text, from: Date(), nicknames: nicks, classes: classes, boxes: boxes)
+        let parsed = parseUploadedSchedule(text, from: Date(), nicknames: nicks, classes: classes, boxes: boxes, image: image)
         if parsed.isEmpty {
             appendLog("record-reminder: upload \(name) had no classes. text: \(text.prefix(400))")
             tell("No classes in \(name)", "Lectern looks for a course it knows — a code like MATH101, or a name from that class's @match: list — together with a start time. Labs, practicals, studios and tutorials you didn't ask to record are left out.")
@@ -1268,7 +1356,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let existing = loadUpload()?.endDate.flatMap(scheduleDay)
         guard let choice = confirmImport(name: name, parsed: parsed, existing: existing) else { return }
-        let kept = storedScheduleText(text, boxes: boxes, from: Date(), nicknames: nicks, classes: classes)
+        let kept = storedScheduleText(text, boxes: boxes, from: Date(), nicknames: nicks, classes: classes, image: image)
         let slots = parseUploadedSchedule(kept, from: Date(), nicknames: nicks, classes: classes, until: choice.lastDay)
         if slots.isEmpty {
             let when = choice.lastDay.map { stamp($0, "MMM d") } ?? "that day"

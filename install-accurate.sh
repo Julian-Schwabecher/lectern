@@ -1,5 +1,5 @@
 #!/bin/zsh
-# The accurate pass's tools on this Mac: mlx-audio (Qwen3-ASR on Apple Silicon) in
+# The accurate pass's tools on this Mac: mlx-audio (Cohere Transcribe 2.0 on Apple Silicon) in
 # ~/Library/Application Support/Lectern/venv. Lectern runs this after Set up… when the accurate
 # pass runs on this Mac, and again at launch until it succeeds. It is not needed when a GPU
 # machine runs that pass, or the pass is off. Python 3.12 if Homebrew has it: ML wheels lag newer Pythons.
@@ -23,6 +23,6 @@ if [[ -z "$PY" ]]; then
 fi
 echo "install-accurate: $(date '+%Y-%m-%d %H:%M:%S') installing mlx-audio into $VENV"
 [[ -x "$VENV/bin/python" ]] || "$PY" -m venv "$VENV"
-"$VENV/bin/pip" install -q -U mlx-audio soundfile sentencepiece
-"$VENV/bin/python" -c 'import mlx_audio'
+"$VENV/bin/pip" install -q -U 'mlx-audio>=0.6.11' soundfile sentencepiece
+"$VENV/bin/python" -c 'from pathlib import Path; import mlx_audio; p=Path(mlx_audio.__file__).parent/"stt/models/cohere_asr_v2"; assert p.is_dir(), "mlx-audio is too old for Cohere Transcribe 2"'
 echo "install-accurate: $(date '+%Y-%m-%d %H:%M:%S') done"

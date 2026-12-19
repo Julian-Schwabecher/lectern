@@ -126,8 +126,8 @@
     <p class="sub">Open your MacBook, press record, take notes. Lectern turns the lecture into a transcript you can search, skim and study from, on the same machine.</p>
     <div class="grid">
       <div class="card"><div class="dot">1</div><h3>One click to record</h3><p>A menu bar button on your MacBook. Pick the class and it names the recording for you. Already have audio? Drop the file in.</p></div>
-      <div class="card"><div class="dot">2</div><h3>A draft in minutes</h3><p>Parakeet on the Neural Engine transcribes an hour-long lecture in about 80 seconds, with timestamps and speaker labels.</p></div>
-      <div class="card"><div class="dot">3</div><h3>Accurate overnight</h3><p>While the Mac charges, Qwen3-ASR runs a second pass with your course's vocabulary. Where it can't hear clearly, it marks <code>[unclear]</code> and never makes text up.</p></div>
+      <div class="card"><div class="dot">2</div><h3>A draft in minutes</h3><p>Cohere Transcribe 2.0 Nano on the Neural Engine transcribes the lecture, with timestamps and speaker labels.</p></div>
+      <div class="card"><div class="dot">3</div><h3>Accurate overnight</h3><p>While the Mac charges, Cohere Transcribe 2.0 runs a second pass. Where it can't hear clearly, it marks <code>[unclear]</code> and never makes text up.</p></div>
       <div class="card"><div class="dot">4</div><h3>Sorted by course</h3><p>It learns your weekly timetable and checks every class's vocabulary. Unsure? It leaves the file unsorted instead of guessing.</p></div>
       <div class="card"><div class="dot">5</div><h3>Knows your jargon</h3><p>Per-class word lists boost terms like “epsilon-delta” and fix known mishearings (“Toolman” → “Toulmin”). Plain text you edit by hand.</p></div>
       <div class="card"><div class="dot">6</div><h3>Reminds you to record</h3><p>Ten minutes into a class on your calendar, a quiet banner on your Mac asks whether to record it.</p></div>
@@ -158,8 +158,8 @@
     <p class="sub">Plain files, launchd agents and open models. No accounts, no server, no subscription.</p>
     <div class="flow">
       <div class="card"><div class="t">Record</div><p>Lectern, from the menu bar or the Dock, or audio files and Otter.ai exports you drop into <code>iCloud Drive/Meetings/Inbox</code>.</p></div>
-      <div class="card"><div class="t">Draft</div><p>Parakeet TDT + pyannote on the Neural Engine. Markdown, subtitles and JSON in minutes.</p></div>
-      <div class="card"><div class="t">Refine</div><p>Qwen3-ASR 1.7B overnight, or on your NVIDIA GPU in about 100 s per lecture. Instructor and Student labels, audio rating.</p></div>
+      <div class="card"><div class="t">Draft</div><p>Cohere Transcribe 2.0 Nano + pyannote on the Neural Engine. Markdown, subtitles and JSON in minutes.</p></div>
+      <div class="card"><div class="t">Refine</div><p>Cohere Transcribe 2.0 overnight, or on your NVIDIA GPU. Instructor and Student labels, audio rating.</p></div>
       <div class="card"><div class="t">Study</div><p>Slide markers from your course PDFs, a copy in your course folder, optional notes and cloze cards.</p></div>
     </div>
   </div>

@@ -21,7 +21,7 @@ the timetable and word lists alone and nothing leaves the Mac.
 MacBook ──record──▶ iCloud Drive/Meetings/Inbox
                                           │  (launchd notices new files, or checks every 10 min)
                                           ▼
-                    Mac: Parakeet TDT (speech→text, word timestamps)
+                    Mac: Cohere Transcribe 2.0 Nano (speech→text, word timestamps)
                            + pyannote community-1 or Nemotron 3 (who spoke when)
                                           │
                                           ▼
@@ -174,6 +174,7 @@ item stays **Record…**, **Record system audio…**, **Open Lectern** and **Qui
   or paste a schedule, or choose **Use calendar** (the calendar isn't read in the meantime).
   A successful import shows the lecture schedule and the classes it detected. Click a cell to correct a lecture the photo got wrong, or to add one it missed.
 - **Models:** which draft and accurate model to run, sized to this Mac's memory.
+  **On this Mac** lists every download and its size, and can remove unused ones.
   See [Models](#models).
 - **Settings:** whether this Mac asks to record when a class starts, and how long after
   the start it asks (10 minutes by default). **Set up…**, **More settings…**,
@@ -403,9 +404,12 @@ After the accurate pass, two more things change in course recordings:
 To rename speakers, find/replace `Speaker 2` → `Alex`. You also get `.srt`
 (subtitles) and `.json`. Other services should read the JSON; see
 [The transcript JSON](#the-transcript-json). Each turn lists `words` with `text`,
-`start`, and `end`. A mark made while recording is its own line in the
-`.md` (`**Mark** [mm:ss]: didn't follow`) and the `.srt` (`Mark: didn't follow`),
-and a `marks` entry in the `.json` (`t` in seconds, `label`).
+`start`, and `end`. Turns follow the speaker, then split on sentence ends into
+paragraphs of about a minute, so a lecture monologue is readable. The `.srt` is
+shorter still: one sentence or clause per cue, at most 7 seconds. A mark made
+while recording is its own line in the `.md` (`**Mark** [mm:ss]: didn't follow`)
+and the `.srt` (`Mark: didn't follow`), and a `marks` entry in the `.json`
+(`t` in seconds, `label`).
 
 After processing, originals move to `Processed/`. Files that fail move to
 `Failed/`, and you get a macOS notification either way.
@@ -436,12 +440,12 @@ fields:
 |---|---|
 | `source` | File name of the recording that was transcribed |
 | `duration` | Length of the recording, in seconds |
-| `engine` | `parakeet` |
-| `asr_model` | Draft model id that ran: `v2`, `110m`, `ultra`, `v3`, or `redux` (see [Models](#models)). Below macOS 15, a Redux choice writes `v3` |
+| `engine` | `cohere` for the default draft, or `parakeet` when a Parakeet model ran |
+| `asr_model` | Draft model id that ran: `cohere-nano`, `v2`, `110m`, `ultra`, `v3`, or `redux` (see [Models](#models)). Below macOS 14, a Nano choice writes `v2`. Below macOS 15, a Redux choice writes `v3` |
 | `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
 | `audio` | Path to the recording after processing (`Processed/…`), or the original path when the file was transcribed in place. `null` if no path was stored |
 | `speakers` | Speaker labels in header order: `Speaker 1`, `Speaker 2`, … |
-| `turns` | The conversation, in time order |
+| `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute |
 | `marks` | Marks made while recording. Omitted when there were none |
 
 Each mark:
@@ -459,7 +463,7 @@ Each turn:
 | `start` | When the turn starts, in seconds |
 | `end` | When the turn ends, in seconds |
 | `text` | What was said |
-| `words` | The words of the turn, each with `text`, `start`, and `end`. The fast draft uses Parakeet's times. `null` when that turn has no word times |
+| `words` | The words of the turn, each with `text`, `start`, and `end`. The fast draft uses the draft model's times. `null` when that turn has no word times |
 
 The examples below keep one or two turns so the shape is easy to read.
 
@@ -467,8 +471,8 @@ The examples below keep one or two turns so the shape is easy to read.
 {
   "source": "2026-11-04 14.10 Calculus.m4a",
   "duration": 2962.157125,
-  "engine": "parakeet",
-  "asr_model": "v2",
+  "engine": "cohere",
+  "asr_model": "cohere-nano",
   "class": "Calculus",
   "audio": "/Users/you/Library/Mobile Documents/com~apple~CloudDocs/Meetings/Processed/Calculus/2026-11-04 14.10 Calculus.m4a",
   "speakers": ["Speaker 1", "Speaker 2"],
@@ -489,14 +493,14 @@ The examples below keep one or two turns so the shape is easy to read.
 ### After the accurate pass
 
 The accurate JSON keeps the draft fields and adds the rest. `engine` becomes
-`qwen3-asr`. `asr_model` stays the draft model id. On a course recording where
+`cohere-asr`, or `qwen3-asr` when Qwen3-ASR ran. `asr_model` stays the draft model id. On a course recording where
 one voice has at least 60% of the talking time, `speakers` and each turn's
 `speaker` become `Instructor` and `Student 1`, `Student 2`, … in the order
 they first speak. Other recordings keep `Speaker N`.
 
 | Field | Meaning |
 |---|---|
-| `model` | Accurate-pass model repo, for example `mlx-community/Qwen3-ASR-1.7B-8bit` on this Mac or `Qwen/Qwen3-ASR-1.7B` on a GPU host |
+| `model` | Accurate-pass model repo, for example `CohereLabs/cohere-transcribe-2.0` |
 | `draft_turns_kept` | How many turns kept the draft's text because the accurate model failed. Those turns' `text` starts with `[unclear] ` |
 | `pipeline` | Version of the accurate pass that wrote the file. This version writes `3` |
 | `quality` | How readable the recording was. See below |
@@ -534,12 +538,12 @@ Each `slides` entry:
 {
   "source": "2026-11-04 14.10 Calculus.m4a",
   "duration": 2962.157125,
-  "engine": "qwen3-asr",
-  "asr_model": "v2",
+  "engine": "cohere-asr",
+  "asr_model": "cohere-nano",
   "class": "Calculus",
   "audio": "/Users/you/Library/Mobile Documents/com~apple~CloudDocs/Meetings/Processed/Calculus/2026-11-04 14.10 Calculus.m4a",
   "speakers": ["Instructor", "Student 1"],
-  "model": "mlx-community/Qwen3-ASR-1.7B-8bit",
+  "model": "CohereLabs/cohere-transcribe-2.0",
   "draft_turns_kept": 1,
   "pipeline": 3,
   "quality": {
@@ -586,17 +590,17 @@ they are written again: those keys are part of the JSON this version writes.
 
 Every recording is transcribed twice:
 
-1. **Fast draft (minutes).** Parakeet runs on the Neural Engine in about 80 s per
-   hour-long lecture. The header says "Fast draft".
+1. **Fast draft (minutes).** Cohere Transcribe 2.0 Nano runs on the Neural Engine.
+   The header says "Fast draft".
 2. **Accurate pass (overnight, plugged in).** A second launchd job,
    `com.$USER.meeting-transcriber.nightly`, checks every 30 minutes. Between
    01:00 and 07:00, while on AC power, it re-transcribes every draft with
-   **Qwen3-ASR 1.7B** (mlx-audio, in Application Support/Lectern/venv), about 5–6 minutes per
-   lecture. It works in this order:
-   - takes the fast draft's turns (who spoke when), plus any speech pyannote hears that the
+   **Cohere Transcribe 2.0** (mlx-audio, in Application Support/Lectern/venv).
+   It works in this order:
+   - takes the fast draft's turns (who spoke when, in paragraphs of about a minute), plus any speech pyannote hears that the
      draft has no words for;
    - transcribes them in pieces of at most 30 s, cut at the quietest moment;
-   - passes the class vocab as hotwords, then applies the aliases;
+   - applies the class aliases. Qwen3-ASR, if you pick it instead, also gets the class vocab as hotwords;
    - checks each turn against the draft. When the model loops ("wait wait wait …") or
      returns far fewer or far more words than the draft for the same stretch, it redoes the
      turn in 15 s pieces. If that fails too, it keeps the draft's text for that turn, marked
@@ -640,9 +644,8 @@ whenever a draft is waiting, not only at night:
   (and sending new drafts) every 30 s for up to 10 minutes (`ACCURATE_WAIT_MINUTES`). So a
   lecture's accurate version usually arrives a few minutes after the recording, and the
   30-minute schedule is only the fallback.
-- **The host runs the jobs one at a time** (`flock`), using Qwen3-ASR 1.7B at full
-  precision (bf16, the `qwen-asr` package) instead of the Mac's 8-bit MLX build. On an RTX
-  3090 a 49-minute lecture takes about 100 s, against 7–20 minutes on the Mac.
+- **The host runs the jobs one at a time** (`flock`), using Cohere Transcribe 2.0
+  at full precision (bf16, Transformers) instead of the Mac's MLX build.
 - **Large GPU jobs go first.** A job doesn't start while any other process on the host holds
   1 GiB or more of GPU memory; it checks once a minute. A job already running isn't
   interrupted if a large job starts after it.
@@ -657,8 +660,8 @@ Linux distributions have them):
 ```sh
 curl -LsSf https://astral.sh/uv/install.sh | sh
 uv venv --python 3.12 ~/meeting-asr/venv
-uv pip install --python ~/meeting-asr/venv/bin/python qwen-asr soundfile numpy
-~/meeting-asr/venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3-ASR-1.7B')"
+uv pip install --python ~/meeting-asr/venv/bin/python 'transformers[torch,audio]>=5.27.0' soundfile numpy
+~/meeting-asr/venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('CohereLabs/cohere-transcribe-2.0')"
 ```
 Then authorize the Mac's key on it (`ssh-copy-id me@gpu-box`) and name it in More settings… →
 **An always-on machine** → Another machine (`me@gpu-box`). That writes `ACCURATE_HOST` into
@@ -720,25 +723,32 @@ can say whether it helps on real lectures.
 
 ## Models
 
-The default stays what those measurements picked: Parakeet v2 for the draft, Qwen3-ASR 1.7B
-8-bit for the accurate pass. The other rows are the same families at sizes that fit a smaller
-Mac, or a multilingual draft when a lecture is not in English. They are not new architectures.
-Granite, Canary, VibeVoice and Voxtral stayed out: on the sets above they lost, or the MLX
-build produced empty output.
+The default is Cohere Transcribe 2.0 Nano for the draft and Cohere Transcribe 2.0
+for the accurate pass. Parakeet and Qwen3-ASR stay in the menus. On macOS 13 the
+Nano draft falls back to Parakeet v2, because the Cohere Core ML pipeline needs
+macOS 14.
 
 Switch in the app (**Open Lectern** → Models). A choice for each machine sets the
-recommended pair: **8 GB** Light 0.6B, **16 GB** Standard 1.7B 8-bit, **24 GB** Standard
-(Full fits there too), **GPU 8 GB** 1.7B at full precision, **GPU 4 GB** 0.6B. This Mac's
-row is marked. The two menus still list every model, including 110M, Ultra, v3, Redux, the
-4-bit builds, and Off. The choice is saved to
+recommended pair: **8 GB** Cohere Nano for both passes, **16 GB** and **24 GB**
+Nano then 2.0, **GPU 8 GB** 2.0, **GPU 4 GB** Nano. This Mac's
+row is marked. The two menus still list every model, including Parakeet, Qwen3-ASR,
+and Off. The choice is saved to
 `~/Library/Application Support/Lectern/models.json` and the next pipeline run reads
 it. The first run of a model downloads it. Transcripts already finished are left as they are.
+
+**On this Mac** lists what is already downloaded: the draft, the accurate pass, speaker
+labels, and leftovers from older models. Each row shows the size and whether the current
+choice still needs it. **Remove** deletes one unused download; **Remove unused** deletes
+every download the current choice does not need. Models in use stay. A removed model
+downloads again the next time it is needed. Draft and speaker-label files live in
+`~/Library/Application Support/FluidAudio/Models/`. Accurate-pass weights live in the
+Hugging Face cache (`~/.cache/huggingface/hub/`).
 `MODEL_FAST` and `MODEL_ACCURATE` override the file for one run (`110m`, `qwen06`, `off`, …).
 With no file, `ASR_MODEL` / `ACCURATE_MODEL` still apply, which is how an existing install
 behaves until the window is used.
 
-On a GPU host the accurate pass is full precision. 4-bit and 8-bit are the Mac's copy of the
-same size: 0.6B or 1.7B. A 0.6B job downloads `Qwen/Qwen3-ASR-0.6B` on the host the first time.
+On a GPU host the accurate pass is full precision. A Nano job downloads
+`CohereLabs/cohere-transcribe-2.0-nano` on the host the first time.
 
 The window tags an accurate model **tight** when less than 6 GB would be left after it loads,
 and **too big** under 4 GB. The tag uses this Mac's memory. Draft models all sit under 1 GB
@@ -746,7 +756,8 @@ on the Neural Engine, so the tag is about the accurate pass.
 
 | Draft | Memory | What it is |
 |---|---|---|
-| English, Parakeet v2 | ~0.8 GB | English only. Highest English recall of these. LibriSpeech test-clean ~2.0% (Core ML int8, not this pipeline's lectures). Default |
+| 14 languages, Cohere Nano | ~0.6 GB | Cohere Transcribe 2.0 Nano. Word timestamps. macOS 14+. Default |
+| English, Parakeet v2 | ~0.8 GB | English only. Highest English recall of these. LibriSpeech test-clean ~2.0% (Core ML int8, not this pipeline's lectures) |
 | English, 110M | ~0.3 GB | English only. Test-clean ~3.0%, 102× realtime, peak 0.3 GB (FluidAudio, M2) |
 | 25 languages, Ultra | ~0.8 GB | 25 European languages. LibriSpeech 2.13% / 3.81%, FLEURS mean 11.7% vs v3's 14.8% (FluidAudio, full sets) |
 | 25 languages, v3 | ~0.8 GB | The previous multilingual draft. LibriSpeech 2.27% / 4.12% |
@@ -755,17 +766,19 @@ on the Neural Engine, so the tag is about the accurate pass.
 | Accurate pass | On this Mac | On a GPU host | What it is |
 |---|---|---|---|
 | Off | — | — | The draft stands. The watchdog does not call a draft late |
+| Light, Cohere Nano | ~1.1 GB | Nano bf16, ~4 GB | Same 14 languages as 2.0, smaller. Fits an 8 GB Mac |
+| Standard, Cohere 2.0 | ~5 GB | 2.0 bf16, ~8 GB | Default on a 16 GB Mac and on a GPU host |
 | Smallest, 0.6B 4-bit | ~0.5 GB | 0.6B bf16, ~4 GB | Clean-English sample 2.37% vs 2.33% for 8-bit 0.6B. Not scored here |
 | Light, 0.6B | ~1 GB | 0.6B bf16, ~4 GB | Same sample 2.33%, against 1.94% for 1.7B. Fits an 8 GB Mac |
 | Compact, 1.7B 4-bit | ~2.5 GB | 1.7B bf16, ~8 GB | Faster than 8-bit. Not the build measured on TED and AMI |
-| Standard, 1.7B 8-bit | ~3.3 GB | 1.7B bf16, ~8 GB | Measured here: TED-LIUM 2.06%, AMI distant mic 19.86%. Default |
+| Standard, 1.7B 8-bit | ~3.3 GB | 1.7B bf16, ~8 GB | Measured here: TED-LIUM 2.06%, AMI distant mic 19.86% |
 | Full, 1.7B | ~5 GB | 1.7B bf16, ~8 GB | Same weights as the host. TED 2.04% there, against 2.06% for 8-bit |
 
 Sources for the rows that are not this pipeline's own table: FluidAudio's Parakeet Ultra and
 Redux notes and the 110M model card; mlx-qwen3-asr's 100-clip LibriSpeech sample (Sept 2026);
 an M5 MLX memory benchmark for the 1.7B peaks (4-bit 2.5 GB, 8-bit 3.3 GB, bf16 4.8 GB).
-An 8 GB Mac can run the draft and the 0.6B accurate pass. 16 GB fits Standard. Full wants
-about 5 GB, so on 16 GB it still fits overnight; it is comfortable on 24 GB.
+An 8 GB Mac can run the Nano draft and the Nano accurate pass. 16 GB fits
+Cohere Transcribe 2.0 overnight.
 
 ## Settings
 
@@ -817,8 +830,8 @@ again.
 | `REPEAT_HOURS` | `6` | (Watchdog) Hours between repeat notifications for the same problem (drafts: 24) |
 
 For one run by hand, the scripts still read environment variables: `MODEL_FAST` /
-`MODEL_ACCURATE` override the saved model choice (a menu id such as `v2`, `110m`, `ultra`,
-`qwen06`, `qwen17-8bit`, `off`), and any variable above works the same way.
+`MODEL_ACCURATE` override the saved model choice (a menu id such as `cohere-nano`, `cohere2`,
+`v2`, `qwen17-8bit`, `off`), and any variable above works the same way.
 
 To transcribe a file by hand, without moving it anywhere:
 `./transcribe_meetings.py ~/Downloads/call.m4a`
@@ -833,7 +846,9 @@ osascript -e 'quit app "Lectern"' -e 'quit app "MeetingRecorder"'
 rm -rf ~/Applications/Lectern.app ~/Applications/MeetingRecorder.app ~/Applications/VoiceMemoImporter.app
 ```
 Your recordings and transcripts stay where Set up… put them, and the app's choices stay in
-`~/Library/Application Support/Lectern/`.
+`~/Library/Application Support/Lectern/`. Downloaded models stay until you remove them on
+the Models page, or delete `~/Library/Application Support/FluidAudio/Models/` and the
+Lectern weights in `~/.cache/huggingface/hub/`.
 
 ## Classes and custom vocabulary
 

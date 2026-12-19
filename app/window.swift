@@ -82,6 +82,8 @@ final class PageView {
         if let footnote {
             let pad = hstack([footnote], spacing: 0)
             pad.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 4)
+            footnote.translatesAutoresizingMaskIntoConstraints = false
+            footnote.widthAnchor.constraint(equalTo: pad.widthAnchor, constant: -8).isActive = true
             add(pad, after: 22)
         }
     }
@@ -111,6 +113,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let classPopup = NSPopUpButton()
     private var recordItem: NSToolbarItem?
     private var recordingShown: Bool?
+    /// The Schedule page's class list. Open until the header is clicked; a refresh keeps that choice.
+    private var classListOpen = true
     // Settings and Models, built once and kept in step by syncSettings()
     private let reminderSwitch = NSSwitch()
     private let reminderDelay = NSPopUpButton()
@@ -119,6 +123,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let accuratePopup = NSPopUpButton()
     private var levelButtons: [NSButton] = []
     private let modelNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
+    private let downloadsCard = CardView()
+    private let downloadsNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
     private static let delays = [0, 2, 5, 10, 15]
     private static let recordID = NSToolbarItem.Identifier("record")
     private static let refreshID = NSToolbarItem.Identifier("refresh")
@@ -459,6 +465,21 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                          accessory: valueLabel(l.next.isEmpty ? "None in the next 14 days" : l.next)), separatorInset: 48)
         page.section("Schedule", card)
 
+        let classes = CardView()
+        let names = classNames()
+        if names.isEmpty {
+            classes.add(formRow("No classes on the calendar yet",
+                                subtitle: "Classes appear here when the calendar, or an uploaded schedule, has them.",
+                                icon: IconTile("list.bullet", color: .systemBlue)), separatorInset: 48)
+        } else {
+            for name in names {
+                classes.add(formRow(name, icon: IconTile("book.closed.fill", color: .systemBlue)),
+                            separatorInset: 48)
+            }
+        }
+        page.add(classListHeader(), after: classListOpen ? 6 : 22)
+        if classListOpen { page.add(classes, after: 22) }
+
         let drop = DropZone()
         drop.onDrop = { [weak self] url in self?.onFile(url) }
         let hint = wrappingLabel("A photo, PDF, or calendar file. Labs and practicals are left out. You can set the last day of classes when you import.", size: 12, color: .secondaryLabelColor)
@@ -491,6 +512,32 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         page.add(hstack(buttons))
     }
 
+    /// Disclosure header for the class list. The chevron shows whether the names are open.
+    private func classListHeader() -> NSView {
+        let b = NSButton(title: "Class list", target: self, action: #selector(toggleClassList))
+        b.isBordered = false
+        b.bezelStyle = .inline
+        b.image = NSImage(systemSymbolName: classListOpen ? "chevron.down" : "chevron.right",
+                          accessibilityDescription: classListOpen ? "Collapse class list" : "Expand class list")
+        b.imagePosition = .imageLeading
+        b.font = .systemFont(ofSize: 13, weight: .semibold)
+        b.alignment = .left
+        let pad = hstack([b], spacing: 0)
+        pad.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 0)
+        return pad
+    }
+
+    @objc private func toggleClassList() {
+        classListOpen.toggle()
+        fillSchedule()
+    }
+
+    /// Self-test: open or close the class list without a click.
+    func setClassListOpen(_ open: Bool) {
+        classListOpen = open
+        fillSchedule()
+    }
+
     @objc private func uploadClicked() { onUpload() }
     @objc private func pasteClicked() { onPaste() }
     @objc private func calendarClicked() { onUseCalendar() }
@@ -519,6 +566,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         guard let catalog else {
             modelNote.stringValue = "Model list missing (\(modelCatalogURL().path))."
             page.add(modelNote)
+            page.section("On this Mac", downloadsCard, footnote: downloadsNote)
             return
         }
         fillPopup(fastPopup, catalog.fast, accurate: false)
@@ -545,6 +593,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         models.add(formRow("Accurate pass", subtitle: "Overnight, or on the GPU host.", icon: IconTile("sparkles", color: .systemPurple),
                            accessory: accuratePopup), separatorInset: 48)
         page.section("Models", models, footnote: modelNote)
+        page.section("On this Mac", downloadsCard, footnote: downloadsNote)
     }
 
     private func selectModel(_ popup: NSPopUpButton, _ id: String) {
@@ -659,6 +708,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         reminderSwitch.state = d.bool(forKey: "reminderOn") ? .on : .off
         reminderDelay.selectItem(at: Self.delays.firstIndex(of: d.integer(forKey: "reminderMinutes")) ?? 3)
         reminderDelay.isEnabled = d.bool(forKey: "reminderOn")
+        refreshDownloads()
         guard catalog != nil else { return }
         let ids = currentModelIds()
         selectModel(fastPopup, ids.fast)
@@ -668,6 +718,92 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             b.state = b.identifier?.rawValue == selected ? .on : .off
         }
         modelNote.stringValue = modelNoteText()
+    }
+
+    private func refreshDownloads() {
+        downloadsCard.removeAllRows()
+        let ids = currentModelIds()
+        let inv = readModelInventory(fast: ids.fast, accurate: ids.accurate)
+        if let error = inv.error, !error.isEmpty {
+            downloadsNote.stringValue = error
+            downloadsCard.add(formRow("Could not read downloaded models",
+                                      subtitle: "The list comes from models.py next to the pipeline."),
+                              separatorInset: 48)
+            return
+        }
+        if inv.items.isEmpty {
+            downloadsNote.stringValue = "The first run of a model downloads it. Unused downloads stay until you remove them here."
+            downloadsCard.add(formRow("Nothing downloaded yet",
+                                      subtitle: "Draft models, the accurate pass, and speaker labels appear here after they land.",
+                                      icon: IconTile("internaldrive", color: .systemGray)),
+                              separatorInset: 48)
+            return
+        }
+        downloadsNote.stringValue = "\(inv.total) downloaded. Unused models stay on disk until you remove them. A removed model downloads again the next time it is needed."
+        downloadsCard.add(formRow("Downloaded", subtitle: inv.unusedBytes > 0 ? "\(inv.unused) unused" : "Every download is in use",
+                                  icon: IconTile("internaldrive.fill", color: .systemBlue),
+                                  accessory: valueLabel(inv.total)),
+                          separatorInset: 48)
+        for item in inv.items {
+            var accessory: NSView = valueLabel(item.size)
+            if item.canRemove {
+                let remove = glassButton("Remove", role: .destructive, size: .small, target: self, action: #selector(removeDownloaded(_:)))
+                remove.identifier = NSUserInterfaceItemIdentifier(item.id)
+                accessory = hstack([valueLabel(item.size), remove], spacing: 8)
+            }
+            downloadsCard.add(formRow(item.name, subtitle: "\(item.role) · \(item.status)",
+                                      icon: IconTile(item.canRemove ? "externaldrive" : "checkmark.circle.fill",
+                                                     color: item.canRemove ? .systemOrange : .systemGreen),
+                                      accessory: accessory),
+                              separatorInset: 48)
+        }
+        if inv.unusedBytes > 0 {
+            downloadsCard.add(formRow("Unused downloads", subtitle: "Free \(inv.unused) without changing the models in use.",
+                                      icon: IconTile("trash", color: .systemRed),
+                                      accessory: glassButton("Remove unused", role: .destructive, target: self, action: #selector(removeUnusedDownloads))),
+                              separatorInset: 48)
+        }
+    }
+
+    private func confirmRemove(_ title: String, _ detail: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Remove")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    @objc private func removeDownloaded(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue else { return }
+        guard confirmRemove("Remove this download?",
+                            "The files leave this Mac. The next run downloads them again if that model is selected.") else { return }
+        let ids = currentModelIds()
+        let result = runModelsPy(["remove", id] + modelInventoryArgs(fast: ids.fast, accurate: ids.accurate))
+        if !result.ok {
+            let alert = NSAlert()
+            alert.messageText = "Could not remove the download"
+            alert.informativeText = result.error
+            alert.runModal()
+        }
+        refreshDownloads()
+    }
+
+    @objc private func removeUnusedDownloads() {
+        let ids = currentModelIds()
+        let inv = readModelInventory(fast: ids.fast, accurate: ids.accurate)
+        guard inv.unusedBytes > 0 else { return }
+        guard confirmRemove("Remove unused downloads?",
+                            "This frees \(inv.unused). Models in use stay. A removed model downloads again the next time it is needed.") else { return }
+        let result = runModelsPy(["prune"] + modelInventoryArgs(fast: ids.fast, accurate: ids.accurate))
+        if !result.ok {
+            let alert = NSAlert()
+            alert.messageText = "Could not remove unused downloads"
+            alert.informativeText = result.error
+            alert.runModal()
+        }
+        refreshDownloads()
     }
 
     @objc private func toggleReminder() {
