@@ -74,5 +74,20 @@ This is the first release Lectern can install from GitHub.
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.7/Lectern-0.0.7.zip" sparkle:edSignature="mKDWdJ2a2qyGiRvu+l+mZ+XLRaLqGszpbtcTleEjH8RNZPzTodUiNHzOrsUOxI7yVEWSs4fJuxQBbMxbnJsuAA==" length="16065849" type="application/octet-stream" />
     </item>
+    <item>
+      <title>Lectern 0.0.8</title>
+      <sparkle:version>7</sparkle:version>
+      <sparkle:shortVersionString>0.0.8</sparkle:shortVersionString>
+      <pubDate>Sat, 19 Dec 2026 05:53:12 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 0.0.8
+
+- A timetable screenshot is read from the coloured cells and hour rows, so a full week of lectures is kept.
+- Settings can choose the microphone. Automatic still uses this Mac's microphone, or a desk mic, while AirPods are connected.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.8.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.8/Lectern-0.0.8.zip" sparkle:edSignature="B1zKyDEw3cRSINcCdXMuikl+057qbbOqcYa7gE2eg8CVPE3SOiJN6tvknm8ztkL7it6gfyYXXCU//oBROfRjCw==" length="16101872" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>
