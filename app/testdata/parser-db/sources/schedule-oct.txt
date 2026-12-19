@@ -1,0 +1,25 @@
+# Schedule: Thu Oct 22 – Tue Nov 3 (America/New_York)
+
+## Thu Oct 22 (today)
+- 10:00–11:00 · class · PHYS110 lecture LEC0101 · Classical Mechanics · Sci 102
+- 11:00–13:00 · class · DSGN100 practical PRA0101 · Design I
+- 14:00–15:00 · class · MATH101 lecture LEC0101 · Calculus I · Hall 1130
+- 16:00–17:00 · class · ENGR120 lecture LEC0101 · Structures and Materials · Eng 1105
+- 17:00 · office hours · ENGR120 ENGR120 Office Hours with the TA (Thu.)
+- 17:00–18:00 · office hours · ENGR120 TA office hours, Thursday · SF3201
+
+## Fri Oct 23 (tomorrow)
+- 09:00–11:00 · class · MATH120 tutorial TUT0102 · Engineering Mathematics and · Hall 2145
+- 09:00–11:00 · participation · MATH120 Tutorial participation (1 mark/week, 10 weeks) · Hall 2145 · Wed 9-11 for TUT0107-0112, Fri 9-11 for TUT0101-0106
+- 11:00–12:00 · class · DSGN100 lecture LEC0101 · Design I · Studio 150
+- 12:00–13:00 · class · CS110 lecture LEC0101 · Intro to Programming · Lab 102
+- 23:59 · due · ENGR120 Assignment #5 · to do
+
+## Tue Nov 3
+- 09:00–10:00 · class · DSGN100 lecture LEC0101 · Design I · Studio 150
+- 10:00–11:00 · class · MATH101 tutorial TUT0102 · Calculus I · Hall B025
+- 10:00–11:00 · due · MATH101 Tutorial quiz (paper, 3 questions; best 7 of 10 count) · Hall B025
+- 13:00–15:00 · class · DSGN100 tutorial TUT0102 · Design I · Studio 490
+- 16:00–17:00 · class · MATH120 lecture LEC0101 · Engineering Mathematics and · West 116
+
+> Office hours pages on the course site (the times may be only there): ENGR120 TA Contacts and Office Hours (doc 37)

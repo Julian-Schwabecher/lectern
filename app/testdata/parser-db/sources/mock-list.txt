@@ -1,0 +1,7 @@
+Monday 09:00-11:00 MATH101 lecture Hall 1130
+Monday 13:00-14:00 PHYS110 lecture Sci 102
+Tuesday 10:00-11:00 MATH101 tutorial Hall B025
+Wednesday 14:00-16:00 CIV102 lab GB 217
+Thursday 2:00 PM-3:00 PM PHYS110 lecture Sci 102
+Friday 9:00 AM-10:00 AM MATH101 lecture Hall 1130
+Saturday 13:00-14:00 PHYS110 lecture Sci 102

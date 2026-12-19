@@ -34,10 +34,13 @@ study material.
 ## What it does
 
 - **Record from the menu bar.** One click on the Lectern menu bar button records the
-  microphone, or **Record for class ▸** names it after a class on the calendar. **Record system audio…**
+  microphone, or **Record for class ▸** names it after a class on the calendar. **More ▸ Record event…**
+  is for a career fair, a guest talk, or anything that isn't a class: the transcript stays in
+  its own folder and is never filed as a course. **Record system audio…**
   is a separate mode for a class playing on this Mac, or a call on headphones. The file goes
   straight into Lectern's Inbox when you stop. You can also drop in any audio or video file
-  you already have.
+  you already have. A microphone recording uses this Mac's built-in mic, or a USB desk mic
+  if one is plugged in, even when AirPods are connected.
 - **A fast draft in minutes.** [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)
   on the Apple Neural Engine transcribes a lecture with word timestamps and speaker labels
   (pyannote community-1). Both run through
@@ -128,6 +131,8 @@ icon in nine colours, each light or dark.
 
 **Keep the lid open while you record the microphone.** A MacBook cuts its built-in microphone
 in hardware when the lid closes, so Lectern stops and saves that recording at that point.
+Connected AirPods stay available for playback; the lecture is recorded from this Mac's
+microphone, or from a USB desk mic if one is plugged in.
 **Record system audio** is a separate mode and is not tied to the built-in microphone.
 
 Then add your classes: copy a file from [`examples/vocab/`](examples/vocab/) into

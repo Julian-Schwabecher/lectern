@@ -33,6 +33,17 @@ check "calendar: recordings named after the vocab class" \
   "Calculus,Structures,Physics,Eng Math,Calculus,Praxis,Physics,Structures,Programming,Calculus"
 check "calendar: the label has the room from the event" \
   "$(/usr/bin/jq -r '.slots[2].label' "$OUT/cal.json")" "PHYS110 lecture, Sci 102 (Thu Oct 22 16:00)"
+check "calendar: a career fair is left out until it has been recorded as an event" \
+  "$(/usr/bin/jq -r '[.slots[].className] | join(",")' "$OUT/cal.json" | grep -F 'Career Fair' >/dev/null && print yes || print no)" "no"
+print "@noclass\n@match: Career Fair" > "$OUT/meetings/Vocab/Career Fair.txt"
+"$BIN" --selftest-calendar "$HERE/testdata/calendar-week.json" "$OUT/cal-event.json"
+check "calendar: a known one-off event is kept, and labs still aren't" \
+  "$(/usr/bin/jq -r '[.slots[] | select(.kind == "event") | .key] | join(" | ")' "$OUT/cal-event.json")" \
+  "Career Fair event 2026-10-23 10:00"
+check "calendar: the event label is the name, the room and the time" \
+  "$(/usr/bin/jq -r '.slots[] | select(.kind == "event") | .label' "$OUT/cal-event.json")" \
+  "Career Fair, Gym (Fri Oct 23 10:00)"
+rm "$OUT/meetings/Vocab/Career Fair.txt"
 
 # The reminder's settings as they ship, whatever they are set to on this Mac (the app shares its preferences with this build)
 SET=(-reminderOn YES -reminderMinutes 10)
@@ -193,9 +204,13 @@ check "status: folders, the log and a manual accurate pass" \
 check "status: the rest of the settings" \
   "$(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…') $(got 'Check for Updates…')" "yes yes yes yes"
 MENU="$(cat "$OUT/status/menu.txt" 2>/dev/null)"
-want=$'●  Record…\nRecord system audio…\nRecord for class\n  Calculus\n  Physics\n  Praxis\nOpen Lectern\nQuit'
+want=$'●  Record…\nRecord system audio…\nRecord for class\n  Calculus\n  Physics\n  Praxis\nMore\n  Record event…\nOpen Lectern\nQuit'
 check "menu: record, system audio, open the app, quit" "$MENU" "$want"
 check "status: system audio is a separate record mode" "$(got 'System audio') $(got 'Record system audio') $(got 'Not the microphone')" "yes yes yes"
+check "status: the Record card names the microphone Lectern will use" \
+  "$([[ "$(got 'Records from')" == yes || "$(got 'Saved into the inbox and transcribed on this Mac.')" == yes ]] && print yes || print no)" "yes"
+check "status: a one-off event is in More recording options, not its own Record card row" \
+  "$(got '⋯') $(got 'One-off event') $(got 'Kept in its own folder')" "yes no no"
 check "status: the models page is a marketplace with a pair for this Mac" \
   "$(got 'Recommended for this Mac') $(got 'Draft marketplace') $(got 'Accurate pass marketplace') $(got 'Cohere Transcribe 2.0 Nano') $(got 'Parakeet Ultra') $(got 'Qwen3-ASR 1.7B 8-bit') $(got 'Next run picks this up.')" \
   "yes yes yes yes yes yes yes"
@@ -386,6 +401,51 @@ check "system audio: the menu offers system audio beside the microphone" \
 check "system audio: permission is reported rather than captured silently" \
   "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" \
   "$([[ "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" == allowed ]] && print allowed || print needed)"
+
+# Microphone input: AirPods must not beat this Mac's mic; a USB desk mic wins. No recording.
+mkdir -p "$OUT/mic-input"
+"$BIN" --selftest-mic-input "$OUT/mic-input"
+check "mic input: ranking prefers the room mic over AirPods" \
+  "$(cat "$OUT/mic-input/mic-input-status.txt" 2>/dev/null)" "OK"
+check "mic input: a live built-in mic is preferred over connected Bluetooth" \
+  "$(python3 - "$OUT/mic-input/inputs.txt" <<'PY'
+import sys
+text = open(sys.argv[1]).read().splitlines()
+preferred = text[0].split(": ", 1)[-1] if text else ""
+rows = [line.split("\t") for line in text[1:] if "\t" in line]
+kinds = {row[2] for row in rows if len(row) > 2}
+transports = {row[1] for row in rows if len(row) > 1}
+if "builtIn" in kinds and ("blue" in transports or "blea" in transports):
+    pref = next((row for row in rows if row[0] == preferred), None)
+    print("yes" if pref and pref[2] != "wearable" else "no")
+else:
+    print("yes")
+PY
+)" "yes"
+
+# One-off events: `@noclass` vocab, Inbox folder, and a file name that carries the event.
+"$BIN" --selftest-event "Career Fair" "$OUT/event.json"
+check "event: a career fair gets a safe name and an @noclass word list" \
+  "$(/usr/bin/jq -r '[.name, .class, (.vocab | gsub("\n"; " ") | sub(" +$"; ""))] | join(" | ")' "$OUT/event.json")" \
+  "Career Fair | false | @noclass @match: Career Fair"
+"$BIN" --selftest-event "Calc" "$OUT/event-class.json"
+check "event: a class name is refused" \
+  "$(/usr/bin/jq -r '.class' "$OUT/event-class.json")|$(/usr/bin/jq -r '.vocab // empty' "$OUT/event-class.json")" "true|"
+mkdir -p "$OUT/meetings/Inbox/Career Fair"
+print -n 'xxxx' > "$OUT/meetings/Inbox/Career Fair/2026-10-23 10.00 Career Fair.m4a"
+print -n 'xxxx' > "$OUT/meetings/Inbox/2026-10-23 10.00 Career Fair.m4a"
+print -n 'xxxx' > "$OUT/meetings/Inbox/2026-10-22 14.00 Calc.m4a"
+check "event: Inbox folder and file name file as the event, a class name still files as the class" \
+  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 -c '
+import os, sys
+from pathlib import Path
+sys.path.insert(0, os.environ["ROOT"] if "ROOT" in os.environ else "'"${HERE:h}"'")
+import transcribe_meetings as t
+inbox = t.INBOX
+print(t.detect_class(inbox / "Career Fair" / "2026-10-23 10.00 Career Fair.m4a"),
+      t.detect_class(inbox / "2026-10-23 10.00 Career Fair.m4a"),
+      t.detect_class(inbox / "2026-10-22 14.00 Calc.m4a"))
+')" "Career Fair Career Fair Calculus"
 
 # Live draft cache and the ready marker that skips the Inbox settle wait.
 check "live draft: ready marker and cache reuse" \

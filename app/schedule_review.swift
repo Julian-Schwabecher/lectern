@@ -339,6 +339,7 @@ final class ScheduleReviewWindow: NSObject {
     func fill(slots: [ClassSlot], source: String, through: String? = nil) {
         _ = source
         _ = through
+        let slots = slots.filter { !$0.isEvent }
         self.slots = slots
         if !anchorSet, let first = slots.map(\.start).min() { anchor = first }
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }

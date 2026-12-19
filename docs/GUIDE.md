@@ -157,7 +157,14 @@ To add a colour, add a row to `palettes.tsv` and run the script.
 A mic icon in the menu bar. Click it → **Record…** (name the meeting, e.g.
 `Design review (3 people)`) or **Record for class ▸** (one click, named after the
 class). That list is the classes on the calendar, or on an uploaded schedule,
-written to `class-list.json` when the schedule is read. **Record system audio…** is a separate mode: it records what this Mac
+written to `class-list.json` when the schedule is read. **More ▸ Record event…**
+(and the Record card's **⋯** menu) is for a career fair, a guest talk, or anything
+that isn't a class: name it, and the file lands in `Inbox/<name>/`, so the
+transcript stays in `Transcripts/<name>/` and is never sorted into a course. The
+first recording writes `Vocab/<name>.txt` with `@noclass`. After that, the same
+menu lists events already recorded, and a calendar title that names the event
+gets the same record reminder as a lecture.
+**Record system audio…** is a separate mode: it records what this Mac
 is playing, not the microphone, so a class in a browser or a call on headphones
 lands in the same Inbox. While either mode is recording, the icon turns into a red
 dot with the elapsed time; system audio also shows `Mac` beside the time, and the
@@ -165,7 +172,7 @@ menu names the mode. Click → **Stop & save** and the file lands in `Inbox/`, w
 the transcriber picks it up within minutes. While recording, the menu also offers
 three marks: **Didn't follow**, **This matters**, and **Deadline**. Each mark is a
 timestamp written beside the audio as `<name>.marks.json`. The idle menu is
-otherwise Record, **Record system audio…**, **Open Lectern** and **Quit**.
+otherwise Record, **Record system audio…**, **More**, **Open Lectern** and **Quit**.
 Schedule, settings, folders, the log and running the accurate pass by hand are in the app.
 
 **Open Lectern** (⌘,) opens the app: a sidebar of pages beside grouped settings, with
@@ -173,10 +180,11 @@ Schedule, settings, folders, the log and running the accurate pass by hand are i
 shows the elapsed time). While recording, the Record card also has the three marks. On macOS 26 and later the sidebar, toolbar and buttons are Liquid
 Glass; older macOS gets the same layout in the previous look. The menu bar of the app
 (**File**, **View**, **Lectern → Settings…**) is there while the window is open. The status
-item stays **Record…**, **Record system audio…**, **Open Lectern** and **Quit**.
+item stays **Record…**, **Record system audio…**, **More**, **Open Lectern** and **Quit**.
 
 - **Overview:** "All good", or the problems `watchdog.sh --dry-run` finds (the same check
-  that notifies). A **Record** card (pick a class, or name the recording; **Record system audio**
+  that notifies). A **Record** card (pick a class, or name the recording; **⋯**
+  holds **Record event…** for a career fair or other one-off; **Record system audio**
   captures playback on this Mac), then the pipeline:
   where recordings are saved, what waits in the Inbox, drafts waiting for the accurate pass,
   where that pass runs and how many jobs are out, when the transcriber last ran, and the next
@@ -225,6 +233,12 @@ was denied, Lectern opens that Settings pane and does not start. The Mac won't
 idle-sleep while recording. Lectern never starts either mode on its own: the
 menu bar shows the red dot for as long as a recording is running.
 
+A microphone recording picks the input itself. This Mac's built-in microphone
+is used when AirPods or another headset is connected, so a class in the room
+is captured. A USB or Thunderbolt desk mic is used when one is plugged in.
+AirPods stay the system default for playback and for other apps. The Record
+card names the microphone Lectern will use.
+
 **Closing the lid ends a microphone recording.** A MacBook disconnects its
 built-in mic in hardware when the lid closes, so anything recorded after that
 would be digital silence. The app checks the lid once a second while the
@@ -249,6 +263,9 @@ Self-tests (not run by `app/build.sh`; run them after changing the app):
   records a few seconds of this Mac's audio when permission is already granted.
 - `Lectern --selftest-marks <folder>` records, places the three marks, and
   stops; `<name>.marks.json` beside the saved audio must hold those marks.
+- `Lectern --selftest-mic-input <folder>` checks which microphone a lecture
+  would use: AirPods lose to the built-in mic, and a USB desk mic wins. Nothing
+  is recorded.
 
 #### Recovering an unsaved recording
 
@@ -297,7 +314,9 @@ labs, office hours and the like are left out.
   name, like `Calc` or `MATH101` (a lecture; `Calc Lecture` too), or that plus
   `Tut`/`Tutorial` (a tutorial, kept only when the class's vocab file has
   `@remind: lectures, tutorials`). `Calc Lab`, `Physics Practical`,
-  `Calc Office hours`, all-day and cancelled events don't. The recording is named
+  `Calc Office hours`, all-day and cancelled events don't. A title that names a
+  one-off event already recorded with **Record event…** (a `Vocab/<name>.txt` with
+  `@noclass`) is kept as that event. The recording is named
   after that vocab class (Calc → Calculus). The last schedule is cached in
   `~/Library/Application Support/Lectern/classes.json`; if the calendar
   can't be read, the cache stays.
@@ -904,7 +923,7 @@ rename it, edit its `@` lines). There is also an optional
 | `@about: …` | One line on the course, used when telling classes apart |
 | `@folder: ~/School/MATH101/Lectures` | Where copies of its transcripts go (optional) |
 | `@remind: lectures, tutorials` | Which calendar events get a record reminder (default: lectures) |
-| `@noclass` | Vocabulary for a folder that isn't a class (see below) |
+| `@noclass` | Vocabulary for a folder that isn't a class (see below). **Record event…** writes this. |
 
 ```
 Toulmin: Toolman, Tolman        # term, then misheard versions that are always replaced
@@ -1063,11 +1082,12 @@ These stay unsorted in `Transcripts/` by default. To group some, make a folder
 and move the files in (move the `.md`, `.json` and `.srt` together); the nightly
 pass finds drafts in any subfolder.
 
-Such a folder can have its own vocabulary without becoming a class: create
-`Vocab/<same folder name>.txt` with a line `@noclass`. Nothing is ever
-auto-sorted into it, the recorder's "Record for class" menu leaves it out, and
-its terms and aliases are used when the accurate pass re-transcribes that
-folder's recordings.
+**Record event…** does this for you: it files the recording in `Inbox/<name>/`
+and writes `Vocab/<name>.txt` with `@noclass`. You can also make that folder and
+word list by hand. Nothing is ever auto-sorted into an `@noclass` folder, the
+recorder's "Record for class" menu leaves it out, and its terms and aliases are
+used when the accurate pass re-transcribes that folder's recordings. A later
+file whose name contains the event is filed there too.
 
 Once finished with, they can leave the pipeline altogether: move the folder, with its
 transcripts, audio and word list, out of `Meetings/` (say to `Meetings/Other/`).

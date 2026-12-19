@@ -581,11 +581,18 @@ private func parseICS(_ text: String, from start: Date, nicknames: [Nickname], u
             default: break
             }
         }
-        guard status != "CANCELLED", let when, let m = classMeeting(title: summary, nicknames: nicknames) else { continue }
-        let dates = rrule.isEmpty ? [when] : expandWeekly(start: when, rule: rrule, from: start, until: lastDay)
+        guard status != "CANCELLED", let when else { continue }
         let room = location.trimmingCharacters(in: .whitespaces)
-        for d in dates where !ex.contains(where: { abs($0.timeIntervalSince(d)) < 90 }) {
-            out.append(ClassSlot(start: d, course: m.course, kind: m.kind, room: room, className: m.className))
+        if let m = classMeeting(title: summary, nicknames: nicknames) {
+            let dates = rrule.isEmpty ? [when] : expandWeekly(start: when, rule: rrule, from: start, until: lastDay)
+            for d in dates where !ex.contains(where: { abs($0.timeIntervalSince(d)) < 90 }) {
+                out.append(ClassSlot(start: d, course: m.course, kind: m.kind, room: room, className: m.className))
+            }
+        } else if let slot = eventSlot(start: when, title: summary, room: room) {
+            let dates = rrule.isEmpty ? [when] : expandWeekly(start: when, rule: rrule, from: start, until: nil)
+            for d in dates where !ex.contains(where: { abs($0.timeIntervalSince(d)) < 90 }) {
+                out.append(ClassSlot(start: d, course: slot.course, kind: "event", room: room, className: slot.className))
+            }
         }
     }
     return out
@@ -666,6 +673,9 @@ private func parseCSV(_ text: String, from start: Date, nicknames: [Nickname], c
             meet = FoundMeeting(course: m.course, kind: m.kind, className: m.className, room: room)
         } else if let m = meeting(in: "\(titled) \(room)", nicknames: nicknames, classes: classes) {
             meet = m
+        } else if let slot = eventSlot(start: when, title: titled, room: room) {
+            out.append(slot)
+            continue
         } else { continue }
         let where_ = meet.room.isEmpty ? room : meet.room
         out.append(ClassSlot(start: when, course: meet.course, kind: meet.kind, room: where_, className: meet.className))
@@ -711,9 +721,12 @@ private func parseJSONSchedule(_ text: String, from start: Date, nicknames: [Nic
         let startText = (e["start"] as? String) ?? ""
         guard let when = flexibleDate(startText, from: start) else { continue }
         let line = "\(title) \(course) \(kind) \(room)"
-        guard let meet = meeting(in: line, nicknames: nicknames, classes: classes) else { continue }
-        out.append(ClassSlot(start: when, course: meet.course, kind: meet.kind,
-                             room: meet.room.isEmpty ? room : meet.room, className: meet.className))
+        if let meet = meeting(in: line, nicknames: nicknames, classes: classes) {
+            out.append(ClassSlot(start: when, course: meet.course, kind: meet.kind,
+                                 room: meet.room.isEmpty ? room : meet.room, className: meet.className))
+        } else if let slot = eventSlot(start: when, title: title.isEmpty ? line : title, room: room) {
+            out.append(slot)
+        }
     }
     return out
 }
@@ -1015,7 +1028,10 @@ func parseUploadedSchedule(_ text: String, from start: Date, nicknames: [Nicknam
     } else {
         parsed = parseLoose(plain, from: start, nicknames: nicknames, classes: classes, until: lastDay)
     }
-    return dedupe(inWindow(parsed, from: start, until: lastDay))
+    // Last day of classes ends the lectures; a career fair after that day still counts, inside the 14 days.
+    let lectures = inWindow(parsed.filter { !$0.isEvent }, from: start, until: lastDay)
+    let events = inWindow(parsed.filter { $0.isEvent }, from: start, until: nil)
+    return dedupe(lectures + events)
 }
 
 /// The timetable lines to keep, so a weekly grid still parses after the image itself is gone.

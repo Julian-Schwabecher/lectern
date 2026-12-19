@@ -1,0 +1,428 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:Chemistry Timetable25/04/2027
+X-WR-TIMEZONE:Europe/London
+BEGIN:VEVENT
+UID:y1courseid353lec1@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270426T090000
+DTEND;TZID=Europe/London:20270426T100000
+SUMMARY:Electronic Properties of Solids 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. L. Steier 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid353lec2@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270427T100000
+DTEND;TZID=Europe/London:20270427T110000
+SUMMARY:Electronic Properties of Solids 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. L. Steier  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid353lec3@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270503T090000
+DTEND;TZID=Europe/London:20270503T100000
+SUMMARY:Electronic Properties of Solids 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. L. Steier 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid353lec4@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270504T100000
+DTEND;TZID=Europe/London:20270504T110000
+SUMMARY:Electronic Properties of Solids 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. L. Steier  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid353lec5@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270510T090000
+DTEND;TZID=Europe/London:20270510T100000
+SUMMARY:Electronic Properties of Solids 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. L. Steier 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid353lec6@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270511T100000
+DTEND;TZID=Europe/London:20270511T110000
+SUMMARY:Electronic Properties of Solids 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. L. Steier  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid353lec7@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270517T090000
+DTEND;TZID=Europe/London:20270517T100000
+SUMMARY:Electronic Properties of Solids 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. L. Steier 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid353lec8@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270518T100000
+DTEND;TZID=Europe/London:20270518T110000
+SUMMARY:Electronic Properties of Solids 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. L. Steier  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid357lec1@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270427T090000
+DTEND;TZID=Europe/London:20270427T100000
+SUMMARY:Organic Chemistry of Biomolecules 
+LOCATION: DP 
+DESCRIPTION:Organic given by Prof. Y. Qing 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid357lec2@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270428T100000
+DTEND;TZID=Europe/London:20270428T110000
+SUMMARY:Organic Chemistry of Biomolecules 
+LOCATION: DP 
+DESCRIPTION:Organic given by Prof. Y. Qing  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid357lec3@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270504T090000
+DTEND;TZID=Europe/London:20270504T100000
+SUMMARY:Organic Chemistry of Biomolecules 
+LOCATION: DP 
+DESCRIPTION:Organic given by Prof. Y. Qing 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid357lec4@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270505T100000
+DTEND;TZID=Europe/London:20270505T110000
+SUMMARY:Organic Chemistry of Biomolecules 
+LOCATION: DP 
+DESCRIPTION:Organic given by Prof. Y. Qing  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid335lec1@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270511T090000
+DTEND;TZID=Europe/London:20270511T100000
+SUMMARY:Organic Chemistry of Biomolecules 
+LOCATION: DP 
+DESCRIPTION:Organic given by Prof. A. Russell 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid335lec2@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270512T100000
+DTEND;TZID=Europe/London:20270512T110000
+SUMMARY:Organic Chemistry of Biomolecules 
+LOCATION: DP 
+DESCRIPTION:Organic given by Prof. A. Russell  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid335lec3@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270518T090000
+DTEND;TZID=Europe/London:20270518T100000
+SUMMARY:Organic Chemistry of Biomolecules 
+LOCATION: DP 
+DESCRIPTION:Organic given by Prof. A. Russell 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid335lec4@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270519T100000
+DTEND;TZID=Europe/London:20270519T110000
+SUMMARY:Organic Chemistry of Biomolecules 
+LOCATION: DP 
+DESCRIPTION:Organic given by Prof. A. Russell  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid281lec1@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270505T090000
+DTEND;TZID=Europe/London:20270505T100000
+SUMMARY:Inorganic Course Overview (and Transition Metals) 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. J. Davis 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid281lec2@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270506T090000
+DTEND;TZID=Europe/London:20270506T100000
+SUMMARY:Inorganic Course Overview (and Transition Metals) 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. J. Davis 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid281lec3@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270512T090000
+DTEND;TZID=Europe/London:20270512T100000
+SUMMARY:Inorganic Course Overview (and Transition Metals) 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. J. Davis 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid281lec4@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270513T090000
+DTEND;TZID=Europe/London:20270513T100000
+SUMMARY:Inorganic Course Overview (and Transition Metals) 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. J. Davis 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid281lec5@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270519T090000
+DTEND;TZID=Europe/London:20270519T100000
+SUMMARY:Inorganic Course Overview (and Transition Metals) 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. J. Davis 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid281lec6@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270520T090000
+DTEND;TZID=Europe/London:20270520T100000
+SUMMARY:Inorganic Course Overview (and Transition Metals) 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. J. Davis 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid281lec7@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270526T090000
+DTEND;TZID=Europe/London:20270526T100000
+SUMMARY:Inorganic Course Overview (and Transition Metals) 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. J. Davis 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid281lec8@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270527T090000
+DTEND;TZID=Europe/London:20270527T100000
+SUMMARY:Inorganic Course Overview (and Transition Metals) 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. J. Davis 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid282lec1@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270525T100000
+DTEND;TZID=Europe/London:20270525T110000
+SUMMARY:Revision Topics in Inorganic Chemistry 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. A. Regoutz Prof. M. Hayward Prof. M. Langton  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid282lec2@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270601T100000
+DTEND;TZID=Europe/London:20270601T110000
+SUMMARY:Revision Topics in Inorganic Chemistry 
+LOCATION: ICL 
+DESCRIPTION:Inorganic given by Prof. A. Regoutz Prof. M. Hayward Prof. M. Langton  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid286lec1@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270429T100000
+DTEND;TZID=Europe/London:20270429T110000
+SUMMARY:Organic Synthesis II 
+LOCATION: DP 
+DESCRIPTION:Organic given by Dr V. Lee  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid286lec2@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270430T090000
+DTEND;TZID=Europe/London:20270430T100000
+SUMMARY:Organic Synthesis II 
+LOCATION: DP 
+DESCRIPTION:Organic given by Dr V. Lee 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid286lec3@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270506T100000
+DTEND;TZID=Europe/London:20270506T110000
+SUMMARY:Organic Synthesis II 
+LOCATION: DP 
+DESCRIPTION:Organic given by Dr V. Lee  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid286lec4@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270507T090000
+DTEND;TZID=Europe/London:20270507T100000
+SUMMARY:Organic Synthesis II 
+LOCATION: DP 
+DESCRIPTION:Organic given by Dr V. Lee 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid286lec5@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270513T100000
+DTEND;TZID=Europe/London:20270513T110000
+SUMMARY:Organic Synthesis II 
+LOCATION: DP 
+DESCRIPTION:Organic given by Dr V. Lee  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid286lec6@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270514T090000
+DTEND;TZID=Europe/London:20270514T100000
+SUMMARY:Organic Synthesis II 
+LOCATION: DP 
+DESCRIPTION:Organic given by Dr V. Lee 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid286lec7@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270520T100000
+DTEND;TZID=Europe/London:20270520T110000
+SUMMARY:Organic Synthesis II 
+LOCATION: DP 
+DESCRIPTION:Organic given by Dr V. Lee  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid286lec8@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270521T090000
+DTEND;TZID=Europe/London:20270521T100000
+SUMMARY:Organic Synthesis II 
+LOCATION: DP 
+DESCRIPTION:Organic given by Dr V. Lee 
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid288lec1@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270528T100000
+DTEND;TZID=Europe/London:20270528T110000
+SUMMARY:Problem Solving in Organic Chemistry 
+LOCATION: PTCL 
+DESCRIPTION:Organic given by Dr P. Roberts  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid288lec2@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270604T100000
+DTEND;TZID=Europe/London:20270604T110000
+SUMMARY:Problem Solving in Organic Chemistry 
+LOCATION: PTCL 
+DESCRIPTION:Organic given by Dr P. Roberts  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid292lec1@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270524T100000
+DTEND;TZID=Europe/London:20270524T110000
+SUMMARY:Revision Lectures in Physical Chemistry 
+LOCATION: PTCL 
+DESCRIPTION:Physical given by Dr D. Sheppard Prof. A. Thorneywork Prof. W. Barford  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid292lec2@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270526T100000
+DTEND;TZID=Europe/London:20270526T110000
+SUMMARY:Revision Lectures in Physical Chemistry 
+LOCATION: PTCL 
+DESCRIPTION:Physical given by Dr D. Sheppard Prof. A. Thorneywork Prof. W. Barford  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid292lec3@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270531T100000
+DTEND;TZID=Europe/London:20270531T110000
+SUMMARY:Revision Lectures in Physical Chemistry 
+LOCATION: PTCL 
+DESCRIPTION:Physical given by Dr D. Sheppard Prof. A. Thorneywork Prof. W. Barford  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid336lec1@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270426T100000
+DTEND;TZID=Europe/London:20270426T110000
+SUMMARY:Rate Processes 
+LOCATION: PTCL 
+DESCRIPTION:Physical given by Prof. J. Benesch  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid336lec2@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270430T100000
+DTEND;TZID=Europe/London:20270430T110000
+SUMMARY:Rate Processes 
+LOCATION: PTCL 
+DESCRIPTION:Physical given by Prof. J. Benesch  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid336lec3@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270503T100000
+DTEND;TZID=Europe/London:20270503T110000
+SUMMARY:Rate Processes 
+LOCATION: PTCL 
+DESCRIPTION:Physical given by Prof. J. Benesch  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid336lec4@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270507T100000
+DTEND;TZID=Europe/London:20270507T110000
+SUMMARY:Rate Processes 
+LOCATION: PTCL 
+DESCRIPTION:Physical given by Prof. J. Benesch  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid336lec5@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270510T100000
+DTEND;TZID=Europe/London:20270510T110000
+SUMMARY:Rate Processes 
+LOCATION: PTCL 
+DESCRIPTION:Physical given by Prof. J. Benesch  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid336lec6@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270514T100000
+DTEND;TZID=Europe/London:20270514T110000
+SUMMARY:Rate Processes 
+LOCATION: PTCL 
+DESCRIPTION:Physical given by Prof. J. Benesch  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid336lec7@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270517T100000
+DTEND;TZID=Europe/London:20270517T110000
+SUMMARY:Rate Processes 
+LOCATION: PTCL 
+DESCRIPTION:Physical given by Prof. J. Benesch  
+END:VEVENT
+BEGIN:VEVENT
+UID:y1courseid336lec8@chem.ox.ac.uk
+DTSTAMP;TZID=Europe/London:202601219T080000
+DTSTART;TZID=Europe/London:20270521T100000
+DTEND;TZID=Europe/London:20270521T110000
+SUMMARY:Rate Processes 
+LOCATION: PTCL 
+DESCRIPTION:Physical given by Prof. J. Benesch  
+END:VEVENT
+END:VCALENDAR

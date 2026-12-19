@@ -1,0 +1,2 @@
+@match: Revision Topics in Inorganic Chemistry
+@remind: lectures

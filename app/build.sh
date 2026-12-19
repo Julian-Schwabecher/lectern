@@ -35,12 +35,12 @@ if [[ ! -d "$SPARKLE_DIR/Sparkle.framework" ]]; then
 fi
 swiftc -O -framework Cocoa -framework AVFoundation -framework EventKit \
   -framework Vision -framework PDFKit -framework ImageIO -framework UniformTypeIdentifiers \
-  -framework ScreenCaptureKit -framework CoreMedia -framework CoreGraphics \
+  -framework ScreenCaptureKit -framework CoreMedia -framework CoreGraphics -framework CoreAudio \
   -F "$SPARKLE_DIR" -framework Sparkle \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
   "$HERE/main.swift" "$HERE/window.swift" "$HERE/glass.swift" "$HERE/onboarding.swift" "$HERE/tour.swift" \
   "$HERE/schedule.swift" "$HERE/schedule_review.swift" "$HERE/advanced.swift" "$HERE/demo.swift" \
-  "$HERE/recording.swift" "$HERE/system_audio.swift" "$HERE/live_draft.swift" "$HERE/update.swift" "$HERE/icon_picker.swift" \
+  "$HERE/recording.swift" "$HERE/system_audio.swift" "$HERE/mic_input.swift" "$HERE/live_draft.swift" "$HERE/update.swift" "$HERE/icon_picker.swift" \
   -o "$OUT/Contents/MacOS/Lectern"
 cp "$HERE/Info.plist" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$OUT/Contents/Info.plist"

@@ -1,0 +1,2 @@
+@match: DAT6501
+@remind: lectures

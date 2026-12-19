@@ -1,0 +1,2 @@
+@match: AF105S, AF105
+@remind: lectures

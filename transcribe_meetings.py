@@ -563,15 +563,34 @@ def class_patterns(vocab_file: Path) -> list[str]:
     return pats
 
 
+def noclass_files() -> list[Path]:
+    """Vocab files for a folder that isn't a course (`@noclass`): a career fair, a conference."""
+    if not VOCAB.is_dir():
+        return []
+    out = []
+    for f in VOCAB.glob("*.txt"):
+        if f.stem.startswith("_"):
+            continue
+        if any(l.strip().lower() == "@noclass" for l in f.read_text().splitlines()):
+            out.append(f)
+    return out
+
+
 def detect_class(src: Path) -> str | None:
     """Class = Inbox subfolder name, or a Vocab/<Class>.txt whose name (or one of its
-    @match names) starts a word in the file name."""
+    @match names) starts a word in the file name. An `@noclass` folder is matched the
+    same way, after the courses, so a career fair named in the file stays in its folder
+    and is never auto-sorted into a class."""
     if src.parent.parent == INBOX:
         return src.parent.name
     candidates = [(pat, f.stem) for f in class_files() for pat in class_patterns(f)]
     for pat, cls in sorted(candidates, key=lambda c: -len(c[0])):  # most specific first
         if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", src.stem, re.I):
             return cls
+    events = [(pat, f.stem) for f in noclass_files() for pat in class_patterns(f)]
+    for pat, name in sorted(events, key=lambda c: -len(c[0])):
+        if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", src.stem, re.I):
+            return name
     return None
 
 

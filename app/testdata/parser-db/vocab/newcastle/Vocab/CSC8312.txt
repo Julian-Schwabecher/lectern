@@ -1,0 +1,2 @@
+@match: CSC8312
+@remind: lectures

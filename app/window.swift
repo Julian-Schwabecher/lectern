@@ -144,8 +144,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onFile: (URL) -> Void = { _ in }
     // What the window's buttons do: the app's own menu actions.
     var classNames: () -> [String] = { [] }
+    var eventNames: () -> [String] = { [] }
     var onRecord: (String?) -> Void = { _ in }   // a class name, or nil to ask for a name
     var onRecordSystem: (String?) -> Void = { _ in }   // this Mac's audio, not the microphone
+    var onRecordEvent: () -> Void = {}
     var onStop: () -> Void = {}
     var onMark: (String) -> Void = { _ in }
     var onSetup: () -> Void = {}
@@ -348,7 +350,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             ("Drafts", "doc.badge.clock.fill", .systemOrange, s.drafts == 0 ? "None waiting" : "\(s.drafts) waiting for the accurate pass"),
             ("Accurate pass", "sparkles", s.hostDown ? .systemRed : .systemPurple, accurate),
             ("Last run", "clock.fill", .systemGray, s.lastRun.map { ago($0) } ?? "Never"),
-            ("Next class", "calendar", .systemRed, l.next.isEmpty ? "None in the next 14 days" : l.next),
+            ("Next up", "calendar", .systemRed, l.next.isEmpty ? "None in the next 14 days" : l.next),
         ]
         let pipeline = CardView()
         for r in rows {
@@ -410,9 +412,20 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             classPopup.target = nil
             if #available(macOS 26, *) { classPopup.bezelStyle = .glass; classPopup.borderShape = .capsule }
             let rec = glassButton("Record", symbol: "record.circle", role: .destructive, target: self, action: #selector(recordFromCard))
-            recordCard.add(formRow("Record now", subtitle: "Saved into the inbox and transcribed on this Mac.",
+            let more = glassButton("⋯", target: self, action: #selector(recordMoreClicked(_:)))
+            more.toolTip = "More recording options"
+            more.setAccessibilityLabel("More recording options")
+            more.setContentCompressionResistancePriority(.required, for: .horizontal)
+            more.setContentHuggingPriority(.required, for: .horizontal)
+            let micLine: String
+            if let mic = MicInput.preferred()?.name {
+                micLine = "Saved into the inbox and transcribed on this Mac. Records from \(mic)."
+            } else {
+                micLine = "Saved into the inbox and transcribed on this Mac."
+            }
+            recordCard.add(formRow("Record now", subtitle: micLine,
                                    icon: IconTile("mic.fill", color: .systemRed),
-                                   accessory: hstack([classPopup, rec], spacing: 8)), vertical: 10, minHeight: 56)
+                                   accessory: hstack([classPopup, rec, more], spacing: 8)), vertical: 10, minHeight: 56)
             let recMac = glassButton("Record system audio", symbol: "speaker.wave.2.fill", role: .destructive,
                                      target: self, action: #selector(recordSystemFromCard))
             recordCard.add(formRow("System audio", subtitle: "A class playing here, or a call on headphones. Not the microphone.",
@@ -430,6 +443,35 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func recordSystemFromCard() {
         let i = classPopup.indexOfSelectedItem
         onRecordSystem(i <= 0 ? nil : classPopup.titleOfSelectedItem)
+        DispatchQueue.main.async { self.updateLive() }
+    }
+
+    @objc private func recordEventFromCard() {
+        onRecordEvent()
+        DispatchQueue.main.async { self.updateLive() }
+    }
+
+    /// Record event and any event already recorded, off the main Record row.
+    @objc private func recordMoreClicked(_ sender: NSButton) {
+        let m = NSMenu()
+        let named = NSMenuItem(title: "Record event…", action: #selector(recordEventFromCard), keyEquivalent: "")
+        named.target = self
+        m.addItem(named)
+        let events = eventNames()
+        if !events.isEmpty {
+            m.addItem(.separator())
+            for e in events {
+                let mi = NSMenuItem(title: e, action: #selector(recordKnownEventFromCard(_:)), keyEquivalent: "")
+                mi.target = self
+                mi.representedObject = e
+                m.addItem(mi)
+            }
+        }
+        m.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    @objc private func recordKnownEventFromCard(_ sender: NSMenuItem) {
+        if let name = sender.representedObject as? String { onRecord(name) }
         DispatchQueue.main.async { self.updateLive() }
     }
 
@@ -463,7 +505,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let card = CardView()
         card.add(formRow("Class times from", icon: IconTile("calendar", color: .systemRed), accessory: valueLabel(scheduleSummary())),
                  separatorInset: 48)
-        card.add(formRow("Next class", icon: IconTile("clock.fill", color: .systemOrange),
+        card.add(formRow("Next up", icon: IconTile("clock.fill", color: .systemOrange),
                          accessory: valueLabel(l.next.isEmpty ? "None in the next 14 days" : l.next)), separatorInset: 48)
         page.section("Schedule", card)
 
@@ -481,6 +523,16 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
         page.add(classListHeader(), after: classListOpen ? 6 : 22)
         if classListOpen { page.add(classes, after: 22) }
+
+        let events = eventNames()
+        if !events.isEmpty {
+            let eventCard = CardView()
+            for name in events {
+                eventCard.add(formRow(name, subtitle: "One-off event. Record for event files it in its own folder.",
+                                      icon: IconTile("person.3.fill", color: .systemPurple)), separatorInset: 48)
+            }
+            page.section("Events", eventCard)
+        }
 
         let drop = DropZone()
         drop.onDrop = { [weak self] url in self?.onFile(url) }
@@ -861,7 +913,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             if v.isHidden { return }
             if let t = v as? NSTextField { lines.append(t.stringValue); return }
             if let b = v as? NSPopUpButton { lines.append("[popup] \(b.titleOfSelectedItem ?? "")"); return }
-            if let b = v as? NSButton { if !b.title.isEmpty { lines.append(b.title) }; return }
+            if let b = v as? NSButton {
+                if !b.title.isEmpty { lines.append(b.title) }
+                else if let tip = b.toolTip, !tip.isEmpty { lines.append(tip) }
+                return
+            }
             v.subviews.forEach(walk)
         }
         for p in Page.allCases {

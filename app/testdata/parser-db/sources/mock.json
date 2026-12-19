@@ -1,0 +1,6 @@
+[
+  {"course": "MATH101", "kind": "lecture", "start": "2026-09-14T09:00:00", "room": "Hall 1130"},
+  {"course": "PHYS110", "kind": "lecture", "start": "2026-09-14T13:00:00", "room": "Sci 102"},
+  {"course": "MATH101", "kind": "tutorial", "start": "2026-09-15T10:00:00", "room": "Hall B025"},
+  {"course": "CIV102", "kind": "lab", "start": "2026-09-16T14:00:00", "room": "GB 217"}
+]

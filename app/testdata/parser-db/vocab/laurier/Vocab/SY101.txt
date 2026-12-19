@@ -1,0 +1,2 @@
+@match: SY101
+@remind: lectures

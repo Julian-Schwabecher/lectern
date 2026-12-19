@@ -1,0 +1,5 @@
+[
+  {"course": "MATH101", "kind": "lecture", "start": "2026-10-22T14:00:00", "room": "Hall 1130"},
+  {"course": "PHYS110", "kind": "practical", "start": "2026-10-22T16:00:00", "room": "Sci 126"},
+  {"title": "Calc Tut", "start": "2026-11-03 10:00", "location": "Hall B025"}
+]

@@ -1,0 +1,424 @@
+// Microphone input for a lecture: pick a mic that hears the room, then record from that
+// device. AirPods and other headsets stay available for playback; they are not used as
+// the lecture mic while this Mac's own microphone, or a desk mic, is connected.
+import AVFoundation
+import CoreAudio
+import CoreMedia
+import Foundation
+
+/// One Core Audio input. `transport` is the four-character code without padding (`bltn`, `blue`, `usb`).
+struct MicInputDevice: Equatable {
+    let uid: String
+    let name: String
+    let transport: String
+    let manufacturer: String
+}
+
+enum MicInputKind: Int {
+    case virtual = 0
+    case wearable = 1
+    case continuity = 2
+    case otherRoom = 3
+    case builtIn = 4
+    case desk = 5
+}
+
+/// Headset, earbud and similar names. A USB headset is still a wearable, not a desk mic.
+func micLooksLikeWearable(_ name: String) -> Bool {
+    let n = name.lowercased()
+    let needles = ["airpod", "beats", "headset", "headphone", "earpod", "earbud", "buds", "hands-free", "handsfree"]
+    return needles.contains { n.contains($0) }
+}
+
+func micInputKind(_ device: MicInputDevice) -> MicInputKind {
+    let transport = device.transport.trimmingCharacters(in: .whitespaces)
+    let name = device.name.lowercased()
+    if ["virt", "grup", "fgrp"].contains(transport) { return .virtual }
+    if micLooksLikeWearable(device.name) { return .wearable }
+    if transport == "blue" || transport == "blea" {
+        if name.contains("speakerphone") || name.contains("conference") { return .desk }
+        return .wearable
+    }
+    if transport == "bltn" { return .builtIn }
+    if ["usb", "thun", "pci", "1394"].contains(transport) { return .desk }
+    if transport == "ccwd" || transport == "ccwl" { return .continuity }
+    if device.uid == "BuiltInMicrophoneDevice" || name.contains("macbook") || name.contains("imac")
+        || name.contains("mac mini") || name.contains("mac studio") || name.contains("mac pro") {
+        return .builtIn
+    }
+    return .otherRoom
+}
+
+/// Highest score first. Same kind keeps a stable name order.
+func rankedMicInputs(_ devices: [MicInputDevice]) -> [MicInputDevice] {
+    devices.sorted { a, b in
+        let ka = micInputKind(a).rawValue, kb = micInputKind(b).rawValue
+        if ka != kb { return ka > kb }
+        return a.name.localizedStandardCompare(b.name) == .orderedAscending
+    }
+}
+
+func preferredMicInput(_ devices: [MicInputDevice]) -> MicInputDevice? {
+    rankedMicInputs(devices).first
+}
+
+enum MicInput {
+    static func devices() -> [MicInputDevice] {
+        coreAudioInputs()
+    }
+
+    static func preferred() -> MicInputDevice? {
+        preferredMicInput(devices())
+    }
+
+    /// Capture device for this input, matching Core Audio's UID to AVCaptureDevice.uniqueID.
+    static func captureDevice(for input: MicInputDevice) -> AVCaptureDevice? {
+        audioCaptureDevices().first { $0.uniqueID == input.uid }
+    }
+
+    /// Ranked capture devices Lectern can open, preferred first. Falls back to the system default.
+    static func rankedCaptureDevices() -> [AVCaptureDevice] {
+        let capture = audioCaptureDevices()
+        var out: [AVCaptureDevice] = []
+        for input in rankedMicInputs(devices()) {
+            if let match = capture.first(where: { $0.uniqueID == input.uid }), !out.contains(where: { $0.uniqueID == match.uniqueID }) {
+                out.append(match)
+            }
+        }
+        for device in capture where !out.contains(where: { $0.uniqueID == device.uniqueID }) {
+            out.append(device)
+        }
+        if out.isEmpty, let fallback = AVCaptureDevice.default(for: .audio) {
+            out.append(fallback)
+        }
+        return out
+    }
+
+    static func audioCaptureDevices() -> [AVCaptureDevice] {
+        let types: [AVCaptureDevice.DeviceType]
+        if #available(macOS 14.0, *) {
+            types = [.microphone, .external]
+        } else {
+            types = [.builtInMicrophone, .externalUnknown]
+        }
+        return AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: .audio, position: .unspecified).devices
+    }
+}
+
+/// Records one microphone to a 48 kHz mono PCM CAF, metering like `AVAudioRecorder`.
+final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
+    let url: URL
+    let deviceName: String
+    var onStopped: ((Error?) -> Void)?
+
+    private let session = AVCaptureSession()
+    private let sessionQueue = DispatchQueue(label: "lectern.mic.session")
+    private let captureQueue = DispatchQueue(label: "lectern.mic.capture")
+    private let lock = NSLock()
+    private var file: AVAudioFile?
+    private var converter: AVAudioConverter?
+    private var accepting = false
+    private var peakDB: Float = -160
+    private var framesWritten: Int64 = 0
+    private var lastWriteError: String?
+    private var processingFormat: AVAudioFormat
+
+    init(url: URL, device: AVCaptureDevice) throws {
+        self.url = url
+        self.deviceName = device.localizedName
+        guard let placeholder = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48_000,
+                                              channels: 1, interleaved: false) else {
+            throw NSError(domain: "lectern", code: 20,
+                          userInfo: [NSLocalizedDescriptionKey: "could not make the microphone audio format"])
+        }
+        self.processingFormat = placeholder
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 48_000,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
+        ]
+        super.init()
+        try? FileManager.default.removeItem(at: url)
+        // AVAudioFile writes through its processing format (float, deinterleaved), not the 16-bit CAF settings.
+        let writer = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        file = writer
+        processingFormat = writer.processingFormat
+        session.beginConfiguration()
+        let input = try AVCaptureDeviceInput(device: device)
+        guard session.canAddInput(input) else {
+            throw NSError(domain: "lectern", code: 21,
+                          userInfo: [NSLocalizedDescriptionKey: "could not open \(device.localizedName)"])
+        }
+        session.addInput(input)
+        let output = AVCaptureAudioDataOutput()
+        output.setSampleBufferDelegate(self, queue: captureQueue)
+        guard session.canAddOutput(output) else {
+            throw NSError(domain: "lectern", code: 22,
+                          userInfo: [NSLocalizedDescriptionKey: "could not read \(device.localizedName)"])
+        }
+        session.addOutput(output)
+        session.commitConfiguration()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(sessionFailed(_:)),
+            name: Self.runtimeErrorNotification, object: session)
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    private static let runtimeErrorNotification = Notification.Name("AVCaptureSessionRuntimeErrorNotification")
+
+    var averagePower: Float {
+        lock.lock(); defer { lock.unlock() }
+        return peakDB
+    }
+
+    var currentTime: TimeInterval {
+        lock.lock(); defer { lock.unlock() }
+        return Double(framesWritten) / 48_000
+    }
+
+    var writeError: String? {
+        lock.lock(); defer { lock.unlock() }
+        return lastWriteError
+    }
+
+    func start() throws {
+        try sessionQueue.sync {
+            lock.lock(); accepting = true; peakDB = -160; lastWriteError = nil; framesWritten = 0; lock.unlock()
+            session.startRunning()
+            if !session.isRunning {
+                lock.lock(); accepting = false; lock.unlock()
+                throw NSError(domain: "lectern", code: 23,
+                              userInfo: [NSLocalizedDescriptionKey: "could not start \(deviceName)"])
+            }
+        }
+    }
+
+    func stop() {
+        lock.lock(); accepting = false; lock.unlock()
+        sessionQueue.sync {
+            if session.isRunning { session.stopRunning() }
+        }
+        captureQueue.sync {
+            file = nil
+            converter = nil
+        }
+        NotificationCenter.default.removeObserver(self, name: Self.runtimeErrorNotification, object: session)
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        lock.lock(); let go = accepting; lock.unlock()
+        guard go, CMSampleBufferIsValid(sampleBuffer), CMSampleBufferGetNumSamples(sampleBuffer) > 0 else { return }
+        do {
+            guard let pcm = Self.pcmBuffer(from: sampleBuffer), let file else { return }
+            let converted = try convert(pcm, to: processingFormat)
+            try file.write(from: converted)
+            let db = Self.powerDB(converted)
+            lock.lock()
+            peakDB = db
+            framesWritten += Int64(converted.frameLength)
+            lock.unlock()
+        } catch {
+            lock.lock(); lastWriteError = error.localizedDescription; lock.unlock()
+        }
+    }
+
+    @objc private func sessionFailed(_ note: Notification) {
+        let error = note.userInfo?[AVCaptureSessionErrorKey] as? Error
+        lock.lock(); accepting = false; lock.unlock()
+        DispatchQueue.main.async { self.onStopped?(error) }
+    }
+
+    private func convert(_ buffer: AVAudioPCMBuffer, to format: AVAudioFormat) throws -> AVAudioPCMBuffer {
+        if buffer.format.sampleRate == format.sampleRate,
+           buffer.format.channelCount == format.channelCount,
+           buffer.format.commonFormat == format.commonFormat,
+           buffer.format.isInterleaved == format.isInterleaved {
+            return buffer
+        }
+        if converter == nil || converter?.inputFormat != buffer.format || converter?.outputFormat != format {
+            converter = AVAudioConverter(from: buffer.format, to: format)
+        }
+        guard let converter else {
+            throw NSError(domain: "lectern", code: 24,
+                          userInfo: [NSLocalizedDescriptionKey: "could not convert microphone audio"])
+        }
+        let ratio = format.sampleRate / max(buffer.format.sampleRate, 1)
+        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32
+        guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: max(capacity, 1)) else {
+            throw NSError(domain: "lectern", code: 25,
+                          userInfo: [NSLocalizedDescriptionKey: "could not convert microphone audio"])
+        }
+        var consumed = false
+        var convError: NSError?
+        let status = converter.convert(to: out, error: &convError) { _, inputStatus in
+            if consumed {
+                inputStatus.pointee = .noDataNow
+                return nil
+            }
+            consumed = true
+            inputStatus.pointee = .haveData
+            return buffer
+        }
+        if status == .error {
+            throw convError ?? NSError(domain: "lectern", code: 26,
+                                       userInfo: [NSLocalizedDescriptionKey: "could not convert microphone audio"])
+        }
+        return out
+    }
+
+    private static func pcmBuffer(from sampleBuffer: CMSampleBuffer) -> AVAudioPCMBuffer? {
+        guard let desc = CMSampleBufferGetFormatDescription(sampleBuffer),
+              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(desc) else { return nil }
+        var stream = asbd.pointee
+        guard let format = AVAudioFormat(streamDescription: &stream) else { return nil }
+        let frames = AVAudioFrameCount(CMSampleBufferGetNumSamples(sampleBuffer))
+        guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { return nil }
+        buffer.frameLength = frames
+        let status = CMSampleBufferCopyPCMDataIntoAudioBufferList(
+            sampleBuffer, at: 0, frameCount: Int32(frames), into: buffer.mutableAudioBufferList)
+        return status == noErr ? buffer : nil
+    }
+
+    private static func powerDB(_ buffer: AVAudioPCMBuffer) -> Float {
+        let frames = Int(buffer.frameLength)
+        let channels = Int(buffer.format.channelCount)
+        guard frames > 0, channels > 0 else { return -160 }
+        var peak: Float = 0
+        if let data = buffer.floatChannelData {
+            if buffer.format.isInterleaved {
+                let ptr = data[0]
+                for i in 0..<(frames * channels) { peak = max(peak, abs(ptr[i])) }
+            } else {
+                for c in 0..<channels {
+                    let ptr = data[c]
+                    for i in 0..<frames { peak = max(peak, abs(ptr[i])) }
+                }
+            }
+        } else if let data = buffer.int16ChannelData {
+            let scale: Float = 1 / 32768
+            if buffer.format.isInterleaved {
+                let ptr = data[0]
+                for i in 0..<(frames * channels) { peak = max(peak, abs(Float(ptr[i]) * scale)) }
+            } else {
+                for c in 0..<channels {
+                    let ptr = data[c]
+                    for i in 0..<frames { peak = max(peak, abs(Float(ptr[i]) * scale)) }
+                }
+            }
+        }
+        if peak <= 1e-8 { return -160 }
+        return 20 * log10(peak)
+    }
+}
+
+/// Ranking cases that need no hardware. Used by `--selftest-mic-input`.
+func micInputSelftestProblems() -> [String] {
+    func d(_ uid: String, _ name: String, _ transport: String) -> MicInputDevice {
+        MicInputDevice(uid: uid, name: name, transport: transport, manufacturer: "Test")
+    }
+    let airpods = d("ap", "Julian's AirPods Pro", "blue")
+    let builtIn = d("BuiltInMicrophoneDevice", "MacBook Pro Microphone", "bltn")
+    let usb = d("usb-mic", "Yeti", "usb")
+    let usbHeadset = d("usb-hs", "USB Headset", "usb")
+    let blackhole = d("bh", "BlackHole 2ch", "virt")
+    let phone = d("iphone", "iPhone Microphone", "ccwl")
+    let speaker = d("jabra", "Jabra Speakerphone", "blue")
+    var problems: [String] = []
+    func expect(_ devices: [MicInputDevice], _ name: String, _ label: String) {
+        let got = preferredMicInput(devices)?.name ?? "none"
+        if got != name { problems.append("\(label): expected \(name), got \(got)") }
+    }
+    expect([airpods, builtIn], builtIn.name, "AirPods connected")
+    expect([airpods], airpods.name, "AirPods only")
+    expect([builtIn], builtIn.name, "built-in only")
+    expect([airpods, builtIn, usb], usb.name, "USB desk mic")
+    expect([usbHeadset, builtIn, airpods], builtIn.name, "USB headset")
+    expect([blackhole, builtIn, airpods], builtIn.name, "virtual device")
+    expect([phone, builtIn], builtIn.name, "iPhone microphone")
+    expect([airpods, speaker], speaker.name, "Bluetooth speakerphone")
+    expect([blackhole], blackhole.name, "virtual only")
+    expect([], "none", "no inputs")
+    return problems
+}
+
+// MARK: Core Audio
+
+private func coreAudioInputs() -> [MicInputDevice] {
+    var address = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDevices,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain)
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr else {
+        return []
+    }
+    let count = Int(size) / MemoryLayout<AudioDeviceID>.size
+    var ids = [AudioDeviceID](repeating: 0, count: count)
+    guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids) == noErr else {
+        return []
+    }
+    return ids.compactMap { id in
+        guard inputChannelCount(id) > 0 else { return nil }
+        let uid = cfString(id, kAudioDevicePropertyDeviceUID) ?? ""
+        let name = cfString(id, kAudioObjectPropertyName) ?? uid
+        guard !uid.isEmpty else { return nil }
+        return MicInputDevice(
+            uid: uid,
+            name: name,
+            transport: fourCC(u32(id, kAudioDevicePropertyTransportType)),
+            manufacturer: cfString(id, kAudioObjectPropertyManufacturer) ?? "")
+    }
+}
+
+private func inputChannelCount(_ id: AudioDeviceID) -> Int {
+    var address = AudioObjectPropertyAddress(
+        mSelector: kAudioDevicePropertyStreamConfiguration,
+        mScope: kAudioDevicePropertyScopeInput,
+        mElement: kAudioObjectPropertyElementMain)
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr, size > 0 else { return 0 }
+    let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
+    defer { raw.deallocate() }
+    guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, raw) == noErr else { return 0 }
+    let buffers = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
+    return buffers.reduce(0) { $0 + Int($1.mNumberChannels) }
+}
+
+private func cfString(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> String? {
+    var address = AudioObjectPropertyAddress(
+        mSelector: selector,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain)
+    var value: Unmanaged<CFString>?
+    var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+    guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr, let value else { return nil }
+    return value.takeRetainedValue() as String
+}
+
+private func u32(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> UInt32 {
+    var address = AudioObjectPropertyAddress(
+        mSelector: selector,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain)
+    var value: UInt32 = 0
+    var size = UInt32(MemoryLayout<UInt32>.size)
+    AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value)
+    return value
+}
+
+private func fourCC(_ value: UInt32) -> String {
+    let chars: [UInt8] = [
+        UInt8((value >> 24) & 255),
+        UInt8((value >> 16) & 255),
+        UInt8((value >> 8) & 255),
+        UInt8(value & 255),
+    ]
+    return String(bytes: chars, encoding: .ascii)?.trimmingCharacters(in: .whitespaces) ?? ""
+}

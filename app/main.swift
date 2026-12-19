@@ -38,6 +38,8 @@ let script = pipelineDir.appendingPathComponent("transcribe_meetings.py")
 // is used instead of the calendar until you choose Use calendar; its text is kept and read again every 6 h.
 // Importing can set a last day of classes, after which the uploaded schedule stops, and then shows the week it kept.
 // Clear schedule forgets the upload and the class times until the next upload or Use calendar.
+// A one-off event (a career fair, a guest talk) is recorded with Record event… and filed in its own folder, not as a
+// class. After that, a calendar title that names the event gets the same reminder.
 // Mac: from 10 (a setting) to 17 min after the class's start, if the Mac is in use
 // (input in the last 2 min, lid open, screen unlocked) and nothing is recording, a banner asks to record it; Record
 // records under the class's vocab name. The banner is the app's own: macOS refuses system notifications to an ad-hoc
@@ -52,12 +54,16 @@ let idleLimit: TimeInterval = 120
 struct ClassSlot: Codable, Equatable {
     let start: Date
     let course: String      // MATH101
-    let kind: String        // lecture | tutorial
+    let kind: String        // lecture | tutorial | event
     let room: String
-    let className: String   // the vocab class the recording is named after: Calculus
+    let className: String   // the vocab class the recording is named after: Calculus; for an event, the event's name
     var key: String { "\(course) \(kind) \(stamp(start, "yyyy-MM-dd HH:mm"))" }
+    var isEvent: Bool { kind == "event" }
     /// What the reminder asks about: "MATH101 lecture, Hall 1130 (Thu Oct 22 14:00)".
-    var label: String { "\(course) \(kind)\(room.isEmpty ? "" : ", \(room)") (\(stamp(start, "EEE MMM d HH:mm")))" }
+    var label: String {
+        if isEvent { return "\(className)\(room.isEmpty ? "" : ", \(room)") (\(stamp(start, "EEE MMM d HH:mm")))" }
+        return "\(course) \(kind)\(room.isEmpty ? "" : ", \(room)") (\(stamp(start, "EEE MMM d HH:mm")))"
+    }
 }
 
 func stamp(_ d: Date, _ format: String) -> String {
@@ -82,11 +88,17 @@ func tutorialClasses(_ dir: URL = vocabDir) -> Set<String> {
     return out
 }
 
+/// A vocab file with `@noclass` is a folder of recordings that isn't a course.
+func vocabIsNoClass(_ text: String) -> Bool {
+    text.split(separator: "\n").contains { $0.trimmingCharacters(in: .whitespaces).lowercased() == "@noclass" }
+}
+
 /// Course code → the vocab class whose `@match:` names it (MATH101 → Calculus).
 func vocabClasses(_ dir: URL = vocabDir) -> [String: String] {
     var out: [String: String] = [:]
     for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") && !f.hasPrefix("_") {
         guard let text = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8),
+              !vocabIsNoClass(text),
               let line = text.split(separator: "\n").first(where: { $0.hasPrefix("@match:") }) else { continue }
         for token in line.dropFirst(7).split(separator: ",") {
             let t = token.trimmingCharacters(in: .whitespaces)
@@ -135,6 +147,7 @@ func vocabNicknames(_ dir: URL = vocabDir) -> [(word: String, className: String,
     var out: [(word: String, className: String, code: String, tutorials: Bool)] = []
     for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") && !f.hasPrefix("_") {
         guard let text = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8),
+              !vocabIsNoClass(text),
               let line = text.split(separator: "\n").first(where: { $0.hasPrefix("@match:") }) else { continue }
         let words = line.dropFirst(7).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let code = words.first { isCourseCode($0) } ?? ""
@@ -144,21 +157,110 @@ func vocabNicknames(_ dir: URL = vocabDir) -> [(word: String, className: String,
     return out.sorted { $0.word.count > $1.word.count }
 }
 
+typealias EventAlias = (word: String, eventName: String)
+
+/// One-off events already recorded, or given a `Vocab/<name>.txt` with `@noclass`. The file name and
+/// each `@match:` word can appear on the calendar ("Career Fair", "Fall Career Fair").
+func vocabEvents(_ dir: URL = vocabDir) -> [EventAlias] {
+    var out: [EventAlias] = []
+    for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") && !f.hasPrefix("_") {
+        guard let text = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8),
+              vocabIsNoClass(text) else { continue }
+        let name = String(f.dropLast(4))
+        var words = [name]
+        if let line = text.split(separator: "\n").first(where: { $0.lowercased().hasPrefix("@match:") }) {
+            words += line.dropFirst(7).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        for w in words where !out.contains(where: { $0.word.compare(w, options: .caseInsensitive) == .orderedSame && $0.eventName == name }) {
+            out.append((w, name))
+        }
+    }
+    return out.sorted { $0.word.count > $1.word.count }
+}
+
+/// A calendar title that is a known event, or that event's name followed by more words.
+func eventMeeting(title: String, events: [EventAlias] = vocabEvents()) -> String? {
+    let folded = title.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        .trimmingCharacters(in: .whitespaces)
+    guard !folded.isEmpty else { return nil }
+    let lower = folded.lowercased()
+    return events.first { e in
+        let w = e.word.lowercased()
+        return lower == w || lower.hasPrefix(w + " ") || lower.hasPrefix(w + ",") || lower.hasPrefix(w + ":")
+    }?.eventName
+}
+
+func eventSlot(start: Date, title: String, room: String, events: [EventAlias] = vocabEvents()) -> ClassSlot? {
+    guard let name = eventMeeting(title: title, events: events) else { return nil }
+    return ClassSlot(start: start, course: name, kind: "event", room: room, className: name)
+}
+
+/// Names a recording can be filed under as a class: vocab courses, their `@match:` words, and the schedule.
+func classFolderNames(_ dir: URL = vocabDir) -> Set<String> {
+    var out: Set<String> = []
+    for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") && !f.hasPrefix("_") {
+        guard let text = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8), !vocabIsNoClass(text) else { continue }
+        out.insert(String(f.dropLast(4)))
+    }
+    for n in vocabNicknames(dir) { out.insert(n.word); out.insert(n.className); if !n.code.isEmpty { out.insert(n.code) } }
+    return out
+}
+
+func isClassFolderName(_ name: String, dir: URL = vocabDir) -> Bool {
+    classFolderNames(dir).contains { $0.compare(name, options: .caseInsensitive) == .orderedSame }
+}
+
+/// Folder name for a one-off event: no path separators, nothing hidden.
+func safeEventName(_ raw: String) -> String {
+    var s = raw.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: ".")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    while s.hasPrefix(".") { s.removeFirst() }
+    return s
+}
+
+/// Known events: `@noclass` word lists, and transcript folders that aren't a class.
+func knownEventNames() -> [String] {
+    var names = Set(vocabEvents().map(\.eventName))
+    let fm = FileManager.default
+    for folder in [transcripts, inbox] {
+        for n in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where !n.hasPrefix(".") {
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: folder.appendingPathComponent(n).path, isDirectory: &isDir), isDir.boolValue else { continue }
+            if !isClassFolderName(n) { names.insert(n) }
+        }
+    }
+    return names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+}
+
+/// First recording of an event writes `Vocab/<name>.txt` with `@noclass`, so later files with that
+/// name stay in the folder and the calendar can ask to record it.
+func ensureEventVocab(_ name: String) {
+    let url = vocabDir.appendingPathComponent("\(name).txt")
+    if FileManager.default.fileExists(atPath: url.path) { return }
+    try? FileManager.default.createDirectory(at: vocabDir, withIntermediateDirectories: true)
+    try? "@noclass\n@match: \(name)\n".write(to: url, atomically: true, encoding: .utf8)
+}
+
 /// Calendar events (Google's API items, or EventKit's events in the same shape: summary, location, status,
 /// start.dateTime) → the classes to remind about. A title that is a nickname alone, or plus "Lecture"/"Lec", is a
 /// lecture; the nickname plus "Tut"/"Tutorial" a tutorial (kept only for classes with `@remind: lectures, tutorials`);
-/// anything else ("CS Lab", "Calc Office hours"), all-day and cancelled events aren't.
+/// anything else ("CS Lab", "Calc Office hours"), all-day and cancelled events aren't. A title that names a
+/// known one-off event (`@noclass`) is kept as that event.
 func calendarSlots(_ items: [[String: Any]], nicknames: [(word: String, className: String, code: String, tutorials: Bool)]) -> [ClassSlot] {
     let iso = ISO8601DateFormatter()
+    let events = vocabEvents()
     var out: [ClassSlot] = []
     for e in items {
         guard (e["status"] as? String) != "cancelled",
               let title = (e["summary"] as? String)?.trimmingCharacters(in: .whitespaces),
               let startText = (e["start"] as? [String: Any])?["dateTime"] as? String,
-              let start = iso.date(from: startText),
-              let m = classMeeting(title: title, nicknames: nicknames) else { continue }
+              let start = iso.date(from: startText) else { continue }
         let room = ((e["location"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
-        out.append(ClassSlot(start: start, course: m.course, kind: m.kind, room: room, className: m.className))
+        if let m = classMeeting(title: title, nicknames: nicknames) {
+            out.append(ClassSlot(start: start, course: m.course, kind: m.kind, room: room, className: m.className))
+        } else if let slot = eventSlot(start: start, title: title, room: room, events: events) {
+            out.append(slot)
+        }
     }
     return out.sorted { $0.start < $1.start }
 }
@@ -829,7 +931,7 @@ func refreshPipelineAgents() -> [String] {
 
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem!
-    private var recorder: AVAudioRecorder?
+    private var recorder: MicRecorder?
     private var systemRecorder: SystemAudioRecorder?
     private var recordSource: RecordSource?
     private var systemAudioStarting = false
@@ -849,7 +951,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var liveStopFile: URL?
     private var activity: NSObjectProtocol?
     private var saveDirOverride: URL?
-    private var saveDir: URL { saveDirOverride ?? inbox }
+    /// Set while a one-off event is recording: the Inbox subfolder the file is saved into.
+    private var recordingEvent: String?
+    private var saveDir: URL {
+        if let o = saveDirOverride { return o }
+        if let e = recordingEvent { return inbox.appendingPathComponent(e) }
+        return inbox
+    }
     private lazy var onboarding = OnboardingWindow()
     private lazy var advancedWindow = AdvancedWindow()
     private var installer: Process?                // install-accurate.sh, one at a time
@@ -898,13 +1006,30 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onUseCalendar = { [unowned self] in self.useCalendar() }
         w.onFile = { [unowned self] in self.importSchedule(from: $0) }
         w.classNames = { [unowned self] in self.classNames() }
+        w.eventNames = { knownEventNames() }
         w.onRecord = { [unowned self] cls in
             guard !self.isRecording else { return }
-            if let cls { self.name = cls; self.start() } else { self.recordPrompt() }
+            if let cls {
+                if knownEventNames().contains(where: { $0.compare(cls, options: .caseInsensitive) == .orderedSame }) {
+                    self.startEvent(cls, system: false)
+                } else {
+                    self.recordingEvent = nil; self.name = cls; self.start()
+                }
+            } else { self.recordPrompt() }
         }
         w.onRecordSystem = { [unowned self] cls in
             guard !self.isRecording else { return }
-            if let cls { self.name = cls; self.startSystemAudio() } else { self.recordSystemPrompt() }
+            if let cls {
+                if knownEventNames().contains(where: { $0.compare(cls, options: .caseInsensitive) == .orderedSame }) {
+                    self.startEvent(cls, system: true)
+                } else {
+                    self.recordingEvent = nil; self.name = cls; self.startSystemAudio()
+                }
+            } else { self.recordSystemPrompt() }
+        }
+        w.onRecordEvent = { [unowned self] in
+            guard !self.isRecording else { return }
+            self.recordEventPrompt()
         }
         w.onStop = { [unowned self] in if self.isRecording { self.stop() } }
         w.onMark = { [unowned self] label in self.mark(label) }
@@ -992,7 +1117,24 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let i = args.firstIndex(of: "--selftest-calendar"), i + 2 < args.count {
             let items = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: args[i + 1])))) as? [[String: Any]] ?? []
             let s = calendarSlots(items, nicknames: vocabNicknames())
-            let out: [String: Any] = ["slots": s.map { ["key": $0.key, "label": $0.label, "className": $0.className] }]
+            let out: [String: Any] = ["slots": s.map { ["key": $0.key, "label": $0.label, "className": $0.className, "kind": $0.kind] }]
+            if let d = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
+                try? d.write(to: URL(fileURLWithPath: args[i + 2]))
+            }
+            exit(0)
+        }
+        // `--selftest-event <name> <out.json>`: prepare a one-off event (safe name, class-name refusal, `@noclass` vocab).
+        if let i = args.firstIndex(of: "--selftest-event"), i + 2 < args.count {
+            let raw = args[i + 1]
+            let event = safeEventName(raw)
+            var out: [String: Any] = ["name": event, "class": isClassFolderName(event)]
+            if !event.isEmpty && !isClassFolderName(event) {
+                ensureEventVocab(event)
+                let vocab = (try? String(contentsOf: vocabDir.appendingPathComponent("\(event).txt"), encoding: .utf8)) ?? ""
+                out["vocab"] = vocab
+                out["folder"] = inbox.appendingPathComponent(event).path
+                out["events"] = knownEventNames()
+            }
             if let d = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
                 try? d.write(to: URL(fileURLWithPath: args[i + 2]))
             }
@@ -1081,6 +1223,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // the menu, and a real capture when Screen & System Audio Recording is already allowed.
         if let i = args.firstIndex(of: "--selftest-system-audio"), i + 1 < args.count {
             selftestSystemAudio(URL(fileURLWithPath: args[i + 1]))
+            return
+        }
+        // `--selftest-mic-input <folder>`: which microphone a lecture recording would use.
+        // Ranking fixtures need no hardware. Live devices are listed; nothing is recorded.
+        if let i = args.firstIndex(of: "--selftest-mic-input"), i + 1 < args.count {
+            selftestMicInput(URL(fileURLWithPath: args[i + 1]))
             return
         }
         if args.contains(where: { $0.hasPrefix("--selftest") }) { return }
@@ -1234,13 +1382,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         slots = s
         if let data = try? JSONEncoder().encode(s) { try? data.write(to: slotsFile, options: .atomic) }
         writeClassList(s)
-        appendLog("record-reminder: \(s.count) classes in the next 14 days, from \(source)")
+        let events = s.filter(\.isEvent).count
+        appendLog("record-reminder: \(s.count - events) classes\(events == 0 ? "" : ", \(events) events") in the next 14 days, from \(source)")
         if statusWindowCache?.window.isVisible == true { statusWindow().fill(readPipelineStatus()) }
     }
 
     /// One name per class on the schedule, the name a recording is filed under.
     private func writeClassList(_ slots: [ClassSlot]) {
-        let names = Array(Set(slots.map(\.className).filter { !$0.isEmpty })).sorted()
+        let names = Array(Set(slots.filter { !$0.isEvent }.map(\.className).filter { !$0.isEmpty })).sorted()
         if let data = try? JSONEncoder().encode(names) { try? data.write(to: classListFile, options: .atomic) }
     }
 
@@ -1427,7 +1576,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard var up = loadUpload() else { return }
         up.text = text
         if let data = try? JSONEncoder().encode(up) { try? data.write(to: uploadFile, options: .atomic) }
-        applySchedule(slots, source: "corrected \(up.fileName)")
+        let events = parseUploadedSchedule(up.text, from: Date(), nicknames: vocabNicknames(), classes: vocabClasses(), until: uploadedEnd).filter(\.isEvent)
+        applySchedule((slots.filter { !$0.isEvent } + events).sorted { $0.start < $1.start }, source: "corrected \(up.fileName)")
     }
 
     private func useCalendar() {
@@ -1482,10 +1632,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let fx = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: w, height: h))
         fx.material = .popover; fx.state = .active
         fx.wantsLayer = true; fx.layer?.cornerRadius = 14; fx.layer?.masksToBounds = true
-        let title = NSTextField(labelWithString: "Record the \(s.course) \(s.kind)?")
+        let title = NSTextField(labelWithString: s.isEvent ? "Record \(s.className)?" : "Record the \(s.course) \(s.kind)?")
         title.font = .boldSystemFont(ofSize: 13)
         title.frame = NSRect(x: 16, y: h - 30, width: w - 32, height: 18)
-        let body = NSTextField(labelWithString: "Started \(stamp(s.start, "HH:mm"))\(s.room.isEmpty ? "" : " in \(s.room)") · saved as “\(s.className)”")
+        let saved = s.isEvent ? "saved in “\(s.className)”" : "saved as “\(s.className)”"
+        let body = NSTextField(labelWithString: "Started \(stamp(s.start, "HH:mm"))\(s.room.isEmpty ? "" : " in \(s.room)") · \(saved)")
         body.font = .systemFont(ofSize: 12); body.textColor = .secondaryLabelColor
         body.frame = NSRect(x: 16, y: h - 50, width: w - 32, height: 16)
         let rec = NSButton(title: "Record", target: self, action: #selector(bannerRecord))
@@ -1509,8 +1660,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         closeBanner()
         guard let s else { appendLog("record-reminder: test banner: Record clicked"); return }
         guard !isRecording else { return }
-        name = s.className
-        start()
+        if s.isEvent { startEvent(s.className, system: false) }
+        else { recordingEvent = nil; name = s.className; start() }
         appendLog("record-reminder: recording “\(s.className)” from the reminder")
     }
 
@@ -1653,6 +1804,30 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// Ranking fixtures, then this Mac's inputs and the one a lecture would use. Does not record.
+    private func selftestMicInput(_ folder: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var problems = micInputSelftestProblems()
+        let live = MicInput.devices()
+        let preferred = preferredMicInput(live)
+        var lines = ["preferred: \(preferred?.name ?? "none")"]
+        for d in rankedMicInputs(live) {
+            lines.append("\(d.name)\t\(d.transport)\t\(micInputKind(d))")
+        }
+        try? lines.joined(separator: "\n").write(to: folder.appendingPathComponent("inputs.txt"), atomically: true, encoding: .utf8)
+        if live.contains(where: { micInputKind($0) == .builtIn }),
+           live.contains(where: { $0.transport == "blue" || $0.transport == "blea" }),
+           let preferred, micInputKind(preferred) == .wearable {
+            problems.append("built-in microphone is connected, but preferred input is \(preferred.name)")
+        }
+        if preferred == nil, !live.isEmpty {
+            problems.append("inputs are present but none was preferred")
+        }
+        let status = problems.isEmpty ? "OK" : "FAILED: " + problems.joined(separator: "; ")
+        try? status.write(to: folder.appendingPathComponent("mic-input-status.txt"), atomically: true, encoding: .utf8)
+        exit(problems.isEmpty ? 0 : 1)
+    }
+
     // MARK: menu
 
     /// The menu bar while the Lectern window is open. The status item stays record, Open Lectern, and Quit.
@@ -1692,6 +1867,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu("File", [
             item("Record…", #selector(recordFromMenu), "r", target: self),
             item("Record system audio…", #selector(recordSystemFromMenu), "r", [.command, .shift], target: self),
+            item("Record event…", #selector(recordEventFromMenu), target: self),
             item("Stop & Save", #selector(stopFromMenu), "s", target: self),
             item("Didn't follow", #selector(markDidntFollow), target: self),
             item("This matters", #selector(markThisMatters), target: self),
@@ -1742,6 +1918,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showPage(_ sender: NSMenuItem) { statusWindow().show(Page(rawValue: sender.tag) ?? .overview) }
     @objc private func recordFromMenu() { if !isRecording { recordPrompt() } }
     @objc private func recordSystemFromMenu() { if !isRecording { recordSystemPrompt() } }
+    @objc private func recordEventFromMenu() { if !isRecording { recordEventPrompt() } }
     @objc private func stopFromMenu() { if isRecording { stop() } }
     @objc private func markDidntFollow() { mark("didn't follow") }
     @objc private func markThisMatters() { mark("this matters") }
@@ -1764,6 +1941,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch menuItem.action {
         case #selector(recordFromMenu): return !isRecording
         case #selector(recordSystemFromMenu): return !isRecording
+        case #selector(recordEventFromMenu): return !isRecording
         case #selector(stopFromMenu): return isRecording
         case #selector(markDidntFollow), #selector(markThisMatters), #selector(markDeadline):
             return isRecording
@@ -1798,6 +1976,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let holder = NSMenuItem(title: "Record for class", action: nil, keyEquivalent: "")
                 m.addItem(holder); m.setSubmenu(sub, for: holder)
             }
+            let more = NSMenu()
+            let named = NSMenuItem(title: "Record event…", action: #selector(recordEventPrompt), keyEquivalent: "")
+            named.target = self
+            more.addItem(named)
+            let events = knownEventNames()
+            if !events.isEmpty {
+                more.addItem(.separator())
+                for e in events {
+                    let mi = NSMenuItem(title: e, action: #selector(recordKnownEvent(_:)), keyEquivalent: "")
+                    mi.target = self; mi.representedObject = e
+                    more.addItem(mi)
+                }
+            }
+            let holder = NSMenuItem(title: "More", action: nil, keyEquivalent: "")
+            m.addItem(holder); m.setSubmenu(more, for: holder)
         }
         m.addItem(.separator())
         if statusIsProblem {
@@ -1864,12 +2057,47 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard a.runModal() == .alertFirstButtonReturn else { return }
         name = tf.stringValue.trimmingCharacters(in: .whitespaces)
         if name.isEmpty { name = "Meeting" }
+        recordingEvent = nil
         start()
     }
 
     @objc private func recordClass(_ sender: NSMenuItem) {
+        recordingEvent = nil
         name = sender.representedObject as? String ?? "Meeting"
         start()
+    }
+
+    /// A career fair, a guest talk, anything that isn't a class. The file goes in Inbox/<name>/ so it
+    /// is filed in Transcripts/<name>/ and never sorted into a course.
+    @objc private func recordEventPrompt() {
+        let a = NSAlert()
+        a.messageText = "Record an event"
+        a.informativeText = "A career fair, a guest talk, or anything that isn't a class. Name it; Lectern keeps the transcript in its own folder and won't file it as a class. After that, a calendar event with this name can ask to be recorded."
+        a.addButton(withTitle: "Record"); a.addButton(withTitle: "Cancel")
+        let tf = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        tf.placeholderString = "Career Fair"
+        a.accessoryView = tf; a.window.initialFirstResponder = tf
+        NSApp.activate(ignoringOtherApps: true)
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        startEvent(tf.stringValue, system: false)
+    }
+
+    @objc private func recordKnownEvent(_ sender: NSMenuItem) {
+        startEvent(sender.representedObject as? String ?? "", system: false)
+    }
+
+    /// Name the event, refuse a class name, write the `@noclass` word list, then record.
+    private func startEvent(_ raw: String, system: Bool) {
+        let event = safeEventName(raw)
+        guard !event.isEmpty else { tell("Name the event", "A career fair, a guest talk, or anything that isn't a class."); return }
+        if isClassFolderName(event) {
+            tell("That's a class", "“\(event)” is a class. Use Record for class, or pick another name for the event.")
+            return
+        }
+        ensureEventVocab(event)
+        recordingEvent = event
+        name = event
+        if system { startSystemAudio() } else { start() }
     }
 
     private func start() {
@@ -1884,34 +2112,59 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func micDenied() {
+        recordingEvent = nil
         status = "Microphone access denied: System Settings → Privacy & Security → Microphone"
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
     }
 
     private func beginRecording() {
         // PCM CAF stays readable while the lecture is still being written. Stop converts it to the Inbox m4a.
+        // The input is chosen here: this Mac's microphone, or a desk mic, rather than connected AirPods.
         let url = workDir.appendingPathComponent("meeting-\(UUID().uuidString).caf")
-        let settings: [String: Any] = [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVSampleRateKey: 48_000,
-            AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16,
-            AVLinearPCMIsFloatKey: false,
-            AVLinearPCMIsBigEndianKey: false,
-            AVLinearPCMIsNonInterleaved: false,
-        ]
-        do {
-            let r = try AVAudioRecorder(url: url, settings: settings)
-            r.isMeteringEnabled = true
-            guard r.record() else { status = "Could not start recording"; return }
-            recorder = r; recordSource = .microphone; tempURL = url; startedAt = Date(); status = ""; silentSeconds = 0
-            marks = []
-            closeBanner()   // a record reminder is answered once anything records
-            startRecordingClock()
-            startLiveDraft(audio: url)
-        } catch {
-            status = "Recording failed: \(error.localizedDescription)"
+        let devices = MicInput.rankedCaptureDevices()
+        guard !devices.isEmpty else {
+            status = "No microphone found"
+            recordingEvent = nil
+            refresh()
+            return
         }
+        var lastError: Error?
+        var started: MicRecorder?
+        for device in devices {
+            var r: MicRecorder?
+            do {
+                let made = try MicRecorder(url: url, device: device)
+                r = made
+                made.onStopped = { [weak self] error in
+                    guard let self, self.recorder === made else { return }
+                    self.stop()
+                    if let error {
+                        self.status = "Microphone stopped: \(error.localizedDescription)"
+                    } else {
+                        self.status = "Microphone stopped"
+                    }
+                    self.refresh()
+                }
+                try made.start()
+                started = made
+                break
+            } catch {
+                r?.onStopped = nil
+                r?.stop()
+                lastError = error
+            }
+        }
+        guard let r = started else {
+            status = "Could not start recording" + (lastError.map { ": \($0.localizedDescription)" } ?? "")
+            recordingEvent = nil
+            refresh()
+            return
+        }
+        recorder = r; recordSource = .microphone; tempURL = url; startedAt = Date(); status = ""; silentSeconds = 0
+        marks = []
+        closeBanner()   // a record reminder is answered once anything records
+        startRecordingClock()
+        startLiveDraft(audio: url)
         refresh()
     }
 
@@ -1927,6 +2180,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard a.runModal() == .alertFirstButtonReturn else { return }
         name = tf.stringValue.trimmingCharacters(in: .whitespaces)
         if name.isEmpty { name = "Meeting" }
+        recordingEvent = nil
         startSystemAudio()
     }
 
@@ -1944,6 +2198,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func systemAudioDenied() {
+        recordingEvent = nil
         status = SystemAudioCapture.deniedMessage
         SystemAudioCapture.openSettings()
         refresh()
@@ -1995,6 +2250,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.systemAudioStarting = false
                     self.recordSource = nil
                     self.tempURL = nil
+                    self.recordingEvent = nil
                     self.timer?.invalidate(); self.timer = nil
                     if let a = self.activity { ProcessInfo.processInfo.endActivity(a); self.activity = nil }
                     try? FileManager.default.removeItem(at: url)
@@ -2052,8 +2308,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         if let r = recorder {
-            r.updateMeters()
-            silentSeconds = r.averagePower(forChannel: 0) < -100 ? silentSeconds + 1 : 0
+            silentSeconds = r.averagePower < -100 ? silentSeconds + 1 : 0
             if silentSeconds == 10 {
                 NSSound(named: "Funk")?.play()
                 status = "No audio is reaching the mic: is the lid closed or the input muted?"
@@ -2071,6 +2326,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let err = s.writeError, status.isEmpty {
                 status = "Could not write system audio: \(err)"
             }
+        }
+        if let r = recorder, let err = r.writeError, status.isEmpty {
+            status = "Could not write the microphone: \(err)"
         }
         refresh()
     }
@@ -2143,8 +2401,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         e["FLUIDAUDIO_BIN"] = e["FLUIDAUDIO_BIN"] ?? fluidBinary()
         e["MEETINGS_DIR"] = meetingsDir.path
         p.environment = e
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
+        if let log = FileHandle(forWritingAtPath: logURL.path) {
+            log.seekToEndOfFile()
+            p.standardOutput = log
+            p.standardError = log
+        }
         do {
             try p.run()
             liveWorker = p
@@ -2208,7 +2469,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func stop() {
         guard isRecording, let tmp = tempURL else { return }
         systemStartID = UUID()
-        recorder?.stop(); recorder = nil
+        if let r = recorder {
+            r.onStopped = nil
+            r.stop()
+            recorder = nil
+        }
         if let s = systemRecorder {
             s.onStopped = nil
             s.stop()
@@ -2252,6 +2517,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             status = "Could not save: \(error.localizedDescription)"
         }
+        recordingEvent = nil
         refresh()
         LecternUpdates.shared.recordingFinished()
     }
@@ -2272,7 +2538,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard let data = try? Data(contentsOf: slotsFile),
               let cached = try? JSONDecoder().decode([ClassSlot].self, from: data) else { return [] }
-        return Array(Set(cached.map(\.className).filter { !$0.isEmpty })).sorted()
+        return Array(Set(cached.filter { !$0.isEvent }.map(\.className).filter { !$0.isEmpty })).sorted()
     }
 
     /// A message that needs seeing gets its own menu item; the rest wait in the status window. Unsaved recordings, no

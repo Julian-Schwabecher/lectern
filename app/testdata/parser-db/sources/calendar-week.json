@@ -1,0 +1,22 @@
+[
+  {"summary": "Praxis group work time", "location": " ", "status": "confirmed", "start": {"dateTime": "2026-10-22T11:00:00-04:00"}},
+  {"summary": "Calc", "location": "Hall 1130", "status": "confirmed", "start": {"dateTime": "2026-10-22T14:00:00-04:00"}},
+  {"summary": "Civ", "location": "Eng 1105", "status": "confirmed", "start": {"dateTime": "2026-10-22T15:00:00-04:00"}},
+  {"summary": "Physics", "location": "Sci 102", "status": "confirmed", "start": {"dateTime": "2026-10-22T16:00:00-04:00"}},
+  {"summary": "Intramural soccer (away)", "location": "Gym", "status": "confirmed", "start": {"dateTime": "2026-10-22T20:10:00-04:00"}},
+  {"summary": "Eng Math", "location": "Eng 1105", "status": "confirmed", "start": {"dateTime": "2026-11-02T11:00:00-05:00"}},
+  {"summary": "Calc", "location": "Arts 128", "status": "confirmed", "start": {"dateTime": "2026-11-02T12:00:00-05:00"}},
+  {"summary": "Praxis", "location": "Studio 150", "status": "confirmed", "start": {"dateTime": "2026-11-02T13:00:00-05:00"}},
+  {"summary": "Calc Office hours", "location": "BA2026", "status": "confirmed", "start": {"dateTime": "2026-11-02T14:00:00-05:00"}},
+  {"summary": "Physics", "location": "Sci 102", "status": "confirmed", "start": {"dateTime": "2026-11-02T15:00:00-05:00"}},
+  {"summary": "Civ", "location": "Eng 1105", "status": "confirmed", "start": {"dateTime": "2026-11-02T16:00:00-05:00"}},
+  {"summary": "CS", "location": "Lab 102", "status": "confirmed", "start": {"dateTime": "2026-11-02T17:00:00-05:00"}},
+  {"summary": "Calc TUT", "location": "Hall B025", "status": "confirmed", "start": {"dateTime": "2026-11-03T10:00:00-05:00"}},
+  {"summary": "Praxis Studio", "location": "Studio 490", "status": "confirmed", "start": {"dateTime": "2026-11-03T13:00:00-05:00"}},
+  {"summary": "CS Lab", "location": "Eng 1012 / Eng 1013", "status": "confirmed", "start": {"dateTime": "2026-11-04T09:00:00-05:00"}},
+  {"summary": "Civ Practicle", "location": "Annex 217 / Annex 117", "status": "confirmed", "start": {"dateTime": "2026-11-04T13:00:00-05:00"}},
+  {"summary": "Physics Practical", "location": "Sci 126", "status": "confirmed", "start": {"dateTime": "2026-11-04T15:00:00-05:00"}},
+  {"summary": "MATH120 Term Test **tentative**", "status": "confirmed", "start": {"date": "2026-11-05"}},
+  {"summary": "Calc", "location": "Hall 1130", "status": "cancelled", "start": {"dateTime": "2026-11-05T14:00:00-05:00"}},
+  {"summary": "Eng Math Tut", "location": "Hall 2145", "status": "confirmed", "start": {"dateTime": "2026-11-06T09:00:00-05:00"}}
+]

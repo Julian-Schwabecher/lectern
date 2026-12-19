@@ -1,0 +1,9 @@
+# Weekly timetable
+
+Monday 11:00-12:00 DSGN100 lecture Studio 150
+MWF 12:00-13:00 CS110 lecture Lab 102
+Thursday 14:00-15:00 Calc Hall 1130
+Tue 10:00-11:00 MATH101 tutorial Hall B025
+Thursday 13:00-15:00 Praxis Studio Studio 490
+Fri 9:00-11:00 MATH120 tutorial Hall 2145
+Thursday 11:00-13:00 Praxis group work time
