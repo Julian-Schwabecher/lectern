@@ -89,5 +89,24 @@ This is the first release Lectern can install from GitHub.
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.8/Lectern-0.0.8.zip" sparkle:edSignature="B1zKyDEw3cRSINcCdXMuikl+057qbbOqcYa7gE2eg8CVPE3SOiJN6tvknm8ztkL7it6gfyYXXCU//oBROfRjCw==" length="16101872" type="application/octet-stream" />
     </item>
+    <item>
+      <title>Lectern 0.0.9</title>
+      <sparkle:version>8</sparkle:version>
+      <sparkle:shortVersionString>0.0.9</sparkle:shortVersionString>
+      <pubDate>Sat, 19 Dec 2026 06:11:48 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 0.0.9
+
+- In Lectures, click a word to start playback from that word.
+- Show file lists the lecture's transcript, recording, notes, and other files.
+- Settings can hide the menu bar, change its icon, and choose which commands it offers.
+- Settings has the rest of the audio controls.
+- Overview shows a running accurate pass and the result when it finishes.
+- The landing page matches the current app.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.9.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.9/Lectern-0.0.9.zip" sparkle:edSignature="fjejUrHqPwm/GP2nlj4o49hNiVBTKDZBNs60YTJKH5u3g4Ulx7o7FBdCm6QgSxYdlSYzaO8flocUBbWeQvsSCA==" length="16151933" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>
