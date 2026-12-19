@@ -128,5 +128,28 @@ This is the first release Lectern can install from GitHub.
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.10/Lectern-0.0.10.zip" sparkle:edSignature="s82qY3HAWIoJyqUmEXe576byiXExcqmOcslBYG0Aq+H2s6yiGQvO/RRv8ip5REbhh/YqcGYY6+CA4oPTz2XlDA==" length="16306404" type="application/octet-stream" />
     </item>
+    <item>
+      <title>Lectern 0.0.11</title>
+      <sparkle:version>10</sparkle:version>
+      <sparkle:shortVersionString>0.0.11</sparkle:shortVersionString>
+      <pubDate>Sat, 19 Dec 2026 23:38:57 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 0.0.11
+
+- Canvas lives on Integrations. Connect lists classes; Make word lists pulls the documents.
+- Dictionary lists each class's terms and where they came from.
+- Settings can set a global shortcut that starts a recording.
+- Settings → Menu bar is a drag-and-drop editor for the idle and recording menus.
+- Lectures shows spoken maths as notation. The transcript JSON keeps the LaTeX.
+- Qwen3-0.6B can name a lecture from what was said, on this Mac.
+- Cloud-client setup picks the provider first, then checks the key.
+- Settings → App icon starts closed to the colour in use.
+- Closing the lid always stops a microphone recording. Silence always shows a warning.
+- Overview, Lectures, Schedule, and the menu bar keep long titles, class names, and warnings readable.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.11.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.11/Lectern-0.0.11.zip" sparkle:edSignature="+Z2MJGqm5P1E+EqZX8ZjGsGyc0x1bPnlyCK80deSjvEjTzPqbUazAL+WEy/MbyfdND591JdQJa5u8v7cikbzAQ==" length="16456613" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>
