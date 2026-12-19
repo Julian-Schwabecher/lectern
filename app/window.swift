@@ -423,9 +423,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             } else {
                 micLine = "Saved into the inbox and transcribed on this Mac."
             }
+            let controls = hstack([classPopup, rec, more], spacing: 8)
             recordCard.add(formRow("Record now", subtitle: micLine,
                                    icon: IconTile("mic.fill", color: .systemRed),
-                                   accessory: hstack([classPopup, rec, more], spacing: 8)), vertical: 10, minHeight: 56)
+                                   accessory: controls), vertical: 10, minHeight: 56)
+            controls.setContentCompressionResistancePriority(.required, for: .horizontal)
             let recMac = glassButton("Record system audio", symbol: "speaker.wave.2.fill", role: .destructive,
                                      target: self, action: #selector(recordSystemFromCard))
             recordCard.add(formRow("System audio", subtitle: "A class playing here, or a call on headphones. Not the microphone.",
