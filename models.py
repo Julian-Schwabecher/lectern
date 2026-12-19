@@ -3,20 +3,26 @@
 
 Lectern writes the choice to
 ~/Library/Application Support/Lectern/models.json
-({"fast": "v2", "accurate": "qwen17-8bit"}). The next run of this pipeline
+({"fast": "cohere-nano", "accurate": "cohere2"}). The next run of this pipeline
 reads it. MODEL_FAST and MODEL_ACCURATE override that file for one run.
-With no file, the fast draft stays on ASR_MODEL (default v2) and the accurate
-pass stays on ACCURATE_MODEL (default Qwen3-ASR 1.7B 8-bit on the Mac,
-Qwen3-ASR 1.7B bf16 on a GPU host).
+With no file, the fast draft stays on ASR_MODEL (default Cohere Transcribe
+2.0 Nano) and the accurate pass stays on ACCURATE_MODEL (default Cohere
+Transcribe 2.0).
 
 The catalogue is models.json, next to this file. The same file feeds the
 status window, so the names there and the repos here cannot drift.
+
+Downloaded weights live in two caches: FluidAudio's Core ML folder for the
+draft and speaker labels, and the Hugging Face hub for the accurate pass.
+`inventory`, `remove` and `prune` list those files and delete unused ones.
 """
 
 import json
 import os
 import platform
 import re
+import shutil
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -139,7 +145,7 @@ def _repo(spec: dict, key: str) -> str | None:
 def accurate_repo(backend: str) -> str | None:
     """Hugging Face repo for the accurate pass, or None when that pass is off.
 
-    No saved choice: the historical default, with ACCURATE_MODEL winning if set.
+    No saved choice: the catalogue default, with ACCURATE_MODEL winning if set.
     A saved choice wins over ACCURATE_MODEL. On cuda, 4-bit and 8-bit 1.7B are
     the same full-precision repo: the GPU host has no quantized Qwen build here.
     """
@@ -151,9 +157,13 @@ def accurate_repo(backend: str) -> str | None:
     env = os.environ.get("ACCURATE_MODEL")
     if env and SAFE_REPO.fullmatch(env):
         return env
+    spec = _table("accurate").get((load_catalog() or {}).get("default_accurate") or "") or {}
+    repo = _repo(spec, "cuda" if backend == "cuda" else "mlx")
+    if repo:
+        return repo
     if backend == "cuda":
-        return "Qwen/Qwen3-ASR-1.7B"
-    return "mlx-community/Qwen3-ASR-1.7B-8bit"
+        return "CohereLabs/cohere-transcribe-2.0"
+    return "CohereLabs/cohere-transcribe-2.0"
 
 
 def fast_name() -> str | None:
@@ -168,6 +178,331 @@ def accurate_name() -> str | None:
     return (_table("accurate").get(accurate_id) or {}).get("name")
 
 
+# Folders FluidAudio uses for Lectern's draft models. The 110M draft is the
+# TDT-CTC build; parakeet-ctc-110m-coreml is an older leftover.
+FAST_DIRS = {
+    "cohere-nano": "cohere-transcribe-2.0-nano",
+    "v2": "parakeet-tdt-0.6b-v2",
+    "v3": "parakeet-tdt-0.6b-v3",
+    "ultra": "parakeet-ultra",
+    "redux": "parakeet-redux",
+    "110m": "parakeet-tdt-ctc-110m",
+    "cohere2": "cohere-transcribe-2.0",
+}
+DIARIZER_DIRS = {
+    "pyannote": ("speaker-diarization", "speaker-diarization-coreml"),
+    "nemotron": ("nemotron-3-diarization", "nemotron-3-diarization-coreml"),
+}
+LEFTOVER_FLUID = {
+    "parakeet-ctc-110m-coreml": "Parakeet CTC 110M",
+    "cohere-transcribe": "Cohere Transcribe (older Core ML)",
+}
+HF_PREFIXES = (
+    "CohereLabs/cohere-transcribe",
+    "mlx-community/cohere-transcribe",
+    "mlx-community/Qwen3-ASR",
+    "Qwen/Qwen3-ASR",
+    "beshkenadze/cohere-transcribe",
+)
+
+
+def fluidaudio_models_dir() -> Path:
+    if os.environ.get("FLUIDAUDIO_MODELS"):
+        return Path(os.environ["FLUIDAUDIO_MODELS"])
+    return Path.home() / "Library/Application Support/FluidAudio/Models"
+
+
+def hf_hub_dir() -> Path:
+    if os.environ.get("HUGGINGFACE_HUB_CACHE"):
+        return Path(os.environ["HUGGINGFACE_HUB_CACHE"])
+    if os.environ.get("HF_HUB_CACHE"):
+        return Path(os.environ["HF_HUB_CACHE"])
+    home = Path(os.environ["HF_HOME"]) if os.environ.get("HF_HOME") else Path.home() / ".cache/huggingface"
+    return home / "hub"
+
+
+def format_bytes(n: int) -> str:
+    if n < 1000:
+        return f"{n} B"
+    if n < 1_000_000:
+        kb = n / 1000
+        return f"{kb:.0f} KB" if kb >= 10 else f"{kb:.1f} KB"
+    if n < 1_000_000_000:
+        mb = n / 1_000_000
+        return f"{mb:.0f} MB" if mb >= 10 else f"{mb:.1f} MB"
+    return f"{n / 1_000_000_000:.1f} GB"
+
+
+def dir_bytes(path: Path) -> int:
+    """Bytes on disk, following Hugging Face cache symlinks and counting each inode once."""
+    if not path.exists():
+        return 0
+    seen: set[tuple[int, int]] = set()
+    total = 0
+    if path.is_file() or path.is_symlink():
+        try:
+            st = path.stat()
+        except OSError:
+            return 0
+        return st.st_size
+    for root, _dirs, files in os.walk(path, followlinks=False):
+        for name in files:
+            p = Path(root) / name
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            key = (st.st_dev, st.st_ino)
+            if key in seen:
+                continue
+            seen.add(key)
+            total += st.st_size
+    return total
+
+
+def _under(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+        return path.resolve() != root.resolve()
+    except (OSError, ValueError):
+        return False
+
+
+def hf_repo_dir(repo: str, hub: Path | None = None) -> Path:
+    hub = hub or hf_hub_dir()
+    return hub / ("models--" + repo.replace("/", "--"))
+
+
+def hf_repo_name(folder: str) -> str | None:
+    if not folder.startswith("models--"):
+        return None
+    rest = folder[len("models--"):]
+    if "--" not in rest:
+        return rest
+    org, name = rest.split("--", 1)
+    return f"{org}/{name.replace('--', '/')}"
+
+
+def _hf_blob_refs(hub: Path) -> set[Path]:
+    refs: set[Path] = set()
+    if not hub.is_dir():
+        return refs
+    for model_dir in hub.glob("models--*"):
+        if not model_dir.is_dir():
+            continue
+        for p in model_dir.rglob("*"):
+            try:
+                if p.is_symlink() or p.is_file():
+                    refs.add(p.resolve())
+            except OSError:
+                continue
+    return refs
+
+
+def _delete_unreferenced_hf_blobs(hub: Path) -> None:
+    blobs = hub / "blobs"
+    if not blobs.is_dir():
+        return
+    refs = _hf_blob_refs(hub)
+    for p in blobs.rglob("*"):
+        if not p.is_file():
+            continue
+        try:
+            resolved = p.resolve()
+        except OSError:
+            continue
+        if resolved not in refs and _under(p, blobs):
+            try:
+                p.unlink()
+            except OSError:
+                pass
+    for d in sorted((p for p in blobs.rglob("*") if p.is_dir()), reverse=True):
+        try:
+            d.rmdir()
+        except OSError:
+            pass
+
+
+def _choice_ids(fast: str | None, accurate: str | None) -> tuple[str, str]:
+    cat = load_catalog() or {}
+    if fast is None or accurate is None:
+        activate()
+    fast_id_now = fast or running_fast or os.environ.get("ASR_MODEL") or cat.get("default_fast") or "cohere-nano"
+    if fast_id_now not in FAST_DIRS and fast_id_now not in _table("fast"):
+        fast_id_now = cat.get("default_fast") or "cohere-nano"
+    resolved, _warn = resolve_fast(fast_id_now) if fast_id_now in _table("fast") else (fast_id_now, None)
+    acc = accurate if accurate is not None else accurate_id
+    if acc is None:
+        env_acc = os.environ.get("ACCURATE_MODEL")
+        if env_acc:
+            for spec in (cat.get("accurate") or []):
+                if env_acc in (spec.get("mlx"), spec.get("cuda"), spec.get("id")):
+                    acc = spec["id"]
+                    break
+        acc = acc or cat.get("default_accurate") or "cohere2"
+    return resolved, acc
+
+
+def _accurate_repos_in_use(accurate: str, host: str) -> set[str]:
+    if accurate == "off" or host:
+        return set()
+    spec = _table("accurate").get(accurate) or {}
+    repos = set()
+    for key in ("mlx", "cuda"):
+        repo = spec.get(key)
+        if repo:
+            repos.add(repo)
+    return repos
+
+
+def inventory(fast: str | None = None, accurate: str | None = None,
+              diarizer: str | None = None, host: str | None = None) -> dict:
+    """Downloaded Lectern models, with size and whether the current choice still needs them."""
+    cat = load_catalog() or {}
+    fast_now, acc_now = _choice_ids(fast, accurate)
+    diarizer = (diarizer or os.environ.get("DIARIZER") or "pyannote").strip() or "pyannote"
+    host = accurateHost(host)
+    fluid = fluidaudio_models_dir()
+    hub = hf_hub_dir()
+    items: list[dict] = []
+
+    def add(item_id: str, name: str, role: str, path: Path, in_use: bool, leftover: bool = False) -> None:
+        size = dir_bytes(path)
+        if size <= 0 and not path.exists():
+            return
+        if size <= 0:
+            return
+        status = "Leftover" if leftover else ("In use" if in_use else "Unused")
+        items.append({
+            "id": item_id,
+            "name": name,
+            "role": role,
+            "status": status,
+            "bytes": size,
+            "size": format_bytes(size),
+            "path": str(path),
+            "can_remove": not in_use,
+        })
+
+    fast_names = {m["id"]: m.get("name") or m["id"] for m in cat.get("fast") or []}
+    seen_fluid: set[str] = set()
+    for model_id, folder in FAST_DIRS.items():
+        path = fluid / folder
+        seen_fluid.add(folder)
+        add(f"draft:{model_id}", fast_names.get(model_id) or folder, "Draft", path, model_id == fast_now)
+    for kind, folders in DIARIZER_DIRS.items():
+        label = "Pyannote speaker labels" if kind == "pyannote" else "Nemotron speaker labels"
+        for folder in folders:
+            seen_fluid.add(folder)
+            add(f"diarizer:{kind}:{folder}", label, "Speaker labels", fluid / folder, kind == diarizer)
+    for folder, label in LEFTOVER_FLUID.items():
+        seen_fluid.add(folder)
+        add(f"leftover:{folder}", label, "Leftover", fluid / folder, False, leftover=True)
+
+    catalog_repos: dict[str, str] = {}
+    for spec in cat.get("accurate") or []:
+        for key in ("mlx", "cuda"):
+            repo = spec.get(key)
+            if repo:
+                catalog_repos[repo] = spec.get("name") or repo
+    in_use_repos = _accurate_repos_in_use(acc_now, host)
+    seen_repos: set[str] = set()
+    for repo, name in catalog_repos.items():
+        seen_repos.add(repo)
+        add(f"hf:{repo}", name, "Accurate pass", hf_repo_dir(repo, hub), repo in in_use_repos)
+    if hub.is_dir():
+        for model_dir in sorted(hub.glob("models--*")):
+            repo = hf_repo_name(model_dir.name)
+            if not repo or repo in seen_repos:
+                continue
+            if not any(repo.startswith(p) for p in HF_PREFIXES):
+                continue
+            add(f"hf:{repo}", repo, "Leftover", model_dir, False, leftover=True)
+
+    items.sort(key=lambda it: (0 if it["status"] == "In use" else 1 if it["status"] == "Unused" else 2, -it["bytes"], it["name"]))
+    total = sum(it["bytes"] for it in items)
+    unused = sum(it["bytes"] for it in items if it["can_remove"])
+    return {
+        "fast": fast_now,
+        "accurate": acc_now,
+        "diarizer": diarizer,
+        "host": host,
+        "total_bytes": total,
+        "total": format_bytes(total),
+        "unused_bytes": unused,
+        "unused": format_bytes(unused),
+        "items": items,
+    }
+
+
+def accurateHost(host: str | None) -> str:
+    if host is not None:
+        return host.strip()
+    return (os.environ.get("ACCURATE_HOST") or "").strip()
+
+
+def _item_path(item_id: str) -> Path | None:
+    fluid = fluidaudio_models_dir()
+    hub = hf_hub_dir()
+    if item_id.startswith("draft:"):
+        folder = FAST_DIRS.get(item_id.split(":", 1)[1])
+        return fluid / folder if folder else None
+    if item_id.startswith("diarizer:"):
+        folder = item_id.split(":")[-1]
+        allowed = {name for folders in DIARIZER_DIRS.values() for name in folders}
+        return fluid / folder if folder in allowed else None
+    if item_id.startswith("leftover:"):
+        folder = item_id.split(":", 1)[1]
+        return fluid / folder if folder in LEFTOVER_FLUID else None
+    if item_id.startswith("hf:"):
+        repo = item_id[3:]
+        if not SAFE_REPO.fullmatch(repo):
+            return None
+        return hf_repo_dir(repo, hub)
+    return None
+
+
+def remove_model(item_id: str, fast: str | None = None, accurate: str | None = None,
+                 diarizer: str | None = None, host: str | None = None) -> dict:
+    """Delete one unused download. Refuses a model the current choice still needs."""
+    inv = inventory(fast, accurate, diarizer, host)
+    match = next((it for it in inv["items"] if it["id"] == item_id), None)
+    if match is None:
+        raise FileNotFoundError(f"no downloaded model {item_id}")
+    if not match["can_remove"]:
+        raise PermissionError(f"{match['name']} is in use")
+    path = _item_path(item_id)
+    if path is None:
+        raise ValueError(f"unknown model {item_id}")
+    fluid = fluidaudio_models_dir()
+    hub = hf_hub_dir()
+    root = hub if item_id.startswith("hf:") else fluid
+    if not _under(path, root):
+        raise PermissionError(f"refusing to delete {path}")
+    if path.is_dir():
+        shutil.rmtree(path)
+    elif path.exists():
+        path.unlink()
+    if item_id.startswith("hf:"):
+        lock = hub / ".locks" / path.name
+        if lock.exists() and _under(lock, hub):
+            if lock.is_dir():
+                shutil.rmtree(lock)
+            else:
+                lock.unlink()
+        _delete_unreferenced_hf_blobs(hub)
+    return inventory(fast, accurate, diarizer, host)
+
+
+def prune_unused(fast: str | None = None, accurate: str | None = None,
+                 diarizer: str | None = None, host: str | None = None) -> dict:
+    inv = inventory(fast, accurate, diarizer, host)
+    for item in list(inv["items"]):
+        if item["can_remove"]:
+            inv = remove_model(item["id"], fast, accurate, diarizer, host)
+    return inv
+
+
 def check() -> None:
     """Catalogue and choice resolution. Raises AssertionError on failure."""
     global _catalog, fast_id, accurate_id, running_fast, warnings
@@ -177,7 +512,8 @@ def check() -> None:
     fast = _table("fast")
     acc = _table("accurate")
     assert cat["default_fast"] in fast and cat["default_accurate"] in acc
-    assert set(fast) >= {"v2", "v3", "ultra", "redux", "110m"}
+    assert set(fast) >= {"cohere-nano", "v2", "v3", "ultra", "redux", "110m"}
+    assert set(acc) >= {"cohere-nano", "cohere2", "off"}
     for spec in list(fast.values()) + list(acc.values()):
         assert spec.get("for"), spec["id"]
     levels = cat["levels"]
@@ -195,6 +531,8 @@ def check() -> None:
     assert resolve_fast("redux", macos=14)[0] == "v3"
     assert resolve_fast("redux", macos=15)[0] == "redux"
     assert resolve_fast("v2", macos=14) == ("v2", None)
+    assert resolve_fast("cohere-nano", macos=13)[0] == "v2"
+    assert resolve_fast("cohere-nano", macos=14) == ("cohere-nano", None)
 
     env = os.environ
     saved = {k: env.get(k) for k in ("MODEL_CONFIG", "MODEL_FAST", "MODEL_ACCURATE")}
@@ -211,6 +549,14 @@ def check() -> None:
         assert running_fast == "110m" and accurate_id == "qwen06"
         assert accurate_repo("mlx") == "mlx-community/Qwen3-ASR-0.6B-8bit"
         assert accurate_repo("cuda") == "Qwen/Qwen3-ASR-0.6B"
+        tmp.write_text(json.dumps({"fast": "cohere-nano", "accurate": "cohere2"}))
+        env.pop("MODEL_FAST", None)
+        env.pop("MODEL_ACCURATE", None)
+        activate()
+        assert running_fast == "cohere-nano" and accurate_id == "cohere2"
+        assert accurate_repo("mlx") == "CohereLabs/cohere-transcribe-2.0"
+        assert accurate_repo("cuda") == "CohereLabs/cohere-transcribe-2.0"
+        tmp.write_text(json.dumps({"fast": "110m", "accurate": "qwen06"}))
         env["MODEL_FAST"] = "ultra"
         env["MODEL_ACCURATE"] = "off"
         activate()
@@ -234,7 +580,144 @@ def check() -> None:
         fast_id = accurate_id = running_fast = None
         warnings = []
 
+    env = os.environ
+    saved_inv = {k: env.get(k) for k in (
+        "MODEL_CONFIG", "MODEL_FAST", "MODEL_ACCURATE", "FLUIDAUDIO_MODELS",
+        "HUGGINGFACE_HUB_CACHE", "HF_HUB_CACHE", "HF_HOME", "DIARIZER", "ACCURATE_HOST",
+        "ASR_MODEL",
+    )}
+    try:
+        import tempfile
+        root = Path(tempfile.mkdtemp())
+        fluid = root / "fluid"
+        hub = root / "hub"
+        choice = root / "choice.json"
+        env["FLUIDAUDIO_MODELS"] = str(fluid)
+        env["HUGGINGFACE_HUB_CACHE"] = str(hub)
+        env.pop("HF_HUB_CACHE", None)
+        env.pop("HF_HOME", None)
+        env.pop("MODEL_FAST", None)
+        env.pop("MODEL_ACCURATE", None)
+        env.pop("ASR_MODEL", None)
+        env.pop("ACCURATE_HOST", None)
+        env["DIARIZER"] = "pyannote"
+        env["MODEL_CONFIG"] = str(choice)
+        choice.write_text(json.dumps({"fast": "v2", "accurate": "qwen17-8bit"}))
+        (fluid / "parakeet-tdt-0.6b-v2").mkdir(parents=True)
+        (fluid / "parakeet-tdt-0.6b-v2" / "Encoder.mlmodelc").write_bytes(b"v" * 2000)
+        (fluid / "parakeet-tdt-0.6b-v3").mkdir(parents=True)
+        (fluid / "parakeet-tdt-0.6b-v3" / "Encoder.mlmodelc").write_bytes(b"w" * 3000)
+        (fluid / "speaker-diarization").mkdir(parents=True)
+        (fluid / "speaker-diarization" / "config.json").write_bytes(b"d" * 400)
+        qwen = hf_repo_dir("mlx-community/Qwen3-ASR-1.7B-8bit", hub)
+        (qwen / "snapshots" / "rev").mkdir(parents=True)
+        blob = hub / "blobs" / "aa" / "deadbeef"
+        blob.parent.mkdir(parents=True)
+        blob.write_bytes(b"q" * 5000)
+        (qwen / "snapshots" / "rev" / "model.safetensors").symlink_to(blob)
+        cohere = hf_repo_dir("CohereLabs/cohere-transcribe-2.0", hub)
+        (cohere / "snapshots" / "rev").mkdir(parents=True)
+        (cohere / "snapshots" / "rev" / "model.safetensors").write_bytes(b"c" * 8000)
+        leftover = hf_repo_dir("mlx-community/cohere-transcribe-03-2026-mlx-8bit", hub)
+        (leftover / "weights.bin").parent.mkdir(parents=True)
+        (leftover / "weights.bin").write_bytes(b"l" * 1500)
+        other = hf_repo_dir("intfloat/multilingual-e5-small", hub)
+        other.mkdir(parents=True)
+        (other / "model.safetensors").write_bytes(b"e" * 9000)
+        _catalog = None
+        activate()
+        inv = inventory()
+        by_id = {it["id"]: it for it in inv["items"]}
+        assert by_id["draft:v2"]["status"] == "In use" and not by_id["draft:v2"]["can_remove"]
+        assert by_id["draft:v3"]["status"] == "Unused" and by_id["draft:v3"]["can_remove"]
+        assert by_id["diarizer:pyannote:speaker-diarization"]["status"] == "In use"
+        assert by_id["hf:mlx-community/Qwen3-ASR-1.7B-8bit"]["status"] == "In use"
+        assert by_id["hf:mlx-community/Qwen3-ASR-1.7B-8bit"]["bytes"] == 5000
+        assert by_id["hf:CohereLabs/cohere-transcribe-2.0"]["status"] == "Unused"
+        assert by_id["hf:mlx-community/cohere-transcribe-03-2026-mlx-8bit"]["status"] == "Leftover"
+        assert "hf:intfloat/multilingual-e5-small" not in by_id
+        try:
+            remove_model("draft:v2")
+            raise AssertionError("removed the draft in use")
+        except PermissionError:
+            pass
+        after = remove_model("draft:v3")
+        assert not (fluid / "parakeet-tdt-0.6b-v3").exists()
+        assert all(it["id"] != "draft:v3" for it in after["items"])
+        pruned = prune_unused()
+        assert (fluid / "parakeet-tdt-0.6b-v2").exists()
+        assert (fluid / "speaker-diarization").exists()
+        assert qwen.exists()
+        assert not cohere.exists()
+        assert not leftover.exists()
+        assert other.exists()
+        assert pruned["unused_bytes"] == 0
+        host_inv = inventory(host="gpu.local")
+        assert next(it for it in host_inv["items"] if it["id"].endswith("Qwen3-ASR-1.7B-8bit"))["can_remove"]
+    finally:
+        for k, v in saved_inv.items():
+            if v is None:
+                env.pop(k, None)
+            else:
+                env[k] = v
+        _catalog = None
+        fast_id = accurate_id = running_fast = None
+        warnings = []
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv or argv == ["check"]:
+        check()
+        print("models: OK")
+        return 0
+    cmd = argv[0]
+    flags = argv[1:]
+
+    def take(name: str) -> str | None:
+        if name in flags:
+            i = flags.index(name)
+            if i + 1 >= len(flags):
+                raise SystemExit(f"{name} needs a value")
+            value = flags[i + 1]
+            del flags[i:i + 2]
+            return value
+        return None
+
+    as_json = "--json" in flags
+    if as_json:
+        flags.remove("--json")
+    fast = take("--fast")
+    accurate = take("--accurate")
+    diarizer = take("--diarizer")
+    host = take("--host")
+    if cmd == "inventory":
+        data = inventory(fast, accurate, diarizer, host)
+        if as_json:
+            print(json.dumps(data))
+        else:
+            if not data["items"]:
+                print("No models downloaded.")
+            for it in data["items"]:
+                print(f"{it['size']:>8}  {it['status']:<8}  {it['role']:<16}  {it['name']}")
+            print(f"{data['total']} downloaded, {data['unused']} unused")
+        return 0
+    if cmd == "remove":
+        if not flags:
+            raise SystemExit("remove needs a model id")
+        data = remove_model(flags[0], fast, accurate, diarizer, host)
+        print(json.dumps(data) if as_json else f"removed {flags[0]}")
+        return 0
+    if cmd == "prune":
+        data = prune_unused(fast, accurate, diarizer, host)
+        print(json.dumps(data) if as_json else f"{data['total']} still downloaded")
+        return 0
+    raise SystemExit("usage: models.py [check|inventory|remove ID|prune] [--json] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
+
 
 if __name__ == "__main__":
-    check()
-    print("models: OK")
+    try:
+        raise SystemExit(main())
+    except (FileNotFoundError, PermissionError, ValueError) as e:
+        print(e, file=sys.stderr)
+        raise SystemExit(1)

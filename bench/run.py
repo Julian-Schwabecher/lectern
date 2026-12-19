@@ -8,7 +8,7 @@ sys.path.insert(0, worker_dir)
 import accurate_worker as w
 import soundfile as sf
 
-model = w.CUDAModel() if backend == "cuda" else w.MLXModel()
+model = w.load_accurate_model()
 refs = [json.loads(l) for l in open(set_dir / "refs.jsonl")]
 t0, audio_s = time.time(), 0.0
 with open(out, "w") as f:

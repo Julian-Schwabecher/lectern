@@ -1,5 +1,6 @@
 // The Lectern window: a sidebar of pages (Overview, Lectures, Schedule, Models, Settings) beside scrolling
-// grouped cards, with Record in the toolbar. On macOS 26 and later the sidebar and toolbar are Liquid Glass.
+// grouped cards, with Record in the toolbar. Lectures is a recording view: the list, and the transcript to read.
+// On macOS 26 and later the sidebar and toolbar are Liquid Glass.
 // What it shows comes from the pipeline's own files (readPipelineStatus) and from the app (live, the hooks below);
 // it writes only the settings it shows (reminder, model choice).
 import Cocoa
@@ -81,9 +82,9 @@ final class PageView {
         if let footnote {
             let pad = hstack([footnote], spacing: 0)
             pad.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 4)
-            add(pad, after: 22)
-            // The note takes the column's width. Left to its own, a note that was short when first laid out stays that narrow.
+            footnote.translatesAutoresizingMaskIntoConstraints = false
             footnote.widthAnchor.constraint(equalTo: pad.widthAnchor, constant: -8).isActive = true
+            add(pad, after: 22)
         }
     }
 
@@ -99,6 +100,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let sidebar = NSTableView()
     private let detail = NSViewController()
     private var pages: [Page: PageView] = [:]
+    private let recordings = RecordingBrowser()
     private(set) var current: Page = .overview
     private var timer: Timer?
     private var liveTimer: Timer?
@@ -111,14 +113,19 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let classPopup = NSPopUpButton()
     private var recordItem: NSToolbarItem?
     private var recordingShown: Bool?
+    /// The Schedule page's class list. Open until the header is clicked; a refresh keeps that choice.
+    private var classListOpen = true
     // Settings and Models, built once and kept in step by syncSettings()
     private let reminderSwitch = NSSwitch()
     private let reminderDelay = NSPopUpButton()
     private let catalog: ModelCatalog?
-    private let fastPopup = NSPopUpButton()
-    private let accuratePopup = NSPopUpButton()
-    private var levelButtons: [NSButton] = []
+    private let specNote = wrappingLabel(" ", size: 12, color: .secondaryLabelColor)
+    private let recommendCard = CardView()
+    private let draftMarket = CardView()
+    private let accurateMarket = CardView()
     private let modelNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
+    private let downloadsCard = CardView()
+    private let downloadsNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
     private let iconPicker = AppIconPicker()
     private static let delays = [0, 2, 5, 10, 15]
     private static let recordID = NSToolbarItem.Identifier("record")
@@ -245,15 +252,15 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if sidebar.selectedRow != page.rawValue {
             sidebar.selectRowIndexes(IndexSet(integer: page.rawValue), byExtendingSelection: false)
         }
-        let scroll = pages[page]!.scroll
+        let pane: NSView = page == .lectures ? recordings : pages[page]!.scroll
         detail.view.subviews.forEach { $0.removeFromSuperview() }
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        detail.view.addSubview(scroll)
+        pane.translatesAutoresizingMaskIntoConstraints = false
+        detail.view.addSubview(pane)
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: detail.view.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: detail.view.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: detail.view.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: detail.view.bottomAnchor),
+            pane.topAnchor.constraint(equalTo: detail.view.topAnchor),
+            pane.leadingAnchor.constraint(equalTo: detail.view.leadingAnchor),
+            pane.trailingAnchor.constraint(equalTo: detail.view.trailingAnchor),
+            pane.bottomAnchor.constraint(equalTo: detail.view.bottomAnchor),
         ])
     }
 
@@ -443,44 +450,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     // MARK: lectures
 
     private func fillLectures(_ s: PipelineStatus) {
-        let page = pages[.lectures]!
-        page.clear()
-        let card = CardView()
-        if s.lectures.isEmpty {
-            card.add(formRow("None yet", subtitle: "Transcripts show up here once a recording has been through the fast pass."))
-        }
-        for x in s.lectures {
-            let when = label(x.when, size: 11, color: .secondaryLabelColor)
-            let open = LinkButton(title: x.title, target: self, action: #selector(openLink(_:)))
-            open.url = x.transcript
-            open.isBordered = false
-            open.alignment = .left
-            open.font = .systemFont(ofSize: 13, weight: .medium)
-            open.lineBreakMode = .byTruncatingTail
-            open.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            let text = vstack([when, open], spacing: 1)
-            let detail = label(x.detail, size: 12, weight: .medium)
-            detail.textColor = x.rating == "good" ? .systemGreen : x.rating == "poor" ? .systemRed
-                : x.rating == "fair" ? .systemOrange : .secondaryLabelColor
-            var trailing: [NSView] = [detail]
-            if let notes = x.notes {
-                let b = LinkButton(title: "Notes", target: self, action: #selector(openLink(_:)))
-                b.url = notes
-                if #available(macOS 26, *) { b.bezelStyle = .glass; b.borderShape = .capsule } else { b.bezelStyle = .push }
-                b.controlSize = .small
-                trailing.append(b)
-            }
-            let color: NSColor = x.rating == nil ? .systemGray : .systemBlue
-            let row = hstack([IconTile(x.rating == nil ? "doc.text" : "doc.text.fill", color: color, side: 28), text, spacer(),
-                              hstack(trailing, spacing: 10)], spacing: 12)
-            card.add(row, separatorInset: 54, vertical: 9)
-        }
-        page.section("Newest first", card)
-        page.add(hstack([glassButton("Show all in Finder", symbol: "folder", target: self, action: #selector(transcriptsClicked)), spacer()]))
-    }
-
-    @objc private func openLink(_ sender: LinkButton) {
-        if let u = sender.url { NSWorkspace.shared.open(u) }
+        recordings.onOpenTranscripts = { [weak self] in self?.onOpenTranscripts() }
+        recordings.reload(s.lectures)
     }
 
     // MARK: schedule
@@ -495,6 +466,21 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         card.add(formRow("Next class", icon: IconTile("clock.fill", color: .systemOrange),
                          accessory: valueLabel(l.next.isEmpty ? "None in the next 14 days" : l.next)), separatorInset: 48)
         page.section("Schedule", card)
+
+        let classes = CardView()
+        let names = classNames()
+        if names.isEmpty {
+            classes.add(formRow("No classes on the calendar yet",
+                                subtitle: "Classes appear here when the calendar, or an uploaded schedule, has them.",
+                                icon: IconTile("list.bullet", color: .systemBlue)), separatorInset: 48)
+        } else {
+            for name in names {
+                classes.add(formRow(name, icon: IconTile("book.closed.fill", color: .systemBlue)),
+                            separatorInset: 48)
+            }
+        }
+        page.add(classListHeader(), after: classListOpen ? 6 : 22)
+        if classListOpen { page.add(classes, after: 22) }
 
         let drop = DropZone()
         drop.onDrop = { [weak self] url in self?.onFile(url) }
@@ -528,6 +514,32 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         page.add(hstack(buttons))
     }
 
+    /// Disclosure header for the class list. The chevron shows whether the names are open.
+    private func classListHeader() -> NSView {
+        let b = NSButton(title: "Class list", target: self, action: #selector(toggleClassList))
+        b.isBordered = false
+        b.bezelStyle = .inline
+        b.image = NSImage(systemSymbolName: classListOpen ? "chevron.down" : "chevron.right",
+                          accessibilityDescription: classListOpen ? "Collapse class list" : "Expand class list")
+        b.imagePosition = .imageLeading
+        b.font = .systemFont(ofSize: 13, weight: .semibold)
+        b.alignment = .left
+        let pad = hstack([b], spacing: 0)
+        pad.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 0)
+        return pad
+    }
+
+    @objc private func toggleClassList() {
+        classListOpen.toggle()
+        fillSchedule()
+    }
+
+    /// Self-test: open or close the class list without a click.
+    func setClassListOpen(_ open: Bool) {
+        classListOpen = open
+        fillSchedule()
+    }
+
     @objc private func uploadClicked() { onUpload() }
     @objc private func pasteClicked() { onPaste() }
     @objc private func calendarClicked() { onUseCalendar() }
@@ -535,59 +547,78 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     // MARK: models
 
-    private func menuTitle(_ option: ModelOption, accurate: Bool) -> String {
-        modelMenuTitle(option, accurate: accurate, hostIsEmpty: accurateHost().isEmpty)
-    }
-
-    private func fillPopup(_ popup: NSPopUpButton, _ options: [ModelOption], accurate: Bool) {
-        popup.removeAllItems()
-        for option in options {
-            popup.addItem(withTitle: menuTitle(option, accurate: accurate))
-            popup.lastItem?.representedObject = option.id
-        }
-    }
-
     private func buildModels() {
         let page = pages[.models]!
-        fastPopup.target = self
-        fastPopup.action = #selector(pickModel)
-        accuratePopup.target = self
-        accuratePopup.action = #selector(pickModel)
-        guard let catalog else {
+        guard catalog != nil else {
             modelNote.stringValue = "Model list missing (\(modelCatalogURL().path))."
             page.add(modelNote)
+            page.section("On this Mac", downloadsCard, footnote: downloadsNote)
             return
         }
-        fillPopup(fastPopup, catalog.fast, accurate: false)
-        fillPopup(accuratePopup, catalog.accurate, accurate: true)
-        let mac = thisMacLevelId(catalog.levels)
-        let levels = CardView()
-        for level in catalog.levels {
-            var title = level.label
-            if level.id == mac { title += " · this Mac" }
-            let b = NSButton(radioButtonWithTitle: title, target: self, action: #selector(pickLevel(_:)))
-            b.identifier = NSUserInterfaceItemIdentifier(level.id)
-            b.font = .systemFont(ofSize: 13)
-            levelButtons.append(b)
-            levels.add(hstack([b, spacer()]), minHeight: 36)
-        }
-        page.section("Recommended for", levels)
-        for p in [fastPopup, accuratePopup] {
-            if #available(macOS 26, *) { p.bezelStyle = .glass; p.borderShape = .capsule }
-            p.widthAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
-        }
-        let models = CardView()
-        models.add(formRow("Draft", subtitle: "Minutes after a recording lands.", icon: IconTile("hare.fill", color: .systemTeal),
-                           accessory: fastPopup), separatorInset: 48)
-        models.add(formRow("Accurate pass", subtitle: "Overnight, or on the GPU host.", icon: IconTile("sparkles", color: .systemPurple),
-                           accessory: accuratePopup), separatorInset: 48)
-        page.section("Models", models, footnote: modelNote)
+        let specPad = hstack([specNote], spacing: 0)
+        specPad.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 4)
+        specNote.translatesAutoresizingMaskIntoConstraints = false
+        specNote.widthAnchor.constraint(equalTo: specPad.widthAnchor, constant: -8).isActive = true
+        page.add(specPad, after: 14)
+        page.section("Recommended for this Mac", recommendCard, footnote: modelNote)
+        page.section("Draft marketplace", draftMarket)
+        page.section("Accurate pass marketplace", accurateMarket)
+        page.section("On this Mac", downloadsCard, footnote: downloadsNote)
     }
 
-    private func selectModel(_ popup: NSPopUpButton, _ id: String) {
-        if let item = popup.itemArray.first(where: { ($0.representedObject as? String) == id }) {
-            popup.select(item)
+    private func marketButton(title: String, id: String, action: Selector, primary: Bool) -> NSButton {
+        let b = glassButton(title, role: primary ? .primary : .normal, size: .small, target: self, action: action)
+        b.identifier = NSUserInterfaceItemIdentifier(id)
+        return b
+    }
+
+    private func refreshMarket() {
+        guard let catalog else { return }
+        let ids = currentModelIds()
+        let rec = recommendedPair(catalog)
+        let host = accurateHost()
+        var spec = "\(machineChip()), \(machineMemoryGB()) GB, macOS \(machineMacOSMajor())."
+        if !host.isEmpty { spec += " Accurate pass on \(host)." }
+        specNote.stringValue = spec
+
+        recommendCard.removeAllRows()
+        let fastName = catalog.fast.first { $0.id == rec.fast }?.name ?? rec.fast
+        let accName = catalog.accurate.first { $0.id == rec.accurate }?.name ?? rec.accurate
+        let usingRec = ids.fast == rec.fast && ids.accurate == rec.accurate
+        recommendCard.add(formRow("Draft", subtitle: "Minutes after a recording lands.",
+                                  icon: IconTile("hare.fill", color: .systemTeal),
+                                  accessory: valueLabel(fastName)), separatorInset: 48)
+        recommendCard.add(formRow("Accurate pass", subtitle: host.isEmpty ? "Overnight on this Mac." : "On the GPU host.",
+                                  icon: IconTile("sparkles", color: .systemPurple),
+                                  accessory: valueLabel(accName)), separatorInset: 48)
+        recommendCard.add(formRow(usingRec ? "Using the recommended pair" : "Recommended pair",
+                                  subtitle: rec.reason,
+                                  icon: IconTile("checkmark.seal.fill", color: .systemBlue),
+                                  accessory: usingRec ? valueLabel("In use") : marketButton(title: "Use recommended", id: rec.level, action: #selector(useRecommended), primary: true)),
+                          separatorInset: 48)
+
+        draftMarket.removeAllRows()
+        for option in catalog.fast {
+            let inUse = option.id == ids.fast
+            let recommended = option.id == rec.fast
+            let accessory: NSView = inUse ? valueLabel("In use") : marketButton(title: "Use", id: "fast:\(option.id)", action: #selector(useMarketModel(_:)), primary: recommended)
+            draftMarket.add(formRow(option.name, subtitle: modelMarketSubtitle(option, accurate: false, recommended: recommended),
+                                    icon: IconTile(recommended ? "star.fill" : "hare.fill", color: recommended ? .systemBlue : .systemTeal),
+                                    accessory: accessory), separatorInset: 48)
         }
+
+        accurateMarket.removeAllRows()
+        for option in catalog.accurate {
+            let inUse = option.id == ids.accurate
+            let recommended = option.id == rec.accurate
+            let accessory: NSView = inUse ? valueLabel("In use") : marketButton(title: "Use", id: "accurate:\(option.id)", action: #selector(useMarketModel(_:)), primary: recommended)
+            accurateMarket.add(formRow(option.id == "off" ? "Off, keep the draft" : option.name,
+                                       subtitle: modelMarketSubtitle(option, accurate: true, recommended: recommended),
+                                       icon: IconTile(option.id == "off" ? "pause.circle.fill" : (recommended ? "star.fill" : "sparkles"),
+                                                      color: option.id == "off" ? .systemGray : (recommended ? .systemBlue : .systemPurple)),
+                                       accessory: accessory), separatorInset: 48)
+        }
+        modelNote.stringValue = "Pick a draft for the fast pass and a model for the accurate pass. The first use of a model downloads it. Next run picks this up. Transcripts already finished are left alone."
     }
 
     /// What the menus show before a choice file exists: the saved pair, else the installed draft, else the defaults.
@@ -605,42 +636,20 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         return (fastId, accurateId)
     }
 
-    private func modelNoteText() -> String {
-        guard let catalog else { return modelNote.stringValue }
-        let ids = currentModelIds()
-        let fast = catalog.fast.first { $0.id == ids.fast }
-        let acc = catalog.accurate.first { $0.id == ids.accurate }
-        var parts = ["\(machineChip()), \(machineMemoryGB()) GB."]
-        if let fast { parts.append(fast.blurb) }
-        if let acc { parts.append(acc.blurb) }
-        let host = accurateHost()
-        if let acc, acc.id != "off", !host.isEmpty {
-            let gpu = (acc.cuda ?? "").contains("0.6B") ? "0.6B, about 4 GB of GPU memory" : "1.7B, about 8 GB of GPU memory"
-            parts.append("On \(host) this runs at full precision (\(gpu)). 4-bit and 8-bit apply on this Mac only.")
-        } else if let acc, acc.id != "off", host.isEmpty {
-            let free = Double(machineMemoryGB()) - acc.ramGB
-            if free < 4 {
-                parts.append("Too little memory left on this Mac for that model.")
-            } else if free < 6 {
-                parts.append("Tight on this Mac: close other large apps, or run it overnight.")
-            }
-        }
-        parts.append("Also in the menus: 110M, Ultra, v3, Redux, 0.6B 4-bit, 1.7B 4-bit, Full, and Off.")
-        parts.append("Next run picks this up. The first use of a model downloads it. Transcripts already finished are left alone.")
-        return parts.joined(separator: " ")
-    }
-
-    @objc private func pickLevel(_ sender: NSButton) {
-        guard let id = sender.identifier?.rawValue,
-              let level = catalog?.levels.first(where: { $0.id == id }) else { return }
-        writeModelChoice(fast: level.fast, accurate: level.accurate, level: id)
+    @objc private func useRecommended() {
+        guard let catalog else { return }
+        let rec = recommendedPair(catalog)
+        writeModelChoice(fast: rec.fast, accurate: rec.accurate, level: rec.level)
         syncSettings()
     }
 
-    @objc private func pickModel() {
-        guard let fast = fastPopup.selectedItem?.representedObject as? String,
-              let accurate = accuratePopup.selectedItem?.representedObject as? String else { return }
-        let keep = catalog?.levels.first { $0.id == savedModelChoice()?.level && $0.fast == fast && $0.accurate == accurate }?.id
+    @objc private func useMarketModel(_ sender: NSButton) {
+        guard let raw = sender.identifier?.rawValue else { return }
+        let ids = currentModelIds()
+        var fast = ids.fast, accurate = ids.accurate
+        if raw.hasPrefix("fast:") { fast = String(raw.dropFirst(5)) }
+        if raw.hasPrefix("accurate:") { accurate = String(raw.dropFirst(9)) }
+        let keep = catalog?.levels.first { $0.fast == fast && $0.accurate == accurate }?.id
         writeModelChoice(fast: fast, accurate: accurate, level: keep)
         syncSettings()
     }
@@ -698,16 +707,96 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         reminderSwitch.state = d.bool(forKey: "reminderOn") ? .on : .off
         reminderDelay.selectItem(at: Self.delays.firstIndex(of: d.integer(forKey: "reminderMinutes")) ?? 3)
         reminderDelay.isEnabled = d.bool(forKey: "reminderOn")
+        refreshDownloads()
         iconPicker.sync()
         guard catalog != nil else { return }
+        refreshMarket()
+    }
+
+    private func refreshDownloads() {
+        downloadsCard.removeAllRows()
         let ids = currentModelIds()
-        selectModel(fastPopup, ids.fast)
-        selectModel(accuratePopup, ids.accurate)
-        let selected = recommendedLevelId(fast: ids.fast, accurate: ids.accurate, saved: savedModelChoice()?.level)
-        for b in levelButtons {
-            b.state = b.identifier?.rawValue == selected ? .on : .off
+        let inv = readModelInventory(fast: ids.fast, accurate: ids.accurate)
+        if let error = inv.error, !error.isEmpty {
+            downloadsNote.stringValue = error
+            downloadsCard.add(formRow("Could not read downloaded models",
+                                      subtitle: "The list comes from models.py next to the pipeline."),
+                              separatorInset: 48)
+            return
         }
-        modelNote.stringValue = modelNoteText()
+        if inv.items.isEmpty {
+            downloadsNote.stringValue = "The first run of a model downloads it. Unused downloads stay until you remove them here."
+            downloadsCard.add(formRow("Nothing downloaded yet",
+                                      subtitle: "Draft models, the accurate pass, and speaker labels appear here after they land.",
+                                      icon: IconTile("internaldrive", color: .systemGray)),
+                              separatorInset: 48)
+            return
+        }
+        downloadsNote.stringValue = "\(inv.total) downloaded. Unused models stay on disk until you remove them. A removed model downloads again the next time it is needed."
+        downloadsCard.add(formRow("Downloaded", subtitle: inv.unusedBytes > 0 ? "\(inv.unused) unused" : "Every download is in use",
+                                  icon: IconTile("internaldrive.fill", color: .systemBlue),
+                                  accessory: valueLabel(inv.total)),
+                          separatorInset: 48)
+        for item in inv.items {
+            var accessory: NSView = valueLabel(item.size)
+            if item.canRemove {
+                let remove = glassButton("Remove", role: .destructive, size: .small, target: self, action: #selector(removeDownloaded(_:)))
+                remove.identifier = NSUserInterfaceItemIdentifier(item.id)
+                accessory = hstack([valueLabel(item.size), remove], spacing: 8)
+            }
+            downloadsCard.add(formRow(item.name, subtitle: "\(item.role) · \(item.status)",
+                                      icon: IconTile(item.canRemove ? "externaldrive" : "checkmark.circle.fill",
+                                                     color: item.canRemove ? .systemOrange : .systemGreen),
+                                      accessory: accessory),
+                              separatorInset: 48)
+        }
+        if inv.unusedBytes > 0 {
+            downloadsCard.add(formRow("Unused downloads", subtitle: "Free \(inv.unused) without changing the models in use.",
+                                      icon: IconTile("trash", color: .systemRed),
+                                      accessory: glassButton("Remove unused", role: .destructive, target: self, action: #selector(removeUnusedDownloads))),
+                              separatorInset: 48)
+        }
+    }
+
+    private func confirmRemove(_ title: String, _ detail: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Remove")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    @objc private func removeDownloaded(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue else { return }
+        guard confirmRemove("Remove this download?",
+                            "The files leave this Mac. The next run downloads them again if that model is selected.") else { return }
+        let ids = currentModelIds()
+        let result = runModelsPy(["remove", id] + modelInventoryArgs(fast: ids.fast, accurate: ids.accurate))
+        if !result.ok {
+            let alert = NSAlert()
+            alert.messageText = "Could not remove the download"
+            alert.informativeText = result.error
+            alert.runModal()
+        }
+        refreshDownloads()
+    }
+
+    @objc private func removeUnusedDownloads() {
+        let ids = currentModelIds()
+        let inv = readModelInventory(fast: ids.fast, accurate: ids.accurate)
+        guard inv.unusedBytes > 0 else { return }
+        guard confirmRemove("Remove unused downloads?",
+                            "This frees \(inv.unused). Models in use stay. A removed model downloads again the next time it is needed.") else { return }
+        let result = runModelsPy(["prune"] + modelInventoryArgs(fast: ids.fast, accurate: ids.accurate))
+        if !result.ok {
+            let alert = NSAlert()
+            alert.messageText = "Could not remove unused downloads"
+            alert.informativeText = result.error
+            alert.runModal()
+        }
+        refreshDownloads()
     }
 
     @objc private func toggleReminder() {
@@ -775,7 +864,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             if let b = v as? NSButton { if !b.title.isEmpty { lines.append(b.title) }; return }
             v.subviews.forEach(walk)
         }
-        for p in Page.allCases { walk(pages[p]!.column) }
+        for p in Page.allCases {
+            if p == .lectures { lines.append(contentsOf: recordings.dumpLines()); continue }
+            walk(pages[p]!.column)
+        }
         try? lines.joined(separator: "\n").write(to: text, atomically: true, encoding: .utf8)
         // Off screen this draws on a white canvas without the window's background, so draw it light (dark mode's white
         // text would vanish). The colours are the system's own and follow the real window's appearance.
@@ -799,8 +891,12 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         for p in Page.allCases {
             select(p)
             window.contentView?.layoutSubtreeIfNeeded()
-            let doc = pages[p]!.scroll.documentView!
-            png(doc, image.deletingLastPathComponent().appendingPathComponent("page-\(p.title.lowercased()).png"))
+            if p == .lectures {
+                png(recordings, image.deletingLastPathComponent().appendingPathComponent("page-lectures.png"))
+            } else {
+                let doc = pages[p]!.scroll.documentView!
+                png(doc, image.deletingLastPathComponent().appendingPathComponent("page-\(p.title.lowercased()).png"))
+            }
         }
         select(first)
         png(window.contentView!, image)
@@ -813,7 +909,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     func demoRecord() { recordFromCard() }
     func demoStop() { stopClicked() }
     func demoScrollTop() {
-        guard let doc = pages[current]?.scroll.documentView else { return }
+        guard current != .lectures, let doc = pages[current]?.scroll.documentView else { return }
         doc.scroll(.zero)
         pages[current]?.scroll.reflectScrolledClipView(pages[current]!.scroll.contentView)
     }

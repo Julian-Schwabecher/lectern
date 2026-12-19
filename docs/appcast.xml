@@ -22,5 +22,39 @@ This is the first release Lectern can install from GitHub.
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v1.1/Lectern-1.1.zip" sparkle:edSignature="yWaZP6u6m4CYJ29owRHxWyNExrfBT5UnqHJIqw1DG9cfmd/zMrpE7uPdkjBX4/RBsjF8RLaBt4SOFmsHGRzxDw==" length="14401180" type="application/octet-stream" />
     </item>
+    <item>
+      <title>Lectern 1.2</title>
+      <sparkle:version>3</sparkle:version>
+      <sparkle:shortVersionString>1.2</sparkle:shortVersionString>
+      <pubDate>Sat, 19 Dec 2026 00:52:15 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 1.2
+
+- Lectures lists every recording and shows the selected transcript in the window.
+- The Schedule page class list can collapse.
+- A timetable photo keeps lecture blocks and leaves tutorials off the lecture schedule.
+- The draft pass uses Cohere Transcribe 2.0 Nano, and the overnight pass uses Cohere Transcribe 2.0.
+- The update prompt shows that version's release notes.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/1.2.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v1.2/Lectern-1.2.zip" sparkle:edSignature="SxzKjE7zuRBG5FUhTvNnr7EbywlmxhRW6lzGo+fXIT5SPnfjgwl/Og/l4Dm/TG/0jimXoDNWRSiSXMmJj2iVAw==" length="14470020" type="application/octet-stream" />
+    </item>
+    <item>
+      <title>Lectern 0.0.6</title>
+      <sparkle:version>5</sparkle:version>
+      <sparkle:shortVersionString>0.0.6</sparkle:shortVersionString>
+      <pubDate>Sat, 19 Dec 2026 01:02:08 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 0.0.6
+
+- While a lecture is recording, Lectern drafts finished stretches of audio and reuses those words after Stop.
+- Models is a marketplace that recommends a draft and an accurate model for this Mac.
+- Importing a timetable opens the lecture schedule directly, where the last day of classes can be set.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.6.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.6/Lectern-0.0.6.zip" sparkle:edSignature="lInzIo+Ngl5ogvVPfIGXFEOKappqGqnCoDBzF3HLINxkYL8+3QpNwKFbX8JAtPCO/3K6qOv5GSsoVnAJMjHpCw==" length="14487657" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>

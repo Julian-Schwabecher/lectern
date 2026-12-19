@@ -1052,7 +1052,7 @@ extension OnboardingWindow {
         guard let catalog = loadModelCatalog() else { return "" }
         let fast = catalog.fast.first { $0.id == setup.fastModel }
         let acc = catalog.accurate.first { $0.id == setup.accurateModel }
-        let also = "Other pairs, or no accurate pass, are in the status window's menus: 110M, Ultra, v3, Redux, 0.6B 4-bit, 1.7B 4-bit, Full, and Off."
+        let also = "Other pairs, or no accurate pass, are in the status window's menus: Parakeet, Qwen3-ASR, and Off."
         return ([fast?.blurb, acc?.blurb].compactMap { $0 } + [also]).joined(separator: " ")
     }
 
@@ -1542,8 +1542,8 @@ func runOnboardingSelftest(_ out: URL) {
     sample.save = "folder"
     sample.meetingsDir = out.appendingPathComponent("meetings").path
     sample.sources = ["mac", "files"]
-    sample.fastModel = "v2"
-    sample.accurateModel = "qwen17-8bit"
+    sample.fastModel = "cohere-nano"
+    sample.accurateModel = "cohere2"
     sample.schedule = "calendar"
     sample.useWordBank = true
     sample.classes = [SetupClass(name: "Physics", match: "PHYS110, Physics", folder: course.path)]

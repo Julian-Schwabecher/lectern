@@ -290,6 +290,9 @@ struct PipelineStatus {
         let rating: String?     // good | fair | poor; nil while a fast draft
         let transcript: URL
         let notes: URL?
+        let json: URL
+        let cls: String
+        let audio: URL?
     }
     var health: [String] = []   // ["All good."] or the problems
     var inbox = 0, drafts = 0, jobs = 0
@@ -320,6 +323,7 @@ struct ModelOption: Decodable {
     let blurb: String
     let ramGB: Double
     let vramGB: Double?
+    let diskMB: Int?
     let mlx: String?
     let cuda: String?
     let minMacOS: Int?
@@ -329,6 +333,7 @@ struct ModelOption: Decodable {
         case id, menu, name, blurb, mlx, cuda
         case ramGB = "ram_gb"
         case vramGB = "vram_gb"
+        case diskMB = "disk_mb"
         case minMacOS = "min_macos"
         case forHardware = "for"
     }
@@ -376,6 +381,10 @@ func loadModelCatalog() -> ModelCatalog? {
 
 func machineMemoryGB() -> Int {
     Int((Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824).rounded())
+}
+
+func machineMacOSMajor() -> Int {
+    ProcessInfo.processInfo.operatingSystemVersion.majorVersion
 }
 
 func machineChip() -> String {
@@ -431,6 +440,157 @@ func recommendedLevelId(fast: String, accurate: String, saved: String?) -> Strin
     return matches.first?.id
 }
 
+struct DownloadedModel {
+    let id: String
+    let name: String
+    let role: String
+    let status: String
+    let size: String
+    let canRemove: Bool
+}
+
+struct ModelInventory {
+    let total: String
+    let unused: String
+    let unusedBytes: Int
+    let items: [DownloadedModel]
+    let error: String?
+}
+
+func modelsScript() -> URL {
+    pipelineDir.appendingPathComponent("models.py")
+}
+
+/// Run models.py (inventory, remove, prune). Cache folders follow FLUIDAUDIO_MODELS and the Hugging Face hub env.
+func runModelsPy(_ args: [String]) -> (ok: Bool, json: [String: Any]?, error: String) {
+    let py = homebrewPython() ?? "/usr/bin/python3"
+    let script = modelsScript()
+    guard FileManager.default.fileExists(atPath: script.path) else {
+        return (false, nil, "models.py is missing (\(script.path))")
+    }
+    let p = Process(), out = Pipe(), err = Pipe()
+    p.executableURL = URL(fileURLWithPath: py)
+    p.arguments = [script.path] + args
+    var e = env
+    e["MODEL_CATALOG"] = modelCatalogURL().path
+    e["MODEL_CONFIG"] = modelChoiceURL().path
+    e["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+    p.environment = e
+    p.standardOutput = out
+    p.standardError = err
+    do { try p.run() } catch { return (false, nil, error.localizedDescription) }
+    p.waitUntilExit()
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    let errText = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if p.terminationStatus != 0 {
+        return (false, nil, errText.isEmpty ? "models.py exited \(p.terminationStatus)" : errText)
+    }
+    let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    return (true, obj, "")
+}
+
+func currentDiarizer() -> String {
+    let value = launchAgentEnv("meeting-transcriber", "DIARIZER")
+    return value.isEmpty ? "pyannote" : value
+}
+
+func modelInventoryArgs(fast: String, accurate: String) -> [String] {
+    ["--json", "--fast", fast, "--accurate", accurate, "--diarizer", currentDiarizer(), "--host", accurateHost()]
+}
+
+func readModelInventory(fast: String, accurate: String) -> ModelInventory {
+    let result = runModelsPy(["inventory"] + modelInventoryArgs(fast: fast, accurate: accurate))
+    guard result.ok, let obj = result.json else {
+        return ModelInventory(total: "", unused: "", unusedBytes: 0, items: [], error: result.error)
+    }
+    let items = (obj["items"] as? [[String: Any]] ?? []).compactMap { row -> DownloadedModel? in
+        guard let id = row["id"] as? String, let name = row["name"] as? String else { return nil }
+        return DownloadedModel(
+            id: id,
+            name: name,
+            role: row["role"] as? String ?? "",
+            status: row["status"] as? String ?? "",
+            size: row["size"] as? String ?? "",
+            canRemove: row["can_remove"] as? Bool ?? false
+        )
+    }
+    return ModelInventory(
+        total: obj["total"] as? String ?? "",
+        unused: obj["unused"] as? String ?? "",
+        unusedBytes: (obj["unused_bytes"] as? Int) ?? (obj["unused_bytes"] as? NSNumber)?.intValue ?? 0,
+        items: items,
+        error: nil
+    )
+}
+
+struct RecommendedPair {
+    let fast: String
+    let accurate: String
+    let level: String
+    let reason: String
+}
+
+/// The pair this machine should run: draft for the fast pass, accurate for overnight or the GPU host.
+func recommendedPair(_ catalog: ModelCatalog, host: String = accurateHost()) -> RecommendedPair {
+    let macos = machineMacOSMajor()
+    let gb = machineMemoryGB()
+    if !host.isEmpty {
+        let level = catalog.levels.first { $0.id == "gpu8" } ?? catalog.levels[0]
+        let fast = macos < 14 ? "v2" : level.fast
+        return RecommendedPair(
+            fast: fast, accurate: level.accurate, level: level.id,
+            reason: "The accurate pass runs on \(host). Cohere Transcribe 2.0 is the default on a GPU with 8 GB; Nano if that GPU has 4 GB."
+        )
+    }
+    let levelId = thisMacLevelId(catalog.levels) ?? (gb >= 16 ? "16" : "8")
+    let level = catalog.levels.first { $0.id == levelId } ?? catalog.levels[0]
+    var fast = level.fast
+    var reason: String
+    if gb <= 8 {
+        reason = "This Mac has \(gb) GB. Cohere Nano for the draft and the accurate pass keeps both jobs inside memory."
+    } else {
+        reason = "This Mac has \(gb) GB. Nano drafts in minutes; Cohere Transcribe 2.0 runs overnight."
+    }
+    if macos < 14 {
+        fast = "v2"
+        reason += " Nano needs macOS 14, so the draft is Parakeet v2."
+    }
+    return RecommendedPair(fast: fast, accurate: level.accurate, level: level.id, reason: reason)
+}
+
+func modelFitsMacOS(_ option: ModelOption) -> Bool {
+    guard let need = option.minMacOS else { return true }
+    return machineMacOSMajor() >= need
+}
+
+/// Short marketplace line: task, languages or hardware, memory, disk, and whether it fits this machine.
+func modelMarketSubtitle(_ option: ModelOption, accurate: Bool, recommended: Bool) -> String {
+    var parts: [String] = []
+    if recommended { parts.append("Recommended") }
+    if let hw = option.forHardware { parts.append(hw) }
+    if accurate {
+        if option.id == "off" {
+            parts.append("keeps the draft")
+        } else if !accurateHost().isEmpty {
+            if let vram = option.vramGB { parts.append("GPU \(Int(vram)) GB") }
+        } else {
+            parts.append(String(format: "%.1f GB memory", option.ramGB))
+            let room = modelRoom(ramGB: option.ramGB, memoryGB: machineMemoryGB())
+            if option.id != "off" { parts.append(room == "fits" ? "fits this Mac" : room) }
+        }
+    } else {
+        parts.append(String(format: "%.1f GB memory", option.ramGB))
+        if let disk = option.diskMB { parts.append("\(disk) MB download") }
+        if !modelFitsMacOS(option), let need = option.minMacOS {
+            parts.append("needs macOS \(need)")
+        } else {
+            parts.append("fits this Mac")
+        }
+    }
+    return parts.joined(separator: " · ")
+}
+
 func modelMenuTitle(_ option: ModelOption, accurate: Bool, hostIsEmpty: Bool) -> String {
     var title = option.menu
     if let hw = option.forHardware { title += " — \(hw)" }
@@ -480,34 +640,9 @@ func lectureHeading(_ stem: String, cls: String) -> (when: String, title: String
     return (when, rest.isEmpty ? cls : "\(cls) – \(rest)")
 }
 
-/// The newest transcripts across the class folders.
+/// The newest transcripts, for callers that still want a short list.
 func recentLectures(_ count: Int) -> [PipelineStatus.Lecture] {
-    let fm = FileManager.default
-    var found: [(stem: String, file: URL, cls: String)] = []
-    for cls in (try? fm.contentsOfDirectory(atPath: transcripts.path)) ?? [] {
-        let folder = transcripts.appendingPathComponent(cls)
-        var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: folder.path, isDirectory: &isDir), isDir.boolValue else { continue }
-        for f in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where f.hasSuffix(".json") && !f.hasSuffix(".fast.json") {
-            found.append((String(f.dropLast(5)), folder.appendingPathComponent(f), cls))
-        }
-    }
-    let newest = found.filter { $0.stem.range(of: #"^\d{4}-\d{2}-\d{2}"#, options: .regularExpression) != nil }
-        .sorted { $0.stem > $1.stem }.prefix(count)
-    return newest.compactMap { item in
-        guard let head = lectureHeading(item.stem, cls: item.cls) else { return nil }
-        let folder = item.file.deletingLastPathComponent()
-        let d = (try? JSONSerialization.jsonObject(with: Data(contentsOf: item.file))) as? [String: Any] ?? [:]
-        let rating = (d["quality"] as? [String: Any])?["rating"] as? String
-        let detail: String
-        if d["alternate_of"] != nil { detail = "Second recording" }
-        else if let rating { detail = "Audio \(rating)" }
-        else { detail = (d["engine"] as? String) == "qwen3-asr" ? "Accurate" : "Fast draft" }
-        let notes = folder.appendingPathComponent("\(item.stem).notes.md")
-        return .init(when: head.when, title: head.title, detail: detail, rating: rating,
-                     transcript: folder.appendingPathComponent("\(item.stem).md"),
-                     notes: fm.fileExists(atPath: notes.path) ? notes : nil)
-    }
+    Array(allRecordings().prefix(count))
 }
 
 func readPipelineStatus() -> PipelineStatus {
@@ -529,7 +664,7 @@ func readPipelineStatus() -> PipelineStatus {
         s.jobs += 1
     }
     s.host = accurateHost()
-    s.lectures = recentLectures(6)
+    s.lectures = allRecordings()
     return s
 }
 
@@ -668,7 +803,7 @@ func refreshPipelineAgents() -> [String] {
         args: [py, script.path],
         interval: 600, nice: 5, watch: true,
         defaults: ["DIARIZER": "pyannote", "CLASSIFIER": "rules", "NOTES": "0",
-                   "ASR_MODEL": "v2", "ONLY_ON_AC": "0", "TRANSCRIBE_WHEN": "soon",
+                   "ASR_MODEL": "cohere-nano", "ONLY_ON_AC": "0", "TRANSCRIBE_WHEN": "soon",
                    "MEETINGS_DIR": meetings])
     let nightBusy = installPipelineAgent(
         suffix: "meeting-transcriber.nightly",
@@ -708,6 +843,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var timer: Timer?
     private var status = ""
     private var worker: Process?
+    private var liveWorker: Process?
+    private var liveAudio: URL?
+    private var liveCache: URL?
+    private var liveStopFile: URL?
     private var activity: NSObjectProtocol?
     private var saveDirOverride: URL?
     private var saveDir: URL { saveDirOverride ?? inbox }
@@ -794,7 +933,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.mainMenu = mainMenu()
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
         let leftovers = ((try? FileManager.default.contentsOfDirectory(atPath: workDir.path)) ?? [])
-            .filter { $0.hasSuffix(".m4a") }
+            .filter { $0.hasSuffix(".m4a") || $0.hasSuffix(".caf") }
         if !leftovers.isEmpty {
             status = "\(leftovers.count) unsaved recording(s) in Application Support/Lectern: see README “Recovering”"
         }
@@ -876,6 +1015,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusWindow().fill(readPipelineStatus())
             statusWindow().fill(readPipelineStatus())
             statusWindow().dump(toText: out.appendingPathComponent("status.txt"), image: out.appendingPathComponent("status.png"))
+            statusWindow().setClassListOpen(false)
+            statusWindow().dump(toText: out.appendingPathComponent("status-collapsed.txt"), image: out.appendingPathComponent("status-collapsed.png"))
             try? menuDump().write(to: out.appendingPathComponent("menu.txt"), atomically: true, encoding: .utf8)
             exit(0)
         }
@@ -888,8 +1029,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let i = args.firstIndex(of: "--selftest-import"), i + 3 < args.count {
             let url = URL(fileURLWithPath: args[i + 1])
             let day = dayArgument(args[i + 2])
-            let loaded = (try? loadSchedule(at: url)) ?? (text: "", boxes: [])
-            let slots = parseUploadedSchedule(loaded.text, from: day, nicknames: vocabNicknames(), classes: vocabClasses(), boxes: loaded.boxes, until: endDateArgument(args))
+            let loaded = (try? loadSchedule(at: url)) ?? (text: "", boxes: [], image: nil)
+            let slots = parseUploadedSchedule(loaded.text, from: day, nicknames: vocabNicknames(), classes: vocabClasses(), boxes: loaded.boxes, image: loaded.image, until: endDateArgument(args))
             writeSlotFile(slots, args[i + 3], text: loaded.text)
         }
         // `--selftest-import-ui <file> <yyyy-MM-dd> <folder>`: the window a successful upload shows
@@ -899,8 +1040,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let day = dayArgument(args[i + 2])
             let out = URL(fileURLWithPath: args[i + 3])
             try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-            let loaded = (try? loadSchedule(at: url)) ?? (text: "", boxes: [])
-            let slots = parseUploadedSchedule(loaded.text, from: day, nicknames: vocabNicknames(), classes: vocabClasses(), boxes: loaded.boxes)
+            let loaded = (try? loadSchedule(at: url)) ?? (text: "", boxes: [], image: nil)
+            let slots = parseUploadedSchedule(loaded.text, from: day, nicknames: vocabNicknames(), classes: vocabClasses(), boxes: loaded.boxes, image: loaded.image)
             let review = ScheduleReviewWindow()
             review.fill(slots: slots, source: url.lastPathComponent)
             review.dump(toText: out.appendingPathComponent("import.txt"), image: out.appendingPathComponent("import.png"))
@@ -984,11 +1125,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // install.sh installs only what a first draft needs. The accurate pass's tools (mlx-audio, a few GB with its
     // model) are only needed when that pass runs on this Mac. They install in the background, into the log.
 
-    /// mlx-audio in Application Support/Lectern/venv, as install-accurate.sh leaves it.
+    /// mlx-audio with Cohere Transcribe 2 in Application Support/Lectern/venv, as install-accurate.sh leaves it.
     private var accurateToolsReady: Bool {
         let lib = lecternSupportDir.appendingPathComponent("venv/lib")
         let versions = (try? FileManager.default.contentsOfDirectory(atPath: lib.path)) ?? []
-        return versions.contains { FileManager.default.fileExists(atPath: lib.appendingPathComponent("\($0)/site-packages/mlx_audio").path) }
+        return versions.contains {
+            FileManager.default.fileExists(atPath: lib.appendingPathComponent("\($0)/site-packages/mlx_audio/stt/models/cohere_asr_v2").path)
+        }
     }
 
     @discardableResult
@@ -1204,7 +1347,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         self.tell("No text in the image", "The paste didn't contain any words Lectern could read.")
                         return
                     }
-                    self.finishImport(text: text, boxes: boxes, name: "Pasted image")
+                    self.finishImport(text: text, boxes: boxes, name: "Pasted image", image: cg)
                 }
             }
             return
@@ -1220,7 +1363,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 let loaded = try loadSchedule(at: url)
-                DispatchQueue.main.async { self.finishImport(text: loaded.text, boxes: loaded.boxes, name: url.lastPathComponent) }
+                DispatchQueue.main.async { self.finishImport(text: loaded.text, boxes: loaded.boxes, name: url.lastPathComponent, image: loaded.image) }
             } catch {
                 let message = error.localizedDescription
                 DispatchQueue.main.async { self.tell("Couldn't read \(url.lastPathComponent)", message) }
@@ -1228,94 +1371,55 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Checkbox and date for the last day of classes, shown when a schedule is imported.
-    private final class LastDayBox: NSView {
-        let check = NSButton(checkboxWithTitle: "Last day of classes", target: nil, action: nil)
-        let picker = NSDatePicker()
-
-        init(existing: Date?) {
-            super.init(frame: NSRect(x: 0, y: 0, width: 280, height: 54))
-            check.frame = NSRect(x: 0, y: 30, width: 240, height: 20)
-            check.target = self
-            check.action = #selector(sync)
-            picker.frame = NSRect(x: 18, y: 2, width: 180, height: 24)
-            picker.datePickerStyle = .textFieldAndStepper
-            picker.datePickerElements = .yearMonthDay
-            let today = Calendar.current.startOfDay(for: Date())
-            picker.minDate = today
-            picker.dateValue = Calendar.current.date(byAdding: .month, value: 3, to: today) ?? today
-            if let existing {
-                if existing < today { picker.minDate = existing }
-                picker.dateValue = existing
-                check.state = .on
-            }
-            addSubview(check)
-            addSubview(picker)
-            sync()
-        }
-
-        required init?(coder: NSCoder) { nil }
-
-        @objc private func sync() { picker.isEnabled = check.state == .on }
-
-        var lastDay: Date? {
-            check.state == .on ? Calendar.current.startOfDay(for: picker.dateValue) : nil
-        }
-    }
-
-    private struct ImportChoice {
-        var lastDay: Date?
-    }
-
-    /// After a schedule parses, ask whether it should stop on the last day of classes. Cancel leaves the current schedule alone.
-    private func confirmImport(name: String, parsed: [ClassSlot], existing: Date?) -> ImportChoice? {
-        let preview = parsed.prefix(6).map { "• \($0.label)" }.joined(separator: "\n")
-        let more = parsed.count > 6 ? "\n• … and \(parsed.count - 6) more" : ""
-        let noun = parsed.count == 1 ? "class" : "classes"
-        let box = LastDayBox(existing: existing)
-        let a = NSAlert()
-        a.messageText = "Schedule from \(name)"
-        a.informativeText = "\(parsed.count) \(noun) in the next 14 days. A weekly timetable keeps rolling forward until you set the last day of classes.\n\n\(preview)\(more)"
-        a.addButton(withTitle: "Use this schedule")
-        a.addButton(withTitle: "Cancel")
-        a.accessoryView = box
-        NSApp.activate(ignoringOtherApps: true)
-        guard a.runModal() == .alertFirstButtonReturn else { return nil }
-        return ImportChoice(lastDay: box.lastDay)
-    }
-
-    private func finishImport(text: String, boxes: [OcrBox], name: String) {
+    /// A parsed upload is kept and the lecture schedule opens. The last day of classes is set there.
+    private func finishImport(text: String, boxes: [OcrBox], name: String, image: CGImage? = nil) {
         let nicks = vocabNicknames()
         let classes = vocabClasses()
-        let parsed = parseUploadedSchedule(text, from: Date(), nicknames: nicks, classes: classes, boxes: boxes)
+        let parsed = parseUploadedSchedule(text, from: Date(), nicknames: nicks, classes: classes, boxes: boxes, image: image)
         if parsed.isEmpty {
             appendLog("record-reminder: upload \(name) had no classes. text: \(text.prefix(400))")
             tell("No classes in \(name)", "Lectern looks for a course it knows — a code like MATH101, or a name from that class's @match: list — together with a start time. Labs, practicals, studios and tutorials you didn't ask to record are left out.")
             return
         }
-        let existing = loadUpload()?.endDate.flatMap(scheduleDay)
-        guard let choice = confirmImport(name: name, parsed: parsed, existing: existing) else { return }
-        let kept = storedScheduleText(text, boxes: boxes, from: Date(), nicknames: nicks, classes: classes)
-        let slots = parseUploadedSchedule(kept, from: Date(), nicknames: nicks, classes: classes, until: choice.lastDay)
+        let kept = storedScheduleText(text, boxes: boxes, from: Date(), nicknames: nicks, classes: classes, image: image)
+        let lastDay = loadUpload()?.endDate.flatMap(scheduleDay)
+        let slots = parseUploadedSchedule(kept, from: Date(), nicknames: nicks, classes: classes, until: lastDay)
         if slots.isEmpty {
-            let when = choice.lastDay.map { stamp($0, "MMM d") } ?? "that day"
+            let when = lastDay.map { stamp($0, "MMM d") } ?? "that day"
             tell("No classes through \(when)", "The last day of classes is before the next class on this schedule. Import again and pick a later day, or leave the last day unset.")
             return
         }
-        let stored = StoredUpload(fileName: name, text: kept, endDate: choice.lastDay.map(scheduleDayString))
+        let stored = StoredUpload(fileName: name, text: kept, endDate: lastDay.map(scheduleDayString))
         if let data = try? JSONEncoder().encode(stored) {
             try? data.write(to: uploadFile, options: .atomic)
         }
         UserDefaults.standard.set(true, forKey: "reminderOn")
         scheduleCleared = false
         uploadedName = name
-        uploadedEnd = choice.lastDay
+        uploadedEnd = lastDay
         applySchedule(slots, source: "uploaded \(name)")
         let review = scheduleReview ?? ScheduleReviewWindow()
         scheduleReview = review
         review.onSave = { [unowned self] slots, text in self.saveCorrection(slots, text: text) }
-        let through = choice.lastDay.map { stamp($0, "MMM d") }
-        review.present(slots: slots, source: name, through: through, until: choice.lastDay)
+        review.onLastDay = { [unowned self] day in self.saveLastDay(day) }
+        review.present(slots: slots, source: name, until: lastDay)
+    }
+
+    /// The lecture schedule's last-day control. A day before the next class is refused.
+    private func saveLastDay(_ day: Date?) {
+        guard var up = loadUpload() else { return }
+        let slots = parseUploadedSchedule(up.text, from: Date(), nicknames: vocabNicknames(), classes: vocabClasses(), until: day)
+        if slots.isEmpty {
+            let when = day.map { stamp($0, "MMM d") } ?? "that day"
+            tell("No classes through \(when)", "The last day of classes is before the next class on this schedule. Pick a later day, or leave the last day unset.")
+            scheduleReview?.present(slots: self.slots, source: up.fileName, until: uploadedEnd)
+            return
+        }
+        up.endDate = day.map(scheduleDayString)
+        if let data = try? JSONEncoder().encode(up) { try? data.write(to: uploadFile, options: .atomic) }
+        uploadedEnd = day
+        applySchedule(slots, source: "uploaded \(up.fileName)")
+        scheduleReview?.show(slots: slots, until: day)
     }
 
     /// A correction on the lecture schedule replaces the stored weekly lines, so the next read keeps it.
@@ -1785,12 +1889,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func beginRecording() {
-        let url = workDir.appendingPathComponent("meeting-\(UUID().uuidString).m4a")
+        // PCM CAF stays readable while the lecture is still being written. Stop converts it to the Inbox m4a.
+        let url = workDir.appendingPathComponent("meeting-\(UUID().uuidString).caf")
         let settings: [String: Any] = [
-            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVFormatIDKey: kAudioFormatLinearPCM,
             AVSampleRateKey: 48_000,
             AVNumberOfChannelsKey: 1,
-            AVEncoderBitRateKey: 96_000,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
         ]
         do {
             let r = try AVAudioRecorder(url: url, settings: settings)
@@ -1800,6 +1908,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             marks = []
             closeBanner()   // a record reminder is answered once anything records
             startRecordingClock()
+            startLiveDraft(audio: url)
         } catch {
             status = "Recording failed: \(error.localizedDescription)"
         }
@@ -1846,6 +1955,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !isRecording else { return }
         let url = workDir.appendingPathComponent("meeting-\(UUID().uuidString).m4a")
         let rec = SystemAudioRecorder(url: url)
+        rec.liveURL = workDir.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".live.caf")
         rec.onStopped = { [weak self] error in
             guard let self, self.systemRecorder === rec, let error else { return }
             self.stop()
@@ -1874,6 +1984,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         return
                     }
                     self.systemAudioStarting = false
+                    if let live = rec.liveURL { self.startLiveDraft(audio: live) }
                     self.refresh()
                 }
             } catch {
@@ -2010,6 +2121,90 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// Burst-transcribe finished CAF chunks while recording. Self-tests skip this so they stay short.
+    private func startLiveDraft(audio: URL) {
+        stopLiveDraft(wait: false)
+        if CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") }) { return }
+        if env["LIVE_DRAFT"] == "0" { return }
+        let py = homebrewPython() ?? "/usr/bin/python3"
+        let cache = workDir.appendingPathComponent(audio.deletingPathExtension().lastPathComponent + ".draft.json")
+        let stopFile = workDir.appendingPathComponent(audio.deletingPathExtension().lastPathComponent + ".stop")
+        try? FileManager.default.removeItem(at: cache)
+        try? FileManager.default.removeItem(at: stopFile)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: py)
+        p.arguments = [script.path, "--live", audio.path, "--cache", cache.path, "--stop-file", stopFile.path]
+        var e = env
+        let plist = launchAgentsDir.appendingPathComponent("com.\(NSUserName()).meeting-transcriber.plist")
+        if let agent = (NSDictionary(contentsOf: plist) as? [String: Any])?["EnvironmentVariables"] as? [String: String] {
+            e.merge(agent) { _, b in b }
+        }
+        e["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+        e["FLUIDAUDIO_BIN"] = e["FLUIDAUDIO_BIN"] ?? fluidBinary()
+        e["MEETINGS_DIR"] = meetingsDir.path
+        p.environment = e
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do {
+            try p.run()
+            liveWorker = p
+            liveAudio = audio
+            liveCache = cache
+            liveStopFile = stopFile
+        } catch {
+            liveWorker = nil
+        }
+    }
+
+    private func stopLiveDraft(wait: Bool) {
+        if let stop = liveStopFile {
+            FileManager.default.createFile(atPath: stop.path, contents: Data())
+        }
+        if wait, let p = liveWorker, p.isRunning {
+            let deadline = Date().addingTimeInterval(180)
+            while p.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
+            if p.isRunning { p.terminate() }
+        }
+        liveWorker = nil
+    }
+
+    private func finishLiveDraft(beside dest: URL) {
+        let cache = liveCache
+        let stop = liveStopFile
+        let worker = liveWorker
+        liveWorker = nil
+        liveCache = nil
+        liveStopFile = nil
+        liveAudio = nil
+        guard let cache, worker != nil else {
+            try? Data().write(to: readySidecar(for: dest))
+            kickDraftAgent()
+            return
+        }
+        try? Data().write(to: draftPendingSidecar(for: dest))
+        try? Data().write(to: readySidecar(for: dest))
+        DispatchQueue.global(qos: .utility).async {
+            if let worker, worker.isRunning {
+                let deadline = Date().addingTimeInterval(180)
+                while worker.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
+                if worker.isRunning { worker.terminate() }
+            }
+            let destCache = draftSidecar(for: dest)
+            if FileManager.default.fileExists(atPath: cache.path) {
+                try? FileManager.default.removeItem(at: destCache)
+                try? FileManager.default.moveItem(at: cache, to: destCache)
+            }
+            try? FileManager.default.removeItem(at: draftPendingSidecar(for: dest))
+            if let stop { try? FileManager.default.removeItem(at: stop) }
+            if let leftovers = try? FileManager.default.contentsOfDirectory(at: self.workDir, includingPropertiesForKeys: nil) {
+                for url in leftovers where url.lastPathComponent.hasSuffix(".live.caf") {
+                    try? FileManager.default.removeItem(at: url)
+                }
+            }
+            kickDraftAgent()
+        }
+    }
+
     @objc private func stop() {
         guard isRecording, let tmp = tempURL else { return }
         systemStartID = UUID()
@@ -2018,6 +2213,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             s.onStopped = nil
             s.stop()
             systemRecorder = nil
+        }
+        if let stop = liveStopFile {
+            FileManager.default.createFile(atPath: stop.path, contents: Data())
         }
         systemAudioStarting = false
         recordSource = nil
@@ -2032,11 +2230,24 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             while FileManager.default.fileExists(atPath: dest.path) {
                 dest = saveDir.appendingPathComponent("\(f.string(from: startedAt ?? Date())) \(safe) (\(n)).m4a"); n += 1
             }
-            try FileManager.default.moveItem(at: tmp, to: dest)
+            if tmp.pathExtension.lowercased() == "caf" {
+                let m4a = tmp.deletingPathExtension().appendingPathExtension("m4a")
+                do {
+                    try cafToM4a(tmp, m4a)
+                    try FileManager.default.moveItem(at: m4a, to: dest)
+                    try? FileManager.default.removeItem(at: tmp)
+                } catch {
+                    dest = dest.deletingPathExtension().appendingPathExtension("caf")
+                    try FileManager.default.moveItem(at: tmp, to: dest)
+                }
+            } else {
+                try FileManager.default.moveItem(at: tmp, to: dest)
+            }
             writeMarks(beside: dest)
             try? FileManager.default.removeItem(at: marksURL(for: tmp))
             marks = []
             tempURL = nil
+            finishLiveDraft(beside: dest)
             status = "Saved “\(dest.lastPathComponent)”; transcribing in the background"
         } catch {
             status = "Could not save: \(error.localizedDescription)"

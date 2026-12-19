@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Accurate-pass worker: transcribe a recording turn by turn with Qwen3-ASR.
+"""Accurate-pass worker: transcribe a recording turn by turn.
 
 Called by transcribe_meetings.py, on this Mac or over SSH on a machine with an NVIDIA GPU:
   accurate_worker.py <audio.wav|.flac> <segments.json> <out.json>
 
 ACCURATE_BACKEND picks how the model runs:
-  mlx   (default) mlx-audio on Apple silicon, in vendor/venv; 8-bit weights
-  cuda  the qwen-asr package (transformers, bf16) on an NVIDIA GPU, pieces in batches
+  mlx   (default) mlx-audio on Apple silicon, in vendor/venv
+  cuda  transformers on an NVIDIA GPU (Cohere Transcribe 2.0, or qwen-asr for Qwen3-ASR)
 
 segments.json: {"segments": [[start, end, speaker, draft_text or null], ...], "hotwords": [...]}
 out.json:      {"model": ..., "turns": [{"speaker", "start", "end", "text", "kept_draft"}, ...]}
@@ -28,10 +28,10 @@ import re
 import sys
 
 BACKEND = os.environ.get("ACCURATE_BACKEND", "mlx")
-# The menu's model choice (models.py) sets ACCURATE_MODEL to a Qwen3-ASR repo before
-# this process starts. Unset, the measured default stays: 1.7B 8-bit on the Mac, bf16 on CUDA.
-MODEL = os.environ.get("ACCURATE_MODEL") or (
-    "Qwen/Qwen3-ASR-1.7B" if BACKEND == "cuda" else "mlx-community/Qwen3-ASR-1.7B-8bit")
+# The menu's model choice (models.py) sets ACCURATE_MODEL before this process starts.
+# Unset, the default is Cohere Transcribe 2.0.
+MODEL = os.environ.get("ACCURATE_MODEL") or "CohereLabs/cohere-transcribe-2.0"
+COHERE = "cohere-transcribe-2" in MODEL.lower()
 SR = 16000
 PIECE = 30.0        # longest stretch sent to the model at once (s)
 RETRY_PIECE = 15.0  # piece length when a turn is redone
@@ -119,6 +119,50 @@ class CUDAModel:
         return [(r.text or "").strip() for r in out]
 
 
+class CohereMLXModel:
+    def __init__(self):
+        from mlx_audio.stt.utils import load_model
+        self.model = load_model(MODEL)
+
+    def transcribe(self, clips, hotwords, penalty=None):
+        out = []
+        for clip in clips:
+            result = self.model.generate(clip, language="en", transcript_mode="verbatim",
+                                         sample_rate=SR)
+            out.append((getattr(result, "text", None) or "").strip())
+        return out
+
+
+class CohereCUDAModel:
+    def __init__(self):
+        import torch
+        from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+        self.torch = torch
+        self.processor = AutoProcessor.from_pretrained(MODEL)
+        self.model = AutoModelForSpeechSeq2Seq.from_pretrained(
+            MODEL, dtype=torch.bfloat16, device_map="cuda:0")
+
+    def transcribe(self, clips, hotwords, penalty=None):
+        texts = []
+        for clip in clips:
+            inputs = self.processor.apply_transcription_request(
+                clip, language="en", transcript_mode="verbatim")
+            inputs = inputs.to(self.model.device, dtype=self.model.dtype)
+            outputs = self.model.generate(**inputs)
+            decoded = self.processor.decode(
+                outputs, skip_special_tokens=True,
+                audio_chunk_index=getattr(inputs, "audio_chunk_index", None))
+            text = decoded[0] if isinstance(decoded, (list, tuple)) else decoded
+            texts.append((text or "").strip())
+        return texts
+
+
+def load_accurate_model():
+    if COHERE:
+        return CohereCUDAModel() if BACKEND == "cuda" else CohereMLXModel()
+    return CUDAModel() if BACKEND == "cuda" else MLXModel()
+
+
 def piece_texts(model, audio, spans, hotwords, draft_runs):
     """Text for each (start, end) span. A piece that looped or echoed the hotword list is
     redone with a repetition penalty and no hotwords; None where that fails as well."""
@@ -135,7 +179,7 @@ def piece_texts(model, audio, spans, hotwords, draft_runs):
 
 
 def plausible(text, draft):
-    """The draft's word count is the gauge of how much was said: Parakeet rarely drops or
+    """The draft's word count is the gauge of how much was said: the draft rarely drops or
     invents whole sentences. Speech the draft has no words for passes."""
     if draft is None:
         return True
@@ -184,7 +228,7 @@ def main():
     audio, sr = sf.read(wav_path, dtype="float32")
     assert sr == SR, f"expected {SR} Hz audio, got {sr}"
 
-    model = CUDAModel() if BACKEND == "cuda" else MLXModel()
+    model = load_accurate_model()
     hotwords = spec.get("hotwords") or None
     segments = [s for s in sorted(spec["segments"], key=lambda s: s[0]) if s[1] - s[0] >= MIN_LEN]
     turns = []

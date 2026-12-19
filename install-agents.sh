@@ -39,11 +39,19 @@ if (( ${#need} )); then
 fi
 find_python >/dev/null
 
-# 2. FluidAudio: the draft (Parakeet) and the speaker labels, on the Neural Engine.
-if [[ ! -d "$HERE/vendor/FluidAudio" ]]; then
-  git clone --depth 1 https://github.com/FluidInference/FluidAudio "$HERE/vendor/FluidAudio"
+# 2. FluidAudio: the draft (Cohere Transcribe 2.0 Nano, or Parakeet) and the speaker labels, on the Neural Engine.
+FLUID="$HERE/vendor/FluidAudio"
+CLI="$FLUID/.build/release/fluidaudiocli"
+if [[ ! -d "$FLUID" ]]; then
+  git clone --depth 1 https://github.com/FluidInference/FluidAudio "$FLUID"
 fi
-if [[ ! -x "$HERE/vendor/FluidAudio/.build/release/fluidaudiocli" ]]; then
-  (cd "$HERE/vendor/FluidAudio" && swift build -c release --product fluidaudiocli)
+if [[ -x "$CLI" ]] && ! "$CLI" cohere-transcribe --help 2>&1 | grep -q '2.0-nano'; then
+  echo "install-agents: updating FluidAudio for Cohere Transcribe 2.0"
+  git -C "$FLUID" fetch --depth 1 origin main
+  git -C "$FLUID" merge --ff-only FETCH_HEAD
+  rm -f "$CLI"
+fi
+if [[ ! -x "$CLI" ]]; then
+  (cd "$FLUID" && swift build -c release --product fluidaudiocli)
 fi
 echo "install-agents: $(date '+%Y-%m-%d %H:%M:%S') Python and FluidAudio are ready"

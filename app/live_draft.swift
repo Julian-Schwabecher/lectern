@@ -1,0 +1,117 @@
+// Readable audio for the draft that runs while a lecture is still recording.
+// A growing .m4a has no index until Stop, so the microphone writes PCM CAF and
+// system audio writes a PCM CAF sidecar. ffmpeg can read either file mid-class.
+import AVFoundation
+import Foundation
+
+func ffmpegBinary() -> String {
+    for path in ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"] {
+        if FileManager.default.isExecutableFile(atPath: path) { return path }
+    }
+    return "ffmpeg"
+}
+
+/// Inbox archive: 48 kHz mono AAC, same as the old AVAudioRecorder file.
+func cafToM4a(_ caf: URL, _ m4a: URL) throws {
+    try? FileManager.default.removeItem(at: m4a)
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: ffmpegBinary())
+    p.arguments = ["-nostdin", "-y", "-i", caf.path, "-ac", "1", "-ar", "48000",
+                   "-c:a", "aac", "-b:a", "96k", m4a.path]
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    try p.run()
+    p.waitUntilExit()
+    guard p.terminationStatus == 0, FileManager.default.fileExists(atPath: m4a.path) else {
+        throw NSError(domain: "lectern", code: 10,
+                      userInfo: [NSLocalizedDescriptionKey: "could not write the Inbox m4a"])
+    }
+}
+
+/// 48 kHz mono PCM CAF. The header stays readable while samples are still arriving.
+final class LiveCafWriter {
+    let url: URL
+    private var file: AVAudioFile?
+    private var converter: AVAudioConverter?
+    private let format: AVAudioFormat
+
+    init(url: URL) throws {
+        self.url = url
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 48_000,
+                                         channels: 1, interleaved: true) else {
+            throw NSError(domain: "lectern", code: 11,
+                          userInfo: [NSLocalizedDescriptionKey: "could not make the live audio format"])
+        }
+        self.format = format
+        try? FileManager.default.removeItem(at: url)
+        file = try AVAudioFile(forWriting: url, settings: format.settings)
+    }
+
+    func write(_ buffer: AVAudioPCMBuffer) throws {
+        guard let file else { return }
+        let converted = try convert(buffer)
+        try file.write(from: converted)
+    }
+
+    func close() {
+        file = nil
+        converter = nil
+    }
+
+    private func convert(_ buffer: AVAudioPCMBuffer) throws -> AVAudioPCMBuffer {
+        if buffer.format.sampleRate == format.sampleRate,
+           buffer.format.channelCount == format.channelCount,
+           buffer.format.commonFormat == format.commonFormat,
+           buffer.format.isInterleaved == format.isInterleaved {
+            return buffer
+        }
+        if converter == nil || converter?.inputFormat != buffer.format || converter?.outputFormat != format {
+            converter = AVAudioConverter(from: buffer.format, to: format)
+        }
+        guard let converter else {
+            throw NSError(domain: "lectern", code: 12,
+                          userInfo: [NSLocalizedDescriptionKey: "could not convert live audio"])
+        }
+        let ratio = format.sampleRate / max(buffer.format.sampleRate, 1)
+        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32
+        guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: max(capacity, 1)) else {
+            throw NSError(domain: "lectern", code: 13,
+                          userInfo: [NSLocalizedDescriptionKey: "could not convert live audio"])
+        }
+        var consumed = false
+        var convError: NSError?
+        let status = converter.convert(to: out, error: &convError) { _, inputStatus in
+            if consumed {
+                inputStatus.pointee = .noDataNow
+                return nil
+            }
+            consumed = true
+            inputStatus.pointee = .haveData
+            return buffer
+        }
+        if status == .error {
+            throw convError ?? NSError(domain: "lectern", code: 14,
+                                       userInfo: [NSLocalizedDescriptionKey: "could not convert live audio"])
+        }
+        return out
+    }
+}
+
+func readySidecar(for audio: URL) -> URL {
+    audio.appendingPathExtension("ready")
+}
+
+func draftSidecar(for audio: URL) -> URL {
+    audio.deletingPathExtension().appendingPathExtension("draft.json")
+}
+
+func draftPendingSidecar(for audio: URL) -> URL {
+    audio.deletingPathExtension().appendingPathExtension("draft-pending")
+}
+
+func kickDraftAgent() {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+    p.arguments = ["kickstart", "gui/\(getuid())/com.\(NSUserName()).meeting-transcriber"]
+    try? p.run()
+}

@@ -1,7 +1,18 @@
 {
-  "default_fast": "v2",
-  "default_accurate": "qwen17-8bit",
+  "default_fast": "cohere-nano",
+  "default_accurate": "cohere2",
   "fast": [
+    {
+      "id": "cohere-nano",
+      "menu": "14 languages, Cohere Nano",
+      "name": "Cohere Transcribe 2.0 Nano",
+      "ram_gb": 0.6,
+      "disk_mb": 585,
+      "min_macos": 14,
+      "fallback": "v2",
+      "for": "macOS 14 and up",
+      "blurb": "Draft is Cohere Transcribe 2.0 Nano on the Neural Engine: 14 languages, word timestamps, about 0.6 GB. Needs macOS 14. Default."
+    },
     {
       "id": "v2",
       "menu": "English, Parakeet v2",
@@ -61,6 +72,28 @@
       "blurb": "No accurate pass. The draft is the transcript, and the watchdog will not nag that a lecture is still a draft."
     },
     {
+      "id": "cohere-nano",
+      "menu": "Light, Cohere Nano (~1 GB)",
+      "name": "Cohere Transcribe 2.0 Nano",
+      "ram_gb": 1.1,
+      "vram_gb": 4,
+      "for": "8 GB",
+      "mlx": "CohereLabs/cohere-transcribe-2.0-nano",
+      "cuda": "CohereLabs/cohere-transcribe-2.0-nano",
+      "blurb": "Accurate pass is Cohere Transcribe 2.0 Nano, about 1 GB. Same 14 languages as the 2.0 model, a little less exact. Fits an 8 GB Mac."
+    },
+    {
+      "id": "cohere2",
+      "menu": "Standard, Cohere 2.0 (~5 GB)",
+      "name": "Cohere Transcribe 2.0",
+      "ram_gb": 5.0,
+      "vram_gb": 8,
+      "for": "16 GB and up",
+      "mlx": "CohereLabs/cohere-transcribe-2.0",
+      "cuda": "CohereLabs/cohere-transcribe-2.0",
+      "blurb": "Accurate pass is Cohere Transcribe 2.0, about 5 GB. 14 languages, word timestamps. Default on a 16 GB Mac and on a GPU host."
+    },
+    {
       "id": "qwen06-4bit",
       "menu": "Smallest, 0.6B 4-bit (~0.5 GB)",
       "name": "Qwen3-ASR 0.6B 4-bit",
@@ -117,10 +150,10 @@
     }
   ],
   "levels": [
-    {"id": "8", "memory_gb": 8, "label": "8 GB Mac — Light, 0.6B", "fast": "v2", "accurate": "qwen06"},
-    {"id": "16", "memory_gb": 16, "label": "16 GB Mac — Standard, 1.7B 8-bit", "fast": "v2", "accurate": "qwen17-8bit"},
-    {"id": "24", "memory_gb": 24, "label": "24 GB Mac — Standard; Full fits", "fast": "v2", "accurate": "qwen17-8bit"},
-    {"id": "gpu8", "label": "GPU 8 GB — 1.7B full precision", "fast": "v2", "accurate": "qwen17"},
-    {"id": "gpu4", "label": "GPU 4 GB — 0.6B", "fast": "v2", "accurate": "qwen06"}
+    {"id": "8", "memory_gb": 8, "label": "8 GB Mac — Cohere Nano", "fast": "cohere-nano", "accurate": "cohere-nano"},
+    {"id": "16", "memory_gb": 16, "label": "16 GB Mac — Cohere 2.0", "fast": "cohere-nano", "accurate": "cohere2"},
+    {"id": "24", "memory_gb": 24, "label": "24 GB Mac — Cohere 2.0", "fast": "cohere-nano", "accurate": "cohere2"},
+    {"id": "gpu8", "label": "GPU 8 GB — Cohere 2.0", "fast": "cohere-nano", "accurate": "cohere2"},
+    {"id": "gpu4", "label": "GPU 4 GB — Cohere Nano", "fast": "cohere-nano", "accurate": "cohere-nano"}
   ]
 }

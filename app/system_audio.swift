@@ -81,10 +81,12 @@ enum LectureAudioFile {
 /// ScreenCaptureKit still wants a display stream, and nothing from the screen is saved.
 final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     let url: URL
+    var liveURL: URL?
     var onStopped: ((Error?) -> Void)?
 
     private var stream: SCStream?
     private var file: AVAudioFile?
+    private var liveWriter: LiveCafWriter?
     private var converter: AVAudioConverter?
     private let audioQueue = DispatchQueue(label: "lectern.system-audio")
     private let screenQueue = DispatchQueue(label: "lectern.system-audio.screen")
@@ -112,6 +114,9 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     func start() async throws {
         try? FileManager.default.removeItem(at: url)
         file = try LectureAudioFile.makeWriter(at: url)
+        if let liveURL {
+            liveWriter = try? LiveCafWriter(url: liveURL)
+        }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first else {
             throw NSError(domain: "lectern", code: 2, userInfo: [NSLocalizedDescriptionKey: "no display to capture system audio from"])
@@ -159,6 +164,8 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         stream = nil
         audioQueue.sync {
             file = nil
+            liveWriter?.close()
+            liveWriter = nil
             converter = nil
         }
     }
@@ -171,6 +178,7 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
             guard let pcm = Self.pcmBuffer(from: sampleBuffer), let file else { return }
             let converted = try convert(pcm, to: file.processingFormat)
             try file.write(from: converted)
+            try? liveWriter?.write(converted)
             let db = Self.powerDB(converted)
             lock.lock(); peakDB = db; lock.unlock()
         } catch {

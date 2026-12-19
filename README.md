@@ -38,18 +38,20 @@ study material.
   is a separate mode for a class playing on this Mac, or a call on headphones. The file goes
   straight into Lectern's Inbox when you stop. You can also drop in any audio or video file
   you already have.
-- **A fast draft in minutes.** [Parakeet TDT](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2)
-  on the Apple Neural Engine transcribes an hour-long lecture in about 80 seconds, with word
-  timestamps and speaker labels (pyannote community-1). Both run through
-  [FluidAudio](https://github.com/FluidInference/FluidAudio).
+- **A fast draft in minutes.** [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)
+  on the Apple Neural Engine transcribes a lecture with word timestamps and speaker labels
+  (pyannote community-1). Both run through
+  [FluidAudio](https://github.com/FluidInference/FluidAudio). While you record, Lectern
+  already drafts finished stretches of the lecture in short full-speed bursts, so Stop only
+  has the tail and the speaker labels left.
 - **An accurate version overnight.** While the Mac is plugged in at night,
-  [Qwen3-ASR 1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) runs a second pass, using your
-  course vocabulary as hotwords. Where that model fails, the draft's text is kept and marked
+  [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) runs a second pass.
+  Where that model fails, the draft's text is kept and marked
   `[unclear]`, never made up. If you have a Linux box with an NVIDIA GPU, the pass can run
-  there over SSH instead, about 100 s per lecture. The status window can switch both passes
+  there over SSH instead. The status window can switch both passes
   to a smaller model when the Mac has less memory. The [guide](docs/GUIDE.md#models) lists them.
-- **Course vocabulary.** Each class has a plain-text word list: terms to boost, plus known
-  mishearings to fix (`Toulmin: Toolman, Tolman`).
+- **Course vocabulary.** Each class has a plain-text word list: known
+  mishearings to fix (`Toulmin: Toolman, Tolman`). Qwen3-ASR, if you pick it, also uses the list as hotwords.
 - **Sorted automatically.** Lectern learns your weekly timetable from what it has already
   sorted and scores each transcript against every class's vocabulary. In one student's
   semester it filed 37 of 42 lectures correctly and the other 5 as unsorted, never into the
@@ -57,11 +59,13 @@ study material.
 - **Reminds you to record.** When a class starts and you're at your Mac, a quiet banner asks
   whether to record it. The times come from your calendar, or from a schedule you upload
   (a photo, PDF or calendar file).
+- **Read transcripts in the app.** Lectures lists every recording. Pick one to read the
+  speaker-labelled transcript, search by class, and play the audio if the file is still there.
 - **Tells you when something breaks.** A watchdog notifies you when a recording is stuck, an
   agent can't start, or drafts are waiting too long. The status window shows the rest.
 - **Extras.** Rates each lecture's audio quality, keeps the clearer of two recordings of the
   same lecture, adds slide markers from the course PDFs, labels the Instructor and Students,
-  writes `.srt` subtitles, and imports Otter.ai exports.
+  writes `.srt` subtitles split into short cues, and imports Otter.ai exports.
 
 A transcript looks like this:
 
@@ -109,7 +113,9 @@ cd lectern
 
 `install.sh` has no options. It installs the least needed for a first transcript: FluidAudio,
 then Lectern.app, which is the Dock app, the menu bar, and the transcriber. It starts at login.
-Models download on first use; no Hugging Face token is needed.
+Models download on first use; no Hugging Face token is needed. **Open Lectern → Models**
+is a marketplace: it recommends a draft and an accurate model for this Mac, and can
+remove unused downloads.
 
 Everything else is in the app. Its first launch walks through how a recording becomes a
 transcript, then opens **Set up…**: where recordings go, which models, and whether to wake
@@ -135,13 +141,13 @@ line to the names you use on your calendar and in file names (`Calc, MATH101`).
  audio files, Otter.ai exports ─┴──▶ iCloud Drive/Meetings/Inbox
                                              │ launchd sees new files
                                              ▼
-                      Fast pass: Parakeet TDT + pyannote on the Neural Engine
+                      Fast pass: Cohere Transcribe 2.0 Nano + pyannote on the Neural Engine
                                              │  sort into a class (timetable + vocabulary)
                                              ▼
                       Transcripts/<Class>/2026-11-04 14.10 Calculus.md  (+ .srt, .json)
                                              │  overnight, on power (or on your GPU box)
                                              ▼
-                      Accurate pass: Qwen3-ASR 1.7B with class hotwords
+                      Accurate pass: Cohere Transcribe 2.0
                       → Instructor/Student labels, audio rating, slide markers, notes
                       → a copy in your course folder (@folder)
 ```
@@ -170,8 +176,9 @@ troubleshooting and uninstalling.
 ## Credits
 
 Lectern is built on
-[FluidAudio](https://github.com/FluidInference/FluidAudio) (Parakeet and pyannote on Core ML),
-[mlx-audio](https://github.com/Blaizzy/mlx-audio) and
+[FluidAudio](https://github.com/FluidInference/FluidAudio) (Cohere Transcribe, Parakeet and pyannote on Core ML),
+[mlx-audio](https://github.com/Blaizzy/mlx-audio),
+[Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) and
 [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B), whose licences apply to those components and models.
 
 ## License

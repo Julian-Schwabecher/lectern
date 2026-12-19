@@ -732,7 +732,7 @@ private func stripHTML(_ s: String) -> String {
 /// A photo of a weekly grid: a row of weekday names, a column of times, and a course in each cell.
 /// Text is left-aligned in its day, so a cell belongs to the column it sits in, not the nearest header.
 /// Everything in one column nearest the same time row is one class ("Thursday 14:00 MATH101H1 LEC 0101 BA 1130").
-private func gridLines(_ items: [OcrBox]) -> [String]? {
+private func gridLines(_ items: [OcrBox], image: CGImage? = nil) -> [String]? {
     guard items.count >= 4 else { return nil }
     let sorted = items.sorted { $0.box.midY > $1.box.midY }
     var rows: [[OcrBox]] = []
@@ -758,9 +758,9 @@ private func gridLines(_ items: [OcrBox]) -> [String]? {
         return nil
     }
     func isTimeLabel(_ s: String) -> Bool {
-        let t = s.trimmingCharacters(in: .whitespaces)
+        let t = s.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "")
         guard t.count <= 10, startTime(in: t) != nil else { return false }
-        return t.allSatisfy { $0.isNumber || ": .-apmAPM".contains($0) }
+        return t.allSatisfy { $0.isNumber || ":.-apmAPM".contains($0) }
     }
     let gutter = headers[0].x - gap / 2
     var times: [(y: CGFloat, t: (h: Int, m: Int))] = []
@@ -770,26 +770,175 @@ private func gridLines(_ items: [OcrBox]) -> [String]? {
     // The row label sits at the top of its band. A room printed at the bottom of the cell is
     // closer to the next hour than to its own class, so nearest-neighbour puts it on the wrong row.
     func rowTime(for y: CGFloat) -> (h: Int, m: Int)? {
-        let above = times.filter { $0.y >= y - 0.015 }
+        // A title can sit a little above its hour label when the label is centred in the row.
+        let above = times.filter { $0.y >= y - 0.025 }
         return above.min(by: { $0.y < $1.y })?.t
     }
-    struct Bucket { var day: Int; var time: (h: Int, m: Int); var texts: [(y: CGFloat, x: CGFloat, text: String)] }
-    var buckets: [String: Bucket] = [:]
+    let pitch = times.map(\.y).sorted().adjacent().map { $1 - $0 }.filter { $0 > 0.015 }.min() ?? 0.08
+    struct Piece { var day: Int; var box: OcrBox }
+    var pieces: [Piece] = []
     for item in items {
         if weekdayToken(item.text) != nil && item.text.count < 14 { continue }
         if item.box.midX < gutter && isTimeLabel(item.text) { continue }
-        guard let day = column(for: item.box.midX), let band = rowTime(for: item.box.midY) else { continue }
-        let key = "\(day)-\(band.h)-\(band.m)"
-        var bucket = buckets[key] ?? Bucket(day: day, time: band, texts: [])
-        if let own = timeRange(in: item.text) { bucket.time = own }
-        bucket.texts.append((item.box.midY, item.box.minX, item.text))
-        buckets[key] = bucket
+        guard let day = column(for: item.box.midX) else { continue }
+        pieces.append(Piece(day: day, box: item))
     }
-    let lines = buckets.values.map { bucket in
-        let blob = bucket.texts.sorted { $0.y == $1.y ? $0.x < $1.x : $0.y > $1.y }.map(\.text).joined(separator: " ")
-        return "\(weekdayName(bucket.day)) \(String(format: "%02d:%02d", bucket.time.h, bucket.time.m)) \(blob)"
+    // "CIVE 319" and the "Tut" under it are one class. A gap smaller than half an hour keeps them together.
+    var clusters: [[Piece]] = []
+    for day in Set(pieces.map(\.day)) {
+        var current: [Piece] = []
+        for piece in pieces.filter({ $0.day == day }).sorted(by: { $0.box.box.midY > $1.box.box.midY }) {
+            if let bottom = current.map(\.box.box.minY).min(), piece.box.box.maxY >= bottom - pitch * 0.45 {
+                current.append(piece)
+            } else {
+                if !current.isEmpty { clusters.append(current) }
+                current = [piece]
+            }
+        }
+        if !current.isEmpty { clusters.append(current) }
+    }
+    let lines = clusters.compactMap { cluster -> String? in
+        let day = cluster[0].day
+        let ordered = cluster.sorted { a, b in
+            if a.box.box.midY != b.box.box.midY { return a.box.box.midY > b.box.box.midY }
+            return a.box.box.minX < b.box.box.minX
+        }
+        let blob = ordered.map(\.box.text).joined(separator: " ")
+        let own = cluster.compactMap { timeRange(in: $0.box.text) }.first
+        let top = cluster.map(\.box.box.maxY).max() ?? 0
+        let mid = cluster.map(\.box.box.midY).max() ?? top
+        // A two-hour block has its title in the middle, so the hour it starts is the top of the colour, not the title.
+        let span = image.flatMap { blockSpan($0, around: cluster.map(\.box.box), column: day, headers: headers, gap: gap) }
+        let hoursDown = times.sorted { $0.y > $1.y }
+        // Without a coloured block, the title's centre sits on its hour. The top of the text can sit above that hour's label.
+        var placed = own ?? rowTime(for: span == nil ? mid : top)
+        if own == nil, let span, let nearest = hoursDown.min(by: { abs($0.y - span.top) < abs($1.y - span.top) }) {
+            var chosen = nearest
+            if let later = hoursDown.first(where: { $0.y < nearest.y }), abs(later.y - span.top) <= abs(nearest.y - span.top) + 0.003 {
+                chosen = later
+            }
+            placed = chosen.t
+            if let idx = hoursDown.firstIndex(where: { $0.y == chosen.y }), idx > 0, idx + 1 < hoursDown.count {
+                let previous = hoursDown[idx - 1]
+                let next = hoursDown[idx + 1]
+                let titleHour = rowTime(for: top)
+                let below = chosen.y < span.top && span.top - chosen.y < 0.0455
+                if titleHour?.h == chosen.t.h && titleHour?.m == chosen.t.m && below && span.bottom < next.y - 0.02 && abs(previous.y - span.top) <= abs(chosen.y - span.top) + 0.001 {
+                    placed = previous.t
+                }
+            }
+        }
+        guard let time = placed else { return nil }
+        return "\(weekdayName(day)) \(String(format: "%02d:%02d", time.h, time.m)) \(blob)"
     }
     return lines.isEmpty ? nil : lines
+}
+
+private extension Array where Element == CGFloat {
+    func adjacent() -> [(CGFloat, CGFloat)] { zip(self, dropFirst()).map { ($0, $1) } }
+}
+
+/// Top edge of the coloured block around a class, in Vision coordinates. Nil when the page has no block there.
+private func blockTop(_ image: CGImage, around boxes: [CGRect], column day: Int, headers: [(day: Int, x: CGFloat)], gap: CGFloat) -> CGFloat? {
+    guard let header = headers.first(where: { $0.day == day }), let seedBox = boxes.first else { return nil }
+    let rep = NSBitmapImageRep(cgImage: image)
+    let w = rep.pixelsWide, h = rep.pixelsHigh
+    guard w > 8, h > 8 else { return nil }
+    func rgb(_ x: Int, _ y: Int) -> (Int, Int, Int)? {
+        guard x >= 0, y >= 0, x < w, y < h, let c = rep.colorAt(x: x, y: y) else { return nil }
+        return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+    }
+    func pale(_ p: (Int, Int, Int)) -> Bool { p.0 > 242 && p.1 > 242 && p.2 > 242 }
+    func ink(_ p: (Int, Int, Int)) -> Bool { (p.0 + p.1 + p.2) / 3 < 150 }
+    func colored(_ p: (Int, Int, Int)) -> Bool { max(p.0, p.1, p.2) - min(p.0, p.1, p.2) > 28 && !pale(p) && !ink(p) }
+    let left = max(0, Int((header.x - gap / 2) * CGFloat(w)))
+    let right = min(w - 1, Int((header.x + gap / 2) * CGFloat(w)))
+    let sx = min(right - 2, max(left + 2, Int(seedBox.midX * CGFloat(w)) - 8))
+    let sy = min(h - 2, max(1, Int((1 - seedBox.midY) * CGFloat(h))))
+    var seed: (Int, Int, Int)?
+    var start = (sx, sy)
+    var best = -1
+    for dy in -16...16 {
+        for dx in -28...28 {
+            guard let p = rgb(sx + dx, sy + dy), colored(p) else { continue }
+            let light = p.0 + p.1 + p.2
+            if light > best { best = light; seed = p; start = (sx + dx, sy + dy) }
+        }
+    }
+    guard let seed else { return nil }
+    func same(_ p: (Int, Int, Int)) -> Bool {
+        colored(p) && abs(p.0 - seed.0) < 32 && abs(p.1 - seed.1) < 32 && abs(p.2 - seed.2) < 32
+    }
+    var seen = Set<Int>()
+    var stack = [start]
+    var minPixelY = start.1
+    var filled = 0
+    while let (x, y) = stack.popLast() {
+        let key = y * w + x
+        if !seen.insert(key).inserted { continue }
+        guard let p = rgb(x, y), same(p) else { continue }
+        filled += 1
+        if filled > 80_000 { return nil }
+        minPixelY = min(minPixelY, y)
+        if x > left { stack.append((x - 1, y)) }
+        if x < right { stack.append((x + 1, y)) }
+        if y > 0 { stack.append((x, y - 1)) }
+        if y < h - 1 { stack.append((x, y + 1)) }
+    }
+    guard filled > 40 else { return nil }
+    return 1 - CGFloat(minPixelY) / CGFloat(h)
+}
+
+/// Top and bottom of the coloured block, Vision coordinates. Nil when the page has no block there.
+private func blockSpan(_ image: CGImage, around boxes: [CGRect], column day: Int, headers: [(day: Int, x: CGFloat)], gap: CGFloat) -> (top: CGFloat, bottom: CGFloat)? {
+    guard blockTop(image, around: boxes, column: day, headers: headers, gap: gap) != nil else { return nil }
+    guard let header = headers.first(where: { $0.day == day }), let seedBox = boxes.first else { return nil }
+    let rep = NSBitmapImageRep(cgImage: image)
+    let w = rep.pixelsWide, h = rep.pixelsHigh
+    func rgb(_ x: Int, _ y: Int) -> (Int, Int, Int)? {
+        guard x >= 0, y >= 0, x < w, y < h, let c = rep.colorAt(x: x, y: y) else { return nil }
+        return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+    }
+    func pale(_ p: (Int, Int, Int)) -> Bool { p.0 > 242 && p.1 > 242 && p.2 > 242 }
+    func ink(_ p: (Int, Int, Int)) -> Bool { (p.0 + p.1 + p.2) / 3 < 150 }
+    func colored(_ p: (Int, Int, Int)) -> Bool { max(p.0, p.1, p.2) - min(p.0, p.1, p.2) > 28 && !pale(p) && !ink(p) }
+    let left = max(0, Int((header.x - gap / 2) * CGFloat(w)))
+    let right = min(w - 1, Int((header.x + gap / 2) * CGFloat(w)))
+    let sx = min(right - 2, max(left + 2, Int(seedBox.midX * CGFloat(w))))
+    let sy = min(h - 2, max(1, Int((1 - seedBox.midY) * CGFloat(h))))
+    var seed: (Int, Int, Int)?
+    var start = (sx, sy)
+    var best = -1
+    for dy in -16...16 {
+        for dx in -28...28 {
+            guard let p = rgb(sx + dx, sy + dy), colored(p) else { continue }
+            let light = p.0 + p.1 + p.2
+            if light > best { best = light; seed = p; start = (sx + dx, sy + dy) }
+        }
+    }
+    guard let seed else { return nil }
+    func same(_ p: (Int, Int, Int)) -> Bool {
+        colored(p) && abs(p.0 - seed.0) < 32 && abs(p.1 - seed.1) < 32 && abs(p.2 - seed.2) < 32
+    }
+    var seen = Set<Int>()
+    var stack = [start]
+    var minPixelY = start.1, maxPixelY = start.1
+    var filled = 0
+    while let (x, y) = stack.popLast() {
+        let key = y * w + x
+        if !seen.insert(key).inserted { continue }
+        guard let p = rgb(x, y), same(p) else { continue }
+        filled += 1
+        if filled > 80_000 { return nil }
+        minPixelY = min(minPixelY, y)
+        maxPixelY = max(maxPixelY, y)
+        if x > left { stack.append((x - 1, y)) }
+        if x < right { stack.append((x + 1, y)) }
+        if y > 0 { stack.append((x, y - 1)) }
+        if y < h - 1 { stack.append((x, y + 1)) }
+    }
+    guard filled > 40 else { return nil }
+    return (1 - CGFloat(minPixelY) / CGFloat(h), 1 - CGFloat(maxPixelY) / CGFloat(h))
 }
 
 /// A cell whose course title the photo missed ("LEC 0101", "4:00 - 5:00", "SF 1105") takes the
@@ -842,9 +991,9 @@ func readingOrder(_ items: [OcrBox]) -> String {
 }
 
 /// Whatever the file held, as the classes to remind about in the 14 days from `start`, or through `lastDay` if that is sooner.
-func parseUploadedSchedule(_ text: String, from start: Date, nicknames: [Nickname], classes: [String: String], boxes: [OcrBox] = [], until lastDay: Date? = nil) -> [ClassSlot] {
+func parseUploadedSchedule(_ text: String, from start: Date, nicknames: [Nickname], classes: [String: String], boxes: [OcrBox] = [], image: CGImage? = nil, until lastDay: Date? = nil) -> [ClassSlot] {
     let body = normalizeSchedule(text)
-    if !boxes.isEmpty, let lines = gridLines(boxes) {
+    if !boxes.isEmpty, let lines = gridLines(boxes, image: image) {
         let filled = fillMissingCourses(lines, classes: classes)
         let gridSlots = dedupe(inWindow(parseLoose(filled.joined(separator: "\n"), from: start, nicknames: nicknames, classes: classes, until: lastDay), from: start, until: lastDay))
         if !gridSlots.isEmpty { return gridSlots }
@@ -870,8 +1019,8 @@ func parseUploadedSchedule(_ text: String, from start: Date, nicknames: [Nicknam
 }
 
 /// The timetable lines to keep, so a weekly grid still parses after the image itself is gone.
-func storedScheduleText(_ text: String, boxes: [OcrBox], from start: Date, nicknames: [Nickname], classes: [String: String]) -> String {
-    if let lines = gridLines(boxes) {
+func storedScheduleText(_ text: String, boxes: [OcrBox], from start: Date, nicknames: [Nickname], classes: [String: String], image: CGImage? = nil) -> String {
+    if let lines = gridLines(boxes, image: image) {
         let joined = fillMissingCourses(lines, classes: classes).joined(separator: "\n")
         if !parseLoose(joined, from: start, nicknames: nicknames, classes: classes).isEmpty { return joined }
     }
@@ -922,13 +1071,13 @@ private func pdfText(_ url: URL) -> String {
 
 private let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "heif", "tif", "tiff", "gif", "webp", "bmp"]
 
-func loadSchedule(at url: URL) throws -> (text: String, boxes: [OcrBox]) {
+func loadSchedule(at url: URL) throws -> (text: String, boxes: [OcrBox], image: CGImage?) {
     let ext = url.pathExtension.lowercased()
     if imageExtensions.contains(ext) {
         guard let image = cgImage(at: url) else { throw ScheduleReadError(message: "That image couldn't be opened.") }
         let boxes = ocrBoxes(image)
         if boxes.isEmpty { throw ScheduleReadError(message: "No text found in the image.") }
-        return (readingOrder(boxes), boxes)
+        return (readingOrder(boxes), boxes, image)
     }
     let magic = try? Data(contentsOf: url).prefix(4)
     if ext == "pdf" || magic == Data("%PDF".utf8) as Data? {
@@ -936,19 +1085,19 @@ func loadSchedule(at url: URL) throws -> (text: String, boxes: [OcrBox]) {
         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             throw ScheduleReadError(message: "No text found in the PDF.")
         }
-        return (text, [])
+        return (text, [], nil)
     }
     let data = try Data(contentsOf: url)
     if ext == "rtf", let s = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil).string {
-        return (s, [])
+        return (s, [], nil)
     }
     if let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16) {
-        if ext == "html" || ext == "htm" { return (stripHTML(text), []) }
-        return (text, [])
+        if ext == "html" || ext == "htm" { return (stripHTML(text), [], nil) }
+        return (text, [], nil)
     }
     if let image = cgImage(at: url) {
         let boxes = ocrBoxes(image)
-        if !boxes.isEmpty { return (readingOrder(boxes), boxes) }
+        if !boxes.isEmpty { return (readingOrder(boxes), boxes, image) }
     }
     throw ScheduleReadError(message: "Lectern can't read that file. Use a photo, PDF, .ics, .csv, .json or text.")
 }

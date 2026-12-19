@@ -152,25 +152,42 @@ touch "$C/meeting-transcriber-remote/unreachable"
 /usr/bin/plutil -insert EnvironmentVariables -dictionary "$A/com.$USER.meeting-transcriber.nightly.plist"
 /usr/bin/plutil -insert EnvironmentVariables.ACCURATE_HOST -string me@gpu "$A/com.$USER.meeting-transcriber.nightly.plist"
 print -l '#!/bin/zsh -f' 'print "meeting-transcriber.nightly cannot start (exit 78)."' > "$OUT/watchdog.sh"
-print '{"engine": "qwen3-asr", "quality": {"rating": "good"}}' > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.json"
+AUDIO="$OUT/calc.m4a"
+ffmpeg -nostdin -y -f lavfi -i anullsrc=r=16000:cl=mono -t 2 -c:a aac "$AUDIO" >/dev/null 2>&1 || true
+print -r -- "{\"engine\": \"qwen3-asr\", \"quality\": {\"rating\": \"good\"}, \"duration\": 120, \"class\": \"Calc\", \"audio\": \"$AUDIO\", \"speakers\": [\"Instructor\"], \"turns\": [{\"speaker\": \"Instructor\", \"start\": 0, \"end\": 12, \"text\": \"The limit of a function is the value it approaches.\"}], \"marks\": [{\"t\": 8, \"label\": \"this matters\"}]}" > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.json"
 print notes > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.notes.md"
-print '{"engine": "parakeet"}' > "$T/Praxis/2026-11-03 09.18 University of Somewhere - Main Campus 34.json"
+print '{"engine": "parakeet", "turns": [{"speaker": "Speaker 1", "start": 1, "end": 4, "text": "Welcome to Praxis."}]}' > "$T/Praxis/2026-11-03 09.18 University of Somewhere - Main Campus 34.json"
 print '{"engine": "parakeet"}' > "$T/Praxis/2026-11-03 09.18 University of Somewhere - Main Campus 34.fast.json"
 mkdir -p "$OUT/work"
 print '["Calculus","Physics","Praxis"]' > "$OUT/work/class-list.json"
+mkdir -p "$OUT/fluid-models" "$OUT/hf-hub" "$OUT/fluid-models/parakeet-tdt-0.6b-v2" \
+  "$OUT/fluid-models/speaker-diarization" "$OUT/hf-hub/models--CohereLabs--cohere-transcribe-2.0"
+print -n 'vvvv' > "$OUT/fluid-models/parakeet-tdt-0.6b-v2/Encoder.mlmodelc"
+print -n 'dddd' > "$OUT/fluid-models/speaker-diarization/config.json"
+print -n 'cccc' > "$OUT/hf-hub/models--CohereLabs--cohere-transcribe-2.0/model.safetensors"
 CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work" \
-  MODEL_CONFIG="$OUT/models-choice.json" "$BIN" --selftest-status "$OUT/status" $SET -appIconColour teal -appIconLook dark
+  MODEL_CONFIG="$OUT/models-choice.json" FLUIDAUDIO_MODELS="$OUT/fluid-models" \
+  HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status" $SET -appIconColour teal -appIconLook dark
 S="$(cat "$OUT/status/status.txt" 2>/dev/null)"
 got() { [[ "$S" == *"$1"* ]] && print yes || print no }
 check "status: the watchdog's problem shows, not All good" "$(got 'meeting-transcriber.nightly cannot start (exit 78).') $(got 'All good')" "yes no"
 check "status: what waits" "$(got '1 waiting') $(got '2 waiting for the accurate pass')" "yes yes"
 check "status: GPU host down, one job out (the failed one doesn't count)" "$(got 'GPU host unreachable, drafts wait (me@gpu), 1 out')" "yes"
 check "status: lectures, newest first, without place names or .fast" \
-  "$(print -r -- "$S" | /usr/bin/grep -E '^(Calc|Praxis)( |$)|^Wed|^Tue|^Audio|^Fast|^Notes' | tr '\n' '|')" \
-  "Wed Nov 4, 14:10|Calc – Limits and continuity|Audio good|Notes|Tue Nov 3, 09:18|Praxis|Fast draft|"
+  "$(got 'Wed Nov 4, 14:10') $(got 'Calc – Limits and continuity') $(got 'Audio good') $(got 'Tue Nov 3, 09:18') $(got 'Praxis') $(got 'Fast draft') $(got 'University of Somewhere')" \
+  "yes yes yes yes yes yes no"
+check "status: a lecture can be read in the window" \
+  "$(got 'The limit of a function is the value it approaches.') $(got 'Instructor') $(got 'this matters') $(got 'Search recordings') $(got 'All classes') $(got 'Show file')" \
+  "yes yes yes yes yes yes"
+check "status: Play shows when the recording file is still there" \
+  "$([[ -s "$OUT/calc.m4a" ]] && got Play || print yes)" "yes"
 check "status: the settings show what's set" "$(got 'Ask to record on this Mac when a class starts') $(got '[popup] 10 min after it starts')" "yes yes"
 check "status: setup can be opened again" "$(got 'Set up…') $(got 'More settings…')" "yes yes"
 check "status: a schedule can be uploaded or cleared" "$(got 'Upload schedule…') $(got 'Paste schedule') $(got 'Calendar') $(got 'Clear schedule')" "yes yes yes yes"
+check "status: the schedule shows the class list" "$(got 'Class list') $(got 'Calculus') $(got 'Physics') $(got 'Praxis')" "yes yes yes yes"
+C="$(cat "$OUT/status/status-collapsed.txt" 2>/dev/null)"
+check "status: the class list collapses" \
+  "$([[ "$C" == *'Class list'* ]] && print yes || print no) $([[ "$C" == *$'\nCalculus\n'* ]] && print yes || print no)" "yes no"
 check "status: folders, the log and a manual accurate pass" \
   "$(got 'Transcripts') $(got 'Inbox') $(got 'Log') $(got 'Run accurate pass now')" "yes yes yes yes"
 check "status: the rest of the settings" \
@@ -179,16 +196,19 @@ MENU="$(cat "$OUT/status/menu.txt" 2>/dev/null)"
 want=$'●  Record…\nRecord system audio…\nRecord for class\n  Calculus\n  Physics\n  Praxis\nOpen Lectern\nQuit'
 check "menu: record, system audio, open the app, quit" "$MENU" "$want"
 check "status: system audio is a separate record mode" "$(got 'System audio') $(got 'Record system audio') $(got 'Not the microphone')" "yes yes yes"
-check "status: model menus default to the measured pair" \
-  "$(got '[popup] English, Parakeet v2') $(got '[popup] Standard, 1.7B 8-bit (~3 GB)') $(got 'Next run picks this up.')" "yes yes yes"
-check "status: the models page recommends a machine and names the other models" \
-  "$(got '8 GB Mac — Light, 0.6B') $(got 'Also in the menus') $(got 'Next run picks this up.')" "yes yes yes"
+check "status: the models page is a marketplace with a pair for this Mac" \
+  "$(got 'Recommended for this Mac') $(got 'Draft marketplace') $(got 'Accurate pass marketplace') $(got 'Cohere Transcribe 2.0 Nano') $(got 'Parakeet Ultra') $(got 'Qwen3-ASR 1.7B 8-bit') $(got 'Next run picks this up.')" \
+  "yes yes yes yes yes yes yes"
+check "status: downloaded models are listed, unused ones can be removed" \
+  "$(got 'On this Mac') $(got 'Pyannote speaker labels') $(got 'Draft · Unused') $(got 'Remove unused') $(got 'Nothing downloaded yet')" \
+  "yes yes yes yes no"
 check "status: a picture of the window" "$([[ -s "$OUT/status/status.png" ]] && print yes || print no)" "yes"
 check "status: the settings offer the app icon's colours, and light or dark" \
   "$(got 'App icon') $(got 'Amber') $(got 'Graphite') $(got '[popup] Dark') $(got 'Finder and Launchpad keep the Amber icon.')" "yes yes yes yes yes"
 check "status: where recordings are saved" "$(got 'Saved in')" "yes"
 CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work" \
-  MODEL_CONFIG="$OUT/models-choice.json" "$BIN" --selftest-status "$OUT/status-cleared" $SET -scheduleCleared YES
+  MODEL_CONFIG="$OUT/models-choice.json" FLUIDAUDIO_MODELS="$OUT/fluid-models" \
+  HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status-cleared" $SET -scheduleCleared YES
 S2="$(cat "$OUT/status-cleared/status.txt" 2>/dev/null)"
 got2() { [[ "$S2" == *"$1"* ]] && print yes || print no }
 check "status: a cleared schedule says so, offers the calendar back, and can't be cleared again" \
@@ -244,7 +264,7 @@ check "onboarding: an app's iCloud folder gets a Meetings folder" \
 check "onboarding: the summary names the iCloud folder" \
   "$(sed -n 's/^review: //p' "$I")" "Recordings and transcripts go in iCloud Drive/School, backed up by iCloud."
 check "onboarding: a recommendation for each machine, and the other models" \
-  "$(has '8 GB Mac — Light, 0.6B') $(has '16 GB Mac — Standard, 1.7B 8-bit') $(has '24 GB Mac — Standard; Full fits') $(has 'GPU 8 GB — 1.7B full precision') $(has 'GPU 4 GB — 0.6B') $(has 'this Mac') $(has "Other pairs, or no accurate pass, are in the status window's menus: 110M, Ultra, v3, Redux, 0.6B 4-bit, 1.7B 4-bit, Full, and Off.")" \
+  "$(has '8 GB Mac — Cohere Nano') $(has '16 GB Mac — Cohere 2.0') $(has '24 GB Mac — Cohere 2.0') $(has 'GPU 8 GB — Cohere 2.0') $(has 'GPU 4 GB — Cohere Nano') $(has 'this Mac') $(has "Other pairs, or no accurate pass, are in the status window's menus: Parakeet, Qwen3-ASR, and Off.")" \
   "yes yes yes yes yes yes yes"
 # Set up… is one page: the folder, the models, and the 1:30 wake. The rest is More settings….
 Q="$(awk '/^--- page 0$/{on=1; next} /^--- page/{on=0} on' "$P")"
@@ -291,7 +311,7 @@ check "onboarding: skip the overnight pass" \
   "$(/usr/bin/jq -r '[.nightStart, .nightEnd, .transcribeWhen, .onlyOnAC] | join(" ")' "$OUT/onb/skip.json")" \
   "0 0 soon 0"
 check "onboarding: no accurate pass means no home machine" "$(/usr/bin/jq -r .host "$OUT/onb/offhost.json")" ""
-check "onboarding: model choice" "$(/usr/bin/jq -r '[.fast, .accurate] | join(" ")' "$OUT/onb/models.json")" "v2 qwen17-8bit"
+check "onboarding: model choice" "$(/usr/bin/jq -r '[.fast, .accurate] | join(" ")' "$OUT/onb/models.json")" "cohere-nano cohere2"
 check "onboarding: setup saved" \
   "$(/usr/bin/jq -r '[.completed, .when, .appearance, .host, .classes[0].name] | join(" ")' "$OUT/onb/setup.json")" \
   "true plugged app lab@gpu Physics"
@@ -366,6 +386,10 @@ check "system audio: the menu offers system audio beside the microphone" \
 check "system audio: permission is reported rather than captured silently" \
   "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" \
   "$([[ "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" == allowed ]] && print allowed || print needed)"
+
+# Live draft cache and the ready marker that skips the Inbox settle wait.
+check "live draft: ready marker and cache reuse" \
+  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-live)" "OK"
 
 # Recording marks: three timestamps beside the saved audio.
 mkdir -p "$OUT/marks"
