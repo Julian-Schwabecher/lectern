@@ -56,5 +56,23 @@ This is the first release Lectern can install from GitHub.
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.6/Lectern-0.0.6.zip" sparkle:edSignature="lInzIo+Ngl5ogvVPfIGXFEOKappqGqnCoDBzF3HLINxkYL8+3QpNwKFbX8JAtPCO/3K6qOv5GSsoVnAJMjHpCw==" length="14487657" type="application/octet-stream" />
     </item>
+    <item>
+      <title>Lectern 0.0.7</title>
+      <sparkle:version>6</sparkle:version>
+      <sparkle:shortVersionString>0.0.7</sparkle:shortVersionString>
+      <pubDate>Sat, 19 Dec 2026 01:21:31 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 0.0.7
+
+- Settings can switch the app icon among nine colours, light or dark.
+- Record event… files a career fair or other one-off in its own folder.
+- A lecture recording uses this Mac's microphone, or a desk mic, instead of connected AirPods.
+- The Lectures search field stays clear of the window title.
+- The landing page is redesigned.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.7.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.7/Lectern-0.0.7.zip" sparkle:edSignature="mKDWdJ2a2qyGiRvu+l+mZ+XLRaLqGszpbtcTleEjH8RNZPzTodUiNHzOrsUOxI7yVEWSs4fJuxQBbMxbnJsuAA==" length="16065849" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>
