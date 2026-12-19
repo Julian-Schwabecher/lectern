@@ -2,31 +2,47 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Lectern</string>
-  <key>CFBundleDisplayName</key><string>Lectern</string>
-  <key>CFBundleIdentifier</key><string>com.example.meeting-recorder</string>
-  <key>CFBundleVersion</key><string>1</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>SUFeedURL</key><string>https://julian-schwabecher.github.io/lectern/appcast.xml</string>
-  <key>SUPublicEDKey</key><string>rJp58ZxbujYJEsZWvUjPUvXbv6uAfEfXQzU3Iq/+hQc=</string>
-  <key>SUEnableAutomaticChecks</key><true/>
-  <key>SUAutomaticallyUpdate</key><true/>
-  <key>SUScheduledCheckInterval</key><integer>3600</integer>
-  <key>CFBundleExecutable</key><string>Lectern</string>
-  <key>CFBundleIconFile</key><string>Lectern</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
-  <key>LSUIElement</key><false/>
-  <key>NSMicrophoneUsageDescription</key>
-  <string>Lectern records lectures and meetings into iCloud Drive/Meetings/Inbox for transcription on this Mac.</string>
-  <key>NSScreenCaptureUsageDescription</key>
-  <string>Lectern records the audio playing on this Mac — a class, a lecture video, or a call on headphones — into the Inbox for transcription. The screen is not saved.</string>
-  <key>NSAudioCaptureUsageDescription</key>
-  <string>Lectern records the audio playing on this Mac — a class, a lecture video, or a call on headphones — into the Inbox for transcription on this Mac.</string>
-  <key>NSCalendarsFullAccessUsageDescription</key>
-  <string>Lectern reads your class times from your calendar to remind you to record a lecture. Nothing is changed or sent anywhere.</string>
-  <key>NSCalendarsUsageDescription</key>
-  <string>Lectern reads your class times from your calendar to remind you to record a lecture. Nothing is changed or sent anywhere.</string>
-  <key>NSHighResolutionCapable</key><true/>
+	<key>CFBundleDisplayName</key>
+	<string>Lectern</string>
+	<key>CFBundleExecutable</key>
+	<string>Lectern</string>
+	<key>CFBundleIconFile</key>
+	<string>Lectern</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.example.meeting-recorder</string>
+	<key>CFBundleName</key>
+	<string>Lectern</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.1</string>
+	<key>CFBundleVersion</key>
+	<string>2</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>LSUIElement</key>
+	<false/>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Lectern records the audio playing on this Mac — a class, a lecture video, or a call on headphones — into the Inbox for transcription on this Mac.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Lectern reads your class times from your calendar to remind you to record a lecture. Nothing is changed or sent anywhere.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Lectern reads your class times from your calendar to remind you to record a lecture. Nothing is changed or sent anywhere.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Lectern records lectures and meetings into iCloud Drive/Meetings/Inbox for transcription on this Mac.</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>Lectern records the audio playing on this Mac — a class, a lecture video, or a call on headphones — into the Inbox for transcription. The screen is not saved.</string>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://julian-schwabecher.github.io/lectern/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>rJp58ZxbujYJEsZWvUjPUvXbv6uAfEfXQzU3Iq/+hQc=</string>
+	<key>SUScheduledCheckInterval</key>
+	<integer>3600</integer>
 </dict>
 </plist>
