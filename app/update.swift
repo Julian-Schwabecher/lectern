@@ -3,7 +3,7 @@
 import Cocoa
 import Sparkle
 
-final class LecternUpdates: NSObject, SPUUpdaterDelegate {
+final class LecternUpdates: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
     static let shared = LecternUpdates()
 
     private var controller: SPUStandardUpdaterController?
@@ -13,7 +13,7 @@ final class LecternUpdates: NSObject, SPUUpdaterDelegate {
     /// Starts the scheduled check. Self-tests skip this so a launch does not reach the network.
     func start() {
         guard controller == nil else { return }
-        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
+        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
     }
 
     var updaterController: SPUStandardUpdaterController? { controller }
@@ -30,5 +30,12 @@ final class LecternUpdates: NSObject, SPUUpdaterDelegate {
         guard isRecording() else { return false }
         postponedInstall = installHandler
         return true
+    }
+
+    /// The up-to-date prompt offers release notes. Open the published notes page.
+    func standardUserDriverShowVersionHistory(for item: SUAppcastItem) {
+        let url = item.fullReleaseNotesURL ?? item.releaseNotesURL
+        guard let url else { return }
+        NSWorkspace.shared.open(url)
     }
 }

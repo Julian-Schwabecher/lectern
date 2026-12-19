@@ -9,6 +9,17 @@
       <sparkle:version>2</sparkle:version>
       <sparkle:shortVersionString>1.1</sparkle:shortVersionString>
       <pubDate>Sat, 19 Dec 2026 00:34:56 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 1.1
+
+This is the first release Lectern can install from GitHub.
+
+- Check for Updates reads the signed release feed.
+- A newer Lectern downloads and replaces the installed app.
+- The relaunch waits if a recording is still being saved.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/1.1.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v1.1/Lectern-1.1.zip" sparkle:edSignature="yWaZP6u6m4CYJ29owRHxWyNExrfBT5UnqHJIqw1DG9cfmd/zMrpE7uPdkjBX4/RBsjF8RLaBt4SOFmsHGRzxDw==" length="14401180" type="application/octet-stream" />
     </item>
   </channel>

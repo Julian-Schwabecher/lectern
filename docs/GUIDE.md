@@ -62,9 +62,11 @@ cd lectern
 A released Lectern checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once
 an hour and installs a newer GitHub release by itself. The relaunch waits until the current
 recording has been saved. **Check for Updates…** on the Settings page, and in the Lectern menu, checks immediately.
+The update prompt shows that version's release notes, and an up-to-date check can open the
+full notes. Write those notes in `docs/releases/<version>.md` first.
 `app/release.sh 1.1 2` builds `Lectern-1.1.zip`, signs it with the Sparkle key in the login
-keychain, and adds that version to `docs/appcast.xml`. Publish the zip on the GitHub release
-`v1.1`, then push `main` so Pages serves the new feed. The private key stays in the keychain;
+keychain, and adds that version and its notes to `docs/appcast.xml`. Publish the zip on the GitHub release
+`v1.1`, then push `main` so Pages serves the new feed and `docs/releases/`. The private key stays in the keychain;
 the public key is `SUPublicEDKey` in the app.
 
 `install-agents.sh` only prepares Python, ffmpeg and FluidAudio. Lectern.app writes the agents

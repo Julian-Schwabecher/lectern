@@ -44,5 +44,7 @@
 	<string>rJp58ZxbujYJEsZWvUjPUvXbv6uAfEfXQzU3Iq/+hQc=</string>
 	<key>SUScheduledCheckInterval</key>
 	<integer>3600</integer>
+	<key>SUShowReleaseNotes</key>
+	<true/>
 </dict>
 </plist>
