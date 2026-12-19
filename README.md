@@ -34,7 +34,7 @@ study material.
 ## What it does
 
 - **Record from the menu bar.** One click on the Lectern menu bar button records the
-  microphone, or **Record for class ▸** names it after the class. **Record this Mac's audio…**
+  microphone, or **Record for class ▸** names it after a class on the calendar. **Record system audio…**
   is a separate mode for a class playing on this Mac, or a call on headphones. The file goes
   straight into Lectern's Inbox when you stop. You can also drop in any audio or video file
   you already have.
@@ -121,7 +121,7 @@ pass's tools. **Advanced settings…** has the tuning knobs.
 
 **Keep the lid open while you record the microphone.** A MacBook cuts its built-in microphone
 in hardware when the lid closes, so Lectern stops and saves that recording at that point.
-**Record this Mac's audio** is a separate mode and is not tied to the built-in microphone.
+**Record system audio** is a separate mode and is not tied to the built-in microphone.
 
 Then add your classes: copy a file from [`examples/vocab/`](examples/vocab/) into
 `iCloud Drive/Meetings/Vocab/`, rename it to the class (`Calculus.txt`), and edit its `@match:`

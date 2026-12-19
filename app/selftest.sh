@@ -84,13 +84,16 @@ check "upload: after the last day of classes the weekly list is empty" \
 "$BIN" --selftest-import-ui "$HERE/testdata/schedule-loose.txt" 2026-10-22 "$OUT/import-ui" $SET
 IU="$(cat "$OUT/import-ui/import.txt" 2>/dev/null)"
 igot() { [[ "$IU" == *"$1"* ]] && print yes || print no }
-check "import ui: the schedule imported, with the classes it found" \
-  "$(igot 'Schedule imported') $(igot 'schedule-loose.txt') $(igot 'Calculus') $(igot 'Programming') $(igot 'Praxis')" \
-  "yes yes yes yes yes"
-check "import ui: one week, Monday through Friday, with Thursday's MATH101 lecture and its room" \
-  "$(igot '12 classes') $(igot 'Mon') $(igot 'Tue') $(igot 'Wed') $(igot 'Thu') $(igot 'Fri') $(igot '14:00') $(igot 'MATH101') $(igot 'Hall 1130')" \
-  "yes yes yes yes yes yes yes yes yes"
+check "import ui: the classes it found, without the file name or the count line" \
+  "$(igot 'Calculus') $(igot 'Programming') $(igot 'Praxis') $(igot 'Schedule imported') $(igot 'schedule-loose.txt') $(igot '12 classes')" \
+  "yes yes yes no no no"
+check "import ui: one week, Monday through Friday, with Thursday's MATH101 lecture and no room" \
+  "$(igot 'LECTURE SCHEDULE') $(igot 'Mon') $(igot 'Tue') $(igot 'Wed') $(igot 'Thu') $(igot 'Fri') $(igot '14:00') $(igot 'MATH101') $(igot 'Hall 1130')" \
+  "yes yes yes yes yes yes yes yes no"
 check "import ui: a picture of the window" "$([[ -s "$OUT/import-ui/import.png" ]] && print yes || print no)" "yes"
+E="$(cat "$OUT/import-ui/edit.txt" 2>/dev/null)"
+check "import ui: a correction replaces Thursday's lecture and stays on the week" \
+  "$([[ "$E" == *PHYS110* ]] && print yes || print no) $([[ "$E" == *LECTURE\ SCHEDULE* ]] && print yes || print no)" "yes yes"
 "$BIN" --selftest-grid 2026-10-22 "$OUT/grid.json" $SET
 check "upload: a photo of a weekly grid, read from where each course sits" \
   "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/grid.json")" \
@@ -153,7 +156,9 @@ print '{"engine": "qwen3-asr", "quality": {"rating": "good"}}' > "$T/Calc/2026-1
 print notes > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.notes.md"
 print '{"engine": "parakeet"}' > "$T/Praxis/2026-11-03 09.18 University of Somewhere - Main Campus 34.json"
 print '{"engine": "parakeet"}' > "$T/Praxis/2026-11-03 09.18 University of Somewhere - Main Campus 34.fast.json"
-CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" \
+mkdir -p "$OUT/work"
+print '["Calculus","Physics","Praxis"]' > "$OUT/work/class-list.json"
+CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work" \
   MODEL_CONFIG="$OUT/models-choice.json" "$BIN" --selftest-status "$OUT/status" $SET
 S="$(cat "$OUT/status/status.txt" 2>/dev/null)"
 got() { [[ "$S" == *"$1"* ]] && print yes || print no }
@@ -169,18 +174,18 @@ check "status: a schedule can be uploaded or cleared" "$(got 'Upload schedule…
 check "status: folders, the log and a manual accurate pass" \
   "$(got 'Transcripts') $(got 'Inbox') $(got 'Log') $(got 'Run accurate pass now')" "yes yes yes yes"
 check "status: the rest of the settings" \
-  "$(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…')" "yes yes yes"
+  "$(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…') $(got 'Check for Updates…')" "yes yes yes yes"
 MENU="$(cat "$OUT/status/menu.txt" 2>/dev/null)"
-want=$'●  Record…\nRecord this Mac\'s audio…\nRecord for class\n  Calculus\n  Physics\n  Praxis\nOpen Lectern\nQuit'
-check "menu: record, this Mac's audio, open the app, quit" "$MENU" "$want"
-check "status: this Mac's audio is a separate record mode" "$(got "This Mac's audio") $(got 'Record this Mac') $(got 'Not the microphone')" "yes yes yes"
+want=$'●  Record…\nRecord system audio…\nRecord for class\n  Calculus\n  Physics\n  Praxis\nOpen Lectern\nQuit'
+check "menu: record, system audio, open the app, quit" "$MENU" "$want"
+check "status: system audio is a separate record mode" "$(got 'System audio') $(got 'Record system audio') $(got 'Not the microphone')" "yes yes yes"
 check "status: model menus default to the measured pair" \
   "$(got '[popup] English, Parakeet v2') $(got '[popup] Standard, 1.7B 8-bit (~3 GB)') $(got 'Next run picks this up.')" "yes yes yes"
 check "status: the models page recommends a machine and names the other models" \
   "$(got '8 GB Mac — Light, 0.6B') $(got 'Also in the menus') $(got 'Next run picks this up.')" "yes yes yes"
 check "status: a picture of the window" "$([[ -s "$OUT/status/status.png" ]] && print yes || print no)" "yes"
 check "status: where recordings are saved" "$(got 'Saved in')" "yes"
-CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" \
+CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work" \
   MODEL_CONFIG="$OUT/models-choice.json" "$BIN" --selftest-status "$OUT/status-cleared" $SET -scheduleCleared YES
 S2="$(cat "$OUT/status-cleared/status.txt" 2>/dev/null)"
 got2() { [[ "$S2" == *"$1"* ]] && print yes || print no }
@@ -326,8 +331,8 @@ mkdir -p "$OUT/system-audio"
 "$BIN" --selftest-system-audio "$OUT/system-audio"
 check "system audio: writer, lid rule, menu" \
   "$(cat "$OUT/system-audio/system-audio-status.txt" 2>/dev/null)" "OK"
-check "system audio: the menu offers this Mac's audio beside the microphone" \
-  "$(grep -F -x "Record this Mac's audio…" "$OUT/system-audio/menu.txt" >/dev/null && print yes || print no)" "yes"
+check "system audio: the menu offers system audio beside the microphone" \
+  "$(grep -F -x "Record system audio…" "$OUT/system-audio/menu.txt" >/dev/null && print yes || print no)" "yes"
 check "system audio: permission is reported rather than captured silently" \
   "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" \
   "$([[ "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" == allowed ]] && print allowed || print needed)"

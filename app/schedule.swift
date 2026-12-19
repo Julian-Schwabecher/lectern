@@ -165,7 +165,7 @@ private func clock(hour: Int, minute: Int, ap: String?, endHour: Int?, endAP: St
 }
 
 /// The start of the first time or time range on the line. "14:00-15:00", "2:00 PM", "9am-11am".
-private func startTime(in line: String) -> (h: Int, m: Int)? {
+func startTime(in line: String) -> (h: Int, m: Int)? {
     let colon = #"(?i)(?<!\d)(\d{1,2}):(\d{2})\s*(a\.?m\.?|p\.?m\.?)?(?:\s*(?:-|to)\s*(\d{1,2}):(\d{2})\s*(a\.?m\.?|p\.?m\.?)?)?"#
     if let m = firstMatch(colon, line), let h = Int(m[1]), let min = Int(m[2]) {
         return clock(hour: h, minute: min, ap: m[3], endHour: Int(m[4]), endAP: m.count > 6 ? m[6] : nil)
@@ -767,50 +767,48 @@ private func gridLines(_ items: [OcrBox]) -> [String]? {
     for item in items where item.box.midX < gutter && isTimeLabel(item.text) {
         if let t = startTime(in: item.text) { times.append((item.box.midY, t)) }
     }
-    let ys = times.map(\.y).sorted()
-    let pitch = zip(ys, ys.dropFirst()).map { $1 - $0 }.filter { $0 > 0.015 }.min() ?? 0.08
-    struct ClassBox { var day: Int; var time: (h: Int, m: Int); var y: CGFloat; var texts: [(y: CGFloat, x: CGFloat, text: String)] }
-    var classes: [ClassBox] = []
-    var rest: [OcrBox] = []
+    // The row label sits at the top of its band. A room printed at the bottom of the cell is
+    // closer to the next hour than to its own class, so nearest-neighbour puts it on the wrong row.
+    func rowTime(for y: CGFloat) -> (h: Int, m: Int)? {
+        let above = times.filter { $0.y >= y - 0.015 }
+        return above.min(by: { $0.y < $1.y })?.t
+    }
+    struct Bucket { var day: Int; var time: (h: Int, m: Int); var texts: [(y: CGFloat, x: CGFloat, text: String)] }
+    var buckets: [String: Bucket] = [:]
     for item in items {
         if weekdayToken(item.text) != nil && item.text.count < 14 { continue }
         if item.box.midX < gutter && isTimeLabel(item.text) { continue }
-        guard let day = column(for: item.box.midX) else { continue }
-        if let t = timeRange(in: item.text) {
-            classes.append(ClassBox(day: day, time: t, y: item.box.midY, texts: [(item.box.midY, item.box.minX, item.text)]))
-        } else {
-            rest.append(item)
-        }
+        guard let day = column(for: item.box.midX), let band = rowTime(for: item.box.midY) else { continue }
+        let key = "\(day)-\(band.h)-\(band.m)"
+        var bucket = buckets[key] ?? Bucket(day: day, time: band, texts: [])
+        if let own = timeRange(in: item.text) { bucket.time = own }
+        bucket.texts.append((item.box.midY, item.box.minX, item.text))
+        buckets[key] = bucket
     }
-    for item in rest {
-        guard let day = column(for: item.box.midX) else { continue }
-        guard let i = classes.indices.filter({ classes[$0].day == day }).min(by: { abs(classes[$0].y - item.box.midY) < abs(classes[$1].y - item.box.midY) }),
-              abs(classes[i].y - item.box.midY) < pitch * 0.85 else { continue }
-        classes[i].texts.append((item.box.midY, item.box.minX, item.text))
-    }
-    if classes.isEmpty {
-        // No time range inside the cells (just "14:00" in the margin). Bucket each column by the nearest margin time.
-        struct Bucket { var day: Int; var time: (h: Int, m: Int); var texts: [(y: CGFloat, x: CGFloat, text: String)] }
-        var buckets: [String: Bucket] = [:]
-        for item in rest {
-            guard let day = column(for: item.box.midX),
-                  let near = times.min(by: { abs($0.y - item.box.midY) < abs($1.y - item.box.midY) }) else { continue }
-            let key = "\(day)-\(Int(near.y * 1000))"
-            var bucket = buckets[key] ?? Bucket(day: day, time: near.t, texts: [])
-            bucket.texts.append((item.box.midY, item.box.minX, item.text))
-            buckets[key] = bucket
-        }
-        let lines = buckets.values.map { bucket in
-            let blob = bucket.texts.sorted { $0.y == $1.y ? $0.x < $1.x : $0.y > $1.y }.map(\.text).joined(separator: " ")
-            return "\(weekdayName(bucket.day)) \(String(format: "%02d:%02d", bucket.time.h, bucket.time.m)) \(blob)"
-        }
-        return lines.isEmpty ? nil : lines
-    }
-    let lines = classes.map { box in
-        let blob = box.texts.sorted { $0.y == $1.y ? $0.x < $1.x : $0.y > $1.y }.map(\.text).joined(separator: " ")
-        return "\(weekdayName(box.day)) \(String(format: "%02d:%02d", box.time.h, box.time.m)) \(blob)"
+    let lines = buckets.values.map { bucket in
+        let blob = bucket.texts.sorted { $0.y == $1.y ? $0.x < $1.x : $0.y > $1.y }.map(\.text).joined(separator: " ")
+        return "\(weekdayName(bucket.day)) \(String(format: "%02d:%02d", bucket.time.h, bucket.time.m)) \(blob)"
     }
     return lines.isEmpty ? nil : lines
+}
+
+/// A cell whose course title the photo missed ("LEC 0101", "4:00 - 5:00", "SF 1105") takes the
+/// course from the one other cell at that time in that room. Two different courses, and it stays blank.
+private func fillMissingCourses(_ lines: [String], classes: [String: String]) -> [String] {
+    struct Bit { var line: String; var time: String; var room: String; var course: String? }
+    let bits: [Bit] = lines.map { line in
+        let time = startTime(in: line).map { String(format: "%02d:%02d", $0.h, $0.m) } ?? ""
+        let course = courseCode(in: line, classes: classes)
+        return Bit(line: line, time: time, room: room(in: line, course: course ?? ""), course: course)
+    }
+    return bits.map { bit in
+        guard bit.course == nil, !bit.room.isEmpty, !bit.time.isEmpty else { return bit.line }
+        let codes = Set(bits.filter { $0.time == bit.time && $0.room == bit.room }.compactMap(\.course))
+        guard codes.count == 1, let code = codes.first, let span = bit.line.range(of: bit.time) else { return bit.line }
+        var line = bit.line
+        line.replaceSubrange(span, with: "\(bit.time) \(code)")
+        return line
+    }
 }
 
 private func weekdayToken(_ text: String) -> Int? {
@@ -847,7 +845,8 @@ func readingOrder(_ items: [OcrBox]) -> String {
 func parseUploadedSchedule(_ text: String, from start: Date, nicknames: [Nickname], classes: [String: String], boxes: [OcrBox] = [], until lastDay: Date? = nil) -> [ClassSlot] {
     let body = normalizeSchedule(text)
     if !boxes.isEmpty, let lines = gridLines(boxes) {
-        let gridSlots = dedupe(inWindow(parseLoose(lines.joined(separator: "\n"), from: start, nicknames: nicknames, classes: classes, until: lastDay), from: start, until: lastDay))
+        let filled = fillMissingCourses(lines, classes: classes)
+        let gridSlots = dedupe(inWindow(parseLoose(filled.joined(separator: "\n"), from: start, nicknames: nicknames, classes: classes, until: lastDay), from: start, until: lastDay))
         if !gridSlots.isEmpty { return gridSlots }
     }
     var plain = body
@@ -873,7 +872,7 @@ func parseUploadedSchedule(_ text: String, from start: Date, nicknames: [Nicknam
 /// The timetable lines to keep, so a weekly grid still parses after the image itself is gone.
 func storedScheduleText(_ text: String, boxes: [OcrBox], from start: Date, nicknames: [Nickname], classes: [String: String]) -> String {
     if let lines = gridLines(boxes) {
-        let joined = lines.joined(separator: "\n")
+        let joined = fillMissingCourses(lines, classes: classes).joined(separator: "\n")
         if !parseLoose(joined, from: start, nicknames: nicknames, classes: classes).isEmpty { return joined }
     }
     return normalizeSchedule(text)

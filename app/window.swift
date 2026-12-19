@@ -141,6 +141,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onSetup: () -> Void = {}
     var onMore: () -> Void = {}
     var onAdvanced: () -> Void = {}
+    var onCheckForUpdates: () -> Void = {}
     var onRunAccurate: () -> Void = {}
     var accurateRunning: () -> Bool = { false }
     var onOpenTranscripts: () -> Void = {}
@@ -402,9 +403,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             recordCard.add(formRow("Record now", subtitle: "Saved into the inbox and transcribed on this Mac.",
                                    icon: IconTile("mic.fill", color: .systemRed),
                                    accessory: hstack([classPopup, rec], spacing: 8)), vertical: 10, minHeight: 56)
-            let recMac = glassButton("Record this Mac", symbol: "speaker.wave.2.fill", role: .destructive,
+            let recMac = glassButton("Record system audio", symbol: "speaker.wave.2.fill", role: .destructive,
                                      target: self, action: #selector(recordSystemFromCard))
-            recordCard.add(formRow("This Mac's audio", subtitle: "A class playing here, or a call on headphones. Not the microphone.",
+            recordCard.add(formRow("System audio", subtitle: "A class playing here, or a call on headphones. Not the microphone.",
                                    icon: IconTile("speaker.wave.2.fill", color: .systemOrange),
                                    accessory: recMac), vertical: 10, minHeight: 56)
         }
@@ -667,6 +668,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         setup.add(formRow("Advanced settings…", subtitle: "Tuning for transcription, sorting and the watchdog.",
                           icon: IconTile("wrench.and.screwdriver.fill", color: .systemGray),
                           accessory: glassButton("Open", target: self, action: #selector(advancedClicked))), separatorInset: 48)
+        setup.add(formRow("Check for Updates…", subtitle: "Install a newer Lectern from GitHub.",
+                          icon: IconTile("arrow.down.circle.fill", color: .systemGreen),
+                          accessory: glassButton("Check", target: self, action: #selector(updatesClicked))), separatorInset: 48)
         page.section("Setup", setup)
 
         let folders = CardView()
@@ -682,6 +686,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func setupClicked() { onSetup() }
     @objc private func moreClicked() { onMore() }
     @objc private func advancedClicked() { onAdvanced() }
+    @objc private func updatesClicked() { onCheckForUpdates() }
 
     private func syncSettings() {
         let d = UserDefaults.standard
