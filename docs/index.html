@@ -48,7 +48,7 @@
       --accent-text: #f8ba58; --ok: #55d4a9; --indigo: #9eabff; --rec: #ff7b71; --sky: #74cdf4; --violet: #c9a6ff;
       --wash: 16%;
       --shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 28px 60px -30px rgba(0, 0, 0, .8);
-      --viz-fill: #3ecfa3; --viz-on: #062a1e; --viz-rest: #3a4159;
+      --viz-fill: #28b58c; --viz-on: #062a1e; --viz-rest: #3a4159;
     }
   }
   .night {
@@ -152,11 +152,12 @@
   .rec-bars { display: inline-flex; align-items: center; gap: 2.5px; height: 16px; }
   .rec-bars i { width: 2px; height: 100%; border-radius: 2px; background: var(--amber); transform-origin: 50% 50%;
                 animation: bars 1.1s ease-in-out infinite alternate; }
-  .rec-bars i:nth-child(1) { animation-delay: -.2s; } .rec-bars i:nth-child(2) { animation-delay: -.9s; }
-  .rec-bars i:nth-child(3) { animation-delay: -.5s; } .rec-bars i:nth-child(4) { animation-delay: -1.3s; }
-  .rec-bars i:nth-child(5) { animation-delay: -.1s; } .rec-bars i:nth-child(6) { animation-delay: -.7s; }
-  .rec-bars i:nth-child(7) { animation-delay: -1.1s; } .rec-bars i:nth-child(8) { animation-delay: -.4s; }
-  .rec-bars i:nth-child(9) { animation-delay: -.8s; }
+  /* the scale is what shows when motion is reduced: a still waveform, not nine equal bars */
+  .rec-bars i:nth-child(1) { animation-delay: -.2s; transform: scaleY(.45); } .rec-bars i:nth-child(2) { animation-delay: -.9s; transform: scaleY(.8); }
+  .rec-bars i:nth-child(3) { animation-delay: -.5s; transform: scaleY(.55); } .rec-bars i:nth-child(4) { animation-delay: -1.3s; }
+  .rec-bars i:nth-child(5) { animation-delay: -.1s; transform: scaleY(.35); } .rec-bars i:nth-child(6) { animation-delay: -.7s; transform: scaleY(.7); }
+  .rec-bars i:nth-child(7) { animation-delay: -1.1s; transform: scaleY(.9); } .rec-bars i:nth-child(8) { animation-delay: -.4s; transform: scaleY(.5); }
+  .rec-bars i:nth-child(9) { animation-delay: -.8s; transform: scaleY(.65); }
   @keyframes ping { 0% { transform: scale(.5); opacity: .8; } 100% { transform: scale(1.5); opacity: 0; } }
   @keyframes bars { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
 
@@ -280,7 +281,7 @@
   .menu { min-width: 206px; padding: 5px; border-radius: 11px; border: 1px solid var(--line-strong);
           background: color-mix(in srgb, var(--surface-2) 92%, transparent); box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .5);
           font-size: 13.5px; line-height: 1.2; text-align: left; }
-  .menu.sub { min-width: 132px; margin-top: 30px; }
+  .menu.sub { min-width: 132px; margin-top: 56px; }
   .menu span { display: flex; justify-content: space-between; gap: 18px; padding: 6px 10px; border-radius: 6px; white-space: nowrap; }
   .menu span.on { background: var(--amber); color: #1b1305; font-weight: 500; }
   .menu span small { font-size: 12px; opacity: .6; }
@@ -537,6 +538,7 @@
     .tx-foot { padding: 12px 16px 16px; }
     .art { height: 244px; padding: 20px 18px 0; }
     .art-menu { padding: 0; }
+    .art-banner { padding-bottom: 20px; }
     .menus { right: 14px; }
     .menu { min-width: 186px; }
     .menu.sub { min-width: 104px; }
@@ -730,7 +732,7 @@
             <div class="pad-lines"><b>Limits and continuity</b><i style="width: 82%"></i><i style="width: 64%"></i><i style="width: 90%"></i><i style="width: 46%"></i><i class="caret" style="width: 28%"></i></div></div>
           <div class="menus">
             <div class="menu sub"><span class="on">Calculus</span><span>Physics</span><span>Design</span></div>
-            <div class="menu"><span>Record…</span><span class="on">Record for class <small>▸</small></span><span>Record system audio…</span><hr><span>Open Lectern <small>⌘,</small></span><span>Quit</span></div>
+            <div class="menu"><span>● Record… <small>⌘R</small></span><span>Record system audio…</span><span class="on">Record for class <small>▸</small></span><span>More <small>▸</small></span><hr><span>Open Lectern <small>⌘,</small></span><hr><span>Quit <small>⌘Q</small></span></div>
           </div>
         </div>
         <div class="card-body">
@@ -980,7 +982,7 @@ civility</pre>
       </details>
       <details>
         <summary>Which languages does it transcribe?</summary>
-        <p>The default models, Cohere Transcribe 2.0 Nano and 2.0, cover 14 languages. The Models page also lists English-only draft models and one for 25 European languages.</p>
+        <p>The default models, Cohere Transcribe 2.0 Nano and 2.0, cover 14 languages. The Models page also lists English-only draft models and draft models for 25 European languages.</p>
       </details>
       <details>
         <summary>When does the accurate pass run?</summary>
@@ -989,6 +991,10 @@ civility</pre>
       <details>
         <summary>Can I close the lid while I record?</summary>
         <p>Not for a lecture in the room. A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves the recording at that point. Record system audio is a separate mode and is not tied to the microphone.</p>
+      </details>
+      <details>
+        <summary>Does it record through my AirPods?</summary>
+        <p>Not unless you choose them. With AirPods or another headset connected, a lecture is recorded from this Mac's built-in microphone, or from a USB desk mic if one is plugged in, so the room is captured. The AirPods stay available for playback. Settings → Microphone can pick a different input.</p>
       </details>
       <details>
         <summary>Does it work with recordings I already have?</summary>
