@@ -159,7 +159,7 @@ print '{"engine": "parakeet"}' > "$T/Praxis/2026-11-03 09.18 University of Somew
 mkdir -p "$OUT/work"
 print '["Calculus","Physics","Praxis"]' > "$OUT/work/class-list.json"
 CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work" \
-  MODEL_CONFIG="$OUT/models-choice.json" "$BIN" --selftest-status "$OUT/status" $SET
+  MODEL_CONFIG="$OUT/models-choice.json" "$BIN" --selftest-status "$OUT/status" $SET -appIconColour teal -appIconLook dark
 S="$(cat "$OUT/status/status.txt" 2>/dev/null)"
 got() { [[ "$S" == *"$1"* ]] && print yes || print no }
 check "status: the watchdog's problem shows, not All good" "$(got 'meeting-transcriber.nightly cannot start (exit 78).') $(got 'All good')" "yes no"
@@ -184,6 +184,8 @@ check "status: model menus default to the measured pair" \
 check "status: the models page recommends a machine and names the other models" \
   "$(got '8 GB Mac — Light, 0.6B') $(got 'Also in the menus') $(got 'Next run picks this up.')" "yes yes yes"
 check "status: a picture of the window" "$([[ -s "$OUT/status/status.png" ]] && print yes || print no)" "yes"
+check "status: the settings offer the app icon's colours, and light or dark" \
+  "$(got 'App icon') $(got 'Amber') $(got 'Graphite') $(got '[popup] Dark') $(got 'Finder and Launchpad keep the Amber icon.')" "yes yes yes yes yes"
 check "status: where recordings are saved" "$(got 'Saved in')" "yes"
 CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work" \
   MODEL_CONFIG="$OUT/models-choice.json" "$BIN" --selftest-status "$OUT/status-cleared" $SET -scheduleCleared YES
@@ -191,6 +193,34 @@ S2="$(cat "$OUT/status-cleared/status.txt" 2>/dev/null)"
 got2() { [[ "$S2" == *"$1"* ]] && print yes || print no }
 check "status: a cleared schedule says so, offers the calendar back, and can't be cleared again" \
   "$(got2 'None (cleared)') $(got2 'Use calendar') $(got2 'Clear schedule')" "yes yes no"
+
+# The app icon's colours (app/icon/palettes.tsv): every drawing is in the bundle, the Dock is given the right one,
+# clicks in the picker change it, and the picker fits the Settings card. The clicks save to a dictionary in the test,
+# so this Mac's saved choice is neither read nor changed.
+"$BIN" --selftest-icons "$OUT/icons"
+I="$(cat "$OUT/icons/icons.txt" 2>/dev/null)"
+goti() { [[ "$I" == *"$1"* ]] && print yes || print no }
+check "icon: the colours of palettes.tsv, in its order" \
+  "$(print -r -- "$I" | /usr/bin/grep -F thumbnail | cut -f1 | tr '\n' ' ')" \
+  "$(/usr/bin/grep -v '^#' "$HERE/icon/palettes.tsv" | cut -f1 | tr '\n' ' ')"
+check "icon: each colour has its light and its dark drawing in the app (after a new colour, run icon/make_icon.sh)" \
+  "$(print -r -- "$I" | /usr/bin/grep -F thumbnail | /usr/bin/grep -v -c $'\tlight 512x512\tdark 512x512\tthumbnail ok$')" "0"
+check "icon: the shipped colour on a light tile is left to macOS, in Dark Mode too" \
+  "$(goti 'shipped colour, Automatic, Default style in Dark Mode: bundle icon') $(goti 'shipped colour, Automatic, Auto style in Light Mode: bundle icon')" "yes yes"
+check "icon: Automatic goes dark with macOS's Dark icon style, and with its Auto style in Dark Mode" \
+  "$(goti 'shipped colour, Automatic, Dark style: amber-dark') $(goti 'shipped colour, Automatic, Auto style in Dark Mode: amber-dark')" "yes yes"
+check "icon: Light and Dark hold whatever macOS shows" \
+  "$(goti 'shipped colour, Dark, Default style: amber-dark') $(goti 'other colour, Light, Dark style: coral-light')" "yes yes"
+check "icon: with Clear and Tinted icons the bundle's icon stays, for macOS to recolour" \
+  "$(goti 'other colour, Dark, Tinted style: bundle icon') $(goti 'other colour, Dark, Clear style: bundle icon')" "yes yes"
+check "icon: before macOS 26, Dark Mode alone does not turn the icon dark" \
+  "$(goti 'other colour, Automatic, Dark Mode before macOS 26: coral-light')" "yes"
+check "icon: a click on a colour saves it, moves the ring and gives the Dock that drawing" \
+  "$(goti 'click coral: saved coral, ring on coral, Dock given coral-light')" "yes"
+check "icon: Dark turns the tiles and the Dock's drawing dark; the shipped colour on Light goes back to the bundle's icon" \
+  "$(goti 'then Dark: saved dark, tiles dark, Dock given coral-dark') $(goti 'then amber and Light: ring on amber, Dock given bundle icon')" "yes yes"
+check "icon: the picker is one row in a wide card and two in the narrowest, with a picture of each" \
+  "$(goti 'picker 640 wide: 9 colours in 1 row') $(goti 'picker 396 wide: 9 colours in 2 rows') $([[ -s "$OUT/icons/picker-640.png" && -s "$OUT/icons/picker-396.png" ]] && print yes || print no)" "yes yes yes"
 
 # First-run setup. The agents and the model choice are the temp copies, not this Mac's.
 mkdir -p "$OUT/onb"

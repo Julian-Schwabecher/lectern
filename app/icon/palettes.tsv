@@ -1,0 +1,15 @@
+# The colours the app icon comes in, in the order Settings shows them. Tab-separated.
+# The first row is the icon the app ships with (Lectern.icns); lectern.svg holds the same values.
+# light tile: top and bottom of the tile, and the tint of the lectern's shadow on it.
+# dark tile: the lectern is drawn in the colour itself, from bright (desk) to deep (foot of the column).
+# After a change here, run make_icon.sh.
+# id	name	light top	light bottom	light shadow	dark bright	dark deep
+amber	Amber	#FDB94C	#E65E2A	#8A2E00	#FDB94C	#E65E2A
+coral	Coral	#FFA07C	#E8476C	#8A1638	#FFA07C	#E8476C
+red	Red	#FF7D6E	#D3303B	#7A0E16	#FF7D6E	#D3303B
+plum	Plum	#C48BFF	#6B3FD4	#2E1470	#C48BFF	#7A4BE0
+indigo	Indigo	#7FA4FF	#3F4BD8	#141F7A	#8FB0FF	#4F5CE6
+teal	Teal	#5FD9CE	#1B8FA6	#06495A	#5FD9CE	#1B8FA6
+green	Green	#7FDB93	#1F9160	#064A2C	#7FDB93	#1F9160
+navy	Navy	#40548A	#141B30	#03060F	#A9BEEE	#5C74B8
+graphite	Graphite	#6C6F7A	#292A30	#000000	#E9E9EE	#9A9CA6

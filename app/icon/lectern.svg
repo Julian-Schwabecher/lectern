@@ -1,52 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Lectern app icon: a glass lectern. Three overlapping shapes, a desk, a column and a base plate,
+     each white at a different opacity so the warm tile shows through.
+     Drawn for 64 px and up; lectern-32.svg is the same mark fitted to the 32 px grid.
+
+     Every colour is named once, below. As written this is Amber on a light tile, the icon the app ships
+     with. palettes.py swaps this block to draw the other colours (palettes.tsv), their dark versions,
+     and the rounder tile of macOS 26. -->
+<!DOCTYPE svg [
+  <!ENTITY tileTop "#FDB94C">
+  <!ENTITY tileBottom "#E65E2A">
+  <!ENTITY glow "0.14">
+  <!ENTITY deskTop "#FFFFFF">      <!ENTITY deskTopA "0.98">
+  <!ENTITY deskBottom "#FFFFFF">   <!ENTITY deskBottomA "0.90">
+  <!ENTITY columnTop "#FFFFFF">    <!ENTITY columnTopA "0.62">
+  <!ENTITY columnBottom "#FFFFFF"> <!ENTITY columnBottomA "0.30">
+  <!ENTITY baseTop "#FFFFFF">      <!ENTITY baseTopA "0.84">
+  <!ENTITY baseBottom "#FFFFFF">   <!ENTITY baseBottomA "0.68">
+  <!ENTITY rim "#FFFFFF">
+  <!ENTITY cast "#8A2E00">         <!ENTITY shadeA "0.30">  <!ENTITY groundA "0.30">
+  <!ENTITY dropY "10">             <!ENTITY dropBlur "10">  <!ENTITY dropA "0.30">
+  <!ENTITY edge "0">                <!ENTITY edgeHot "#FFFFFF"> <!ENTITY edgeTop "#FFFFA1"> <!ENTITY edgeBottom "#FFD6A2">
+  <!ENTITY shape "M924.00,512.00 L924.00,640.59 C924.00,722.19 924.00,763.00 910.11,806.92 C892.66,854.88 854.88,892.66 806.92,910.11 C763.00,924.00 722.19,924.00 640.59,924.00 L383.41,924.00 C301.81,924.00 261.00,924.00 217.08,910.11 C169.12,892.66 131.34,854.88 113.89,806.92 C100.00,763.00 100.00,722.19 100.00,640.59 L100.00,383.41 C100.00,301.81 100.00,261.00 113.89,217.08 C131.34,169.12 169.12,131.34 217.08,113.89 C261.00,100.00 301.81,100.00 383.41,100.00 L640.59,100.00 C722.19,100.00 763.00,100.00 806.92,113.89 C854.88,131.34 892.66,169.12 910.11,217.08 C924.00,261.00 924.00,301.81 924.00,383.41 Z">
+]>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Lectern app icon: a glass lectern. Three overlapping shapes, a desk, a column and a base plate,
-       each white at a different opacity so the warm tile shows through.
-       Drawn for 64 px and up; lectern-32.svg is the same mark fitted to the 32 px grid. -->
   <defs>
     <linearGradient id="tile" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="924">
-      <stop offset="0" stop-color="#FDB94C"/>
-      <stop offset="1" stop-color="#E65E2A"/>
+      <stop offset="0" stop-color="&tileTop;"/>
+      <stop offset="1" stop-color="&tileBottom;"/>
     </linearGradient>
     <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="512" cy="100" r="620">
-      <stop offset="0" stop-color="#FFF" stop-opacity="0.14"/>
+      <stop offset="0" stop-color="#FFF" stop-opacity="&glow;"/>
       <stop offset="1" stop-color="#FFF" stop-opacity="0"/>
     </radialGradient>
     <filter id="soft" x="-10%" y="-10%" width="120%" height="120%">
-      <feGaussianBlur stdDeviation="10"/>
+      <feGaussianBlur stdDeviation="&dropBlur;"/>
     </filter>
-    <!-- the icon shape: 824 px, continuous corners of radius 185.4, 100 px margin -->
-    <path id="shape" d="M924.00,512.00 L924.00,640.59 C924.00,722.19 924.00,763.00 910.11,806.92 C892.66,854.88 854.88,892.66 806.92,910.11 C763.00,924.00 722.19,924.00 640.59,924.00 L383.41,924.00 C301.81,924.00 261.00,924.00 217.08,910.11 C169.12,892.66 131.34,854.88 113.89,806.92 C100.00,763.00 100.00,722.19 100.00,640.59 L100.00,383.41 C100.00,301.81 100.00,261.00 113.89,217.08 C131.34,169.12 169.12,131.34 217.08,113.89 C261.00,100.00 301.81,100.00 383.41,100.00 L640.59,100.00 C722.19,100.00 763.00,100.00 806.92,113.89 C854.88,131.34 892.66,169.12 910.11,217.08 C924.00,261.00 924.00,301.81 924.00,383.41 Z"/>
-    <!-- white, fading downwards: the desk nearly solid, the base frosted, the column clear -->
+    <!-- the icon shape: 824 px with a 100 px margin and continuous corners, radius 185.4 as on macOS 11 to 15 -->
+    <path id="shape" d="&shape;"/>
+    <clipPath id="inShape"><use href="#shape"/></clipPath>
+    <!-- the three parts fade downwards: the desk nearly solid, the base frosted, the column clear -->
     <linearGradient id="deskFill" gradientUnits="userSpaceOnUse" x1="0" y1="288" x2="0" y2="372">
-      <stop offset="0" stop-color="#FFF" stop-opacity="0.98"/>
-      <stop offset="1" stop-color="#FFF" stop-opacity="0.90"/>
+      <stop offset="0" stop-color="&deskTop;" stop-opacity="&deskTopA;"/>
+      <stop offset="1" stop-color="&deskBottom;" stop-opacity="&deskBottomA;"/>
     </linearGradient>
     <linearGradient id="columnFill" gradientUnits="userSpaceOnUse" x1="0" y1="360" x2="0" y2="726">
-      <stop offset="0" stop-color="#FFF" stop-opacity="0.62"/>
-      <stop offset="1" stop-color="#FFF" stop-opacity="0.30"/>
+      <stop offset="0" stop-color="&columnTop;" stop-opacity="&columnTopA;"/>
+      <stop offset="1" stop-color="&columnBottom;" stop-opacity="&columnBottomA;"/>
     </linearGradient>
     <linearGradient id="baseFill" gradientUnits="userSpaceOnUse" x1="0" y1="688" x2="0" y2="748">
-      <stop offset="0" stop-color="#FFF" stop-opacity="0.84"/>
-      <stop offset="1" stop-color="#FFF" stop-opacity="0.68"/>
+      <stop offset="0" stop-color="&baseTop;" stop-opacity="&baseTopA;"/>
+      <stop offset="1" stop-color="&baseBottom;" stop-opacity="&baseBottomA;"/>
     </linearGradient>
     <!-- the bright rim just inside the edge of a glass shape -->
     <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="0" y1="360" x2="0" y2="748">
-      <stop offset="0" stop-color="#FFF" stop-opacity="0.75"/>
-      <stop offset="1" stop-color="#FFF" stop-opacity="0.35"/>
+      <stop offset="0" stop-color="&rim;" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="&rim;" stop-opacity="0.35"/>
     </linearGradient>
     <!-- the shade the desk throws on the top of the column -->
     <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="372" x2="0" y2="446">
-      <stop offset="0" stop-color="#8A2E00" stop-opacity="0.30"/>
-      <stop offset="1" stop-color="#8A2E00" stop-opacity="0"/>
+      <stop offset="0" stop-color="&cast;" stop-opacity="&shadeA;"/>
+      <stop offset="1" stop-color="&cast;" stop-opacity="0"/>
     </linearGradient>
     <!-- the lectern's shadow on the tile, kept outside the glass so the glass stays clean -->
     <filter id="ground" x="-30%" y="-20%" width="160%" height="150%" color-interpolation-filters="sRGB">
       <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
       <feOffset dy="12" result="blurred"/>
-      <feFlood flood-color="#8A2E00" flood-opacity="0.30"/>
+      <feFlood flood-color="&cast;" flood-opacity="&groundA;"/>
       <feComposite in2="blurred" operator="in" result="shadow"/>
       <feComposite in="shadow" in2="SourceAlpha" operator="out"/>
     </filter>
+    <!-- the tile's glass edge (see the end of the drawing): light along the top and the bottom, a little
+         dark down the sides. macOS adds its light to the tile's colour, so each light here is the tile's
+         own colour made brighter (palettes.py works them out), not white. -->
+    <linearGradient id="edgeHot" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="924">
+      <stop offset="0" stop-color="&edgeHot;" stop-opacity="1"/>
+      <stop offset="0.21" stop-color="&edgeHot;" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="edgeTop" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="924">
+      <stop offset="0" stop-color="&edgeTop;" stop-opacity="1"/>
+      <stop offset="0.21" stop-color="&edgeTop;" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="edgeBottom" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="924">
+      <stop offset="0.80" stop-color="&edgeBottom;" stop-opacity="0"/>
+      <stop offset="1" stop-color="&edgeBottom;" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="edgeSide" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="924">
+      <stop offset="0.15" stop-color="#000" stop-opacity="0"/>
+      <stop offset="0.35" stop-color="#000" stop-opacity="0.11"/>
+      <stop offset="0.65" stop-color="#000" stop-opacity="0.11"/>
+      <stop offset="0.85" stop-color="#000" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="blur2" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="2"/></filter>
+    <filter id="blur3" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3"/></filter>
+    <filter id="blur8" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="8"/></filter>
     <path id="desk" d="M349.2,296.9 A26,26 0 0 1 368.9,288.0 L655.1,288.0 A26,26 0 0 1 674.8,296.9 L708.3,335.6 A22,22 0 0 1 691.7,372.0 L332.3,372.0 A22,22 0 0 1 315.7,335.6 Z"/>
     <path id="column" d="M418.0,360.0 L606.0,360.0 L584.0,696.1 A32,32 0 0 1 552.0,726.0 L472.0,726.0 A32,32 0 0 1 440.0,696.1 Z"/>
     <rect id="base" x="350" y="688" width="324" height="60" rx="30"/>
@@ -55,7 +101,7 @@
   </defs>
 
   <!-- tile: its own shadow, the warm fill, a little light from above -->
-  <use href="#shape" y="10" fill="#000" opacity="0.3" filter="url(#soft)"/>
+  <use href="#shape" y="&dropY;" fill="#000" opacity="&dropA;" filter="url(#soft)"/>
   <use href="#shape" fill="url(#tile)"/>
   <use href="#shape" fill="url(#glow)"/>
 
@@ -70,4 +116,15 @@
   <use href="#column" fill="none" stroke="url(#rim)" stroke-width="7" clip-path="url(#inColumn)"/>
   <!-- desk, over the column -->
   <use href="#desk" fill="url(#deskFill)"/>
+
+  <!-- macOS 26 and later draw a glass edge on the icon in the app bundle. The icons the app shows by
+       itself (the picker in Settings) do not pass through that, so their drawings carry the edge: here
+       it is off (0), and palettes.py turns it on for the macOS 26 set. -->
+  <g opacity="&edge;" clip-path="url(#inShape)">
+    <use href="#shape" fill="none" stroke="url(#edgeTop)" stroke-opacity="0.15" stroke-width="30" filter="url(#blur8)"/>
+    <use href="#shape" fill="none" stroke="url(#edgeTop)" stroke-width="14" filter="url(#blur2)"/>
+    <use href="#shape" fill="none" stroke="url(#edgeHot)" stroke-width="6" filter="url(#blur2)"/>
+    <use href="#shape" fill="none" stroke="url(#edgeBottom)" stroke-width="8" filter="url(#blur3)"/>
+    <use href="#shape" fill="none" stroke="url(#edgeSide)" stroke-width="14" filter="url(#blur2)"/>
+  </g>
 </svg>

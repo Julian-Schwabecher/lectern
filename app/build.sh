@@ -40,12 +40,16 @@ swiftc -O -framework Cocoa -framework AVFoundation -framework EventKit \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
   "$HERE/main.swift" "$HERE/window.swift" "$HERE/glass.swift" "$HERE/onboarding.swift" "$HERE/tour.swift" \
   "$HERE/schedule.swift" "$HERE/schedule_review.swift" "$HERE/advanced.swift" "$HERE/demo.swift" \
-  "$HERE/system_audio.swift" "$HERE/update.swift" -o "$OUT/Contents/MacOS/Lectern"
+  "$HERE/system_audio.swift" "$HERE/update.swift" "$HERE/icon_picker.swift" -o "$OUT/Contents/MacOS/Lectern"
 cp "$HERE/Info.plist" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleExecutable -string Lectern "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleName -string Lectern "$OUT/Contents/Info.plist"
 cp "$HERE/icon/Lectern.icns" "$OUT/Contents/Resources/Lectern.icns"
+# The other colours of the icon, for the picker in Settings (icon_picker.swift)
+mkdir -p "$OUT/Contents/Resources/Icons"
+cp -R "$HERE/icon/tiles/11" "$HERE/icon/tiles/26" "$OUT/Contents/Resources/Icons/"
+cp "$HERE/icon/palettes.tsv" "$OUT/Contents/Resources/Icons/palettes.tsv"
 for f in transcribe_meetings.py accurate_worker.py models.py notes.py slides.py models.json watchdog.sh install-accurate.sh; do
   cp "$ROOT/$f" "$OUT/Contents/Resources/Pipeline/$f"
 done

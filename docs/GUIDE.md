@@ -132,10 +132,25 @@ if the symlink isn't accepted).
 ### Lectern.app (Dock and menu bar)
 
 The app icon is a glass lectern on a warm tile: a desk, a column and a base plate,
-each white at a different opacity. The drawing is `app/icon/lectern.svg`;
+each white at a different opacity. **Settings → App icon** has it in nine colours: Amber
+(the one it ships with), Coral, Red, Plum, Indigo, Teal, Green, Navy and Graphite. Each
+comes on a light tile and on a dark one, where the lectern takes the colour.
+**Appearance** under the colours is Light, Dark, or on macOS 26 and later Automatic: dark
+when macOS shows its own icons dark (System Settings → Appearance → Icon & widget style).
+
+The colour shows in the Dock and the app switcher while Lectern is open. Finder and
+Launchpad keep the Amber icon: they read the icon file inside the app, and changing that
+file would break the signature that the microphone permission and the updater rely on.
+With macOS's Clear or Tinted icon style, the Dock shows Lectern's own icon in that style,
+whatever colour is chosen.
+
+The drawing is `app/icon/lectern.svg`, with its colours named once at the top;
 `lectern-32.svg` is the same mark without rims and shadows, for the smallest size.
-`app/icon/make_icon.sh` renders both to the committed `Lectern.icns` and to
-`docs/images/icon-256.png` after an edit.
+`app/icon/palettes.tsv` lists the colours. `app/icon/make_icon.sh` renders the committed
+`Lectern.icns`, `docs/images/icon-256.png` and `app/icon/tiles/`: every colour, light and
+dark, once on the tile of macOS 11 to 15 and once on the rounder tile of macOS 26 with its
+glass edge drawn in, because the Dock shows an icon a running app sets exactly as given.
+To add a colour, add a row to `palettes.tsv` and run the script.
 
 A mic icon in the menu bar. Click it → **Record…** (name the meeting, e.g.
 `Design review (3 people)`) or **Record for class ▸** (one click, named after the
@@ -177,7 +192,8 @@ item stays **Record…**, **Record system audio…**, **Open Lectern** and **Qui
   See [Models](#models).
 - **Settings:** whether this Mac asks to record when a class starts, and how long after
   the start it asks (10 minutes by default). **Set up…**, **More settings…**,
-  **Advanced settings…** and **Check for Updates…** are here too.
+  **Advanced settings…** and **Check for Updates…** are here too, and **App icon**: the
+  icon's colour, light or dark.
 
 The menu has no status line. A message that needs seeing, such as unsaved recordings, no
 microphone access, no permission to record system audio, a failed save or a recording
@@ -790,6 +806,10 @@ again.
 | When this Mac is asleep | `NIGHT_START` / `NIGHT_END` (`0`/`0` = fast drafts only), the 1:30 wake | `1` / `7`, no wake |
 | Claude → Sort recordings with Claude Haiku | `CLASSIFIER` | `rules`: timetable and word lists only, nothing leaves the Mac. Ticked: `haiku`, falling back to the rules |
 | Claude → Write study notes | `NOTES` | `0` |
+
+**App icon** (Open Lectern → Settings) is kept with the app's own preferences
+(`appIconColour`, `appIconLook`), not in the agents or `setup.json`: Amber, and Automatic on
+macOS 26 and later.
 
 **Advanced settings…** (Open Lectern). An empty field is the default:
 

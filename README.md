@@ -117,7 +117,8 @@ this Mac at 1:30 for the more accurate pass, which runs only while it is plugged
 Everything else starts at its default. The menu bar records, stops, and opens the app.
 **More settings…** in the app has the rest: a class schedule, word lists, when to transcribe,
 a GPU machine, and Claude (off unless you tick it). Finishing either installs what the choices need, such as the accurate
-pass's tools. **Advanced settings…** has the tuning knobs.
+pass's tools. **Advanced settings…** has the tuning knobs. **Settings** also has the app
+icon in nine colours, each light or dark.
 
 **Keep the lid open while you record the microphone.** A MacBook cuts its built-in microphone
 in hardware when the lid closes, so Lectern stops and saves that recording at that point.

@@ -789,6 +789,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") }) {
             LecternUpdates.shared.isRecording = { [weak self] in self?.isRecording ?? false }
             LecternUpdates.shared.start()
+            AppIcon.start()   // the colour chosen in Settings
         }
         NSApp.mainMenu = mainMenu()
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
@@ -860,6 +861,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if let i = args.firstIndex(of: "--selftest-reminder"), i + 1 < args.count {
             selftestReminder(URL(fileURLWithPath: args[i + 1])); return
+        }
+        // `--selftest-icons <folder>`: the icon colours in the app bundle and what the Dock is given, as icons.txt.
+        if let i = args.firstIndex(of: "--selftest-icons"), i + 1 < args.count {
+            AppIcon.selftest(URL(fileURLWithPath: args[i + 1])); exit(0)
         }
         // `--selftest-status <folder>`: fill the status window from the real files (MEETINGS_DIR, CACHES_DIR, WATCHDOG, ...
         // say where), write its text to <folder>/status.txt and a picture of it to <folder>/status.png. No mic, no window shown.

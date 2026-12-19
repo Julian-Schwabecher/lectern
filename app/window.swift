@@ -82,6 +82,8 @@ final class PageView {
             let pad = hstack([footnote], spacing: 0)
             pad.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 4)
             add(pad, after: 22)
+            // The note takes the column's width. Left to its own, a note that was short when first laid out stays that narrow.
+            footnote.widthAnchor.constraint(equalTo: pad.widthAnchor, constant: -8).isActive = true
         }
     }
 
@@ -117,6 +119,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let accuratePopup = NSPopUpButton()
     private var levelButtons: [NSButton] = []
     private let modelNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
+    private let iconPicker = AppIconPicker()
     private static let delays = [0, 2, 5, 10, 15]
     private static let recordID = NSToolbarItem.Identifier("record")
     private static let refreshID = NSToolbarItem.Identifier("refresh")
@@ -673,6 +676,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                           accessory: glassButton("Check", target: self, action: #selector(updatesClicked))), separatorInset: 48)
         page.section("Setup", setup)
 
+        page.section("App icon", iconPicker.card, footnote: iconPicker.footnote)
+
         let folders = CardView()
         folders.add(formRow("Transcripts", icon: IconTile("folder.fill", color: .systemBlue),
                             accessory: glassButton("Show", target: self, action: #selector(transcriptsClicked))), separatorInset: 48)
@@ -693,6 +698,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         reminderSwitch.state = d.bool(forKey: "reminderOn") ? .on : .off
         reminderDelay.selectItem(at: Self.delays.firstIndex(of: d.integer(forKey: "reminderMinutes")) ?? 3)
         reminderDelay.isEnabled = d.bool(forKey: "reminderOn")
+        iconPicker.sync()
         guard catalog != nil else { return }
         let ids = currentModelIds()
         selectModel(fastPopup, ids.fast)
