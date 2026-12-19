@@ -1,13 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Lectern app icon: a desk and a base, and the waveform between them is the lectern's body.
-       Drawn for 64 px and up; lectern-32.svg is the same mark with three bars, fitted to the 32 px grid. -->
+  <!-- Lectern app icon: a glass lectern. Three overlapping shapes, a desk, a column and a base plate,
+       each white at a different opacity so the warm tile shows through.
+       Drawn for 64 px and up; lectern-32.svg is the same mark fitted to the 32 px grid. -->
   <defs>
     <linearGradient id="tile" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="924">
-      <stop offset="0" stop-color="#2C3B5C"/>
-      <stop offset="1" stop-color="#111726"/>
+      <stop offset="0" stop-color="#FDB94C"/>
+      <stop offset="1" stop-color="#E65E2A"/>
     </linearGradient>
     <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="512" cy="100" r="620">
-      <stop offset="0" stop-color="#FFF" stop-opacity="0.10"/>
+      <stop offset="0" stop-color="#FFF" stop-opacity="0.14"/>
       <stop offset="1" stop-color="#FFF" stop-opacity="0"/>
     </radialGradient>
     <filter id="soft" x="-10%" y="-10%" width="120%" height="120%">
@@ -15,37 +16,58 @@
     </filter>
     <!-- the icon shape: 824 px, continuous corners of radius 185.4, 100 px margin -->
     <path id="shape" d="M924.00,512.00 L924.00,640.59 C924.00,722.19 924.00,763.00 910.11,806.92 C892.66,854.88 854.88,892.66 806.92,910.11 C763.00,924.00 722.19,924.00 640.59,924.00 L383.41,924.00 C301.81,924.00 261.00,924.00 217.08,910.11 C169.12,892.66 131.34,854.88 113.89,806.92 C100.00,763.00 100.00,722.19 100.00,640.59 L100.00,383.41 C100.00,301.81 100.00,261.00 113.89,217.08 C131.34,169.12 169.12,131.34 217.08,113.89 C261.00,100.00 301.81,100.00 383.41,100.00 L640.59,100.00 C722.19,100.00 763.00,100.00 806.92,113.89 C854.88,131.34 892.66,169.12 910.11,217.08 C924.00,261.00 924.00,301.81 924.00,383.41 Z"/>
-    <linearGradient id="cream" gradientUnits="userSpaceOnUse" x1="0" y1="284" x2="0" y2="741">
-      <stop offset="0" stop-color="#FFFEFA"/>
-      <stop offset="1" stop-color="#F3ECDD"/>
+    <!-- white, fading downwards: the desk nearly solid, the base frosted, the column clear -->
+    <linearGradient id="deskFill" gradientUnits="userSpaceOnUse" x1="0" y1="288" x2="0" y2="372">
+      <stop offset="0" stop-color="#FFF" stop-opacity="0.98"/>
+      <stop offset="1" stop-color="#FFF" stop-opacity="0.90"/>
     </linearGradient>
-    <linearGradient id="amber" gradientUnits="userSpaceOnUse" x1="0" y1="392" x2="0" y2="656">
-      <stop offset="0" stop-color="#F9B548"/>
-      <stop offset="1" stop-color="#EF9A2C"/>
+    <linearGradient id="columnFill" gradientUnits="userSpaceOnUse" x1="0" y1="360" x2="0" y2="726">
+      <stop offset="0" stop-color="#FFF" stop-opacity="0.62"/>
+      <stop offset="1" stop-color="#FFF" stop-opacity="0.30"/>
     </linearGradient>
-    <!-- sRGB here: the default linear blend bands on colours this dark -->
-    <filter id="lift" x="-20%" y="-20%" width="140%" height="150%" color-interpolation-filters="sRGB">
-      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#060A14" flood-opacity="0.45"/>
+    <linearGradient id="baseFill" gradientUnits="userSpaceOnUse" x1="0" y1="688" x2="0" y2="748">
+      <stop offset="0" stop-color="#FFF" stop-opacity="0.84"/>
+      <stop offset="1" stop-color="#FFF" stop-opacity="0.68"/>
+    </linearGradient>
+    <!-- the bright rim just inside the edge of a glass shape -->
+    <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="0" y1="360" x2="0" y2="748">
+      <stop offset="0" stop-color="#FFF" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#FFF" stop-opacity="0.35"/>
+    </linearGradient>
+    <!-- the shade the desk throws on the top of the column -->
+    <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="372" x2="0" y2="446">
+      <stop offset="0" stop-color="#8A2E00" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#8A2E00" stop-opacity="0"/>
+    </linearGradient>
+    <!-- the lectern's shadow on the tile, kept outside the glass so the glass stays clean -->
+    <filter id="ground" x="-30%" y="-20%" width="160%" height="150%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
+      <feOffset dy="12" result="blurred"/>
+      <feFlood flood-color="#8A2E00" flood-opacity="0.30"/>
+      <feComposite in2="blurred" operator="in" result="shadow"/>
+      <feComposite in="shadow" in2="SourceAlpha" operator="out"/>
     </filter>
+    <path id="desk" d="M349.2,296.9 A26,26 0 0 1 368.9,288.0 L655.1,288.0 A26,26 0 0 1 674.8,296.9 L708.3,335.6 A22,22 0 0 1 691.7,372.0 L332.3,372.0 A22,22 0 0 1 315.7,335.6 Z"/>
+    <path id="column" d="M418.0,360.0 L606.0,360.0 L584.0,696.1 A32,32 0 0 1 552.0,726.0 L472.0,726.0 A32,32 0 0 1 440.0,696.1 Z"/>
+    <rect id="base" x="350" y="688" width="324" height="60" rx="30"/>
+    <clipPath id="inColumn"><use href="#column"/></clipPath>
+    <clipPath id="inBase"><use href="#base"/></clipPath>
   </defs>
 
-  <!-- tile: its own shadow, the navy fill, a little light from above -->
+  <!-- tile: its own shadow, the warm fill, a little light from above -->
   <use href="#shape" y="10" fill="#000" opacity="0.3" filter="url(#soft)"/>
   <use href="#shape" fill="url(#tile)"/>
   <use href="#shape" fill="url(#glow)"/>
 
-  <g filter="url(#lift)">
-    <!-- reading desk: the stroke rounds the corners of the trapezoid -->
-    <polygon points="367,304 657,304 718,338 306,338" fill="url(#cream)" stroke="url(#cream)" stroke-width="40" stroke-linejoin="round"/>
-    <!-- waveform -->
-    <g fill="url(#amber)">
-      <rect x="327" y="476" width="50" height="96"  rx="25"/>
-      <rect x="407" y="429" width="50" height="190" rx="25"/>
-      <rect x="487" y="392" width="50" height="264" rx="25"/>
-      <rect x="567" y="429" width="50" height="190" rx="25"/>
-      <rect x="647" y="476" width="50" height="96"  rx="25"/>
-    </g>
-    <!-- base -->
-    <rect x="362" y="689" width="300" height="52" rx="26" fill="url(#cream)"/>
-  </g>
+  <g filter="url(#ground)"><use href="#base"/><use href="#column"/><use href="#desk"/></g>
+
+  <!-- base plate -->
+  <use href="#base" fill="url(#baseFill)"/>
+  <use href="#base" fill="none" stroke="url(#rim)" stroke-width="7" clip-path="url(#inBase)"/>
+  <!-- column, over the base -->
+  <use href="#column" fill="url(#columnFill)"/>
+  <rect x="380" y="372" width="264" height="74" fill="url(#shade)" clip-path="url(#inColumn)"/>
+  <use href="#column" fill="none" stroke="url(#rim)" stroke-width="7" clip-path="url(#inColumn)"/>
+  <!-- desk, over the column -->
+  <use href="#desk" fill="url(#deskFill)"/>
 </svg>

@@ -121,10 +121,11 @@ if the symlink isn't accepted).
 
 ### Lectern.app (Dock and menu bar)
 
-The app icon is a lectern whose body is a waveform: a desk, five bars and a base.
-The drawing is `app/icon/lectern.svg`; `lectern-32.svg` is the same mark with three
-bars, for the smallest size. `app/icon/make_icon.sh` renders both to the committed
-`Lectern.icns` and to `docs/images/icon-256.png` after an edit.
+The app icon is a glass lectern on a warm tile: a desk, a column and a base plate,
+each white at a different opacity. The drawing is `app/icon/lectern.svg`;
+`lectern-32.svg` is the same mark without rims and shadows, for the smallest size.
+`app/icon/make_icon.sh` renders both to the committed `Lectern.icns` and to
+`docs/images/icon-256.png` after an edit.
 
 A mic icon in the menu bar. Click it → **Record…** (name the meeting, e.g.
 `Design review (3 people)`) or **Record for class ▸** (one click, named after the

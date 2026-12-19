@@ -1,8 +1,8 @@
 #!/bin/zsh
 # Render the icon drawings into Lectern.icns (the app icon), lectern-1024.png and
 # docs/images/icon-256.png (the README and the landing page).
-# lectern.svg is the mark. lectern-32.svg is the same mark with three bars, drawn on
-# the 32 px grid, for the one size where five bars would blur.
+# lectern.svg is the mark. lectern-32.svg is the same mark without rims and shadows,
+# drawn on the 32 px grid, for the one size where they would blur.
 # Needs rsvg-convert (brew install librsvg). The outputs are committed, so
 # app/build.sh does not need this; rerun it only after editing an SVG.
 set -euo pipefail

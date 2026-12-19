@@ -1,12 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Lectern app icon at 32 px: the mark from lectern.svg with three bars, every edge on the 32 px grid (1 px = 32 units). -->
+  <!-- Lectern app icon at 32 px: the mark from lectern.svg without the rims and shadows,
+       every edge on the 32 px grid (1 px = 32 units). -->
   <defs>
     <linearGradient id="tile" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="924">
-      <stop offset="0" stop-color="#2C3B5C"/>
-      <stop offset="1" stop-color="#111726"/>
+      <stop offset="0" stop-color="#FDB94C"/>
+      <stop offset="1" stop-color="#E65E2A"/>
     </linearGradient>
     <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="512" cy="100" r="620">
-      <stop offset="0" stop-color="#FFF" stop-opacity="0.10"/>
+      <stop offset="0" stop-color="#FFF" stop-opacity="0.14"/>
       <stop offset="1" stop-color="#FFF" stop-opacity="0"/>
     </radialGradient>
     <filter id="soft" x="-10%" y="-10%" width="120%" height="120%">
@@ -16,16 +17,12 @@
     <path id="shape" d="M924.00,512.00 L924.00,640.59 C924.00,722.19 924.00,763.00 910.11,806.92 C892.66,854.88 854.88,892.66 806.92,910.11 C763.00,924.00 722.19,924.00 640.59,924.00 L383.41,924.00 C301.81,924.00 261.00,924.00 217.08,910.11 C169.12,892.66 131.34,854.88 113.89,806.92 C100.00,763.00 100.00,722.19 100.00,640.59 L100.00,383.41 C100.00,301.81 100.00,261.00 113.89,217.08 C131.34,169.12 169.12,131.34 217.08,113.89 C261.00,100.00 301.81,100.00 383.41,100.00 L640.59,100.00 C722.19,100.00 763.00,100.00 806.92,113.89 C854.88,131.34 892.66,169.12 910.11,217.08 C924.00,261.00 924.00,301.81 924.00,383.41 Z"/>
   </defs>
 
-  <!-- tile: its own shadow, the navy fill, a little light from above -->
+  <!-- tile: its own shadow, the warm fill, a little light from above -->
   <use href="#shape" y="10" fill="#000" opacity="0.3" filter="url(#soft)"/>
   <use href="#shape" fill="url(#tile)"/>
   <use href="#shape" fill="url(#glow)"/>
 
-  <polygon points="332,300 692,300 724,340 300,340" fill="#FFFDF8" stroke="#FFFDF8" stroke-width="24" stroke-linejoin="round"/>
-  <g fill="#F5A93B">
-    <rect x="352" y="448" width="64" height="128" rx="32"/>
-    <rect x="480" y="384" width="64" height="256" rx="32"/>
-    <rect x="608" y="448" width="64" height="128" rx="32"/>
-  </g>
-  <rect x="352" y="672" width="320" height="64" rx="32" fill="#F6F0E2"/>
+  <rect x="352" y="672" width="320" height="64" rx="32" fill="#FFF" opacity="0.82"/>
+  <rect x="448" y="352" width="128" height="352" fill="#FFF" opacity="0.55"/>
+  <polygon points="364,300 660,300 724,340 300,340" fill="#FFF" stroke="#FFF" stroke-width="24" stroke-linejoin="round"/>
 </svg>
