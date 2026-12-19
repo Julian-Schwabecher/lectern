@@ -236,14 +236,21 @@ final class Hairline: NSView {
 }
 
 /// A card row: [icon] title / subtitle … accessory. The accessory is a value label, a control, or several in a stack.
+/// truncatesTitle: the title yields first so a short trailing status (Audio good, Fast draft) keeps its width.
 func formRow(_ title: String, subtitle: String? = nil, icon: IconTile? = nil, accessory: NSView? = nil,
-             titleWeight: NSFont.Weight = .regular) -> NSView {
+             titleWeight: NSFont.Weight = .regular, truncatesTitle: Bool = false) -> NSView {
     let t = label(title, weight: titleWeight)
-    t.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+    t.lineBreakMode = .byTruncatingTail
+    t.setContentCompressionResistancePriority(truncatesTitle ? .defaultLow : .defaultHigh, for: .horizontal)
+    if truncatesTitle { t.setContentHuggingPriority(.defaultLow, for: .horizontal) }
     var text: NSView = t
     if let subtitle, !subtitle.isEmpty {
         let s = wrappingLabel(subtitle, size: 11, color: .secondaryLabelColor)
         text = vstack([t, s], spacing: 2)
+        if truncatesTitle {
+            text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            text.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        }
     }
     var views: [NSView] = []
     if let icon { views.append(icon) }
@@ -252,7 +259,9 @@ func formRow(_ title: String, subtitle: String? = nil, icon: IconTile? = nil, ac
     if let accessory { views.append(accessory) }
     let row = hstack(views, spacing: 10)
     // Between the title (kept whole) and the subtitle (wraps first): a long value truncates, a control keeps its size.
-    if let accessory { accessory.setContentCompressionResistancePriority(.init(500), for: .horizontal) }
+    if let accessory {
+        accessory.setContentCompressionResistancePriority(truncatesTitle ? .required : .init(500), for: .horizontal)
+    }
     return row
 }
 

@@ -2195,6 +2195,39 @@ def backfill_chapters(dry_run: bool) -> int:
     return 0
 
 
+def backfill_math(dry_run: bool) -> int:
+    """Write math / math_spans onto transcripts that were finished before spoken maths became LaTeX.
+
+    Leaves turns[].text, the Markdown, and the SRT as the spoken words. Skips `.fast.json`.
+    A lecture whose math_version is already current is left as it is.
+    """
+    import math_latex
+    n = 0
+    for j in sorted(TRANSCRIPTS.rglob("*.json")):
+        if j.name.endswith(".fast.json"):
+            continue
+        try:
+            d = json.loads(j.read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(d, dict) or "turns" not in d:
+            continue
+        if d.get("math_version") == math_latex.MATH_VERSION:
+            continue
+        math_latex.annotate_transcript(d)
+        n += 1
+        log(f"{'would add' if dry_run else 'added'} maths LaTeX to "
+            f"{j.parent.relative_to(TRANSCRIPTS) / j.stem}")
+        if dry_run:
+            continue
+        st = j.stat()
+        j.write_text(json.dumps(d, indent=2))
+        keep_mtime(j, st)
+        publish(draft_class(j, d), j.stem, j.parent)
+    log(f"{n} transcript(s) {'would get' if dry_run else 'got'} maths LaTeX")
+    return 0
+
+
 def srt_time(t: float) -> str:
     ms = int(round(t * 1000))
     return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
@@ -2653,6 +2686,10 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
         if not rec.get("words_from"):
             rec.pop("words_from", None)
         data["turns"].append(rec)
+    # Spoken words stay in turns[].text, the Markdown, and the SRT. math / math_spans
+    # are the same turns with formulas as LaTeX, for Lectures and other tools.
+    import math_latex
+    math_latex.annotate_transcript(data)
     (out_dir / f"{stem}.json").write_text(json.dumps(data, indent=2))
     write_index()
     return md_path
@@ -2780,6 +2817,70 @@ def lecture_name(stem: str, cls: str | None, topic: str | None = None) -> str:
     # set it by hand): a new one only fills a gap.
     topic = clean_topic(had or topic or "")
     return f"{name}{TOPIC_SEP}{topic}" if generic and topic else name
+
+
+def wants_topic(stem: str, cls: str | None) -> bool:
+    """True when a new topic would change this name: generic, and no topic yet."""
+    dummy = "Lecture topic"
+    return auto_name(stem, cls, "", dummy) != auto_name(stem, cls, "", None)
+
+
+def local_topic(text: str) -> str | None:
+    """A 2-6 word topic from Qwen3-0.6B, or None when the model is missing or fails.
+    First use may download the weights. Transcription never waits on a failed namer."""
+    if os.environ.get("NAMER", "1") == "0":
+        return None
+    spoken = (text or "").strip()
+    if len(spoken.split()) < 8:
+        return None
+    script = HERE / "namer.py"
+    py = VENV_PYTHON
+    if not script.is_file() or not py.exists():
+        return None
+    timeout = int(os.environ.get("NAMER_TIMEOUT", "600"))
+    try:
+        proc = subprocess.run(
+            [str(py), str(script), "--topic", "--download-if-missing"],
+            input=spoken, capture_output=True, text=True, timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log(f"lecture naming skipped: {e}")
+        return None
+    if proc.stderr:
+        err = proc.stderr.strip().splitlines()
+        if err:
+            log(err[-1][:200])
+    if proc.returncode != 0:
+        return None
+    lines = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip()]
+    topic = clean_topic(lines[-1]) if lines else ""
+    words = re.findall(r"[A-Za-z0-9']+", topic)
+    if not (2 <= len(words) <= 6):
+        return None
+    return topic
+
+
+def apply_local_name(j: Path) -> Path:
+    """After a transcript exists, name a generic lecture from the local model."""
+    try:
+        data = json.loads(j.read_text())
+    except (OSError, ValueError):
+        return j
+    cls = draft_class(j, data)
+    if not wants_topic(j.stem, cls):
+        return j
+    spoken = " ".join(str(t.get("text") or "") for t in data.get("turns") or [])
+    topic = local_topic(spoken)
+    if not topic:
+        return j
+    new = auto_name(j.stem, cls, spoken, topic)
+    if new == j.stem:
+        return j
+    try:
+        return rename_lecture(j, new)
+    except Exception as e:
+        log(f"lecture naming skipped for {j.stem}: {e}")
+        return j
 
 
 def lecture_kind(cls: str | None) -> str:
@@ -2987,7 +3088,8 @@ def process_file(src: Path) -> Path:
         else:
             stem = src.stem
         text_for_name = " ".join(w.text for w in words)
-        stem = unique_stem(out_dir, auto_name(stem, cls, text_for_name))  # "2026-10-19 15.28 Physics"
+        topic = local_topic(text_for_name) if wants_topic(stem, cls) else None
+        stem = unique_stem(out_dir, auto_name(stem, cls, text_for_name, topic))  # "2026-10-19 15.28 Physics"
         segs = diarize(wav, tmp, hint)
         labels = assign_speakers(words, segs)
         turns = shape_turns(build_turns(words, labels))
@@ -3379,7 +3481,9 @@ def upgrade(j: Path, audio: Path) -> Path:
         run([VENV_PYTHON, HERE / "accurate_worker.py", tmp / "audio.wav", tmp / "segments.json",
              tmp / "acc.json"])
         payload = json.loads((tmp / "acc.json").read_text())
-    return finish(j, audio, payload["turns"], duration, f"{time.time() - t0:.0f}s", payload.get("model"))
+    md = finish(j, audio, payload["turns"], duration, f"{time.time() - t0:.0f}s", payload.get("model"))
+    named = apply_local_name(md.with_suffix(".json"))
+    return named.with_suffix(".md")
 
 
 def upgrade_cloud(j: Path, audio: Path) -> Path:
@@ -3412,7 +3516,9 @@ def upgrade_cloud(j: Path, audio: Path) -> Path:
                 text = draft
             if text:
                 turns.append({"speaker": spk, "start": start, "end": end, "text": text, "kept_draft": kept})
-    return finish(j, audio, turns, duration, f"on {label}, {time.time() - t0:.0f}s", label, engine="cloud-asr")
+    md = finish(j, audio, turns, duration, f"on {label}, {time.time() - t0:.0f}s", label, engine="cloud-asr")
+    named = apply_local_name(md.with_suffix(".json"))
+    return named.with_suffix(".md")
 
 
 def nightly_cloud(audio_dirs: list[Path], limit: int | None) -> int:
@@ -3553,9 +3659,10 @@ def collect() -> int:
         with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
             scp(f"{ACCURATE_HOST}:{rdir}/acc.json", Path(tmp) / "acc.json")
             payload = json.loads((Path(tmp) / "acc.json").read_text())
-        finish(j, Path(job["audio"]), payload["turns"], job["duration"],
-               f"on {ACCURATE_HOST}, sent {datetime.fromtimestamp(job['sent']):%m-%d %H:%M}",
-               payload.get("model"))
+        md = finish(j, Path(job["audio"]), payload["turns"], job["duration"],
+                    f"on {ACCURATE_HOST}, sent {datetime.fromtimestamp(job['sent']):%m-%d %H:%M}",
+                    payload.get("model"))
+        apply_local_name(md.with_suffix(".json"))
         ssh("rm", "-rf", rdir, check=False)
         f.unlink()
         done += 1
@@ -3757,6 +3864,7 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
     import models
     import cloud_clients
     backfill_chapters(False)
+    backfill_math(False)
     if models.accurate_id == "off" and not cloud_clients.active("accurate"):
         log("accurate pass is off (model choice); drafts stand")
         notes_pass()
@@ -4614,6 +4722,7 @@ def json_selftest() -> int:
         check("draft accurate choice", draft.get("accurate_model"), "cohere2")
         check("draft keeps source", draft.get("source"), src.name)
         check("draft keeps turns", draft.get("turns", [{}])[0].get("text"), "The limit of a function.")
+        check("draft leaves a non-math turn without math", "math" in (draft.get("turns") or [{}])[0], False)
 
         (root / f"{stem}.json").replace(root / f"{stem}.fast.json")
         stamp_transcript_json(root / f"{stem}.fast.json", "draft")
@@ -4656,6 +4765,55 @@ def json_selftest() -> int:
                 os.environ[k] = v
         shutil.rmtree(root, ignore_errors=True)
 
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
+def namer_selftest() -> int:
+    """Naming with a local topic, without loading Qwen3-0.6B."""
+    problems = []
+    import namer
+    if namer.selftest() != 0:
+        problems.append("namer parse")
+    VOCAB.mkdir(parents=True, exist_ok=True)
+    vocab = VOCAB / "Calculus.txt"
+    created = not vocab.exists()
+    if created:
+        vocab.write_text("@match: Calc, MATH101\n")
+    calc = "2026-10-22 14.00 Calculus"
+    named = auto_name(calc, "Calculus", "Welcome back to recitation.", "Constant multiple rule")
+    if named != "2026-10-22 14.00 Calculus – Constant multiple rule":
+        problems.append(f"course topic: {named}")
+    typed = auto_name("2026-10-22 14.00 Guest lecture on bridges", "Calculus", "", "Constant multiple rule")
+    if typed != "2026-10-22 14.00 Calculus Guest lecture on bridges":
+        problems.append(f"typed title: {typed}")
+    kept = auto_name("2026-10-22 14.00 Calculus – Limits and continuity", "Calculus", "", "Constant multiple rule")
+    if kept != "2026-10-22 14.00 Calculus – Limits and continuity":
+        problems.append(f"kept topic: {kept}")
+    fallback = auto_name("2026-12-19 01.20 Meeting", None, "Welcome to the fall career fair in the gym.")
+    if fallback != "2026-12-19 01.20 fall career fair gym":
+        problems.append(f"fallback: {fallback}")
+    if not wants_topic(calc, "Calculus"):
+        problems.append("generic calculus name should take a topic")
+    if wants_topic("2026-10-22 14.00 Calculus – Limits and continuity", "Calculus"):
+        problems.append("a name that already has a topic asked for another")
+    if wants_topic("2026-10-22 14.00 Guest lecture on bridges", "Calculus"):
+        problems.append("a typed title asked for a topic")
+    old = os.environ.get("NAMER")
+    os.environ["NAMER"] = "0"
+    try:
+        if local_topic("Today we prove the constant multiple rule for derivatives of a scaled function.") is not None:
+            problems.append("NAMER=0 still named")
+    finally:
+        if old is None:
+            os.environ.pop("NAMER", None)
+        else:
+            os.environ["NAMER"] = old
+    if created:
+        vocab.unlink(missing_ok=True)
     if problems:
         print("FAILED: " + "; ".join(problems))
         return 1
@@ -4739,6 +4897,11 @@ def main() -> int:
         return backfill_selftest()
     if "--selftest-capture" in sys.argv:
         return capture_selftest()
+    if "--selftest-math" in sys.argv:
+        import math_latex
+        return math_latex.selftest()
+    if "--selftest-namer" in sys.argv:
+        return namer_selftest()
     if "--write-index" in sys.argv:
         write_index()
         return 0
@@ -4758,6 +4921,7 @@ def main() -> int:
     #   transcribe_meetings.py --chapters [--dry-run]        chapter breaks on accurate transcripts
     #   transcribe_meetings.py --backfill-words [--dry-run] [--limit N] [--guess-only]
     #                                                      write word times into JSON already on disk
+    #   transcribe_meetings.py --math [--dry-run]           spoken maths → LaTeX on transcripts already on disk
     #   transcribe_meetings.py --write-index                 rewrite Transcripts/index.json
     import models
     global ASR_MODEL
@@ -4770,7 +4934,7 @@ def main() -> int:
     args, files, quiet = sys.argv[1:], [], False
     is_nightly, force, audio_dirs, limit, do_publish = False, False, [], None, False
     redo, redo_all, dry_run, do_notes, do_rename, do_chapters = False, False, False, False, False, False
-    do_backfill, guess_only = False, False
+    do_backfill, guess_only, do_math = False, False, False
     live_audio = live_cache = live_stop = live_publish = None
     live_title = live_class = live_started = None
     while args:
@@ -4819,6 +4983,8 @@ def main() -> int:
             do_backfill = True
         elif a == "--guess-only":
             guess_only = True
+        elif a == "--math":
+            do_math = True
         else:
             files.append(Path(a).expanduser().resolve())
 
@@ -4830,13 +4996,13 @@ def main() -> int:
                           live_title, live_class, live_started)
 
     # The nightly pass has its own lock so new recordings still get a fast draft.
-    lock_path = NIGHT_LOCK_PATH if is_nightly or redo or do_notes or do_rename or do_chapters else LOCK_PATH
+    lock_path = NIGHT_LOCK_PATH if is_nightly or redo or do_notes or do_rename or do_chapters or do_math else LOCK_PATH
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     lock = open(lock_path, "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        if redo or do_notes or do_rename or do_chapters:
+        if redo or do_notes or do_rename or do_chapters or do_math:
             log("the accurate pass is running; try again when it has finished")
             return 1
         if do_backfill:
@@ -4862,6 +5028,8 @@ def main() -> int:
         return publish_all()
     if do_backfill:
         return backfill_words_all(dry_run, limit, hear=not guess_only)
+    if do_math:
+        return backfill_math(dry_run)
 
     made: list[Path] = []
 

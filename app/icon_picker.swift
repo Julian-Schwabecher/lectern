@@ -1,5 +1,5 @@
-// The app icon in other colours. Settings has a picker: every colour in app/icon/palettes.tsv, each
-// drawn on a light and on a dark tile (app/icon/tiles, made by app/icon/make_icon.sh).
+// The app icon in other colours. Settings has a picker, closed until it is opened: every colour in
+// app/icon/palettes.tsv, each drawn on a light and on a dark tile (app/icon/tiles, made by app/icon/make_icon.sh).
 //
 // The choice is set with NSApp.applicationIconImage, so it shows where macOS asks the running app for
 // its icon: the Dock, the app switcher, the About panel and alerts. Finder and Launchpad read the icon
@@ -179,6 +179,7 @@ enum AppIcon {
     /// The picker's card laid out off screen at a width: a picture of it, and how many rows the colours take.
     private static func picture(width: CGFloat, to url: URL) -> Int {
         let picker = AppIconPicker()
+        picker.setOpen(true)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 400), styleMask: [.borderless],
                               backing: .buffered, defer: true)
         window.appearance = NSAppearance(named: .aqua)
@@ -360,28 +361,108 @@ final class IconSwatchGrid: NSView {
     }
 }
 
-/// Settings' "App icon" card: the colours in a row, and Automatic, Light or Dark under them.
+/// The closed App icon card: the colour in use, and a chevron to open the rest.
+final class IconPickerHeader: NSButton {
+    var picture: NSImage? { didSet { needsDisplay = true } }
+    var colourName = "" { didSet { toolTip = colourName; needsDisplay = true } }
+    var lookName = "" { didSet { needsDisplay = true } }
+    var open = false {
+        didSet {
+            needsDisplay = true
+            setAccessibilityValue(open ? "expanded" : "collapsed")
+        }
+    }
+    private static let iconSide: CGFloat = 28
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        title = ""
+        isBordered = false
+        setButtonType(.momentaryChange)
+        setAccessibilityLabel("App icon")
+        translatesAutoresizingMaskIntoConstraints = false
+        heightAnchor.constraint(equalToConstant: 36).isActive = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var isFlipped: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let side = Self.iconSide
+        let icon = NSRect(x: 0, y: (bounds.height - side) / 2, width: side, height: side)
+        picture?.draw(in: icon, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
+        let chevron = NSImage(systemSymbolName: open ? "chevron.down" : "chevron.right", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold)
+                .applying(.init(paletteColors: [.secondaryLabelColor])))
+        let chevronSide: CGFloat = 12
+        let chevronRect = NSRect(x: bounds.width - chevronSide, y: (bounds.height - chevronSide) / 2, width: chevronSide, height: chevronSide)
+        chevron?.draw(in: chevronRect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        let textX = side + 10
+        let textW = max(0, chevronRect.minX - 8 - textX)
+        let name = NSAttributedString(string: colourName, attributes: [
+            .font: NSFont.systemFont(ofSize: 13),
+            .foregroundColor: NSColor.labelColor,
+        ])
+        let look = NSAttributedString(string: lookName, attributes: [
+            .font: NSFont.systemFont(ofSize: 11),
+            .foregroundColor: NSColor.secondaryLabelColor,
+        ])
+        name.draw(in: NSRect(x: textX, y: 2, width: textW, height: 16))
+        look.draw(in: NSRect(x: textX, y: 18, width: textW, height: 14))
+    }
+}
+
+/// Settings' "App icon" card: closed to the colour in use, and open to the colours and Automatic, Light or Dark.
 final class AppIconPicker: NSObject {
     let card = CardView()
     let footnote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
     private var swatches: [IconSwatch] = []
     private let lookPopup = NSPopUpButton()
+    private let header = IconPickerHeader()
+    private var grid: IconSwatchGrid!
+    private var appearanceRow: NSView!
+    /// Closed until the header is clicked, so Settings is not taken up by nine icons.
+    private(set) var open = false
 
     override init() {
         super.init()
         swatches = AppIcon.palettes.map { IconSwatch($0, target: self, action: #selector(pick(_:))) }
-        card.add(IconSwatchGrid(swatches), vertical: 12)
+        grid = IconSwatchGrid(swatches)
+        header.target = self
+        header.action = #selector(toggle)
 
         lookPopup.addItems(withTitles: AppIcon.looks.map(\.title))
         lookPopup.target = self
         lookPopup.action = #selector(pickLook)
         if #available(macOS 26, *) { lookPopup.bezelStyle = .glass; lookPopup.borderShape = .capsule }
-        card.add(formRow("Appearance", subtitle: AppIcon.hasIconStyles ? "Automatic follows the icon style in System Settings › Appearance." : nil,
-                         icon: IconTile("circle.lefthalf.filled", color: .systemGray), accessory: lookPopup), separatorInset: 48)
+        appearanceRow = formRow("Appearance", subtitle: AppIcon.hasIconStyles ? "Automatic follows the icon style in System Settings › Appearance." : nil,
+                                icon: IconTile("circle.lefthalf.filled", color: .systemGray), accessory: lookPopup)
 
         NotificationCenter.default.addObserver(self, selector: #selector(changed), name: AppIcon.didChange, object: nil)
+        rebuild()
         sync()
     }
+
+    /// Open or close the colours and Appearance. Settings starts closed.
+    func setOpen(_ open: Bool) {
+        guard self.open != open else { return }
+        self.open = open
+        rebuild()
+        sync()
+    }
+
+    private func rebuild() {
+        card.removeAllRows()
+        header.open = open
+        card.add(header, vertical: 8, minHeight: 44)
+        if open {
+            card.add(grid, vertical: 12)
+            card.add(appearanceRow, separatorInset: 48)
+        }
+    }
+
+    @objc private func toggle() { setOpen(!open) }
 
     /// How many rows the colours take at the card's width.
     var rows: Int { Set(swatches.map { $0.frame.minY }).count }
@@ -417,6 +498,10 @@ final class AppIconPicker: NSObject {
         }
         // Before macOS 26 there is no Automatic, and a choice never made counts as Light.
         lookPopup.selectItem(at: AppIcon.looks.firstIndex(of: look) ?? 0)
+        header.picture = AppIcon.thumbnail(palette, dark: dark, pixels: 80)
+        header.colourName = palette.name
+        header.lookName = look.title
+        header.open = open
         footnote.stringValue = system == .recoloured
             ? "macOS is set to Clear or Tinted icons, which take the colour out of every app's icon, so the Dock shows Lectern that way too. The colour chosen here shows with the Default and Dark icon styles."
             : "Shows in the Dock and the app switcher while Lectern is open. Finder and Launchpad keep the \(AppIcon.shipped.name) icon."

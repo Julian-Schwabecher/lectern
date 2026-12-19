@@ -204,8 +204,19 @@ HF_PREFIXES = (
     "mlx-community/cohere-transcribe",
     "mlx-community/Qwen3-ASR",
     "Qwen/Qwen3-ASR",
+    "mlx-community/Qwen3-0.6B",
+    "Qwen/Qwen3-0.6B",
     "beshkenadze/cohere-transcribe",
 )
+
+
+def text_repo() -> str | None:
+    """Hugging Face repo for the on-device lecture namer, or None."""
+    specs = (load_catalog() or {}).get("text") or []
+    spec = next((m for m in specs if isinstance(m, dict) and m.get("id") == "qwen3-06b"), None)
+    if spec is None and specs:
+        spec = specs[0] if isinstance(specs[0], dict) else None
+    return _repo(spec or {}, "mlx")
 
 
 def fluidaudio_models_dir() -> Path:
@@ -375,6 +386,8 @@ def inventory(fast: str | None = None, accurate: str | None = None,
         if size <= 0:
             return
         status = "Leftover" if leftover else ("In use" if in_use else "Unused")
+        # Lecture naming is optional: it can be removed even while naming uses it.
+        optional = role == "Lecture naming"
         items.append({
             "id": item_id,
             "name": name,
@@ -383,7 +396,7 @@ def inventory(fast: str | None = None, accurate: str | None = None,
             "bytes": size,
             "size": format_bytes(size),
             "path": str(path),
-            "can_remove": not in_use,
+            "can_remove": optional or not in_use,
         })
 
     fast_names = {m["id"]: m.get("name") or m["id"] for m in cat.get("fast") or []}
@@ -412,6 +425,15 @@ def inventory(fast: str | None = None, accurate: str | None = None,
     for repo, name in catalog_repos.items():
         seen_repos.add(repo)
         add(f"hf:{repo}", name, "Accurate pass", hf_repo_dir(repo, hub), repo in in_use_repos)
+    text_repos: dict[str, str] = {}
+    for spec in cat.get("text") or []:
+        repo = spec.get("mlx") if isinstance(spec, dict) else None
+        if repo:
+            text_repos[repo] = spec.get("name") or repo
+    namer_repo = text_repo()
+    for repo, name in text_repos.items():
+        seen_repos.add(repo)
+        add(f"hf:{repo}", name, "Lecture naming", hf_repo_dir(repo, hub), repo == namer_repo)
     if hub.is_dir():
         for model_dir in sorted(hub.glob("models--*")):
             repo = hf_repo_name(model_dir.name)
@@ -423,7 +445,7 @@ def inventory(fast: str | None = None, accurate: str | None = None,
 
     items.sort(key=lambda it: (0 if it["status"] == "In use" else 1 if it["status"] == "Unused" else 2, -it["bytes"], it["name"]))
     total = sum(it["bytes"] for it in items)
-    unused = sum(it["bytes"] for it in items if it["can_remove"])
+    unused = sum(it["bytes"] for it in items if it["can_remove"] and it["status"] != "In use")
     return {
         "fast": fast_now,
         "accurate": acc_now,
@@ -500,7 +522,7 @@ def prune_unused(fast: str | None = None, accurate: str | None = None,
                  diarizer: str | None = None, host: str | None = None) -> dict:
     inv = inventory(fast, accurate, diarizer, host)
     for item in list(inv["items"]):
-        if item["can_remove"]:
+        if item["can_remove"] and item["status"] != "In use":
             inv = remove_model(item["id"], fast, accurate, diarizer, host)
     return inv
 
@@ -516,13 +538,17 @@ def check() -> None:
     assert cat["default_fast"] in fast and cat["default_accurate"] in acc
     assert set(fast) >= {"cohere-nano", "v2", "v3", "ultra", "redux", "110m"}
     assert set(acc) >= {"cohere-nano", "cohere2", "off"}
-    for spec in list(fast.values()) + list(acc.values()):
+    text = _table("text")
+    assert "qwen3-06b" in text
+    assert text["qwen3-06b"]["mlx"] == "mlx-community/Qwen3-0.6B-4bit"
+    assert text_repo() == "mlx-community/Qwen3-0.6B-4bit"
+    for spec in list(fast.values()) + list(acc.values()) + list(text.values()):
         assert spec.get("for"), spec["id"]
     levels = cat["levels"]
     assert {lv["id"] for lv in levels} == {"8", "16", "24", "gpu8", "gpu4"}
     for lv in levels:
         assert lv["fast"] in fast and lv["accurate"] in acc, lv["id"]
-    for spec in list(fast.values()) + list(acc.values()):
+    for spec in list(fast.values()) + list(acc.values()) + list(text.values()):
         for key in ("mlx", "cuda"):
             repo = spec.get(key)
             if repo:
@@ -623,6 +649,9 @@ def check() -> None:
         leftover = hf_repo_dir("mlx-community/cohere-transcribe-03-2026-mlx-8bit", hub)
         (leftover / "weights.bin").parent.mkdir(parents=True)
         (leftover / "weights.bin").write_bytes(b"l" * 1500)
+        namer = hf_repo_dir("mlx-community/Qwen3-0.6B-4bit", hub)
+        (namer / "snapshots" / "rev").mkdir(parents=True)
+        (namer / "snapshots" / "rev" / "model.safetensors").write_bytes(b"n" * 4000)
         other = hf_repo_dir("intfloat/multilingual-e5-small", hub)
         other.mkdir(parents=True)
         (other / "model.safetensors").write_bytes(b"e" * 9000)
@@ -637,6 +666,9 @@ def check() -> None:
         assert by_id["hf:mlx-community/Qwen3-ASR-1.7B-8bit"]["bytes"] == 5000
         assert by_id["hf:CohereLabs/cohere-transcribe-2.0"]["status"] == "Unused"
         assert by_id["hf:mlx-community/cohere-transcribe-03-2026-mlx-8bit"]["status"] == "Leftover"
+        assert by_id["hf:mlx-community/Qwen3-0.6B-4bit"]["role"] == "Lecture naming"
+        assert by_id["hf:mlx-community/Qwen3-0.6B-4bit"]["status"] == "In use"
+        assert by_id["hf:mlx-community/Qwen3-0.6B-4bit"]["can_remove"]
         assert "hf:intfloat/multilingual-e5-small" not in by_id
         try:
             remove_model("draft:v2")
@@ -650,10 +682,14 @@ def check() -> None:
         assert (fluid / "parakeet-tdt-0.6b-v2").exists()
         assert (fluid / "speaker-diarization").exists()
         assert qwen.exists()
+        assert namer.exists()
         assert not cohere.exists()
         assert not leftover.exists()
         assert other.exists()
         assert pruned["unused_bytes"] == 0
+        after_namer = remove_model("hf:mlx-community/Qwen3-0.6B-4bit")
+        assert not namer.exists()
+        assert all(it["id"] != "hf:mlx-community/Qwen3-0.6B-4bit" for it in after_namer["items"])
         host_inv = inventory(host="gpu.local")
         assert next(it for it in host_inv["items"] if it["id"].endswith("Qwen3-ASR-1.7B-8bit"))["can_remove"]
     finally:

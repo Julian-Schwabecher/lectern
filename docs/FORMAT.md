@@ -43,7 +43,8 @@ own records on `id`, not on the file name.
 | `accurate_model` | string | Accurate-pass choice, or `off` |
 | `audio` | string or `null` | Meetings-relative path after processing (`Processed/…`), or an absolute path outside Meetings |
 | `speakers` | array of strings | Speaker labels, in the order the transcript introduces them |
-| `turns` | array | The text. Each turn has `speaker`, `start`, `end`, `text`, and `words` |
+| `turns` | array | The text. Each turn has `speaker`, `start`, `end`, `text`, and `words`. Spoken maths may also carry `math` and `math_spans` |
+| `math_version` | integer | Present after the maths pass. `turns[].text` stays the spoken words |
 
 Read `status` and `ready` rather than inferring them from `engine` or from a `.fast.json` beside the file.
 
@@ -63,3 +64,13 @@ Read `status` and `ready` rather than inferring them from `engine` or from a `.f
 - A file with no `schema_version` was written before the format was versioned.
 
 `pipeline` is the accurate-pass version, not the format version.
+
+## Spoken maths
+
+`turns[].text` is always what was said. After a lecture is written, Lectern may add:
+
+- `math`: the same turn with formulas as LaTeX in `$...$`
+- `math_spans`: `{from, to, latex}` — `from`/`to` are whitespace-token indexes into `text`
+- `math_version`: converter version
+
+The Markdown and SRT stay spoken. Lectures renders `math` as notation. Tools that want the spoken words keep reading `text`.

@@ -383,8 +383,8 @@ private let canvasDocLimit = 40
 private let canvasPageLimit = 20
 private let canvasFileCap = 15_000_000
 
-func canvasCourseText(origin: URL, token: String, course: CanvasCourse) -> String {
-    var chunks: [String] = []
+func canvasCourseDocuments(origin: URL, token: String, course: CanvasCourse) -> [DocumentChunk] {
+    var chunks: [DocumentChunk] = []
     let root = canvasClassDir(course)
     let slides = root.appendingPathComponent("Slides")
     let resources = root.appendingPathComponent("Resources")
@@ -396,7 +396,8 @@ func canvasCourseText(origin: URL, token: String, course: CanvasCourse) -> Strin
        let syllabus = obj["syllabus_body"] as? String, !syllabus.isEmpty {
         let dest = root.appendingPathComponent("syllabus.html")
         try? syllabus.write(to: dest, atomically: true, encoding: .utf8)
-        chunks.append(canvasStripHTML(syllabus))
+        let text = canvasStripHTML(syllabus)
+        if !text.isEmpty { chunks.append(DocumentChunk(source: .syllabus, name: "syllabus.html", text: text)) }
     }
     if let files = try? canvasList(origin, path: "courses/\(course.id)/files", token: token) {
         var n = 0
@@ -416,7 +417,9 @@ func canvasCourseText(origin: URL, token: String, course: CanvasCourse) -> Strin
             do { try canvasDownload(url, token: token, dest: dest) } catch { continue }
             n += 1
             let text = canvasFileText(dest)
-            if !text.isEmpty { chunks.append(text) }
+            if text.isEmpty { continue }
+            let syllabusName = name.lowercased().contains("syllabus")
+            chunks.append(DocumentChunk(source: syllabusName ? .syllabus : .canvas, name: dest.lastPathComponent, text: text))
         }
     }
     if let pages = try? canvasList(origin, path: "courses/\(course.id)/pages", token: token) {
@@ -427,10 +430,17 @@ func canvasCourseText(origin: URL, token: String, course: CanvasCourse) -> Strin
                   let body = obj["body"] as? String, !body.isEmpty else { continue }
             let dest = canvasPlace(resources, canvasStoredName(slug, ext: "html"), used: &usedResources)
             try? body.write(to: dest, atomically: true, encoding: .utf8)
-            chunks.append(canvasStripHTML(body))
+            let text = canvasStripHTML(body)
+            if text.isEmpty { continue }
+            let syllabusName = slug.lowercased().contains("syllabus")
+            chunks.append(DocumentChunk(source: syllabusName ? .syllabus : .canvas, name: dest.lastPathComponent, text: text))
         }
     }
-    return chunks.joined(separator: "\n")
+    return chunks
+}
+
+func canvasCourseText(origin: URL, token: String, course: CanvasCourse) -> String {
+    canvasCourseDocuments(origin: origin, token: token, course: course).map(\.text).joined(separator: "\n")
 }
 
 /// Terms that appear in only one class. A word two courses share cannot tell them apart.
@@ -473,43 +483,23 @@ func existingVocabTerms(_ text: String) -> Set<String> {
     return out
 }
 
-func writeCanvasWordList(_ course: CanvasCourse, terms: [String], vocab: URL) throws -> String {
+func writeCanvasWordList(_ course: CanvasCourse, terms: [(term: String, source: DictionarySource)], vocab: URL) throws -> String {
     try FileManager.default.createDirectory(at: vocab, withIntermediateDirectories: true)
-    let dest = vocab.appendingPathComponent("\(course.className).txt")
-    let match = canvasMatchLine(course)
-    if FileManager.default.fileExists(atPath: dest.path) {
-        var text = (try? String(contentsOf: dest, encoding: .utf8)) ?? ""
-        if vocabIsNoClass(text) { return "\(course.className): a one-off list, left as it is." }
-        var have = existingVocabTerms(text)
-        var added: [String] = []
-        if !text.contains("@match:"), !match.isEmpty {
-            text = "@match: \(match.joined(separator: ", "))\n" + text
-        }
-        if !text.contains("@about:"), !course.name.isEmpty {
-            text += (text.hasSuffix("\n") ? "" : "\n") + "@about: \(course.name)\n"
-        }
-        for term in terms where !have.contains(term.lowercased()) {
-            added.append(term)
-            have.insert(term.lowercased())
-        }
-        if !added.isEmpty {
-            if !text.hasSuffix("\n") { text += "\n" }
-            text += added.joined(separator: "\n") + "\n"
-        }
-        try text.write(to: dest, atomically: true, encoding: .utf8)
-        return added.isEmpty ? "\(course.className): already had these words." : "\(course.className): \(added.count) new words."
-    }
-    var body = "# \(course.className). Started from Canvas on \(stamp(Date(), "yyyy-MM-dd")).\n"
-    body += "# Guesses. Delete ordinary words, and any term another class would also say.\n"
-    if !match.isEmpty { body += "@match: \(match.joined(separator: ", "))\n" }
-    if !course.name.isEmpty { body += "@about: \(course.name)\n" }
-    body += "\n"
-    if !terms.isEmpty { body += terms.joined(separator: "\n") + "\n" }
-    try body.write(to: dest, atomically: true, encoding: .utf8)
-    return "\(course.className): \(terms.count) words."
+    return try mergeDictionaryTerms(course.className, gathered: terms,
+                                    match: canvasMatchLine(course), about: course.name)
 }
 
-func buildCanvasWordLists() throws -> [String] {
+func canvasSavedFileCount() -> Int {
+    let root = meetingsDir.appendingPathComponent("Canvas")
+    guard let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) else { return 0 }
+    var n = 0
+    while let item = en.nextObject() as? URL {
+        if (try? item.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true { n += 1 }
+    }
+    return n
+}
+
+func buildCanvasWordLists(progress: ((String) -> Void)? = nil) throws -> [String] {
     guard let account = loadCanvasAccount(), let origin = canvasOrigin(account.url) else {
         throw CanvasError.message("Connect Canvas first.")
     }
@@ -518,15 +508,22 @@ func buildCanvasWordLists() throws -> [String] {
     let courses = account.courses.isEmpty ? try canvasCourses(origin: origin, token: token) : account.courses
     if courses.isEmpty { throw CanvasError.message("This token sees no classes.") }
     var byClass: [String: [String]] = [:]
-    for course in courses {
-        let text = canvasCourseText(origin: origin, token: token, course: course)
-        byClass[course.className] = courseTerms(in: text, limit: 120)
+    var sourced: [String: [(term: String, source: DictionarySource)]] = [:]
+    for (i, course) in courses.enumerated() {
+        progress?("Pulling documents for \(course.className) (\(i + 1) of \(courses.count))…")
+        let chunks = canvasCourseDocuments(origin: origin, token: token, course: course)
+        let gathered = gatheredTerms(from: chunks)
+        sourced[course.className] = gathered
+        byClass[course.className] = gathered.map(\.term)
     }
+    progress?("Writing word lists…")
     let unique = uniqueClassTerms(byClass)
     var notes: [String] = []
     for course in courses {
+        let keep = Set((unique[course.className] ?? []).map { $0.lowercased() })
+        let terms = (sourced[course.className] ?? []).filter { keep.contains($0.term.lowercased()) }
         do {
-            notes.append(try writeCanvasWordList(course, terms: unique[course.className] ?? [], vocab: vocabDir))
+            notes.append(try writeCanvasWordList(course, terms: terms, vocab: vocabDir))
         } catch {
             notes.append("\(course.className): could not write the word list (\(error.localizedDescription)).")
         }
@@ -547,7 +544,9 @@ func selftestCanvas(base: String, token: String, folder: URL) {
         lines.append("token stored: \(loadCanvasToken() == canvasCleanToken(token) ? "yes" : "no")")
         let saved = (try? String(contentsOf: canvasAccountURL(), encoding: .utf8)) ?? ""
         lines.append("token in account file: \(saved.contains(canvasCleanToken(token)) ? "yes" : "no")")
+        lines.append("files after connect: \(canvasSavedFileCount())")
         let notes = try buildCanvasWordLists()
+        lines.append("files: \(canvasSavedFileCount())")
         lines.append(contentsOf: notes)
         let refreshed = try refreshCanvasCourses()
         lines.append("refreshed: \(refreshed.courses.count)")

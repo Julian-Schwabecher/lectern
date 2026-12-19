@@ -548,7 +548,10 @@ func writeWordLists(_ s: Setup, root: URL) -> [String] {
         if !match.isEmpty { body += "@match: \(match.joined(separator: ", "))\n" }
         if !c.folder.isEmpty { body += "@sources: \(c.folder)\n" }
         body += "\n"
-        if !terms.isEmpty { body += terms.joined(separator: "\n") + "\n" }
+        if !terms.isEmpty {
+            body += "# from: syllabus\n"
+            body += terms.joined(separator: "\n") + "\n"
+        }
         do {
             try body.write(to: dest, atomically: true, encoding: .utf8)
             if terms.isEmpty && folder != nil && pdftotextPath() == nil && folder!.pathExtension.lowercased() == "pdf" {

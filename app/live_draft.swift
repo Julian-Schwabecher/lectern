@@ -37,19 +37,26 @@ final class LiveCafWriter {
 
     init(url: URL) throws {
         self.url = url
-        guard let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 48_000,
-                                         channels: 1, interleaved: true) else {
-            throw NSError(domain: "lectern", code: 11,
-                          userInfo: [NSLocalizedDescriptionKey: "could not make the live audio format"])
-        }
-        self.format = format
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 48_000,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
+        ]
         try? FileManager.default.removeItem(at: url)
-        file = try AVAudioFile(forWriting: url, settings: format.settings)
+        // AVAudioFile writes through its processing format (float, deinterleaved), not the 16-bit CAF settings.
+        let writer = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        file = writer
+        format = writer.processingFormat
     }
 
     func write(_ buffer: AVAudioPCMBuffer) throws {
-        guard let file else { return }
+        guard let file, buffer.frameLength > 0 else { return }
         let converted = try convert(buffer)
+        guard converted.frameLength > 0 else { return }
         try file.write(from: converted)
     }
 

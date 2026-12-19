@@ -149,6 +149,18 @@
       "blurb": "Accurate pass is Qwen3-ASR 1.7B at full precision, about 5 GB. On this pipeline the 8-bit build matches it (TED 2.06% vs 2.04% on the GPU). For the unquantized weights, not a better transcript."
     }
   ],
+  "text": [
+    {
+      "id": "qwen3-06b",
+      "menu": "Qwen3-0.6B 4-bit (~335 MB)",
+      "name": "Qwen3-0.6B 4-bit",
+      "ram_gb": 0.6,
+      "disk_mb": 335,
+      "for": "lecture names on this Mac",
+      "mlx": "mlx-community/Qwen3-0.6B-4bit",
+      "blurb": "Reads a lecture transcript on this Mac and writes a 2–6 word topic for the file name. About 335 MB. Thinking is off. This is the text model, not Qwen3-ASR."
+    }
+  ],
   "levels": [
     {"id": "8", "memory_gb": 8, "label": "8 GB Mac — Cohere Nano", "fast": "cohere-nano", "accurate": "cohere-nano"},
     {"id": "16", "memory_gb": 16, "label": "16 GB Mac — Cohere 2.0", "fast": "cohere-nano", "accurate": "cohere2"},

@@ -19,6 +19,8 @@ struct TranscriptTurn {
     let end: Double
     let text: String
     let words: [TranscriptWord]
+    var math: String = ""
+    var mathSpans: [MathSpan] = []
 }
 
 let transcriptTimeKey = NSAttributedString.Key("lecternTime")
@@ -270,6 +272,17 @@ func lectureSpokenText(_ d: [String: Any], markdown: URL) -> String {
     for raw in d["turns"] as? [[String: Any]] ?? [] {
         let text = (raw["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty { bits.append(text) }
+        let math = (raw["math"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !math.isEmpty {
+            bits.append(math)
+            bits.append(renderMathInText(math))
+        } else if !text.isEmpty {
+            let converted = convertSpokenMath(text)
+            if !converted.spans.isEmpty {
+                bits.append(converted.text)
+                bits.append(renderMathInText(converted.text))
+            }
+        }
     }
     if bits.isEmpty, let md = try? String(contentsOf: markdown, encoding: .utf8) {
         if let cut = md.range(of: "\n---\n") {
@@ -296,13 +309,23 @@ func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
         var text = (raw["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { continue }
         // Newer JSON keeps the spoken words and sets kept_draft. Older JSON put [unclear] in the text.
-        if (raw["kept_draft"] as? Bool) == true, !text.hasPrefix("[unclear]") {
+        let keptDraft = (raw["kept_draft"] as? Bool) == true && !text.hasPrefix("[unclear]")
+        if keptDraft {
             text = "[unclear] " + text
         }
         let start = jsonSeconds(raw["start"]) ?? 0
+        var math = keptDraft ? "" : (raw["math"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var spans = keptDraft ? [] : loadMathSpans(raw["math_spans"])
+        if math.isEmpty {
+            let converted = convertSpokenMath(text)
+            if !converted.spans.isEmpty {
+                math = converted.text
+                spans = converted.spans
+            }
+        }
         turns.append(.init(speaker: raw["speaker"] as? String ?? "Speaker",
                            start: start, end: jsonSeconds(raw["end"]) ?? start, text: text,
-                           words: loadWords(raw["words"])))
+                           words: loadWords(raw["words"]), math: math, mathSpans: spans))
     }
     var marks: [TranscriptMark] = []
     for raw in d["marks"] as? [[String: Any]] ?? [] {
@@ -349,11 +372,20 @@ func turnAttributes(_ turn: TranscriptTurn, kind: String, time: Double? = nil) -
 }
 
 /// Spoken text of a turn: each word carries its start time when the recording can be played.
+/// When the turn has maths, formulas are shown as notation and keep the first spoken word's time.
 func addTurnSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
                    body: [NSAttributedString.Key: Any], timed: Bool) {
     let spans = timedWords(turn)
     let tokens = turn.text.split(whereSeparator: \.isWhitespace).map(String.init)
     let speech = body.merging(turnAttributes(turn, kind: "speech")) { _, new in new }
+    let mathFont = NSFont.systemFont(ofSize: (body[.font] as? NSFont)?.pointSize ?? 14)
+    let italic = NSFontManager.shared.convert(mathFont, toHaveTrait: .italicFontMask)
+    var mathAttrs = speech
+    mathAttrs[.font] = italic
+    if !turn.mathSpans.isEmpty {
+        addTurnMathSpeech(out, turn, tokens: tokens, times: spans, speech: speech, math: mathAttrs, timed: timed)
+        return
+    }
     guard timed, spans.count == tokens.count else {
         out.append(NSAttributedString(string: turn.text, attributes: speech))
         return
@@ -375,6 +407,41 @@ func addTurnSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
             wi += 1
             i = j
         }
+    }
+}
+
+/// Maths turn: spoken words stay the seek targets; each formula is one notation run.
+func addTurnMathSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
+                       tokens: [String], times: [(text: String, start: Double)],
+                       speech: [NSAttributedString.Key: Any], math: [NSAttributedString.Key: Any],
+                       timed: Bool) {
+    var i = 0
+    var si = 0
+    let spans = turn.mathSpans
+    while i < tokens.count {
+        if i > 0 {
+            out.append(NSAttributedString(string: " ", attributes: speech))
+        }
+        if si < spans.count, spans[si].from == i, spans[si].to <= tokens.count {
+            let sp = spans[si]
+            var shown = renderLatex(sp.latex)
+            let last = tokens[sp.to - 1]
+            if let punct = last.last, ".,;:!?".contains(punct) { shown.append(punct) }
+            var attrs = math
+            if timed, i < times.count {
+                attrs[transcriptTimeKey] = NSNumber(value: times[i].start)
+            } else if timed {
+                attrs[transcriptTimeKey] = NSNumber(value: turn.start)
+            }
+            out.append(NSAttributedString(string: shown, attributes: attrs))
+            i = sp.to
+            si += 1
+            continue
+        }
+        var attrs = speech
+        if timed, i < times.count { attrs[transcriptTimeKey] = NSNumber(value: times[i].start) }
+        out.append(NSAttributedString(string: tokens[i], attributes: attrs))
+        i += 1
     }
 }
 
@@ -442,7 +509,11 @@ func transcriptAttributed(_ doc: TranscriptDoc, showingNotes: Bool) -> NSAttribu
         out.append(NSAttributedString(string: text, attributes: attrs))
     }
     if showingNotes, let notes = doc.notes, let text = try? String(contentsOf: notes, encoding: .utf8) {
-        add(text.trimmingCharacters(in: .whitespacesAndNewlines) + "\n", body)
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
+        let italic = NSFontManager.shared.convert(bodyFont, toHaveTrait: .italicFontMask)
+        var math = body
+        math[.font] = italic
+        appendRenderedMath(out, trimmed, body: body, math: math)
         return out
     }
     if doc.turns.isEmpty {
@@ -450,7 +521,12 @@ func transcriptAttributed(_ doc: TranscriptDoc, showingNotes: Bool) -> NSAttribu
             add("This recording has no transcript text yet.\n",
                 [.font: bodyFont, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: para])
         } else {
-            add(doc.body + "\n", body)
+            let converted = convertSpokenMath(doc.body)
+            let shown = converted.spans.isEmpty ? doc.body : converted.text
+            let italic = NSFontManager.shared.convert(bodyFont, toHaveTrait: .italicFontMask)
+            var math = body
+            math[.font] = italic
+            appendRenderedMath(out, shown + "\n", body: body, math: math)
         }
         return out
     }
@@ -459,7 +535,7 @@ func transcriptAttributed(_ doc: TranscriptDoc, showingNotes: Bool) -> NSAttribu
     func flushMarks(before t: Double) {
         while markIndex < marks.count && marks[markIndex].t < t {
             let m = marks[markIndex]
-            let mark = TranscriptTurn(speaker: "Mark", start: m.t, end: m.t, text: m.label, words: [])
+            let mark = TranscriptTurn(speaker: "Mark", start: m.t, end: m.t, text: m.label, words: [], math: "", mathSpans: [])
             add("Mark  ", [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.systemPurple, .paragraphStyle: para]
                 .merging(turnAttributes(mark, kind: "header")) { _, new in new })
             add(clockStamp(m.t) + "  ", [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular),
@@ -547,6 +623,20 @@ final class RecordingRow: NSTableRowView {
         guard selectionHighlightStyle != .none else { return }
         NSColor.controlAccentColor.withAlphaComponent(isEmphasized ? 0.18 : 0.10).setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 6, dy: 3), xRadius: 8, yRadius: 8).fill()
+    }
+}
+
+/// A Lectures list row. The title wraps once it has a width, so a long name is not cut after a few words.
+final class LectureRowCell: NSTableCellView {
+    weak var titleField: NSTextField?
+
+    override func layout() {
+        super.layout()
+        guard let titleField, titleField.bounds.width > 1 else { return }
+        if abs(titleField.preferredMaxLayoutWidth - titleField.bounds.width) > 0.5 {
+            titleField.preferredMaxLayoutWidth = titleField.bounds.width
+            titleField.invalidateIntrinsicContentSize()
+        }
     }
 }
 
@@ -721,6 +811,9 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         listScroll.drawsBackground = false
         listScroll.borderType = .noBorder
 
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         playButton.target = self
         playButton.action = #selector(togglePlay)
         notesButton.target = self
@@ -813,6 +906,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
             listScroll.bottomAnchor.constraint(equalTo: left.bottomAnchor),
             titleLabel.topAnchor.constraint(equalTo: right.topAnchor, constant: 18),
             titleLabel.leadingAnchor.constraint(equalTo: right.leadingAnchor, constant: 22),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: headerBadge.leadingAnchor, constant: -8),
             headerBadge.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 8),
             headerBadge.trailingAnchor.constraint(lessThanOrEqualTo: right.trailingAnchor, constant: -22),
             headerBadge.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
@@ -903,24 +997,48 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let x = shown[row]
-        let cell = NSTableCellView()
-        let title = label(x.title, weight: .medium)
-        title.lineBreakMode = .byTruncatingTail
+        let cell = LectureRowCell()
+        let title = wrappingLabel(x.title, weight: .medium)
+        title.maximumNumberOfLines = 2
+        title.lineBreakMode = .byWordWrapping
+        title.cell?.truncatesLastVisibleLine = true
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let top = hstack([title, spacer(), TranscriptBadge(final: x.isFinal)], spacing: 6)
+        title.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let badge = TranscriptBadge(final: x.isFinal)
+        let listWidth = max(table.bounds.width, table.enclosingScrollView?.contentView.bounds.width ?? 0, 250)
+        let badgeWidth = max(badge.fittingSize.width, badge.intrinsicContentSize.width, 44)
+        title.preferredMaxLayoutWidth = max(80, listWidth - 18 - 6 - badgeWidth)
+        title.invalidateIntrinsicContentSize()
+        let top = NSView()
+        top.translatesAutoresizingMaskIntoConstraints = false
+        title.translatesAutoresizingMaskIntoConstraints = false
+        top.addSubview(title)
+        top.addSubview(badge)
+        NSLayoutConstraint.activate([
+            title.leadingAnchor.constraint(equalTo: top.leadingAnchor),
+            title.topAnchor.constraint(equalTo: top.topAnchor),
+            title.bottomAnchor.constraint(equalTo: top.bottomAnchor),
+            title.trailingAnchor.constraint(equalTo: badge.leadingAnchor, constant: -6),
+            badge.trailingAnchor.constraint(equalTo: top.trailingAnchor),
+            badge.topAnchor.constraint(equalTo: top.topAnchor),
+            badge.bottomAnchor.constraint(lessThanOrEqualTo: top.bottomAnchor),
+        ])
         let named = !x.cls.isEmpty && (x.title == x.cls || x.title.hasPrefix(x.cls + " –"))
         let bits = [x.when, x.cls.isEmpty ? "Unsorted" : (named ? "" : x.cls), x.detail].filter { !$0.isEmpty }
         let sub = label(bits.joined(separator: " · "), size: 11, color: .secondaryLabelColor)
         sub.lineBreakMode = .byTruncatingTail
+        sub.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let text = vstack([top, sub], spacing: 2)
         text.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(text)
         NSLayoutConstraint.activate([
             top.widthAnchor.constraint(equalTo: text.widthAnchor),
+            sub.widthAnchor.constraint(equalTo: text.widthAnchor),
             text.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 10),
             text.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
             text.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
         ])
+        cell.titleField = title
         return cell
     }
 
@@ -1217,6 +1335,7 @@ func selftestTranscript(_ json: URL, _ out: URL) {
         if value != nil { timed += 1 }
     }
     lines.append("timed-runs \(timed)")
+    lines.append("preview\t\(attr.string.replacingOccurrences(of: "\n", with: " | "))")
     let ns = attr.string as NSString
     func copyOf(_ needle: String) -> String {
         let range = ns.range(of: needle)
@@ -1237,6 +1356,31 @@ func selftestTranscript(_ json: URL, _ out: URL) {
     }
     if let first = doc.turns.first {
         lines.append("copy-first\t\(copyOf(first.text))")
+    }
+    try? (lines.joined(separator: "\n") + "\n").write(to: out, atomically: true, encoding: .utf8)
+}
+
+/// `--selftest-math <out>`: spoken phrases as LaTeX and as the notation Lectures shows.
+func selftestMath(_ out: URL) {
+    let phrases = [
+        "x squared",
+        "d by dx of 3x squared",
+        "c times f of x",
+        "the derivative of f of x",
+        "square root of x",
+        "sine of x",
+        "y equals 2f of x",
+        "The limit of a function is the value it approaches.",
+    ]
+    var lines: [String] = []
+    for p in phrases {
+        let converted = convertSpokenMath(p)
+        let latex = converted.spans.isEmpty ? p : converted.text
+        let shown = renderMathInText(latex)
+        lines.append("spoken\t\(p)")
+        lines.append("latex\t\(latex)")
+        lines.append("shown\t\(shown)")
+        if shown.contains("$") { lines.append("dollars\t\(p)") }
     }
     try? (lines.joined(separator: "\n") + "\n").write(to: out, atomically: true, encoding: .utf8)
 }

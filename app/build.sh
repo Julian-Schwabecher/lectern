@@ -36,11 +36,12 @@ fi
 swiftc -O -framework Cocoa -framework AVFoundation -framework EventKit \
   -framework Vision -framework PDFKit -framework ImageIO -framework UniformTypeIdentifiers \
   -framework ScreenCaptureKit -framework CoreMedia -framework CoreGraphics -framework CoreAudio \
+  -framework Carbon \
   -F "$SPARKLE_DIR" -framework Sparkle \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
   "$HERE/main.swift" "$HERE/window.swift" "$HERE/glass.swift" "$HERE/onboarding.swift" "$HERE/tour.swift" \
   "$HERE/schedule.swift" "$HERE/schedule_ocr.swift" "$HERE/schedule_review.swift" "$HERE/advanced.swift" "$HERE/demo.swift" \
-  "$HERE/recording.swift" "$HERE/system_audio.swift" "$HERE/mic_input.swift" "$HERE/live_draft.swift" "$HERE/update.swift" "$HERE/icon_picker.swift" "$HERE/menu_bar.swift" "$HERE/cloud_clients.swift" "$HERE/canvas.swift" \
+  "$HERE/recording.swift" "$HERE/math.swift" "$HERE/system_audio.swift" "$HERE/mic_input.swift" "$HERE/live_draft.swift" "$HERE/update.swift" "$HERE/icon_picker.swift" "$HERE/menu_bar.swift" "$HERE/menu_bar_editor.swift" "$HERE/cloud_clients.swift" "$HERE/canvas.swift" "$HERE/hotkey.swift" "$HERE/dictionary.swift" \
   -o "$OUT/Contents/MacOS/Lectern"
 cp "$HERE/Info.plist" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$OUT/Contents/Info.plist"
@@ -51,7 +52,7 @@ cp "$HERE/icon/Lectern.icns" "$OUT/Contents/Resources/Lectern.icns"
 mkdir -p "$OUT/Contents/Resources/Icons"
 cp -R "$HERE/icon/tiles/11" "$HERE/icon/tiles/26" "$OUT/Contents/Resources/Icons/"
 cp "$HERE/icon/palettes.tsv" "$OUT/Contents/Resources/Icons/palettes.tsv"
-for f in transcribe_meetings.py accurate_worker.py models.py notes.py slides.py cloud_clients.py models.json watchdog.sh install-accurate.sh; do
+for f in transcribe_meetings.py accurate_worker.py models.py namer.py notes.py math_latex.py slides.py cloud_clients.py models.json watchdog.sh install-accurate.sh; do
   cp "$ROOT/$f" "$OUT/Contents/Resources/Pipeline/$f"
 done
 chmod +x "$OUT/Contents/Resources/Pipeline/watchdog.sh" "$OUT/Contents/Resources/Pipeline/install-accurate.sh" \

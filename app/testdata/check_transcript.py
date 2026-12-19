@@ -298,7 +298,7 @@ def run_checks(t, root: Path, choice: Path) -> list[str]:
 
     # 3. Everything optional at once, for the other accurate engines: slides, chapters, marks,
     #    a turn that kept the draft, a turn an alias rewrote, no audio path.
-    full = [turn("Instructor", 0.0, "Okay, L'Hôpital and the squeeze theorem, then limits at infinity.", alias=True),
+    full = [turn("Instructor", 0.0, "Okay, L'Hôpital and the squeeze theorem, then limits at infinity. The derivative of x squared is 2x.", alias=True),
             turn("Student 1", 400.0, "[unclear] Does it need both bounds?", timed=False, kept_draft=True)]
     pair = ["2026-11-05 09.10 Calc", "2026-11-05 09.11 Calc iPad"]
     for name, engine, model in zip(pair, ("qwen3-asr", "cloud-asr"),

@@ -52,8 +52,8 @@ func regionIsBlank(_ rep: NSBitmapImageRep, _ rect: NSRect) -> Bool {
 }
 
 func drawSidebarLabels(on rep: NSBitmapImageRep, selected: Int) {
-    let titles = ["Overview", "Lectures", "Schedule", "Models", "Settings"]
-    let symbols = ["waveform", "doc.text", "calendar", "cpu", "gearshape"]
+    let titles = ["Overview", "Lectures", "Schedule", "Models", "Integrations", "Settings"]
+    let symbols = ["waveform", "doc.text", "calendar", "cpu", "puzzlepiece.extension", "gearshape"]
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     NSColor(calibratedWhite: 0.96, alpha: 1).setFill()

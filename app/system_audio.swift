@@ -13,19 +13,15 @@ enum RecordSource: String {
     case microphone
     case systemAudio
 
-    var stopsWhenLidCloses: Bool { self == .microphone && AudioPref.lidCloseStopsOn }
+    var stopsWhenLidCloses: Bool { self == .microphone }
 }
 
 /// Recording settings from the Audio card in Settings.
 enum AudioPref {
     static let qualityKey = "audioQuality"
-    static let silenceKey = "silenceWarnOn"
-    static let lidKey = "lidCloseStopsOn"
 
     static let defaults: [String: Any] = [
         qualityKey: "standard",
-        silenceKey: true,
-        lidKey: true,
     ]
 
     static let qualities: [(id: String, title: String)] = [
@@ -48,8 +44,6 @@ enum AudioPref {
     }
 
     static var ffmpegBitRate: String { "\(bitRate / 1000)k" }
-    static var silenceWarnOn: Bool { UserDefaults.standard.bool(forKey: silenceKey) }
-    static var lidCloseStopsOn: Bool { UserDefaults.standard.bool(forKey: lidKey) }
 }
 
 /// An app ScreenCaptureKit can take audio from. One recording uses one of these.

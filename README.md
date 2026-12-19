@@ -36,14 +36,14 @@ Lectern is for students who bring a MacBook to class. You record from the menu b
 
 ## What it does
 
-- **Record from the menu bar.** One click, or drop in an audio or video file you already have.
+- **Record from the menu bar.** One click, a global shortcut, or drop in an audio or video file you already have.
 - **A fast draft in seconds.** Speaker-labelled on this Mac, starting while you record.
 - **An accurate version overnight.** A second pass while the Mac is plugged in. Unclear stretches stay marked `[unclear]`.
-- **Course vocabulary.** Each class has a word list of known mishearings, such as `Toolman` → `Toulmin`.
+- **Course vocabulary.** Each class has a word list of known mishearings, such as `Toolman` → `Toulmin`. Dictionary lists those terms.
 - **Sorted into the right class.** Timetable plus vocabulary. Unsure files stay unsorted. In one student's semester it filed 37 of 42 lectures correctly and left the other 5 unsorted.
 - **Reminds you to record.** A quiet banner when a class on your calendar starts.
-- **Read it in the app.** Search, play from a clicked word, copy with speaker and time.
-- **Also included.** System-audio recording, one-off events, slide markers, `.srt` subtitles, Otter.ai import, and a watchdog if something stalls.
+- **Read it in the app.** Search, play from a clicked word, copy with speaker and time. Spoken maths is shown as notation.
+- **Also included.** System-audio recording, one-off events, lecture names from Qwen3-0.6B, slide markers, `.srt` subtitles, Otter.ai import, and a watchdog if something stalls.
 
 A transcript looks like this:
 
@@ -67,7 +67,7 @@ Some optional features send data off the Mac. Each is off until you turn it on:
 | Models → Cloud clients | Audio for the assigned pass goes to that transcription API |
 | Claude → Sort recordings with Claude Haiku | ~1,000 words of an unsorted transcript go to Claude Haiku (via the [Claude Code](https://claude.com/claude-code) CLI) to pick its class |
 | Claude → Write study notes | The transcript's text goes to Claude to write study notes: summary, key terms, formulas, logistics, Anki cloze cards |
-| Schedule → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac |
+| Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac |
 
 > **Record responsibly.** Many schools require the instructor's permission to record a class, and some courses forbid uploading course material to AI services. Check your school's and your instructors' rules before recording, and before turning on Claude sorting or study notes, or before assigning a cloud client.
 
@@ -87,7 +87,7 @@ On first launch, **Set up…** asks where recordings go, which models to use, an
 
 **Keep the lid open while you record the microphone.** A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording. A lecture is recorded from this Mac's microphone, or a USB desk mic, even when AirPods are connected.
 
-Then add your classes. Copy a file from [`examples/vocab/`](examples/vocab/) into `iCloud Drive/Meetings/Vocab/`, rename it to the class (`Calculus.txt`), and edit its `@match:` line to the names you use on your calendar (`Calc, MATH101`). **Schedule → Canvas** can write those word lists from an access token.
+Then add your classes. Copy a file from [`examples/vocab/`](examples/vocab/) into `iCloud Drive/Meetings/Vocab/`, rename it to the class (`Calculus.txt`), and edit its `@match:` line to the names you use on your calendar (`Calc, MATH101`). **Integrations → Canvas** can write those word lists from an access token.
 
 The [guide](docs/GUIDE.md) covers recording modes, audio input, models, Canvas, and every setting.
 

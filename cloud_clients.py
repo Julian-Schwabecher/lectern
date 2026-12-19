@@ -442,6 +442,48 @@ def transcribe_text(wav: Path, client: dict, prompt: str | None = None) -> str:
     return " ".join(t for t, _s, _e in transcribe_words(wav, client, prompt)).strip()
 
 
+def check_url(client: dict) -> str:
+    base = (client.get("base_url") or "").rstrip("/")
+    kind = client.get("kind") or "openai"
+    if kind == "deepgram":
+        return base + "/projects"
+    if kind == "assemblyai":
+        return base + "/v2/transcript?limit=1"
+    return base + "/models"
+
+
+def check_key(client: dict, key: str) -> dict:
+    """Ask the provider whether the key works, without sending lecture audio."""
+    trimmed = (key or "").strip()
+    if not trimmed:
+        return {"status": "refused", "detail": "No API key was entered."}
+    kind = client.get("kind") or "openai"
+    if kind == "deepgram":
+        headers = {"Authorization": f"Token {trimmed}"}
+    elif kind == "assemblyai":
+        headers = {"Authorization": trimmed}
+    else:
+        headers = {"Authorization": f"Bearer {trimmed}"}
+    url = check_url(client)
+    req = Request(url, headers=_headers(headers), method="GET")
+    try:
+        with urlopen(req, timeout=20) as resp:
+            status = resp.status
+    except HTTPError as e:
+        if e.code in (401, 403):
+            return {"status": "refused", "detail": f"The server refused the key ({e.code}). {_read_error(e)}"}
+        if e.code == 404 and not any((client.get("base_url") or "").startswith(p["base_url"])
+                                     for p in PRESETS.values() if p.get("base_url")):
+            return {"status": "unchecked",
+                    "detail": "The server has no key-check page. The client was saved, but Lectern could not confirm the key."}
+        return {"status": "unchecked", "detail": f"The key check returned {e.code}."}
+    except URLError as e:
+        return {"status": "unchecked", "detail": str(e.reason)}
+    if 200 <= status < 300:
+        return {"status": "ok", "detail": "The key worked."}
+    return {"status": "unchecked", "detail": f"The key check returned {status}."}
+
+
 # ---------------------------------------------------------------- self-test
 
 
@@ -522,6 +564,24 @@ def selftest() -> int:
             self.wfile.write(payload)
 
         def do_GET(self) -> None:  # noqa: N802
+            auth = self.headers.get("Authorization") or ""
+            if self.path.startswith("/v1/models") or self.path.startswith("/v1/projects") or self.path.startswith("/v2/transcript?"):
+                good = auth in ("Bearer k-oa", "Token k-dg", "k-aa", "Bearer good-key")
+                if not good:
+                    payload = b'{"error":"invalid api key"}'
+                    self.send_response(401)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+                    return
+                payload = b'{"data":[]}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
             if self.path == "/v2/transcript/job-1":
                 payload = json.dumps({"status": "completed", "text": "Assembled",
                                       "words": [{"text": "Assembled", "start": 0, "end": 500}]}).encode()
@@ -572,6 +632,10 @@ def selftest() -> int:
             assembly["api_key"] = "k-aa"
             check("assemblyai mock text", transcribe_text(wav, assembly), "Assembled")
             check("missing key is inactive", active("accurate")["id"], "dg")
+            check("good openai key", check_key(draft, "k-oa")["status"], "ok")
+            check("bad openai key", check_key(draft, "wrong")["status"], "refused")
+            check("good deepgram key", check_key(accurate, "k-dg")["status"], "ok")
+            check("good assemblyai key", check_key(assembly, "k-aa")["status"], "ok")
             save_keys({"oa": "k-oa"})
             check("no key means the pass stays local", active("accurate"), None)
     finally:

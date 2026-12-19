@@ -49,6 +49,7 @@ let canvasURL: URL? = env["CANVAS_MCP_URL"].flatMap { $0.isEmpty ? nil : URL(str
 UserDefaults.standard.register(defaults: ["reminderOn": true, "reminderMinutes": 10, "micInputUID": ""])
 UserDefaults.standard.register(defaults: MenuBarPref.defaults)
 UserDefaults.standard.register(defaults: AudioPref.defaults)
+UserDefaults.standard.register(defaults: HotkeyPref.defaults)
 var reminderFrom: TimeInterval { TimeInterval(UserDefaults.standard.integer(forKey: "reminderMinutes") * 60) }
 var reminderUntil: TimeInterval { reminderFrom + 420 }
 let idleLimit: TimeInterval = 120
@@ -76,6 +77,19 @@ func stamp(_ d: Date, _ format: String) -> String {
 /// A course code: letters then digits ("MATH101", "MATH 101", "CS110A").
 func isCourseCode(_ t: String) -> Bool {
     t.range(of: #"^[A-Z]{2,5} ?\d{2,4}[A-Z]?\d?$"#, options: .regularExpression) != nil
+}
+
+/// Names Record for class can offer: timetable or vocab classes, not Canvas hubs,
+/// orientation modules, or titles too long to scan in the status menu.
+func isRecordableClassName(_ raw: String) -> Bool {
+    let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if name.isEmpty || name.count >= 100 { return false }
+    let lower = name.lowercased()
+    if lower == "hub" || lower.hasSuffix(" hub") || lower.contains(" hub ") { return false }
+    if lower.contains("orientation") { return false }
+    if lower.contains("preparatory program") { return false }
+    if lower.contains("education module") { return false }
+    return true
 }
 
 /// The vocab file's `@remind:` line asks for tutorials too ("@remind: lectures, tutorials").
@@ -483,10 +497,11 @@ struct ModelCatalog: Decodable {
     let fast: [ModelOption]
     let accurate: [ModelOption]
     let levels: [HardwareLevel]
+    let text: [ModelOption]?
     enum CodingKeys: String, CodingKey {
         case defaultFast = "default_fast"
         case defaultAccurate = "default_accurate"
-        case fast, accurate, levels
+        case fast, accurate, levels, text
     }
 }
 
@@ -585,6 +600,40 @@ struct ModelInventory {
 
 func modelsScript() -> URL {
     pipelineDir.appendingPathComponent("models.py")
+}
+
+func namerScript() -> URL {
+    pipelineDir.appendingPathComponent("namer.py")
+}
+
+/// Download or probe the on-device lecture namer. Uses Homebrew Python; namer.py finds the Lectern venv.
+func runNamer(_ args: [String]) -> (ok: Bool, output: String, error: String) {
+    let py = homebrewPython() ?? "/usr/bin/python3"
+    let script = namerScript()
+    guard FileManager.default.fileExists(atPath: script.path) else {
+        return (false, "", "namer.py is missing (\(script.path))")
+    }
+    let p = Process(), out = Pipe(), err = Pipe()
+    p.executableURL = URL(fileURLWithPath: py)
+    p.arguments = [script.path] + args
+    var e = env
+    e["LECTERN_SUPPORT"] = lecternSupportDir.path
+    e["VENV_PYTHON"] = venvPython()
+    e["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+    e["HF_HUB_DISABLE_TELEMETRY"] = "1"
+    p.environment = e
+    p.standardOutput = out
+    p.standardError = err
+    do { try p.run() } catch { return (false, "", error.localizedDescription) }
+    p.waitUntilExit()
+    let output = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let errText = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if p.terminationStatus != 0 {
+        return (false, output, errText.isEmpty ? "namer.py exited \(p.terminationStatus)" : errText)
+    }
+    return (true, output, "")
 }
 
 /// Run models.py (inventory, remove, prune). Cache folders follow FLUIDAUDIO_MODELS and the Hugging Face hub env.
@@ -1137,6 +1186,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onUpload = { [unowned self] in self.chooseSchedule() }
         w.onPaste = { [unowned self] in self.pasteSchedule() }
         w.onUseCalendar = { [unowned self] in self.useCalendar() }
+        w.onShowSchedule = { [unowned self] in self.showLectureSchedule() }
         w.onFile = { [unowned self] in self.handleDroppedFile($0) }
         w.classNames = { [unowned self] in self.classNames() }
         w.onRecord = { [unowned self] cls in
@@ -1299,12 +1349,23 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let out = URL(fileURLWithPath: args[i + 1])
             try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
             if let d = try? Data(contentsOf: slotsFile), let s = try? JSONDecoder().decode([ClassSlot].self, from: d) { slots = s }
+            if let up = loadUpload() {
+                uploadedName = up.fileName
+                uploadedStart = up.startDate.flatMap(scheduleDay)
+                uploadedEnd = up.endDate.flatMap(scheduleDay)
+                if slots.isEmpty {
+                    slots = uploadedScheduleSlots(up.text, from: Date(), nicknames: vocabNicknames(), classes: vocabClasses(),
+                                                  until: uploadedEnd, since: uploadedStart)
+                }
+            }
             statusWindow().fill(PipelineStatus(health: ["Checking…"]))   // as show() does, then filled again as refresh() does
             statusWindow().fill(readPipelineStatus())
             statusWindow().fill(readPipelineStatus())
+            statusWindow().setAppIconPickerOpen(true)
             statusWindow().dump(toText: out.appendingPathComponent("status.txt"), image: out.appendingPathComponent("status.png"))
             statusWindow().selftestLectureActions(to: out.appendingPathComponent("lecture-actions.txt"))
             statusWindow().setClassListOpen(false)
+            statusWindow().setAppIconPickerOpen(false)
             statusWindow().dump(toText: out.appendingPathComponent("status-collapsed.txt"), image: out.appendingPathComponent("status-collapsed.png"))
             try? menuDump().write(to: out.appendingPathComponent("menu.txt"), atomically: true, encoding: .utf8)
             exit(0)
@@ -1323,7 +1384,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             writeSlotFile(slots, args[i + 3], text: loaded.text)
         }
         // `--selftest-import-ui <file> <yyyy-MM-dd> <folder>`: the window a successful upload shows
-        // (the timetable and the classes it kept). Nothing is written to the real schedule file.
+        // (the timetable and the classes it kept), then Schedule with the Show row. Nothing is written
+        // to the real schedule file.
         if let i = args.firstIndex(of: "--selftest-import-ui"), i + 3 < args.count {
             let url = URL(fileURLWithPath: args[i + 1])
             let day = dayArgument(args[i + 2])
@@ -1337,6 +1399,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Thursday 14:00 on the loose fixture is MATH101. A correction has to stick in the window.
             review.correct(day: 5, time: "14:00", course: "PHYS110", kind: "lecture")
             review.dump(toText: out.appendingPathComponent("edit.txt"), image: out.appendingPathComponent("edit.png"))
+            // After the review window closes, Schedule still has to offer Show.
+            uploadedName = url.lastPathComponent
+            self.slots = slots
+            statusWindow().fill(PipelineStatus(health: ["Checking…"]))
+            statusWindow().fill(readPipelineStatus())
+            statusWindow().dump(toText: out.appendingPathComponent("schedule.txt"),
+                                image: out.appendingPathComponent("schedule.png"))
             exit(0)
         }
         if let i = args.firstIndex(of: "--selftest-grid"), i + 2 < args.count {
@@ -1383,14 +1452,29 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             selftestMenuBar(URL(fileURLWithPath: args[i + 1]))
             return
         }
+        // `--selftest-hotkey <folder>`: store and read the start-recording shortcut, dump Settings, try Carbon.
+        if let i = args.firstIndex(of: "--selftest-hotkey"), i + 1 < args.count {
+            selftestHotKey(URL(fileURLWithPath: args[i + 1]))
+            exit(0)
+        }
         // `--selftest-transcript <json> <out>`: word start times a click in Lectures would seek to.
         if let i = args.firstIndex(of: "--selftest-transcript"), i + 2 < args.count {
             selftestTranscript(URL(fileURLWithPath: args[i + 1]), URL(fileURLWithPath: args[i + 2]))
             exit(0)
         }
+        // `--selftest-math <out>`: spoken maths → LaTeX, and the notation Lectures would show.
+        if let i = args.firstIndex(of: "--selftest-math"), i + 1 < args.count {
+            selftestMath(URL(fileURLWithPath: args[i + 1]))
+            exit(0)
+        }
         // `--selftest-lecture-search <query> <out>`: Lectures titles that match the query, including spoken text.
         if let i = args.firstIndex(of: "--selftest-lecture-search"), i + 2 < args.count {
             selftestLectureSearch(args[i + 1], URL(fileURLWithPath: args[i + 2]))
+            exit(0)
+        }
+        // `--selftest-cloud-check <base> <key> <out>`: check a mock OpenAI-compatible key.
+        if let i = args.firstIndex(of: "--selftest-cloud-check"), i + 3 < args.count {
+            selftestCloudCheck(base: args[i + 1], key: args[i + 2], out: URL(fileURLWithPath: args[i + 3]))
             exit(0)
         }
         // `--selftest-cloud <folder>`: save a cloud client, assign it, and dump the Models page.
@@ -1403,16 +1487,28 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             selftestCloudClientsRemoved(out)
             exit(0)
         }
-        // `--selftest-canvas <base> <token> <folder>`: connect to a mock Canvas, write unique word lists, dump Schedule.
+        // `--selftest-dictionary <folder>`: list each class dictionary, refresh from documents, dump the Dictionary page.
+        if let i = args.firstIndex(of: "--selftest-dictionary"), i + 1 < args.count {
+            let out = URL(fileURLWithPath: args[i + 1])
+            selftestDictionary(out)
+            statusWindow().fill(PipelineStatus(health: ["Checking…"]))
+            statusWindow().select(.dictionary)
+            statusWindow().dump(toText: out.appendingPathComponent("dictionary.txt"),
+                                image: out.appendingPathComponent("dictionary.png"))
+            exit(0)
+        }
+        // `--selftest-canvas <base> <token> <folder>`: connect to a mock Canvas, write unique word lists, dump Integrations.
         if let i = args.firstIndex(of: "--selftest-canvas"), i + 3 < args.count {
             let out = URL(fileURLWithPath: args[i + 3])
             selftestCanvas(base: args[i + 1], token: args[i + 2], folder: out)
             statusWindow().fill(PipelineStatus(health: ["Checking…"]))
-            statusWindow().dump(toText: out.appendingPathComponent("schedule.txt"),
-                                image: out.appendingPathComponent("schedule.png"))
+            statusWindow().dump(toText: out.appendingPathComponent("integrations.txt"),
+                                image: out.appendingPathComponent("integrations.png"))
             exit(0)
         }
         if args.contains(where: { $0.hasPrefix("--selftest") }) { return }
+        RecordHotKeyCenter.shared.onPress = { [weak self] in self?.recordFromHotKey() }
+        RecordHotKeyCenter.shared.applyFromDefaults()
         migrateLecternSupport()
         let pipelineNotes = refreshPipelineAgents()
         if status.isEmpty, !pipelineNotes.isEmpty { status = pipelineNotes.joined(separator: " ") }
@@ -1594,6 +1690,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         uploadedStart = nil
         uploadedEnd = nil
         scheduleCleared = true
+        scheduleReview?.window.close()
         applySchedule([], source: "nothing: the schedule was cleared")
     }
 
@@ -1764,11 +1861,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         uploadedStart = firstDay
         uploadedEnd = lastDay
         applySchedule(slots, source: "uploaded \(name)")
+        showLectureSchedule()
+    }
+
+    /// Reopen the imported lecture schedule: the week, corrections, and the start and end of classes.
+    private func showLectureSchedule() {
+        guard let up = loadUpload() else { return }
         let review = scheduleReview ?? ScheduleReviewWindow()
         scheduleReview = review
         review.onSave = { [unowned self] slots, text in self.saveCorrection(slots, text: text) }
         review.onTerm = { [unowned self] start, end in self.saveTerm(start: start, end: end) }
-        review.present(slots: slots, source: name, since: firstDay, until: lastDay)
+        review.present(slots: slots, source: up.fileName, since: uploadedStart, until: uploadedEnd)
     }
 
     /// The lecture schedule's term dates. A range with no class in it is refused.
@@ -1809,6 +1912,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         uploadedStart = nil
         uploadedEnd = nil
         scheduleCleared = false
+        scheduleReview?.window.close()
         fetchSchedule()
     }
 
@@ -2177,6 +2281,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showSettingsPage() { statusWindow().show(.settings) }
     @objc private func showPage(_ sender: NSMenuItem) { statusWindow().show(Page(rawValue: sender.tag) ?? .overview) }
     @objc private func recordFromMenu() { if !isRecording { startAutomatic(system: false) } }
+    /// Global shortcut: start a microphone recording, or stop and save if one is already running.
+    private func recordFromHotKey() {
+        if isRecording { stop() } else { startAutomatic(system: false) }
+    }
     @objc private func recordSystemFromMenu() { if !isRecording { startAutomatic(system: true) } }
     @objc private func recordEventFromMenu() { if !isRecording { startOneOff() } }
     @objc private func stopFromMenu() { if isRecording { stop() } }
@@ -2213,27 +2321,30 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) { rebuild() }
 
     /// The menu bar records and opens the app. Schedule, settings, folders, the log and the accurate pass are in the window.
-    /// Settings → Menu bar chooses which of these commands appear.
+    /// Settings → Menu bar chooses which of these commands appear, and in which order.
     private func rebuild() {
-        let m = item.menu!
+        fillStatusMenu(item.menu!, recording: isRecording)
+    }
+
+    private func fillStatusMenu(_ m: NSMenu, recording: Bool) {
         m.removeAllItems()
-        if isRecording {
-            let mode = recordSource == .systemAudio ? "\(systemAudioAppName.isEmpty ? "system audio" : systemAudioAppName), " : ""
-            m.addItem(withTitle: "■  Stop & save “\(name)”  (\(mode)\(elapsed()))", action: #selector(stop), keyEquivalent: "s")
-            if MenuBarPref.on(MenuBarPref.marksKey) {
-                m.addItem(withTitle: "Didn't follow", action: #selector(markDidntFollow), keyEquivalent: "")
-                m.addItem(withTitle: "This matters", action: #selector(markThisMatters), keyEquivalent: "")
-                m.addItem(withTitle: "Deadline", action: #selector(markDeadline), keyEquivalent: "")
-            }
-        } else {
-            if MenuBarPref.on(MenuBarPref.recordKey) {
+        var lastGroup: MenuBarPref.Group?
+        let classes = classNames()
+        for id in MenuBarPref.shownIDs(recording: recording) {
+            if id == MenuBarPref.classID, classes.isEmpty { continue }
+            if id == MenuBarPref.problemID, !statusIsProblem { continue }
+            guard let cmd = MenuBarPref.command(id) else { continue }
+            if let lastGroup, lastGroup != cmd.group, !m.items.isEmpty { m.addItem(.separator()) }
+            lastGroup = cmd.group
+            switch id {
+            case MenuBarPref.stopID:
+                let mode = recordSource == .systemAudio ? "\(systemAudioAppName.isEmpty ? "system audio" : systemAudioAppName), " : ""
+                m.addItem(withTitle: "■  Stop & save “\(name)”  (\(mode)\(elapsed()))", action: #selector(stop), keyEquivalent: "s")
+            case MenuBarPref.recordID:
                 m.addItem(withTitle: "●  Record", action: #selector(recordFromMenu), keyEquivalent: "r")
-            }
-            if MenuBarPref.on(MenuBarPref.systemAudioKey) {
+            case MenuBarPref.systemAudioID:
                 m.addItem(withTitle: "Record system audio", action: #selector(recordSystemFromMenu), keyEquivalent: "")
-            }
-            let classes = classNames()
-            if MenuBarPref.on(MenuBarPref.classKey), !classes.isEmpty {
+            case MenuBarPref.classID:
                 let sub = NSMenu()
                 for c in classes {
                     let mi = NSMenuItem(title: c, action: #selector(recordClass(_:)), keyEquivalent: "")
@@ -2242,37 +2353,31 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 let holder = NSMenuItem(title: "Record for class", action: nil, keyEquivalent: "")
                 m.addItem(holder); m.setSubmenu(sub, for: holder)
+            case MenuBarPref.oneOffID:
+                m.addItem(withTitle: "One-off recording", action: #selector(recordEventFromMenu), keyEquivalent: "")
+            case MenuBarPref.markFollowID:
+                m.addItem(withTitle: "Didn't follow", action: #selector(markDidntFollow), keyEquivalent: "")
+            case MenuBarPref.markMattersID:
+                m.addItem(withTitle: "This matters", action: #selector(markThisMatters), keyEquivalent: "")
+            case MenuBarPref.markDeadlineID:
+                m.addItem(withTitle: "Deadline", action: #selector(markDeadline), keyEquivalent: "")
+            case MenuBarPref.problemID:
+                let problem = m.addItem(withTitle: "⚠  " + problemMenuTitle(),
+                                        action: #selector(showStatus), keyEquivalent: "")
+                problem.toolTip = status
+            case MenuBarPref.openID:
+                m.addItem(withTitle: "Open Lectern", action: #selector(showStatus), keyEquivalent: ",")
+            case MenuBarPref.quitID:
+                m.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "q")
+            default: break
             }
-            if MenuBarPref.on(MenuBarPref.oneOffKey) {
-                let more = NSMenu()
-                let named = NSMenuItem(title: "One-off recording", action: #selector(recordEventFromMenu), keyEquivalent: "")
-                named.target = self
-                more.addItem(named)
-                let holder = NSMenuItem(title: "More", action: nil, keyEquivalent: "")
-                m.addItem(holder); m.setSubmenu(more, for: holder)
-            }
-        }
-        let showProblem = MenuBarPref.on(MenuBarPref.problemKey) && statusIsProblem
-        let showOpen = MenuBarPref.on(MenuBarPref.openKey)
-        let showQuit = MenuBarPref.on(MenuBarPref.quitKey)
-        if !m.items.isEmpty && (showProblem || showOpen || showQuit) { m.addItem(.separator()) }
-        if showProblem {
-            m.addItem(withTitle: "⚠  " + (status.count > 60 ? String(status.prefix(57)) + "…" : status),
-                      action: #selector(showStatus), keyEquivalent: "")
-        }
-        if showOpen {
-            m.addItem(withTitle: "Open Lectern", action: #selector(showStatus), keyEquivalent: ",")
-        }
-        if showQuit {
-            if showProblem || showOpen { m.addItem(.separator()) }
-            m.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "q")
         }
         for mi in m.items where mi.target == nil { mi.target = self }
     }
 
     /// Menu titles, for the self-test. Submenus are indented; separators are skipped.
-    private func menuDump() -> String {
-        rebuild()
+    private func menuDump(recording: Bool = false) -> String {
+        fillStatusMenu(item.menu!, recording: recording)
         func lines(_ menu: NSMenu, _ indent: String) -> [String] {
             menu.items.flatMap { item -> [String] in
                 if item.isSeparatorItem { return [] }
@@ -2281,12 +2386,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return out
             }
         }
-        return lines(item.menu!, "").joined(separator: "\n")
+        let dump = lines(item.menu!, "").joined(separator: "\n")
+        rebuild()
+        return dump
     }
 
     /// Show or hide the status item, then draw its icon and title from Settings.
     private func applyMenuBar() {
         item.isVisible = MenuBarPref.on(MenuBarPref.showKey)
+        rebuild()
         refresh()
     }
 
@@ -2301,7 +2409,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             label = "Record meeting"
         }
-        let showDot = recording && MenuBarPref.on(MenuBarPref.dotKey)
+        // The red mark stays whenever a take is running and the idle display is simplified:
+        // both the dot and the time turned off would otherwise leave the idle mic and no title.
+        let showDot = recording && (MenuBarPref.on(MenuBarPref.dotKey) || !MenuBarPref.on(MenuBarPref.timeKey))
         let showTime = recording && MenuBarPref.on(MenuBarPref.timeKey)
         if showDot {
             // The red is baked into the symbol. Tinting the status-item button was ignored
@@ -2316,12 +2426,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if showTime {
             let prefix = source == .systemAudio ? " Mac " : " "
-            let text = (AudioPref.silenceWarnOn && silentSeconds >= 10 ? " ⚠ no audio " : prefix) + elapsed()
+            let text = (silentSeconds >= 10 ? " ⚠ no audio " : prefix) + elapsed()
             b.attributedTitle = NSAttributedString(string: text, attributes: [
                 .foregroundColor: NSColor.systemRed,
                 .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium),
             ])
-        } else if recording && AudioPref.silenceWarnOn && silentSeconds >= 10 && showDot {
+        } else if recording && silentSeconds >= 10 && showDot {
             b.attributedTitle = NSAttributedString(string: " ⚠ no audio ", attributes: [
                 .foregroundColor: NSColor.systemRed,
                 .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium),
@@ -2340,7 +2450,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let image = item.button?.image?.accessibilityDescription ?? ""
             let title = item.button?.attributedTitle.string ?? ""
             let visible = item.isVisible ? "visible" : "hidden"
-            return "\(tag)\t\(image)\t\(title)\t\(visible)\t\(MenuBarPref.iconID)"
+            let recording = tag != "idle"
+            let mark = recording && item.button?.image?.isTemplate == false ? "red" : "idle"
+            return "\(tag)\t\(image)\t\(title)\t\(visible)\t\(MenuBarPref.iconID)\t\(mark)"
         }
         var lines = [line("idle")]
         startedAt = Date()
@@ -2348,12 +2460,24 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lines.append(line("recording"))
         menuBarLook = .systemAudio
         lines.append(line("system"))
+        try? menuDump(recording: true).write(to: folder.appendingPathComponent("menu-recording.txt"),
+                                             atomically: true, encoding: .utf8)
         menuBarLook = nil
         startedAt = nil
         applyMenuBar()
         try? lines.joined(separator: "\n").write(to: folder.appendingPathComponent("menubar.txt"),
                                                  atomically: true, encoding: .utf8)
         try? menuDump().write(to: folder.appendingPathComponent("menu.txt"), atomically: true, encoding: .utf8)
+        let order = MenuBarPref.orderedMembers().joined(separator: ",")
+        let idle = MenuBarPref.shownIDs(recording: false).joined(separator: ",")
+        let recording = MenuBarPref.shownIDs(recording: true).joined(separator: ",")
+        try? "order\t\(order)\nidle\t\(idle)\nrecording\t\(recording)\n"
+            .write(to: folder.appendingPathComponent("menu-order.txt"), atomically: true, encoding: .utf8)
+        status = "16 unsaved recording(s) in Application Support/Lectern: see README “Recovering”"
+        try? menuDump().write(to: folder.appendingPathComponent("menu-problem.txt"), atomically: true, encoding: .utf8)
+        status = "Accurate pass running"
+        try? menuDump().write(to: folder.appendingPathComponent("menu-progress.txt"), atomically: true, encoding: .utf8)
+        status = ""
         exit(0)
     }
 
@@ -2734,8 +2858,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let silent = r.averagePower < -100
             silentSeconds = silent ? silentSeconds + 1 : 0
             noteSilence(silent)
-            if AudioPref.silenceWarnOn, silentSeconds == 10 {
-                NSSound(named: "Funk")?.play()
+            if silentSeconds == 10 {
                 status = "No audio is reaching the mic: is the lid closed or the input muted?"
             } else if silentSeconds == 0, status.hasPrefix("No audio") {
                 status = ""
@@ -2744,8 +2867,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let silent = s.averagePower < -100
             silentSeconds = silent ? silentSeconds + 1 : 0
             noteSilence(silent)
-            if AudioPref.silenceWarnOn, silentSeconds == 10 {
-                NSSound(named: "Funk")?.play()
+            if silentSeconds == 10 {
                 status = systemAudioAppName.isEmpty
                     ? "No audio is playing in the app being recorded"
                     : "No audio is playing in \(systemAudioAppName)"
@@ -3045,8 +3167,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                          : String(format: "%02d:%02d", s / 60, s % 60)
     }
 
-    /// Record for class: the class list written from the calendar (or an uploaded schedule),
-    /// plus any classes Canvas listed that the timetable does not already name.
+    /// Record for class: the class list written from the calendar or an uploaded schedule.
+    /// Canvas hubs, orientation modules and unmatched Canvas titles stay off that submenu.
+    /// Canvas courses stay on the Canvas card.
     private func classNames() -> [String] {
         var names: [String] = []
         if let data = try? Data(contentsOf: classListFile),
@@ -3056,18 +3179,64 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                   let cached = try? JSONDecoder().decode([ClassSlot].self, from: data) {
             names = Array(Set(cached.filter { !$0.isEvent }.map(\.className).filter { !$0.isEmpty })).sorted()
         }
-        if let courses = loadCanvasAccount()?.courses {
-            for course in courses where !course.className.isEmpty && !names.contains(course.className) {
-                names.append(course.className)
-            }
-        }
-        return names
+        return names.filter { isRecordableClassName($0) }
     }
 
     /// A message that needs seeing gets its own menu item; the rest wait in the status window. Unsaved recordings, no
-    /// mic, a failed save and a recording cut short by the lid would otherwise go unnoticed.
+    /// mic, a failed save and a recording cut short by the lid would otherwise go unnoticed. A running accurate pass
+    /// is progress, not a warning.
     private var statusIsProblem: Bool {
-        !status.isEmpty && (!status.hasPrefix("Saved") || status.contains("stopped because"))
+        let s = status
+        guard !s.isEmpty else { return false }
+        if s.contains("stopped because") { return true }
+        if s.hasPrefix("Saved") { return false }
+        if s.hasPrefix("Accurate pass running") || s.hasPrefix("Accurate pass already running") { return false }
+        if s.hasPrefix("Accurate pass finished") { return false }
+        if s.hasPrefix("Installing ") || s.hasPrefix("A transcript is in progress") { return false }
+        if s.localizedCaseInsensitiveContains("accurate pass") {
+            return s.localizedCaseInsensitiveContains("fail")
+                || s.localizedCaseInsensitiveContains("could not")
+                || s.localizedCaseInsensitiveContains("did not install")
+        }
+        let needles = [
+            "unsaved recording", "access denied", "needs permission", "No microphone",
+            "Microphone stopped", "Could not", "No app is open", "Pick an app to record",
+            "No audio is reaching", "No audio is playing", "FAILED", "failed",
+            "did not install", "needs Homebrew Python", "transcriber is missing",
+            "no app available", "System audio stopped",
+        ]
+        return needles.contains { s.localizedCaseInsensitiveContains($0) }
+    }
+
+    /// Short status-menu title. The full sentence stays in the window.
+    private func problemMenuTitle() -> String {
+        let s = status
+        if s.contains("unsaved recording") { return "Unsaved recordings…" }
+        if s.hasPrefix("Microphone access denied") { return "Microphone access needed" }
+        if s.hasPrefix("System audio needs permission") { return "System audio access needed" }
+        if s == "No microphone found" { return "No microphone found" }
+        if s.hasPrefix("Microphone stopped") { return "Microphone stopped" }
+        if s.hasPrefix("Could not start recording") { return "Could not start recording" }
+        if s.hasPrefix("Could not list apps") { return "Could not list apps" }
+        if s.hasPrefix("No app is open") { return "No app to record" }
+        if s == "Pick an app to record" { return "Pick an app to record" }
+        if s.hasPrefix("System audio stopped") { return "System audio stopped" }
+        if s.hasPrefix("Could not record system audio") { return "Could not record system audio" }
+        if s.hasPrefix("No audio is reaching the mic") { return "No audio reaching the mic" }
+        if s.hasPrefix("No audio is playing") { return "No audio playing" }
+        if s.hasPrefix("Could not write") { return "Could not write recording" }
+        if s.hasPrefix("Could not save") { return "Could not save recording" }
+        if s.contains("stopped because the lid") { return "Recording stopped: lid closed" }
+        if s.contains("stopped because the Mac went to sleep") { return "Recording stopped: Mac slept" }
+        if s.hasPrefix("Could not start accurate pass") || s.hasPrefix("Accurate pass failed") {
+            return "Accurate pass failed"
+        }
+        if s.contains("tools did not install") { return "Accurate pass tools missing" }
+        if s.hasPrefix("Lectern needs Homebrew") { return "Homebrew Python needed" }
+        if s.hasPrefix("The transcriber is missing") { return "Transcriber missing" }
+        if s.hasPrefix("FAILED:") { return "Something failed…" }
+        let head = s.split(separator: ":").first.map(String.init) ?? s
+        return head.count > 40 ? String(head.prefix(37)) + "…" : head
     }
 
     @objc private func showStatus() { statusWindow().show() }

@@ -135,6 +135,11 @@
       "description": "The conversation, in time order, one speaker per turn.",
       "type": "array",
       "items": {"$ref": "#/$defs/turn"}
+    },
+    "math_version": {
+      "description": "Spoken-maths converter version. Omitted on transcripts written before that pass. turns[].text stays the spoken words.",
+      "type": "integer",
+      "minimum": 1
     }
   },
   "allOf": [
@@ -194,6 +199,23 @@
         "words_from": {
           "description": "Where the word times came from: draft, aligned, or accurate. Omitted when words is null.",
           "enum": ["draft", "aligned", "accurate"]
+        },
+        "math": {
+          "description": "The turn with spoken maths as LaTeX in $...$. Omitted when the turn has no maths. text stays the spoken words.",
+          "type": "string"
+        },
+        "math_spans": {
+          "description": "Formulas in math: from/to are whitespace-token indexes into text, latex is the formula without dollar signs.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["from", "to", "latex"],
+            "properties": {
+              "from": {"type": "integer", "minimum": 0},
+              "to": {"type": "integer", "minimum": 1},
+              "latex": {"type": "string", "minLength": 1}
+            }
+          }
         }
       }
     },

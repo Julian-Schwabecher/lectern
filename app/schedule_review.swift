@@ -419,6 +419,7 @@ final class ScheduleReviewWindow: NSObject {
             if let day, day < minimum { picker.minDate = day }
         }
         picker.isEnabled = day != nil
+        picker.isHidden = day == nil
         check.identifier = .init(checkID)
         picker.identifier = .init(pickerID)
         let row = NSStackView(views: [check, picker])
@@ -430,9 +431,10 @@ final class ScheduleReviewWindow: NSObject {
 
     @objc private func termChanged(_ sender: NSControl) {
         guard let row = sender.superview as? NSStackView,
-              let check = row.views.first as? NSButton,
-              let picker = row.views.last as? NSDatePicker else { return }
+              let check = row.views.compactMap({ $0 as? NSButton }).first,
+              let picker = row.views.compactMap({ $0 as? NSDatePicker }).first else { return }
         picker.isEnabled = check.state == .on
+        picker.isHidden = check.state != .on
         let box = row.superview
         firstDay = chosenDay(in: box, checkID: "startDayCheck", pickerID: "startDayPicker")
         lastDay = chosenDay(in: box, checkID: "endDayCheck", pickerID: "endDayPicker")
