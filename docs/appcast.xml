@@ -108,5 +108,25 @@ This is the first release Lectern can install from GitHub.
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.9/Lectern-0.0.9.zip" sparkle:edSignature="fjejUrHqPwm/GP2nlj4o49hNiVBTKDZBNs60YTJKH5u3g4Ulx7o7FBdCm6QgSxYdlSYzaO8flocUBbWeQvsSCA==" length="16151933" type="application/octet-stream" />
     </item>
+    <item>
+      <title>Lectern 0.0.10</title>
+      <sparkle:version>9</sparkle:version>
+      <sparkle:shortVersionString>0.0.10</sparkle:shortVersionString>
+      <pubDate>Sat, 19 Dec 2026 21:58:18 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 0.0.10
+
+- Lectures can search what was said, copy a selection with the speaker and time, and share or drag the transcript out.
+- Each lecture shows Draft or Final.
+- Record system audio asks which app to capture.
+- Canvas can write class word lists and keep the course documents on this Mac.
+- Models can add a cloud client for the draft or the accurate pass.
+- The transcript JSON names the format, whether the lecture is finished, and the current lectures in Transcripts/index.json.
+- A recording keeps the matched class, how it was captured, and marks made during class.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.10.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.10/Lectern-0.0.10.zip" sparkle:edSignature="s82qY3HAWIoJyqUmEXe576byiXExcqmOcslBYG0Aq+H2s6yiGQvO/RRv8ip5REbhh/YqcGYY6+CA4oPTz2XlDA==" length="16306404" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>
