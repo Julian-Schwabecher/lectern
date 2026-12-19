@@ -1,0 +1,2 @@
+@match: CSC2208H
+@remind: lectures

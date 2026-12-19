@@ -80,6 +80,10 @@ private func sectionKind(_ text: String) -> String? {
     if l.range(of: #"\b(?:pra|lab)\s*\d{4}\b"#, options: .regularExpression) != nil { return "skip" }
     if l.range(of: #"\btut\s*\d{4}\b"#, options: .regularExpression) != nil { return "tutorial" }
     if l.range(of: #"\blec\s*\d{4}\b"#, options: .regularExpression) != nil { return "lecture" }
+    // Newcastle titles are "CSC8312/L01/01" (lecture) and "CSC8312/P01/01" (practical).
+    if l.range(of: #"/p\d{2}(?:/|\b)"#, options: .regularExpression) != nil { return "skip" }
+    if l.range(of: #"/t\d{2}(?:/|\b)"#, options: .regularExpression) != nil { return "tutorial" }
+    if l.range(of: #"/l\d{2}(?:/|\b)"#, options: .regularExpression) != nil { return "lecture" }
     return nil
 }
 
@@ -90,7 +94,7 @@ private func meetingKind(in text: String) -> String? {
     let noRooms = replace(#"\b[A-Za-z][A-Za-z]{1,12}\s+[A-Z]?\d{2,4}[A-Z]?\b"#, in: text)
     let l = noRooms.lowercased()
     if l.contains("office hour") || l.contains("term test") { return "skip" }
-    let skip = #"\b(midterm|exam|quiz|assignment|laboratory|practical|practicle|studio|seminar|workshop|participation|labs?)\b"#
+    let skip = #"\b(midterm|exam|quiz|assignment|laboratory|practical|practicle|studio|seminar|workshop|participation|labs?|study)\b"#
     if l.range(of: skip, options: .regularExpression) != nil { return "skip" }
     if l.range(of: #"\b(?:pra|lab)\d{4}\b"#, options: .regularExpression) != nil { return "skip" }
     if l.range(of: #"\btut(?:orial)?\b"#, options: .regularExpression) != nil
@@ -560,7 +564,7 @@ private func expandWeekly(start: Date, rule: String, from: Date, until lastDay: 
     return out
 }
 
-private func parseICS(_ text: String, from start: Date, nicknames: [Nickname], until lastDay: Date? = nil) -> [ClassSlot] {
+private func parseICS(_ text: String, from start: Date, nicknames: [Nickname], classes: [String: String], until lastDay: Date? = nil) -> [ClassSlot] {
     var out: [ClassSlot] = []
     for part in unfoldICS(text).components(separatedBy: "BEGIN:VEVENT").dropFirst() {
         let block = part.components(separatedBy: "END:VEVENT").first ?? part
@@ -584,10 +588,11 @@ private func parseICS(_ text: String, from start: Date, nicknames: [Nickname], u
         }
         guard status != "CANCELLED", let when else { continue }
         let room = location.trimmingCharacters(in: .whitespaces)
-        if let m = classMeeting(title: summary, nicknames: nicknames) {
+        // ACORN titles are "CIV102H1 LEC0101": the course code and the section, not a vocab nickname.
+        if let m = meeting(in: summary, nicknames: nicknames, classes: classes) {
             let dates = rrule.isEmpty ? [when] : expandWeekly(start: when, rule: rrule, from: start, until: lastDay)
             for d in dates where !ex.contains(where: { abs($0.timeIntervalSince(d)) < 90 }) {
-                out.append(ClassSlot(start: d, course: m.course, kind: m.kind, room: room, className: m.className))
+                out.append(ClassSlot(start: d, course: m.course, kind: m.kind, room: room.isEmpty ? m.room : room, className: m.className))
             }
         } else if let slot = eventSlot(start: when, title: summary, room: room) {
             let dates = rrule.isEmpty ? [when] : expandWeekly(start: when, rule: rrule, from: start, until: nil)
@@ -734,10 +739,15 @@ private func parseJSONSchedule(_ text: String, from start: Date, nicknames: [Nic
 
 private func stripHTML(_ s: String) -> String {
     var t = s
+    t = replace(#"(?is)<script\b[^>]*>.*?</script>"#, in: t)
+    t = replace(#"(?is)<style\b[^>]*>.*?</style>"#, in: t)
+    // Source newlines between table cells would otherwise split a row into one field per line.
+    t = t.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: " ")
+    t = replace(#"(?i)</\s*(?:td|th)\s*>"#, in: t, with: " ")
     t = replace(#"(?i)<\s*(?:br|p|div|tr|li|h[1-6])\b[^>]*>"#, in: t, with: "\n")
     t = replace(#"(?i)</\s*(?:p|div|tr|li|h[1-6])\s*>"#, in: t, with: "\n")
     t = replace(#"<[^>]+>"#, in: t)
-    for (k, v) in ["&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&#160;": " "] {
+    for (k, v) in ["&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&#160;": " ", "&mdash;": "—"] {
         t = t.replacingOccurrences(of: k, with: v)
     }
     return t
@@ -1030,7 +1040,7 @@ func parseUploadedSchedule(_ text: String, from start: Date, nicknames: [Nicknam
     }
     let parsed: [ClassSlot]
     if plain.contains("BEGIN:VEVENT") {
-        parsed = parseICS(plain, from: start, nicknames: nicknames, until: lastDay)
+        parsed = parseICS(plain, from: start, nicknames: nicknames, classes: classes, until: lastDay)
     } else if let json = parseJSONSchedule(plain, from: start, nicknames: nicknames, classes: classes) {
         parsed = json
     } else if plain.contains("· class ·") {

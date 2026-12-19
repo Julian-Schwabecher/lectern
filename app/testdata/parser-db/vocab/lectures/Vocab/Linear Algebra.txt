@@ -1,0 +1,9 @@
+@match: Linear Algebra, 18.06, Strang
+@about: matrices, vector spaces, eigenvalues
+
+matrix
+linear equation
+elimination
+transpose
+permutation
+vector space

@@ -303,6 +303,34 @@ final class TopDownView: NSView {
     override var isFlipped: Bool { true }
 }
 
+/// A row that runs `onClick`. Used on Overview so a lecture or a waiting file can be opened.
+final class ClickRow: NSView {
+    var onClick: (() -> Void)?
+    override func mouseDown(with event: NSEvent) { onClick?() }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+    override func isAccessibilityElement() -> Bool { onClick != nil }
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityPerformPress() -> Bool {
+        onClick?()
+        return onClick != nil
+    }
+}
+
+func clickableRow(_ row: NSView, click: @escaping () -> Void) -> NSView {
+    let wrap = ClickRow()
+    wrap.onClick = click
+    wrap.translatesAutoresizingMaskIntoConstraints = false
+    row.translatesAutoresizingMaskIntoConstraints = false
+    wrap.addSubview(row)
+    NSLayoutConstraint.activate([
+        row.leadingAnchor.constraint(equalTo: wrap.leadingAnchor),
+        row.trailingAnchor.constraint(equalTo: wrap.trailingAnchor),
+        row.topAnchor.constraint(equalTo: wrap.topAnchor),
+        row.bottomAnchor.constraint(equalTo: wrap.bottomAnchor),
+    ])
+    return wrap
+}
+
 /// A window style shared by the dialogs (Set up…, Advanced settings…): content runs under a transparent title bar.
 func styleDialogWindow(_ window: NSWindow) {
     window.styleMask.insert(.fullSizeContentView)

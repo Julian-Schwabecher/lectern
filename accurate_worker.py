@@ -9,7 +9,10 @@ ACCURATE_BACKEND picks how the model runs:
   cuda  transformers on an NVIDIA GPU (Cohere Transcribe 2.0, or qwen-asr for Qwen3-ASR)
 
 segments.json: {"segments": [[start, end, speaker, draft_text or null], ...], "hotwords": [...]}
-out.json:      {"model": ..., "turns": [{"speaker", "start", "end", "text", "kept_draft"}, ...]}
+out.json:      {"model": ..., "turns": [{"speaker", "start", "end", "text", "kept_draft",
+                               "words"?}, ...]}
+             words, when the accurate model timed them, are {text, start, end} on the
+             recording's clock.
 
 The segments are the fast draft's turns (plus any speech the diarizer found that the draft
 missed, with no draft text). Each is sent to the model in pieces of at most PIECE seconds,
@@ -94,14 +97,47 @@ def clip(audio, start, end):
     return np.pad(c, (0, SR - len(c))) if len(c) < SR else c  # the model wants >= 1 s
 
 
+def mlx_words(result):
+    """Clip-relative word times from an mlx-audio Cohere result, or None."""
+    words = []
+    for seg in getattr(result, "segments", None) or []:
+        for w in seg.get("words") or []:
+            text = (w.get("text") or w.get("word") or "").strip()
+            if text and w.get("start") is not None and w.get("end") is not None:
+                words.append({"text": text, "start": float(w["start"]), "end": float(w["end"])})
+    return words or None
+
+
+def cuda_words(aligned):
+    """Clip-relative word times from transformers align_word_timestamps, or None."""
+    if not aligned:
+        return None
+    chunks = aligned[0].get("chunks") if isinstance(aligned[0], dict) else None
+    words = []
+    for c in chunks or []:
+        text = (c.get("text") or "").strip()
+        ts = c.get("timestamp")
+        if text and ts and ts[0] is not None and ts[1] is not None:
+            words.append({"text": text, "start": float(ts[0]), "end": float(ts[1])})
+    return words or None
+
+
+def shift_words(words, offset):
+    if not words:
+        return words
+    return [{"text": w["text"], "start": w["start"] + offset, "end": w["end"] + offset}
+            for w in words]
+
+
 class MLXModel:
     def __init__(self):
         from mlx_audio.stt.utils import load_model
         self.model = load_model(MODEL)
 
     def transcribe(self, clips, hotwords, penalty=None):
-        return [(self.model.generate(c, language="English", hotwords=hotwords,
-                                     repetition_penalty=penalty).text or "").strip() for c in clips]
+        return [((self.model.generate(c, language="English", hotwords=hotwords,
+                                      repetition_penalty=penalty).text or "").strip(), None)
+                for c in clips]
 
 
 class CUDAModel:
@@ -116,7 +152,7 @@ class CUDAModel:
         self.asr.model.generation_config.repetition_penalty = penalty or 1.0
         out = self.asr.transcribe(audio=[(c, SR) for c in clips], language="English",
                                   context=", ".join(hotwords or []))
-        return [(r.text or "").strip() for r in out]
+        return [((r.text or "").strip(), None) for r in out]
 
 
 class CohereMLXModel:
@@ -127,9 +163,15 @@ class CohereMLXModel:
     def transcribe(self, clips, hotwords, penalty=None):
         out = []
         for clip in clips:
-            result = self.model.generate(clip, language="en", transcript_mode="verbatim",
-                                         sample_rate=SR)
-            out.append((getattr(result, "text", None) or "").strip())
+            words = None
+            try:
+                result = self.model.generate(clip, language="en", transcript_mode="verbatim",
+                                             sample_rate=SR, word_timestamps=True)
+                words = mlx_words(result)
+            except Exception:
+                result = self.model.generate(clip, language="en", transcript_mode="verbatim",
+                                             sample_rate=SR)
+            out.append(((getattr(result, "text", None) or "").strip(), words))
         return out
 
 
@@ -143,18 +185,34 @@ class CohereCUDAModel:
             MODEL, dtype=torch.bfloat16, device_map="cuda:0")
 
     def transcribe(self, clips, hotwords, penalty=None):
-        texts = []
+        out = []
         for clip in clips:
             inputs = self.processor.apply_transcription_request(
                 clip, language="en", transcript_mode="verbatim")
             inputs = inputs.to(self.model.device, dtype=self.model.dtype)
-            outputs = self.model.generate(**inputs)
-            decoded = self.processor.decode(
-                outputs, skip_special_tokens=True,
-                audio_chunk_index=getattr(inputs, "audio_chunk_index", None))
-            text = decoded[0] if isinstance(decoded, (list, tuple)) else decoded
-            texts.append((text or "").strip())
-        return texts
+            words = None
+            try:
+                outputs = self.model.generate(**inputs, return_alignment_logits=True)
+                decoded = self.processor.decode(
+                    outputs.sequences, skip_special_tokens=True,
+                    audio_chunk_index=getattr(inputs, "audio_chunk_index", None))
+                text = decoded[0] if isinstance(decoded, (list, tuple)) else decoded
+                text = (text or "").strip()
+                mask = inputs["attention_mask"] if hasattr(inputs, "__contains__") and "attention_mask" in inputs \
+                    else getattr(inputs, "attention_mask", None)
+                aligned = self.processor.align_word_timestamps(
+                    [text], outputs.alignment_logits, mask, language="en",
+                    audio_chunk_index=getattr(inputs, "audio_chunk_index", None))
+                words = cuda_words(aligned)
+            except Exception:
+                outputs = self.model.generate(**inputs)
+                decoded = self.processor.decode(
+                    outputs, skip_special_tokens=True,
+                    audio_chunk_index=getattr(inputs, "audio_chunk_index", None))
+                text = decoded[0] if isinstance(decoded, (list, tuple)) else decoded
+                text = (text or "").strip()
+            out.append((text, words))
+        return out
 
 
 def load_accurate_model():
@@ -169,13 +227,13 @@ def piece_texts(model, audio, spans, hotwords, draft_runs):
     def bad(text, draft_run):
         run = longest_run(words(text))
         return (run >= LOOP and run > 2 * draft_run) or leaked_hotwords(text, hotwords)
-    texts = model.transcribe([clip(audio, s, e) for s, e in spans], hotwords)
-    redo = [i for i, t in enumerate(texts) if bad(t, draft_runs[i])]
+    results = model.transcribe([clip(audio, s, e) for s, e in spans], hotwords)
+    redo = [i for i, (t, _) in enumerate(results) if bad(t, draft_runs[i])]
     if redo:
         again = model.transcribe([clip(audio, *spans[i]) for i in redo], None, PENALTY)
-        for i, t in zip(redo, again):
-            texts[i] = None if bad(t, draft_runs[i]) else t
-    return texts
+        for i, item in zip(redo, again):
+            results[i] = (None, None) if bad(item[0], draft_runs[i]) else item
+    return results
 
 
 def plausible(text, draft):
@@ -191,8 +249,9 @@ def plausible(text, draft):
 
 def transcribe_turns(model, audio, segments, hotwords):
     """Accurate text for each segment, or None where it keeps the draft's: first in pieces of
-    PIECE s, then the turns that failed again in pieces of RETRY_PIECE s."""
-    texts, todo = [None] * len(segments), list(range(len(segments)))
+    PIECE s, then the turns that failed again in pieces of RETRY_PIECE s.
+    Each item is (text, words). words are on the recording's clock when every piece timed them."""
+    texts, timed, todo = [None] * len(segments), [None] * len(segments), list(range(len(segments)))
     for limit in (PIECE, RETRY_PIECE):
         if not todo:
             break
@@ -203,13 +262,21 @@ def transcribe_turns(model, audio, segments, hotwords):
                 owner.append(i)
         runs = [longest_run(words(segments[i][3])) for i in owner]
         parts = {i: [] for i in todo}
-        for i, t in zip(owner, piece_texts(model, audio, spans, hotwords, runs)):
+        word_parts = {i: [] for i in todo}
+        missing = {i: False for i in todo}
+        for (start, _), i, item in zip(spans, owner, piece_texts(model, audio, spans, hotwords, runs)):
+            t, ws = item
             parts[i].append(t)
+            if t is None or not ws:
+                missing[i] = True
+            else:
+                word_parts[i].extend(shift_words(ws, start))
         failed = []
         for i in todo:
             text = None if None in parts[i] else " ".join(t for t in parts[i] if t)
             if text is not None and plausible(text, segments[i][3]):
                 texts[i] = text
+                timed[i] = None if missing[i] else word_parts[i]
             else:
                 failed.append(i)
         todo = failed
@@ -218,7 +285,7 @@ def transcribe_turns(model, audio, segments, hotwords):
     for i in todo:  # speech the draft missed and the model can't read either: leave it out
         if segments[i][3] is None:
             texts[i] = ""
-    return texts
+    return list(zip(texts, timed))
 
 
 def main():
@@ -232,11 +299,15 @@ def main():
     hotwords = spec.get("hotwords") or None
     segments = [s for s in sorted(spec["segments"], key=lambda s: s[0]) if s[1] - s[0] >= MIN_LEN]
     turns = []
-    for (start, end, spk, draft), text in zip(segments, transcribe_turns(model, audio, segments, hotwords)):
+    for (start, end, spk, draft), (text, timed) in zip(
+            segments, transcribe_turns(model, audio, segments, hotwords)):
         kept = text is None
         text = draft if kept else text
         if text:
-            turns.append({"speaker": spk, "start": start, "end": end, "text": text, "kept_draft": kept})
+            turn = {"speaker": spk, "start": start, "end": end, "text": text, "kept_draft": kept}
+            if timed and not kept:
+                turn["words"] = timed
+            turns.append(turn)
 
     json.dump({"model": MODEL, "turns": turns}, open(out_path, "w"))
 

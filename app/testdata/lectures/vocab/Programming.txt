@@ -1,0 +1,8 @@
+@match: Programming, CS110, CS, 6.0001
+@about: introductory programming in Python
+
+python
+variable
+function
+loop
+interpreter

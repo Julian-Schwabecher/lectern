@@ -1,0 +1,3 @@
+# Rotational kinematics
+- angular momentum
+- rolling without slipping

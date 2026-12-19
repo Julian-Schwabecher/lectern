@@ -1,6 +1,6 @@
-// This Mac's playback, not the microphone: a class in a browser, a lecture video, a call on
-// headphones. ScreenCaptureKit delivers the mix; Lectern writes the same AAC .m4a the mic
-// path writes, so the Inbox and the two transcription passes stay unchanged.
+// One app's playback, not the microphone and not the whole Mac mix: a class in a browser, a
+// lecture video, a call on headphones. ScreenCaptureKit captures that app; Lectern writes the
+// same AAC .m4a the mic path writes, so the Inbox and the two transcription passes stay unchanged.
 import AVFoundation
 import Cocoa
 import CoreGraphics
@@ -52,8 +52,64 @@ enum AudioPref {
     static var lidCloseStopsOn: Bool { UserDefaults.standard.bool(forKey: lidKey) }
 }
 
+/// An app ScreenCaptureKit can take audio from. One recording uses one of these.
+struct SystemAudioApp: Equatable {
+    var bundleID: String
+    var name: String
+}
+
+enum SystemAudioApps {
+    static let lastKey = "systemAudioApp"
+    /// Lectern itself, including the old bundle id, is never a capture target.
+    static var excludedBundleIDs: Set<String> {
+        var ids: Set<String> = ["com.example.meeting-recorder"]
+        if let id = Bundle.main.bundleIdentifier, !id.isEmpty { ids.insert(id) }
+        return ids
+    }
+
+    /// Apps that often play a class, used when the front app is Lectern and nothing was chosen yet.
+    static let lectureBundleIDs = [
+        "com.apple.Safari", "com.google.Chrome", "org.mozilla.firefox", "com.microsoft.edgemac",
+        "company.thebrowser.Browser", "us.zoom.xos", "com.microsoft.teams2", "com.microsoft.teams",
+        "com.apple.QuickTimePlayerX", "org.videolan.vlc", "com.colliderli.iina",
+    ]
+
+    static func listed(_ raw: [(bundleID: String, name: String)],
+                       excluding: Set<String> = excludedBundleIDs) -> [SystemAudioApp] {
+        var seen: Set<String> = []
+        var out: [SystemAudioApp] = []
+        for item in raw {
+            let id = item.bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !id.isEmpty, !name.isEmpty, !excluding.contains(id), seen.insert(id).inserted else { continue }
+            out.append(SystemAudioApp(bundleID: id, name: name))
+        }
+        return out.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    static func preferred(in apps: [SystemAudioApp], frontBundleID: String?, lastBundleID: String?) -> SystemAudioApp? {
+        if let lastBundleID, let match = apps.first(where: { $0.bundleID == lastBundleID }) { return match }
+        if let frontBundleID, let match = apps.first(where: { $0.bundleID == frontBundleID }) { return match }
+        for id in lectureBundleIDs {
+            if let match = apps.first(where: { $0.bundleID == id }) { return match }
+        }
+        return apps.first
+    }
+
+    static var lastBundleID: String? {
+        get { UserDefaults.standard.string(forKey: lastKey) }
+        set { UserDefaults.standard.set(newValue, forKey: lastKey) }
+    }
+}
+
 enum SystemAudioCapture {
     static var allowed: Bool { CGPreflightScreenCaptureAccess() }
+
+    static func shareableApps() async throws -> [SystemAudioApp] {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        let raw = content.applications.map { (bundleID: $0.bundleIdentifier, name: $0.applicationName) }
+        return SystemAudioApps.listed(raw)
+    }
 
     /// Shows the Screen & System Audio Recording prompt when macOS still asks. A previous
     /// denial is not re-prompted; the user has to allow Lectern in System Settings.
@@ -113,10 +169,11 @@ enum LectureAudioFile {
     }
 }
 
-/// Captures this Mac's audio until `stop()`, writing `url`. Video frames are discarded:
+/// Captures one app's audio until `stop()`, writing `url`. Video frames are discarded:
 /// ScreenCaptureKit still wants a display stream, and nothing from the screen is saved.
 final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     let url: URL
+    var bundleID: String = ""
     var liveURL: URL?
     var onStopped: ((Error?) -> Void)?
 
@@ -153,11 +210,18 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         if let liveURL {
             liveWriter = try? LiveCafWriter(url: liveURL)
         }
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         guard let display = content.displays.first else {
             throw NSError(domain: "lectern", code: 2, userInfo: [NSLocalizedDescriptionKey: "no display to capture system audio from"])
         }
-        let filter = SCContentFilter(display: display, excludingWindows: [])
+        guard !bundleID.isEmpty else {
+            throw NSError(domain: "lectern", code: 6, userInfo: [NSLocalizedDescriptionKey: "pick an app to record"])
+        }
+        guard let app = content.applications.first(where: { $0.bundleIdentifier == bundleID }) else {
+            throw NSError(domain: "lectern", code: 7, userInfo: [NSLocalizedDescriptionKey: "that app is not available to record"])
+        }
+        // Audio is filtered by application: this takes that app only, not the rest of the Mac.
+        let filter = SCContentFilter(display: display, including: [app], exceptingWindows: [])
         let config = SCStreamConfiguration()
         config.width = 2
         config.height = 2

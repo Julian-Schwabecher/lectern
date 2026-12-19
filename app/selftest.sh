@@ -66,6 +66,10 @@ check "upload: an .ics file, weekly rule included; cancelled, all-day and other 
   "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00 | PHYS110 lecture 2026-10-29 16:00 | MATH101 tutorial 2026-11-03 10:00"
 check "upload: a folded .ics location is the room" \
   "$(/usr/bin/jq -r '.slots[0].label' "$OUT/ics.json")" "MATH101 lecture, Hall 1130 (Thu Oct 22 14:00)"
+"$BIN" --selftest-import "$HERE/testdata/schedule-acorn.ics" 2026-10-22 "$OUT/acorn.json" $SET
+check "upload: an ACORN calendar keeps lectures and asked-for tutorials, not practicals" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/acorn.json")" \
+  "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00 | MATH101 tutorial 2026-10-27 10:00 | MATH101 lecture 2026-10-29 14:00 | PHYS110 lecture 2026-10-29 16:00"
 "$BIN" --selftest-import "$HERE/testdata/schedule.html" 2026-10-22 "$OUT/html.json" $SET
 check "upload: an HTML timetable" \
   "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/html.json")" "MATH101 lecture 2026-10-22 14:00"
@@ -164,8 +168,9 @@ check "setting: reminders off means no asking (the decisions test then reports w
 
 # The status window, on a made-up pipeline: one agent failing, the GPU host down, two recent lectures
 C="$OUT/caches"; A="$OUT/agents"; T="$OUT/meetings/Transcripts"
-mkdir -p "$C/meeting-transcriber-remote" "$A" "$T/Calc" "$T/Praxis"
+mkdir -p "$C/meeting-transcriber-remote" "$A" "$T/Calc" "$T/Praxis" "$OUT/meetings/Failed"
 print -l "# fixture" "inbox 1790000000 a.m4a" "draft 1790000000 1800 Calc/x.json" "draft 1790000000 1800 Praxis/y.json" > "$C/meeting-transcriber.status"
+print -n 'x' > "$OUT/meetings/Failed/broken.m4a"
 print '{"job": "out"}' > "$C/meeting-transcriber-remote/1.json"
 print '{"job": "bad", "failed": 1}' > "$C/meeting-transcriber-remote/2.json"
 touch "$C/meeting-transcriber-remote/unreachable"
@@ -173,9 +178,11 @@ touch "$C/meeting-transcriber-remote/unreachable"
 /usr/bin/plutil -insert EnvironmentVariables -dictionary "$A/com.$USER.meeting-transcriber.nightly.plist"
 /usr/bin/plutil -insert EnvironmentVariables.ACCURATE_HOST -string me@gpu "$A/com.$USER.meeting-transcriber.nightly.plist"
 print -l '#!/bin/zsh -f' 'print "meeting-transcriber.nightly cannot start (exit 78)."' > "$OUT/watchdog.sh"
-AUDIO="$OUT/calc.m4a"
+mkdir -p "$OUT/meetings/Processed/Calc"
+AUDIO_REL="Processed/Calc/calc.m4a"
+AUDIO="$OUT/meetings/$AUDIO_REL"
 ffmpeg -nostdin -y -f lavfi -i anullsrc=r=16000:cl=mono -t 2 -c:a aac "$AUDIO" >/dev/null 2>&1 || true
-print -r -- "{\"engine\": \"qwen3-asr\", \"quality\": {\"rating\": \"good\"}, \"duration\": 120, \"class\": \"Calc\", \"audio\": \"$AUDIO\", \"speakers\": [\"Instructor\"], \"turns\": [{\"speaker\": \"Instructor\", \"start\": 0, \"end\": 12, \"text\": \"The limit of a function is the value it approaches.\", \"words\": [{\"text\": \"The\", \"start\": 0.0, \"end\": 0.3}, {\"text\": \"limit\", \"start\": 0.4, \"end\": 0.8}, {\"text\": \"of\", \"start\": 0.9, \"end\": 1.1}, {\"text\": \"a\", \"start\": 1.2, \"end\": 1.3}, {\"text\": \"function\", \"start\": 1.4, \"end\": 2.0}, {\"text\": \"is\", \"start\": 2.1, \"end\": 2.3}, {\"text\": \"the\", \"start\": 2.4, \"end\": 2.6}, {\"text\": \"value\", \"start\": 2.7, \"end\": 3.2}, {\"text\": \"it\", \"start\": 3.3, \"end\": 3.5}, {\"text\": \"approaches.\", \"start\": 3.6, \"end\": 4.2}]}], \"marks\": [{\"t\": 8, \"label\": \"this matters\"}]}" > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.json"
+print -r -- "{\"engine\": \"qwen3-asr\", \"quality\": {\"rating\": \"good\"}, \"duration\": 120, \"class\": \"Calc\", \"audio\": \"$AUDIO_REL\", \"speakers\": [\"Instructor\"], \"turns\": [{\"speaker\": \"Instructor\", \"start\": 0, \"end\": 12, \"text\": \"The limit of a function is the value it approaches.\", \"words\": [{\"text\": \"The\", \"start\": 0.0, \"end\": 0.3}, {\"text\": \"limit\", \"start\": 0.4, \"end\": 0.8}, {\"text\": \"of\", \"start\": 0.9, \"end\": 1.1}, {\"text\": \"a\", \"start\": 1.2, \"end\": 1.3}, {\"text\": \"function\", \"start\": 1.4, \"end\": 2.0}, {\"text\": \"is\", \"start\": 2.1, \"end\": 2.3}, {\"text\": \"the\", \"start\": 2.4, \"end\": 2.6}, {\"text\": \"value\", \"start\": 2.7, \"end\": 3.2}, {\"text\": \"it\", \"start\": 3.3, \"end\": 3.5}, {\"text\": \"approaches.\", \"start\": 3.6, \"end\": 4.2}]}], \"marks\": [{\"t\": 8, \"label\": \"this matters\"}]}" > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.json"
 print notes > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.notes.md"
 print '# Calc' > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.md"
 print '1' > "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.srt"
@@ -198,10 +205,37 @@ S="$(cat "$OUT/status/status.txt" 2>/dev/null)"
 got() { [[ "$S" == *"$1"* ]] && print yes || print no }
 check "status: the watchdog's problem shows, not All good" "$(got 'meeting-transcriber.nightly cannot start (exit 78).') $(got 'All good')" "yes no"
 check "status: what waits" "$(got '1 waiting') $(got '2 waiting for the accurate pass')" "yes yes"
+check "status: Overview names the Inbox file, the drafts, and a failed recording" \
+  "$(got 'a.m4a') $(got 'Calc/x.json') $(got 'Praxis/y.json') $(got 'broken.m4a') $(got 'In flight') $(got 'Drop a recording here')" \
+  "yes yes yes yes yes yes"
+check "status: Overview lists recent lectures and today's classes" \
+  "$(got 'Recent') $(got 'All lectures') $(got 'Today') $(got 'No classes left today')" "yes yes yes yes"
 check "status: GPU host down, one job out (the failed one doesn't count)" "$(got 'GPU host unreachable, drafts wait (me@gpu), 1 out')" "yes"
 check "status: lectures, newest first, without place names or .fast" \
   "$(got 'Wed Nov 4, 14:10') $(got 'Calc – Limits and continuity') $(got 'Audio good') $(got 'Tue Nov 3, 09:18') $(got 'Praxis') $(got 'Fast draft') $(got 'University of Somewhere')" \
   "yes yes yes yes yes yes no"
+# Lecture index: the catalog lists current lectures, and the window reads it.
+MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --write-index >/dev/null
+IDX="$T/index.json"
+check "index: the catalog lists both lectures, not the kept draft" \
+  "$(/usr/bin/python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); names=[e["stem"] for e in d["lectures"]]; classes=[e["class"] for e in d["lectures"]]; print(len(names), names[0].startswith("2026-11-04"), "Praxis" in classes, any(".fast.json" in (e.get("json") or "") for e in d["lectures"]), d["lectures"][0]["class"])' "$IDX")" \
+  "2 True True False Calc"
+CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work" \
+  MODEL_CONFIG="$OUT/models-choice.json" FLUIDAUDIO_MODELS="$OUT/fluid-models" \
+  HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status-index" $SET -appIconColour teal -appIconLook dark
+I="$(cat "$OUT/status-index/status.txt" 2>/dev/null)"
+check "index: the window lists lectures from the catalog" \
+  "$([[ "$I" == *'Calc – Limits and continuity'* ]] && print yes || print no) $([[ "$I" == *'Tue Nov 3, 09:18'* ]] && print yes || print no)" \
+  "yes yes"
+/usr/bin/python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["lectures"]=[e for e in d["lectures"] if e.get("class")=="Calc"]; json.dump(d, open(p,"w"))' "$IDX"
+CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work" \
+  MODEL_CONFIG="$OUT/models-choice.json" FLUIDAUDIO_MODELS="$OUT/fluid-models" \
+  HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status-index-one" $SET -appIconColour teal -appIconLook dark
+O="$(cat "$OUT/status-index-one/status.txt" 2>/dev/null)"
+check "index: a catalog that omits a lecture hides it from the window" \
+  "$([[ "$O" == *'Calc – Limits and continuity'* ]] && print yes || print no) $([[ "$O" == *'Tue Nov 3, 09:18'* ]] && print yes || print no)" \
+  "yes no"
+rm -f "$IDX"
 check "status: a lecture can be read in the window" \
   "$(got 'The limit of a function is the value it approaches.') $(got 'Instructor') $(got 'this matters') $(got 'Search recordings') $(got 'All classes') $(got 'Show file')" \
   "yes yes yes yes yes yes"
@@ -209,17 +243,41 @@ check "status: Show file lists the lecture's files and where they are" \
   "$(got 'Show transcript') $(got 'Show recording') $(got 'Show notes') $(got 'Show subtitles') $(got 'Show JSON') $(got 'Show course copy') $(got "$AUDIO") $(got "$OUT/course/Calc")" \
   "yes yes yes yes yes yes yes yes"
 check "status: Play shows when the recording file is still there" \
-  "$([[ -s "$OUT/calc.m4a" ]] && got Play || print yes)" "yes"
+  "$([[ -s "$AUDIO" ]] && got Play || print yes)" "yes"
+check "status: a Meetings-relative audio path still finds the recording" \
+  "$(got 'Show recording') $(got "$AUDIO")" "yes yes"
+"$BIN" --selftest-lecture-search "approaches" "$OUT/search-spoken.txt"
+check "lectures search: a phrase from the transcript finds the lecture, even when the title does not" \
+  "$(cat "$OUT/search-spoken.txt" 2>/dev/null)" "Calc – Limits and continuity"
+"$BIN" --selftest-lecture-search "Welcome to Praxis" "$OUT/search-praxis.txt"
+check "lectures search: spoken text in another class is found too" \
+  "$(cat "$OUT/search-praxis.txt" 2>/dev/null)" "Praxis"
+"$BIN" --selftest-lecture-search "Limits" "$OUT/search-title.txt"
+check "lectures search: a title word still matches" \
+  "$(cat "$OUT/search-title.txt" 2>/dev/null)" "Calc – Limits and continuity"
+"$BIN" --selftest-lecture-search "no-such-phrase" "$OUT/search-none.txt"
+check "lectures search: a miss keeps the list empty" \
+  "$(cat "$OUT/search-none.txt" 2>/dev/null)" ""
 "$BIN" --selftest-transcript "$T/Calc/2026-11-04 14.10 Calc – Limits and continuity.json" "$OUT/calc-words.txt"
 check "transcript: a word keeps the start time from the JSON" \
   "$(grep -F $'0.40\tlimit' "$OUT/calc-words.txt" >/dev/null && print yes || print no)" "yes"
 check "transcript: playable words carry a seek time" \
   "$(grep -F 'timed-runs 10' "$OUT/calc-words.txt" >/dev/null && print yes || print no)" "yes"
+check "transcript: copying a phrase keeps the speaker and the time" \
+  "$(grep -F $'copy-partial\t**Instructor** [00:00]: limit of a function' "$OUT/calc-words.txt" >/dev/null && print yes || print no)" "yes"
+check "transcript: copying a later word uses that word's time" \
+  "$(grep -F $'copy-later\t**Instructor** [00:02]: value' "$OUT/calc-words.txt" >/dev/null && print yes || print no)" "yes"
+check "transcript: copying a mark keeps Mark and the time" \
+  "$(grep -F $'copy-mark\t**Mark** [00:08]: this matters' "$OUT/calc-words.txt" >/dev/null && print yes || print no)" "yes"
+check "transcript: copying a whole turn does not repeat the speaker" \
+  "$(grep -F $'copy-turn\t**Instructor** [00:00]: The limit of a function is the value it approaches.' "$OUT/calc-words.txt" >/dev/null && print yes || print no)" "yes"
 "$BIN" --selftest-transcript "$T/Praxis/2026-11-03 09.18 University of Somewhere - Main Campus 34.json" "$OUT/praxis-words.txt"
 check "transcript: a turn without word times still gives each word a start" \
   "$(grep -F $'1.00\tWelcome' "$OUT/praxis-words.txt" >/dev/null && grep -F $'2.00\tto' "$OUT/praxis-words.txt" >/dev/null && grep -F $'3.00\tPraxis.' "$OUT/praxis-words.txt" >/dev/null && print yes || print no)" "yes"
 check "transcript: no audio means words are not seek targets" \
   "$(grep -F 'timed-runs 0' "$OUT/praxis-words.txt" >/dev/null && print yes || print no)" "yes"
+check "transcript: a turn without word times still copies speaker and turn time" \
+  "$(grep -F $'copy-first\t**Speaker 1** [00:01]: Welcome to Praxis.' "$OUT/praxis-words.txt" >/dev/null && print yes || print no)" "yes"
 check "status: the settings show what's set" "$(got 'Ask to record on this Mac when a class starts') $(got '[popup] 10 min after it starts')" "yes yes"
 check "status: Settings can choose the microphone" \
   "$(got 'Audio') $(got 'Automatic uses this Mac') $(got '[popup] Automatic')" "yes yes yes"
@@ -231,6 +289,8 @@ check "status: Settings can hide the menu bar, change its icon, and choose its i
   "yes yes yes yes yes yes yes"
 check "status: setup can be opened again" "$(got 'Set up…') $(got 'More settings…')" "yes yes"
 check "status: a schedule can be uploaded or cleared" "$(got 'Upload schedule…') $(got 'Paste schedule') $(got 'Calendar') $(got 'Clear schedule')" "yes yes yes yes"
+check "status: Canvas can be connected from Schedule" \
+  "$(got 'Canvas URL') $(got 'Access token') $(got 'Connect') $(got 'New Access Token')" "yes yes yes yes"
 check "status: the schedule shows the class list" "$(got 'Class list') $(got 'Calculus') $(got 'Physics') $(got 'Praxis')" "yes yes yes yes"
 C="$(cat "$OUT/status/status-collapsed.txt" 2>/dev/null)"
 check "status: the class list collapses" \
@@ -271,7 +331,7 @@ check "status: a running accurate pass shows as an active job" \
 check "status: the rest of the settings" \
   "$(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…') $(got 'Check for Updates…')" "yes yes yes yes"
 MENU="$(cat "$OUT/status/menu.txt" 2>/dev/null)"
-want=$'●  Record…\nRecord system audio…\nRecord for class\n  Calculus\n  Physics\n  Praxis\nMore\n  One-off recording…\nOpen Lectern\nQuit'
+want=$'●  Record\nRecord system audio\nRecord for class\n  Calculus\n  Physics\n  Praxis\nMore\n  One-off recording\nOpen Lectern\nQuit'
 check "menu: record, system audio, open the app, quit" "$MENU" "$want"
 check "status: system audio is a separate record mode" "$(got 'System audio') $(got 'Record system audio') $(got 'Not the microphone')" "yes yes yes"
 check "status: the Record card names the microphone Lectern will use" \
@@ -281,6 +341,9 @@ check "status: one-off recording is the Record card's more button, not its own r
 check "status: the models page is a marketplace with a pair for this Mac" \
   "$(got 'Recommended for this Mac') $(got 'Draft marketplace') $(got 'Accurate pass marketplace') $(got 'Cohere Transcribe 2.0 Nano') $(got 'Parakeet Ultra') $(got 'Qwen3-ASR 1.7B 8-bit') $(got 'Next run picks this up.')" \
   "yes yes yes yes yes yes yes"
+check "status: cloud clients can be added for transcription" \
+  "$(got 'Cloud clients') $(got 'Add a cloud client') $(got 'No cloud clients yet') $(got 'Speaker labels stay on this Mac')" \
+  "yes yes yes yes"
 check "status: downloaded models are listed, unused ones can be removed" \
   "$(got 'On this Mac') $(got 'Pyannote speaker labels') $(got 'Draft · Unused') $(got 'Remove unused') $(got 'Nothing downloaded yet')" \
   "yes yes yes yes no"
@@ -464,8 +527,11 @@ mkdir -p "$OUT/system-audio"
 "$BIN" --selftest-system-audio "$OUT/system-audio" $SET
 check "system audio: writer, lid rule, menu" \
   "$(cat "$OUT/system-audio/system-audio-status.txt" 2>/dev/null)" "OK"
+check "system audio: the app list drops Lectern and keeps one entry per app" \
+  "$(cut -f1 "$OUT/system-audio/apps.txt" 2>/dev/null | tr '\n' ' ')" \
+  "com.google.Chrome com.apple.Safari us.zoom.xos "
 check "system audio: the menu offers system audio beside the microphone" \
-  "$(grep -F -x "Record system audio…" "$OUT/system-audio/menu.txt" >/dev/null && print yes || print no)" "yes"
+  "$(grep -F -x "Record system audio" "$OUT/system-audio/menu.txt" >/dev/null && print yes || print no)" "yes"
 check "system audio: permission is reported rather than captured silently" \
   "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" \
   "$([[ "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" == allowed ]] && print allowed || print needed)"
@@ -495,7 +561,7 @@ check "menu bar: the show setting hides the status item" \
 check "menu bar: Settings can change the idle icon" \
   "$(awk -F '\t' '$1=="idle" {print $5}' "$OUT/menubar-icon/menubar.txt")" "waveform"
 check "menu bar: Settings can leave commands off the menu" \
-  "$(grep -F -x 'Record system audio…' "$OUT/menubar-items/menu.txt" >/dev/null && print yes || print no) $(grep -F -x 'Quit' "$OUT/menubar-items/menu.txt" >/dev/null && print yes || print no) $(grep -F -x '●  Record…' "$OUT/menubar-items/menu.txt" >/dev/null && print yes || print no)" \
+  "$(grep -F -x 'Record system audio' "$OUT/menubar-items/menu.txt" >/dev/null && print yes || print no) $(grep -F -x 'Quit' "$OUT/menubar-items/menu.txt" >/dev/null && print yes || print no) $(grep -F -x '●  Record' "$OUT/menubar-items/menu.txt" >/dev/null && print yes || print no)" \
   "no no yes"
 
 # Microphone input: AirPods must not beat this Mac's mic; a USB desk mic wins. No recording.
@@ -542,10 +608,152 @@ print(t.detect_class(inbox / "Career Fair" / "2026-10-23 10.00 Career Fair.m4a")
       t.detect_class(inbox / "2026-10-23 10.00 Career Fair.m4a"),
       t.detect_class(inbox / "2026-10-22 14.00 Calc.m4a"))
 ')" "Career Fair Career Fair Calculus"
+check "name: a generic recording is named from what was said, a class recording from the class" \
+  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 -c '
+import os, sys
+sys.path.insert(0, "'"${HERE:h}"'")
+import transcribe_meetings as t
+print(t.auto_name("2026-12-19 01.20 Meeting", None, "Welcome to the fall career fair in the gym."))
+print(t.auto_name("2026-10-22 14.00 Meeting", "Calculus", ""))
+print(t.auto_name("2026-10-23 10.00 One-off", "One-off", "Welcome to the engineering career fair."))
+')" $'2026-12-19 01.20 fall career fair gym\n2026-10-22 14.00 Calculus\n2026-10-23 10.00 engineering career fair'
+check "json: a new transcript gets a stable id, title, start, and kind" \
+  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 -c '
+import json, os, sys
+from pathlib import Path
+sys.path.insert(0, "'"${HERE:h}"'")
+import transcribe_meetings as t
+folder = Path(os.environ["MEETINGS_DIR"]) / "Transcripts" / "One-off"
+folder.mkdir(parents=True, exist_ok=True)
+turns = [t.Turn("Speaker 1", 0.0, 1.0, "Welcome to the career fair.", None)]
+t.write_outputs("2026-10-23 10.00 One-off", Path("2026-10-23 10.00 One-off.m4a"), turns, 1.0, folder, cls="One-off")
+first = json.loads((folder / "2026-10-23 10.00 One-off.json").read_text())
+t.write_outputs("2026-10-23 10.00 One-off", Path("2026-10-23 10.00 One-off.m4a"), turns, 1.0, folder, cls="One-off")
+again = json.loads((folder / "2026-10-23 10.00 One-off.json").read_text())
+renamed = t.rename_lecture(folder / "2026-10-23 10.00 One-off.json", "2026-10-23 10.00 engineering career fair")
+after = json.loads(renamed.read_text())
+klass = t.identity_fields("2026-11-04 14.10 Calculus", "Calculus")
+loose = t.identity_fields("notes", None)
+print(first["id"] == again["id"] == after["id"], first["kind"], after["title"], after["started_at"], klass["kind"], loose["kind"], loose["started_at"], "source" in first and first["class"] == "One-off")
+' | tail -1)" "True one-off engineering career fair 2026-10-23T10:00:00 class unsorted None True"
 
 # Live draft cache and the ready marker that skips the Inbox settle wait.
 check "live draft: ready marker and cache reuse" \
   "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-live)" "OK"
+
+# Older JSON with no word times: fill them so click-a-word can seek.
+check "backfill: missing word times are written into existing JSON" \
+  "$(MEETINGS_DIR="$OUT/backfill" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-backfill-words)" "OK"
+
+
+# Acoustic measurements written into the transcript JSON. Homebrew Python, same as the agents:
+# write_outputs imports models.py, which needs 3.12+.
+ACOUSTICS_PY=""
+for v in 3.14 3.13 3.12; do
+  for prefix in /opt/homebrew /usr/local; do
+    candidate="$prefix/opt/python@$v/bin/python$v"
+    [[ -x "$candidate" ]] && ACOUSTICS_PY="$candidate" && break 2
+  done
+done
+check "acoustics: peak, loudness, clipping, and rumble land in the JSON" \
+  "$(MEETINGS_DIR="$OUT/meetings" "${ACOUSTICS_PY:-/usr/bin/python3}" "$HERE/../transcribe_meetings.py" --selftest-acoustics)" "OK"
+
+# Course-folder copies: current JSON and SRT beside the Markdown, never .fast.json.
+check "publish: JSON and SRT go to the course folder, and the accurate pass overwrites them" \
+  "$(MEETINGS_DIR="$OUT/publish" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-publish)" "OK"
+check "json: draft, draft-only, and accurate files name the models and whether the lecture is finished" \
+  "$(MEETINGS_DIR="$OUT/json" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-json)" "OK"
+check "schema: transcripts the pipeline writes match docs/schema/transcript-v<N>.schema.json" \
+  "$(/usr/bin/python3 "$HERE/testdata/check_transcript.py")" "OK"
+
+# Current lectures only: paths, draft vs accurate, quality, unsorted, rename.
+check "index: Transcripts/index.json lists current lectures and follows a rename" \
+  "$(MEETINGS_DIR="$OUT/index" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-index | tail -1)" "OK"
+check "confidence: draft scores survive, and a rewritten word loses them" \
+  "$(/usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-confidence)" "OK"
+check "chapters: backfill writes breaks onto accurate transcripts only" \
+  "$(MEETINGS_DIR="$OUT/chapters" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-chapters | tail -1)" "OK"
+check "slot: transcript JSON keeps course, meeting, room, and scheduled start" \
+  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 -c '
+import json, sys
+from pathlib import Path
+sys.path.insert(0, "'"${HERE:h}"'")
+import transcribe_meetings as t
+out = Path("'"$OUT"'") / "slot-json"
+slot = {"class": "Calculus", "course": "MATH101", "kind": "lecture", "room": "Hall 1130",
+        "scheduled_start": "2026-10-22T14:00:00-04:00"}
+turns = [t.Turn("Speaker 1", 0.0, 1.0, "Limits.", None)]
+t.write_outputs("lecture", Path("lecture.m4a"), turns, 1, out, cls="Calculus", slot=slot)
+data = json.loads((out / "lecture.json").read_text())
+print(data.get("class"), data.get("course"), data.get("kind"), data.get("meeting"), data.get("room"), data.get("scheduled_start") == slot.get("scheduled_start"))
+')" \
+  "Calculus MATH101 class lecture Hall 1130 True"
+
+# Cloud clients: parsers, a mock API, and the Models page store.
+check "cloud: parsers and mock clients" \
+  "$(CLOUD_CLIENTS="$OUT/cloud-py/cloud-clients.json" /usr/bin/python3 "$HERE/../cloud_clients.py" --selftest)" "OK"
+CLOUD_CLIENTS="$OUT/cloud/cloud-clients.json" WORK_DIR="$OUT/cloud" "$BIN" --selftest-cloud "$OUT/cloud"
+check "cloud: a saved client can be assigned, then removed" \
+  "$(cat "$OUT/cloud/cloud.txt" 2>/dev/null)" \
+  $'clients: Campus Whisper · whisper-1\ndraft: Campus Whisper\naccurate: this Mac\nkey stored: yes\nkey in clients file: no\naccurate after assign: Campus Whisper\nafter remove: 0 none none'
+check "cloud: the Models page lists the saved client" \
+  "$(grep -F 'Campus Whisper' "$OUT/cloud/models.txt" >/dev/null && grep -F 'Cloud clients' "$OUT/cloud/models.txt" >/dev/null && print yes || print no)" "yes"
+
+# Canvas: paste a token, list classes, write a unique word list per class from the documents.
+CANVAS_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+python3 "$HERE/testdata/canvas/serve.py" "$CANVAS_PORT" &
+CANVAS_PID=$!
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  curl -sf -H "Authorization: Bearer test-token" "http://127.0.0.1:$CANVAS_PORT/api/v1/users/self" >/dev/null && break
+  sleep 0.1
+done
+mkdir -p "$OUT/canvas/meetings/Vocab" "$OUT/canvas-bad"
+CANVAS_FILE="$OUT/canvas/canvas.json" CANVAS_TOKEN_FILE="$OUT/canvas/canvas-token.json" \
+  MEETINGS_DIR="$OUT/canvas/meetings" WORK_DIR="$OUT/canvas" \
+  "$BIN" --selftest-canvas "http://127.0.0.1:$CANVAS_PORT" "Bearer test-token" "$OUT/canvas"
+CANVAS_FILE="$OUT/canvas-bad/canvas.json" CANVAS_TOKEN_FILE="$OUT/canvas-bad/canvas-token.json" \
+  MEETINGS_DIR="$OUT/canvas-bad/meetings" WORK_DIR="$OUT/canvas-bad" \
+  "$BIN" --selftest-canvas "http://127.0.0.1:$CANVAS_PORT" "wrong-token" "$OUT/canvas-bad"
+kill "$CANVAS_PID" 2>/dev/null || true
+wait "$CANVAS_PID" 2>/dev/null || true
+C="$OUT/canvas/canvas.txt"
+cg() { grep -F -q "$1" "$C" && print yes || print no }
+check "canvas: the token lists the active classes" \
+  "$(cg 'user: Ada Lovelace') $(cg 'classes: CHEM100, PHYS110') $(cg 'HIST900')" "yes yes no"
+check "canvas: the token is stored apart from the account file" \
+  "$(cg 'token stored: yes') $(cg 'token in account file: no')" "yes yes"
+PHYS="$OUT/canvas/meetings/Vocab/PHYS110.txt"
+CHEM="$OUT/canvas/meetings/Vocab/CHEM100.txt"
+check "canvas: each class keeps the words only its documents use" \
+  "$(yn 'moment of inertia' "$PHYS") $(yn 'Jourawski' "$PHYS") $(yn 'angular momentum' "$PHYS") $(yn 'stoichiometry' "$CHEM") $(yn 'molar mass' "$CHEM") $(yn 'free body diagram' "$PHYS") $(yn 'free body diagram' "$CHEM")" \
+  "y y y y y n n"
+check "canvas: a word list names the class for the calendar" \
+  "$(yn '@match: PHYS110, Classical Mechanics' "$PHYS") $(yn '@about: Classical Mechanics' "$PHYS")" "y y"
+check "canvas: a bad token is refused" \
+  "$(grep -F -q 'Invalid access token' "$OUT/canvas-bad/canvas.txt" && print yes || print no)" "yes"
+check "canvas: Schedule lists the connected classes" \
+  "$(grep -F -q 'Ada Lovelace' "$OUT/canvas/schedule.txt" && grep -F -q 'PHYS110' "$OUT/canvas/schedule.txt" && grep -F -q 'Make word lists' "$OUT/canvas/schedule.txt" && grep -F -q 'Class list' "$OUT/canvas/schedule.txt" && print yes || print no)" "yes"
+check "canvas: the token file is private" \
+  "$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$OUT/canvas/canvas-token.json")" "0o600"
+check "canvas: Make word lists keeps each class's documents under Meetings/Canvas" \
+  "$([[ -f "$OUT/canvas/meetings/Canvas/PHYS110/Slides/week-1.pdf" ]] && print yes || print no) $([[ -f "$OUT/canvas/meetings/Canvas/PHYS110/Resources/week-1.txt" ]] && print yes || print no) $([[ -f "$OUT/canvas/meetings/Canvas/PHYS110/syllabus.html" ]] && print yes || print no) $([[ -f "$OUT/canvas/meetings/Canvas/CHEM100/Resources/week-1.html" ]] && print yes || print no) $([[ -e "$OUT/canvas/meetings/Canvas/PHYS110/Resources/lecture.mp4" ]] && print yes || print no)" \
+  "yes yes yes yes no"
+check "canvas: saved course files do not contain the token" \
+  "$(grep -R -F -q 'test-token' "$OUT/canvas/meetings/Canvas" && print yes || print no)" "no"
+check "canvas: slide matching uses the saved PDFs when the class has no @folder slides" \
+  "$(MEETINGS_DIR="$OUT/canvas/meetings" /usr/bin/python3 -c '
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+sys.path.insert(0, "'"${HERE:h}"'")
+import slides
+turns = [
+    SimpleNamespace(start=0, text="Today rotational kinematics moment of inertia parallel axis theorem angular velocity Jourawski shear stress torsion of circular shafts radius of gyration centroid polar moment"),
+    SimpleNamespace(start=130, text="Now rolling without slipping conservation of angular momentum gyroscope precession static friction kinetic friction rolling resistance instantaneous axis wheel rim contact point"),
+]
+got = slides.markers(turns, None, cls="PHYS110")
+print("week-1.pdf" in " ".join(got.values()), "p. 1" in " ".join(got.values()), "p. 2" in " ".join(got.values()))
+')" "True True True"
 
 # Recording marks: three timestamps beside the saved audio.
 mkdir -p "$OUT/marks"
@@ -556,6 +764,22 @@ MARKS="$(find "$OUT/marks" -name '*.marks.json' | head -1)"
 check "marks: didn't follow, this matters, deadline" \
   "$(/usr/bin/jq -r '[.marks[].label] | join(",")' "$MARKS" 2>/dev/null)" \
   "didn't follow,this matters,deadline"
+CAPTURE="$(find "$OUT/marks" -name '*.capture.json' | head -1)"
+check "capture: the sidecar beside the recording names mode, input, bitrate, volume, silent spans" \
+  "$(/usr/bin/jq -r '[.mode, ((.input.name // "") != ""), (.bitrate|tostring), ((.volume == null) or (.volume|type=="number")), (.silent_spans|type)] | join("|")' "$CAPTURE" 2>/dev/null)" \
+  "mic|true|96000|true|array"
+check "capture: the transcriber keeps those fields" \
+  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-capture)" "OK"
+
+# The matched class slot, written beside the recording and copied into the transcript JSON.
+mkdir -p "$OUT/slot"
+"$BIN" --selftest-slot "$OUT/slot"
+check "slot: the sidecar beside the recording holds the matched meeting" \
+  "$(cat "$OUT/slot/Calculus-status.txt" 2>/dev/null | grep -F FAILED >/dev/null && print failed || print ok)" "ok"
+SLOT="$(find "$OUT/slot" -name '*.slot.json' | head -1)"
+check "slot: course, lecture, room, class, and a scheduled start" \
+  "$(/usr/bin/jq -r '[.course, .kind, .room, .class, (.scheduled_start | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T"))] | join(",")' "$SLOT" 2>/dev/null)" \
+  "MATH101,lecture,Hall 1130,Calculus,true"
 
 rm -rf "$OUT"
 (( fail )) && { print "selftest: FAILED"; exit 1 }

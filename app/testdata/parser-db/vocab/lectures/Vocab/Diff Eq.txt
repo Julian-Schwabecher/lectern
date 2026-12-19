@@ -1,0 +1,7 @@
+@match: Diff Eq, MATH102, 18.03, Differential Equations
+@about: ordinary differential equations
+
+differential equation
+separable
+integrating factor
+first order

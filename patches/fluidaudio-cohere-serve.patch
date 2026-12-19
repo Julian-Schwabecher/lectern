@@ -1,0 +1,117 @@
+diff --git a/Sources/FluidAudioCLI/Commands/ASR/Cohere/CohereTranscribeCommand.swift b/Sources/FluidAudioCLI/Commands/ASR/Cohere/CohereTranscribeCommand.swift
+index 68f42f2..beb8df8 100644
+--- a/Sources/FluidAudioCLI/Commands/ASR/Cohere/CohereTranscribeCommand.swift
++++ b/Sources/FluidAudioCLI/Commands/ASR/Cohere/CohereTranscribeCommand.swift
+@@ -15,7 +15,8 @@ enum CohereTranscribeCommand {
+             exit(1)
+         }
+ 
+-        let audioFile = arguments[0]
++        let serve = arguments[0] == "--serve"
++        let audioFile = serve ? "" : arguments[0]
+         var modelDir: String?
+         var encoderDir: String?
+         var decoderDir: String?
+@@ -190,6 +191,26 @@ enum CohereTranscribeCommand {
+             exit(1)
+         }
+ 
++        if serve {
++            await serveLoop(
++                encoderDir: URL(fileURLWithPath: encDir),
++                decoderDir: URL(fileURLWithPath: decDir),
++                vocabDir: URL(fileURLWithPath: vocDir),
++                model: model,
++                language: language,
++                transcriptMode: transcriptMode,
++                maxTokens: maxTokens,
++                repetitionPenalty: repetitionPenalty,
++                noRepeatNgram: noRepeatNgram,
++                computeUnits: computeUnits,
++                decoderVariant: decoderVariant,
++                chunking: chunking,
++                skipSilentWindows: skipSilentWindows,
++                maxConcurrency: maxConcurrency
++            )
++            return
++        }
++
+         await transcribe(
+             audioFile: audioFile,
+             encoderDir: URL(fileURLWithPath: encDir),
+@@ -212,6 +233,75 @@ enum CohereTranscribeCommand {
+         )
+     }
+ 
++    /// Keep the models loaded and transcribe one wav path per stdin line.
++    /// Lectern's live draft uses this so each chunk does not reload Core ML.
++    private static func serveLoop(
++        encoderDir: URL,
++        decoderDir: URL,
++        vocabDir: URL,
++        model: CohereAsrConfig.Model,
++        language: CohereAsrConfig.Language?,
++        transcriptMode: CohereAsrConfig.TranscriptMode,
++        maxTokens: Int?,
++        repetitionPenalty: Float?,
++        noRepeatNgram: Int?,
++        computeUnits: CohereComputeUnitsOption,
++        decoderVariant: CoherePipeline.DecoderVariant?,
++        chunking: CoherePipeline.ChunkingMode,
++        skipSilentWindows: Bool,
++        maxConcurrency: Int
++    ) async {
++        guard #available(macOS 14, iOS 17, *) else {
++            logger.error("Cohere mixed pipeline requires macOS 14 or later")
++            return
++        }
++        do {
++            let models = try await CoherePipeline.loadModels(
++                encoderDir: encoderDir,
++                decoderDir: decoderDir,
++                vocabDir: vocabDir,
++                model: model,
++                decoderVariant: decoderVariant,
++                computeUnits: computeUnits.shared,
++                encoderComputeUnits: computeUnits.encoder,
++                decoderComputeUnits: computeUnits.decoder,
++                wordTimestamps: true)
++            let pipeline = CoherePipeline()
++            print("READY")
++            fflush(stdout)
++            while let line = readLine() {
++                let path = line.trimmingCharacters(in: .whitespacesAndNewlines)
++                if path.isEmpty || path == "QUIT" { break }
++                do {
++                    let samples = try AudioConverter().resampleAudioFile(path: path)
++                    let result = try await pipeline.transcribeLong(
++                        audio: samples,
++                        models: models,
++                        language: language,
++                        transcriptMode: transcriptMode,
++                        maxNewTokens: maxTokens,
++                        repetitionPenalty: repetitionPenalty,
++                        noRepeatNgram: noRepeatNgram,
++                        chunking: chunking,
++                        skipSilentWindows: skipSilentWindows,
++                        maxConcurrency: maxConcurrency)
++                    if let words = result.wordTimings {
++                        for word in words {
++                            print(String(format: "[%8.2f - %8.2f] %@", word.startTime, word.endTime, word.word))
++                        }
++                    }
++                } catch {
++                    logger.error("serve failed for \(path): \(error)")
++                }
++                print("---END---")
++                fflush(stdout)
++            }
++        } catch {
++            logger.error("serve could not load models: \(error)")
++            exit(1)
++        }
++    }
++
+     /// `automatic`, `sliding`, `pause`, `pause:<maxSeconds>` or `pause:<maxSeconds>:<searchSeconds>`.
+     static func parseChunking(_ text: String) -> CoherePipeline.ChunkingMode? {
+         let parts = text.lowercased().split(separator: ":").map(String.init)

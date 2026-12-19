@@ -1,5 +1,6 @@
 // The Lectern window: a sidebar of pages (Overview, Lectures, Schedule, Models, Settings) beside scrolling
-// grouped cards, with Record in the toolbar. Lectures is a recording view: the list, and the transcript to read.
+// grouped cards, with Record in the toolbar. Overview is the hub: record, drop a file, see what is in flight,
+// and open a recent lecture. Lectures is a recording view: the list, and the transcript to read.
 // On macOS 26 and later the sidebar and toolbar are Liquid Glass.
 // What it shows comes from the pipeline's own files (readPipelineStatus) and from the app (live, the hooks below);
 // it writes only the settings it shows (reminder, audio, menu bar, model choice).
@@ -7,7 +8,7 @@ import Cocoa
 
 final class LinkButton: NSButton { var url: URL? }
 
-/// The window accepts a schedule dropped on it.
+/// The window accepts a file dropped on it: a recording for the Inbox, or a schedule.
 class DropView: NSView {
     var onDrop: (URL) -> Void = { _ in }
     override init(frame frameRect: NSRect) {
@@ -19,8 +20,9 @@ class DropView: NSView {
         sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) ? .copy : []
     }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let url = (sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.first else { return false }
-        onDrop(url)
+        guard let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+              !urls.isEmpty else { return false }
+        for url in urls { onDrop(url) }
         return true
     }
 }
@@ -51,12 +53,13 @@ final class PageView {
         scroll.automaticallyAdjustsContentInsets = true
         let width = column.widthAnchor.constraint(equalTo: doc.widthAnchor, constant: -64)
         width.priority = .defaultHigh
+        let maxWidth: CGFloat = page == .overview ? 780 : 640
         NSLayoutConstraint.activate([
             doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
             column.topAnchor.constraint(equalTo: doc.topAnchor, constant: 18),
             column.bottomAnchor.constraint(equalTo: doc.bottomAnchor, constant: -28),
             column.centerXAnchor.constraint(equalTo: doc.centerXAnchor),
-            column.widthAnchor.constraint(lessThanOrEqualToConstant: 640),
+            column.widthAnchor.constraint(lessThanOrEqualToConstant: maxWidth),
             width,
         ])
         add(pageTitle(page.title), after: 14)
@@ -109,6 +112,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let heroIcon = NSImageView()
     private let heroTitle = label("", size: 17, weight: .semibold)
     private let heroDetail = wrappingLabel("", color: .secondaryLabelColor)
+    private var heroDetailWidth: NSLayoutConstraint?
     private let recordCard = CardView()
     private let classPopup = NSPopUpButton()
     private var recordItem: NSToolbarItem?
@@ -118,6 +122,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var messageShown: String?
     /// The Schedule page's class list. Open until the header is clicked; a refresh keeps that choice.
     private var classListOpen = true
+    // Canvas, kept across the 15 s refresh so a pasted token is not wiped.
+    private let canvasURLField = NSTextField()
+    private let canvasTokenField = NSSecureTextField()
+    private var canvasBusy = false
+    private var canvasNote = ""
     // Settings and Models, built once and kept in step by syncSettings()
     private let reminderSwitch = NSSwitch()
     private let reminderDelay = NSPopUpButton()
@@ -141,6 +150,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let modelNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
     private let downloadsCard = CardView()
     private let downloadsNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
+    private let cloudAssignCard = CardView()
+    private let cloudClientsCard = CardView()
+    private let cloudNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
+    private let cloudDraftPopup = NSPopUpButton()
+    private let cloudAccuratePopup = NSPopUpButton()
     private let iconPicker = AppIconPicker()
     private static let delays = [0, 2, 5, 10, 15]
     private static let recordID = NSToolbarItem.Identifier("record")
@@ -148,6 +162,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     /// What only the app knows: the recording in progress, its last message, the next class.
     var live: () -> (recording: String, message: String, next: String) = { ("", "", "") }
+    /// Classes still ahead, soonest first. Overview lists today's and Records one by name.
+    var upcomingSlots: () -> [ClassSlot] = { [] }
+    /// How far the live draft has got while a lecture is recording.
+    var liveDraftLine: () -> String = { "" }
     var onDelayChange: () -> Void = {}
     var onMenuBarChange: () -> Void = {}
     var scheduleSummary: () -> String = { "Calendar" }
@@ -174,6 +192,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onOpenTranscripts: () -> Void = {}
     var onOpenInbox: () -> Void = {}
     var onOpenLog: () -> Void = {}
+    var onReveal: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
 
     override init() {
         catalog = loadModelCatalog()
@@ -192,6 +211,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         heroIcon.widthAnchor.constraint(equalToConstant: 36).isActive = true
         buildModels()
         buildSettings()
+        buildCanvasFields()
         let toolbar = NSToolbar(identifier: "LecternToolbar")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
@@ -334,23 +354,73 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let page = pages[.overview]!
         page.clear()
         let l = live()
+        let recording = !l.recording.isEmpty
+        let upcoming = upcomingSlots()
+        let next = upcoming.first
 
-        // The state of things, in one line, with the problems under it.
+        // Now: recording, a problem, the next class, or that everything is fine.
         let checking = s.health == ["Checking…"]
-        let symbol = checking ? "hourglass" : s.allGood ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+        let symbol: String
+        let tint: NSColor
+        if recording {
+            symbol = "record.circle.fill"; tint = .systemRed
+            heroTitle.stringValue = "Recording"
+        } else if checking {
+            symbol = "hourglass"; tint = .secondaryLabelColor
+            heroTitle.stringValue = "Checking…"
+        } else if !s.allGood {
+            symbol = "exclamationmark.triangle.fill"; tint = .systemOrange
+            heroTitle.stringValue = "Needs attention"
+        } else if next != nil {
+            symbol = "calendar"; tint = .systemRed
+            heroTitle.stringValue = next!.className.isEmpty ? "Next class" : next!.className
+        } else {
+            symbol = "checkmark.circle.fill"; tint = .systemGreen
+            heroTitle.stringValue = "All good"
+        }
         heroIcon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 30, weight: .regular))
-        heroIcon.contentTintColor = checking ? .secondaryLabelColor : s.allGood ? .systemGreen : .systemOrange
-        heroTitle.stringValue = checking ? "Checking…" : s.allGood ? "All good" : "Needs attention"
-        var lines = s.allGood || checking ? [] : s.health
+        heroIcon.contentTintColor = tint
+        var lines: [String] = []
+        if recording {
+            lines.append(l.recording)
+            let drafted = liveDraftLine()
+            if !drafted.isEmpty { lines.append(drafted) }
+        } else if checking {
+            lines = []
+        } else if !s.allGood {
+            lines = s.health
+        } else if let next {
+            lines.append(l.next.isEmpty ? next.label : l.next)
+        }
         if !l.message.isEmpty { lines.append(l.message) }
-        if lines.isEmpty { lines = [s.allGood ? "Recordings are transcribed as they come in." : ""] }
+        if lines.isEmpty {
+            if let last = s.lectures.first {
+                lines = ["Last lecture: \(last.title)"]
+            } else {
+                lines = [s.allGood ? "Recordings are transcribed as they come in." : ""]
+            }
+        } else if s.allGood, !recording, let last = s.lectures.first, next == nil {
+            lines.append("Last lecture: \(last.title)")
+        }
         heroDetail.stringValue = lines.joined(separator: "\n")
-        heroDetail.textColor = s.allGood || checking ? .secondaryLabelColor : .labelColor
+        heroDetail.identifier = recording ? .init("elapsed") : nil
+        heroDetail.textColor = recording || (!s.allGood && !checking) ? .labelColor : .secondaryLabelColor
         let heroText = vstack([heroTitle, heroDetail], spacing: 3)
-        let hero = hstack([heroIcon, heroText], spacing: 14, align: .top)
-        heroText.widthAnchor.constraint(equalTo: hero.widthAnchor, constant: -50).isActive = true
-        heroDetail.widthAnchor.constraint(equalTo: heroText.widthAnchor).isActive = true
+        var heroBits: [NSView] = [heroIcon, heroText]
+        if !recording, !checking, s.allGood, let next, !next.className.isEmpty {
+            let rec = glassButton("Record", symbol: "record.circle", role: .destructive, target: self, action: #selector(recordNextClicked))
+            rec.identifier = .init(next.className)
+            heroBits.append(spacer())
+            heroBits.append(rec)
+        }
+        let hero = hstack(heroBits, spacing: 14, align: .top)
+        heroText.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        heroText.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        heroText.widthAnchor.constraint(equalTo: hero.widthAnchor, constant: heroBits.count > 2 ? -140 : -50).isActive = true
+        heroDetailWidth?.isActive = false
+        heroDetailWidth = heroDetail.widthAnchor.constraint(equalTo: heroText.widthAnchor)
+        heroDetailWidth?.isActive = true
         let heroCard = CardView()
         heroCard.add(hero, vertical: 16, horizontal: 16)
         page.add(heroCard, after: 22)
@@ -365,19 +435,113 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if !s.host.isEmpty && s.hostDown { accurate = "GPU host unreachable, drafts wait (\(s.host))" }
         if s.jobs > 0 { accurate += ", \(s.jobs) out" }
         if accurateRunning() { accurate = "Active job" }
-        let rows: [(String, String, NSColor, String)] = [
-            ("Saved in", "folder.fill", .systemBlue, shortHomePath(meetingsDir)),
-            ("Inbox", "tray.fill", .systemIndigo, s.inbox == 0 ? "Empty" : "\(s.inbox) waiting"),
-            ("Drafts", "doc.badge.clock.fill", .systemOrange, s.drafts == 0 ? "None waiting" : "\(s.drafts) waiting for the accurate pass"),
-            ("Accurate pass", "sparkles", s.hostDown ? .systemRed : .systemPurple, accurate),
-            ("Last run", "clock.fill", .systemGray, s.lastRun.map { ago($0) } ?? "Never"),
-            ("Next up", "calendar", .systemRed, l.next.isEmpty ? "None in the next 14 days" : l.next),
-        ]
-        let pipeline = CardView()
-        for r in rows {
-            pipeline.add(formRow(r.0, icon: IconTile(r.1, color: r.2), accessory: valueLabel(r.3)), separatorInset: 48)
+        let flight = CardView()
+        flight.add(formRow("Saved in", icon: IconTile("folder.fill", color: .systemBlue),
+                           accessory: valueLabel(shortHomePath(meetingsDir))), separatorInset: 48)
+        flight.add(formRow("Inbox", subtitle: s.inbox == 0 ? "Drop a recording here, or stop a lecture." : nil,
+                           icon: IconTile("tray.fill", color: .systemIndigo),
+                           accessory: valueLabel(s.inbox == 0 ? "Empty" : "\(s.inbox) waiting")), separatorInset: 48)
+        for item in s.inboxItems {
+            let url = inbox.appendingPathComponent(item.name)
+            let row = formRow(item.name, subtitle: item.when.map { "Waiting · \(ago($0))" },
+                              icon: IconTile("waveform", color: .systemIndigo))
+            flight.add(clickableRow(row) { [weak self] in
+                if FileManager.default.fileExists(atPath: url.path) { self?.onReveal(url) }
+                else { self?.onOpenInbox() }
+            }, separatorInset: 48)
         }
-        page.section("Pipeline", pipeline)
+        flight.add(formRow("Drafts", icon: IconTile("doc.badge.clock.fill", color: .systemOrange),
+                           accessory: valueLabel(s.drafts == 0 ? "None waiting" : "\(s.drafts) waiting for the accurate pass")),
+                   separatorInset: 48)
+        for item in s.draftItems {
+            let lecture = lecture(matchingDraft: item.name, in: s.lectures)
+            let title = lecture?.title ?? item.name
+            var bits: [String] = ["Waiting for the accurate pass"]
+            if let sec = item.seconds, sec > 0 { bits.append(clockStamp(sec)) }
+            let row = formRow(title, subtitle: bits.joined(separator: " · "),
+                              icon: IconTile("doc.text", color: .systemOrange),
+                              accessory: lecture == nil ? nil : valueLabel("Open"))
+            flight.add(clickableRow(row) { [weak self] in
+                if let lecture { self?.openLecture(lecture.json) }
+                else { self?.select(.lectures) }
+            }, separatorInset: 48)
+        }
+        if !s.failed.isEmpty {
+            flight.add(formRow("Failed", icon: IconTile("exclamationmark.triangle.fill", color: .systemRed),
+                               accessory: valueLabel(s.failed.count == 1 ? "1 recording" : "\(s.failed.count) recordings")),
+                       separatorInset: 48)
+            for name in s.failed {
+                let url = meetingsDir.appendingPathComponent("Failed").appendingPathComponent(name)
+                let row = formRow(name, subtitle: "The transcriber could not finish this file.",
+                                  icon: IconTile("xmark.circle.fill", color: .systemRed))
+                flight.add(clickableRow(row) { [weak self] in self?.onReveal(url) }, separatorInset: 48)
+            }
+        }
+        flight.add(formRow("Accurate pass", icon: IconTile("sparkles", color: s.hostDown ? .systemRed : .systemPurple),
+                           accessory: valueLabel(accurate)), separatorInset: 48)
+        flight.add(formRow("Last run", icon: IconTile("clock.fill", color: .systemGray),
+                           accessory: valueLabel(s.lastRun.map { ago($0) } ?? "Never")), separatorInset: 48)
+        page.section("In flight", flight)
+
+        let today = CardView()
+        let cal = Calendar.current
+        let todays = upcoming.filter { cal.isDateInToday($0.start) }
+        if todays.isEmpty {
+            today.add(formRow("No classes left today",
+                              subtitle: l.next.isEmpty ? "None in the next 14 days" : "Next: \(l.next)",
+                              icon: IconTile("calendar", color: .systemRed)), separatorInset: 48)
+        } else {
+            for slot in todays {
+                let rec = glassButton("Record", symbol: "record.circle", role: .destructive, target: self, action: #selector(recordSlotClicked(_:)))
+                rec.identifier = .init(slot.className)
+                rec.isEnabled = !recording && !slot.className.isEmpty
+                today.add(formRow(slot.className.isEmpty ? slot.course : slot.className,
+                                  subtitle: slot.label,
+                                  icon: IconTile(slot.isEvent ? "star.fill" : "book.closed.fill", color: .systemBlue),
+                                  accessory: rec), separatorInset: 48, minHeight: 48)
+            }
+        }
+        let schedule = glassButton("Schedule", symbol: "calendar", target: self, action: #selector(openScheduleClicked))
+        today.add(formRow("Class times", subtitle: scheduleSummary(),
+                          icon: IconTile("calendar", color: .systemOrange), accessory: schedule), separatorInset: 48)
+        page.section("Today", today)
+
+        let recent = CardView()
+        let latest = Array(s.lectures.prefix(5))
+        if latest.isEmpty {
+            recent.add(formRow("No lectures yet", subtitle: "A recording shows up here after the fast pass.",
+                               icon: IconTile("doc.text", color: .systemBlue)), separatorInset: 48)
+        } else {
+            for lecture in latest {
+                let open = valueLabel(lecture.detail)
+                let row = formRow(lecture.title, subtitle: [lecture.when, lecture.cls.isEmpty ? "Unsorted" : lecture.cls].filter { !$0.isEmpty }.joined(separator: " · "),
+                                  icon: IconTile("doc.text.fill", color: lecture.rating == "poor" ? .systemOrange : .systemBlue),
+                                  accessory: open)
+                recent.add(clickableRow(row) { [weak self] in self?.openLecture(lecture.json) }, separatorInset: 48)
+            }
+        }
+        recent.add(clickableRow(formRow("All lectures", icon: IconTile("list.bullet", color: .systemGray),
+                                        accessory: valueLabel("Lectures"))) { [weak self] in self?.select(.lectures) },
+                   separatorInset: 48)
+        page.section("Recent", recent)
+
+        let drop = DropZone()
+        drop.onDrop = { [weak self] url in self?.onFile(url) }
+        let hint = wrappingLabel("Audio or video goes into the Inbox. A photo, PDF, or calendar file is read as a timetable.", size: 12, color: .secondaryLabelColor)
+        hint.alignment = .center
+        let dropText = vstack([NSImageView(image: NSImage(systemSymbolName: "square.and.arrow.down",
+                                                          accessibilityDescription: nil)!.withSymbolConfiguration(.init(pointSize: 22, weight: .light))!),
+                               label("Drop a recording here", weight: .medium), hint], spacing: 6, align: .centerX)
+        dropText.translatesAutoresizingMaskIntoConstraints = false
+        drop.addSubview(dropText)
+        NSLayoutConstraint.activate([
+            dropText.centerXAnchor.constraint(equalTo: drop.centerXAnchor),
+            dropText.centerYAnchor.constraint(equalTo: drop.centerYAnchor),
+            dropText.widthAnchor.constraint(lessThanOrEqualTo: drop.widthAnchor, constant: -40),
+            drop.heightAnchor.constraint(equalToConstant: 130),
+        ])
+        page.add(drop, after: 12)
+        drop.widthAnchor.constraint(equalTo: page.column.widthAnchor).isActive = true
 
         let run = glassButton(accurateRunning() ? "Accurate pass running…" : "Run accurate pass now", symbol: "bolt.fill",
                               target: self, action: #selector(runAccurateClicked))
@@ -399,13 +563,28 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             fillOverview(lastStatus)
             return
         }
+        if current == .overview, let shown = recordingShown, shown != recording {
+            fillOverview(lastStatus)
+            return
+        }
         if recordingShown == recording {
-            // Only the elapsed time moves: change the text in place.
-            func find(_ v: NSView) -> NSTextField? {
-                if let t = v as? NSTextField, t.identifier?.rawValue == "elapsed" { return t }
-                return v.subviews.lazy.compactMap(find).first
+            func find(_ v: NSView, id: String) -> NSTextField? {
+                if let t = v as? NSTextField, t.identifier?.rawValue == id { return t }
+                return v.subviews.lazy.compactMap { find($0, id: id) }.first
             }
-            if recording { find(recordCard)?.stringValue = l.recording }
+            if recording {
+                find(recordCard, id: "elapsed")?.stringValue = l.recording
+                let drafted = liveDraftLine()
+                find(recordCard, id: "drafted")?.stringValue = drafted.isEmpty ? "Starting…" : drafted
+                if current == .overview, let hero = pages[.overview]?.column {
+                    find(hero, id: "elapsed")?.stringValue = {
+                        var lines = [l.recording]
+                        if !drafted.isEmpty { lines.append(drafted) }
+                        if !l.message.isEmpty { lines.append(l.message) }
+                        return lines.joined(separator: "\n")
+                    }()
+                }
+            }
             return
         }
         recordingShown = recording
@@ -417,6 +596,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             let stop = glassButton("Stop & save", symbol: "stop.fill", role: .destructive, target: self, action: #selector(stopClicked))
             recordCard.add(formRow("Recording", icon: IconTile("record.circle.fill", color: .systemRed),
                                    accessory: hstack([now, stop], spacing: 12)), minHeight: 56)
+            let drafted = liveDraftLine()
+            let line = label(drafted.isEmpty ? "Starting…" : drafted, color: .secondaryLabelColor)
+            line.identifier = .init("drafted")
+            recordCard.add(formRow("Live draft", subtitle: "Finished stretches are transcribed while the class is still going.",
+                                   icon: IconTile("waveform", color: .systemTeal), accessory: line), minHeight: 44)
             let marks = [
                 ("Didn't follow", "didn't follow"),
                 ("This matters", "this matters"),
@@ -431,9 +615,14 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         } else {
             let picked = classPopup.titleOfSelectedItem
             classPopup.removeAllItems()
-            classPopup.addItem(withTitle: "Name it…")
+            classPopup.addItem(withTitle: "Automatic")
             for c in classNames() { classPopup.addItem(withTitle: c) }
-            if let picked, classPopup.indexOfItem(withTitle: picked) >= 0 { classPopup.selectItem(withTitle: picked) }
+            let nextName = upcomingSlots().first?.className ?? ""
+            if let picked, picked != "Automatic", classPopup.indexOfItem(withTitle: picked) >= 0 {
+                classPopup.selectItem(withTitle: picked)
+            } else if !nextName.isEmpty, classPopup.indexOfItem(withTitle: nextName) >= 0 {
+                classPopup.selectItem(withTitle: nextName)
+            }
             classPopup.target = nil
             if #available(macOS 26, *) { classPopup.bezelStyle = .glass; classPopup.borderShape = .capsule }
             let rec = glassButton("Record", symbol: "record.circle", role: .destructive, target: self, action: #selector(recordFromCard))
@@ -455,7 +644,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             controls.setContentCompressionResistancePriority(.required, for: .horizontal)
             let recMac = glassButton("Record system audio", symbol: "speaker.wave.2.fill", role: .destructive,
                                      target: self, action: #selector(recordSystemFromCard))
-            recordCard.add(formRow("System audio", subtitle: "A class playing here, or a call on headphones. Not the microphone.",
+            recordCard.add(formRow("System audio", subtitle: "One app playing here, such as a browser or a call. Not the microphone.",
                                    icon: IconTile("speaker.wave.2.fill", color: .systemOrange),
                                    accessory: recMac), vertical: 10, minHeight: 56)
         }
@@ -491,6 +680,21 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func transcriptsClicked() { onOpenTranscripts() }
     @objc private func inboxClicked() { onOpenInbox() }
     @objc private func logClicked() { onOpenLog() }
+    @objc private func openScheduleClicked() { select(.schedule) }
+    @objc private func recordNextClicked(_ sender: NSButton) {
+        if let name = sender.identifier?.rawValue, !name.isEmpty { onRecord(name) }
+        else { onRecord(nil) }
+        DispatchQueue.main.async { self.updateLive() }
+    }
+    @objc private func recordSlotClicked(_ sender: NSButton) {
+        if let name = sender.identifier?.rawValue, !name.isEmpty { onRecord(name) }
+        DispatchQueue.main.async { self.updateLive() }
+    }
+
+    private func openLecture(_ json: URL) {
+        recordings.openLecture(json)
+        select(.lectures)
+    }
 
     // MARK: lectures
 
@@ -502,6 +706,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     // MARK: schedule
 
     private func fillSchedule() {
+        // A 15 s refresh must not wipe a URL or token the user is still typing.
+        if canvasURLField.currentEditor() != nil || canvasTokenField.currentEditor() != nil { return }
         let page = pages[.schedule]!
         page.clear()
         let l = live()
@@ -516,7 +722,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let names = classNames()
         if names.isEmpty {
             classes.add(formRow("No classes on the calendar yet",
-                                subtitle: "Classes appear here when the calendar, or an uploaded schedule, has them.",
+                                subtitle: "Classes appear here when the calendar, an uploaded schedule, or Canvas has them.",
                                 icon: IconTile("list.bullet", color: .systemBlue)), separatorInset: 48)
         } else {
             for name in names {
@@ -526,6 +732,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
         page.add(classListHeader(), after: classListOpen ? 6 : 22)
         if classListOpen { page.add(classes, after: 22) }
+
+        fillCanvas(page)
 
         let drop = DropZone()
         drop.onDrop = { [weak self] url in self?.onFile(url) }
@@ -590,6 +798,144 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func calendarClicked() { onUseCalendar() }
     @objc private func clearClicked() { onClear() }
 
+    private func buildCanvasFields() {
+        canvasURLField.placeholderString = "https://canvas.school.edu"
+        canvasURLField.font = .systemFont(ofSize: 13)
+        canvasURLField.translatesAutoresizingMaskIntoConstraints = false
+        canvasURLField.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        canvasTokenField.placeholderString = "Access token"
+        canvasTokenField.font = .systemFont(ofSize: 13)
+        canvasTokenField.translatesAutoresizingMaskIntoConstraints = false
+        canvasTokenField.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        if let saved = loadCanvasAccount() { canvasURLField.stringValue = saved.url }
+    }
+
+    private func fillCanvas(_ page: PageView) {
+        canvasURLField.removeFromSuperview()
+        canvasTokenField.removeFromSuperview()
+        let card = CardView()
+        if canvasConnected(), let account = loadCanvasAccount() {
+            let who = account.user.isEmpty ? account.url : "\(account.user) · \(account.url)"
+            card.add(formRow("Canvas", subtitle: who,
+                             icon: IconTile("building.columns.fill", color: .systemOrange),
+                             accessory: valueLabel(canvasBusy ? "Working…" : "\(account.courses.count) classes")),
+                     separatorInset: 48)
+            for course in account.courses {
+                let detail = [course.code, course.name].filter { !$0.isEmpty && $0 != course.className }.joined(separator: " · ")
+                card.add(formRow(course.className, subtitle: detail.isEmpty ? nil : detail,
+                                 icon: IconTile("book.closed.fill", color: .systemOrange)),
+                         separatorInset: 48)
+            }
+            if account.courses.isEmpty {
+                card.add(formRow("No classes yet", subtitle: "Check classes reads the courses this token can see.",
+                                 icon: IconTile("book.closed.fill", color: .systemGray)), separatorInset: 48)
+            }
+            let check = glassButton("Check classes", target: self, action: #selector(canvasCheckClicked))
+            let words = glassButton("Make word lists", role: .primary, target: self, action: #selector(canvasWordsClicked))
+            let disconnect = glassButton("Disconnect", role: .destructive, target: self, action: #selector(canvasDisconnectClicked))
+            check.isEnabled = !canvasBusy
+            words.isEnabled = !canvasBusy
+            disconnect.isEnabled = !canvasBusy
+            card.add(formRow("Documents", subtitle: "Each class gets the words that only its Canvas files use. The files stay in Meetings/Canvas.",
+                             accessory: hstack([check, words, disconnect], spacing: 8)), separatorInset: 48)
+        } else {
+            card.add(formRow("Canvas URL", subtitle: "The school's Canvas site.",
+                             icon: IconTile("link", color: .systemOrange), accessory: canvasURLField),
+                     separatorInset: 48)
+            card.add(formRow("Access token", subtitle: "In Canvas: Account → Settings → New Access Token.",
+                             icon: IconTile("key.fill", color: .systemOrange), accessory: canvasTokenField),
+                     separatorInset: 48)
+            let connect = glassButton(canvasBusy ? "Connecting…" : "Connect", role: .primary,
+                                      target: self, action: #selector(canvasConnectClicked))
+            connect.isEnabled = !canvasBusy
+            card.add(formRow("Connect", subtitle: "Lectern reads your classes and their documents on this Mac.",
+                             accessory: connect), separatorInset: 48)
+        }
+        let note = canvasNote.isEmpty
+            ? "The token stays in Lectern's folder. Course files are read here to make each class's word list."
+            : canvasNote
+        page.section("Canvas", card, footnote: wrappingLabel(note, size: 12, color: canvasNote.hasPrefix("Could not") || canvasNote.contains("rejected") || canvasNote.contains("Paste") || canvasNote.contains("address") ? .systemOrange : .secondaryLabelColor))
+    }
+
+    @objc private func canvasConnectClicked() {
+        let url = canvasURLField.stringValue
+        let token = canvasTokenField.stringValue
+        canvasBusy = true
+        canvasNote = "Checking Canvas…"
+        fillSchedule()
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let account = try connectCanvas(url: url, token: token)
+                DispatchQueue.main.async {
+                    self.canvasBusy = false
+                    self.canvasTokenField.stringValue = ""
+                    self.canvasURLField.stringValue = account.url
+                    self.canvasNote = account.courses.isEmpty
+                        ? "Connected. This token sees no classes."
+                        : "Connected. \(account.courses.count) classes."
+                    self.fillSchedule()
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.canvasBusy = false
+                    self.canvasNote = error.localizedDescription
+                    self.fillSchedule()
+                }
+            }
+        }
+    }
+
+    @objc private func canvasCheckClicked() {
+        canvasBusy = true
+        canvasNote = "Checking classes…"
+        fillSchedule()
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let account = try refreshCanvasCourses()
+                DispatchQueue.main.async {
+                    self.canvasBusy = false
+                    self.canvasNote = account.courses.isEmpty ? "This token sees no classes." : "\(account.courses.count) classes."
+                    self.fillSchedule()
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.canvasBusy = false
+                    self.canvasNote = error.localizedDescription
+                    self.fillSchedule()
+                }
+            }
+        }
+    }
+
+    @objc private func canvasWordsClicked() {
+        canvasBusy = true
+        canvasNote = "Reading Canvas documents…"
+        fillSchedule()
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let notes = try buildCanvasWordLists()
+                DispatchQueue.main.async {
+                    self.canvasBusy = false
+                    self.canvasNote = notes.joined(separator: " ")
+                    self.fillSchedule()
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.canvasBusy = false
+                    self.canvasNote = error.localizedDescription
+                    self.fillSchedule()
+                }
+            }
+        }
+    }
+
+    @objc private func canvasDisconnectClicked() {
+        clearCanvas()
+        canvasTokenField.stringValue = ""
+        canvasNote = "Canvas disconnected."
+        fillSchedule()
+    }
+
     // MARK: models
 
     private func buildModels() {
@@ -597,7 +943,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         guard catalog != nil else {
             modelNote.stringValue = "Model list missing (\(modelCatalogURL().path))."
             page.add(modelNote)
+            page.section("Cloud clients", cloudAssignCard)
+            page.section(nil, cloudClientsCard, footnote: cloudNote)
             page.section("On this Mac", downloadsCard, footnote: downloadsNote)
+            refreshCloudClients()
             return
         }
         let specPad = hstack([specNote], spacing: 0)
@@ -608,7 +957,18 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         page.section("Recommended for this Mac", recommendCard, footnote: modelNote)
         page.section("Draft marketplace", draftMarket)
         page.section("Accurate pass marketplace", accurateMarket)
+        page.section("Cloud clients", cloudAssignCard)
+        page.section(nil, cloudClientsCard, footnote: cloudNote)
         page.section("On this Mac", downloadsCard, footnote: downloadsNote)
+        cloudDraftPopup.target = self
+        cloudDraftPopup.action = #selector(pickCloudDraft)
+        cloudAccuratePopup.target = self
+        cloudAccuratePopup.action = #selector(pickCloudAccurate)
+        if #available(macOS 26, *) {
+            cloudDraftPopup.bezelStyle = .glass; cloudDraftPopup.borderShape = .capsule
+            cloudAccuratePopup.bezelStyle = .glass; cloudAccuratePopup.borderShape = .capsule
+        }
+        refreshCloudClients()
     }
 
     private func marketButton(title: String, id: String, action: Selector, primary: Bool) -> NSButton {
@@ -624,18 +984,25 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let host = accurateHost()
         var spec = "\(machineChip()), \(machineMemoryGB()) GB, macOS \(machineMacOSMajor())."
         if !host.isEmpty { spec += " Accurate pass on \(host)." }
+        let cloud = loadCloudStore()
+        if let draft = cloudClient(id: cloud.draft) { spec += " Draft on \(draft.name)." }
+        if let accurate = cloudClient(id: cloud.accurate) { spec += " Accurate pass on \(accurate.name)." }
         specNote.stringValue = spec
 
         recommendCard.removeAllRows()
         let fastName = catalog.fast.first { $0.id == rec.fast }?.name ?? rec.fast
         let accName = catalog.accurate.first { $0.id == rec.accurate }?.name ?? rec.accurate
-        let usingRec = ids.fast == rec.fast && ids.accurate == rec.accurate
-        recommendCard.add(formRow("Draft", subtitle: "Minutes after a recording lands.",
+        let usingRec = ids.fast == rec.fast && ids.accurate == rec.accurate && cloud.draft == nil && cloud.accurate == nil
+        let accurateWhere: String = {
+            if let client = cloudClient(id: cloud.accurate) { return "On \(client.name)." }
+            return host.isEmpty ? "Overnight on this Mac." : "On the GPU host."
+        }()
+        recommendCard.add(formRow("Draft", subtitle: cloudClient(id: cloud.draft) == nil ? "Minutes after a recording lands." : "Sent to the cloud client.",
                                   icon: IconTile("hare.fill", color: .systemTeal),
-                                  accessory: valueLabel(fastName)), separatorInset: 48)
-        recommendCard.add(formRow("Accurate pass", subtitle: host.isEmpty ? "Overnight on this Mac." : "On the GPU host.",
+                                  accessory: valueLabel(cloudClient(id: cloud.draft)?.name ?? fastName)), separatorInset: 48)
+        recommendCard.add(formRow("Accurate pass", subtitle: accurateWhere,
                                   icon: IconTile("sparkles", color: .systemPurple),
-                                  accessory: valueLabel(accName)), separatorInset: 48)
+                                  accessory: valueLabel(cloudClient(id: cloud.accurate)?.name ?? accName)), separatorInset: 48)
         recommendCard.add(formRow(usingRec ? "Using the recommended pair" : "Recommended pair",
                                   subtitle: rec.reason,
                                   icon: IconTile("checkmark.seal.fill", color: .systemBlue),
@@ -644,7 +1011,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
         draftMarket.removeAllRows()
         for option in catalog.fast {
-            let inUse = option.id == ids.fast
+            let inUse = option.id == ids.fast && cloud.draft == nil
             let recommended = option.id == rec.fast
             let accessory: NSView = inUse ? valueLabel("In use") : marketButton(title: "Use", id: "fast:\(option.id)", action: #selector(useMarketModel(_:)), primary: recommended)
             draftMarket.add(formRow(option.name, subtitle: modelMarketSubtitle(option, accurate: false, recommended: recommended),
@@ -654,7 +1021,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
         accurateMarket.removeAllRows()
         for option in catalog.accurate {
-            let inUse = option.id == ids.accurate
+            let inUse = option.id == ids.accurate && cloud.accurate == nil
             let recommended = option.id == rec.accurate
             let accessory: NSView = inUse ? valueLabel("In use") : marketButton(title: "Use", id: "accurate:\(option.id)", action: #selector(useMarketModel(_:)), primary: recommended)
             accurateMarket.add(formRow(option.id == "off" ? "Off, keep the draft" : option.name,
@@ -685,6 +1052,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         guard let catalog else { return }
         let rec = recommendedPair(catalog)
         writeModelChoice(fast: rec.fast, accurate: rec.accurate, level: rec.level)
+        assignCloudClient(role: "draft", id: nil)
+        assignCloudClient(role: "accurate", id: nil)
         syncSettings()
     }
 
@@ -692,10 +1061,104 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         guard let raw = sender.identifier?.rawValue else { return }
         let ids = currentModelIds()
         var fast = ids.fast, accurate = ids.accurate
-        if raw.hasPrefix("fast:") { fast = String(raw.dropFirst(5)) }
-        if raw.hasPrefix("accurate:") { accurate = String(raw.dropFirst(9)) }
+        if raw.hasPrefix("fast:") {
+            fast = String(raw.dropFirst(5))
+            assignCloudClient(role: "draft", id: nil)
+        }
+        if raw.hasPrefix("accurate:") {
+            accurate = String(raw.dropFirst(9))
+            assignCloudClient(role: "accurate", id: nil)
+        }
         let keep = catalog?.levels.first { $0.fast == fast && $0.accurate == accurate }?.id
         writeModelChoice(fast: fast, accurate: accurate, level: keep)
+        syncSettings()
+    }
+
+    private func fillCloudPopup(_ popup: NSPopUpButton, selected: String?) {
+        popup.removeAllItems()
+        popup.addItem(withTitle: "On this Mac")
+        popup.lastItem?.representedObject = ""
+        for client in loadCloudStore().clients {
+            popup.addItem(withTitle: client.name)
+            popup.lastItem?.representedObject = client.id
+        }
+        if let selected, let i = popup.itemArray.firstIndex(where: { ($0.representedObject as? String) == selected }) {
+            popup.selectItem(at: i)
+        } else {
+            popup.selectItem(at: 0)
+        }
+    }
+
+    private func refreshCloudClients() {
+        let store = loadCloudStore()
+        cloudAssignCard.removeAllRows()
+        fillCloudPopup(cloudDraftPopup, selected: store.draft)
+        fillCloudPopup(cloudAccuratePopup, selected: store.accurate)
+        cloudAssignCard.add(formRow("Draft", subtitle: "The fast pass, minutes after a recording lands. On this Mac keeps the local model.",
+                                    icon: IconTile("hare.fill", color: .systemTeal),
+                                    accessory: cloudDraftPopup), separatorInset: 48)
+        cloudAssignCard.add(formRow("Accurate pass", subtitle: "The second pass. A cloud client runs whenever a draft is waiting.",
+                                    icon: IconTile("sparkles", color: .systemPurple),
+                                    accessory: cloudAccuratePopup), separatorInset: 48)
+
+        cloudClientsCard.removeAllRows()
+        if store.clients.isEmpty {
+            cloudClientsCard.add(formRow("No cloud clients yet",
+                                         subtitle: "Add OpenAI, Groq, Deepgram, AssemblyAI, or a compatible server.",
+                                         icon: IconTile("cloud", color: .systemBlue),
+                                         accessory: glassButton("Add a cloud client", target: self, action: #selector(addCloudClient))),
+                                  separatorInset: 48)
+        } else {
+            for client in store.clients {
+                var uses: [String] = []
+                if store.draft == client.id { uses.append("Draft") }
+                if store.accurate == client.id { uses.append("Accurate pass") }
+                let key = cloudHasKey(client.id) ? "Key saved" : "No API key"
+                let used = uses.isEmpty ? "Not assigned" : uses.joined(separator: " and ")
+                let edit = glassButton("Edit", size: .small, target: self, action: #selector(editCloudClientRow(_:)))
+                edit.identifier = NSUserInterfaceItemIdentifier(client.id)
+                let remove = glassButton("Remove", role: .destructive, size: .small, target: self, action: #selector(removeCloudClientRow(_:)))
+                remove.identifier = NSUserInterfaceItemIdentifier(client.id)
+                cloudClientsCard.add(formRow(client.name, subtitle: "\(client.model) · \(used) · \(key)",
+                                             icon: IconTile("cloud.fill", color: .systemBlue),
+                                             accessory: hstack([edit, remove], spacing: 8)),
+                                      separatorInset: 48)
+            }
+            cloudClientsCard.add(formRow("Add a cloud client", subtitle: "Another provider, or a second key for the same one.",
+                                         icon: IconTile("plus.circle.fill", color: .systemBlue),
+                                         accessory: glassButton("Add a cloud client", target: self, action: #selector(addCloudClient))),
+                                  separatorInset: 48)
+        }
+        cloudNote.stringValue = "Audio for an assigned pass goes to that client. Speaker labels stay on this Mac. Keys stay in Lectern's folder. Check your school's rules before sending a lecture off this Mac."
+    }
+
+    @objc private func pickCloudDraft() {
+        let id = cloudDraftPopup.selectedItem?.representedObject as? String
+        assignCloudClient(role: "draft", id: (id?.isEmpty == false) ? id : nil)
+        syncSettings()
+    }
+
+    @objc private func pickCloudAccurate() {
+        let id = cloudAccuratePopup.selectedItem?.representedObject as? String
+        assignCloudClient(role: "accurate", id: (id?.isEmpty == false) ? id : nil)
+        syncSettings()
+    }
+
+    @objc private func addCloudClient() {
+        _ = editCloudClient(nil)
+        syncSettings()
+    }
+
+    @objc private func editCloudClientRow(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue, let client = cloudClient(id: id) else { return }
+        _ = editCloudClient(client)
+        syncSettings()
+    }
+
+    @objc private func removeCloudClientRow(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue, let client = cloudClient(id: id) else { return }
+        guard confirmRemove("Remove \(client.name)?", "The key is deleted too. A pass assigned to this client goes back to this Mac.") else { return }
+        removeCloudClient(id)
         syncSettings()
     }
 
@@ -848,6 +1311,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         lidCloseSwitch.state = AudioPref.lidCloseStopsOn ? .on : .off
         refreshDownloads()
         iconPicker.sync()
+        refreshCloudClients()
         guard catalog != nil else { return }
         refreshMarket()
     }
@@ -1129,6 +1593,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
         select(first)
         png(window.contentView!, image)
+    }
+
+    /// Self-test: the Lectures page's Copy, drag and Share, and the Draft/Final badges (RecordingBrowser.selftestActions).
+    func selftestLectureActions(to url: URL) {
+        try? (recordings.selftestActions().joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
     }
 
     /// Lander demo: pick a class on the Overview card, then Record or Stop, the same as a click.

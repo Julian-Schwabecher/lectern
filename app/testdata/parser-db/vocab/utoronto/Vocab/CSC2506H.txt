@@ -1,0 +1,2 @@
+@match: CSC2506H
+@remind: lectures

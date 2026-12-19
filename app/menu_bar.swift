@@ -34,10 +34,10 @@ enum MenuBarPref {
     ]
 
     static let items: [(key: String, title: String, subtitle: String)] = [
-        (recordKey, "Record…", "Name a meeting and start the microphone."),
-        (systemAudioKey, "Record system audio…", "Record what this Mac is playing."),
+        (recordKey, "Record", "Start the microphone. The name comes from the class on now, or from what was said."),
+        (systemAudioKey, "Record system audio", "Record one app, such as a browser or a call."),
         (classKey, "Record for class", "One click, named after a class on the schedule."),
-        (oneOffKey, "One-off recording", "A career fair, a guest talk, or anything that isn't a class."),
+        (oneOffKey, "One-off recording", "Start at once. Kept out of the course folders, and named from what was said."),
         (marksKey, "Marks while recording", "Didn't follow, This matters, and Deadline."),
         (problemKey, "Problem warning", "A ⚠ item when something needs seeing."),
         (openKey, "Open Lectern", "Opens the app window."),

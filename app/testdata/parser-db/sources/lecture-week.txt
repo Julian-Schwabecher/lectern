@@ -1,0 +1,19 @@
+# Public-lecture week, September 2026
+
+Monday 10:00-11:00 MATH101 lecture Hall 1130
+Friday 10:00-11:00 MATH101 lecture Hall 1130
+Monday 13:00-14:00 CS110 lecture Lab 102
+Tuesday 11:00-12:00 Linear Algebra lecture Room 201
+Tuesday 14:00-15:00 Biology lecture Room 301
+Tuesday 15:00-16:00 PHYS110 lecture Sci 102
+Wednesday 10:00-11:00 MATH101 lecture Hall 1130
+Wednesday 13:00-14:00 Algorithms lecture Room 410
+Thursday 11:00-12:00 Linear Algebra lecture Room 201
+Thursday 14:00-15:00 Biology lecture Room 301
+Friday 13:00-14:00 Algorithms lecture Room 410
+Saturday 13:00-15:00 Algorithms lecture Room 410
+Tuesday 10:00-11:00 MATH101 tutorial Hall B025
+Tuesday 09:00-10:00 CHEM151 lecture Chem 80
+Wednesday 11:00-12:30 ECON101 lecture Econ 12
+Wednesday 14:00-15:00 MATH102 lecture Hall 1130
+Friday 10:00-11:30 MATH201 lecture Hall 2145

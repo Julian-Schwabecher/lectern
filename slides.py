@@ -2,6 +2,8 @@
 
 The pages are every PDF in Slides/, Resources/ and Other/ of the class's course folder
 (the parent of its @folder), except course admin (syllabus, schedule, office hours, ...).
+When that folder has no such PDFs, the PDFs saved from Canvas under Meetings/Canvas/<class>/
+are used instead.
 Pages are compared with the transcript by TF-IDF cosine similarity, plain Python.
 
 - markers(): where the lecture moves on to another page, the line to put above that turn,
@@ -19,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -112,6 +115,45 @@ def course_dir(lectures_folder: Path | None) -> Path | None:
     return lectures_folder.parent if lectures_folder else None
 
 
+def meetings_dir() -> Path:
+    return Path(os.environ.get(
+        "MEETINGS_DIR",
+        Path.home() / "Library/Mobile Documents/com~apple~CloudDocs/Meetings",
+    )).expanduser()
+
+
+def has_slide_pdfs(course: Path | None) -> bool:
+    if not course:
+        return False
+    for sub in FOLDERS:
+        folder = course / sub
+        if not folder.is_dir():
+            continue
+        for pdf in folder.rglob("*.pdf"):
+            if not ADMIN.search(pdf.name):
+                return True
+    return False
+
+
+def canvas_course_dir(cls: str | None) -> Path | None:
+    """Meetings/Canvas/<class>/, where Make word lists keeps that class's Canvas files."""
+    if not cls or "/" in cls or cls in (".", ".."):
+        return None
+    folder = meetings_dir() / "Canvas" / cls
+    return folder if folder.is_dir() else None
+
+
+def slides_dir(lectures_folder: Path | None, cls: str | None = None) -> Path | None:
+    """The @folder course if it has slide PDFs; otherwise the saved Canvas files."""
+    course = course_dir(lectures_folder)
+    if has_slide_pdfs(course):
+        return course
+    canvas = canvas_course_dir(cls)
+    if has_slide_pdfs(canvas):
+        return canvas
+    return course
+
+
 def best_files(pages: Pages, text: str, n: int = 2) -> set[str]:
     score: dict[str, float] = defaultdict(float)
     for s, i in pages.ranked(text)[:12]:
@@ -124,10 +166,10 @@ def title(text: str) -> str:
     return line if len(line) <= 60 else line[:57] + "…"
 
 
-def markers(turns: list, folder: Path | None, background: list[str] = ()) -> dict[int, str]:
+def markers(turns: list, folder: Path | None, background: list[str] = (), cls: str | None = None) -> dict[int, str]:
     """Turn index -> marker line, where the best-matching page changes. turns have .start/.text;
     background: the text of the class's other lectures."""
-    course = course_dir(folder)
+    course = slides_dir(folder, cls)
     if not course or not turns:
         return {}
     pages = Pages(course, background)
@@ -151,9 +193,9 @@ def markers(turns: list, folder: Path | None, background: list[str] = ()) -> dic
     return out if strong >= 2 else {}  # one lucky window is not a lecture that follows these slides
 
 
-def terms(text: str, folder: Path | None, background: list[str] = (), limit: int = 40) -> list[str]:
+def terms(text: str, folder: Path | None, background: list[str] = (), limit: int = 40, cls: str | None = None) -> list[str]:
     """Distinctive words of the pages that best match this lecture, as they are capitalised there."""
-    course = course_dir(folder)
+    course = slides_dir(folder, cls)
     if not course:
         return []
     pages = Pages(course, background)

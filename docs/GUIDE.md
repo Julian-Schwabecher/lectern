@@ -8,7 +8,9 @@ or the terminal, or drop in an audio file. The same Mac transcribes it with
 speaker labels whenever it's awake.
 Recording, transcription and speaker labelling all run on the Mac, and the audio
 never leaves your own iCloud, unless you name a GPU machine in More settings… (`ACCURATE_HOST`):
-then the accurate pass runs there, and the audio goes there over SSH.
+then the accurate pass runs there, and the audio goes there over SSH. A cloud client
+on the Models page is the other way audio can leave: the pass you assign it to is
+sent to that API, and speaker labels still run on this Mac.
 
 Two optional steps call out, and both are off unless you tick them on the Claude page of
 More settings…: sorting a recording into its class with Claude Haiku (`CLASSIFIER=haiku`: about
@@ -16,6 +18,10 @@ More settings…: sorting a recording into its class with Claude Haiku (`CLASSIF
 only for recordings whose folder and file name don't already name a class), and study notes
 (`NOTES=1`: the transcript's text goes to Claude). With the defaults, sorting uses
 the timetable and word lists alone and nothing leaves the Mac.
+
+**Schedule → Canvas** is another optional call: the access token goes to your school's
+Canvas, and Lectern reads your classes and their documents to write the word lists.
+The documents stay on this Mac.
 
 ```
 MacBook ──record──▶ PCM CAF (readable while the class is still going)
@@ -154,24 +160,24 @@ dark, once on the tile of macOS 11 to 15 and once on the rounder tile of macOS 2
 glass edge drawn in, because the Dock shows an icon a running app sets exactly as given.
 To add a colour, add a row to `palettes.tsv` and run the script.
 
-A mic icon in the menu bar. Click it → **Record…** (name the meeting, e.g.
-`Design review (3 people)`) or **Record for class ▸** (one click, named after the
-class). That list is the classes on the calendar, or on an uploaded schedule,
-written to `class-list.json` when the schedule is read. **⋯** on the Record card,
-and **More ▸ One-off recording…**, are for a career fair, a guest talk, or anything
-that isn't a class: name it, and the file lands in `Inbox/<name>/`, so the
-transcript stays in `Transcripts/<name>/` and is never sorted into a course. The
-first recording writes `Vocab/<name>.txt` with `@noclass`. After that, a calendar
-title that names the recording gets the same record reminder as a lecture.
-**Record system audio…** is a separate mode: it records what this Mac
-is playing, not the microphone, so a class in a browser or a call on headphones
-lands in the same Inbox. While either mode is recording, the icon turns into a red
+A mic icon in the menu bar. Click it → **Record** starts at once, or **Record for class ▸**
+names it after the class. That list is the classes on the calendar, or on an uploaded schedule,
+written to `class-list.json` when the schedule is read. If a class or known event is on now,
+that names the recording. Otherwise the transcript is named from what was said, and a course
+recording is filed by the class. **⋯** on the Record card, and **More ▸ One-off recording**,
+start a career fair, a guest talk, or anything that isn't a class. The file lands in
+`Inbox/One-off/` unless a known event is on now, so the transcript is never sorted into a
+course. The first one-off writes `Vocab/One-off.txt` with `@noclass`. After a named event
+has been recorded, a calendar title that names it gets the same record reminder as a lecture.
+**Record system audio** is a separate mode: it records one app, not the
+microphone and not the whole Mac mix, so a class in a browser or a call on
+headphones lands in the same Inbox. Lectern asks which app to capture. While either mode is recording, the icon turns into a red
 dot with the elapsed time; system audio also shows `Mac` beside the time, and the
 menu names the mode. **Settings → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and choose which commands the menu offers. Click → **Stop & save** and the file lands in `Inbox/`, where
 the transcriber picks it up within minutes. While recording, the menu also offers
 three marks: **Didn't follow**, **This matters**, and **Deadline**. Each mark is a
 timestamp written beside the audio as `<name>.marks.json`. The idle menu is
-otherwise Record, **Record system audio…**, **More**, **Open Lectern** and **Quit**.
+otherwise Record, **Record system audio**, **More**, **Open Lectern** and **Quit**.
 Schedule, settings, folders, the log and running the accurate pass by hand are in the app.
 
 **Open Lectern** (⌘,) opens the app: a sidebar of pages beside grouped settings, with
@@ -179,29 +185,45 @@ Schedule, settings, folders, the log and running the accurate pass by hand are i
 shows the elapsed time). While recording, the Record card also has the three marks. On macOS 26 and later the sidebar, toolbar and buttons are Liquid
 Glass; older macOS gets the same layout in the previous look. The menu bar of the app
 (**File**, **View**, **Lectern → Settings…**) is there while the window is open. The status
-item stays **Record…**, **Record system audio…**, **More**, **Open Lectern** and **Quit**.
+item stays **Record**, **Record system audio**, **More**, **Open Lectern** and **Quit**.
 
-- **Overview:** "All good", or the problems `watchdog.sh --dry-run` finds (the same check
-  that notifies). A **Record** card (pick a class, or name the recording; **⋯**
+- **Overview:** the hub. The top line is **Recording**, the next class, **All good**,
+  or the problems `watchdog.sh --dry-run` finds (the same check that notifies).
+  A **Record** card (leave the class on Automatic, or pick one; **⋯**
   starts a one-off recording for a career fair or anything that isn't a class; **Record system audio**
-  captures playback on this Mac), then the pipeline:
-  where recordings are saved, what waits in the Inbox, drafts waiting for the accurate pass,
-  where that pass runs and how many jobs are out, when the transcriber last ran, and the next
-  class with when it will ask. Buttons open the Transcripts and Inbox folders and the log, and
-  run the accurate pass now (with a GPU host set, that starts the nightly agent, which knows
-  the host). While that pass is running, Overview shows **Active job**, and the line at the
-  top follows the lecture it is on. When it finishes, that line says what happened, including
-  a draft skipped because its recording is missing.
+  captures one app playing on this Mac). While a lecture is recording, the card also shows how far
+  the live draft has got. **In flight** names what waits in the Inbox, drafts waiting for the
+  accurate pass, failed files, where that pass runs and how many jobs are out, and when the
+  transcriber last ran. **Today** lists the rest of today's classes, each with **Record**.
+  **Recent** opens a lecture in Lectures. Drop audio or video on Overview to put it in the
+  Inbox; a photo, PDF, or calendar file is still read as a timetable. Buttons open the
+  Transcripts and Inbox folders and the log, and run the accurate pass now (with a GPU host
+  set, that starts the nightly agent, which knows the host). While that pass is running,
+  Overview shows **Active job**, and the line at the top follows the lecture it is on.
+  When it finishes, that line says what happened, including a draft skipped because its
+  recording is missing.
 - **Lectures:** every recording, newest first, including unsorted ones. Pick one to read
-  the transcript in the window: speakers, times, slide lines and marks. Search by title or
-  class. **Notes** shows the study notes when they exist. If the audio file is still on
+  the transcript in the window: speakers, times, slide lines and marks. Search by title,
+  class, or the words that were spoken. **Notes** shows the study notes when they exist. If the audio file is still on
   this Mac, **Play** plays it, a time in the transcript jumps there, and hovering a word
-  then clicking it starts playback from that word. **Show file** lists the files that
+  then clicking it starts playback from that word. Copying a selection writes the
+  speaker and timestamp with the text, as `**Instructor** [00:00]: …`. **Show file** lists the files that
   belong to that lecture and are still on this Mac: the transcript, the recording, notes,
   subtitles, JSON, and the copy in the course folder. Each item shows its path; pick one
   to reveal it in Finder.
+  Each recording has a **Draft** or **Final** badge, in the list and next to the title.
+  Draft is the fast pass's text, which the accurate pass replaces when it runs; Final means
+  the accurate pass wrote it, so it won't change. To use a transcript in another app:
+  **Copy** (the page icon) puts its Markdown on the clipboard, or the notes' Markdown while
+  the notes are showing. **Share** (the arrow icon) hands the `.md` file to the share menu
+  (Mail, Messages, AirDrop, Notes and so on). Dragging a row out of the list drops the
+  transcript's `.md` file into Finder, an editor or a chat; a recording with no `.md` drags
+  its JSON.
 - **Schedule:** where the class times come from and the next class. Drop a photo, PDF or
   calendar file on the window, upload or paste one, or go back to the calendar.
+  **Canvas** takes the school's address and an access token (Canvas: Account → Settings →
+  New Access Token), lists the classes that token can see, and writes a word list per class
+  from the syllabus, files and pages. A word two classes share is left out.
   **Clear schedule** forgets the upload and the class times: no reminders until you upload
   or paste a schedule, or choose **Use calendar** (the calendar isn't read in the meantime).
   A successful import shows the lecture schedule and the classes it detected. The start of classes and the end of classes can be set there. Click a cell to correct a lecture the photo got wrong, or to add one it missed.
@@ -263,7 +285,7 @@ stopped by the lid. Two further guards:
 - if the Mac goes to sleep for any other reason, either recording is stopped and
   saved first;
 - after 10 s of dead-silent input (muted or wrong microphone, or nothing playing
-  on this Mac) the app plays an alert sound and, when the recording display is
+  in the chosen app) the app plays an alert sound and, when the recording display is
   on, the menu bar shows `⚠ no audio`. **Warn when silent** turns that off.
 
 Keep the lid open for a microphone recording of a class in the room.
@@ -275,10 +297,15 @@ Self-tests (not run by `app/build.sh`; run them after changing the app):
 - `Lectern --selftest-lid <folder>` simulates a lid close 2 s in; the
   status file must say `stopped because the lid was closed`.
 - `Lectern --selftest-system-audio <folder>` writes the same `.m4a` the
-  Inbox expects, checks that system audio does not use the lid-close rule, and
-  records a few seconds of this Mac's audio when permission is already granted.
+  Inbox expects, checks that system audio records one app and does not use the
+  lid-close rule, and records a few seconds of that app when permission is
+  already granted.
 - `Lectern --selftest-marks <folder>` records, places the three marks, and
   stops; `<name>.marks.json` beside the saved audio must hold those marks.
+  `<name>.capture.json` beside the same file must name the mode, input,
+  bitrate, volume, and silent spans.
+- `Lectern --selftest-slot <folder>` records a made-up MATH101 lecture and
+  stops; `<name>.slot.json` beside the saved audio must hold that class slot.
 - `Lectern --selftest-mic-input <folder>` checks which microphone a lecture
   would use: Automatic prefers the built-in mic over AirPods, a USB desk mic
   wins, and a Settings choice of AirPods is kept. Nothing is recorded.
@@ -286,7 +313,8 @@ Self-tests (not run by `app/build.sh`; run them after changing the app):
   and while a recording is drawn, including with the recording display off, the
   status item hidden, another icon, or commands left off the menu.
 - `Lectern --selftest-transcript <json> <out>` writes each transcript word and
-  the time a click on it would start playback from.
+  the time a click on it would start playback from, and the text a copy of a
+  selection would put on the pasteboard.
 
 #### Recovering an unsaved recording
 
@@ -336,7 +364,7 @@ labs, office hours and the like are left out.
   `Tut`/`Tutorial` (a tutorial, kept only when the class's vocab file has
   `@remind: lectures, tutorials`). `Calc Lab`, `Physics Practical`,
   `Calc Office hours`, all-day and cancelled events don't. A title that names a
-  one-off recording already made with **One-off recording…** (a `Vocab/<name>.txt` with
+  one-off recording already made with **One-off recording** (a `Vocab/<name>.txt` with
   `@noclass`) is kept as that event. The recording is named
   after that vocab class (Calc → Calculus). The last schedule is cached in
   `~/Library/Application Support/Lectern/classes.json`; if the calendar
@@ -359,6 +387,13 @@ labs, office hours and the like are left out.
     **Clear schedule** forgets the upload and the class times until then.
     Dropping a file on the window does the same thing. A banner asks you to record when
     each class starts (macOS won't post a system notification for this app).
+  - **Canvas.** Paste the school's Canvas address and an access token on the Schedule page.
+    Lectern checks the token, lists your active classes, and **Make word lists** reads each
+    class's syllabus, files and pages. It writes `Vocab/<course code>.txt` with `@match` names
+    and the terms that appear in only that class. The documents themselves stay in
+    `Meetings/Canvas/<class>/` (PDFs in `Slides/`, the rest in `Resources/`). The token is kept in
+    `~/Library/Application Support/Lectern/canvas-token.json` (readable only by you). Course
+    documents are read on this Mac. Disconnect forgets the token.
 - **Mac.** From 10 to 17 minutes after a class's start (the 10 is a
   setting in the app (**Open Lectern**), which can also turn this off), if you've used the Mac
   in the last 2 minutes, the lid is open, the screen is unlocked and nothing is
@@ -374,6 +409,9 @@ labs, office hours and the like are left out.
   `app/testdata/`, the reminder windows, December → January, the reminder's decisions
   with a stand-in, the real banner opening and closing, the settings, and the
   status window on a made-up pipeline).
+  The larger corpus is `python3 app/testdata/lectures/fetch.py && python3 app/testdata/run.py`:
+  more schedules in `app/testdata/parser-db/`, and short clips of public YouTube
+  lectures in `app/testdata/lectures/`. `--transcribe` also runs the fast pass on a few clips.
   `--selftest-status <folder>` draws that window with the real data, with no mic,
   to `<folder>/status.png`.
   `open -a Lectern --args --test-reminder` shows a sample banner for
@@ -426,7 +464,8 @@ After the accurate pass, two more things change in course recordings:
 
 - **Slide markers.** `slides.py` matches the lecture, two minutes at a time, against every page
   of the course's PDFs in `Slides/`, `Resources/` and `Other/` (syllabi, schedules and other
-  admin files are skipped). Wherever the lecture moves on to another page, it puts a line
+  admin files are skipped). If that `@folder` has no such PDFs, it uses the PDFs saved from
+  Canvas in `Meetings/Canvas/<class>/Slides/`. Wherever the lecture moves on to another page, it puts a line
   like `▸ Slides: class17preclass.pdf p. 9 · Rotational Kinematics` above that turn.
   - Words that every lecture of the class uses ("notes", "example") don't count, and a
     lecture needs two strong matches before it gets any markers. So a lecture whose slides
@@ -440,6 +479,10 @@ After the accurate pass, two more things change in course recordings:
   few minutes, with no language model. The `.md` gets a line like `## 12:34`, and the `.json`
   gets a `chapters` list (`turn`, `start`, `heading`). Slide markers stay when a course PDF
   matches. A lecture whose slides aren't in the course folder still gets these breaks.
+  Accurate transcripts finished before this still have no breaks.
+  `./transcribe_meetings.py --chapters [--dry-run]` writes them from the turns already in
+  the JSON, without re-transcribing. The nightly pass does the same for any accurate
+  lecture still missing them.
 
 - **Study notes**, `<name>.notes.md`, copied to the course folder next to the transcript.
   Off unless you tick **Write study notes** in More settings… (`NOTES=1`). `notes.py` asks Claude (`claude -p`, Sonnet, your claude.ai login) to turn the transcript into
@@ -468,13 +511,14 @@ After the accurate pass, two more things change in course recordings:
 
 To rename speakers, find/replace `Speaker 2` → `Alex`. You also get `.srt`
 (subtitles) and `.json`. Other services should read the JSON; see
-[The transcript JSON](#the-transcript-json). Each turn lists `words` with `text`,
-`start`, and `end`. Turns follow the speaker, then split on sentence ends into
+[The transcript JSON](#the-transcript-json). While a lecture is still
+recording, the same tools can read `Meetings/live-draft.json`. Each turn lists `words` with `text`,
+`start`, `end`, and `confidence`. A guessed time is marked `guessed`. Turns follow the speaker, then split on sentence ends into
 paragraphs of about a minute, so a lecture monologue is readable. The `.srt` is
 shorter still: one sentence or clause per cue, at most 7 seconds. A mark made
 while recording is its own line in the `.md` (`**Mark** [mm:ss]: didn't follow`)
-and the `.srt` (`Mark: didn't follow`), and a `marks` entry in the `.json`
-(`t` in seconds, `label`).
+and the `.srt` (`Mark: didn't follow`, in time order with the speech cues),
+and a `marks` entry in the `.json` (`t` in seconds, `label`, and `turn`).
 
 After processing, originals move to `Processed/`. Files that fail move to
 `Failed/`, and you get a macOS notification either way.
@@ -483,14 +527,93 @@ After processing, originals move to `Processed/`. Files that fail move to
 
 `<name>.json` sits next to the Markdown transcript in `Transcripts/` (or
 `Transcripts/<Class>/`). It is the handoff: class, speakers, turns, slide
-markers, audio quality, and which turns kept the draft. Times in the file
-are seconds from the start of the recording. Lectern writes it pretty-printed.
+markers, audio quality, acoustic measurements, and which turns kept the draft.
+Times in the file are seconds from the start of the recording. Lectern writes
+it pretty-printed.
+
+### Live draft, while the lecture is still recording
+
+`Meetings/live-draft.json` is the handoff during class. Lectern rewrites it
+after each live burst, and once more when recording stops. The file is
+pretty-printed and replaced atomically, so a reader never sees a half write.
+It stays until the finished `<name>.json` is written, then Lectern removes it.
+Speakers and turns are not in this file: those wait for the full recording.
+
+| Field | Meaning |
+|---|---|
+| `schema` | Live-draft schema version. This version writes `1` |
+| `stage` | Always `live` |
+| `source` | File name of the in-progress CAF |
+| `title` | Recording name, often the class |
+| `started_at` | When recording started, ISO 8601, or `null` |
+| `duration` | Seconds of audio written so far |
+| `committed` | Seconds of audio already drafted |
+| `complete` | `false` while recording, `true` after Stop finishes the tail |
+| `engine` | `cohere` for the default draft, or `parakeet` when a Parakeet model ran |
+| `asr_model` | Draft model id that ran |
+| `class` | Class or recording name passed at start. `null` when none was given |
+| `words` | Words drafted so far, each with `text`, `start`, `end`, and `confidence` |
+
+```json
+{
+  "schema": 1,
+  "stage": "live",
+  "source": "meeting-7c2e1a90.caf",
+  "title": "Calculus",
+  "started_at": "2026-12-19T16:00:00Z",
+  "duration": 182.4,
+  "committed": 180.0,
+  "complete": false,
+  "engine": "cohere",
+  "asr_model": "cohere-nano",
+  "class": "Calculus",
+  "words": [
+    {"text": "Okay,", "start": 0.24, "end": 0.51}
+  ]
+}
+```
+
+When the class has an `@folder`, the current `.json` and `.srt` are copied
+there beside the Markdown. `.fast.json` is not.
 
 Until the accurate pass finishes, `<name>.json` is the fast draft. After that
 pass, the draft is kept as `<name>.fast.json` and `<name>.json` is rewritten
 with the accurate text. If the accurate pass is off, the draft JSON is the
 finished transcript. Skip files whose names end in `.fast.json` when you want
-the current lecture.
+the current lecture. Every one of those JSON files carries `schema_version`,
+`status`, and `ready`: `draft` on the fast draft and on `.fast.json`,
+`draft-only` when the accurate pass is off, `accurate` after the accurate pass.
+`ready` is `true` when the file is the finished transcript.
+
+### Format version and schema
+
+`schema_version` is the version of this format, a whole number. This version
+writes `1`. The same format is written down as a JSON Schema in
+[`docs/schema/transcript-v1.schema.json`](schema/transcript-v1.schema.json),
+published at
+`https://julian-schwabecher.github.io/lectern/schema/transcript-v1.schema.json`.
+One schema covers the draft, `.fast.json`, and the accurate file.
+
+- The number goes up when a field is removed or renamed, or when its type or
+  meaning changes. Each number has its own schema file.
+- A new field does not raise the number, and neither does a new `engine`
+  name. Both are added to the current schema file and to the tables below.
+  The schema lets fields it does not list through, so read the fields you
+  know and ignore the rest, and tell a draft from a finished transcript by
+  `status` and `ready`, not by `engine`.
+- If the number is higher than the one your tool was written for, stop or
+  warn rather than guess.
+- A file with no `schema_version` was written before the format was versioned
+  and can lack fields. Lectern sets the number only when it writes the whole
+  file. A rename or a status stamp leaves an older file's number as it was.
+
+`Transcripts/index.json` is the catalog of those current lectures. After a
+draft or accurate transcript is written or renamed, Lectern rewrites it
+atomically. Each entry has the stem, class, `json` / `md` / `srt` paths
+relative to `Transcripts/`, whether the lecture is still a draft or already
+accurate, the audio-quality rating, whether it stayed unsorted, `alternate_of`
+when it is the second recording, and when the JSON was last written. Other
+tools can read this file instead of walking folders. `.fast.json` is not listed.
 
 A mark made while recording is also in this file, as `marks`. After the
 accurate pass the file can also carry `chapters`, and a turn can carry
@@ -503,15 +626,41 @@ fields:
 
 | Field | Meaning |
 |---|---|
+| `schema_version` | Handoff version of this JSON. This version writes `1` |
+| `status` | `draft` while the accurate pass is still due, `draft-only` when that pass is off and the draft is the transcript, `accurate` after the accurate pass |
+| `ready` | `true` when this file is the finished transcript (`draft-only` or `accurate`). `false` while a draft is waiting |
+| `id` | Stable lecture id. It stays the same when the transcript is renamed or rewritten |
+| `title` | The readable name, the file stem without its date and start time |
+| `started_at` | Local start from the file name, such as `2026-11-04T14:10:00`. `null` when the name has no date |
+| `kind` | `class`, `one-off`, or `unsorted` |
+| `course` | Course code from the matched timetable slot, such as `MATH101`. Omitted when the recording matched no slot |
+| `meeting` | `lecture`, `tutorial`, or `event` from the matched timetable slot. Omitted when the recording matched no slot |
+| `room` | Room from the matched timetable slot. Omitted when the recording matched no slot |
+| `scheduled_start` | Scheduled start of the matched slot, such as `2026-10-22T14:00:00-04:00`. Omitted when the recording matched no slot |
 | `source` | File name of the recording that was transcribed |
 | `duration` | Length of the recording, in seconds |
-| `engine` | `cohere` for the default draft, or `parakeet` when a Parakeet model ran |
-| `asr_model` | Draft model id that ran: `cohere-nano`, `v2`, `110m`, `ultra`, `v3`, or `redux` (see [Models](#models)). Below macOS 14, a Nano choice writes `v2`. Below macOS 15, a Redux choice writes `v3` |
+| `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model ran, or `cloud` when a cloud client wrote the draft |
+| `asr_model` | Draft model id that ran: `cohere-nano`, `v2`, `110m`, `ultra`, `v3`, or `redux` (see [Models](#models)). Below macOS 14, a Nano choice writes `v2`. Below macOS 15, a Redux choice writes `v3`. A cloud draft writes the client's name and model |
+| `accurate_model` | Accurate-pass choice: a catalogue id such as `cohere2`, `off` when that pass is off, or a cloud client's name and model. On a draft this is the pass that will run |
 | `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
-| `audio` | Path to the recording after processing (`Processed/…`), or the original path when the file was transcribed in place. `null` if no path was stored |
+| `audio` | Meetings-relative path to the recording after processing (`Processed/…`), or an absolute path when the file was transcribed in place outside Meetings. Older files may still hold an absolute path. `null` if no path was stored |
 | `speakers` | Speaker labels in header order: `Speaker 1`, `Speaker 2`, … |
 | `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute |
+| `acoustics` | Peak, loudness, clipping, and rumble of the 16 kHz WAV the models hear. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
+| `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
+
+`acoustics` is measured on the same 16 kHz mono WAV the draft and the accurate
+pass read. It does not change the audio or the words. `quality` is still the
+transcript rating (words a minute, and how often the accurate model kept the
+draft).
+
+| Field | Meaning |
+|---|---|
+| `peak_dbfs` | Loudest sample, in dB relative to full scale. `0` is the rail; silence is `-120` |
+| `loudness_dbfs` | RMS level of the whole recording, same scale |
+| `clip_share` | Fraction of samples at full scale |
+| `rumble_share` | Fraction of energy an 80 Hz high-pass removes: HVAC, desk thumps, projector rumble |
 
 Each mark:
 
@@ -519,6 +668,17 @@ Each mark:
 |---|---|
 | `t` | Seconds from the start of the recording |
 | `label` | `didn't follow`, `this matters`, or `deadline` |
+| `turn` | Index into `turns`, counting from 0, of the turn that overlaps `t`. If `t` falls in a gap, the nearest turn. Recomputed when the accurate pass rewrites the turns. Omitted when there are no turns |
+
+`capture`:
+
+| Field | Meaning |
+|---|---|
+| `mode` | `mic` for a microphone recording, `system_audio` for this Mac's playback |
+| `input` | Microphone used: `name`, `uid`, and `automatic` (`true` when Settings was Automatic). `null` for system audio |
+| `bitrate` | AAC bitrate of the Inbox file, in bits per second |
+| `volume` | Input volume from 0 to 1 when the microphone has a volume control. `null` otherwise |
+| `silent_spans` | Stretches quieter than the silence threshold, each with `start` and `end` in seconds |
 
 Each turn:
 
@@ -528,19 +688,38 @@ Each turn:
 | `start` | When the turn starts, in seconds |
 | `end` | When the turn ends, in seconds |
 | `text` | What was said |
-| `words` | The words of the turn, each with `text`, `start`, and `end`. The fast draft uses the draft model's times. `null` when that turn has no word times |
+| `words` | The words of the turn, each with `text`, `start`, `end`, and `confidence`. The fast draft uses the draft model's times. `confidence` is the draft model's score from 0 to 1 when Parakeet wrote one, and `null` when the model gave none or the word was rewritten. A word whose time was filled in, not measured, has `guessed: true`. `null` when that turn has no word times |
+| `words_from` | Where those times came from. `draft`: the draft model's own times. `aligned`: those times moved onto the accurate text. `accurate`: the accurate model's own times. Omitted when `words` is `null` |
 
 The examples below keep one or two turns so the shape is easy to read.
 
 ```json
 {
+  "schema_version": 1,
+  "status": "draft",
+  "ready": false,
   "source": "2026-11-04 14.10 Calculus.m4a",
   "duration": 2962.157125,
   "engine": "cohere",
   "asr_model": "cohere-nano",
+  "accurate_model": "cohere2",
+  "id": "7c2e1a90-4b3d-4f1a-9c8e-2d6f0a1b5c44",
+  "title": "Calculus",
+  "started_at": "2026-11-04T14:10:00",
+  "kind": "class",
+  "course": "MAT185",
+  "meeting": "lecture",
+  "room": "BA 1130",
+  "scheduled_start": "2026-11-04T14:00:00-05:00",
   "class": "Calculus",
-  "audio": "/Users/you/Library/Mobile Documents/com~apple~CloudDocs/Meetings/Processed/Calculus/2026-11-04 14.10 Calculus.m4a",
+  "audio": "Processed/Calculus/2026-11-04 14.10 Calculus.m4a",
   "speakers": ["Speaker 1", "Speaker 2"],
+  "acoustics": {
+    "peak_dbfs": -8.4,
+    "loudness_dbfs": -26.1,
+    "clip_share": 0.0,
+    "rumble_share": 0.041
+  },
   "turns": [
     {
       "speaker": "Speaker 1",
@@ -548,7 +727,7 @@ The examples below keep one or two turns so the shape is easy to read.
       "end": 24.32,
       "text": "Okay, last time we finished the epsilon-delta definition of a limit.",
       "words": [
-        {"text": "Okay,", "start": 0.24, "end": 0.51}
+        {"text": "Okay,", "start": 0.24, "end": 0.51, "confidence": null}
       ]
     }
   ]
@@ -557,17 +736,20 @@ The examples below keep one or two turns so the shape is easy to read.
 
 ### After the accurate pass
 
-The accurate JSON keeps the draft fields and adds the rest. `engine` becomes
-`cohere-asr`, or `qwen3-asr` when Qwen3-ASR ran. `asr_model` stays the draft model id. On a course recording where
+The accurate JSON keeps the draft fields and adds the rest. `status` becomes
+`accurate` and `ready` becomes `true`. `engine` becomes
+`cohere-asr`, `qwen3-asr` when Qwen3-ASR ran, or `cloud-asr` when a cloud client ran.
+`asr_model` stays the draft model id. On a course recording where
 one voice has at least 60% of the talking time, `speakers` and each turn's
 `speaker` become `Instructor` and `Student 1`, `Student 2`, … in the order
 they first speak. Other recordings keep `Speaker N`.
 
 | Field | Meaning |
 |---|---|
-| `model` | Accurate-pass model repo, for example `CohereLabs/cohere-transcribe-2.0` |
-| `draft_turns_kept` | How many turns kept the draft's text because the accurate model failed. Those turns' `text` starts with `[unclear] ` |
-| `pipeline` | Version of the accurate pass that wrote the file. This version writes `3` |
+| `accurate_model` | Catalogue id of the accurate model that ran, such as `cohere2`, or a cloud client's name and model |
+| `model` | Accurate-pass model repo, for example `CohereLabs/cohere-transcribe-2.0`. A cloud client writes its name and model |
+| `draft_turns_kept` | How many sentences kept the draft's text because the accurate model failed. Those turns' `text` starts with `[unclear] ` |
+| `pipeline` | Version of the accurate pass that wrote the file. This version writes `4` |
 | `quality` | How readable the recording was. See below |
 | `slides` | Slide markers, when the lecture matched course PDFs. The key is omitted when there are none |
 | `chapters` | Chapter breaks cut at a long pause. The key is omitted when there are none |
@@ -581,7 +763,7 @@ Each `chapters` entry:
 | `start` | When that turn starts, in seconds |
 | `heading` | The Markdown heading, such as `12:34` |
 
-An accurate turn keeps `words`. Those times are the draft's, aligned onto the new text when the model replaced the draft. A turn the accurate pass was unsure about has `kept_draft: true`, and its `text` starts with `[unclear] `. A turn whose words an alias rewrote has `alias: true`. Those two keys are omitted when they are false.
+An accurate turn keeps `words`. When Cohere Transcribe 2.0 ran, those times are the accurate model's own. When the accurate model returned text only, the draft's times are kept, aligned onto the new text if the model replaced the draft. A word whose text stayed the same keeps the draft's `confidence`. A rewritten word has `confidence: null`, because that score belonged to the old wording. A word whose time was filled in, not measured, has `guessed: true`. A sentence the accurate pass was unsure about stays its own turn, with `kept_draft: true`, and its `text` starts with `[unclear] `. Neighbouring clear sentences stay in their paragraphs. A turn whose words an alias rewrote has `alias: true`. Those two keys are omitted when they are false.
 
 `quality`:
 
@@ -601,16 +783,34 @@ Each `slides` entry:
 
 ```json
 {
+  "schema_version": 1,
+  "status": "accurate",
+  "ready": true,
   "source": "2026-11-04 14.10 Calculus.m4a",
   "duration": 2962.157125,
   "engine": "cohere-asr",
+  "accurate_model": "cohere2",
   "asr_model": "cohere-nano",
+  "id": "7c2e1a90-4b3d-4f1a-9c8e-2d6f0a1b5c44",
+  "title": "Calculus",
+  "started_at": "2026-11-04T14:10:00",
+  "kind": "class",
+  "course": "MAT185",
+  "meeting": "lecture",
+  "room": "BA 1130",
+  "scheduled_start": "2026-11-04T14:00:00-05:00",
   "class": "Calculus",
-  "audio": "/Users/you/Library/Mobile Documents/com~apple~CloudDocs/Meetings/Processed/Calculus/2026-11-04 14.10 Calculus.m4a",
+  "audio": "Processed/Calculus/2026-11-04 14.10 Calculus.m4a",
   "speakers": ["Instructor", "Student 1"],
+  "acoustics": {
+    "peak_dbfs": -8.4,
+    "loudness_dbfs": -26.1,
+    "clip_share": 0.0,
+    "rumble_share": 0.041
+  },
   "model": "CohereLabs/cohere-transcribe-2.0",
   "draft_turns_kept": 1,
-  "pipeline": 3,
+  "pipeline": 4,
   "quality": {
     "rating": "good",
     "words_per_min": 160,
@@ -628,7 +828,8 @@ Each `slides` entry:
       "speaker": "Instructor",
       "start": 0.24,
       "end": 24.32,
-      "text": "Okay, last time we finished the epsilon-delta definition of a limit."
+      "text": "Okay, last time we finished the epsilon-delta definition of a limit.",
+      "words": null
     },
     {
       "speaker": "Student 1",
@@ -643,13 +844,30 @@ Each `slides` entry:
 ```
 
 A finished lecture always has `draft_turns_kept`, `pipeline`, and `quality`
-after the accurate pass. `slides` appears only when markers were found.
+after the accurate pass. `acoustics` is kept from the draft, or measured then
+if the draft had none. `slides` appears only when markers were found.
 `chapters` appears when the accurate pass cut a break. `marks` appears when
-a mark was made while recording. `alternate_of` appears only on the second
+a mark was made while recording. `capture` appears when the recorder wrote
+how the file was made. `alternate_of` appears only on the second
 recording of a lecture.
 
-Transcripts already on disk may omit `asr_model`, `model`, and `words` until
-they are written again: those keys are part of the JSON this version writes.
+Other tools should read `status` and `ready` rather than infer them from
+`engine` or from a `.fast.json` beside the file. `asr_model` is the draft
+model. After the accurate pass, `accurate_model` and `model` name the model
+that wrote the current text.
+
+Transcripts already on disk may omit `schema_version`, `status`, `ready`,
+`asr_model`, `accurate_model`, `model`, `words`, `chapters`, and `acoustics` until they are
+written again: those keys are part of the JSON this version writes.
+`./transcribe_meetings.py --chapters` fills in `chapters` on an accurate
+transcript without rewriting the rest of the file.
+`./transcribe_meetings.py --backfill-words [--dry-run] [--limit N]` fills
+missing `words` on lectures already on disk, so a click on a word in Lectures
+can start at that word. It keeps the transcript text, hears the recording again
+for the draft model's times, and aligns those times onto each turn. If the
+`.fast.json` draft already has word times, those are used. `--guess-only`
+spreads each turn's start and end across its words when the recording cannot
+be heard. `--dry-run` lists the lectures it would fill.
 
 ## Fast draft now, accurate version overnight
 
@@ -668,15 +886,15 @@ Every recording is transcribed twice:
    01:00 and 07:00, while on AC power, it re-transcribes every draft with
    **Cohere Transcribe 2.0** (mlx-audio, in Application Support/Lectern/venv).
    It works in this order:
-   - takes the fast draft's turns (who spoke when, in paragraphs of about a minute), plus any speech pyannote hears that the
+   - takes each sentence of the fast draft's turns (who spoke when), plus any speech pyannote hears that the
      draft has no words for;
    - transcribes them in pieces of at most 30 s, cut at the quietest moment;
    - applies the class aliases. Qwen3-ASR, if you pick it instead, also gets the class vocab as hotwords;
-   - checks each turn against the draft. When the model loops ("wait wait wait …") or
+   - checks each sentence against the draft. When the model loops ("wait wait wait …") or
      returns far fewer or far more words than the draft for the same stretch, it redoes the
-     turn in 15 s pieces. If that fails too, it keeps the draft's text for that turn, marked
+     sentence in 15 s pieces. If that fails too, it keeps the draft's text for that sentence, marked
      `[unclear]` (that stretch was hard to hear), and the header says how many turns did.
-     The `.json` marks that turn `kept_draft`, and marks a turn an alias rewrote `alias`;
+     The `.json` marks that sentence `kept_draft`, and marks a turn an alias rewrote `alias`;
    - keeps the draft as `<name>.fast.md` / `.fast.json` / `.fast.srt`.
 
    Before 2026-10-21 it transcribed only what pyannote called speech, which on some lectures
@@ -822,6 +1040,23 @@ Hugging Face cache (`~/.cache/huggingface/hub/`).
 With no file, `ASR_MODEL` / `ACCURATE_MODEL` still apply, which is how an existing install
 behaves until the window is used.
 
+### Cloud clients
+
+**Open Lectern → Models → Cloud clients** can add a transcription API: OpenAI, Groq,
+Deepgram, AssemblyAI, or a custom OpenAI-compatible `/audio/transcriptions` server.
+Each client has a name, a model, a base URL and an API key. The list is
+`~/Library/Application Support/Lectern/cloud-clients.json`; the keys sit beside it in
+`cloud-keys.json` (mode 0600).
+
+The draft and the accurate pass each stay **On this Mac** until you assign a client.
+An assigned draft sends the recording to that client and still labels speakers here.
+An assigned accurate pass re-transcribes each draft turn on that client whenever a
+draft is waiting, the same way a GPU host does. Picking a local model for that pass
+puts it back on this Mac. A long recording is sent in ten-minute pieces.
+
+The audio leaves the Mac for the assigned pass. Check your school's rules before
+turning a client on.
+
 On a GPU host the accurate pass is full precision. A Nano job downloads
 `CohereLabs/cohere-transcribe-2.0-nano` on the host the first time.
 
@@ -868,6 +1103,7 @@ again.
 |---|---|---|
 | Where should recordings go? | `MEETINGS_DIR` | iCloud Drive/Meetings, or any folder you choose in iCloud Drive. Any synced folder works, e.g. Dropbox, Google Drive or Syncthing (use this for Android) |
 | Which model? (and Open Lectern → Models) | `models.json` choice; `ASR_MODEL` / `ACCURATE_MODEL` only without one | the pair recommended for this Mac |
+| Cloud clients (Open Lectern → Models) | `cloud-clients.json` | none: both passes stay on this Mac |
 
 **More settings…** (Open Lectern):
 
@@ -954,7 +1190,7 @@ rename it, edit its `@` lines). There is also an optional
 | `@about: …` | One line on the course, used when telling classes apart |
 | `@folder: ~/School/MATH101/Lectures` | Where copies of its transcripts go (optional) |
 | `@remind: lectures, tutorials` | Which calendar events get a record reminder (default: lectures) |
-| `@noclass` | Vocabulary for a folder that isn't a class (see below). **One-off recording…** writes this. |
+| `@noclass` | Vocabulary for a folder that isn't a class (see below). **One-off recording** writes this. |
 
 ```
 Toulmin: Toolman, Tolman        # term, then misheard versions that are always replaced
@@ -1037,7 +1273,7 @@ existing transcripts again and compare with the folders they are in.
    is used only when it scores at least 0.55 (`SEM_MIN`), leads the runner-up by
    0.05 (`SEM_GAP`), and is closer than a club meeting, a conference talk, or a
    deadline announcement. A recording whose name already contains the class is not
-   re-sorted. **Record…** with no class in the name is the path that uses this.
+   re-sorted. **Record** with Automatic is the path that uses this.
 
 If the timetable and the content each name a different class, the file is left
 unsorted. Unsorted files land in `Transcripts/` directly and the log says why
@@ -1063,10 +1299,12 @@ A class's vocab file can name a destination folder:
 @folder: ~/School/MATH101/Lectures
 ```
 
-After the fast pass, the transcript `.md` (and Otter's summary, if any) is
-copied there; the nightly accurate pass overwrites that copy when it upgrades
-the draft. iCloud `Transcripts/` remains the source of truth, so deleting a copy
-in the course folder loses nothing. A class without an `@folder` line stays in iCloud only.
+After the fast pass, the transcript `.md`, the current `.json`, the `.srt`,
+and Otter's summary if any, are copied there; the nightly accurate pass
+overwrites those copies when it upgrades the draft. The draft kept as
+`.fast.json` stays in iCloud `Transcripts/` only. iCloud `Transcripts/` remains
+the source of truth, so deleting a copy in the course folder loses nothing.
+A class without an `@folder` line stays in iCloud only.
 Unsorted recordings aren't copied anywhere.
 
 To (re)copy every existing transcript: `./transcribe_meetings.py --publish-all`. Content matching works better the more
@@ -1082,7 +1320,8 @@ Plain terms (no aliases) are matched by sound. `VOCAB_MIN_SIM` (default 0.85)
 controls how strict that is. Lower values catch more but start swapping in
 ordinary words: at FluidAudio's own default, "two minutes" became "Toulmin".
 
-To add a class, create `Vocab/<ClassName>.txt`.
+To add a class, create `Vocab/<ClassName>.txt`. Schedule → Canvas can write one per class
+from that class's Canvas documents.
 
 ### What goes in a word list
 
@@ -1113,8 +1352,10 @@ These stay unsorted in `Transcripts/` by default. To group some, make a folder
 and move the files in (move the `.md`, `.json` and `.srt` together); the nightly
 pass finds drafts in any subfolder.
 
-**One-off recording…** does this for you: it files the recording in `Inbox/<name>/`
-and writes `Vocab/<name>.txt` with `@noclass`. You can also make that folder and
+**One-off recording** does this for you: it starts at once, files the recording in
+`Inbox/One-off/` (or `Inbox/<event>/` when that event is on the calendar now),
+and writes the matching `Vocab` file with `@noclass`. The transcript is then named
+from what was said. You can also make that folder and
 word list by hand. Nothing is ever auto-sorted into an `@noclass` folder, the
 recorder's "Record for class" menu leaves it out, and its terms and aliases are
 used when the accurate pass re-transcribes that folder's recordings. A later

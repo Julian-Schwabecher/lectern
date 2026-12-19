@@ -1,0 +1,8 @@
+@match: Probability, MATH201, 6.041
+@about: probability models, axioms, random variables
+
+probability
+axiom
+sample space
+event
+random variable

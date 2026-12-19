@@ -17,6 +17,8 @@ draft and speaker labels, and the Hugging Face hub for the accurate pass.
 `inventory`, `remove` and `prune` list those files and delete unused ones.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import platform

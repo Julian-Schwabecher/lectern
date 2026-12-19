@@ -19,7 +19,7 @@ import json
 SYSTEM = """You turn a university lecture transcript into study notes for the student who recorded it.
 Use only what the transcript says; never add facts from your own knowledge. The transcript was
 made by speech recognition and has errors: where a technical term is probably misheard, give
-the likely word followed by (?). Turns starting with [unclear] were hard to hear and are least
+the likely word followed by (?). Turns marked [unclear] were hard to hear and are least
 reliable: don't build notes on them alone. Write maths in LaTeX with $...$. Logistics are only actionable
 things the instructor says outright: deadlines, tests, quizzes, labs, what to bring or prepare,
 room or time changes. Skip routine remarks like "see you Thursday". Quote the words used.
@@ -65,7 +65,11 @@ def prompt(transcript: dict, course: str, lecture: str) -> str:
     for i, t in enumerate(transcript["turns"]):
         if i in marks:
             lines.append(marks[i])
-        lines.append(f"[{mmss(t['start'])}] {t['speaker']}: {t['text']}")
+        spoken = t["text"]
+        # Older JSON put [unclear] in the text. Newer JSON keeps the spoken words and sets kept_draft.
+        unclear = bool(t.get("kept_draft")) or spoken.startswith("[unclear]")
+        mark = "[unclear] " if unclear and not spoken.startswith("[unclear]") else ""
+        lines.append(f"[{mmss(t['start'])}] {t['speaker']}: {mark}{spoken}")
     return (f"Course: {course}\nLecture: {lecture}\n\nWrite the study notes for this transcript. "
             f"'at' is the [mm:ss] where it was said; 'when' is the date or time the notice is about, "
             f"as said (or \"\" if none).\n\n" + "\n".join(lines))

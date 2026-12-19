@@ -1,0 +1,8 @@
+@match: Economics, ECON101, 14.01
+@about: microeconomics, supply, demand, markets
+
+economics
+market
+supply
+demand
+scarcity

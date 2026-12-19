@@ -1,0 +1,2 @@
+@match: CSC1500H
+@remind: lectures

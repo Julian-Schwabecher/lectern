@@ -734,13 +734,13 @@
             <div class="pad-lines"><b>Limits and continuity</b><i style="width: 82%"></i><i style="width: 64%"></i><i style="width: 90%"></i><i style="width: 46%"></i><i class="caret" style="width: 28%"></i></div></div>
           <div class="menus">
             <div class="menu sub"><span class="on">Calculus</span><span>Physics</span><span>Design</span></div>
-            <div class="menu"><span>● Record… <small>⌘R</small></span><span>Record system audio…</span><span class="on">Record for class <small>▸</small></span><span>More <small>▸</small></span><hr><span>Open Lectern <small>⌘,</small></span><hr><span>Quit <small>⌘Q</small></span></div>
+            <div class="menu"><span>● Record <small>⌘R</small></span><span>Record system audio</span><span class="on">Record for class <small>▸</small></span><span>More <small>▸</small></span><hr><span>Open Lectern <small>⌘,</small></span><hr><span>Quit <small>⌘Q</small></span></div>
           </div>
         </div>
         <div class="card-body">
           <p class="k"><svg class="i"><use href="#i-mic"/></svg>Record</p>
           <h3>One click to record</h3>
-          <p>A button in your menu bar. Pick the class and Lectern names the recording for you. <b>Already have audio? Drop the file in.</b></p>
+          <p>A button in your menu bar. Recording starts at once. If a class is on now, that names the file; otherwise the transcript names it from what was said. <b>Already have audio? Drop the file in.</b></p>
         </div>
       </article>
 
@@ -790,7 +790,7 @@ civility</pre>
         <div class="card-body">
           <p class="k"><svg class="i"><use href="#i-book"/></svg>Vocabulary</p>
           <h3>Knows your jargon</h3>
-          <p>Each class has a word list of known mishearings to fix, like “Toolman” → “Toulmin”. The same list helps file each lecture under the right class. <b>Plain text you edit by hand.</b></p>
+          <p>Each class has a word list of known mishearings to fix, like “Toolman” → “Toulmin”. The same list helps file each lecture under the right class. <b>Canvas can write those lists from the course documents.</b></p>
         </div>
       </article>
 
@@ -830,7 +830,7 @@ civility</pre>
         <div class="card-body">
           <p class="k"><svg class="i"><use href="#i-sparkle"/></svg>Models</p>
           <h3>Models that fit your Mac</h3>
-          <p>The Models page reads this Mac's chip, memory and macOS, then recommends a draft model and an accurate one. <b>An 8 GB Mac gets a smaller pair.</b></p>
+          <p>The Models page reads this Mac's chip, memory and macOS, then recommends a draft model and an accurate one. <b>An 8 GB Mac gets a smaller pair. A cloud client is optional.</b></p>
         </div>
       </article>
     </div>
@@ -844,6 +844,7 @@ civility</pre>
       <li class="mini reveal" style="--d: .05s"><svg class="i"><use href="#i-cc"/></svg><h3>Subtitles and JSON</h3><p>Every transcript also comes as <code>.srt</code> cues and JSON with word-level timestamps.</p></li>
       <li class="mini reveal" style="--d: .1s"><svg class="i"><use href="#i-pulse"/></svg><h3>A watchdog</h3><p>Notifies you when a recording is stuck or an agent can't start.</p></li>
       <li class="mini reveal" style="--d: .15s"><svg class="i"><use href="#i-cal"/></svg><h3>Timetable from a photo</h3><p>Drop in a photo, PDF or calendar file of your timetable. It is read on this Mac, and you can fix a cell it got wrong.</p></li>
+      <li class="mini reveal"><svg class="i"><use href="#i-book"/></svg><h3>Word lists from Canvas</h3><p>Paste a Canvas address and access token. Lectern lists your classes and writes a unique word list from each class's documents.</p></li>
     </ul>
   </div>
 </section>
@@ -878,12 +879,12 @@ civility</pre>
       <p class="eyebrow" style="--c: var(--ok)">Private by default</p>
       <h2><span class="lo">Nothing leaves your Mac</span> unless you switch it on.</h2>
       <p class="sub">Recording, transcription, speaker labels and sorting all run on your Mac. Lectern's folder lives in your own iCloud Drive. A few optional extras send data elsewhere, and each one is off until you turn it on.</p>
-      <p class="note"><b>Record responsibly.</b> Many schools require the instructor's permission to record a class, and some courses forbid uploading course material to AI services. Check the rules before recording, and before turning on the Claude features.</p>
+      <p class="note"><b>Record responsibly.</b> Many schools require the instructor's permission to record a class, and some courses forbid uploading course material to AI services. Check the rules before recording, and before turning on a cloud client, Canvas, or the Claude features.</p>
     </div>
     <div class="pv reveal" style="--d: .12s">
       <div class="pv-top"><span id="pv-h">What leaves your Mac</span><output class="pv-out" id="pv-out" aria-labelledby="pv-h">Nothing</output></div>
       <div class="pv-row">
-        <div><b>Recording, draft, accurate pass, speaker labels, sorting</b><span>Always on this Mac.</span></div>
+        <div><b>Recording, draft, accurate pass, speaker labels, sorting</b><span>On this Mac, unless you assign a cloud client.</span></div>
         <span class="tag"><svg class="i"><use href="#i-lock"/></svg>Stays on your Mac</span>
       </div>
       <div class="pv-row">
@@ -898,7 +899,15 @@ civility</pre>
         <div><b id="pv-3">Write study notes and Anki cards</b><span>The transcript's text goes to Claude. Never the audio.</span></div>
         <button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-3" data-leaves="The transcript's text, to Claude" disabled></button>
       </div>
-      <p class="pv-note">Try the switches. The real ones are in Lectern under More settings…, and all three start off.</p>
+      <div class="pv-row">
+        <div><b id="pv-4">Cloud transcription client</b><span>Audio for the assigned pass goes to that API. Speaker labels stay here.</span></div>
+        <button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-4" data-leaves="Audio, to the cloud transcription client" disabled></button>
+      </div>
+      <div class="pv-row">
+        <div><b id="pv-5">Canvas word lists</b><span>The access token goes to your school's Canvas. Course documents are read on this Mac.</span></div>
+        <button class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-5" data-leaves="The Canvas access token, to your school's Canvas" disabled></button>
+      </div>
+      <p class="pv-note">Try the switches. The real ones are in Lectern, and all of them start off.</p>
     </div>
   </div>
 </section>
@@ -970,13 +979,13 @@ civility</pre>
     <div class="faq-side reveal">
       <p class="eyebrow" style="--c: var(--muted)">FAQ</p>
       <h2>Questions, <span class="lo">answered.</span></h2>
-      <p class="sub">The guide covers every setting, the record reminder, the GPU machine, how sorting decides, word lists and troubleshooting.</p>
+      <p class="sub">The guide covers every setting, the record reminder, the GPU machine, cloud clients, Canvas, how sorting decides, word lists and troubleshooting.</p>
       <a class="btn btn-ghost" href="https://github.com/Julian-Schwabecher/lectern/blob/main/docs/GUIDE.md">Read the guide<svg class="i"><use href="#i-arrow"/></svg></a>
     </div>
     <div class="qa reveal" style="--d: .12s">
       <details open>
         <summary>Does my audio ever leave my Mac?</summary>
-        <p>Not unless you turn something on. Recording, transcription, speaker labels and sorting all run on your Mac, and Lectern's folder lives in your own iCloud Drive. Three optional features send data elsewhere: an accurate pass on your own GPU machine, sorting with Claude Haiku, and study notes. Each one is off by default.</p>
+        <p>Not unless you turn something on. Recording, transcription, speaker labels and sorting all run on your Mac, and Lectern's folder lives in your own iCloud Drive. Optional features that send data elsewhere: an accurate pass on your own GPU machine, a cloud transcription client, Canvas word lists, sorting with Claude Haiku, and study notes. Each one is off by default.</p>
       </details>
       <details>
         <summary>Which Macs does it run on?</summary>
@@ -988,7 +997,7 @@ civility</pre>
       </details>
       <details>
         <summary>When does the accurate pass run?</summary>
-        <p>Between 1:00 and 7:00 at night, while the Mac is awake and plugged in. During setup you can let Lectern wake the Mac at 1:30 for it. One night clears more than a week of lectures. With a GPU machine of your own, the pass runs there as soon as a draft is ready.</p>
+        <p>Between 1:00 and 7:00 at night, while the Mac is awake and plugged in. During setup you can let Lectern wake the Mac at 1:30 for it. One night clears more than a week of lectures. With a GPU machine of your own, or a cloud client assigned to that pass, it runs as soon as a draft is ready.</p>
       </details>
       <details>
         <summary>Can I close the lid while I record?</summary>

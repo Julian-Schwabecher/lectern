@@ -1,0 +1,8 @@
+# Evening lectures and a Saturday class
+
+Monday 18:00-19:30 MATH101 lecture Hall 1130
+Tuesday 19:00-20:00 PHYS110 lecture Sci 102
+Wednesday 18:30-20:00 CS110 lecture Lab 102
+Saturday 10:00-11:00 MATH101 lecture Hall 1130
+Sunday 14:00-15:00 PHYS110 lecture Sci 102
+Monday 18:00-20:00 MATH101 lab Hall B025

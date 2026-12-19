@@ -1,0 +1,558 @@
+// Canvas: paste a school URL and an access token, list the classes that token can see,
+// and write a word list per class from that class's documents. The token sits in
+// canvas-token.json (mode 0600). Course files are saved under Meetings/Canvas/<class>/
+// on this Mac so slide matching can use the PDFs; nothing is sent anywhere except the
+// Canvas site the token belongs to.
+import Cocoa
+import PDFKit
+
+struct CanvasCourse: Codable, Equatable {
+    var id: Int
+    var name: String
+    var code: String
+    var className: String
+}
+
+struct CanvasAccount: Codable, Equatable {
+    var url: String
+    var user: String
+    var courses: [CanvasCourse]
+}
+
+enum CanvasError: LocalizedError {
+    case message(String)
+    var errorDescription: String? {
+        switch self { case .message(let s): return s }
+    }
+}
+
+func canvasAccountURL() -> URL {
+    if let p = env["CANVAS_FILE"], !p.isEmpty { return URL(fileURLWithPath: p) }
+    return lecternSupportDir.appendingPathComponent("canvas.json")
+}
+
+func canvasTokenURL() -> URL {
+    if let p = env["CANVAS_TOKEN_FILE"], !p.isEmpty { return URL(fileURLWithPath: p) }
+    return canvasAccountURL().deletingLastPathComponent().appendingPathComponent("canvas-token.json")
+}
+
+func loadCanvasAccount() -> CanvasAccount? {
+    guard let data = try? Data(contentsOf: canvasAccountURL()),
+          let account = try? JSONDecoder().decode(CanvasAccount.self, from: data),
+          !account.url.isEmpty else { return nil }
+    return account
+}
+
+func saveCanvasAccount(_ account: CanvasAccount) {
+    let url = canvasAccountURL()
+    try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let enc = JSONEncoder()
+    enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+    guard let data = try? enc.encode(account) else { return }
+    try? data.write(to: url, options: .atomic)
+}
+
+func loadCanvasToken() -> String {
+    guard let data = try? Data(contentsOf: canvasTokenURL()),
+          let obj = try? JSONDecoder().decode([String: String].self, from: data) else { return "" }
+    return (obj["token"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+func saveCanvasToken(_ token: String) {
+    let url = canvasTokenURL()
+    try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    guard let data = try? JSONEncoder().encode(["token": token]) else { return }
+    try? data.write(to: url, options: .atomic)
+    try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+}
+
+func clearCanvas() {
+    try? FileManager.default.removeItem(at: canvasAccountURL())
+    try? FileManager.default.removeItem(at: canvasTokenURL())
+}
+
+func canvasConnected() -> Bool {
+    loadCanvasAccount() != nil && !loadCanvasToken().isEmpty
+}
+
+/// School site: `q.utoronto.ca` or a full URL. http is only for a mock on this Mac.
+func canvasOrigin(_ raw: String) -> URL? {
+    var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if s.isEmpty { return nil }
+    if !s.contains("://") { s = "https://" + s }
+    guard var parts = URLComponents(string: s), let host = parts.host, !host.isEmpty else { return nil }
+    let scheme = (parts.scheme ?? "https").lowercased()
+    let local = host == "127.0.0.1" || host == "localhost"
+    if scheme == "https" || (scheme == "http" && local) {
+        parts.scheme = scheme
+        parts.path = ""
+        parts.query = nil
+        parts.fragment = nil
+        parts.user = nil
+        parts.password = nil
+        return parts.url
+    }
+    return nil
+}
+
+func canvasCleanToken(_ raw: String) -> String {
+    var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if s.lowercased().hasPrefix("bearer ") { s = String(s.dropFirst(7)).trimmingCharacters(in: .whitespaces) }
+    return s
+}
+
+func canvasSafeName(_ raw: String) -> String? {
+    var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    for ch in ["/", ":", "\\"] { s = s.replacingOccurrences(of: ch, with: " ") }
+    s = s.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+    return sanitizedClassName(s)
+}
+
+func canvasCourseCode(_ raw: String) -> String {
+    for tok in raw.split(whereSeparator: { $0.isWhitespace || $0 == "/" }) {
+        let t = String(tok).trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        if isCourseCode(t) { return t }
+        if isCourseCode(t.uppercased()) { return t.uppercased() }
+    }
+    return ""
+}
+
+func canvasClassName(code: String, name: String, id: Int, taken: Set<String>) -> String {
+    let base = canvasSafeName(code.isEmpty ? name : code) ?? "Course \(id)"
+    if !taken.contains(base) { return base }
+    return canvasSafeName("\(base) \(id)") ?? "Course \(id)"
+}
+
+func canvasStripHTML(_ html: String) -> String {
+    var s = html.replacingOccurrences(of: #"(?i)<br\s*/?>"#, with: "\n", options: .regularExpression)
+    s = s.replacingOccurrences(of: #"(?i)</(p|div|li|h[1-6]|tr|section|article)>"#, with: "\n", options: .regularExpression)
+    s = s.replacingOccurrences(of: #"<[^>]+>"#, with: " ", options: .regularExpression)
+    let entities = ["&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'", "&apos;": "'"]
+    for (k, v) in entities { s = s.replacingOccurrences(of: k, with: v) }
+    s = s.replacingOccurrences(of: #"[ \t]+"#, with: " ", options: .regularExpression)
+    return s
+}
+
+func canvasPDFText(_ url: URL) -> String {
+    guard let doc = PDFDocument(url: url) else { return "" }
+    var chunks: [String] = []
+    for i in 0..<min(doc.pageCount, 40) {
+        if let text = doc.page(at: i)?.string, !text.isEmpty { chunks.append(text) }
+    }
+    return chunks.joined(separator: "\n")
+}
+
+func unzipText(_ archive: URL, _ member: String) -> String? {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+    p.arguments = ["-p", archive.path, member]
+    let out = Pipe()
+    p.standardOutput = out
+    p.standardError = FileHandle.nullDevice
+    do { try p.run() } catch { return nil }
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    guard p.terminationStatus == 0 else { return nil }
+    return String(data: data, encoding: .utf8)
+}
+
+func canvasOfficeText(_ url: URL) -> String {
+    let ext = url.pathExtension.lowercased()
+    if ext == "docx" {
+        return canvasStripHTML(unzipText(url, "word/document.xml") ?? "")
+    }
+    if ext == "pptx" {
+        var chunks: [String] = []
+        for i in 1...40 {
+            guard let xml = unzipText(url, "ppt/slides/slide\(i).xml") else { break }
+            chunks.append(canvasStripHTML(xml))
+        }
+        return chunks.joined(separator: "\n")
+    }
+    return ""
+}
+
+func canvasFileText(_ url: URL) -> String {
+    let ext = url.pathExtension.lowercased()
+    switch ext {
+    case "pdf": return canvasPDFText(url)
+    case "docx", "pptx": return canvasOfficeText(url)
+    case "html", "htm":
+        return canvasStripHTML((try? String(contentsOf: url, encoding: .utf8)) ?? "")
+    case "rtf":
+        if let data = try? Data(contentsOf: url),
+           let attr = try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf],
+                                              documentAttributes: nil) {
+            return attr.string
+        }
+        return ""
+    default:
+        return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+    }
+}
+
+/// Meetings/Canvas/<class>/ : PDFs in Slides/, other documents in Resources/.
+func canvasClassDir(_ course: CanvasCourse) -> URL {
+    meetingsDir.appendingPathComponent("Canvas").appendingPathComponent(course.className)
+}
+
+func canvasStoredName(_ raw: String, ext: String) -> String {
+    var name = URL(fileURLWithPath: raw).lastPathComponent
+        .replacingOccurrences(of: "/", with: "-")
+        .replacingOccurrences(of: ":", with: "-")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    if name.isEmpty || name == "." || name == ".." { name = "file" }
+    if URL(fileURLWithPath: name).pathExtension.isEmpty { name += ".\(ext)" }
+    return name
+}
+
+func canvasPlace(_ dir: URL, _ name: String, used: inout Set<String>) -> URL {
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    var candidate = name
+    var i = 2
+    let stem = URL(fileURLWithPath: name).deletingPathExtension().lastPathComponent
+    let ext = URL(fileURLWithPath: name).pathExtension
+    while used.contains(candidate.lowercased()) {
+        candidate = ext.isEmpty ? "\(stem)-\(i)" : "\(stem)-\(i).\(ext)"
+        i += 1
+    }
+    used.insert(candidate.lowercased())
+    return dir.appendingPathComponent(candidate)
+}
+
+func canvasDocExt(_ name: String, contentType: String) -> String? {
+    let ext = URL(fileURLWithPath: name).pathExtension.lowercased()
+    let ok = ["pdf", "txt", "md", "text", "html", "htm", "docx", "pptx", "rtf", "csv"]
+    if ok.contains(ext) { return ext }
+    let t = contentType.lowercased()
+    if t.contains("pdf") { return "pdf" }
+    if t.contains("html") { return "html" }
+    if t.contains("wordprocessingml") { return "docx" }
+    if t.contains("presentationml") { return "pptx" }
+    if t.hasPrefix("text/") { return "txt" }
+    return nil
+}
+
+// MARK: HTTP
+
+private func canvasRaw(_ url: URL, token: String, timeout: TimeInterval = 30) throws -> (Data, HTTPURLResponse) {
+    var req = URLRequest(url: url, timeoutInterval: timeout)
+    req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    req.setValue("application/json", forHTTPHeaderField: "Accept")
+    let sem = DispatchSemaphore(value: 0)
+    var result: Result<(Data, HTTPURLResponse), Error>!
+    URLSession.shared.dataTask(with: req) { data, resp, err in
+        defer { sem.signal() }
+        if let err { result = .failure(err); return }
+        guard let data, let http = resp as? HTTPURLResponse else {
+            result = .failure(CanvasError.message("Canvas sent no reply."))
+            return
+        }
+        result = .success((data, http))
+    }.resume()
+    sem.wait()
+    return try result.get()
+}
+
+private func canvasMessage(_ data: Data, status: Int) -> String {
+    if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+        if let m = obj["message"] as? String, !m.isEmpty { return m }
+        if let errs = obj["errors"] as? [[String: Any]], let m = errs.first?["message"] as? String { return m }
+    }
+    if status == 401 { return "Canvas rejected the token." }
+    if status == 403 { return "This token cannot read that." }
+    if status == 404 { return "That Canvas address was not found." }
+    return "Canvas returned \(status)."
+}
+
+func canvasURL(_ origin: URL, path: String, query: String? = nil) -> URL {
+    var base = origin.absoluteString
+    if base.hasSuffix("/") { base.removeLast() }
+    let trimmed = path.hasPrefix("/") ? String(path.dropFirst()) : path
+    var s = "\(base)/api/v1/\(trimmed)"
+    if let query, !query.isEmpty { s += "?\(query)" }
+    return URL(string: s)!
+}
+
+func canvasAPI(_ origin: URL, path: String, token: String) throws -> Any {
+    let url = canvasURL(origin, path: path, query: "per_page=50")
+    let (data, http) = try canvasRaw(url, token: token)
+    guard (200..<300).contains(http.statusCode) else {
+        throw CanvasError.message(canvasMessage(data, status: http.statusCode))
+    }
+    return try JSONSerialization.jsonObject(with: data)
+}
+
+func canvasNext(_ http: HTTPURLResponse) -> URL? {
+    guard let link = http.value(forHTTPHeaderField: "Link") else { return nil }
+    for part in link.split(separator: ",") {
+        let bits = part.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard bits.count >= 2, bits[1].contains("rel=\"next\"") || bits[1].contains("rel=next") else { continue }
+        let raw = bits[0].trimmingCharacters(in: CharacterSet(charactersIn: "<>"))
+        return URL(string: raw)
+    }
+    return nil
+}
+
+func canvasList(_ origin: URL, path: String, token: String, query: String = "per_page=50") throws -> [[String: Any]] {
+    var url: URL? = canvasURL(origin, path: path, query: query)
+    var all: [[String: Any]] = []
+    var hops = 0
+    while let u = url, hops < 20 {
+        hops += 1
+        let (data, http) = try canvasRaw(u, token: token)
+        guard (200..<300).contains(http.statusCode) else {
+            throw CanvasError.message(canvasMessage(data, status: http.statusCode))
+        }
+        if let arr = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+            all.append(contentsOf: arr)
+        }
+        url = canvasNext(http)
+    }
+    return all
+}
+
+func canvasDownload(_ url: URL, token: String, dest: URL) throws {
+    let (data, http) = try canvasRaw(url, token: token, timeout: 60)
+    guard (200..<300).contains(http.statusCode) else {
+        throw CanvasError.message(canvasMessage(data, status: http.statusCode))
+    }
+    try data.write(to: dest, options: .atomic)
+}
+
+// MARK: connect and classes
+
+func canvasUser(origin: URL, token: String) throws -> String {
+    guard let obj = try canvasAPI(origin, path: "users/self", token: token) as? [String: Any] else {
+        throw CanvasError.message("Canvas did not say who this token belongs to.")
+    }
+    let name = (obj["name"] as? String) ?? (obj["short_name"] as? String) ?? ""
+    return name.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+func canvasCourses(origin: URL, token: String) throws -> [CanvasCourse] {
+    let rows = try canvasList(origin, path: "courses", token: token,
+                              query: "enrollment_state=active&include[]=term&per_page=50")
+    var taken = Set<String>()
+    var out: [CanvasCourse] = []
+    for row in rows {
+        if (row["access_restricted_by_date"] as? Bool) == true { continue }
+        let state = (row["workflow_state"] as? String) ?? "available"
+        if state == "deleted" || state == "completed" { continue }
+        guard let id = row["id"] as? Int else { continue }
+        let name = ((row["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let code = canvasCourseCode((row["course_code"] as? String) ?? "")
+        if name.isEmpty && code.isEmpty { continue }
+        let className = canvasClassName(code: code, name: name, id: id, taken: taken)
+        taken.insert(className)
+        out.append(CanvasCourse(id: id, name: name.isEmpty ? className : name, code: code, className: className))
+        if out.count >= 24 { break }
+    }
+    return out.sorted { $0.className.localizedCaseInsensitiveCompare($1.className) == .orderedAscending }
+}
+
+func connectCanvas(url rawURL: String, token rawToken: String) throws -> CanvasAccount {
+    guard let origin = canvasOrigin(rawURL) else {
+        throw CanvasError.message("A Canvas address looks like https://canvas.school.edu.")
+    }
+    let token = canvasCleanToken(rawToken)
+    if token.isEmpty { throw CanvasError.message("Paste the access token from Canvas.") }
+    let user = try canvasUser(origin: origin, token: token)
+    let courses = try canvasCourses(origin: origin, token: token)
+    let account = CanvasAccount(url: origin.absoluteString, user: user, courses: courses)
+    saveCanvasToken(token)
+    saveCanvasAccount(account)
+    return account
+}
+
+func refreshCanvasCourses() throws -> CanvasAccount {
+    guard var account = loadCanvasAccount(), let origin = canvasOrigin(account.url) else {
+        throw CanvasError.message("Connect Canvas first.")
+    }
+    let token = loadCanvasToken()
+    if token.isEmpty { throw CanvasError.message("Connect Canvas first.") }
+    account.user = try canvasUser(origin: origin, token: token)
+    account.courses = try canvasCourses(origin: origin, token: token)
+    saveCanvasAccount(account)
+    return account
+}
+
+// MARK: documents and word lists
+
+private let canvasDocLimit = 40
+private let canvasPageLimit = 20
+private let canvasFileCap = 15_000_000
+
+func canvasCourseText(origin: URL, token: String, course: CanvasCourse) -> String {
+    var chunks: [String] = []
+    let root = canvasClassDir(course)
+    let slides = root.appendingPathComponent("Slides")
+    let resources = root.appendingPathComponent("Resources")
+    try? FileManager.default.createDirectory(at: slides, withIntermediateDirectories: true)
+    try? FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+    var usedSlides = Set<String>()
+    var usedResources = Set<String>()
+    if let obj = try? canvasAPI(origin, path: "courses/\(course.id)", token: token) as? [String: Any],
+       let syllabus = obj["syllabus_body"] as? String, !syllabus.isEmpty {
+        let dest = root.appendingPathComponent("syllabus.html")
+        try? syllabus.write(to: dest, atomically: true, encoding: .utf8)
+        chunks.append(canvasStripHTML(syllabus))
+    }
+    if let files = try? canvasList(origin, path: "courses/\(course.id)/files", token: token) {
+        var n = 0
+        for file in files {
+            if n >= canvasDocLimit { break }
+            if (file["locked"] as? Bool) == true || (file["hidden"] as? Bool) == true { continue }
+            let name = (file["display_name"] as? String) ?? (file["filename"] as? String) ?? "file"
+            let type = (file["content-type"] as? String) ?? (file["content_type"] as? String) ?? ""
+            guard let ext = canvasDocExt(name, contentType: type) else { continue }
+            let size = (file["size"] as? Int) ?? 0
+            if size > canvasFileCap { continue }
+            guard let href = file["url"] as? String, let url = URL(string: href) else { continue }
+            let stored = canvasStoredName(name, ext: ext)
+            let dest = ext == "pdf"
+                ? canvasPlace(slides, stored, used: &usedSlides)
+                : canvasPlace(resources, stored, used: &usedResources)
+            do { try canvasDownload(url, token: token, dest: dest) } catch { continue }
+            n += 1
+            let text = canvasFileText(dest)
+            if !text.isEmpty { chunks.append(text) }
+        }
+    }
+    if let pages = try? canvasList(origin, path: "courses/\(course.id)/pages", token: token) {
+        for page in pages.prefix(canvasPageLimit) {
+            guard let slug = page["url"] as? String, !slug.isEmpty else { continue }
+            let encoded = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
+            guard let obj = try? canvasAPI(origin, path: "courses/\(course.id)/pages/\(encoded)", token: token) as? [String: Any],
+                  let body = obj["body"] as? String, !body.isEmpty else { continue }
+            let dest = canvasPlace(resources, canvasStoredName(slug, ext: "html"), used: &usedResources)
+            try? body.write(to: dest, atomically: true, encoding: .utf8)
+            chunks.append(canvasStripHTML(body))
+        }
+    }
+    return chunks.joined(separator: "\n")
+}
+
+/// Terms that appear in only one class. A word two courses share cannot tell them apart.
+func uniqueClassTerms(_ byClass: [String: [String]]) -> [String: [String]] {
+    var counts: [String: Int] = [:]
+    for terms in byClass.values {
+        for key in Set(terms.map { $0.lowercased() }) {
+            counts[key, default: 0] += 1
+        }
+    }
+    var out: [String: [String]] = [:]
+    for (cls, terms) in byClass {
+        out[cls] = terms.filter { counts[$0.lowercased()] == 1 }
+    }
+    return out
+}
+
+func canvasMatchLine(_ course: CanvasCourse) -> [String] {
+    var names: [String] = []
+    var seen = Set<String>()
+    for raw in [course.code, course.name, course.className] {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { continue }
+        let key = t.lowercased()
+        if seen.contains(key) { continue }
+        seen.insert(key)
+        names.append(t)
+    }
+    return names
+}
+
+func existingVocabTerms(_ text: String) -> Set<String> {
+    var out = Set<String>()
+    for line in text.split(separator: "\n") {
+        let s = line.trimmingCharacters(in: .whitespaces)
+        if s.isEmpty || s.hasPrefix("#") || s.hasPrefix("@") { continue }
+        let term = s.split(separator: ":").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? s
+        if !term.isEmpty { out.insert(term.lowercased()) }
+    }
+    return out
+}
+
+func writeCanvasWordList(_ course: CanvasCourse, terms: [String], vocab: URL) throws -> String {
+    try FileManager.default.createDirectory(at: vocab, withIntermediateDirectories: true)
+    let dest = vocab.appendingPathComponent("\(course.className).txt")
+    let match = canvasMatchLine(course)
+    if FileManager.default.fileExists(atPath: dest.path) {
+        var text = (try? String(contentsOf: dest, encoding: .utf8)) ?? ""
+        if vocabIsNoClass(text) { return "\(course.className): a one-off list, left as it is." }
+        var have = existingVocabTerms(text)
+        var added: [String] = []
+        if !text.contains("@match:"), !match.isEmpty {
+            text = "@match: \(match.joined(separator: ", "))\n" + text
+        }
+        if !text.contains("@about:"), !course.name.isEmpty {
+            text += (text.hasSuffix("\n") ? "" : "\n") + "@about: \(course.name)\n"
+        }
+        for term in terms where !have.contains(term.lowercased()) {
+            added.append(term)
+            have.insert(term.lowercased())
+        }
+        if !added.isEmpty {
+            if !text.hasSuffix("\n") { text += "\n" }
+            text += added.joined(separator: "\n") + "\n"
+        }
+        try text.write(to: dest, atomically: true, encoding: .utf8)
+        return added.isEmpty ? "\(course.className): already had these words." : "\(course.className): \(added.count) new words."
+    }
+    var body = "# \(course.className). Started from Canvas on \(stamp(Date(), "yyyy-MM-dd")).\n"
+    body += "# Guesses. Delete ordinary words, and any term another class would also say.\n"
+    if !match.isEmpty { body += "@match: \(match.joined(separator: ", "))\n" }
+    if !course.name.isEmpty { body += "@about: \(course.name)\n" }
+    body += "\n"
+    if !terms.isEmpty { body += terms.joined(separator: "\n") + "\n" }
+    try body.write(to: dest, atomically: true, encoding: .utf8)
+    return "\(course.className): \(terms.count) words."
+}
+
+func buildCanvasWordLists() throws -> [String] {
+    guard let account = loadCanvasAccount(), let origin = canvasOrigin(account.url) else {
+        throw CanvasError.message("Connect Canvas first.")
+    }
+    let token = loadCanvasToken()
+    if token.isEmpty { throw CanvasError.message("Connect Canvas first.") }
+    let courses = account.courses.isEmpty ? try canvasCourses(origin: origin, token: token) : account.courses
+    if courses.isEmpty { throw CanvasError.message("This token sees no classes.") }
+    var byClass: [String: [String]] = [:]
+    for course in courses {
+        let text = canvasCourseText(origin: origin, token: token, course: course)
+        byClass[course.className] = courseTerms(in: text, limit: 120)
+    }
+    let unique = uniqueClassTerms(byClass)
+    var notes: [String] = []
+    for course in courses {
+        do {
+            notes.append(try writeCanvasWordList(course, terms: unique[course.className] ?? [], vocab: vocabDir))
+        } catch {
+            notes.append("\(course.className): could not write the word list (\(error.localizedDescription)).")
+        }
+    }
+    return notes
+}
+
+/// `--selftest-canvas <base> <token> <folder>`: connect to a mock Canvas, list classes, write unique word lists.
+func selftestCanvas(base: String, token: String, folder: URL) {
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try? FileManager.default.createDirectory(at: vocabDir, withIntermediateDirectories: true)
+    var lines: [String] = []
+    do {
+        let account = try connectCanvas(url: base, token: token)
+        lines.append("user: \(account.user)")
+        lines.append("url: \(account.url)")
+        lines.append("classes: \(account.courses.map(\.className).joined(separator: ", "))")
+        lines.append("token stored: \(loadCanvasToken() == canvasCleanToken(token) ? "yes" : "no")")
+        let saved = (try? String(contentsOf: canvasAccountURL(), encoding: .utf8)) ?? ""
+        lines.append("token in account file: \(saved.contains(canvasCleanToken(token)) ? "yes" : "no")")
+        let notes = try buildCanvasWordLists()
+        lines.append(contentsOf: notes)
+        let refreshed = try refreshCanvasCourses()
+        lines.append("refreshed: \(refreshed.courses.count)")
+    } catch {
+        lines.append("error: \(error.localizedDescription)")
+    }
+    try? lines.joined(separator: "\n").write(to: folder.appendingPathComponent("canvas.txt"), atomically: true, encoding: .utf8)
+}

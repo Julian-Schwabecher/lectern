@@ -3,6 +3,7 @@
 
 Pipeline per file:
   ffmpeg -> 16 kHz mono WAV
+  measure peak, loudness, clipping, and rumble into the transcript JSON
   FluidAudio `cohere-transcribe` (Cohere Transcribe 2.0 Nano, word timestamps)
   or FluidAudio `transcribe` (Parakeet TDT, word timestamps)
   FluidAudio diarizer (`process` = pyannote community-1, or `nemotron3-diarize`)
@@ -19,6 +20,7 @@ Hint the number of speakers in the file name for better labels, e.g.
 
 from __future__ import annotations
 
+import array
 import difflib
 import fcntl
 import json
@@ -31,6 +33,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
+import wave
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -86,6 +90,9 @@ REPLACED = MEETINGS_DIR / "Replaced"
 NOTICES = MEETINGS_DIR / "notices.json"
 # Per-class vocabulary: Vocab/<Class>.txt (+ Vocab/_common.txt for everything).
 VOCAB = MEETINGS_DIR / "Vocab"
+# Public live draft other tools can read while a lecture is still recording.
+LIVE_PUBLISH = MEETINGS_DIR / "live-draft.json"
+LIVE_SCHEMA = 1
 
 FLUIDAUDIO = _fluid_bin()
 # "pyannote" (community-1, any number of speakers, honours speaker-count hint)
@@ -96,8 +103,8 @@ DIARIZER = os.environ.get("DIARIZER", "pyannote")
 ASR_MODEL = os.environ.get("ASR_MODEL", "cohere-nano")
 PARAKEET_MODELS = {"v2", "v3", "110m", "ultra", "redux", "tdt-ctc-110m"}
 COHERE_FAST = {"cohere-nano": "2.0-nano", "cohere2": "2.0"}
-DRAFT_ENGINES = {"parakeet", "cohere"}
-ACCURATE_ENGINES = {"qwen3-asr", "cohere-asr"}
+DRAFT_ENGINES = {"parakeet", "cohere", "cloud"}
+ACCURATE_ENGINES = {"qwen3-asr", "cohere-asr", "cloud-asr"}
 # Skip files modified in the last N seconds (still recording / still syncing).
 SETTLE_SECONDS = int(os.environ.get("SETTLE_SECONDS", "60"))
 # Only process when plugged in. TRANSCRIBE_WHEN is the setup window's timing:
@@ -133,8 +140,13 @@ REMOTE_DIR = os.environ.get("ACCURATE_REMOTE_DIR", "meeting-asr")  # on the host
 WAIT_MINUTES = int(os.environ.get("ACCURATE_WAIT_MINUTES", "10"))
 # Version of the accurate pass written into each transcript (`pipeline`); --redo-all redoes older
 # ones. 1 = diarizer segments only (until 2026-10-21), 2 = draft turns + checks (no `pipeline`
-# key, has `draft_turns_kept`), 3 = + audio-quality rating and Instructor/Student labels.
-ACCURATE_VERSION = 3
+# key, has `draft_turns_kept`), 3 = + audio-quality rating and Instructor/Student labels,
+# 4 = Cohere word times from the accurate model, not draft times stretched onto the new text.
+ACCURATE_VERSION = 4
+# Handoff version written into every transcript JSON (`schema_version`). `status` is
+# `draft` on the fast pass and on `.fast.json`, `draft-only` when the accurate pass is
+# off, and `accurate` after the accurate pass. `ready` is true when the file is finished.
+SCHEMA_VERSION = 1
 # Add the matched slides' distinctive words to the accurate model's hotwords (slides.py). Off
 # until the reference clips show it helps; the slide markers in the transcript are always on.
 SLIDE_TERMS = os.environ.get("SLIDE_TERMS", "0") == "1"
@@ -182,6 +194,8 @@ class Word:
     text: str
     start: float
     end: float
+    guessed: bool = False  # True when the time was filled in, not measured by a model
+    confidence: float | None = None  # draft model's score, 0-1; null when the text was rewritten
 
 
 @dataclass
@@ -200,6 +214,7 @@ class Turn:
     words: list[Word] | None = None  # None: this turn has no word times
     kept_draft: bool = False  # accurate pass failed; draft text kept, marked [unclear]
     alias: bool = False       # vocab alias rewrote this turn's text
+    words_from: str | None = None  # draft, aligned, or accurate
 
 
 # ---------------------------------------------------------------- steps
@@ -217,7 +232,90 @@ def to_wav(src: Path, dst: Path) -> None:
          "-c:a", "pcm_s16le", dst])
 
 
+def _dbfs(level: float) -> float:
+    """dB relative to full scale. Silence is reported as -120, not -inf."""
+    return -120.0 if level <= 0 else 20.0 * math.log10(level)
+
+
+def measure_acoustics(wav: Path) -> dict:
+    """Peak, loudness, clipping, and rumble of the 16 kHz WAV the models hear.
+
+    peak_dbfs / loudness_dbfs: loudest sample and whole-file RMS, dB relative to
+    full scale (0 is the rail). clip_share: fraction of samples at full scale.
+    rumble_share: fraction of energy an 80 Hz high-pass removes (HVAC, thumps).
+    """
+    peak = 0
+    sumsq = 0.0
+    rumble_sq = 0.0
+    clipped = 0
+    n = 0
+    prev_x = 0.0
+    prev_y = 0.0
+    with wave.open(str(wav), "rb") as w:
+        if w.getnchannels() != 1 or w.getsampwidth() != 2 or w.getcomptype() != "NONE":
+            raise ValueError("acoustics need a 16-bit mono PCM WAV")
+        sr = w.getframerate() or 16000
+        dt = 1.0 / sr
+        rc = 1.0 / (2.0 * math.pi * 80.0)
+        alpha = rc / (rc + dt)
+        while True:
+            raw = w.readframes(sr)
+            if not raw:
+                break
+            samples = array.array("h")
+            samples.frombytes(raw)
+            if sys.byteorder != "little":
+                samples.byteswap()
+            for s in samples:
+                a = -s if s < 0 else s
+                if a > peak:
+                    peak = a
+                if a >= 32767:
+                    clipped += 1
+                x = s / 32768.0
+                sumsq += x * x
+                y = alpha * (prev_y + x - prev_x)
+                r = x - y
+                rumble_sq += r * r
+                prev_x = x
+                prev_y = y
+            n += len(samples)
+    if n == 0:
+        return {"peak_dbfs": -120.0, "loudness_dbfs": -120.0,
+                "clip_share": 0.0, "rumble_share": 0.0}
+    rms = math.sqrt(sumsq / n)
+    rumble = 0.0 if sumsq <= 0 else min(1.0, rumble_sq / sumsq)
+    return {"peak_dbfs": round(_dbfs(peak / 32768.0), 1),
+            "loudness_dbfs": round(_dbfs(rms), 1),
+            "clip_share": round(clipped / n, 6),
+            "rumble_share": round(rumble, 3)}
+
+
+def acoustics_of_wav(wav: Path) -> dict | None:
+    """Measure wav; a failure is logged and left out of the transcript."""
+    try:
+        return measure_acoustics(wav)
+    except Exception as e:
+        log(f"acoustics skipped for {wav.name}: {e}")
+        return None
+
+
+def acoustics_of_recording(audio: Path) -> dict | None:
+    """Convert audio to the 16 kHz WAV the models hear, then measure it."""
+    try:
+        with tempfile.TemporaryDirectory(prefix="meeting-acoustics-") as tmp:
+            wav = Path(tmp) / "audio.wav"
+            to_wav(audio, wav)
+            return measure_acoustics(wav)
+    except Exception as e:
+        log(f"acoustics skipped for {audio.name}: {e}")
+        return None
+
+
 def draft_engine() -> str:
+    import cloud_clients
+    if cloud_clients.active("draft"):
+        return "cloud"
     return "cohere" if ASR_MODEL in COHERE_FAST else "parakeet"
 
 
@@ -305,7 +403,36 @@ def transcribe_cohere(wav: Path, vocab: Path | None = None) -> list[Word]:
     return words
 
 
+def transcribe_cloud(wav: Path, vocab: Path | None = None) -> list[Word]:
+    import cloud_clients
+    client = cloud_clients.active("draft")
+    if not client:
+        raise RuntimeError("no cloud client is assigned to the draft")
+    prompt = " ".join(vocab_terms(vocab)[:40]) if vocab else None
+    log(f"draft: sending {wav.name} to {cloud_clients.client_label(client)}")
+    raw = cloud_clients.transcribe_words(wav, client, prompt)
+    words = [Word(text, start, end) for text, start, end in raw if text]
+    if not words:
+        raise RuntimeError(f"{cloud_clients.client_label(client)} returned no speech")
+    if vocab:
+        words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
+    return words
+
+
+def word_confidence(raw) -> float | None:
+    """A draft model's word score, or None when the model did not give one."""
+    if raw is None or raw == "":
+        return None
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return None
+
+
 def transcribe(wav: Path, out_json: Path, vocab: Path | None = None) -> list[Word]:
+    import cloud_clients
+    if cloud_clients.active("draft"):
+        return transcribe_cloud(wav, vocab)
     if ASR_MODEL in COHERE_FAST:
         return transcribe_cohere(wav, vocab)
     cmd = [FLUIDAUDIO, "transcribe", wav, "--model-version", ASR_MODEL,
@@ -315,7 +442,8 @@ def transcribe(wav: Path, out_json: Path, vocab: Path | None = None) -> list[Wor
     run(cmd)
     data = json.loads(out_json.read_text())
     words = [
-        Word(w["word"].strip(), float(w["startTime"]), float(w["endTime"]))
+        Word(w["word"].strip(), float(w["startTime"]), float(w["endTime"]),
+             confidence=word_confidence(w.get("confidence")))
         for w in data.get("wordTimings", [])
         if w["word"].strip()
     ]
@@ -451,7 +579,9 @@ def load_draft_cache(audio: Path, duration: float) -> list[Word] | None:
         return None
     if data.get("model") != ASR_MODEL or not data.get("complete"):
         return None
-    words = [Word(w["text"], float(w["start"]), float(w["end"]))
+    words = [Word(w["text"], float(w["start"]), float(w["end"]),
+                  guessed=bool(w.get("guessed")),
+                  confidence=word_confidence(w.get("confidence")))
              for w in data.get("words") or [] if w.get("text")]
     if not words:
         return None
@@ -468,7 +598,56 @@ def wait_for_draft_cache(audio: Path, timeout: float = 180.0) -> None:
         time.sleep(0.4)
 
 
-def live_draft(audio: Path, cache: Path, stop_file: Path) -> int:
+def atomic_write(path: Path, text: str) -> None:
+    """Write beside the target, then rename, so a reader never sees a half file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text)
+    tmp.replace(path)
+
+
+def live_publish_payload(audio: Path, words: list[Word], committed: float, duration: float,
+                         complete: bool, title: str | None = None, cls: str | None = None,
+                         started_at: str | None = None) -> dict:
+    """The documented live-draft JSON. Words match the finished transcript's word objects."""
+    return {
+        "schema": LIVE_SCHEMA,
+        "stage": "live",
+        "source": audio.name,
+        "title": title or "",
+        "started_at": started_at,
+        "duration": round(duration, 3),
+        "committed": round(committed, 3),
+        "complete": complete,
+        "engine": draft_engine(),
+        "asr_model": ASR_MODEL,
+        "class": cls,
+        "words": [asdict(w) for w in words],
+    }
+
+
+def write_live_publish(path: Path, audio: Path, words: list[Word], committed: float,
+                       duration: float, complete: bool, title: str | None = None,
+                       cls: str | None = None, started_at: str | None = None) -> None:
+    atomic_write(path, json.dumps(live_publish_payload(
+        audio, words, committed, duration, complete, title, cls, started_at), indent=2) + "\n")
+
+
+def clear_live_publish(path: Path | None = None) -> None:
+    target = path or LIVE_PUBLISH
+    try:
+        target.unlink()
+    except FileNotFoundError:
+        pass
+    try:
+        target.with_name(target.name + ".tmp").unlink()
+    except FileNotFoundError:
+        pass
+
+
+def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None = None,
+               title: str | None = None, cls: str | None = None,
+               started_at: str | None = None) -> int:
     """Transcribe finished chunks at full speed, then sleep until more audio arrives."""
     if not fast_pass_allowed():
         log("live draft: skipped until this Mac is allowed to transcribe")
@@ -477,7 +656,15 @@ def live_draft(audio: Path, cache: Path, stop_file: Path) -> int:
     words: list[Word] = []
     committed = 0.0
     log(f"live draft: watching {audio.name}")
+
+    def publish_now(duration: float, complete: bool) -> None:
+        if publish is None:
+            return
+        write_live_publish(publish, audio, words, committed, duration, complete,
+                           title, cls, started_at)
+
     try:
+        publish_now(audio_duration(audio) if audio.exists() else 0.0, False)
         while True:
             stopping = stop_file.exists()
             if not audio.exists():
@@ -501,16 +688,18 @@ def live_draft(audio: Path, cache: Path, stop_file: Path) -> int:
                     end_t = w.end + start
                     if start_t + 0.02 < committed:
                         continue
-                    kept.append(Word(w.text, start_t, end_t))
+                    kept.append(Word(w.text, start_t, end_t, w.guessed, w.confidence))
                 words.extend(kept)
                 committed = end
                 write_draft_cache(cache, words, committed, complete=False)
+                publish_now(duration, False)
                 log(f"live draft: {committed:.0f}s cached, {len(words)} words")
                 continue  # burst again if more audio is already waiting
             if stopping:
                 break
             time.sleep(LIVE_POLL_S)
         write_draft_cache(cache, words, committed, complete=True)
+        publish_now(audio_duration(audio) if audio.exists() else committed, True)
         log(f"live draft: finished {audio.name}, {len(words)} words")
         return 0
     except Exception as e:
@@ -544,6 +733,85 @@ def live_selftest() -> int:
         write_draft_cache(cache, words, 1.0, complete=True)
         if load_draft_cache(audio, 20.0) is not None:
             problems.append("a short cache was reused for a long file")
+        published = inbox / "live-draft.json"
+        write_live_publish(published, audio, words, 1.0, 1.2, False, "Calculus", "Calculus",
+                           "2026-12-19T16:00:00")
+        live = json.loads(published.read_text())
+        need = {"schema", "stage", "source", "title", "started_at", "duration", "committed",
+                "complete", "engine", "asr_model", "class", "words"}
+        if set(live) != need:
+            problems.append(f"live draft JSON keys were {sorted(live)}")
+        if live.get("schema") != LIVE_SCHEMA or live.get("stage") != "live" or live.get("complete"):
+            problems.append("live draft JSON stage was wrong while recording")
+        if [w.get("text") for w in live.get("words") or []] != ["Hello", "class."]:
+            problems.append("live draft JSON words did not match the cache")
+        if any(k not in (live.get("words") or [{}])[0] for k in ("text", "start", "end")):
+            problems.append("live draft JSON words were missing text/start/end")
+        write_live_publish(published, audio, words, 1.0, 1.2, True, "Calculus", "Calculus",
+                           "2026-12-19T16:00:00")
+        if not json.loads(published.read_text()).get("complete"):
+            problems.append("live draft JSON did not mark the finished recording complete")
+        if published.with_name(published.name + ".tmp").exists():
+            problems.append("live draft JSON left a temp file behind")
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
+def _write_tone(path: Path, hz: float, seconds: float = 1.0, amp: float = 0.2,
+                sr: int = 16000, clip: bool = False) -> None:
+    n = int(seconds * sr)
+    samples = array.array("h")
+    for i in range(n):
+        v = amp * math.sin(2 * math.pi * hz * i / sr)
+        if clip:
+            v = 1.0 if v >= 0 else -1.0
+        samples.append(max(-32768, min(32767, int(v * 32767))))
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(samples.tobytes())
+
+
+def acoustics_selftest() -> int:
+    """Peak, loudness, clipping, and rumble on made-up WAVs, then the JSON field."""
+    problems = []
+
+    def check(name: str, got, want) -> None:
+        if got != want:
+            problems.append(f"{name}: want {want!r}, got {got!r}")
+
+    with tempfile.TemporaryDirectory(prefix="meeting-acoustics-test-") as tmp:
+        tmp = Path(tmp)
+        quiet = tmp / "quiet.wav"
+        loud = tmp / "loud.wav"
+        rumble = tmp / "rumble.wav"
+        clipped = tmp / "clipped.wav"
+        silent = tmp / "silent.wav"
+        _write_tone(quiet, 1000, amp=0.05)
+        _write_tone(loud, 1000, amp=0.8)
+        _write_tone(rumble, 40, amp=0.5)
+        _write_tone(clipped, 1000, amp=1.0, clip=True)
+        _write_tone(silent, 1000, amp=0.0)
+        q, l, r, c, s = (measure_acoustics(p) for p in (quiet, loud, rumble, clipped, silent))
+        check("quiet peak", q["peak_dbfs"] < -20, True)
+        check("loud louder than quiet", l["loudness_dbfs"] > q["loudness_dbfs"] + 15, True)
+        check("1 kHz is not rumble", q["rumble_share"] < 0.05, True)
+        check("40 Hz is rumble", r["rumble_share"] > 0.5, True)
+        check("clipped peak", c["peak_dbfs"] >= -0.1, True)
+        check("clipped share", c["clip_share"] > 0.9, True)
+        check("silence", (s["peak_dbfs"], s["loudness_dbfs"], s["clip_share"], s["rumble_share"]),
+              (-120.0, -120.0, 0.0, 0.0))
+        folder = tmp / "Transcripts"
+        turns = [Turn("Speaker 1", 0.0, 1.0, "A quiet tone.", None)]
+        write_outputs("tone", Path("tone.wav"), turns, 1.0, folder, acoustics=q)
+        written = json.loads((folder / "tone.json").read_text())
+        check("json acoustics", written.get("acoustics"), q)
+        check("json keys", sorted(written["acoustics"]),
+              ["clip_share", "loudness_dbfs", "peak_dbfs", "rumble_share"])
     if problems:
         print("FAILED: " + "; ".join(problems))
         return 1
@@ -583,13 +851,19 @@ def detect_class(src: Path) -> str | None:
     and is never auto-sorted into a class."""
     if src.parent.parent == INBOX:
         return src.parent.name
+    # "2026-09-10 14.01 Meeting" starts with a timestamp. A course code like 14.01
+    # must not match that clock time.
+    stem = src.stem
+    timed = re.match(r"^\d{4}-\d{2}-\d{2} \d{2}\.\d{2}\s*", stem)
+    if timed:
+        stem = stem[timed.end():]
     candidates = [(pat, f.stem) for f in class_files() for pat in class_patterns(f)]
     for pat, cls in sorted(candidates, key=lambda c: -len(c[0])):  # most specific first
-        if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", src.stem, re.I):
+        if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", stem, re.I):
             return cls
     events = [(pat, f.stem) for f in noclass_files() for pat in class_patterns(f)]
     for pat, name in sorted(events, key=lambda c: -len(c[0])):
-        if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", src.stem, re.I):
+        if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", stem, re.I):
             return name
     return None
 
@@ -1092,6 +1366,46 @@ def classify(text: str, when: datetime | None, minutes: float | None = None,
     return None, f"timetable: {t_why}; content: {c_why}"
 
 
+def resolve_audio_path(raw: str | None) -> Path | None:
+    """A JSON `audio` value: absolute, or relative to Meetings."""
+    if not raw:
+        return None
+    path = Path(raw)
+    return path if path.is_absolute() else MEETINGS_DIR / path
+
+
+def stored_audio_path(audio: Path | str | None) -> str | None:
+    """Meetings-relative when the recording lives in Meetings; otherwise the path as given.
+
+    A relative path stays valid after the Inbox file is moved to Processed/, and
+    after Meetings itself moves (iCloud Drive to Documents, say).
+    """
+    path = resolve_audio_path(str(audio) if audio else None)
+    if path is None:
+        return None
+    try:
+        return path.resolve().relative_to(MEETINGS_DIR.resolve()).as_posix()
+    except (ValueError, OSError):
+        return str(path)
+
+
+def rewrite_audio_path(json_path: Path) -> None:
+    """Turn an absolute Meetings audio path into a Meetings-relative one."""
+    if not json_path.is_file():
+        return
+    try:
+        data = json.loads(json_path.read_text())
+    except (OSError, ValueError):
+        return
+    if not isinstance(data, dict) or "audio" not in data:
+        return
+    stored = stored_audio_path(data.get("audio") if isinstance(data.get("audio"), str) else None)
+    if stored == data.get("audio"):
+        return
+    data["audio"] = stored
+    json_path.write_text(json.dumps(data, indent=2))
+
+
 def class_folder(cls: str | None) -> Path | None:
     """The "@folder: ~/School/MATH101/Lectures" line in Vocab/<cls>.txt, if any."""
     vf = VOCAB / f"{cls}.txt" if cls else None
@@ -1104,18 +1418,26 @@ def class_folder(cls: str | None) -> Path | None:
     return None
 
 
+# Current lecture files copied into a class's @folder. The draft kept as .fast.* stays in
+# Transcripts/ only: a course folder holds the transcript other tools should read.
+PUBLISH_EXTS = (".md", ".json", ".srt", ".notes.md", ".otter-summary.txt")
+
+
 def publish(cls: str | None, stem: str, out_dir: Path) -> Path | None:
-    """Copy the readable transcript (+ Otter summary) into the class's course folder.
+    """Copy the current transcript, JSON, SRT (+ notes and Otter summary) into the class's
+    course folder.
 
     iCloud Transcripts/ stays the source of truth; this is a convenience copy that
     the accurate pass overwrites when it replaces the draft. Classes without a
-    @folder line are left in iCloud only.
+    @folder line are left in iCloud only. `.fast.json` is never copied.
     """
     dest = class_folder(cls)
     if not dest:
         return None
     dest.mkdir(parents=True, exist_ok=True)
-    for ext in (".md", ".notes.md", ".otter-summary.txt"):
+    rewrite_audio_path(out_dir / f"{stem}.json")
+    rewrite_audio_path(out_dir / f"{stem}.fast.json")
+    for ext in PUBLISH_EXTS:
         src = out_dir / f"{stem}{ext}"
         if src.exists():
             shutil.copy2(src, dest / src.name)
@@ -1263,7 +1585,8 @@ def realign(words: list[Word], text: str) -> list[Word]:
     out: list[Word] = []
     for op, i1, i2, j1, j2 in sm.get_opcodes():
         if op == "equal":
-            out += [Word(new[j], words[i].start, words[i].end)
+            # Same spoken word: keep the draft score. Punctuation may still change.
+            out += [Word(new[j], words[i].start, words[i].end, words[i].guessed, words[i].confidence)
                     for i, j in zip(range(i1, i2), range(j1, j2))]
         elif op in ("replace", "insert"):
             if i2 > i1:
@@ -1271,7 +1594,9 @@ def realign(words: list[Word], text: str) -> list[Word]:
             else:  # pure insertion: zero-width at the previous word's end
                 start = end = out[-1].end if out else 0.0
             step = (end - start) / (j2 - j1)
-            out += [Word(new[j], start + k * step, start + (k + 1) * step)
+            # The new words share a measured span, but their own times were not heard.
+            # The draft score belonged to the old wording.
+            out += [Word(new[j], start + k * step, start + (k + 1) * step, True)
                     for k, j in enumerate(range(j1, j2))]
         # "delete": drop the old words
     return out
@@ -1350,7 +1675,7 @@ def build_turns(words: list[Word], labels: list[str], max_gap: float = 3.0) -> l
             turns[-1].end = w.end
             turns[-1].words.append(w)
         else:
-            turns.append(Turn(spk, w.start, w.end, w.text, [w]))
+            turns.append(Turn(spk, w.start, w.end, w.text, [w], words_from="draft"))
     return turns
 
 
@@ -1384,7 +1709,8 @@ def _join_words(words: list[Word]) -> str:
 
 def _turn_from_words(speaker: str, words: list[Word], like: Turn | None = None) -> Turn:
     return Turn(speaker, words[0].start, words[-1].end, _join_words(words), list(words),
-                kept_draft=bool(like and like.kept_draft), alias=bool(like and like.alias))
+                kept_draft=bool(like and like.kept_draft), alias=bool(like and like.alias),
+                words_from=like.words_from if like else None)
 
 
 def _sentence_end(word: str) -> bool:
@@ -1406,7 +1732,8 @@ def _words_or_guess(turn: Turn) -> list[Word]:
         return []
     span = max(turn.end - turn.start, 0.01)
     step = span / len(bits)
-    return [Word(w, turn.start + i * step, turn.start + (i + 1) * step) for i, w in enumerate(bits)]
+    return [Word(w, turn.start + i * step, turn.start + (i + 1) * step, True)
+            for i, w in enumerate(bits)]
 
 
 def _best_cut(words: list[Word]) -> int:
@@ -1462,14 +1789,25 @@ def split_sentences(turn: Turn) -> list[Turn]:
     return out or [turn]
 
 
+def _with_unclear(turn: Turn) -> Turn:
+    """Put [unclear] on a turn that kept the draft, without doubling the mark."""
+    if turn.kept_draft and turn.text and not turn.text.startswith("[unclear]"):
+        turn.text = f"[unclear] {turn.text}"
+    return turn
+
+
 def _merge_same_speaker(turns: list[Turn]) -> list[Turn]:
     merged: list[Turn] = []
     for t in turns:
-        if merged and merged[-1].speaker == t.speaker:
+        # A failed sentence must not pull the next clear sentence into one span:
+        # split_sentences would copy kept_draft onto every sentence of that span.
+        if (merged and merged[-1].speaker == t.speaker
+                and merged[-1].kept_draft == t.kept_draft):
             words = _words_or_guess(merged[-1]) + _words_or_guess(t)
             merged[-1] = _turn_from_words(t.speaker, words, merged[-1])
             merged[-1].kept_draft = merged[-1].kept_draft or t.kept_draft
             merged[-1].alias = merged[-1].alias or t.alias
+            merged[-1].words_from = _words_from([merged[-1], t])
         else:
             merged.append(t)
     return merged
@@ -1480,9 +1818,20 @@ def _join_turns(parts: list[Turn]) -> Turn:
     joined = _turn_from_words(parts[0].speaker, words, parts[0])
     joined.kept_draft = any(t.kept_draft for t in parts)
     joined.alias = any(t.alias for t in parts)
-    if joined.kept_draft and not joined.text.startswith("[unclear]"):
-        joined.text = f"[unclear] {joined.text}"
-    return joined
+    joined.words_from = _words_from(parts)
+    return _with_unclear(joined)
+
+
+def _words_from(parts: list[Turn]) -> str | None:
+    """accurate if any part used the accurate model's times; aligned if times were moved; otherwise draft."""
+    kinds = {t.words_from for t in parts if t.words_from}
+    if "accurate" in kinds:
+        return "accurate"
+    if "aligned" in kinds:
+        return "aligned"
+    if "draft" in kinds:
+        return "draft"
+    return None
 
 
 def group_paragraphs(sentences: list[Turn]) -> list[Turn]:
@@ -1495,6 +1844,11 @@ def group_paragraphs(sentences: list[Turn]) -> list[Turn]:
             buf.clear()
 
     for s in sentences:
+        if s.kept_draft:
+            # Keep the mark on the sentence that failed, not on a paragraph of clear ones.
+            flush()
+            paras.append(_with_unclear(s))
+            continue
         if not buf:
             buf = [s]
             continue
@@ -1644,6 +1998,29 @@ def split_selftest() -> int:
         problems.append("a subtitle line is far over 42 characters")
     if any(cues[i][0] < cues[i - 1][1] - 0.001 for i in range(1, len(cues))):
         problems.append("subtitle cues overlap")
+    guessed_turn = Turn("Speaker 1", 0.0, 2.0, "Hello there.")
+    shaped_guess = shape_turns([guessed_turn])
+    if not shaped_guess or not shaped_guess[0].words or not all(w.guessed for w in shaped_guess[0].words):
+        problems.append("a turn with no word times did not mark guessed times")
+    inserted = realign([W("Hello", 0.0, 0.4), W("there.", 0.5, 1.0)], "Hello there now.")
+    if not inserted or not inserted[-1].guessed or inserted[0].guessed:
+        problems.append("an inserted word was not marked guessed")
+    clear_a = [W("Clear", 0.0, 0.3), W("opening.", 0.3, 0.8)]
+    failed = [W("Muffled", 0.9, 1.3), W("words.", 1.3, 1.7)]
+    clear_b = [W("Clear", 1.8, 2.1), W("closing.", 2.1, 2.6)]
+    mixed = shape_turns([
+        Turn("Speaker 1", 0.0, 0.8, _join_words(clear_a), clear_a),
+        Turn("Speaker 1", 0.9, 1.7, "[unclear] Muffled words.", failed, kept_draft=True),
+        Turn("Speaker 1", 1.8, 2.6, _join_words(clear_b), clear_b),
+    ])
+    unclear = [t for t in mixed if t.kept_draft]
+    clear = [t for t in mixed if not t.kept_draft]
+    if len(unclear) != 1 or unclear[0].text != "[unclear] Muffled words.":
+        problems.append(f"failed sentence was not kept on its own: {[t.text for t in mixed]}")
+    if any("[unclear]" in t.text or "Muffled" in t.text for t in clear):
+        problems.append(f"unclear mark spread onto a clear paragraph: {[t.text for t in mixed]}")
+    if not any(t.text == "Clear opening." for t in clear) or not any(t.text == "Clear closing." for t in clear):
+        problems.append(f"clear sentences were lost: {[t.text for t in mixed]}")
     if problems:
         print("FAILED: " + "; ".join(problems))
         return 1
@@ -1685,6 +2062,139 @@ def chapter_breaks(turns: list[Turn], every: float = CHAPTER_EVERY,
     return out
 
 
+_TURN_LINE = re.compile(r"^\*\*(?!Mark\*\*).+\*\* \[")
+
+
+def turns_from_json(d: dict) -> list[Turn]:
+    """Turns already stored in a transcript JSON. Enough for chapter_breaks()."""
+    return [Turn(t["speaker"], float(t["start"]), float(t["end"]), t["text"])
+            for t in d.get("turns") or []]
+
+
+def chapters_from_json(d: dict) -> dict[int, str]:
+    out: dict[int, str] = {}
+    for raw in d.get("chapters") or []:
+        try:
+            turn, heading = int(raw["turn"]), str(raw["heading"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if heading:
+            out[turn] = heading
+    return out
+
+
+def insert_chapter_headings(md: str, n_turns: int, chapters: dict[int, str]) -> str | None:
+    """Put ## headings into an existing transcript. None if the Markdown turns do not match."""
+    if not chapters:
+        return md
+    lines = md.splitlines()
+    try:
+        body = lines.index("---") + 1
+    except ValueError:
+        body = 0
+    turn_at = [i for i, line in enumerate(lines) if i >= body and _TURN_LINE.match(line)]
+    if len(turn_at) != n_turns:
+        return None
+    for turn_i, heading in sorted(chapters.items(), reverse=True):
+        if turn_i < 0 or turn_i >= len(turn_at):
+            return None
+        at = turn_at[turn_i]
+        insert_at = at
+        j = at - 1
+        while j >= body:
+            s = lines[j].strip()
+            if not s:
+                j -= 1
+                continue
+            if s.startswith("**Mark**") or s.startswith("*▸ "):
+                insert_at = j
+                j -= 1
+                continue
+            break
+        if insert_at >= 2 and lines[insert_at - 1] == "" and lines[insert_at - 2] == f"## {heading}":
+            continue
+        if insert_at >= 1 and lines[insert_at - 1] == f"## {heading}":
+            continue
+        lines[insert_at:insert_at] = [f"## {heading}", ""]
+    text = "\n".join(lines)
+    return text + "\n" if md.endswith("\n") else text
+
+
+def with_chapters(data: dict, turns: list[Turn], chapters: dict[int, str]) -> dict:
+    """The same JSON object, with a chapters list in the usual place before turns."""
+    entries = [{"turn": i, "start": turns[i].start, "heading": h}
+               for i, h in sorted(chapters.items())]
+    out = {}
+    placed = False
+    for key, value in data.items():
+        if key == "chapters":
+            continue
+        if key == "turns" and not placed:
+            out["chapters"] = entries
+            placed = True
+        out[key] = value
+    if not placed:
+        out["chapters"] = entries
+    return out
+
+
+def keep_mtime(path: Path, st: os.stat_result) -> None:
+    os.utime(path, (st.st_atime, st.st_mtime))
+
+
+def backfill_chapters(dry_run: bool) -> int:
+    """Write chapter breaks onto accurate transcripts that were finished before chapters existed.
+
+    Uses the turns already in the JSON. Does not re-transcribe, and leaves drafts and
+    `.fast.*` files alone. A lecture that already has chapters is left as it is, except
+    when the JSON has them and the Markdown does not: then the headings are copied in.
+    """
+    n = skipped = 0
+    for j in sorted(TRANSCRIPTS.rglob("*.json")):
+        if j.name.endswith(".fast.json"):
+            continue
+        try:
+            d = json.loads(j.read_text())
+        except (OSError, ValueError):
+            continue
+        if not is_accurate(d) or "turns" not in d:
+            continue
+        md_path = j.with_suffix(".md")
+        if not md_path.exists():
+            skipped += 1
+            continue
+        turns = turns_from_json(d)
+        existing = chapters_from_json(d)
+        md = md_path.read_text()
+        md_heads = [line[3:] for line in md.splitlines() if line.startswith("## ")]
+        if existing and md_heads == [h for _, h in sorted(existing.items())]:
+            continue
+        chapters = existing or chapter_breaks(turns)
+        if not chapters:
+            continue
+        new_md = insert_chapter_headings(md, len(turns), chapters)
+        if new_md is None:
+            log(f"chapters skipped for {j.stem}: Markdown turns do not match the JSON")
+            skipped += 1
+            continue
+        n += 1
+        log(f"{'would add' if dry_run else 'added'} {len(chapters)} chapter(s) to "
+            f"{j.parent.relative_to(TRANSCRIPTS) / j.stem}")
+        if dry_run:
+            continue
+        json_st, md_st = j.stat(), md_path.stat()
+        if not existing:
+            j.write_text(json.dumps(with_chapters(d, turns, chapters), indent=2))
+            keep_mtime(j, json_st)
+        if new_md != md:
+            md_path.write_text(new_md)
+            keep_mtime(md_path, md_st)
+        publish(draft_class(j, d), j.stem, j.parent)
+    log(f"{n} accurate transcript(s) {'would get' if dry_run else 'got'} chapter breaks"
+        + (f"; {skipped} skipped" if skipped else ""))
+    return 0
+
+
 def srt_time(t: float) -> str:
     ms = int(round(t * 1000))
     return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
@@ -1693,24 +2203,87 @@ def srt_time(t: float) -> str:
 ENGINE_NOTES = {
     "parakeet": "Fast draft (Parakeet); an accurate version replaces it overnight while plugged in",
     "cohere": "Fast draft (Cohere Transcribe 2.0 Nano); an accurate version replaces it overnight while plugged in",
+    "cloud": "Fast draft (cloud client); an accurate version replaces it overnight while plugged in",
     "qwen3-asr": "Accurate pass (Qwen3-ASR 1.7B); the fast draft is kept as `{stem}.fast.md`",
     "cohere-asr": "Accurate pass (Cohere Transcribe 2.0); the fast draft is kept as `{stem}.fast.md`",
+    "cloud-asr": "Accurate pass (cloud client); the fast draft is kept as `{stem}.fast.md`",
 }
+
+
+def accurate_choice_id() -> str:
+    """Catalogue id, `off`, or a cloud client label for the accurate pass now chosen."""
+    import models
+    import cloud_clients
+    models.activate()
+    cloud = cloud_clients.active("accurate")
+    if cloud:
+        return cloud_clients.client_label(cloud) or "cloud"
+    if models.accurate_id:
+        return models.accurate_id
+    env = os.environ.get("ACCURATE_MODEL")
+    if env:
+        return accurate_id_for_run(env)
+    return (models.load_catalog() or {}).get("default_accurate") or "cohere2"
+
+
+def accurate_id_for_run(model: str | None) -> str:
+    """Catalogue id for the accurate model that wrote this file, or the repo/label that ran."""
+    if not model:
+        return accurate_choice_id()
+    import models
+    for spec in (models.load_catalog() or {}).get("accurate") or []:
+        if model in (spec.get("id"), spec.get("mlx"), spec.get("cuda")):
+            return spec["id"]
+    return model
+
+
+def transcript_status(engine: str) -> tuple[str, bool]:
+    """status and ready: draft waits, draft-only and accurate are the finished transcript."""
+    if engine in ACCURATE_ENGINES:
+        return "accurate", True
+    import models
+    import cloud_clients
+    models.activate()
+    if models.accurate_id == "off" and not cloud_clients.active("accurate"):
+        return "draft-only", True
+    return "draft", False
+
+
+def provenance_fields(engine: str, model: str | None) -> dict:
+    """Readiness and which accurate model wrote, or will write, this lecture."""
+    status, ready = transcript_status(engine)
+    fields = {"schema_version": SCHEMA_VERSION, "status": status, "ready": ready}
+    if engine in ACCURATE_ENGINES:
+        fields["accurate_model"] = accurate_id_for_run(model)
+    elif status == "draft-only":
+        fields["accurate_model"] = "off"
+    else:
+        fields["accurate_model"] = accurate_choice_id()
+    return fields
 
 
 def transcript_note(engine: str) -> str:
     """Header line naming the model that ran. With no saved choice, the old wording stays."""
     import models
+    import cloud_clients
     if engine in DRAFT_ENGINES:
-        name = models.fast_name()
-        fallback = "Cohere Transcribe 2.0 Nano" if engine == "cohere" else "Parakeet"
-        if models.accurate_id == "off":
+        cloud = cloud_clients.active("draft") if engine == "cloud" else None
+        name = cloud_clients.client_label(cloud) if cloud else models.fast_name()
+        fallback = "cloud client" if engine == "cloud" else (
+            "Cohere Transcribe 2.0 Nano" if engine == "cohere" else "Parakeet")
+        if models.accurate_id == "off" and not cloud_clients.active("accurate"):
             return f"Fast draft ({name or fallback}); the accurate pass is off, so this is the transcript"
         if not name:
             return ENGINE_NOTES[engine]
-        where = "on the GPU host" if ACCURATE_HOST else "overnight while plugged in"
+        if cloud_clients.active("accurate"):
+            where = f"on {cloud_clients.client_label(cloud_clients.active('accurate'))}"
+        elif ACCURATE_HOST:
+            where = "on the GPU host"
+        else:
+            where = "overnight while plugged in"
         return f"Fast draft ({name}); an accurate version replaces it {where}"
-    name = models.accurate_name()
+    cloud = cloud_clients.active("accurate") if engine == "cloud-asr" else None
+    name = cloud_clients.client_label(cloud) if cloud else models.accurate_name()
     if not name:
         return ENGINE_NOTES.get(engine, ENGINE_NOTES["qwen3-asr"])
     return f"Accurate pass ({name}); the fast draft is kept as `{{stem}}.fast.md`"
@@ -1764,6 +2337,144 @@ def move_marks(src: Path, dest: Path) -> None:
         shutil.move(side, marks_sidecar(dest))
 
 
+def mark_turn(t: float, turns: list[Turn]) -> int | None:
+    """Index of the turn that overlaps t, or the nearest turn if t falls in a gap."""
+    if not turns:
+        return None
+    covering = [i for i, turn in enumerate(turns) if turn.start <= t <= turn.end]
+    if covering:
+        return covering[-1]
+    def distance(i: int) -> float:
+        turn = turns[i]
+        if t < turn.start:
+            return turn.start - t
+        return t - turn.end
+    return min(range(len(turns)), key=distance)
+
+
+# Sidecar `kind` is lecture, tutorial, or event.
+# Transcript JSON `kind` stays class, one-off, or unsorted.
+SLOT_JSON_FIELDS = ("course", "room", "scheduled_start")
+
+
+def slot_sidecar(audio: Path) -> Path:
+    """`lecture.m4a` → `lecture.slot.json`, written by the recorder beside the audio."""
+    return audio.with_name(f"{audio.stem}.slot.json")
+
+
+def load_slot(audio: Path | None) -> dict:
+    """Timetable slot saved beside a recording, or {}."""
+    if audio is None:
+        return {}
+    path = slot_sidecar(audio)
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        log(f"could not read the timetable slot beside {audio.name}")
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def move_slot(src: Path, dest: Path) -> None:
+    """Keep the timetable slot with the audio when the recording is moved."""
+    side = slot_sidecar(src)
+    if side.exists():
+        shutil.move(side, slot_sidecar(dest))
+
+
+def slot_fields(*sources: dict | None) -> dict:
+    """Course, room, and scheduled start. The first source that has a field wins.
+    Lecture, tutorial, or event comes from JSON `meeting`, or from the sidecar `kind`."""
+    out = {}
+    for key in SLOT_JSON_FIELDS:
+        for source in sources:
+            if not source:
+                continue
+            value = source.get(key)
+            if isinstance(value, str) and value.strip():
+                out[key] = value.strip()
+                break
+    for source in sources:
+        if not source:
+            continue
+        value = source.get("meeting")
+        if not (isinstance(value, str) and value.strip() in ("lecture", "tutorial", "event")):
+            value = source.get("kind")
+        if isinstance(value, str) and value.strip() in ("lecture", "tutorial", "event"):
+            out["meeting"] = value.strip()
+            break
+    return out
+
+
+
+def capture_sidecar(audio: Path) -> Path:
+    """`lecture.m4a` → `lecture.capture.json`, written by the recorder beside the audio."""
+    return audio.with_name(f"{audio.stem}.capture.json")
+
+
+def load_capture(audio: Path | None) -> dict | None:
+    """Capture metadata saved beside a recording, or None when there is no sidecar."""
+    if audio is None:
+        return None
+    path = capture_sidecar(audio)
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        log(f"could not read capture metadata beside {audio.name}")
+        return None
+    if not isinstance(data, dict):
+        return None
+    mode = data.get("mode")
+    if mode not in ("mic", "system_audio"):
+        return None
+    spans = []
+    for span in data.get("silent_spans") or []:
+        if not isinstance(span, dict):
+            continue
+        try:
+            start, end = float(span["start"]), float(span["end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if end > start:
+            spans.append({"start": start, "end": end})
+    inp = data.get("input")
+    if isinstance(inp, dict):
+        inp = {
+            "name": str(inp.get("name") or ""),
+            "uid": str(inp.get("uid") or ""),
+            "automatic": bool(inp.get("automatic")),
+        }
+    else:
+        inp = None
+    volume = data.get("volume")
+    try:
+        volume = None if volume is None else float(volume)
+    except (TypeError, ValueError):
+        volume = None
+    try:
+        bitrate = int(data.get("bitrate") or 0) or None
+    except (TypeError, ValueError):
+        bitrate = None
+    return {
+        "mode": mode,
+        "input": inp,
+        "bitrate": bitrate,
+        "volume": volume,
+        "silent_spans": spans,
+    }
+
+
+def move_capture(src: Path, dest: Path) -> None:
+    """Keep the capture sidecar with the audio when the recording is moved."""
+    side = capture_sidecar(src)
+    if side.exists():
+        shutil.move(side, capture_sidecar(dest))
+
+
 def move_draft_sidecars(src: Path, dest: Path) -> None:
     """Keep or drop the live-draft files that sat beside an Inbox recording."""
     for side, new in (
@@ -1778,16 +2489,41 @@ def move_draft_sidecars(src: Path, dest: Path) -> None:
                 shutil.move(side, new)
 
 
+def stamp_transcript_json(path: Path, status: str) -> None:
+    """Write schema_version and status onto an existing transcript JSON, keeping the other fields."""
+    if not path.is_file():
+        return
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return
+    if not isinstance(data, dict):
+        return
+    want = status if status in ("draft", "draft-only", "accurate") else "draft"
+    ready = want != "draft"
+    if (data.get("schema_version") == SCHEMA_VERSION and data.get("status") == want
+            and data.get("ready") is ready):
+        return
+    data["schema_version"] = SCHEMA_VERSION
+    data["status"] = want
+    data["ready"] = ready
+    path.write_text(json.dumps(data, indent=2))
+
+
 def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
                   out_dir: Path, engine: str = "parakeet", audio: Path | None = None,
                   cls: str | None = None, kept: int | None = None,
                   quality: dict | None = None, markers: dict[int, str] | None = None,
                   model: str | None = None, marks: list[dict] | None = None,
-                  chapters: dict[int, str] | None = None) -> Path:
+                  chapters: dict[int, str] | None = None, status: str = "draft",
+                  acoustics: dict | None = None, slot: dict | None = None,
+                  capture: dict | None = None) -> Path:
     """kept: for the accurate pass, how many turns kept the draft's text; quality: its rating;
     markers: turn index -> "▸ Slides: ..." line to put above that turn;
     marks: recording marks, each {"t": seconds, "label": ...};
-    chapters: turn index -> heading time, written as ## in the .md and as JSON entries."""
+    chapters: turn index -> heading time, written as ## in the .md and as JSON entries;
+    status: `draft` for the fast pass, `accurate` after the accurate pass;
+    acoustics: peak, loudness, clipping, and rumble of the 16 kHz WAV."""
     out_dir.mkdir(parents=True, exist_ok=True)
     speakers = sorted({t.speaker for t in turns}, key=speaker_order)
     talk = {s: sum(t.end - t.start for t in turns if t.speaker == s) for s in speakers}
@@ -1853,13 +2589,30 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
     while si < len(spoken):
         cues.append(spoken[si])
         si += 1
+    cues.sort(key=lambda c: (c[0], 0 if not str(c[2]).startswith("Mark: ") else 1, c[1]))
     srt = []
     for i, (start, end, text) in enumerate(cues, 1):
         srt += [str(i), f"{srt_time(start)} --> {srt_time(end)}", text, ""]
     (out_dir / f"{stem}.srt").write_text("\n".join(srt))
 
-    data = {"source": src.name, "duration": duration, "engine": engine, "asr_model": ASR_MODEL,
-            "class": cls, "audio": str(audio) if audio else None, "speakers": speakers}
+    asr_model = ASR_MODEL
+    if engine == "cloud":
+        import cloud_clients
+        asr_model = cloud_clients.client_label(cloud_clients.active("draft")) or "cloud"
+    previous = previous_transcript(out_dir, stem)
+    if engine in ACCURATE_ENGINES and previous.get("asr_model"):
+        asr_model = previous["asr_model"]
+    data = {"source": src.name, "duration": duration, "engine": engine, "asr_model": asr_model,
+            "class": cls, "audio": stored_audio_path(audio), "speakers": speakers}
+    data.update(identity_fields(stem, cls, previous))
+    # Keep a slot field the previous JSON already has, and fill any that are missing.
+    # Transcript `kind` stays class, one-off, or unsorted. Lecture vs tutorial is `meeting`.
+    kept_slot = slot_fields(previous, slot)
+    meeting = kept_slot.pop("meeting", None)
+    data.update(kept_slot)
+    if meeting:
+        data["meeting"] = meeting
+    data.update(provenance_fields(engine, model))
     if model:
         data["model"] = model
     if kept is not None:
@@ -1867,10 +2620,22 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
     if quality is not None:
         data["pipeline"] = ACCURATE_VERSION
         data["quality"] = quality
+    if acoustics:
+        data["acoustics"] = acoustics
     if markers:
         data["slides"] = [{"turn": i, "marker": m} for i, m in sorted(markers.items())]
     if marks:
-        data["marks"] = [{"t": m["t"], "label": m["label"]} for m in marks]
+        data["marks"] = []
+        for m in marks:
+            entry = {"t": m["t"], "label": m["label"]}
+            turn = mark_turn(m["t"], turns)
+            if turn is not None:
+                entry["turn"] = turn
+            data["marks"].append(entry)
+    if capture is None:
+        capture = load_capture(audio) or load_capture(src) or (previous or {}).get("capture")
+    if isinstance(capture, dict):
+        data["capture"] = capture
     if chapters:
         data["chapters"] = [{"turn": i, "start": turns[i].start, "heading": h}
                             for i, h in sorted(chapters.items())]
@@ -1881,8 +2646,15 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
             del rec["kept_draft"]
         if not rec["alias"]:
             del rec["alias"]
+        if rec["words"]:
+            for w in rec["words"]:
+                if not w.get("guessed"):
+                    w.pop("guessed", None)
+        if not rec.get("words_from"):
+            rec.pop("words_from", None)
         data["turns"].append(rec)
     (out_dir / f"{stem}.json").write_text(json.dumps(data, indent=2))
+    write_index()
     return md_path
 
 
@@ -1920,20 +2692,66 @@ def unique_stem(folder: Path, stem: str) -> str:
 SECTIONS = {"LEC": "Lecture", "TUT": "Tutorial", "PRA": "Practical"}
 KINDS = {"lecture": "Lecture", "tut": "Tutorial", "tutorial": "Tutorial", "practical": "Practical"}
 GENERIC_TITLE = re.compile(r"university of\b.*|.*\bcampus(?: \d+)?|new recording(?: \d+)?|"
-                           r"recording(?: \d+)?|\(\d+\)|.*otter_ai.*", re.I)
+                           r"recording(?: \d+)?|\(\d+\)|.*otter_ai.*|meeting|one-off|one off", re.I)
+_TITLE_FILLER = re.compile(
+    r"^(?:(?:ok|okay|um|uh|so|well|alright|all right|hi|hello|hey|welcome(?: back)?|"
+    r"good (?:morning|afternoon|evening)|everyone|everybody)[,.]?\s+)+", re.I)
+_TITLE_STOP = {"a", "an", "the", "to", "of", "and", "or", "in", "on", "for", "with", "is", "are",
+               "was", "were", "be", "this", "that", "it", "we", "you", "i"}
 TOPIC_SEP = " – "
 RENAMES = MEETINGS_DIR / "renames.json"  # old -> new transcript names, for anything that kept the old
 
 
 def course_code(cls: str | None) -> str | None:
+    """The course code from `@folder`, or the class name when that class has a word list.
+    An `@noclass` folder is not a course."""
+    if not cls:
+        return None
     folder = class_folder(cls)
-    return folder.parent.name if folder else None
+    if folder:
+        return folder.parent.name
+    vf = VOCAB / f"{cls}.txt"
+    if not vf.is_file():
+        return None
+    if any(l.strip().lower() == "@noclass" for l in vf.read_text().splitlines()):
+        return None
+    return cls
 
 
 def clean_topic(topic: str) -> str:
     t = re.sub(r'[\\/:*?"<>|#^\[\]]', " ", topic)  # not safe in file names or Obsidian links
     t = " ".join(t.split()).strip(" .-–")
     return t if len(t) <= 60 else t[:60].rsplit(" ", 1)[0]
+
+
+def content_title(text: str) -> str:
+    """A short name from what was said: the first sentence, without the usual opening filler."""
+    text = re.sub(r"\s+", " ", text or "").strip()
+    if not text:
+        return ""
+    sentence = re.split(r"[.!?]\s+", text, maxsplit=1)[0]
+    sentence = _TITLE_FILLER.sub("", sentence).strip(" ,;:-")
+    words = re.findall(r"[A-Za-z0-9']+", sentence)
+    kept = [w for w in words if w.lower() not in _TITLE_STOP] or words
+    return clean_topic(" ".join(kept[:6]))
+
+
+def auto_name(stem: str, cls: str | None, text: str = "", topic: str | None = None) -> str:
+    """Course recordings keep lecture_name(). A generic Meeting or One-off name is replaced
+    from a notes title, or a short title taken from the transcript."""
+    m = re.match(r"(\d{4}-\d{2}-\d{2})(?: (\d{2}\.\d{2}))?(?= |$)\s*(.*)$", stem)
+    title = (m.group(3) if m else stem) or ""
+    title, _, had = title.partition(TOPIC_SEP)
+    generic = not title.strip() or bool(GENERIC_TITLE.fullmatch(title.strip()))
+    guessed = topic or (content_title(text) if generic and not had else None)
+    if cls and course_code(cls):
+        return lecture_name(stem, cls, guessed)
+    if not m or not generic:
+        return stem
+    date, hhmm = m.group(1), m.group(2)
+    picked = clean_topic(had or guessed or "")
+    parts = [date, hhmm, picked]
+    return " ".join(p for p in parts if p) or stem
 
 
 def lecture_name(stem: str, cls: str | None, topic: str | None = None) -> str:
@@ -1964,6 +2782,79 @@ def lecture_name(stem: str, cls: str | None, topic: str | None = None) -> str:
     return f"{name}{TOPIC_SEP}{topic}" if generic and topic else name
 
 
+def lecture_kind(cls: str | None) -> str:
+    """class, one-off, or unsorted. An @noclass folder is a one-off."""
+    if not cls:
+        return "unsorted"
+    if course_code(cls):
+        return "class"
+    return "one-off"
+
+
+def lecture_title(stem: str) -> str:
+    """The readable name: the stem without its date and start time."""
+    m = re.match(r"^\d{4}-\d{2}-\d{2}(?: \d{2}\.\d{2})?\s*", stem)
+    title = stem[m.end():].strip() if m else stem
+    return title or stem
+
+
+def lecture_started_at(stem: str) -> str | None:
+    """Local start from the stem, `2026-11-04T14:10:00`, or null when the stem has no date."""
+    m = re.match(r"^(\d{4}-\d{2}-\d{2})(?: (\d{2})\.(\d{2}))?", stem)
+    if not m:
+        return None
+    day, hour, minute = m.group(1), m.group(2) or "00", m.group(3) or "00"
+    return f"{day}T{hour}:{minute}:00"
+
+
+def previous_transcript(folder: Path, stem: str) -> dict:
+    """The JSON this write replaces: the current file, or the draft kept as .fast.json."""
+    for name in (f"{stem}.json", f"{stem}.fast.json"):
+        path = folder / name
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            return data
+    return {}
+
+
+def identity_fields(stem: str, cls: str | None, previous: dict | None = None) -> dict:
+    """id stays with the lecture across a rename. title, started_at, and kind follow the stem."""
+    previous = previous or {}
+    kept = previous.get("id")
+    lecture_id = kept if isinstance(kept, str) and kept.strip() else str(uuid.uuid4())
+    fields = {"id": lecture_id, "title": lecture_title(stem),
+              "started_at": lecture_started_at(stem), "kind": lecture_kind(cls)}
+    for key in ("schema_version", "status", "ready", "accurate_model"):
+        if key in previous:
+            fields[key] = previous[key]
+    return fields
+
+
+def refresh_identity(path: Path, stem: str) -> None:
+    """After a rename, keep the id and rewrite title, started_at, and kind from the new stem."""
+    if not path.is_file():
+        return
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return
+    if not isinstance(data, dict) or not data.get("id"):
+        return
+    cls = data.get("class") or (path.parent.name if path.parent != TRANSCRIPTS else None)
+    data.update(identity_fields(stem, cls, data))
+    data["schema_version"] = SCHEMA_VERSION
+    if data.get("status") not in ("draft", "draft-only", "accurate"):
+        data["status"] = "accurate" if is_accurate(data) else "draft"
+    if "ready" not in data:
+        data["ready"] = data.get("status") != "draft"
+    path.write_text(json.dumps(data, indent=2))
+
+
 def rename_lecture(j: Path, new: str) -> Path:
     """Rename a transcript and everything that refers to it: its files in Transcripts/ (draft,
     notes, Otter files; the old name inside the .md headers too), the copies in the course
@@ -1981,9 +2872,11 @@ def rename_lecture(j: Path, new: str) -> Path:
         else:
             p.replace(target)
     nj = folder / f"{new}.json"
+    refresh_identity(nj, new)
+    refresh_identity(folder / f"{new}.fast.json", new)
     d = json.loads(nj.read_text())
     dest = class_folder(draft_class(nj, d))
-    for ext in (".md", ".notes.md", ".otter-summary.txt"):  # only where a copy was (not alternates)
+    for ext in PUBLISH_EXTS:  # only where a copy was (not alternates)
         if dest and (dest / f"{old}{ext}").exists():
             (dest / f"{old}{ext}").unlink()
             if (folder / f"{new}{ext}").exists():
@@ -2012,6 +2905,7 @@ def rename_lecture(j: Path, new: str) -> Path:
     names = {k: (rel_new if v == rel_old else v) for k, v in names.items()} | {rel_old: rel_new}
     RENAMES.write_text(json.dumps(names, indent=2, ensure_ascii=False))
     log(f"renamed {rel_old} -> {new}")
+    write_index()
     return nj
 
 
@@ -2038,6 +2932,8 @@ def rename_all(dry_run: bool) -> int:
             else:
                 rename_lecture(j, new)
     log(f"{n} transcript(s) {'would be' if dry_run else ''} renamed".replace("  ", " "))
+    if not dry_run:
+        write_index()
     return 0
 
 
@@ -2047,17 +2943,21 @@ def process_file(src: Path) -> Path:
     companions = find_companions(src)
     otter = read_otter(companions)
     marks = load_marks(src)
+    import cloud_clients
+    draft_name = cloud_clients.client_label(cloud_clients.active("draft")) or ASR_MODEL
     log(f"processing {src.name} (class: {cls or 'to be worked out'}, speaker hint: {hint or 'auto'}, "
-        f"draft: {ASR_MODEL}, diarizer: {DIARIZER}, otter files: {len(companions)})")
+        f"draft: {draft_name}, diarizer: {DIARIZER}, otter files: {len(companions)})")
     t0 = time.time()
     with tempfile.TemporaryDirectory(prefix="meeting-") as tmp:
         tmp = Path(tmp)
         wav = tmp / "audio.wav"
         to_wav(src, wav)
         duration = wav.stat().st_size / (16000 * 2)
+        acoustics = acoustics_of_wav(wav)
         vocab = build_vocab(cls, tmp / "vocab.txt", otter.keywords or [])
         wait_for_draft_cache(src)
-        words = load_draft_cache(src, duration)
+        import cloud_clients
+        words = None if cloud_clients.active("draft") else load_draft_cache(src, duration)
         if words:
             log(f"using the live draft cache for {src.name} ({len(words)} words)")
             if vocab:
@@ -2086,7 +2986,8 @@ def process_file(src: Path) -> Path:
             stem = f"{otter.date:%Y-%m-%d} {split_title(src.stem)[0]}"
         else:
             stem = src.stem
-        stem = unique_stem(out_dir, lecture_name(stem, cls))  # "2026-10-19 15.28 Physics"
+        text_for_name = " ".join(w.text for w in words)
+        stem = unique_stem(out_dir, auto_name(stem, cls, text_for_name))  # "2026-10-19 15.28 Physics"
         segs = diarize(wav, tmp, hint)
         labels = assign_speakers(words, segs)
         turns = shape_turns(build_turns(words, labels))
@@ -2094,7 +2995,8 @@ def process_file(src: Path) -> Path:
         done_dir = PROCESSED / cls if cls else PROCESSED
         audio_home = unique_dest(done_dir, src.name) if INBOX in src.parents else src
         md = write_outputs(stem, src, turns, duration, out_dir, engine=draft_engine(),
-                           audio=audio_home, cls=cls, marks=marks)
+                           audio=audio_home, cls=cls, marks=marks, acoustics=acoustics,
+                           slot=load_slot(src), capture=load_capture(src))
     if otter.transcript:
         (out_dir / f"{stem}.otter.txt").write_text(otter.transcript)
     if otter.summary:
@@ -2103,12 +3005,15 @@ def process_file(src: Path) -> Path:
     if INBOX in src.parents:
         shutil.move(src, audio_home)
         move_marks(src, audio_home)
+        move_slot(src, audio_home)
+        move_capture(src, audio_home)
         move_draft_sidecars(src, audio_home)
         for f in companions:
             shutil.move(f, unique_dest(done_dir, f.name))
     n_spk = len({t.speaker for t in turns})
     log(f"done {src.name}: {hms(duration)} audio, {n_spk} speakers, class {cls or '-'}, "
         f"{time.time() - t0:.0f}s -> {md}")
+    clear_live_publish()
     return md
 
 
@@ -2144,8 +3049,9 @@ def drafts() -> list[Path]:
 
 
 def find_audio(d: dict, audio_dirs: list[Path]) -> Path | None:
-    if d.get("audio") and Path(d["audio"]).is_file():
-        return Path(d["audio"])
+    stored = resolve_audio_path(d.get("audio") if isinstance(d.get("audio"), str) else None)
+    if stored and stored.is_file():
+        return stored
     for folder in audio_dirs:
         if (folder / d["source"]).is_file():
             return folder / d["source"]
@@ -2161,14 +3067,31 @@ def vocab_terms(vocab: Path | None, limit: int = 120) -> list[str]:
     return list(dict.fromkeys(terms))[:limit]
 
 
+def _draft_turn(t: dict) -> Turn:
+    raw = t.get("words") or []
+    words = [Word(w["text"], float(w["start"]), float(w["end"]), bool(w.get("guessed")),
+                  word_confidence(w.get("confidence"))) for w in raw] or None
+    return Turn(t["speaker"], float(t["start"]), float(t["end"]), t["text"], words)
+
+
+def _sentence_segments(t: dict) -> list[list]:
+    """One accurate-pass segment per sentence of a draft turn, so a failed check marks that
+    sentence. A turn with no word times stays one segment: there is no sentence split to trust."""
+    turn = _draft_turn(t)
+    if not turn.words:
+        return [[turn.start, turn.end, turn.speaker, turn.text]]
+    rows = [[s.start, s.end, s.speaker, s.text] for s in split_sentences(turn)]
+    return rows or [[turn.start, turn.end, turn.speaker, turn.text]]
+
+
 def accurate_segments(d: dict, segs: list[Segment], min_gap: float = 2.0) -> list[list]:
-    """What the accurate pass transcribes: the draft's turns with their speaker and text (the
-    worker checks its result against that text), plus any stretch of min_gap s or more that
-    the diarizer calls speech and no draft turn covers, given the nearest turn's speaker.
-    Until 2026-10-21 it took the diarizer's segments alone, which on some lectures covered
-    6-45% of the audio where the draft's turns covered 70-89%."""
+    """What the accurate pass transcribes: each sentence of the draft's turns, with speaker
+    and text (the worker checks its result against that text), plus any stretch of min_gap s
+    or more that the diarizer calls speech and no draft turn covers, given the nearest turn's
+    speaker. Until 2026-10-21 it took the diarizer's segments alone, which on some lectures
+    covered 6-45% of the audio where the draft's turns covered 70-89%."""
     turns = sorted(d["turns"], key=lambda t: t["start"])
-    out = [[t["start"], t["end"], t["speaker"], t["text"]] for t in turns]
+    out = [row for t in turns for row in _sentence_segments(t)]
 
     def gap(start: float, end: float) -> None:
         mid = (start + end) / 2
@@ -2219,7 +3142,7 @@ def class_lectures(cls: str | None, but: Path) -> list[str]:
 def slide_markers(turns: list[Turn], cls: str | None, j: Path) -> dict[int, str]:
     try:
         import slides
-        return slides.markers(turns, class_folder(cls), class_lectures(cls, j))
+        return slides.markers(turns, class_folder(cls), class_lectures(cls, j), cls)
     except Exception as e:  # slides are a nicety: never fail a lecture over them
         log(f"slide markers skipped for {j.stem}: {e}")
         return {}
@@ -2229,7 +3152,7 @@ def slide_terms(j: Path, d: dict) -> list[str]:
     cls = draft_class(j, d)
     try:
         import slides
-        return slides.terms(" ".join(t["text"] for t in d["turns"]), class_folder(cls), class_lectures(cls, j))
+        return slides.terms(" ".join(t["text"] for t in d["turns"]), class_folder(cls), class_lectures(cls, j), cls=cls)
     except Exception as e:
         log(f"slide terms skipped for {j.stem}: {e}")
         return []
@@ -2324,26 +3247,51 @@ def pick_alternates(j: Path) -> bool:
                 "\n- Audio quality:", f"\n- Second recording of this lecture; the clearer one is `{keep.stem}.md`"
                 "\n- Audio quality:", 1))
         folder = class_folder(cls)
-        for ext in (".md", ".notes.md"):
+        for ext in PUBLISH_EXTS:
             (folder / f"{drop.stem}{ext}").unlink(missing_ok=True)
         log(f"two recordings of one lecture: kept {keep.stem} in {folder}, {drop.stem} is the alternate")
+        write_index()
         return drop == j
     return False
 
 
 def draft_words(draft_turns: list[dict], start: float, end: float, speaker: str) -> list[Word] | None:
-    """Word times from the matching draft turn, or None if that draft has none."""
+    """Word times from the matching draft turn, or from the sentence span inside it."""
     for t in draft_turns:
         if t["start"] == start and t["end"] == end and t["speaker"] == speaker:
             raw = t.get("words")
             if not raw:
                 return None
-            return [Word(w["text"], float(w["start"]), float(w["end"])) for w in raw]
-    return None
+            return [Word(w["text"], float(w["start"]), float(w["end"]), bool(w.get("guessed")),
+                         word_confidence(w.get("confidence")))
+                    for w in raw]
+    found: list[Word] = []
+    for t in draft_turns:
+        if t["speaker"] != speaker:
+            continue
+        raw = t.get("words")
+        if not raw:
+            continue
+        for w in raw:
+            ws, we = float(w["start"]), float(w["end"])
+            mid = (ws + we) / 2
+            if start - 0.01 <= mid <= end + 0.01:
+                found.append(Word(w["text"], ws, we, bool(w.get("guessed")),
+                                  word_confidence(w.get("confidence"))))
+    return found or None
+
+
+def accurate_words(raw: list[dict] | None) -> list[Word] | None:
+    """Word times the accurate model wrote for this turn, or None."""
+    if not raw:
+        return None
+    return [Word(w["text"], float(w["start"]), float(w["end"]), bool(w.get("guessed")),
+                 word_confidence(w.get("confidence")))
+            for w in raw if w.get("text")]
 
 
 def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
-           model: str | None = None) -> Path:
+           model: str | None = None, engine: str | None = None) -> Path:
     """Replace draft j with the worker's turns (aliases applied); keep the draft as .fast.*"""
     if not raw:
         raise RuntimeError("accurate pass produced no text")
@@ -2363,14 +3311,27 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
                 raw_text = r["text"]
                 text = apply_aliases(raw_text, vocab) if vocab else raw_text
                 aliased = text != raw_text
-            words = draft_words(d["turns"], r["start"], r["end"], r["speaker"])
-            # Qwen3-ASR returns text only. Keep the draft's word times: unchanged when the
-            # draft text was kept, aligned onto the new text otherwise. No draft words
-            # (an older draft, or speech the draft missed) leaves words as None.
-            if words is not None and not kept_draft:
-                words = realign(words, text)
+            words_from = None
+            if kept_draft:
+                # The draft text stands, so keep the draft model's times for those words.
+                words = draft_words(d["turns"], r["start"], r["end"], r["speaker"])
+                if words is not None:
+                    words_from = "draft"
+            else:
+                words = accurate_words(r.get("words"))
+                if words is not None:
+                    words = realign(words, text)
+                    words_from = "accurate"
+                else:
+                    # Qwen3-ASR and a cloud client return text only. Align the draft's
+                    # times onto the new text when that draft has them. A rewritten word
+                    # loses the draft's confidence, because that score belonged to the old wording.
+                    words = draft_words(d["turns"], r["start"], r["end"], r["speaker"])
+                    if words is not None:
+                        words = realign(words, text)
+                        words_from = "aligned"
             turns.append(Turn(r["speaker"], r["start"], r["end"], text, words,
-                              kept_draft=kept_draft, alias=aliased))
+                              kept_draft=kept_draft, alias=aliased, words_from=words_from))
             kept += kept_draft
     turns = label_speakers(turns, cls)
     turns = shape_turns(turns)
@@ -2379,12 +3340,18 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
     markers = slide_markers(turns, cls, j)
     marks = d.get("marks") or load_marks(audio)
     chapters = chapter_breaks(turns)
+    acoustics = d.get("acoustics") if isinstance(d.get("acoustics"), dict) else None
+    if acoustics is None:
+        acoustics = acoustics_of_recording(audio)
     for ext in (".md", ".json", ".srt"):  # keep the draft for comparison
         if (out_dir / f"{stem}{ext}").exists():
             (out_dir / f"{stem}{ext}").replace(out_dir / f"{stem}.fast{ext}")
+    stamp_transcript_json(out_dir / f"{stem}.fast.json", "draft")
     md = write_outputs(stem, Path(d["source"]), turns, duration, out_dir,
-                       engine=accurate_engine(model), audio=audio, cls=cls, kept=kept, quality=quality,
-                       markers=markers, model=model, marks=marks, chapters=chapters)
+                       engine=engine or accurate_engine(model), audio=audio, cls=cls, kept=kept, quality=quality,
+                       markers=markers, model=model, marks=marks, chapters=chapters, status="accurate",
+                       acoustics=acoustics, slot=slot_fields(d, load_slot(audio)),
+                       capture=d.get("capture") if isinstance(d.get("capture"), dict) else load_capture(audio))
     publish(cls, stem, out_dir)  # replace the draft copy in the course folder
     log(f"accurate done {stem}: {hms(duration)} audio, {len({t.speaker for t in turns})} speakers, "
         f"draft text kept for {kept} of {len(turns)} turns, audio {quality['rating']}, "
@@ -2413,6 +3380,63 @@ def upgrade(j: Path, audio: Path) -> Path:
              tmp / "acc.json"])
         payload = json.loads((tmp / "acc.json").read_text())
     return finish(j, audio, payload["turns"], duration, f"{time.time() - t0:.0f}s", payload.get("model"))
+
+
+def upgrade_cloud(j: Path, audio: Path) -> Path:
+    """Re-transcribe one draft with the assigned cloud client, turn by turn."""
+    import cloud_clients
+    from accurate_worker import MIN_LEN, plausible
+    client = cloud_clients.active("accurate")
+    if not client:
+        raise RuntimeError("no cloud client is assigned to the accurate pass")
+    label = cloud_clients.client_label(client)
+    log(f"accurate pass: {j.stem} ({label}, class: {draft_class(j, json.loads(j.read_text())) or '-'})")
+    t0 = time.time()
+    with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
+        tmp = Path(tmp)
+        duration = prepare(j, audio, tmp)
+        spec = json.loads((tmp / "segments.json").read_text())
+        prompt = " ".join((spec.get("hotwords") or [])[:40]) or None
+        segments = [s for s in sorted(spec["segments"], key=lambda s: s[0]) if s[1] - s[0] >= MIN_LEN]
+        turns = []
+        for start, end, spk, draft in segments:
+            clip = tmp / "clip.wav"
+            extract_wav(tmp / "audio.wav", clip, start, end)
+            try:
+                text = cloud_clients.transcribe_text(clip, client, prompt)
+            except Exception as e:
+                log(f"accurate pass: {label} failed on {j.stem} {start:.0f}-{end:.0f}s: {e}")
+                text = None
+            kept = text is None or (draft is not None and not plausible(text, draft))
+            if kept:
+                text = draft
+            if text:
+                turns.append({"speaker": spk, "start": start, "end": end, "text": text, "kept_draft": kept})
+    return finish(j, audio, turns, duration, f"on {label}, {time.time() - t0:.0f}s", label, engine="cloud-asr")
+
+
+def nightly_cloud(audio_dirs: list[Path], limit: int | None) -> int:
+    """The accurate pass on the assigned cloud client, whenever a draft is waiting."""
+    import cloud_clients
+    client = cloud_clients.active("accurate")
+    label = cloud_clients.client_label(client)
+    done = 0
+    for j in drafts():
+        if limit is not None and done >= limit:
+            break
+        d = json.loads(j.read_text())
+        audio = find_audio(d, audio_dirs)
+        if not audio:
+            log(f"accurate pass: no audio for {j.stem} ({d.get('source')}), skipping")
+            continue
+        try:
+            upgrade_cloud(j, audio)
+            done += 1
+        except Exception as e:
+            log(f"accurate pass FAILED on {label} for {j.stem}: {e}")
+    if done:
+        log(f"accurate pass on {label}: upgraded {done} transcript(s), {len(drafts())} draft(s) left")
+    return 0
 
 
 # ---------------------------------------------------------------- accurate pass on ACCURATE_HOST
@@ -2651,6 +3675,8 @@ def redo_damaged(dry_run: bool, older: bool = False) -> int:
         publish(acc.get("class") or (out_dir.name if out_dir != TRANSCRIPTS else None), stem, out_dir)
     log(f"{n} accurate transcript(s) {'would go' if dry_run else 'went'} back to the draft"
         + ("" if dry_run else f"; the accurate pass redoes them, replaced files in {REPLACED}"))
+    if not dry_run:
+        write_index()
     return 0
 
 
@@ -2709,7 +3735,8 @@ def notes_pass(limit: int = NOTES_PER_RUN) -> int:
         except Exception as e:  # logged out, plan limit, timeout, bad output: try again next run
             log(f"notes skipped for {j.stem}: {str(e)[:160]}")
             break
-        j = rename_lecture(j, lecture_name(j.stem, cls, ans.get("title")))  # the topic goes in the name
+        spoken = " ".join(t.get("text", "") for t in d.get("turns") or [])
+        j = rename_lecture(j, auto_name(j.stem, cls, spoken, ans.get("title")))  # the topic goes in the name
         title = clean_topic(ans.get("title") or "")
         md = notes.render(ans, course, f"{label}{TOPIC_SEP}{title}" if title else label, f"{j.stem}.md")
         j.with_name(f"{j.stem}.notes.md").write_text(md)
@@ -2728,10 +3755,16 @@ def notes_pass(limit: int = NOTES_PER_RUN) -> int:
 
 def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
     import models
-    if models.accurate_id == "off":
+    import cloud_clients
+    backfill_chapters(False)
+    if models.accurate_id == "off" and not cloud_clients.active("accurate"):
         log("accurate pass is off (model choice); drafts stand")
         notes_pass()
         return 0
+    if cloud_clients.active("accurate"):
+        status = nightly_cloud(audio_dirs, limit)
+        notes_pass()
+        return status
     if ACCURATE_HOST:
         status = nightly_remote(audio_dirs, limit)
         notes_pass()
@@ -2758,6 +3791,616 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
     if done:
         log(f"accurate pass: upgraded {done} transcript(s), {len(drafts())} draft(s) left")
     notes_pass()
+    return 0
+
+
+
+def spoken_tokens(text: str) -> list[str]:
+    """Turn text as click-a-word reads it: a leading [unclear] mark is not a spoken word."""
+    bits = (text or "").split()
+    if bits and bits[0] == "[unclear]":
+        return bits[1:]
+    return bits
+
+
+def parse_turn_words(raw) -> list[Word] | None:
+    if not isinstance(raw, list) or not raw:
+        return None
+    out = []
+    for w in raw:
+        if not isinstance(w, dict) or not str(w.get("text") or "").strip():
+            continue
+        start = float(w.get("start") or 0)
+        out.append(Word(str(w["text"]).strip(), start,
+                        float(w.get("end") if w.get("end") is not None else start),
+                        guessed=bool(w.get("guessed")),
+                        confidence=word_confidence(w.get("confidence"))))
+    return out or None
+
+
+def aligned_turn_words(turn: dict) -> list[Word] | None:
+    """Spoken word times already on the turn, dropping a leading [unclear] marker if it was stored."""
+    tokens = spoken_tokens(turn.get("text") or "")
+    words = parse_turn_words(turn.get("words"))
+    if not tokens:
+        return []
+    if not words:
+        return None
+    if words[0].text == "[unclear]" and len(words) == len(tokens) + 1:
+        words = words[1:]
+    if len(words) != len(tokens):
+        return None
+    return [Word(tok, w.start, w.end, w.guessed, w.confidence) for tok, w in zip(tokens, words)]
+
+
+def turn_words_fit(turn: dict) -> bool:
+    aligned = aligned_turn_words(turn)
+    if aligned is None:
+        return False
+    stored = parse_turn_words(turn.get("words")) or []
+    return [w.text for w in stored] == [w.text for w in aligned]
+
+
+def json_needs_words(d: dict) -> bool:
+    return any(not turn_words_fit(t) for t in d.get("turns") or [] if isinstance(t, dict))
+
+
+def words_from_turns(turns: list) -> list[Word] | None:
+    """The lecture's word stream when every spoken turn already has fitting times."""
+    out: list[Word] = []
+    saw = False
+    for t in turns:
+        if not isinstance(t, dict):
+            continue
+        aligned = aligned_turn_words(t)
+        if spoken_tokens(t.get("text") or "") and aligned is None:
+            return None
+        if aligned:
+            saw = True
+            out.extend(aligned)
+    return out if saw else None
+
+
+def guess_turn_words(turn: dict) -> list[Word]:
+    tokens = spoken_tokens(turn.get("text") or "")
+    if not tokens:
+        return []
+    start = float(turn.get("start") or 0)
+    end = float(turn.get("end") or start)
+    span = max(end - start, 0.01)
+    step = span / len(tokens)
+    return [Word(tok, start + i * step, start + (i + 1) * step, guessed=True) for i, tok in enumerate(tokens)]
+
+
+def words_overlapping(words: list[Word], start: float, end: float) -> list[Word]:
+    picked = []
+    for w in words:
+        mid = (w.start + w.end) / 2
+        if start - 0.15 <= mid <= end + 0.15:
+            picked.append(w)
+    return picked
+
+
+def fill_turn_words(turn: dict, source: list[Word] | None) -> list[dict] | None:
+    """Word times for one turn, aligned onto the text already in the JSON."""
+    tokens = spoken_tokens(turn.get("text") or "")
+    if not tokens:
+        return None
+    existing = aligned_turn_words(turn)
+    if existing:
+        words = existing
+    else:
+        existing = parse_turn_words(turn.get("words"))
+        picked = words_overlapping(source, float(turn.get("start") or 0), float(turn.get("end") or 0)) if source else []
+        if not picked and existing:
+            picked = existing
+        aligned = realign(picked, " ".join(tokens)) if picked else []
+        words = aligned if len(aligned) == len(tokens) else guess_turn_words(turn)
+    out = []
+    for w in words:
+        rec = asdict(w)
+        if not rec.get("guessed"):
+            rec.pop("guessed", None)
+        out.append(rec)
+    return out
+
+
+def hear_words(audio: Path) -> list[Word] | None:
+    """Draft-model word times for a recording already on disk. Does not rewrite the transcript."""
+    if not FLUIDAUDIO.exists():
+        log(f"word times: FluidAudio CLI missing, cannot hear {audio.name}")
+        return None
+    try:
+        with tempfile.TemporaryDirectory(prefix="meeting-words-") as tmp:
+            wav = Path(tmp) / "audio.wav"
+            to_wav(audio, wav)
+            words = transcribe(wav, Path(tmp) / "asr.json")
+            return words or None
+    except Exception as e:
+        log(f"word times: could not hear {audio.name}: {e}")
+        return None
+
+
+def write_json(path: Path, data: dict) -> None:
+    tmp = path.with_name(f".{path.name}.{os.getpid()}")
+    tmp.write_text(json.dumps(data, indent=2))
+    tmp.replace(path)
+
+
+def fill_json_words(d: dict, source: list[Word] | None) -> bool:
+    changed = False
+    for t in d.get("turns") or []:
+        if not isinstance(t, dict) or turn_words_fit(t):
+            continue
+        filled = fill_turn_words(t, source)
+        if filled is None:
+            if "words" in t and t.get("words") is not None:
+                t["words"] = None
+                changed = True
+            continue
+        t["words"] = filled
+        changed = True
+    return changed
+
+
+def fast_json_path(j: Path) -> Path:
+    return j.with_name(f"{j.stem}.fast.json")
+
+
+def backfill_lecture(j: Path, dry_run: bool, hear: bool) -> str:
+    """Write word times into one lecture JSON, and into its .fast.json when that file is there.
+    Returns kept, filled, or skipped."""
+    try:
+        d = json.loads(j.read_text())
+    except (OSError, ValueError):
+        return "skipped"
+    if "turns" not in d:
+        return "skipped"
+    fast = fast_json_path(j)
+    try:
+        fd = json.loads(fast.read_text()) if fast.is_file() else None
+    except (OSError, ValueError):
+        fd = None
+    if not json_needs_words(d) and not (fd and json_needs_words(fd)):
+        return "kept"
+
+    source = words_from_turns((fd or {}).get("turns") or []) if fd else None
+    how = "draft" if source else ""
+    if source is None:
+        source = words_from_turns(d.get("turns") or [])
+        if source:
+            how = "kept"
+    audio = None
+    if d.get("source"):
+        audio = find_audio(d, [])
+    elif d.get("audio"):
+        audio = resolve_audio_path(d["audio"] if isinstance(d.get("audio"), str) else None)
+        if audio and not audio.is_file():
+            audio = None
+    if source is None and audio:
+        cached = load_draft_cache(audio, float(d.get("duration") or 0))
+        if cached:
+            source, how = cached, "cache"
+        elif hear:
+            heard = hear_words(audio)
+            if heard:
+                source, how = heard, "heard"
+    if source is None:
+        how = "guess"
+
+    if dry_run:
+        log(f"would fill word times for {j.stem} ({how})")
+        return "filled"
+
+    changed = fill_json_words(d, source)
+    if changed:
+        write_json(j, d)
+        publish(draft_class(j, d), j.stem, j.parent)
+    if fd is not None and fill_json_words(fd, source):
+        write_json(fast, fd)
+        changed = True
+    if not changed:
+        return "kept"
+    log(f"word times for {j.stem} ({how})")
+    return "filled"
+
+
+def backfill_words_all(dry_run: bool, limit: int | None, hear: bool) -> int:
+    """Fill missing `words` on transcripts already on disk so click-a-word seek can use them."""
+    found = []
+    for j in TRANSCRIPTS.rglob("*.json"):
+        if j.name.endswith(".fast.json"):
+            continue
+        found.append(j)
+    filled = kept = skipped = 0
+    todo = 0
+    for j in sorted(found, key=lambda p: p.stem, reverse=True):
+        if limit is not None and todo >= limit:
+            break
+        try:
+            d = json.loads(j.read_text())
+        except (OSError, ValueError):
+            skipped += 1
+            continue
+        fast = fast_json_path(j)
+        needs = json_needs_words(d)
+        if not needs and fast.is_file():
+            try:
+                needs = json_needs_words(json.loads(fast.read_text()))
+            except (OSError, ValueError):
+                needs = False
+        if not needs:
+            kept += 1
+            continue
+        todo += 1
+        result = backfill_lecture(j, dry_run, hear)
+        if result == "filled":
+            filled += 1
+        elif result == "kept":
+            kept += 1
+        else:
+            skipped += 1
+    log(f"{filled} transcript(s) {'would get' if dry_run else 'got'} word times; "
+        f"{kept} already had them; {skipped} skipped")
+    return 0
+
+
+def backfill_selftest() -> int:
+    """Guess missing times, copy them from .fast.json, leave a filled file alone, honour dry-run."""
+    global MEETINGS_DIR, TRANSCRIPTS, PROCESSED, VOCAB
+    problems = []
+
+    def check(name: str, got, want) -> None:
+        if got != want:
+            problems.append(f"{name}: want {want!r}, got {got!r}")
+
+    root = Path(tempfile.mkdtemp(prefix="lectern-backfill-"))
+    MEETINGS_DIR, TRANSCRIPTS, PROCESSED, VOCAB = root, root / "Transcripts", root / "Processed", root / "Vocab"
+    real_log = log
+    globals()["log"] = lambda msg: None
+    folder = TRANSCRIPTS / "Calc"
+    folder.mkdir(parents=True)
+    PROCESSED.mkdir(parents=True)
+
+    guess = folder / "2026-11-04 14.10 Calc.json"
+    guess.write_text(json.dumps({
+        "source": "calc.m4a", "engine": "cohere", "duration": 4, "class": "Calc",
+        "turns": [{"speaker": "Instructor", "start": 1.0, "end": 4.0,
+                   "text": "Welcome to Calc."}],
+    }, indent=2))
+    (folder / "2026-11-04 14.10 Calc.md").write_text("# guess\n")
+
+    drafted = folder / "2026-11-05 14.10 Calc.json"
+    drafted.write_text(json.dumps({
+        "source": "calc2.m4a", "engine": "cohere-asr", "duration": 3, "class": "Calc",
+        "turns": [{"speaker": "Instructor", "start": 0.0, "end": 2.0,
+                   "text": "[unclear] Limit of x."}],
+    }, indent=2))
+    (folder / "2026-11-05 14.10 Calc.fast.json").write_text(json.dumps({
+        "source": "calc2.m4a", "engine": "cohere", "duration": 3, "class": "Calc",
+        "turns": [{"speaker": "Speaker 1", "start": 0.0, "end": 2.0,
+                   "text": "Limit of x.",
+                   "words": [{"text": "Limit", "start": 0.10, "end": 0.40},
+                             {"text": "of", "start": 0.40, "end": 0.55},
+                             {"text": "x.", "start": 0.55, "end": 0.90}]}],
+    }, indent=2))
+
+    kept = folder / "2026-11-06 14.10 Calc.json"
+    kept_data = {
+        "source": "calc3.m4a", "engine": "cohere", "duration": 2, "class": "Calc",
+        "turns": [{"speaker": "Instructor", "start": 0.0, "end": 1.0, "text": "Hello.",
+                   "words": [{"text": "Hello.", "start": 0.2, "end": 0.8}]}],
+    }
+    kept.write_text(json.dumps(kept_data, indent=2))
+
+    marked = folder / "2026-11-07 14.10 Calc.json"
+    marked.write_text(json.dumps({
+        "source": "calc4.m4a", "engine": "cohere-asr", "duration": 2, "class": "Calc",
+        "turns": [{"speaker": "Instructor", "start": 0.0, "end": 1.0,
+                   "text": "[unclear] Hello there.",
+                   "words": [{"text": "[unclear]", "start": 0.0, "end": 0.1},
+                             {"text": "Hello", "start": 0.2, "end": 0.5},
+                             {"text": "there.", "start": 0.5, "end": 0.9}]}],
+    }, indent=2))
+
+    backfill_lecture(guess, dry_run=True, hear=False)
+    check("dry-run leaves guess file", "words" in json.loads(guess.read_text())["turns"][0], False)
+
+    backfill_lecture(guess, dry_run=False, hear=False)
+    backfill_lecture(drafted, dry_run=False, hear=False)
+    backfill_lecture(kept, dry_run=False, hear=False)
+    backfill_lecture(marked, dry_run=False, hear=False)
+    g = json.loads(guess.read_text())["turns"][0]["words"]
+    check("guess count", [w["text"] for w in g], ["Welcome", "to", "Calc."])
+    check("guess first start", g[0]["start"], 1.0)
+    check("guess second start", round(g[1]["start"], 2), 2.0)
+
+    d = json.loads(drafted.read_text())["turns"][0]
+    check("unclear text kept", d["text"], "[unclear] Limit of x.")
+    check("draft times copied", [w["start"] for w in d["words"]], [0.10, 0.40, 0.55])
+    check("unclear omitted from words", [w["text"] for w in d["words"]], ["Limit", "of", "x."])
+
+    check("filled file unchanged", json.loads(kept.read_text()), kept_data)
+    m = json.loads(marked.read_text())["turns"][0]["words"]
+    check("leading unclear dropped from words", [w["text"] for w in m], ["Hello", "there."])
+    check("kept spoken times", [w["start"] for w in m], [0.2, 0.5])
+
+    globals()["log"] = real_log
+    shutil.rmtree(root, ignore_errors=True)
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
+def capture_selftest() -> int:
+    """Sidecar beside a recording → the capture object the transcript JSON keeps."""
+    problems: list[str] = []
+    with tempfile.TemporaryDirectory(prefix="capture-") as tmp:
+        audio = Path(tmp) / "lecture.m4a"
+        audio.write_bytes(b"x")
+        if load_capture(audio) is not None:
+            problems.append("missing sidecar should be None")
+        capture_sidecar(audio).write_text(json.dumps({
+            "mode": "mic",
+            "input": {"name": "MacBook Pro Microphone", "uid": "BuiltInMicrophoneDevice", "automatic": True},
+            "bitrate": 96000,
+            "volume": 0.58,
+            "silent_spans": [{"start": 1.0, "end": 3.5}, {"start": 9, "end": 8}],
+        }))
+        got = load_capture(audio)
+        if not got or got["mode"] != "mic" or got["bitrate"] != 96000 or got["volume"] != 0.58:
+            problems.append(f"mic capture: {got}")
+        elif got["input"] != {"name": "MacBook Pro Microphone", "uid": "BuiltInMicrophoneDevice", "automatic": True}:
+            problems.append(f"input: {got['input']}")
+        elif got["silent_spans"] != [{"start": 1.0, "end": 3.5}]:
+            problems.append(f"silent spans: {got['silent_spans']}")
+        dest = Path(tmp) / "Processed" / "lecture.m4a"
+        dest.parent.mkdir()
+        shutil.move(audio, dest)
+        move_capture(audio, dest)
+        if not capture_sidecar(dest).is_file() or capture_sidecar(audio).exists():
+            problems.append("sidecar did not move with the audio")
+        capture_sidecar(dest).write_text(json.dumps({
+            "mode": "system_audio", "input": None, "bitrate": 160000, "volume": None, "silent_spans": [],
+        }))
+        sys_got = load_capture(dest)
+        if not sys_got or sys_got["mode"] != "system_audio" or sys_got["input"] is not None or sys_got["bitrate"] != 160000:
+            problems.append(f"system audio capture: {sys_got}")
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
+def publish_selftest() -> int:
+    """Copy the current JSON and SRT into @folder, skip .fast.json, overwrite on upgrade."""
+    global MEETINGS_DIR, TRANSCRIPTS, VOCAB
+    problems = []
+
+    def check(name: str, got, want) -> None:
+        if got != want:
+            problems.append(f"{name}: want {want!r}, got {got!r}")
+
+    cls, stem = "Calc", "2026-11-04 14.10 Calc"
+    root = Path(tempfile.mkdtemp(prefix="lectern-publish-"))
+    MEETINGS_DIR, TRANSCRIPTS, VOCAB = root, root / "Transcripts", root / "Vocab"
+    VOCAB.mkdir(parents=True, exist_ok=True)
+    dest = root / "course" / cls
+    (VOCAB / f"{cls}.txt").write_text(f"@folder: {dest}\n")
+    out = TRANSCRIPTS / cls
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{stem}.md").write_text("# draft\n")
+    audio = root / "Processed" / cls / f"{stem}.m4a"
+    audio.parent.mkdir(parents=True, exist_ok=True)
+    audio.write_bytes(b"audio")
+    (out / f"{stem}.json").write_text(json.dumps({"engine": "cohere", "turns": [], "source": audio.name, "audio": str(audio)}) + "\n")
+    (out / f"{stem}.srt").write_text("1\ndraft\n")
+    (out / f"{stem}.fast.json").write_text('{"engine": "cohere", "fast": true}\n')
+    (out / f"{stem}.notes.md").write_text("notes\n")
+    publish(cls, stem, out)
+    published = json.loads((dest / f"{stem}.json").read_text())
+    check("json copied", published.get("engine"), "cohere")
+    check("srt copied", (dest / f"{stem}.srt").read_text(), "1\ndraft\n")
+    check("markdown copied", (dest / f"{stem}.md").read_text(), "# draft\n")
+    check("notes copied", (dest / f"{stem}.notes.md").read_text(), "notes\n")
+    check("fast json skipped", (dest / f"{stem}.fast.json").exists(), False)
+    check("audio path is Meetings-relative", published.get("audio"), f"Processed/{cls}/{stem}.m4a")
+    check("relative audio still resolves", find_audio(published, []), audio)
+    audio.unlink()
+    check("relative path survives cleanup", json.loads((dest / f"{stem}.json").read_text()).get("audio"),
+          f"Processed/{cls}/{stem}.m4a")
+    check("missing recording is not found", find_audio(published, []), None)
+    outside = Path("/tmp/lectern-outside.m4a")
+    check("path outside Meetings stays absolute", stored_audio_path(outside), str(outside))
+
+    (out / f"{stem}.fast.json").write_text((out / f"{stem}.json").read_text())
+    (out / f"{stem}.json").write_text('{"engine": "cohere-asr", "turns": []}\n')
+    (out / f"{stem}.srt").write_text("1\naccurate\n")
+    (out / f"{stem}.md").write_text("# accurate\n")
+    publish(cls, stem, out)
+    check("accurate json overwrites", json.loads((dest / f"{stem}.json").read_text()).get("engine"), "cohere-asr")
+    check("accurate srt overwrites", (dest / f"{stem}.srt").read_text(), "1\naccurate\n")
+    check("fast json still skipped", (dest / f"{stem}.fast.json").exists(), False)
+    shutil.rmtree(root, ignore_errors=True)
+
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
+def index_selftest() -> int:
+    """Write Transcripts/index.json from current lectures, skip .fast.json, follow a rename."""
+    global MEETINGS_DIR, TRANSCRIPTS, RENAMES
+    problems = []
+
+    def check(name: str, got, want) -> None:
+        if got != want:
+            problems.append(f"{name}: want {want!r}, got {got!r}")
+
+    root = Path(tempfile.mkdtemp(prefix="lectern-index-"))
+    MEETINGS_DIR, TRANSCRIPTS = root, root / "Transcripts"
+    RENAMES = MEETINGS_DIR / "renames.json"
+    calc = TRANSCRIPTS / "Calc"
+    calc.mkdir(parents=True)
+    draft = "2026-11-04 14.10 Calc"
+    accurate = "2026-11-03 09.18 Calc"
+    other = "2026-11-02 11.00 Club"
+    (calc / f"{draft}.json").write_text(json.dumps({
+        "id": "draft-id", "engine": "cohere", "class": "Calc", "turns": [],
+    }))
+    (calc / f"{draft}.md").write_text("# draft\n")
+    (calc / f"{draft}.srt").write_text("1\ndraft\n")
+    (calc / f"{draft}.fast.json").write_text(json.dumps({"engine": "cohere", "turns": [], "fast": True}))
+    (calc / f"{accurate}.json").write_text(json.dumps({
+        "id": "acc-id", "engine": "cohere-asr", "class": "Calc", "turns": [],
+        "quality": {"rating": "good"}, "alternate_of": draft,
+    }))
+    (calc / f"{accurate}.md").write_text("# accurate\n")
+    (calc / f"{accurate}.srt").write_text("1\naccurate\n")
+    (TRANSCRIPTS / f"{other}.json").write_text(json.dumps({
+        "engine": "parakeet", "class": None, "turns": [],
+    }))
+    (TRANSCRIPTS / f"{other}.md").write_text("# club\n")
+    (TRANSCRIPTS / "index.json").write_text(json.dumps({"note": "keep me", "lectures": []}))
+
+    write_index()
+    path = TRANSCRIPTS / "index.json"
+    data = json.loads(path.read_text())
+    lectures = {row["stem"]: row for row in data["lectures"]}
+    check("kept extra key", data.get("note"), "keep me")
+    check("three current lectures", sorted(lectures), sorted([draft, accurate, other]))
+    check("fast json skipped", any(row["json"].endswith(".fast.json") for row in data["lectures"]), False)
+    check("draft pass", lectures[draft]["pass"], "draft")
+    check("draft quality empty", lectures[draft]["quality"], None)
+    check("draft paths", (lectures[draft]["json"], lectures[draft]["md"], lectures[draft]["srt"]),
+          (f"Calc/{draft}.json", f"Calc/{draft}.md", f"Calc/{draft}.srt"))
+    check("accurate pass and quality", (lectures[accurate]["pass"], lectures[accurate]["quality"],
+                                        lectures[accurate]["alternate_of"]),
+          ("accurate", "good", draft))
+    check("unsorted club", (lectures[other]["unsorted"], lectures[other]["class"], lectures[other]["srt"]),
+          (True, None, None))
+    check("id kept", lectures[draft]["id"], "draft-id")
+    check("tmp gone", list(TRANSCRIPTS.glob(".index.json.*")), [])
+
+    rename_lecture(calc / f"{draft}.json", "2026-11-04 14.10 Calc – Limits")
+    data = json.loads(path.read_text())
+    stems = [row["stem"] for row in data["lectures"]]
+    check("rename updates stem", "2026-11-04 14.10 Calc – Limits" in stems, True)
+    check("old stem gone", draft in stems, False)
+    renamed = next(row for row in data["lectures"] if row["id"] == "draft-id")
+    check("rename updates path", renamed["json"], "Calc/2026-11-04 14.10 Calc – Limits.json")
+    shutil.rmtree(root, ignore_errors=True)
+
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
+def chapters_selftest() -> int:
+    """Backfill chapters onto a made-up accurate transcript; leave drafts and finished files alone."""
+    global MEETINGS_DIR, TRANSCRIPTS, VOCAB
+    problems = []
+
+    def check(name: str, got, want) -> None:
+        if got != want:
+            problems.append(f"{name}: want {want!r}, got {got!r}")
+
+    root = Path(tempfile.mkdtemp(prefix="lectern-chapters-"))
+    MEETINGS_DIR, TRANSCRIPTS, VOCAB = root, root / "Transcripts", root / "Vocab"
+    VOCAB.mkdir(parents=True, exist_ok=True)
+    dest = root / "course" / "Calc"
+    (VOCAB / "Calc.txt").write_text(f"@folder: {dest}\n")
+    folder = TRANSCRIPTS / "Calc"
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def write_lecture(stem: str, engine: str, turns: list[dict], slides=None, chapters=None,
+                      md_chapters=None, marks_md: str = "") -> Path:
+        data = {"source": f"{stem}.m4a", "duration": turns[-1]["end"], "engine": engine,
+                "class": "Calc", "turns": turns}
+        if engine in ACCURATE_ENGINES:
+            data["quality"] = {"rating": "good", "why": "ok"}
+        if slides:
+            data["slides"] = slides
+        if chapters:
+            data["chapters"] = chapters
+        (folder / f"{stem}.json").write_text(json.dumps(data, indent=2))
+        body = ["# " + stem, "", "---", ""]
+        marks = {s["turn"]: s["marker"] for s in slides or []}
+        heads = {c["turn"]: c["heading"] for c in (md_chapters if md_chapters is not None else chapters) or []}
+        for i, t in enumerate(turns):
+            if i in heads:
+                body += [f"## {heads[i]}", ""]
+            if i in marks:
+                body += [f"*{marks[i]}*", ""]
+            body += [f"**{t['speaker']}** [{hms(t['start'])}]: {t['text']}", ""]
+        if marks_md:
+            body.append(marks_md)
+        (folder / f"{stem}.md").write_text("\n".join(body))
+        (folder / f"{stem}.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nhi\n")
+        return folder / f"{stem}.json"
+
+    long_turns = [
+        {"speaker": "Instructor", "start": 0.0, "end": 40.0, "text": "start"},
+        {"speaker": "Instructor", "start": 50.0, "end": 200.0, "text": "still going"},
+        {"speaker": "Instructor", "start": 320.0, "end": 400.0, "text": "after a pause"},
+        {"speaker": "Instructor", "start": 410.0, "end": 500.0, "text": "soon after"},
+        {"speaker": "Instructor", "start": 620.0, "end": 700.0, "text": "later pause"},
+    ]
+    slides = [{"turn": 2, "marker": "▸ Slides: class01.pdf p. 2 · Limits"}]
+    missing = write_lecture("missing", "qwen3-asr", long_turns, slides=slides)
+    already = write_lecture("already", "cohere-asr", long_turns, chapters=[
+        {"turn": 2, "start": 320.0, "heading": "05:20"},
+        {"turn": 4, "start": 620.0, "heading": "10:20"},
+    ])
+    draft = write_lecture("draft", "cohere", long_turns)
+    short = write_lecture("short", "qwen3-asr", long_turns[:2])
+    json_only = write_lecture("json-only", "qwen3-asr", long_turns, chapters=[
+        {"turn": 2, "start": 320.0, "heading": "05:20"},
+    ], md_chapters=[])
+    already_json = already.read_text()
+    already_md = already.with_suffix(".md").read_text()
+    draft_json = draft.read_text()
+    srt_before = missing.with_suffix(".srt").read_text()
+    missing_mtime = missing.stat().st_mtime
+
+    backfill_chapters(True)
+    check("dry-run leaves json", "chapters" in json.loads(missing.read_text()), False)
+
+    backfill_chapters(False)
+    got = json.loads(missing.read_text())
+    want = chapter_breaks(turns_from_json(got))
+    check("json chapters", [(c["turn"], c["heading"]) for c in got.get("chapters") or []],
+          list(want.items()))
+    md = missing.with_suffix(".md").read_text()
+    first_i, first_h = next(iter(sorted(want.items())))
+    check("heading before slide",
+          f"## {first_h}\n\n*▸ Slides: class01.pdf p. 2 · Limits*\n\n**Instructor**" in md, True)
+    check("srt unchanged", missing.with_suffix(".srt").read_text(), srt_before)
+    check("json mtime kept", missing.stat().st_mtime, missing_mtime)
+    check("course json copied", (dest / "missing.json").exists(), True)
+    check("course md has heading", f"## {first_h}" in (dest / "missing.md").read_text(), True)
+    check("already json unchanged", already.read_text(), already_json)
+    check("already md unchanged", already.with_suffix(".md").read_text(), already_md)
+    check("draft unchanged", draft.read_text(), draft_json)
+    check("short has no chapters", "chapters" in json.loads(short.read_text()), False)
+    check("json-only md repaired", "## 05:20" in json_only.with_suffix(".md").read_text(), True)
+
+    again = missing.read_text()
+    backfill_chapters(False)
+    check("second run leaves json", missing.read_text(), again)
+    shutil.rmtree(root, ignore_errors=True)
+
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
     return 0
 
 
@@ -2790,11 +4433,80 @@ def pending_files() -> tuple[list[Path], float]:
 
 def kick_accurate_pass() -> None:
     """Start the nightly agent now (a no-op while it is running: that run picks the new drafts
-    up), so with ACCURATE_HOST a new draft goes out within a minute, not at the next 30-minute
-    run. Without it the nightly run just returns outside its night window."""
+    up), so with ACCURATE_HOST or a cloud client a new draft goes out within a minute, not at
+    the next 30-minute run. Without either, the nightly run just returns outside its night window."""
     user = os.environ.get("USER") or Path.home().name
     subprocess.run(["launchctl", "kickstart", f"gui/{os.getuid()}/com.{user}.meeting-transcriber.nightly"],
                    capture_output=True)
+
+
+def lecture_pass(d: dict) -> str:
+    """draft until the accurate pass rewrites the JSON; accurate after that."""
+    return "accurate" if is_accurate(d) else "draft"
+
+
+def index_lectures() -> list[dict]:
+    """Current lectures for Transcripts/index.json. .fast.json is left out."""
+    found: list[tuple[str, Path, dict]] = []
+    if not TRANSCRIPTS.is_dir():
+        return []
+    for j in TRANSCRIPTS.rglob("*.json"):
+        if j.name in ("index.json",) or j.name.endswith(".fast.json") or j.name.startswith("."):
+            continue
+        try:
+            d = json.loads(j.read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(d, dict) or "turns" not in d:
+            continue
+        found.append((j.stem, j, d))
+    dated = [x for x in found if re.match(r"^\d{4}-\d{2}-\d{2}", x[0])]
+    rest = [x for x in found if not re.match(r"^\d{4}-\d{2}-\d{2}", x[0])]
+    dated.sort(key=lambda x: x[0], reverse=True)
+    rest.sort(key=lambda x: x[0].lower())
+    lectures = []
+    for stem, j, d in dated + rest:
+        cls = d.get("class") or (j.parent.name if j.parent != TRANSCRIPTS else None)
+        quality = d.get("quality") if isinstance(d.get("quality"), dict) else {}
+        rel = lambda p: str(p.relative_to(TRANSCRIPTS)) if p.exists() else None
+        entry = {
+            "stem": stem,
+            "class": cls,
+            "json": str(j.relative_to(TRANSCRIPTS)),
+            "md": rel(j.with_suffix(".md")),
+            "srt": rel(j.with_suffix(".srt")),
+            "pass": lecture_pass(d),
+            "quality": quality.get("rating"),
+            "unsorted": not cls,
+            "alternate_of": d.get("alternate_of"),
+            "updated": int(j.stat().st_mtime),
+        }
+        if isinstance(d.get("id"), str) and d["id"].strip():
+            entry["id"] = d["id"]
+        lectures.append(entry)
+    return lectures
+
+
+def write_index() -> None:
+    """Rewrite Transcripts/index.json: one catalog of current lectures, written atomically.
+    Other tools read this instead of walking folders. Extra keys already in the file stay."""
+    try:
+        TRANSCRIPTS.mkdir(parents=True, exist_ok=True)
+        path = TRANSCRIPTS / "index.json"
+        try:
+            previous = json.loads(path.read_text()) if path.is_file() else {}
+        except (OSError, ValueError):
+            previous = {}
+        if not isinstance(previous, dict):
+            previous = {}
+        data = {k: v for k, v in previous.items() if k not in ("updated", "lectures")}
+        data["updated"] = int(time.time())
+        data["lectures"] = index_lectures()
+        tmp = path.with_name(f".{path.name}.{os.getpid()}")
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        tmp.replace(path)
+    except Exception as e:  # never fail a run over the catalog
+        log(f"could not write {TRANSCRIPTS / 'index.json'}: {e}")
 
 
 def write_status() -> None:
@@ -2816,7 +4528,8 @@ def write_status() -> None:
             duration = json.loads(j.read_text()).get("duration") or 0
             lines.append(f"draft {j.stat().st_mtime:.0f} {duration:.0f} {j.relative_to(TRANSCRIPTS)}")
         import models
-        if models.accurate_id == "off":
+        import cloud_clients
+        if models.accurate_id == "off" and not cloud_clients.active("accurate"):
             lines.append("accurate off")
         tmp = STATUS_PATH.with_name(f".{STATUS_PATH.name}.{os.getpid()}")
         tmp.write_text("\n".join(lines) + "\n")
@@ -2869,6 +4582,137 @@ def semantic_selftest() -> int:
     return 0
 
 
+def json_selftest() -> int:
+    """Draft, draft-only, and accurate JSON carry schema, status, ready, and model names."""
+    problems = []
+
+    def check(name: str, got, want) -> None:
+        if got != want:
+            problems.append(f"{name}: want {want!r}, got {got!r}")
+
+    root = Path(tempfile.mkdtemp(prefix="lectern-json-"))
+    stem = "2026-11-04 14.10 Calc"
+    src = root / f"{stem}.m4a"
+    src.write_bytes(b"")
+    turns = [Turn("Speaker 1", 0.0, 2.0, "The limit of a function.")]
+    saved = {k: os.environ.get(k) for k in ("MODEL_CONFIG", "MODEL_FAST", "MODEL_ACCURATE", "ASR_MODEL")}
+    try:
+        choice = root / "models.json"
+        os.environ["MODEL_CONFIG"] = str(choice)
+        os.environ.pop("MODEL_FAST", None)
+        os.environ.pop("MODEL_ACCURATE", None)
+        os.environ["ASR_MODEL"] = "cohere-nano"
+        global ASR_MODEL
+        ASR_MODEL = "cohere-nano"
+
+        choice.write_text(json.dumps({"fast": "cohere-nano", "accurate": "cohere2"}))
+        write_outputs(stem, src, turns, 2.0, root, engine="cohere", audio=src, cls="Calc")
+        draft = json.loads((root / f"{stem}.json").read_text())
+        check("draft schema", draft.get("schema_version"), SCHEMA_VERSION)
+        check("draft status", draft.get("status"), "draft")
+        check("draft ready", draft.get("ready"), False)
+        check("draft accurate choice", draft.get("accurate_model"), "cohere2")
+        check("draft keeps source", draft.get("source"), src.name)
+        check("draft keeps turns", draft.get("turns", [{}])[0].get("text"), "The limit of a function.")
+
+        (root / f"{stem}.json").replace(root / f"{stem}.fast.json")
+        stamp_transcript_json(root / f"{stem}.fast.json", "draft")
+        write_outputs(stem, src, turns, 2.0, root, engine="cohere-asr", audio=src, cls="Calc",
+                      kept=0, quality={"rating": "good", "words_per_min": 160, "draft_share": 0.0,
+                                       "why": "160 words a minute"},
+                      model="CohereLabs/cohere-transcribe-2.0", status="accurate")
+        kept = json.loads((root / f"{stem}.fast.json").read_text())
+        accurate = json.loads((root / f"{stem}.json").read_text())
+        check("fast schema", kept.get("schema_version"), SCHEMA_VERSION)
+        check("fast status", kept.get("status"), "draft")
+        check("fast ready", kept.get("ready"), False)
+        check("accurate schema", accurate.get("schema_version"), SCHEMA_VERSION)
+        check("accurate status", accurate.get("status"), "accurate")
+        check("accurate ready", accurate.get("ready"), True)
+        check("accurate model id", accurate.get("accurate_model"), "cohere2")
+        check("accurate keeps pipeline", accurate.get("pipeline"), ACCURATE_VERSION)
+        check("accurate keeps id", accurate.get("id"), draft.get("id"))
+
+        old = root / "old.fast.json"
+        old.write_text('{"engine": "cohere", "turns": []}\n')
+        stamp_transcript_json(old, "draft")
+        stamped = json.loads(old.read_text())
+        check("old fast schema", stamped.get("schema_version"), SCHEMA_VERSION)
+        check("old fast status", stamped.get("status"), "draft")
+        check("old fast keeps engine", stamped.get("engine"), "cohere")
+
+        choice.write_text(json.dumps({"fast": "v2", "accurate": "off"}))
+        write_outputs("only", src, turns, 2.0, root / "only", engine="parakeet", cls="Calc")
+        only = json.loads((root / "only" / "only.json").read_text())
+        check("draft-only status", only.get("status"), "draft-only")
+        check("draft-only ready", only.get("ready"), True)
+        check("draft-only accurate", only.get("accurate_model"), "off")
+        check("draft-only keeps the draft engine", only.get("engine"), "parakeet")
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        shutil.rmtree(root, ignore_errors=True)
+
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
+def confidence_selftest() -> int:
+    """Word confidence survives the draft JSON, and a rewritten word loses it."""
+    problems = []
+    words = [
+        Word("Okay,", 0.24, 0.51, confidence=0.97),
+        Word("Toolman", 0.52, 0.90, confidence=0.41),
+        Word("limit.", 0.91, 1.20, confidence=0.88),
+    ]
+    parsed = [
+        Word(w["word"].strip(), float(w["startTime"]), float(w["endTime"]),
+             confidence=word_confidence(w.get("confidence")))
+        for w in [
+            {"word": "Okay,", "startTime": 0.24, "endTime": 0.51, "confidence": 0.97},
+            {"word": "class.", "startTime": 0.52, "endTime": 0.90},
+        ]
+        if w["word"].strip()
+    ]
+    if [w.confidence for w in parsed] != [0.97, None]:
+        problems.append(f"Parakeet wordTimings dropped confidence: {parsed}")
+    kept = realign(words, "Okay, Toolman limit.")
+    if [w.confidence for w in kept] != [0.97, 0.41, 0.88]:
+        problems.append(f"unchanged words lost confidence: {kept}")
+    rewritten = realign(words, "Okay, Toulmin limit.")
+    by_text = {w.text: w.confidence for w in rewritten}
+    if by_text.get("Okay,") != 0.97 or by_text.get("limit.") != 0.88:
+        problems.append(f"unchanged neighbours lost confidence: {rewritten}")
+    if by_text.get("Toulmin") is not None:
+        problems.append(f"rewritten word kept a draft score: {rewritten}")
+    turn = Turn("Speaker 1", 0.24, 1.20, "Okay, Toulmin limit.", rewritten)
+    got = asdict(turn)["words"]
+    if [w.get("confidence") for w in got] != [0.97, None, 0.88]:
+        problems.append(f"JSON confidence: {got}")
+    with tempfile.TemporaryDirectory(prefix="meeting-conf-") as tmp:
+        out = Path(tmp)
+        cache = out / "draft.json"
+        write_draft_cache(cache, words, 1.2, complete=True)
+        audio = out / "lecture.m4a"
+        audio.write_bytes(b"x")
+        # load_draft_cache looks beside the audio, so write the sidecar it expects.
+        draft_sidecar(audio).write_text(cache.read_text())
+        loaded = load_draft_cache(audio, 1.2)
+        if not loaded or [w.confidence for w in loaded] != [0.97, 0.41, 0.88]:
+            problems.append(f"draft cache dropped confidence: {loaded}")
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
 def main() -> int:
     if "--selftest-semantic" in sys.argv:
         return semantic_selftest()
@@ -2876,6 +4720,28 @@ def main() -> int:
         return split_selftest()
     if "--selftest-live" in sys.argv:
         return live_selftest()
+    if "--selftest-acoustics" in sys.argv:
+        return acoustics_selftest()
+    if "--selftest-confidence" in sys.argv:
+        return confidence_selftest()
+    if "--selftest-cloud" in sys.argv:
+        import cloud_clients
+        return cloud_clients.selftest()
+    if "--selftest-publish" in sys.argv:
+        return publish_selftest()
+    if "--selftest-json" in sys.argv:
+        return json_selftest()
+    if "--selftest-index" in sys.argv:
+        return index_selftest()
+    if "--selftest-chapters" in sys.argv:
+        return chapters_selftest()
+    if "--selftest-backfill-words" in sys.argv:
+        return backfill_selftest()
+    if "--selftest-capture" in sys.argv:
+        return capture_selftest()
+    if "--write-index" in sys.argv:
+        write_index()
+        return 0
     for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
         d.mkdir(parents=True, exist_ok=True)
     if not FLUIDAUDIO.exists():
@@ -2889,6 +4755,10 @@ def main() -> int:
     #   transcribe_meetings.py --redo-all [--dry-run]        every one from an older accurate pass
     #   transcribe_meetings.py --notes [--limit N]           study notes for lectures without them
     #   transcribe_meetings.py --rename-all [--dry-run]      course transcripts get lecture_name()
+    #   transcribe_meetings.py --chapters [--dry-run]        chapter breaks on accurate transcripts
+    #   transcribe_meetings.py --backfill-words [--dry-run] [--limit N] [--guess-only]
+    #                                                      write word times into JSON already on disk
+    #   transcribe_meetings.py --write-index                 rewrite Transcripts/index.json
     import models
     global ASR_MODEL
     models.activate()
@@ -2899,8 +4769,10 @@ def main() -> int:
 
     args, files, quiet = sys.argv[1:], [], False
     is_nightly, force, audio_dirs, limit, do_publish = False, False, [], None, False
-    redo, redo_all, dry_run, do_notes, do_rename = False, False, False, False, False
-    live_audio = live_cache = live_stop = None
+    redo, redo_all, dry_run, do_notes, do_rename, do_chapters = False, False, False, False, False, False
+    do_backfill, guess_only = False, False
+    live_audio = live_cache = live_stop = live_publish = None
+    live_title = live_class = live_started = None
     while args:
         a = args.pop(0)
         if a == "--otter-dir" and args:
@@ -2911,6 +4783,14 @@ def main() -> int:
             live_cache = Path(args.pop(0)).expanduser()
         elif a == "--stop-file" and args:
             live_stop = Path(args.pop(0)).expanduser()
+        elif a == "--publish" and args:
+            live_publish = Path(args.pop(0)).expanduser()
+        elif a == "--title" and args:
+            live_title = args.pop(0)
+        elif a == "--class" and args:
+            live_class = args.pop(0)
+        elif a == "--started-at" and args:
+            live_started = args.pop(0)
         elif a == "--no-notify":
             quiet = True
         elif a == "--nightly":
@@ -2933,6 +4813,12 @@ def main() -> int:
             do_notes = True
         elif a == "--rename-all":
             do_rename = True
+        elif a == "--chapters":
+            do_chapters = True
+        elif a == "--backfill-words":
+            do_backfill = True
+        elif a == "--guess-only":
+            guess_only = True
         else:
             files.append(Path(a).expanduser().resolve())
 
@@ -2940,17 +4826,21 @@ def main() -> int:
         if not live_cache or not live_stop:
             log("live draft needs --cache and --stop-file")
             return 1
-        return live_draft(live_audio, live_cache, live_stop)
+        return live_draft(live_audio, live_cache, live_stop, live_publish or LIVE_PUBLISH,
+                          live_title, live_class, live_started)
 
     # The nightly pass has its own lock so new recordings still get a fast draft.
-    lock_path = NIGHT_LOCK_PATH if is_nightly or redo or do_notes or do_rename else LOCK_PATH
+    lock_path = NIGHT_LOCK_PATH if is_nightly or redo or do_notes or do_rename or do_chapters else LOCK_PATH
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     lock = open(lock_path, "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        if redo or do_notes or do_rename:
+        if redo or do_notes or do_rename or do_chapters:
             log("the accurate pass is running; try again when it has finished")
+            return 1
+        if do_backfill:
+            log("transcription is running; try again when it has finished")
             return 1
         return 0  # another run is in progress
 
@@ -2958,13 +4848,20 @@ def main() -> int:
         return redo_damaged(dry_run, older=redo_all)
     if do_rename:
         return rename_all(dry_run)
+    if do_chapters:
+        return backfill_chapters(dry_run)
     if do_notes:
         log(f"notes written for {notes_pass(limit or NOTES_PER_RUN)} lecture(s), {len(notes_due())} still due")
+        write_index()
         return 0
     if is_nightly:
-        return nightly(force, audio_dirs, limit)
+        status = nightly(force, audio_dirs, limit)
+        write_index()
+        return status
     if do_publish:
         return publish_all()
+    if do_backfill:
+        return backfill_words_all(dry_run, limit, hear=not guess_only)
 
     made: list[Path] = []
 
@@ -2980,16 +4877,20 @@ def main() -> int:
                 dest = unique_dest(FAILED, src.name)
                 shutil.move(src, dest)
                 move_marks(src, dest)
+                move_slot(src, dest)
+                move_capture(src, dest)
                 move_draft_sidecars(src, dest)
             notify("Meeting transcription failed", f"{src.name}: {str(e)[:120]}")
 
     if files:
         for src in files:
             handle(src)
+        write_index()
         return 0
 
     if not fast_pass_allowed():
         write_status()
+        write_index()
         return 0
 
     # Inbox mode. launchd starts us the moment a file appears, which is before it has
@@ -3005,6 +4906,7 @@ def main() -> int:
             if made:  # this agent has no ACCURATE_HOST; locally the nightly run waits for night
                 kick_accurate_pass()
             write_status()
+            write_index()
             return 0
         if not targets:
             time.sleep(wait + 1)

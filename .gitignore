@@ -5,3 +5,5 @@ __pycache__/
 app/build/
 recovery/
 tools/recover_aac
+app/testdata/parser-db/results/
+app/testdata/lectures/media/

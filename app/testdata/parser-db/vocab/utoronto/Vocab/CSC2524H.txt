@@ -1,0 +1,2 @@
+@match: CSC2524H
+@remind: lectures

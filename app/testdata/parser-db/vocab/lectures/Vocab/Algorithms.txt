@@ -1,0 +1,9 @@
+@match: Algorithms, 6.006
+@about: algorithms, data structures, sorting, graphs
+
+algorithm
+computation
+array
+peak finding
+asymptotic
+sorting
