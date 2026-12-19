@@ -196,10 +196,9 @@ MENU="$(cat "$OUT/status/menu.txt" 2>/dev/null)"
 want=$'●  Record…\nRecord system audio…\nRecord for class\n  Calculus\n  Physics\n  Praxis\nOpen Lectern\nQuit'
 check "menu: record, system audio, open the app, quit" "$MENU" "$want"
 check "status: system audio is a separate record mode" "$(got 'System audio') $(got 'Record system audio') $(got 'Not the microphone')" "yes yes yes"
-check "status: model menus default to the measured pair" \
-  "$(got '[popup] 14 languages, Cohere Nano') $(got '[popup] Standard, Cohere 2.0 (~5 GB)') $(got 'Next run picks this up.')" "yes yes yes"
-check "status: the models page recommends a machine and names the other models" \
-  "$(got '8 GB Mac — Cohere Nano') $(got 'Also in the menus') $(got 'Next run picks this up.')" "yes yes yes"
+check "status: the models page is a marketplace with a pair for this Mac" \
+  "$(got 'Recommended for this Mac') $(got 'Draft marketplace') $(got 'Accurate pass marketplace') $(got 'Cohere Transcribe 2.0 Nano') $(got 'Parakeet Ultra') $(got 'Qwen3-ASR 1.7B 8-bit') $(got 'Next run picks this up.')" \
+  "yes yes yes yes yes yes yes"
 check "status: downloaded models are listed, unused ones can be removed" \
   "$(got 'On this Mac') $(got 'Pyannote speaker labels') $(got 'Draft · Unused') $(got 'Remove unused') $(got 'Nothing downloaded yet')" \
   "yes yes yes yes no"
@@ -357,6 +356,10 @@ check "system audio: the menu offers system audio beside the microphone" \
 check "system audio: permission is reported rather than captured silently" \
   "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" \
   "$([[ "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" == allowed ]] && print allowed || print needed)"
+
+# Live draft cache and the ready marker that skips the Inbox settle wait.
+check "live draft: ready marker and cache reuse" \
+  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-live)" "OK"
 
 # Recording marks: three timestamps beside the saved audio.
 mkdir -p "$OUT/marks"

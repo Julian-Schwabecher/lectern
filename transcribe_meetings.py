@@ -328,6 +328,229 @@ def transcribe(wav: Path, out_json: Path, vocab: Path | None = None) -> list[Wor
     return words
 
 
+# Live draft: transcribe finished CAF chunks while a lecture is still recording.
+# Each burst runs at full speed, then the worker sleeps until the next chunk.
+LIVE_CHUNK_S = float(os.environ.get("LIVE_CHUNK_S", "90"))
+LIVE_OVERLAP_S = float(os.environ.get("LIVE_OVERLAP_S", "2"))
+LIVE_HOLD_S = float(os.environ.get("LIVE_HOLD_S", "2"))
+LIVE_POLL_S = float(os.environ.get("LIVE_POLL_S", "2"))
+
+
+def ready_sidecar(audio: Path) -> Path:
+    return audio.with_name(audio.name + ".ready")
+
+
+def draft_sidecar(audio: Path) -> Path:
+    return audio.with_name(f"{audio.stem}.draft.json")
+
+
+def draft_pending_sidecar(audio: Path) -> Path:
+    return audio.with_name(f"{audio.stem}.draft-pending")
+
+
+def lectern_saved(audio: Path) -> bool:
+    """True when Lectern itself just finished this Inbox file."""
+    return ready_sidecar(audio).is_file()
+
+
+def audio_duration(path: Path) -> float:
+    """Seconds of audio. A growing CAF header can lag, so also trust the file size."""
+    probed = 0.0
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=nw=1:nk=1", str(path)],
+            capture_output=True, text=True)
+        probed = float((out.stdout or "0").strip() or 0)
+    except (TypeError, ValueError):
+        probed = 0.0
+    size = path.stat().st_size if path.exists() else 0
+    estimated = max(0.0, (size - 4096) / 96000.0)  # 48 kHz mono s16, CAF header
+    return max(probed, estimated)
+
+
+def extract_wav(src: Path, dest: Path, start: float, end: float) -> None:
+    run(["ffmpeg", "-nostdin", "-y", "-i", src, "-ss", f"{start:.3f}", "-to", f"{end:.3f}",
+         "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", dest])
+
+
+class AsrSession:
+    """Keep one Cohere process alive across live chunks. Other models start per chunk."""
+
+    def __init__(self) -> None:
+        self.proc: subprocess.Popen | None = None
+        if ASR_MODEL not in COHERE_FAST:
+            return
+        kind = COHERE_FAST[ASR_MODEL]
+        try:
+            model_dir = cohere_model_dir(kind)
+            self.proc = subprocess.Popen(
+                [str(FLUIDAUDIO), "cohere-transcribe", "--serve", "--model", kind,
+                 "--model-dir", str(model_dir), "--language", "en",
+                 "--transcript-mode", "verbatim", "--timestamps"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                text=True)
+            ready = self.proc.stdout.readline() if self.proc.stdout else ""
+            if ready.strip() != "READY":
+                self.close()
+        except OSError:
+            self.close()
+
+    def transcribe(self, wav: Path, out_json: Path, vocab: Path | None = None) -> list[Word]:
+        if not self.proc or not self.proc.stdin or not self.proc.stdout:
+            return transcribe(wav, out_json, vocab)
+        self.proc.stdin.write(str(wav) + "\n")
+        self.proc.stdin.flush()
+        words: list[Word] = []
+        while True:
+            line = self.proc.stdout.readline()
+            if not line:
+                self.close()
+                return transcribe(wav, out_json, vocab)
+            if line.strip() == "---END---":
+                break
+            m = _COHERE_WORD.match(line)
+            if m and m.group(3).strip():
+                words.append(Word(m.group(3).strip(), float(m.group(1)), float(m.group(2))))
+        if vocab:
+            words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
+        return words
+
+    def close(self) -> None:
+        if not self.proc:
+            return
+        try:
+            if self.proc.stdin:
+                self.proc.stdin.write("QUIT\n")
+                self.proc.stdin.flush()
+        except OSError:
+            pass
+        try:
+            self.proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+        self.proc = None
+
+
+def write_draft_cache(path: Path, words: list[Word], committed: float, complete: bool) -> None:
+    path.write_text(json.dumps({
+        "model": ASR_MODEL,
+        "committed": committed,
+        "complete": complete,
+        "words": [asdict(w) for w in words],
+    }))
+
+
+def load_draft_cache(audio: Path, duration: float) -> list[Word] | None:
+    path = draft_sidecar(audio)
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    if data.get("model") != ASR_MODEL or not data.get("complete"):
+        return None
+    words = [Word(w["text"], float(w["start"]), float(w["end"]))
+             for w in data.get("words") or [] if w.get("text")]
+    if not words:
+        return None
+    covered = max(float(data.get("committed") or 0), words[-1].end)
+    if covered < max(0.0, duration - 3.0):
+        return None
+    return words
+
+
+def wait_for_draft_cache(audio: Path, timeout: float = 180.0) -> None:
+    pending = draft_pending_sidecar(audio)
+    deadline = time.time() + timeout
+    while pending.exists() and time.time() < deadline:
+        time.sleep(0.4)
+
+
+def live_draft(audio: Path, cache: Path, stop_file: Path) -> int:
+    """Transcribe finished chunks at full speed, then sleep until more audio arrives."""
+    if not fast_pass_allowed():
+        log("live draft: skipped until this Mac is allowed to transcribe")
+        return 0
+    session = AsrSession()
+    words: list[Word] = []
+    committed = 0.0
+    log(f"live draft: watching {audio.name}")
+    try:
+        while True:
+            stopping = stop_file.exists()
+            if not audio.exists():
+                if stopping:
+                    break
+                time.sleep(LIVE_POLL_S)
+                continue
+            duration = audio_duration(audio)
+            ready_until = duration if stopping else max(0.0, duration - LIVE_HOLD_S)
+            need = 0.4 if stopping else LIVE_CHUNK_S
+            if ready_until - committed >= need:
+                start = max(0.0, committed - LIVE_OVERLAP_S)
+                end = ready_until
+                with tempfile.TemporaryDirectory(prefix="meeting-live-") as tmp:
+                    wav = Path(tmp) / "chunk.wav"
+                    extract_wav(audio, wav, start, end)
+                    chunk = session.transcribe(wav, Path(tmp) / "asr.json")
+                kept = []
+                for w in chunk:
+                    start_t = w.start + start
+                    end_t = w.end + start
+                    if start_t + 0.02 < committed:
+                        continue
+                    kept.append(Word(w.text, start_t, end_t))
+                words.extend(kept)
+                committed = end
+                write_draft_cache(cache, words, committed, complete=False)
+                log(f"live draft: {committed:.0f}s cached, {len(words)} words")
+                continue  # burst again if more audio is already waiting
+            if stopping:
+                break
+            time.sleep(LIVE_POLL_S)
+        write_draft_cache(cache, words, committed, complete=True)
+        log(f"live draft: finished {audio.name}, {len(words)} words")
+        return 0
+    except Exception as e:
+        log(f"live draft FAILED {audio.name}: {e}")
+        return 1
+    finally:
+        session.close()
+
+
+def live_selftest() -> int:
+    """Settle skip and cache reuse, without running a speech model."""
+    problems = []
+    with tempfile.TemporaryDirectory(prefix="meeting-live-test-") as tmp:
+        inbox = Path(tmp)
+        audio = inbox / "lecture.m4a"
+        audio.write_bytes(b"not audio")
+        if lectern_saved(audio):
+            problems.append("a dropped file looked ready")
+        ready_sidecar(audio).write_text("")
+        if not lectern_saved(audio):
+            problems.append("Lectern ready marker was ignored")
+        cache = draft_sidecar(audio)
+        words = [Word("Hello", 0.0, 0.4), Word("class.", 0.5, 1.0)]
+        write_draft_cache(cache, words, 1.0, complete=True)
+        loaded = load_draft_cache(audio, 1.2)
+        if not loaded or [w.text for w in loaded] != ["Hello", "class."]:
+            problems.append(f"complete cache was not reused: {loaded}")
+        write_draft_cache(cache, words, 1.0, complete=False)
+        if load_draft_cache(audio, 1.2) is not None:
+            problems.append("an unfinished cache was reused")
+        write_draft_cache(cache, words, 1.0, complete=True)
+        if load_draft_cache(audio, 20.0) is not None:
+            problems.append("a short cache was reused for a long file")
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
 # ---------------------------------------------------------------- vocabulary
 
 
@@ -1522,6 +1745,20 @@ def move_marks(src: Path, dest: Path) -> None:
         shutil.move(side, marks_sidecar(dest))
 
 
+def move_draft_sidecars(src: Path, dest: Path) -> None:
+    """Keep or drop the live-draft files that sat beside an Inbox recording."""
+    for side, new in (
+        (ready_sidecar(src), ready_sidecar(dest)),
+        (draft_sidecar(src), draft_sidecar(dest)),
+        (draft_pending_sidecar(src), draft_pending_sidecar(dest)),
+    ):
+        if side.exists():
+            if dest.parent == PROCESSED or PROCESSED in dest.parents:
+                side.unlink()
+            else:
+                shutil.move(side, new)
+
+
 def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
                   out_dir: Path, engine: str = "parakeet", audio: Path | None = None,
                   cls: str | None = None, kept: int | None = None,
@@ -1800,7 +2037,14 @@ def process_file(src: Path) -> Path:
         to_wav(src, wav)
         duration = wav.stat().st_size / (16000 * 2)
         vocab = build_vocab(cls, tmp / "vocab.txt", otter.keywords or [])
-        words = transcribe(wav, tmp / "asr.json", vocab)
+        wait_for_draft_cache(src)
+        words = load_draft_cache(src, duration)
+        if words:
+            log(f"using the live draft cache for {src.name} ({len(words)} words)")
+            if vocab:
+                words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
+        else:
+            words = transcribe(wav, tmp / "asr.json", vocab)
         if not words:
             raise RuntimeError("no speech recognised")
         if cls is None:
@@ -1840,6 +2084,7 @@ def process_file(src: Path) -> Path:
     if INBOX in src.parents:
         shutil.move(src, audio_home)
         move_marks(src, audio_home)
+        move_draft_sidecars(src, audio_home)
         for f in companions:
             shutil.move(f, unique_dest(done_dir, f.name))
     n_spk = len({t.speaker for t in turns})
@@ -2516,7 +2761,7 @@ def pending_files() -> tuple[list[Path], float]:
         if name.startswith(".") or p.suffix.lower() not in AUDIO_EXTS or not p.is_file():
             continue
         age = now - p.stat().st_mtime
-        if age < SETTLE_SECONDS:
+        if age < SETTLE_SECONDS and not lectern_saved(p):
             log(f"waiting for {name} to settle")
             wait = max(wait, SETTLE_SECONDS - age)
             continue
@@ -2610,6 +2855,8 @@ def main() -> int:
         return semantic_selftest()
     if "--selftest-split" in sys.argv:
         return split_selftest()
+    if "--selftest-live" in sys.argv:
+        return live_selftest()
     for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
         d.mkdir(parents=True, exist_ok=True)
     if not FLUIDAUDIO.exists():
@@ -2634,10 +2881,17 @@ def main() -> int:
     args, files, quiet = sys.argv[1:], [], False
     is_nightly, force, audio_dirs, limit, do_publish = False, False, [], None, False
     redo, redo_all, dry_run, do_notes, do_rename = False, False, False, False, False
+    live_audio = live_cache = live_stop = None
     while args:
         a = args.pop(0)
         if a == "--otter-dir" and args:
             OTTER_DIRS.append(Path(args.pop(0)).expanduser())
+        elif a == "--live" and args:
+            live_audio = Path(args.pop(0)).expanduser()
+        elif a == "--cache" and args:
+            live_cache = Path(args.pop(0)).expanduser()
+        elif a == "--stop-file" and args:
+            live_stop = Path(args.pop(0)).expanduser()
         elif a == "--no-notify":
             quiet = True
         elif a == "--nightly":
@@ -2662,6 +2916,12 @@ def main() -> int:
             do_rename = True
         else:
             files.append(Path(a).expanduser().resolve())
+
+    if live_audio:
+        if not live_cache or not live_stop:
+            log("live draft needs --cache and --stop-file")
+            return 1
+        return live_draft(live_audio, live_cache, live_stop)
 
     # The nightly pass has its own lock so new recordings still get a fast draft.
     lock_path = NIGHT_LOCK_PATH if is_nightly or redo or do_notes or do_rename else LOCK_PATH
@@ -2701,6 +2961,7 @@ def main() -> int:
                 dest = unique_dest(FAILED, src.name)
                 shutil.move(src, dest)
                 move_marks(src, dest)
+                move_draft_sidecars(src, dest)
             notify("Meeting transcription failed", f"{src.name}: {str(e)[:120]}")
 
     if files:

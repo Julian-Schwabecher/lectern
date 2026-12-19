@@ -311,6 +311,9 @@ final class ScheduleReviewWindow: NSObject {
 
     /// Called after a correction, with the slots to remind about and the weekly lines to keep.
     var onSave: ([ClassSlot], String) -> Void = { _, _ in }
+    /// The last day of classes, or nil when the weekly timetable should keep rolling.
+    var onLastDay: (Date?) -> Void = { _ in }
+    private var lastDay: Date?
     /// Course code and class name, for the correction menu.
     var courses: [(code: String, name: String)] = []
     private var slots: [ClassSlot] = []
@@ -322,6 +325,7 @@ final class ScheduleReviewWindow: NSObject {
         anchor = Date()
         anchorSet = true
         self.until = until
+        lastDay = until
         fill(slots: slots, source: source, through: through)
         let h = layoutDocument(capped: true)
         window.setContentSize(NSSize(width: width, height: h))
@@ -349,6 +353,48 @@ final class ScheduleReviewWindow: NSObject {
 
         addSection("LECTURE SCHEDULE")
         if let table = weekTimetable(slots, colors: colors) { stack.addArrangedSubview(fullWidth(table)) }
+        stack.addArrangedSubview(fullWidth(lastDayRow()))
+    }
+
+    /// Refill after the last day changes, without moving the window.
+    func show(slots: [ClassSlot], until: Date?) {
+        self.until = until
+        lastDay = until
+        fill(slots: slots, source: "", through: nil)
+        _ = layoutDocument(capped: true)
+    }
+
+    private func lastDayRow() -> NSView {
+        let check = NSButton(checkboxWithTitle: "Last day of classes", target: self, action: #selector(lastDayChanged(_:)))
+        check.state = lastDay == nil ? .off : .on
+        let picker = NSDatePicker()
+        picker.datePickerStyle = .textFieldAndStepper
+        picker.datePickerElements = .yearMonthDay
+        picker.target = self
+        picker.action = #selector(lastDayChanged(_:))
+        let today = Calendar.current.startOfDay(for: Date())
+        picker.minDate = today
+        picker.dateValue = lastDay ?? Calendar.current.date(byAdding: .month, value: 3, to: today) ?? today
+        if let lastDay, lastDay < today { picker.minDate = lastDay }
+        picker.isEnabled = lastDay != nil
+        check.identifier = .init("lastDayCheck")
+        picker.identifier = .init("lastDayPicker")
+        let row = NSStackView(views: [check, picker])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 8
+        return row
+    }
+
+    @objc private func lastDayChanged(_ sender: NSControl) {
+        guard let row = sender.superview as? NSStackView,
+              let check = row.views.first as? NSButton,
+              let picker = row.views.last as? NSDatePicker else { return }
+        picker.isEnabled = check.state == .on
+        let day = check.state == .on ? Calendar.current.startOfDay(for: picker.dateValue) : nil
+        lastDay = day
+        until = day
+        onLastDay(day)
     }
 
     /// Correct one cell: a course code and a start time, or nil to clear the cell.

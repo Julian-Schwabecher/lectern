@@ -119,9 +119,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let reminderSwitch = NSSwitch()
     private let reminderDelay = NSPopUpButton()
     private let catalog: ModelCatalog?
-    private let fastPopup = NSPopUpButton()
-    private let accuratePopup = NSPopUpButton()
-    private var levelButtons: [NSButton] = []
+    private let specNote = wrappingLabel(" ", size: 12, color: .secondaryLabelColor)
+    private let recommendCard = CardView()
+    private let draftMarket = CardView()
+    private let accurateMarket = CardView()
     private let modelNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
     private let downloadsCard = CardView()
     private let downloadsNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
@@ -545,61 +546,78 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     // MARK: models
 
-    private func menuTitle(_ option: ModelOption, accurate: Bool) -> String {
-        modelMenuTitle(option, accurate: accurate, hostIsEmpty: accurateHost().isEmpty)
-    }
-
-    private func fillPopup(_ popup: NSPopUpButton, _ options: [ModelOption], accurate: Bool) {
-        popup.removeAllItems()
-        for option in options {
-            popup.addItem(withTitle: menuTitle(option, accurate: accurate))
-            popup.lastItem?.representedObject = option.id
-        }
-    }
-
     private func buildModels() {
         let page = pages[.models]!
-        fastPopup.target = self
-        fastPopup.action = #selector(pickModel)
-        accuratePopup.target = self
-        accuratePopup.action = #selector(pickModel)
-        guard let catalog else {
+        guard catalog != nil else {
             modelNote.stringValue = "Model list missing (\(modelCatalogURL().path))."
             page.add(modelNote)
             page.section("On this Mac", downloadsCard, footnote: downloadsNote)
             return
         }
-        fillPopup(fastPopup, catalog.fast, accurate: false)
-        fillPopup(accuratePopup, catalog.accurate, accurate: true)
-        let mac = thisMacLevelId(catalog.levels)
-        let levels = CardView()
-        for level in catalog.levels {
-            var title = level.label
-            if level.id == mac { title += " · this Mac" }
-            let b = NSButton(radioButtonWithTitle: title, target: self, action: #selector(pickLevel(_:)))
-            b.identifier = NSUserInterfaceItemIdentifier(level.id)
-            b.font = .systemFont(ofSize: 13)
-            levelButtons.append(b)
-            levels.add(hstack([b, spacer()]), minHeight: 36)
-        }
-        page.section("Recommended for", levels)
-        for p in [fastPopup, accuratePopup] {
-            if #available(macOS 26, *) { p.bezelStyle = .glass; p.borderShape = .capsule }
-            p.widthAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
-        }
-        let models = CardView()
-        models.add(formRow("Draft", subtitle: "Minutes after a recording lands.", icon: IconTile("hare.fill", color: .systemTeal),
-                           accessory: fastPopup), separatorInset: 48)
-        models.add(formRow("Accurate pass", subtitle: "Overnight, or on the GPU host.", icon: IconTile("sparkles", color: .systemPurple),
-                           accessory: accuratePopup), separatorInset: 48)
-        page.section("Models", models, footnote: modelNote)
+        let specPad = hstack([specNote], spacing: 0)
+        specPad.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 4)
+        specNote.translatesAutoresizingMaskIntoConstraints = false
+        specNote.widthAnchor.constraint(equalTo: specPad.widthAnchor, constant: -8).isActive = true
+        page.add(specPad, after: 14)
+        page.section("Recommended for this Mac", recommendCard, footnote: modelNote)
+        page.section("Draft marketplace", draftMarket)
+        page.section("Accurate pass marketplace", accurateMarket)
         page.section("On this Mac", downloadsCard, footnote: downloadsNote)
     }
 
-    private func selectModel(_ popup: NSPopUpButton, _ id: String) {
-        if let item = popup.itemArray.first(where: { ($0.representedObject as? String) == id }) {
-            popup.select(item)
+    private func marketButton(title: String, id: String, action: Selector, primary: Bool) -> NSButton {
+        let b = glassButton(title, role: primary ? .primary : .normal, size: .small, target: self, action: action)
+        b.identifier = NSUserInterfaceItemIdentifier(id)
+        return b
+    }
+
+    private func refreshMarket() {
+        guard let catalog else { return }
+        let ids = currentModelIds()
+        let rec = recommendedPair(catalog)
+        let host = accurateHost()
+        var spec = "\(machineChip()), \(machineMemoryGB()) GB, macOS \(machineMacOSMajor())."
+        if !host.isEmpty { spec += " Accurate pass on \(host)." }
+        specNote.stringValue = spec
+
+        recommendCard.removeAllRows()
+        let fastName = catalog.fast.first { $0.id == rec.fast }?.name ?? rec.fast
+        let accName = catalog.accurate.first { $0.id == rec.accurate }?.name ?? rec.accurate
+        let usingRec = ids.fast == rec.fast && ids.accurate == rec.accurate
+        recommendCard.add(formRow("Draft", subtitle: "Minutes after a recording lands.",
+                                  icon: IconTile("hare.fill", color: .systemTeal),
+                                  accessory: valueLabel(fastName)), separatorInset: 48)
+        recommendCard.add(formRow("Accurate pass", subtitle: host.isEmpty ? "Overnight on this Mac." : "On the GPU host.",
+                                  icon: IconTile("sparkles", color: .systemPurple),
+                                  accessory: valueLabel(accName)), separatorInset: 48)
+        recommendCard.add(formRow(usingRec ? "Using the recommended pair" : "Recommended pair",
+                                  subtitle: rec.reason,
+                                  icon: IconTile("checkmark.seal.fill", color: .systemBlue),
+                                  accessory: usingRec ? valueLabel("In use") : marketButton(title: "Use recommended", id: rec.level, action: #selector(useRecommended), primary: true)),
+                          separatorInset: 48)
+
+        draftMarket.removeAllRows()
+        for option in catalog.fast {
+            let inUse = option.id == ids.fast
+            let recommended = option.id == rec.fast
+            let accessory: NSView = inUse ? valueLabel("In use") : marketButton(title: "Use", id: "fast:\(option.id)", action: #selector(useMarketModel(_:)), primary: recommended)
+            draftMarket.add(formRow(option.name, subtitle: modelMarketSubtitle(option, accurate: false, recommended: recommended),
+                                    icon: IconTile(recommended ? "star.fill" : "hare.fill", color: recommended ? .systemBlue : .systemTeal),
+                                    accessory: accessory), separatorInset: 48)
         }
+
+        accurateMarket.removeAllRows()
+        for option in catalog.accurate {
+            let inUse = option.id == ids.accurate
+            let recommended = option.id == rec.accurate
+            let accessory: NSView = inUse ? valueLabel("In use") : marketButton(title: "Use", id: "accurate:\(option.id)", action: #selector(useMarketModel(_:)), primary: recommended)
+            accurateMarket.add(formRow(option.id == "off" ? "Off, keep the draft" : option.name,
+                                       subtitle: modelMarketSubtitle(option, accurate: true, recommended: recommended),
+                                       icon: IconTile(option.id == "off" ? "pause.circle.fill" : (recommended ? "star.fill" : "sparkles"),
+                                                      color: option.id == "off" ? .systemGray : (recommended ? .systemBlue : .systemPurple)),
+                                       accessory: accessory), separatorInset: 48)
+        }
+        modelNote.stringValue = "Pick a draft for the fast pass and a model for the accurate pass. The first use of a model downloads it. Next run picks this up. Transcripts already finished are left alone."
     }
 
     /// What the menus show before a choice file exists: the saved pair, else the installed draft, else the defaults.
@@ -617,42 +635,20 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         return (fastId, accurateId)
     }
 
-    private func modelNoteText() -> String {
-        guard let catalog else { return modelNote.stringValue }
-        let ids = currentModelIds()
-        let fast = catalog.fast.first { $0.id == ids.fast }
-        let acc = catalog.accurate.first { $0.id == ids.accurate }
-        var parts = ["\(machineChip()), \(machineMemoryGB()) GB."]
-        if let fast { parts.append(fast.blurb) }
-        if let acc { parts.append(acc.blurb) }
-        let host = accurateHost()
-        if let acc, acc.id != "off", !host.isEmpty {
-            let gpu = (acc.cuda ?? "").contains("0.6B") ? "0.6B, about 4 GB of GPU memory" : "1.7B, about 8 GB of GPU memory"
-            parts.append("On \(host) this runs at full precision (\(gpu)). 4-bit and 8-bit apply on this Mac only.")
-        } else if let acc, acc.id != "off", host.isEmpty {
-            let free = Double(machineMemoryGB()) - acc.ramGB
-            if free < 4 {
-                parts.append("Too little memory left on this Mac for that model.")
-            } else if free < 6 {
-                parts.append("Tight on this Mac: close other large apps, or run it overnight.")
-            }
-        }
-        parts.append("Also in the menus: 110M, Ultra, v3, Redux, 0.6B 4-bit, 1.7B 4-bit, Full, and Off.")
-        parts.append("Next run picks this up. The first use of a model downloads it. Transcripts already finished are left alone.")
-        return parts.joined(separator: " ")
-    }
-
-    @objc private func pickLevel(_ sender: NSButton) {
-        guard let id = sender.identifier?.rawValue,
-              let level = catalog?.levels.first(where: { $0.id == id }) else { return }
-        writeModelChoice(fast: level.fast, accurate: level.accurate, level: id)
+    @objc private func useRecommended() {
+        guard let catalog else { return }
+        let rec = recommendedPair(catalog)
+        writeModelChoice(fast: rec.fast, accurate: rec.accurate, level: rec.level)
         syncSettings()
     }
 
-    @objc private func pickModel() {
-        guard let fast = fastPopup.selectedItem?.representedObject as? String,
-              let accurate = accuratePopup.selectedItem?.representedObject as? String else { return }
-        let keep = catalog?.levels.first { $0.id == savedModelChoice()?.level && $0.fast == fast && $0.accurate == accurate }?.id
+    @objc private func useMarketModel(_ sender: NSButton) {
+        guard let raw = sender.identifier?.rawValue else { return }
+        let ids = currentModelIds()
+        var fast = ids.fast, accurate = ids.accurate
+        if raw.hasPrefix("fast:") { fast = String(raw.dropFirst(5)) }
+        if raw.hasPrefix("accurate:") { accurate = String(raw.dropFirst(9)) }
+        let keep = catalog?.levels.first { $0.fast == fast && $0.accurate == accurate }?.id
         writeModelChoice(fast: fast, accurate: accurate, level: keep)
         syncSettings()
     }
@@ -710,14 +706,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         reminderDelay.isEnabled = d.bool(forKey: "reminderOn")
         refreshDownloads()
         guard catalog != nil else { return }
-        let ids = currentModelIds()
-        selectModel(fastPopup, ids.fast)
-        selectModel(accuratePopup, ids.accurate)
-        let selected = recommendedLevelId(fast: ids.fast, accurate: ids.accurate, saved: savedModelChoice()?.level)
-        for b in levelButtons {
-            b.state = b.identifier?.rawValue == selected ? .on : .off
-        }
-        modelNote.stringValue = modelNoteText()
+        refreshMarket()
     }
 
     private func refreshDownloads() {

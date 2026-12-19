@@ -41,7 +41,9 @@ study material.
 - **A fast draft in minutes.** [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)
   on the Apple Neural Engine transcribes a lecture with word timestamps and speaker labels
   (pyannote community-1). Both run through
-  [FluidAudio](https://github.com/FluidInference/FluidAudio).
+  [FluidAudio](https://github.com/FluidInference/FluidAudio). While you record, Lectern
+  already drafts finished stretches of the lecture in short full-speed bursts, so Stop only
+  has the tail and the speaker labels left.
 - **An accurate version overnight.** While the Mac is plugged in at night,
   [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) runs a second pass.
   Where that model fails, the draft's text is kept and marked
@@ -112,7 +114,8 @@ cd lectern
 `install.sh` has no options. It installs the least needed for a first transcript: FluidAudio,
 then Lectern.app, which is the Dock app, the menu bar, and the transcriber. It starts at login.
 Models download on first use; no Hugging Face token is needed. **Open Lectern → Models**
-lists what is on disk and can remove unused downloads.
+is a marketplace: it recommends a draft and an accurate model for this Mac, and can
+remove unused downloads.
 
 Everything else is in the app. Its first launch walks through how a recording becomes a
 transcript, then opens **Set up…**: where recordings go, which models, and whether to wake

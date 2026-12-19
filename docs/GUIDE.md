@@ -18,10 +18,12 @@ only for recordings whose folder and file name don't already name a class), and 
 the timetable and word lists alone and nothing leaves the Mac.
 
 ```
-MacBook ──record──▶ iCloud Drive/Meetings/Inbox
-                                          │  (launchd notices new files, or checks every 10 min)
+MacBook ──record──▶ PCM CAF (readable while the class is still going)
+                       │  every ~90 s: draft that stretch at full speed, then sleep
+                       ▼
+                    Stop → Inbox .m4a  (launchd notices new files, or checks every 10 min)
                                           ▼
-                    Mac: Cohere Transcribe 2.0 Nano (speech→text, word timestamps)
+                    Mac: cached words, or Cohere Transcribe 2.0 Nano if there is no cache
                            + pyannote community-1 or Nemotron 3 (who spoke when)
                                           │
                                           ▼
@@ -173,9 +175,9 @@ item stays **Record…**, **Record system audio…**, **Open Lectern** and **Qui
   **Clear schedule** forgets the upload and the class times: no reminders until you upload
   or paste a schedule, or choose **Use calendar** (the calendar isn't read in the meantime).
   A successful import shows the lecture schedule and the classes it detected. Click a cell to correct a lecture the photo got wrong, or to add one it missed.
-- **Models:** which draft and accurate model to run, sized to this Mac's memory.
-  **On this Mac** lists every download and its size, and can remove unused ones.
-  See [Models](#models).
+- **Models:** a marketplace of draft and accurate models, with a pair recommended
+  from this Mac's memory, macOS, and GPU host. **On this Mac** lists every download
+  and its size, and can remove unused ones. See [Models](#models).
 - **Settings:** whether this Mac asks to record when a class starts, and how long after
   the start it asks (10 minutes by default). **Set up…**, **More settings…**,
   **Advanced settings…** and **Check for Updates…** are here too.
@@ -232,8 +234,11 @@ Self-tests (not run by `app/build.sh`; run them after changing the app):
 #### Recovering an unsaved recording
 
 In-progress audio lives in `~/Library/Application Support/Lectern/`
-until Stop moves it to the Inbox. If the app is killed mid-recording, that
-`.m4a` has all the audio but no index ("moov atom not found"). To rebuild it:
+until Stop moves it to the Inbox. A microphone recording is a `.caf` until
+Stop converts it to `.m4a`. System audio still writes `.m4a` as it goes, plus
+a `.live.caf` sidecar for the draft. If the app is killed mid-recording, a
+system-audio `.m4a` has all the audio but no index ("moov atom not found").
+To rebuild it:
 
 ```sh
 brew install faad2
@@ -287,9 +292,9 @@ labs, office hours and the like are left out.
     courses it knows (a code like `MATH101`, or a name from that class's `@match:` list) and a
     start time. Labs, practicals, studios and tutorials you didn't ask for are left out, same as
     the calendar. The next 14 days are kept, and the file is read again every 6 hours, so a
-    weekly timetable moves forward and later dates in a term list come up on their own. When
-    you import, you can set the last day of classes; after that day the uploaded schedule
-    stops, and Lectern shows the lecture schedule and the classes it detected. Click a cell to correct a lecture the photo got wrong, or to add one it missed. While
+    weekly timetable moves forward and later dates in a term list come up on their own. The
+    lecture schedule opens as soon as the file is read. On that window you can set the last
+    day of classes; after that day the uploaded schedule stops. Click a cell to correct a lecture the photo got wrong, or to add one it missed. While
     an upload is loaded it replaces the calendar; **Use calendar** goes back.
     **Clear schedule** forgets the upload and the class times until then.
     Dropping a file on the window does the same thing. A banner asks you to record when
@@ -591,7 +596,13 @@ they are written again: those keys are part of the JSON this version writes.
 Every recording is transcribed twice:
 
 1. **Fast draft (minutes).** Cohere Transcribe 2.0 Nano runs on the Neural Engine.
-   The header says "Fast draft".
+   The header says "Fast draft". While Lectern is recording, it writes a PCM CAF
+   that can be read before Stop. About every 90 seconds it transcribes the finished
+   stretch at full speed, caches the words, and sleeps. It does not slow the model
+   down to realtime: a short burst uses less energy than keeping the Neural Engine
+   busy for the whole class. After Stop it finishes the tail, then labels speakers
+   on the whole file. A recording Lectern itself saved skips the 60-second Inbox
+   settle wait. Dropped files still wait.
 2. **Accurate pass (overnight, plugged in).** A second launchd job,
    `com.$USER.meeting-transcriber.nightly`, checks every 30 minutes. Between
    01:00 and 07:00, while on AC power, it re-transcribes every draft with
@@ -724,15 +735,19 @@ can say whether it helps on real lectures.
 ## Models
 
 The default is Cohere Transcribe 2.0 Nano for the draft and Cohere Transcribe 2.0
-for the accurate pass. Parakeet and Qwen3-ASR stay in the menus. On macOS 13 the
+for the accurate pass. Parakeet and Qwen3-ASR stay in the marketplace. On macOS 13 the
 Nano draft falls back to Parakeet v2, because the Cohere Core ML pipeline needs
 macOS 14.
 
-Switch in the app (**Open Lectern** → Models). A choice for each machine sets the
-recommended pair: **8 GB** Cohere Nano for both passes, **16 GB** and **24 GB**
-Nano then 2.0, **GPU 8 GB** 2.0, **GPU 4 GB** Nano. This Mac's
-row is marked. The two menus still list every model, including Parakeet, Qwen3-ASR,
-and Off. The choice is saved to
+Switch in the app (**Open Lectern** → Models). The page is a marketplace: this Mac's
+chip, memory and macOS at the top, then the pair recommended for those specs.
+**8 GB** uses Cohere Nano for both passes. **16 GB** and **24 GB** use Nano for the
+draft and Cohere 2.0 overnight. A GPU host uses 2.0 when the GPU has 8 GB, Nano when
+it has 4 GB. **Use recommended** applies that pair. The draft marketplace is the fast
+pass, minutes after a recording: Nano for 14 languages, Parakeet v2 for clean English,
+Ultra when it isn't English, 110M or Redux when memory or disk is tight. The accurate
+marketplace is the overnight pass, including Off. Each row says whether the model fits
+this machine. **Use** picks that model for its task. The choice is saved to
 `~/Library/Application Support/Lectern/models.json` and the next pipeline run reads
 it. The first run of a model downloads it. Transcripts already finished are left as they are.
 
@@ -809,7 +824,9 @@ again.
 | Variable | Default | Meaning |
 |---|---|---|
 | `DIARIZER` | `pyannote` | `pyannote` = community-1: any number of speakers, uses the headcount hint. `nemotron` = NVIDIA Nemotron 3: at most 8 speakers, ignores the hint |
-| `SETTLE_SECONDS` | `60` | A file must be unchanged this long before it's processed (still being written or synced). The job waits this out in the same run rather than leaving the file for the 10-minute fallback |
+| `SETTLE_SECONDS` | `60` | A dropped or synced file must be unchanged this long before it's processed. A recording Lectern itself saved writes a `.ready` marker and skips this wait. The job waits out any remaining settle time in the same run rather than leaving the file for the 10-minute fallback |
+| `LIVE_DRAFT` | `1` | `0` = do not draft while recording. The draft then starts after Stop, as before |
+| `LIVE_CHUNK_S` | `90` | Seconds of new audio before the live draft bursts through the next stretch |
 | `VOCAB_MIN_SIM` | `0.85` | How closely a heard word must match a vocab term before it's swapped |
 | `SLIDE_TERMS` | `0` | `1` = add the matched slides' distinctive words to the accurate model's hotwords |
 | `CLASSIFY_MARGIN` | `2.0` | (Rules) How clearly the best class must beat the runner-up before a file is auto-sorted by content |
