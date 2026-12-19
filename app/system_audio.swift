@@ -28,7 +28,7 @@ enum SystemAudioCapture {
     }
 
     static let deniedMessage =
-        "This Mac's audio needs permission: System Settings → Privacy & Security → Screen & System Audio Recording. Allow Lectern, then quit and reopen it."
+        "System audio needs permission: System Settings → Privacy & Security → Screen & System Audio Recording. Allow Lectern, then quit and reopen it."
 
     static func openSettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
@@ -114,7 +114,7 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         file = try LectureAudioFile.makeWriter(at: url)
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first else {
-            throw NSError(domain: "lectern", code: 2, userInfo: [NSLocalizedDescriptionKey: "no display to capture this Mac's audio from"])
+            throw NSError(domain: "lectern", code: 2, userInfo: [NSLocalizedDescriptionKey: "no display to capture system audio from"])
         }
         let filter = SCContentFilter(display: display, excludingWindows: [])
         let config = SCStreamConfiguration()
@@ -194,12 +194,12 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
             converter = AVAudioConverter(from: buffer.format, to: format)
         }
         guard let converter else {
-            throw NSError(domain: "lectern", code: 3, userInfo: [NSLocalizedDescriptionKey: "could not convert this Mac's audio"])
+            throw NSError(domain: "lectern", code: 3, userInfo: [NSLocalizedDescriptionKey: "could not convert system audio"])
         }
         let ratio = format.sampleRate / max(buffer.format.sampleRate, 1)
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32
         guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: max(capacity, 1)) else {
-            throw NSError(domain: "lectern", code: 4, userInfo: [NSLocalizedDescriptionKey: "could not convert this Mac's audio"])
+            throw NSError(domain: "lectern", code: 4, userInfo: [NSLocalizedDescriptionKey: "could not convert system audio"])
         }
         var consumed = false
         var convError: NSError?
@@ -213,7 +213,7 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
             return buffer
         }
         if status == .error {
-            throw convError ?? NSError(domain: "lectern", code: 5, userInfo: [NSLocalizedDescriptionKey: "could not convert this Mac's audio"])
+            throw convError ?? NSError(domain: "lectern", code: 5, userInfo: [NSLocalizedDescriptionKey: "could not convert system audio"])
         }
         return out
     }

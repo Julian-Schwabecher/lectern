@@ -59,6 +59,14 @@ cd lectern
 - loads the watchdog, `com.$USER.meeting-transcriber.watchdog` (see below), from the same app
 - starts Lectern at every login. Its first launch walks through recording, the draft, sorting and the overnight pass, then opens **Set up…**.
 
+A released Lectern checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once
+an hour and installs a newer GitHub release by itself. The relaunch waits until the current
+recording has been saved. **Check for Updates…** on the Settings page, and in the Lectern menu, checks immediately.
+`app/release.sh 1.1 2` builds `Lectern-1.1.zip`, signs it with the Sparkle key in the login
+keychain, and adds that version to `docs/appcast.xml`. Publish the zip on the GitHub release
+`v1.1`, then push `main` so Pages serves the new feed. The private key stays in the keychain;
+the public key is `SUPublicEDKey` in the app.
+
 `install-agents.sh` only prepares Python, ffmpeg and FluidAudio. Lectern.app writes the agents
 on launch and points them at the pipeline in its own bundle. An agent that already exists keeps
 its settings. A folder already chosen in Set up… is the folder those agents use.
@@ -126,7 +134,8 @@ The app icon (a lectern with a waveform on its front) is `app/icon/lectern.svg`;
 
 A mic icon in the menu bar. Click it → **Record…** (name the meeting, e.g.
 `Design review (3 people)`) or **Record for class ▸** (one click, named after the
-class). **Record this Mac's audio…** is a separate mode: it records what this Mac
+class). That list is the classes on the calendar, or on an uploaded schedule,
+written to `class-list.json` when the schedule is read. **Record system audio…** is a separate mode: it records what this Mac
 is playing, not the microphone, so a class in a browser or a call on headphones
 lands in the same Inbox. While either mode is recording, the icon turns into a red
 dot with the elapsed time; system audio also shows `Mac` beside the time, and the
@@ -134,7 +143,7 @@ menu names the mode. Click → **Stop & save** and the file lands in `Inbox/`, w
 the transcriber picks it up within minutes. While recording, the menu also offers
 three marks: **Didn't follow**, **This matters**, and **Deadline**. Each mark is a
 timestamp written beside the audio as `<name>.marks.json`. The idle menu is
-otherwise Record, **Record this Mac's audio…**, **Open Lectern** and **Quit**.
+otherwise Record, **Record system audio…**, **Open Lectern** and **Quit**.
 Schedule, settings, folders, the log and running the accurate pass by hand are in the app.
 
 **Open Lectern** (⌘,) opens the app: a sidebar of pages beside grouped settings, with
@@ -142,10 +151,10 @@ Schedule, settings, folders, the log and running the accurate pass by hand are i
 shows the elapsed time). While recording, the Record card also has the three marks. On macOS 26 and later the sidebar, toolbar and buttons are Liquid
 Glass; older macOS gets the same layout in the previous look. The menu bar of the app
 (**File**, **View**, **Lectern → Settings…**) is there while the window is open. The status
-item stays **Record…**, **Record this Mac's audio…**, **Open Lectern** and **Quit**.
+item stays **Record…**, **Record system audio…**, **Open Lectern** and **Quit**.
 
 - **Overview:** "All good", or the problems `watchdog.sh --dry-run` finds (the same check
-  that notifies). A **Record** card (pick a class, or name the recording; **Record this Mac**
+  that notifies). A **Record** card (pick a class, or name the recording; **Record system audio**
   captures playback on this Mac), then the pipeline:
   where recordings are saved, what waits in the Inbox, drafts waiting for the accurate pass,
   where that pass runs and how many jobs are out, when the transcriber last ran, and the next
@@ -158,15 +167,15 @@ item stays **Record…**, **Record this Mac's audio…**, **Open Lectern** and *
   calendar file on the window, upload or paste one, or go back to the calendar.
   **Clear schedule** forgets the upload and the class times: no reminders until you upload
   or paste a schedule, or choose **Use calendar** (the calendar isn't read in the meantime).
-  A successful import shows the week it kept and the classes it detected.
+  A successful import shows the lecture schedule and the classes it detected. Click a cell to correct a lecture the photo got wrong, or to add one it missed.
 - **Models:** which draft and accurate model to run, sized to this Mac's memory.
   See [Models](#models).
 - **Settings:** whether this Mac asks to record when a class starts, and how long after
-  the start it asks (10 minutes by default). **Set up…**, **More settings…** and
-  **Advanced settings…** are here too.
+  the start it asks (10 minutes by default). **Set up…**, **More settings…**,
+  **Advanced settings…** and **Check for Updates…** are here too.
 
 The menu has no status line. A message that needs seeing, such as unsaved recordings, no
-microphone access, no permission to record this Mac's audio, a failed save or a recording
+microphone access, no permission to record system audio, a failed save or a recording
 cut short by the lid, appears as a ⚠ item that opens the app.
 
 ```sh
@@ -182,8 +191,8 @@ While recording, the menu bar shows a red dot and the elapsed time in red (the
 colour is baked into the symbol; a tinted template image came out black on the
 dark menu bar).
 
-The first Record after each rebuild asks for microphone permission. **Record this
-Mac's audio** asks for Screen & System Audio Recording (macOS uses that setting
+The first Record after each rebuild asks for microphone permission. **Record system
+audio** asks for Screen & System Audio Recording (macOS uses that setting
 for system audio; Lectern saves only the audio, not the screen). If permission
 was denied, Lectern opens that Settings pane and does not start. The Mac won't
 idle-sleep while recording. Lectern never starts either mode on its own: the
@@ -274,7 +283,7 @@ labs, office hours and the like are left out.
     the calendar. The next 14 days are kept, and the file is read again every 6 hours, so a
     weekly timetable moves forward and later dates in a term list come up on their own. When
     you import, you can set the last day of classes; after that day the uploaded schedule
-    stops, and Lectern shows the week it kept and the classes it detected. While
+    stops, and Lectern shows the lecture schedule and the classes it detected. Click a cell to correct a lecture the photo got wrong, or to add one it missed. While
     an upload is loaded it replaces the calendar; **Use calendar** goes back.
     **Clear schedule** forgets the upload and the class times until then.
     Dropping a file on the window does the same thing. A banner asks you to record when

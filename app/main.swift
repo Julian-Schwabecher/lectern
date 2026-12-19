@@ -2,6 +2,7 @@
 // (Contents/Resources/Pipeline). Launchd runs that copy. Build with app/build.sh.
 import Cocoa
 import AVFoundation
+import Sparkle
 import Darwin
 import IOKit
 import EventKit
@@ -771,6 +772,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onSetup = { [unowned self] in self.showSetup() }
         w.onMore = { [unowned self] in self.showMoreSettings() }
         w.onAdvanced = { [unowned self] in self.showAdvanced() }
+        w.onCheckForUpdates = { LecternUpdates.shared.updaterController?.checkForUpdates(nil) }
         w.onRunAccurate = { [unowned self] in self.runAccurate() }
         w.accurateRunning = { [unowned self] in self.worker != nil }
         w.onOpenTranscripts = { [unowned self] in self.openTranscripts() }
@@ -784,6 +786,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.menu = NSMenu()
         item.menu?.delegate = self
+        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") }) {
+            LecternUpdates.shared.isRecording = { [weak self] in self?.isRecording ?? false }
+            LecternUpdates.shared.start()
+        }
         NSApp.mainMenu = mainMenu()
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
         let leftovers = ((try? FileManager.default.contentsOfDirectory(atPath: workDir.path)) ?? [])
@@ -893,6 +899,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let review = ScheduleReviewWindow()
             review.fill(slots: slots, source: url.lastPathComponent)
             review.dump(toText: out.appendingPathComponent("import.txt"), image: out.appendingPathComponent("import.png"))
+            // Thursday 14:00 on the loose fixture is MATH101. A correction has to stick in the window.
+            review.correct(day: 5, time: "14:00", course: "PHYS110", kind: "lecture")
+            review.dump(toText: out.appendingPathComponent("edit.txt"), image: out.appendingPathComponent("edit.png"))
             exit(0)
         }
         if let i = args.firstIndex(of: "--selftest-grid"), i + 2 < args.count {
@@ -1049,13 +1058,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: record reminder
 
     private var slotsFile: URL { workDir.appendingPathComponent("classes.json") }
+    /// Class names taken from the current schedule. Record for class reads this, not the word lists.
+    private var classListFile: URL { workDir.appendingPathComponent("class-list.json") }
 
     private func startReminders(test: Bool) {
         if test {
             showBanner(ClassSlot(start: Date(), course: "MATH101", kind: "lecture", room: "Hall 1130", className: "Calculus"), test: true)
         }
         // the last schedule, so reminders work before (or without) the first fetch
-        if let d = try? Data(contentsOf: slotsFile), let s = try? JSONDecoder().decode([ClassSlot].self, from: d) { slots = s }
+        if let d = try? Data(contentsOf: slotsFile), let s = try? JSONDecoder().decode([ClassSlot].self, from: d) {
+            slots = s
+            writeClassList(s)
+        }
         fetchSchedule()
         reminderTimers = [
             Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in self.fetchSchedule() },
@@ -1071,8 +1085,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func applySchedule(_ s: [ClassSlot], source: String) {
         slots = s
         if let data = try? JSONEncoder().encode(s) { try? data.write(to: slotsFile, options: .atomic) }
+        writeClassList(s)
         appendLog("record-reminder: \(s.count) classes in the next 14 days, from \(source)")
         if statusWindowCache?.window.isVisible == true { statusWindow().fill(readPipelineStatus()) }
+    }
+
+    /// One name per class on the schedule, the name a recording is filed under.
+    private func writeClassList(_ slots: [ClassSlot]) {
+        let names = Array(Set(slots.map(\.className).filter { !$0.isEmpty })).sorted()
+        if let data = try? JSONEncoder().encode(names) { try? data.write(to: classListFile, options: .atomic) }
     }
 
     /// Clear schedule: no class times at all (no reminders) until an upload, a paste or Use calendar.
@@ -1287,8 +1308,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         applySchedule(slots, source: "uploaded \(name)")
         let review = scheduleReview ?? ScheduleReviewWindow()
         scheduleReview = review
+        review.onSave = { [unowned self] slots, text in self.saveCorrection(slots, text: text) }
         let through = choice.lastDay.map { stamp($0, "MMM d") }
-        review.present(slots: slots, source: name, through: through)
+        review.present(slots: slots, source: name, through: through, until: choice.lastDay)
+    }
+
+    /// A correction on the lecture schedule replaces the stored weekly lines, so the next read keeps it.
+    private func saveCorrection(_ slots: [ClassSlot], text: String) {
+        guard var up = loadUpload() else { return }
+        up.text = text
+        if let data = try? JSONEncoder().encode(up) { try? data.write(to: uploadFile, options: .atomic) }
+        applySchedule(slots, source: "corrected \(up.fileName)")
     }
 
     private func useCalendar() {
@@ -1454,8 +1484,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let menu = menuDump()
         try? menu.write(to: folder.appendingPathComponent("menu.txt"), atomically: true, encoding: .utf8)
-        if !menu.contains("Record this Mac's audio…") {
-            problems.append("the menu is missing Record this Mac's audio…")
+        if !menu.contains("Record system audio…") {
+            problems.append("the menu is missing Record system audio…")
         }
         if !menu.contains("●  Record…") {
             problems.append("the microphone Record… item is missing")
@@ -1541,6 +1571,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item("More settings…", #selector(showMoreSettings), target: self),
             item("Advanced settings…", #selector(showAdvanced), target: self),
             .separator(),
+            item("Check for Updates…", #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+                 target: LecternUpdates.shared.updaterController),
+            .separator(),
             item("Hide Lectern", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
@@ -1549,7 +1582,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ])
         menu("File", [
             item("Record…", #selector(recordFromMenu), "r", target: self),
-            item("Record this Mac's audio…", #selector(recordSystemFromMenu), "r", [.command, .shift], target: self),
+            item("Record system audio…", #selector(recordSystemFromMenu), "r", [.command, .shift], target: self),
             item("Stop & Save", #selector(stopFromMenu), "s", target: self),
             item("Didn't follow", #selector(markDidntFollow), target: self),
             item("This matters", #selector(markThisMatters), target: self),
@@ -1644,7 +1677,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             m.addItem(withTitle: "Deadline", action: #selector(markDeadline), keyEquivalent: "")
         } else {
             m.addItem(withTitle: "●  Record…", action: #selector(recordPrompt), keyEquivalent: "r")
-            m.addItem(withTitle: "Record this Mac's audio…", action: #selector(recordSystemPrompt), keyEquivalent: "")
+            m.addItem(withTitle: "Record system audio…", action: #selector(recordSystemPrompt), keyEquivalent: "")
             let classes = classNames()
             if !classes.isEmpty {
                 let sub = NSMenu()
@@ -1689,7 +1722,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // The red is baked into the symbol. Tinting the status-item button was ignored
             // in the dark menu bar, which left a black dot on a black background.
             let red = NSImage.SymbolConfiguration(paletteColors: [.systemRed])
-            let label = recordSource == .systemAudio ? "Recording this Mac's audio" : "Recording"
+            let label = recordSource == .systemAudio ? "Recording system audio" : "Recording"
             let dot = NSImage(systemSymbolName: "record.circle.fill", accessibilityDescription: label)?
                 .withSymbolConfiguration(red)
             dot?.isTemplate = false
@@ -1770,7 +1803,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func recordSystemPrompt() {
         let a = NSAlert()
-        a.messageText = "Record this Mac's audio"
+        a.messageText = "Record system audio"
         a.informativeText = "Lectern records what this Mac is playing, not the microphone. A class in a browser, a lecture video, or a call on headphones. Name it; the file goes to the Inbox and is transcribed like any other recording."
         a.addButton(withTitle: "Record"); a.addButton(withTitle: "Cancel")
         let tf = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
@@ -1811,7 +1844,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         rec.onStopped = { [weak self] error in
             guard let self, self.systemRecorder === rec, let error else { return }
             self.stop()
-            self.status = "This Mac's audio stopped: \(error.localizedDescription)"
+            self.status = "System audio stopped: \(error.localizedDescription)"
             self.refresh()
         }
         systemRecorder = rec
@@ -1852,7 +1885,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if SystemAudioCapture.isDeclined(error) || !SystemAudioCapture.allowed {
                         self.systemAudioDenied()
                     } else {
-                        self.status = "Could not record this Mac's audio: \(error.localizedDescription)"
+                        self.status = "Could not record system audio: \(error.localizedDescription)"
                         self.refresh()
                     }
                 }
@@ -1920,7 +1953,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 status = ""
             }
             if let err = s.writeError, status.isEmpty {
-                status = "Could not write this Mac's audio: \(err)"
+                status = "Could not write system audio: \(err)"
             }
         }
         refresh()
@@ -2004,6 +2037,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             status = "Could not save: \(error.localizedDescription)"
         }
         refresh()
+        LecternUpdates.shared.recordingFinished()
     }
 
     // MARK: helpers
@@ -2014,14 +2048,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                          : String(format: "%02d:%02d", s / 60, s % 60)
     }
 
+    /// Record for class: the class list written from the calendar (or an uploaded schedule).
     private func classNames() -> [String] {
-        let files = (try? FileManager.default.contentsOfDirectory(atPath: vocabDir.path)) ?? []
-        return files.filter { f in
-            guard f.hasSuffix(".txt"), !f.hasPrefix("_") else { return false }
-            // `@noclass`: vocabulary for something that isn't a course, as in class_files().
-            let text = (try? String(contentsOf: vocabDir.appendingPathComponent(f), encoding: .utf8)) ?? ""
-            return !text.split(separator: "\n").contains { $0.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("@noclass") }
-        }.map { String($0.dropLast(4)) }.sorted()
+        if let data = try? Data(contentsOf: classListFile),
+           let names = try? JSONDecoder().decode([String].self, from: data) {
+            return names
+        }
+        guard let data = try? Data(contentsOf: slotsFile),
+              let cached = try? JSONDecoder().decode([ClassSlot].self, from: data) else { return [] }
+        return Array(Set(cached.map(\.className).filter { !$0.isEmpty })).sorted()
     }
 
     /// A message that needs seeing gets its own menu item; the rest wait in the status window. Unsaved recordings, no

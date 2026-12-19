@@ -148,6 +148,7 @@ private final class TimetableCell: NSView {
     let inner = NSStackView()
     let header: Bool
     let accent: NSColor?
+    var onClick: (() -> Void)?
 
     init(header: Bool, align: NSLayoutConstraint.Attribute, accent: NSColor? = nil) {
         self.header = header
@@ -205,6 +206,14 @@ private final class TimetableCell: NSView {
         p.move(to: NSPoint(x: bounds.minX, y: bounds.minY + 0.5))
         p.line(to: NSPoint(x: bounds.maxX, y: bounds.minY + 0.5))
         p.stroke()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if let onClick { onClick() } else { super.mouseDown(with: event) }
+    }
+
+    override func resetCursorRects() {
+        if onClick != nil { addCursorRect(bounds, cursor: .pointingHand) }
     }
 }
 
@@ -267,7 +276,7 @@ final class ScheduleReviewWindow: NSObject {
                           styleMask: [.titled, .closable, .miniaturizable],
                           backing: .buffered, defer: false)
         super.init()
-        window.title = "Schedule imported"
+        window.title = "Lecture schedule"
         window.isReleasedWhenClosed = false
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -300,7 +309,19 @@ final class ScheduleReviewWindow: NSObject {
         window.contentView = holder
     }
 
-    func present(slots: [ClassSlot], source: String, through: String? = nil) {
+    /// Called after a correction, with the slots to remind about and the weekly lines to keep.
+    var onSave: ([ClassSlot], String) -> Void = { _, _ in }
+    /// Course code and class name, for the correction menu.
+    var courses: [(code: String, name: String)] = []
+    private var slots: [ClassSlot] = []
+    private var anchor = Date()
+    private var anchorSet = false
+    private var until: Date?
+
+    func present(slots: [ClassSlot], source: String, through: String? = nil, until: Date? = nil) {
+        anchor = Date()
+        anchorSet = true
+        self.until = until
         fill(slots: slots, source: source, through: through)
         let h = layoutDocument(capped: true)
         window.setContentSize(NSSize(width: width, height: h))
@@ -312,15 +333,11 @@ final class ScheduleReviewWindow: NSObject {
     }
 
     func fill(slots: [ClassSlot], source: String, through: String? = nil) {
+        _ = source
+        _ = through
+        self.slots = slots
+        if !anchorSet, let first = slots.map(\.start).min() { anchor = first }
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        stack.addArrangedSubview(fullWidth(header(source)))
-        let noun = slots.count == 1 ? "class" : "classes"
-        let when = through.map { " through \($0)" } ?? " in the next 14 days"
-        let next = NSTextField(wrappingLabelWithString:
-            "\(slots.count) \(noun)\(when). A banner will ask you to record when each one starts.")
-        next.font = .systemFont(ofSize: 13)
-        next.preferredMaxLayoutWidth = width - 40
-        stack.addArrangedSubview(fullWidth(next))
 
         addSection("DETECTED CLASSES")
         let colors = classColors(slots)
@@ -330,8 +347,27 @@ final class ScheduleReviewWindow: NSObject {
         }
         stack.addArrangedSubview(fullWidth(classes))
 
-        addSection("SCHEDULE")
+        addSection("LECTURE SCHEDULE")
         if let table = weekTimetable(slots, colors: colors) { stack.addArrangedSubview(fullWidth(table)) }
+    }
+
+    /// Correct one cell: a course code and a start time, or nil to clear the cell.
+    /// The saved lines are the weekly pattern, so the next read keeps the correction.
+    @discardableResult
+    func correct(day: Int, time: String, course: String?, kind: String, newTime: String? = nil) -> [ClassSlot] {
+        var weekly = weeklyMeetings(slots).filter { !($0.day == day && $0.time == time) }
+        if let course, !course.isEmpty, let parsed = startTime(in: newTime ?? time) {
+            let code = course.trimmingCharacters(in: .whitespaces).uppercased()
+            let name = courseChoices().first(where: { $0.code == code })?.name ?? vocabClasses()[code] ?? code
+            let clock = String(format: "%02d:%02d", parsed.h, parsed.m)
+            weekly.append((day, clock, WeekMeeting(className: name, course: code, kind: kind, room: "")))
+        }
+        let text = weeklyText(weekly)
+        let next = parseUploadedSchedule(text, from: anchor, nicknames: vocabNicknames(), classes: vocabClasses(), until: until)
+        slots = next
+        fill(slots: next, source: "", through: nil)
+        onSave(next, text)
+        return next
     }
 
     /// The inset width of the timetable, so a row stretches across the window instead of hugging its text.
@@ -373,35 +409,6 @@ final class ScheduleReviewWindow: NSObject {
         }
     }
 
-    private func header(_ source: String) -> NSView {
-        let mark = NSImageView()
-        let config = NSImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [.systemGreen]))
-        mark.image = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: "Imported")?
-            .withSymbolConfiguration(config)
-        mark.imageScaling = .scaleProportionallyDown
-        mark.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            mark.widthAnchor.constraint(equalToConstant: 26),
-            mark.heightAnchor.constraint(equalToConstant: 26),
-        ])
-        let title = NSTextField(labelWithString: "Schedule imported")
-        title.font = .systemFont(ofSize: 15, weight: .semibold)
-        let file = NSTextField(labelWithString: source)
-        file.font = .systemFont(ofSize: 12)
-        file.textColor = .secondaryLabelColor
-        file.lineBreakMode = .byTruncatingMiddle
-        let words = NSStackView(views: [title, file])
-        words.orientation = .vertical
-        words.alignment = .leading
-        words.spacing = 1
-        let row = NSStackView(views: [mark, words])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 8
-        return row
-    }
-
     private func classLine(_ c: DetectedCourse, color: NSColor) -> NSView {
         let name = NSTextField(labelWithString: c.className)
         name.font = .systemFont(ofSize: 13, weight: .semibold)
@@ -432,7 +439,11 @@ final class ScheduleReviewWindow: NSObject {
         for time in layout.times {
             var row: [NSView] = [timetableTime(time)]
             for day in layout.days {
-                row.append(timetableMeetings(layout.at[day]?[time] ?? [], colors: colors))
+                let meetings = layout.at[day]?[time] ?? []
+                let cell = timetableMeetings(meetings, colors: colors)
+                cell.onClick = { [weak self] in self?.editCell(day: day, time: time, meeting: meetings.first) }
+                cell.toolTip = meetings.isEmpty ? "Add a lecture" : "Correct this lecture"
+                row.append(cell)
             }
             rows.append(row)
         }
@@ -460,7 +471,7 @@ final class ScheduleReviewWindow: NSObject {
         return cell
     }
 
-    private func timetableMeetings(_ meetings: [WeekMeeting], colors: [String: NSColor]) -> NSView {
+    private func timetableMeetings(_ meetings: [WeekMeeting], colors: [String: NSColor]) -> TimetableCell {
         let color = meetings.first.flatMap { colors[$0.className] }
         let cell = TimetableCell(header: false, align: .leading, accent: color)
         for (i, m) in meetings.enumerated() {
@@ -468,9 +479,91 @@ final class ScheduleReviewWindow: NSObject {
             let hue = colors[m.className] ?? .labelColor
             cell.add(m.course, size: 11, weight: .semibold, color: hue, mono: false)
             cell.add(m.kind, size: 11, weight: .regular, color: .secondaryLabelColor, mono: false)
-            if !m.room.isEmpty { cell.add(m.room, size: 11, weight: .regular, color: .secondaryLabelColor, mono: false) }
         }
         return cell
+    }
+
+    private func weeklyMeetings(_ slots: [ClassSlot]) -> [(day: Int, time: String, meeting: WeekMeeting)] {
+        let cal = Calendar.current
+        var seen: Set<String> = []
+        var out: [(day: Int, time: String, meeting: WeekMeeting)] = []
+        for s in slots {
+            let day = cal.component(.weekday, from: s.start)
+            let time = stamp(s.start, "HH:mm")
+            let key = "\(day) \(time) \(s.course) \(s.kind)"
+            guard seen.insert(key).inserted else { continue }
+            out.append((day, time, WeekMeeting(className: s.className, course: s.course, kind: s.kind, room: s.room)))
+        }
+        return out
+    }
+
+    private func weeklyText(_ weekly: [(day: Int, time: String, meeting: WeekMeeting)]) -> String {
+        let names = ["", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        return weekly.sorted { a, b in
+            if a.day != b.day { return weekOrder.firstIndex(of: a.day)! < weekOrder.firstIndex(of: b.day)! }
+            return a.time < b.time
+        }.map { "\(names[$0.day]) \($0.time) \($0.meeting.course) \($0.meeting.kind)" }.joined(separator: "\n")
+    }
+
+    private func courseChoices() -> [(code: String, name: String)] {
+        if !courses.isEmpty { return courses }
+        var seen: Set<String> = []
+        var out: [(code: String, name: String)] = []
+        for n in vocabNicknames() {
+            let code = n.code.isEmpty ? n.className : n.code
+            if seen.insert(code).inserted { out.append((code, n.className)) }
+        }
+        for s in slots where seen.insert(s.course).inserted { out.append((s.course, s.className)) }
+        return out.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Click a cell to put the right lecture there, or to clear one the photo got wrong.
+    private func editCell(day: Int, time: String, meeting: WeekMeeting?) {
+        let names = ["", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        let alert = NSAlert()
+        alert.messageText = meeting == nil ? "Add a lecture" : "Correct this lecture"
+        alert.informativeText = "\(names[day]) \(time)"
+        alert.addButton(withTitle: "Save")
+        if meeting != nil { alert.addButton(withTitle: "Remove") }
+        alert.addButton(withTitle: "Cancel")
+        let timeField = NSTextField(string: time)
+        let coursePopup = NSPopUpButton()
+        let choices = courseChoices()
+        for choice in choices {
+            coursePopup.addItem(withTitle: choice.code == choice.name ? choice.name : "\(choice.code)  \(choice.name)")
+            coursePopup.lastItem?.representedObject = choice.code
+        }
+        if let meeting, let item = coursePopup.itemArray.first(where: { ($0.representedObject as? String) == meeting.course }) {
+            coursePopup.select(item)
+        } else if let meeting {
+            coursePopup.insertItem(withTitle: meeting.course, at: 0)
+            coursePopup.item(at: 0)?.representedObject = meeting.course
+            coursePopup.selectItem(at: 0)
+        }
+        let kindPopup = NSPopUpButton()
+        kindPopup.addItems(withTitles: ["lecture", "tutorial"])
+        if meeting?.kind == "tutorial" { kindPopup.selectItem(withTitle: "tutorial") }
+        func row(_ title: String, _ view: NSView) -> NSStackView {
+            let label = NSTextField(labelWithString: title)
+            label.textColor = .secondaryLabelColor
+            let line = NSStackView(views: [label, view])
+            line.spacing = 8
+            return line
+        }
+        let box = NSStackView(views: [row("Time", timeField), row("Course", coursePopup), row("Kind", kindPopup)])
+        box.orientation = .vertical
+        box.alignment = .leading
+        box.spacing = 6
+        box.frame = NSRect(x: 0, y: 0, width: 280, height: 84)
+        alert.accessoryView = box
+        NSApp.activate(ignoringOtherApps: true)
+        let answer = alert.runModal()
+        if answer == .alertFirstButtonReturn {
+            guard let code = coursePopup.selectedItem?.representedObject as? String else { return }
+            correct(day: day, time: time, course: code, kind: kindPopup.titleOfSelectedItem ?? "lecture", newTime: timeField.stringValue)
+        } else if meeting != nil && answer == .alertSecondButtonReturn {
+            correct(day: day, time: time, course: nil, kind: "lecture")
+        }
     }
 
     /// Leading labels, then a gap, then the trailing one.

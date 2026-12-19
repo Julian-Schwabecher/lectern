@@ -20,13 +20,27 @@ OUT="$HERE/build/Lectern.app"
 DEST="$HOME/Applications/Lectern.app"
 
 rm -rf "$OUT"
-mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources/Pipeline"
+mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources/Pipeline" "$OUT/Contents/Frameworks"
+# Sparkle 2.11.0. The tarball is checked against the release checksum, then cached under app/build.
+SPARKLE_VERSION=2.11.0
+SPARKLE_SHA256=34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e
+SPARKLE_DIR="$HERE/build/sparkle-$SPARKLE_VERSION"
+if [[ ! -d "$SPARKLE_DIR/Sparkle.framework" ]]; then
+  mkdir -p "$SPARKLE_DIR"
+  SPARKLE_TGZ="$SPARKLE_DIR/Sparkle-$SPARKLE_VERSION.tar.xz"
+  curl -fsSL -o "$SPARKLE_TGZ" \
+    "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz"
+  echo "$SPARKLE_SHA256  $SPARKLE_TGZ" | shasum -a 256 -c -
+  tar -xf "$SPARKLE_TGZ" -C "$SPARKLE_DIR"
+fi
 swiftc -O -framework Cocoa -framework AVFoundation -framework EventKit \
   -framework Vision -framework PDFKit -framework ImageIO -framework UniformTypeIdentifiers \
   -framework ScreenCaptureKit -framework CoreMedia -framework CoreGraphics \
+  -F "$SPARKLE_DIR" -framework Sparkle \
+  -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
   "$HERE/main.swift" "$HERE/window.swift" "$HERE/glass.swift" "$HERE/onboarding.swift" "$HERE/tour.swift" \
   "$HERE/schedule.swift" "$HERE/schedule_review.swift" "$HERE/advanced.swift" "$HERE/demo.swift" \
-  "$HERE/system_audio.swift" -o "$OUT/Contents/MacOS/Lectern"
+  "$HERE/system_audio.swift" "$HERE/update.swift" -o "$OUT/Contents/MacOS/Lectern"
 cp "$HERE/Info.plist" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleExecutable -string Lectern "$OUT/Contents/Info.plist"
@@ -49,6 +63,18 @@ fi
 # On-device sentence embedding, for sorting a recording into a class.
 swiftc -O -framework NaturalLanguage -o "$OUT/Contents/MacOS/embed" "$ROOT/tools/embed.swift"
 codesign --force --sign - "$OUT/Contents/MacOS/embed" >/dev/null
+# Sparkle's nested helpers, signed before the framework and the app. ditto, not cp, keeps the framework symlinks.
+ditto "$SPARKLE_DIR/Sparkle.framework" "$OUT/Contents/Frameworks/Sparkle.framework"
+SPARKLE_FW="$OUT/Contents/Frameworks/Sparkle.framework/Versions/B"
+for nested in \
+  "$SPARKLE_FW/XPCServices/Downloader.xpc" \
+  "$SPARKLE_FW/XPCServices/Installer.xpc" \
+  "$SPARKLE_FW/Autoupdate" \
+  "$SPARKLE_FW/Updater.app" \
+  "$OUT/Contents/Frameworks/Sparkle.framework"
+do
+  codesign --force --sign - "$nested" >/dev/null
+done
 # Ad-hoc signature gives the app a stable identifier (macOS re-asks for the mic after a rebuild).
 codesign --force --sign - --identifier "$BUNDLE_ID" "$OUT" >/dev/null
 [[ "$MODE" == "--build-only" ]] && { echo "Built $OUT"; exit 0; }

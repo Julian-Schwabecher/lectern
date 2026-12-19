@@ -7,6 +7,11 @@
   <key>CFBundleIdentifier</key><string>com.example.meeting-recorder</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>SUFeedURL</key><string>https://julian-schwabecher.github.io/lectern/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>rJp58ZxbujYJEsZWvUjPUvXbv6uAfEfXQzU3Iq/+hQc=</string>
+  <key>SUEnableAutomaticChecks</key><true/>
+  <key>SUAutomaticallyUpdate</key><true/>
+  <key>SUScheduledCheckInterval</key><integer>3600</integer>
   <key>CFBundleExecutable</key><string>Lectern</string>
   <key>CFBundleIconFile</key><string>Lectern</string>
   <key>CFBundlePackageType</key><string>APPL</string>
