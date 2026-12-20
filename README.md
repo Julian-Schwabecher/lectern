@@ -89,7 +89,7 @@ On first launch, **Set up…** asks where recordings go, which models to use, an
 
 Then add your classes. Copy a file from [`examples/vocab/`](examples/vocab/) into `iCloud Drive/Meetings/Vocab/`, rename it to the class (`Calculus.txt`), and edit its `@match:` line to the names you use on your calendar (`Calc, MATH101`). **Integrations → Canvas** can write those word lists from an access token.
 
-The [docs](https://julian-schwabecher.github.io/lectern/guide/) cover recording modes, audio input, models, Canvas, importing from other apps, and every setting. The full Markdown source is [`docs/GUIDE.md`](docs/GUIDE.md).
+The [docs](https://julian-schwabecher.github.io/lectern/guide/) cover recording modes, audio input, models, Canvas, importing from other apps, and every setting. The pages are also in [`docs/guide/`](docs/guide/). The full Markdown source is [`docs/GUIDE.md`](docs/GUIDE.md).
 
 Optional extras: `poppler` for slide markers, the [Claude Code](https://claude.com/claude-code) CLI for Haiku sorting and notes, and a Linux machine with an NVIDIA GPU for a faster accurate pass.
 
@@ -119,8 +119,13 @@ These are the models’ published GPU scores, not a run of Lectern’s Mac pipel
 
 ## Documentation
 
+The docs are at **[julian-schwabecher.github.io/lectern/guide](https://julian-schwabecher.github.io/lectern/guide/)**. The same pages live in [`docs/guide/`](docs/guide/).
+
 - **[Website](https://julian-schwabecher.github.io/lectern/)** — overview, demo, and FAQ
-- **[Docs](https://julian-schwabecher.github.io/lectern/guide/)** — install, recording, classes, models, settings, troubleshooting
+- **Start:** [Install](https://julian-schwabecher.github.io/lectern/guide/install.html), [First recording](https://julian-schwabecher.github.io/lectern/guide/first-recording.html)
+- **Use:** [Recording](https://julian-schwabecher.github.io/lectern/guide/recording.html), [Classes and word lists](https://julian-schwabecher.github.io/lectern/guide/classes.html), [Schedule and reminders](https://julian-schwabecher.github.io/lectern/guide/schedule.html), [Import recordings](https://julian-schwabecher.github.io/lectern/guide/import.html), [Transcripts](https://julian-schwabecher.github.io/lectern/guide/transcripts.html)
+- **Understand:** [How transcription works](https://julian-schwabecher.github.io/lectern/guide/pipeline.html), [Privacy](https://julian-schwabecher.github.io/lectern/guide/privacy.html), [Accuracy](https://julian-schwabecher.github.io/lectern/guide/accuracy.html), [Models](https://julian-schwabecher.github.io/lectern/guide/models.html)
+- **Reference:** [Settings](https://julian-schwabecher.github.io/lectern/guide/settings.html), [Transcript JSON](https://julian-schwabecher.github.io/lectern/guide/json.html), [Transcript format](https://julian-schwabecher.github.io/lectern/guide/format.html), [Troubleshooting](https://julian-schwabecher.github.io/lectern/guide/troubleshooting.html), [Uninstall](https://julian-schwabecher.github.io/lectern/guide/uninstall.html), [iPhone and iPad](https://julian-schwabecher.github.io/lectern/guide/platforms.html)
 - **[Guide source](docs/GUIDE.md)** — the full Markdown the docs are built from
 - **[FORMAT.md](docs/FORMAT.md)** — transcript format for tools that read Lectern's output
 - **[JSON Schema](docs/schema/transcript-v1.schema.json)** — `schema_version` 1
