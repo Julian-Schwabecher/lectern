@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-black?logo=apple">
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple">
   <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple%20Silicon-required-black">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Runs locally" src="https://img.shields.io/badge/audio-stays%20on%20your%20Mac-2ea44f">
@@ -73,7 +73,7 @@ Some optional features send data off the Mac. Each is off until you turn it on:
 
 ## Install
 
-You need an Apple Silicon Mac (M1 or later) on macOS 13 or later.
+You need an Apple Silicon Mac (M1 or later) on macOS 14 or later.
 
 1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg).
 2. Open the disk image and drag **Lectern** into **Applications**.

@@ -33,7 +33,9 @@ if [[ ! -d "$SPARKLE_DIR/Sparkle.framework" ]]; then
   echo "$SPARKLE_SHA256  $SPARKLE_TGZ" | shasum -a 256 -c -
   tar -xf "$SPARKLE_TGZ" -C "$SPARKLE_DIR"
 fi
-swiftc -O -framework Cocoa -framework AVFoundation -framework EventKit \
+# The released app has to launch on macOS 14, not only on the Mac that built it.
+MACOS_TARGET=arm64-apple-macos14.0
+swiftc -target "$MACOS_TARGET" -O -framework Cocoa -framework AVFoundation -framework EventKit \
   -framework Vision -framework PDFKit -framework ImageIO -framework UniformTypeIdentifiers \
   -framework ScreenCaptureKit -framework CoreMedia -framework CoreGraphics -framework CoreAudio \
   -framework Carbon -framework CryptoKit -framework Network \
@@ -75,7 +77,7 @@ if [[ -x "$FLUID" ]]; then
   codesign --force --sign - "$OUT/Contents/MacOS/fluidaudiocli" >/dev/null
 fi
 # On-device sentence embedding, for sorting a recording into a class.
-swiftc -O -framework NaturalLanguage -o "$OUT/Contents/MacOS/embed" "$ROOT/tools/embed.swift"
+swiftc -target "$MACOS_TARGET" -O -framework NaturalLanguage -o "$OUT/Contents/MacOS/embed" "$ROOT/tools/embed.swift"
 codesign --force --sign - "$OUT/Contents/MacOS/embed" >/dev/null
 # Sparkle's nested helpers, signed before the framework and the app. ditto, not cp, keeps the framework symlinks.
 ditto "$SPARKLE_DIR/Sparkle.framework" "$OUT/Contents/Frameworks/Sparkle.framework"

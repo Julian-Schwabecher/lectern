@@ -708,7 +708,7 @@ fields:
 | `source` | File name of the recording that was transcribed |
 | `duration` | Length of the recording, in seconds |
 | `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model ran, or `cloud` when a cloud client wrote the draft |
-| `asr_model` | Draft model id that ran: `cohere-nano`, `v2`, `110m`, `ultra`, `v3`, or `redux` (see [Models](#models)). Below macOS 14, a Nano choice writes `v2`. Below macOS 15, a Redux choice writes `v3`. A cloud draft writes the client's name and model |
+| `asr_model` | Draft model id that ran: `cohere-nano`, `v2`, `110m`, `ultra`, `v3`, or `redux` (see [Models](#models)). Below macOS 15, a Redux choice writes `v3`. A cloud draft writes the client's name and model |
 | `accurate_model` | Accurate-pass choice: a catalogue id such as `cohere2`, `off` when that pass is off, or a cloud client's name and model. On a draft this is the pass that will run |
 | `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
 | `audio` | Meetings-relative path to the recording after processing (`Processed/…`), or an absolute path when the file was transcribed in place outside Meetings. Older files may still hold an absolute path. `null` if no path was stored |
@@ -1088,9 +1088,8 @@ can say whether it helps on real lectures.
 ## Models
 
 The default is Cohere Transcribe 2.0 Nano for the draft and Cohere Transcribe 2.0
-for the accurate pass. Parakeet and Qwen3-ASR stay in the marketplace. On macOS 13 the
-Nano draft falls back to Parakeet v2, because the Cohere Core ML pipeline needs
-macOS 14.
+for the accurate pass. Parakeet and Qwen3-ASR stay in the marketplace. Lectern needs
+macOS 14, which is also what the Nano draft needs.
 
 Switch in the app (**Open Lectern** → Models). The page is a marketplace: this Mac's
 chip, memory and macOS at the top, then the pair recommended for those specs.

@@ -96,8 +96,7 @@
     <text x="48" y="408" font-size="13" fill="#1c2230">Reuse live word cache</text>
     <text x="48" y="428" font-size="13" fill="#1c2230">else transcribe the file</text>
     <text x="48" y="448" font-size="13" fill="#1c2230">Word timestamps</text>
-    <text x="48" y="472" font-size="12" fill="#5c6573">macOS 13 falls back to</text>
-    <text x="48" y="488" font-size="12" fill="#5c6573">Parakeet v2</text>
+    <text x="48" y="472" font-size="12" fill="#5c6573">Needs macOS 14</text>
 
     <path d="M288 424h24" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
 

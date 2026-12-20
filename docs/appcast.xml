@@ -220,5 +220,20 @@ This is the first release Lectern can install from GitHub.
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.15/Lectern-0.0.15.zip" sparkle:edSignature="QdlfYwqQk3yLf84l7JAn0j6iA414dzfGQECLlkIdKYARSAqzAm1u3GRfUjtKw9t5Kiz1h+tl6uGbbPmzbgOOBw==" length="16644026" type="application/octet-stream" />
     </item>
+    <item>
+      <title>Lectern 0.0.16</title>
+      <sparkle:version>15</sparkle:version>
+      <sparkle:shortVersionString>0.0.16</sparkle:shortVersionString>
+      <pubDate>Sun, 20 Dec 2026 21:59:26 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 0.0.16
+
+- Lectern runs on macOS 14 and later. The app is built for that minimum, matching the speech models.
+- The README badge and the docs say macOS 14+.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.16.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.16/Lectern-0.0.16.zip" sparkle:edSignature="LW+ue9Vnwilu3Y5pSFdf4JD1nd6jP96EXvXdPyntt/MMXhWWT9EcE22r1bbzuVEyV740o1k/8ke9d+DCbdFBBQ==" length="16651139" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>
