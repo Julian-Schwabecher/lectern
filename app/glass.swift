@@ -237,17 +237,19 @@ final class Hairline: NSView {
 
 /// A card row: [icon] title / subtitle … accessory. The accessory is a value label, a control, or several in a stack.
 /// truncatesTitle: the title yields first so a short trailing status (Audio good, Fast draft) keeps its width.
+/// A button accessory always keeps its size: a long course name must not squash Remove into a sliver.
 func formRow(_ title: String, subtitle: String? = nil, icon: IconTile? = nil, accessory: NSView? = nil,
              titleWeight: NSFont.Weight = .regular, truncatesTitle: Bool = false) -> NSView {
+    let keepAccessory = truncatesTitle || accessory is NSControl || accessory is NSStackView
     let t = label(title, weight: titleWeight)
     t.lineBreakMode = .byTruncatingTail
-    t.setContentCompressionResistancePriority(truncatesTitle ? .defaultLow : .defaultHigh, for: .horizontal)
-    if truncatesTitle { t.setContentHuggingPriority(.defaultLow, for: .horizontal) }
+    t.setContentCompressionResistancePriority(keepAccessory ? .defaultLow : .defaultHigh, for: .horizontal)
+    if keepAccessory { t.setContentHuggingPriority(.defaultLow, for: .horizontal) }
     var text: NSView = t
     if let subtitle, !subtitle.isEmpty {
         let s = wrappingLabel(subtitle, size: 11, color: .secondaryLabelColor)
         text = vstack([t, s], spacing: 2)
-        if truncatesTitle {
+        if keepAccessory {
             text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             text.setContentHuggingPriority(.defaultLow, for: .horizontal)
         }
@@ -260,9 +262,126 @@ func formRow(_ title: String, subtitle: String? = nil, icon: IconTile? = nil, ac
     let row = hstack(views, spacing: 10)
     // Between the title (kept whole) and the subtitle (wraps first): a long value truncates, a control keeps its size.
     if let accessory {
-        accessory.setContentCompressionResistancePriority(truncatesTitle ? .required : .init(500), for: .horizontal)
+        accessory.setContentCompressionResistancePriority(keepAccessory ? .required : .init(500), for: .horizontal)
+        if keepAccessory { accessory.setContentHuggingPriority(.required, for: .horizontal) }
     }
     return row
+}
+
+/// A dictionary word, drawn as a wrapping chip instead of a full-width row.
+final class TermChip: NSView {
+    private let text: NSTextField
+
+    init(_ title: String) {
+        text = label(title, size: 12)
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        text.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(text)
+        NSLayoutConstraint.activate([
+            text.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            text.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            text.topAnchor.constraint(equalTo: topAnchor, constant: 3),
+            text.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var fittingSize: NSSize {
+        let s = text.fittingSize
+        return NSSize(width: ceil(s.width) + 16, height: max(22, ceil(s.height) + 6))
+    }
+
+    override var intrinsicContentSize: NSSize { fittingSize }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: bounds.height / 2, yRadius: bounds.height / 2)
+        NSColor.labelColor.withAlphaComponent(0.06).setFill()
+        path.fill()
+        NSColor.separatorColor.withAlphaComponent(0.7).setStroke()
+        path.lineWidth = 1
+        path.stroke()
+    }
+}
+
+/// Lays chips left to right and wraps onto the next line, so a long word list stays short.
+final class FlowView: NSView {
+    private let spacing: CGFloat = 6
+    private let lineSpacing: CGFloat = 6
+    private var lastWidth: CGFloat = 0
+
+    override var isFlipped: Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        translatesAutoresizingMaskIntoConstraints = false
+        setContentHuggingPriority(.defaultLow, for: .horizontal)
+        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func add(_ view: NSView) {
+        view.translatesAutoresizingMaskIntoConstraints = true
+        addSubview(view)
+        invalidateIntrinsicContentSize()
+        needsLayout = true
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if abs(newSize.width - lastWidth) > 0.5 {
+            lastWidth = newSize.width
+            invalidateIntrinsicContentSize()
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        place(in: bounds.width)
+    }
+
+    override var intrinsicContentSize: NSSize {
+        let width = bounds.width > 1 ? bounds.width : 600
+        return NSSize(width: NSView.noIntrinsicMetric, height: height(for: width))
+    }
+
+    private func height(for width: CGFloat) -> CGFloat {
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var lineH: CGFloat = 0
+        let maxW = max(width, 1)
+        for view in subviews {
+            let size = view.fittingSize
+            if x > 0 && x + size.width > maxW {
+                x = 0
+                y += lineH + lineSpacing
+                lineH = 0
+            }
+            x += size.width + spacing
+            lineH = max(lineH, size.height)
+        }
+        return subviews.isEmpty ? 0 : y + lineH
+    }
+
+    private func place(in width: CGFloat) {
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var lineH: CGFloat = 0
+        let maxW = max(width, 1)
+        for view in subviews {
+            let size = view.fittingSize
+            if x > 0 && x + size.width > maxW {
+                x = 0
+                y += lineH + lineSpacing
+                lineH = 0
+            }
+            view.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
+            x += size.width + spacing
+            lineH = max(lineH, size.height)
+        }
+    }
 }
 
 /// The value at the right of a row, in grey.

@@ -1,0 +1,7 @@
+[
+  {"summary": "Weekly seminar", "location": "Hall 1130", "status": "confirmed", "recurringEventId": "series-calc", "calendarId": "primary", "start": {"dateTime": "2026-10-22T14:00:00-04:00"}},
+  {"summary": "Weekly seminar", "location": "Hall 1130", "status": "confirmed", "recurringEventId": "series-calc", "calendarId": "primary", "start": {"dateTime": "2026-10-29T14:00:00-04:00"}},
+  {"summary": "Evening gym", "location": "Gym", "status": "confirmed", "recurringEventId": "series-gym", "calendarId": "primary", "start": {"dateTime": "2026-10-23T18:00:00-04:00"}},
+  {"summary": "One meeting", "location": "Hall 1", "status": "confirmed", "calendarId": "primary", "start": {"dateTime": "2026-10-24T10:00:00-04:00"}},
+  {"summary": "Weekly seminar", "location": "Hall 1130", "status": "cancelled", "recurringEventId": "series-calc", "calendarId": "primary", "start": {"dateTime": "2026-11-05T14:00:00-05:00"}}
+]

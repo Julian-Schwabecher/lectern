@@ -159,7 +159,28 @@ func parseSchedule(_ text: String, from start: Date, classes: [String: String], 
 
 /// The vocab classes' `@match:` words with their class, course code and whether tutorials count:
 /// ("Calc", "Calculus", "MATH101", true), longest first.
+private let vocabNickCacheLock = NSLock()
+private var vocabNickCache: [String: (stamp: Date, value: [(word: String, className: String, code: String, tutorials: Bool)])] = [:]
+
+func vocabDirStamp(_ dir: URL) -> Date {
+    var latest = (try? FileManager.default.attributesOfItem(atPath: dir.path)[.modificationDate] as? Date) ?? .distantPast
+    for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") {
+        if let d = (try? FileManager.default.attributesOfItem(atPath: dir.appendingPathComponent(f).path)[.modificationDate] as? Date),
+           d > latest {
+            latest = d
+        }
+    }
+    return latest
+}
+
 func vocabNicknames(_ dir: URL = vocabDir) -> [(word: String, className: String, code: String, tutorials: Bool)] {
+    let stamp = vocabDirStamp(dir)
+    vocabNickCacheLock.lock()
+    if let hit = vocabNickCache[dir.path], hit.stamp == stamp {
+        vocabNickCacheLock.unlock()
+        return hit.value
+    }
+    vocabNickCacheLock.unlock()
     var out: [(word: String, className: String, code: String, tutorials: Bool)] = []
     for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") && !f.hasPrefix("_") {
         guard let text = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8),
@@ -170,7 +191,11 @@ func vocabNicknames(_ dir: URL = vocabDir) -> [(word: String, className: String,
         let tut = remindsTutorials(text)
         for w in words { out.append((w, String(f.dropLast(4)), code, tut)) }
     }
-    return out.sorted { $0.word.count > $1.word.count }
+    let value = out.sorted { $0.word.count > $1.word.count }
+    vocabNickCacheLock.lock()
+    vocabNickCache[dir.path] = (stamp, value)
+    vocabNickCacheLock.unlock()
+    return value
 }
 
 typealias EventAlias = (word: String, eventName: String)
@@ -642,6 +667,45 @@ let namingRepeatable: Set<String> = [
     "fmt_upper", "fmt_lower",
 ]
 
+let namingTextPrefix = "text:"
+let namingFieldIDs: Set<String> = [
+    "date", "time", "course_code", "class", "kind", "number",
+    "content", "content_2", "content_3", "content_4",
+]
+let currentNamingTokens = ["date", "text: ", "time", "text: ", "class", "text: – ", "content"]
+
+func namingIsText(_ token: String) -> Bool { token.hasPrefix(namingTextPrefix) }
+func namingTextValue(_ token: String) -> String { String(token.dropFirst(namingTextPrefix.count)) }
+func namingTextToken(_ value: String) -> String { namingTextPrefix + value }
+
+func namingCleanText(_ value: String) -> String {
+    value.replacingOccurrences(of: "/", with: " ")
+        .replacingOccurrences(of: ":", with: " ")
+        .replacingOccurrences(of: "\n", with: " ")
+        .replacingOccurrences(of: "\r", with: " ")
+}
+
+func namingIsSeparatorText(_ value: String) -> Bool {
+    !value.isEmpty && value.unicodeScalars.allSatisfy { scalar in
+        CharacterSet.whitespaces.contains(scalar) || "–—-,_.:".unicodeScalars.contains(scalar)
+    }
+}
+
+func expandNamingTokensForEditor(_ tokens: [String]) -> [String] {
+    var out: [String] = []
+    for tid in tokens {
+        if let sep = namingSeparators[tid] {
+            out.append(namingTextToken(sep))
+            continue
+        }
+        if namingFieldIDs.contains(tid), let last = out.last, namingFieldIDs.contains(last) {
+            out.append(namingTextToken(" "))
+        }
+        out.append(tid)
+    }
+    return out
+}
+
 let namingSeparators: [String: String] = [
     "sep_dash": " – ",
     "sep_hyphen": "-",
@@ -665,12 +729,16 @@ func loadNamingScheme() -> NamingScheme {
     }
     let preset = (obj["preset"] as? String).flatMap { id in namingPresets.contains(where: { $0.0 == id }) ? id : nil } ?? "current"
     var seen = Set<String>()
-    let saved = (obj["tokens"] as? [String] ?? []).filter { id in
-        guard namingTokenLabels.contains(where: { $0.0 == id }) else { return false }
-        if namingRepeatable.contains(id) { return true }
-        if seen.contains(id) { return false }
+    let saved = (obj["tokens"] as? [String] ?? []).compactMap { id -> String? in
+        if namingIsText(id) {
+            let lit = namingCleanText(namingTextValue(id))
+            return lit.isEmpty ? nil : namingTextToken(lit)
+        }
+        guard namingTokenLabels.contains(where: { $0.0 == id }) else { return nil }
+        if namingRepeatable.contains(id) { return id }
+        if seen.contains(id) { return nil }
         seen.insert(id)
-        return true
+        return id
     }
     let tokens: [String]
     if preset == "custom" {
@@ -697,27 +765,55 @@ func namingPreview(_ tokens: [String]) -> String {
         "content_2": "Constant multiple", "content_3": "Constant multiple rule",
         "content_4": "Constant multiple rule",
     ]
-    var parts: [String] = []
-    var pendingSep: String?
+    var chunks: [(String, String)] = []
     var pendingFmt: String?
     for token in tokens {
+        if namingIsText(token) {
+            chunks.append(("glue", namingTextValue(token)))
+            continue
+        }
         if let sep = namingSeparators[token] {
-            pendingSep = sep
+            chunks.append(("glue", sep))
             continue
         }
         if token == "fmt_upper" || token == "fmt_lower" {
             pendingFmt = token
             continue
         }
-        guard var value = sample[token], !value.isEmpty else { continue }
+        guard namingFieldIDs.contains(token) else { continue }
+        var value = sample[token] ?? ""
+        if value.isEmpty {
+            if let last = chunks.last, last.0 == "glue", namingIsSeparatorText(last.1) {
+                chunks.removeLast()
+            }
+            pendingFmt = nil
+            continue
+        }
         if pendingFmt == "fmt_upper" { value = value.uppercased() }
         if pendingFmt == "fmt_lower" { value = value.lowercased() }
         pendingFmt = nil
-        if !parts.isEmpty {
-            parts.append(pendingSep ?? " ")
+        chunks.append(("field", value))
+    }
+    while let first = chunks.first, first.0 == "glue", namingIsSeparatorText(first.1) {
+        chunks.removeFirst()
+    }
+    while let last = chunks.last, last.0 == "glue", namingIsSeparatorText(last.1) {
+        chunks.removeLast()
+    }
+    var parts: [String] = []
+    var lastField = false
+    for (kind, value) in chunks {
+        if kind == "field" {
+            if !parts.isEmpty && lastField {
+                let prev = parts.joined()
+                if let ch = prev.last, !ch.isWhitespace { parts.append(" ") }
+            }
+            parts.append(value)
+            lastField = true
+        } else {
+            parts.append(value)
+            lastField = false
         }
-        parts.append(value)
-        pendingSep = nil
     }
     let name = parts.joined().trimmingCharacters(in: .whitespacesAndNewlines)
     return name.isEmpty ? "2026-10-19 15.28 Calculus – Constant multiple rule" : name
@@ -1255,6 +1351,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var uploadedName: String?
     private var uploadedStart: Date?
     private var uploadedEnd: Date?
+    private var googleLectures: GoogleLecturesWindow?
     private var statusWindowCache: StatusWindow?
     private var scheduleReview: ScheduleReviewWindow?
     private var uploadFile: URL { workDir.appendingPathComponent("schedule-upload.json") }
@@ -1303,6 +1400,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onUpload = { [unowned self] in self.chooseSchedule() }
         w.onPaste = { [unowned self] in self.pasteSchedule() }
         w.onUseCalendar = { [unowned self] in self.useCalendar() }
+        w.onGoogleCalendar = { [unowned self] in self.showGoogleCalendar() }
         w.onShowSchedule = { [unowned self] in self.showLectureSchedule() }
         w.onFile = { [unowned self] in self.handleDroppedFile($0) }
         w.classNames = { [unowned self] in self.classNames() }
@@ -1427,6 +1525,28 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let i = args.firstIndex(of: "--selftest-schedule"), i + 3 < args.count {
             selftestSchedule(args[i + 1], args[i + 2], args[i + 3]); return
         }
+        // `--selftest-google-lectures <events.json> <picks.json> <out.json>`: chosen repeating events become lectures.
+        if let i = args.firstIndex(of: "--selftest-google-lectures"), i + 3 < args.count {
+            let items = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: args[i + 1])))) as? [[String: Any]] ?? []
+            let picks = (try? JSONDecoder().decode([LecturePick].self, from: Data(contentsOf: URL(fileURLWithPath: args[i + 2])))) ?? []
+            let s = mergeSchedule(calendarSlots(items, nicknames: vocabNicknames()),
+                                  extra: assignedLectureSlots(items, picks: picks, classes: vocabClasses(), source: "google"))
+            let out: [String: Any] = ["slots": s.map { ["key": $0.key, "label": $0.label, "className": $0.className] }]
+            if let d = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
+                try? d.write(to: URL(fileURLWithPath: args[i + 3]))
+            }
+            exit(0)
+        }
+        // `--selftest-google-ui <events.json> <folder>`: the window that adds a repeating event as a lecture.
+        if let i = args.firstIndex(of: "--selftest-google-ui"), i + 2 < args.count {
+            let items = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: args[i + 1])))) as? [[String: Any]] ?? []
+            let out = URL(fileURLWithPath: args[i + 2])
+            try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+            let window = GoogleLecturesWindow(workDir: out, classes: classNames())
+            window.fill(events: repeatingEvents(from: items, source: "google"), picks: [])
+            window.dump(to: out.appendingPathComponent("google.txt"))
+            exit(0)
+        }
         // `--selftest-calendar <events.json> <out.json>`: calendar items (Google's API "items" shape) → the classes kept
         if let i = args.firstIndex(of: "--selftest-calendar"), i + 2 < args.count {
             let items = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: args[i + 1])))) as? [[String: Any]] ?? []
@@ -1477,10 +1597,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
             statusWindow().fill(PipelineStatus(health: ["Checking…"]))   // as show() does, then filled again as refresh() does
-            statusWindow().fill(readPipelineStatus())
+            let statusStarted = CFAbsoluteTimeGetCurrent()
+            let status = readPipelineStatus()
+            let statusMs = Int((CFAbsoluteTimeGetCurrent() - statusStarted) * 1000)
+            try? "\(statusMs)\n".write(to: out.appendingPathComponent("status-ms.txt"), atomically: true, encoding: .utf8)
+            statusWindow().fill(status)
             statusWindow().fill(readPipelineStatus())
             statusWindow().setAppIconPickerOpen(true)
             statusWindow().dump(toText: out.appendingPathComponent("status.txt"), image: out.appendingPathComponent("status.png"))
+            NamingSchemeEditorWindow().dump(toText: out.appendingPathComponent("naming.txt"),
+                                            image: out.appendingPathComponent("naming.png"))
             statusWindow().selftestLectureActions(to: out.appendingPathComponent("lecture-actions.txt"))
             statusWindow().setClassListOpen(false)
             statusWindow().setAppIconPickerOpen(false)
@@ -1622,6 +1748,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusWindow().fill(PipelineStatus(health: ["Checking…"]))
             statusWindow().dump(toText: out.appendingPathComponent("integrations.txt"),
                                 image: out.appendingPathComponent("integrations.png"))
+            statusWindow().setCanvasClassListOpen(false)
+            statusWindow().dump(toText: out.appendingPathComponent("integrations-collapsed.txt"),
+                                image: out.appendingPathComponent("integrations-collapsed.png"))
             exit(0)
         }
         // `--selftest-canvas-remove <class> <folder>`: drop a pulled Canvas course that is not a class.
@@ -1629,8 +1758,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let out = URL(fileURLWithPath: args[i + 2])
             selftestCanvasRemove(className: args[i + 1], folder: out)
             statusWindow().fill(PipelineStatus(health: ["Checking…"]))
+            statusWindow().setCanvasClassListOpen(true)
             statusWindow().dump(toText: out.appendingPathComponent("integrations-removed.txt"),
                                 image: out.appendingPathComponent("integrations-removed.png"))
+            exit(0)
+        }
+        // `--selftest-transfer <export> <folder>`: preview an export on Integrations and dump that page.
+        if let i = args.firstIndex(of: "--selftest-transfer"), i + 2 < args.count {
+            let export = URL(fileURLWithPath: args[i + 1])
+            let out = URL(fileURLWithPath: args[i + 2])
+            try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+            statusWindow().fill(PipelineStatus(health: ["Checking…"]))
+            statusWindow().select(.integrations)
+            statusWindow().loadTransferPreviewNow(paths: [export], source: "auto")
+            statusWindow().dump(toText: out.appendingPathComponent("integrations.txt"),
+                                image: out.appendingPathComponent("integrations.png"))
             exit(0)
         }
         if args.contains(where: { $0.hasPrefix("--selftest") }) { return }
@@ -1845,11 +1987,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let haveSchedule = !slots.isEmpty
         Task {
             var s: [ClassSlot]?
-            var source = useGoogleCalendar ? "Google Calendar" : "the Calendar app"
+            let google = googleCalendarConnected(workDir: self.workDir)
+            var source = google ? "Google Calendar" : "the Calendar app"
             do {
-                let events = useGoogleCalendar ? try await googleCalendarEvents(from: today, days: 14)
-                                               : try await eventKitEvents(from: today, days: 14)
-                s = calendarSlots(events, nicknames: vocabNicknames())
+                let events = google ? try await googleCalendarOccurrences(from: today, days: 14, workDir: self.workDir)
+                                    : try await eventKitEvents(from: today, days: 14)
+                // Nickname matching stays on the primary Google calendar, as before. A chosen repeating
+                // event can live on any calendar.
+                let named = google ? try await googleCalendarEvents(from: today, days: 14) : events
+                let matched = calendarSlots(named, nicknames: vocabNicknames())
+                let chosen = assignedLectureSlots(events, picks: loadLecturePicks(self.workDir),
+                                                  classes: vocabClasses(), source: google ? "google" : "calendar")
+                s = mergeSchedule(matched, extra: chosen)
             } catch {
                 appendLog("record-reminder: could not read \(source) (\(error.localizedDescription))")
                 if !haveSchedule && canvasURL != nil {
@@ -2046,6 +2195,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         scheduleCleared = false
         scheduleReview?.window.close()
         fetchSchedule()
+    }
+
+    private func showGoogleCalendar() {
+        let window = googleLectures ?? GoogleLecturesWindow(workDir: workDir, classes: classNames())
+        window.onChange = { [weak self] in self?.fetchSchedule() }
+        googleLectures = window
+        window.present()
     }
 
     /// The class in its reminder window (10 to 17 min after its calendar start) not asked about yet.

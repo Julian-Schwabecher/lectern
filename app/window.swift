@@ -122,6 +122,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var messageShown: String?
     /// The Schedule page's class list. Open until the header is clicked; a refresh keeps that choice.
     private var classListOpen = true
+    /// The Integrations Canvas class list. Open until the header is clicked; a refresh keeps that choice.
+    private var canvasClassListOpen = true
     // Canvas, kept across the 15 s refresh so a pasted token is not wiped.
     private let canvasURLField = NSTextField()
     private let canvasTokenField = NSSecureTextField()
@@ -132,6 +134,14 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var canvasTokenDraft = ""
     private var dictionaryBusy = false
     private var dictionaryNote = ""
+    // Transfer assistant, kept across the 15 s refresh so a source or preview is not wiped.
+    private var transferSource = "auto"
+    private var transferPaths: [URL] = []
+    private var transferPlan: TransferPlan?
+    private var transferBusy = false
+    private var transferNote = ""
+    private var transferReport = ""
+    private let transferSourcePopup = NSPopUpButton()
     // Settings and Models, built once and kept in step by syncSettings()
     private let reminderSwitch = NSSwitch()
     private let reminderDelay = NSPopUpButton()
@@ -148,6 +158,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let settingsSchemeNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
     private let settingsSchemePopup = NSPopUpButton()
     private let settingsSchemeAddPopup = NSPopUpButton()
+    private var namingSchemeWindow: NamingSchemeEditorWindow?
     private let micInputPopup = NSPopUpButton()
     private var micInputUIDs: [String] = []
     private let micVolumeSlider = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
@@ -194,6 +205,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onPaste: () -> Void = {}
     var onUseCalendar: () -> Void = {}
     var onShowSchedule: () -> Void = {}
+    var onGoogleCalendar: () -> Void = {}
     var scheduleCleared: () -> Bool = { false }
     var onClear: () -> Void = {}
     var onFile: (URL) -> Void = { _ in }
@@ -234,6 +246,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         buildModels()
         buildSettings()
         buildCanvasFields()
+        buildTransferFields()
         let toolbar = NSToolbar(identifier: "LecternToolbar")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
@@ -324,6 +337,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             pane.trailingAnchor.constraint(equalTo: detail.view.trailingAnchor),
             pane.bottomAnchor.constraint(equalTo: detail.view.bottomAnchor),
         ])
+        fillVisiblePage()
     }
 
     // MARK: toolbar
@@ -747,7 +761,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         drop.widthAnchor.constraint(equalTo: page.column.widthAnchor).isActive = true
 
         var buttons: [NSView] = [glassButton("Upload schedule…", symbol: "arrow.up.doc", target: self, action: #selector(uploadClicked)),
-                                 glassButton("Paste schedule", symbol: "doc.on.clipboard", target: self, action: #selector(pasteClicked))]
+                                 glassButton("Paste schedule", symbol: "doc.on.clipboard", target: self, action: #selector(pasteClicked)),
+                                 glassButton("Google Calendar…", symbol: "calendar.badge.plus", target: self, action: #selector(googleClicked))]
         if hasUpload() || scheduleCleared() {
             buttons.append(glassButton("Use calendar", symbol: "calendar", target: self, action: #selector(calendarClicked)))
         }
@@ -794,6 +809,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func uploadClicked() { onUpload() }
     @objc private func pasteClicked() { onPaste() }
     @objc private func calendarClicked() { onUseCalendar() }
+    @objc private func googleClicked() { onGoogleCalendar() }
     @objc private func showScheduleClicked() { onShowSchedule() }
     @objc private func clearClicked() { onClear() }
 
@@ -830,17 +846,301 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     // MARK: integrations
 
     private func fillIntegrations() {
-        // A 15 s refresh must not wipe a URL or token the user is still typing.
+        // A 15 s refresh must not wipe a URL or token the user is still typing,
+        // or a transfer choice (source, preview, skip) they are still making.
         if !canvasBusy, canvasURLField.currentEditor() != nil || canvasTokenField.currentEditor() != nil { return }
         let page = pages[.integrations]!
         page.clear()
+        fillTransfer(page)
         fillCanvas(page)
+    }
+
+    private func buildTransferFields() {
+        transferSourcePopup.removeAllItems()
+        for source in transferSources {
+            transferSourcePopup.addItem(withTitle: source.label)
+            transferSourcePopup.lastItem?.representedObject = source.id
+        }
+        transferSourcePopup.target = self
+        transferSourcePopup.action = #selector(transferSourceChanged)
+    }
+
+    private func fillTransfer(_ page: PageView) {
+        transferSourcePopup.removeFromSuperview()
+        if let idx = transferSources.firstIndex(where: { $0.id == transferSource }) {
+            transferSourcePopup.selectItem(at: idx)
+        }
+        transferSourcePopup.isEnabled = !transferBusy
+        let card = CardView()
+        card.add(formRow("Source", subtitle: "Automatic reads the file names and the transcript. Override it if the guess is wrong.",
+                         icon: IconTile("square.and.arrow.down.on.square", color: .systemTeal),
+                         accessory: transferSourcePopup),
+                 separatorInset: 48)
+        let names = transferPaths.map(\.lastPathComponent).joined(separator: ", ")
+        card.add(formRow("Export", subtitle: names.isEmpty ? "A folder, zip, or set of files from the other app." : names,
+                         icon: IconTile("folder.fill", color: .systemTeal),
+                         accessory: glassButton("Choose…", target: self, action: #selector(transferChooseClicked))),
+                 separatorInset: 48)
+        page.section("Transfer / Import", card, footnote: wrappingLabel(
+            transferNote.isEmpty
+                ? "Drop a folder or zip here, or choose the export. Lectern still transcribes the audio. The original text is kept beside our transcript."
+                : transferNote,
+            size: 12, color: transferNote.lowercased().contains("could not") || transferNote.lowercased().contains("missing")
+                ? .systemOrange : .secondaryLabelColor))
+
+        let drop = DropZone()
+        drop.onDrop = { [weak self] url in self?.acceptTransferDrop(url) }
+        let hint = wrappingLabel("Otter, Descript, Zoom, Teams, and the other apps. A plain recording can still go on Overview.",
+                                 size: 12, color: .secondaryLabelColor)
+        hint.alignment = .center
+        let dropText = vstack([NSImageView(image: NSImage(systemSymbolName: "square.and.arrow.down",
+                                                          accessibilityDescription: nil)!.withSymbolConfiguration(.init(pointSize: 22, weight: .light))!),
+                               label("Drop an export here", weight: .medium), hint], spacing: 6, align: .centerX)
+        dropText.translatesAutoresizingMaskIntoConstraints = false
+        drop.addSubview(dropText)
+        NSLayoutConstraint.activate([
+            dropText.centerXAnchor.constraint(equalTo: drop.centerXAnchor),
+            dropText.centerYAnchor.constraint(equalTo: drop.centerYAnchor),
+            dropText.widthAnchor.constraint(lessThanOrEqualTo: drop.widthAnchor, constant: -40),
+            drop.heightAnchor.constraint(equalToConstant: 120),
+        ])
+        page.add(drop, after: 12)
+        drop.widthAnchor.constraint(equalTo: page.column.widthAnchor).isActive = true
+
+        if let plan = transferPlan {
+            let preview = CardView()
+            let detected = plan.sourceLabel
+            preview.add(formRow("Detected source", subtitle: transferSource == "auto" ? "Automatic" : "Overridden",
+                                icon: IconTile("magnifyingglass", color: .systemTeal),
+                                accessory: valueLabel(detected)),
+                        separatorInset: 48)
+            if plan.lectures.isEmpty {
+                preview.add(formRow("No lectures recognised", subtitle: "Choose another folder, or pick the source by hand.",
+                                    icon: IconTile("questionmark.folder", color: .systemGray)),
+                            separatorInset: 48)
+            }
+            for (i, lec) in plan.lectures.enumerated() {
+                var bits: [String] = []
+                if !lec.date.isEmpty { bits.append(lec.date) }
+                bits.append(lec.sourceLabel)
+                if !lec.audio.isEmpty { bits.append(lec.audio) }
+                if !lec.transcript.isEmpty { bits.append(lec.transcript) }
+                if lec.textOnly { bits.append("no audio") }
+                if lec.skip { bits.append("skipped") }
+                let skip = glassButton(lec.skip ? "Include" : "Skip", target: self, action: #selector(transferSkipClicked(_:)))
+                skip.identifier = NSUserInterfaceItemIdentifier(String(i))
+                skip.isEnabled = !transferBusy
+                var accessory: NSView = skip
+                let choices = plan.unmatched.filter { $0.kind == "transcript" }
+                if !choices.isEmpty {
+                    let pair = NSPopUpButton()
+                    pair.addItem(withTitle: lec.transcript.isEmpty ? "Pair transcript…" : lec.transcript)
+                    for item in choices { pair.addItem(withTitle: item.name) }
+                    pair.identifier = NSUserInterfaceItemIdentifier(String(i))
+                    pair.target = self
+                    pair.action = #selector(transferPairClicked(_:))
+                    pair.isEnabled = !transferBusy
+                    accessory = hstack([pair, skip], spacing: 8)
+                }
+                preview.add(formRow(lec.title, subtitle: bits.joined(separator: " · "),
+                                    icon: IconTile(lec.textOnly ? "doc.text" : "waveform", color: lec.skip ? .systemGray : .systemTeal),
+                                    accessory: accessory),
+                            separatorInset: 48)
+            }
+            for item in plan.unmatched {
+                preview.add(formRow(item.name, subtitle: "Unmatched \(item.kind)",
+                                    icon: IconTile("exclamationmark.triangle", color: .systemOrange)),
+                            separatorInset: 48)
+            }
+            let importBtn = glassButton(transferBusy ? "Importing…" : "Import", role: .primary,
+                                        target: self, action: #selector(transferImportClicked))
+            importBtn.isEnabled = !transferBusy && plan.lectures.contains(where: { !$0.skip })
+            preview.add(formRow("Import", subtitle: "Copies into the Inbox and starts the usual transcription.",
+                                accessory: importBtn), separatorInset: 48)
+            page.section("Preview", preview, footnote: wrappingLabel(
+                transferReport.isEmpty ? "Skip a row to leave it out. Lectern does not rewrite the export folder." : transferReport,
+                size: 12, color: .secondaryLabelColor))
+        } else if !transferReport.isEmpty {
+            page.section(nil, CardView(), footnote: wrappingLabel(transferReport, size: 12, color: .secondaryLabelColor))
+        }
+    }
+
+    func acceptTransferDrop(_ url: URL) {
+        if !transferPaths.contains(url) { transferPaths.append(url) }
+        transferReport = ""
+        refreshTransferPreview()
+    }
+
+    func loadTransferPreview(paths: [URL], source: String) {
+        transferPaths = paths
+        transferSource = source
+        refreshTransferPreview()
+    }
+
+    /// Self-test: preview on this thread so the dump sees the recognised lectures.
+    func loadTransferPreviewNow(paths: [URL], source: String) {
+        transferPaths = paths
+        transferSource = source
+        let (plan, error) = previewTransfer(paths: paths, source: source, pairings: nil)
+        if let plan {
+            transferPlan = plan
+            transferNote = plan.lectures.isEmpty
+                ? "Nothing recognised in that export."
+                : "\(plan.lectures.count) lecture\(plan.lectures.count == 1 ? "" : "s") recognised."
+        } else {
+            transferNote = error.isEmpty ? "The export could not be read." : error
+        }
+        fillIntegrations()
+    }
+
+    private func transferPairingsFile() -> URL {
+        meetingsDir.appendingPathComponent("transfer-pairings.json")
+    }
+
+    private func refreshTransferPreview() {
+        guard !transferPaths.isEmpty else {
+            transferPlan = nil
+            fillIntegrations()
+            return
+        }
+        transferBusy = true
+        transferNote = "Reading the export…"
+        fillIntegrations()
+        let paths = transferPaths
+        let source = transferSource
+        DispatchQueue.global(qos: .userInitiated).async {
+            let (plan, error) = previewTransfer(paths: paths, source: source, pairings: nil)
+            DispatchQueue.main.async {
+                self.transferBusy = false
+                if let plan {
+                    var next = plan
+                    if let old = self.transferPlan {
+                        let skipped = Set(old.lectures.filter(\.skip).map(\.id))
+                        var paired: [String: TransferLecture] = [:]
+                        for lec in old.lectures { paired[lec.id] = lec }
+                        for i in next.lectures.indices {
+                            if skipped.contains(next.lectures[i].id) { next.lectures[i].skip = true }
+                            if let prev = paired[next.lectures[i].id], !prev.transcriptPath.isEmpty,
+                               prev.transcriptPath != next.lectures[i].transcriptPath {
+                                next.lectures[i].transcript = prev.transcript
+                                next.lectures[i].transcriptPath = prev.transcriptPath
+                                next.lectures[i].textOnly = next.lectures[i].audioPath.isEmpty
+                            }
+                        }
+                    }
+                    self.transferPlan = next
+                    self.transferNote = next.lectures.isEmpty
+                        ? "Nothing recognised in that export."
+                        : "\(next.lectures.count) lecture\(next.lectures.count == 1 ? "" : "s") recognised."
+                } else {
+                    self.transferNote = error.isEmpty ? "The export could not be read." : error
+                }
+                self.fillIntegrations()
+            }
+        }
+    }
+
+    @objc private func transferSourceChanged() {
+        let idx = transferSourcePopup.indexOfSelectedItem
+        if idx >= 0, idx < transferSources.count { transferSource = transferSources[idx].id }
+        if !transferPaths.isEmpty { refreshTransferPreview() }
+        else { fillIntegrations() }
+    }
+
+    @objc private func transferChooseClicked() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Choose"
+        panel.message = "Choose a folder, zip, or files exported from the other app."
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK else { return }
+        transferPaths = panel.urls
+        transferReport = ""
+        refreshTransferPreview()
+    }
+
+    @objc private func transferPairClicked(_ sender: NSPopUpButton) {
+        guard var plan = transferPlan, let raw = sender.identifier?.rawValue, let i = Int(raw),
+              plan.lectures.indices.contains(i) else { return }
+        let title = sender.titleOfSelectedItem ?? ""
+        if title == "Pair transcript…" || title == plan.lectures[i].transcript { return }
+        if let item = plan.unmatched.first(where: { $0.name == title }) {
+            plan.lectures[i].transcript = item.name
+            plan.lectures[i].transcriptPath = item.path
+            plan.lectures[i].textOnly = plan.lectures[i].audioPath.isEmpty
+            plan.lectures[i].audioOnly = false
+            plan.unmatched.removeAll { $0.path == item.path }
+            transferPlan = plan
+            fillIntegrations()
+        }
+    }
+
+    @objc private func transferSkipClicked(_ sender: NSButton) {
+        guard var plan = transferPlan, let raw = sender.identifier?.rawValue, let i = Int(raw),
+              plan.lectures.indices.contains(i) else { return }
+        plan.lectures[i].skip.toggle()
+        transferPlan = plan
+        fillIntegrations()
+    }
+
+    @objc private func transferImportClicked() {
+        guard let plan = transferPlan, !transferPaths.isEmpty else { return }
+        writeTransferPairings(plan.lectures, to: transferPairingsFile())
+        transferBusy = true
+        transferNote = "Importing…"
+        fillIntegrations()
+        let paths = transferPaths
+        let source = transferSource
+        let pairings = transferPairingsFile()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let (report, error) = importTransfer(paths: paths, source: source, pairings: pairings)
+            DispatchQueue.main.async {
+                self.transferBusy = false
+                if error.isEmpty {
+                    self.transferReport = report
+                    self.transferNote = "Import finished."
+                    kickDraftAgent()
+                } else {
+                    self.transferNote = error
+                }
+                self.fillIntegrations()
+                self.noteChange()
+            }
+        }
     }
 
     /// Canvas actions change Integrations, and class names on Schedule.
     private func fillCanvasPages() {
         fillIntegrations()
         fillSchedule()
+    }
+
+    /// Disclosure header for the Canvas class list on Integrations.
+    private func canvasClassListHeader() -> NSView {
+        let b = NSButton(title: "Classes", target: self, action: #selector(toggleCanvasClassList))
+        b.isBordered = false
+        b.bezelStyle = .inline
+        b.image = NSImage(systemSymbolName: canvasClassListOpen ? "chevron.down" : "chevron.right",
+                          accessibilityDescription: canvasClassListOpen ? "Collapse Canvas classes" : "Expand Canvas classes")
+        b.imagePosition = .imageLeading
+        b.font = .systemFont(ofSize: 13, weight: .semibold)
+        b.alignment = .left
+        let pad = hstack([b], spacing: 0)
+        pad.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 0)
+        return pad
+    }
+
+    @objc private func toggleCanvasClassList() {
+        canvasClassListOpen.toggle()
+        fillIntegrations()
+    }
+
+    /// Self-test: open or close the Canvas class list without a click.
+    func setCanvasClassListOpen(_ open: Bool) {
+        canvasClassListOpen = open
+        fillIntegrations()
     }
 
     private func fillCanvas(_ page: PageView) {
@@ -854,15 +1154,20 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                              icon: IconTile("building.columns.fill", color: .systemOrange),
                              accessory: valueLabel(canvasBusy ? "Working…" : "\(account.courses.count) classes")),
                      separatorInset: 48)
-            for course in account.courses {
-                let detail = [course.code, course.name].filter { !$0.isEmpty && $0 != course.className }.joined(separator: " · ")
-                let remove = glassButton("Remove", role: .destructive, target: self, action: #selector(canvasRemoveClicked(_:)))
-                remove.identifier = NSUserInterfaceItemIdentifier(String(course.id))
-                remove.isEnabled = !canvasBusy
-                card.add(formRow(course.className, subtitle: detail.isEmpty ? "Remove this if it is not a class." : detail,
-                                 icon: IconTile("book.closed.fill", color: .systemOrange),
-                                 accessory: remove),
-                         separatorInset: 48)
+            if !account.courses.isEmpty {
+                card.add(canvasClassListHeader(), separatorInset: 48)
+            }
+            if canvasClassListOpen {
+                for course in account.courses {
+                    let detail = [course.code, course.name].filter { !$0.isEmpty && $0 != course.className }.joined(separator: " · ")
+                    let remove = glassButton("Remove", role: .destructive, target: self, action: #selector(canvasRemoveClicked(_:)))
+                    remove.identifier = NSUserInterfaceItemIdentifier(String(course.id))
+                    remove.isEnabled = !canvasBusy
+                    card.add(formRow(course.className, subtitle: detail.isEmpty ? "Remove this if it is not a class." : detail,
+                                     icon: IconTile("book.closed.fill", color: .systemOrange),
+                                     accessory: remove, truncatesTitle: true),
+                             separatorInset: 48)
+                }
             }
             if account.courses.isEmpty {
                 card.add(formRow("No classes yet", subtitle: "Check classes reads the courses this token can see.",
@@ -1040,6 +1345,40 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     // MARK: dictionary
 
+    private func dictionaryTermTitle(_ term: DictionaryTerm) -> String {
+        term.aliases.isEmpty ? term.term : "\(term.term): \(term.aliases.joined(separator: ", "))"
+    }
+
+    private func dictionaryTermBlock(_ terms: [DictionaryTerm]) -> NSView {
+        let groups: [(DictionarySource, [DictionaryTerm])] = [
+            (.syllabus, terms.filter { $0.source == .syllabus }),
+            (.canvas, terms.filter { $0.source == .canvas }),
+            (.hand, terms.filter { $0.source == .hand }),
+        ]
+        let holder = NSView()
+        holder.translatesAutoresizingMaskIntoConstraints = false
+        var previous: NSView?
+        for (source, items) in groups where !items.isEmpty {
+            let heading = label(source.rawValue, size: 11, weight: .semibold, color: .secondaryLabelColor)
+            heading.translatesAutoresizingMaskIntoConstraints = false
+            let flow = FlowView()
+            for term in items { flow.add(TermChip(dictionaryTermTitle(term))) }
+            holder.addSubview(heading)
+            holder.addSubview(flow)
+            NSLayoutConstraint.activate([
+                heading.leadingAnchor.constraint(equalTo: holder.leadingAnchor),
+                heading.trailingAnchor.constraint(lessThanOrEqualTo: holder.trailingAnchor),
+                flow.leadingAnchor.constraint(equalTo: holder.leadingAnchor),
+                flow.trailingAnchor.constraint(equalTo: holder.trailingAnchor),
+                heading.topAnchor.constraint(equalTo: previous?.bottomAnchor ?? holder.topAnchor, constant: previous == nil ? 0 : 10),
+                flow.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 6),
+            ])
+            previous = flow
+        }
+        previous?.bottomAnchor.constraint(equalTo: holder.bottomAnchor).isActive = true
+        return holder
+    }
+
     private func fillDictionary() {
         let page = pages[.dictionary]!
         page.clear()
@@ -1084,12 +1423,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                                      icon: IconTile("text.book.closed", color: .systemGray)),
                              separatorInset: 48)
                 } else {
-                    for term in dict.terms {
-                        let title = term.aliases.isEmpty ? term.term : "\(term.term): \(term.aliases.joined(separator: ", "))"
-                        card.add(formRow(title, subtitle: term.source.rawValue,
-                                         icon: IconTile("textformat", color: .systemIndigo)),
-                                 separatorInset: 48)
-                    }
+                    card.add(dictionaryTermBlock(dict.terms), separatorInset: 14, vertical: 10, minHeight: 36)
                 }
                 page.section(dict.name, card)
             }
@@ -1172,11 +1506,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         page.section("On this Mac", downloadsCard, footnote: downloadsNote)
         schemePopup.target = self
         schemePopup.action = #selector(pickNamingPreset)
-        schemeAddPopup.target = self
-        schemeAddPopup.action = #selector(addNamingToken)
         if #available(macOS 26, *) {
             schemePopup.bezelStyle = .glass; schemePopup.borderShape = .capsule
-            schemeAddPopup.bezelStyle = .glass; schemeAddPopup.borderShape = .capsule
         }
         cloudDraftPopup.target = self
         cloudDraftPopup.action = #selector(pickCloudDraft)
@@ -1425,11 +1756,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         menuBarTimeSwitch.action = #selector(toggleMenuBarTime)
         settingsSchemePopup.target = self
         settingsSchemePopup.action = #selector(pickNamingPreset)
-        settingsSchemeAddPopup.target = self
-        settingsSchemeAddPopup.action = #selector(addNamingToken)
         if #available(macOS 26, *) {
             settingsSchemePopup.bezelStyle = .glass; settingsSchemePopup.borderShape = .capsule
-            settingsSchemeAddPopup.bezelStyle = .glass; settingsSchemeAddPopup.borderShape = .capsule
         }
         let audio = CardView()
         audio.add(formRow("Input", subtitle: "Automatic uses this Mac's microphone, or a desk mic, while AirPods are connected.",
@@ -1605,143 +1933,77 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
 
     private func refreshScheme() {
-        fillSchemeCard(schemeCard, popup: schemePopup, addPopup: schemeAddPopup, note: schemeNote, alwaysEdit: false)
-        fillSchemeCard(settingsSchemeCard, popup: settingsSchemePopup, addPopup: settingsSchemeAddPopup, note: settingsSchemeNote, alwaysEdit: true)
+        fillModelsSchemeCard()
+        fillSettingsSchemeCard()
+        namingSchemeWindow?.sync()
     }
 
-    private func schemeTokens(_ scheme: NamingScheme) -> [String] {
-        if scheme.preset == "current" { return ["date", "time", "class", "content"] }
-        return scheme.tokens
-    }
-
-    private func fillSchemeCard(_ card: CardView, popup: NSPopUpButton, addPopup: NSPopUpButton, note: NSTextField, alwaysEdit: Bool) {
-        card.removeAllRows()
+    private func fillModelsSchemeCard() {
+        schemeCard.removeAllRows()
         let scheme = loadNamingScheme()
-        popup.removeAllItems()
+        schemePopup.removeAllItems()
         for preset in namingPresets {
-            popup.addItem(withTitle: preset.1)
-            popup.lastItem?.representedObject = preset.0
+            schemePopup.addItem(withTitle: preset.1)
+            schemePopup.lastItem?.representedObject = preset.0
         }
         if let i = namingPresets.firstIndex(where: { $0.0 == scheme.preset }) {
-            popup.selectItem(at: i)
+            schemePopup.selectItem(at: i)
         }
-        let tokens = schemeTokens(scheme)
-        let preview = scheme.preset == "current"
-            ? "2026-10-19 15.28 Calculus – Constant multiple rule"
-            : namingPreview(tokens)
-        card.add(formRow("Scheme", subtitle: alwaysEdit ? "Edit the lecture name here. Custom builds it from the pieces below." : "Pick a default, or Custom to build one from the pieces.",
-                         icon: IconTile("textformat", color: .systemIndigo),
-                         accessory: popup),
-                 separatorInset: 48)
-        card.add(formRow("Preview", subtitle: preview,
-                         icon: IconTile("eye", color: .systemBlue),
-                         accessory: valueLabel(scheme.preset == "current" ? "Current" : "Strict")),
-                 separatorInset: 48)
-        card.add(formRow("Course and lecture number",
-                         subtitle: namingPreview(["date", "course_code", "number"]),
-                         icon: IconTile("number", color: .systemTeal),
-                         accessory: scheme.preset == "course-number" ? valueLabel("In use") : marketButton(title: "Use", id: "course-number", action: #selector(useNamingPreset(_:)), primary: false)),
-                 separatorInset: 48)
-        card.add(formRow("Date, class, and 3-word topic",
-                         subtitle: namingPreview(["date", "class", "content_3"]),
-                         icon: IconTile("text.alignleft", color: .systemPurple),
-                         accessory: scheme.preset == "short-topic" ? valueLabel("In use") : marketButton(title: "Use", id: "short-topic", action: #selector(useNamingPreset(_:)), primary: false)),
-                 separatorInset: 48)
-        if alwaysEdit || scheme.preset == "custom" {
-            for (i, token) in tokens.enumerated() {
-                let label = namingTokenLabels.first { $0.0 == token }?.1 ?? token
-                let up = glassButton("Up", size: .small, target: self, action: #selector(moveNamingToken(_:)))
-                up.identifier = NSUserInterfaceItemIdentifier("up:\(i)")
-                up.isEnabled = i > 0
-                let down = glassButton("Down", size: .small, target: self, action: #selector(moveNamingToken(_:)))
-                down.identifier = NSUserInterfaceItemIdentifier("down:\(i)")
-                down.isEnabled = i + 1 < tokens.count
-                let remove = glassButton("Remove", role: .destructive, size: .small, target: self, action: #selector(removeNamingToken(_:)))
-                remove.identifier = NSUserInterfaceItemIdentifier("\(i)")
-                card.add(formRow(label, subtitle: "Piece \(i + 1)",
-                                 accessory: hstack([up, down, remove], spacing: 6)),
-                         separatorInset: 48)
-            }
-            addPopup.removeAllItems()
-            addPopup.addItem(withTitle: "Add a piece")
-            for token in namingTokenLabels where namingRepeatable.contains(token.0) || !tokens.contains(token.0) {
-                addPopup.addItem(withTitle: token.1)
-                addPopup.lastItem?.representedObject = token.0
-            }
-            card.add(formRow("Add", subtitle: "Fields, then Dash, Comma, Hyphen, or Uppercase next.",
-                             accessory: addPopup),
-                     separatorInset: 48)
+        schemeCard.add(formRow("Scheme", subtitle: "Pick a default, or Custom to build one from the pieces.",
+                               icon: IconTile("textformat", color: .systemIndigo),
+                               accessory: schemePopup),
+                       separatorInset: 48)
+        schemeCard.add(formRow("Preview", subtitle: namingSchemePreviewText(scheme),
+                               icon: IconTile("eye", color: .systemBlue),
+                               accessory: valueLabel(scheme.preset == "current" ? "Current" : "Strict")),
+                       separatorInset: 48)
+        schemeCard.add(formRow("Course and lecture number",
+                               subtitle: namingPreview(["date", "course_code", "number"]),
+                               icon: IconTile("number", color: .systemTeal),
+                               accessory: scheme.preset == "course-number" ? valueLabel("In use") : marketButton(title: "Use", id: "course-number", action: #selector(useNamingPreset(_:)), primary: false)),
+                       separatorInset: 48)
+        schemeCard.add(formRow("Date, class, and 3-word topic",
+                               subtitle: namingPreview(["date", "class", "content_3"]),
+                               icon: IconTile("text.alignleft", color: .systemPurple),
+                               accessory: scheme.preset == "short-topic" ? valueLabel("In use") : marketButton(title: "Use", id: "short-topic", action: #selector(useNamingPreset(_:)), primary: false)),
+                       separatorInset: 48)
+        schemeCard.add(formRow("Edit naming scheme…",
+                               subtitle: "Type static text, and drag in blocks such as Date or Content.",
+                               icon: IconTile("slider.horizontal.3", color: .systemIndigo),
+                               accessory: glassButton("Open", target: self, action: #selector(editNamingScheme))),
+                       separatorInset: 48)
+        schemeNote.stringValue = "A title you typed stays. New recordings use this scheme. Content pieces use the lecture topic when naming can find one."
+    }
+
+    private func fillSettingsSchemeCard() {
+        settingsSchemeCard.removeAllRows()
+        let scheme = loadNamingScheme()
+        settingsSchemeCard.add(formRow("Edit naming scheme…",
+                                       subtitle: "\(namingSchemeTitle(scheme)). \(namingSchemePreviewText(scheme))",
+                                       icon: IconTile("textformat", color: .systemIndigo),
+                                       accessory: glassButton("Open", target: self, action: #selector(editNamingScheme))),
+                               separatorInset: 48)
+        settingsSchemeNote.stringValue = "Opens the naming scheme editor. A title you typed stays."
+    }
+
+    @objc private func editNamingScheme() {
+        if namingSchemeWindow == nil {
+            let editor = NamingSchemeEditorWindow()
+            editor.onChange = { [weak self] in self?.refreshScheme() }
+            namingSchemeWindow = editor
         }
-        note.stringValue = alwaysEdit
-            ? "Settings holds the naming scheme editor. A title you typed stays. Changing a piece switches the scheme to Custom."
-            : "A title you typed stays. New recordings use this scheme. Content pieces use the lecture topic when naming can find one."
+        namingSchemeWindow?.show()
     }
 
     @objc private func useNamingPreset(_ sender: NSButton) {
         guard let id = sender.identifier?.rawValue else { return }
-        var scheme = loadNamingScheme()
-        scheme.preset = id
-        if let tokens = namingPresets.first(where: { $0.0 == id })?.2 {
-            scheme.tokens = tokens
-        }
-        saveNamingScheme(scheme)
+        setNamingPreset(id)
         refreshScheme()
     }
 
     @objc private func pickNamingPreset(_ sender: NSPopUpButton) {
         let id = sender.selectedItem?.representedObject as? String ?? "current"
-        let previous = loadNamingScheme()
-        var scheme = previous
-        scheme.preset = id
-        if id == "custom" {
-            scheme.tokens = previous.tokens.isEmpty ? schemeTokens(previous) : previous.tokens
-            if scheme.tokens.isEmpty { scheme.tokens = ["date", "class", "content_2"] }
-        }
-        if id == "current" {
-            scheme.tokens = ["date", "time", "class", "content"]
-        } else if id != "custom", let tokens = namingPresets.first(where: { $0.0 == id })?.2 {
-            scheme.tokens = tokens
-        }
-        saveNamingScheme(scheme)
-        refreshScheme()
-    }
-
-    private func editableScheme() -> NamingScheme {
-        var scheme = loadNamingScheme()
-        if scheme.preset != "custom" {
-            scheme.tokens = schemeTokens(scheme)
-            scheme.preset = "custom"
-        }
-        return scheme
-    }
-
-    @objc private func addNamingToken(_ sender: NSPopUpButton) {
-        guard let id = sender.selectedItem?.representedObject as? String else { return }
-        var scheme = editableScheme()
-        if namingRepeatable.contains(id) || !scheme.tokens.contains(id) { scheme.tokens.append(id) }
-        saveNamingScheme(scheme)
-        refreshScheme()
-    }
-
-    @objc private func removeNamingToken(_ sender: NSButton) {
-        guard let raw = sender.identifier?.rawValue, let i = Int(raw) else { return }
-        var scheme = editableScheme()
-        guard scheme.tokens.indices.contains(i) else { return }
-        scheme.tokens.remove(at: i)
-        if scheme.tokens.isEmpty { scheme.tokens = ["date", "class"] }
-        saveNamingScheme(scheme)
-        refreshScheme()
-    }
-
-    @objc private func moveNamingToken(_ sender: NSButton) {
-        guard let raw = sender.identifier?.rawValue else { return }
-        let parts = raw.split(separator: ":")
-        guard parts.count == 2, let i = Int(parts[1]) else { return }
-        var scheme = editableScheme()
-        let j = parts[0] == "up" ? i - 1 : i + 1
-        guard scheme.tokens.indices.contains(i), scheme.tokens.indices.contains(j) else { return }
-        scheme.tokens.swapAt(i, j)
-        saveNamingScheme(scheme)
+        setNamingPreset(id)
         refreshScheme()
     }
 
@@ -1959,14 +2221,40 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     // MARK: filling and showing
 
     /// Fill the window from a status just read (it can take a moment, so that happens off the main thread).
+    /// Overview and the page on screen update now. Other pages wait until they are opened.
     func fill(_ s: PipelineStatus) {
         lastStatus = s
         fillOverview(s)
-        fillLectures(s)
+        fillVisiblePage()
+    }
+
+    /// Self-test dumps every page, so those builds still fill the whole window.
+    func fillAllPages() {
+        fillOverview(lastStatus)
+        fillLectures(lastStatus)
         fillSchedule()
         fillDictionary()
         fillIntegrations()
         syncSettings()
+    }
+
+    private func fillVisiblePage() {
+        switch current {
+        case .overview:
+            break
+        case .lectures:
+            fillLectures(lastStatus)
+        case .schedule:
+            fillSchedule()
+        case .dictionary:
+            fillDictionary()
+        case .models:
+            syncSettings()
+        case .integrations:
+            fillIntegrations()
+        case .settings:
+            syncSettings()
+        }
     }
 
     private func refresh() {
@@ -2005,6 +2293,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     /// Self-test: every piece of text on every page, and pictures (no screen-recording permission needed):
     /// `image` is the window on its first page, and next to it one PNG per page.
     func dump(toText text: URL, image: URL) {
+        fillAllPages()
         var lines: [String] = []
         func walk(_ v: NSView) {
             if v.isHidden { return }

@@ -1,0 +1,577 @@
+// Connect Google Calendar, list repeating events, and keep the ones chosen as lectures
+// for a vocab class. Those occurrences join the record-reminder schedule even when the
+// event title is not one of the class's @match names.
+import Cocoa
+import CryptoKit
+import EventKit
+import Network
+
+struct LecturePick: Codable, Equatable {
+    var eventId: String
+    var calendarId: String
+    var title: String
+    var className: String
+    var kind: String
+    var source: String // google | calendar
+}
+
+struct RepeatingEvent: Equatable {
+    var eventId: String
+    var calendarId: String
+    var calendarName: String
+    var title: String
+    var when: String
+    var room: String
+    var source: String
+}
+
+private let googleScope = "https://www.googleapis.com/auth/calendar.readonly"
+
+func lecternGoogleTokenURL(_ workDir: URL) -> URL {
+    workDir.appendingPathComponent("google-calendar-tokens.json")
+}
+
+func lecturePicksURL(_ workDir: URL) -> URL {
+    workDir.appendingPathComponent("google-lectures.json")
+}
+
+func loadLecturePicks(_ workDir: URL) -> [LecturePick] {
+    guard let data = try? Data(contentsOf: lecturePicksURL(workDir)) else { return [] }
+    return (try? JSONDecoder().decode([LecturePick].self, from: data)) ?? []
+}
+
+func saveLecturePicks(_ picks: [LecturePick], workDir: URL) {
+    guard let data = try? JSONEncoder().encode(picks) else { return }
+    try? data.write(to: lecturePicksURL(workDir), options: .atomic)
+}
+
+/// Lectern's own Google sign-in, or the Google Calendar MCP sign-in already on this Mac.
+func googleCalendarConnected(workDir: URL) -> Bool {
+    FileManager.default.fileExists(atPath: lecternGoogleTokenURL(workDir).path) || useGoogleCalendar
+}
+
+private func googleClient() -> [String: Any] {
+    let candidates = [
+        googleCalendarDir.appendingPathComponent("gcp-oauth.keys.json"),
+        URL(fileURLWithPath: env["WORK_DIR"] ?? home.appendingPathComponent("Library/Application Support/Lectern").path)
+            .appendingPathComponent("google-oauth.keys.json"),
+    ]
+    for url in candidates {
+        guard let data = try? Data(contentsOf: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+        if let installed = json["installed"] as? [String: Any] { return installed }
+        if let web = json["web"] as? [String: Any] { return web }
+    }
+    return [:]
+}
+
+func googleClientReady() -> Bool {
+    let client = googleClient()
+    return (client["client_id"] as? String)?.isEmpty == false
+}
+
+private func readJSON(_ url: URL) -> [String: Any] {
+    (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any] ?? [:]
+}
+
+private func googleAccount(workDir: URL) -> [String: Any] {
+    let lectern = readJSON(lecternGoogleTokenURL(workDir))
+    if lectern["refresh_token"] != nil || lectern["access_token"] != nil { return lectern }
+    let accounts = readJSON(googleCalendarDir.appendingPathComponent("tokens.json"))
+    return (accounts["normal"] ?? accounts.values.first) as? [String: Any] ?? [:]
+}
+
+func googleAccessToken(workDir: URL) async throws -> String {
+    let tok = googleAccount(workDir: workDir)
+    var access = tok["access_token"] as? String ?? ""
+    let expiry = (tok["expiry_date"] as? Double ?? 0) / 1000
+    if !access.isEmpty && expiry >= Date().timeIntervalSince1970 + 120 { return access }
+    let client = googleClient()
+    guard let refresh = tok["refresh_token"] as? String, !refresh.isEmpty else {
+        throw NSError(domain: "calendar", code: 1, userInfo: [NSLocalizedDescriptionKey: "Google Calendar is not connected"])
+    }
+    var r = URLRequest(url: URL(string: client["token_uri"] as? String ?? "https://oauth2.googleapis.com/token")!, timeoutInterval: 30)
+    r.httpMethod = "POST"
+    r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+    var form = URLComponents()
+    form.queryItems = [
+        URLQueryItem(name: "client_id", value: client["client_id"] as? String),
+        URLQueryItem(name: "client_secret", value: client["client_secret"] as? String),
+        URLQueryItem(name: "refresh_token", value: refresh),
+        URLQueryItem(name: "grant_type", value: "refresh_token"),
+    ]
+    r.httpBody = Data((form.percentEncodedQuery ?? "").utf8)
+    let (data, _) = try await URLSession.shared.data(for: r)
+    guard let next = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["access_token"] as? String else {
+        throw NSError(domain: "calendar", code: 2, userInfo: [NSLocalizedDescriptionKey:
+            "Google refused the refresh. Connect Google Calendar again."])
+    }
+    access = next
+    if FileManager.default.fileExists(atPath: lecternGoogleTokenURL(workDir).path) {
+        var saved = tok
+        saved["access_token"] = access
+        saved["expiry_date"] = (Date().timeIntervalSince1970 + 3500) * 1000
+        if let data = try? JSONSerialization.data(withJSONObject: saved, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: lecternGoogleTokenURL(workDir), options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: lecternGoogleTokenURL(workDir).path)
+        }
+    }
+    return access
+}
+
+private func googleGET(_ path: String, query: [URLQueryItem], token: String) async throws -> [String: Any] {
+    var q = URLComponents(string: "https://www.googleapis.com/calendar/v3/\(path)")!
+    q.queryItems = query
+    var r = URLRequest(url: q.url!, timeoutInterval: 30)
+    r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    let (data, _) = try await URLSession.shared.data(for: r)
+    guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        throw NSError(domain: "calendar", code: 3, userInfo: [NSLocalizedDescriptionKey: "Google Calendar returned no JSON"])
+    }
+    if let err = json["error"] as? [String: Any] {
+        throw NSError(domain: "calendar", code: 3, userInfo: [NSLocalizedDescriptionKey:
+            (err["message"] as? String) ?? "Google Calendar refused the request"])
+    }
+    return json
+}
+
+private func googlePages(_ path: String, query: [URLQueryItem], token: String) async throws -> [[String: Any]] {
+    var items: [[String: Any]] = []
+    var page: String?
+    repeat {
+        var q = query
+        if let page { q.append(URLQueryItem(name: "pageToken", value: page)) }
+        let json = try await googleGET(path, query: q, token: token)
+        items.append(contentsOf: json["items"] as? [[String: Any]] ?? [])
+        page = json["nextPageToken"] as? String
+    } while page != nil
+    return items
+}
+
+/// Occurrences on every Google calendar, with the repeating series id kept on each one.
+func googleCalendarOccurrences(from start: Date, days: Int, workDir: URL) async throws -> [[String: Any]] {
+    let token = try await googleAccessToken(workDir: workDir)
+    let calendars = try await googlePages("users/me/calendarList", query: [
+        URLQueryItem(name: "maxResults", value: "250"),
+    ], token: token)
+    let iso = ISO8601DateFormatter()
+    var out: [[String: Any]] = []
+    for cal in calendars {
+        guard let id = cal["id"] as? String else { continue }
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        let items = try await googlePages("calendars/\(encoded)/events", query: [
+            URLQueryItem(name: "singleEvents", value: "true"),
+            URLQueryItem(name: "orderBy", value: "startTime"),
+            URLQueryItem(name: "maxResults", value: "250"),
+            URLQueryItem(name: "timeMin", value: iso.string(from: start.addingTimeInterval(-reminderUntil))),
+            URLQueryItem(name: "timeMax", value: iso.string(from: start.addingTimeInterval(Double(days) * 86_400))),
+        ], token: token)
+        for var item in items {
+            item["calendarId"] = id
+            out.append(item)
+        }
+    }
+    return out
+}
+
+func googleRepeatingEvents(workDir: URL, days: Int = 56) async throws -> [RepeatingEvent] {
+    let items = try await googleCalendarOccurrences(from: Date(), days: days, workDir: workDir)
+    return repeatingEvents(from: items, source: "google")
+}
+
+func calendarRepeatingEvents(days: Int = 56) async throws -> [RepeatingEvent] {
+    let store = EKEventStore()
+    let granted: Bool
+    if #available(macOS 14.0, *) { granted = try await store.requestFullAccessToEvents() }
+    else { granted = try await store.requestAccess(to: .event) }
+    guard granted else {
+        throw NSError(domain: "calendar", code: 4, userInfo: [NSLocalizedDescriptionKey:
+            "no access to Calendar: allow it in System Settings → Privacy & Security → Calendars"])
+    }
+    let start = Date()
+    let pred = store.predicateForEvents(withStart: start, end: start.addingTimeInterval(Double(days) * 86_400), calendars: nil)
+    let iso = ISO8601DateFormatter()
+    let items: [[String: Any]] = store.events(matching: pred).compactMap { e in
+        guard !e.isAllDay, e.hasRecurrenceRules, let series = e.calendarItemExternalIdentifier, !series.isEmpty else { return nil }
+        let source = e.calendar.source.title
+        let google = source.localizedCaseInsensitiveContains("google") || source.localizedCaseInsensitiveContains("gmail")
+            || (e.calendar.source.sourceType == .calDAV && source.contains("@"))
+        guard google else { return nil }
+        return [
+            "summary": e.title ?? "",
+            "location": e.location ?? "",
+            "status": e.status == .canceled ? "cancelled" : "confirmed",
+            "recurringEventId": series,
+            "calendarId": e.calendar.calendarIdentifier,
+            "calendarName": e.calendar.title,
+            "start": ["dateTime": iso.string(from: e.startDate)],
+        ]
+    }
+    return repeatingEvents(from: items, source: "calendar")
+}
+
+func repeatingEvents(from items: [[String: Any]], source: String) -> [RepeatingEvent] {
+    let iso = ISO8601DateFormatter()
+    var seen: [String: RepeatingEvent] = [:]
+    for e in items {
+        guard (e["status"] as? String) != "cancelled",
+              let series = e["recurringEventId"] as? String, !series.isEmpty,
+              let title = (e["summary"] as? String)?.trimmingCharacters(in: .whitespaces), !title.isEmpty,
+              let startText = (e["start"] as? [String: Any])?["dateTime"] as? String,
+              let start = iso.date(from: startText) else { continue }
+        if seen[series] != nil { continue }
+        seen[series] = RepeatingEvent(
+            eventId: series,
+            calendarId: e["calendarId"] as? String ?? "",
+            calendarName: e["calendarName"] as? String ?? "Google Calendar",
+            title: title,
+            when: stamp(start, "EEE HH:mm"),
+            room: ((e["location"] as? String) ?? "").trimmingCharacters(in: .whitespaces),
+            source: source)
+    }
+    return seen.values.sorted {
+        let title = $0.title.localizedStandardCompare($1.title)
+        if title != .orderedSame { return title == .orderedAscending }
+        return $0.when < $1.when
+    }
+}
+
+/// Occurrences of the chosen repeating events, as lectures (or tutorials) of the class they were added to.
+func assignedLectureSlots(_ items: [[String: Any]], picks: [LecturePick], classes: [String: String], source: String) -> [ClassSlot] {
+    let iso = ISO8601DateFormatter()
+    let wanted = picks.filter { $0.source == source }
+    var out: [ClassSlot] = []
+    for e in items {
+        guard (e["status"] as? String) != "cancelled",
+              let series = e["recurringEventId"] as? String,
+              let pick = wanted.first(where: { $0.eventId == series }),
+              let startText = (e["start"] as? [String: Any])?["dateTime"] as? String,
+              let start = iso.date(from: startText) else { continue }
+        let course = classes.first(where: { $0.value == pick.className })?.key ?? pick.className
+        let room = ((e["location"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+        out.append(ClassSlot(start: start, course: course, kind: pick.kind, room: room, className: pick.className))
+    }
+    return out
+}
+
+func mergeSchedule(_ base: [ClassSlot], extra: [ClassSlot]) -> [ClassSlot] {
+    var out = base
+    for slot in extra where !out.contains(where: { $0.start == slot.start && $0.className == slot.className && $0.kind == slot.kind }) {
+        out.append(slot)
+    }
+    return out.sorted { $0.start < $1.start }
+}
+
+private func pkceVerifier() -> String {
+    var bytes = [UInt8](repeating: 0, count: 32)
+    _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+    return Data(bytes).base64EncodedString()
+        .replacingOccurrences(of: "+", with: "-")
+        .replacingOccurrences(of: "/", with: "_")
+        .replacingOccurrences(of: "=", with: "")
+}
+
+private func pkceChallenge(_ verifier: String) -> String {
+    let digest = SHA256.hash(data: Data(verifier.utf8))
+    return Data(digest).base64EncodedString()
+        .replacingOccurrences(of: "+", with: "-")
+        .replacingOccurrences(of: "/", with: "_")
+        .replacingOccurrences(of: "=", with: "")
+}
+
+/// Sign in with Google in the browser, then keep the refresh token in Lectern's work folder.
+func connectGoogleCalendar(workDir: URL) async throws {
+    let client = googleClient()
+    guard let clientId = client["client_id"] as? String, !clientId.isEmpty else {
+        throw NSError(domain: "calendar", code: 5, userInfo: [NSLocalizedDescriptionKey:
+            "No Google Calendar client is set up on this Mac. Add the Google account in System Settings → Internet Accounts, then connect again."])
+    }
+    let verifier = pkceVerifier()
+    let (code, redirect) = try await waitForOAuthCode(client: client, clientId: clientId, verifier: verifier)
+    var r = URLRequest(url: URL(string: client["token_uri"] as? String ?? "https://oauth2.googleapis.com/token")!, timeoutInterval: 30)
+    r.httpMethod = "POST"
+    r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+    var form = URLComponents()
+    form.queryItems = [
+        URLQueryItem(name: "client_id", value: clientId),
+        URLQueryItem(name: "client_secret", value: client["client_secret"] as? String),
+        URLQueryItem(name: "code", value: code),
+        URLQueryItem(name: "code_verifier", value: verifier),
+        URLQueryItem(name: "grant_type", value: "authorization_code"),
+        URLQueryItem(name: "redirect_uri", value: redirect),
+    ]
+    r.httpBody = Data((form.percentEncodedQuery ?? "").utf8)
+    let (data, _) = try await URLSession.shared.data(for: r)
+    guard var tok = try JSONSerialization.jsonObject(with: data) as? [String: Any], tok["access_token"] != nil else {
+        throw NSError(domain: "calendar", code: 6, userInfo: [NSLocalizedDescriptionKey: "Google did not finish the sign-in"])
+    }
+    tok["expiry_date"] = (Date().timeIntervalSince1970 + ((tok["expires_in"] as? Double) ?? 3600)) * 1000
+    try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
+    let out = try JSONSerialization.data(withJSONObject: tok, options: [.prettyPrinted, .sortedKeys])
+    try out.write(to: lecternGoogleTokenURL(workDir), options: .atomic)
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: lecternGoogleTokenURL(workDir).path)
+}
+
+private final class RedirectBox: @unchecked Sendable {
+    var value = ""
+}
+
+private func waitForOAuthCode(client: [String: Any], clientId: String, verifier: String) async throws -> (String, String) {
+    try await withCheckedThrowingContinuation { cont in
+        do {
+            let listener = try NWListener(using: .tcp, on: .any)
+            var finished = false
+            let redirect = RedirectBox()
+            func finish(_ result: Result<(String, String), Error>) {
+                guard !finished else { return }
+                finished = true
+                listener.cancel()
+                cont.resume(with: result)
+            }
+            listener.newConnectionHandler = { conn in
+                conn.start(queue: .global())
+                conn.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { data, _, _, _ in
+                    let text = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                    let line = text.split(separator: "\r\n").first.map(String.init) ?? ""
+                    let target = line.split(separator: " ").dropFirst().first.map(String.init) ?? ""
+                    let code = URLComponents(string: "http://localhost\(target)")?.queryItems?.first(where: { $0.name == "code" })?.value
+                    let body = code == nil ? "Lectern could not read the Google sign-in." : "Google Calendar is connected. You can close this tab."
+                    let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\n\(body)"
+                    conn.send(content: Data(reply.utf8), completion: .contentProcessed { _ in conn.cancel() })
+                    if let code { finish(.success((code, redirect.value))) }
+                    else { finish(.failure(NSError(domain: "calendar", code: 7, userInfo: [NSLocalizedDescriptionKey: "Google sign-in was cancelled"]))) }
+                }
+            }
+            listener.stateUpdateHandler = { state in
+                if case .ready = state, let port = listener.port?.rawValue {
+                    redirect.value = "http://localhost:\(port)"
+                    var auth = URLComponents(string: client["auth_uri"] as? String ?? "https://accounts.google.com/o/oauth2/auth")!
+                    auth.queryItems = [
+                        URLQueryItem(name: "client_id", value: clientId),
+                        URLQueryItem(name: "redirect_uri", value: redirect.value),
+                        URLQueryItem(name: "response_type", value: "code"),
+                        URLQueryItem(name: "scope", value: googleScope),
+                        URLQueryItem(name: "access_type", value: "offline"),
+                        URLQueryItem(name: "prompt", value: "consent"),
+                        URLQueryItem(name: "code_challenge", value: pkceChallenge(verifier)),
+                        URLQueryItem(name: "code_challenge_method", value: "S256"),
+                    ]
+                    if let url = auth.url {
+                        DispatchQueue.main.async { NSWorkspace.shared.open(url) }
+                    }
+                } else if case .failed(let error) = state {
+                    finish(.failure(error))
+                }
+            }
+            listener.start(queue: .global())
+            DispatchQueue.global().asyncAfter(deadline: .now() + 180) {
+                finish(.failure(NSError(domain: "calendar", code: 8, userInfo: [NSLocalizedDescriptionKey: "Google sign-in timed out"])))
+            }
+        } catch {
+            cont.resume(throwing: error)
+        }
+    }
+}
+
+/// Pick repeating Google Calendar events and add each one as a lecture of a class.
+final class GoogleLecturesWindow: NSObject {
+    let window: NSWindow
+    private let stack = NSStackView()
+    private let width: CGFloat = 640
+    private var workDir: URL
+    private var classes: [String]
+    private var events: [RepeatingEvent] = []
+    var onChange: () -> Void = {}
+
+    init(workDir: URL, classes: [String]) {
+        self.workDir = workDir
+        self.classes = classes
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 480),
+                          styleMask: [.titled, .closable, .miniaturizable],
+                          backing: .buffered, defer: false)
+        super.init()
+        window.title = "Google Calendar"
+        window.isReleasedWhenClosed = false
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        stack.edgeInsets = NSEdgeInsets(top: 18, left: 20, bottom: 18, right: 20)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let holder = NSView()
+        holder.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: holder.topAnchor),
+            stack.leadingAnchor.constraint(equalTo: holder.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: holder.trailingAnchor),
+            stack.bottomAnchor.constraint(equalTo: holder.bottomAnchor),
+            stack.widthAnchor.constraint(equalToConstant: width),
+        ])
+        window.contentView = holder
+    }
+
+    func present() {
+        reload(message: googleCalendarConnected(workDir: workDir) ? "Google Calendar is connected." : "Connect Google Calendar to choose repeating events.")
+        window.center()
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        refreshEvents()
+    }
+
+    /// Self-test: show a fixed list of repeating events and the lectures already added.
+    func fill(events: [RepeatingEvent], picks: [LecturePick]) {
+        self.events = events
+        saveLecturePicks(picks, workDir: workDir)
+        reload(message: "Google Calendar is connected.")
+    }
+
+    func dump(to text: URL) {
+        var lines: [String] = []
+        func walk(_ v: NSView) {
+            if let t = v as? NSTextField { lines.append(t.stringValue); return }
+            if let b = v as? NSButton { if !b.title.isEmpty { lines.append(b.title) }; return }
+            if let p = v as? NSPopUpButton { lines.append(p.titleOfSelectedItem ?? ""); return }
+            v.subviews.forEach(walk)
+        }
+        walk(stack)
+        try? lines.joined(separator: "\n").write(to: text, atomically: true, encoding: .utf8)
+    }
+
+    private func refreshEvents() {
+        Task {
+            do {
+                let found: [RepeatingEvent]
+                if googleCalendarConnected(workDir: workDir) {
+                    found = try await googleRepeatingEvents(workDir: workDir)
+                } else {
+                    found = try await calendarRepeatingEvents()
+                }
+                await MainActor.run {
+                    self.events = found
+                    self.reload(message: found.isEmpty ? "No repeating events in the next 8 weeks." : "Choose a repeating event and the class it belongs to.")
+                }
+            } catch {
+                await MainActor.run { self.reload(message: error.localizedDescription) }
+            }
+        }
+    }
+
+    private func reload(message: String) {
+        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let title = NSTextField(labelWithString: "Google Calendar")
+        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        stack.addArrangedSubview(title)
+        let note = NSTextField(wrappingLabelWithString: message)
+        note.font = .systemFont(ofSize: 13)
+        note.textColor = .secondaryLabelColor
+        note.preferredMaxLayoutWidth = width - 40
+        stack.addArrangedSubview(note)
+        let connect = NSButton(title: googleCalendarConnected(workDir: workDir) ? "Refresh events" : "Connect Google Calendar",
+                               target: self, action: #selector(connectClicked))
+        stack.addArrangedSubview(connect)
+
+        addHeading("REPEATING EVENTS")
+        if events.isEmpty {
+            stack.addArrangedSubview(NSTextField(labelWithString: "None loaded yet"))
+        }
+        for (i, event) in events.enumerated() {
+            stack.addArrangedSubview(eventRow(event, index: i))
+        }
+
+        addHeading("LECTURES")
+        let picks = loadLecturePicks(workDir)
+        if picks.isEmpty {
+            stack.addArrangedSubview(NSTextField(labelWithString: "None added yet"))
+        }
+        for (i, pick) in picks.enumerated() {
+            stack.addArrangedSubview(pickRow(pick, index: i))
+        }
+        window.layoutIfNeeded()
+        window.setContentSize(NSSize(width: width, height: max(stack.fittingSize.height, 240)))
+    }
+
+    private func addHeading(_ text: String) {
+        let h = NSTextField(labelWithString: text)
+        h.font = .systemFont(ofSize: 11, weight: .semibold)
+        h.textColor = .secondaryLabelColor
+        if let prev = stack.arrangedSubviews.last { stack.setCustomSpacing(14, after: prev) }
+        stack.addArrangedSubview(h)
+    }
+
+    private func eventRow(_ event: RepeatingEvent, index: Int) -> NSView {
+        let name = NSTextField(labelWithString: event.title)
+        name.lineBreakMode = .byTruncatingTail
+        let when = NSTextField(labelWithString: event.room.isEmpty ? event.when : "\(event.when) · \(event.room)")
+        when.textColor = .secondaryLabelColor
+        let popup = NSPopUpButton()
+        popup.addItems(withTitles: classes.isEmpty ? ["No classes"] : classes)
+        popup.isEnabled = !classes.isEmpty
+        popup.identifier = .init("class-\(index)")
+        let add = NSButton(title: "Add as lecture", target: self, action: #selector(addClicked(_:)))
+        add.tag = index
+        add.isEnabled = !classes.isEmpty
+        let row = NSStackView(views: [name, when, popup, add])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 8
+        name.widthAnchor.constraint(equalToConstant: 180).isActive = true
+        when.widthAnchor.constraint(equalToConstant: 150).isActive = true
+        return row
+    }
+
+    private func pickRow(_ pick: LecturePick, index: Int) -> NSView {
+        let label = NSTextField(labelWithString: "\(pick.className) · \(pick.title)")
+        let remove = NSButton(title: "Remove", target: self, action: #selector(removeClicked(_:)))
+        remove.tag = index
+        let row = NSStackView(views: [label, remove])
+        row.orientation = .horizontal
+        row.spacing = 8
+        return row
+    }
+
+    @objc private func connectClicked() {
+        if googleCalendarConnected(workDir: workDir) {
+            refreshEvents()
+            return
+        }
+        if googleClientReady() {
+            reload(message: "Waiting for Google sign-in…")
+            Task {
+                do {
+                    try await connectGoogleCalendar(workDir: workDir)
+                    await MainActor.run { self.refreshEvents(); self.onChange() }
+                } catch {
+                    await MainActor.run { self.reload(message: error.localizedDescription) }
+                }
+            }
+            return
+        }
+        refreshEvents()
+    }
+
+    @objc private func addClicked(_ sender: NSButton) {
+        guard events.indices.contains(sender.tag) else { return }
+        let event = events[sender.tag]
+        let popup = stack.arrangedSubviews
+            .compactMap { $0 as? NSStackView }
+            .flatMap(\.views)
+            .compactMap { $0 as? NSPopUpButton }
+            .first { $0.identifier?.rawValue == "class-\(sender.tag)" }
+        guard let className = popup?.titleOfSelectedItem, classes.contains(className) else { return }
+        var picks = loadLecturePicks(workDir)
+        picks.removeAll { $0.eventId == event.eventId && $0.source == event.source }
+        picks.append(LecturePick(eventId: event.eventId, calendarId: event.calendarId, title: event.title,
+                                 className: className, kind: "lecture", source: event.source))
+        saveLecturePicks(picks, workDir: workDir)
+        reload(message: "Added \(event.title) as a \(className) lecture.")
+        onChange()
+    }
+
+    @objc private func removeClicked(_ sender: NSButton) {
+        var picks = loadLecturePicks(workDir)
+        guard picks.indices.contains(sender.tag) else { return }
+        picks.remove(at: sender.tag)
+        saveLecturePicks(picks, workDir: workDir)
+        reload(message: "Removed that lecture.")
+        onChange()
+    }
+}

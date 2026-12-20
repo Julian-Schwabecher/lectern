@@ -38,7 +38,7 @@ own records on `id`, not on the file name.
 | `class` | string or `null` | The class it was filed under (a vocab file's name). `null` when it stayed unsorted |
 | `source` | string | File name of the recording that was transcribed |
 | `duration` | number | Length of the recording, in seconds |
-| `engine` | string | Which pass wrote the file: a draft engine (`cohere`, `parakeet`, `cloud`) or an accurate one (`cohere-asr`, `qwen3-asr`, `cloud-asr`) |
+| `engine` | string | Which pass wrote the file: a draft engine (`cohere`, `parakeet`, `cloud`), imported text (`import`), or an accurate one (`cohere-asr`, `qwen3-asr`, `cloud-asr`) |
 | `asr_model` | string | Draft model that ran |
 | `accurate_model` | string | Accurate-pass choice, or `off` |
 | `audio` | string or `null` | Meetings-relative path after processing (`Processed/…`), or an absolute path outside Meetings |

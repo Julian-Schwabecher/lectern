@@ -43,7 +43,7 @@ Lectern is for students who bring a MacBook to class. You record from the menu b
 - **Sorted into the right class.** Timetable plus vocabulary. Unsure files stay unsorted. In one student's semester it filed 37 of 42 lectures correctly and left the other 5 unsorted.
 - **Reminds you to record.** A quiet banner when a class on your calendar starts.
 - **Read it in the app.** Search, play from a clicked word, copy with speaker and time. Spoken maths is shown as notation.
-- **Also included.** System-audio recording, one-off events, lecture names from Qwen3-0.6B, slide markers, `.srt` subtitles, Otter.ai import, and a watchdog if something stalls.
+- **Also included.** System-audio recording, one-off events, lecture names from Qwen3-0.6B, slide markers, `.srt` subtitles, a transfer assistant for Otter and other transcription apps (**Open Lectern → Integrations**), and a watchdog if something stalls.
 
 A transcript looks like this:
 
@@ -89,7 +89,7 @@ On first launch, **Set up…** asks where recordings go, which models to use, an
 
 Then add your classes. Copy a file from [`examples/vocab/`](examples/vocab/) into `iCloud Drive/Meetings/Vocab/`, rename it to the class (`Calculus.txt`), and edit its `@match:` line to the names you use on your calendar (`Calc, MATH101`). **Integrations → Canvas** can write those word lists from an access token.
 
-The [guide](docs/GUIDE.md) covers recording modes, audio input, models, Canvas, and every setting.
+The [guide](docs/GUIDE.md) covers recording modes, audio input, models, Canvas, importing from other apps, and every setting.
 
 Optional extras: `poppler` for slide markers, the [Claude Code](https://claude.com/claude-code) CLI for Haiku sorting and notes, and a Linux machine with an NVIDIA GPU for a faster accurate pass.
 

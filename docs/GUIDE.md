@@ -235,11 +235,12 @@ item stays **Record**, **Record system audio**, **One-off recording**, **Open Le
   **Clear schedule** forgets the upload and the class times: no reminders until you upload
   or paste a schedule, or choose **Use calendar** (the calendar isn't read in the meantime).
   A successful import shows the lecture schedule and the classes it detected. The start of classes and the end of classes can be set there. Click a cell to correct a lecture the photo got wrong, or to add one it missed. After that window closes, **Lecture schedule** on the Schedule card opens it again.
+  **Google Calendar…** connects Google Calendar and can add a repeating event as a lecture of one class, even when the event title is not one of that class's `@match:` names.
 - **Dictionary:** one dictionary per class. Each class's terms live in
   `Meetings/Vocab/<Class>.txt`, which is the list a lecture of that class uses
-  when it is parsed. The tab shows the terms Lectern gathered and, when that is
-  known, where each one came from: Canvas documents, a syllabus, or a
-  hand-edited word list. **Refresh from documents** reads that class's Canvas
+  when it is parsed. The tab shows the terms Lectern gathered as wrapping chips
+  grouped by source: Canvas documents, a syllabus, or a hand-edited word list.
+  **Refresh from documents** reads that class's Canvas
   files, syllabus, or `@sources:` folder and adds new terms. **Open word list**
   opens the same file so it can still be edited by hand.
 - **Models:** a marketplace of draft and accurate models, with a pair recommended
@@ -249,14 +250,17 @@ item stays **Record**, **Record system audio**, **One-off recording**, **Open Le
   Qwen3-0.6B, which reads a transcript on this Mac and writes a short topic.
   **On this Mac** lists every download
   and its size, and can remove unused ones. See [Models](#models).
-- **Integrations:** **Canvas** takes the school's address and an access token (Canvas: Account → Settings →
+- **Integrations:** **Transfer / Import** brings lectures over from Otter, Descript, Zoom, Teams,
+  and the other transcription apps. Pick the source or leave it on Automatic, drop the export,
+  check the preview, then import. **Canvas** takes the school's address and an access token (Canvas: Account → Settings →
   New Access Token), lists the classes that token can see, and writes a word list per class
   from the syllabus, files and pages. A word two classes share is left out.
+  The class list can collapse. **Remove** drops a Canvas course that is not a class.
 - **Settings:** the audio input, its volume, recording quality, a global shortcut that starts a
   recording, the menu bar (show it, its icon, the recording
   display, and **Customize menu…** for the idle and recording menus), whether this Mac asks to record when a class starts,
   how long after the start it asks (10 minutes by default), and **Naming scheme**
-  for lecture names. **Automatic** uses this
+  for lecture names. **Edit naming scheme…** opens an editor where the name is a string: type static text and drag in blocks such as Date or Content. **Automatic** uses this
   Mac's microphone, or a desk mic, while AirPods are connected. A named input is used
   until it is unplugged. Quality is Compact (64 kbps), Standard (96 kbps) or High
   (160 kbps). **Rerun onboarding…**, **Set up…**, **More settings…**,
@@ -1461,10 +1465,28 @@ file whose name contains the event is filed there too.
 Once finished with, they can leave the pipeline altogether: move the folder, with its
 transcripts, audio and word list, out of `Meetings/` (say to `Meetings/Other/`).
 
-## Importing old recordings (e.g. from Otter)
+## Importing old recordings (Otter and other apps)
 
-Drop Otter exports into `iCloud Drive/Meetings/Inbox`: the audio **plus**
-its transcript and summary. Any number of lectures at once is fine:
+**Open Lectern → Integrations** and use **Transfer / Import**. Pick the source
+or leave it on Automatic, drop or choose the export (a folder, zip, or set of
+files), check the preview, then import. A plain recording can still be dropped
+on Overview.
+
+The assistant recognises Otter.ai, Descript, Rev, Fireflies.ai, Notta, Trint,
+Sonix, Happy Scribe, Temi, MacWhisper, Word / OneNote / Teams, Zoom,
+Google Meet / Google Recorder, and Grain, tl;dv, or Fathom when the export is
+a normal audio plus transcript bundle. Lectern's own transcript stays the
+source of truth: imported text is kept beside it for pairing, dates, keywords,
+and comparison. The export folder is not rewritten.
+
+If the export has audio, Lectern re-transcribes it. If it only has text, the
+imported text becomes a lecture you can still file and read, and the assistant
+says there is no audio to re-transcribe. Audio with no transcript is a normal
+Inbox recording.
+
+You can still drop files straight into `iCloud Drive/Meetings/Inbox`. Otter
+exports look like this; other apps pair the same way, including repeats with
+` (1)`:
 
 ```
 Calc_otter_ai.mp3        Calc_transcript.docx        Calc_summary.txt
@@ -1472,15 +1494,17 @@ Calc_otter_ai (1).mp3    Calc_transcript (1).docx    Calc_summary (1).txt
 ```
 
 For each recording, the transcriber does the following:
-- **pairs it with its Otter files** by name (`Calc…` ↔ `Calc…`, `(1)` ↔ `(1)`)
-- **names the output by Otter's date**, e.g. `Transcripts/Calculus/2026-09-25 Calculus.md`
-- **saves Otter's text next to ours**, as `….otter.txt` and `….otter-summary.txt`, for comparison
+- **pairs it with its companion files** by name (`Calc…` ↔ `Calc…`, `(1)` ↔ `(1)`)
+- **names the output by the export's date** when it finds one, e.g. `Transcripts/Calculus/2026-09-25 Calculus.md`
+- **saves the original text next to ours**, as `….otter.txt` and `….otter-summary.txt` for Otter, or `….import.txt` for the other apps
 - **adds Otter's "SUMMARY KEYWORDS"** for that lecture to the vocabulary for that run
-- moves the recording and its Otter files to `Processed/<Class>/`
+- moves the recording and its companion files to `Processed/<Class>/`
 
 If the files are already on the Mac, you can skip the iCloud upload with
-`./transcribe_meetings.py ~/Downloads/otter/*.mp3`. Transcripts still land in
-`Meetings/Transcripts`, and the originals aren't moved.
+`./transcribe_meetings.py ~/Downloads/otter/` or
+`./transcribe_meetings.py --from zoom ~/Downloads/zoom-export`.
+Automatic is the default. Transcripts still land in `Meetings/Transcripts`,
+and the originals aren't moved. `--preview-import` prints what would be paired.
 
 Speed is about 80 s per 47-minute lecture on an M3, so 10 hours of audio takes
 roughly 20 minutes.

@@ -49,8 +49,8 @@
       "minimum": 0
     },
     "engine": {
-      "description": "What wrote the text. cohere, parakeet, and cloud are fast drafts. cohere-asr, qwen3-asr, and cloud-asr are the accurate pass. A new name can be added here without a new version number: read status and ready to tell a draft from a finished transcript.",
-      "enum": ["cohere", "parakeet", "cloud", "cohere-asr", "qwen3-asr", "cloud-asr"]
+      "description": "What wrote the text. cohere, parakeet, and cloud are fast drafts. import is text brought over from another app when the export had no audio. cohere-asr, qwen3-asr, and cloud-asr are the accurate pass. A new name can be added here without a new version number: read status and ready to tell a draft from a finished transcript.",
+      "enum": ["cohere", "parakeet", "cloud", "import", "cohere-asr", "qwen3-asr", "cloud-asr"]
     },
     "asr_model": {
       "description": "Draft model that ran: a model id, or a cloud client's name and model.",

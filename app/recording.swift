@@ -124,6 +124,7 @@ func lectureDetail(_ d: [String: Any]) -> (detail: String, rating: String?) {
     let rating = (d["quality"] as? [String: Any])?["rating"] as? String
     if d["alternate_of"] != nil { return ("Second recording", rating) }
     if let rating { return ("Audio \(rating)", rating) }
+    if (d["engine"] as? String) == "import" { return ("Imported text", nil) }
     return (transcriptIsFinal(d) ? "Accurate" : "Fast draft", nil)
 }
 
@@ -215,7 +216,28 @@ func lecture(fromJSON file: URL, cls: String) -> PipelineStatus.Lecture {
                  transcript: markdown,
                  notes: fm.fileExists(atPath: notes.path) ? notes : nil,
                  json: file, cls: cls, audio: audioURL(from: d),
-                 spoken: lectureSpokenText(d, markdown: markdown), isFinal: transcriptIsFinal(d))
+                 spoken: "", isFinal: transcriptIsFinal(d))
+}
+
+/// Spoken search text is built only when Lectures search needs it, then kept until the JSON changes.
+private let spokenCacheLock = NSLock()
+private var spokenCache: [String: (mtime: Date, text: String)] = [:]
+
+func cachedLectureSpokenText(_ lecture: PipelineStatus.Lecture) -> String {
+    if !lecture.spoken.isEmpty { return lecture.spoken }
+    let mtime = (try? FileManager.default.attributesOfItem(atPath: lecture.json.path)[.modificationDate] as? Date) ?? .distantPast
+    spokenCacheLock.lock()
+    if let hit = spokenCache[lecture.json.path], hit.mtime == mtime {
+        spokenCacheLock.unlock()
+        return hit.text
+    }
+    spokenCacheLock.unlock()
+    let d = (try? JSONSerialization.jsonObject(with: Data(contentsOf: lecture.json))) as? [String: Any] ?? [:]
+    let text = lectureSpokenText(d, markdown: lecture.transcript)
+    spokenCacheLock.lock()
+    spokenCache[lecture.json.path] = (mtime, text)
+    spokenCacheLock.unlock()
+    return text
 }
 
 /// The catalog at Transcripts/index.json, when the pipeline has written one.
@@ -261,9 +283,48 @@ func recordingsByWalking() -> [PipelineStatus.Lecture] {
     return (dated + rest).map { lecture(fromJSON: $0.file, cls: $0.cls) }
 }
 
+private let recordingsCacheLock = NSLock()
+private var recordingsCache: (stamp: String, lectures: [PipelineStatus.Lecture])?
+
+func recordingsStamp() -> String {
+    let index = transcripts.appendingPathComponent("index.json")
+    var bits: [String] = []
+    if let attrs = try? FileManager.default.attributesOfItem(atPath: index.path),
+       let mtime = attrs[.modificationDate] as? Date {
+        bits.append("index:\(mtime.timeIntervalSince1970)")
+    }
+    func take(_ folder: URL) {
+        for f in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        where f.hasSuffix(".json") && !f.hasSuffix(".fast.json") && f != "index.json" {
+            let url = folder.appendingPathComponent(f)
+            let mtime = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            bits.append("\(url.path):\(mtime)")
+        }
+    }
+    take(transcripts)
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: transcripts.path)) ?? [] where !name.hasPrefix(".") {
+        let folder = transcripts.appendingPathComponent(name)
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDir), isDir.boolValue else { continue }
+        take(folder)
+    }
+    return bits.joined(separator: "|")
+}
+
 /// Every finished transcript. Newest first. Reads Transcripts/index.json when it is there.
 func allRecordings() -> [PipelineStatus.Lecture] {
-    recordingsFromIndex() ?? recordingsByWalking()
+    let stamp = recordingsStamp()
+    recordingsCacheLock.lock()
+    if let hit = recordingsCache, hit.stamp == stamp {
+        recordingsCacheLock.unlock()
+        return hit.lectures
+    }
+    recordingsCacheLock.unlock()
+    let lectures = recordingsFromIndex() ?? recordingsByWalking()
+    recordingsCacheLock.lock()
+    recordingsCache = (stamp, lectures)
+    recordingsCacheLock.unlock()
+    return lectures
 }
 
 /// What was said in a lecture, for search: JSON turns when they exist, otherwise the Markdown body.
@@ -298,7 +359,7 @@ func lectureSpokenText(_ d: [String: Any], markdown: URL) -> String {
 func lectureMatchesSearch(_ lecture: PipelineStatus.Lecture, query: String) -> Bool {
     let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     if q.isEmpty { return true }
-    return [lecture.title, lecture.when, lecture.cls, lecture.detail, lecture.spoken]
+    return [lecture.title, lecture.when, lecture.cls, lecture.detail, cachedLectureSpokenText(lecture)]
         .joined(separator: " ").lowercased().contains(q)
 }
 
@@ -933,7 +994,11 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func reload(_ next: [PipelineStatus.Lecture]) {
+        let same = next.count == lectures.count && zip(next, lectures).allSatisfy { a, b in
+            a.json == b.json && a.title == b.title && a.detail == b.detail && a.cls == b.cls && a.isFinal == b.isFinal
+        }
         lectures = next
+        if same { return }
         refillClasses()
         applyFilter(keepSelection: true)
     }
@@ -1089,10 +1154,18 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
 
     // MARK: reader
 
+    private var openedMtime: Date?
+
     private func open(_ lecture: PipelineStatus.Lecture, resetNotes: Bool) {
         if resetNotes { showingNotes = false }
         let switching = lecture.json != selectedJSON
+        let mtime = (try? FileManager.default.attributesOfItem(atPath: lecture.json.path)[.modificationDate] as? Date) ?? .distantPast
+        if !resetNotes, !switching, openedMtime == mtime {
+            headerBadge.set(final: lecture.isFinal)
+            return
+        }
         selectedJSON = lecture.json
+        openedMtime = mtime
         let doc = loadTranscript(lecture)
         titleLabel.stringValue = doc.title
         headerBadge.set(final: lecture.isFinal)

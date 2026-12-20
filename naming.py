@@ -2,7 +2,8 @@
 """Lecture naming schemes built from date, class, course code, lecture number, and topic.
 
 The choice lives in ~/Library/Application Support/Lectern/naming.json
-({"preset": "current"} or {"preset": "custom", "tokens": ["date", "class", "content_3"]}).
+({"preset": "current"} or {"preset": "custom", "tokens": ["date", "text: ", "class"]}).
+A token is a field such as date, or static text stored as "text:…".
 NAMING_CONFIG overrides that file for one run. With no file, Current stays: the
 existing date, time, class, and topic name.
 """
@@ -46,6 +47,9 @@ SEPARATORS = {
 }
 FORMATS = {"fmt_upper", "fmt_lower"}
 REPEATABLE = set(SEPARATORS) | FORMATS
+TEXT_PREFIX = "text:"
+FIELD_TOKENS = TOKEN_IDS - set(SEPARATORS) - FORMATS
+SEPARATOR_TEXT = re.compile(r"[\s\u2013\u2014\-,_.:]+")
 
 PRESETS = {
     "current": {
@@ -90,13 +94,46 @@ def config_path() -> Path:
     return app_support() / "naming.json"
 
 
+def is_text_token(tid: str) -> bool:
+    return tid.startswith(TEXT_PREFIX)
+
+
+def text_value(tid: str) -> str:
+    return tid[len(TEXT_PREFIX):]
+
+
+def text_token(value: str) -> str:
+    return TEXT_PREFIX + value
+
+
+def clean_text_value(value: str) -> str:
+    return value.replace("/", " ").replace(":", " ").replace("\n", " ").replace("\r", " ")
+
+
+def is_separator_text(value: str) -> bool:
+    return bool(value) and SEPARATOR_TEXT.fullmatch(value) is not None
+
+
 def clean_tokens(raw) -> list[str]:
     out = []
+    seen = set()
     for item in raw or []:
-        tid = str(item).strip()
+        tid = str(item)
+        if is_text_token(tid):
+            lit = clean_text_value(text_value(tid))
+            if lit == "":
+                continue
+            if out and is_text_token(out[-1]):
+                out[-1] = text_token(text_value(out[-1]) + lit)
+            else:
+                out.append(text_token(lit))
+            continue
+        tid = tid.strip()
         if tid not in TOKEN_IDS:
             continue
-        if tid in REPEATABLE or tid not in out:
+        if tid in REPEATABLE or tid not in seen:
+            if tid not in REPEATABLE:
+                seen.add(tid)
             out.append(tid)
     return out
 
@@ -166,32 +203,56 @@ def lecture_number(stem: str, cls: str | None, transcripts: Path) -> str:
     return f"{n:02d}"
 
 
+def field_value(tid: str, fields: dict[str, str]) -> str:
+    if tid in CONTENT_TOKENS:
+        return clip_content(fields.get("content") or "", CONTENT_WORDS[tid])
+    return (fields.get(tid) or "").strip()
+
+
 def format_scheme(tokens: list[str], fields: dict[str, str]) -> str:
-    parts: list[str] = []
-    pending_sep: str | None = None
+    chunks: list[tuple[str, str]] = []
     pending_fmt: str | None = None
     for tid in tokens:
+        if is_text_token(tid):
+            chunks.append(("glue", text_value(tid)))
+            continue
         if tid in SEPARATORS:
-            pending_sep = SEPARATORS[tid]
+            chunks.append(("glue", SEPARATORS[tid]))
             continue
         if tid in FORMATS:
             pending_fmt = tid
             continue
-        if tid in CONTENT_TOKENS:
-            value = clip_content(fields.get("content") or "", CONTENT_WORDS[tid])
-        else:
-            value = (fields.get(tid) or "").strip()
+        if tid not in FIELD_TOKENS:
+            continue
+        value = field_value(tid, fields)
         if not value:
+            if chunks and chunks[-1][0] == "glue" and is_separator_text(chunks[-1][1]):
+                chunks.pop()
+            pending_fmt = None
             continue
         if pending_fmt == "fmt_upper":
             value = value.upper()
         elif pending_fmt == "fmt_lower":
             value = value.lower()
         pending_fmt = None
-        if parts:
-            parts.append(pending_sep if pending_sep is not None else " ")
-        parts.append(value)
-        pending_sep = None
+        chunks.append(("field", value))
+    while chunks and chunks[0][0] == "glue" and is_separator_text(chunks[0][1]):
+        chunks.pop(0)
+    while chunks and chunks[-1][0] == "glue" and is_separator_text(chunks[-1][1]):
+        chunks.pop()
+    parts: list[str] = []
+    last_field = False
+    for kind, value in chunks:
+        if kind == "field":
+            if parts and last_field:
+                prev = "".join(parts)
+                if prev and not prev[-1].isspace():
+                    parts.append(" ")
+            parts.append(value)
+            last_field = True
+        else:
+            parts.append(value)
+            last_field = False
     return "".join(parts).strip()
 
 
@@ -258,6 +319,20 @@ def selftest() -> int:
         "course_code": "MAT101", "content": "",
     }) != "MAT101":
         problems.append("missing content drops comma")
+    if clean_tokens(["date", "text: – ", "class", "text: nope"]) != [
+        "date", "text: – ", "class", "text: nope",
+    ]:
+        problems.append("static text")
+    if format_scheme(["date", "text: – ", "class", "text: ", "content_3"], {
+        "date": "2026-10-19", "class": "Calculus", "content": "Constant multiple rule",
+    }) != "2026-10-19 – Calculus Constant multiple rule":
+        problems.append("typed dash")
+    if format_scheme(["text:LEC", "number"], {"number": "04"}) != "LEC04":
+        problems.append("typed prefix")
+    if format_scheme(["date", "text: – ", "content_3"], {
+        "date": "2026-10-19", "content": "",
+    }) != "2026-10-19":
+        problems.append("missing content drops typed dash")
     if problems:
         print("FAILED: " + "; ".join(problems))
         return 1

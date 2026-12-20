@@ -39,6 +39,8 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import import_transfer
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -103,7 +105,7 @@ DIARIZER = os.environ.get("DIARIZER", "pyannote")
 ASR_MODEL = os.environ.get("ASR_MODEL", "cohere-nano")
 PARAKEET_MODELS = {"v2", "v3", "110m", "ultra", "redux", "tdt-ctc-110m"}
 COHERE_FAST = {"cohere-nano": "2.0-nano", "cohere2": "2.0"}
-DRAFT_ENGINES = {"parakeet", "cohere", "cloud"}
+DRAFT_ENGINES = {"parakeet", "cohere", "cloud", "import"}
 ACCURATE_ENGINES = {"qwen3-asr", "cohere-asr", "cloud-asr"}
 # Skip files modified in the last N seconds (still recording / still syncing).
 SETTLE_SECONDS = int(os.environ.get("SETTLE_SECONDS", "60"))
@@ -320,7 +322,8 @@ def draft_engine() -> str:
 
 
 def is_draft(d: dict) -> bool:
-    return "turns" in d and d.get("engine", "parakeet") in DRAFT_ENGINES
+    engine = d.get("engine", "parakeet")
+    return "turns" in d and engine in DRAFT_ENGINES and engine != "import"
 
 
 def is_accurate(d: dict) -> bool:
@@ -973,11 +976,12 @@ def transcript_start(j: Path) -> datetime | None:
     t = stem_start(j.stem)
     if t:
         return t
-    otter = j.with_name(j.stem + ".otter.txt")
-    if otter.exists():
-        m = _OTTER_TIME.search(otter.read_text(errors="replace")[:400])
-        if m:
-            return datetime.strptime(" ".join(m.groups()), "%b %d %Y %I:%M%p")
+    for extra in (".otter.txt", ".import.txt"):
+        companion = j.with_name(j.stem + extra)
+        if companion.exists():
+            when = import_transfer.parse_date(companion.read_text(errors="replace")[:800], companion.name)
+            if when:
+                return when
     return None
 
 
@@ -1420,7 +1424,7 @@ def class_folder(cls: str | None) -> Path | None:
 
 # Current lecture files copied into a class's @folder. The draft kept as .fast.* stays in
 # Transcripts/ only: a course folder holds the transcript other tools should read.
-PUBLISH_EXTS = (".md", ".json", ".srt", ".notes.md", ".otter-summary.txt")
+PUBLISH_EXTS = (".md", ".json", ".srt", ".notes.md", ".otter-summary.txt", ".import-summary.txt")
 
 
 def publish(cls: str | None, stem: str, out_dir: Path) -> Path | None:
@@ -1490,85 +1494,33 @@ def apply_aliases(text: str, vocab: Path) -> str:
     return text
 
 
-# ---------------------------------------------------------------- Otter exports
-
+# ---------------------------------------------------------------- imported transcripts
+#
 # Otter exports look like "Praxis_otter_ai.mp3", "Praxis_transcript.docx",
-# "Praxis_summary.txt" (browsers add " (1)" etc. for repeats).
-_OTTER_SUFFIX = re.compile(r"[ _-]*(otter[ _-]*ai|otter|transcript|summary|audio|notes)$", re.I)
-DOC_EXTS = {".docx", ".doc", ".rtf", ".txt", ".md", ".srt"}
+# "Praxis_summary.txt" (browsers add " (1)" etc. for repeats). Other apps leave
+# the same kind of bundle: audio plus .txt / .docx / .srt / .vtt / .json.
+# Pairing, source detection, and sidecar reading live in import_transfer.py.
 
+split_title = import_transfer.split_title
+DOC_EXTS = import_transfer.COMPANION_EXTS
+OtterInfo = import_transfer.CompanionInfo
 
-def split_title(stem: str) -> tuple[str, str]:
-    """"Praxis_otter_ai (1)", "Praxis(1)_transcript" -> ("Praxis", "(1)")."""
-    core, dup, prev = stem, "", None
-    while prev != core:
-        prev = core
-        core = _OTTER_SUFFIX.sub("", core)
-        m = re.match(r"^(.*?)\s*(\(\d+\))$", core)
-        if m:
-            core, dup = m.group(1), m.group(2)
-    return core.strip() or stem, dup
-
-
-# Extra folders to look in for Otter transcripts (e.g. when audio and text
-# were exported separately). Set with --otter-dir or OTTER_DIRS=dir1:dir2.
+# Extra folders to look in for companion transcripts (e.g. when audio and text
+# were exported separately). Set with --otter-dir / --import-dir or OTTER_DIRS=dir1:dir2.
 OTTER_DIRS = [Path(d).expanduser() for d in os.environ.get("OTTER_DIRS", "").split(":") if d]
+IMPORT_SOURCE = os.environ.get("IMPORT_SOURCE", "auto")
 
 
 def find_companions(src: Path) -> list[Path]:
-    key = [s.lower() for s in split_title(src.stem)]
-    found = set()
-    for folder in [src.parent, *OTTER_DIRS]:
-        if not folder.is_dir():
-            continue
-        found |= {
-            p for p in folder.iterdir()
-            if p.is_file() and p.suffix.lower() in DOC_EXTS
-            and [s.lower() for s in split_title(p.stem)] == key
-        }
-    return sorted(found)
+    return import_transfer.find_companions(src, OTTER_DIRS)
 
 
 def doc_text(p: Path) -> str:
-    if p.suffix.lower() in (".docx", ".doc", ".rtf"):
-        return subprocess.run(["textutil", "-convert", "txt", "-stdout", str(p)],
-                              capture_output=True, text=True).stdout
-    return p.read_text(errors="replace")
-
-
-@dataclass
-class OtterInfo:
-    date: datetime | None = None
-    keywords: list[str] | None = None
-    transcript: str | None = None
-    summary: str | None = None
+    return import_transfer.doc_text(p)
 
 
 def read_otter(companions: list[Path]) -> OtterInfo:
-    info = OtterInfo()
-    for p in companions:
-        text = doc_text(p)
-        if not text.strip():
-            continue
-        if "summary" in p.stem.lower():
-            info.summary = text
-        else:
-            info.transcript = text
-        head = text[:600]
-        # Transcript: "Fri, Sep 25, 2026 11:12AM • 47:08"; summary: "September 25, 2026"
-        m = re.search(r"\b([A-Z][a-z]{2}) (\d{1,2}), (\d{4}) (\d{1,2}:\d{2}[AP]M)", head)
-        if m and not info.date:
-            info.date = datetime.strptime(" ".join(m.groups()), "%b %d %Y %I:%M%p")
-        m = re.search(r"\b([A-Z][a-z]+ \d{1,2}, \d{4})", head)
-        if m and not info.date:
-            try:
-                info.date = datetime.strptime(m.group(1), "%B %d, %Y")
-            except ValueError:
-                pass
-        m = re.search(r"SUMMARY KEYWORDS\s*\n(.+)", text)
-        if m:
-            info.keywords = [k.strip() for k in m.group(1).split(",") if len(k.strip()) >= 3]
-    return info
+    return import_transfer.read_companions(companions, IMPORT_SOURCE)
 
 
 def _norm(w: str) -> str:
@@ -2237,6 +2189,7 @@ ENGINE_NOTES = {
     "parakeet": "Fast draft (Parakeet); an accurate version replaces it overnight while plugged in",
     "cohere": "Fast draft (Cohere Transcribe 2.0 Nano); an accurate version replaces it overnight while plugged in",
     "cloud": "Fast draft (cloud client); an accurate version replaces it overnight while plugged in",
+    "import": "Imported text; there was no audio to re-transcribe",
     "qwen3-asr": "Accurate pass (Qwen3-ASR 1.7B); the fast draft is kept as `{stem}.fast.md`",
     "cohere-asr": "Accurate pass (Cohere Transcribe 2.0); the fast draft is kept as `{stem}.fast.md`",
     "cloud-asr": "Accurate pass (cloud client); the fast draft is kept as `{stem}.fast.md`",
@@ -2274,6 +2227,8 @@ def transcript_status(engine: str) -> tuple[str, bool]:
     """status and ready: draft waits, draft-only and accurate are the finished transcript."""
     if engine in ACCURATE_ENGINES:
         return "accurate", True
+    if engine == "import":
+        return "draft-only", True
     import models
     import cloud_clients
     models.activate()
@@ -2299,6 +2254,8 @@ def transcript_note(engine: str) -> str:
     """Header line naming the model that ran. With no saved choice, the old wording stays."""
     import models
     import cloud_clients
+    if engine == "import":
+        return ENGINE_NOTES["import"]
     if engine in DRAFT_ENGINES:
         cloud = cloud_clients.active("draft") if engine == "cloud" else None
         name = cloud_clients.client_label(cloud) if cloud else models.fast_name()
@@ -3104,7 +3061,7 @@ def process_file(src: Path) -> Path:
     import cloud_clients
     draft_name = cloud_clients.client_label(cloud_clients.active("draft")) or ASR_MODEL
     log(f"processing {src.name} (class: {cls or 'to be worked out'}, speaker hint: {hint or 'auto'}, "
-        f"draft: {draft_name}, diarizer: {DIARIZER}, otter files: {len(companions)})")
+        f"draft: {draft_name}, diarizer: {DIARIZER}, companion files: {len(companions)})")
     t0 = time.time()
     with tempfile.TemporaryDirectory(prefix="meeting-") as tmp:
         tmp = Path(tmp)
@@ -3156,10 +3113,12 @@ def process_file(src: Path) -> Path:
         md = write_outputs(stem, src, turns, duration, out_dir, engine=draft_engine(),
                            audio=audio_home, cls=cls, marks=marks, acoustics=acoustics,
                            slot=load_slot(src), capture=load_capture(src))
+    text_ext, summary_ext = import_transfer.sidecar_names(
+        "otter" if otter.otter or otter.source == "otter" else (otter.source or "auto"))
     if otter.transcript:
-        (out_dir / f"{stem}.otter.txt").write_text(otter.transcript)
+        (out_dir / f"{stem}{text_ext}").write_text(otter.transcript)
     if otter.summary:
-        (out_dir / f"{stem}.otter-summary.txt").write_text(otter.summary)
+        (out_dir / f"{stem}{summary_ext}").write_text(otter.summary)
     publish(cls, stem, out_dir)
     if INBOX in src.parents:
         shutil.move(src, audio_home)
@@ -3280,8 +3239,110 @@ def draft_class(j: Path, d: dict) -> str | None:
 
 
 def draft_otter(j: Path) -> OtterInfo:
-    p = j.parent / f"{j.stem}.otter.txt"
-    return read_otter([p]) if p.exists() else OtterInfo()
+    for extra in (".otter.txt", ".import.txt"):
+        p = j.parent / f"{j.stem}{extra}"
+        if p.exists():
+            return read_otter([p])
+    return OtterInfo()
+
+
+def turns_from_import(text: str) -> list[Turn]:
+    """Imported transcript text as readable turns. Times come from the lines when they are there."""
+    turns: list[Turn] = []
+    t = 0.0
+    speaker = "Speaker 1"
+    buf: list[str] = []
+
+    def flush() -> None:
+        nonlocal t, buf
+        body = " ".join(buf).strip()
+        buf = []
+        if not body:
+            return
+        end = t + max(2.0, min(60.0, len(body.split()) * 0.4))
+        turns.append(Turn(speaker, t, end, body))
+        t = end
+
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            flush()
+            continue
+        m = re.match(r"^(?:\*\*)?([^:*]{1,40})(?:\*\*)?\s*(?:\[\d{1,2}:\d{2}(?::\d{2})?\])?\s*:\s*(.+)$", line)
+        if m and not line.lower().startswith("http"):
+            flush()
+            speaker = m.group(1).strip() or speaker
+            buf.append(m.group(2).strip())
+            continue
+        buf.append(line)
+    flush()
+    if not turns and text.strip():
+        turns.append(Turn("Speaker 1", 0.0, 2.0, text.strip()))
+    return turns
+
+
+def process_text_import(transcript: Path, summary: Path | None = None, title: str | None = None,
+                        source: str = "auto", extras: list[Path] | None = None) -> Path:
+    """A lecture from imported text when the export has no audio to re-transcribe."""
+    companions = [p for p in [transcript, summary, *(extras or [])] if p and p.exists()]
+    info = import_transfer.read_companions(companions, source)
+    text = info.transcript or doc_text(transcript)
+    if not text.strip():
+        raise RuntimeError(f"no text in {transcript.name}")
+    src = transcript
+    cls = detect_class(src)
+    turns = turns_from_import(text)
+    duration = turns[-1].end if turns else 0.0
+    if cls is None:
+        when = info.date
+        cls, why = classify(text + " " + " ".join(info.keywords or []), when, duration / 60,
+                            title or split_title(src.stem)[0])
+        log(f"class: {cls or 'unsorted'} ({why})")
+    out_dir = TRANSCRIPTS / cls if cls else TRANSCRIPTS
+    stem_title = title or split_title(src.stem)[0]
+    if info.date:
+        stem = f"{info.date:%Y-%m-%d} {stem_title}"
+    else:
+        stem = stem_title
+    topic = local_topic(text) if wants_topic(stem, cls) else None
+    stem = unique_stem(out_dir, auto_name(stem, cls, text, topic))
+    md = write_outputs(stem, src, turns, duration, out_dir, engine="import",
+                       audio=None, cls=cls)
+    text_ext, summary_ext = import_transfer.sidecar_names(
+        "otter" if info.otter or info.source == "otter" else (info.source or source or "auto"))
+    (out_dir / f"{stem}{text_ext}").write_text(text)
+    if info.summary:
+        (out_dir / f"{stem}{summary_ext}").write_text(info.summary)
+    publish(cls, stem, out_dir)
+    done_dir = PROCESSED / cls if cls else PROCESSED
+    if INBOX in transcript.parents:
+        for f in companions:
+            if f.exists():
+                shutil.move(f, unique_dest(done_dir, f.name))
+    log(f"imported text {transcript.name}: no audio to re-transcribe -> {md}")
+    return md
+
+
+def pending_import_jobs() -> list[Path]:
+    if not INBOX.is_dir():
+        return []
+    jobs = []
+    candidates = sorted(INBOX.iterdir())
+    candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
+    for p in candidates:
+        if p.is_file() and p.name.endswith(import_transfer.IMPORT_JOB_SUFFIX):
+            jobs.append(p)
+    return jobs
+
+
+def process_import_job(job: Path) -> Path:
+    data = json.loads(job.read_text())
+    transcript = Path(data["transcript"])
+    summary = Path(data["summary"]) if data.get("summary") else None
+    extras = [Path(p) for p in data.get("extras") or []]
+    md = process_text_import(transcript, summary, data.get("title"), data.get("source") or "auto", extras)
+    job.unlink(missing_ok=True)
+    return md
 
 
 def class_lectures(cls: str | None, but: Path) -> list[str]:
@@ -4958,6 +5019,147 @@ def confidence_selftest() -> int:
     return 0
 
 
+def transfer_selftest() -> int:
+    """Otter pairing, a DOCX/TXT source, a VTT source, unmatched files, and text-only import."""
+    global MEETINGS_DIR, INBOX, TRANSCRIPTS, PROCESSED, VOCAB, FAILED
+    pairing = import_transfer.selftest()
+    if pairing != 0:
+        return pairing
+    problems: list[str] = []
+
+    def check(name: str, got, want) -> None:
+        if got != want:
+            problems.append(f"{name}: want {want!r}, got {got!r}")
+
+    root = Path(tempfile.mkdtemp(prefix="lectern-transfer-pipe-"))
+    saved = MEETINGS_DIR, INBOX, TRANSCRIPTS, PROCESSED, VOCAB, FAILED
+    MEETINGS_DIR = root
+    INBOX, TRANSCRIPTS, PROCESSED, VOCAB, FAILED = (
+        root / "Inbox", root / "Transcripts", root / "Processed", root / "Vocab", root / "Failed")
+    for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB, FAILED):
+        d.mkdir(parents=True, exist_ok=True)
+    (VOCAB / "Calculus.txt").write_text("@match: Calc, MATH101\nlimit\n")
+    real_log = log
+    globals()["log"] = lambda msg: None
+    try:
+        export = root / "word-export"
+        export.mkdir()
+        import_transfer.write_minimal_docx(
+            export / "Calc notes.docx",
+            "Instructor: Related rates and implicit differentiation.\nStudent 1: Does the chain rule apply here?")
+        report = import_transfer.import_to_inbox([export], INBOX, "word")
+        check("text-only import lands", report["landed"][0]["text_only"], True)
+        jobs = pending_import_jobs()
+        check("text-only job waits in the Inbox", len(jobs), 1)
+        md = process_import_job(jobs[0])
+        check("text-only lecture written", md.exists(), True)
+        data = json.loads(md.with_suffix(".json").read_text())
+        check("text-only engine", data.get("engine"), "import")
+        check("text-only status", data.get("status"), "draft-only")
+        check("text-only has no audio", data.get("audio"), None)
+        check("text-only keeps imported words",
+              "Related rates" in md.read_text(), True)
+        check("text-only sidecar", any(p.suffix == ".txt" and ".import" in p.name for p in md.parent.iterdir()), True)
+        check("export folder kept", (export / "Calc notes.docx").is_file(), True)
+
+        otter = root / "otter-drop"
+        otter.mkdir()
+        (otter / "Calc_otter_ai.mp3").write_bytes(b"ID3")
+        import_transfer.write_minimal_docx(
+            otter / "Calc_transcript.docx",
+            "Fri, Sep 25, 2026 11:12AM • 47:08\nWelcome to calculus.")
+        (otter / "Calc_summary.txt").write_text(
+            "September 25, 2026\n\nSUMMARY KEYWORDS\nlimit, derivative\n")
+        comps = find_companions(otter / "Calc_otter_ai.mp3")
+        info = read_otter(comps)
+        check("otter companions still pair", len(comps), 2)
+        check("otter date still parsed", info.date.strftime("%Y-%m-%d") if info.date else None, "2026-09-25")
+        check("otter keywords still parsed", info.keywords, ["limit", "derivative"])
+    except Exception as e:
+        problems.append(str(e))
+    finally:
+        globals()["log"] = real_log
+        MEETINGS_DIR, INBOX, TRANSCRIPTS, PROCESSED, VOCAB, FAILED = saved
+        shutil.rmtree(root, ignore_errors=True)
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
+def transfer_cli(argv: list[str]) -> int:
+    """--preview-import / --import-inbox: scan an export without running the models."""
+    source, pairings, preview_only, to_inbox = "auto", None, False, False
+    paths: list[Path] = []
+    args = list(argv)
+    while args:
+        a = args.pop(0)
+        if a == "--from" and args:
+            source = args.pop(0)
+        elif a in ("--otter-dir", "--import-dir") and args:
+            OTTER_DIRS.append(Path(args.pop(0)).expanduser())
+        elif a == "--pairings" and args:
+            pairings = json.loads(Path(args.pop(0)).read_text())
+        elif a == "--preview-import":
+            preview_only = True
+        elif a == "--import-inbox":
+            to_inbox = True
+        elif a == "--no-notify":
+            continue
+        elif a.startswith("--"):
+            continue
+        else:
+            paths.append(Path(a).expanduser())
+    if not paths:
+        log("preview or import needs a folder, zip, or files")
+        return 1
+    if preview_only:
+        plan = import_transfer.preview(paths, source)
+        import_transfer.apply_pairings(plan, pairings)
+        print(json.dumps(plan, indent=2))
+        return 0
+    INBOX.mkdir(parents=True, exist_ok=True)
+    report = import_transfer.import_to_inbox(paths, INBOX, source, pairings)
+    for job in pending_import_jobs():
+        try:
+            process_import_job(job)
+        except Exception as e:
+            log(f"FAILED text import {job.name}: {e}")
+    print(json.dumps(report, indent=2))
+    return 0
+
+
+def expand_import_paths(files: list[Path], source: str) -> tuple[list[Path], list[dict]]:
+    """Folders and zips become lecture audio files plus text-only rows."""
+    audio, texts = [], []
+    bundles = [p for p in files if p.is_dir() or p.suffix.lower() == ".zip"]
+    plain = [p for p in files if p not in bundles]
+    if bundles:
+        plan = import_transfer.preview(bundles, source)
+        for lec in plan["lectures"]:
+            if lec.get("skip"):
+                continue
+            if lec.get("audio"):
+                audio.append(Path(lec["audio"]))
+            elif lec.get("transcript"):
+                texts.append(lec)
+        for item in plan.get("unmatched") or []:
+            log(f"unmatched {item['kind']}: {item['name']}")
+    for p in plain:
+        if p.suffix.lower() in AUDIO_EXTS:
+            audio.append(p)
+        elif import_transfer.is_companion(p) and not any(
+            import_transfer.pair_key(p) == import_transfer.pair_key(a) for a in audio
+        ):
+            texts.append({"title": import_transfer.split_title(p.stem)[0],
+                          "transcript": str(p), "summary": None, "source": source,
+                          "extras": []})
+        elif p.suffix.lower() not in AUDIO_EXTS:
+            audio.append(p)  # keep the old error path for unknown files
+    return audio, texts
+
+
 def main() -> int:
     if "--selftest-semantic" in sys.argv:
         return semantic_selftest()
@@ -4989,12 +5191,16 @@ def main() -> int:
         return math_latex.selftest()
     if "--selftest-namer" in sys.argv:
         return namer_selftest()
+    if "--selftest-transfer" in sys.argv:
+        return transfer_selftest()
     if "--selftest-naming" in sys.argv:
         import naming
         return naming.selftest()
     if "--write-index" in sys.argv:
         write_index()
         return 0
+    if "--preview-import" in sys.argv or "--import-inbox" in sys.argv:
+        return transfer_cli(sys.argv[1:])
     for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
         d.mkdir(parents=True, exist_ok=True)
     if not FLUIDAUDIO.exists():
@@ -5002,7 +5208,9 @@ def main() -> int:
         return 1
 
     # Usage:
-    #   transcribe_meetings.py [--otter-dir DIR]... [--no-notify] [FILE...]   fast pass
+    #   transcribe_meetings.py [--from SOURCE] [--otter-dir DIR]... [--no-notify] [FILE...]   fast pass
+    #   transcribe_meetings.py --preview-import [--from SOURCE] PATH...
+    #   transcribe_meetings.py --import-inbox [--from SOURCE] [--pairings FILE] PATH...
     #   transcribe_meetings.py --nightly [--force] [--audio-dir DIR]... [--limit N]
     #   transcribe_meetings.py --redo-damaged [--dry-run]    accurate transcripts worse than the draft
     #   transcribe_meetings.py --redo-all [--dry-run]        every one from an older accurate pass
@@ -5027,10 +5235,15 @@ def main() -> int:
     do_backfill, guess_only, do_math = False, False, False
     live_audio = live_cache = live_stop = live_publish = None
     live_title = live_class = live_started = None
+    global IMPORT_SOURCE
     while args:
         a = args.pop(0)
         if a == "--otter-dir" and args:
             OTTER_DIRS.append(Path(args.pop(0)).expanduser())
+        elif a == "--import-dir" and args:
+            OTTER_DIRS.append(Path(args.pop(0)).expanduser())
+        elif a == "--from" and args:
+            IMPORT_SOURCE = args.pop(0)
         elif a == "--live" and args:
             live_audio = Path(args.pop(0)).expanduser()
         elif a == "--cache" and args:
@@ -5141,8 +5354,21 @@ def main() -> int:
             notify("Meeting transcription failed", f"{src.name}: {str(e)[:120]}")
 
     if files:
-        for src in files:
+        audio_files, text_rows = expand_import_paths(files, IMPORT_SOURCE)
+        for src in audio_files:
             handle(src)
+        for lec in text_rows:
+            try:
+                md = process_text_import(
+                    Path(lec["transcript"]),
+                    Path(lec["summary"]) if lec.get("summary") else None,
+                    lec.get("title"), lec.get("source") or IMPORT_SOURCE,
+                    [Path(p) for p in lec.get("extras") or []])
+                made.append(md)
+                if not quiet:
+                    notify("Lecture imported", md.stem)
+            except Exception as e:
+                log(f"FAILED text import {lec.get('title')}: {e}")
         write_index()
         return 0
 
@@ -5157,10 +5383,18 @@ def main() -> int:
     # arriving, up to a few minutes.
     deadline = time.time() + max(300, 3 * SETTLE_SECONDS)
     while True:
+        for job in pending_import_jobs():
+            try:
+                md = process_import_job(job)
+                made.append(md)
+                if not quiet:
+                    notify("Lecture imported", md.stem)
+            except Exception as e:
+                log(f"FAILED text import {job.name}: {e}")
         targets, wait = pending_files()
         for src in targets:
             handle(src)
-        if not targets and (wait <= 0 or time.time() + wait > deadline):
+        if not targets and not pending_import_jobs() and (wait <= 0 or time.time() + wait > deadline):
             if made:  # this agent has no ACCURATE_HOST; locally the nightly run waits for night
                 kick_accurate_pass()
             write_status()

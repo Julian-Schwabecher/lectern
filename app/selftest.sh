@@ -35,6 +35,14 @@ check "calendar: recordings named after the vocab class" \
   "Calculus,Structures,Physics,Eng Math,Calculus,Praxis,Physics,Structures,Programming,Calculus"
 check "calendar: the label has the room from the event" \
   "$(/usr/bin/jq -r '.slots[2].label' "$OUT/cal.json")" "PHYS110 lecture, Sci 102 (Thu Oct 22 16:00)"
+"$BIN" --selftest-google-lectures "$HERE/testdata/google-repeating.json" "$HERE/testdata/google-lecture-picks.json" "$OUT/google.json"
+check "google calendar: a chosen repeating event becomes that class's lectures, and the others stay out" \
+  "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/google.json")" \
+  "MATH101 lecture 2026-10-22 14:00 | MATH101 lecture 2026-10-29 14:00"
+mkdir -p "$OUT/google-ui"
+"$BIN" --selftest-google-ui "$HERE/testdata/google-repeating.json" "$OUT/google-ui"
+check "google calendar: the window lists the repeating event and can add it as a lecture" \
+  "$(grep -F -q 'Weekly seminar' "$OUT/google-ui/google.txt" && grep -F -q 'Add as lecture' "$OUT/google-ui/google.txt" && grep -E -q 'Connect Google Calendar|Refresh events' "$OUT/google-ui/google.txt" && print yes || print no)" "yes"
 check "calendar: a career fair is left out until it has been recorded as an event" \
   "$(/usr/bin/jq -r '[.slots[].className] | join(",")' "$OUT/cal.json" | grep -F 'Career Fair' >/dev/null && print yes || print no)" "no"
 print "@noclass\n@match: Career Fair" > "$OUT/meetings/Vocab/Career Fair.txt"
@@ -322,8 +330,12 @@ check "status: Settings can hide the menu bar, change its icon, and open the men
   "yes yes yes yes yes yes"
 check "status: setup can be opened again" "$(got 'Rerun onboarding…') $(got 'Set up…') $(got 'More settings…')" "yes yes yes"
 check "status: Settings has the naming scheme editor" \
-  "$(got 'Settings holds the naming scheme editor') $(got 'Piece 1') $(got 'Add a piece') $(got 'Content') $(got 'Dash') $(got 'Comma')" \
-  "yes yes yes yes yes yes"
+  "$(got 'Edit naming scheme') $(got 'Opens the naming scheme editor') $(got 'Open')" \
+  "yes yes yes"
+N="$(cat "$OUT/status/naming.txt" 2>/dev/null)"
+check "status: the naming scheme editor builds a name from typed text and blocks" \
+  "$([[ "$N" == *'Naming scheme'* ]] && print yes || print no) $([[ "$N" == *'Date'* ]] && print yes || print no) $([[ "$N" == *'Content'* ]] && print yes || print no)" \
+  "yes yes yes"
 check "status: a schedule can be uploaded or cleared" "$(got 'Upload schedule…') $(got 'Paste schedule') $(got 'Calendar') $(got 'Clear schedule')" "yes yes yes yes"
 SCHED="$(page_text "$OUT/status/status.txt" Schedule)"
 INTEG="$(page_text "$OUT/status/status.txt" Integrations)"
@@ -755,6 +767,29 @@ loose = t.identity_fields("notes", None)
 print(first["id"] == again["id"] == after["id"], first["kind"], after["title"], after["started_at"], klass["kind"], loose["kind"], loose["started_at"], "source" in first and first["class"] == "One-off")
 ' | tail -1)" "True one-off engineering career fair 2026-10-23T10:00:00 class unsorted None True"
 
+# Transfer assistant: Otter pairing, a DOCX/TXT source, a VTT source, unmatched files, text-only import.
+check "transfer: pairing, unmatched files, and text-only import" \
+  "$(MEETINGS_DIR="$OUT/transfer-meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-transfer | tail -1)" "OK"
+mkdir -p "$OUT/transfer-otter" "$OUT/transfer-zoom/2026-09-25 14.00 Calculus" "$OUT/transfer-ui"
+print -n 'ID3' > "$OUT/transfer-otter/Calc_otter_ai.mp3"
+print 'Fri, Sep 25, 2026 11:12AM • 47:08' > "$OUT/transfer-otter/Calc_transcript.txt"
+print $'September 25, 2026\n\nSUMMARY KEYWORDS\nlimit, derivative' > "$OUT/transfer-otter/Calc_summary.txt"
+print -n 'xxxx' > "$OUT/transfer-otter/readme.pdf"
+print -n 'm4a' > "$OUT/transfer-zoom/2026-09-25 14.00 Calculus/audio_only.m4a"
+print $'WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nThe squeeze theorem needs both bounds.\n' \
+  > "$OUT/transfer-zoom/2026-09-25 14.00 Calculus/GMT20260925-140000_Recording.transcript.vtt"
+MEETINGS_DIR="$OUT/meetings" WORK_DIR="$OUT/work" "$BIN" --selftest-transfer "$OUT/transfer-otter" "$OUT/transfer-ui"
+TU="$(cat "$OUT/transfer-ui/integrations.txt" 2>/dev/null)"
+tgot() { [[ "$TU" == *"$1"* ]] && print yes || print no }
+check "transfer ui: an Otter folder previews on Integrations" \
+  "$(tgot 'Transfer / Import') $(tgot 'Otter.ai') $(tgot 'Calc') $(tgot 'Calc_otter_ai.mp3') $(tgot 'Calc_transcript.txt') $(tgot 'readme.pdf') $(tgot 'Import')" \
+  "yes yes yes yes yes yes yes"
+MEETINGS_DIR="$OUT/meetings" WORK_DIR="$OUT/work" "$BIN" --selftest-transfer "$OUT/transfer-zoom" "$OUT/transfer-zoom-ui"
+TZ="$(cat "$OUT/transfer-zoom-ui/integrations.txt" 2>/dev/null)"
+check "transfer ui: a Zoom VTT export is recognised" \
+  "$([[ "$TZ" == *'Zoom'* ]] && print yes || print no) $([[ "$TZ" == *'audio_only.m4a'* ]] && print yes || print no) $([[ "$TZ" == *'.vtt'* ]] && print yes || print no)" \
+  "yes yes yes"
+
 # Live draft cache and the ready marker that skips the Inbox settle wait.
 check "live draft: ready marker and cache reuse" \
   "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-live)" "OK"
@@ -890,7 +925,11 @@ check "canvas: a failed Connect does not save a token" \
 CANVAS_INTEG="$(page_text "$OUT/canvas/integrations.txt" Integrations)"
 CANVAS_SCHED="$(page_text "$OUT/canvas/integrations.txt" Schedule)"
 check "canvas: Integrations lists the connected classes" \
-  "$([[ "$CANVAS_INTEG" == *'Ada Lovelace'* ]] && print yes || print no) $([[ "$CANVAS_INTEG" == *'PHYS110'* ]] && print yes || print no) $([[ "$CANVAS_INTEG" == *'Make word lists'* ]] && print yes || print no) $([[ "$CANVAS_INTEG" == *'Remove'* ]] && print yes || print no)" "yes yes yes yes"
+  "$([[ "$CANVAS_INTEG" == *'Ada Lovelace'* ]] && print yes || print no) $([[ "$CANVAS_INTEG" == *'PHYS110'* ]] && print yes || print no) $([[ "$CANVAS_INTEG" == *'Make word lists'* ]] && print yes || print no) $([[ "$CANVAS_INTEG" == *'Remove'* ]] && print yes || print no) $([[ "$CANVAS_INTEG" == *'Classes'* ]] && print yes || print no)" "yes yes yes yes yes"
+CANVAS_SHUT="$(page_text "$OUT/canvas/integrations-collapsed.txt" Integrations)"
+check "canvas: the class list collapses" \
+  "$([[ "$CANVAS_SHUT" == *'Classes'* ]] && print yes || print no) $([[ "$CANVAS_SHUT" == *'PHYS110'* ]] && print yes || print no) $([[ "$CANVAS_SHUT" == *'Remove'* ]] && print yes || print no) $([[ "$CANVAS_SHUT" == *'Make word lists'* ]] && print yes || print no)" \
+  "yes no no yes"
 check "canvas: Schedule has no Canvas form" \
   "$([[ "$CANVAS_SCHED" == *'Class list'* ]] && print yes || print no) $([[ "$CANVAS_SCHED" == *'Canvas URL'* ]] && print yes || print no) $([[ "$CANVAS_SCHED" == *'Make word lists'* ]] && print yes || print no) $([[ "$CANVAS_SCHED" == *'Connect'* ]] && print yes || print no)" "yes no no no"
 check "canvas: Class list stays the timetable names, not Canvas course codes" \

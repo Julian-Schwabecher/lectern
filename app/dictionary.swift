@@ -219,8 +219,36 @@ func loadClassDictionary(_ className: String, documents: [DocumentChunk]? = nil)
                            documentNote: classDocumentNote(className))
 }
 
+private let dictionaryCacheLock = NSLock()
+private var dictionaryCache: (stamp: String, extra: [String], value: [ClassDictionary])?
+
+func dictionaryStamp() -> String {
+    var bits: [String] = [vocabDir.path]
+    for f in (try? FileManager.default.contentsOfDirectory(atPath: vocabDir.path)) ?? [] where f.hasSuffix(".txt") {
+        let url = vocabDir.appendingPathComponent(f)
+        let mtime = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        bits.append("\(f):\(mtime)")
+    }
+    let canvas = meetingsDir.appendingPathComponent("Canvas")
+    if let mtime = (try? FileManager.default.attributesOfItem(atPath: canvas.path)[.modificationDate] as? Date)?.timeIntervalSince1970 {
+        bits.append("canvas:\(mtime)")
+    }
+    return bits.joined(separator: "|")
+}
+
 func loadClassDictionaries(extra: [String] = []) -> [ClassDictionary] {
-    dictionaryClassNames(extra: extra).map { loadClassDictionary($0) }
+    let stamp = dictionaryStamp()
+    dictionaryCacheLock.lock()
+    if let hit = dictionaryCache, hit.stamp == stamp, hit.extra == extra {
+        dictionaryCacheLock.unlock()
+        return hit.value
+    }
+    dictionaryCacheLock.unlock()
+    let value = dictionaryClassNames(extra: extra).map { loadClassDictionary($0) }
+    dictionaryCacheLock.lock()
+    dictionaryCache = (stamp, extra, value)
+    dictionaryCacheLock.unlock()
+    return value
 }
 
 func otherClassTermKeys(_ className: String) -> Set<String> {
