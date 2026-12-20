@@ -40,6 +40,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import import_transfer
+from runtime import ffmpeg_bin, ffprobe_bin
 
 HERE = Path(__file__).resolve().parent
 
@@ -230,7 +231,7 @@ def speaker_hint(name: str) -> int | None:
 
 
 def to_wav(src: Path, dst: Path) -> None:
-    run(["ffmpeg", "-nostdin", "-y", "-i", src, "-vn", "-ac", "1", "-ar", "16000",
+    run([ffmpeg_bin(), "-nostdin", "-y", "-i", src, "-vn", "-ac", "1", "-ar", "16000",
          "-c:a", "pcm_s16le", dst])
 
 
@@ -362,7 +363,8 @@ def cohere_model_dir(kind: str) -> Path:
                 "cohere_decoder_cache_external_v5.mlmodelc"),
     }[kind]
     repo, sub, cache, decoder = spec
-    dest = Path.home() / "Library/Application Support/FluidAudio/Models" / cache
+    fluid = Path(os.environ["FLUIDAUDIO_MODELS"]) if os.environ.get("FLUIDAUDIO_MODELS") else Path.home() / "Library/Application Support/FluidAudio/Models"
+    dest = fluid / cache
     needed = [
         "cohere_encoder_v3.mlmodelc", decoder, "cohere_cross_kv.mlmodelc",
         "vocab.json", "cohere_alignment_head.mlmodelc", "alignment_tokenizer.json",
@@ -489,7 +491,7 @@ def audio_duration(path: Path) -> float:
     probed = 0.0
     try:
         out = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+            [ffprobe_bin(), "-v", "error", "-show_entries", "format=duration",
              "-of", "default=nw=1:nk=1", str(path)],
             capture_output=True, text=True)
         probed = float((out.stdout or "0").strip() or 0)
@@ -501,7 +503,7 @@ def audio_duration(path: Path) -> float:
 
 
 def extract_wav(src: Path, dest: Path, start: float, end: float) -> None:
-    run(["ffmpeg", "-nostdin", "-y", "-i", src, "-ss", f"{start:.3f}", "-to", f"{end:.3f}",
+    run([ffmpeg_bin(), "-nostdin", "-y", "-i", src, "-ss", f"{start:.3f}", "-to", f"{end:.3f}",
          "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", dest])
 
 

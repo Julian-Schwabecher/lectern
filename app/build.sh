@@ -52,14 +52,22 @@ cp "$HERE/icon/Lectern.icns" "$OUT/Contents/Resources/Lectern.icns"
 mkdir -p "$OUT/Contents/Resources/Icons"
 cp -R "$HERE/icon/tiles/11" "$HERE/icon/tiles/26" "$OUT/Contents/Resources/Icons/"
 cp "$HERE/icon/palettes.tsv" "$OUT/Contents/Resources/Icons/palettes.tsv"
-for f in transcribe_meetings.py import_transfer.py accurate_worker.py models.py namer.py naming.py notes.py math_latex.py slides.py cloud_clients.py models.json watchdog.sh install-accurate.sh; do
+for f in transcribe_meetings.py import_transfer.py accurate_worker.py models.py namer.py naming.py notes.py math_latex.py slides.py cloud_clients.py runtime.py models.json watchdog.sh install-accurate.sh install-runtime.sh; do
   cp "$ROOT/$f" "$OUT/Contents/Resources/Pipeline/$f"
 done
 chmod +x "$OUT/Contents/Resources/Pipeline/watchdog.sh" "$OUT/Contents/Resources/Pipeline/install-accurate.sh" \
+  "$OUT/Contents/Resources/Pipeline/install-runtime.sh" \
   "$OUT/Contents/Resources/Pipeline/transcribe_meetings.py"
 FLUID="$ROOT/vendor/FluidAudio/.build/release/fluidaudiocli"
 if [[ ! -x "$FLUID" && -d "$ROOT/vendor/FluidAudio" ]]; then
-  (cd "$ROOT/vendor/FluidAudio" && swift build -c release --product fluidaudiocli)
+  echo "Building FluidAudio"
+  FLUID_LOG="$(mktemp)"
+  if ! (cd "$ROOT/vendor/FluidAudio" && swift build -c release --product fluidaudiocli) >"$FLUID_LOG" 2>&1; then
+    cat "$FLUID_LOG" >&2
+    rm -f "$FLUID_LOG"
+    exit 1
+  fi
+  rm -f "$FLUID_LOG"
 fi
 if [[ -x "$FLUID" ]]; then
   cp "$FLUID" "$OUT/Contents/MacOS/fluidaudiocli"
@@ -85,9 +93,21 @@ done
 codesign --force --sign - --identifier "$BUNDLE_ID" "$OUT" >/dev/null
 [[ "$MODE" == "--build-only" ]] && { echo "Built $OUT"; exit 0; }
 
-# A recording in progress is a meeting-*.m4a in the app's work folder.
+# A live recording keeps its work file open. Closed leftovers from a crash, including
+# empty meeting-*.m4a headers, are not a recording in progress. Microphone recordings
+# are meeting-*.caf until Stop; system audio writes meeting-*.m4a.
 recording_in_progress() {
-  ls "$OLD_SUPPORT" "$NEW_SUPPORT" 2>/dev/null | grep -q '^meeting-.*\.m4a$'
+  local dir file
+  for dir in "$OLD_SUPPORT" "$NEW_SUPPORT"; do
+    [[ -d "$dir" ]] || continue
+    for file in "$dir"/meeting-*.m4a(N) "$dir"/meeting-*.caf(N) "$dir"/meeting-*.live.caf(N); do
+      [[ -e "$file" ]] || continue
+      if /usr/sbin/lsof -nP -- "$file" >/dev/null 2>&1; then
+        return 0
+      fi
+    done
+  done
+  return 1
 }
 
 if recording_in_progress; then

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Models · Lectern</title>
+<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/models.html">
+<link rel="icon" href="../images/icon-256.png">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav aria-label="Site">
+    <a href="../">Website</a>
+    <a href="index.html">Docs</a>
+    <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+  </nav>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+  </div>
+</header>
+<div class="results" id="results"></div>
+<div class="shell">
+  <aside class="side" id="side"><h2>Docs</h2>
+<a href="index.html">Overview</a>
+<h2>Start</h2>
+<a href="install.html">Install</a>
+<a href="first-recording.html">First recording</a>
+<h2>Use</h2>
+<a href="recording.html">Recording</a>
+<a href="classes.html">Classes and word lists</a>
+<a href="schedule.html">Schedule and reminders</a>
+<a href="import.html">Import recordings</a>
+<a href="transcripts.html">Transcripts</a>
+<h2>Understand</h2>
+<a href="pipeline.html">How transcription works</a>
+<a href="privacy.html">Privacy</a>
+<a href="accuracy.html">Accuracy</a>
+<a href="models.html" aria-current="page">Models</a>
+<h2>Reference</h2>
+<a href="settings.html">Settings</a>
+<a href="json.html">Transcript JSON</a>
+<a href="format.html">Transcript format</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="uninstall.html">Uninstall</a>
+<a href="platforms.html">iPhone and iPad</a></aside>
+  <main class="main" id="main">
+    <p class="kicker">Explanation</p>
+<div class="article">
+<h1 id="models">Models</h1>
+<p>The default is Cohere Transcribe 2.0 Nano for the draft and Cohere Transcribe 2.0 for the accurate pass. Parakeet and Qwen3-ASR stay in the marketplace. On macOS 13 the Nano draft falls back to Parakeet v2, because the Cohere Core ML pipeline needs macOS 14.</p>
+<p>Switch in the app (<strong>Open Lectern</strong> → Models). The page is a marketplace: this Mac&#x27;s chip, memory and macOS at the top, then the pair recommended for those specs. <strong>8 GB</strong> uses Cohere Nano for both passes. <strong>16 GB</strong> and <strong>24 GB</strong> use Nano for the draft and Cohere 2.0 overnight. A GPU host uses 2.0 when the GPU has 8 GB, Nano when it has 4 GB. <strong>Use recommended</strong> applies that pair. The draft marketplace is the fast pass, minutes after a recording: Nano for 14 languages, Parakeet v2 for clean English, Ultra when it isn&#x27;t English, 110M or Redux when memory or disk is tight. The accurate marketplace is the overnight pass, including Off. Each row says whether the model fits this machine. <strong>Use</strong> picks that model for its task. The choice is saved to <code>~/Library/Application Support/Lectern/models.json</code> and the next pipeline run reads it. The app downloads that model. Transcripts already finished are left as they are.</p>
+<p><strong>Lecture naming</strong> is Qwen3-0.6B, a text model, not Qwen3-ASR. <strong>Download</strong> fetches the 4-bit MLX build (<code>mlx-community/Qwen3-0.6B-4bit</code>, about 335 MB) and mlx-lm if needed. The first lecture that needs a name may also download it. After a transcript exists, the model reads the lecture on this Mac, with thinking off, and writes a 2–6 word topic. That topic is appended only when the current name is generic. Nothing leaves the Mac.</p>
+<p><strong>On this Mac</strong> lists what is already downloaded: the draft, the accurate pass, speaker labels, lecture naming, and leftovers from older models. Each row shows the size and whether the current choice still needs it. <strong>Remove</strong> deletes one unused download; <strong>Remove unused</strong> deletes every download the current choice does not need. Models in use stay, except lecture naming, which can be removed. A removed model downloads again the next time it is needed. Draft and speaker-label files live in <code>~/Library/Application Support/FluidAudio/Models/</code>. Accurate-pass and lecture-naming weights live in the Hugging Face cache (<code>~/.cache/huggingface/hub/</code>). <code>MODEL_FAST</code> and <code>MODEL_ACCURATE</code> override the file for one run (<code>110m</code>, <code>qwen06</code>, <code>off</code>, …). With no file, <code>ASR_MODEL</code> / <code>ACCURATE_MODEL</code> still apply, which is how an existing install behaves until the window is used.</p>
+<h3 id="cloud-clients">Cloud clients</h3>
+<p><strong>Open Lectern → Models → Cloud clients</strong> can add a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a custom OpenAI-compatible <code>/audio/transcriptions</code> server. Setup is two steps. First pick the provider; Lectern fills in that service&#x27;s usual address and model, and says that audio for an assigned pass will leave this Mac. Then a known provider asks only for the API key. Custom asks for a name, the base URL, the model, and the key. Lectern checks the key without sending a lecture. A working key marks the client <strong>Ready</strong>. A refused key is not saved, and the dialog says the server refused it. The list is <code>~/Library/Application Support/Lectern/cloud-clients.json</code>; the keys sit beside it in <code>cloud-keys.json</code> (mode 0600).</p>
+<p>The draft and the accurate pass each stay <strong>On this Mac</strong> until you assign a client. An assigned draft sends the recording to that client and still labels speakers here. An assigned accurate pass re-transcribes each draft turn on that client whenever a draft is waiting, the same way a GPU host does. Picking a local model for that pass puts it back on this Mac. A long recording is sent in ten-minute pieces.</p>
+<p>The audio leaves the Mac for the assigned pass. Check your school&#x27;s rules before turning a client on.</p>
+<p>On a GPU host the accurate pass is full precision. A Nano job downloads <code>CohereLabs/cohere-transcribe-2.0-nano</code> on the host the first time.</p>
+<p>The window tags an accurate model <strong>tight</strong> when less than 6 GB would be left after it loads, and <strong>too big</strong> under 4 GB. The tag uses this Mac&#x27;s memory. Draft models all sit under 1 GB on the Neural Engine, so the tag is about the accurate pass.</p>
+<table><thead><tr><th>Draft</th><th>Memory</th><th>What it is</th></tr></thead><tbody><tr><td>14 languages, Cohere Nano</td><td>~0.6 GB</td><td>Cohere Transcribe 2.0 Nano. Word timestamps. macOS 14+. Default</td></tr><tr><td>English, Parakeet v2</td><td>~0.8 GB</td><td>English only. Highest English recall of these. LibriSpeech test-clean ~2.0% (Core ML int8, not this pipeline&#x27;s lectures)</td></tr><tr><td>English, 110M</td><td>~0.3 GB</td><td>English only. Test-clean ~3.0%, 102× realtime, peak 0.3 GB (FluidAudio, M2)</td></tr><tr><td>25 languages, Ultra</td><td>~0.8 GB</td><td>25 European languages. LibriSpeech 2.13% / 3.81%, FLEURS mean 11.7% vs v3&#x27;s 14.8% (FluidAudio, full sets)</td></tr><tr><td>25 languages, v3</td><td>~0.8 GB</td><td>The previous multilingual draft. LibriSpeech 2.27% / 4.12%</td></tr><tr><td>25 languages, Redux</td><td>220 MB download</td><td>Same languages as v3, macOS 15+. Test-clean 2.71% and slower (84× vs 129×). For a small disk</td></tr></tbody></table>
+<table><thead><tr><th>Accurate pass</th><th>On this Mac</th><th>On a GPU host</th><th>What it is</th></tr></thead><tbody><tr><td>Off</td><td>—</td><td>—</td><td>The draft stands. The watchdog does not call a draft late</td></tr><tr><td>Light, Cohere Nano</td><td>~1.1 GB</td><td>Nano bf16, ~4 GB</td><td>Same 14 languages as 2.0, smaller. Fits an 8 GB Mac</td></tr><tr><td>Standard, Cohere 2.0</td><td>~5 GB</td><td>2.0 bf16, ~8 GB</td><td>Default on a 16 GB Mac and on a GPU host</td></tr><tr><td>Smallest, 0.6B 4-bit</td><td>~0.5 GB</td><td>0.6B bf16, ~4 GB</td><td>Clean-English sample 2.37% vs 2.33% for 8-bit 0.6B. Not scored here</td></tr><tr><td>Light, 0.6B</td><td>~1 GB</td><td>0.6B bf16, ~4 GB</td><td>Same sample 2.33%, against 1.94% for 1.7B. Fits an 8 GB Mac</td></tr><tr><td>Compact, 1.7B 4-bit</td><td>~2.5 GB</td><td>1.7B bf16, ~8 GB</td><td>Faster than 8-bit. Not the build measured on TED and AMI</td></tr><tr><td>Standard, 1.7B 8-bit</td><td>~3.3 GB</td><td>1.7B bf16, ~8 GB</td><td>Measured here: TED-LIUM 2.06%, AMI distant mic 19.86%</td></tr><tr><td>Full, 1.7B</td><td>~5 GB</td><td>1.7B bf16, ~8 GB</td><td>Same weights as the host. TED 2.04% there, against 2.06% for 8-bit</td></tr></tbody></table>
+<p>Sources for the rows that are not this pipeline&#x27;s own table: FluidAudio&#x27;s Parakeet Ultra and Redux notes and the 110M model card; mlx-qwen3-asr&#x27;s 100-clip LibriSpeech sample (Sept 2026); an M5 MLX memory benchmark for the 1.7B peaks (4-bit 2.5 GB, 8-bit 3.3 GB, bf16 4.8 GB). An 8 GB Mac can run the Nano draft and the Nano accurate pass. 16 GB fits Cohere Transcribe 2.0 overnight.</p>
+</div>
+    <div class="pager"><a href="accuracy.html"><span>Previous</span>Accuracy</a><a href="settings.html"><span>Next</span>Settings</a></div>
+  </main>
+  <aside class="toc"><h2>On this page</h2>
+<a class="sub" href="#cloud-clients">Cloud clients</a></aside>
+</div>
+<script src="docs.js"></script>
+</body>
+</html>

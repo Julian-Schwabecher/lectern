@@ -12,7 +12,7 @@ any OpenAI-compatible /audio/transcriptions endpoint. Assigning a client
 to the draft or the accurate pass is optional. Unassigned, both passes
 stay on this Mac. Speaker labels always stay on this Mac.
 
-The HTTP calls use only the standard library, so the Homebrew Python that
+The HTTP calls use only the standard library, so the Python that
 launchd already runs can reach a client without the accurate-pass venv.
 """
 
@@ -28,6 +28,8 @@ import wave
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+
+from runtime import ffmpeg_bin
 
 HERE = Path(__file__).resolve().parent
 KINDS = ("openai", "deepgram", "assemblyai")
@@ -243,7 +245,7 @@ def wav_duration(path: Path) -> float:
 
 def extract_wav(src: Path, dest: Path, start: float, end: float) -> None:
     subprocess.run(
-        ["ffmpeg", "-nostdin", "-y", "-i", str(src), "-ss", f"{start:.3f}", "-to", f"{end:.3f}",
+        [ffmpeg_bin(), "-nostdin", "-y", "-i", str(src), "-ss", f"{start:.3f}", "-to", f"{end:.3f}",
          "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(dest)],
         check=True, capture_output=True,
     )

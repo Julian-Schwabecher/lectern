@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classes and word lists · Lectern</title>
+<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/classes.html">
+<link rel="icon" href="../images/icon-256.png">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav aria-label="Site">
+    <a href="../">Website</a>
+    <a href="index.html">Docs</a>
+    <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+  </nav>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+  </div>
+</header>
+<div class="results" id="results"></div>
+<div class="shell">
+  <aside class="side" id="side"><h2>Docs</h2>
+<a href="index.html">Overview</a>
+<h2>Start</h2>
+<a href="install.html">Install</a>
+<a href="first-recording.html">First recording</a>
+<h2>Use</h2>
+<a href="recording.html">Recording</a>
+<a href="classes.html" aria-current="page">Classes and word lists</a>
+<a href="schedule.html">Schedule and reminders</a>
+<a href="import.html">Import recordings</a>
+<a href="transcripts.html">Transcripts</a>
+<h2>Understand</h2>
+<a href="pipeline.html">How transcription works</a>
+<a href="privacy.html">Privacy</a>
+<a href="accuracy.html">Accuracy</a>
+<a href="models.html">Models</a>
+<h2>Reference</h2>
+<a href="settings.html">Settings</a>
+<a href="json.html">Transcript JSON</a>
+<a href="format.html">Transcript format</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="uninstall.html">Uninstall</a>
+<a href="platforms.html">iPhone and iPad</a></aside>
+  <main class="main" id="main">
+    <p class="kicker">How-to</p>
+<div class="article">
+<h1 id="classes-and-word-lists">Classes and word lists</h1>
+<a id="classes-and-custom-vocabulary"></a>
+<p>A class is simply a word list at <code>iCloud Drive/Meetings/Vocab/&lt;Class&gt;.txt</code>: the file name is the class&#x27;s name, used for its <code>Transcripts/</code> and <code>Processed/</code> folders, the recorder&#x27;s menu and transcript names. Start from the examples in <a href="https://github.com/Julian-Schwabecher/lectern/tree/main/examples/vocab/"><code>examples/vocab/</code></a> (copy one, rename it, edit its <code>@</code> lines). There is also an optional <code>Vocab/_common.txt</code>, which applies to every recording.</p>
+<table><thead><tr><th>Line</th><th>Meaning</th></tr></thead><tbody><tr><td><code>@match: Calc, MATH101</code></td><td>Other names in file names and calendar events that mean this class</td></tr><tr><td><code>@about: …</code></td><td>One line on the course, used when telling classes apart</td></tr><tr><td><code>@folder: ~/School/MATH101/Lectures</code></td><td>Where copies of its transcripts go (optional)</td></tr><tr><td><code>@remind: lectures, tutorials</code></td><td>Which calendar events get a record reminder (default: lectures)</td></tr><tr><td><code>@noclass</code></td><td>Vocabulary for a folder that isn&#x27;t a class (see below). <strong>One-off recording</strong> writes this.</td></tr></tbody></table>
+<pre><code>Toulmin: Toolman, Tolman        # term, then misheard versions that are always replaced
+steelmanning: seal manning
+Perry scheme: Perry screen
+civility                        # term alone = boost recognition only</code></pre>
+<p>A recording belongs to a class if either of these holds:</p>
+<ol><li>it&#x27;s dropped into <code>Inbox/&lt;Class&gt;/</code>;</li><li>its file name contains the class name or an <code>@match</code> name (<code>Calc_otter_ai.mp3</code>, <code>MATH101 week 3.m4a</code>).</li></ol>
+<p>Otherwise the class is worked out after the fast pass, by Claude Haiku when it can be reached and by the rules below when it can&#x27;t.</p>
+<h4 id="haiku-opt-in-more-settings-claude-classifierhaiku">Haiku (opt-in: More settings… → Claude, <code>CLASSIFIER=haiku</code>)</h4>
+<p><code>claude -p --model haiku</code> is given each class&#x27;s <code>@about:</code> description and first 25 terms, the recording&#x27;s start time and length, the weekly-slot history as a hint, and three 350-word excerpts (near the start, the middle, late on). It answers with one class or <code>none</code>, a confidence, and a one-sentence reason, which goes in the log:</p>
+<pre><code>class: unsorted (haiku: not a course session (0.95): an Edge Impulse campus ambassador workshop, explicitly not a course …)
+class: Design (haiku 0.95: the lecturer discusses the Toulmin model and dignity safety …)</code></pre>
+<p>The answer is used unless:</p>
+<ul><li>its confidence is under 0.7 (<code>CLASSIFIER_MIN_CONFIDENCE</code>): unsorted;</li><li>the weekly slot has history and none of it is for the class Haiku chose: unsorted. Haiku is never allowed to file against the timetable, because courses overlap and a confident answer can still be the wrong course (a structures lecture on dynamics was called Physics at 0.85).</li></ul>
+<p>It runs on the claude.ai login that Claude Code uses; any <code>ANTHROPIC_API_KEY</code> in the environment is removed for the call, so it can&#x27;t bill per token. The call has no tools and a fixed answer schema, and the transcript is passed as data. If <code>claude</code> is missing, logged out, offline, throttled or slower than 90 seconds (<code>CLASSIFIER_TIMEOUT</code>), the log says <code>haiku unavailable (…); using the rules</code> and the rules decide instead. Expect about 10 seconds per recording.</p>
+<p>Measured 2026-10-05 on one student&#x27;s 45 course sessions and 6 non-course recordings (a club meeting and five conference talks), each treated as if new, with titles hidden and same-day recordings left out of the hint:</p>
+<table><thead><tr><th></th><th>Right</th><th>Unsorted</th><th>Wrong</th><th>Non-course kept out</th></tr></thead><tbody><tr><td>Haiku with the timetable hint</td><td>44 of 45</td><td>1</td><td>0</td><td>6 of 6</td></tr><tr><td>Haiku on content alone</td><td>43 of 45</td><td>2</td><td>0</td><td>6 of 6</td></tr><tr><td>The rules alone</td><td>37 of 42</td><td>5</td><td>0</td><td>6 of 6</td></tr></tbody></table>
+<p>Haiku&#x27;s answers vary a little between runs: an earlier prompt, before it was told that courses overlap, got 42 of 44 with one wrong. A burst of 100 calls in seven minutes was followed by one call timing out, which is the throttling case the fallback exists for; normal use is a handful of calls a day.</p>
+<p>To re-check after changing the prompt or the class descriptions, classify the existing transcripts again and compare with the folders they are in.</p>
+<h4 id="the-rules-the-default-classifierrules">The rules (the default, <code>CLASSIFIER=rules</code>)</h4>
+<ol start="3"><li><strong>it started in a weekly slot that has always been one class.</strong> The start time comes from the file name (<code>2026-10-02 14.11 …</code>, which the menu bar recorder produces). If at least 2 earlier recordings (<code>TIMETABLE_MIN</code>) began on the same weekday within 25 minutes (<code>TIMETABLE_WINDOW</code>), and all are in one class, that&#x27;s the class. Nothing to configure: the timetable is read from what&#x27;s already sorted. Measured on 41 timed lectures: 22 weekly slots, none shared between courses.</li><li><strong>its content matches one class&#x27;s vocabulary clearly.</strong> After the fast pass, the transcript is scored against every <code>Vocab/&lt;Class&gt;.txt</code>; the winner must beat the runner-up by 2× (<code>CLASSIFY_MARGIN</code>) <strong>and</strong> score at least 0.8 itself (<code>CLASSIFY_MIN_SCORE</code>). The score is vocabulary hits per 1000 words, scaled down when fewer than 10 different terms are heard (<code>CLASSIFY_BREADTH</code>). Real lectures score a median of about 11; without the floor, two AI-conference talks with tiny scores were once filed as Programming.</li><li><strong>what was said is semantically close to one class.</strong> When the word list doesn&#x27;t decide, the transcript is compared with each class&#x27;s <code>@about</code> line and terms by the Mac&#x27;s on-device sentence embedding. Nothing is uploaded. The nearest class is used only when it scores at least 0.55 (<code>SEM_MIN</code>), leads the runner-up by 0.05 (<code>SEM_GAP</code>), and is closer than a club meeting, a conference talk, or a deadline announcement. A recording whose name already contains the class is not re-sorted. <strong>Record</strong> with Automatic is the path that uses this.</li></ol>
+<p>If the timetable and the content each name a different class, the file is left unsorted. Unsorted files land in <code>Transcripts/</code> directly and the log says why (<code>class: unsorted (timetable: nothing recorded before on Sat around 10:09; content: …)</code>). Pretending each of 42 course lectures was new: 37 sorted correctly, 5 unsorted, 0 wrong.</p>
+<p>Why both: word lists go stale as a course moves on (a derivatives lecture scored too low against a Calculus list written during the limits unit), while the timetable needs a couple of weeks of history per slot before it can decide. A recording made at a class&#x27;s usual time that <em>isn&#x27;t</em> that class (a club meeting in the same slot) will be filed as the class unless its content clearly says otherwise; name it or move it if that happens.</p>
+<p>So you can just record with any name; only one-off sessions at unusual times with little course vocabulary (e.g. a 9-minute logistics talk) need a class in the name.</p>
+<h3 id="copies-in-your-course-folders">Copies in your course folders</h3>
+<p>A class&#x27;s vocab file can name a destination folder:</p>
+<pre><code>@folder: ~/School/MATH101/Lectures</code></pre>
+<p>After the fast pass, the transcript <code>.md</code>, the current <code>.json</code>, the <code>.srt</code>, and Otter&#x27;s summary if any, are copied there; the nightly accurate pass overwrites those copies when it upgrades the draft. The draft kept as <code>.fast.json</code> stays in iCloud <code>Transcripts/</code> only. iCloud <code>Transcripts/</code> remains the source of truth, so deleting a copy in the course folder loses nothing. A class without an <code>@folder</code> line stays in iCloud only. Unsorted recordings aren&#x27;t copied anywhere.</p>
+<p>To (re)copy every existing transcript: <code>./transcribe_meetings.py --publish-all</code>. Content matching works better the more distinctive terms each vocab file has, so avoid generic words (&quot;friction&quot;, &quot;uncertainty&quot;) that several classes share.</p>
+<p>Its transcript goes to <code>Transcripts/&lt;Class&gt;/</code>.</p>
+<p><strong>Only list aliases that would never be a correct word in that class.</strong> For example, alias &quot;Toolman&quot;, never &quot;stability&quot;, because aliases are always replaced.</p>
+<p>Plain terms (no aliases) are matched by sound. <code>VOCAB_MIN_SIM</code> (default 0.85) controls how strict that is. Lower values catch more but start swapping in ordinary words: at FluidAudio&#x27;s own default, &quot;two minutes&quot; became &quot;Toulmin&quot;.</p>
+<p>To add a class, create <code>Vocab/&lt;ClassName&gt;.txt</code>. Integrations → Canvas can write one per class from that class&#x27;s Canvas documents. The Dictionary tab shows each class&#x27;s list, where the terms came from, and <strong>Refresh from documents</strong> to gather terms again. A lecture of that class is parsed with <code>Vocab/&lt;Class&gt;.txt</code>.</p>
+<h3 id="what-goes-in-a-word-list">What goes in a word list</h3>
+<p>Each list holds terms already heard plus, since 2026-10-04, topics still to come, taken from the course syllabus. The accurate pass gets up to 120 of them as hints. Rules that the testing behind those additions produced:</p>
+<ul><li><strong>Keep terms distinctive to the course.</strong> A term two courses share can&#x27;t help tell them apart: &quot;free body diagram&quot; was in both Physics and Structures until it was removed from Physics. &quot;potential energy&quot;, &quot;center of mass&quot; and &quot;resonance&quot; were left out of Physics for the same reason.</li><li><strong>Avoid a term that is just a common word in another form.</strong> &quot;kilonewton&quot; made the fast pass write &quot;kilonewton&quot; for &quot;kilonewtons&quot;, and &quot;method of sections&quot; turned &quot;section&quot; into &quot;sections&quot;. Both were removed.</li><li><strong>Prefer names and jargon to everyday words.</strong> The models already know &quot;velocity&quot;; they don&#x27;t know &quot;Jourawski&quot;, &quot;Bunyakovsky&quot; or &quot;Bouwmeester&quot;.</li><li>Adding terms does not lower a class&#x27;s sorting score (it counts different terms heard, not the share of the list), so listing future topics is safe.</li></ul>
+<p>After editing a list by more than a few terms, it is worth comparing a clip transcribed with the old and new list. On 12 five-minute clips (8,075 words) the syllabus additions changed one word in the fast pass.</p>
+<h3 id="things-that-arent-courses-conferences-clubs">Things that aren&#x27;t courses (conferences, clubs)</h3>
+<p>These stay unsorted in <code>Transcripts/</code> by default. To group some, make a folder and move the files in (move the <code>.md</code>, <code>.json</code> and <code>.srt</code> together); the nightly pass finds drafts in any subfolder.</p>
+<p><strong>One-off recording</strong> does this for you: it starts at once, files the recording in <code>Inbox/One-off/</code> (or <code>Inbox/&lt;event&gt;/</code> when that event is on the calendar now), and writes the matching <code>Vocab</code> file with <code>@noclass</code>. The transcript is then named from what was said. You can also make that folder and word list by hand. Nothing is ever auto-sorted into an <code>@noclass</code> folder, the recorder&#x27;s &quot;Record for class&quot; menu leaves it out, and its terms and aliases are used when the accurate pass re-transcribes that folder&#x27;s recordings. A later file whose name contains the event is filed there too.</p>
+<p>Once finished with, they can leave the pipeline altogether: move the folder, with its transcripts, audio and word list, out of <code>Meetings/</code> (say to <code>Meetings/Other/</code>).</p>
+</div>
+    <div class="pager"><a href="recording.html"><span>Previous</span>Recording</a><a href="schedule.html"><span>Next</span>Schedule and reminders</a></div>
+  </main>
+  <aside class="toc"><h2>On this page</h2>
+<a class="sub" href="#copies-in-your-course-folders">Copies in your course folders</a>
+<a class="sub" href="#what-goes-in-a-word-list">What goes in a word list</a>
+<a class="sub" href="#things-that-arent-courses-conferences-clubs">Things that aren&#x27;t courses (conferences, clubs)</a></aside>
+</div>
+<script src="docs.js"></script>
+</body>
+</html>

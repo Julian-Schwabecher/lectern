@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPhone and iPad · Lectern</title>
+<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/platforms.html">
+<link rel="icon" href="../images/icon-256.png">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav aria-label="Site">
+    <a href="../">Website</a>
+    <a href="index.html">Docs</a>
+    <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+  </nav>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+  </div>
+</header>
+<div class="results" id="results"></div>
+<div class="shell">
+  <aside class="side" id="side"><h2>Docs</h2>
+<a href="index.html">Overview</a>
+<h2>Start</h2>
+<a href="install.html">Install</a>
+<a href="first-recording.html">First recording</a>
+<h2>Use</h2>
+<a href="recording.html">Recording</a>
+<a href="classes.html">Classes and word lists</a>
+<a href="schedule.html">Schedule and reminders</a>
+<a href="import.html">Import recordings</a>
+<a href="transcripts.html">Transcripts</a>
+<h2>Understand</h2>
+<a href="pipeline.html">How transcription works</a>
+<a href="privacy.html">Privacy</a>
+<a href="accuracy.html">Accuracy</a>
+<a href="models.html">Models</a>
+<h2>Reference</h2>
+<a href="settings.html">Settings</a>
+<a href="json.html">Transcript JSON</a>
+<a href="format.html">Transcript format</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="uninstall.html">Uninstall</a>
+<a href="platforms.html" aria-current="page">iPhone and iPad</a></aside>
+  <main class="main" id="main">
+    <p class="kicker">Explanation</p>
+<div class="article">
+<h1 id="iphone-and-ipad">iPhone and iPad</h1>
+<a id="not-supported-for-now-iphone-and-ipad"></a>
+<p>Lectern is built around one MacBook that records and transcribes. Earlier versions had two iPhone/iPad pieces, both removed in December 2026 and kept only in the git history:</p>
+<ul><li><strong>The Voice Memos importer</strong> (<code>importer/</code>, <code>VoiceMemoImporter.app</code>), which copied memos synced from an iPhone or iPad into the Inbox, and the <strong>iPhone or iPad</strong> choice in Set up….</li><li><strong>The iPad record reminder</strong>: the app wrote <code>Meetings/record-reminder.json</code> for a Shortcuts automation that offered to start a Voice Memos recording when GoodNotes opened.</li></ul>
+<p>An older install keeps working until you remove it: the importer&#x27;s agents (<code>com.$USER.voicememo-import</code>, <code>com.$USER.voicememo-sync</code>) and the app stay where they are, and the uninstall commands above still remove them. To transcribe a recording made on another device, copy the file into <code>Meetings/Inbox</code>.</p>
+</div>
+    <div class="pager"><a href="uninstall.html"><span>Previous</span>Uninstall</a></div>
+  </main>
+  <aside class="toc"></aside>
+</div>
+<script src="docs.js"></script>
+</body>
+</html>

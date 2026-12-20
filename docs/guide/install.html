@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install · Lectern</title>
+<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/install.html">
+<link rel="icon" href="../images/icon-256.png">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav aria-label="Site">
+    <a href="../">Website</a>
+    <a href="index.html">Docs</a>
+    <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+  </nav>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+  </div>
+</header>
+<div class="results" id="results"></div>
+<div class="shell">
+  <aside class="side" id="side"><h2>Docs</h2>
+<a href="index.html">Overview</a>
+<h2>Start</h2>
+<a href="install.html" aria-current="page">Install</a>
+<a href="first-recording.html">First recording</a>
+<h2>Use</h2>
+<a href="recording.html">Recording</a>
+<a href="classes.html">Classes and word lists</a>
+<a href="schedule.html">Schedule and reminders</a>
+<a href="import.html">Import recordings</a>
+<a href="transcripts.html">Transcripts</a>
+<h2>Understand</h2>
+<a href="pipeline.html">How transcription works</a>
+<a href="privacy.html">Privacy</a>
+<a href="accuracy.html">Accuracy</a>
+<a href="models.html">Models</a>
+<h2>Reference</h2>
+<a href="settings.html">Settings</a>
+<a href="json.html">Transcript JSON</a>
+<a href="format.html">Transcript format</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="uninstall.html">Uninstall</a>
+<a href="platforms.html">iPhone and iPad</a></aside>
+  <main class="main" id="main">
+    <p class="kicker">Tutorial</p>
+<div class="article">
+<h1 id="install">Install</h1>
+<a id="install-once-on-the-mac"></a>
+<pre><code class="language-sh">git clone https://github.com/Julian-Schwabecher/lectern.git
+cd lectern
+./install.sh</code></pre>
+<p><code>install.sh</code> has no options. It builds the app:</p>
+<ul><li>checks for the Command Line Tools</li><li>builds the FluidAudio CLI (the draft and speaker labels) into the app</li><li>builds <strong>Lectern.app</strong> and installs it to <code>~/Applications</code>. It is the Dock app and the menu bar, and the transcriber is inside it. The app loads two launchd agents, <code>com.$USER.meeting-transcriber</code> (the draft) and <code>.nightly</code> (the accurate pass), pointed at that copy, with the defaults: recordings in <code>iCloud Drive/Meetings</code> (<code>~/Documents/Lectern</code> without iCloud Drive), nothing sent to Claude. After the app is built, it puts a private Python 3.12 and static <code>ffmpeg</code>/<code>ffprobe</code> in <code>~/Library/Application Support/Lectern/runtime</code>, and the agents run that Python (<code>~/Library/Application Support/Lectern/runtime/python/bin/python3</code>), never the <code>python3</code> on PATH. Homebrew and the system Python are left alone. The app also downloads the models the current choice needs.</li><li>loads the watchdog, <code>com.$USER.meeting-transcriber.watchdog</code> (see below), from the same app</li><li>starts Lectern at every login. Its first launch walks through recording, the draft, sorting and the overnight pass, then opens <strong>Set up…</strong>.</li></ul>
+<p>A released Lectern checks <code>https://julian-schwabecher.github.io/lectern/appcast.xml</code> about once an hour and installs a newer GitHub release by itself. The relaunch waits until the current recording has been saved. <strong>Check for Updates…</strong> on the Settings page, and in the Lectern menu, checks immediately. The update prompt shows that version&#x27;s release notes, and an up-to-date check can open the full notes. Write those notes in <code>docs/releases/&lt;version&gt;.md</code> first. <code>app/release.sh 0.0.12 11</code> builds <code>Lectern-0.0.12.zip</code>, signs it with the Sparkle key in the login keychain, and adds that version and its notes to <code>docs/appcast.xml</code>. Publish the zip on the GitHub release <code>v0.0.12</code>, then push <code>main</code> so Pages serves the new feed and <code>docs/releases/</code>. The private key stays in the keychain; the public key is <code>SUPublicEDKey</code> in the app.</p>
+<p><code>install-agents.sh</code> only builds FluidAudio. Lectern.app writes the agents on launch and points them at the pipeline in its own bundle. After the app is built, it installs its private Python and ffmpeg, and downloads the models. An agent that already exists keeps its settings. A folder already chosen in Set up… is the folder those agents use.</p>
+<p>Everything else is a choice in the app (<strong>Open Lectern</strong> in the menu bar):</p>
+<ul><li><strong>Set up…</strong>: where recordings go, which models, and whether to wake this Mac at 1:30 for the more accurate pass. That pass runs only while the Mac is plugged in. The first time, the page follows a short tour of how a timetable gets in and how a recording becomes a transcript. Everything else starts at its default.</li><li><strong>More settings…</strong>: a class schedule, word lists from course files, when to transcribe, a GPU machine, the same wake, and Claude. Finishing either installs what the choices need, in the background: the accurate pass&#x27;s tools (<code>install-accurate.sh</code>: mlx-audio in <code>~/Library/Application Support/Lectern/venv</code>, only when that pass runs on this Mac; tried again at each launch until it works).</li><li><strong>Advanced settings…</strong>: speaker labels, sorting thresholds, Claude&#x27;s models and timeouts, the GPU machine&#x27;s folder, the watchdog&#x27;s thresholds. See <a href="settings.html">Settings</a>.</li></ul>
+<p>Re-running <code>install.sh</code> is safe: an agent that exists keeps its settings, and only its program paths are refreshed. Choices saved in Set up… or More settings… before the agents existed are applied to them.</p>
+<p>The log is in <code>~/Library/Logs/meeting-transcriber.log</code>. No <code>processing</code> lines while recordings sit in <code>Meetings/Inbox</code> means the agent isn&#x27;t starting: check <code>launchctl list | grep meeting-transcriber</code>.</p>
+<p>If something stops, see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+</div>
+    <div class="pager"><a href="index.html"><span>Previous</span>Documentation</a><a href="first-recording.html"><span>Next</span>First recording</a></div>
+  </main>
+  <aside class="toc"></aside>
+</div>
+<script src="docs.js"></script>
+</body>
+</html>

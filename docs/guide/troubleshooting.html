@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting · Lectern</title>
+<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/troubleshooting.html">
+<link rel="icon" href="../images/icon-256.png">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav aria-label="Site">
+    <a href="../">Website</a>
+    <a href="index.html">Docs</a>
+    <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+  </nav>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+  </div>
+</header>
+<div class="results" id="results"></div>
+<div class="shell">
+  <aside class="side" id="side"><h2>Docs</h2>
+<a href="index.html">Overview</a>
+<h2>Start</h2>
+<a href="install.html">Install</a>
+<a href="first-recording.html">First recording</a>
+<h2>Use</h2>
+<a href="recording.html">Recording</a>
+<a href="classes.html">Classes and word lists</a>
+<a href="schedule.html">Schedule and reminders</a>
+<a href="import.html">Import recordings</a>
+<a href="transcripts.html">Transcripts</a>
+<h2>Understand</h2>
+<a href="pipeline.html">How transcription works</a>
+<a href="privacy.html">Privacy</a>
+<a href="accuracy.html">Accuracy</a>
+<a href="models.html">Models</a>
+<h2>Reference</h2>
+<a href="settings.html">Settings</a>
+<a href="json.html">Transcript JSON</a>
+<a href="format.html">Transcript format</a>
+<a href="troubleshooting.html" aria-current="page">Troubleshooting</a>
+<a href="uninstall.html">Uninstall</a>
+<a href="platforms.html">iPhone and iPad</a></aside>
+  <main class="main" id="main">
+    <p class="kicker">How-to</p>
+<div class="article">
+<h1 id="troubleshooting">Troubleshooting</h1>
+<p>The log is in <code>~/Library/Logs/meeting-transcriber.log</code>. No <code>processing</code> lines while recordings sit in <code>Meetings/Inbox</code> means the agent isn&#x27;t starting: check <code>launchctl list | grep meeting-transcriber</code>.</p>
+<h3 id="if-something-stops-the-watchdog">If something stops: the watchdog</h3>
+<p><code>watchdog.sh</code> runs every 30 minutes and posts a &quot;Lectern needs a look&quot; notification when:</p>
+<ul><li>an agent of the pipeline (<code>meeting-transcriber</code>, <code>.nightly</code>, and on older installs <code>voicememo-import</code> and <code>voicememo-sync</code>) isn&#x27;t loaded or its last run failed. Exit 78 means launchd could not start the program at all, as in the 2026-10-13 outage;</li><li>the fast pass hasn&#x27;t finished a run for an hour (<code>STALE_MINUTES</code>) while the Mac has been awake;</li><li>a recording has sat in <code>Meetings/Inbox</code> for over 2 hours (<code>STUCK_MINUTES</code>);</li><li>a lecture (2 minutes or longer) is still a fast draft after 3 days (<code>DRAFT_DAYS</code>): leave the Mac open and plugged in overnight, or run the accurate pass by hand (below).</li></ul>
+<p>A problem has to turn up on two checks in a row before it notifies, so the first check after a wake doesn&#x27;t fire before the transcriber has caught up. After that it repeats at most every 6 hours (<code>REPEAT_HOURS</code>), drafts once a day. Every finding is also a <code>watchdog:</code> line in the log.</p>
+<p>The watchdog uses only zsh and system tools, so it keeps running when Lectern&#x27;s Python is missing. macOS doesn&#x27;t let zsh under launchd into iCloud Drive (<code>Operation not permitted</code>), so the transcriber writes what&#x27;s in the Inbox and which transcripts are drafts to <code>~/Library/Caches/meeting-transcriber.status</code> after every run, and the watchdog reads that. The file going stale is itself a warning.</p>
+<ul><li><code>./watchdog.sh --dry-run</code> prints what is wrong right now, without notifying.</li><li><code>./watchdog.sh --install</code> (re)loads only the watchdog, without re-running <code>install.sh</code>.</li></ul>
+<p>If the log shows <code>Operation not permitted</code> on the iCloud folder, open System Settings → Privacy &amp; Security → Full Disk Access and add the agent&#x27;s Python (<code>~/Library/Application Support/Lectern/runtime/python/bin/python3</code>).</p>
+<h4 id="recovering-an-unsaved-recording">Recovering an unsaved recording</h4>
+<p>In-progress audio lives in <code>~/Library/Application Support/Lectern/</code> until Stop moves it to the Inbox. A microphone recording is a <code>.caf</code> until Stop converts it to <code>.m4a</code>. System audio still writes <code>.m4a</code> as it goes, plus a <code>.live.caf</code> sidecar for the draft. If the app is killed mid-recording, a system-audio <code>.m4a</code> has all the audio but no index (&quot;moov atom not found&quot;). To rebuild it:</p>
+<pre><code class="language-sh">brew install faad2
+cc -O2 -I/opt/homebrew/include -L/opt/homebrew/lib -o tools/recover_aac tools/recover_aac.c -lfaad
+tools/recover_aac broken.m4a 61440 out.aac     # 61440 = where the audio starts
+ffmpeg -i out.aac -c copy fixed.m4a</code></pre>
+<p>It walks the raw AAC frames with a decoder and should report <code>errors 0</code> and an end position equal to the file size.</p>
+</div>
+    <div class="pager"><a href="format.html"><span>Previous</span>Transcript format</a><a href="uninstall.html"><span>Next</span>Uninstall</a></div>
+  </main>
+  <aside class="toc"><h2>On this page</h2>
+<a class="sub" href="#if-something-stops-the-watchdog">If something stops: the watchdog</a></aside>
+</div>
+<script src="docs.js"></script>
+</body>
+</html>

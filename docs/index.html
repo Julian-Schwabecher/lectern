@@ -610,6 +610,7 @@
     <li><a href="#how">How it works</a></li>
     <li><a href="#privacy">Privacy</a></li>
     <li><a href="#install">Install</a></li>
+    <li><a href="guide/">Docs</a></li>
   </ul>
   <a class="nav-cta" href="https://github.com/Julian-Schwabecher/lectern"><svg class="i f"><use href="#i-github"/></svg>GitHub</a>
 </nav>
@@ -933,7 +934,7 @@ civility</pre>
         <p class="stat-x">19.48% on an NVIDIA GPU (bf16) · a recorder far from the speaker</p>
       </div>
     </div>
-    <p class="after reveal">Real lecture halls are harder than both sets. Five other open models were tested the same way, with the tools in the repo's <code>bench/</code> folder. Results and method are in the <a href="https://github.com/Julian-Schwabecher/lectern/blob/main/docs/GUIDE.md#measuring-accuracy">guide</a>. It has no numbers yet for the default Cohere models.</p>
+    <p class="after reveal">Real lecture halls are harder than both sets. Five other open models were tested the same way, with the tools in the repo's <code>bench/</code> folder. Results and method are in the <a href="guide/accuracy.html">docs</a>. It has no numbers yet for the default Cohere models.</p>
   </div>
 </section>
 
@@ -943,15 +944,14 @@ civility</pre>
       <p class="eyebrow">Get started</p>
       <h2>Install <span class="lo">in a few minutes.</span></h2>
       <ol class="steps">
-        <li>You need an Apple Silicon Mac, Xcode Command Line Tools and Homebrew. The installer adds Python and ffmpeg if they are missing.</li>
-        <li>Clone the repo and run the installer. It installs Lectern, which records and transcribes. <b>Set up…</b> lets you pick the rest: where recordings go, which models, the overnight pass.</li>
+        <li>You need an Apple Silicon Mac and Xcode Command Line Tools. The installer builds Lectern. After that, the app keeps Python and ffmpeg in its own folder and downloads the models.</li>
+        <li>Clone the repo and run the installer. It builds Lectern, which records and transcribes. <b>Set up…</b> lets you pick the rest: where recordings go, which models, the overnight pass.</li>
         <li>Copy an example word list for each class into <code>iCloud Drive/Meetings/Vocab/</code>, then start recording.</li>
       </ol>
       <div class="needs">
         <span class="chip"><svg class="i"><use href="#i-chip"/></svg>M1 or later</span>
         <span class="chip"><svg class="i"><use href="#i-laptop"/></svg>macOS 13 or later</span>
         <span class="chip"><svg class="i"><use href="#i-code"/></svg>Xcode Command Line Tools</span>
-        <span class="chip"><svg class="i"><use href="#i-down"/></svg>Homebrew</span>
       </div>
     </div>
     <div class="reveal" style="--d: .12s">
@@ -979,8 +979,8 @@ civility</pre>
     <div class="faq-side reveal">
       <p class="eyebrow" style="--c: var(--muted)">FAQ</p>
       <h2>Questions, <span class="lo">answered.</span></h2>
-      <p class="sub">The guide covers every setting, the record reminder, the GPU machine, cloud clients, Canvas, how sorting decides, word lists and troubleshooting.</p>
-      <a class="btn btn-ghost" href="https://github.com/Julian-Schwabecher/lectern/blob/main/docs/GUIDE.md">Read the guide<svg class="i"><use href="#i-arrow"/></svg></a>
+      <p class="sub">The docs cover every setting, the record reminder, the GPU machine, cloud clients, Canvas, how sorting decides, word lists and troubleshooting.</p>
+      <a class="btn btn-ghost" href="guide/">Read the docs<svg class="i"><use href="#i-arrow"/></svg></a>
     </div>
     <div class="qa reveal" style="--d: .12s">
       <details open>
@@ -1017,7 +1017,7 @@ civility</pre>
       </details>
       <details>
         <summary>What does it cost?</summary>
-        <p>Nothing. Lectern is free and open source under the MIT licence, with no account and no subscription. The speech models download the first time they are used, with no token, and each comes under its own licence.</p>
+        <p>Nothing. Lectern is free and open source under the MIT licence, with no account and no subscription. Once the app is built, it downloads the speech models, with no token, and each comes under its own licence.</p>
       </details>
     </div>
   </div>
@@ -1031,7 +1031,7 @@ civility</pre>
       <p>Free and open source. It runs on the MacBook you already bring to class.</p>
       <div class="cta-row">
         <a class="btn btn-primary" href="https://github.com/Julian-Schwabecher/lectern"><svg class="i f"><use href="#i-github"/></svg>Get Lectern on GitHub</a>
-        <a class="btn btn-ghost" href="https://github.com/Julian-Schwabecher/lectern/blob/main/docs/GUIDE.md">Read the guide</a>
+        <a class="btn btn-ghost" href="guide/">Read the docs</a>
       </div>
     </div>
   </div>
@@ -1057,13 +1057,13 @@ civility</pre>
         </ul>
       </div>
       <div>
-        <h3>Guide</h3>
+        <h3>Docs</h3>
         <ul>
-          <li><a href="https://github.com/Julian-Schwabecher/lectern/blob/main/docs/GUIDE.md">The full guide</a></li>
-          <li><a href="https://github.com/Julian-Schwabecher/lectern/blob/main/docs/GUIDE.md#models">Models</a></li>
-          <li><a href="https://github.com/Julian-Schwabecher/lectern/blob/main/docs/GUIDE.md#measuring-accuracy">Measuring accuracy</a></li>
-          <li><a href="https://github.com/Julian-Schwabecher/lectern/blob/main/docs/GUIDE.md#settings">Settings</a></li>
-          <li><a href="https://github.com/Julian-Schwabecher/lectern/blob/main/docs/GUIDE.md#uninstall">Uninstall</a></li>
+          <li><a href="guide/">Documentation</a></li>
+          <li><a href="guide/models.html">Models</a></li>
+          <li><a href="guide/accuracy.html">Accuracy</a></li>
+          <li><a href="guide/settings.html">Settings</a></li>
+          <li><a href="guide/uninstall.html">Uninstall</a></li>
         </ul>
       </div>
       <div>

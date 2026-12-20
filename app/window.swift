@@ -1579,7 +1579,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                                                       color: option.id == "off" ? .systemGray : (recommended ? .systemBlue : .systemPurple)),
                                        accessory: accessory), separatorInset: 48)
         }
-        modelNote.stringValue = "Pick a draft for the fast pass and a model for the accurate pass. The first use of a model downloads it. Next run picks this up. Transcripts already finished are left alone."
+        modelNote.stringValue = "Pick a draft for the fast pass and a model for the accurate pass. Lectern downloads the models you pick. Next run uses them. Transcripts already finished are left alone."
     }
 
     /// What the menus show before a choice file exists: the saved pair, else the installed draft, else the defaults.
@@ -1603,6 +1603,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         writeModelChoice(fast: rec.fast, accurate: rec.accurate, level: rec.level)
         assignCloudClient(role: "draft", id: nil)
         assignCloudClient(role: "accurate", id: nil)
+        (NSApp.delegate as? App)?.downloadChosenModels(includeAccurate: true)
         syncSettings()
     }
 
@@ -1620,6 +1621,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
         let keep = catalog?.levels.first { $0.fast == fast && $0.accurate == accurate }?.id
         writeModelChoice(fast: fast, accurate: accurate, level: keep)
+        (NSApp.delegate as? App)?.downloadChosenModels(includeAccurate: true)
         syncSettings()
     }
 
@@ -2019,7 +2021,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             return
         }
         if inv.items.isEmpty {
-            downloadsNote.stringValue = "The first run of a model downloads it. Unused downloads stay until you remove them here."
+            downloadsNote.stringValue = "Lectern downloads the models it needs. Unused downloads stay until you remove them here."
             downloadsCard.add(formRow("Nothing downloaded yet",
                                       subtitle: "Draft models, the accurate pass, speaker labels, and lecture naming appear here after they land.",
                                       icon: IconTile("internaldrive", color: .systemGray)),

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Lectern</title>
+<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/privacy.html">
+<link rel="icon" href="../images/icon-256.png">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav aria-label="Site">
+    <a href="../">Website</a>
+    <a href="index.html">Docs</a>
+    <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+  </nav>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+  </div>
+</header>
+<div class="results" id="results"></div>
+<div class="shell">
+  <aside class="side" id="side"><h2>Docs</h2>
+<a href="index.html">Overview</a>
+<h2>Start</h2>
+<a href="install.html">Install</a>
+<a href="first-recording.html">First recording</a>
+<h2>Use</h2>
+<a href="recording.html">Recording</a>
+<a href="classes.html">Classes and word lists</a>
+<a href="schedule.html">Schedule and reminders</a>
+<a href="import.html">Import recordings</a>
+<a href="transcripts.html">Transcripts</a>
+<h2>Understand</h2>
+<a href="pipeline.html">How transcription works</a>
+<a href="privacy.html" aria-current="page">Privacy</a>
+<a href="accuracy.html">Accuracy</a>
+<a href="models.html">Models</a>
+<h2>Reference</h2>
+<a href="settings.html">Settings</a>
+<a href="json.html">Transcript JSON</a>
+<a href="format.html">Transcript format</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="uninstall.html">Uninstall</a>
+<a href="platforms.html">iPhone and iPad</a></aside>
+  <main class="main" id="main">
+    <p class="kicker">Explanation</p>
+<div class="article">
+<h1 id="privacy">Privacy</h1>
+<p>By default, recording, transcription, speaker labels and sorting all run on this Mac. Lectern&#x27;s folder lives in your own iCloud Drive. That is your iCloud, not a Lectern server.</p>
+<p>Some optional features send data off the Mac. Each one is off until you turn it on.</p>
+<table><thead><tr><th>Choice</th><th>What leaves the Mac</th></tr></thead><tbody><tr><td>An always-on machine → Another machine</td><td>Audio goes over SSH to your own GPU machine for the accurate pass</td></tr><tr><td>Models → Cloud clients</td><td>Audio for the assigned pass goes to that transcription API</td></tr><tr><td>Claude → Sort recordings with Claude Haiku</td><td>About 1,000 words of an unsorted transcript go to Claude Haiku</td></tr><tr><td>Claude → Write study notes</td><td>The transcript&#x27;s text goes to Claude. Never the audio</td></tr><tr><td>Integrations → Canvas</td><td>The access token goes to your school&#x27;s Canvas. Course files stay on this Mac</td></tr></tbody></table>
+<p>Many schools require the instructor&#x27;s permission to record a class, and some courses forbid uploading course material to AI services. Check the rules before recording, and before turning on a cloud client, Canvas, or the Claude features.</p>
+<p>See <a href="pipeline.html">How transcription works</a> and <a href="models.html">Models</a> for the optional GPU machine and cloud clients.</p>
+</div>
+    <div class="pager"><a href="pipeline.html"><span>Previous</span>How transcription works</a><a href="accuracy.html"><span>Next</span>Accuracy</a></div>
+  </main>
+  <aside class="toc"></aside>
+</div>
+<script src="docs.js"></script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schedule and reminders · Lectern</title>
+<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/schedule.html">
+<link rel="icon" href="../images/icon-256.png">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav aria-label="Site">
+    <a href="../">Website</a>
+    <a href="index.html">Docs</a>
+    <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+  </nav>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+  </div>
+</header>
+<div class="results" id="results"></div>
+<div class="shell">
+  <aside class="side" id="side"><h2>Docs</h2>
+<a href="index.html">Overview</a>
+<h2>Start</h2>
+<a href="install.html">Install</a>
+<a href="first-recording.html">First recording</a>
+<h2>Use</h2>
+<a href="recording.html">Recording</a>
+<a href="classes.html">Classes and word lists</a>
+<a href="schedule.html" aria-current="page">Schedule and reminders</a>
+<a href="import.html">Import recordings</a>
+<a href="transcripts.html">Transcripts</a>
+<h2>Understand</h2>
+<a href="pipeline.html">How transcription works</a>
+<a href="privacy.html">Privacy</a>
+<a href="accuracy.html">Accuracy</a>
+<a href="models.html">Models</a>
+<h2>Reference</h2>
+<a href="settings.html">Settings</a>
+<a href="json.html">Transcript JSON</a>
+<a href="format.html">Transcript format</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="uninstall.html">Uninstall</a>
+<a href="platforms.html">iPhone and iPad</a></aside>
+  <main class="main" id="main">
+    <p class="kicker">How-to</p>
+<div class="article">
+<h1 id="schedule-and-reminders">Schedule and reminders</h1>
+<a id="record-reminder"></a>
+<p>Ten minutes after a lecture is due to start (10 past the hour), your Mac asks whether to record it. Tutorials count only for classes that ask for them; labs, office hours and the like are left out.</p>
+<ul><li><strong>Schedule: your calendar, or a file you upload.</strong> At launch and every 6 hours, Lectern reads the next 14 days of the calendars in the macOS Calendar app (iCloud, Google, Exchange: whatever you&#x27;ve added there; it asks for access once), so a class you move or cancel is followed. An event counts when its title is a vocab class&#x27;s <code>@match:</code> name, like <code>Calc</code> or <code>MATH101</code> (a lecture; <code>Calc Lecture</code> too), or that plus <code>Tut</code>/<code>Tutorial</code> (a tutorial, kept only when the class&#x27;s vocab file has <code>@remind: lectures, tutorials</code>). <code>Calc Lab</code>, <code>Physics Practical</code>, <code>Calc Office hours</code>, all-day and cancelled events don&#x27;t. A title that names a one-off recording already made with <strong>One-off recording</strong> (a <code>Vocab/&lt;name&gt;.txt</code> with <code>@noclass</code>) is kept as that event. The recording is named after that vocab class (Calc → Calculus). The last schedule is cached in <code>~/Library/Application Support/Lectern/classes.json</code>; if the calendar can&#x27;t be read, the cache stays.<ul><li>Alternatives: if <code>~/.config/google-calendar-mcp/</code> holds a <a href="https://github.com/nspady/google-calendar-mcp">Google Calendar MCP</a> sign-in (<code>GOOGLE_CALENDAR_MCP_DIR</code>), Lectern reads your primary Google Calendar through Google&#x27;s API instead. <code>CANVAS_MCP_URL</code> can name an MCP server with a <code>class_schedule</code> tool, used only when there&#x27;s no schedule at all yet.</li><li><strong>Or upload one.</strong> <strong>Open Lectern</strong> takes a photo or screenshot, a PDF, an <code>.ics</code>, a <code>.csv</code>, a <code>.json</code>, or plain text. Lectern reads the courses it knows (a code like <code>MATH101</code>, or a name from that class&#x27;s <code>@match:</code> list) and a start time. Labs, practicals, studios and tutorials you didn&#x27;t ask for are left out, same as the calendar. The next 14 days are kept, and the file is read again every 6 hours, so a weekly timetable moves forward and later dates in a term list come up on their own. The lecture schedule opens as soon as the file is read. On that window you can set the start of classes and the end of classes. Reminders wait until the start, and the uploaded schedule stops after the end. Click a cell to correct a lecture the photo got wrong, or to add one it missed. After that window closes, <strong>Show</strong> on the Schedule card&#x27;s <strong>Lecture schedule</strong> row opens it again. While an upload is loaded it replaces the calendar; <strong>Use calendar</strong> goes back. <strong>Clear schedule</strong> forgets the upload and the class times until then. Dropping a file on the window does the same thing. A banner asks you to record when each class starts (macOS won&#x27;t post a system notification for this app).</li><li><strong>Canvas.</strong> Paste the school&#x27;s Canvas address and an access token on the Integrations page. <strong>Connect</strong> checks the token and lists your active classes. <strong>Make word lists</strong> then pulls each class&#x27;s syllabus, files and pages onto this Mac and writes <code>Vocab/&lt;course code&gt;.txt</code> with <code>@match</code> names and the terms that appear in only that class. The Dictionary tab lists those terms. The documents themselves stay in <code>Meetings/Canvas/&lt;class&gt;/</code> (PDFs in <code>Slides/</code>, the rest in <code>Resources/</code>). The token is kept in <code>~/Library/Application Support/Lectern/canvas-token.json</code> (readable only by you), and only after Canvas accepts it. A failed Connect leaves the URL and token in the fields. Disconnect asks first, then forgets the token. Word lists already written stay. Canvas courses stay on the Canvas card; Class list keeps the timetable names. <strong>Remove</strong> on a listed course drops one that is not a class. Check classes will not bring it back. Its Canvas files, and a word list for that course, are deleted. Transcripts stay.</li></ul></li><li><strong>Mac.</strong> From 10 to 17 minutes after a class&#x27;s start (the 10 is a setting in the app (<strong>Open Lectern</strong>), which can also turn this off), if you&#x27;ve used the Mac in the last 2 minutes, the lid is open, the screen is unlocked and nothing is recording, a banner in the top-right corner asks &quot;Record the MATH101 lecture?&quot;. <strong>Record</strong> starts recording under the class&#x27;s name; <strong>Not now</strong>, or ignoring it, skips. It makes no sound, doesn&#x27;t take the keyboard from your notes, and closes by itself at the end of the window or when a recording starts. Each class is asked about once. (It&#x27;s the app&#x27;s own banner, not a system notification: macOS refuses notifications to this ad-hoc signed app: &quot;Notifications are not allowed for this application&quot;.)</li><li>Log lines start with <code>record-reminder:</code> in <code>~/Library/Logs/meeting-transcriber.log</code>.</li><li>Tests: <code>app/build.sh --build-only &amp;&amp; app/selftest.sh</code> (schedule parsing on <code>app/testdata/</code>, the reminder windows, December → January, the reminder&#x27;s decisions with a stand-in, the real banner opening and closing, the settings, and the status window on a made-up pipeline). The larger corpus is <code>python3 app/testdata/lectures/fetch.py &amp;&amp; python3 app/testdata/run.py</code>: more schedules in <code>app/testdata/parser-db/</code>, and short clips of public YouTube lectures in <code>app/testdata/lectures/</code>. <code>--transcribe</code> also runs the fast pass on a few clips. <code>--selftest-status &lt;folder&gt;</code> draws that window with the real data, with no mic, to <code>&lt;folder&gt;/status.png</code>. <code>open -a Lectern --args --test-reminder</code> shows a sample banner for 20 s; its Record button only writes a log line.</li></ul>
+</div>
+    <div class="pager"><a href="classes.html"><span>Previous</span>Classes and word lists</a><a href="import.html"><span>Next</span>Import recordings</a></div>
+  </main>
+  <aside class="toc"></aside>
+</div>
+<script src="docs.js"></script>
+</body>
+</html>

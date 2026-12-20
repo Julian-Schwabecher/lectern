@@ -369,6 +369,7 @@ time.sleep(30)
 ' "$OUT/caches/meeting-transcriber-nightly.lock" &
 LOCKPID=$!
 for i in 1 2 3 4 5 6 7 8 9 10; do
+  [[ -f "$OUT/caches/meeting-transcriber-nightly.lock" ]] || { sleep 0.1; continue }
   python3 -c 'import fcntl, os, sys
 fd=os.open(sys.argv[1], os.O_RDONLY)
 try:
@@ -398,7 +399,7 @@ check "status: the Record card names the microphone Lectern will use" \
 check "status: one-off recording is the Record card's One-off button, not its own row" \
   "$(print -r -- "$S" | grep -Fx 'One-off' >/dev/null && print yes || print no) $(got 'One-off event') $(got 'Kept in its own folder')" "yes no no"
 check "status: the models page is a marketplace with a pair for this Mac" \
-  "$(got 'Recommended for this Mac') $(got 'Draft marketplace') $(got 'Accurate pass marketplace') $(got 'Cohere Transcribe 2.0 Nano') $(got 'Parakeet Ultra') $(got 'Qwen3-ASR 1.7B 8-bit') $(got 'Next run picks this up.')" \
+  "$(got 'Recommended for this Mac') $(got 'Draft marketplace') $(got 'Accurate pass marketplace') $(got 'Cohere Transcribe 2.0 Nano') $(got 'Parakeet Ultra') $(got 'Qwen3-ASR 1.7B 8-bit') $(got 'Lectern downloads the models you pick.')" \
   "yes yes yes yes yes yes yes"
 check "status: cloud clients can be added for transcription" \
   "$(got 'Cloud clients') $(got 'Add a cloud client') $(got 'No cloud clients yet') $(got 'Speaker labels stay on this Mac')" \
@@ -799,17 +800,16 @@ check "backfill: missing word times are written into existing JSON" \
   "$(MEETINGS_DIR="$OUT/backfill" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-backfill-words)" "OK"
 
 
-# Acoustic measurements written into the transcript JSON. Homebrew Python, same as the agents:
-# write_outputs imports models.py, which needs 3.12+.
-ACOUSTICS_PY=""
-for v in 3.14 3.13 3.12; do
-  for prefix in /opt/homebrew /usr/local; do
-    candidate="$prefix/opt/python@$v/bin/python$v"
-    [[ -x "$candidate" ]] && ACOUSTICS_PY="$candidate" && break 2
-  done
-done
+# Acoustic measurements written into the transcript JSON. The pipeline scripts run on the
+# system Python; the app uses Lectern's private 3.12 for the agents.
 check "acoustics: peak, loudness, clipping, and rumble land in the JSON" \
-  "$(MEETINGS_DIR="$OUT/meetings" "${ACOUSTICS_PY:-/usr/bin/python3}" "$HERE/../transcribe_meetings.py" --selftest-acoustics)" "OK"
+  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-acoustics)" "OK"
+
+# Model download is the app's job after it is built. A dry run against empty caches lists what is missing.
+check "models: download is a dry run until the app asks for the files" \
+  "$(FLUIDAUDIO_MODELS="$OUT/empty-fluid" HUGGINGFACE_HUB_CACHE="$OUT/empty-hf" MODEL_CATALOG="$HERE/../models.json" \
+     /usr/bin/python3 "$HERE/../models.py" download --draft --dry-run --fast cohere-nano --accurate cohere2 --diarizer pyannote)" \
+  "missing draft:cohere-nano, diarizer:pyannote"
 
 # Course-folder copies: current JSON and SRT beside the Markdown, never .fast.json.
 check "publish: JSON and SRT go to the course folder, and the accurate pass overwrites them" \

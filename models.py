@@ -15,6 +15,8 @@ status window, so the names there and the repos here cannot drift.
 Downloaded weights live in two caches: FluidAudio's Core ML folder for the
 draft and speaker labels, and the Hugging Face hub for the accurate pass.
 `inventory`, `remove` and `prune` list those files and delete unused ones.
+`download` fetches the models the current choice needs. The app runs that
+after it is built.
 """
 
 from __future__ import annotations
@@ -24,7 +26,10 @@ import os
 import platform
 import re
 import shutil
+import subprocess
 import sys
+import tempfile
+import wave
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -703,6 +708,183 @@ def check() -> None:
         warnings = []
 
 
+COHERE_FAST = {
+    "cohere-nano": ("2.0-nano", "q8", "cohere_decoder_cache_external_v5_int8.mlmodelc"),
+    "cohere2": ("2.0", "f16", "cohere_decoder_cache_external_v5.mlmodelc"),
+}
+COHERE_NEEDED = (
+    "cohere_encoder_v3.mlmodelc",
+    "cohere_cross_kv.mlmodelc",
+    "vocab.json",
+    "cohere_alignment_head.mlmodelc",
+    "alignment_tokenizer.json",
+)
+
+
+def fluid_bin() -> Path:
+    if os.environ.get("FLUIDAUDIO_BIN"):
+        return Path(os.environ["FLUIDAUDIO_BIN"])
+    bundled = HERE.parent.parent / "MacOS" / "fluidaudiocli"
+    if bundled.is_file():
+        return bundled
+    return HERE / "vendor/FluidAudio/.build/release/fluidaudiocli"
+
+
+def _silent_wav(path: Path, seconds: float = 1.0) -> None:
+    rate = 16000
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        wav.writeframes(b"\x00\x00" * int(rate * seconds))
+
+
+def fast_ready(model_id: str) -> bool:
+    resolved, _warn = resolve_fast(model_id) if model_id in _table("fast") else (model_id, None)
+    folder = FAST_DIRS.get(resolved)
+    if not folder:
+        return False
+    root = fluidaudio_models_dir() / folder
+    spec = COHERE_FAST.get(resolved)
+    if spec:
+        _kind, sub, decoder = spec
+        dest = root / sub
+        return all((dest / name).exists() for name in (*COHERE_NEEDED, decoder))
+    return dir_bytes(root) > 0
+
+
+def diarizer_ready(kind: str) -> bool:
+    folders = DIARIZER_DIRS.get(kind) or DIARIZER_DIRS["pyannote"]
+    fluid = fluidaudio_models_dir()
+    return any(dir_bytes(fluid / name) > 0 for name in folders)
+
+
+def accurate_mlx_repo(accurate: str) -> str | None:
+    if accurate == "off":
+        return None
+    spec = _table("accurate").get(accurate) or {}
+    return _repo(spec, "mlx")
+
+
+def accurate_ready(accurate: str, host: str) -> bool:
+    if accurate == "off" or host:
+        return True
+    repo = accurate_mlx_repo(accurate)
+    return bool(repo) and dir_bytes(hf_repo_dir(repo)) > 0
+
+
+def _download_fast(model_id: str) -> None:
+    resolved, warn = resolve_fast(model_id) if model_id in _table("fast") else (model_id, None)
+    if warn:
+        print(warn)
+    if fast_ready(resolved):
+        print(f"draft {resolved} already downloaded")
+        return
+    print(f"downloading draft model {resolved}")
+    if resolved in COHERE_FAST:
+        import transcribe_meetings
+        transcribe_meetings.cohere_model_dir(COHERE_FAST[resolved][0])
+        return
+    cli = fluid_bin()
+    if not cli.is_file():
+        raise FileNotFoundError(f"FluidAudio CLI not found at {cli}")
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = Path(tmp) / "silence.wav"
+        out = Path(tmp) / "draft.json"
+        _silent_wav(wav)
+        subprocess.run(
+            [str(cli), "transcribe", str(wav), "--model-version", resolved,
+             "--word-timestamps", "--output-json", str(out)],
+            check=False,
+        )
+    if not fast_ready(resolved):
+        raise RuntimeError(f"draft model {resolved} did not download")
+
+
+def _download_diarizer(kind: str) -> None:
+    if diarizer_ready(kind):
+        print(f"speaker labels {kind} already downloaded")
+        return
+    print(f"downloading speaker labels {kind}")
+    cli = fluid_bin()
+    if not cli.is_file():
+        raise FileNotFoundError(f"FluidAudio CLI not found at {cli}")
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = Path(tmp) / "silence.wav"
+        _silent_wav(wav)
+        if kind == "nemotron":
+            subprocess.run(
+                [str(cli), "nemotron3-diarize", str(wav), "--variant", "offline",
+                 "--output", str(Path(tmp) / "diar.rttm")],
+                check=False,
+            )
+        else:
+            subprocess.run(
+                [str(cli), "process", str(wav), "--mode", "offline",
+                 "--output", str(Path(tmp) / "diar.json")],
+                check=False,
+            )
+    if not diarizer_ready(kind):
+        raise RuntimeError(f"speaker labels {kind} did not download")
+
+
+def _download_accurate(accurate: str, host: str) -> None:
+    if accurate == "off" or host:
+        print("accurate pass model skipped")
+        return
+    repo = accurate_mlx_repo(accurate)
+    if not repo:
+        print(f"no accurate model repo for {accurate}")
+        return
+    if accurate_ready(accurate, host):
+        print(f"accurate model {accurate} already downloaded")
+        return
+    py = Path(os.environ.get("VENV_PYTHON") or (app_support() / "venv/bin/python"))
+    if not py.is_file():
+        print(f"accurate model {accurate} waits for the accurate pass tools")
+        return
+    print(f"downloading accurate model {accurate}")
+    env = os.environ.copy()
+    env["HF_HUB_DISABLE_TELEMETRY"] = "1"
+    subprocess.run(
+        [str(py), "-c",
+         "from huggingface_hub import snapshot_download; "
+         f"snapshot_download({repo!r})"],
+        check=True, env=env,
+    )
+    if not accurate_ready(accurate, host):
+        raise RuntimeError(f"accurate model {accurate} did not download")
+
+
+def download_models(fast: str | None = None, accurate: str | None = None,
+                    diarizer: str | None = None, host: str | None = None,
+                    draft_only: bool = False, dry_run: bool = False) -> dict:
+    """Fetch the models the current choice needs. Safe to call again."""
+    fast_now, acc_now = _choice_ids(fast, accurate)
+    diarizer = (diarizer or os.environ.get("DIARIZER") or "pyannote").strip() or "pyannote"
+    host = accurateHost(host)
+    missing = []
+    if not fast_ready(fast_now):
+        missing.append(f"draft:{fast_now}")
+    if not diarizer_ready(diarizer):
+        missing.append(f"diarizer:{diarizer}")
+    if not draft_only and not accurate_ready(acc_now, host):
+        missing.append(f"accurate:{acc_now}")
+    if dry_run:
+        if missing:
+            print("missing " + ", ".join(missing))
+        else:
+            print("models ready")
+        return {"fast": fast_now, "accurate": acc_now, "diarizer": diarizer,
+                "host": host, "missing": missing}
+    _download_fast(fast_now)
+    _download_diarizer(diarizer)
+    if not draft_only:
+        _download_accurate(acc_now, host)
+    return {"fast": fast_now, "accurate": acc_now, "diarizer": diarizer,
+            "host": host, "missing": []}
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv == ["check"]:
@@ -725,10 +907,21 @@ def main(argv: list[str] | None = None) -> int:
     as_json = "--json" in flags
     if as_json:
         flags.remove("--json")
+    draft_only = "--draft" in flags
+    if draft_only:
+        flags.remove("--draft")
+    dry_run = "--dry-run" in flags
+    if dry_run:
+        flags.remove("--dry-run")
     fast = take("--fast")
     accurate = take("--accurate")
     diarizer = take("--diarizer")
     host = take("--host")
+    if cmd == "download":
+        data = download_models(fast, accurate, diarizer, host, draft_only=draft_only, dry_run=dry_run)
+        if as_json:
+            print(json.dumps(data))
+        return 0
     if cmd == "inventory":
         data = inventory(fast, accurate, diarizer, host)
         if as_json:
@@ -750,7 +943,7 @@ def main(argv: list[str] | None = None) -> int:
         data = prune_unused(fast, accurate, diarizer, host)
         print(json.dumps(data) if as_json else f"{data['total']} still downloaded")
         return 0
-    raise SystemExit("usage: models.py [check|inventory|remove ID|prune] [--json] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
+    raise SystemExit("usage: models.py [check|inventory|download|remove ID|prune] [--json] [--draft] [--dry-run] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
 
 
 if __name__ == "__main__":

@@ -819,9 +819,9 @@ func namingPreview(_ tokens: [String]) -> String {
     return name.isEmpty ? "2026-10-19 15.28 Calculus – Constant multiple rule" : name
 }
 
-/// Download or probe the on-device lecture namer. Uses Homebrew Python; namer.py finds the Lectern venv.
+/// Download or probe the on-device lecture namer. namer.py finds the Lectern venv.
 func runNamer(_ args: [String]) -> (ok: Bool, output: String, error: String) {
-    let py = homebrewPython() ?? "/usr/bin/python3"
+    let py = pipelinePython()
     let script = namerScript()
     guard FileManager.default.fileExists(atPath: script.path) else {
         return (false, "", "namer.py is missing (\(script.path))")
@@ -832,7 +832,8 @@ func runNamer(_ args: [String]) -> (ok: Bool, output: String, error: String) {
     var e = env
     e["LECTERN_SUPPORT"] = lecternSupportDir.path
     e["VENV_PYTHON"] = venvPython()
-    e["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+    e["PATH"] = pipelinePATH()
+    e["FFMPEG"] = ffmpegBinary()
     e["HF_HUB_DISABLE_TELEMETRY"] = "1"
     p.environment = e
     p.standardOutput = out
@@ -851,7 +852,7 @@ func runNamer(_ args: [String]) -> (ok: Bool, output: String, error: String) {
 
 /// Run models.py (inventory, remove, prune). Cache folders follow FLUIDAUDIO_MODELS and the Hugging Face hub env.
 func runModelsPy(_ args: [String]) -> (ok: Bool, json: [String: Any]?, error: String) {
-    let py = homebrewPython() ?? "/usr/bin/python3"
+    let py = pipelinePython()
     let script = modelsScript()
     guard FileManager.default.fileExists(atPath: script.path) else {
         return (false, nil, "models.py is missing (\(script.path))")
@@ -862,7 +863,7 @@ func runModelsPy(_ args: [String]) -> (ok: Bool, json: [String: Any]?, error: St
     var e = env
     e["MODEL_CATALOG"] = modelCatalogURL().path
     e["MODEL_CONFIG"] = modelChoiceURL().path
-    e["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+    e["PATH"] = pipelinePATH()
     p.environment = e
     p.standardOutput = out
     p.standardError = err
@@ -1109,14 +1110,31 @@ func ago(_ d: Date, now: Date = Date()) -> String {
 // app bundle. A launch rewrites only the program path and the paths that move with the app
 // (FluidAudio, the accurate-pass venv). Choices already on an agent stay.
 
-func homebrewPython() -> String? {
-    for v in ["3.14", "3.13", "3.12"] {
-        for prefix in ["/opt/homebrew", "/usr/local"] {
-            let candidate = "\(prefix)/opt/python@\(v)/bin/python\(v)"
-            if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
-        }
-    }
-    return nil
+func runtimeDir() -> URL {
+    lecternSupportDir.appendingPathComponent("runtime")
+}
+
+func runtimePython() -> String {
+    runtimeDir().appendingPathComponent("python/bin/python3").path
+}
+
+/// Lectern's private Python when it is installed; otherwise the system Python for a draft.
+func pipelinePython() -> String {
+    let runtime = runtimePython()
+    if FileManager.default.isExecutableFile(atPath: runtime) { return runtime }
+    return "/usr/bin/python3"
+}
+
+func pipelinePATH() -> String {
+    let runtimeBin = runtimeDir().appendingPathComponent("bin").path
+    return "\(runtimeBin):/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
+}
+
+func runtimeTool(_ name: String, fallbacks: [String]) -> String {
+    let privateCopy = runtimeDir().appendingPathComponent("bin/\(name)").path
+    if FileManager.default.isExecutableFile(atPath: privateCopy) { return privateCopy }
+    for path in fallbacks where FileManager.default.isExecutableFile(atPath: path) { return path }
+    return name
 }
 
 func fluidBinary() -> String {
@@ -1194,9 +1212,12 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
     var envVars = stringEnv((NSDictionary(contentsOf: plist) as? [String: Any])?["EnvironmentVariables"])
     if envVars.isEmpty { envVars = defaults }
     for (k, v) in defaults where envVars[k] == nil { envVars[k] = v }
-    envVars["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    envVars["PATH"] = pipelinePATH()
     envVars["FLUIDAUDIO_BIN"] = fluidBinary()
     envVars["VENV_PYTHON"] = venvPython()
+    envVars["FFMPEG"] = ffmpegBinary()
+    envVars["FFPROBE"] = runtimeTool("ffprobe", fallbacks: ["/opt/homebrew/bin/ffprobe", "/usr/local/bin/ffprobe", "/usr/bin/ffprobe"])
+    envVars["LECTERN_SUPPORT"] = lecternSupportDir.path
     let inbox = URL(fileURLWithPath: envVars["MEETINGS_DIR"] ?? defaults["MEETINGS_DIR"] ?? "").appendingPathComponent("Inbox").path
     var root: [String: Any] = [
         "Label": label,
@@ -1211,7 +1232,9 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
         root["WatchPaths"] = [inbox]
         root["RunAtLoad"] = true
     }
-    let tracked = ["PATH": envVars["PATH"]!, "FLUIDAUDIO_BIN": envVars["FLUIDAUDIO_BIN"]!, "VENV_PYTHON": envVars["VENV_PYTHON"]!]
+    let tracked = ["PATH": envVars["PATH"]!, "FLUIDAUDIO_BIN": envVars["FLUIDAUDIO_BIN"]!,
+                   "VENV_PYTHON": envVars["VENV_PYTHON"]!, "FFMPEG": envVars["FFMPEG"]!,
+                   "FFPROBE": envVars["FFPROBE"]!, "LECTERN_SUPPORT": envVars["LECTERN_SUPPORT"]!]
     let unchanged: Bool = {
         guard let old = NSDictionary(contentsOf: plist) as? [String: Any],
               (old["ProgramArguments"] as? [String]) == args else { return false }
@@ -1251,8 +1274,9 @@ func installWatchdog() {
 /// Point the draft, the overnight pass and the watchdog at this copy of Lectern. Empty when nothing is wrong.
 func refreshPipelineAgents() -> [String] {
     if env["LAUNCH_AGENTS_DIR"] != nil { return [] }
-    guard let py = homebrewPython() else {
-        return ["Lectern needs Homebrew Python 3.12 or newer. Run install.sh."]
+    let py = pipelinePython()
+    guard FileManager.default.fileExists(atPath: py) else {
+        return ["Lectern's Python is missing. Run install.sh."]
     }
     guard FileManager.default.fileExists(atPath: script.path) else {
         return ["The transcriber is missing from the Lectern app."]
@@ -1338,6 +1362,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var advancedWindow = AdvancedWindow()
     private var installer: Process?                // install-accurate.sh, one at a time
     private var queuedInstalls: [(URL, (Bool) -> Void)] = []
+    private var modelDownload: Process?
+    private var modelDownloadAgain = false
+    private var modelDownloadAccurate = false
     // In-progress recordings live here (not in the system temp folder, which can be purged).
     private let workDir = lecternSupportDir
     // record reminder: the classes ahead, which ones were already asked about (kept 3 days), and self-test hooks
@@ -1466,6 +1493,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
         let leftovers = ((try? FileManager.default.contentsOfDirectory(atPath: workDir.path)) ?? [])
             .filter { $0.hasSuffix(".m4a") || $0.hasSuffix(".caf") }
+            .filter { leftoverRecordingHasAudio(workDir.appendingPathComponent($0)) }
         if !leftovers.isEmpty {
             status = "\(leftovers.count) unsaved recording(s) in Application Support/Lectern: see README “Recovering”"
         }
@@ -1782,7 +1810,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let pipelineNotes = refreshPipelineAgents()
         if status.isEmpty, !pipelineNotes.isEmpty { status = pipelineNotes.joined(separator: " ") }
         decideOnboarding()
-        if let s = loadSetup(), s.completed { ensureAccurateTools(s) }
+        ensureRuntime()
+        downloadChosenModels(includeAccurate: false)
+        if let s = loadSetup(), s.completed {
+            ensureAccurateTools(s)
+            downloadChosenModels(includeAccurate: true)
+        }
         startReminders(test: args.contains("--test-reminder"))
         // `--record-demo <folder>`: drive the window through a short session and write PNG frames.
         // Used to film the GitHub lander; fixtures come from the environment, as in the self-tests.
@@ -1821,8 +1854,25 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showAdvanced() { advancedWindow.show() }
 
     // MARK: what install.sh leaves to the app
-    // install.sh installs only what a first draft needs. The accurate pass's tools (mlx-audio, a few GB with its
-    // model) are only needed when that pass runs on this Mac. They install in the background, into the log.
+    // install.sh builds Lectern.app. After that, the app installs its private Python and ffmpeg
+    // in Application Support/Lectern/runtime, downloads the models the current choice needs, and
+    // installs the accurate pass's tools (mlx-audio) when that pass runs on this Mac.
+
+    /// Fetch Lectern's private Python and ffmpeg if this copy does not have them yet.
+    private func ensureRuntime() {
+        let py = runtimePython()
+        let ff = runtimeDir().appendingPathComponent("bin/ffmpeg").path
+        guard !FileManager.default.isExecutableFile(atPath: py)
+                || !FileManager.default.isExecutableFile(atPath: ff) else { return }
+        _ = runInstaller(pipelineDir.appendingPathComponent("install-runtime.sh"), done: { [unowned self] ok in
+            if ok {
+                let notes = refreshPipelineAgents()
+                if self.status.isEmpty, !notes.isEmpty { self.status = notes.joined(separator: " ") }
+            } else if self.status.isEmpty {
+                self.status = "Lectern's private Python and ffmpeg did not install: see the log."
+            }
+        })
+    }
 
     /// mlx-audio with Cohere Transcribe 2 in Application Support/Lectern/venv, as install-accurate.sh leaves it.
     private var accurateToolsReady: Bool {
@@ -1838,8 +1888,66 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard s.accurateModel != "off", normalizedSetup(s).host.isEmpty, !accurateToolsReady else { return [] }
         let started = runInstaller(pipelineDir.appendingPathComponent("install-accurate.sh"), done: { [unowned self] ok in
             self.status = ok ? "" : "The accurate pass's tools did not install: see the log. Lectern tries again at the next launch."
+            if ok { self.downloadChosenModels(includeAccurate: true) }
         })
         return started ? ["Installing the accurate pass's tools in the background (a few minutes). Drafts work meanwhile."] : []
+    }
+
+    /// Download the draft, speaker labels, and (when asked) the accurate model for the current choice.
+    func downloadChosenModels(includeAccurate: Bool) {
+        guard env["LAUNCH_AGENTS_DIR"] == nil else { return }
+        modelDownloadAccurate = modelDownloadAccurate || includeAccurate
+        if modelDownload != nil {
+            modelDownloadAgain = true
+            return
+        }
+        let script = modelsScript()
+        guard FileManager.default.fileExists(atPath: script.path) else { return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: pipelinePython())
+        var args = [script.path, "download"]
+        if !modelDownloadAccurate { args.append("--draft") }
+        p.arguments = args
+        p.currentDirectoryURL = lecternSupportDir
+        var e = env
+        e["PATH"] = pipelinePATH()
+        e["LECTERN_SUPPORT"] = lecternSupportDir.path
+        e["MODEL_CATALOG"] = modelCatalogURL().path
+        e["MODEL_CONFIG"] = modelChoiceURL().path
+        e["FLUIDAUDIO_BIN"] = fluidBinary()
+        e["VENV_PYTHON"] = venvPython()
+        e["DIARIZER"] = currentDiarizer()
+        e["ACCURATE_HOST"] = accurateHost()
+        e["HF_HUB_DISABLE_TELEMETRY"] = "1"
+        p.environment = e
+        if !FileManager.default.fileExists(atPath: logURL.path) { FileManager.default.createFile(atPath: logURL.path, contents: nil) }
+        if let log = try? FileHandle(forWritingTo: logURL) {
+            log.seekToEndOfFile()
+            p.standardOutput = log
+            p.standardError = log
+        }
+        p.terminationHandler = { proc in
+            DispatchQueue.main.async {
+                self.modelDownload = nil
+                if proc.terminationStatus != 0, self.status.isEmpty {
+                    self.status = "A model did not download: see the log. Lectern tries again at the next launch."
+                }
+                if self.modelDownloadAgain {
+                    self.modelDownloadAgain = false
+                    let again = self.modelDownloadAccurate
+                    self.modelDownloadAccurate = false
+                    self.downloadChosenModels(includeAccurate: again)
+                } else {
+                    self.modelDownloadAccurate = false
+                }
+            }
+        }
+        do {
+            try p.run()
+            modelDownload = p
+        } catch {
+            if status.isEmpty { status = "A model did not download: see the log." }
+        }
     }
 
     /// Runs install-accurate.sh from this app, its output into the log; after the one running, if any.
@@ -1860,7 +1968,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         p.arguments = [url.path]
         p.currentDirectoryURL = lecternSupportDir
         var e = env
-        e["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        e["PATH"] = pipelinePATH()
         e["LECTERN_SUPPORT"] = lecternSupportDir.path
         p.environment = e
         if !FileManager.default.fileExists(atPath: logURL.path) { FileManager.default.createFile(atPath: logURL.path, contents: nil) }
@@ -1892,6 +2000,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var notes = refreshPipelineAgents()
         notes += applySetup(s, attemptWake: s.overnight == "wake")
         notes += ensureAccurateTools(s)
+        downloadChosenModels(includeAccurate: true)
         UserDefaults.standard.set(s.schedule == "calendar", forKey: "reminderOn")
         NSApp.setActivationPolicy(.regular)
         return notes
@@ -2581,14 +2690,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func markDeadline() { mark("deadline") }
     @objc private func openGuide() {
         // A development build lives at app/build/Lectern.app, three folders under the checkout.
-        let dev = Bundle.main.bundleURL
+        let root = Bundle.main.bundleURL
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("docs/GUIDE.md")
-        if FileManager.default.fileExists(atPath: dev.path) {
-            NSWorkspace.shared.open(dev)
+        let docs = root.appendingPathComponent("docs/guide/index.html")
+        if FileManager.default.fileExists(atPath: docs.path) {
+            NSWorkspace.shared.open(docs)
             return
         }
-        if let url = URL(string: "https://github.com/Julian-Schwabecher/lectern/blob/main/docs/GUIDE.md") {
+        let guide = root.appendingPathComponent("docs/GUIDE.md")
+        if FileManager.default.fileExists(atPath: guide.path) {
+            NSWorkspace.shared.open(guide)
+            return
+        }
+        if let url = URL(string: "https://julian-schwabecher.github.io/lectern/guide/") {
             NSWorkspace.shared.open(url)
         }
     }
@@ -3297,7 +3411,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         stopLiveDraft(wait: false)
         if CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") }) { return }
         if env["LIVE_DRAFT"] == "0" { return }
-        let py = homebrewPython() ?? "/usr/bin/python3"
+        let py = pipelinePython()
         let cache = workDir.appendingPathComponent(audio.deletingPathExtension().lastPathComponent + ".draft.json")
         let stopFile = workDir.appendingPathComponent(audio.deletingPathExtension().lastPathComponent + ".stop")
         try? FileManager.default.removeItem(at: cache)
@@ -3314,7 +3428,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let agent = (NSDictionary(contentsOf: plist) as? [String: Any])?["EnvironmentVariables"] as? [String: String] {
             e.merge(agent) { _, b in b }
         }
-        e["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+        e["PATH"] = pipelinePATH()
+        e["FFMPEG"] = ffmpegBinary()
         e["FLUIDAUDIO_BIN"] = e["FLUIDAUDIO_BIN"] ?? fluidBinary()
         e["MEETINGS_DIR"] = meetingsDir.path
         p.environment = e
@@ -3346,6 +3461,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         liveWorker = nil
     }
 
+    private func removeLiveSidecars() {
+        if let leftovers = try? FileManager.default.contentsOfDirectory(at: workDir, includingPropertiesForKeys: nil) {
+            for url in leftovers where url.lastPathComponent.hasSuffix(".live.caf") {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+    }
+
     private func finishLiveDraft(beside dest: URL) {
         let cache = liveCache
         let stop = liveStopFile
@@ -3357,6 +3480,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let cache, worker != nil else {
             try? Data().write(to: readySidecar(for: dest))
             kickDraftAgent()
+            removeLiveSidecars()
             return
         }
         try? Data().write(to: draftPendingSidecar(for: dest))
@@ -3374,11 +3498,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             try? FileManager.default.removeItem(at: draftPendingSidecar(for: dest))
             if let stop { try? FileManager.default.removeItem(at: stop) }
-            if let leftovers = try? FileManager.default.contentsOfDirectory(at: self.workDir, includingPropertiesForKeys: nil) {
-                for url in leftovers where url.lastPathComponent.hasSuffix(".live.caf") {
-                    try? FileManager.default.removeItem(at: url)
-                }
-            }
+            self.removeLiveSidecars()
             kickDraftAgent()
         }
     }
@@ -3492,7 +3612,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             "unsaved recording", "access denied", "needs permission", "No microphone",
             "Microphone stopped", "Could not", "No app is open", "Pick an app to record",
             "No audio is reaching", "No audio is playing", "FAILED", "failed",
-            "did not install", "needs Homebrew Python", "transcriber is missing",
+            "did not install", "Python is missing", "transcriber is missing",
             "no app available", "System audio stopped",
         ]
         return needles.contains { s.localizedCaseInsensitiveContains($0) }
@@ -3522,7 +3642,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return "Accurate pass failed"
         }
         if s.contains("tools did not install") { return "Accurate pass tools missing" }
-        if s.hasPrefix("Lectern needs Homebrew") { return "Homebrew Python needed" }
+        if s.hasPrefix("Lectern's Python is missing") { return "Python needed" }
         if s.hasPrefix("The transcriber is missing") { return "Transcriber missing" }
         if s.hasPrefix("FAILED:") { return "Something failed…" }
         let head = s.split(separator: ":").first.map(String.init) ?? s
@@ -3629,7 +3749,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         let p = Process()
-        let py = homebrewPython() ?? "/usr/bin/python3"
+        let py = pipelinePython()
         p.executableURL = URL(fileURLWithPath: py)
         p.arguments = [script.path, "--nightly", "--force"]
         // The nightly agent's settings (Claude, the folder, advanced values), so a run by hand does what it would.
@@ -3638,7 +3758,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let agent = (NSDictionary(contentsOf: nightly) as? [String: Any])?["EnvironmentVariables"] as? [String: String] {
             e.merge(agent) { _, b in b }
         }
-        e["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+        e["PATH"] = pipelinePATH()
+        e["FFMPEG"] = ffmpegBinary()
         e["PYTHONUNBUFFERED"] = "1"
         e["FLUIDAUDIO_BIN"] = e["FLUIDAUDIO_BIN"] ?? fluidBinary()
         e["MEETINGS_DIR"] = e["MEETINGS_DIR"] ?? meetingsDir.path

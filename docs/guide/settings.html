@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings · Lectern</title>
+<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/settings.html">
+<link rel="icon" href="../images/icon-256.png">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav aria-label="Site">
+    <a href="../">Website</a>
+    <a href="index.html">Docs</a>
+    <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+  </nav>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+  </div>
+</header>
+<div class="results" id="results"></div>
+<div class="shell">
+  <aside class="side" id="side"><h2>Docs</h2>
+<a href="index.html">Overview</a>
+<h2>Start</h2>
+<a href="install.html">Install</a>
+<a href="first-recording.html">First recording</a>
+<h2>Use</h2>
+<a href="recording.html">Recording</a>
+<a href="classes.html">Classes and word lists</a>
+<a href="schedule.html">Schedule and reminders</a>
+<a href="import.html">Import recordings</a>
+<a href="transcripts.html">Transcripts</a>
+<h2>Understand</h2>
+<a href="pipeline.html">How transcription works</a>
+<a href="privacy.html">Privacy</a>
+<a href="accuracy.html">Accuracy</a>
+<a href="models.html">Models</a>
+<h2>Reference</h2>
+<a href="settings.html" aria-current="page">Settings</a>
+<a href="json.html">Transcript JSON</a>
+<a href="format.html">Transcript format</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="uninstall.html">Uninstall</a>
+<a href="platforms.html">iPhone and iPad</a></aside>
+  <main class="main" id="main">
+    <p class="kicker">Reference</p>
+<div class="article">
+<h1 id="settings">Settings</h1>
+<p>Every setting is in the app; <code>install.sh</code> takes none. The app writes them into the launchd agents&#x27; environment (<code>~/Library/LaunchAgents/com.$USER.meeting-transcriber*.plist</code>) and keeps a copy in <code>~/Library/Application Support/Lectern/setup.json</code>, which a re-install applies again.</p>
+<p><strong>Set up…</strong> (Open Lectern → Settings):</p>
+<table><thead><tr><th>In the app</th><th>Variable</th><th>Default</th></tr></thead><tbody><tr><td>Where should recordings go?</td><td><code>MEETINGS_DIR</code></td><td>iCloud Drive/Meetings, or any folder you choose in iCloud Drive. Any synced folder works, e.g. Dropbox, Google Drive or Syncthing (use this for Android)</td></tr><tr><td>Which model? (and Open Lectern → Models)</td><td><code>models.json</code> choice; <code>ASR_MODEL</code> / <code>ACCURATE_MODEL</code> only without one</td><td>the pair recommended for this Mac</td></tr><tr><td>Cloud clients (Open Lectern → Models)</td><td><code>cloud-clients.json</code></td><td>none: both passes stay on this Mac</td></tr></tbody></table>
+<p><strong>More settings…</strong> (Open Lectern):</p>
+<table><thead><tr><th>In the app</th><th>Variable</th><th>Default</th></tr></thead><tbody><tr><td>When should a recording be transcribed?</td><td><code>ONLY_ON_AC</code>, <code>TRANSCRIBE_WHEN</code></td><td>soon, on battery too</td></tr><tr><td>An always-on machine</td><td><code>ACCURATE_HOST</code></td><td>empty: this Mac, overnight</td></tr><tr><td>When this Mac is asleep</td><td><code>NIGHT_START</code> / <code>NIGHT_END</code> (<code>0</code>/<code>0</code> = fast drafts only), the 1:30 wake</td><td><code>1</code> / <code>7</code>, no wake</td></tr><tr><td>Claude → Sort recordings with Claude Haiku</td><td><code>CLASSIFIER</code></td><td><code>rules</code>: timetable and word lists only, nothing leaves the Mac. Ticked: <code>haiku</code>, falling back to the rules</td></tr><tr><td>Claude → Write study notes</td><td><code>NOTES</code></td><td><code>0</code></td></tr></tbody></table>
+<p><strong>App icon</strong> (Open Lectern → Settings) is kept with the app&#x27;s own preferences (<code>appIconColour</code>, <code>appIconLook</code>), not in the agents or <code>setup.json</code>: Amber, and Automatic on macOS 26 and later.</p>
+<p><strong>Hotkeys</strong> (Open Lectern → Settings) is the same kind of preference. There is no global shortcut by default (<code>recordHotKeyCode</code> is <code>-1</code>). Click the control, press a shortcut that includes Control, Option, or Command, and it is saved as <code>recordHotKeyCode</code> and <code>recordHotKeyModifiers</code> (the Cocoa modifier flags). Clear removes it. The shortcut starts a microphone recording, the same as <strong>Record</strong>, and works while another app is in front. If a recording is already running, the same shortcut stops and saves it. <strong>File → Record</strong> stays ⌘R and still only works while Lectern is open. A shortcut that is only a modifier, or a key with no Control, Option, or Command, is refused. If another app already holds the shortcut, Settings says so and keeps the previous one. Lectern registers it with Carbon, so Accessibility permission is not needed.</p>
+<p><strong>Menu bar</strong> (Open Lectern → Settings) is the same kind of preference, all on by default except the icon, which starts as the microphone (<code>menuBarIcon</code>): <code>menuBarOn</code> shows Lectern in the menu bar; <code>menuBarDotOn</code> and <code>menuBarTimeOn</code> are the red dot and the elapsed time while recording; <code>menuBarItemRecord</code>, <code>menuBarItemSystemAudio</code>, <code>menuBarItemClass</code>, <code>menuBarItemOneOff</code>, <code>menuBarItemMarks</code>, <code>menuBarItemProblem</code>, <code>menuBarItemOpen</code> and <code>menuBarItemQuit</code> choose the status menu. The three marks can also be set apart as <code>menuBarItemMarkFollow</code>, <code>menuBarItemMarkMatters</code> and <code>menuBarItemMarkDeadline</code>. <code>menuBarItemOrder</code> is the editor&#x27;s comma-separated order (<code>stop</code>, <code>record</code>, <code>systemAudio</code>, <code>class</code>, <code>oneOff</code>, <code>markFollow</code>, <code>markMatters</code>, <code>markDeadline</code>, <code>problem</code>, <code>open</code>, <code>quit</code>). An install that has never saved an order still follows the switches, in that default order. <strong>Customize menu…</strong> opens the editor window. Off for the menu bar leaves the Dock app and the window. <strong>Stop &amp; save</strong> stays on the menu while a recording is running.</p>
+<p><strong>Advanced settings…</strong> (Open Lectern). An empty field is the default:</p>
+<table><thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead><tbody><tr><td><code>DIARIZER</code></td><td><code>pyannote</code></td><td><code>pyannote</code> = community-1: any number of speakers, uses the headcount hint. <code>nemotron</code> = NVIDIA Nemotron 3: at most 8 speakers, ignores the hint</td></tr><tr><td><code>SETTLE_SECONDS</code></td><td><code>60</code></td><td>A dropped or synced file must be unchanged this long before it&#x27;s processed. A recording Lectern itself saved writes a <code>.ready</code> marker and skips this wait. The job waits out any remaining settle time in the same run rather than leaving the file for the 10-minute fallback</td></tr><tr><td><code>LIVE_DRAFT</code></td><td><code>1</code></td><td><code>0</code> = do not draft while recording. The draft then starts after Stop, as before</td></tr><tr><td><code>LIVE_CHUNK_S</code></td><td><code>90</code></td><td>Seconds of new audio before the live draft bursts through the next stretch</td></tr><tr><td><code>VOCAB_MIN_SIM</code></td><td><code>0.85</code></td><td>How closely a heard word must match a vocab term before it&#x27;s swapped</td></tr><tr><td><code>SLIDE_TERMS</code></td><td><code>0</code></td><td><code>1</code> = add the matched slides&#x27; distinctive words to the accurate model&#x27;s hotwords</td></tr><tr><td><code>CLASSIFY_MARGIN</code></td><td><code>2.0</code></td><td>(Rules) How clearly the best class must beat the runner-up before a file is auto-sorted by content</td></tr><tr><td><code>CLASSIFY_MIN_SCORE</code></td><td><code>0.8</code></td><td>The least a class must score at all before a file is auto-sorted into it</td></tr><tr><td><code>CLASSIFY_BREADTH</code></td><td><code>10</code></td><td>Different class terms that must be heard for a full score</td></tr><tr><td><code>SEM_MIN</code> / <code>SEM_GAP</code></td><td><code>0.55</code> / <code>0.05</code></td><td>(Rules) How close what was said must be to one class, and how far ahead of the next, before semantic similarity sorts it</td></tr><tr><td><code>TIMETABLE_WINDOW</code> / <code>TIMETABLE_MIN</code></td><td><code>25</code> / <code>2</code></td><td>Minutes either side of a start time that count as the same weekly slot / earlier recordings needed in it</td></tr><tr><td><code>CLASSIFIER_MODEL</code></td><td><code>haiku</code></td><td>Model alias for <code>claude -p</code> when sorting</td></tr><tr><td><code>CLASSIFIER_MIN_CONFIDENCE</code></td><td><code>0.7</code></td><td>Below this, Haiku&#x27;s answer counts as &quot;don&#x27;t know&quot; and the file stays unsorted</td></tr><tr><td><code>CLASSIFIER_TIMEOUT</code></td><td><code>90</code></td><td>Seconds to wait for Haiku before using the rules</td></tr><tr><td><code>NOTES_MODEL</code> / <code>NOTES_PER_RUN</code> / <code>NOTES_TIMEOUT</code></td><td><code>sonnet</code> / <code>4</code> / <code>420</code></td><td>Study notes: the <code>claude -p</code> model, how many lectures per run, seconds per lecture</td></tr><tr><td><code>CLAUDE_BIN</code></td><td>auto</td><td>Where the <code>claude</code> binary is (default <code>~/.local/bin/claude</code>, or PATH)</td></tr><tr><td><code>ACCURATE_REMOTE_DIR</code></td><td><code>meeting-asr</code></td><td>On the GPU host, the folder under <code>$HOME</code> holding <code>venv/</code> and <code>jobs/</code></td></tr><tr><td><code>ACCURATE_WAIT_MINUTES</code></td><td><code>10</code></td><td>How long one run keeps collecting the jobs it sent before it hands back to the 30-minute schedule</td></tr><tr><td><code>STUCK_MINUTES</code></td><td><code>120</code></td><td>(Watchdog) How long a recording may sit in the Inbox</td></tr><tr><td><code>STALE_MINUTES</code></td><td><code>60</code></td><td>(Watchdog) How long the Mac may be awake without the fast pass finishing a run</td></tr><tr><td><code>DRAFT_DAYS</code></td><td><code>3</code></td><td>(Watchdog) Days a lecture may stay a fast draft</td></tr><tr><td><code>REPEAT_HOURS</code></td><td><code>6</code></td><td>(Watchdog) Hours between repeat notifications for the same problem (drafts: 24)</td></tr></tbody></table>
+<p>For one run by hand, the scripts still read environment variables: <code>MODEL_FAST</code> / <code>MODEL_ACCURATE</code> override the saved model choice (a menu id such as <code>cohere-nano</code>, <code>cohere2</code>, <code>v2</code>, <code>qwen17-8bit</code>, <code>off</code>), and any variable above works the same way.</p>
+<p>To transcribe a file by hand, without moving it anywhere: <code>./transcribe_meetings.py ~/Downloads/call.m4a</code></p>
+</div>
+    <div class="pager"><a href="models.html"><span>Previous</span>Models</a><a href="json.html"><span>Next</span>Transcript JSON</a></div>
+  </main>
+  <aside class="toc"></aside>
+</div>
+<script src="docs.js"></script>
+</body>
+</html>

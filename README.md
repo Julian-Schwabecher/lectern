@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://julian-schwabecher.github.io/lectern/">Website</a>
   ·
-  <a href="docs/GUIDE.md">Guide</a>
+  <a href="https://julian-schwabecher.github.io/lectern/guide/">Docs</a>
   ·
   <a href="https://github.com/Julian-Schwabecher/lectern/releases">Releases</a>
 </p>
@@ -73,7 +73,7 @@ Some optional features send data off the Mac. Each is off until you turn it on:
 
 ## Install
 
-You need an Apple Silicon Mac (M1 or later) on macOS 13 or later, [Xcode Command Line Tools](https://developer.apple.com/xcode/resources/) (`xcode-select --install`), and [Homebrew](https://brew.sh). The installer adds Python 3.12+ and ffmpeg if they are missing.
+You need an Apple Silicon Mac (M1 or later) on macOS 13 or later and [Xcode Command Line Tools](https://developer.apple.com/xcode/resources/) (`xcode-select --install`). The installer builds Lectern.app. After that, the app puts a private Python and ffmpeg in Lectern's own folder. It does not install Homebrew packages or change the system Python.
 
 ```sh
 git clone https://github.com/Julian-Schwabecher/lectern.git
@@ -81,7 +81,7 @@ cd lectern
 ./install.sh
 ```
 
-The installer sets up Lectern.app: the Dock app, the menu bar, and the transcriber. It starts at login. Models download on first use.
+The installer builds Lectern.app: the Dock app, the menu bar, and the transcriber. It starts at login. Once the app is built, it installs its Python and ffmpeg, and downloads the models.
 
 On first launch, **Set up…** asks where recordings go, which models to use, and whether to wake this Mac at 1:30 for the overnight pass. That pass runs only while the Mac is plugged in.
 
@@ -89,7 +89,7 @@ On first launch, **Set up…** asks where recordings go, which models to use, an
 
 Then add your classes. Copy a file from [`examples/vocab/`](examples/vocab/) into `iCloud Drive/Meetings/Vocab/`, rename it to the class (`Calculus.txt`), and edit its `@match:` line to the names you use on your calendar (`Calc, MATH101`). **Integrations → Canvas** can write those word lists from an access token.
 
-The [guide](docs/GUIDE.md) covers recording modes, audio input, models, Canvas, importing from other apps, and every setting.
+The [docs](https://julian-schwabecher.github.io/lectern/guide/) cover recording modes, audio input, models, Canvas, importing from other apps, and every setting. The full Markdown source is [`docs/GUIDE.md`](docs/GUIDE.md).
 
 Optional extras: `poppler` for slide markers, the [Claude Code](https://claude.com/claude-code) CLI for Haiku sorting and notes, and a Linux machine with an NVIDIA GPU for a faster accurate pass.
 
@@ -115,12 +115,13 @@ The default accurate pass is [Cohere Transcribe 2.0](https://huggingface.co/Cohe
 
 TED-LIUM is the closest of these to a lecture in content, and the easiest in recording: a presenter on a stage microphone. AMI on the leaderboard is meeting speech, but from headset mics, not a laptop across the room. Far-field is the nearer match to a MacBook in a hall. A real lecture can still be harder than all three: room noise, a distant built-in mic, and overlapping student questions.
 
-These are the models’ published GPU scores, not a run of Lectern’s Mac pipeline. The [guide](docs/GUIDE.md#measuring-accuracy) keeps Lectern’s own measurements, including AMI from a single distant microphone, and how to score a model on your clips.
+These are the models’ published GPU scores, not a run of Lectern’s Mac pipeline. The [accuracy notes](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) keep Lectern’s own measurements, including AMI from a single distant microphone, and how to score a model on your clips.
 
 ## Documentation
 
 - **[Website](https://julian-schwabecher.github.io/lectern/)** — overview, demo, and FAQ
-- **[Guide](docs/GUIDE.md)** — every setting, recording, models, sorting, word lists, troubleshooting, uninstall
+- **[Docs](https://julian-schwabecher.github.io/lectern/guide/)** — install, recording, classes, models, settings, troubleshooting
+- **[Guide source](docs/GUIDE.md)** — the full Markdown the docs are built from
 - **[FORMAT.md](docs/FORMAT.md)** — transcript format for tools that read Lectern's output
 - **[JSON Schema](docs/schema/transcript-v1.schema.json)** — `schema_version` 1
 

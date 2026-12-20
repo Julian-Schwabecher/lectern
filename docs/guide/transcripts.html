@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transcripts · Lectern</title>
+<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/transcripts.html">
+<link rel="icon" href="../images/icon-256.png">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav aria-label="Site">
+    <a href="../">Website</a>
+    <a href="index.html">Docs</a>
+    <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+  </nav>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+  </div>
+</header>
+<div class="results" id="results"></div>
+<div class="shell">
+  <aside class="side" id="side"><h2>Docs</h2>
+<a href="index.html">Overview</a>
+<h2>Start</h2>
+<a href="install.html">Install</a>
+<a href="first-recording.html">First recording</a>
+<h2>Use</h2>
+<a href="recording.html">Recording</a>
+<a href="classes.html">Classes and word lists</a>
+<a href="schedule.html">Schedule and reminders</a>
+<a href="import.html">Import recordings</a>
+<a href="transcripts.html" aria-current="page">Transcripts</a>
+<h2>Understand</h2>
+<a href="pipeline.html">How transcription works</a>
+<a href="privacy.html">Privacy</a>
+<a href="accuracy.html">Accuracy</a>
+<a href="models.html">Models</a>
+<h2>Reference</h2>
+<a href="settings.html">Settings</a>
+<a href="json.html">Transcript JSON</a>
+<a href="format.html">Transcript format</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="uninstall.html">Uninstall</a>
+<a href="platforms.html">iPhone and iPad</a></aside>
+  <main class="main" id="main">
+    <p class="kicker">How-to</p>
+<div class="article">
+<h1 id="transcripts">Transcripts</h1>
+<a id="what-you-get"></a>
+<p><code>Transcripts/&lt;name&gt;.md</code> has:</p>
+<ul><li>a header listing each speaker, their talk time and the first thing they said, so you can tell who &quot;Speaker 2&quot; is</li><li>the conversation, laid out like this:</li></ul>
+<pre><code>**Speaker 1** [00:00]: Okay so are we doing the camping trip next weekend or not?
+**Speaker 2** [00:05]: I think we should, but the weather forecast looks pretty rough…</code></pre>
+<p><strong>Names.</strong> Course recordings are named like <code>2026-10-19 15.28 Physics – Rotational kinematics and rolling.md</code>:</p>
+<ul><li>the date and time first, since the timetable goes by that prefix;</li><li>then the class (the vocab file&#x27;s name);</li><li>then Lecture, Tutorial or Practical, where the recording&#x27;s own name said so (Otter&#x27;s <code>LEC0101</code>, &quot;Calc Tut&quot;);</li><li>then the topic, a 2–6-word title from Qwen3-0.6B when that model is on this Mac, or from the notes pass.</li></ul>
+<p><strong>Naming scheme.</strong> Settings → Naming scheme is the editor. Models → Naming scheme shows the same choice. It picks how a generic lecture is named. <strong>Current</strong> is the name above. Two strict defaults are <strong>Course and lecture number</strong> (<code>2026-10-19 MAT101 04</code>) and <strong>Date, class, and 3-word topic</strong> (<code>2026-10-19 Calculus Constant multiple rule</code>). <strong>Custom</strong> builds a name from Date, Time, Course code, Class name, Lecture kind, Lecture number, and Content in 2, 3, 4, or up to 6 words. The editor can also add a Dash, Comma, Hyphen, Underscore, Period, or Space between pieces, and Uppercase next or Lowercase next. A title you typed stays. The choice is <code>~/Library/Application Support/Lectern/naming.json</code>.</p>
+<p>Some parts of a recording&#x27;s own name are dropped and some kept:</p>
+<ul><li><strong>Dropped:</strong> generic titles, meaning Voice Memos&#x27; place name (&quot;University of Somewhere - Main Campus 27&quot;), &quot;New Recording 5&quot;, and the class&#x27;s own names (&quot;Calc&quot;).</li><li><strong>Kept:</strong> a real title you gave a recording, and then no topic is added. A name that has a topic keeps it, so a later naming pass or rewritten notes won&#x27;t rename the lecture again, and a topic you set by hand stays.</li><li><strong>If Qwen3-0.6B is missing or fails:</strong> the current naming stays. A course recording keeps the date, time and class. A generic Meeting or One-off name still uses the first sentence. Transcription is not blocked.</li><li><strong>Unchanged:</strong> other recordings, like a conference or unsorted ones.</li></ul>
+<p>A rename moves the transcript&#x27;s whole family of files and its course-folder copies. It also updates <code>notices.json</code>, the reference clips, a job waiting on the GPU host and links from alternates. Old → new names are logged in <code>Meetings/renames.json</code>. <code>./transcribe_meetings.py --rename-all [--dry-run]</code> renames existing transcripts. Longest recordings go first, so where two land on one name the lecture keeps the plain one and a scrap gets <code> (2)</code>.</p>
+<p>After the accurate pass, two more things change in course recordings:</p>
+<ul><li><strong>Speaker labels.</strong> When one voice has at least 60% of the talking time (true of every lecture so far), it is labelled <strong>Instructor</strong>, and the others <strong>Student 1, 2, …</strong> in the order they first speak. Other recordings keep <code>Speaker N</code>.</li><li><strong>An audio-quality line</strong> in the header: <code>good</code>, <code>fair</code> or <code>poor</code>, with the words per minute and how many turns the accurate model failed on. Clear lectures run 100–190 words a minute; very noisy ones come out near 70. <em>Poor</em> (under 85 words a minute, or more than 12% of turns failed) also sends a notification, because an instructor recording of that lecture, if there is one, will be more accurate.</li><li><strong>Slide markers.</strong> <code>slides.py</code> matches the lecture, two minutes at a time, against every page of the course&#x27;s PDFs in <code>Slides/</code>, <code>Resources/</code> and <code>Other/</code> (syllabi, schedules and other admin files are skipped). If that <code>@folder</code> has no such PDFs, it uses the PDFs saved from Canvas in <code>Meetings/Canvas/&lt;class&gt;/Slides/</code>. Wherever the lecture moves on to another page, it puts a line like <code>▸ Slides: class17preclass.pdf p. 9 · Rotational Kinematics</code> above that turn.<ul><li>Words that every lecture of the class uses (&quot;notes&quot;, &quot;example&quot;) don&#x27;t count, and a lecture needs two strong matches before it gets any markers. So a lecture whose slides aren&#x27;t in its course folder gets none, rather than wrong ones.</li><li>It needs <code>pdftotext</code> (Homebrew <code>poppler</code>); the extracted text is cached in <code>~/Library/Caches/meeting-transcriber-slides/</code>.</li><li><code>SLIDE_TERMS=1</code> also gives the accurate model the matched pages&#x27; distinctive words as hotwords. It&#x27;s off until the reference clips show whether it helps.</li></ul></li><li><strong>Chapter breaks.</strong> After the accurate pass, a heading is cut at a long pause, about every few minutes, with no language model. The <code>.md</code> gets a line like <code>## 12:34</code>, and the <code>.json</code> gets a <code>chapters</code> list (<code>turn</code>, <code>start</code>, <code>heading</code>). Slide markers stay when a course PDF matches. A lecture whose slides aren&#x27;t in the course folder still gets these breaks. Accurate transcripts finished before this still have no breaks. <code>./transcribe_meetings.py --chapters [--dry-run]</code> writes them from the turns already in the JSON, without re-transcribing. The nightly pass does the same for any accurate lecture still missing them.</li><li><strong>Study notes</strong>, <code>&lt;name&gt;.notes.md</code>, copied to the course folder next to the transcript. Off unless you tick <strong>Write study notes</strong> in More settings… (<code>NOTES=1</code>). <code>notes.py</code> asks Claude (<code>claude -p</code>, Sonnet, your claude.ai login) to turn the transcript into notes, using only what it says, with words that were probably misheard marked (?):<ul><li>a summary; key terms with the definitions given in class; formulas in LaTeX;</li><li><strong>logistics</strong> (deadlines, tests, labs, what to prepare, room or time changes), each with the words used and when they were said;</li><li>questions students asked and the answers; Anki cloze cards (<code>{{c1::…}}</code>).</li></ul></li></ul>
+<p>The notes pass runs after the accurate pass, at most 4 lectures per run (<code>NOTES_PER_RUN</code>), so a big <code>--redo-all</code> doesn&#x27;t use up the plan&#x27;s limits.</p>
+<ul><li>Logistics also go into <code>Meetings/notices.json</code>. Those from lectures of the last 7 days send a notification.</li><li><code>./transcribe_meetings.py --notes [--limit N]</code> writes notes by hand; unticking the box turns them off.</li><li>Only the transcript&#x27;s text goes to Claude, never the audio. A 50-minute lecture takes about 25 s.</li></ul>
+<p>To rename speakers, find/replace <code>Speaker 2</code> → <code>Alex</code>. You also get <code>.srt</code> (subtitles) and <code>.json</code>. Other services should read the JSON; see <a href="json.html">The transcript JSON</a>. While a lecture is still recording, the same tools can read <code>Meetings/live-draft.json</code>. Each turn lists <code>words</code> with <code>text</code>, <code>start</code>, <code>end</code>, and <code>confidence</code>. A guessed time is marked <code>guessed</code>. Turns follow the speaker, then split on sentence ends into paragraphs of about a minute, so a lecture monologue is readable. The <code>.srt</code> is shorter still: one sentence or clause per cue, at most 7 seconds. A mark made while recording is its own line in the <code>.md</code> (<code>**Mark** [mm:ss]: didn&#x27;t follow</code>) and the <code>.srt</code> (<code>Mark: didn&#x27;t follow</code>, in time order with the speech cues), and a <code>marks</code> entry in the <code>.json</code> (<code>t</code> in seconds, <code>label</code>, and <code>turn</code>).</p>
+<p>After processing, originals move to <code>Processed/</code>. Files that fail move to <code>Failed/</code>, and you get a macOS notification either way.</p>
+</div>
+    <div class="pager"><a href="import.html"><span>Previous</span>Import recordings</a><a href="pipeline.html"><span>Next</span>How transcription works</a></div>
+  </main>
+  <aside class="toc"></aside>
+</div>
+<script src="docs.js"></script>
+</body>
+</html>

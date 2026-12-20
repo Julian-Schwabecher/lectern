@@ -61,7 +61,7 @@ struct TransferPlan {
 }
 
 func transferPython() -> String {
-    homebrewPython() ?? "/usr/bin/python3"
+    pipelinePython()
 }
 
 func transferScript() -> URL {
@@ -78,7 +78,8 @@ func runTransferPython(_ args: [String]) -> (ok: Bool, output: String, error: St
     p.arguments = [script.path] + args
     var e = env
     e["MEETINGS_DIR"] = meetingsDir.path
-    e["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+    e["PATH"] = pipelinePATH()
+    e["LECTERN_SUPPORT"] = lecternSupportDir.path
     p.environment = e
     p.standardOutput = out
     p.standardError = err

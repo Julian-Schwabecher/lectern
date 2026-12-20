@@ -19,6 +19,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from runtime import runtime_python
+
 HERE = Path(__file__).resolve().parent
 REPO = os.environ.get("NAMER_MODEL") or "mlx-community/Qwen3-0.6B-4bit"
 MAX_TOKENS = 24
@@ -95,13 +97,19 @@ def mlx_lm_ready(python: Path | None = None) -> bool:
     return proc.returncode == 0
 
 
-def homebrew_python() -> str | None:
-    for v in ("3.12", "3.13", "3.14"):
-        for prefix in ("/opt/homebrew", "/usr/local"):
-            candidate = Path(f"{prefix}/opt/python@{v}/bin/python{v}")
-            if candidate.is_file():
-                return str(candidate)
-    return None
+def host_python() -> str:
+    """Lectern's private Python. Installs the runtime into Application Support if needed."""
+    py = runtime_python()
+    if py.is_file():
+        return str(py)
+    installer = HERE / "install-runtime.sh"
+    if installer.is_file():
+        env = os.environ.copy()
+        env["LECTERN_SUPPORT"] = str(app_support())
+        subprocess.run(["/bin/zsh", str(installer)], check=True, env=env)
+        if py.is_file():
+            return str(py)
+    raise RuntimeError("Lectern's private Python is missing. Open Lectern so it can install it.")
 
 
 def ensure_tools() -> Path:
@@ -109,9 +117,7 @@ def ensure_tools() -> Path:
     py = venv_python()
     if py.exists() and mlx_lm_ready(py):
         return py
-    host = homebrew_python()
-    if not host:
-        raise RuntimeError("no Homebrew Python 3.12+ (brew install python@3.12)")
+    host = host_python()
     support = app_support()
     support.mkdir(parents=True, exist_ok=True)
     if not py.exists():

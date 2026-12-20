@@ -5,10 +5,7 @@ import AVFoundation
 import Foundation
 
 func ffmpegBinary() -> String {
-    for path in ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"] {
-        if FileManager.default.isExecutableFile(atPath: path) { return path }
-    }
-    return "ffmpeg"
+    runtimeTool("ffmpeg", fallbacks: ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"])
 }
 
 /// Inbox archive: 48 kHz mono AAC, same as the old AVAudioRecorder file.
@@ -26,6 +23,16 @@ func cafToM4a(_ caf: URL, _ m4a: URL) throws {
         throw NSError(domain: "lectern", code: 10,
                       userInfo: [NSLocalizedDescriptionKey: "could not write the Inbox m4a"])
     }
+}
+
+/// Empty headers left when a recording crashes on the first write are not recoverable audio.
+func leftoverRecordingHasAudio(_ url: URL) -> Bool {
+    if let audio = try? AVAudioFile(forReading: url), audio.length > 0 { return true }
+    let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+    // A killed system-audio m4a can be unreadable until the index is rebuilt, so keep a
+    // file that is larger than an empty header.
+    if url.pathExtension.lowercased() == "m4a" { return size > 64 }
+    return size > 4096
 }
 
 /// 48 kHz mono PCM CAF. The header stays readable while samples are still arriving.

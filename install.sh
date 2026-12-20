@@ -1,9 +1,11 @@
 #!/bin/zsh
-# Lectern's installer: the least needed to get a first transcript, with no options.
-#   - checks for the Command Line Tools, Homebrew's Python 3.12+ and ffmpeg (installs the last two with brew)
-#   - builds FluidAudio (the draft model and speaker labels)
+# Lectern's installer: build the app, with no options.
+#   - checks for the Command Line Tools
+#   - builds FluidAudio (the draft CLI and speaker labels) into the app
 #   - builds Lectern.app (the Dock app, the menu bar, and the transcriber) and starts it at login
 #   - the app loads its own launchd agents and the watchdog, keeping settings already saved
+# After the app is built, Lectern itself installs its private Python and ffmpeg, and downloads
+# the models it needs. Homebrew and the system Python are left alone.
 # Every choice lives in the app: Set up… (folder, models), More settings… (timing, GPU machine,
 # Claude) and Advanced settings… (tuning). The app also installs the accurate pass's tools (install-accurate.sh)
 # when Set up… asks for them.
@@ -17,12 +19,13 @@ LOG="$HOME/Library/Logs/meeting-transcriber.log"
 SETUP="$HOME/Library/Application Support/Lectern/setup.json"
 OLD_SETUP="$HOME/Library/Application Support/MeetingRecorder/setup.json"
 
-# Python, ffmpeg, FluidAudio. The app installs the agents from the pipeline inside the bundle.
+# FluidAudio CLI, copied into the app. The app installs Python, ffmpeg, and the models.
 "$HERE/install-agents.sh"
 
 # The app moves Application Support/MeetingRecorder to Lectern, then writes the agents.
 if ! "$HERE/app/build.sh" --login; then
   echo "The app was built but not installed (see above). Run app/build.sh --login when it can be." >&2
+  exit 1
 fi
 [[ -f "$SETUP" ]] || SETUP="$OLD_SETUP"
 APP_BIN="$HOME/Applications/Lectern.app/Contents/MacOS/Lectern"

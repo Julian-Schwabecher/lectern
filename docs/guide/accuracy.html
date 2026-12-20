@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accuracy · Lectern</title>
+<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/accuracy.html">
+<link rel="icon" href="../images/icon-256.png">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav aria-label="Site">
+    <a href="../">Website</a>
+    <a href="index.html">Docs</a>
+    <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+  </nav>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+  </div>
+</header>
+<div class="results" id="results"></div>
+<div class="shell">
+  <aside class="side" id="side"><h2>Docs</h2>
+<a href="index.html">Overview</a>
+<h2>Start</h2>
+<a href="install.html">Install</a>
+<a href="first-recording.html">First recording</a>
+<h2>Use</h2>
+<a href="recording.html">Recording</a>
+<a href="classes.html">Classes and word lists</a>
+<a href="schedule.html">Schedule and reminders</a>
+<a href="import.html">Import recordings</a>
+<a href="transcripts.html">Transcripts</a>
+<h2>Understand</h2>
+<a href="pipeline.html">How transcription works</a>
+<a href="privacy.html">Privacy</a>
+<a href="accuracy.html" aria-current="page">Accuracy</a>
+<a href="models.html">Models</a>
+<h2>Reference</h2>
+<a href="settings.html">Settings</a>
+<a href="json.html">Transcript JSON</a>
+<a href="format.html">Transcript format</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="uninstall.html">Uninstall</a>
+<a href="platforms.html">iPhone and iPad</a></aside>
+  <main class="main" id="main">
+    <p class="kicker">Explanation</p>
+<div class="article">
+<h1 id="accuracy">Accuracy</h1>
+<a id="measuring-accuracy"></a>
+<p>Change the model or the pass only when it measurably helps. The tools are in <code>bench/</code>; the scoring runs in the bench venv on the GPU host (<code>~/meeting-asr/bench-venv</code>: <code>datasets</code>, <code>soundfile</code>, <code>jiwer</code>, <code>whisper-normalizer</code>).</p>
+<ul><li><strong>Public sets with human transcripts.</strong> <code>bench/prep_sets.py ted_long ami_sdm</code> saves:<ul><li>the 11 TED-LIUM 3 test talks whole (148 min, lecture-like);</li><li>250 random AMI meeting clips from a single distant microphone (20 min, like a laptop at the back of a hall).</li></ul></li><li><strong>Your own lectures.</strong> Six 3-minute reference clips live in <code>iCloud Drive/Meetings/Reference/</code>, from clear to very noisy audio. Each <code>.md</code> holds the current transcript of its clip:<ul><li>fix it by ear and set <code>status: done</code>;</li><li><code>bench/reference.py</code> then writes <code>Reference/audio16k/refs.jsonl</code>, plus what the pipeline and the draft said over the same turns.</li></ul></li><li><strong>Run and score.</strong><ul><li><code>bench/run.py &lt;mlx|cuda&gt; &lt;worker dir&gt; &lt;set dir&gt; &lt;out.jsonl&gt;</code> transcribes a set with the worker&#x27;s model class.</li><li><code>bench/score.py &lt;set dir&gt; &lt;hyp.jsonl&gt;...</code> prints each system&#x27;s WER, and how the second and later systems differ from the first (95% paired bootstrap).</li></ul></li></ul>
+<p>Results on 2026-10-21, Qwen3-ASR 1.7B with no hotwords:</p>
+<table><thead><tr><th>Set</th><th>Mac (MLX 8-bit)</th><th>GPU host (CUDA bf16)</th></tr></thead><tbody><tr><td>TED-LIUM long-form</td><td>2.06%</td><td>2.04%</td></tr><tr><td>AMI single distant mic</td><td>19.86%</td><td>19.48%</td></tr></tbody></table>
+<p>Both backends are the same model: the GPU host&#x27;s gain is speed, not accuracy. On the lectures themselves the two disagree on 10% (clear) to 57% (very noisy) of the words: those recordings are much harder than these sets.</p>
+<p>Other models on the same sets (RTX 3090, 2026-10-22):</p>
+<table><thead><tr><th>Model</th><th>TED</th><th>AMI distant mic</th><th>Notes</th></tr></thead><tbody><tr><td>Qwen3-ASR 1.7B (in use)</td><td>2.04%</td><td>19.48%</td><td></td></tr><tr><td>IBM Granite Speech 5.0 2B</td><td>3.17%</td><td>14.13%</td><td>AMI is in its training data, so that number flatters it; on TED it drops small words (&quot;the&quot;, &quot;and&quot;)</td></tr><tr><td>IBM Granite Speech 4.1 2B</td><td>3.23%</td><td>14.42%</td><td>the same pattern</td></tr><tr><td>NVIDIA Canary-Qwen 2.5B</td><td>2.45%</td><td>22.01%</td><td></td></tr><tr><td>Microsoft VibeVoice-ASR</td><td>1.97% (whole talk)</td><td>42.68%</td><td>invents words on short clips</td></tr><tr><td>Mistral Voxtral Small 24B, 4-bit</td><td>2.95%</td><td>25.12%</td><td>bigger is not better</td></tr></tbody></table>
+<p>A three-model majority vote never beat the best single model on either set, so the pipeline doesn&#x27;t vote. Granite 5.0 is the only candidate left, and only the corrected lecture clips can say whether it helps on real lectures.</p>
+</div>
+    <div class="pager"><a href="privacy.html"><span>Previous</span>Privacy</a><a href="models.html"><span>Next</span>Models</a></div>
+  </main>
+  <aside class="toc"></aside>
+</div>
+<script src="docs.js"></script>
+</body>
+</html>

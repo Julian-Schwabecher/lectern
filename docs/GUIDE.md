@@ -1,5 +1,7 @@
 # Lectern: the full guide
 
+The readable documentation is at [guide/](guide/). This file remains the full Markdown source.
+
 The [README](../README.md) is the short version. This is everything: how each part works, every
 setting, and the measurements behind the defaults.
 
@@ -41,7 +43,7 @@ MacBook ──record──▶ PCM CAF (readable while the class is still going)
 ```
 
 Models run on the Apple Neural Engine through [FluidAudio](https://github.com/FluidInference/FluidAudio).
-They download automatically the first time. No Hugging Face token needed.
+Once Lectern.app is built, the app downloads them. No Hugging Face token needed.
 
 **Mac only, for now.** Lectern is built around one MacBook that records and transcribes.
 iPhone and iPad aren't supported at the moment: see
@@ -55,19 +57,17 @@ cd lectern
 ./install.sh
 ```
 
-`install.sh` has no options. It installs only what a first transcript needs:
-- checks for the Command Line Tools, and installs Homebrew's Python 3.12+ and `ffmpeg` if
-  they are missing
-- builds the FluidAudio CLI (the draft model and speaker labels)
+`install.sh` has no options. It builds the app:
+- checks for the Command Line Tools
+- builds the FluidAudio CLI (the draft and speaker labels) into the app
 - builds **Lectern.app** and installs it to `~/Applications`. It is the Dock app and the menu bar,
   and the transcriber is inside it. The app loads two launchd agents, `com.$USER.meeting-transcriber`
   (the draft) and `.nightly` (the accurate pass), pointed at that copy, with the defaults:
   recordings in `iCloud Drive/Meetings` (`~/Documents/Lectern` without iCloud Drive), nothing sent
-  to Claude. They run Homebrew's version-pinned Python
-  (`/opt/homebrew/opt/python@3.14/bin/python3.14`, or 3.13/3.12), never the `python3` on PATH:
-  a brew upgrade on 2026-10-13 left `/opt/homebrew/bin/python3` unlinked and launchd could not
-  start the agent for a week (`launchctl list` showed exit 78). If that ever happens again,
-  re-run `./install.sh`.
+  to Claude. After the app is built, it puts a private Python 3.12 and static `ffmpeg`/`ffprobe` in
+  `~/Library/Application Support/Lectern/runtime`, and the agents run that Python
+  (`~/Library/Application Support/Lectern/runtime/python/bin/python3`), never the `python3` on PATH.
+  Homebrew and the system Python are left alone. The app also downloads the models the current choice needs.
 - loads the watchdog, `com.$USER.meeting-transcriber.watchdog` (see below), from the same app
 - starts Lectern at every login. Its first launch walks through recording, the draft, sorting and the overnight pass, then opens **Set up…**.
 
@@ -81,8 +81,9 @@ keychain, and adds that version and its notes to `docs/appcast.xml`. Publish the
 `v0.0.12`, then push `main` so Pages serves the new feed and `docs/releases/`. The private key stays in the keychain;
 the public key is `SUPublicEDKey` in the app.
 
-`install-agents.sh` only prepares Python, ffmpeg and FluidAudio. Lectern.app writes the agents
-on launch and points them at the pipeline in its own bundle. An agent that already exists keeps
+`install-agents.sh` only builds FluidAudio. Lectern.app writes the agents
+on launch and points them at the pipeline in its own bundle. After the app is built, it installs
+its private Python and ffmpeg, and downloads the models. An agent that already exists keeps
 its settings. A folder already chosen in Set up… is the folder those agents use.
 
 Everything else is a choice in the app (**Open Lectern** in the menu bar):
@@ -123,8 +124,8 @@ after a wake doesn't fire before the transcriber has caught up. After that it re
 most every 6 hours (`REPEAT_HOURS`), drafts once a day. Every finding is also a
 `watchdog:` line in the log.
 
-The watchdog uses only zsh and system tools, so it keeps running when Homebrew's Python
-breaks. macOS doesn't let zsh under launchd into iCloud Drive (`Operation not permitted`),
+The watchdog uses only zsh and system tools, so it keeps running when Lectern's Python
+is missing. macOS doesn't let zsh under launchd into iCloud Drive (`Operation not permitted`),
 so the transcriber writes what's in the Inbox and which transcripts are drafts to
 `~/Library/Caches/meeting-transcriber.status` after every run, and the watchdog reads that.
 The file going stale is itself a warning.
@@ -134,8 +135,7 @@ The file going stale is itself a warning.
 
 If the log shows `Operation not permitted` on the iCloud folder, open System
 Settings → Privacy & Security → Full Disk Access and add the agent's Python
-(`/opt/homebrew/opt/python@3.14/Frameworks/Python.framework/Versions/3.14/bin/python3.14`
-if the symlink isn't accepted).
+(`~/Library/Application Support/Lectern/runtime/python/bin/python3`).
 
 ## Recording
 
@@ -280,7 +280,8 @@ app/build.sh --build-only # compile and sign only
 ```
 
 Installing quits the running app, which would end a recording in progress, so
-`build.sh` refuses to install while one is running unless given `--when-idle`.
+`build.sh` refuses to install while a recording file is open unless given `--when-idle`.
+Leftover files from a crash do not count as a recording in progress.
 While recording, the menu bar shows a red dot and the elapsed time in red (the
 colour is baked into the symbol; a tinted template image came out black on the
 dark menu bar). **Settings → Menu bar** turns the red dot and the elapsed time
@@ -1097,7 +1098,7 @@ Ultra when it isn't English, 110M or Redux when memory or disk is tight. The acc
 marketplace is the overnight pass, including Off. Each row says whether the model fits
 this machine. **Use** picks that model for its task. The choice is saved to
 `~/Library/Application Support/Lectern/models.json` and the next pipeline run reads
-it. The first run of a model downloads it. Transcripts already finished are left as they are.
+it. The app downloads that model. Transcripts already finished are left as they are.
 
 **Lecture naming** is Qwen3-0.6B, a text model, not Qwen3-ASR. **Download** fetches the
 4-bit MLX build (`mlx-community/Qwen3-0.6B-4bit`, about 335 MB) and mlx-lm if needed.
