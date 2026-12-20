@@ -5,12 +5,12 @@
     <link>https://julian-schwabecher.github.io/lectern/appcast.xml</link>
     <description>Lectern updates. Each item is a signed Lectern.app zip from a GitHub release.</description>
     <item>
-      <title>Lectern 1.1</title>
+      <title>Lectern 0.0.4</title>
       <sparkle:version>2</sparkle:version>
-      <sparkle:shortVersionString>1.1</sparkle:shortVersionString>
+      <sparkle:shortVersionString>0.0.4</sparkle:shortVersionString>
       <pubDate>Sat, 19 Dec 2026 00:34:56 +0000</pubDate>
       <description sparkle:format="markdown"><![CDATA[
-# Lectern 1.1
+# Lectern 0.0.4
 
 This is the first release Lectern can install from GitHub.
 
@@ -18,17 +18,17 @@ This is the first release Lectern can install from GitHub.
 - A newer Lectern downloads and replaces the installed app.
 - The relaunch waits if a recording is still being saved.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/1.1.html</sparkle:releaseNotesLink>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.4.html</sparkle:releaseNotesLink>
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v1.1/Lectern-1.1.zip" sparkle:edSignature="yWaZP6u6m4CYJ29owRHxWyNExrfBT5UnqHJIqw1DG9cfmd/zMrpE7uPdkjBX4/RBsjF8RLaBt4SOFmsHGRzxDw==" length="14401180" type="application/octet-stream" />
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.4/Lectern-0.0.4.zip" sparkle:edSignature="yWaZP6u6m4CYJ29owRHxWyNExrfBT5UnqHJIqw1DG9cfmd/zMrpE7uPdkjBX4/RBsjF8RLaBt4SOFmsHGRzxDw==" length="14401180" type="application/octet-stream" />
     </item>
     <item>
-      <title>Lectern 1.2</title>
+      <title>Lectern 0.0.5</title>
       <sparkle:version>3</sparkle:version>
-      <sparkle:shortVersionString>1.2</sparkle:shortVersionString>
+      <sparkle:shortVersionString>0.0.5</sparkle:shortVersionString>
       <pubDate>Sat, 19 Dec 2026 00:52:15 +0000</pubDate>
       <description sparkle:format="markdown"><![CDATA[
-# Lectern 1.2
+# Lectern 0.0.5
 
 - Lectures lists every recording and shows the selected transcript in the window.
 - The Schedule page class list can collapse.
@@ -36,9 +36,9 @@ This is the first release Lectern can install from GitHub.
 - The draft pass uses Cohere Transcribe 2.0 Nano, and the overnight pass uses Cohere Transcribe 2.0.
 - The update prompt shows that version's release notes.
       ]]></description>
-      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/1.2.html</sparkle:releaseNotesLink>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.5.html</sparkle:releaseNotesLink>
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v1.2/Lectern-1.2.zip" sparkle:edSignature="SxzKjE7zuRBG5FUhTvNnr7EbywlmxhRW6lzGo+fXIT5SPnfjgwl/Og/l4Dm/TG/0jimXoDNWRSiSXMmJj2iVAw==" length="14470020" type="application/octet-stream" />
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.5/Lectern-0.0.5.zip" sparkle:edSignature="SxzKjE7zuRBG5FUhTvNnr7EbywlmxhRW6lzGo+fXIT5SPnfjgwl/Og/l4Dm/TG/0jimXoDNWRSiSXMmJj2iVAw==" length="14470020" type="application/octet-stream" />
     </item>
     <item>
       <title>Lectern 0.0.6</title>
