@@ -1,6 +1,6 @@
 // The Lectern window: a sidebar of pages (Overview, Lectures, Schedule, Dictionary, Models, Integrations, Settings) beside scrolling
-// grouped cards, with Record in the toolbar. Overview is the hub: record, drop a file, see what is in flight,
-// and open a recent lecture. Lectures is a recording view: the list, and the transcript to read.
+// grouped cards, with Record in the toolbar. Overview is the hub: record, drop a file, and see what is in flight.
+// Lectures is a recording view: the list, and the transcript to read.
 // On macOS 26 and later the sidebar and toolbar are Liquid Glass.
 // What it shows comes from the pipeline's own files (readPipelineStatus) and from the app (live, the hooks below);
 // it writes only the settings it shows (reminder, audio, menu bar, hotkey, model choice).
@@ -479,46 +479,17 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if s.jobs > 0 { accurate += ", \(s.jobs) out" }
         if accurateRunning() { accurate = "Active job" }
         let flight = CardView()
-        flight.add(formRow("Saved in", icon: IconTile("folder.fill", color: .systemBlue),
-                           accessory: valueLabel(shortHomePath(meetingsDir))), separatorInset: 48)
-        flight.add(formRow("Inbox", subtitle: s.inbox == 0 ? "Drop a recording here, or stop a lecture." : nil,
-                           icon: IconTile("tray.fill", color: .systemIndigo),
+        flight.add(formRow("Inbox", icon: IconTile("tray.fill", color: .systemIndigo),
                            accessory: valueLabel(s.inbox == 0 ? "Empty" : "\(s.inbox) waiting")), separatorInset: 48)
-        for item in s.inboxItems {
-            let url = inbox.appendingPathComponent(item.name)
-            let row = formRow(item.name, subtitle: item.when.map { "Waiting · \(ago($0))" },
-                              icon: IconTile("waveform", color: .systemIndigo))
-            flight.add(clickableRow(row) { [weak self] in
-                if FileManager.default.fileExists(atPath: url.path) { self?.onReveal(url) }
-                else { self?.onOpenInbox() }
-            }, separatorInset: 48)
-        }
         flight.add(formRow("Drafts", icon: IconTile("doc.badge.clock.fill", color: .systemOrange),
                            accessory: valueLabel(s.drafts == 0 ? "None waiting" : "\(s.drafts) waiting for the accurate pass")),
                    separatorInset: 48)
-        for item in s.draftItems {
-            let lecture = lecture(matchingDraft: item.name, in: s.lectures)
-            let title = lecture?.title ?? item.name
-            var bits: [String] = ["Waiting for the accurate pass"]
-            if let sec = item.seconds, sec > 0 { bits.append(clockStamp(sec)) }
-            let row = formRow(title, subtitle: bits.joined(separator: " · "),
-                              icon: IconTile("doc.text", color: .systemOrange),
-                              accessory: lecture == nil ? nil : valueLabel("Open"))
-            flight.add(clickableRow(row) { [weak self] in
-                if let lecture { self?.openLecture(lecture.json) }
-                else { self?.select(.lectures) }
-            }, separatorInset: 48)
-        }
         if !s.failed.isEmpty {
-            flight.add(formRow("Failed", icon: IconTile("exclamationmark.triangle.fill", color: .systemRed),
-                               accessory: valueLabel(s.failed.count == 1 ? "1 recording" : "\(s.failed.count) recordings")),
-                       separatorInset: 48)
-            for name in s.failed {
-                let url = meetingsDir.appendingPathComponent("Failed").appendingPathComponent(name)
-                let row = formRow(name, subtitle: "The transcriber could not finish this file.",
-                                  icon: IconTile("xmark.circle.fill", color: .systemRed))
-                flight.add(clickableRow(row) { [weak self] in self?.onReveal(url) }, separatorInset: 48)
-            }
+            let failed = formRow("Failed", icon: IconTile("exclamationmark.triangle.fill", color: .systemRed),
+                                 accessory: valueLabel(s.failed.count == 1 ? "1 recording" : "\(s.failed.count) recordings"))
+            flight.add(clickableRow(failed) {
+                NSWorkspace.shared.open(meetingsDir.appendingPathComponent("Failed"))
+            }, separatorInset: 48)
         }
         flight.add(formRow("Accurate pass", icon: IconTile("sparkles", color: s.hostDown ? .systemRed : .systemPurple),
                            accessory: valueLabel(accurate)), separatorInset: 48)
@@ -548,27 +519,6 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         today.add(formRow("Class times", subtitle: scheduleSummary(),
                           icon: IconTile("calendar", color: .systemOrange), accessory: schedule), separatorInset: 48)
         page.section("Today", today)
-
-        let recent = CardView()
-        let latest = Array(s.lectures.prefix(5))
-        if latest.isEmpty {
-            recent.add(formRow("No lectures yet", subtitle: "A recording shows up here after the fast pass.",
-                               icon: IconTile("doc.text", color: .systemBlue)), separatorInset: 48)
-        } else {
-            for lecture in latest {
-                let open = valueLabel(lecture.detail)
-                open.setContentCompressionResistancePriority(.required, for: .horizontal)
-                open.setContentHuggingPriority(.required, for: .horizontal)
-                let row = formRow(lecture.title, subtitle: [lecture.when, lecture.cls.isEmpty ? "Unsorted" : lecture.cls].filter { !$0.isEmpty }.joined(separator: " · "),
-                                  icon: IconTile("doc.text.fill", color: lecture.rating == "poor" ? .systemOrange : .systemBlue),
-                                  accessory: open, truncatesTitle: true)
-                recent.add(clickableRow(row) { [weak self] in self?.openLecture(lecture.json) }, separatorInset: 48)
-            }
-        }
-        recent.add(clickableRow(formRow("All lectures", icon: IconTile("list.bullet", color: .systemGray),
-                                        accessory: valueLabel("Lectures"))) { [weak self] in self?.select(.lectures) },
-                   separatorInset: 48)
-        page.section("Recent", recent)
 
         let drop = DropZone()
         drop.onDrop = { [weak self] url in self?.onFile(url) }
@@ -734,11 +684,6 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func recordSlotClicked(_ sender: NSButton) {
         if let name = sender.identifier?.rawValue, !name.isEmpty { onRecord(name) }
         DispatchQueue.main.async { self.updateLive() }
-    }
-
-    private func openLecture(_ json: URL) {
-        recordings.openLecture(json)
-        select(.lectures)
     }
 
     // MARK: lectures

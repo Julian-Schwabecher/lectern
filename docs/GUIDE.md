@@ -197,11 +197,11 @@ item stays **Record**, **Record system audio**, **One-off recording**, **Open Le
   A **Record** card (leave the class on Automatic, or pick one; **One-off**
   starts a one-off recording for a career fair or anything that isn't a class; **Record system audio**
   captures one app playing on this Mac). While a lecture is recording, the card also shows how far
-  the live draft has got. **In flight** names what waits in the Inbox, drafts waiting for the
-  accurate pass, failed files, where that pass runs and how many jobs are out, and when the
+  the live draft has got. **In flight** is a short count of what waits in the Inbox, drafts
+  waiting for the accurate pass, failed recordings, where that pass runs, and when the
   transcriber last ran. **Today** lists the rest of today's classes, each with **Record**.
-  **Recent** opens a lecture in Lectures. Drop audio or video on Overview to put it in the
-  Inbox; a photo, PDF, or calendar file is still read as a timetable. Buttons open the
+  Drop audio or video on Overview to put it in the Inbox; a photo, PDF, or calendar file is
+  still read as a timetable. Buttons open the
   Transcripts and Inbox folders and the log, and run the accurate pass now (with a GPU host
   set, that starts the nightly agent, which knows the host). While that pass is running,
   Overview shows **Active job**, and the line at the top follows the lecture it is on.

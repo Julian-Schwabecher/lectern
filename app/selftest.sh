@@ -229,11 +229,11 @@ print("\n".join(lines[start:end]))
 }
 check "status: the watchdog's problem shows, not All good" "$(got 'meeting-transcriber.nightly cannot start (exit 78).') $(got 'All good')" "yes no"
 check "status: what waits" "$(got '1 waiting') $(got '2 waiting for the accurate pass')" "yes yes"
-check "status: Overview names the Inbox file, the drafts, and a failed recording" \
-  "$(got 'a.m4a') $(got 'Calc/x.json') $(got 'Praxis/y.json') $(got 'broken.m4a') $(got 'In flight') $(got 'Drop a recording here')" \
-  "yes yes yes yes yes yes"
-check "status: Overview lists recent lectures and today's classes" \
-  "$(got 'Recent') $(got 'All lectures') $(got 'Today') $(got 'No classes left today')" "yes yes yes yes"
+check "status: Overview keeps In flight to counts, and still offers a drop" \
+  "$(got 'In flight') $(got '1 recording') $(got 'Drop a recording here') $(got 'a.m4a') $(got 'broken.m4a')" \
+  "yes yes yes no no"
+check "status: Overview lists today's classes, and leaves recent lectures to Lectures" \
+  "$(got 'Today') $(got 'No classes left today') $(got 'Recent') $(got 'All lectures')" "yes yes no no"
 check "status: GPU host down, one job out (the failed one doesn't count)" "$(got 'GPU host unreachable, drafts wait (me@gpu), 1 out')" "yes"
 check "status: lectures, newest first, without place names or .fast" \
   "$(got 'Wed Nov 4, 14:10') $(got 'Calc – Limits and continuity') $(got 'Audio good') $(got 'Tue Nov 3, 09:18') $(got 'Praxis') $(got 'Fast draft') $(got 'University of Somewhere')" \
@@ -402,7 +402,7 @@ check "status: naming schemes include defaults and a custom builder" \
 check "status: a picture of the window" "$([[ -s "$OUT/status/status.png" ]] && print yes || print no)" "yes"
 check "status: the settings offer the app icon's colours, and light or dark" \
   "$(got 'App icon') $(got 'Amber') $(got 'Graphite') $(got '[popup] Dark') $(got 'Finder and Launchpad keep the Amber icon.')" "yes yes yes yes yes"
-check "status: where recordings are saved" "$(got 'Saved in')" "yes"
+check "status: In flight still shows when the transcriber last ran" "$(got 'Last run')" "yes"
 CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work" \
   MODEL_CONFIG="$OUT/models-choice.json" FLUIDAUDIO_MODELS="$OUT/fluid-models" \
   HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status-cleared" $SET -scheduleCleared YES
