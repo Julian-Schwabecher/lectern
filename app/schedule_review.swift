@@ -43,34 +43,10 @@ private struct WeekMeeting: Equatable {
     var room: String
 }
 
-/// Lectern's own paper, ink, and the icon colours. System blue and the Calendar grid stay out of this window.
-private func lecternColor(_ light: UInt32, _ dark: UInt32) -> NSColor {
-    NSColor(name: nil) { appearance in
-        let value = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-        return NSColor(srgbRed: CGFloat((value >> 16) & 0xff) / 255,
-                       green: CGFloat((value >> 8) & 0xff) / 255,
-                       blue: CGFloat(value & 0xff) / 255, alpha: 1)
-    }
-}
-
-private let paper = lecternColor(0xF4EFE6, 0x1A1714)
-private let cardFill = lecternColor(0xFBF7F1, 0x241F1A)
-private let ink = lecternColor(0x2C241C, 0xF3EBDD)
-private let muted = lecternColor(0x7A6B5A, 0xB5A894)
-private let rule = lecternColor(0xE4D8C8, 0x3C342C)
-
-private func lecternFont(_ size: CGFloat, weight: NSFont.Weight = .regular, serif: Bool = false) -> NSFont {
-    let base = NSFont.systemFont(ofSize: size, weight: weight)
-    guard serif, let descriptor = base.fontDescriptor.withDesign(.serif) else { return base }
-    return NSFont(descriptor: descriptor, size: size) ?? base
-}
-
 /// The same class keeps the same color in the list and on the week. Order follows the class list.
 private let classPalette: [NSColor] = [
-    lecternColor(0x3F4BD8, 0x8FB0FF), lecternColor(0xC45A1A, 0xFDB94C),
-    lecternColor(0x6B3FD4, 0xC48BFF), lecternColor(0x1B8FA6, 0x5FD9CE),
-    lecternColor(0xC43A58, 0xFFA07C), lecternColor(0x1F9160, 0x7FDB93),
-    lecternColor(0x2C3A66, 0xA9BEEE), lecternColor(0xB4333C, 0xFF7D6E),
+    .systemBlue, .systemOrange, .systemPurple, .systemTeal,
+    .systemPink, .systemIndigo, .systemGreen, .systemBrown,
 ]
 
 private func classColors(_ slots: [ClassSlot]) -> [String: NSColor] {
@@ -124,8 +100,8 @@ private final class ScheduleCard: NSView {
         super.init(frame: frameRect)
         rows.orientation = .vertical
         rows.alignment = .leading
-        rows.spacing = 6
-        rows.edgeInsets = NSEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
+        rows.spacing = 4
+        rows.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
         rows.translatesAutoresizingMaskIntoConstraints = false
         addSubview(rows)
         NSLayoutConstraint.activate([
@@ -141,12 +117,8 @@ private final class ScheduleCard: NSView {
     override var intrinsicContentSize: NSSize { rows.fittingSize }
 
     override func draw(_ dirtyRect: NSRect) {
-        cardFill.setFill()
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 12, yRadius: 12)
-        path.fill()
-        rule.setStroke()
-        path.lineWidth = 1
-        path.stroke()
+        NSColor.alternatingContentBackgroundColors.last?.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
     }
 }
 
@@ -166,11 +138,12 @@ private final class ClassSwatch: NSView {
     override var intrinsicContentSize: NSSize { NSSize(width: 12, height: 12) }
     override func draw(_ dirtyRect: NSRect) {
         color.setFill()
-        NSBezierPath(roundedRect: NSRect(x: 3, y: 0, width: 6, height: bounds.height), xRadius: 2, yRadius: 2).fill()
+        NSBezierPath(roundedRect: bounds, xRadius: 3, yRadius: 3).fill()
     }
 }
 
-/// One cell of the week. A class sits in a rounded block of that class's color. Empty cells stay paper.
+/// One cell of the week grid. A class cell is tinted in that class's color, with a bar down the
+/// leading edge. Header cells stay plain. Every cell draws its right and bottom edge.
 private final class TimetableCell: NSView {
     let inner = NSStackView()
     let header: Bool
@@ -184,7 +157,7 @@ private final class TimetableCell: NSView {
         inner.orientation = .vertical
         inner.alignment = align
         inner.spacing = 1
-        inner.edgeInsets = NSEdgeInsets(top: 8, left: accent == nil ? 6 : 12, bottom: 8, right: 8)
+        inner.edgeInsets = NSEdgeInsets(top: 6, left: accent == nil ? 5 : 10, bottom: 6, right: 5)
         inner.translatesAutoresizingMaskIntoConstraints = false
         addSubview(inner)
         NSLayoutConstraint.activate([
@@ -202,7 +175,7 @@ private final class TimetableCell: NSView {
 
     func add(_ text: String, size: CGFloat, weight: NSFont.Weight, color: NSColor, mono: Bool) {
         let label = NSTextField(labelWithString: text)
-        label.font = mono ? .monospacedDigitSystemFont(ofSize: size, weight: weight) : lecternFont(size, weight: weight, serif: true)
+        label.font = mono ? .monospacedDigitSystemFont(ofSize: size, weight: weight) : .systemFont(ofSize: size, weight: weight)
         label.textColor = color
         label.lineBreakMode = .byTruncatingTail
         label.alignment = inner.alignment == .centerX ? .center : inner.alignment == .trailing ? .right : .left
@@ -212,27 +185,27 @@ private final class TimetableCell: NSView {
 
     override var intrinsicContentSize: NSSize {
         let fit = inner.fittingSize
-        return NSSize(width: NSView.noIntrinsicMetric, height: max(fit.height, 40))
+        return NSSize(width: NSView.noIntrinsicMetric, height: max(fit.height, 28))
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        paper.setFill()
-        bounds.fill()
         if let accent {
-            let chip = bounds.insetBy(dx: 3, dy: 3)
-            accent.withAlphaComponent(0.16).setFill()
-            NSBezierPath(roundedRect: chip, xRadius: 8, yRadius: 8).fill()
+            accent.withAlphaComponent(0.22).setFill()
+            bounds.fill()
             accent.setFill()
-            NSBezierPath(roundedRect: NSRect(x: chip.minX + 5, y: chip.minY + 7, width: 3, height: max(chip.height - 14, 8)),
-                         xRadius: 1.5, yRadius: 1.5).fill()
+            NSRect(x: bounds.minX, y: bounds.minY, width: 4, height: bounds.height).fill()
         } else if header {
-            rule.setStroke()
-            let p = NSBezierPath()
-            p.lineWidth = 1
-            p.move(to: NSPoint(x: bounds.minX, y: bounds.minY + 0.5))
-            p.line(to: NSPoint(x: bounds.maxX, y: bounds.minY + 0.5))
-            p.stroke()
+            NSColor.alternatingContentBackgroundColors.last?.setFill()
+            bounds.fill()
         }
+        NSColor.separatorColor.setStroke()
+        let p = NSBezierPath()
+        p.lineWidth = 1
+        p.move(to: NSPoint(x: bounds.maxX - 0.5, y: bounds.minY))
+        p.line(to: NSPoint(x: bounds.maxX - 0.5, y: bounds.maxY))
+        p.move(to: NSPoint(x: bounds.minX, y: bounds.minY + 0.5))
+        p.line(to: NSPoint(x: bounds.maxX, y: bounds.minY + 0.5))
+        p.stroke()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -266,8 +239,14 @@ private final class TimetableFrame: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        paper.setFill()
-        bounds.fill()
+        NSColor.separatorColor.setStroke()
+        let p = NSBezierPath()
+        p.lineWidth = 1
+        p.move(to: NSPoint(x: 0.5, y: bounds.minY))
+        p.line(to: NSPoint(x: 0.5, y: bounds.maxY))
+        p.move(to: NSPoint(x: bounds.minX, y: bounds.maxY - 0.5))
+        p.line(to: NSPoint(x: bounds.maxX, y: bounds.maxY - 0.5))
+        p.stroke()
     }
 }
 
@@ -278,7 +257,7 @@ private final class FlippedDocument: NSView {
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { true }
     override func draw(_ dirtyRect: NSRect) {
-        paper.setFill()
+        NSColor.windowBackgroundColor.setFill()
         dirtyRect.fill()
     }
 }
@@ -315,8 +294,7 @@ final class ScheduleReviewWindow: NSObject {
         scroll.autohidesScrollers = true
         scroll.hasHorizontalScroller = false
         scroll.drawsBackground = true
-        scroll.backgroundColor = paper
-        window.backgroundColor = paper
+        scroll.backgroundColor = .windowBackgroundColor
         scroll.borderType = .noBorder
         scroll.documentView = document
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -491,8 +469,7 @@ final class ScheduleReviewWindow: NSObject {
         // would hide the title. Then size to the whole timetable, not the scrolled viewport.
         window.appearance = NSAppearance(named: .aqua)
         document.appearance = window.appearance
-        window.backgroundColor = paper
-        scroll.backgroundColor = paper
+        scroll.backgroundColor = .windowBackgroundColor
         let full = layoutDocument(capped: false)
         window.setContentSize(NSSize(width: width, height: full))
         layoutDocument(capped: false)
@@ -513,16 +490,16 @@ final class ScheduleReviewWindow: NSObject {
 
     private func classLine(_ c: DetectedCourse, color: NSColor) -> NSView {
         let name = NSTextField(labelWithString: c.className)
-        name.font = lecternFont(14, weight: .semibold, serif: true)
+        name.font = .systemFont(ofSize: 13, weight: .semibold)
         name.textColor = color
         name.setContentHuggingPriority(.required, for: .horizontal)
         let code = NSTextField(labelWithString: c.course)
-        code.font = lecternFont(13)
-        code.textColor = muted
+        code.font = .systemFont(ofSize: 13)
+        code.textColor = .secondaryLabelColor
         code.setContentHuggingPriority(.required, for: .horizontal)
         let kinds = NSTextField(labelWithString: kindSummary(c))
-        kinds.font = lecternFont(12)
-        kinds.textColor = muted
+        kinds.font = .systemFont(ofSize: 13)
+        kinds.textColor = .secondaryLabelColor
         kinds.alignment = .right
         return spread([ClassSwatch(color), name, code], trailing: kinds)
     }
@@ -563,13 +540,13 @@ final class ScheduleReviewWindow: NSObject {
 
     private func timetableHeader(_ title: String) -> NSView {
         let cell = TimetableCell(header: true, align: .centerX)
-        if !title.isEmpty { cell.add(title, size: 13, weight: .semibold, color: ink, mono: false) }
+        if !title.isEmpty { cell.add(title, size: 12, weight: .semibold, color: .labelColor, mono: false) }
         return cell
     }
 
     private func timetableTime(_ time: String) -> NSView {
         let cell = TimetableCell(header: false, align: .trailing)
-        cell.add(time, size: 12, weight: .medium, color: muted, mono: true)
+        cell.add(time, size: 12, weight: .medium, color: .labelColor, mono: true)
         return cell
     }
 
@@ -579,8 +556,8 @@ final class ScheduleReviewWindow: NSObject {
         for (i, m) in meetings.enumerated() {
             if i > 0 { cell.inner.setCustomSpacing(8, after: cell.inner.arrangedSubviews.last!) }
             let hue = colors[m.className] ?? .labelColor
-            cell.add(m.course, size: 12, weight: .semibold, color: hue, mono: false)
-            cell.add(m.kind, size: 11, weight: .regular, color: muted, mono: false)
+            cell.add(m.course, size: 11, weight: .semibold, color: hue, mono: false)
+            cell.add(m.kind, size: 11, weight: .regular, color: .secondaryLabelColor, mono: false)
         }
         return cell
     }
@@ -682,8 +659,8 @@ final class ScheduleReviewWindow: NSObject {
 
     private func heading(_ text: String) -> NSTextField {
         let l = NSTextField(labelWithString: text)
-        l.font = lecternFont(16, weight: .semibold, serif: true)
-        l.textColor = ink
+        l.font = .systemFont(ofSize: 11, weight: .semibold)
+        l.textColor = .secondaryLabelColor
         return l
     }
 

@@ -15,6 +15,8 @@ print "@match: Calc, MATH101\n@remind: lectures, tutorials" > "$OUT/meetings/Voc
 print "@match: Physics, PHYS110" > "$OUT/meetings/Vocab/Physics.txt"
 print "@match: DSGN100, Praxis" > "$OUT/meetings/Vocab/Praxis.txt"
 export MEETINGS_DIR="$OUT/meetings"
+export NAMING_CONFIG="$OUT/naming.json"
+print '{"preset":"current"}' > "$NAMING_CONFIG"
 
 # Calendar events (the reminder's source; Google's API shape, which EventKit events are converted to): a made-up week
 "$BIN" --selftest-calendar "$HERE/testdata/calendar-week.json" "$OUT/cal0.json"
@@ -304,7 +306,7 @@ check "maths: spoken maths becomes LaTeX, and Lectures shows notation rather tha
   "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-math)" "OK"
 "$BIN" --selftest-math "$OUT/math.txt"
 check "maths: Lectures renders x squared, a derivative, and f of x" \
-  "$(grep -F $'shown\tx²' "$OUT/math.txt" >/dev/null && grep -F 'd/dx(3x²)' "$OUT/math.txt" >/dev/null && grep -F 'c · f(x)' "$OUT/math.txt" >/dev/null && grep -F 'dollars' "$OUT/math.txt" >/dev/null && print dollars || print ok)" "ok"
+  "$(grep -F $'shown\tx²' "$OUT/math.txt" >/dev/null && grep -F 'd/dx(3x²)' "$OUT/math.txt" >/dev/null && grep -F 'c · f(x)' "$OUT/math.txt" >/dev/null && grep -F '(a + b)²' "$OUT/math.txt" >/dev/null && grep -F 'dollars' "$OUT/math.txt" >/dev/null && print dollars || print ok)" "ok"
 check "maths: a non-math sentence stays spoken" \
   "$(grep -F $'shown\tThe limit of a function is the value it approaches.' "$OUT/math.txt" >/dev/null && print yes || print no)" "yes"
 check "status: the settings show what's set" "$(got 'Ask to record on this Mac when a class starts') $(got '[popup] 10 min after it starts')" "yes yes"
@@ -315,10 +317,13 @@ check "status: Settings has the rest of the audio controls" \
   "yes yes no no"
 check "status: Settings can set a global shortcut to start a recording" \
   "$(got 'Hotkeys') $(got 'Start recording') $(got 'No global shortcut') $(got 'Clear')" "yes yes yes yes"
-check "status: Settings can hide the menu bar, change its icon, and edit its items" \
-  "$(got 'Show Lectern in the menu bar') $(got '[popup] Microphone') $(got 'Show the red dot while recording') $(got 'Show the elapsed time while recording') $(got 'Menu bar editor') $(got 'Available buttons') $(got 'Idle menu') $(got 'While recording') $(got 'Stop & save') $(got 'Record for class') $(got 'One-off recording') $(got "Didn't follow")" \
-  "yes yes yes yes yes yes yes yes yes yes yes yes"
+check "status: Settings can hide the menu bar, change its icon, and open the menu editor" \
+  "$(got 'Show Lectern in the menu bar') $(got '[popup] Microphone') $(got 'Show the red dot while recording') $(got 'Show the elapsed time while recording') $(got 'Customize menu…') $(got 'Drag buttons onto the idle and recording menus')" \
+  "yes yes yes yes yes yes"
 check "status: setup can be opened again" "$(got 'Rerun onboarding…') $(got 'Set up…') $(got 'More settings…')" "yes yes yes"
+check "status: Settings has the naming scheme editor" \
+  "$(got 'Settings holds the naming scheme editor') $(got 'Piece 1') $(got 'Add a piece') $(got 'Content') $(got 'Dash') $(got 'Comma')" \
+  "yes yes yes yes yes yes"
 check "status: a schedule can be uploaded or cleared" "$(got 'Upload schedule…') $(got 'Paste schedule') $(got 'Calendar') $(got 'Clear schedule')" "yes yes yes yes"
 SCHED="$(page_text "$OUT/status/status.txt" Schedule)"
 INTEG="$(page_text "$OUT/status/status.txt" Integrations)"
@@ -391,6 +396,9 @@ check "status: downloaded models are listed, unused ones can be removed" \
   "yes yes yes yes no"
 check "status: Qwen3-0.6B can be downloaded for lecture naming" \
   "$(got 'Lecture naming') $(got 'Qwen3-0.6B 4-bit') $(got 'Download')" "yes yes yes"
+check "status: naming schemes include defaults and a custom builder" \
+  "$(got 'Naming scheme') $(got '[popup] Current') $(got 'Course and lecture number') $(got 'Date, class, and 3-word topic') $(got 'Custom') $(got 'Preview') $(got '2026-10-19 MAT101 04')" \
+  "yes yes yes yes yes yes yes"
 check "status: a picture of the window" "$([[ -s "$OUT/status/status.png" ]] && print yes || print no)" "yes"
 check "status: the settings offer the app icon's colours, and light or dark" \
   "$(got 'App icon') $(got 'Amber') $(got 'Graphite') $(got '[popup] Dark') $(got 'Finder and Launchpad keep the Amber icon.')" "yes yes yes yes yes"
@@ -524,11 +532,11 @@ check "onboarding: pictures of the pages" \
 TR="$OUT/onb/tour.txt"
 check "onboarding: the tour is not the setup page" \
   "$(qhas 'Record from the menu bar') $(qhas 'Set it up')" "no no"
-check "onboarding: the tour walks through how a recording becomes a transcript" \
-  "$(yn 'Record from the menu bar' "$TR") $(yn 'A draft, in about a minute' "$TR") $(yn 'Sorted into the class' "$TR") $(yn 'A second pass overnight' "$TR") $(yn 'not uploaded' "$TR") $(yn 'stays unsorted' "$TR") $(yn 'marked unclear' "$TR") $(yn 'Set it up' "$TR")" \
-  "y y y y y y y y"
+check "onboarding: the tour walks through the timetable and how a recording becomes a transcript" \
+  "$(yn 'Add your timetable' "$TR") $(yn '.ics download' "$TR") $(yn 'Record from the menu bar' "$TR") $(yn 'A draft, in about a minute' "$TR") $(yn 'Sorted into the class' "$TR") $(yn 'A second pass overnight' "$TR") $(yn 'not uploaded' "$TR") $(yn 'stays unsorted' "$TR") $(yn 'marked unclear' "$TR") $(yn 'Set it up' "$TR")" \
+  "y y y y y y y y y y"
 check "onboarding: pictures of the tour" \
-  "$([[ -s "$OUT/onb/tour-0.png" && -s "$OUT/onb/tour-1.png" && -s "$OUT/onb/tour-2.png" && -s "$OUT/onb/tour-3.png" ]] && print yes || print no)" "yes"
+  "$([[ -s "$OUT/onb/tour-0.png" && -s "$OUT/onb/tour-1.png" && -s "$OUT/onb/tour-2.png" && -s "$OUT/onb/tour-3.png" && -s "$OUT/onb/tour-4.png" ]] && print yes || print no)" "yes"
 # Advanced settings…: the rows, a bad number refused, and a save into setup.json and the agents.
 mkdir -p "$OUT/adv"
 SETUP_FILE="$OUT/adv/setup.json" LAUNCH_AGENTS_DIR="$OUT/adv/agents" "$BIN" --selftest-advanced "$OUT/adv"
@@ -643,6 +651,9 @@ check "menu bar: Settings can change the idle icon" \
 check "menu bar: Settings can leave commands off the menu" \
   "$(grep -F -x 'Record system audio' "$OUT/menubar-items/menu.txt" >/dev/null && print yes || print no) $(grep -F -x 'Quit' "$OUT/menubar-items/menu.txt" >/dev/null && print yes || print no) $(grep -F -x '●  Record' "$OUT/menubar-items/menu.txt" >/dev/null && print yes || print no)" \
   "no no yes"
+check "menu bar: the customization window shows the palette and both menus" \
+  "$(grep -F 'Available buttons' "$OUT/menubar-on/editor.txt" >/dev/null && print yes || print no) $(grep -F 'Idle menu' "$OUT/menubar-on/editor.txt" >/dev/null && print yes || print no) $(grep -F 'While recording' "$OUT/menubar-on/editor.txt" >/dev/null && print yes || print no) $(grep -F 'Stop & save' "$OUT/menubar-on/editor.txt" >/dev/null && print yes || print no) $([[ -s "$OUT/menubar-on/editor.png" ]] && print yes || print no)" \
+  "yes yes yes yes yes"
 check "menu bar: the recording menu keeps Stop & save and the marks" \
   "$(grep -F '■  Stop & save' "$OUT/menubar-on/menu-recording.txt" >/dev/null && print yes || print no) $(grep -F -x "Didn't follow" "$OUT/menubar-on/menu-recording.txt" >/dev/null && print yes || print no) $(grep -F -x 'This matters' "$OUT/menubar-on/menu-recording.txt" >/dev/null && print yes || print no) $(grep -F -x 'Deadline' "$OUT/menubar-on/menu-recording.txt" >/dev/null && print yes || print no)" \
   "yes yes yes yes"
@@ -719,9 +730,11 @@ print(t.auto_name("2026-10-22 14.00 Meeting", "Calculus", ""))
 print(t.auto_name("2026-10-23 10.00 One-off", "One-off", "Welcome to the engineering career fair."))
 ')" $'2026-12-19 01.20 fall career fair gym\n2026-10-22 14.00 Calculus\n2026-10-23 10.00 engineering career fair'
 check "name: a local topic fills a generic lecture name, and a typed title or old topic stays" \
-  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-namer | tail -1)" "OK"
+  "$(MEETINGS_DIR="$OUT/meetings" NAMING_CONFIG="$OUT/naming.json" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-namer | tail -1)" "OK"
 check "name: Qwen3-0.6B reply parsing" \
   "$(/usr/bin/python3 "$HERE/../namer.py" --selftest)" "OK"
+check "name: naming schemes clip content and keep token order" \
+  "$(/usr/bin/python3 "$HERE/../naming.py" --selftest)" "OK"
 check "json: a new transcript gets a stable id, title, start, and kind" \
   "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 -c '
 import json, os, sys
@@ -877,7 +890,7 @@ check "canvas: a failed Connect does not save a token" \
 CANVAS_INTEG="$(page_text "$OUT/canvas/integrations.txt" Integrations)"
 CANVAS_SCHED="$(page_text "$OUT/canvas/integrations.txt" Schedule)"
 check "canvas: Integrations lists the connected classes" \
-  "$([[ "$CANVAS_INTEG" == *'Ada Lovelace'* ]] && print yes || print no) $([[ "$CANVAS_INTEG" == *'PHYS110'* ]] && print yes || print no) $([[ "$CANVAS_INTEG" == *'Make word lists'* ]] && print yes || print no)" "yes yes yes"
+  "$([[ "$CANVAS_INTEG" == *'Ada Lovelace'* ]] && print yes || print no) $([[ "$CANVAS_INTEG" == *'PHYS110'* ]] && print yes || print no) $([[ "$CANVAS_INTEG" == *'Make word lists'* ]] && print yes || print no) $([[ "$CANVAS_INTEG" == *'Remove'* ]] && print yes || print no)" "yes yes yes yes"
 check "canvas: Schedule has no Canvas form" \
   "$([[ "$CANVAS_SCHED" == *'Class list'* ]] && print yes || print no) $([[ "$CANVAS_SCHED" == *'Canvas URL'* ]] && print yes || print no) $([[ "$CANVAS_SCHED" == *'Make word lists'* ]] && print yes || print no) $([[ "$CANVAS_SCHED" == *'Connect'* ]] && print yes || print no)" "yes no no no"
 check "canvas: Class list stays the timetable names, not Canvas course codes" \
@@ -919,6 +932,24 @@ built = t.build_vocab("Calculus", dest)
 text = dest.read_text() if built else ""
 print("epsilon-delta" in text, "related rates" in text, "implicit differentiation" in text)
 ')" "True True True"
+
+python3 "$HERE/testdata/canvas/serve.py" "$CANVAS_PORT" &
+CANVAS_PID=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  curl -sf -H "Authorization: Bearer test-token" "http://127.0.0.1:$CANVAS_PORT/api/v1/users/self" >/dev/null && break
+  sleep 0.1
+done
+CANVAS_FILE="$OUT/canvas/canvas.json" CANVAS_TOKEN_FILE="$OUT/canvas/canvas-token.json" \
+  MEETINGS_DIR="$OUT/canvas/meetings" WORK_DIR="$OUT/canvas" \
+  "$BIN" --selftest-canvas-remove CHEM100 "$OUT/canvas"
+kill "$CANVAS_PID" 2>/dev/null || true
+wait "$CANVAS_PID" 2>/dev/null || true
+R="$OUT/canvas/canvas-remove.txt"
+rgone() { grep -F -q "$1" "$R" && print yes || print no }
+CANVAS_GONE="$(page_text "$OUT/canvas/integrations-removed.txt" Integrations)"
+check "canvas: a removed course stays gone after Check classes" \
+  "$(rgone 'after remove: PHYS110') $(rgone 'after refresh: PHYS110') $(rgone 'removed vocab: no') $(rgone 'removed files: no') $([[ "$CANVAS_GONE" == *'CHEM100'* ]] && print yes || print no) $([[ "$CANVAS_GONE" == *'PHYS110'* ]] && print yes || print no)" \
+  "yes yes yes yes no yes"
 
 check "canvas: slide matching uses the saved PDFs when the class has no @folder slides" \
   "$(MEETINGS_DIR="$OUT/canvas/meetings" /usr/bin/python3 -c '

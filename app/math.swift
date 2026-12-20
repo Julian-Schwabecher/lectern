@@ -15,6 +15,13 @@ struct SpokenMath {
 }
 
 private let mathEnglishLetters: Set<String> = ["a", "i"]
+private let mathDeterminerNouns: Set<String> = [
+    "function", "functions", "number", "numbers", "product", "lot", "bit",
+    "few", "couple", "limit", "rule", "proof", "graph", "line", "lines",
+    "point", "constant", "variable", "factor", "term", "root", "roots",
+    "power", "fraction", "minute", "second", "hour", "day",
+]
+let spokenMathVersion = 2
 private let mathGreek: [String: String] = [
     "alpha": "\\alpha", "beta": "\\beta", "gamma": "\\gamma", "delta": "\\delta",
     "epsilon": "\\epsilon", "theta": "\\theta", "lambda": "\\lambda", "mu": "\\mu",
@@ -87,9 +94,11 @@ private func mathIsLetter(_ w: String) -> Bool {
     w.range(of: #"^[A-Za-z]$"#, options: .regularExpression) != nil
 }
 
-private func mathIsVar(_ tok: MathTok) -> Bool {
+private func mathIsVar(_ tok: MathTok, mathContext: Bool = false) -> Bool {
     if tok.word.range(of: #"^\d+(\.\d+)?[A-Za-z]$"#, options: .regularExpression) != nil { return true }
-    return mathIsLetter(tok.word) && !mathEnglishLetters.contains(tok.word)
+    guard mathIsLetter(tok.word) else { return false }
+    if mathEnglishLetters.contains(tok.word) { return mathContext }
+    return true
 }
 
 private func mathAtomLatex(_ tok: MathTok) -> String? {
@@ -100,11 +109,14 @@ private func mathAtomLatex(_ tok: MathTok) -> String? {
     if tok.word.range(of: #"^\d+(\.\d+)?$"#, options: .regularExpression) != nil { return tok.word }
     if let n = mathNumberWords[tok.word] { return n }
     if let g = mathGreek[tok.word] { return g }
-    if mathIsVar(tok) { return tok.word }
+    if mathIsVar(tok, mathContext: true) { return tok.word }
     return nil
 }
 
 private func mathPower(_ base: String, _ exp: String) -> String {
+    if base.hasPrefix("(") && base.hasSuffix(")") {
+        return exp.count == 1 ? "\(base)^\(exp)" : "\(base)^{\(exp)}"
+    }
     if base.count == 1 || (base.count == 2 && base.first?.isNumber == true) {
         return exp.count == 1 ? "\(base)^\(exp)" : "\(base)^{\(exp)}"
     }
@@ -114,6 +126,20 @@ private func mathPower(_ base: String, _ exp: String) -> String {
     return exp.count == 1 ? "(\(base))^\(exp)" : "(\(base))^{\(exp)}"
 }
 
+private let mathRelops: [([String], String)] = [
+    (["is", "less", "than", "or", "equal", "to"], "\\leq"),
+    (["less", "than", "or", "equal", "to"], "\\leq"),
+    (["is", "greater", "than", "or", "equal", "to"], "\\geq"),
+    (["greater", "than", "or", "equal", "to"], "\\geq"),
+    (["is", "equal", "to"], "="),
+    (["equal", "to"], "="),
+    (["equals"], "="),
+    (["is", "less", "than"], "<"),
+    (["less", "than"], "<"),
+    (["is", "greater", "than"], ">"),
+    (["greater", "than"], ">"),
+]
+
 private final class MathParser {
     let toks: [MathTok]
     init(_ toks: [MathTok]) { self.toks = toks }
@@ -122,13 +148,31 @@ private final class MathParser {
     func peek(_ i: Int) -> MathTok? { (0..<n).contains(i) ? toks[i] : nil }
     func word(_ i: Int) -> String { peek(i)?.word ?? "" }
 
+    func matchWords(_ i: Int, _ words: [String]) -> Int? {
+        for (k, w) in words.enumerated() where word(i + k) != w { return nil }
+        return i + words.count
+    }
+
+    func matchRelop(_ i: Int) -> (String, Int)? {
+        for (words, op) in mathRelops {
+            if let end = matchWords(i, words) { return (op, end) }
+        }
+        return nil
+    }
+
     func startsFunction(_ i: Int) -> Bool {
         let w = word(i)
         if mathFuncs[w] != nil { return true }
-        if let t = peek(i), mathIsLetter(t.word), word(i + 1) == "of", i + 2 < n { return true }
+        if let t = peek(i), mathIsLetter(t.word), ["of", "at"].contains(word(i + 1)), i + 2 < n { return true }
         if w.range(of: #"^\d+(\.\d+)?[A-Za-z]$"#, options: .regularExpression) != nil,
            word(i + 1) == "of", i + 2 < n { return true }
         return false
+    }
+
+    func takeDiv(_ j: Int) -> Int? {
+        if word(j) == "over" { return j + 1 }
+        if word(j) == "divided", word(j + 1) == "by" { return j + 2 }
+        return nil
     }
 
     func parseDelta(_ i: Int) -> (String, Int)? {
@@ -141,37 +185,58 @@ private final class MathParser {
         guard i < n else { return nil }
         if let d = parseDelta(i) { return d }
         let t = toks[i]
+        if mathEnglishLetters.contains(t.word), mathDeterminerNouns.contains(word(i + 1)) { return nil }
         if let latex = mathAtomLatex(t) { return (latex, i + 1) }
-        if let fn = mathFuncs[t.word], !mathFuncsNeedOf.contains(t.word), word(i + 1) != "of" {
+        if let fn = mathFuncs[t.word], !mathFuncsNeedOf.contains(t.word), !["of", "at"].contains(word(i + 1)) {
+            if parseAtom(i + 1) != nil || startsFunction(i + 1) { return nil }
             return (fn, i + 1)
         }
         return nil
     }
 
-    func applyPowers(_ latex: String, _ j0: Int) -> (String, Int) {
-        var latex = latex
+    func parseExponent(_ i: Int) -> (String, Int)? {
+        var j = i
+        var sign = ""
+        if ["negative", "minus"].contains(word(j)) { sign = "-"; j += 1 }
+        let left = parseAtom(j)
+        if let left, word(left.1) == "over", let right = parseAtom(left.1 + 1) {
+            let body = "\\frac{\(left.0)}{\(right.0)}"
+            return (sign.isEmpty ? body : sign + body, right.1)
+        }
+        if let left, let den = mathOrdinals[word(left.1)] {
+            let body = "\\frac{\(left.0)}{\(den)}"
+            return (sign.isEmpty ? body : sign + body, left.1 + 1)
+        }
+        if let o = mathOrdinals[word(j)] { return (sign + o, j + 1) }
+        if let left { return (sign.isEmpty ? left.0 : sign + left.0, left.1) }
+        return nil
+    }
+
+    func applyPowers(_ latex0: String, _ j0: Int) -> (String, Int) {
+        var latex = latex0
         var j = j0
         while j < n {
             let w = word(j)
-            if w == "squared" { latex = mathPower(latex, "2"); j += 1; continue }
+            if w == "squared" {
+                if mathDeterminerNouns.contains(word(j + 1)) { break }
+                latex = mathPower(latex, "2"); j += 1; continue
+            }
             if w == "cubed" { latex = mathPower(latex, "3"); j += 1; continue }
+            var expAt: Int?
             if w == "to", word(j + 1) == "the" {
                 var k = j + 2
-                if word(k) == "power" {
-                    k += 1
-                    if word(k) == "of" { k += 1 }
-                }
-                var exp: String?
-                if let o = mathOrdinals[word(k)] { exp = o; k += 1 }
-                else if let t = peek(k), mathIsNumber(t.word) || mathIsVar(t) {
-                    exp = mathAtomLatex(t) ?? t.word
-                    k += 1
-                }
-                if let exp {
-                    latex = mathPower(latex, exp)
-                    j = k
-                    continue
-                }
+                if word(k) == "power" { k += 1; if word(k) == "of" { k += 1 } }
+                expAt = k
+            } else if w == "raised", word(j + 1) == "to" {
+                var k = j + 2
+                if word(k) == "the" { k += 1 }
+                if word(k) == "power" { k += 1; if word(k) == "of" { k += 1 } }
+                expAt = k
+            }
+            if let expAt, let exp = parseExponent(expAt) {
+                latex = mathPower(latex, exp.0)
+                j = exp.1
+                continue
             }
             break
         }
@@ -184,19 +249,32 @@ private final class MathParser {
     }
 
     func parseSqrt(_ i: Int) -> (String, Int)? {
-        if word(i) == "square", word(i + 1) == "root" {
-            var j = i + 2
-            if word(j) == "of" { j += 1 }
-            guard let inner = parseFactor(j) ?? parseAtom(j) else { return nil }
+        var j = i
+        if word(j) == "the" { j += 1 }
+        if word(j) == "square", ["root", "roots"].contains(word(j + 1)) {
+            if word(j + 1) == "roots", word(j + 2) != "of" { return nil }
+            var k = j + 2
+            if word(k) == "of" { k += 1 }
+            guard let inner = parseFactor(k) else { return nil }
             return ("\\sqrt{\(inner.0)}", inner.1)
         }
-        if word(i) == "cube", word(i + 1) == "root" {
-            var j = i + 2
-            if word(j) == "of" { j += 1 }
-            guard let inner = parseFactor(j) ?? parseAtom(j) else { return nil }
+        if word(j) == "cube", word(j + 1) == "root" {
+            var k = j + 2
+            if word(k) == "of" { k += 1 }
+            guard let inner = parseFactor(k) else { return nil }
             return ("\\sqrt[3]{\(inner.0)}", inner.1)
         }
         return nil
+    }
+
+    func parseAbs(_ i: Int) -> (String, Int)? {
+        var j = i
+        if word(j) == "the" { j += 1 }
+        guard word(j) == "absolute", ["value", "values"].contains(word(j + 1)) else { return nil }
+        var k = j + 2
+        if word(k) == "of" { k += 1 }
+        guard let inner = parseSum(k) else { return nil }
+        return ("|\(inner.0)|", inner.1)
     }
 
     func parseDeriv(_ i: Int) -> (String, Int)? {
@@ -204,14 +282,14 @@ private final class MathParser {
             let v = String(word(i + 2).dropFirst())
             var j = i + 3
             if word(j) == "of" { j += 1 }
-            if let inner = parseExpr(j) { return ("\\frac{d}{d\(v)}(\(inner.0))", inner.1) }
+            if let inner = parseArith(j) { return ("\\frac{d}{d\(v)}(\(inner.0))", inner.1) }
             return ("\\frac{d}{d\(v)}", j)
         }
         if word(i) == "d", ["dx", "dt"].contains(word(i + 1)) {
             let v = String(word(i + 1).dropFirst())
             var j = i + 2
             if word(j) == "of" { j += 1 }
-            guard let inner = parseExpr(j) else { return nil }
+            guard let inner = parseArith(j) else { return nil }
             return ("\\frac{d}{d\(v)}(\(inner.0))", inner.1)
         }
         if ["dy", "dx"].contains(word(i)), word(i + 1) == "by", ["dx", "dy", "dt"].contains(word(i + 2)) {
@@ -221,9 +299,13 @@ private final class MathParser {
     }
 
     func parseArg(_ i: Int) -> (String, Int)? {
-        guard let first = parseFactor(i) else { return nil }
+        var j = i
+        var sign = ""
+        if ["negative", "minus"].contains(word(j)) { sign = "-"; j += 1 }
+        guard let first = parseFactor(j) else { return nil }
         var latex = first.0
-        var j = first.1
+        j = first.1
+        if !sign.isEmpty { latex = latex.hasPrefix("-") ? latex : "-\(latex)" }
         while j < n, ["plus", "minus"].contains(word(j)) {
             if startsFunction(j + 1) || mathFuncs[word(j + 1)] != nil { break }
             let op = word(j) == "plus" ? "+" : "-"
@@ -239,31 +321,46 @@ private final class MathParser {
         let w = word(i)
         var name: String?
         var coeff = ""
+        let trig = mathFuncs[w] != nil
         if let fn = mathFuncs[w] {
             name = fn
-        } else if let m = w.range(of: #"^(\d+(?:\.\d+)?)([A-Za-z])$"#, options: .regularExpression) {
-            let num = String(w[m]).dropLast()
-            let letter = String(w.last!)
-            if !mathEnglishLetters.contains(letter.lowercased()) {
-                coeff = String(num)
-                name = letter
-            }
-        } else if let t = peek(i), mathIsLetter(t.word), !mathEnglishLetters.contains(w) {
+        } else if w.range(of: #"^(\d+(?:\.\d+)?)([A-Za-z])$"#, options: .regularExpression) != nil {
+            coeff = String(w.dropLast())
+            name = String(w.last!)
+        } else if let t = peek(i), mathIsLetter(t.word) {
             name = w
         }
-        guard let name, word(i + 1) == "of", let arg = parseArg(i + 2) else { return nil }
-        let core = "\(name)(\(arg.0))"
-        return (coeff.isEmpty ? core : coeff + core, arg.1)
+        guard let name else { return nil }
+        let j = i + 1
+        if ["of", "at"].contains(word(j)), var arg = parseArg(j + 1) {
+            if trig, let div = takeDiv(arg.1), let den = parseFactor(div) {
+                arg = ("\\frac{\(arg.0)}{\(den.0)}", den.1)
+            }
+            let core = "\(name)(\(arg.0))"
+            return (coeff.isEmpty ? core : coeff + core, arg.1)
+        }
+        if trig, !mathFuncsNeedOf.contains(w), let arg = parseFactor(j) {
+            return ("\(name)(\(arg.0))", arg.1)
+        }
+        return nil
     }
 
     func parseFactor(_ i: Int) -> (String, Int)? {
         guard i < n else { return nil }
-        if let d = parseDeriv(i) { return applyPowers(d.0, d.1) }
-        if let s = parseSqrt(i) { return applyPowers(s.0, s.1) }
-        if let f = parseFunc(i) { return applyPowers(f.0, f.1) }
-        if let p = parsePower(i) { return p }
-        if word(i) == "quantity", let inner = parseExpr(i + 1) {
-            return applyPowers("(\(inner.0))", inner.1)
+        var j = i
+        var sign = ""
+        if ["minus", "negative"].contains(word(j)), parseFactor(j + 1) != nil {
+            sign = "-"
+            j += 1
+        }
+        if let d = parseDeriv(j) { let p = applyPowers(d.0, d.1); return (sign.isEmpty ? p.0 : sign + p.0, p.1) }
+        if let a = parseAbs(j) { let p = applyPowers(a.0, a.1); return (sign.isEmpty ? p.0 : sign + p.0, p.1) }
+        if let s = parseSqrt(j) { let p = applyPowers(s.0, s.1); return (sign.isEmpty ? p.0 : sign + p.0, p.1) }
+        if let f = parseFunc(j) { let p = applyPowers(f.0, f.1); return (sign.isEmpty ? p.0 : sign + p.0, p.1) }
+        if let atom = parseAtom(j) { let p = applyPowers(atom.0, atom.1); return (sign.isEmpty ? p.0 : sign + p.0, p.1) }
+        if word(j) == "quantity", let inner = parseRelation(j + 1) {
+            let p = applyPowers("(\(inner.0))", inner.1)
+            return (sign.isEmpty ? p.0 : sign + p.0, p.1)
         }
         return nil
     }
@@ -272,9 +369,13 @@ private final class MathParser {
         guard j > 0, let right = peek(j) else { return false }
         let left = toks[j - 1]
         if !left.punct.isEmpty { return false }
-        if left.word.range(of: #"^\d+(\.\d+)?$"#, options: .regularExpression) != nil,
-           startsFunction(j) || mathIsVar(right) || mathFuncs[right.word] != nil { return true }
-        if mathIsVar(left), startsFunction(j) { return true }
+        if mathStop.contains(right.word), !mathEnglishLetters.contains(right.word) { return false }
+        let leftOk = left.word.range(of: #"^\d+(\.\d+)?$"#, options: .regularExpression) != nil
+            || mathNumberWords[left.word] != nil
+            || mathIsVar(left, mathContext: true)
+        if leftOk, startsFunction(j) || mathIsVar(right, mathContext: true) || mathFuncs[right.word] != nil {
+            return true
+        }
         return false
     }
 
@@ -282,18 +383,20 @@ private final class MathParser {
         guard let first = parseFactor(i) else { return nil }
         var latex = first.0
         var j = first.1
-        var sawOp = false
         while j < n {
             if word(j) == "times" {
                 guard let nxt = parseFactor(j + 1) else { break }
                 latex = "\(latex) \\cdot \(nxt.0)"
                 j = nxt.1
-                sawOp = true
+                while canJuxtapose(j), let more = parseFactor(j) {
+                    latex = "\(latex) \(more.0)"
+                    j = more.1
+                }
                 continue
             }
-            if !sawOp, let nxt = parseFactor(j), canJuxtapose(j) {
+            if canJuxtapose(j), let nxt = parseFactor(j) {
                 if latex.last?.isNumber == true, nxt.0.first?.isLetter == true || nxt.0.hasPrefix("\\") {
-                    latex = latex + nxt.0.replacingOccurrences(of: " ", with: "")
+                    latex += nxt.0.replacingOccurrences(of: " ", with: "")
                 } else {
                     latex = "\(latex) \(nxt.0)"
                 }
@@ -305,29 +408,110 @@ private final class MathParser {
         return (latex, j)
     }
 
-    func parseExpr(_ i: Int) -> (String, Int)? {
+    func parseDenom(_ i: Int) -> (String, Int)? {
         guard let first = parseTerm(i) else { return nil }
         var latex = first.0
         var j = first.1
-        while j < n, ["plus", "minus", "equals"].contains(word(j)) {
-            let op = ["plus": "+", "minus": "-", "equals": "="][word(j)]!
-            guard let nxt = parseTerm(j + 1) else { break }
-            latex = "\(latex) \(op) \(nxt.0)"
-            j = nxt.1
+        var k = j
+        var grouped = false
+        while k < n, ["plus", "minus"].contains(word(k)) {
+            guard let nxt = parseTerm(k + 1) else { break }
+            k = nxt.1
+            if word(k) == "all", ["squared", "cubed"].contains(word(k + 1)) { grouped = true; break }
+            if takeDiv(k) != nil || matchRelop(k) != nil { break }
         }
-        if j < n, ["over", "divided"].contains(word(j)) {
-            var k0 = j + 1
-            if word(j) == "divided" {
-                guard word(k0) == "by" else { return (latex, j) }
-                k0 += 1
-            }
-            if let nxt = parseFactor(k0) {
-                latex = "\\frac{\(latex)}{\(nxt.0)}"
+        if grouped {
+            while j < n, ["plus", "minus"].contains(word(j)) {
+                guard let nxt = parseTerm(j + 1) else { break }
+                latex = "\(latex) \(word(j) == "plus" ? "+" : "-") \(nxt.0)"
                 j = nxt.1
             }
         }
+        if word(j) == "all", ["squared", "cubed"].contains(word(j + 1)) {
+            latex = mathPower("(\(latex))", word(j + 1) == "squared" ? "2" : "3")
+            j += 2
+        }
         return (latex, j)
     }
+
+    func parseSum(_ i: Int) -> (String, Int)? {
+        guard let first = parseTerm(i) else { return nil }
+        var latex0 = first.0
+        var j = first.1
+        if word(j) == "all", ["squared", "cubed"].contains(word(j + 1)) {
+            latex0 = mathPower("(\(latex0))", word(j + 1) == "squared" ? "2" : "3")
+            j += 2
+        }
+        var parts = [latex0]
+        var ops: [String] = []
+        if let div = takeDiv(j), let den = parseDenom(div) {
+            parts[parts.count - 1] = "\\frac{\(parts.last!)}{\(den.0)}"
+            j = den.1
+        }
+        while j < n, ["plus", "minus"].contains(word(j)) {
+            guard let nxt = parseTerm(j + 1) else { break }
+            ops.append(word(j) == "plus" ? "+" : "-")
+            parts.append(nxt.0)
+            j = nxt.1
+            if let div = takeDiv(j), let den = parseDenom(div) {
+                parts[parts.count - 1] = "\\frac{\(parts.last!)}{\(den.0)}"
+                j = den.1
+            }
+        }
+        var latex = parts[0]
+        for (op, part) in zip(ops, parts.dropFirst()) { latex = "\(latex) \(op) \(part)" }
+        if word(j) == "all", ["squared", "cubed"].contains(word(j + 1)) {
+            latex = mathPower("(\(latex))", word(j + 1) == "squared" ? "2" : "3")
+            j += 2
+        }
+        if let div = takeDiv(j), !ops.isEmpty, let den = parseDenom(div) {
+            latex = "\\frac{\(latex)}{\(den.0)}"
+            j = den.1
+        } else if !ops.isEmpty, parts.last?.hasPrefix("\\frac") == true,
+                  !parts.dropLast().contains(where: { $0.hasPrefix("\\frac") }),
+                  let lifted = liftLastFraction(parts, ops) {
+            latex = lifted
+        }
+        if let lifted = liftDifferenceQuotient(latex) { latex = lifted }
+        return (latex, j)
+    }
+
+    func liftLastFraction(_ parts: [String], _ ops: [String]) -> String? {
+        guard let last = parts.last,
+              let m = last.range(of: #"^\\frac\{(.+)\}\{(.+)\}$"#, options: .regularExpression) else { return nil }
+        let inner = String(last[m])
+        guard let split = inner.range(of: "}{") else { return nil }
+        let num = String(inner[inner.index(inner.startIndex, offsetBy: 6)..<split.lowerBound])
+        let den = String(inner[split.upperBound..<inner.index(before: inner.endIndex)])
+        var head = parts[0]
+        if ops.count > 1 {
+            for idx in 0..<(ops.count - 1) { head = "\(head) \(ops[idx]) \(parts[idx + 1])" }
+        }
+        return "\\frac{\(head) \(ops.last!) \(num)}{\(den)}"
+    }
+
+    func liftDifferenceQuotient(_ latex: String) -> String? {
+        guard let re = try? NSRegularExpression(pattern: #"^(.*) ([+-]) \\frac\{(.+)\}\{(\\Delta [^}]+|\\Delta|h|dx)\}$"#),
+              let m = re.firstMatch(in: latex, range: NSRange(latex.startIndex..., in: latex)),
+              m.numberOfRanges == 5 else { return nil }
+        func g(_ i: Int) -> String { String(latex[Range(m.range(at: i), in: latex)!]) }
+        return "\\frac{\(g(1)) \(g(2)) \(g(3))}{\(g(4))}"
+    }
+
+    func parseArith(_ i: Int) -> (String, Int)? { parseSum(i) }
+
+    func parseRelation(_ i: Int) -> (String, Int)? {
+        guard let first = parseArith(i) else { return nil }
+        var latex = first.0
+        var j = first.1
+        while let rel = matchRelop(j), let rhs = parseArith(rel.1) {
+            latex = "\(latex) \(rel.0) \(rhs.0)"
+            j = rhs.1
+        }
+        return (latex, j)
+    }
+
+    func parseExpr(_ i: Int) -> (String, Int)? { parseRelation(i) }
 
     func parseLimit(_ i: Int) -> (String, Int)? {
         var j = i
@@ -356,6 +540,7 @@ private func mathEnough(_ toks: [MathTok], _ start: Int, _ end: Int, _ latex: St
         "squared", "cubed", "plus", "minus", "times", "over", "equals", "divided",
         "root", "square", "cube", "sine", "cosine", "tangent", "sin", "cos", "tan",
         "log", "ln", "delta", "limit", "derivative", "dx", "of", "to",
+        "equal", "less", "greater", "absolute", "negative", "raised", "all",
     ]
     if n == 1 {
         let w = words[0]
@@ -383,7 +568,9 @@ func convertSpokenMath(_ text: String) -> SpokenMath {
     var i = 0
     while i < toks.count {
         let w = toks[i].word
-        let startOk = !mathStop.contains(w) || ["square", "the", "d", "limit"].contains(w) || mathFuncs[w] != nil
+        let nxt = i + 1 < toks.count ? toks[i + 1].word : ""
+        let startOk = !mathStop.contains(w) || ["square", "the", "d", "limit", "absolute"].contains(w) || mathFuncs[w] != nil
+            || (mathEnglishLetters.contains(w) && ["squared", "cubed", "plus", "minus", "times", "over", "equals", "divided", "to", "raised", "is"].contains(nxt))
         var parsed: (String, Int)?
         if startOk { parsed = p.parseLimit(i) ?? p.parseExpr(i) }
         if let parsed, mathEnough(toks, i, parsed.1, parsed.0), parsed.1 > i {

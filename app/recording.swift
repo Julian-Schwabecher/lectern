@@ -314,8 +314,9 @@ func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
             text = "[unclear] " + text
         }
         let start = jsonSeconds(raw["start"]) ?? 0
-        var math = keptDraft ? "" : (raw["math"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        var spans = keptDraft ? [] : loadMathSpans(raw["math_spans"])
+        let mathVersion = (d["math_version"] as? Int) ?? (d["math_version"] as? NSNumber)?.intValue ?? 0
+        var math = keptDraft || mathVersion < spokenMathVersion ? "" : (raw["math"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var spans = keptDraft || mathVersion < spokenMathVersion ? [] : loadMathSpans(raw["math_spans"])
         if math.isEmpty {
             let converted = convertSpokenMath(text)
             if !converted.spans.isEmpty {
@@ -1370,6 +1371,7 @@ func selftestMath(_ out: URL) {
         "square root of x",
         "sine of x",
         "y equals 2f of x",
+        "a plus b all squared",
         "The limit of a function is the value it approaches.",
     ]
     var lines: [String] = []

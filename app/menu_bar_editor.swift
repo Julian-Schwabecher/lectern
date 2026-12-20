@@ -1,10 +1,11 @@
-// Settings → Menu bar: a palette of commands and live previews of the idle and recording menus.
-// Drag a button onto a preview to add it, drag to reorder, drag off (or use Remove) to take it away.
+// The menu bar customization window: a palette of commands and live previews of the idle and
+// recording menus. Settings opens it from Menu bar → Customize menu…. Drag a button from the
+// palette onto a preview to add it, drag to reorder, drag off (or use Remove) to take it away.
 import Cocoa
 
 private let menuBarDragType = NSPasteboard.PasteboardType("com.lectern.menubarItem")
 
-/// The Settings editor. `onChange` fires after a drop or a Remove, so the status menu can rebuild.
+/// The drag-and-drop editor itself. `onChange` fires after a drop or a Remove.
 final class MenuBarEditor: NSStackView {
     var onChange: () -> Void = {}
     private let help = wrappingLabel("Drag a button from Available buttons onto a menu. Drag to reorder. Drag a button off the menu, or use Remove, to take it away.",
@@ -36,16 +37,23 @@ final class MenuBarEditor: NSStackView {
         paletteCard.add(palette, separatorInset: 14, vertical: 10, horizontal: 12, minHeight: 56)
         idleCard.add(idlePreview, separatorInset: 14, vertical: 10, horizontal: 12, minHeight: 72)
         recordingCard.add(recordingPreview, separatorInset: 14, vertical: 10, horizontal: 12, minHeight: 72)
-        for v in [help, paletteTitle, paletteCard, idleTitle, idleCard, recordingTitle, recordingCard, previewNote, openNote] as [NSView] {
+
+        let idleCol = vstack([idleTitle, idleCard], spacing: 6)
+        let recordingCol = vstack([recordingTitle, recordingCard], spacing: 6)
+        idleCol.alignment = .leading
+        recordingCol.alignment = .leading
+        let previews = hstack([idleCol, recordingCol], spacing: 12, align: .top)
+        previews.distribution = .fillEqually
+        idleCard.widthAnchor.constraint(equalTo: idleCol.widthAnchor).isActive = true
+        recordingCard.widthAnchor.constraint(equalTo: recordingCol.widthAnchor).isActive = true
+
+        for v in [help, paletteTitle, paletteCard, previews, previewNote, openNote] as [NSView] {
             addArrangedSubview(v)
             v.translatesAutoresizingMaskIntoConstraints = false
             v.widthAnchor.constraint(equalTo: widthAnchor).isActive = true
         }
         setCustomSpacing(6, after: paletteTitle)
-        setCustomSpacing(6, after: idleTitle)
-        setCustomSpacing(6, after: recordingTitle)
         setCustomSpacing(14, after: paletteCard)
-        setCustomSpacing(14, after: idleCard)
         sync()
     }
 
@@ -63,7 +71,7 @@ final class MenuBarEditor: NSStackView {
 
     func sync() {
         let next = MenuBarPref.orderedMembers().joined(separator: ",") + "|" + MenuBarPref.paletteIDs().joined(separator: ",")
-        if next == snapshot, palette.subviews.count + idlePreview.itemCount + recordingPreview.itemCount > 0 { 
+        if next == snapshot, palette.subviews.count + idlePreview.itemCount + recordingPreview.itemCount > 0 {
             refreshNotes()
             return
         }
@@ -90,6 +98,126 @@ final class MenuBarEditor: NSStackView {
             openNote.stringValue = ""
             openNote.isHidden = true
         }
+    }
+}
+
+/// The customization window Settings opens. Changes apply at once.
+final class MenuBarEditorWindow: NSObject, NSWindowDelegate {
+    let window: NSWindow
+    var onChange: () -> Void = {}
+    private let editor = MenuBarEditor()
+    private let width: CGFloat = 720
+
+    override init() {
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 620),
+                          styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        super.init()
+        window.title = "Menu bar"
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.minSize = NSSize(width: 640, height: 420)
+        styleDialogWindow(window)
+        editor.onChange = { [weak self] in self?.onChange() }
+        build()
+    }
+
+    private func build() {
+        let title = pageTitle("Menu bar")
+        let list = NSStackView(views: [title, editor])
+        list.orientation = .vertical
+        list.alignment = .leading
+        list.spacing = 12
+        list.edgeInsets = NSEdgeInsets(top: 18, left: 24, bottom: 18, right: 24)
+        list.translatesAutoresizingMaskIntoConstraints = false
+        editor.widthAnchor.constraint(equalTo: list.widthAnchor, constant: -48).isActive = true
+
+        let doc = TopDownView()
+        doc.translatesAutoresizingMaskIntoConstraints = false
+        doc.addSubview(list)
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.documentView = doc
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+
+        let done = glassButton("Done", role: .primary, target: self, action: #selector(closeWindow))
+        done.keyEquivalent = "\r"
+        let footer = NSStackView(views: [spacer(), done])
+        footer.alignment = .centerY
+        footer.edgeInsets = NSEdgeInsets(top: 10, left: 20, bottom: 14, right: 20)
+        footer.translatesAutoresizingMaskIntoConstraints = false
+        let line = NSBox()
+        line.boxType = .separator
+        line.translatesAutoresizingMaskIntoConstraints = false
+
+        let content = NSView()
+        content.addSubview(scroll)
+        content.addSubview(line)
+        content.addSubview(footer)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: content.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: line.topAnchor),
+            line.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            line.bottomAnchor.constraint(equalTo: footer.topAnchor),
+            footer.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            footer.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            footer.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            list.topAnchor.constraint(equalTo: doc.topAnchor),
+            list.leadingAnchor.constraint(equalTo: doc.leadingAnchor),
+            list.trailingAnchor.constraint(equalTo: doc.trailingAnchor),
+            list.bottomAnchor.constraint(equalTo: doc.bottomAnchor),
+            doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+        ])
+        window.contentView = content
+    }
+
+    func show() {
+        sync()
+        if !window.isVisible { window.center() }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func sync() {
+        editor.setEnabled(MenuBarPref.on(MenuBarPref.showKey))
+        editor.sync()
+    }
+
+    @objc private func closeWindow() { window.close() }
+
+    /// Self-test: the window's text, and a picture of it.
+    func dump(toText text: URL, image: URL) {
+        sync()
+        var lines: [String] = []
+        func walk(_ v: NSView) {
+            if v.isHidden { return }
+            if let t = v as? NSTextField { lines.append(t.stringValue); return }
+            if let b = v as? NSButton {
+                if !b.title.isEmpty { lines.append(b.title) }
+                else if let tip = b.toolTip, !tip.isEmpty { lines.append(tip) }
+                return
+            }
+            v.subviews.forEach(walk)
+        }
+        if let content = window.contentView { walk(content) }
+        try? lines.joined(separator: "\n").write(to: text, atomically: true, encoding: .utf8)
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.contentView?.layoutSubtreeIfNeeded()
+        guard let view = window.contentView, view.bounds.width > 1, view.bounds.height > 1,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance {
+            NSColor.windowBackgroundColor.setFill()
+            view.bounds.fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: image)
     }
 }
 
@@ -240,8 +368,7 @@ final class MenuBarMenuPreview: NSView {
         for id in ids {
             if let cmd = MenuBarPref.command(id) {
                 if let lastGroup, lastGroup != cmd.group {
-                    let line = Hairline()
-                    addSubview(line)
+                    addSubview(Hairline())
                 }
                 lastGroup = cmd.group
             }
@@ -374,7 +501,6 @@ final class MenuBarDragChip: NSView, NSDraggingSource {
             subtitle = nil
         }
         super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = true
         wantsLayer = true
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: cmd?.symbol ?? "circle", accessibilityDescription: nil)
@@ -435,7 +561,6 @@ final class MenuBarDragChip: NSView, NSDraggingSource {
             icon.widthAnchor.constraint(equalToConstant: 14),
             icon.heightAnchor.constraint(equalToConstant: 14),
             title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
-            title.centerYAnchor.constraint(equalTo: subtitle == nil ? centerYAnchor : title.centerYAnchor),
             heightAnchor.constraint(equalToConstant: subtitle == nil ? (style == .menu ? 28 : 26) : 40),
         ])
         if let subtitle {
@@ -445,16 +570,16 @@ final class MenuBarDragChip: NSView, NSDraggingSource {
                 title.topAnchor.constraint(equalTo: topAnchor, constant: 4),
                 subtitle.leadingAnchor.constraint(equalTo: title.leadingAnchor),
                 subtitle.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 1),
-                trailing === title
-                    ? title.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8)
-                    : title.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -8),
+                title.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -8),
             ])
         } else if style == .palette {
             NSLayoutConstraint.activate([
+                title.centerYAnchor.constraint(equalTo: centerYAnchor),
                 title.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             ])
         } else {
             NSLayoutConstraint.activate([
+                title.centerYAnchor.constraint(equalTo: centerYAnchor),
                 title.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -8),
             ])
         }
@@ -501,8 +626,7 @@ final class MenuBarDragChip: NSView, NSDraggingSource {
         let pb = NSPasteboardItem()
         pb.setString(id, forType: menuBarDragType)
         let item = NSDraggingItem(pasteboardWriter: pb)
-        let image = snapshot()
-        item.setDraggingFrame(bounds, contents: image)
+        item.setDraggingFrame(bounds, contents: snapshot())
         beginDraggingSession(with: [item], event: event, source: self)
     }
 
