@@ -43,7 +43,7 @@ swiftc -target "$MACOS_TARGET" -O -framework Cocoa -framework AVFoundation -fram
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
   "$HERE/main.swift" "$HERE/window.swift" "$HERE/glass.swift" "$HERE/onboarding.swift" "$HERE/tour.swift" \
   "$HERE/schedule.swift" "$HERE/schedule_ocr.swift" "$HERE/schedule_review.swift" "$HERE/advanced.swift" "$HERE/demo.swift" \
-  "$HERE/recording.swift" "$HERE/math.swift" "$HERE/system_audio.swift" "$HERE/mic_input.swift" "$HERE/live_draft.swift" "$HERE/update.swift" "$HERE/icon_picker.swift" "$HERE/menu_bar.swift" "$HERE/menu_bar_editor.swift" "$HERE/cloud_clients.swift" "$HERE/canvas.swift" "$HERE/hotkey.swift" "$HERE/dictionary.swift" "$HERE/naming_scheme.swift" "$HERE/google_calendar.swift" "$HERE/transfer.swift" \
+  "$HERE/recording.swift" "$HERE/math.swift" "$HERE/system_audio.swift" "$HERE/mic_input.swift" "$HERE/live_draft.swift" "$HERE/update.swift" "$HERE/icon_picker.swift" "$HERE/menu_bar.swift" "$HERE/menu_bar_editor.swift" "$HERE/cloud_clients.swift" "$HERE/canvas.swift" "$HERE/hotkey.swift" "$HERE/dictionary.swift" "$HERE/naming_scheme.swift" "$HERE/google_calendar.swift" "$HERE/transfer.swift" "$HERE/factory_reset.swift" \
   -o "$OUT/Contents/MacOS/Lectern"
 cp "$HERE/Info.plist" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$OUT/Contents/Info.plist"

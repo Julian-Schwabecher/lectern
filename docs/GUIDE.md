@@ -268,9 +268,11 @@ item stays **Record**, **Record system audio**, **One-off recording**, **Open Le
   Mac's microphone, or a desk mic, while AirPods are connected. A named input is used
   until it is unplugged. Quality is Compact (64 kbps), Standard (96 kbps) or High
   (160 kbps). **Rerun onboarding…**, **Set up…**, **More settings…**,
-  **Advanced settings…** and **Check for Updates…** are here too, and **App icon**: the
+  **Advanced settings…**, **Check for Updates…** and **Factory reset…** are here too, and **App icon**: the
   colour in use, which opens to the nine colours, light or dark. **Rerun onboarding…**
-  plays the first-launch walkthrough again.
+  plays the first-launch walkthrough again. **Factory reset…** asks first, then puts
+  every setting back to how Lectern shipped. Recordings, transcripts, word lists,
+  downloaded models, and the recordings folder stay.
 
 The menu has no status line. A message that needs seeing, such as unsaved recordings, no
 microphone access, no permission to record system audio, a failed save or a recording
@@ -1203,6 +1205,13 @@ again.
 **App icon** (Open Lectern → Settings) is kept with the app's own preferences
 (`appIconColour`, `appIconLook`), not in the agents or `setup.json`: Amber, and Automatic on
 macOS 26 and later.
+
+**Factory reset…** (Open Lectern → Settings) asks first, then puts every setting back
+to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming
+scheme, Set up…, More settings…, Advanced settings…, the app icon, the recommended
+models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar
+sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime,
+and the recordings folder stay.
 
 **Hotkeys** (Open Lectern → Settings) is the same kind of preference. There is no
 global shortcut by default (`recordHotKeyCode` is `-1`). Click the control, press a

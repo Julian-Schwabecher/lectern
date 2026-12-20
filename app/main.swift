@@ -46,10 +46,7 @@ let script = pipelineDir.appendingPathComponent("transcribe_meetings.py")
 // signed app.
 let canvasURL: URL? = env["CANVAS_MCP_URL"].flatMap { $0.isEmpty ? nil : URL(string: $0) }
 // Settings, from the status window. The reminder window is in seconds after the class's calendar start.
-UserDefaults.standard.register(defaults: ["reminderOn": true, "reminderMinutes": 10, "micInputUID": ""])
-UserDefaults.standard.register(defaults: MenuBarPref.defaults)
-UserDefaults.standard.register(defaults: AudioPref.defaults)
-UserDefaults.standard.register(defaults: HotkeyPref.defaults)
+registerLecternDefaults()
 var reminderFrom: TimeInterval { TimeInterval(UserDefaults.standard.integer(forKey: "reminderMinutes") * 60) }
 var reminderUntil: TimeInterval { reminderFrom + 420 }
 let idleLimit: TimeInterval = 120
@@ -1539,6 +1536,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onMore = { [unowned self] in self.showMoreSettings() }
         w.onAdvanced = { [unowned self] in self.showAdvanced() }
         w.onCheckForUpdates = { LecternUpdates.shared.updaterController?.checkForUpdates(nil) }
+        w.onFactoryReset = { [unowned self] in self.confirmFactoryReset() }
         w.onRunAccurate = { [unowned self] in self.runAccurate() }
         w.accurateRunning = { [unowned self] in self.accuratePassRunning() }
         w.onOpenTranscripts = { [unowned self] in self.openTranscripts() }
@@ -1779,6 +1777,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             runAdvancedSelftest(URL(fileURLWithPath: args[i + 1]))
             exit(0)
         }
+        // `--selftest-factory-reset <folder>`: seed non-default choices, reset, and write what remains.
+        if let i = args.firstIndex(of: "--selftest-factory-reset"), i + 1 < args.count {
+            runFactoryResetSelftest(URL(fileURLWithPath: args[i + 1]))
+            exit(0)
+        }
         // `--selftest-system-audio <folder>`: the Inbox file format, the lid rule for this mode,
         // the menu, and a real capture when Screen & System Audio Recording is already allowed.
         if let i = args.firstIndex(of: "--selftest-system-audio"), i + 1 < args.count {
@@ -1929,6 +1932,42 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func showMoreSettings() { openSetup(loadSetup() ?? Setup(), more: true) }
     @objc private func showAdvanced() { advancedWindow.show() }
+
+    /// Settings → Factory reset…. Asks first, then puts every choice back to a new install.
+    private func confirmFactoryReset() {
+        if isRecording {
+            let busy = NSAlert()
+            busy.messageText = "Stop the recording first"
+            busy.informativeText = "Factory reset waits until the current recording is saved."
+            busy.addButton(withTitle: "OK")
+            NSApp.activate(ignoringOtherApps: true)
+            busy.runModal()
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Factory reset Lectern?"
+        alert.informativeText = "Settings, models, naming, the menu bar, integrations, and Advanced settings go back to their defaults. Canvas, cloud keys, and Lectern's Google Calendar sign-in are forgotten. Recordings, transcripts, word lists, downloaded models, and the recordings folder stay."
+        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: "Cancel")
+        if #available(macOS 11, *) { alert.buttons.first?.hasDestructiveAction = true }
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        applyFactoryReset()
+    }
+
+    private func applyFactoryReset() {
+        _ = factoryResetLectern()
+        asked = [:]
+        slots = []
+        uploadedName = nil
+        uploadedStart = nil
+        uploadedEnd = nil
+        applyMenuBar()
+        RecordHotKeyCenter.shared.applyFromDefaults()
+        fetchSchedule()
+        statusWindowCache?.reloadAfterFactoryReset()
+        refresh()
+    }
 
     // MARK: what install.sh leaves to the app
     // install.sh builds Lectern.app. After that, the app installs its private Python and ffmpeg

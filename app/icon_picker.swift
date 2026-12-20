@@ -166,6 +166,12 @@ enum AppIcon {
 
     private static var watchers: [Any] = []
 
+    /// Apply the saved colour again after a factory reset, even when the Dock already shows that drawing.
+    static func reload() {
+        applied = nil
+        refresh()
+    }
+
     /// Set the icon at launch and keep it in step with macOS: Light and Dark Mode, and the icon style.
     static func start() {
         refresh()

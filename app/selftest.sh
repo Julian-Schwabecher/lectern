@@ -389,7 +389,7 @@ check "status: a running accurate pass shows as an active job" \
   "$([[ "$R" == *'Active job'* ]] && print yes || print no) $([[ "$R" == *'Accurate pass running…'* ]] && print yes || print no) $([[ "$R" == *'Run accurate pass now'* ]] && print yes || print no)" \
   "yes yes no"
 check "status: the rest of the settings" \
-  "$(got 'Rerun onboarding…') $(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…') $(got 'Check for Updates…')" "yes yes yes yes yes"
+  "$(got 'Rerun onboarding…') $(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…') $(got 'Check for Updates…') $(got 'Factory reset…')" "yes yes yes yes yes yes"
 MENU="$(cat "$OUT/status/menu.txt" 2>/dev/null)"
 want=$'●  Record\nRecord system audio\nRecord for class\n  Calculus\n  Physics\n  Praxis\nOne-off recording\nOpen Lectern\nQuit'
 check "menu: record, system audio, open the app, quit" "$MENU" "$want"
@@ -565,6 +565,18 @@ check "advanced: saved to both passes; a cleared field goes back to the default"
 check "advanced: the watchdog's threshold, and setup.json keeps them all" \
   "$(gotp EnvironmentVariables.DRAFT_DAYS "$OUT/adv/agents/com.$USER.meeting-transcriber.watchdog.plist") $(/usr/bin/jq -r '.advanced | to_entries | map("\(.key)=\(.value)") | sort | join(",")' "$OUT/adv/setup.json")" \
   "5 DIARIZER=nemotron,DRAFT_DAYS=5,SETTLE_SECONDS=90"
+
+# Factory reset: Settings shows the button, and a reset puts choices back without touching recordings.
+mkdir -p "$OUT/reset/agents" "$OUT/reset/work" "$OUT/reset/meetings/Inbox" "$OUT/reset/meetings/Transcripts" "$OUT/reset/meetings/Vocab"
+SETUP_FILE="$OUT/reset/setup.json" LAUNCH_AGENTS_DIR="$OUT/reset/agents" MODEL_CONFIG="$OUT/reset/models.json" \
+  WORK_DIR="$OUT/reset/work" NAMING_CONFIG="$OUT/reset/naming.json" CLOUD_CLIENTS="$OUT/reset/cloud-clients.json" \
+  CANVAS_FILE="$OUT/reset/canvas.json" CANVAS_TOKEN_FILE="$OUT/reset/canvas-token.json" \
+  MEETINGS_DIR="$OUT/reset/meetings" "$BIN" --selftest-factory-reset "$OUT/reset"
+RESET="$(cat "$OUT/reset/reset.txt" 2>/dev/null)"
+rhas() { [[ "$RESET" == *"$1"* ]] && print yes || print no }
+check "factory reset: choices go back to the defaults, recordings and word lists stay" \
+  "$(tail -1 "$OUT/reset/reset.txt" 2>/dev/null) $(rhas 'transcript stays: yes') $(rhas 'word list stays: yes') $(rhas 'cloud gone: yes') $(rhas 'canvas gone: yes') $(rhas 'classifier rules: yes') $(rhas 'settle default: yes') $(rhas 'settings reset row: yes')" \
+  "OK yes yes yes yes yes yes yes"
 
 # --apply-setup (what install.sh runs): setup.json's choices onto freshly written agents.
 mkdir -p "$OUT/apply/agents"

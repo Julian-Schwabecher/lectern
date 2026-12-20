@@ -221,6 +221,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onMore: () -> Void = {}
     var onAdvanced: () -> Void = {}
     var onCheckForUpdates: () -> Void = {}
+    var onFactoryReset: () -> Void = {}
     var onRunAccurate: () -> Void = {}
     var accurateRunning: () -> Bool = { false }
     var onOpenTranscripts: () -> Void = {}
@@ -1822,6 +1823,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         setup.add(formRow("Check for Updates…", subtitle: "Install a newer Lectern from GitHub.",
                           icon: IconTile("arrow.down.circle.fill", color: .systemGreen),
                           accessory: glassButton("Check", target: self, action: #selector(updatesClicked))), separatorInset: 48)
+        setup.add(formRow("Factory reset…", subtitle: "Put every setting back to how Lectern shipped. Recordings and transcripts stay.",
+                          icon: IconTile("arrow.counterclockwise", color: .systemRed),
+                          accessory: glassButton("Reset", role: .destructive, target: self, action: #selector(factoryResetClicked))),
+                  separatorInset: 48)
         page.section("Setup", setup)
 
         page.section("App icon", iconPicker.card, footnote: iconPicker.footnote)
@@ -1841,6 +1846,17 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func moreClicked() { onMore() }
     @objc private func advancedClicked() { onAdvanced() }
     @objc private func updatesClicked() { onCheckForUpdates() }
+    @objc private func factoryResetClicked() { onFactoryReset() }
+
+    /// After Settings → Factory reset…: drop typed Canvas secrets and refill every page from the defaults.
+    func reloadAfterFactoryReset() {
+        canvasURLDraft = ""
+        canvasTokenDraft = ""
+        canvasTokenField.stringValue = ""
+        canvasURLField.stringValue = ""
+        canvasNote = ""
+        fillAllPages()
+    }
 
     private func syncSettings() {
         let d = UserDefaults.standard

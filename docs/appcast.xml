@@ -235,5 +235,19 @@ This is the first release Lectern can install from GitHub.
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.16/Lectern-0.0.16.zip" sparkle:edSignature="LW+ue9Vnwilu3Y5pSFdf4JD1nd6jP96EXvXdPyntt/MMXhWWT9EcE22r1bbzuVEyV740o1k/8ke9d+DCbdFBBQ==" length="16651139" type="application/octet-stream" />
     </item>
+    <item>
+      <title>Lectern 0.0.17</title>
+      <sparkle:version>16</sparkle:version>
+      <sparkle:shortVersionString>0.0.17</sparkle:shortVersionString>
+      <pubDate>Sun, 20 Dec 2026 22:34:33 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 0.0.17
+
+- Settings → Factory reset… asks first, then puts every setting back to how Lectern shipped. Recordings, transcripts, word lists, downloaded models, and the recordings folder stay.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.17.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.17/Lectern-0.0.17.zip" sparkle:edSignature="tgUMeTudgS3Ke6TEhOLZsNFSE9y6T+t9doNG8R/k9A+VlUAz146N4X2QIMUlcKXB6a9+vGH0e4DIYOWpBH8VDQ==" length="16726012" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>
