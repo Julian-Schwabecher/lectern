@@ -165,5 +165,24 @@ This is the first release Lectern can install from GitHub.
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.12/Lectern-0.0.12.zip" sparkle:edSignature="W5kI7aBJGtbFSEHRZ61wccCnsYvYYKT9ixFkEGrQXTPFHJVf7kbanHpvQ+lEc2hJYKFeuPP6loLtGYZtfd3lAw==" length="16457352" type="application/octet-stream" />
     </item>
+    <item>
+      <title>Lectern 0.0.13</title>
+      <sparkle:version>12</sparkle:version>
+      <sparkle:shortVersionString>0.0.13</sparkle:shortVersionString>
+      <pubDate>Sun, 20 Dec 2026 00:39:02 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 0.0.13
+
+- Integrations → Canvas has Remove on a pulled course that is not a class. Check classes will not bring it back.
+- Settings → Naming scheme builds a lecture name from date, class, course code, lecture number, topic, and separators.
+- Settings → Menu bar → Customize menu… opens the drag-and-drop editor in its own window.
+- Spoken maths such as “a plus b all squared” is parsed as one formula.
+- The first-launch tour starts with adding a timetable. The recording waveform moves more slowly.
+- The imported schedule window uses system colours, system fonts, and a Calendar-style week grid.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.13.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.13/Lectern-0.0.13.zip" sparkle:edSignature="tRgk7E2JnBeJ5QgkKWmW9+Ujaso2Wu1B8NwXhgFUUffDwqqz0RZbpJMqR08sJ5eAbZgCk4w7IgEh2dKqHUIEDA==" length="16494100" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>
