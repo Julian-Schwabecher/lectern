@@ -95,23 +95,11 @@ Optional extras: `poppler` for slide markers, the [Claude Code](https://claude.c
 
 ## How it works
 
-```
- MacBook (menu bar / terminal) ─┐
- audio files, Otter.ai exports ─┴──▶ iCloud Drive/Meetings/Inbox
-                                             │ launchd sees new files
-                                             ▼
-                      Fast pass: Cohere Transcribe 2.0 Nano + pyannote on the Neural Engine
-                                             │  sort into a class (timetable + vocabulary)
-                                             ▼
-                      Transcripts/<Class>/2026-11-04 14.10 Calculus.md  (+ .srt, .json)
-                                             │  overnight, on power (or on your GPU box)
-                                             ▼
-                      Accurate pass: Cohere Transcribe 2.0
-                      → Instructor/Student labels, audio rating, slide markers, notes
-                      → a copy in your course folder (@folder)
-```
+<p align="center">
+  <img src="docs/images/pipeline.png" width="980" alt="Pipeline diagram: a Calculus lecture enters as audio, Cohere Nano drafts the words, pyannote adds speaker labels, Qwen names the lecture, then the draft waits overnight. Cohere Transcribe 2.0 rereads it, and the Calculus word list corrects epsilon delta to epsilon-delta.">
+</p>
 
-Everything is plain files: Markdown transcripts, JSON, and word lists you can edit by hand.
+The accurate pass can also run on your own GPU machine as soon as a draft is ready. Everything is plain files: Markdown transcripts, JSON, and word lists you can edit by hand.
 
 ## Accuracy
 

@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="920" viewBox="0 0 1400 920" role="img" aria-labelledby="title desc">
+  <title id="title">Lectern on-device transcription pipeline</title>
+  <desc id="desc">Academic pipeline: capture, live Nano draft, fast pass with pyannote and Qwen naming, overnight hold, then Cohere Transcribe 2.0 accurate pass.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0.6 0.7 L7.2 4 L0.6 7.3" fill="#1c2230"/>
+    </marker>
+  </defs>
+
+  <rect width="1400" height="920" fill="#fbfaf7"/>
+  <rect x="10" y="10" width="1380" height="900" fill="none" stroke="#1c2230" stroke-width="1.2"/>
+
+  <!-- title -->
+  <g font-family="Liberation Serif, DejaVu Serif, serif" fill="#1c2230">
+    <text x="32" y="42" font-size="13" letter-spacing="1.8">LECTERN</text>
+    <text x="32" y="70" font-size="26">On-device lecture transcription pipeline</text>
+  </g>
+  <text x="32" y="92" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="13" fill="#5c6573">Two-pass ASR on one MacBook: a same-day draft, then a gated overnight re-transcription. Audio remains local by default.</text>
+
+  <!-- legend -->
+  <g font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11" fill="#1c2230">
+    <rect x="980" y="28" width="14" height="14" fill="#fff" stroke="#1c2230"/>
+    <text x="1000" y="39">Process</text>
+    <rect x="1064" y="28" width="14" height="14" fill="#f3efe6" stroke="#1c2230"/>
+    <text x="1084" y="39">Data</text>
+    <rect x="1124" y="28" width="14" height="14" fill="#fff" stroke="#1c2230" stroke-dasharray="3 2"/>
+    <text x="1144" y="39">Gate</text>
+    <rect x="1184" y="28" width="14" height="14" fill="#eef3ea" stroke="#1f6b4a"/>
+    <text x="1204" y="39">Output</text>
+  </g>
+
+  <!-- ========== LANE A: CAPTURE ========== -->
+  <rect x="24" y="112" width="1352" height="168" fill="#f4f1ea" stroke="#cfc8ba"/>
+  <text x="36" y="134" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11" font-weight="700" letter-spacing="1.2" fill="#9a4e00">A  CAPTURE</text>
+  <text x="132" y="134" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11" fill="#5c6573">in class, or later from a file</text>
+
+  <g font-family="Liberation Sans, DejaVu Sans, sans-serif">
+    <!-- sources -->
+    <rect x="36" y="148" width="196" height="112" fill="#f3efe6" stroke="#1c2230"/>
+    <text x="48" y="168" font-size="11" font-weight="700" fill="#5c6573">D1  Sources</text>
+    <text x="48" y="190" font-size="13" fill="#1c2230">Microphone, menu bar</text>
+    <text x="48" y="210" font-size="13" fill="#1c2230">System audio, one app</text>
+    <text x="48" y="230" font-size="13" fill="#1c2230">Dropped audio / video</text>
+    <text x="48" y="250" font-size="12" fill="#5c6573">Otter export optional</text>
+
+    <path d="M236 204h28" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
+
+    <rect x="272" y="148" width="220" height="112" fill="#fff" stroke="#1c2230"/>
+    <text x="284" y="168" font-size="11" font-weight="700" fill="#5c6573">P1  Record</text>
+    <text x="284" y="190" font-size="13" fill="#1c2230">PCM CAF, 48 kHz mono</text>
+    <text x="284" y="210" font-size="13" fill="#1c2230">Readable before Stop</text>
+    <text x="284" y="230" font-size="13" fill="#1c2230">Lid close ends mic take</text>
+    <text x="284" y="250" font-size="12" fill="#5c6573">Marks sidecar optional</text>
+
+    <path d="M496 204h28" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
+
+    <rect x="532" y="148" width="248" height="112" fill="#fff" stroke="#1c2230"/>
+    <text x="544" y="168" font-size="11" font-weight="700" fill="#5c6573">P2  Live Nano draft</text>
+    <text x="544" y="190" font-size="13" fill="#1c2230">Cohere Transcribe 2.0 Nano</text>
+    <text x="544" y="210" font-size="13" fill="#1c2230">Neural Engine, ~90 s bursts</text>
+    <text x="544" y="230" font-size="13" fill="#1c2230">Cache words, then sleep</text>
+    <text x="544" y="250" font-size="12" fill="#5c6573">live-draft.json, no speakers yet</text>
+
+    <path d="M784 204h28" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
+
+    <rect x="820" y="148" width="220" height="112" fill="#f3efe6" stroke="#1c2230"/>
+    <text x="832" y="168" font-size="11" font-weight="700" fill="#5c6573">D2  Inbox</text>
+    <text x="832" y="190" font-size="13" fill="#1c2230">Stop writes .m4a</text>
+    <text x="832" y="210" font-size="13" fill="#1c2230">Meetings/Inbox</text>
+    <text x="832" y="230" font-size="13" fill="#1c2230">launchd sees new files</text>
+    <text x="832" y="250" font-size="12" fill="#5c6573">Dropped files settle 60 s</text>
+
+    <path d="M1044 204h28" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
+
+    <rect x="1080" y="148" width="276" height="112" fill="#f3efe6" stroke="#1c2230"/>
+    <text x="1092" y="168" font-size="11" font-weight="700" fill="#5c6573">D3  Model input</text>
+    <text x="1092" y="190" font-size="13" fill="#1c2230">ffmpeg → 16 kHz mono WAV</text>
+    <text x="1092" y="210" font-size="13" fill="#1c2230">Acoustics: peak, loudness,</text>
+    <text x="1092" y="230" font-size="13" fill="#1c2230">clipping, rumble</text>
+    <text x="1092" y="250" font-size="12" fill="#5c6573">Same WAV for both passes</text>
+  </g>
+
+  <path d="M700 280v16" stroke="#1c2230" stroke-width="1.2"/>
+  <path d="M695 294 L700 302 L705 294" fill="none" stroke="#1c2230" stroke-width="1.2" stroke-linejoin="round"/>
+
+  <!-- ========== LANE B: FAST PASS ========== -->
+  <rect x="24" y="310" width="1352" height="214" fill="#f4f1ea" stroke="#cfc8ba"/>
+  <text x="36" y="332" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11" font-weight="700" letter-spacing="1.2" fill="#9a4e00">B  FAST PASS</text>
+  <text x="148" y="332" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11" fill="#5c6573">minutes after Stop · draft status</text>
+
+  <g font-family="Liberation Sans, DejaVu Sans, sans-serif">
+    <rect x="36" y="346" width="248" height="156" fill="#fff" stroke="#1c2230"/>
+    <text x="48" y="366" font-size="11" font-weight="700" fill="#5c6573">P3  ASR draft</text>
+    <text x="48" y="388" font-size="13" fill="#1c2230">Cohere Transcribe 2.0 Nano</text>
+    <text x="48" y="408" font-size="13" fill="#1c2230">Reuse live word cache</text>
+    <text x="48" y="428" font-size="13" fill="#1c2230">else transcribe the file</text>
+    <text x="48" y="448" font-size="13" fill="#1c2230">Word timestamps</text>
+    <text x="48" y="472" font-size="12" fill="#5c6573">macOS 13 falls back to</text>
+    <text x="48" y="488" font-size="12" fill="#5c6573">Parakeet v2</text>
+
+    <path d="M288 424h24" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
+
+    <rect x="320" y="346" width="248" height="156" fill="#fff" stroke="#1c2230"/>
+    <text x="332" y="366" font-size="11" font-weight="700" fill="#5c6573">P4  Diarization</text>
+    <text x="332" y="388" font-size="13" fill="#1c2230">pyannote community-1</text>
+    <text x="332" y="408" font-size="13" fill="#1c2230">Who spoke when</text>
+    <text x="332" y="428" font-size="13" fill="#1c2230">Headcount hint from name</text>
+    <text x="332" y="448" font-size="13" fill="#1c2230">Merge words onto turns</text>
+    <text x="332" y="472" font-size="12" fill="#5c6573">Labels: Speaker 1, 2, …</text>
+    <text x="332" y="488" font-size="12" fill="#5c6573">Nemotron 3 optional</text>
+
+    <path d="M572 424h24" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
+
+    <rect x="604" y="346" width="248" height="156" fill="#fff" stroke="#1c2230"/>
+    <text x="616" y="366" font-size="11" font-weight="700" fill="#5c6573">P5  Class assignment</text>
+    <text x="616" y="388" font-size="13" fill="#1c2230">Timetable slot history</text>
+    <text x="616" y="408" font-size="13" fill="#1c2230">Class vocabulary score</text>
+    <text x="616" y="428" font-size="13" fill="#1c2230">On-device sentence match</text>
+    <text x="616" y="448" font-size="13" fill="#1c2230">Unsure files stay unsorted</text>
+    <text x="616" y="472" font-size="12" fill="#5c6573">Haiku sorting is opt-in</text>
+    <text x="616" y="488" font-size="12" fill="#5c6573">and off by default</text>
+
+    <path d="M856 424h24" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
+
+    <rect x="888" y="346" width="228" height="156" fill="#fff" stroke="#1c2230"/>
+    <text x="900" y="366" font-size="11" font-weight="700" fill="#5c6573">P6  Lecture naming</text>
+    <text x="900" y="388" font-size="13" fill="#1c2230">Qwen3-0.6B, 4-bit MLX</text>
+    <text x="900" y="408" font-size="13" fill="#1c2230">Reads the draft text</text>
+    <text x="900" y="428" font-size="13" fill="#1c2230">Writes a 2–6 word topic</text>
+    <text x="900" y="448" font-size="13" fill="#1c2230">Generic names only</text>
+    <text x="900" y="472" font-size="12" fill="#5c6573">Does not assign speakers</text>
+    <text x="900" y="488" font-size="12" fill="#5c6573">Failure does not block ASR</text>
+
+    <path d="M1120 424h24" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
+
+    <rect x="1152" y="346" width="204" height="156" fill="#eef3ea" stroke="#1f6b4a"/>
+    <text x="1164" y="366" font-size="11" font-weight="700" fill="#1f6b4a">D4  Draft files</text>
+    <text x="1164" y="388" font-size="13" fill="#1c2230">Transcripts/&lt;Class&gt;/</text>
+    <text x="1164" y="408" font-size="13" fill="#1c2230">stem.md  .srt  .json</text>
+    <text x="1164" y="428" font-size="13" fill="#1c2230">status: draft</text>
+    <text x="1164" y="448" font-size="13" fill="#1c2230">Audio → Processed/</text>
+    <text x="1164" y="472" font-size="12" fill="#5c6573">Readable the same day</text>
+    <text x="1164" y="488" font-size="12" fill="#5c6573">index.json updated</text>
+  </g>
+
+  <path d="M700 524v16" stroke="#1c2230" stroke-width="1.2"/>
+  <path d="M695 538 L700 546 L705 538" fill="none" stroke="#1c2230" stroke-width="1.2" stroke-linejoin="round"/>
+
+  <!-- ========== LANE C: HOLD ========== -->
+  <rect x="24" y="554" width="1352" height="88" fill="#f4f1ea" stroke="#cfc8ba"/>
+  <text x="36" y="576" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11" font-weight="700" letter-spacing="1.2" fill="#2c3d6b">C  HOLD</text>
+  <text x="108" y="576" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11" fill="#5c6573">draft remains the readable transcript until the gate opens</text>
+
+  <g font-family="Liberation Sans, DejaVu Sans, sans-serif">
+    <rect x="36" y="588" width="1320" height="42" fill="#fff" stroke="#1c2230" stroke-dasharray="5 3"/>
+    <text x="52" y="614" font-size="13" fill="#1c2230">G1  Nightly agent, every 30 min</text>
+    <text x="280" y="614" font-size="13" fill="#1c2230">·</text>
+    <text x="298" y="614" font-size="13" fill="#1c2230">01:00–07:00</text>
+    <text x="400" y="614" font-size="13" fill="#1c2230">·</text>
+    <text x="418" y="614" font-size="13" fill="#1c2230">AC power</text>
+    <text x="500" y="614" font-size="13" fill="#1c2230">·</text>
+    <text x="518" y="614" font-size="13" fill="#1c2230">Mac awake</text>
+    <text x="610" y="614" font-size="13" fill="#1c2230">·</text>
+    <text x="628" y="614" font-size="13" fill="#1c2230">optional wake 01:30</text>
+    <text x="790" y="614" font-size="13" fill="#1c2230">·</text>
+    <text x="808" y="614" font-size="13" fill="#1c2230">stops at 07:00 or unplug; resumes next night</text>
+  </g>
+
+  <path d="M700 642v16" stroke="#1c2230" stroke-width="1.2"/>
+  <path d="M695 656 L700 664 L705 656" fill="none" stroke="#1c2230" stroke-width="1.2" stroke-linejoin="round"/>
+
+  <!-- ========== LANE D: ACCURATE ========== -->
+  <rect x="24" y="672" width="1352" height="196" fill="#f4f1ea" stroke="#cfc8ba"/>
+  <text x="36" y="694" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11" font-weight="700" letter-spacing="1.2" fill="#1f6b4a">D  ACCURATE PASS</text>
+  <text x="188" y="694" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="11" fill="#5c6573">overnight on this Mac · default Cohere Transcribe 2.0</text>
+
+  <g font-family="Liberation Sans, DejaVu Sans, sans-serif">
+    <rect x="36" y="708" width="248" height="140" fill="#fff" stroke="#1c2230"/>
+    <text x="48" y="728" font-size="11" font-weight="700" fill="#5c6573">P7  Segment</text>
+    <text x="48" y="750" font-size="13" fill="#1c2230">One unit per draft sentence</text>
+    <text x="48" y="770" font-size="13" fill="#1c2230">Plus speech the draft missed</text>
+    <text x="48" y="790" font-size="13" fill="#1c2230">Pieces ≤ 30 s, cut at pauses</text>
+    <text x="48" y="814" font-size="12" fill="#5c6573">Speaker times kept from P4</text>
+    <text x="48" y="830" font-size="12" fill="#5c6573">Retry length 15 s</text>
+
+    <path d="M288 778h24" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
+
+    <rect x="320" y="708" width="248" height="140" fill="#fff" stroke="#1c2230"/>
+    <text x="332" y="728" font-size="11" font-weight="700" fill="#5c6573">P8  Re-transcribe</text>
+    <text x="332" y="750" font-size="13" fill="#1c2230">Cohere Transcribe 2.0</text>
+    <text x="332" y="770" font-size="13" fill="#1c2230">mlx-audio on this Mac</text>
+    <text x="332" y="790" font-size="13" fill="#1c2230">Class aliases applied</text>
+    <text x="332" y="814" font-size="12" fill="#5c6573">Qwen3-ASR optional</text>
+    <text x="332" y="830" font-size="12" fill="#5c6573">8 GB Mac: Nano again</text>
+
+    <path d="M572 778h24" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
+
+    <rect x="604" y="708" width="248" height="140" fill="#fff" stroke="#1c2230"/>
+    <text x="616" y="728" font-size="11" font-weight="700" fill="#5c6573">P9  Check against draft</text>
+    <text x="616" y="750" font-size="13" fill="#1c2230">Reject decoding loops</text>
+    <text x="616" y="770" font-size="13" fill="#1c2230">Reject length mismatch</text>
+    <text x="616" y="790" font-size="13" fill="#1c2230">Retry failed sentences</text>
+    <text x="616" y="814" font-size="12" fill="#5c6573">Else keep draft text</text>
+    <text x="616" y="830" font-size="12" fill="#5c6573">marked [unclear]</text>
+
+    <path d="M856 778h24" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
+
+    <rect x="888" y="708" width="228" height="140" fill="#fff" stroke="#1c2230"/>
+    <text x="900" y="728" font-size="11" font-weight="700" fill="#5c6573">P10  Lecture finish</text>
+    <text x="900" y="750" font-size="13" fill="#1c2230">Instructor / Student N</text>
+    <text x="900" y="770" font-size="13" fill="#1c2230">if one voice ≥ 60% time</text>
+    <text x="900" y="790" font-size="13" fill="#1c2230">Quality: good / fair / poor</text>
+    <text x="900" y="814" font-size="12" fill="#5c6573">Chapters at long pauses</text>
+    <text x="900" y="830" font-size="12" fill="#5c6573">Slide markers if PDFs match</text>
+
+    <path d="M1120 778h24" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
+
+    <rect x="1152" y="708" width="204" height="140" fill="#eef3ea" stroke="#1f6b4a"/>
+    <text x="1164" y="728" font-size="11" font-weight="700" fill="#1f6b4a">D5  Final files</text>
+    <text x="1164" y="750" font-size="13" fill="#1c2230">status: accurate</text>
+    <text x="1164" y="770" font-size="13" fill="#1c2230">Draft kept as .fast.*</text>
+    <text x="1164" y="790" font-size="13" fill="#1c2230">Copy to course @folder</text>
+    <text x="1164" y="814" font-size="12" fill="#5c6573">Notes optional, off</text>
+    <text x="1164" y="830" font-size="12" fill="#5c6573">by default</text>
+  </g>
+
+  <text x="32" y="892" font-family="Liberation Serif, DejaVu Serif, serif" font-size="12" fill="#5c6573">Figure. Default path on a 16 GB Mac. A named GPU host or cloud client can run the accurate pass earlier; speaker labels still run here.</text>
+</svg>

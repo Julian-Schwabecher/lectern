@@ -23,6 +23,10 @@ the timetable and word lists alone and nothing leaves the Mac.
 Canvas, and Lectern reads your classes and their documents to write the word lists.
 The documents stay on this Mac.
 
+<p align="center">
+  <img src="images/pipeline-detail.png" width="960" alt="Detailed Lectern pipeline: capture, live Nano draft, fast pass with pyannote and Qwen naming, overnight hold, then the accurate pass.">
+</p>
+
 ```
 MacBook ──record──▶ PCM CAF (readable while the class is still going)
                        │  every ~90 s: draft that stretch at full speed, then sleep
