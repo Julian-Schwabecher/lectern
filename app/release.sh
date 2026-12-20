@@ -1,7 +1,7 @@
 #!/bin/zsh
-# Build a Lectern release zip, sign it with the Sparkle key in the login keychain,
-# and add it to docs/appcast.xml. Publish the zip with:
-#   gh release create "v$VERSION" "app/build/Lectern-$VERSION.zip" --title "Lectern $VERSION" --notes-file "docs/releases/$VERSION.md"
+# Build a Lectern release zip and DMG, sign the zip with the Sparkle key in the login keychain,
+# and add it to docs/appcast.xml. Publish both files with:
+#   gh release create "v$VERSION" "app/build/Lectern-$VERSION.zip" "app/build/Lectern-$VERSION.dmg" "app/build/Lectern.dmg" --title "Lectern $VERSION" --notes-file "docs/releases/$VERSION.md"
 # then commit docs/appcast.xml and docs/releases and push main so GitHub Pages serves the new feed.
 # Write the notes first in docs/releases/<version>.md.
 #   app/release.sh 0.0.12 11
@@ -33,6 +33,7 @@ ZIP="$HERE/build/Lectern-$VERSION.zip"
 rm -f "$ZIP"
 # ditto keeps the symlinks inside Sparkle.framework. A zip that follows them breaks the signature.
 ditto -c -k --sequesterRsrc --keepParent "$HERE/build/Lectern.app" "$ZIP"
+"$HERE/dmg.sh" "$VERSION"
 
 SIGN="$HERE/build/sparkle-2.11.0/bin/sign_update"
 if [[ ! -x "$SIGN" ]]; then

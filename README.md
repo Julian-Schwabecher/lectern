@@ -73,15 +73,21 @@ Some optional features send data off the Mac. Each is off until you turn it on:
 
 ## Install
 
-You need an Apple Silicon Mac (M1 or later) on macOS 13 or later and [Xcode Command Line Tools](https://developer.apple.com/xcode/resources/) (`xcode-select --install`). The installer builds Lectern.app. After that, the app puts a private Python and ffmpeg in Lectern's own folder. It does not install Homebrew packages or change the system Python.
+You need an Apple Silicon Mac (M1 or later) on macOS 13 or later.
+
+1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg).
+2. Open the disk image and drag **Lectern** into **Applications**.
+3. Open Lectern from Applications. The first launch puts a private Python and ffmpeg in Lectern's own folder, then downloads the models. It does not install Homebrew packages or change the system Python.
+
+Lectern is the Dock app, the menu bar, and the transcriber. It starts at login.
+
+To build from source instead, install [Xcode Command Line Tools](https://developer.apple.com/xcode/resources/) (`xcode-select --install`), then:
 
 ```sh
 git clone https://github.com/Julian-Schwabecher/lectern.git
 cd lectern
 ./install.sh
 ```
-
-The installer builds Lectern.app: the Dock app, the menu bar, and the transcriber. It starts at login. Once the app is built, it installs its Python and ffmpeg, and downloads the models.
 
 On first launch, **Set up…** asks where recordings go, which models to use, and whether to wake this Mac at 1:30 for the overnight pass. That pass runs only while the Mac is plugged in.
 

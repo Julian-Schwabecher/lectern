@@ -1271,12 +1271,84 @@ func installWatchdog() {
     p.waitUntilExit()
 }
 
+func appIsInApplications() -> Bool {
+    let path = Bundle.main.bundlePath
+    return path.hasPrefix("/Applications/") || path.hasPrefix(home.appendingPathComponent("Applications").path + "/")
+}
+
+func appShouldMoveToApplications() -> Bool {
+    if appIsInApplications() { return false }
+    let path = Bundle.main.bundlePath
+    return path.hasPrefix("/Volumes/") || path.contains("/Downloads/")
+}
+
+/// Keep Lectern in the menu bar after login. A DMG install has no install.sh to write this.
+func installLoginItem() {
+    if env["LAUNCH_AGENTS_DIR"] != nil { return }
+    guard let label = Bundle.main.bundleIdentifier, !label.isEmpty else { return }
+    let plist = launchAgentsDir.appendingPathComponent("\(label).plist")
+    let binary = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/Lectern").path
+    if let root = NSDictionary(contentsOf: plist) as? [String: Any],
+       let args = root["ProgramArguments"] as? [String], args == [binary] {
+        return
+    }
+    let root: [String: Any] = [
+        "Label": label,
+        "ProgramArguments": [binary],
+        "RunAtLoad": true,
+        "KeepAlive": false,
+    ]
+    try? FileManager.default.createDirectory(at: launchAgentsDir, withIntermediateDirectories: true)
+    guard (root as NSDictionary).write(to: plist, atomically: true) else { return }
+    bootAgent(label, plist)
+}
+
+/// Copy a DMG or Downloads launch into Applications, then reopen that copy.
+/// Returns true when this process should quit because the Applications copy is opening.
+func offerMoveToApplications() -> Bool {
+    if env["LAUNCH_AGENTS_DIR"] != nil { return false }
+    if !appShouldMoveToApplications() { return false }
+    let alert = NSAlert()
+    alert.messageText = "Move Lectern to Applications?"
+    alert.informativeText = "Lectern works best from the Applications folder, so microphone and calendar permission stay with that copy."
+    alert.addButton(withTitle: "Move to Applications")
+    alert.addButton(withTitle: "Not now")
+    guard alert.runModal() == .alertFirstButtonReturn else { return false }
+    let dest = URL(fileURLWithPath: "/Applications/Lectern.app")
+    let source = Bundle.main.bundleURL
+    do {
+        if FileManager.default.fileExists(atPath: dest.path) {
+            try FileManager.default.removeItem(at: dest)
+        }
+        try FileManager.default.copyItem(at: source, to: dest)
+    } catch {
+        let fallback = home.appendingPathComponent("Applications/Lectern.app")
+        do {
+            try FileManager.default.createDirectory(at: fallback.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: fallback.path) {
+                try FileManager.default.removeItem(at: fallback)
+            }
+            try FileManager.default.copyItem(at: source, to: fallback)
+            NSWorkspace.shared.openApplication(at: fallback, configuration: NSWorkspace.OpenConfiguration())
+            return true
+        } catch {
+            let fail = NSAlert()
+            fail.messageText = "Could not move Lectern to Applications"
+            fail.informativeText = error.localizedDescription
+            fail.runModal()
+            return false
+        }
+    }
+    NSWorkspace.shared.openApplication(at: dest, configuration: NSWorkspace.OpenConfiguration())
+    return true
+}
+
 /// Point the draft, the overnight pass and the watchdog at this copy of Lectern. Empty when nothing is wrong.
 func refreshPipelineAgents() -> [String] {
     if env["LAUNCH_AGENTS_DIR"] != nil { return [] }
     let py = pipelinePython()
     guard FileManager.default.fileExists(atPath: py) else {
-        return ["Lectern's Python is missing. Run install.sh."]
+        return ["Lectern's Python is missing."]
     }
     guard FileManager.default.fileExists(atPath: script.path) else {
         return ["The transcriber is missing from the Lectern app."]
@@ -1303,7 +1375,7 @@ func refreshPipelineAgents() -> [String] {
     installWatchdog()
     var notes: [String] = []
     if !FileManager.default.isExecutableFile(atPath: fluidBinary()) {
-        notes.append("The draft model is missing from the Lectern app. Run install.sh.")
+        notes.append("The draft model is missing from the Lectern app.")
     }
     if busy || nightBusy {
         notes.append("A transcript is in progress. Lectern switches that pass to the app when it finishes.")
@@ -1804,9 +1876,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             exit(0)
         }
         if args.contains(where: { $0.hasPrefix("--selftest") }) { return }
+        if offerMoveToApplications() {
+            NSApp.terminate(nil)
+            return
+        }
         RecordHotKeyCenter.shared.onPress = { [weak self] in self?.recordFromHotKey() }
         RecordHotKeyCenter.shared.applyFromDefaults()
         migrateLecternSupport()
+        installLoginItem()
         let pipelineNotes = refreshPipelineAgents()
         if status.isEmpty, !pipelineNotes.isEmpty { status = pipelineNotes.joined(separator: " ") }
         decideOnboarding()

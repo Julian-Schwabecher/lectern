@@ -626,7 +626,7 @@
     <h1>Your lectures, transcribed.<br><em>On your own Mac.</em></h1>
     <p class="lede">Press record in the menu bar. Lectern gives you a speaker-labelled draft in minutes and a more accurate transcript overnight, filed under the right course, without uploading a second of audio.</p>
     <div class="cta-row">
-      <a class="btn btn-primary" href="#install"><svg class="i"><use href="#i-down"/></svg>Install on your Mac</a>
+      <a class="btn btn-primary" href="https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg"><svg class="i"><use href="#i-down"/></svg>Download for Mac</a>
       <a class="btn btn-ghost" href="https://github.com/Julian-Schwabecher/lectern"><svg class="i f"><use href="#i-github"/></svg>View on GitHub</a>
     </div>
     <ul class="facts">
@@ -944,30 +944,19 @@ civility</pre>
       <p class="eyebrow">Get started</p>
       <h2>Install <span class="lo">in a few minutes.</span></h2>
       <ol class="steps">
-        <li>You need an Apple Silicon Mac and Xcode Command Line Tools. The installer builds Lectern. After that, the app keeps Python and ffmpeg in its own folder and downloads the models.</li>
-        <li>Clone the repo and run the installer. It builds Lectern, which records and transcribes. <b>Set up…</b> lets you pick the rest: where recordings go, which models, the overnight pass.</li>
+        <li>You need an Apple Silicon Mac on macOS 13 or later. Download Lectern, open the disk image, and drag the app into Applications.</li>
+        <li>Open Lectern from Applications. The first launch keeps Python and ffmpeg in its own folder and downloads the models. <b>Set up…</b> lets you pick where recordings go, which models, and the overnight pass.</li>
         <li>Copy an example word list for each class into <code>iCloud Drive/Meetings/Vocab/</code>, then start recording.</li>
       </ol>
       <div class="needs">
         <span class="chip"><svg class="i"><use href="#i-chip"/></svg>M1 or later</span>
         <span class="chip"><svg class="i"><use href="#i-laptop"/></svg>macOS 13 or later</span>
-        <span class="chip"><svg class="i"><use href="#i-code"/></svg>Xcode Command Line Tools</span>
+        <span class="chip"><svg class="i"><use href="#i-down"/></svg>Drag to Applications</span>
       </div>
     </div>
     <div class="reveal" style="--d: .12s">
-      <div class="term night">
-        <div class="term-top">
-          <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="term-title">Terminal</span>
-          <button class="copy" type="button" hidden data-copy="git clone https://github.com/Julian-Schwabecher/lectern.git&#10;cd lectern &amp;&amp; ./install.sh">
-            <svg class="i no"><use href="#i-copy"/></svg><svg class="i yes"><use href="#i-check"/></svg><span>Copy</span>
-          </button>
-        </div>
-<pre><span class="c"># Lectern: the Dock app, the menu bar and the transcriber</span>
-<span class="p">$ </span>git clone https://github.com/Julian-Schwabecher/lectern.git
-<span class="p">$ </span>cd lectern &amp;&amp; ./install.sh
-
-<span class="c"># everything else: the app's Set up… window</span></pre>
-      </div>
+      <p><a class="btn btn-primary" href="https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg"><svg class="i"><use href="#i-down"/></svg>Download Lectern.dmg</a></p>
+      <p class="upd">To build from source, clone the repo and run <code>./install.sh</code>. That path needs Xcode Command Line Tools.</p>
       <p class="upd"><svg class="i"><use href="#i-sync"/></svg><span>After that Lectern updates itself. It checks for a new release about once an hour, and waits for a recording to be saved before it relaunches.</span></p>
       <p class="vh" role="status" id="copy-status"></p>
     </div>

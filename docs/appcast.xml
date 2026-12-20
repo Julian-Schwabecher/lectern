@@ -204,5 +204,21 @@ This is the first release Lectern can install from GitHub.
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.14/Lectern-0.0.14.zip" sparkle:edSignature="Mdl7xffVQoaApJpwGrhhKntcnnxQJ9K8q3/PR+4N+Zo/kAE9W4Rk+v/o7R0xLjIXRnI4nignoHBKA67AjrvMCw==" length="16632922" type="application/octet-stream" />
     </item>
+    <item>
+      <title>Lectern 0.0.15</title>
+      <sparkle:version>14</sparkle:version>
+      <sparkle:shortVersionString>0.0.15</sparkle:shortVersionString>
+      <pubDate>Sun, 20 Dec 2026 21:41:36 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 0.0.15
+
+- Lectern is a disk image: download Lectern.dmg, open it, and drag Lectern into Applications.
+- The first launch keeps Python and ffmpeg in Lectern's own folder. It does not install Homebrew packages or change the system Python.
+- If Lectern is opened from the disk image or Downloads, it offers to move itself to Applications.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.15.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.15/Lectern-0.0.15.zip" sparkle:edSignature="QdlfYwqQk3yLf84l7JAn0j6iA414dzfGQECLlkIdKYARSAqzAm1u3GRfUjtKw9t5Kiz1h+tl6uGbbPmzbgOOBw==" length="16644026" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>
