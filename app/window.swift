@@ -139,7 +139,15 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let menuBarIconPopup = NSPopUpButton()
     private let menuBarDotSwitch = NSSwitch()
     private let menuBarTimeSwitch = NSSwitch()
-    private let menuBarEditor = MenuBarEditor()
+    private var menuBarEditorWindow: MenuBarEditorWindow?
+    private let schemeCard = CardView()
+    private let schemeNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
+    private let schemePopup = NSPopUpButton()
+    private let schemeAddPopup = NSPopUpButton()
+    private let settingsSchemeCard = CardView()
+    private let settingsSchemeNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
+    private let settingsSchemePopup = NSPopUpButton()
+    private let settingsSchemeAddPopup = NSPopUpButton()
     private let micInputPopup = NSPopUpButton()
     private var micInputUIDs: [String] = []
     private let micVolumeSlider = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
@@ -197,6 +205,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onStop: () -> Void = {}
     var onMark: (String) -> Void = { _ in }
     var onSetup: () -> Void = {}
+    var onReplayOnboarding: () -> Void = {}
     var onMore: () -> Void = {}
     var onAdvanced: () -> Void = {}
     var onCheckForUpdates: () -> Void = {}
@@ -902,8 +911,12 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                      separatorInset: 48)
             for course in account.courses {
                 let detail = [course.code, course.name].filter { !$0.isEmpty && $0 != course.className }.joined(separator: " · ")
-                card.add(formRow(course.className, subtitle: detail.isEmpty ? nil : detail,
-                                 icon: IconTile("book.closed.fill", color: .systemOrange)),
+                let remove = glassButton("Remove", role: .destructive, target: self, action: #selector(canvasRemoveClicked(_:)))
+                remove.identifier = NSUserInterfaceItemIdentifier(String(course.id))
+                remove.isEnabled = !canvasBusy
+                card.add(formRow(course.className, subtitle: detail.isEmpty ? "Remove this if it is not a class." : detail,
+                                 icon: IconTile("book.closed.fill", color: .systemOrange),
+                                 accessory: remove),
                          separatorInset: 48)
             }
             if account.courses.isEmpty {
@@ -1046,6 +1059,24 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
     }
 
+    @objc private func canvasRemoveClicked(_ sender: NSButton) {
+        guard let raw = sender.identifier?.rawValue, let id = Int(raw),
+              let course = loadCanvasAccount()?.courses.first(where: { $0.id == id }) else { return }
+        let alert = NSAlert()
+        alert.messageText = "Remove \(course.className)?"
+        alert.informativeText = "Lectern will stop treating this Canvas course as a class. Check classes will not bring it back. Its Canvas files and word list are deleted. Transcripts stay."
+        alert.addButton(withTitle: "Remove")
+        alert.addButton(withTitle: "Cancel")
+        if #available(macOS 11, *) { alert.buttons.first?.hasDestructiveAction = true }
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let account = removeCanvasCourse(id: id)
+        let n = account?.courses.count ?? 0
+        canvasNote = n == 0 ? "Removed \(course.className). This token sees no classes." : "Removed \(course.className)."
+        fillCanvasPages()
+        fillDictionary()
+    }
+
     @objc private func canvasDisconnectClicked() {
         let alert = NSAlert()
         alert.messageText = "Disconnect Canvas?"
@@ -1173,9 +1204,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             page.add(modelNote)
             page.section("Cloud clients", cloudAssignCard)
             page.section(nil, cloudClientsCard, footnote: cloudNote)
+            page.section("Naming scheme", schemeCard, footnote: schemeNote)
             page.section("Lecture naming", namerCard, footnote: namerNote)
             page.section("On this Mac", downloadsCard, footnote: downloadsNote)
             refreshCloudClients()
+            refreshScheme()
             refreshNamer()
             return
         }
@@ -1189,8 +1222,17 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         page.section("Accurate pass marketplace", accurateMarket)
         page.section("Cloud clients", cloudAssignCard)
         page.section(nil, cloudClientsCard, footnote: cloudNote)
+        page.section("Naming scheme", schemeCard, footnote: schemeNote)
         page.section("Lecture naming", namerCard, footnote: namerNote)
         page.section("On this Mac", downloadsCard, footnote: downloadsNote)
+        schemePopup.target = self
+        schemePopup.action = #selector(pickNamingPreset)
+        schemeAddPopup.target = self
+        schemeAddPopup.action = #selector(addNamingToken)
+        if #available(macOS 26, *) {
+            schemePopup.bezelStyle = .glass; schemePopup.borderShape = .capsule
+            schemeAddPopup.bezelStyle = .glass; schemeAddPopup.borderShape = .capsule
+        }
         cloudDraftPopup.target = self
         cloudDraftPopup.action = #selector(pickCloudDraft)
         cloudAccuratePopup.target = self
@@ -1436,9 +1478,13 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         menuBarDotSwitch.action = #selector(toggleMenuBarDot)
         menuBarTimeSwitch.target = self
         menuBarTimeSwitch.action = #selector(toggleMenuBarTime)
-        menuBarEditor.onChange = { [weak self] in
-            self?.onMenuBarChange()
-            self?.syncSettings()
+        settingsSchemePopup.target = self
+        settingsSchemePopup.action = #selector(pickNamingPreset)
+        settingsSchemeAddPopup.target = self
+        settingsSchemeAddPopup.action = #selector(addNamingToken)
+        if #available(macOS 26, *) {
+            settingsSchemePopup.bezelStyle = .glass; settingsSchemePopup.borderShape = .capsule
+            settingsSchemeAddPopup.bezelStyle = .glass; settingsSchemeAddPopup.borderShape = .capsule
         }
         let audio = CardView()
         audio.add(formRow("Input", subtitle: "Automatic uses this Mac's microphone, or a desk mic, while AirPods are connected.",
@@ -1472,17 +1518,23 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                             subtitle: "The time in red beside the icon. System audio also shows Mac.",
                             icon: IconTile("timer", color: .systemOrange), accessory: menuBarTimeSwitch),
                     separatorInset: 48)
+        menuBar.add(formRow("Customize menu…",
+                            subtitle: "Drag buttons onto the idle and recording menus, reorder them, or take them off.",
+                            icon: IconTile("filemenu.and.selection", color: .systemIndigo),
+                            accessory: glassButton("Open", target: self, action: #selector(customizeMenuBar))),
+                    separatorInset: 48)
         page.section("Menu bar", menuBar)
-        page.section("Menu bar editor", menuBarEditor,
-                     footnote: wrappingLabel("The idle menu and the recording menu share this order. Commands that belong to only one state stay off the other preview.",
-                                             size: 11, color: .secondaryLabelColor))
         let reminder = CardView()
         reminder.add(formRow("Ask to record on this Mac when a class starts", subtitle: "A banner at the top right, with no sound.",
                              icon: IconTile("bell.badge.fill", color: .systemRed), accessory: reminderSwitch), separatorInset: 48)
         reminder.add(formRow("Ask", icon: IconTile("timer", color: .systemOrange), accessory: reminderDelay), separatorInset: 48)
         page.section("Record reminder", reminder)
+        page.section("Naming scheme", settingsSchemeCard, footnote: settingsSchemeNote)
 
         let setup = CardView()
+        setup.add(formRow("Rerun onboarding…", subtitle: "Watch how a recording becomes a transcript.",
+                          icon: IconTile("play.circle.fill", color: .systemBlue),
+                          accessory: glassButton("Show", target: self, action: #selector(replayOnboardingClicked))), separatorInset: 48)
         setup.add(formRow("Set up…", subtitle: "Where recordings go, which models, and the 1:30 wake.",
                           icon: IconTile("slider.horizontal.3", color: .systemBlue),
                           accessory: glassButton("Open", target: self, action: #selector(setupClicked))), separatorInset: 48)
@@ -1510,6 +1562,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
 
     @objc private func setupClicked() { onSetup() }
+    @objc private func replayOnboardingClicked() { onReplayOnboarding() }
     @objc private func moreClicked() { onMore() }
     @objc private func advancedClicked() { onAdvanced() }
     @objc private func updatesClicked() { onCheckForUpdates() }
@@ -1529,13 +1582,13 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         menuBarIconPopup.isEnabled = menuBarOn
         menuBarDotSwitch.isEnabled = menuBarOn
         menuBarTimeSwitch.isEnabled = menuBarOn
-        menuBarEditor.setEnabled(menuBarOn)
-        menuBarEditor.sync()
+        menuBarEditorWindow?.sync()
         syncMicInputPopup()
         syncMicVolume()
         if let i = AudioPref.qualities.firstIndex(where: { $0.id == AudioPref.quality }) {
             audioQualityPopup.selectItem(at: i)
         }
+        refreshScheme()
         refreshNamer()
         syncHotKey()
         refreshDownloads()
@@ -1570,7 +1623,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             return
         }
         if namerDownloaded() {
-            namerNote.stringValue = "After a transcript exists, this model may read the lecture and add a topic to a generic name. A title you typed, and a topic already in the name, stay. Nothing leaves this Mac."
+            namerNote.stringValue = "After a transcript exists, this model may read the lecture and fill the content pieces of the naming scheme. A title you typed stays. Nothing leaves this Mac."
             namerCard.add(formRow(name, subtitle: "On this Mac. Remove it from the list below if you no longer want local naming.",
                                   icon: IconTile("checkmark.circle.fill", color: .systemGreen),
                                   accessory: valueLabel("Downloaded")),
@@ -1604,6 +1657,147 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                 self.refreshDownloads()
             }
         }
+    }
+
+    private func refreshScheme() {
+        fillSchemeCard(schemeCard, popup: schemePopup, addPopup: schemeAddPopup, note: schemeNote, alwaysEdit: false)
+        fillSchemeCard(settingsSchemeCard, popup: settingsSchemePopup, addPopup: settingsSchemeAddPopup, note: settingsSchemeNote, alwaysEdit: true)
+    }
+
+    private func schemeTokens(_ scheme: NamingScheme) -> [String] {
+        if scheme.preset == "current" { return ["date", "time", "class", "content"] }
+        return scheme.tokens
+    }
+
+    private func fillSchemeCard(_ card: CardView, popup: NSPopUpButton, addPopup: NSPopUpButton, note: NSTextField, alwaysEdit: Bool) {
+        card.removeAllRows()
+        let scheme = loadNamingScheme()
+        popup.removeAllItems()
+        for preset in namingPresets {
+            popup.addItem(withTitle: preset.1)
+            popup.lastItem?.representedObject = preset.0
+        }
+        if let i = namingPresets.firstIndex(where: { $0.0 == scheme.preset }) {
+            popup.selectItem(at: i)
+        }
+        let tokens = schemeTokens(scheme)
+        let preview = scheme.preset == "current"
+            ? "2026-10-19 15.28 Calculus – Constant multiple rule"
+            : namingPreview(tokens)
+        card.add(formRow("Scheme", subtitle: alwaysEdit ? "Edit the lecture name here. Custom builds it from the pieces below." : "Pick a default, or Custom to build one from the pieces.",
+                         icon: IconTile("textformat", color: .systemIndigo),
+                         accessory: popup),
+                 separatorInset: 48)
+        card.add(formRow("Preview", subtitle: preview,
+                         icon: IconTile("eye", color: .systemBlue),
+                         accessory: valueLabel(scheme.preset == "current" ? "Current" : "Strict")),
+                 separatorInset: 48)
+        card.add(formRow("Course and lecture number",
+                         subtitle: namingPreview(["date", "course_code", "number"]),
+                         icon: IconTile("number", color: .systemTeal),
+                         accessory: scheme.preset == "course-number" ? valueLabel("In use") : marketButton(title: "Use", id: "course-number", action: #selector(useNamingPreset(_:)), primary: false)),
+                 separatorInset: 48)
+        card.add(formRow("Date, class, and 3-word topic",
+                         subtitle: namingPreview(["date", "class", "content_3"]),
+                         icon: IconTile("text.alignleft", color: .systemPurple),
+                         accessory: scheme.preset == "short-topic" ? valueLabel("In use") : marketButton(title: "Use", id: "short-topic", action: #selector(useNamingPreset(_:)), primary: false)),
+                 separatorInset: 48)
+        if alwaysEdit || scheme.preset == "custom" {
+            for (i, token) in tokens.enumerated() {
+                let label = namingTokenLabels.first { $0.0 == token }?.1 ?? token
+                let up = glassButton("Up", size: .small, target: self, action: #selector(moveNamingToken(_:)))
+                up.identifier = NSUserInterfaceItemIdentifier("up:\(i)")
+                up.isEnabled = i > 0
+                let down = glassButton("Down", size: .small, target: self, action: #selector(moveNamingToken(_:)))
+                down.identifier = NSUserInterfaceItemIdentifier("down:\(i)")
+                down.isEnabled = i + 1 < tokens.count
+                let remove = glassButton("Remove", role: .destructive, size: .small, target: self, action: #selector(removeNamingToken(_:)))
+                remove.identifier = NSUserInterfaceItemIdentifier("\(i)")
+                card.add(formRow(label, subtitle: "Piece \(i + 1)",
+                                 accessory: hstack([up, down, remove], spacing: 6)),
+                         separatorInset: 48)
+            }
+            addPopup.removeAllItems()
+            addPopup.addItem(withTitle: "Add a piece")
+            for token in namingTokenLabels where namingRepeatable.contains(token.0) || !tokens.contains(token.0) {
+                addPopup.addItem(withTitle: token.1)
+                addPopup.lastItem?.representedObject = token.0
+            }
+            card.add(formRow("Add", subtitle: "Fields, then Dash, Comma, Hyphen, or Uppercase next.",
+                             accessory: addPopup),
+                     separatorInset: 48)
+        }
+        note.stringValue = alwaysEdit
+            ? "Settings holds the naming scheme editor. A title you typed stays. Changing a piece switches the scheme to Custom."
+            : "A title you typed stays. New recordings use this scheme. Content pieces use the lecture topic when naming can find one."
+    }
+
+    @objc private func useNamingPreset(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue else { return }
+        var scheme = loadNamingScheme()
+        scheme.preset = id
+        if let tokens = namingPresets.first(where: { $0.0 == id })?.2 {
+            scheme.tokens = tokens
+        }
+        saveNamingScheme(scheme)
+        refreshScheme()
+    }
+
+    @objc private func pickNamingPreset(_ sender: NSPopUpButton) {
+        let id = sender.selectedItem?.representedObject as? String ?? "current"
+        let previous = loadNamingScheme()
+        var scheme = previous
+        scheme.preset = id
+        if id == "custom" {
+            scheme.tokens = previous.tokens.isEmpty ? schemeTokens(previous) : previous.tokens
+            if scheme.tokens.isEmpty { scheme.tokens = ["date", "class", "content_2"] }
+        }
+        if id == "current" {
+            scheme.tokens = ["date", "time", "class", "content"]
+        } else if id != "custom", let tokens = namingPresets.first(where: { $0.0 == id })?.2 {
+            scheme.tokens = tokens
+        }
+        saveNamingScheme(scheme)
+        refreshScheme()
+    }
+
+    private func editableScheme() -> NamingScheme {
+        var scheme = loadNamingScheme()
+        if scheme.preset != "custom" {
+            scheme.tokens = schemeTokens(scheme)
+            scheme.preset = "custom"
+        }
+        return scheme
+    }
+
+    @objc private func addNamingToken(_ sender: NSPopUpButton) {
+        guard let id = sender.selectedItem?.representedObject as? String else { return }
+        var scheme = editableScheme()
+        if namingRepeatable.contains(id) || !scheme.tokens.contains(id) { scheme.tokens.append(id) }
+        saveNamingScheme(scheme)
+        refreshScheme()
+    }
+
+    @objc private func removeNamingToken(_ sender: NSButton) {
+        guard let raw = sender.identifier?.rawValue, let i = Int(raw) else { return }
+        var scheme = editableScheme()
+        guard scheme.tokens.indices.contains(i) else { return }
+        scheme.tokens.remove(at: i)
+        if scheme.tokens.isEmpty { scheme.tokens = ["date", "class"] }
+        saveNamingScheme(scheme)
+        refreshScheme()
+    }
+
+    @objc private func moveNamingToken(_ sender: NSButton) {
+        guard let raw = sender.identifier?.rawValue else { return }
+        let parts = raw.split(separator: ":")
+        guard parts.count == 2, let i = Int(parts[1]) else { return }
+        var scheme = editableScheme()
+        let j = parts[0] == "up" ? i - 1 : i + 1
+        guard scheme.tokens.indices.contains(i), scheme.tokens.indices.contains(j) else { return }
+        scheme.tokens.swapAt(i, j)
+        saveNamingScheme(scheme)
+        refreshScheme()
     }
 
     private func refreshDownloads() {
@@ -1719,6 +1913,18 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         UserDefaults.standard.set(menuBarTimeSwitch.state == .on, forKey: MenuBarPref.timeKey)
         onMenuBarChange()
         syncSettings()
+    }
+
+    @objc private func customizeMenuBar() {
+        if menuBarEditorWindow == nil {
+            let editor = MenuBarEditorWindow()
+            editor.onChange = { [weak self] in
+                self?.onMenuBarChange()
+                self?.syncSettings()
+            }
+            menuBarEditorWindow = editor
+        }
+        menuBarEditorWindow?.show()
     }
 
     @objc private func pickDelay() {

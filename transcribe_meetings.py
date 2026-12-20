@@ -2773,7 +2773,7 @@ def content_title(text: str) -> str:
     return clean_topic(" ".join(kept[:6]))
 
 
-def auto_name(stem: str, cls: str | None, text: str = "", topic: str | None = None) -> str:
+def auto_name_current(stem: str, cls: str | None, text: str = "", topic: str | None = None) -> str:
     """Course recordings keep lecture_name(). A generic Meeting or One-off name is replaced
     from a notes title, or a short title taken from the transcript."""
     m = re.match(r"(\d{4}-\d{2}-\d{2})(?: (\d{2}\.\d{2}))?(?= |$)\s*(.*)$", stem)
@@ -2789,6 +2789,54 @@ def auto_name(stem: str, cls: str | None, text: str = "", topic: str | None = No
     picked = clean_topic(had or guessed or "")
     parts = [date, hhmm, picked]
     return " ".join(p for p in parts if p) or stem
+
+
+def typed_title(stem: str, cls: str | None) -> bool:
+    """True when the recording already has a real title Julian typed."""
+    m = re.match(r"(\d{4}-\d{2}-\d{2})(?: (\d{2}\.\d{2}))?(?= |$)\s*(.*)$", stem)
+    if not m:
+        return bool(stem.strip())
+    title = (m.group(3) or "").partition(TOPIC_SEP)[0].strip()
+    if not title or GENERIC_TITLE.fullmatch(title):
+        return False
+    if cls and course_code(cls):
+        bare = lecture_name(stem, cls, None)
+        generic_stem = " ".join(p for p in (m.group(1), m.group(2), cls) if p)
+        return bare != lecture_name(generic_stem, cls, None)
+    aliases = {cls.lower()} if cls else set()
+    return title.lower() not in aliases
+
+
+def scheme_fields(stem: str, cls: str | None, topic: str | None = None) -> dict[str, str]:
+    import naming
+    m = re.match(r"(\d{4}-\d{2}-\d{2})(?: (\d{2}\.\d{2}))?(?= |$)\s*(.*)$", stem)
+    date, hhmm, title = (m.group(1), m.group(2) or "", m.group(3) or "") if m else ("", "", stem)
+    title = title.partition(TOPIC_SEP)[0]
+    sec = re.search(r"\b(LEC|TUT|PRA)\d{4}\b", title or stem)
+    kind = SECTIONS[sec[1]] if sec else ""
+    return {
+        "date": date,
+        "time": hhmm,
+        "course_code": course_code(cls) or "",
+        "class": cls or "",
+        "kind": kind,
+        "number": naming.lecture_number(stem, cls, TRANSCRIPTS),
+        "content": topic or "",
+    }
+
+
+def auto_name(stem: str, cls: str | None, text: str = "", topic: str | None = None) -> str:
+    """Name a recording. Current keeps lecture_name(); another scheme rebuilds a generic name."""
+    import naming
+    scheme = naming.load()
+    if scheme["preset"] == "current":
+        return auto_name_current(stem, cls, text, topic)
+    if typed_title(stem, cls):
+        return auto_name_current(stem, cls, text, None)
+    m = re.match(r"(\d{4}-\d{2}-\d{2})(?: (\d{2}\.\d{2}))?(?= |$)\s*(.*)$", stem)
+    had = ((m.group(3) if m else "") or "").partition(TOPIC_SEP)[2]
+    guessed = topic or had or content_title(text) or None
+    return naming.apply(stem, cls, guessed, scheme_fields(stem, cls, guessed), scheme)
 
 
 def lecture_name(stem: str, cls: str | None, topic: str | None = None) -> str:
@@ -2820,9 +2868,17 @@ def lecture_name(stem: str, cls: str | None, topic: str | None = None) -> str:
 
 
 def wants_topic(stem: str, cls: str | None) -> bool:
-    """True when a new topic would change this name: generic, and no topic yet."""
+    """True when a new topic or naming scheme would change this name."""
+    import naming
+    if typed_title(stem, cls):
+        return False
     dummy = "Lecture topic"
-    return auto_name(stem, cls, "", dummy) != auto_name(stem, cls, "", None)
+    if auto_name(stem, cls, "", dummy) != auto_name(stem, cls, "", None):
+        return True
+    scheme = naming.load()
+    if scheme["preset"] == "current":
+        return False
+    return auto_name(stem, cls, "", None) != stem
 
 
 def local_topic(text: str) -> str | None:
@@ -2861,17 +2917,18 @@ def local_topic(text: str) -> str | None:
 
 
 def apply_local_name(j: Path) -> Path:
-    """After a transcript exists, name a generic lecture from the local model."""
+    """After a transcript exists, name a generic lecture from the scheme and local model."""
+    import naming
     try:
         data = json.loads(j.read_text())
     except (OSError, ValueError):
         return j
     cls = draft_class(j, data)
-    if not wants_topic(j.stem, cls):
+    if typed_title(j.stem, cls):
         return j
     spoken = " ".join(str(t.get("text") or "") for t in data.get("turns") or [])
-    topic = local_topic(spoken)
-    if not topic:
+    topic = local_topic(spoken) if naming.needs_content() else None
+    if not topic and not wants_topic(j.stem, cls) and naming.load()["preset"] == "current":
         return j
     new = auto_name(j.stem, cls, spoken, topic)
     if new == j.stem:
@@ -4773,16 +4830,19 @@ def json_selftest() -> int:
 
 
 def namer_selftest() -> int:
-    """Naming with a local topic, without loading Qwen3-0.6B."""
+    """Naming with a local topic and the naming schemes, without loading Qwen3-0.6B."""
     problems = []
     import namer
+    import naming
     if namer.selftest() != 0:
         problems.append("namer parse")
+    if naming.selftest() != 0:
+        problems.append("scheme format")
     VOCAB.mkdir(parents=True, exist_ok=True)
     vocab = VOCAB / "Calculus.txt"
     created = not vocab.exists()
     if created:
-        vocab.write_text("@match: Calc, MATH101\n")
+        vocab.write_text("@match: Calc, MATH101\n@folder: /tmp/MAT101/Lectures\n")
     calc = "2026-10-22 14.00 Calculus"
     named = auto_name(calc, "Calculus", "Welcome back to recitation.", "Constant multiple rule")
     if named != "2026-10-22 14.00 Calculus – Constant multiple rule":
@@ -4802,6 +4862,33 @@ def namer_selftest() -> int:
         problems.append("a name that already has a topic asked for another")
     if wants_topic("2026-10-22 14.00 Guest lecture on bridges", "Calculus"):
         problems.append("a typed title asked for a topic")
+    old_cfg = os.environ.get("NAMING_CONFIG")
+    cfg = Path(tempfile.mkdtemp()) / "naming.json"
+    os.environ["NAMING_CONFIG"] = str(cfg)
+    try:
+        naming.save("course-number")
+        numbered = auto_name(calc, "Calculus", "", "Constant multiple rule")
+        code = course_code("Calculus") or "Calculus"
+        number = naming.lecture_number(calc, "Calculus", TRANSCRIPTS)
+        if numbered != f"2026-10-22 {code} {number}":
+            problems.append(f"course-number scheme: {numbered}")
+        naming.save("short-topic")
+        short = auto_name(calc, "Calculus", "", "Constant multiple rule")
+        if short != "2026-10-22 Calculus Constant multiple rule":
+            problems.append(f"short-topic scheme: {short}")
+        naming.save("custom", ["course_code", "number", "content_2"])
+        custom = auto_name(calc, "Calculus", "", "Constant multiple rule")
+        if custom != f"{code} {number} Constant multiple":
+            problems.append(f"custom scheme: {custom}")
+        kept_typed = auto_name("2026-10-22 14.00 Guest lecture on bridges", "Calculus", "", "Constant multiple rule")
+        if kept_typed != "2026-10-22 14.00 Calculus Guest lecture on bridges":
+            problems.append(f"scheme kept typed title: {kept_typed}")
+        naming.save("current")
+    finally:
+        if old_cfg is None:
+            os.environ.pop("NAMING_CONFIG", None)
+        else:
+            os.environ["NAMING_CONFIG"] = old_cfg
     old = os.environ.get("NAMER")
     os.environ["NAMER"] = "0"
     try:
@@ -4902,6 +4989,9 @@ def main() -> int:
         return math_latex.selftest()
     if "--selftest-namer" in sys.argv:
         return namer_selftest()
+    if "--selftest-naming" in sys.argv:
+        import naming
+        return naming.selftest()
     if "--write-index" in sys.argv:
         write_index()
         return 0

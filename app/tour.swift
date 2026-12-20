@@ -1,12 +1,13 @@
-// The first launch, before Set up…. Four short scenes of how a recording becomes a transcript:
-// the menu-bar reminder, the draft, sorting into a class, the overnight pass. The picture is drawn,
-// not a stack of fading icons, so a frame can be seeked for the self-test. Colours are the icon's,
-// not the system appearance, so the stage reads the same in light and dark mode.
+// The first launch, before Set up…. Short scenes of how a timetable gets in and how a recording
+// becomes a transcript: the screenshot or .ics, the menu-bar reminder, the draft, sorting into a
+// class, the overnight pass. The picture is drawn, not a stack of fading icons, so a frame can be
+// seeked for the self-test. Colours are the icon's, not the system appearance, so the stage reads
+// the same in light and dark mode.
 import Cocoa
 
 enum TourScene {
-    static let record = 0, draft = 1, filed = 2, overnight = 3
-    static let count = 4
+    static let schedule = 0, record = 1, draft = 2, filed = 3, overnight = 4
+    static let count = 5
 }
 
 struct TourCopy {
@@ -17,6 +18,11 @@ struct TourCopy {
 
 func tourCopy(_ scene: Int) -> TourCopy {
     switch scene {
+    case TourScene.schedule:
+        return TourCopy(
+            title: "Add your timetable",
+            detail: "Drop a screenshot of the course timetable, or an .ics download. Lectern reads the classes it knows. Click a cell to correct it, and set the start and end of classes.",
+            picture: "A timetable screenshot and an .ics file dropping in, then the week of classes.")
     case TourScene.draft:
         return TourCopy(
             title: "A draft, in about a minute",
@@ -43,7 +49,7 @@ func tourCopy(_ scene: Int) -> TourCopy {
 // MARK: - stage
 
 final class TourStage: NSView {
-    private(set) var scene = TourScene.record
+    private(set) var scene = TourScene.schedule
     private var progress: CGFloat = 0
     private var clock: CGFloat = 0
     private var started: CFTimeInterval = 0
@@ -76,11 +82,11 @@ final class TourStage: NSView {
     }
 
     /// A still, for the self-test and for reduced motion. `clock` is a waveform phase that looks occupied.
-    func seek(scene: Int, to progress: CGFloat) {
+    func seek(scene: Int, to progress: CGFloat, clock: CGFloat = 0.15) {
         stop()
         self.scene = scene
         self.progress = min(1, max(0, progress))
-        clock = 0.15
+        self.clock = clock
         needsDisplay = true
     }
 
@@ -97,7 +103,7 @@ final class TourStage: NSView {
     private func tick() {
         let elapsed = CACurrentMediaTime() - started
         clock = CGFloat(elapsed)
-        let length: Double = scene == TourScene.record ? 3.6 : (scene == TourScene.overnight ? 3.3 : 2.9)
+        let length: Double = scene == TourScene.record ? 3.6 : (scene == TourScene.overnight || scene == TourScene.schedule ? 3.5 : 2.9)
         progress = min(1, CGFloat(elapsed / length))
         needsDisplay = true
         // Recording keeps the waveform moving while the caption is read. The other scenes finish and hold.
@@ -114,6 +120,7 @@ final class TourStage: NSView {
         NSGradient(starting: top, ending: bot)?.draw(in: clip, angle: -90)
         clip.addClip()
         switch scene {
+        case TourScene.schedule: drawSchedule(progress)
         case TourScene.draft: drawDraft(progress)
         case TourScene.filed: drawFiled(progress)
         case TourScene.overnight: drawOvernight(progress)
@@ -123,6 +130,105 @@ final class TourStage: NSView {
         clip.lineWidth = 1
         clip.stroke()
         NSGraphicsContext.restoreGraphicsState()
+    }
+
+    // MARK: schedule
+
+    /// A screenshot and an .ics fall into the drop area, then the week they describe appears.
+    private func drawSchedule(_ t: CGFloat) {
+        let zone = NSRect(x: 36, y: 28, width: bounds.width - 72, height: bounds.height - 48)
+        let files = 1 - easeInOut(span(t, 0.52, 0.66))
+        let grid = easeOut(span(t, 0.66, 0.80))
+        if files > 0.02 {
+            let hot = easeOut(span(t, 0.40, 0.52))
+            withAlpha(files) {
+                let border = NSBezierPath(roundedRect: zone, xRadius: 14, yRadius: 14)
+                border.setLineDash([5, 4], count: 2, phase: 0)
+                border.lineWidth = 1.5
+                (hot > 0.4 ? Palette.amber.color : Palette.cream.alpha(0.35).color).setStroke()
+                border.stroke()
+                let label = "Drop a timetable here"
+                let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+                let size = measure(label, font)
+                drawText(label, font, Palette.cream.color, x: zone.midX - size.width / 2, y: zone.maxY - 28, alpha: 0.7)
+            }
+            let shotFall = easeInOut(span(t, 0.02, 0.36))
+            let icsFall = easeInOut(span(t, 0.10, 0.44))
+            let shot = NSRect(x: zone.midX - 168, y: lerp(-120, zone.minY + 42, shotFall), width: 156, height: 118)
+            let ics = NSRect(x: zone.midX + 28, y: lerp(-130, zone.minY + 50, icsFall), width: 72, height: 92)
+            withAlpha(files) {
+                self.drawTimetableShot(shot)
+                self.drawICS(ics)
+            }
+        }
+        if grid > 0.02 {
+            withAlpha(grid) { self.drawWeek(t) }
+        }
+    }
+
+    private func drawTimetableShot(_ rect: NSRect) {
+        drawCard(rect, fill: Palette.cream.color, radius: 10)
+        drawText("Screenshot", NSFont.systemFont(ofSize: 10, weight: .semibold), Palette.muted.color, x: rect.minX + 10, y: rect.minY + 8)
+        let days = ["M", "T", "W", "T", "F"]
+        let left = rect.minX + 10
+        let top = rect.minY + 26
+        let col = (rect.width - 20) / 5
+        for (i, day) in days.enumerated() {
+            drawText(day, NSFont.systemFont(ofSize: 9, weight: .semibold), Palette.muted.color, x: left + CGFloat(i) * col + 8, y: top)
+        }
+        let marks: [(Int, Int)] = [(0, 1), (1, 0), (2, 1), (3, 2), (4, 1)]
+        for (day, row) in marks {
+            let chip = NSRect(x: left + CGFloat(day) * col + 2, y: top + 18 + CGFloat(row) * 20, width: col - 4, height: 14)
+            Palette.amber.alpha(0.85).color.setFill()
+            NSBezierPath(roundedRect: chip, xRadius: 3, yRadius: 3).fill()
+        }
+    }
+
+    private func drawICS(_ rect: NSRect) {
+        drawDoc(rect)
+        drawCentered("ics", NSFont.systemFont(ofSize: 13, weight: .semibold), Palette.ink.color,
+                     NSRect(x: rect.minX, y: rect.midY + 6, width: rect.width, height: 18))
+    }
+
+    private func drawWeek(_ t: CGFloat) {
+        let days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+        let times = ["10:00", "12:00", "14:00"]
+        let left: CGFloat = 58
+        let top: CGFloat = 28
+        let col = (bounds.width - left - 18) / 5
+        let rowH: CGFloat = 58
+        for (i, day) in days.enumerated() {
+            let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
+            let size = measure(day, font)
+            drawText(day, font, Palette.cream.color, x: left + CGFloat(i) * col + (col - size.width) / 2, y: top, alpha: 0.8)
+        }
+        for (r, time) in times.enumerated() {
+            let y = top + 22 + CGFloat(r) * rowH
+            drawText(time, NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium), Palette.cream.color, x: 16, y: y + 16, alpha: 0.55)
+            Palette.cream.alpha(0.08).color.setFill()
+            NSRect(x: left, y: y + rowH - 1, width: col * 5, height: 1).fill()
+        }
+        let chips: [(Int, Int, String, String, CGFloat)] = [
+            (1, 0, "MATH101", "tutorial", 0.78),
+            (0, 1, "CS110", "lecture", 0.82),
+            (2, 1, "CS110", "lecture", 0.86),
+            (4, 1, "CS110", "lecture", 0.90),
+            (3, 2, "MATH101", "lecture", 0.94),
+        ]
+        for (day, row, code, kind, start) in chips {
+            let a = easeOutBack(span(t, start, start + 0.12))
+            if a < 0.02 { continue }
+            let y = top + 22 + CGFloat(row) * rowH
+            let rect = NSRect(x: left + CGFloat(day) * col + 4, y: y + 6, width: col - 8, height: 40)
+            withAlpha(min(1, a)) {
+                withScale(NSPoint(x: rect.midX, y: rect.midY), min(1.06, max(0.7, a))) {
+                    Palette.amber.alpha(0.92).color.setFill()
+                    NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7).fill()
+                    drawText(code, NSFont.systemFont(ofSize: 11, weight: .semibold), Palette.nightInk.color, x: rect.minX + 8, y: rect.minY + 6)
+                    drawText(kind, NSFont.systemFont(ofSize: 10, weight: .medium), Palette.nightInk.color, x: rect.minX + 8, y: rect.minY + 21, alpha: 0.75)
+                }
+            }
+        }
     }
 
     // MARK: record
@@ -213,23 +319,54 @@ final class TourStage: NSView {
     }
 
     private func drawWave(alpha: CGFloat, grow: CGFloat) {
-        let n = 23
-        let barW: CGFloat = 5
-        let gap: CGFloat = 4
+        let n = 47
+        let barW: CGFloat = 3.1
+        let gap: CGFloat = 2.3
         let total = CGFloat(n) * barW + CGFloat(n - 1) * gap
         let x0 = (bounds.width - total) / 2
         let mid = bounds.height * 0.52
-        let maxH: CGFloat = 72
+        let maxH: CGFloat = 78
+        // Scroll a lecture-like trace slowly: speech bursts, short pauses, uneven peaks.
+        let scroll = clock * 2.6
         for i in 0..<n {
-            let dist = abs(CGFloat(i) - CGFloat(n - 1) / 2) / CGFloat(n)
-            let pop = easeOutBack(span(grow, dist * 0.18, 0.72 + dist * 0.18))
-            let envelope = sin(.pi * (CGFloat(i) + 0.5) / CGFloat(n))
-            let wobble = 0.58 + 0.42 * sin(clock * 3.1 + CGFloat(i) * 0.62)
-            let h = max(4, maxH * envelope * wobble * max(0, pop))
-            let rect = NSRect(x: x0 + CGFloat(i) * (barW + gap), y: mid - h / 2, width: barW, height: h)
-            Palette.amber.alpha(alpha).color.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: barW / 2, yRadius: barW / 2).fill()
+            let appear = easeOut(span(grow, CGFloat(i) / CGFloat(n) * 0.28, 0.42 + CGFloat(i) / CGFloat(n) * 0.40))
+            let sample = CGFloat(i) * 0.92 + scroll
+            let level = lectureLevel(sample)
+            let up = maxH * 0.52 * level * (0.78 + 0.28 * waveNoise(sample + 2.4))
+            let down = maxH * 0.48 * level * (0.76 + 0.30 * waveNoise(sample + 8.1))
+            let shown = max(0, appear)
+            let top = max(1.6, up * shown)
+            let bot = max(1.6, down * shown)
+            let rect = NSRect(x: x0 + CGFloat(i) * (barW + gap), y: mid - top, width: barW, height: top + bot)
+            Palette.amber.alpha(alpha * (0.72 + 0.28 * level)).color.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 1.2, yRadius: 1.2).fill()
         }
+    }
+
+    /// A looping amplitude trace that reads as someone talking, not a drawn icon.
+    private func lectureLevel(_ sample: CGFloat) -> CGFloat {
+        let trace: [CGFloat] = [
+            0.18, 0.74, 0.41, 0.93, 0.28, 0.62, 0.15, 0.08, 0.11, 0.49,
+            0.86, 0.33, 0.71, 0.97, 0.38, 0.14, 0.25, 0.58, 0.19, 0.07,
+            0.12, 0.44, 0.81, 0.29, 0.66, 0.91, 0.35, 0.17, 0.09, 0.53,
+            0.78, 0.24, 0.88, 0.46, 0.13, 0.31, 0.69, 0.22, 0.10, 0.57,
+            0.84, 0.39, 0.95, 0.27, 0.16, 0.48, 0.73, 0.21, 0.08, 0.36,
+            0.64, 0.90, 0.32, 0.18, 0.55, 0.76, 0.26, 0.11, 0.43, 0.68,
+        ]
+        let n = CGFloat(trace.count)
+        var x = sample.truncatingRemainder(dividingBy: n)
+        if x < 0 { x += n }
+        let i = Int(x)
+        let f = x - CGFloat(i)
+        let eased = f * f * (3 - 2 * f)
+        let base = trace[i] + (trace[(i + 1) % trace.count] - trace[i]) * eased
+        let grit = 0.78 + 0.22 * waveNoise(sample * 1.6)
+        return min(1, max(0.06, base * grit))
+    }
+
+    private func waveNoise(_ x: CGFloat) -> CGFloat {
+        let s = sin(x * 12.9898 + 78.233) * 43758.5453
+        return s - floor(s)
     }
 
     // MARK: draft

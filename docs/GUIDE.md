@@ -76,9 +76,9 @@ an hour and installs a newer GitHub release by itself. The relaunch waits until 
 recording has been saved. **Check for Updates…** on the Settings page, and in the Lectern menu, checks immediately.
 The update prompt shows that version's release notes, and an up-to-date check can open the
 full notes. Write those notes in `docs/releases/<version>.md` first.
-`app/release.sh 1.1 2` builds `Lectern-1.1.zip`, signs it with the Sparkle key in the login
+`app/release.sh 0.0.12 11` builds `Lectern-0.0.12.zip`, signs it with the Sparkle key in the login
 keychain, and adds that version and its notes to `docs/appcast.xml`. Publish the zip on the GitHub release
-`v1.1`, then push `main` so Pages serves the new feed and `docs/releases/`. The private key stays in the keychain;
+`v0.0.12`, then push `main` so Pages serves the new feed and `docs/releases/`. The private key stays in the keychain;
 the public key is `SUPublicEDKey` in the app.
 
 `install-agents.sh` only prepares Python, ffmpeg and FluidAudio. Lectern.app writes the agents
@@ -88,7 +88,8 @@ its settings. A folder already chosen in Set up… is the folder those agents us
 Everything else is a choice in the app (**Open Lectern** in the menu bar):
 - **Set up…**: where recordings go, which models, and whether to wake this Mac at 1:30 for the
   more accurate pass. That pass runs only while the Mac is plugged in. The first time, the page
-  follows a short tour of how Lectern works. Everything else starts at its default.
+  follows a short tour of how a timetable gets in and how a recording becomes a transcript.
+  Everything else starts at its default.
 - **More settings…**: a class schedule, word lists from course files, when to
   transcribe, a GPU machine, the same wake, and Claude. Finishing either installs what
   the choices need, in the background:
@@ -178,7 +179,7 @@ has been recorded, a calendar title that names it gets the same record reminder 
 microphone and not the whole Mac mix, so a class in a browser or a call on
 headphones lands in the same Inbox. Lectern asks which app to capture. While either mode is recording, the icon turns into a red
 dot with the elapsed time; system audio also shows `Mac` beside the time, and the
-menu names the mode. **Settings → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and edit which commands the menu offers. Click → **Stop & save** and the file lands in `Inbox/`, where
+menu names the mode. **Settings → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open **Customize menu…** to edit which commands the menu offers. Click → **Stop & save** and the file lands in `Inbox/`, where
 the transcriber picks it up within minutes. While recording, the menu also offers
 three marks: **Didn't follow**, **This matters**, and **Deadline**. Each mark is a
 timestamp written beside the audio as `<name>.marks.json`. The idle menu is
@@ -212,7 +213,7 @@ item stays **Record**, **Record system audio**, **One-off recording**, **Open Le
   recording is missing.
 - **Lectures:** every recording, newest first, including unsorted ones. Pick one to read
   the transcript in the window: speakers, times, slide lines and marks. Spoken maths
-  such as “x squared” or “d by dx of 3x squared” is shown as notation. Search by title,
+  such as “x squared” or “a plus b all squared” is shown as notation. Search by title,
   class, or the words that were spoken. **Notes** shows the study notes when they exist. If the audio file is still on
   this Mac, **Play** plays it, a time in the transcript jumps there, and hovering a word
   then clicking it starts playback from that word. Copying a selection writes the
@@ -242,7 +243,9 @@ item stays **Record**, **Record system audio**, **One-off recording**, **Open Le
   files, syllabus, or `@sources:` folder and adds new terms. **Open word list**
   opens the same file so it can still be edited by hand.
 - **Models:** a marketplace of draft and accurate models, with a pair recommended
-  from this Mac's memory, macOS, and GPU host. **Lecture naming** can download
+  from this Mac's memory, macOS, and GPU host. **Naming scheme** picks Current,
+  a strict default, or a custom name built from course code, class, date, lecture
+  number, and a 2–4 word topic. **Lecture naming** can download
   Qwen3-0.6B, which reads a transcript on this Mac and writes a short topic.
   **On this Mac** lists every download
   and its size, and can remove unused ones. See [Models](#models).
@@ -251,13 +254,15 @@ item stays **Record**, **Record system audio**, **One-off recording**, **Open Le
   from the syllabus, files and pages. A word two classes share is left out.
 - **Settings:** the audio input, its volume, recording quality, a global shortcut that starts a
   recording, the menu bar (show it, its icon, the recording
-  display, and a drag-and-drop editor for the idle and recording menus), whether this Mac asks to record when a class starts,
-  and how long after the start it asks (10 minutes by default). **Automatic** uses this
+  display, and **Customize menu…** for the idle and recording menus), whether this Mac asks to record when a class starts,
+  how long after the start it asks (10 minutes by default), and **Naming scheme**
+  for lecture names. **Automatic** uses this
   Mac's microphone, or a desk mic, while AirPods are connected. A named input is used
   until it is unplugged. Quality is Compact (64 kbps), Standard (96 kbps) or High
-  (160 kbps). **Set up…**, **More settings…**,
+  (160 kbps). **Rerun onboarding…**, **Set up…**, **More settings…**,
   **Advanced settings…** and **Check for Updates…** are here too, and **App icon**: the
-  colour in use, which opens to the nine colours, light or dark.
+  colour in use, which opens to the nine colours, light or dark. **Rerun onboarding…**
+  plays the first-launch walkthrough again.
 
 The menu has no status line. A message that needs seeing, such as unsaved recordings, no
 microphone access, no permission to record system audio, a failed save or a recording
@@ -430,7 +435,9 @@ labs, office hours and the like are left out.
     `~/Library/Application Support/Lectern/canvas-token.json` (readable only by you), and only
     after Canvas accepts it. A failed Connect leaves the URL and token in the fields. Disconnect
     asks first, then forgets the token. Word lists already written stay. Canvas courses stay
-    on the Canvas card; Class list keeps the timetable names.
+    on the Canvas card; Class list keeps the timetable names. **Remove** on a listed course
+    drops one that is not a class. Check classes will not bring it back. Its Canvas files, and
+    a word list for that course, are deleted. Transcripts stay.
 - **Mac.** From 10 to 17 minutes after a class's start (the 10 is a
   setting in the app (**Open Lectern**), which can also turn this off), if you've used the Mac
   in the last 2 minutes, the lid is open, the screen is unlocked and nothing is
@@ -474,6 +481,17 @@ labs, office hours and the like are left out.
   `LEC0101`, "Calc Tut");
 - then the topic, a 2–6-word title from Qwen3-0.6B when that model is on this Mac,
   or from the notes pass.
+
+**Naming scheme.** Settings → Naming scheme is the editor. Models → Naming scheme
+shows the same choice. It picks how a generic lecture is named.
+**Current** is the name above. Two strict defaults are **Course and lecture number**
+(`2026-10-19 MAT101 04`) and **Date, class, and 3-word topic**
+(`2026-10-19 Calculus Constant multiple rule`). **Custom** builds a name from
+Date, Time, Course code, Class name, Lecture kind, Lecture number, and Content
+in 2, 3, 4, or up to 6 words. The editor can also add a Dash, Comma, Hyphen,
+Underscore, Period, or Space between pieces, and Uppercase next or Lowercase next.
+A title you typed stays. The choice is
+`~/Library/Application Support/Lectern/naming.json`.
 
 Some parts of a recording's own name are dropped and some kept:
 - **Dropped:** generic titles, meaning Voice Memos' place name ("University of
@@ -1201,9 +1219,9 @@ choose the status menu. The three marks can also be set apart as
 `menuBarItemOrder` is the editor's comma-separated order (`stop`, `record`,
 `systemAudio`, `class`, `oneOff`, `markFollow`, `markMatters`, `markDeadline`,
 `problem`, `open`, `quit`). An install that has never saved an order still
-follows the switches, in that default order. Off for the menu bar leaves the
-Dock app and the window. **Stop & save** stays on the menu while a recording is
-running.
+follows the switches, in that default order. **Customize menu…** opens the
+editor window. Off for the menu bar leaves the Dock app and the window.
+**Stop & save** stays on the menu while a recording is running.
 
 **Advanced settings…** (Open Lectern). An empty field is the default:
 

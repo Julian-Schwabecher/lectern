@@ -606,6 +606,123 @@ func namerScript() -> URL {
     pipelineDir.appendingPathComponent("namer.py")
 }
 
+func namingConfigURL() -> URL {
+    if let p = env["NAMING_CONFIG"] { return URL(fileURLWithPath: p) }
+    return lecternSupportDir.appendingPathComponent("naming.json")
+}
+
+struct NamingScheme {
+    var preset: String
+    var tokens: [String]
+}
+
+let namingTokenLabels: [(String, String)] = [
+    ("date", "Date"),
+    ("time", "Time"),
+    ("course_code", "Course code"),
+    ("class", "Class name"),
+    ("kind", "Lecture kind"),
+    ("number", "Lecture number"),
+    ("content", "Content"),
+    ("content_2", "Content, 2 words"),
+    ("content_3", "Content, 3 words"),
+    ("content_4", "Content, 4 words"),
+    ("sep_dash", "Dash"),
+    ("sep_hyphen", "Hyphen"),
+    ("sep_comma", "Comma"),
+    ("sep_underscore", "Underscore"),
+    ("sep_dot", "Period"),
+    ("sep_space", "Space"),
+    ("fmt_upper", "Uppercase next"),
+    ("fmt_lower", "Lowercase next"),
+]
+
+let namingRepeatable: Set<String> = [
+    "sep_dash", "sep_hyphen", "sep_comma", "sep_underscore", "sep_dot", "sep_space",
+    "fmt_upper", "fmt_lower",
+]
+
+let namingSeparators: [String: String] = [
+    "sep_dash": " – ",
+    "sep_hyphen": "-",
+    "sep_comma": ", ",
+    "sep_underscore": "_",
+    "sep_dot": ".",
+    "sep_space": " ",
+]
+
+let namingPresets: [(String, String, [String]?)] = [
+    ("current", "Current", nil),
+    ("course-number", "Course and lecture number", ["date", "course_code", "number"]),
+    ("short-topic", "Date, class, and 3-word topic", ["date", "class", "content_3"]),
+    ("custom", "Custom", ["date", "class", "content_2"]),
+]
+
+func loadNamingScheme() -> NamingScheme {
+    guard let data = try? Data(contentsOf: namingConfigURL()),
+          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        return NamingScheme(preset: "current", tokens: ["date", "class", "content_2"])
+    }
+    let preset = (obj["preset"] as? String).flatMap { id in namingPresets.contains(where: { $0.0 == id }) ? id : nil } ?? "current"
+    var seen = Set<String>()
+    let saved = (obj["tokens"] as? [String] ?? []).filter { id in
+        guard namingTokenLabels.contains(where: { $0.0 == id }) else { return false }
+        if namingRepeatable.contains(id) { return true }
+        if seen.contains(id) { return false }
+        seen.insert(id)
+        return true
+    }
+    let tokens: [String]
+    if preset == "custom" {
+        tokens = saved.isEmpty ? ["date", "class", "content_2"] : saved
+    } else {
+        tokens = namingPresets.first { $0.0 == preset }?.2 ?? []
+    }
+    return NamingScheme(preset: preset, tokens: tokens)
+}
+
+func saveNamingScheme(_ scheme: NamingScheme) {
+    let url = namingConfigURL()
+    try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    var obj: [String: Any] = ["preset": scheme.preset]
+    if scheme.preset == "custom" { obj["tokens"] = scheme.tokens }
+    guard let data = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]) else { return }
+    try? data.write(to: url, options: .atomic)
+}
+
+func namingPreview(_ tokens: [String]) -> String {
+    let sample: [String: String] = [
+        "date": "2026-10-19", "time": "15.28", "course_code": "MAT101", "class": "Calculus",
+        "kind": "Lecture", "number": "04", "content": "Constant multiple rule",
+        "content_2": "Constant multiple", "content_3": "Constant multiple rule",
+        "content_4": "Constant multiple rule",
+    ]
+    var parts: [String] = []
+    var pendingSep: String?
+    var pendingFmt: String?
+    for token in tokens {
+        if let sep = namingSeparators[token] {
+            pendingSep = sep
+            continue
+        }
+        if token == "fmt_upper" || token == "fmt_lower" {
+            pendingFmt = token
+            continue
+        }
+        guard var value = sample[token], !value.isEmpty else { continue }
+        if pendingFmt == "fmt_upper" { value = value.uppercased() }
+        if pendingFmt == "fmt_lower" { value = value.lowercased() }
+        pendingFmt = nil
+        if !parts.isEmpty {
+            parts.append(pendingSep ?? " ")
+        }
+        parts.append(value)
+        pendingSep = nil
+    }
+    let name = parts.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+    return name.isEmpty ? "2026-10-19 15.28 Calculus – Constant multiple rule" : name
+}
+
 /// Download or probe the on-device lecture namer. Uses Homebrew Python; namer.py finds the Lectern venv.
 func runNamer(_ args: [String]) -> (ok: Bool, output: String, error: String) {
     let py = homebrewPython() ?? "/usr/bin/python3"
@@ -1220,6 +1337,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onStop = { [unowned self] in if self.isRecording { self.stop() } }
         w.onMark = { [unowned self] label in self.mark(label) }
         w.onSetup = { [unowned self] in self.showSetup() }
+        w.onReplayOnboarding = { [unowned self] in self.showOnboardingTour() }
         w.onMenuBarChange = { [unowned self] in self.applyMenuBar() }
         w.onMore = { [unowned self] in self.showMoreSettings() }
         w.onAdvanced = { [unowned self] in self.showAdvanced() }
@@ -1506,6 +1624,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                 image: out.appendingPathComponent("integrations.png"))
             exit(0)
         }
+        // `--selftest-canvas-remove <class> <folder>`: drop a pulled Canvas course that is not a class.
+        if let i = args.firstIndex(of: "--selftest-canvas-remove"), i + 2 < args.count {
+            let out = URL(fileURLWithPath: args[i + 2])
+            selftestCanvasRemove(className: args[i + 1], folder: out)
+            statusWindow().fill(PipelineStatus(health: ["Checking…"]))
+            statusWindow().dump(toText: out.appendingPathComponent("integrations-removed.txt"),
+                                image: out.appendingPathComponent("integrations-removed.png"))
+            exit(0)
+        }
         if args.contains(where: { $0.hasPrefix("--selftest") }) { return }
         RecordHotKeyCenter.shared.onPress = { [weak self] in self?.recordFromHotKey() }
         RecordHotKeyCenter.shared.applyFromDefaults()
@@ -1543,6 +1670,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func showSetup() { openSetup(loadSetup() ?? Setup()) }
+    /// Settings → Rerun onboarding…. Plays the walkthrough even after setup is finished.
+    @objc private func showOnboardingTour() {
+        onboarding.onFinish = { [unowned self] chosen in self.finishSetup(chosen) }
+        onboarding.present(loadSetup() ?? Setup(), more: false, tour: true)
+    }
     @objc private func showMoreSettings() { openSetup(loadSetup() ?? Setup(), more: true) }
     @objc private func showAdvanced() { advancedWindow.show() }
 
@@ -2473,6 +2605,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let recording = MenuBarPref.shownIDs(recording: true).joined(separator: ",")
         try? "order\t\(order)\nidle\t\(idle)\nrecording\t\(recording)\n"
             .write(to: folder.appendingPathComponent("menu-order.txt"), atomically: true, encoding: .utf8)
+        MenuBarEditorWindow().dump(toText: folder.appendingPathComponent("editor.txt"),
+                                   image: folder.appendingPathComponent("editor.png"))
         status = "16 unsaved recording(s) in Application Support/Lectern: see README “Recovering”"
         try? menuDump().write(to: folder.appendingPathComponent("menu-problem.txt"), atomically: true, encoding: .utf8)
         status = "Accurate pass running"

@@ -4,7 +4,9 @@
 #   gh release create "v$VERSION" "app/build/Lectern-$VERSION.zip" --title "Lectern $VERSION" --notes-file "docs/releases/$VERSION.md"
 # then commit docs/appcast.xml and docs/releases and push main so GitHub Pages serves the new feed.
 # Write the notes first in docs/releases/<version>.md.
-#   app/release.sh 1.1 2
+#   app/release.sh 0.0.12 11
+# GitHub lists same-day releases by version, so each new short version must be
+# greater than the last published one.
 set -euo pipefail
 HERE="${0:A:h}"
 ROOT="${HERE:h}"
@@ -12,7 +14,7 @@ VERSION="${1:-}"
 BUILD="${2:-}"
 if [[ -z "$VERSION" || -z "$BUILD" ]]; then
   echo "usage: app/release.sh <short-version> <build-number>" >&2
-  echo "example: app/release.sh 1.1 2" >&2
+  echo "example: app/release.sh 0.0.12 11" >&2
   exit 1
 fi
 
@@ -119,8 +121,12 @@ Path(notes_html).write_text(f"""<!DOCTYPE html>
 
 # Keep the notes index listing every published version, newest first.
 versions = sorted(
-    (p.stem for p in Path(notes_html).parent.glob("*.html") if p.stem != "index"),
-    key=lambda v: [int(part) if part.isdigit() else part for part in v.split(".")],
+    (
+        p.stem
+        for p in Path(notes_html).parent.glob("*.html")
+        if p.stem != "index" and all(part.isdigit() for part in p.stem.split("."))
+    ),
+    key=lambda v: [int(part) for part in v.split(".")],
     reverse=True,
 )
 items = "\n  ".join(f'<p><a href="{html.escape(v)}.html">Lectern {html.escape(v)}</a></p>' for v in versions)

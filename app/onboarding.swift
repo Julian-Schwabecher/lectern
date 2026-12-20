@@ -737,13 +737,14 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     /// more: false is Set up… (folder and models), true is More settings… (the rest).
     /// A setup that isn't finished yet starts with the tour. Set up… after that goes straight to the choices.
-    func present(_ s: Setup, more: Bool) {
+    /// tour: true replays the walkthrough even after setup is finished.
+    func present(_ s: Setup, more: Bool, tour: Bool = false) {
         setup = s
         hostOn = validHost(s.host)
         didFinish = false
         applying = false
         flow = more ? OnboardPage.moreFlow : OnboardPage.quickFlow
-        if !more && !s.completed {
+        if !more && (tour || !s.completed) {
             showTour(0)
         } else {
             showPage(flow[0])
@@ -872,6 +873,10 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             dumpImage(out.appendingPathComponent("tour-\(i).png"))
         }
         let mids: [(String, Int, CGFloat)] = [
+            ("tour-schedule-fall.png", TourScene.schedule, 0.18),
+            ("tour-schedule-drop.png", TourScene.schedule, 0.46),
+            ("tour-schedule-read.png", TourScene.schedule, 0.60),
+            ("tour-schedule-week.png", TourScene.schedule, 0.86),
             ("tour-0-ask.png", TourScene.record, 0.34),
             ("tour-0-live.png", TourScene.record, 0.88),
             ("tour-1-mid.png", TourScene.draft, 0.68),

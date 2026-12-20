@@ -17,6 +17,35 @@ struct CanvasAccount: Codable, Equatable {
     var url: String
     var user: String
     var courses: [CanvasCourse]
+    /// Canvas course ids the user removed because they are not a class.
+    var ignored: [Int] = []
+
+    private enum CodingKeys: String, CodingKey {
+        case url, user, courses, ignored
+    }
+
+    init(url: String, user: String, courses: [CanvasCourse], ignored: [Int] = []) {
+        self.url = url
+        self.user = user
+        self.courses = courses
+        self.ignored = ignored
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = try c.decode(String.self, forKey: .url)
+        user = try c.decode(String.self, forKey: .user)
+        courses = try c.decode([CanvasCourse].self, forKey: .courses)
+        ignored = try c.decodeIfPresent([Int].self, forKey: .ignored) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(url, forKey: .url)
+        try c.encode(user, forKey: .user)
+        try c.encode(courses, forKey: .courses)
+        try c.encode(ignored, forKey: .ignored)
+    }
 }
 
 enum CanvasError: LocalizedError {
@@ -330,7 +359,7 @@ func canvasUser(origin: URL, token: String) throws -> String {
     return name.trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
-func canvasCourses(origin: URL, token: String) throws -> [CanvasCourse] {
+func canvasCourses(origin: URL, token: String, ignoring: Set<Int> = []) throws -> [CanvasCourse] {
     let rows = try canvasList(origin, path: "courses", token: token,
                               query: "enrollment_state=active&include[]=term&per_page=50")
     var taken = Set<String>()
@@ -340,6 +369,7 @@ func canvasCourses(origin: URL, token: String) throws -> [CanvasCourse] {
         let state = (row["workflow_state"] as? String) ?? "available"
         if state == "deleted" || state == "completed" { continue }
         guard let id = row["id"] as? Int else { continue }
+        if ignoring.contains(id) { continue }
         let name = ((row["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let code = canvasCourseCode((row["course_code"] as? String) ?? "")
         if name.isEmpty && code.isEmpty { continue }
@@ -358,8 +388,10 @@ func connectCanvas(url rawURL: String, token rawToken: String) throws -> CanvasA
     let token = canvasCleanToken(rawToken)
     if token.isEmpty { throw CanvasError.message("Paste the access token from Canvas.") }
     let user = try canvasUser(origin: origin, token: token)
-    let courses = try canvasCourses(origin: origin, token: token)
-    let account = CanvasAccount(url: origin.absoluteString, user: user, courses: courses)
+    let previous = loadCanvasAccount()
+    let ignored = previous?.url == origin.absoluteString ? (previous?.ignored ?? []) : []
+    let courses = try canvasCourses(origin: origin, token: token, ignoring: Set(ignored))
+    let account = CanvasAccount(url: origin.absoluteString, user: user, courses: courses, ignored: ignored)
     saveCanvasToken(token)
     saveCanvasAccount(account)
     return account
@@ -372,8 +404,24 @@ func refreshCanvasCourses() throws -> CanvasAccount {
     let token = loadCanvasToken()
     if token.isEmpty { throw CanvasError.message("Connect Canvas first.") }
     account.user = try canvasUser(origin: origin, token: token)
-    account.courses = try canvasCourses(origin: origin, token: token)
+    account.courses = try canvasCourses(origin: origin, token: token, ignoring: Set(account.ignored))
     saveCanvasAccount(account)
+    return account
+}
+
+/// Drop a pulled Canvas course that is not a class. Check classes will not bring it back.
+func removeCanvasCourse(id: Int) -> CanvasAccount? {
+    guard var account = loadCanvasAccount(),
+          let course = account.courses.first(where: { $0.id == id }) else { return loadCanvasAccount() }
+    account.courses.removeAll { $0.id == id }
+    if !account.ignored.contains(id) { account.ignored.append(id) }
+    saveCanvasAccount(account)
+    let folder = canvasClassDir(course)
+    try? FileManager.default.removeItem(at: folder)
+    let vocab = vocabDir.appendingPathComponent("\(course.className).txt")
+    if let text = try? String(contentsOf: vocab, encoding: .utf8), !vocabIsNoClass(text) {
+        try? FileManager.default.removeItem(at: vocab)
+    }
     return account
 }
 
@@ -505,7 +553,9 @@ func buildCanvasWordLists(progress: ((String) -> Void)? = nil) throws -> [String
     }
     let token = loadCanvasToken()
     if token.isEmpty { throw CanvasError.message("Connect Canvas first.") }
-    let courses = account.courses.isEmpty ? try canvasCourses(origin: origin, token: token) : account.courses
+    let courses = account.courses.isEmpty
+        ? try canvasCourses(origin: origin, token: token, ignoring: Set(account.ignored))
+        : account.courses
     if courses.isEmpty { throw CanvasError.message("This token sees no classes.") }
     var byClass: [String: [String]] = [:]
     var sourced: [String: [(term: String, source: DictionarySource)]] = [:]
@@ -554,4 +604,23 @@ func selftestCanvas(base: String, token: String, folder: URL) {
         lines.append("error: \(error.localizedDescription)")
     }
     try? lines.joined(separator: "\n").write(to: folder.appendingPathComponent("canvas.txt"), atomically: true, encoding: .utf8)
+}
+
+/// `--selftest-canvas-remove <class> <folder>`: drop a pulled course and check it stays gone.
+func selftestCanvasRemove(className: String, folder: URL) {
+    var lines: [String] = []
+    do {
+        guard let course = loadCanvasAccount()?.courses.first(where: { $0.className == className }) else {
+            throw CanvasError.message("no class \(className)")
+        }
+        let after = removeCanvasCourse(id: course.id)
+        lines.append("after remove: \(after?.courses.map(\.className).joined(separator: ", ") ?? "")")
+        let again = try refreshCanvasCourses()
+        lines.append("after refresh: \(again.courses.map(\.className).joined(separator: ", "))")
+        lines.append("removed vocab: \(FileManager.default.fileExists(atPath: vocabDir.appendingPathComponent("\(className).txt").path) ? "yes" : "no")")
+        lines.append("removed files: \(FileManager.default.fileExists(atPath: meetingsDir.appendingPathComponent("Canvas/\(className)").path) ? "yes" : "no")")
+    } catch {
+        lines.append("error: \(error.localizedDescription)")
+    }
+    try? lines.joined(separator: "\n").write(to: folder.appendingPathComponent("canvas-remove.txt"), atomically: true, encoding: .utf8)
 }
