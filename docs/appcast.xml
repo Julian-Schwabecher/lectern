@@ -184,5 +184,25 @@ This is the first release Lectern can install from GitHub.
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.13/Lectern-0.0.13.zip" sparkle:edSignature="tRgk7E2JnBeJ5QgkKWmW9+Ujaso2Wu1B8NwXhgFUUffDwqqz0RZbpJMqR08sJ5eAbZgCk4w7IgEh2dKqHUIEDA==" length="16494100" type="application/octet-stream" />
     </item>
+    <item>
+      <title>Lectern 0.0.14</title>
+      <sparkle:version>13</sparkle:version>
+      <sparkle:shortVersionString>0.0.14</sparkle:shortVersionString>
+      <pubDate>Sun, 20 Dec 2026 01:22:45 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 0.0.14
+
+- Overview keeps recording, today's classes, and a short In flight count. Recent lectures stay on Lectures.
+- Integrations → Transfer / Import brings lectures over from Otter and the other transcription apps.
+- Google Calendar can add a repeating event as a lecture of one class.
+- Settings → Naming scheme is a string editor: type the static text and drag in blocks such as Date or Content.
+- Dictionary shows each class's terms as wrapping chips.
+- The Canvas class list on Integrations can collapse.
+- Lectures search builds spoken text only when a search needs it, so opening the window stays quicker on a full library.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.14.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.14/Lectern-0.0.14.zip" sparkle:edSignature="Mdl7xffVQoaApJpwGrhhKntcnnxQJ9K8q3/PR+4N+Zo/kAE9W4Rk+v/o7R0xLjIXRnI4nignoHBKA67AjrvMCw==" length="16632922" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>
