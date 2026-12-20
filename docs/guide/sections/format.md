@@ -1,0 +1,71 @@
+# Transcript format
+
+The short contract for schema_version 1.
+
+This is the contract for tools that read Lectern's transcripts. [Transcript JSON](json.html) describes every field. This page says which fields a tool can rely on, what `status` means, and how the format changes.
+
+Current version: **`schema_version: 1`**. The same format is written down as a JSON Schema in [`docs/schema/transcript-v1.schema.json`](../schema/transcript-v1.schema.json), published at `https://julian-schwabecher.github.io/lectern/schema/transcript-v1.schema.json`.
+
+## Where the files are
+
+Each lecture has `<name>.json` beside `<name>.md` and `<name>.srt`, in `Meetings/Transcripts/` (unsorted) or `Meetings/Transcripts/<Class>/`. When the class has an `@folder`, the current `.json`, `.md` and `.srt` are also copied there.
+
+- Read `<name>.json`. It is always the newest version of the lecture.
+- Skip `<name>.fast.json`. It is the draft, kept for comparison after the accurate pass replaced it.
+- Other `.json` files in those folders (`<name>.marks.json`, `notices.json`, …) are not transcripts. A transcript is the file that has `schema_version` (or, before version 1, `turns`).
+- `Transcripts/index.json` lists the current lectures. Other tools can read it instead of walking folders.
+- While a lecture is still recording, `Meetings/live-draft.json` is the live handoff. See [Transcript JSON](json.html).
+
+Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a rename (`--rename-all`), a redo (`--redo-damaged`, `--redo-all`) or an upgrade of the pass. Key your own records on `id`, not on the file name.
+
+## Fields every version-1 transcript has
+
+| Field | Type | Meaning |
+|---|---|---|
+| `schema_version` | integer | `1`. See [Versioning](#versioning) |
+| `status` | `"draft"`, `"draft-only"`, or `"accurate"` | See [Status](#status) |
+| `ready` | boolean | `true` when this file is the finished transcript |
+| `id` | string (UUID) | Stable lecture id. The same through the draft, the accurate pass, renames and redos |
+| `title` | string | The file name without its date and start time |
+| `started_at` | string or `null` | The date and time in the file name, local, no offset (`2026-11-04T14:10:00`). `null` when the name has no date |
+| `kind` | `"class"`, `"one-off"` or `"unsorted"` | What `class` is: a course, a one-off folder (`@noclass`), or none |
+| `class` | string or `null` | The class it was filed under (a vocab file's name). `null` when it stayed unsorted |
+| `source` | string | File name of the recording that was transcribed |
+| `duration` | number | Length of the recording, in seconds |
+| `engine` | string | Which pass wrote the file: a draft engine (`cohere`, `parakeet`, `cloud`), imported text (`import`), or an accurate one (`cohere-asr`, `qwen3-asr`, `cloud-asr`) |
+| `asr_model` | string | Draft model that ran |
+| `accurate_model` | string | Accurate-pass choice, or `off` |
+| `audio` | string or `null` | Meetings-relative path after processing (`Processed/…`), or an absolute path outside Meetings |
+| `speakers` | array of strings | Speaker labels, in the order the transcript introduces them |
+| `turns` | array | The text. Each turn has `speaker`, `start`, `end`, `text`, and `words`. Spoken maths may also carry `math` and `math_spans` |
+| `math_version` | integer | Present after the maths pass. `turns[].text` stays the spoken words |
+| `deck` | array of strings | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
+
+Read `status` and `ready` rather than inferring them from `engine` or from a `.fast.json` beside the file.
+
+## Status
+
+| `status` | `ready` | Meaning |
+|---|---|---|
+| `draft` | `false` | Fast draft. The accurate pass is still due. `.fast.json` stays `draft` |
+| `draft-only` | `true` | The accurate pass is off, so the draft is the finished transcript |
+| `accurate` | `true` | The accurate pass wrote this file |
+
+## Versioning
+
+- The number goes up when a field is removed or renamed, or when its type or meaning changes.
+- A new field does not raise the number. Read the fields you know and ignore the rest.
+- If the number is higher than the one your tool was written for, stop or warn rather than guess.
+- A file with no `schema_version` was written before the format was versioned.
+
+`pipeline` is the accurate-pass version, not the format version.
+
+## Spoken maths
+
+`turns[].text` is always what was said. After a lecture is written, Lectern may add:
+
+- `math`: the same turn with formulas as LaTeX in `$...$`
+- `math_spans`: `{from, to, latex}` — `from`/`to` are whitespace-token indexes into `text`
+- `math_version`: converter version
+
+The Markdown and SRT stay spoken. Lectures renders `math` as notation. Tools that want the spoken words keep reading `text`.

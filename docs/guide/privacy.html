@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy · Lectern</title>
-<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<meta name="description" content="See what stays on the Mac, and which optional extras send data elsewhere.">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/privacy.html">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
+<!-- Shared frame. Section source: sections/privacy.md. Rebuild with python3 tools/build_docs.py -->
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
@@ -20,28 +21,28 @@
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
   <div class="search">
-    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
   </div>
 </header>
-<div class="results" id="results"></div>
+<div class="results" id="results" hidden></div>
 <div class="shell">
-  <aside class="side" id="side"><h2>Docs</h2>
+  <aside class="side" id="side"><p class="side-label">Docs</p>
 <a href="index.html">Overview</a>
-<h2>Start</h2>
+<p class="side-label">Start</p>
 <a href="install.html">Install</a>
 <a href="first-recording.html">First recording</a>
-<h2>Use</h2>
+<p class="side-label">Use</p>
 <a href="recording.html">Recording</a>
 <a href="classes.html">Classes and word lists</a>
 <a href="schedule.html">Schedule and reminders</a>
 <a href="import.html">Import recordings</a>
 <a href="transcripts.html">Transcripts</a>
-<h2>Understand</h2>
+<p class="side-label">Understand</p>
 <a href="pipeline.html">How transcription works</a>
 <a href="privacy.html" aria-current="page">Privacy</a>
 <a href="accuracy.html">Accuracy</a>
 <a href="models.html">Models</a>
-<h2>Reference</h2>
+<p class="side-label">Reference</p>
 <a href="settings.html">Settings</a>
 <a href="json.html">Transcript JSON</a>
 <a href="format.html">Transcript format</a>
@@ -49,19 +50,44 @@
 <a href="uninstall.html">Uninstall</a>
 <a href="platforms.html">iPhone and iPad</a></aside>
   <main class="main" id="main">
-    <p class="kicker">Explanation</p>
+    <p class="kicker">Understand · Explanation</p>
 <div class="article">
-<h1 id="privacy">Privacy</h1>
-<p>By default, recording, transcription, speaker labels and sorting all run on this Mac. Lectern&#x27;s folder lives in your own iCloud Drive. That is your iCloud, not a Lectern server.</p>
-<p>Some optional features send data off the Mac. Each one is off until you turn it on.</p>
-<table><thead><tr><th>Choice</th><th>What leaves the Mac</th></tr></thead><tbody><tr><td>An always-on machine → Another machine</td><td>Audio goes over SSH to your own GPU machine for the accurate pass</td></tr><tr><td>Models → Cloud clients</td><td>Audio for the assigned pass goes to that transcription API</td></tr><tr><td>Claude → Sort recordings with Claude Haiku</td><td>About 1,000 words of an unsorted transcript go to Claude Haiku</td></tr><tr><td>Claude → Write study notes</td><td>The transcript&#x27;s text goes to Claude. Never the audio</td></tr><tr><td>Integrations → Canvas</td><td>The access token goes to your school&#x27;s Canvas. Course files stay on this Mac</td></tr></tbody></table>
-<p>Many schools require the instructor&#x27;s permission to record a class, and some courses forbid uploading course material to AI services. Check the rules before recording, and before turning on a cloud client, Canvas, or the Claude features.</p>
-<p>See <a href="pipeline.html">How transcription works</a> and <a href="models.html">Models</a> for the optional GPU machine and cloud clients.</p>
+<h1>Privacy</h1>
+<p class="lede">See what stays on the Mac, and which optional extras send data elsewhere.</p>
+<details class="toc-inline"><summary>On this page</summary><a href="#default-everything-stays-on-this-mac">Default: everything stays on this Mac</a>
+<a href="#optional-features-that-send-data">Optional features that send data</a>
+<a href="#recording-permission">Recording permission</a></details>
+<p>By default, audio and transcripts never leave your Mac. Recording, transcription, speaker labels, lecture naming, and sorting all run on it. Lectern&#x27;s folder lives in your own iCloud Drive, or in another folder you chose in Set up…. Lectern has no server of its own for those files. There is no subscription and no Lectern account.</p>
+<h2 id="default-everything-stays-on-this-mac">Default: everything stays on this Mac</h2>
+<p>With the defaults, a lecture stays on this Mac from the microphone to the transcript:</p>
+<ul><li>Recording writes the audio into Lectern&#x27;s folder on this Mac.</li><li>The live draft, the fast draft, and the overnight accurate pass all run here. See <a href="pipeline.html">How transcription works</a>.</li><li>Speaker labels run here, including when a cloud client writes the words.</li><li>Lecture naming uses Qwen3-0.6B on this Mac. Nothing leaves the Mac for that topic line.</li><li>Sorting uses the timetable and the class word lists. Unsure files stay unsorted.</li><li>Canvas documents, once downloaded, stay in <code>Meetings/Canvas/</code> on this Mac.</li><li>A PDF or PowerPoint deck you attach to a recording stays on this Mac. Lectern uses it as extra context for that lecture.</li></ul>
+<p>The Models page downloads the weights the current choice needs. That download is the model files, and it needs no Hugging Face token. A released Lectern also checks <code>https://julian-schwabecher.github.io/lectern/appcast.xml</code> about once an hour for a newer GitHub release. Those checks fetch an update feed. They do not send recordings.</p>
+<p>Lectern reads the calendars already in the macOS Calendar app, after it asks for access once. If <code>~/.config/google-calendar-mcp/</code> holds a Google Calendar MCP sign-in, Lectern reads your primary Google Calendar through Google&#x27;s API instead. That is a calendar read, used for names and reminders.</p>
+<h2 id="optional-features-that-send-data">Optional features that send data</h2>
+<p>Each of these is off until you turn it on.</p>
+<table><thead><tr><th>Choice in the app</th><th>What leaves the Mac</th></tr></thead><tbody><tr><td>More settings… → An always-on machine → Another machine</td><td>Audio goes over SSH to your own GPU machine for the accurate pass</td></tr><tr><td>Models → Cloud clients</td><td>Audio for the assigned pass goes to that transcription API. Speaker labels still run on this Mac</td></tr><tr><td>More settings… → Claude → Sort recordings with Claude Haiku</td><td>About 1,000 words of an unsorted transcript go to Claude Haiku, through the Claude Code CLI, and only when the folder and file name do not already name a class</td></tr><tr><td>More settings… → Claude → Write study notes</td><td>The transcript&#x27;s text goes to Claude to write study notes. The audio stays here</td></tr><tr><td>Integrations → Canvas</td><td>The access token goes to your school&#x27;s Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac</td></tr></tbody></table>
+<p>A GPU machine is a computer you name. The audio travels over SSH. A VPN such as Tailscale keeps it off the open internet. See <a href="pipeline.html">How transcription works</a>.</p>
+<p>A cloud client is a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a custom OpenAI-compatible server. The draft and the accurate pass each stay <strong>On this Mac</strong> until you assign a client. A long recording is sent in ten-minute pieces. See <a href="models.html">Models</a>.</p>
+<p>Haiku sorting runs on the claude.ai login that Claude Code uses. Any <code>ANTHROPIC_API_KEY</code> in the environment is removed for the call, so it cannot bill per token. If Claude cannot be reached, the rules decide instead, and nothing leaves the Mac.</p>
+<p>Study notes send only the transcript&#x27;s text. A 50-minute lecture takes about 25 seconds. Unticking <strong>Write study notes</strong> turns them off.</p>
+<p>Canvas keeps the access token in <code>~/Library/Application Support/Lectern/canvas-token.json</code>, readable only by you, and only after Canvas accepts it. Disconnect forgets the token. Word lists already written stay.</p>
+<h2 id="recording-permission">Recording permission</h2>
+<p class="note"><strong>Record responsibly.</strong> Many schools require the instructor&#x27;s permission to record a class, and some courses forbid uploading course material to AI services. Check your school&#x27;s and your instructors&#x27; rules before recording, and before turning on Claude sorting or study notes, or before assigning a cloud client.</p>
+<p>Lectern never starts a recording on its own. The record reminder is a quiet banner that asks; <strong>Record</strong> starts only if you choose it. The first microphone recording asks for microphone permission. <strong>Record system audio</strong> asks for Screen &amp; System Audio Recording. Lectern saves only that app&#x27;s audio.</p>
+<p>Check the same rules before you drop a lecture into a cloud client, or before you turn on Haiku sorting or study notes. Those extras send class audio or class text off the Mac.</p>
 </div>
-    <div class="pager"><a href="pipeline.html"><span>Previous</span>How transcription works</a><a href="accuracy.html"><span>Next</span>Accuracy</a></div>
+    <nav class="pager" aria-label="Previous and next"><a href="pipeline.html"><span>Previous</span>How transcription works</a><a class="next" href="accuracy.html"><span>Next</span>Accuracy</a></nav>
   </main>
-  <aside class="toc"></aside>
+  <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
+<a href="#default-everything-stays-on-this-mac">Default: everything stays on this Mac</a>
+<a href="#optional-features-that-send-data">Optional features that send data</a>
+<a href="#recording-permission">Recording permission</a></aside>
 </div>
+<footer class="foot">
+  <p>Lectern documentation</p>
+  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+</footer>
+<script src="search.js"></script>
 <script src="docs.js"></script>
 </body>
 </html>

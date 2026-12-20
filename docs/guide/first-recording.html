@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>First recording · Lectern</title>
-<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<meta name="description" content="Record one short lecture from the menu bar and read the draft.">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/first-recording.html">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
+<!-- Shared frame. Section source: sections/first-recording.md. Rebuild with python3 tools/build_docs.py -->
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
@@ -20,28 +21,28 @@
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
   <div class="search">
-    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
   </div>
 </header>
-<div class="results" id="results"></div>
+<div class="results" id="results" hidden></div>
 <div class="shell">
-  <aside class="side" id="side"><h2>Docs</h2>
+  <aside class="side" id="side"><p class="side-label">Docs</p>
 <a href="index.html">Overview</a>
-<h2>Start</h2>
+<p class="side-label">Start</p>
 <a href="install.html">Install</a>
 <a href="first-recording.html" aria-current="page">First recording</a>
-<h2>Use</h2>
+<p class="side-label">Use</p>
 <a href="recording.html">Recording</a>
 <a href="classes.html">Classes and word lists</a>
 <a href="schedule.html">Schedule and reminders</a>
 <a href="import.html">Import recordings</a>
 <a href="transcripts.html">Transcripts</a>
-<h2>Understand</h2>
+<p class="side-label">Understand</p>
 <a href="pipeline.html">How transcription works</a>
 <a href="privacy.html">Privacy</a>
 <a href="accuracy.html">Accuracy</a>
 <a href="models.html">Models</a>
-<h2>Reference</h2>
+<p class="side-label">Reference</p>
 <a href="settings.html">Settings</a>
 <a href="json.html">Transcript JSON</a>
 <a href="format.html">Transcript format</a>
@@ -49,31 +50,48 @@
 <a href="uninstall.html">Uninstall</a>
 <a href="platforms.html">iPhone and iPad</a></aside>
   <main class="main" id="main">
-    <p class="kicker">Tutorial</p>
+    <p class="kicker">Start · Tutorial</p>
 <div class="article">
-<h1 id="first-recording">First recording</h1>
-<p>Install Lectern, then make one short recording and read the draft. Classes, Canvas, and Claude can wait until that first transcript exists.</p>
+<h1>First recording</h1>
+<p class="lede">Record one short lecture from the menu bar and read the draft.</p>
+<details class="toc-inline"><summary>On this page</summary><a href="#before-you-record">Before you record</a>
+<a href="#record">Record</a>
+<a href="#read-the-draft">Read the draft</a>
+<a href="#after-the-first-transcript">After the first transcript</a></details>
+<p>Install Lectern and finish <a href="install.html">Set up…</a> first. A first recording can be a few sentences spoken at your desk. Classes, Canvas, and a timetable can wait until that first draft exists.</p>
 <h2 id="before-you-record">Before you record</h2>
-<p>You need an Apple Silicon Mac on macOS 14 or later. Many schools require the instructor&#x27;s permission to record a class. Check the rules before you record.</p>
+<p>Many schools require the instructor&#x27;s permission to record a class, and some courses forbid uploading course material to AI services. Check your school&#x27;s and your instructors&#x27; rules before you record.</p>
 <p>Keep the lid open for a microphone recording of a class in the room. A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording.</p>
+<p>With AirPods or another headset connected, Lectern still records from this Mac&#x27;s microphone, or from a USB desk mic if one is plugged in, so the room is captured. The Record card names the microphone it will use.</p>
+<p>The first <strong>Record</strong> asks for microphone access. Allow it when macOS asks. If access was denied, Lectern opens <strong>System Settings → Privacy &amp; Security → Microphone</strong> and does not start. Turn Lectern on there, then try <strong>Record</strong> again.</p>
 <h2 id="record">Record</h2>
-<ol><li>Open Lectern from the Dock, or click the microphone in the menu bar.</li><li>Choose <strong>Record</strong>. If a class is on now, <strong>Record for class</strong> names the file.</li><li>Allow the microphone the first time macOS asks.</li><li>Leave the lid open. The menu bar shows a red dot and the elapsed time.</li><li>Choose <strong>Stop &amp; save</strong>. The file lands in the Inbox, and the draft starts.</li></ol>
-<p>A first recording can be a sentence spoken at your desk. You do not need a full lecture to see the path.</p>
+<ol><li>Click the microphone in the menu bar, or open Lectern from the Dock.</li><li>Choose <strong>Record</strong>. On the Overview page, the same control is the <strong>Record</strong> button in the toolbar. If a class is on now, that names the recording. <strong>Record for class</strong> lists the classes on the schedule.</li><li>Allow the microphone the first time.</li><li>Leave the lid open. While recording, the menu bar shows a red dot and the elapsed time. Overview shows how far the live draft has got.</li><li>Speak for a short stretch, then choose <strong>Stop &amp; save</strong>. The Record card in the Lectern window uses the same label. The toolbar button reads <strong>Stop</strong>.</li></ol>
+<p>The file lands in the Inbox, and the draft starts.</p>
+<p>If the menu bar shows <code>⚠ no audio</code>, or the status says <code>No audio is reaching the mic: is the lid closed or the input muted?</code>, check the lid and the input, then record again.</p>
+<p>Other ways to capture a lecture, including system audio and a dropped file, are on <a href="recording.html">Recording</a>.</p>
 <h2 id="read-the-draft">Read the draft</h2>
-<p>The fast draft usually appears within minutes. Open <strong>Lectures</strong>, pick the recording, and read the speaker-labelled transcript. Click a word to play from that point if the audio is still on this Mac.</p>
-<p>The accurate pass runs later, overnight, while the Mac is plugged in. The draft stays readable until that pass replaces it.</p>
+<p>The fast draft usually appears within minutes. An hour of lecture comes back in about a minute and a half, with who spoke.</p>
+<ol><li>Open Lectern and go to <strong>Lectures</strong>.</li><li>Pick the recording. It has a <strong>Draft</strong> badge until the accurate pass replaces it.</li><li>Read the speaker-labelled transcript. A first draft labels voices <strong>Speaker 1</strong>, <strong>Speaker 2</strong>, and so on.</li><li>If the audio is still on this Mac, click <strong>Play</strong>, or click a word to start playback from that word.</li></ol>
+<p>The draft is the fast pass. Overnight, while the Mac is plugged in, a second pass rereads the lecture. Where that pass is unsure, the draft&#x27;s wording stays and is marked <code>[unclear]</code>. After that pass, a course recording with one main voice is labelled <strong>Instructor</strong> and <strong>Student 1</strong>, <strong>Student 2</strong>, …. How the two passes work is on <a href="pipeline.html">How transcription works</a>. Reading, search, and copy are on <a href="transcripts.html">Transcripts</a>.</p>
+<p>The transcript file is also in the Meetings folder you chose in Set up…, under <code>Transcripts/</code>.</p>
 <h2 id="after-the-first-transcript">After the first transcript</h2>
-<p>Add your classes so the next lecture can be named, reminded, and filed. A class is a word list. You can copy an example, upload a timetable, or connect Canvas.</p>
-<p>See <a href="install.html">Install</a>, <a href="recording.html">Recording</a>, and <a href="classes.html">Classes and word lists</a>.</p>
+<p>Add your classes so the next lecture can be named, reminded, and filed. A class is a word list.</p>
+<p>Copy a file from <a href="https://github.com/Julian-Schwabecher/lectern/tree/main/examples/vocab" rel="noopener noreferrer"><code>examples/vocab/</code></a> into <code>iCloud Drive/Meetings/Vocab/</code> (or the Meetings folder you chose), rename it to the class (<code>Calculus.txt</code>), and edit its <code>@match:</code> line to the names you use on your calendar (<code>Calc, MATH101</code>). <strong>Open Lectern → Integrations → Canvas</strong> can write those word lists from an access token.</p>
+<p>Give Lectern a timetable from the calendar or an uploaded schedule so it can remind you to record. See <a href="classes.html">Classes and word lists</a> and <a href="schedule.html">Schedule and reminders</a>.</p>
 </div>
-    <div class="pager"><a href="install.html"><span>Previous</span>Install</a><a href="recording.html"><span>Next</span>Recording</a></div>
+    <nav class="pager" aria-label="Previous and next"><a href="install.html"><span>Previous</span>Install</a><a class="next" href="recording.html"><span>Next</span>Recording</a></nav>
   </main>
-  <aside class="toc"><h2>On this page</h2>
+  <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
 <a href="#before-you-record">Before you record</a>
 <a href="#record">Record</a>
 <a href="#read-the-draft">Read the draft</a>
 <a href="#after-the-first-transcript">After the first transcript</a></aside>
 </div>
+<footer class="foot">
+  <p>Lectern documentation</p>
+  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+</footer>
+<script src="search.js"></script>
 <script src="docs.js"></script>
 </body>
 </html>

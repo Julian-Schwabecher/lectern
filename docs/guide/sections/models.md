@@ -1,0 +1,83 @@
+# Models
+
+Which models Lectern uses for the draft and the accurate pass, and how to change them.
+
+Lectern picks a draft model and an accurate model for this Mac's memory, macOS, and whether a GPU host is named. You can keep that pair, or choose another row on the Models page. Cloud clients are optional, and they send audio off the Mac.
+
+## Recommended pair
+
+The default is Cohere Transcribe 2.0 Nano for the draft and Cohere Transcribe 2.0 for the accurate pass. Parakeet and Qwen3-ASR stay in the marketplace. Lectern needs macOS 14 or later, which is also what the Nano draft needs.
+
+Open Lectern → **Models**. The page shows this Mac's chip, memory, and macOS, then the pair recommended for those specs:
+
+- **8 GB** uses Cohere Nano for both passes.
+- **16 GB** and **24 GB** use Nano for the draft and Cohere 2.0 overnight.
+- A GPU host uses 2.0 when the GPU has 8 GB, and Nano when it has 4 GB.
+
+**Use recommended** applies that pair. An 8 GB Mac can run the Nano draft and the Nano accurate pass. 16 GB fits Cohere Transcribe 2.0 overnight.
+
+The choice is saved to `~/Library/Application Support/Lectern/models.json`. The next pipeline run reads it. The app downloads that model. Transcripts already finished stay as they are.
+
+`MODEL_FAST` and `MODEL_ACCURATE` override the file for one run (`110m`, `qwen06`, `off`, and the other menu ids). With no file, `ASR_MODEL` and `ACCURATE_MODEL` still apply, which is how an existing install behaves until the window is used.
+
+## Draft and accurate marketplaces
+
+The draft marketplace is the fast pass, minutes after a recording. Nano covers 14 languages. Parakeet v2 is for clean English. Ultra is for when the lecture is not English. 110M or Redux is for a Mac that is short on memory or disk.
+
+The accurate marketplace is the overnight pass, including **Off**. Off keeps the draft as the transcript, and the watchdog does not call a draft late. Each row says whether the model fits this machine. **Use** picks that model for its task.
+
+The window tags an accurate model **tight** when less than 6 GB would be left after it loads, and **too big** under 4 GB. The tag uses this Mac's memory. Draft models all sit under 1 GB on the Neural Engine, so the tag is about the accurate pass.
+
+| Draft | Memory | What it is |
+|---|---|---|
+| 14 languages, Cohere Nano | ~0.6 GB | Cohere Transcribe 2.0 Nano. Word timestamps. macOS 14+. Default |
+| English, Parakeet v2 | ~0.8 GB | English only. Highest English recall of these. LibriSpeech test-clean ~2.0% (Core ML int8, not this pipeline's lectures) |
+| English, 110M | ~0.3 GB | English only. Test-clean ~3.0%, 102× realtime, peak 0.3 GB (FluidAudio, M2) |
+| 25 languages, Ultra | ~0.8 GB | 25 European languages. LibriSpeech 2.13% / 3.81%, FLEURS mean 11.7% vs v3's 14.8% (FluidAudio, full sets) |
+| 25 languages, v3 | ~0.8 GB | The previous multilingual draft. LibriSpeech 2.27% / 4.12% |
+| 25 languages, Redux | 220 MB download | Same languages as v3, macOS 15+. Test-clean 2.71% and slower (84× vs 129×). For a small disk |
+
+| Accurate pass | On this Mac | On a GPU host | What it is |
+|---|---|---|---|
+| Off | — | — | The draft stands. The watchdog does not call a draft late |
+| Light, Cohere Nano | ~1.1 GB | Nano bf16, ~4 GB | Same 14 languages as 2.0, smaller. Fits an 8 GB Mac |
+| Standard, Cohere 2.0 | ~5 GB | 2.0 bf16, ~8 GB | Default on a 16 GB Mac and on a GPU host |
+| Smallest, 0.6B 4-bit | ~0.5 GB | 0.6B bf16, ~4 GB | Clean-English sample 2.37% vs 2.33% for 8-bit 0.6B. Not scored here |
+| Light, 0.6B | ~1 GB | 0.6B bf16, ~4 GB | Same sample 2.33%, against 1.94% for 1.7B. Fits an 8 GB Mac |
+| Compact, 1.7B 4-bit | ~2.5 GB | 1.7B bf16, ~8 GB | Faster than 8-bit. Not the build measured on TED and AMI |
+| Standard, 1.7B 8-bit | ~3.3 GB | 1.7B bf16, ~8 GB | Measured here: TED-LIUM 2.06%, AMI distant mic 19.86% |
+| Full, 1.7B | ~5 GB | 1.7B bf16, ~8 GB | Same weights as the host. TED 2.04% there, against 2.06% for 8-bit |
+
+Sources for the rows that are not this pipeline's own table: FluidAudio's Parakeet Ultra and Redux notes and the 110M model card; mlx-qwen3-asr's 100-clip LibriSpeech sample (September 2026); an M5 MLX memory benchmark for the 1.7B peaks (4-bit 2.5 GB, 8-bit 3.3 GB, bf16 4.8 GB). Published GPU scores and Lectern's own measurements are on [Accuracy](accuracy.html). A published GPU score is not a Lectern Mac-pipeline run unless the source says so.
+
+On a GPU host the accurate pass is full precision. A Nano job downloads `CohereLabs/cohere-transcribe-2.0-nano` on the host the first time. See [How transcription works](pipeline.html).
+
+Speaker labels are chosen in Advanced settings…: pyannote community-1 by default, or NVIDIA Nemotron 3. That choice sits apart from the speech-model marketplace.
+
+## Lecture naming
+
+**Lecture naming** is Qwen3-0.6B. That is a text model. Qwen3-ASR is a speech model on the accurate marketplace. **Download** fetches the 4-bit MLX build (`mlx-community/Qwen3-0.6B-4bit`, about 335 MB) and mlx-lm if needed. The first lecture that needs a name may also download it.
+
+After a transcript exists, the model reads the lecture on this Mac, with thinking off, and writes a 2–6 word topic. That topic is appended only when the current name is generic. Nothing leaves the Mac. If the model is missing or fails, the current naming stays, and transcription is not blocked.
+
+**Naming scheme** on the same page picks Current, a strict default, or a custom name. Settings → Naming scheme is the same choice. See [Transcripts](transcripts.html).
+
+## Cloud clients
+
+**Open Lectern → Models → Cloud clients** can add a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a custom OpenAI-compatible `/audio/transcriptions` server.
+
+Setup is two steps. First pick the provider. Lectern fills in that service's usual address and model, and says that audio for an assigned pass will leave this Mac. Then a known provider asks only for the API key. Custom asks for a name, the base URL, the model, and the key. Lectern checks the key without sending a lecture. A working key marks the client **Ready**. A refused key is not saved, and the dialog says the server refused it.
+
+The list is `~/Library/Application Support/Lectern/cloud-clients.json`. The keys sit beside it in `cloud-keys.json` (mode 0600).
+
+The draft and the accurate pass each stay **On this Mac** until you assign a client. An assigned draft sends the recording to that client and still labels speakers here. An assigned accurate pass re-transcribes each draft turn on that client whenever a draft is waiting, the same way a GPU host does. Picking a local model for that pass puts it back on this Mac. A long recording is sent in ten-minute pieces.
+
+The audio leaves the Mac for the assigned pass. Check your school's rules before turning a client on. See [Privacy](privacy.html).
+
+## Downloading and removing models
+
+Once Lectern.app is built, the app downloads the models the current choice needs. No Hugging Face token is needed.
+
+**On this Mac** lists what is already downloaded: the draft, the accurate pass, speaker labels, lecture naming, and leftovers from older models. Each row shows the size and whether the current choice still needs it. **Remove** deletes one unused download. **Remove unused** deletes every download the current choice does not need. Models in use stay, except lecture naming, which can be removed. A removed model downloads again the next time it is needed.
+
+Draft and speaker-label files live in `~/Library/Application Support/FluidAudio/Models/`. Accurate-pass and lecture-naming weights live in the Hugging Face cache (`~/.cache/huggingface/hub/`).

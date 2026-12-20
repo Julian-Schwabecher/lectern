@@ -425,7 +425,7 @@
   .pv-note { padding: 14px 24px 16px; color: var(--dim); font-size: 13.5px; }
 
   /* ---------- accuracy ---------- */
-  .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
   .stat { padding: 26px 28px 28px; border-radius: 24px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); }
   .stat-l { color: var(--muted); font-size: 15px; font-weight: 600; }
   .stat-v { margin-top: 10px; font-size: clamp(46px, 6vw, 68px); font-weight: 600; line-height: 1; letter-spacing: -.035em; }
@@ -510,6 +510,7 @@
     .split, .faq { grid-template-columns: minmax(0, 1fr); }
     .c7, .c5 { grid-column: span 12; }
     .minis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats { grid-template-columns: minmax(0, 1fr); }
     .flow { grid-template-columns: minmax(0, 1fr); gap: 0; padding-left: 34px; }
     .flow::before { left: 7px; right: auto; top: 8px; bottom: 30px; width: 2px; height: auto;
                     background: linear-gradient(180deg, var(--rec), var(--amber) 34%, var(--indigo) 67%, var(--ok)); }
@@ -865,7 +866,7 @@ civility</pre>
         <div class="step"><h3>Draft</h3><p>Cohere Transcribe 2.0 Nano and pyannote on the Neural Engine write the first transcript, starting while you record.</p>
           <div class="tags"><code>.md</code><code>.srt</code><code>.json</code></div></div></li>
       <li class="reveal" style="--c: var(--indigo); --d: .16s"><span class="when">Overnight, on power</span><div class="node"></div>
-        <div class="step"><h3>Refine</h3><p>Cohere Transcribe 2.0 goes over every draft overnight, or on your own NVIDIA GPU machine as soon as a draft is ready.</p>
+        <div class="step"><h3>Refine</h3><p>Cohere Transcribe 2.0 goes over every draft overnight on a 16 GB Mac, or Nano on an 8 GB Mac. On your own NVIDIA GPU machine it runs as soon as a draft is ready.</p>
           <div class="tags"><code>Instructor</code><code>Student 1</code><code>Audio quality</code></div></div></li>
       <li class="reveal" style="--c: var(--ok); --d: .24s"><span class="when">When you study</span><div class="node"></div>
         <div class="step"><h3>Study</h3><p>Slide markers from your course PDFs, a copy in your course folder, optional notes and cloze cards.</p>
@@ -916,25 +917,31 @@ civility</pre>
 <section id="accuracy">
   <div class="wrap">
     <div class="head reveal">
-      <p class="eyebrow" style="--c: var(--indigo)">Measured, not guessed</p>
-      <h2>Word error rates <span class="lo">you can reproduce.</span></h2>
-      <p class="sub">Qwen3-ASR 1.7B, one of the accurate models on the Models page, on two public test sets. Lower is better.</p>
+      <p class="eyebrow" style="--c: var(--indigo)">Published scores</p>
+      <h2>Word error rates <span class="lo">for the default models.</span></h2>
+      <p class="sub">The default accurate pass is Cohere Transcribe 2.0 on a 16 GB Mac, and Cohere Transcribe 2.0 Nano on an 8 GB Mac. These are the models' published GPU scores. Lower is better.</p>
     </div>
     <div class="stats">
       <div class="stat reveal">
-        <p class="stat-l">TED-LIUM 3, whole talks</p>
-        <p class="stat-v">2.06%</p>
-        <p class="stat-s">of words wrong on a Mac (MLX 8-bit)</p>
-        <p class="stat-x">2.04% on an NVIDIA GPU (bf16) · lecture-like audio</p>
+        <p class="stat-l">TED-LIUM 3</p>
+        <p class="stat-v">1.88%</p>
+        <p class="stat-s">Cohere Transcribe 2.0 · Nano 2.00%</p>
+        <p class="stat-x">Long-form TED talks: one prepared speaker, close microphone, lecture-like content</p>
       </div>
       <div class="stat reveal" style="--d: .08s">
-        <p class="stat-l">AMI, single distant microphone</p>
-        <p class="stat-v">19.86%</p>
-        <p class="stat-s">of words wrong on a Mac (MLX 8-bit)</p>
-        <p class="stat-x">19.48% on an NVIDIA GPU (bf16) · a recorder far from the speaker</p>
+        <p class="stat-l">AMI, headset clips</p>
+        <p class="stat-v">6.52%</p>
+        <p class="stat-s">Cohere Transcribe 2.0 · Nano 7.70%</p>
+        <p class="stat-x">Spontaneous meetings on each speaker's headset microphone, cut into short clips</p>
+      </div>
+      <div class="stat reveal" style="--d: .16s">
+        <p class="stat-l">Far-field ASR, hidden test</p>
+        <p class="stat-v">8.13%</p>
+        <p class="stat-s">Cohere Transcribe 2.0 · Nano 12.95%</p>
+        <p class="stat-x">Far-field speech, scored independently of the model authors</p>
       </div>
     </div>
-    <p class="after reveal">Real lecture halls are harder than both sets. Five other open models were tested the same way, with the tools in the repo's <code>bench/</code> folder. Results and method are in the <a href="guide/accuracy.html">docs</a>. It has no numbers yet for the default Cohere models.</p>
+    <p class="after reveal">TED-LIUM is the closest of these to a lecture in content, and the easiest in recording. AMI on the leaderboard is meeting speech from headset mics, not a laptop across the room. Far-field is the nearer match to a MacBook in a hall. A real lecture can still be harder than all three. These are the models' published GPU scores, not a run of Lectern's Mac pipeline. The <a href="guide/accuracy.html">docs</a> keep Lectern's own measurements, including AMI from a single distant microphone.</p>
   </div>
 </section>
 
@@ -945,7 +952,7 @@ civility</pre>
       <h2>Install <span class="lo">in a few minutes.</span></h2>
       <ol class="steps">
         <li>You need an Apple Silicon Mac on macOS 14 or later. Download Lectern, open the disk image, and drag the app into Applications.</li>
-        <li>Open Lectern from Applications. The first launch keeps Python and ffmpeg in its own folder and downloads the models. <b>Set up…</b> lets you pick where recordings go, which models, and the overnight pass.</li>
+        <li>Open Lectern from Applications. The first launch keeps Python and ffmpeg in its own folder and downloads the models. <b>Set up…</b> asks where recordings go, which models, and the overnight pass, one question per page.</li>
         <li>Copy an example word list for each class into <code>iCloud Drive/Meetings/Vocab/</code>, then start recording.</li>
       </ol>
       <div class="needs">
@@ -978,7 +985,7 @@ civility</pre>
       </details>
       <details>
         <summary>Which Macs does it run on?</summary>
-        <p>Any Mac with Apple Silicon (M1 or later) on macOS 14 or later. The Models page recommends a draft model and an accurate model for your Mac's memory: with 8 GB, the small Cohere Transcribe 2.0 Nano runs both passes.</p>
+        <p>Any Mac with Apple Silicon (M1 or later) on macOS 14 or later. The Models page recommends a draft model and an accurate model for your Mac's memory: with 8 GB, Cohere Transcribe 2.0 Nano runs both passes. On a 16 GB Mac the draft is Nano and the overnight pass is Cohere Transcribe 2.0.</p>
       </details>
       <details>
         <summary>Which languages does it transcribe?</summary>

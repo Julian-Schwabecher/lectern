@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How transcription works · Lectern</title>
-<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<meta name="description" content="Follow a recording from the live draft to the overnight accurate pass.">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/pipeline.html">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
+<!-- Shared frame. Section source: sections/pipeline.md. Rebuild with python3 tools/build_docs.py -->
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
@@ -20,28 +21,28 @@
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
   <div class="search">
-    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
   </div>
 </header>
-<div class="results" id="results"></div>
+<div class="results" id="results" hidden></div>
 <div class="shell">
-  <aside class="side" id="side"><h2>Docs</h2>
+  <aside class="side" id="side"><p class="side-label">Docs</p>
 <a href="index.html">Overview</a>
-<h2>Start</h2>
+<p class="side-label">Start</p>
 <a href="install.html">Install</a>
 <a href="first-recording.html">First recording</a>
-<h2>Use</h2>
+<p class="side-label">Use</p>
 <a href="recording.html">Recording</a>
 <a href="classes.html">Classes and word lists</a>
 <a href="schedule.html">Schedule and reminders</a>
 <a href="import.html">Import recordings</a>
 <a href="transcripts.html">Transcripts</a>
-<h2>Understand</h2>
+<p class="side-label">Understand</p>
 <a href="pipeline.html" aria-current="page">How transcription works</a>
 <a href="privacy.html">Privacy</a>
 <a href="accuracy.html">Accuracy</a>
 <a href="models.html">Models</a>
-<h2>Reference</h2>
+<p class="side-label">Reference</p>
 <a href="settings.html">Settings</a>
 <a href="json.html">Transcript JSON</a>
 <a href="format.html">Transcript format</a>
@@ -49,36 +50,68 @@
 <a href="uninstall.html">Uninstall</a>
 <a href="platforms.html">iPhone and iPad</a></aside>
   <main class="main" id="main">
-    <p class="kicker">Explanation</p>
+    <p class="kicker">Understand · Explanation</p>
 <div class="article">
-<h1 id="how-transcription-works">How transcription works</h1>
+<h1>How transcription works</h1>
+<p class="lede">Follow a recording from the live draft to the overnight accurate pass.</p>
+<details class="toc-inline"><summary>On this page</summary><a href="#while-you-record">While you record</a>
+<a href="#fast-draft">Fast draft</a>
+<a href="#overnight-accurate-pass">Overnight accurate pass</a>
+<a href="#after-the-accurate-pass">After the accurate pass</a>
+<a href="#a-gpu-machine">A GPU machine</a></details>
+<p>Lectern transcribes every recording twice on the same Mac that recorded it. The first pass is a fast draft you can read in minutes. The second pass is a more accurate reread, usually overnight while the Mac is plugged in. An optional GPU machine can run that second pass as soon as a draft is ready.</p>
 <p align="center">
   <img src="../images/pipeline-detail.png" width="960" alt="Detailed Lectern pipeline: capture, live Nano draft, fast pass with pyannote and Qwen naming, overnight hold, then the accurate pass.">
 </p>
-<a id="fast-draft-now-accurate-version-overnight"></a>
-<p>Every recording is transcribed twice:</p>
-<ol><li><strong>Fast draft (minutes).</strong> Cohere Transcribe 2.0 Nano runs on the Neural Engine. The header says &quot;Fast draft&quot;. While Lectern is recording, it writes a PCM CAF that can be read before Stop. About every 90 seconds it transcribes the finished stretch at full speed, caches the words, and sleeps. It does not slow the model down to realtime: a short burst uses less energy than keeping the Neural Engine busy for the whole class. After Stop it finishes the tail, then labels speakers on the whole file. A recording Lectern itself saved skips the 60-second Inbox settle wait. Dropped files still wait.</li><li><strong>Accurate pass (overnight, plugged in).</strong> A second launchd job, <code>com.$USER.meeting-transcriber.nightly</code>, checks every 30 minutes. Between 01:00 and 07:00, while on AC power, it re-transcribes every draft with <strong>Cohere Transcribe 2.0</strong> (mlx-audio, in Application Support/Lectern/venv). It works in this order:<ul><li>takes each sentence of the fast draft&#x27;s turns (who spoke when), plus any speech pyannote hears that the draft has no words for;</li><li>transcribes them in pieces of at most 30 s, cut at the quietest moment;</li><li>applies the class aliases. Qwen3-ASR, if you pick it instead, also gets the class vocab as hotwords;</li><li>checks each sentence against the draft. When the model loops (&quot;wait wait wait …&quot;) or returns far fewer or far more words than the draft for the same stretch, it redoes the sentence in 15 s pieces. If that fails too, it keeps the draft&#x27;s text for that sentence, marked <code>[unclear]</code> (that stretch was hard to hear), and the header says how many turns did. The <code>.json</code> marks that sentence <code>kept_draft</code>, and marks a turn an alias rewrote <code>alias</code>;</li><li>keeps the draft as <code>&lt;name&gt;.fast.md</code> / <code>.fast.json</code> / <code>.fast.srt</code>.</li></ul></li></ol>
-<p>Before 2026-10-21 it transcribed only what pyannote called speech, which on some lectures was 6–45% of the audio, and it let the model&#x27;s loops through. 19 of the first 62 accurate transcripts came out worse than their drafts. <code>./transcribe_meetings.py --redo-damaged</code> turns those back into drafts, so the accurate pass redoes them, and moves the bad versions to <code>Meetings/Replaced/</code>. <code>--dry-run</code> lists them first.</p>
-<p>Each accurate transcript records the version of the pass that made it (<code>pipeline</code> in the JSON). When the pass improves, <code>./transcribe_meetings.py --redo-all</code> turns every transcript from an older version back into a draft, so all of them get the improvement, and keeps the old versions in <code>Meetings/Replaced/v&lt;N&gt;/</code>. On a GPU host that costs about 80 s per lecture.</p>
-<p>It stops at 07:00, or when you unplug, and picks up where it left off the next night.</p>
-<p>The Mac has to be awake for the accurate pass. To wake it every night, choose <strong>Wake it at 1:30</strong> in More settings… (it runs <code>pmset repeat wakeorpoweron MTWRFSU 01:30:00</code> and asks for your password). One night awake and plugged in clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog says so.</p>
-<p>To run it right now, regardless of time or power: <code>./transcribe_meetings.py --nightly --force [--limit N]</code></p>
-<h3 id="on-a-gpu-machine-instead-accurate-host">On a GPU machine instead (<code>ACCURATE_HOST</code>)</h3>
-<p>Set <code>ACCURATE_HOST</code> to an SSH login on a Linux machine with an NVIDIA GPU, for example <code>me@gpu-box</code>. The accurate pass then runs there whenever a draft is waiting, not only at night:</p>
-<ul><li><strong>The Mac hands off, then can sleep.</strong> Each run of the nightly agent first collects finished jobs. Then it sends every draft that has no job yet: the original recording, the segment list, the worker and a small runner script. That takes about 25 s per lecture. The fast pass starts the agent as soon as it has made a draft, and a run keeps collecting (and sending new drafts) every 30 s for up to 10 minutes (<code>ACCURATE_WAIT_MINUTES</code>). So a lecture&#x27;s accurate version usually arrives a few minutes after the recording, and the 30-minute schedule is only the fallback.</li><li><strong>The host runs the jobs one at a time</strong> (<code>flock</code>), using Cohere Transcribe 2.0 at full precision (bf16, Transformers) instead of the Mac&#x27;s MLX build.</li><li><strong>Large GPU jobs go first.</strong> A job doesn&#x27;t start while any other process on the host holds 1 GiB or more of GPU memory; it checks once a minute. A job already running isn&#x27;t interrupted if a large job starts after it.</li><li><strong>Failures and outages.</strong> A failed job is tried again after 24 hours, and a job with no result after 6 hours is sent again, unless it is still queued or waiting on the host. While the host is unreachable, drafts wait. That&#x27;s one log line per outage, and the watchdog speaks up after 3 days.</li><li><strong>The audio leaves the Mac</strong> for that machine, over SSH (a VPN such as Tailscale keeps it off the open internet).</li></ul>
-<p>One-time setup on the GPU machine. It needs <code>ffmpeg</code>, <code>flock</code> and <code>setsid</code> (most Linux distributions have them):</p>
+<p>The default models are <a href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano" rel="noopener noreferrer">Cohere Transcribe 2.0 Nano</a> for the draft and <a href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0" rel="noopener noreferrer">Cohere Transcribe 2.0</a> for the accurate pass. Both run on this Mac unless you assign a <a href="models.html">cloud client</a> or name a GPU machine. Speaker labels, lecture naming, and sorting stay on the Mac. <a href="privacy.html">Privacy</a> lists the extras that send data elsewhere.</p>
+<h2 id="while-you-record">While you record</h2>
+<p>While a lecture is recording, Lectern writes a PCM CAF that can be read before you press Stop. About every 90 seconds it transcribes the finished stretch at full speed, caches the words, and sleeps. It does not slow the model down to realtime: a short burst uses less energy than keeping the Neural Engine busy for the whole class.</p>
+<p>Those live words land in <code>Meetings/live-draft.json</code> so other tools can follow the class as it happens. Speakers and turns wait for the full recording. After Stop, Lectern finishes the tail of the live draft. You can turn the live draft off in Advanced settings… (<code>LIVE_DRAFT=0</code>); the draft then starts after Stop.</p>
+<p>Keep the lid open for a microphone recording. A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording. See <a href="recording.html">Recording</a>.</p>
+<h2 id="fast-draft">Fast draft</h2>
+<p>After the file is in the Inbox, the fast pass writes the first transcript. Cohere Transcribe 2.0 Nano runs on the Neural Engine.</p>
+<p>The same pass labels who spoke when, with pyannote community-1 by default, or NVIDIA Nemotron 3 if you pick that in Advanced settings…. A headcount in the file name, such as <code>Game night (5 people)</code>, helps those labels. If Qwen3-0.6B is on this Mac, it reads the transcript and writes a short topic for the file name. Transcription is not blocked if that naming model is missing.</p>
+<p>The header of the Markdown file says <strong>Fast draft</strong>. You also get <code>.srt</code> subtitles and <code>.json</code>. A recording Lectern itself saved skips the 60-second Inbox settle wait. Dropped files still wait until they have been unchanged that long.</p>
+<p>The fast pass starts soon after a recording lands, on battery too, unless you change when transcription runs in More settings…. Speed on an M3 is about 80 seconds per 47-minute lecture, so 10 hours of audio takes roughly 20 minutes.</p>
+<h2 id="overnight-accurate-pass">Overnight accurate pass</h2>
+<p>The draft is meant to be useful the same day. The accurate pass is a second, heavier reread. On this Mac it runs between 01:00 and 07:00, while the Mac is awake and on AC power. A second launchd job, <code>com.$USER.meeting-transcriber.nightly</code>, checks every 30 minutes.</p>
+<p>The Mac has to be awake for that pass. <strong>Wake it at 1:30</strong> in More settings… asks macOS to wake this Mac for it. One night awake and plugged in clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog says so. The pass stops at 07:00, or when you unplug, and picks up where it left off the next night.</p>
+<p>On this Mac the default accurate model is Cohere Transcribe 2.0, through mlx-audio. An 8 GB Mac uses Cohere Transcribe 2.0 Nano for that pass instead. The pass works in this order:</p>
+<ol><li>It takes each sentence of the fast draft&#x27;s turns, plus any speech pyannote hears that the draft has no words for.</li><li>It transcribes those stretches in pieces of at most 30 seconds, cut at the quietest moment.</li><li>It applies the class aliases. Qwen3-ASR, if you pick it instead, also gets the class vocabulary as hotwords.</li><li>It checks each sentence against the draft. When the model loops, or returns far fewer or far more words than the draft for the same stretch, it redoes the sentence in 15-second pieces. If that fails too, it keeps the draft&#x27;s text for that sentence, marked <code>[unclear]</code>. The header says how many turns did. The <code>.json</code> marks that sentence <code>kept_draft</code>.</li><li>It keeps the draft as <code>&lt;name&gt;.fast.md</code>, <code>.fast.json</code>, and <code>.fast.srt</code>, and writes the accurate text as the current transcript.</li></ol>
+<p>Before 2026-10-21 the accurate pass transcribed only what pyannote called speech, which on some lectures was 6–45% of the audio, and it let the model&#x27;s loops through. 19 of the first 62 accurate transcripts came out worse than their drafts. The current pass rereads the draft&#x27;s sentences and keeps <code>[unclear]</code> when a stretch is still hard to hear.</p>
+<p>To run the accurate pass right now, regardless of time or power:</p>
+<pre><code class="language-sh">./transcribe_meetings.py --nightly --force [--limit N]</code></pre>
+<h2 id="after-the-accurate-pass">After the accurate pass</h2>
+<p>On a course recording where one voice has at least 60% of the talking time, that voice is labelled <strong>Instructor</strong>, and the others <strong>Student 1</strong>, <strong>Student 2</strong>, and so on, in the order they first speak. Other recordings keep <code>Speaker N</code>.</p>
+<p>The header also gets an audio-quality line: <code>good</code>, <code>fair</code>, or <code>poor</code>, with the words per minute and how many turns the accurate model failed on. Clear lectures run 100–190 words a minute; very noisy ones come out near 70. <em>Poor</em> (under 85 words a minute, or more than 12% of turns failed) also sends a notification.</p>
+<p>If you attached a PDF or PowerPoint deck to that recording, Lectern matches the lecture against those pages first. Otherwise, if <code>pdftotext</code> from Homebrew <code>poppler</code> is installed, it can match the lecture against course PDFs and put slide markers in the transcript. Chapter breaks are cut at a long pause, about every few minutes, with no language model. Study notes stay off unless you turn them on; that extra sends the transcript text to Claude. See <a href="privacy.html">Privacy</a> and <a href="transcripts.html">Transcripts</a>.</p>
+<h2 id="a-gpu-machine">A GPU machine</h2>
+<p>You can name your own Linux machine with an NVIDIA GPU in More settings… → <strong>An always-on machine</strong> → <strong>Another machine</strong>. The accurate pass then runs there whenever a draft is waiting, including during the day. The Mac hands the job off and can sleep.</p>
+<p>Each run of the nightly agent first collects finished jobs, then sends every draft that has no job yet: the original recording, the segment list, the worker, and a small runner script. That takes about 25 seconds per lecture. The fast pass starts the agent as soon as it has made a draft, and a run keeps collecting for up to 10 minutes. A lecture&#x27;s accurate version usually arrives a few minutes after the recording. The 30-minute schedule is the fallback.</p>
+<p>The host runs jobs one at a time. On a GPU host the accurate pass uses Cohere Transcribe 2.0 at full precision (bf16, Transformers). A job waits while another process on the host holds 1 GiB or more of GPU memory. A failed job is tried again after 24 hours. While the host is unreachable, drafts wait, and the watchdog speaks up after 3 days.</p>
+<p>The audio leaves the Mac for that machine, over SSH. A VPN such as Tailscale keeps it off the open internet. That is one of the optional extras on <a href="privacy.html">Privacy</a>.</p>
+<p>The GPU machine needs <code>ffmpeg</code>, <code>flock</code>, and <code>setsid</code>. One-time setup:</p>
 <pre><code class="language-sh">curl -LsSf https://astral.sh/uv/install.sh | sh
 uv venv --python 3.12 ~/meeting-asr/venv
 uv pip install --python ~/meeting-asr/venv/bin/python &#x27;transformers[torch,audio]&gt;=5.27.0&#x27; soundfile numpy
 ~/meeting-asr/venv/bin/python -c &quot;from huggingface_hub import snapshot_download; snapshot_download(&#x27;CohereLabs/cohere-transcribe-2.0&#x27;)&quot;</code></pre>
-<p>Then authorize the Mac&#x27;s key on it (<code>ssh-copy-id me@gpu-box</code>) and name it in More settings… → <strong>An always-on machine</strong> → Another machine (<code>me@gpu-box</code>). That writes <code>ACCURATE_HOST</code> into the nightly agent and reloads it. Jobs in progress are listed in <code>~/Library/Caches/meeting-transcriber-remote/</code>, and on the host in <code>~/meeting-asr/jobs/</code>.</p>
-<p>In a test on a design-course excerpt, Qwen3-ASR fixed errors like &quot;design conditions&quot; → &quot;design decisions&quot;, &quot;vector research&quot; → &quot;secondary research&quot; and &quot;getting more fake news&quot; → &quot;that they were fake news&quot;. The Granite and Cohere MLX versions available in Sept 2026 produced empty or garbled output.</p>
+<p>Then authorize the Mac&#x27;s key on it (<code>ssh-copy-id me@gpu-box</code>) and name it in More settings…, for example <code>me@gpu-box</code>. Jobs in progress are listed in <code>~/Library/Caches/meeting-transcriber-remote/</code>, and on the host in <code>~/meeting-asr/jobs/</code>.</p>
+<p>A cloud client assigned to the accurate pass also rereads each draft whenever a draft is waiting, the same way a GPU host does. The audio then goes to that API. See <a href="models.html">Models</a>.</p>
 </div>
-    <div class="pager"><a href="transcripts.html"><span>Previous</span>Transcripts</a><a href="privacy.html"><span>Next</span>Privacy</a></div>
+    <nav class="pager" aria-label="Previous and next"><a href="transcripts.html"><span>Previous</span>Transcripts</a><a class="next" href="privacy.html"><span>Next</span>Privacy</a></nav>
   </main>
-  <aside class="toc"><h2>On this page</h2>
-<a class="sub" href="#on-a-gpu-machine-instead-accurate-host">On a GPU machine instead (`ACCURATE_HOST`)</a></aside>
+  <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
+<a href="#while-you-record">While you record</a>
+<a href="#fast-draft">Fast draft</a>
+<a href="#overnight-accurate-pass">Overnight accurate pass</a>
+<a href="#after-the-accurate-pass">After the accurate pass</a>
+<a href="#a-gpu-machine">A GPU machine</a></aside>
 </div>
+<footer class="foot">
+  <p>Lectern documentation</p>
+  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+</footer>
+<script src="search.js"></script>
 <script src="docs.js"></script>
 </body>
 </html>

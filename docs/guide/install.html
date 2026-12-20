@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Install · Lectern</title>
-<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<meta name="description" content="Download Lectern on an Apple Silicon Mac and finish Set up….">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/install.html">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
+<!-- Shared frame. Section source: sections/install.md. Rebuild with python3 tools/build_docs.py -->
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
@@ -20,28 +21,28 @@
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
   <div class="search">
-    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
   </div>
 </header>
-<div class="results" id="results"></div>
+<div class="results" id="results" hidden></div>
 <div class="shell">
-  <aside class="side" id="side"><h2>Docs</h2>
+  <aside class="side" id="side"><p class="side-label">Docs</p>
 <a href="index.html">Overview</a>
-<h2>Start</h2>
+<p class="side-label">Start</p>
 <a href="install.html" aria-current="page">Install</a>
 <a href="first-recording.html">First recording</a>
-<h2>Use</h2>
+<p class="side-label">Use</p>
 <a href="recording.html">Recording</a>
 <a href="classes.html">Classes and word lists</a>
 <a href="schedule.html">Schedule and reminders</a>
 <a href="import.html">Import recordings</a>
 <a href="transcripts.html">Transcripts</a>
-<h2>Understand</h2>
+<p class="side-label">Understand</p>
 <a href="pipeline.html">How transcription works</a>
 <a href="privacy.html">Privacy</a>
 <a href="accuracy.html">Accuracy</a>
 <a href="models.html">Models</a>
-<h2>Reference</h2>
+<p class="side-label">Reference</p>
 <a href="settings.html">Settings</a>
 <a href="json.html">Transcript JSON</a>
 <a href="format.html">Transcript format</a>
@@ -49,29 +50,55 @@
 <a href="uninstall.html">Uninstall</a>
 <a href="platforms.html">iPhone and iPad</a></aside>
   <main class="main" id="main">
-    <p class="kicker">Tutorial</p>
+    <p class="kicker">Start · Tutorial</p>
 <div class="article">
-<h1 id="install">Install</h1>
-<a id="install-once-on-the-mac"></a>
-<p>Download <a href="https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg">Lectern.dmg</a>, open it, and drag <strong>Lectern</strong> into <strong>Applications</strong>. Open that copy. The first launch puts a private Python and ffmpeg in Lectern's folder and downloads the models.</p>
-<p>To build from source:</p>
+<h1>Install</h1>
+<p class="lede">Download Lectern on an Apple Silicon Mac and finish Set up….</p>
+<details class="toc-inline"><summary>On this page</summary><a href="#requirements">Requirements</a>
+<a href="#install">Install</a>
+<a href="#first-launch-and-set-up">First launch and Set up…</a>
+<a href="#updates">Updates</a>
+<a href="#if-install-stops">If install stops</a></details>
+<h2 id="requirements">Requirements</h2>
+<p>Lectern runs on a Mac with Apple Silicon (M1 or later) and macOS 14 or later. There is no iPhone or iPad app for now; see <a href="platforms.html">iPhone and iPad</a>.</p>
+<p>The first launch puts a private Python and ffmpeg in Lectern&#x27;s own folder and downloads the models it needs. Homebrew and the system Python stay as they are. You do not need a Hugging Face token.</p>
+<p>Set up… recommends a model pair for this Mac&#x27;s memory. An 8 GB Mac uses Cohere Transcribe 2.0 Nano for both passes. A 16 GB Mac uses Nano for the draft and Cohere Transcribe 2.0 overnight. See <a href="models.html">Models</a>.</p>
+<h2 id="install">Install</h2>
+<p>Download <a href="https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg" rel="noopener noreferrer">Lectern.dmg</a>, open it, and drag <strong>Lectern</strong> into <strong>Applications</strong>. Open that copy. Lectern starts at login. That app is the Dock icon, the menu bar microphone, and the transcriber.</p>
+<p>To build from source instead, install Apple&#x27;s <a href="https://developer.apple.com/xcode/resources/" rel="noopener noreferrer">Xcode Command Line Tools</a>, then:</p>
 <pre><code class="language-sh">git clone https://github.com/Julian-Schwabecher/lectern.git
 cd lectern
 ./install.sh</code></pre>
-<p><code>install.sh</code> has no options. It builds the app:</p>
-<ul><li>checks for the Command Line Tools</li><li>builds the FluidAudio CLI (the draft and speaker labels) into the app</li><li>builds <strong>Lectern.app</strong> and installs it to <code>~/Applications</code>. It is the Dock app and the menu bar, and the transcriber is inside it. The app loads two launchd agents, <code>com.$USER.meeting-transcriber</code> (the draft) and <code>.nightly</code> (the accurate pass), pointed at that copy, with the defaults: recordings in <code>iCloud Drive/Meetings</code> (<code>~/Documents/Lectern</code> without iCloud Drive), nothing sent to Claude. After the app is built, it puts a private Python 3.12 and static <code>ffmpeg</code>/<code>ffprobe</code> in <code>~/Library/Application Support/Lectern/runtime</code>, and the agents run that Python (<code>~/Library/Application Support/Lectern/runtime/python/bin/python3</code>), never the <code>python3</code> on PATH. Homebrew and the system Python are left alone. The app also downloads the models the current choice needs.</li><li>loads the watchdog, <code>com.$USER.meeting-transcriber.watchdog</code> (see below), from the same app</li><li>starts Lectern at every login. Its first launch walks through recording, the draft, sorting and the overnight pass, then opens <strong>Set up…</strong>.</li></ul>
-<p>A released Lectern checks <code>https://julian-schwabecher.github.io/lectern/appcast.xml</code> about once an hour and installs a newer GitHub release by itself. The relaunch waits until the current recording has been saved. <strong>Check for Updates…</strong> on the Settings page, and in the Lectern menu, checks immediately. The update prompt shows that version&#x27;s release notes, and an up-to-date check can open the full notes. Write those notes in <code>docs/releases/&lt;version&gt;.md</code> first. <code>app/release.sh 0.0.12 11</code> builds <code>Lectern-0.0.12.zip</code> and <code>Lectern-0.0.12.dmg</code>, signs the zip with the Sparkle key in the login keychain, and adds that version and its notes to <code>docs/appcast.xml</code>. Publish the zip and the DMG on the GitHub release <code>v0.0.12</code>, then push <code>main</code> so Pages serves the new feed and <code>docs/releases/</code>. The private key stays in the keychain; the public key is <code>SUPublicEDKey</code> in the app.</p>
-<p><code>install-agents.sh</code> only builds FluidAudio. Lectern.app writes the agents on launch and points them at the pipeline in its own bundle. After the app is built, it installs its private Python and ffmpeg, and downloads the models. An agent that already exists keeps its settings. A folder already chosen in Set up… is the folder those agents use.</p>
-<p>Everything else is a choice in the app (<strong>Open Lectern</strong> in the menu bar):</p>
-<ul><li><strong>Set up…</strong>: where recordings go, which models, and whether to wake this Mac at 1:30 for the more accurate pass. That pass runs only while the Mac is plugged in. The first time, the page follows a short tour of how a timetable gets in and how a recording becomes a transcript. Everything else starts at its default.</li><li><strong>More settings…</strong>: a class schedule, word lists from course files, when to transcribe, a GPU machine, the same wake, and Claude. Finishing either installs what the choices need, in the background: the accurate pass&#x27;s tools (<code>install-accurate.sh</code>: mlx-audio in <code>~/Library/Application Support/Lectern/venv</code>, only when that pass runs on this Mac; tried again at each launch until it works).</li><li><strong>Advanced settings…</strong>: speaker labels, sorting thresholds, Claude&#x27;s models and timeouts, the GPU machine&#x27;s folder, the watchdog&#x27;s thresholds. See <a href="settings.html">Settings</a>.</li></ul>
-<p>Re-running <code>install.sh</code> is safe: an agent that exists keeps its settings, and only its program paths are refreshed. Choices saved in Set up… or More settings… before the agents existed are applied to them.</p>
-<p>The log is in <code>~/Library/Logs/meeting-transcriber.log</code>. No <code>processing</code> lines while recordings sit in <code>Meetings/Inbox</code> means the agent isn&#x27;t starting: check <code>launchctl list | grep meeting-transcriber</code>.</p>
-<p>If something stops, see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+<p><code>install.sh</code> takes no options. It checks for the Command Line Tools, builds the transcriber into the app, and installs <strong>Lectern.app</strong> in <code>~/Applications</code>. A second run keeps the settings already saved.</p>
+<h2 id="first-launch-and-set-up">First launch and Set up…</h2>
+<p>The first launch plays a short walkthrough: adding a timetable, recording from the menu bar, the draft, sorting into a class, and the overnight pass. Click <strong>Continue</strong>, then <strong>Set it up</strong>.</p>
+<p><strong>Set up Lectern</strong> asks one question per page. Everything else starts at its default. You can change the rest later in <strong>More settings…</strong>.</p>
+<ol><li><strong>Where should recordings go?</strong> <strong>iCloud Drive</strong> is the usual choice. Recordings and transcripts go in <code>iCloud Drive/Meetings</code>. If iCloud Drive is off, choose <strong>This Mac only</strong> (<code>Documents/Lectern</code>) or <strong>Another folder</strong>.</li><li><strong>Which model?</strong> Pick the pair marked for this Mac. A quick draft runs here, then a slower, more accurate pass.</li><li><strong>Would you like this Mac to wake at 1:30?</strong> This page is skipped when the accurate pass is off. The accurate pass runs between 1:00 and 7:00, and only while the Mac is plugged in. <strong>Wake it at 1:30</strong> asks for your password and replaces any other scheduled wake. <strong>Don&#x27;t wake this Mac</strong> still runs the pass if you leave the Mac awake and plugged in overnight.</li></ol>
+<p>Click <strong>Start</strong>. If Lectern has more to say, it shows a short <strong>Done</strong> note. The accurate pass&#x27;s tools then install in the background; drafts work meanwhile.</p>
+<p>Lectern is ready to record. Open it from the Dock, or click the microphone in the menu bar and choose <strong>Open Lectern</strong>. <strong>Set up…</strong> stays on the Settings page if you want to change the folder, the models, or the wake later. Every setting is listed in <a href="settings.html">Settings</a>.</p>
+<p>By default, audio and transcripts stay on this Mac. Optional extras that send data elsewhere are off until you turn them on. See <a href="privacy.html">Privacy</a>.</p>
+<h2 id="updates">Updates</h2>
+<p>A released Lectern checks for a newer GitHub release about once an hour and installs it by itself. If a recording is in progress, the relaunch waits until that recording has been saved.</p>
+<p>To check now, open <strong>Open Lectern → Settings → Check for Updates…</strong>, or use <strong>Check for Updates…</strong> in the Lectern menu. The prompt shows that version&#x27;s release notes.</p>
+<h2 id="if-install-stops">If install stops</h2>
+<p><strong>Python, ffmpeg, or a model did not download.</strong> The app needs the network on first launch. Lectern shows <code>Lectern&#x27;s private Python and ffmpeg did not install: see the log.</code> or <code>A model did not download: see the log. Lectern tries again at the next launch.</code> The log is <code>~/Library/Logs/meeting-transcriber.log</code>. You can also open it from <strong>Open Lectern → Settings → Log</strong>. If the log says <code>Lectern&#x27;s private tools are built for Apple Silicon.</code>, this Mac is not an M1 or later. Otherwise quit Lectern, open it again, and let the download retry.</p>
+<p><strong>A source build stopped.</strong> Read the last lines Terminal printed. If the Command Line Tools are missing, the installer prints <code>Lectern needs Apple&#x27;s Command Line Tools (for Swift). Run: xcode-select --install, then this again.</code> Run that command, finish the dialog, then run <code>./install.sh</code> again from the <code>lectern</code> folder. If the app was built but not installed, it prints <code>The app was built but not installed (see above). Run app/build.sh --login when it can be.</code> A recording in progress also blocks a reinstall, because installing quits Lectern: <code>A recording is in progress</code>. Stop and save the recording, then run <code>./install.sh</code> again. If <code>git clone</code> fails, check the network, and that <code>git</code> is available after the Command Line Tools install.</p>
+<p>If recording or transcription stops after Lectern is installed, see <a href="troubleshooting.html">Troubleshooting</a>. When Set up… is finished, continue with <a href="first-recording.html">First recording</a>.</p>
 </div>
-    <div class="pager"><a href="index.html"><span>Previous</span>Documentation</a><a href="first-recording.html"><span>Next</span>First recording</a></div>
+    <nav class="pager" aria-label="Previous and next"><a href="index.html"><span>Previous</span>Overview</a><a class="next" href="first-recording.html"><span>Next</span>First recording</a></nav>
   </main>
-  <aside class="toc"></aside>
+  <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
+<a href="#requirements">Requirements</a>
+<a href="#install">Install</a>
+<a href="#first-launch-and-set-up">First launch and Set up…</a>
+<a href="#updates">Updates</a>
+<a href="#if-install-stops">If install stops</a></aside>
 </div>
+<footer class="foot">
+  <p>Lectern documentation</p>
+  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+</footer>
+<script src="search.js"></script>
 <script src="docs.js"></script>
 </body>
 </html>

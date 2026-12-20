@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
-"""Build the Lectern documentation site from docs/GUIDE.md and docs/FORMAT.md.
+"""Build the Lectern documentation frame.
 
-Writes HTML into docs/guide/. GitHub Pages serves that folder as /guide/.
-Re-run after editing the guide:
+Section sources live in docs/guide/sections/*.md. This script wraps each
+source in the shared HTML shell and writes docs/guide/*.html, search.js,
+and search.json. GitHub Pages serves docs/ as the site root, so the docs
+home is /guide/.
+
+Rebuild after editing a section, the overview copy in this file, docs.css,
+or docs.js:
 
     python3 tools/build_docs.py
+
+Open docs/guide/index.html, or serve the docs folder:
+
+    python3 -m http.server --directory docs 8000
+    # then http://127.0.0.1:8000/guide/
 """
 from __future__ import annotations
 
@@ -14,9 +24,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-GUIDE = ROOT / "docs" / "GUIDE.md"
-FORMAT = ROOT / "docs" / "FORMAT.md"
 OUT = ROOT / "docs" / "guide"
+SECTIONS = OUT / "sections"
 
 PAGES = [
     {
@@ -24,45 +33,35 @@ PAGES = [
         "title": "Install",
         "group": "Start",
         "kind": "Tutorial",
-        "blurb": "Build Lectern on an Apple Silicon Mac and finish Set up….",
-        "start": "## Install (once, on the Mac)",
-        "end": "## Recording",
-        "drop": ["### If something stops: the watchdog"],
+        "blurb": "Download Lectern on an Apple Silicon Mac and finish Set up….",
     },
     {
         "slug": "first-recording",
         "title": "First recording",
         "group": "Start",
         "kind": "Tutorial",
-        "blurb": "Record from the menu bar, keep the lid open, and read the draft.",
-        "custom": "first-recording",
+        "blurb": "Record one short lecture from the menu bar and read the draft.",
     },
     {
         "slug": "recording",
         "title": "Recording",
         "group": "Use",
         "kind": "How-to",
-        "blurb": "Menu bar, system audio, microphone, lid, marks, and the terminal.",
-        "start": "## Recording",
-        "end": "### Record reminder",
+        "blurb": "Capture a lecture from the menu bar, system audio, a dropped file, or the terminal.",
     },
     {
         "slug": "classes",
         "title": "Classes and word lists",
         "group": "Use",
         "kind": "How-to",
-        "blurb": "Name a class, add jargon, and let Canvas write the lists.",
-        "start": "## Classes and custom vocabulary",
-        "end": "## Importing old recordings (Otter and other apps)",
+        "blurb": "Name a class, keep its word list, and let Lectern file lectures into the right course.",
     },
     {
         "slug": "schedule",
         "title": "Schedule and reminders",
         "group": "Use",
         "kind": "How-to",
-        "blurb": "Calendar, uploaded timetables, and the record banner.",
-        "start": "### Record reminder",
-        "end": "## What you get",
+        "blurb": "Give Lectern a timetable so it can name lectures and remind you to record.",
     },
     {
         "slug": "import",
@@ -70,52 +69,41 @@ PAGES = [
         "group": "Use",
         "kind": "How-to",
         "blurb": "Bring lectures over from Otter and the other transcription apps.",
-        "start": "## Importing old recordings (Otter and other apps)",
-        "end": "## Not supported for now: iPhone and iPad",
     },
     {
         "slug": "transcripts",
         "title": "Transcripts",
         "group": "Use",
         "kind": "How-to",
-        "blurb": "Names, speakers, slides, notes, and the files Lectern writes.",
-        "start": "## What you get",
-        "end": "## The transcript JSON",
+        "blurb": "Read, search, copy, and find the files Lectern writes for each lecture.",
     },
     {
         "slug": "pipeline",
         "title": "How transcription works",
         "group": "Understand",
         "kind": "Explanation",
-        "blurb": "The live draft, the overnight accurate pass, and a GPU machine.",
-        "start": "## Fast draft now, accurate version overnight",
-        "end": "## Measuring accuracy",
+        "blurb": "Follow a recording from the live draft to the overnight accurate pass.",
     },
     {
         "slug": "privacy",
         "title": "Privacy",
         "group": "Understand",
         "kind": "Explanation",
-        "blurb": "What stays on the Mac, and which extras send data elsewhere.",
-        "custom": "privacy",
+        "blurb": "See what stays on the Mac, and which optional extras send data elsewhere.",
     },
     {
         "slug": "accuracy",
         "title": "Accuracy",
         "group": "Understand",
         "kind": "Explanation",
-        "blurb": "How Lectern measures word error rate, and the scores already recorded.",
-        "start": "## Measuring accuracy",
-        "end": "## Models",
+        "blurb": "How Lectern measures transcription quality, and the scores already recorded.",
     },
     {
         "slug": "models",
         "title": "Models",
         "group": "Understand",
         "kind": "Explanation",
-        "blurb": "The recommended pair for this Mac, and the optional cloud clients.",
-        "start": "## Models",
-        "end": "## Settings",
+        "blurb": "Which models Lectern uses for the draft and the accurate pass, and how to change them.",
     },
     {
         "slug": "settings",
@@ -123,17 +111,13 @@ PAGES = [
         "group": "Reference",
         "kind": "Reference",
         "blurb": "Every choice in Set up…, More settings…, and Advanced settings….",
-        "start": "## Settings",
-        "end": "## Uninstall",
     },
     {
         "slug": "json",
         "title": "Transcript JSON",
         "group": "Reference",
         "kind": "Reference",
-        "blurb": "The handoff file other tools should read.",
-        "start": "## The transcript JSON",
-        "end": "## Fast draft now, accurate version overnight",
+        "blurb": "The JSON file other tools should read for each lecture.",
     },
     {
         "slug": "format",
@@ -141,15 +125,13 @@ PAGES = [
         "group": "Reference",
         "kind": "Reference",
         "blurb": "The short contract for schema_version 1.",
-        "source": "format",
     },
     {
         "slug": "troubleshooting",
         "title": "Troubleshooting",
         "group": "Reference",
         "kind": "How-to",
-        "blurb": "The log, the watchdog, iCloud permission, and a broken recording.",
-        "custom": "troubleshooting",
+        "blurb": "What to check when recording, transcription, or sorting stops.",
     },
     {
         "slug": "uninstall",
@@ -157,73 +139,36 @@ PAGES = [
         "group": "Reference",
         "kind": "How-to",
         "blurb": "Remove the app and agents. Recordings stay where you put them.",
-        "start": "## Uninstall",
-        "end": "## Classes and custom vocabulary",
     },
     {
         "slug": "platforms",
         "title": "iPhone and iPad",
         "group": "Reference",
         "kind": "Explanation",
-        "blurb": "Mac only, for now, and how to bring in a file from another device.",
-        "start": "## Not supported for now: iPhone and iPad",
-        "end": None,
+        "blurb": "Lectern is Mac only for now; copy a file from another device into the Inbox.",
     },
 ]
 
-FIRST_RECORDING = """
-# First recording
+GROUPS = [
+    ("Start", "Install Lectern and make the first recording."),
+    ("Use", "Record, file classes, follow the timetable, import old lectures, and read transcripts."),
+    ("Understand", "How transcription works, what stays private, how accuracy is measured, and which models run."),
+    ("Reference", "Settings, transcript files, troubleshooting, uninstall, and device support."),
+]
 
-Install Lectern, then make one short recording and read the draft. Classes, Canvas, and Claude can wait until that first transcript exists.
-
-## Before you record
-
-You need an Apple Silicon Mac on macOS 13 or later. Many schools require the instructor's permission to record a class. Check the rules before you record.
-
-Keep the lid open for a microphone recording of a class in the room. A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording.
-
-## Record
-
-1. Open Lectern from the Dock, or click the microphone in the menu bar.
-2. Choose **Record**. If a class is on now, **Record for class** names the file.
-3. Allow the microphone the first time macOS asks.
-4. Leave the lid open. The menu bar shows a red dot and the elapsed time.
-5. Choose **Stop & save**. The file lands in the Inbox, and the draft starts.
-
-A first recording can be a sentence spoken at your desk. You do not need a full lecture to see the path.
-
-## Read the draft
-
-The fast draft usually appears within minutes. Open **Lectures**, pick the recording, and read the speaker-labelled transcript. Click a word to play from that point if the audio is still on this Mac.
-
-The accurate pass runs later, overnight, while the Mac is plugged in. The draft stays readable until that pass replaces it.
-
-## After the first transcript
-
-Add your classes so the next lecture can be named, reminded, and filed. A class is a word list. You can copy an example, upload a timetable, or connect Canvas.
-
-See [Install](install.html), [Recording](recording.html), and [Classes and word lists](classes.html).
-"""
-
-PRIVACY = """
-# Privacy
-
-By default, recording, transcription, speaker labels and sorting all run on this Mac. Lectern's folder lives in your own iCloud Drive. That is your iCloud, not a Lectern server.
-
-Some optional features send data off the Mac. Each one is off until you turn it on.
-
-| Choice | What leaves the Mac |
-|---|---|
-| An always-on machine → Another machine | Audio goes over SSH to your own GPU machine for the accurate pass |
-| Models → Cloud clients | Audio for the assigned pass goes to that transcription API |
-| Claude → Sort recordings with Claude Haiku | About 1,000 words of an unsorted transcript go to Claude Haiku |
-| Claude → Write study notes | The transcript's text goes to Claude. Never the audio |
-| Integrations → Canvas | The access token goes to your school's Canvas. Course files stay on this Mac |
-
-Many schools require the instructor's permission to record a class, and some courses forbid uploading course material to AI services. Check the rules before recording, and before turning on a cloud client, Canvas, or the Claude features.
-
-See [How transcription works](pipeline.html) and [Models](models.html) for the optional GPU machine and cloud clients.
-"""
+# Old GUIDE.md anchors that should keep landing on the matching docs page.
+LEGACY_ANCHORS = {
+    "install-once-on-the-mac": "install.html",
+    "if-something-stops-the-watchdog": "troubleshooting.html",
+    "lecternapp-dock-and-menu-bar": "recording.html",
+    "the-transcript-json": "json.html",
+    "fast-draft-now-accurate-version-overnight": "pipeline.html",
+    "measuring-accuracy": "accuracy.html",
+    "classes-and-custom-vocabulary": "classes.html",
+    "importing-old-recordings-otter-and-other-apps": "import.html",
+    "not-supported-for-now-iphone-and-ipad": "platforms.html",
+    "record-reminder": "schedule.html",
+}
 
 
 def slugify(text: str) -> str:
@@ -234,108 +179,48 @@ def slugify(text: str) -> str:
     return text.strip("-")
 
 
-def extract(md: str, start: str | None, end: str | None) -> str:
-    if start is None:
-        chunk = md
-    else:
-        i = md.find(start)
-        if i < 0:
-            raise SystemExit(f"missing heading: {start}")
-        chunk = md[i:]
-    if end:
-        j = chunk.find(end)
-        if j < 0:
-            raise SystemExit(f"missing end heading: {end}")
-        chunk = chunk[:j]
-    return chunk.strip() + "\n"
-
-
-def drop_section(md: str, heading: str) -> str:
-    i = md.find(heading)
-    if i < 0:
-        return md
-    rest = md[i + len(heading) :]
-    nxt = re.search(r"\n## |\n### ", rest)
-    if not nxt:
-        return md[:i].rstrip() + "\n"
-    return (md[:i] + rest[nxt.start() + 1 :]).strip() + "\n"
-
-
-def intro_markdown(guide: str) -> str:
-    return guide.split("## Install (once, on the Mac)", 1)[0].strip() + "\n"
-
-
-def page_markdown(page: dict, guide: str, fmt: str) -> str:
-    if page.get("source") == "format":
-        return fmt
-    if page.get("custom") == "first-recording":
-        return FIRST_RECORDING.strip() + "\n"
-    if page.get("custom") == "privacy":
-        return PRIVACY.strip() + "\n"
-    if page.get("custom") == "troubleshooting":
-        watchdog = extract(guide, "### If something stops: the watchdog", "## Recording")
-        recovery = extract(guide, "#### Recovering an unsaved recording", "### Mac: terminal")
-        log = (
-            "The log is in `~/Library/Logs/meeting-transcriber.log`. No `processing` lines while "
-            "recordings sit in `Meetings/Inbox` means the agent isn't starting: check "
-            "`launchctl list | grep meeting-transcriber`.\n"
-        )
-        return "# Troubleshooting\n\n" + log + "\n" + watchdog + "\n" + recovery
-    body = extract(guide, page.get("start"), page.get("end"))
-    for heading in page.get("drop", []):
-        body = drop_section(body, heading)
-    lines = body.splitlines()
-    if lines and lines[0].startswith("#"):
-        first = lines[0].lstrip("#").strip()
-        lines[0] = f"# {page['title']}"
-        if slugify(first) != slugify(page["title"]):
-            lines.insert(1, "")
-            lines.insert(2, f'<a id="{slugify(first)}"></a>')
-        body = "\n".join(lines).strip() + "\n"
-    else:
-        body = f"# {page['title']}\n\n" + body
-    if page["slug"] == "install":
-        body += "\nIf something stops, see [Troubleshooting](troubleshooting.html).\n"
-    if page["slug"] == "pipeline":
-        figure = (
-            '\n<p align="center">\n'
-            '  <img src="images/pipeline-detail.png" width="960" alt="Detailed Lectern pipeline: capture, live Nano draft, fast pass with pyannote and Qwen naming, overnight hold, then the accurate pass.">\n'
-            "</p>\n"
-        )
-        body = body.replace(f"# {page['title']}\n", f"# {page['title']}\n{figure}", 1)
-    return body
-
-
 INLINE_CODE = re.compile(r"`([^`]+)`")
 LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 BOLD = re.compile(r"\*\*([^*]+)\*\*")
 ITAL = re.compile(r"(?<!\*)\*([^*]+)\*(?!\*)")
 
 
-def rewrite_href(href: str, anchors: dict[str, str]) -> str:
+def rewrite_href(href: str, anchors: dict[str, str], local: set[str] | None = None) -> str:
     if href.startswith(("http://", "https://", "mailto:")):
         return href
     if href.startswith("#"):
-        target = anchors.get(href[1:])
-        return target or href
+        key = href[1:]
+        if local and key in local:
+            return href
+        return anchors.get(key, href)
     if href.startswith("GUIDE.md#"):
         return anchors.get(href.split("#", 1)[1], "index.html")
-    if href in {"GUIDE.md", "../README.md"}:
-        return "https://github.com/Julian-Schwabecher/lectern/blob/main/" + href.replace("../", "")
+    if href in {"GUIDE.md", "../GUIDE.md"}:
+        return "../GUIDE.md"
+    if href in {"FORMAT.md", "../FORMAT.md"}:
+        return "format.html"
+    if href in {"../README.md", "README.md"}:
+        return "https://github.com/Julian-Schwabecher/lectern/blob/main/README.md"
     if href.startswith("../examples/"):
         return "https://github.com/Julian-Schwabecher/lectern/tree/main/" + href[3:]
+    if href.startswith("examples/"):
+        return "https://github.com/Julian-Schwabecher/lectern/tree/main/" + href
     if href.startswith("images/"):
         return "../" + href
+    if href.startswith("../images/"):
+        return href
     if href.startswith("schema/"):
         return "../" + href
-    if href == "FORMAT.md":
-        return "format.html"
+    if href.startswith("../schema/"):
+        return href
     if href.startswith("guide/"):
         return href[len("guide/") :]
+    if href.startswith("sections/"):
+        return href
     return href
 
 
-def render_inline(text: str, anchors: dict[str, str]) -> str:
+def render_inline(text: str, anchors: dict[str, str], local: set[str] | None = None) -> str:
     codes: list[str] = []
 
     def keep_code(m: re.Match[str]) -> str:
@@ -346,9 +231,10 @@ def render_inline(text: str, anchors: dict[str, str]) -> str:
     text = html.escape(text)
 
     def link(m: re.Match[str]) -> str:
-        label = render_inline_after_escape(m.group(1), anchors)
-        href = html.escape(rewrite_href(html.unescape(m.group(2)), anchors), quote=True)
-        return f'<a href="{href}">{label}</a>'
+        label = render_inline_after_escape(m.group(1), anchors, local)
+        href = html.escape(rewrite_href(html.unescape(m.group(2)), anchors, local), quote=True)
+        extra = ' rel="noopener noreferrer"' if href.startswith("http") else ""
+        return f'<a href="{href}"{extra}>{label}</a>'
 
     text = LINK.sub(link, text)
     text = BOLD.sub(r"<strong>\1</strong>", text)
@@ -358,33 +244,28 @@ def render_inline(text: str, anchors: dict[str, str]) -> str:
     return text
 
 
-def render_inline_after_escape(text: str, anchors: dict[str, str]) -> str:
-    return render_inline(html.unescape(text), anchors)
+def render_inline_after_escape(text: str, anchors: dict[str, str], local: set[str] | None = None) -> str:
+    return render_inline(html.unescape(text), anchors, local)
 
 
-def is_table_div(line: str) -> bool:
-    return bool(re.match(r"^\|?\s*:?-{3,}", line.replace("|", " ").strip() and line or ""))
-
-
-def parse_table(lines: list[str], i: int, anchors: dict[str, str]) -> tuple[str, int]:
+def parse_table(lines: list[str], i: int, anchors: dict[str, str], local: set[str] | None = None) -> tuple[str, int]:
     rows = []
     while i < len(lines) and lines[i].strip().startswith("|"):
         rows.append(lines[i].strip())
         i += 1
     if len(rows) < 2:
-        return "<p>" + render_inline(rows[0], anchors) + "</p>", i
+        return "<p>" + render_inline(rows[0], anchors, local) + "</p>", i
 
     def cells(row: str) -> list[str]:
-        parts = [c.strip() for c in row.strip("|").split("|")]
-        return parts
+        return [c.strip() for c in row.strip("|").split("|")]
 
     head = cells(rows[0])
     body = [cells(r) for r in rows[2:]]
     out = ["<table><thead><tr>"]
-    out += [f"<th>{render_inline(c, anchors)}</th>" for c in head]
+    out += [f"<th>{render_inline(c, anchors, local)}</th>" for c in head]
     out.append("</tr></thead><tbody>")
     for row in body:
-        out.append("<tr>" + "".join(f"<td>{render_inline(c, anchors)}</td>" for c in row) + "</tr>")
+        out.append("<tr>" + "".join(f"<td>{render_inline(c, anchors, local)}</td>" for c in row) + "</tr>")
     out.append("</tbody></table>")
     return "".join(out), i
 
@@ -400,7 +281,7 @@ def list_item_text(line: str) -> tuple[int, str, str, int]:
     return indent, kind, m.group(3), start
 
 
-def parse_list(lines: list[str], i: int, anchors: dict[str, str]) -> tuple[str, int]:
+def parse_list(lines: list[str], i: int, anchors: dict[str, str], local: set[str] | None = None) -> tuple[str, int]:
     items: list[tuple[int, str, str, int]] = []
     while i < len(lines):
         raw = lines[i]
@@ -432,7 +313,7 @@ def parse_list(lines: list[str], i: int, anchors: dict[str, str]) -> tuple[str, 
                 nested, i = build(i, items[i][0])
                 html_out[-1] = html_out[-1][:-5] + nested + "</li>"
                 continue
-            html_out.append(f"<li>{render_inline(items[i][2], anchors)}</li>")
+            html_out.append(f"<li>{render_inline(items[i][2], anchors, local)}</li>")
             i += 1
         html_out.append(f"</{kind}>")
         return "".join(html_out), i
@@ -441,16 +322,43 @@ def parse_list(lines: list[str], i: int, anchors: dict[str, str]) -> tuple[str, 
     return rendered, i
 
 
+def unique_id(text: str, used: set[str]) -> str:
+    base = slugify(text) or "section"
+    hid = base
+    n = 2
+    while hid in used:
+        hid = f"{base}-{n}"
+        n += 1
+    used.add(hid)
+    return hid
+
+
+def heading_ids(md: str) -> list[tuple[int, str, str]]:
+    used: set[str] = set()
+    found: list[tuple[int, str, str]] = []
+    for line in md.replace("\r\n", "\n").split("\n"):
+        if re.match(r"^#{1,4} ", line):
+            level = len(line) - len(line.lstrip("#"))
+            text = line[level + 1 :].strip()
+            if level == 1:
+                continue
+            found.append((level, unique_id(text, used), text))
+    return found
+
+
 def render_markdown(md: str, anchors: dict[str, str]) -> tuple[str, list[tuple[int, str, str]]]:
     lines = md.replace("\r\n", "\n").split("\n")
     out: list[str] = []
     toc: list[tuple[int, str, str]] = []
+    planned = heading_ids(md)
+    local = {hid for _level, hid, _text in planned}
+    heading_i = 0
     i = 0
     para: list[str] = []
 
     def flush_para() -> None:
         if para:
-            out.append("<p>" + render_inline(" ".join(para), anchors) + "</p>")
+            out.append("<p>" + render_inline(" ".join(para), anchors, local) + "</p>")
             para.clear()
 
     while i < len(lines):
@@ -467,6 +375,25 @@ def render_markdown(md: str, anchors: dict[str, str]) -> tuple[str, list[tuple[i
             cls = f' class="language-{html.escape(lang)}"' if lang else ""
             out.append(f"<pre><code{cls}>{html.escape(chr(10).join(block))}</code></pre>")
             continue
+        if line.strip().startswith("<!--"):
+            flush_para()
+            block = [line]
+            i += 1
+            while i < len(lines) and "-->" not in block[-1]:
+                block.append(lines[i])
+                i += 1
+            # Writer comments stay in the Markdown source and are omitted from HTML.
+            continue
+        if line.strip().startswith(">"):
+            flush_para()
+            quote = []
+            while i < len(lines) and lines[i].strip().startswith(">"):
+                quote.append(re.sub(r"^>\s?", "", lines[i].strip()))
+                i += 1
+            text = " ".join(part for part in quote if part)
+            cls = "stub" if "waiting to be written" in text.lower() else "note"
+            out.append(f'<p class="{cls}">{render_inline(text, anchors, local)}</p>')
+            continue
         if line.strip().startswith("<"):
             flush_para()
             block = [line]
@@ -482,19 +409,23 @@ def render_markdown(md: str, anchors: dict[str, str]) -> tuple[str, list[tuple[i
             flush_para()
             level = len(line) - len(line.lstrip("#"))
             text = line[level + 1 :].strip()
-            hid = slugify(text)
-            toc.append((level, hid, text))
-            out.append(f'<h{level} id="{html.escape(hid)}">{render_inline(text, anchors)}</h{level}>')
+            if level == 1:
+                out.append(f"<h1>{render_inline(text, anchors, local)}</h1>")
+            else:
+                _lvl, hid, _text = planned[heading_i]
+                heading_i += 1
+                toc.append((level, hid, text))
+                out.append(f'<h{level} id="{html.escape(hid)}">{render_inline(text, anchors, local)}</h{level}>')
             i += 1
             continue
         if line.strip().startswith("|") and i + 1 < len(lines) and re.search(r"\|?\s*-{3,}", lines[i + 1]):
             flush_para()
-            table, i = parse_table(lines, i, anchors)
+            table, i = parse_table(lines, i, anchors, local)
             out.append(table)
             continue
         if re.match(r"^\s*([-*]|\d+\.)\s+", line):
             flush_para()
-            rendered, i = parse_list(lines, i, anchors)
+            rendered, i = parse_list(lines, i, anchors, local)
             out.append(rendered)
             continue
         if not line.strip():
@@ -511,25 +442,10 @@ def collect_anchors(pages_md: dict[str, str]) -> dict[str, str]:
     anchors: dict[str, str] = {}
     for slug, md in pages_md.items():
         href = "index.html" if slug == "index" else f"{slug}.html"
-        for line in md.splitlines():
-            if re.match(r"^#{1,4} ", line):
-                text = line.split(" ", 1)[1]
-                anchors[slugify(text)] = f"{href}#{slugify(text)}"
+        for _level, hid, _text in heading_ids(md):
+            anchors.setdefault(hid, f"{href}#{hid}")
         anchors[slug] = href
-    # Old GUIDE anchors that do not match a page title.
-    extras = {
-        "install-once-on-the-mac": "install.html",
-        "if-something-stops-the-watchdog": "troubleshooting.html#if-something-stops-the-watchdog",
-        "lecternapp-dock-and-menu-bar": "recording.html#lecternapp-dock-and-menu-bar",
-        "the-transcript-json": "json.html",
-        "fast-draft-now-accurate-version-overnight": "pipeline.html",
-        "measuring-accuracy": "accuracy.html",
-        "classes-and-custom-vocabulary": "classes.html",
-        "importing-old-recordings-otter-and-other-apps": "import.html",
-        "not-supported-for-now-iphone-and-ipad": "platforms.html",
-        "record-reminder": "schedule.html",
-    }
-    for key, href in extras.items():
+    for key, href in LEGACY_ANCHORS.items():
         anchors.setdefault(key, href)
     return anchors
 
@@ -538,48 +454,92 @@ def nav_html(current: str) -> str:
     groups: dict[str, list[dict]] = {}
     for page in PAGES:
         groups.setdefault(page["group"], []).append(page)
-    parts = ['<h2>Docs</h2>', f'<a href="index.html"{" aria-current=\"page\"" if current == "index" else ""}>Overview</a>']
+    parts = [
+        '<p class="side-label">Docs</p>',
+        f'<a href="index.html"{" aria-current=\"page\"" if current == "index" else ""}>Overview</a>',
+    ]
     for group, pages in groups.items():
-        parts.append(f"<h2>{html.escape(group)}</h2>")
+        parts.append(f'<p class="side-label">{html.escape(group)}</p>')
         for page in pages:
             cur = ' aria-current="page"' if current == page["slug"] else ""
             parts.append(f'<a href="{page["slug"]}.html"{cur}>{html.escape(page["title"])}</a>')
     return "\n".join(parts)
 
 
-def toc_html(toc: list[tuple[int, str, str]]) -> str:
+def toc_links(toc: list[tuple[int, str, str]]) -> str:
     items = [t for t in toc if t[0] in (2, 3)]
-    if not items:
-        return ""
     links = []
     for level, hid, text in items:
         cls = ' class="sub"' if level == 3 else ""
         links.append(f'<a{cls} href="#{html.escape(hid)}">{html.escape(text)}</a>')
-    return "<h2>On this page</h2>\n" + "\n".join(links)
+    return "\n".join(links)
 
 
-def shell(title: str, current: str, body: str, toc: str, prev: dict | None, nxt: dict | None) -> str:
-    pager = ['<div class="pager">']
+def toc_html(toc: list[tuple[int, str, str]]) -> str:
+    links = toc_links(toc)
+    if not links:
+        return ""
+    return "<p class=\"side-label\">On this page</p>\n" + links
+
+
+def toc_inline(toc: list[tuple[int, str, str]]) -> str:
+    links = toc_links(toc)
+    if not links:
+        return ""
+    return (
+        '<details class="toc-inline">'
+        "<summary>On this page</summary>"
+        f"{links}"
+        "</details>"
+    )
+
+
+def pager_html(prev: dict | None, nxt: dict | None) -> str:
+    parts = ['<nav class="pager" aria-label="Previous and next">']
     if prev:
-        pager.append(f'<a href="{prev["slug"]}.html"><span>Previous</span>{html.escape(prev["title"])}</a>')
+        href = "index.html" if prev["slug"] == "index" else f'{prev["slug"]}.html'
+        parts.append(f'<a href="{href}"><span>Previous</span>{html.escape(prev["title"])}</a>')
     else:
-        pager.append("<span></span>")
+        parts.append("<span></span>")
     if nxt:
-        pager.append(f'<a href="{nxt["slug"]}.html"><span>Next</span>{html.escape(nxt["title"])}</a>')
-    pager.append("</div>")
+        href = "index.html" if nxt["slug"] == "index" else f'{nxt["slug"]}.html'
+        parts.append(f'<a class="next" href="{href}"><span>Next</span>{html.escape(nxt["title"])}</a>')
+    parts.append("</nav>")
+    return "".join(parts)
+
+
+def shell(
+    title: str,
+    current: str,
+    body: str,
+    toc: str,
+    prev: dict | None,
+    nxt: dict | None,
+    description: str,
+) -> str:
+    canonical = "https://julian-schwabecher.github.io/lectern/guide/"
+    if current != "index":
+        canonical += f"{current}.html"
+    pager = pager_html(prev, nxt) if prev or nxt else ""
+    source = ""
+    if current != "index":
+        source = (
+            f"<!-- Shared frame. Section source: sections/{current}.md. "
+            "Rebuild with python3 tools/build_docs.py -->\n"
+        )
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(title)} · Lectern</title>
-<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
-<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/{'' if current == 'index' else current + '.html'}">
+<meta name="description" content="{html.escape(description)}">
+<link rel="canonical" href="{canonical}">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
+{source}<a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
   <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
@@ -589,90 +549,158 @@ def shell(title: str, current: str, body: str, toc: str, prev: dict | None, nxt:
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
   <div class="search">
-    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
   </div>
 </header>
-<div class="results" id="results"></div>
+<div class="results" id="results" hidden></div>
 <div class="shell">
   <aside class="side" id="side">{nav_html(current)}</aside>
   <main class="main" id="main">
     {body}
-    {''.join(pager) if current != 'index' else ''}
+    {pager}
   </main>
-  <aside class="toc">{toc}</aside>
+  <aside class="toc" aria-label="On this page">{toc}</aside>
 </div>
+<footer class="foot">
+  <p>Lectern documentation</p>
+  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+</footer>
+<script src="search.js"></script>
 <script src="docs.js"></script>
 </body>
 </html>
 """
 
 
-def home_body() -> str:
+def home_body() -> tuple[str, list[tuple[int, str, str]]]:
     groups: dict[str, list[dict]] = {}
     for page in PAGES:
         groups.setdefault(page["group"], []).append(page)
+    toc: list[tuple[int, str, str]] = []
     parts = [
         '<p class="kicker">Documentation</p>',
         "<h1>Lectern docs</h1>",
         '<p class="lede">Install Lectern, record a lecture, and find every setting. The pages follow the job you are doing: start, use, understand, then look something up.</p>',
         '<p class="note">Mac only, for now. Many schools require the instructor\'s permission to record a class. Check the rules before you record.</p>',
+        '<ol class="path">',
+        '<li><a href="install.html">Install</a></li>',
+        '<li><a href="first-recording.html">First recording</a></li>',
+        '<li><a href="recording.html">Recording</a></li>',
+        "</ol>",
     ]
-    for group, pages in groups.items():
+    for group, intro in GROUPS:
+        hid = slugify(group)
+        toc.append((2, hid, group))
+        parts.append(f'<section class="section-block" id="{html.escape(hid)}">')
         parts.append(f"<h2>{html.escape(group)}</h2>")
+        parts.append(f"<p>{html.escape(intro)}</p>")
         parts.append('<div class="cards">')
-        for page in pages:
+        for page in groups[group]:
             parts.append(
                 f'<a class="card" href="{page["slug"]}.html"><small>{html.escape(page["kind"])}</small>'
                 f'<b>{html.escape(page["title"])}</b><span>{html.escape(page["blurb"])}</span></a>'
             )
-        parts.append("</div>")
-    return "\n".join(parts)
+        parts.append("</div></section>")
+    return "\n".join(parts), toc
 
 
 def plain_text(md: str) -> str:
-    text = re.sub(r"```.*?```", " ", md, flags=re.S)
+    text = re.sub(r"<!--.*?-->", " ", md, flags=re.S)
+    text = re.sub(r"```.*?```", " ", text, flags=re.S)
     text = re.sub(r"[#>*`|_\[\]()]", " ", text)
     return re.sub(r"\s+", " ", text).strip()
 
 
+def read_section(page: dict) -> str:
+    path = SECTIONS / f"{page['slug']}.md"
+    if not path.is_file():
+        raise SystemExit(f"missing section source: {path.relative_to(ROOT)}")
+    md = path.read_text()
+    if not re.search(rf"^# {re.escape(page['title'])}\s*$", md, re.M):
+        raise SystemExit(f"{path.relative_to(ROOT)} must start with '# {page['title']}'")
+    return md
+
+
+def page_article(page: dict, md: str, anchors: dict[str, str]) -> tuple[str, list[tuple[int, str, str]]]:
+    article, toc = render_markdown(md, anchors)
+    if not re.search(r"<h1[\s>]", article):
+        article = f"<h1 id=\"{html.escape(page['slug'])}\">{html.escape(page['title'])}</h1>\n" + article
+    # Keep the page title, then the purpose sentence, then the rest.
+    purpose = ""
+    match = re.search(r"(<h1\b[^>]*>.*?</h1>)\s*(<p>.*?</p>)", article, re.S)
+    if match:
+        purpose = match.group(2).replace("<p>", '<p class="lede">', 1)
+        article = article[: match.start()] + match.group(1) + "\n" + purpose + article[match.end() :]
+    inline = toc_inline(toc)
+    if inline:
+        if '<p class="stub">' in article:
+            article = article.replace('<p class="stub">', inline + '\n<p class="stub">', 1)
+        elif '<p class="lede">' in article:
+            article = re.sub(
+                r'(<p class="lede">.*?</p>)',
+                r"\1\n" + inline,
+                article,
+                count=1,
+                flags=re.S,
+            )
+        else:
+            article = inline + "\n" + article
+    body = (
+        f'<p class="kicker">{html.escape(page["group"])} · {html.escape(page["kind"])}</p>\n'
+        f'<div class="article">\n{article}\n</div>'
+    )
+    return body, toc
+
+
+def search_payload(entries: list[dict]) -> str:
+    return "window.LECTERN_DOCS_SEARCH = " + json.dumps(entries, indent=2) + ";\n"
+
+
 def main() -> None:
-    guide = GUIDE.read_text()
-    fmt = FORMAT.read_text()
-    pages_md = {page["slug"]: page_markdown(page, guide, fmt) for page in PAGES}
+    pages_md = {page["slug"]: read_section(page) for page in PAGES}
     anchors = collect_anchors(pages_md)
     OUT.mkdir(parents=True, exist_ok=True)
+
+    home, home_toc = home_body()
+    inline = toc_inline(home_toc)
+    home_html = home.replace("</ol>", "</ol>\n" + inline, 1) if inline else home
+    (OUT / "index.html").write_text(
+        shell(
+            "Documentation",
+            "index",
+            home_html,
+            toc_html(home_toc),
+            None,
+            {"slug": "install", "title": "Install"},
+            "Lectern documentation: install, record, transcripts, models, and settings.",
+        )
+    )
 
     search = [{
         "title": "Documentation",
         "href": "index.html",
         "blurb": "Install, record, transcripts, models, and settings.",
-        "q": "documentation install record transcripts models settings lectern",
+        "q": "documentation overview start use understand reference install record transcripts models settings lectern",
     }]
-
-    (OUT / "index.html").write_text(shell("Documentation", "index", home_body(), "", None, None))
 
     for i, page in enumerate(PAGES):
         md = pages_md[page["slug"]]
-        article, toc = render_markdown(md, anchors)
-        if not article.lstrip().startswith("<h1"):
-            article = f"<h1>{html.escape(page['title'])}</h1>\n" + article
-        body = (
-            f'<p class="kicker">{html.escape(page["kind"])}</p>\n'
-            f'<div class="article">\n{article}\n</div>'
-        )
-        prev = PAGES[i - 1] if i else {"slug": "index", "title": "Documentation"}
+        body, toc = page_article(page, md, anchors)
+        prev = {"slug": "index", "title": "Overview"} if i == 0 else PAGES[i - 1]
         nxt = PAGES[i + 1] if i + 1 < len(PAGES) else None
         (OUT / f"{page['slug']}.html").write_text(
-            shell(page["title"], page["slug"], body, toc_html(toc), prev, nxt)
+            shell(page["title"], page["slug"], body, toc_html(toc), prev, nxt, page["blurb"])
         )
+        headings = " ".join(text for _level, _hid, text in toc)
         search.append({
             "title": page["title"],
             "href": f"{page['slug']}.html",
             "blurb": page["blurb"],
-            "q": (page["title"] + " " + page["blurb"] + " " + plain_text(md)).lower(),
+            "q": (page["title"] + " " + page["group"] + " " + page["blurb"] + " " + headings + " " + plain_text(md)).lower(),
         })
 
     (OUT / "search.json").write_text(json.dumps(search, indent=2) + "\n")
+    (OUT / "search.js").write_text(search_payload(search))
     print(f"wrote {len(PAGES) + 1} pages to {OUT}")
 
 

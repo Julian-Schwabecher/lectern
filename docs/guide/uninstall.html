@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Uninstall · Lectern</title>
-<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<meta name="description" content="Remove the app and agents. Recordings stay where you put them.">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/uninstall.html">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
+<!-- Shared frame. Section source: sections/uninstall.md. Rebuild with python3 tools/build_docs.py -->
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
@@ -20,28 +21,28 @@
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
   <div class="search">
-    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
   </div>
 </header>
-<div class="results" id="results"></div>
+<div class="results" id="results" hidden></div>
 <div class="shell">
-  <aside class="side" id="side"><h2>Docs</h2>
+  <aside class="side" id="side"><p class="side-label">Docs</p>
 <a href="index.html">Overview</a>
-<h2>Start</h2>
+<p class="side-label">Start</p>
 <a href="install.html">Install</a>
 <a href="first-recording.html">First recording</a>
-<h2>Use</h2>
+<p class="side-label">Use</p>
 <a href="recording.html">Recording</a>
 <a href="classes.html">Classes and word lists</a>
 <a href="schedule.html">Schedule and reminders</a>
 <a href="import.html">Import recordings</a>
 <a href="transcripts.html">Transcripts</a>
-<h2>Understand</h2>
+<p class="side-label">Understand</p>
 <a href="pipeline.html">How transcription works</a>
 <a href="privacy.html">Privacy</a>
 <a href="accuracy.html">Accuracy</a>
 <a href="models.html">Models</a>
-<h2>Reference</h2>
+<p class="side-label">Reference</p>
 <a href="settings.html">Settings</a>
 <a href="json.html">Transcript JSON</a>
 <a href="format.html">Transcript format</a>
@@ -49,20 +50,40 @@
 <a href="uninstall.html" aria-current="page">Uninstall</a>
 <a href="platforms.html">iPhone and iPad</a></aside>
   <main class="main" id="main">
-    <p class="kicker">How-to</p>
+    <p class="kicker">Reference · How-to</p>
 <div class="article">
-<h1 id="uninstall">Uninstall</h1>
+<h1>Uninstall</h1>
+<p class="lede">Remove the app and agents. Recordings stay where you put them.</p>
+<details class="toc-inline"><summary>On this page</summary><a href="#stop-and-remove-the-app">Stop and remove the app</a>
+<a href="#what-stays">What stays</a>
+<a href="#models-and-leftover-agents">Models and leftover agents</a></details>
+<p>Quit Lectern, unload the launchd agents, and delete the apps. Recordings, transcripts, and word lists stay in the folder Set up… chose.</p>
+<h2 id="stop-and-remove-the-app">Stop and remove the app</h2>
 <pre><code class="language-sh">for l in com.$USER.meeting-transcriber com.$USER.meeting-transcriber.nightly com.$USER.meeting-transcriber.watchdog com.$USER.voicememo-import com.$USER.voicememo-sync com.$USER.meeting-recorder; do
   launchctl bootout gui/$(id -u)/$l; rm ~/Library/LaunchAgents/$l.plist
 done
 osascript -e &#x27;quit app &quot;Lectern&quot;&#x27; -e &#x27;quit app &quot;MeetingRecorder&quot;&#x27;
-rm -rf ~/Applications/Lectern.app ~/Applications/MeetingRecorder.app ~/Applications/VoiceMemoImporter.app</code></pre>
-<p>Your recordings and transcripts stay where Set up… put them, and the app&#x27;s choices stay in <code>~/Library/Application Support/Lectern/</code>. Downloaded models stay until you remove them on the Models page, or delete <code>~/Library/Application Support/FluidAudio/Models/</code> and the Lectern weights in <code>~/.cache/huggingface/hub/</code>.</p>
+rm -rf /Applications/Lectern.app ~/Applications/Lectern.app ~/Applications/MeetingRecorder.app ~/Applications/VoiceMemoImporter.app</code></pre>
+<p><code>voicememo-import</code>, <code>voicememo-sync</code>, <code>MeetingRecorder.app</code>, and <code>VoiceMemoImporter.app</code> are leftovers from older installs. The same commands remove them. See <a href="platforms.html">iPhone and iPad</a>.</p>
+<h2 id="what-stays">What stays</h2>
+<p>Your recordings and transcripts stay where Set up… put them: <code>iCloud Drive/Meetings</code> by default, or <code>~/Documents/Lectern</code> without iCloud Drive, or the folder you chose. Word lists in <code>Vocab/</code> stay with that folder.</p>
+<p>The app&#x27;s choices stay in <code>~/Library/Application Support/Lectern/</code>.</p>
+<h2 id="models-and-leftover-agents">Models and leftover agents</h2>
+<p>Downloaded models stay until you remove them on the Models page, or delete <code>~/Library/Application Support/FluidAudio/Models/</code> and the Lectern weights in <code>~/.cache/huggingface/hub/</code>.</p>
+<p>Older installs may still have <code>com.$USER.voicememo-import</code>, <code>com.$USER.voicememo-sync</code>, and <code>VoiceMemoImporter.app</code>. The commands above unload and delete those as well. See <a href="platforms.html">iPhone and iPad</a>.</p>
 </div>
-    <div class="pager"><a href="troubleshooting.html"><span>Previous</span>Troubleshooting</a><a href="platforms.html"><span>Next</span>iPhone and iPad</a></div>
+    <nav class="pager" aria-label="Previous and next"><a href="troubleshooting.html"><span>Previous</span>Troubleshooting</a><a class="next" href="platforms.html"><span>Next</span>iPhone and iPad</a></nav>
   </main>
-  <aside class="toc"></aside>
+  <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
+<a href="#stop-and-remove-the-app">Stop and remove the app</a>
+<a href="#what-stays">What stays</a>
+<a href="#models-and-leftover-agents">Models and leftover agents</a></aside>
 </div>
+<footer class="foot">
+  <p>Lectern documentation</p>
+  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+</footer>
+<script src="search.js"></script>
 <script src="docs.js"></script>
 </body>
 </html>

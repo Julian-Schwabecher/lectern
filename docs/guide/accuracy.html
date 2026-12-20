@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Accuracy · Lectern</title>
-<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<meta name="description" content="How Lectern measures transcription quality, and the scores already recorded.">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/accuracy.html">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
+<!-- Shared frame. Section source: sections/accuracy.md. Rebuild with python3 tools/build_docs.py -->
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
@@ -20,28 +21,28 @@
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
   <div class="search">
-    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
   </div>
 </header>
-<div class="results" id="results"></div>
+<div class="results" id="results" hidden></div>
 <div class="shell">
-  <aside class="side" id="side"><h2>Docs</h2>
+  <aside class="side" id="side"><p class="side-label">Docs</p>
 <a href="index.html">Overview</a>
-<h2>Start</h2>
+<p class="side-label">Start</p>
 <a href="install.html">Install</a>
 <a href="first-recording.html">First recording</a>
-<h2>Use</h2>
+<p class="side-label">Use</p>
 <a href="recording.html">Recording</a>
 <a href="classes.html">Classes and word lists</a>
 <a href="schedule.html">Schedule and reminders</a>
 <a href="import.html">Import recordings</a>
 <a href="transcripts.html">Transcripts</a>
-<h2>Understand</h2>
+<p class="side-label">Understand</p>
 <a href="pipeline.html">How transcription works</a>
 <a href="privacy.html">Privacy</a>
 <a href="accuracy.html" aria-current="page">Accuracy</a>
 <a href="models.html">Models</a>
-<h2>Reference</h2>
+<p class="side-label">Reference</p>
 <a href="settings.html">Settings</a>
 <a href="json.html">Transcript JSON</a>
 <a href="format.html">Transcript format</a>
@@ -49,23 +50,54 @@
 <a href="uninstall.html">Uninstall</a>
 <a href="platforms.html">iPhone and iPad</a></aside>
   <main class="main" id="main">
-    <p class="kicker">Explanation</p>
+    <p class="kicker">Understand · Explanation</p>
 <div class="article">
-<h1 id="accuracy">Accuracy</h1>
-<a id="measuring-accuracy"></a>
-<p>Change the model or the pass only when it measurably helps. The tools are in <code>bench/</code>; the scoring runs in the bench venv on the GPU host (<code>~/meeting-asr/bench-venv</code>: <code>datasets</code>, <code>soundfile</code>, <code>jiwer</code>, <code>whisper-normalizer</code>).</p>
-<ul><li><strong>Public sets with human transcripts.</strong> <code>bench/prep_sets.py ted_long ami_sdm</code> saves:<ul><li>the 11 TED-LIUM 3 test talks whole (148 min, lecture-like);</li><li>250 random AMI meeting clips from a single distant microphone (20 min, like a laptop at the back of a hall).</li></ul></li><li><strong>Your own lectures.</strong> Six 3-minute reference clips live in <code>iCloud Drive/Meetings/Reference/</code>, from clear to very noisy audio. Each <code>.md</code> holds the current transcript of its clip:<ul><li>fix it by ear and set <code>status: done</code>;</li><li><code>bench/reference.py</code> then writes <code>Reference/audio16k/refs.jsonl</code>, plus what the pipeline and the draft said over the same turns.</li></ul></li><li><strong>Run and score.</strong><ul><li><code>bench/run.py &lt;mlx|cuda&gt; &lt;worker dir&gt; &lt;set dir&gt; &lt;out.jsonl&gt;</code> transcribes a set with the worker&#x27;s model class.</li><li><code>bench/score.py &lt;set dir&gt; &lt;hyp.jsonl&gt;...</code> prints each system&#x27;s WER, and how the second and later systems differ from the first (95% paired bootstrap).</li></ul></li></ul>
-<p>Results on 2026-10-21, Qwen3-ASR 1.7B with no hotwords:</p>
+<h1>Accuracy</h1>
+<p class="lede">How Lectern measures transcription quality, and the scores already recorded.</p>
+<details class="toc-inline"><summary>On this page</summary><a href="#what-word-error-rate-means">What word error rate means</a>
+<a href="#published-model-scores">Published model scores</a>
+<a href="#lecterns-own-measurements">Lectern&#x27;s own measurements</a>
+<a href="#scoring-a-model-on-your-clips">Scoring a model on your clips</a></details>
+<p>A lecture transcript is useful when the words match what was said, including names, formulas, and student questions. This page explains word error rate, the published model scores, and Lectern&#x27;s own measurements from the <code>bench/</code> tools. Change the model or the pass only when a score on the same clips actually improves.</p>
+<h2 id="what-word-error-rate-means">What word error rate means</h2>
+<p>Word error rate (WER) is the share of words a transcript gets wrong: substitutions, deletions, and insertions, divided by the words in the human transcript. Lower is better. 2% WER is about two wrong words in a hundred.</p>
+<p>Before scoring, the usual English normalizer lowercases the text, drops punctuation, and removes fillers such as “um” (<a href="https://arxiv.org/abs/2510.06961" rel="noopener noreferrer">Srivastav et al., 2026</a>; <a href="https://arxiv.org/abs/2612.19230" rel="noopener noreferrer">Mack et al., 2026</a>). Lectern&#x27;s own scorer, <code>bench/score.py</code>, uses Whisper&#x27;s English normalizer, as on the Open ASR Leaderboard. Markers are not words: <code>[inaudible]</code> in a corrected clip, and <code>[unclear]</code> where the pipeline kept the draft, are dropped before scoring.</p>
+<p>WER does not say whether a name was the one that mattered, or whether a formula survived. It is still the number these public sets and Lectern&#x27;s bench share.</p>
+<h2 id="published-model-scores">Published model scores</h2>
+<p>The default accurate pass is <a href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0" rel="noopener noreferrer">Cohere Transcribe 2.0</a> on a 16 GB Mac or a GPU host, and <a href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano" rel="noopener noreferrer">Cohere Transcribe 2.0 Nano</a> on an 8 GB Mac. Both are Apache 2.0. Published scores:</p>
+<table><thead><tr><th>Set</th><th>Recording the score assumes</th><th>Cohere 2.0</th><th>Nano</th></tr></thead><tbody><tr><td>TED-LIUM 3</td><td>Long-form TED talks: one prepared speaker, close microphone, lecture-like content (<a href="https://doi.org/10.1007/978-3-319-99579-3_21" rel="noopener noreferrer">Hernandez et al., 2018</a>; <a href="https://arxiv.org/abs/2612.19230" rel="noopener noreferrer">Mack et al., 2026, Table 14</a>)</td><td>1.88% WER</td><td>2.00% WER</td></tr><tr><td>AMI</td><td>Spontaneous meetings on each speaker&#x27;s headset microphone, cut into short clips (<a href="https://doi.org/10.1007/11677482_3" rel="noopener noreferrer">Carletta et al., 2006</a>; <a href="https://arxiv.org/abs/2210.13352" rel="noopener noreferrer">Gandhi et al., 2022</a>; <a href="https://huggingface.co/spaces/hf-audio/open_asr_leaderboard" rel="noopener noreferrer">Open ASR Leaderboard</a>)</td><td>6.52% WER</td><td>7.70% WER</td></tr><tr><td>Far-field ASR</td><td>Hidden-test far-field speech, scored independently of the model authors (<a href="https://arxiv.org/abs/2609.38897" rel="noopener noreferrer">Saini et al., 2026</a>; <a href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0" rel="noopener noreferrer">model card</a>)</td><td>8.13% WER</td><td>12.95% WER</td></tr></tbody></table>
+<p>TED-LIUM is the closest of these to a lecture in content, and the easiest in recording: a presenter on a stage microphone. AMI on the leaderboard is meeting speech from headset mics. A laptop across the room is a harder recording. Far-field is the nearer match to a MacBook in a hall. A real lecture can still be harder than all three: room noise, a distant built-in mic, and overlapping student questions.</p>
+<p>These are the models&#x27; published GPU scores. They are not a run of Lectern&#x27;s Mac pipeline unless the source says so. Lectern&#x27;s own measurements are in the next section.</p>
+<p>The Models page also lists scores from other sources, with the same kind of caveat. Parakeet v2 is listed at LibriSpeech test-clean about 2.0% (Core ML int8, not this pipeline&#x27;s lectures). Parakeet 110M is listed at test-clean about 3.0%. Those LibriSpeech numbers describe clean read English. They are not a Lectern lecture run.</p>
+<h2 id="lecterns-own-measurements">Lectern&#x27;s own measurements</h2>
+<p>Lectern scored Qwen3-ASR 1.7B, one of the accurate models still on the <a href="models.html">Models</a> page, on two public sets with human transcripts. Results on 2026-10-21, with no hotwords:</p>
 <table><thead><tr><th>Set</th><th>Mac (MLX 8-bit)</th><th>GPU host (CUDA bf16)</th></tr></thead><tbody><tr><td>TED-LIUM long-form</td><td>2.06%</td><td>2.04%</td></tr><tr><td>AMI single distant mic</td><td>19.86%</td><td>19.48%</td></tr></tbody></table>
-<p>Both backends are the same model: the GPU host&#x27;s gain is speed, not accuracy. On the lectures themselves the two disagree on 10% (clear) to 57% (very noisy) of the words: those recordings are much harder than these sets.</p>
+<p>The TED set is the 11 TED-LIUM 3 test talks, kept whole (148 minutes, lecture-like). The AMI set is 250 random meeting clips from a single distant microphone (20 minutes, like a laptop at the back of a hall). That AMI condition is harder than the headset clips in the published Cohere table above. Those two AMI numbers measure different recording conditions.</p>
+<p>Both backends are the same Qwen model. The GPU host&#x27;s gain is speed, and the two scores stay close. On the lectures themselves the two disagree on 10% (clear) to 57% (very noisy) of the words: those recordings are much harder than these sets.</p>
 <p>Other models on the same sets (RTX 3090, 2026-10-22):</p>
-<table><thead><tr><th>Model</th><th>TED</th><th>AMI distant mic</th><th>Notes</th></tr></thead><tbody><tr><td>Qwen3-ASR 1.7B (in use)</td><td>2.04%</td><td>19.48%</td><td></td></tr><tr><td>IBM Granite Speech 5.0 2B</td><td>3.17%</td><td>14.13%</td><td>AMI is in its training data, so that number flatters it; on TED it drops small words (&quot;the&quot;, &quot;and&quot;)</td></tr><tr><td>IBM Granite Speech 4.1 2B</td><td>3.23%</td><td>14.42%</td><td>the same pattern</td></tr><tr><td>NVIDIA Canary-Qwen 2.5B</td><td>2.45%</td><td>22.01%</td><td></td></tr><tr><td>Microsoft VibeVoice-ASR</td><td>1.97% (whole talk)</td><td>42.68%</td><td>invents words on short clips</td></tr><tr><td>Mistral Voxtral Small 24B, 4-bit</td><td>2.95%</td><td>25.12%</td><td>bigger is not better</td></tr></tbody></table>
-<p>A three-model majority vote never beat the best single model on either set, so the pipeline doesn&#x27;t vote. Granite 5.0 is the only candidate left, and only the corrected lecture clips can say whether it helps on real lectures.</p>
+<table><thead><tr><th>Model</th><th>TED</th><th>AMI distant mic</th><th>Notes</th></tr></thead><tbody><tr><td>Qwen3-ASR 1.7B</td><td>2.04%</td><td>19.48%</td><td>GPU host, bf16</td></tr><tr><td>IBM Granite Speech 5.0 2B</td><td>3.17%</td><td>14.13%</td><td>AMI is in its training data, so that number flatters it; on TED it drops small words (&quot;the&quot;, &quot;and&quot;)</td></tr><tr><td>IBM Granite Speech 4.1 2B</td><td>3.23%</td><td>14.42%</td><td>The same pattern</td></tr><tr><td>NVIDIA Canary-Qwen 2.5B</td><td>2.45%</td><td>22.01%</td><td></td></tr><tr><td>Microsoft VibeVoice-ASR</td><td>1.97% (whole talk)</td><td>42.68%</td><td>Invents words on short clips</td></tr><tr><td>Mistral Voxtral Small 24B, 4-bit</td><td>2.95%</td><td>25.12%</td><td>Bigger is not better</td></tr></tbody></table>
+<p>A three-model majority vote never beat the best single model on either set, so the pipeline does not vote. Granite 5.0 is the only candidate left from that comparison, and only the corrected lecture clips can say whether it helps on real lectures.</p>
+<p>Lectern has no Mac-pipeline WER yet for the default Cohere models. The published Cohere GPU scores above stay labelled as published GPU scores.</p>
+<p>Qwen3-ASR 1.7B 8-bit is the build measured on this pipeline: TED-LIUM 2.06%, AMI distant mic 19.86% on the Mac. The 4-bit 1.7B build is faster and is not the build measured on TED and AMI. The 0.6B rows on the Models page cite a 100-clip clean-English sample, and they say they were not scored on these lectures.</p>
+<p>In a test on a design-course excerpt, Qwen3-ASR fixed errors like &quot;design conditions&quot; → &quot;design decisions&quot;, &quot;vector research&quot; → &quot;secondary research&quot;, and &quot;getting more fake news&quot; → &quot;that they were fake news&quot;. The Granite and Cohere MLX versions available in September 2026 produced empty or garbled output. That excerpt is an illustration of the accurate pass, not a WER.</p>
+<h2 id="scoring-a-model-on-your-clips">Scoring a model on your clips</h2>
+<p>The tools are in <code>bench/</code>. Scoring runs in the bench venv on the GPU host (<code>~/meeting-asr/bench-venv</code>: <code>datasets</code>, <code>soundfile</code>, <code>jiwer</code>, <code>whisper-normalizer</code>).</p>
+<ul><li><strong>Public sets with human transcripts.</strong> <code>bench/prep_sets.py ted_long ami_sdm</code> saves the 11 TED-LIUM 3 test talks whole, and 250 random AMI meeting clips from a single distant microphone.</li><li><strong>Your own lectures.</strong> Six 3-minute reference clips live in <code>iCloud Drive/Meetings/Reference/</code>, from clear to very noisy audio. Each <code>.md</code> holds the current transcript of its clip. Fix it by ear and set <code>status: done</code>. <code>bench/reference.py</code> then writes <code>Reference/audio16k/refs.jsonl</code>, plus what the pipeline and the draft said over the same turns.</li><li><strong>Run and score.</strong> <code>bench/run.py &lt;mlx|cuda&gt; &lt;worker dir&gt; &lt;set dir&gt; &lt;out.jsonl&gt;</code> transcribes a set with the worker&#x27;s model class. <code>bench/score.py &lt;set dir&gt; &lt;hyp.jsonl&gt;...</code> prints each system&#x27;s WER, and how the second and later systems differ from the first (95% paired bootstrap).</li></ul>
+<p>Score a change on the same clips, with the same normalizer. A published GPU number and a Lectern Mac-pipeline number answer different questions. Keep the recording condition with the score: a close stage microphone, a headset, a distant laptop mic, and a noisy hall are different tests.</p>
 </div>
-    <div class="pager"><a href="privacy.html"><span>Previous</span>Privacy</a><a href="models.html"><span>Next</span>Models</a></div>
+    <nav class="pager" aria-label="Previous and next"><a href="privacy.html"><span>Previous</span>Privacy</a><a class="next" href="models.html"><span>Next</span>Models</a></nav>
   </main>
-  <aside class="toc"></aside>
+  <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
+<a href="#what-word-error-rate-means">What word error rate means</a>
+<a href="#published-model-scores">Published model scores</a>
+<a href="#lecterns-own-measurements">Lectern&#x27;s own measurements</a>
+<a href="#scoring-a-model-on-your-clips">Scoring a model on your clips</a></aside>
 </div>
+<footer class="foot">
+  <p>Lectern documentation</p>
+  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+</footer>
+<script src="search.js"></script>
 <script src="docs.js"></script>
 </body>
 </html>

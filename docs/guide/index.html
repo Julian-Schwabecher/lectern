@@ -20,28 +20,28 @@
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
   <div class="search">
-    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
   </div>
 </header>
-<div class="results" id="results"></div>
+<div class="results" id="results" hidden></div>
 <div class="shell">
-  <aside class="side" id="side"><h2>Docs</h2>
+  <aside class="side" id="side"><p class="side-label">Docs</p>
 <a href="index.html" aria-current="page">Overview</a>
-<h2>Start</h2>
+<p class="side-label">Start</p>
 <a href="install.html">Install</a>
 <a href="first-recording.html">First recording</a>
-<h2>Use</h2>
+<p class="side-label">Use</p>
 <a href="recording.html">Recording</a>
 <a href="classes.html">Classes and word lists</a>
 <a href="schedule.html">Schedule and reminders</a>
 <a href="import.html">Import recordings</a>
 <a href="transcripts.html">Transcripts</a>
-<h2>Understand</h2>
+<p class="side-label">Understand</p>
 <a href="pipeline.html">How transcription works</a>
 <a href="privacy.html">Privacy</a>
 <a href="accuracy.html">Accuracy</a>
 <a href="models.html">Models</a>
-<h2>Reference</h2>
+<p class="side-label">Reference</p>
 <a href="settings.html">Settings</a>
 <a href="json.html">Transcript JSON</a>
 <a href="format.html">Transcript format</a>
@@ -53,39 +53,65 @@
 <h1>Lectern docs</h1>
 <p class="lede">Install Lectern, record a lecture, and find every setting. The pages follow the job you are doing: start, use, understand, then look something up.</p>
 <p class="note">Mac only, for now. Many schools require the instructor's permission to record a class. Check the rules before you record.</p>
+<ol class="path">
+<li><a href="install.html">Install</a></li>
+<li><a href="first-recording.html">First recording</a></li>
+<li><a href="recording.html">Recording</a></li>
+</ol>
+<details class="toc-inline"><summary>On this page</summary><a href="#start">Start</a>
+<a href="#use">Use</a>
+<a href="#understand">Understand</a>
+<a href="#reference">Reference</a></details>
+<section class="section-block" id="start">
 <h2>Start</h2>
+<p>Install Lectern and make the first recording.</p>
 <div class="cards">
-<a class="card" href="install.html"><small>Tutorial</small><b>Install</b><span>Build Lectern on an Apple Silicon Mac and finish Set up….</span></a>
-<a class="card" href="first-recording.html"><small>Tutorial</small><b>First recording</b><span>Record from the menu bar, keep the lid open, and read the draft.</span></a>
-</div>
+<a class="card" href="install.html"><small>Tutorial</small><b>Install</b><span>Download Lectern on an Apple Silicon Mac and finish Set up….</span></a>
+<a class="card" href="first-recording.html"><small>Tutorial</small><b>First recording</b><span>Record one short lecture from the menu bar and read the draft.</span></a>
+</div></section>
+<section class="section-block" id="use">
 <h2>Use</h2>
+<p>Record, file classes, follow the timetable, import old lectures, and read transcripts.</p>
 <div class="cards">
-<a class="card" href="recording.html"><small>How-to</small><b>Recording</b><span>Menu bar, system audio, microphone, lid, marks, and the terminal.</span></a>
-<a class="card" href="classes.html"><small>How-to</small><b>Classes and word lists</b><span>Name a class, add jargon, and let Canvas write the lists.</span></a>
-<a class="card" href="schedule.html"><small>How-to</small><b>Schedule and reminders</b><span>Calendar, uploaded timetables, and the record banner.</span></a>
+<a class="card" href="recording.html"><small>How-to</small><b>Recording</b><span>Capture a lecture from the menu bar, system audio, a dropped file, or the terminal.</span></a>
+<a class="card" href="classes.html"><small>How-to</small><b>Classes and word lists</b><span>Name a class, keep its word list, and let Lectern file lectures into the right course.</span></a>
+<a class="card" href="schedule.html"><small>How-to</small><b>Schedule and reminders</b><span>Give Lectern a timetable so it can name lectures and remind you to record.</span></a>
 <a class="card" href="import.html"><small>How-to</small><b>Import recordings</b><span>Bring lectures over from Otter and the other transcription apps.</span></a>
-<a class="card" href="transcripts.html"><small>How-to</small><b>Transcripts</b><span>Names, speakers, slides, notes, and the files Lectern writes.</span></a>
-</div>
+<a class="card" href="transcripts.html"><small>How-to</small><b>Transcripts</b><span>Read, search, copy, and find the files Lectern writes for each lecture.</span></a>
+</div></section>
+<section class="section-block" id="understand">
 <h2>Understand</h2>
+<p>How transcription works, what stays private, how accuracy is measured, and which models run.</p>
 <div class="cards">
-<a class="card" href="pipeline.html"><small>Explanation</small><b>How transcription works</b><span>The live draft, the overnight accurate pass, and a GPU machine.</span></a>
-<a class="card" href="privacy.html"><small>Explanation</small><b>Privacy</b><span>What stays on the Mac, and which extras send data elsewhere.</span></a>
-<a class="card" href="accuracy.html"><small>Explanation</small><b>Accuracy</b><span>How Lectern measures word error rate, and the scores already recorded.</span></a>
-<a class="card" href="models.html"><small>Explanation</small><b>Models</b><span>The recommended pair for this Mac, and the optional cloud clients.</span></a>
-</div>
+<a class="card" href="pipeline.html"><small>Explanation</small><b>How transcription works</b><span>Follow a recording from the live draft to the overnight accurate pass.</span></a>
+<a class="card" href="privacy.html"><small>Explanation</small><b>Privacy</b><span>See what stays on the Mac, and which optional extras send data elsewhere.</span></a>
+<a class="card" href="accuracy.html"><small>Explanation</small><b>Accuracy</b><span>How Lectern measures transcription quality, and the scores already recorded.</span></a>
+<a class="card" href="models.html"><small>Explanation</small><b>Models</b><span>Which models Lectern uses for the draft and the accurate pass, and how to change them.</span></a>
+</div></section>
+<section class="section-block" id="reference">
 <h2>Reference</h2>
+<p>Settings, transcript files, troubleshooting, uninstall, and device support.</p>
 <div class="cards">
 <a class="card" href="settings.html"><small>Reference</small><b>Settings</b><span>Every choice in Set up…, More settings…, and Advanced settings….</span></a>
-<a class="card" href="json.html"><small>Reference</small><b>Transcript JSON</b><span>The handoff file other tools should read.</span></a>
+<a class="card" href="json.html"><small>Reference</small><b>Transcript JSON</b><span>The JSON file other tools should read for each lecture.</span></a>
 <a class="card" href="format.html"><small>Reference</small><b>Transcript format</b><span>The short contract for schema_version 1.</span></a>
-<a class="card" href="troubleshooting.html"><small>How-to</small><b>Troubleshooting</b><span>The log, the watchdog, iCloud permission, and a broken recording.</span></a>
+<a class="card" href="troubleshooting.html"><small>How-to</small><b>Troubleshooting</b><span>What to check when recording, transcription, or sorting stops.</span></a>
 <a class="card" href="uninstall.html"><small>How-to</small><b>Uninstall</b><span>Remove the app and agents. Recordings stay where you put them.</span></a>
-<a class="card" href="platforms.html"><small>Explanation</small><b>iPhone and iPad</b><span>Mac only, for now, and how to bring in a file from another device.</span></a>
-</div>
-    
+<a class="card" href="platforms.html"><small>Explanation</small><b>iPhone and iPad</b><span>Lectern is Mac only for now; copy a file from another device into the Inbox.</span></a>
+</div></section>
+    <nav class="pager" aria-label="Previous and next"><span></span><a class="next" href="install.html"><span>Next</span>Install</a></nav>
   </main>
-  <aside class="toc"></aside>
+  <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
+<a href="#start">Start</a>
+<a href="#use">Use</a>
+<a href="#understand">Understand</a>
+<a href="#reference">Reference</a></aside>
 </div>
+<footer class="foot">
+  <p>Lectern documentation</p>
+  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+</footer>
+<script src="search.js"></script>
 <script src="docs.js"></script>
 </body>
 </html>

@@ -1,0 +1,28 @@
+# iPhone and iPad
+
+Lectern is Mac only for now; copy a file from another device into the Inbox.
+
+## Mac only, for now
+
+Lectern is built around one MacBook that records and transcribes. There is no iPhone or iPad app at the moment. Recording, the live draft, speaker labels, and the accurate pass all run on that Mac. See [Install](install.html) for the Mac you need: Apple Silicon, macOS 14 or later.
+
+You need the Mac awake to record and to write the fast draft. The overnight accurate pass also needs the Mac plugged in, unless another machine runs that pass. See [How transcription works](pipeline.html).
+
+## What was removed
+
+Earlier versions had two iPhone/iPad pieces, both removed in December 2026 and kept only in the git history:
+
+- **The Voice Memos importer** (`importer/`, `VoiceMemoImporter.app`), which copied memos synced from an iPhone or iPad into the Inbox, and the **iPhone or iPad** choice in Set up….
+- **The iPad record reminder**: the app wrote `Meetings/record-reminder.json` for a Shortcuts automation that offered to start a Voice Memos recording when GoodNotes opened.
+
+An older install keeps working until you remove it: the importer's agents (`com.$USER.voicememo-import`, `com.$USER.voicememo-sync`) and the app stay where they are, and the [Uninstall](uninstall.html) commands still remove them.
+
+## Copying a file from another device
+
+To transcribe a recording made on another device, copy the file into `Meetings/Inbox`. Any common audio or video format works: m4a, mp3, wav, mp4, mov, and so on. You can also drop the file on Overview, or save a QuickTime or Voice Memos recording into the Inbox folder.
+
+A dropped or synced file must sit unchanged for `SETTLE_SECONDS` (60 by default) before it is processed. See [Settings](settings.html).
+
+If the Meetings folder itself is on Dropbox, Google Drive, or Syncthing, that is the path for a phone that syncs files onto the Mac. Set that folder in **Set up…**. Lectern still transcribes on the Mac.
+
+Lectern's own transcript stays the source of truth. To bring lectures over from Otter and the other transcription apps, use [Import recordings](import.html).

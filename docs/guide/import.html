@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Import recordings · Lectern</title>
-<meta name="description" content="Lectern documentation: install, record, transcripts, models, and settings.">
+<meta name="description" content="Bring lectures over from Otter and the other transcription apps.">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/import.html">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
+<!-- Shared frame. Section source: sections/import.md. Rebuild with python3 tools/build_docs.py -->
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
@@ -20,28 +21,28 @@
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
   <div class="search">
-    <input id="q" type="search" placeholder="Search the docs" aria-label="Search the docs">
+    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
   </div>
 </header>
-<div class="results" id="results"></div>
+<div class="results" id="results" hidden></div>
 <div class="shell">
-  <aside class="side" id="side"><h2>Docs</h2>
+  <aside class="side" id="side"><p class="side-label">Docs</p>
 <a href="index.html">Overview</a>
-<h2>Start</h2>
+<p class="side-label">Start</p>
 <a href="install.html">Install</a>
 <a href="first-recording.html">First recording</a>
-<h2>Use</h2>
+<p class="side-label">Use</p>
 <a href="recording.html">Recording</a>
 <a href="classes.html">Classes and word lists</a>
 <a href="schedule.html">Schedule and reminders</a>
 <a href="import.html" aria-current="page">Import recordings</a>
 <a href="transcripts.html">Transcripts</a>
-<h2>Understand</h2>
+<p class="side-label">Understand</p>
 <a href="pipeline.html">How transcription works</a>
 <a href="privacy.html">Privacy</a>
 <a href="accuracy.html">Accuracy</a>
 <a href="models.html">Models</a>
-<h2>Reference</h2>
+<p class="side-label">Reference</p>
 <a href="settings.html">Settings</a>
 <a href="json.html">Transcript JSON</a>
 <a href="format.html">Transcript format</a>
@@ -49,25 +50,55 @@
 <a href="uninstall.html">Uninstall</a>
 <a href="platforms.html">iPhone and iPad</a></aside>
   <main class="main" id="main">
-    <p class="kicker">How-to</p>
+    <p class="kicker">Use · How-to</p>
 <div class="article">
-<h1 id="import-recordings">Import recordings</h1>
-<a id="importing-old-recordings-otter-and-other-apps"></a>
-<p><strong>Open Lectern → Integrations</strong> and use <strong>Transfer / Import</strong>. Pick the source or leave it on Automatic, drop or choose the export (a folder, zip, or set of files), check the preview, then import. A plain recording can still be dropped on Overview.</p>
-<p>The assistant recognises Otter.ai, Descript, Rev, Fireflies.ai, Notta, Trint, Sonix, Happy Scribe, Temi, MacWhisper, Word / OneNote / Teams, Zoom, Google Meet / Google Recorder, and Grain, tl;dv, or Fathom when the export is a normal audio plus transcript bundle. Lectern&#x27;s own transcript stays the source of truth: imported text is kept beside it for pairing, dates, keywords, and comparison. The export folder is not rewritten.</p>
+<h1>Import recordings</h1>
+<p class="lede">Bring lectures over from Otter and the other transcription apps.</p>
+<details class="toc-inline"><summary>On this page</summary><a href="#transfer-import">Transfer / Import</a>
+<a href="#supported-exports">Supported exports</a>
+<a href="#dropping-files-into-the-inbox">Dropping files into the Inbox</a>
+<a href="#what-lectern-keeps">What Lectern keeps</a></details>
+<p>Lectern&#x27;s own transcript stays the source of truth. Imported text is kept beside it for pairing, dates, keywords, and comparison. The export folder is not rewritten. If the export has audio, Lectern re-transcribes it on this Mac.</p>
+<p>A plain recording with no companion transcript can still be dropped on Overview. See <a href="recording.html">Recording</a>. How a filed lecture is named is on <a href="transcripts.html">Transcripts</a>.</p>
+<h2 id="transfer-import">Transfer / Import</h2>
+<p><strong>Open Lectern → Integrations → Transfer / Import</strong>.</p>
+<ol><li>Leave <strong>Source</strong> on <strong>Automatic</strong>, or pick the app if the guess is wrong. Automatic reads the file names and the transcript.</li><li>Drop a folder or zip on <strong>Drop an export here</strong>, or click <strong>Choose…</strong> and pick a folder, zip, or set of files.</li><li>Check the preview: detected source, each lecture&#x27;s date, audio, and transcript, and any unmatched files.</li><li><strong>Skip</strong> a row to leave it out. <strong>Include</strong> puts it back. If a transcript is unmatched, <strong>Pair transcript…</strong> attaches it.</li><li>Click <strong>Import</strong>. Lectern copies the files into the Inbox and starts the usual transcription.</li></ol>
+<p>The footnote says: Drop a folder or zip here, or choose the export. Lectern still transcribes the audio. The original text is kept beside our transcript.</p>
 <p>If the export has audio, Lectern re-transcribes it. If it only has text, the imported text becomes a lecture you can still file and read, and the assistant says there is no audio to re-transcribe. Audio with no transcript is a normal Inbox recording.</p>
-<p>You can still drop files straight into <code>iCloud Drive/Meetings/Inbox</code>. Otter exports look like this; other apps pair the same way, including repeats with <code> (1)</code>:</p>
+<p>Speed is about 80 s per 47-minute lecture on an M3, so 10 hours of audio takes roughly 20 minutes.</p>
+<h2 id="supported-exports">Supported exports</h2>
+<p>The assistant recognises:</p>
+<ul><li>Otter.ai</li><li>Descript</li><li>Rev</li><li>Fireflies.ai</li><li>Notta</li><li>Trint</li><li>Sonix</li><li>Happy Scribe</li><li>Temi</li><li>MacWhisper</li><li>Microsoft Word, OneNote, and Microsoft Teams</li><li>Zoom</li><li>Google Meet and Google Recorder</li><li>Grain, tl;dv, and Fathom, when the export is a normal audio plus transcript bundle</li></ul>
+<p>Otter exports look like this. Other apps pair the same way, including repeats with <code> (1)</code>:</p>
 <pre><code>Calc_otter_ai.mp3        Calc_transcript.docx        Calc_summary.txt
 Calc_otter_ai (1).mp3    Calc_transcript (1).docx    Calc_summary (1).txt</code></pre>
-<p>For each recording, the transcriber does the following:</p>
-<ul><li><strong>pairs it with its companion files</strong> by name (<code>Calc…</code> ↔ <code>Calc…</code>, <code>(1)</code> ↔ <code>(1)</code>)</li><li><strong>names the output by the export&#x27;s date</strong> when it finds one, e.g. <code>Transcripts/Calculus/2026-09-25 Calculus.md</code></li><li><strong>saves the original text next to ours</strong>, as <code>….otter.txt</code> and <code>….otter-summary.txt</code> for Otter, or <code>….import.txt</code> for the other apps</li><li><strong>adds Otter&#x27;s &quot;SUMMARY KEYWORDS&quot;</strong> for that lecture to the vocabulary for that run</li><li>moves the recording and its companion files to <code>Processed/&lt;Class&gt;/</code></li></ul>
-<p>If the files are already on the Mac, you can skip the iCloud upload with <code>./transcribe_meetings.py ~/Downloads/otter/</code> or <code>./transcribe_meetings.py --from zoom ~/Downloads/zoom-export</code>. Automatic is the default. Transcripts still land in <code>Meetings/Transcripts</code>, and the originals aren&#x27;t moved. <code>--preview-import</code> prints what would be paired.</p>
-<p>Speed is about 80 s per 47-minute lecture on an M3, so 10 hours of audio takes roughly 20 minutes.</p>
+<h2 id="dropping-files-into-the-inbox">Dropping files into the Inbox</h2>
+<p>You can still drop files straight into <code>Meetings/Inbox</code> (the default is <code>iCloud Drive/Meetings/Inbox</code>). The transcriber pairs companion files by name, the same way Transfer / Import does.</p>
+<p>If the files are already on the Mac, you can skip the iCloud upload:</p>
+<pre><code class="language-sh">./transcribe_meetings.py ~/Downloads/otter/
+./transcribe_meetings.py --from zoom ~/Downloads/zoom-export
+./transcribe_meetings.py --preview-import ~/Downloads/otter/</code></pre>
+<p>Automatic is the default. <code>--from</code> takes a source such as <code>otter</code> or <code>zoom</code>. Transcripts still land in <code>Meetings/Transcripts</code>, and the originals are not moved. <code>--preview-import</code> prints what would be paired.</p>
+<p>A recording whose file name contains the class name or an <code>@match</code> name (<code>Calc_otter_ai.mp3</code>) is filed into that class. See <a href="classes.html">Classes and word lists</a>.</p>
+<h2 id="what-lectern-keeps">What Lectern keeps</h2>
+<p>For each recording, the transcriber:</p>
+<ul><li>pairs it with its companion files by name (<code>Calc…</code> ↔ <code>Calc…</code>, <code>(1)</code> ↔ <code>(1)</code>)</li><li>names the output by the export&#x27;s date when it finds one, for example <code>Transcripts/Calculus/2026-09-25 Calculus.md</code></li><li>saves the original text next to ours, as <code>….otter.txt</code> and <code>….otter-summary.txt</code> for Otter, or <code>….import.txt</code> for the other apps</li><li>adds Otter&#x27;s &quot;SUMMARY KEYWORDS&quot; for that lecture to the vocabulary for that run</li><li>moves the recording and its companion files to <code>Processed/&lt;Class&gt;/</code> when they came through the Inbox</li></ul>
+<p>When the class has an <code>@folder</code>, Otter&#x27;s summary is copied to the course folder with the transcript. Lectern does not rewrite the export you dropped or chose.</p>
+<p>Read the imported lecture on the Lectures page like any other transcript. See <a href="transcripts.html">Transcripts</a>.</p>
 </div>
-    <div class="pager"><a href="schedule.html"><span>Previous</span>Schedule and reminders</a><a href="transcripts.html"><span>Next</span>Transcripts</a></div>
+    <nav class="pager" aria-label="Previous and next"><a href="schedule.html"><span>Previous</span>Schedule and reminders</a><a class="next" href="transcripts.html"><span>Next</span>Transcripts</a></nav>
   </main>
-  <aside class="toc"></aside>
+  <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
+<a href="#transfer-import">Transfer / Import</a>
+<a href="#supported-exports">Supported exports</a>
+<a href="#dropping-files-into-the-inbox">Dropping files into the Inbox</a>
+<a href="#what-lectern-keeps">What Lectern keeps</a></aside>
 </div>
+<footer class="foot">
+  <p>Lectern documentation</p>
+  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+</footer>
+<script src="search.js"></script>
 <script src="docs.js"></script>
 </body>
 </html>
