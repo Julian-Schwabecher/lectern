@@ -43,7 +43,7 @@ Lectern is for students who bring a MacBook to class. You record from the menu b
 - **Sorted into the right class.** Timetable plus vocabulary. Unsure files stay unsorted. In one student's semester it filed 37 of 42 lectures correctly and left the other 5 unsorted.
 - **Reminds you to record.** A quiet banner when a class on your calendar starts.
 - **Read it in the app.** Search, play from a clicked word, copy with speaker and time. Spoken maths is shown as notation.
-- **Also included.** System-audio recording, one-off events, lecture names from Qwen3-0.6B, slide markers, `.srt` subtitles, a transfer assistant for Otter and other transcription apps (**Open Lectern → Integrations**), and a watchdog if something stalls.
+- **Also included.** System-audio recording, one-off events, lecture names from Qwen3-0.6B, slide markers, attaching a PDF or PowerPoint deck to a recording, `.srt` subtitles, a transfer assistant for Otter and other transcription apps (**Open Lectern → Integrations**), and a watchdog if something stalls.
 
 A transcript looks like this:
 
@@ -68,6 +68,8 @@ Some optional features send data off the Mac. Each is off until you turn it on:
 | Claude → Sort recordings with Claude Haiku | ~1,000 words of an unsorted transcript go to Claude Haiku (via the [Claude Code](https://claude.com/claude-code) CLI) to pick its class |
 | Claude → Write study notes | The transcript's text goes to Claude to write study notes: summary, key terms, formulas, logistics, Anki cloze cards |
 | Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac |
+
+A PDF or PowerPoint deck you attach to a recording stays on this Mac. Lectern uses it as extra context for that lecture.
 
 > **Record responsibly.** Many schools require the instructor's permission to record a class, and some courses forbid uploading course material to AI services. Check your school's and your instructors' rules before recording, and before turning on Claude sorting or study notes, or before assigning a cloud client.
 

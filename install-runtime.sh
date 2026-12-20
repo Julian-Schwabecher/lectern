@@ -32,7 +32,7 @@ fetch() {
     return 0
   fi
   echo "install-runtime: downloading ${dest:t}"
-  curl -fL --retry 3 --retry-delay 2 -o "$dest.part" "$url"
+  curl -fL --retry 8 --retry-delay 3 --retry-all-errors -o "$dest.part" "$url"
   echo "$sha  $dest.part" | shasum -a 256 -c -
   mv "$dest.part" "$dest"
 }

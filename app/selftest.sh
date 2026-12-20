@@ -269,8 +269,8 @@ check "index: a catalog that omits a lecture hides it from the window" \
   "yes no"
 rm -f "$IDX"
 check "status: a lecture can be read in the window" \
-  "$(got 'The limit of a function is the value it approaches.') $(got 'Instructor') $(got 'this matters') $(got 'Search recordings') $(got 'All classes') $(got 'Show file')" \
-  "yes yes yes yes yes yes"
+  "$(got 'The limit of a function is the value it approaches.') $(got 'Instructor') $(got 'this matters') $(got 'Search recordings') $(got 'All classes') $(got 'Show file') $(got 'Add slides')" \
+  "yes yes yes yes yes yes yes"
 check "status: Show file lists the lecture's files and where they are" \
   "$(got 'Show transcript') $(got 'Show recording') $(got 'Show notes') $(got 'Show subtitles') $(got 'Show JSON') $(got 'Show course copy') $(got "$AUDIO") $(got "$OUT/course/Calc")" \
   "yes yes yes yes yes yes yes yes"
@@ -488,12 +488,17 @@ check "onboarding: the summary names the iCloud folder" \
 check "onboarding: a recommendation for each machine, and the other models" \
   "$(has '8 GB Mac — Cohere Nano') $(has '16 GB Mac — Cohere 2.0') $(has '24 GB Mac — Cohere 2.0') $(has 'GPU 8 GB — Cohere 2.0') $(has 'GPU 4 GB — Cohere Nano') $(has 'this Mac') $(has "Other pairs, or no accurate pass, are in the status window's menus: Parakeet, Qwen3-ASR, and Off.")" \
   "yes yes yes yes yes yes yes"
-# Set up… is one page: the folder, the models, and the 1:30 wake. The rest is More settings….
-Q="$(awk '/^--- page 0$/{on=1; next} /^--- page/{on=0} on' "$P")"
+# Set up… is one question per page: the folder, the models, then the 1:30 wake. The rest is More settings….
+page() { awk -v n="$1" '$0=="--- page " n {on=1; next} /^--- page/{on=0} on' "$P"; }
+Q="$(page 0)"
+M="$(page 8)"
+W="$(page 9)"
 qhas() { print -r -- "$Q" | grep -F -q "$1" && print yes || print no }
+mhas() { print -r -- "$M" | grep -F -q "$1" && print yes || print no }
+whas() { print -r -- "$W" | grep -F -q "$1" && print yes || print no }
 check "onboarding: Set up… asks where, which model, and the 1:30 wake" \
-  "$(qhas 'Where should recordings go?') $(qhas 'Which model?') $(qhas 'Would you like this Mac to wake at 1:30?') $(qhas 'only while this Mac is plugged in') $(qhas 'Start') $(qhas 'Class schedule') $(qhas 'Claude (optional)') $(has 'How will the audio get in?')" \
-  "yes yes yes yes yes no no no"
+  "$(qhas 'Where should recordings go?') $(qhas 'Which model?') $(mhas 'Which model?') $(mhas 'Where should recordings go?') $(whas 'Would you like this Mac to wake at 1:30?') $(whas 'only while this Mac is plugged in') $(whas 'Start') $(qhas 'Start') $(qhas 'Class schedule') $(qhas 'Claude (optional)') $(has 'How will the audio get in?')" \
+  "yes no yes no yes yes yes no no no no"
 check "onboarding: the questions" \
   "$(has 'Set up Lectern') $(has 'Which model?') $(has 'Class schedule') $(has 'Word lists from course files') $(has 'The mic stays in the menu bar') $(has 'When should a recording be transcribed?') $(has 'Only when plugged in') $(has 'An always-on machine') $(has 'When this Mac is asleep') $(has 'Wake it at 1:30') $(has 'Fast drafts only') $(has 'Claude (optional)') $(has 'Sort recordings with Claude Haiku') $(has 'Write study notes')" \
   "yes yes yes yes yes yes yes yes yes yes yes yes yes yes"
@@ -541,7 +546,7 @@ check "onboarding: the summary names the machine, the class and when" \
   "$(yn 'lab@gpu' "$OUT/onb/review.txt") $(yn Physics "$OUT/onb/review.txt") $(yn 'plugged in' "$OUT/onb/review.txt")" \
   "y y y"
 check "onboarding: pictures of the pages" \
-  "$([[ -s "$OUT/onb/save.png" && -s "$OUT/onb/review.png" ]] && print yes || print no)" "yes"
+  "$([[ -s "$OUT/onb/save.png" && -s "$OUT/onb/models.png" && -s "$OUT/onb/wake.png" && -s "$OUT/onb/review.png" ]] && print yes || print no)" "yes"
 TR="$OUT/onb/tour.txt"
 check "onboarding: the tour is not the setup page" \
   "$(qhas 'Record from the menu bar') $(qhas 'Set it up')" "no no"
@@ -1001,6 +1006,9 @@ CANVAS_GONE="$(page_text "$OUT/canvas/integrations-removed.txt" Integrations)"
 check "canvas: a removed course stays gone after Check classes" \
   "$(rgone 'after remove: PHYS110') $(rgone 'after refresh: PHYS110') $(rgone 'removed vocab: no') $(rgone 'removed files: no') $([[ "$CANVAS_GONE" == *'CHEM100'* ]] && print yes || print no) $([[ "$CANVAS_GONE" == *'PHYS110'* ]] && print yes || print no)" \
   "yes yes yes yes no yes"
+
+check "slides: an attached PPTX is read, beats course PDFs, moves with the audio, and rewrites markers" \
+  "$(MEETINGS_DIR="$OUT/slides" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-slides | tail -1)" "OK"
 
 check "canvas: slide matching uses the saved PDFs when the class has no @folder slides" \
   "$(MEETINGS_DIR="$OUT/canvas/meetings" /usr/bin/python3 -c '

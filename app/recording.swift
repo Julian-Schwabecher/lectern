@@ -193,6 +193,10 @@ func lectureFiles(_ lecture: PipelineStatus.Lecture) -> [LectureFile] {
     add("Show notes", lecture.notes ?? folder.appendingPathComponent("\(stem).notes.md"))
     add("Show subtitles", folder.appendingPathComponent("\(stem).srt"))
     add("Show JSON", lecture.json)
+    let anchor = lectureSlideAnchor(lecture)
+    for file in attachedSlideFiles(beside: anchor) {
+        add("Show \(file.lastPathComponent)", file)
+    }
     if let dest = classCourseFolder(lecture.cls) {
         add("Show course copy", dest.appendingPathComponent("\(stem).md"))
     }
@@ -827,6 +831,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     private let playButton = glassButton("Play", symbol: "play.fill", target: nil, action: nil)
     private let timeLabel = label("", size: 12, color: .secondaryLabelColor)
     private let notesButton = glassButton("Notes", target: nil, action: nil)
+    private let slidesButton = glassButton("Add slides…", target: nil, action: nil)
     private let fileButton = glassButton("Show file", symbol: "folder", target: nil, action: nil)
     private let copyButton = glassButton("", symbol: "doc.on.doc", target: nil, action: nil)
     private let shareButton = glassButton("", symbol: "square.and.arrow.up", target: nil, action: nil)
@@ -880,6 +885,9 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         playButton.action = #selector(togglePlay)
         notesButton.target = self
         notesButton.action = #selector(toggleNotes)
+        slidesButton.target = self
+        slidesButton.action = #selector(slidesClicked(_:))
+        slidesButton.toolTip = "PDF or PowerPoint for this recording"
         fileButton.target = self
         fileButton.action = #selector(showFile(_:))
         fileButton.toolTip = "Show this lecture's files in Finder"
@@ -899,6 +907,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         playRow.addArrangedSubview(timeLabel)
         playRow.addArrangedSubview(spacer())
         playRow.addArrangedSubview(notesButton)
+        playRow.addArrangedSubview(slidesButton)
         playRow.addArrangedSubview(copyButton)
         playRow.addArrangedSubview(shareButton)
         playRow.addArrangedSubview(fileButton)
@@ -1028,6 +1037,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         lines.append(metaLabel.stringValue)
         if !playButton.isHidden { lines.append(playButton.title) }
         if !notesButton.isHidden { lines.append(notesButton.title) }
+        if !slidesButton.isHidden { lines.append(slidesButton.title) }
         for b in [copyButton, shareButton] where !b.isHidden { lines.append(b.toolTip ?? "") }
         if !fileButton.isHidden {
             lines.append(fileButton.title)
@@ -1172,8 +1182,12 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         headerBadge.isHidden = false
         var meta = [doc.when, lecture.cls.isEmpty ? "Unsorted" : lecture.cls, doc.detail]
         if let d = doc.duration { meta.append(clockStamp(d)) }
+        let deck = attachedSlideNames(beside: lectureSlideAnchor(lecture))
+        if !deck.isEmpty { meta.append("Slides: " + deck.joined(separator: ", ")) }
         metaLabel.stringValue = meta.filter { !$0.isEmpty }.joined(separator: " · ")
         notesButton.isHidden = doc.notes == nil
+        slidesButton.isHidden = false
+        slidesButton.title = deck.isEmpty ? "Add slides…" : "Slides…"
         notesButton.title = showingNotes ? "Transcript" : "Notes"
         copyButton.toolTip = showingNotes ? "Copy notes" : "Copy transcript"
         copyButton.setAccessibilityLabel(copyButton.toolTip)
@@ -1205,6 +1219,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         textView.seekEnabled = false
         textView.string = ""
         notesButton.isHidden = true
+        slidesButton.isHidden = true
         copyButton.isHidden = true
         shareButton.isHidden = true
         headerBadge.isHidden = true
@@ -1284,6 +1299,75 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         guard raw.hasPrefix("lectern://t/"), let t = Double(raw.dropFirst("lectern://t/".count)) else { return false }
         seek(t)
         return true
+    }
+
+    @objc private func slidesClicked(_ sender: NSButton) {
+        guard let lecture = selectedLecture else { return }
+        let anchor = lectureSlideAnchor(lecture)
+        let names = attachedSlideNames(beside: anchor)
+        if names.isEmpty {
+            addSlides(to: lecture)
+            return
+        }
+        let menu = NSMenu()
+        let add = NSMenuItem(title: "Add slides…", action: #selector(addSlidesFromMenu), keyEquivalent: "")
+        add.target = self
+        menu.addItem(add)
+        let remove = NSMenuItem(title: "Remove slides", action: #selector(removeSlidesFromMenu), keyEquivalent: "")
+        remove.target = self
+        menu.addItem(remove)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    @objc private func addSlidesFromMenu() {
+        guard let lecture = selectedLecture else { return }
+        addSlides(to: lecture)
+    }
+
+    @objc private func removeSlidesFromMenu() {
+        guard let lecture = selectedLecture else { return }
+        removeSlideDecks(beside: lectureSlideAnchor(lecture))
+        finishSlideChange(lecture)
+    }
+
+    private func addSlides(to lecture: PipelineStatus.Lecture) {
+        let urls = chooseSlideDecks()
+        guard !urls.isEmpty else { return }
+        if let error = attachSlideDecks(urls, beside: lectureSlideAnchor(lecture)) {
+            let alert = NSAlert()
+            alert.messageText = "Couldn't add slides"
+            alert.informativeText = error
+            alert.runModal()
+            return
+        }
+        if urls.contains(where: { $0.pathExtension.lowercased() == "pdf" }) && !pdftotextInstalled() {
+            let alert = NSAlert()
+            alert.messageText = "Slides added"
+            alert.informativeText = "PDF pages need pdftotext (brew install poppler) before Lectern can read them. PowerPoint decks work without it."
+            alert.runModal()
+        }
+        finishSlideChange(lecture)
+    }
+
+    private func finishSlideChange(_ lecture: PipelineStatus.Lecture) {
+        slidesButton.isEnabled = false
+        slidesButton.title = "Updating…"
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = refreshLectureSlides(lecture.json)
+            DispatchQueue.main.async {
+                self.slidesButton.isEnabled = true
+                let deck = attachedSlideNames(beside: lectureSlideAnchor(lecture))
+                self.slidesButton.title = deck.isEmpty ? "Add slides…" : "Slides…"
+                if !result.ok {
+                    let alert = NSAlert()
+                    alert.messageText = "Slides saved"
+                    alert.informativeText = result.error
+                    alert.runModal()
+                }
+                self.openedMtime = nil
+                self.open(lecture, resetNotes: false)
+            }
+        }
     }
 
     @objc private func toggleNotes() {

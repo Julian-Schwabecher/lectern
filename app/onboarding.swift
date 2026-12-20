@@ -88,13 +88,17 @@ struct Setup: Codable, Equatable {
 }
 
 enum OnboardPage {
-    static let quick = 0, schedule = 1, words = 2, when = 3
+    static let save = 0, schedule = 1, words = 2, when = 3
     static let host = 4, overnight = 5, claude = 6, review = 7
-    static let count = 8
-    /// Set up…, and the first launch after the tour: where recordings go and which models. One page; the rest keep their defaults.
-    static let quickFlow = [quick]
+    static let models = 8, wake = 9
+    static let count = 10
+    /// Set up…, and the first launch after the tour: one question per page.
+    static func setupFlow(accurateOff: Bool) -> [Int] {
+        accurateOff ? [save, models] : [save, models, wake]
+    }
     /// More settings…: everything else, then a summary. Lectern is always the Dock app with a menu bar.
     static let moreFlow = [schedule, words, when, host, overnight, claude, review]
+    static func isSetup(_ page: Int) -> Bool { page == save || page == models || page == wake }
 }
 
 struct PipelineChoices: Codable {
@@ -661,7 +665,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     var setup = Setup()
     var onFinish: (Setup) -> [String] = { _ in [] }
     private var page = 0
-    private var flow = OnboardPage.quickFlow
+    private var flow = OnboardPage.setupFlow(accurateOff: false)
     private var hostOn = false
     private var didFinish = false
     private var applying = false
@@ -743,7 +747,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         hostOn = validHost(s.host)
         didFinish = false
         applying = false
-        flow = more ? OnboardPage.moreFlow : OnboardPage.quickFlow
+        flow = more ? OnboardPage.moreFlow : OnboardPage.setupFlow(accurateOff: s.accurateModel == "off")
         if !more && (tour || !s.completed) {
             showTour(0)
         } else {
@@ -759,7 +763,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         tourStage?.stop()
         tourStage = nil
         page = min(max(0, n), OnboardPage.count - 1)
-        window.title = page == OnboardPage.quick ? "Set up Lectern" : "More settings"
+        window.title = OnboardPage.isSetup(page) ? "Set up Lectern" : "More settings"
         hostField = nil
         classNameFields = []
         classMatchFields = []
@@ -777,7 +781,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     }
 
     private func prepare(_ n: Int) {
-        if n == OnboardPage.quick {
+        if n == OnboardPage.models {
             let saved = savedModelChoice()
             if setup.fastModel.isEmpty {
                 setup.fastModel = saved?.fast ?? loadModelCatalog()?.defaultFast ?? ""
@@ -807,7 +811,8 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     private func fit() {
         window.layoutIfNeeded()
-        let h = min(980, max(440, root.fittingSize.height))
+        let screen = (window.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
+        let h = min(screen - 48, max(360, root.fittingSize.height))
         window.setContentSize(NSSize(width: width, height: h))
     }
 
@@ -828,8 +833,8 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         skipButton.isHidden = true
         let last = didFinish || step == flow.count - 1
         back.isHidden = didFinish
-        back.title = step == 0 ? (flow == OnboardPage.quickFlow ? "Not now" : "Cancel") : "Back"
-        nextButton.title = didFinish ? "Close" : (last ? (flow == OnboardPage.quickFlow ? "Start" : "Finish") : "Continue")
+        back.title = step == 0 ? (OnboardPage.isSetup(flow.first ?? -1) ? "Not now" : "Cancel") : "Back"
+        nextButton.title = didFinish ? "Close" : (last ? (OnboardPage.isSetup(flow.first ?? -1) ? "Start" : "Finish") : "Continue")
         nextButton.isEnabled = canContinue()
         pageLabel.stringValue = didFinish || flow.count < 2 ? "" : "\(step + 1) of \(flow.count)"
     }
@@ -837,7 +842,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private func canContinue() -> Bool {
         if didFinish { return true }
         switch page {
-        case OnboardPage.quick:
+        case OnboardPage.save:
             if setup.save == "icloud" && !iCloudDriveOn() { return false }
             if setup.save == "folder" && setup.meetingsDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
         case OnboardPage.host:
@@ -960,7 +965,9 @@ extension OnboardingWindow {
 
     private func fillPage(_ n: Int) {
         switch n {
-        case OnboardPage.quick: fillQuick()
+        case OnboardPage.save: fillSavePage()
+        case OnboardPage.models: fillModelsPage()
+        case OnboardPage.wake: fillWakePage()
         case OnboardPage.schedule: fillSchedule()
         case OnboardPage.words: fillWords()
         case OnboardPage.when: fillWhen()
@@ -977,13 +984,21 @@ extension OnboardingWindow {
         return l
     }
 
-    /// The first-run setup: a folder, a model pair, and whether to wake at 1:30 for the accurate pass.
-    /// Everything else starts at its default and lives in More settings… and Advanced settings….
-    private func fillQuick() {
+    /// The first-run setup: one question per page. Everything else starts at its default
+    /// and lives in More settings… and Advanced settings….
+    private func fillSavePage() {
         body.addArrangedSubview(heading("Set up Lectern"))
-        body.addArrangedSubview(wrap("Where recordings go, which models, and whether this Mac wakes at 1:30 for the more accurate pass. Everything else starts at a sensible default: change it later in the app, More settings….", size: 12, color: .secondaryLabelColor))
+        body.addArrangedSubview(wrap("Where recordings go. The next pages pick the models and the overnight wake.", size: 12, color: .secondaryLabelColor))
         fillSave()
+    }
+
+    private func fillModelsPage() {
+        body.addArrangedSubview(heading("Set up Lectern"))
         fillModels()
+    }
+
+    private func fillWakePage() {
+        body.addArrangedSubview(heading("Set up Lectern"))
         fillWake()
     }
 
@@ -1278,7 +1293,7 @@ extension OnboardingWindow {
 
     @objc private func pickSave(_ sender: NSButton) {
         setup.save = ["icloud", "local", "folder"][sender.tag]
-        showPage(OnboardPage.quick)
+        showPage(OnboardPage.save)
     }
 
     @objc private func chooseSaveFolder() {
@@ -1302,7 +1317,7 @@ extension OnboardingWindow {
             setup.save = "folder"
             setup.meetingsDir = url.standardizedFileURL.path
         }
-        showPage(OnboardPage.quick)
+        showPage(OnboardPage.save)
     }
 
     @objc private func pickOnboardLevel(_ sender: NSButton) {
@@ -1319,6 +1334,10 @@ extension OnboardingWindow {
         }
         for b in levelButtons { b.state = b.identifier?.rawValue == id ? .on : .off }
         modelBlurb?.stringValue = modelBlurbText()
+        if OnboardPage.isSetup(flow.first ?? -1) {
+            flow = OnboardPage.setupFlow(accurateOff: setup.accurateModel == "off")
+            refreshFooter()
+        }
         fit()
     }
 
@@ -1387,7 +1406,7 @@ extension OnboardingWindow {
 
     @objc private func pickOnboardWake(_ sender: NSButton) {
         setup.overnight = sender.tag == 1 ? "wake" : "leave"
-        showPage(OnboardPage.quick)
+        showPage(OnboardPage.wake)
     }
 
     private func chooseFolder(_ message: String, start: URL? = nil) -> URL? {
@@ -1451,7 +1470,7 @@ extension OnboardingWindow {
     }
 
     @objc private func skipToChoices() {
-        showPage(flow.first ?? OnboardPage.quick)
+        showPage(flow.first ?? OnboardPage.save)
     }
 
     @objc private func goBack() {
@@ -1468,7 +1487,7 @@ extension OnboardingWindow {
     @objc private func goNext() {
         if didFinish { window.close(); return }
         if inTour {
-            if tourStep < TourScene.count - 1 { showTour(tourStep + 1) } else { showPage(OnboardPage.quick) }
+            if tourStep < TourScene.count - 1 { showTour(tourStep + 1) } else { showPage(OnboardPage.save) }
             return
         }
         commitFields()
@@ -1516,7 +1535,9 @@ func runOnboardingSelftest(_ out: URL) {
     for i in 0..<OnboardPage.count {
         window.showPage(i)
         pages += "--- page \(i)\n\(window.plainText())\n"
-        if i == OnboardPage.quick { window.dumpImage(out.appendingPathComponent("save.png")) }
+        if i == OnboardPage.save { window.dumpImage(out.appendingPathComponent("save.png")) }
+        if i == OnboardPage.models { window.dumpImage(out.appendingPathComponent("models.png")) }
+        if i == OnboardPage.wake { window.dumpImage(out.appendingPathComponent("wake.png")) }
         if i == OnboardPage.claude { window.dumpImage(out.appendingPathComponent("claude.png")) }
     }
     try? pages.write(to: out.appendingPathComponent("pages.txt"), atomically: true, encoding: .utf8)

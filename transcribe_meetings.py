@@ -345,11 +345,17 @@ def _hf_json(url: str):
 def _hf_download(url: str, dest: Path) -> None:
     import urllib.request
     dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(dest.suffix + ".part")
+    if dest.exists():
+        return
+    tmp = dest.with_name(f"{dest.name}.{os.getpid()}.part")
     req = urllib.request.Request(url, headers={"User-Agent": "Lectern"})
-    with urllib.request.urlopen(req, timeout=300) as resp, tmp.open("wb") as out:
-        shutil.copyfileobj(resp, out)
-    tmp.replace(dest)
+    try:
+        with urllib.request.urlopen(req, timeout=300) as resp, tmp.open("wb") as out:
+            shutil.copyfileobj(resp, out)
+        tmp.replace(dest)
+    finally:
+        if tmp.exists() and not dest.exists():
+            tmp.unlink()
 
 
 def cohere_model_dir(kind: str) -> Path:
@@ -2096,6 +2102,128 @@ def keep_mtime(path: Path, st: os.stat_result) -> None:
     os.utime(path, (st.st_atime, st.st_mtime))
 
 
+_SLIDE_LINE = re.compile(r"^\*▸ Slides:")
+
+
+def replace_slide_markers(md: str, n_turns: int, markers: dict[int, str]) -> str | None:
+    """Put ▸ Slides lines into an existing transcript. None if the Markdown turns do not match."""
+    lines = []
+    skip_blank = False
+    for line in md.splitlines():
+        if _SLIDE_LINE.match(line.strip()):
+            skip_blank = True
+            continue
+        if skip_blank and line == "":
+            skip_blank = False
+            continue
+        skip_blank = False
+        lines.append(line)
+    try:
+        body = lines.index("---") + 1
+    except ValueError:
+        body = 0
+    turn_at = [i for i, line in enumerate(lines) if i >= body and _TURN_LINE.match(line)]
+    if len(turn_at) != n_turns:
+        return None
+    for turn_i, marker in sorted(markers.items(), reverse=True):
+        if turn_i < 0 or turn_i >= len(turn_at):
+            return None
+        at = turn_at[turn_i]
+        lines[at:at] = [f"*{marker}*", ""]
+    text = "\n".join(lines)
+    return text + "\n" if md.endswith("\n") else text
+
+
+def with_slides(data: dict, markers: dict[int, str], deck: list[str]) -> dict:
+    """The same JSON object, with slides and deck in the usual place before turns."""
+    entries = [{"turn": i, "marker": m} for i, m in sorted(markers.items())]
+    out = {}
+    placed_slides = placed_deck = False
+    for key, value in data.items():
+        if key in ("slides", "deck"):
+            continue
+        if key == "turns":
+            if deck:
+                out["deck"] = deck
+                placed_deck = True
+            if entries:
+                out["slides"] = entries
+                placed_slides = True
+        out[key] = value
+    if deck and not placed_deck:
+        out["deck"] = deck
+    if entries and not placed_slides:
+        out["slides"] = entries
+    return out
+
+
+def refresh_slides(paths: list[Path] | None = None, dry_run: bool = False) -> int:
+    """Rewrite slide markers from the turns already in the JSON. Does not re-transcribe.
+
+    Used after a student attaches or removes a deck on a lecture that already has a transcript.
+    Drafts and accurate files are both updated. `.fast.*` files stay as they were.
+    """
+    n = skipped = 0
+    if paths:
+        files = paths
+    else:
+        files = []
+        for j in sorted(TRANSCRIPTS.rglob("*.json")):
+            if j.name.endswith(".fast.json"):
+                continue
+            try:
+                d = json.loads(j.read_text())
+            except (OSError, ValueError):
+                continue
+            if d.get("deck") or attached_deck(j, d):
+                files.append(j)
+    for j in files:
+        if j.name.endswith(".fast.json") or j.name.endswith(".slides.json"):
+            continue
+        if not j.is_file():
+            log(f"slides skipped: {j} is missing")
+            skipped += 1
+            continue
+        try:
+            d = json.loads(j.read_text())
+        except (OSError, ValueError):
+            skipped += 1
+            continue
+        if "turns" not in d:
+            continue
+        md_path = j.with_suffix(".md")
+        if not md_path.exists():
+            skipped += 1
+            continue
+        turns = turns_from_json(d)
+        cls = draft_class(j, d)
+        audio = lecture_audio(j, d)
+        markers = slide_markers(turns, cls, j, audio=audio)
+        deck = deck_names(audio, transcript=j)
+        md = md_path.read_text()
+        new_md = replace_slide_markers(md, len(turns), markers)
+        if new_md is None:
+            log(f"slides skipped for {j.stem}: Markdown turns do not match the JSON")
+            skipped += 1
+            continue
+        old_markers = {s.get("turn"): s.get("marker") for s in d.get("slides") or [] if isinstance(s, dict)}
+        old_deck = d.get("deck") if isinstance(d.get("deck"), list) else []
+        if old_markers == markers and old_deck == deck and new_md == md:
+            continue
+        n += 1
+        log(f"{'would refresh' if dry_run else 'refreshed'} slides on "
+            f"{j.parent.relative_to(TRANSCRIPTS) / j.stem if TRANSCRIPTS in j.parents or j.parent == TRANSCRIPTS else j.stem}")
+        if dry_run:
+            continue
+        j.write_text(json.dumps(with_slides(d, markers, deck), indent=2))
+        if new_md != md:
+            md_path.write_text(new_md)
+        publish(cls, j.stem, j.parent)
+    log(f"{n} transcript(s) {'would get' if dry_run else 'got'} slide markers"
+        + (f"; {skipped} skipped" if skipped else ""))
+    return 0
+
+
 def backfill_chapters(dry_run: bool) -> int:
     """Write chapter breaks onto accurate transcripts that were finished before chapters existed.
 
@@ -2467,6 +2595,15 @@ def move_capture(src: Path, dest: Path) -> None:
         shutil.move(side, capture_sidecar(dest))
 
 
+def move_slides(src: Path, dest: Path) -> None:
+    """Keep an attached slide deck with the audio when the recording is moved."""
+    try:
+        import slides
+        slides.move_attached(src, dest)
+    except Exception as e:
+        log(f"could not move attached slides beside {src.name}: {e}")
+
+
 def move_draft_sidecars(src: Path, dest: Path) -> None:
     """Keep or drop the live-draft files that sat beside an Inbox recording."""
     for side, new in (
@@ -2616,6 +2753,9 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
         data["acoustics"] = acoustics
     if markers:
         data["slides"] = [{"turn": i, "marker": m} for i, m in sorted(markers.items())]
+    deck = deck_names(audio, src)
+    if deck:
+        data["deck"] = deck
     if marks:
         data["marks"] = []
         for m in marks:
@@ -3112,9 +3252,12 @@ def process_file(src: Path) -> Path:
         # Where the audio will live afterwards (the nightly accurate pass needs it).
         done_dir = PROCESSED / cls if cls else PROCESSED
         audio_home = unique_dest(done_dir, src.name) if INBOX in src.parents else src
+        markers = None
+        if attached_deck(audio=src):
+            markers = slide_markers(turns, cls, out_dir / f"{stem}.json", audio=src)
         md = write_outputs(stem, src, turns, duration, out_dir, engine=draft_engine(),
                            audio=audio_home, cls=cls, marks=marks, acoustics=acoustics,
-                           slot=load_slot(src), capture=load_capture(src))
+                           slot=load_slot(src), capture=load_capture(src), markers=markers)
     text_ext, summary_ext = import_transfer.sidecar_names(
         "otter" if otter.otter or otter.source == "otter" else (otter.source or "auto"))
     if otter.transcript:
@@ -3127,6 +3270,7 @@ def process_file(src: Path) -> Path:
         move_marks(src, audio_home)
         move_slot(src, audio_home)
         move_capture(src, audio_home)
+        move_slides(src, audio_home)
         move_draft_sidecars(src, audio_home)
         for f in companions:
             shutil.move(f, unique_dest(done_dir, f.name))
@@ -3325,12 +3469,23 @@ def process_text_import(transcript: Path, summary: Path | None = None, title: st
     return md
 
 
-def pending_import_jobs() -> list[Path]:
-    if not INBOX.is_dir():
+def inbox_entries() -> list[Path]:
+    """Inbox files, or an empty list when macOS blocks iCloud Drive for this Python."""
+    try:
+        if not INBOX.is_dir():
+            return []
+        candidates = sorted(INBOX.iterdir())
+        candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
+        return candidates
+    except PermissionError:
+        log(f"cannot read {INBOX}: Operation not permitted. "
+            "Give Full Disk Access to Lectern's Python in System Settings → Privacy & Security.")
         return []
+
+
+def pending_import_jobs() -> list[Path]:
     jobs = []
-    candidates = sorted(INBOX.iterdir())
-    candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
+    candidates = inbox_entries()
     for p in candidates:
         if p.is_file() and p.name.endswith(import_transfer.IMPORT_JOB_SUFFIX):
             jobs.append(p)
@@ -3361,10 +3516,34 @@ def class_lectures(cls: str | None, but: Path) -> list[str]:
     return out
 
 
-def slide_markers(turns: list[Turn], cls: str | None, j: Path) -> dict[int, str]:
+def lecture_audio(j: Path | None, d: dict | None = None, audio: Path | None = None) -> Path | None:
+    """The recording a transcript belongs to: an explicit path, else JSON `audio` / `source`."""
+    if audio and audio.is_file():
+        return audio
+    if d is None and j and j.is_file():
+        try:
+            d = json.loads(j.read_text())
+        except (OSError, ValueError):
+            d = None
+    if isinstance(d, dict):
+        found = find_audio(d, [])
+        if found:
+            return found
+    return audio if audio and audio.exists() else None
+
+
+def slide_markers(turns: list[Turn], cls: str | None, j: Path, audio: Path | None = None) -> dict[int, str]:
     try:
         import slides
-        return slides.markers(turns, class_folder(cls), class_lectures(cls, j), cls)
+        d = None
+        if j.is_file():
+            try:
+                d = json.loads(j.read_text())
+            except (OSError, ValueError):
+                d = None
+        rec = lecture_audio(j, d, audio)
+        return slides.markers(turns, class_folder(cls), class_lectures(cls, j), cls,
+                              audio=rec, transcript=j if j.suffix == ".json" else None)
     except Exception as e:  # slides are a nicety: never fail a lecture over them
         log(f"slide markers skipped for {j.stem}: {e}")
         return {}
@@ -3374,9 +3553,28 @@ def slide_terms(j: Path, d: dict) -> list[str]:
     cls = draft_class(j, d)
     try:
         import slides
-        return slides.terms(" ".join(t["text"] for t in d["turns"]), class_folder(cls), class_lectures(cls, j), cls=cls)
+        rec = lecture_audio(j, d)
+        return slides.terms(" ".join(t["text"] for t in d["turns"]), class_folder(cls),
+                            class_lectures(cls, j), cls=cls, audio=rec, transcript=j)
     except Exception as e:
         log(f"slide terms skipped for {j.stem}: {e}")
+        return []
+
+
+def attached_deck(j: Path | None = None, d: dict | None = None, audio: Path | None = None) -> bool:
+    try:
+        import slides
+        rec = lecture_audio(j, d, audio)
+        return slides.has_attached(rec, j)
+    except Exception:
+        return False
+
+
+def deck_names(audio: Path | None = None, src: Path | None = None, transcript: Path | None = None) -> list[str]:
+    try:
+        import slides
+        return slides.attached_names(audio) or slides.attached_names(src) or slides.attached_names(transcript)
+    except Exception:
         return []
 
 
@@ -3387,7 +3585,9 @@ def prepare(j: Path, audio: Path, tmp: Path) -> float:
     to_wav(audio, wav)
     segs = diarize(wav, tmp, speaker_hint(Path(d["source"]).stem))
     vocab = build_vocab(draft_class(j, d), tmp / "vocab.txt", draft_otter(j).keywords or [])
-    hotwords = vocab_terms(vocab) + (slide_terms(j, d) if SLIDE_TERMS else [])
+    # An attached deck is this lecture's slides, so its terms always hint the accurate model.
+    # Course-folder terms stay behind SLIDE_TERMS until the reference clips show they help.
+    hotwords = vocab_terms(vocab) + (slide_terms(j, d) if SLIDE_TERMS or attached_deck(j, d, audio) else [])
     (tmp / "segments.json").write_text(json.dumps({"segments": accurate_segments(d, segs),
                                                    "hotwords": list(dict.fromkeys(hotwords))}))
     return wav.stat().st_size / (16000 * 2)
@@ -4403,6 +4603,127 @@ def capture_selftest() -> int:
     return 0
 
 
+def _write_pptx(path: Path, pages: list[str]) -> None:
+    """A tiny PPTX whose slide XML holds one text run per page."""
+    import zipfile
+    with zipfile.ZipFile(path, "w") as zf:
+        for i, text in enumerate(pages, 1):
+            safe = (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+            zf.writestr(
+                f"ppt/slides/slide{i}.xml",
+                '<?xml version="1.0"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+                'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+                f"<p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>{safe}</a:t></a:r></a:p>"
+                "</p:txBody></p:sp></p:spTree></p:cSld></p:sld>",
+            )
+
+
+def _attach_deck(audio: Path, deck: Path, name: str | None = None) -> None:
+    import slides
+    folder = slides.folder_path(audio)
+    folder.mkdir(parents=True, exist_ok=True)
+    stored = deck.name
+    shutil.copy(deck, folder / stored)
+    slides.sidecar_path(audio).write_text(json.dumps({
+        "files": [{"name": name or stored, "stored": stored}],
+    }))
+
+
+def slides_selftest() -> int:
+    """PPTX pages, attached decks beating course PDFs, sidecar move, and marker rewrite."""
+    global MEETINGS_DIR, TRANSCRIPTS, PROCESSED, VOCAB
+    problems: list[str] = []
+
+    def check(name: str, got, want) -> None:
+        if got != want:
+            problems.append(f"{name}: want {want!r}, got {got!r}")
+
+    import slides
+    root = Path(tempfile.mkdtemp(prefix="lectern-slides-"))
+    MEETINGS_DIR = root
+    TRANSCRIPTS, PROCESSED, VOCAB = root / "Transcripts", root / "Processed", root / "Vocab"
+    for d in (TRANSCRIPTS, PROCESSED, VOCAB, root / "Inbox"):
+        d.mkdir(parents=True, exist_ok=True)
+
+    pptx = root / "week-7.pptx"
+    _write_pptx(pptx, [
+        "Rotational kinematics moment of inertia parallel axis theorem angular velocity "
+        "Jourawski shear stress torsion of circular shafts radius of gyration centroid polar moment",
+        "Rolling without slipping conservation of angular momentum gyroscope precession "
+        "static friction kinetic friction rolling resistance instantaneous axis wheel rim contact point",
+    ])
+    pages = slides.pptx_pages(pptx)
+    check("pptx page count", len(pages), 2)
+    check("pptx first page", "Jourawski" in pages[0], True)
+    check("pptx second page", "gyroscope" in pages[1], True)
+
+    course = root / "course"
+    (course / "Lectures").mkdir(parents=True)
+    (course / "Slides").mkdir()
+    (VOCAB / "Physics.txt").write_text(f"@folder: {course / 'Lectures'}\n")
+    decoy = course / "Slides" / "intro.pdf"
+    decoy.write_bytes(b"%PDF-1.4\n")  # unreadable without being a real course match
+
+    audio = PROCESSED / "Physics" / "2026-11-04 14.10 Physics.m4a"
+    audio.parent.mkdir(parents=True)
+    audio.write_bytes(b"x")
+    _attach_deck(audio, pptx, "Week 7.pptx")
+    check("sidecar names", slides.attached_names(audio), ["Week 7.pptx"])
+
+    turns = [
+        Turn("Instructor", 0.0, 40.0,
+             "Today rotational kinematics moment of inertia parallel axis theorem angular velocity "
+             "Jourawski shear stress torsion of circular shafts radius of gyration centroid polar moment"),
+        Turn("Instructor", 130.0, 180.0,
+             "Now rolling without slipping conservation of angular momentum gyroscope precession "
+             "static friction kinetic friction rolling resistance instantaneous axis wheel rim contact point"),
+    ]
+    got = slides.markers(turns, course / "Lectures", cls="Physics", audio=audio)
+    joined = " ".join(got.values())
+    check("attached deck wins", "Week 7.pptx" in joined, True)
+    check("attached page 1", "p. 1" in joined, True)
+    check("attached page 2", "p. 2" in joined, True)
+    check("course decoy unused", "intro.pdf" in joined, False)
+
+    dest = PROCESSED / "Physics" / "moved.m4a"
+    shutil.move(audio, dest)
+    move_slides(audio, dest)
+    check("sidecar moved", slides.sidecar_path(dest).is_file() and not slides.sidecar_path(audio).exists(), True)
+    check("deck folder moved", (slides.folder_path(dest) / "week-7.pptx").is_file(), True)
+
+    stem = "2026-11-04 14.10 Physics"
+    folder = TRANSCRIPTS / "Physics"
+    folder.mkdir(parents=True)
+    data = {
+        "source": dest.name, "duration": 180.0, "engine": "cohere", "class": "Physics",
+        "audio": str(dest), "turns": [
+            {"speaker": t.speaker, "start": t.start, "end": t.end, "text": t.text, "words": None}
+            for t in turns
+        ],
+    }
+    j = folder / f"{stem}.json"
+    j.write_text(json.dumps(data, indent=2))
+    md = ["# " + stem, "", "---", ""]
+    for t in turns:
+        md += [f"**{t.speaker}** [{hms(t.start)}]: {t.text}", ""]
+    (folder / f"{stem}.md").write_text("\n".join(md))
+    refresh_slides([j])
+    rewritten = json.loads(j.read_text())
+    check("rewrite deck field", rewritten.get("deck"), ["Week 7.pptx"])
+    check("rewrite markers", bool(rewritten.get("slides")), True)
+    check("rewrite markdown", "▸ Slides: Week 7.pptx" in (folder / f"{stem}.md").read_text(), True)
+
+    terms = slides.terms(" ".join(t.text for t in turns), course / "Lectures", cls="Physics", audio=dest)
+    check("attached terms", any(t.lower() == "jourawski" or t == "Jourawski" for t in terms) or "gyroscope" in " ".join(terms).lower(), True)
+
+    shutil.rmtree(root, ignore_errors=True)
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
 def publish_selftest() -> int:
     """Copy the current JSON and SRT into @folder, skip .fast.json, overwrite on upgrade."""
     global MEETINGS_DIR, TRANSCRIPTS, VOCAB
@@ -4638,8 +4959,7 @@ def pending_files() -> tuple[list[Path], float]:
     files = []
     wait = 0.0
     now = time.time()
-    candidates = sorted(INBOX.iterdir())
-    candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
+    candidates = inbox_entries()
     for p in candidates:
         name = p.name
         # iCloud placeholder for a not-yet-downloaded file: ".Name.m4a.icloud"
@@ -5188,6 +5508,8 @@ def main() -> int:
         return backfill_selftest()
     if "--selftest-capture" in sys.argv:
         return capture_selftest()
+    if "--selftest-slides" in sys.argv:
+        return slides_selftest()
     if "--selftest-math" in sys.argv:
         import math_latex
         return math_latex.selftest()
@@ -5219,6 +5541,7 @@ def main() -> int:
     #   transcribe_meetings.py --notes [--limit N]           study notes for lectures without them
     #   transcribe_meetings.py --rename-all [--dry-run]      course transcripts get lecture_name()
     #   transcribe_meetings.py --chapters [--dry-run]        chapter breaks on accurate transcripts
+    #   transcribe_meetings.py --slides [--dry-run] [JSON…]  slide markers from an attached deck
     #   transcribe_meetings.py --backfill-words [--dry-run] [--limit N] [--guess-only]
     #                                                      write word times into JSON already on disk
     #   transcribe_meetings.py --math [--dry-run]           spoken maths → LaTeX on transcripts already on disk
@@ -5234,7 +5557,7 @@ def main() -> int:
     args, files, quiet = sys.argv[1:], [], False
     is_nightly, force, audio_dirs, limit, do_publish = False, False, [], None, False
     redo, redo_all, dry_run, do_notes, do_rename, do_chapters = False, False, False, False, False, False
-    do_backfill, guess_only, do_math = False, False, False
+    do_backfill, guess_only, do_math, do_slides = False, False, False, False
     live_audio = live_cache = live_stop = live_publish = None
     live_title = live_class = live_started = None
     global IMPORT_SOURCE
@@ -5284,6 +5607,8 @@ def main() -> int:
             do_rename = True
         elif a == "--chapters":
             do_chapters = True
+        elif a == "--slides":
+            do_slides = True
         elif a == "--backfill-words":
             do_backfill = True
         elif a == "--guess-only":
@@ -5301,13 +5626,13 @@ def main() -> int:
                           live_title, live_class, live_started)
 
     # The nightly pass has its own lock so new recordings still get a fast draft.
-    lock_path = NIGHT_LOCK_PATH if is_nightly or redo or do_notes or do_rename or do_chapters or do_math else LOCK_PATH
+    lock_path = NIGHT_LOCK_PATH if is_nightly or redo or do_notes or do_rename or do_chapters or do_math or do_slides else LOCK_PATH
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     lock = open(lock_path, "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        if redo or do_notes or do_rename or do_chapters or do_math:
+        if redo or do_notes or do_rename or do_chapters or do_math or do_slides:
             log("the accurate pass is running; try again when it has finished")
             return 1
         if do_backfill:
@@ -5321,6 +5646,9 @@ def main() -> int:
         return rename_all(dry_run)
     if do_chapters:
         return backfill_chapters(dry_run)
+    if do_slides:
+        named = [p for p in files if p.suffix == ".json"]
+        return refresh_slides(named or None, dry_run)
     if do_notes:
         log(f"notes written for {notes_pass(limit or NOTES_PER_RUN)} lecture(s), {len(notes_due())} still due")
         write_index()
@@ -5352,6 +5680,7 @@ def main() -> int:
                 move_marks(src, dest)
                 move_slot(src, dest)
                 move_capture(src, dest)
+                move_slides(src, dest)
                 move_draft_sidecars(src, dest)
             notify("Meeting transcription failed", f"{src.name}: {str(e)[:120]}")
 

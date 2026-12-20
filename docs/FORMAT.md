@@ -74,3 +74,7 @@ Read `status` and `ready` rather than inferring them from `engine` or from a `.f
 - `math_version`: converter version
 
 The Markdown and SRT stay spoken. Lectures renders `math` as notation. Tools that want the spoken words keep reading `text`.
+
+## Attached slides
+
+When a PDF or PowerPoint deck is attached to the recording, the transcript JSON may carry `deck`: the original file names. `slides` still holds the marker lines. Both keys are omitted when they do not apply.

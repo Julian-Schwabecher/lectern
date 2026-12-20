@@ -113,6 +113,11 @@
       "type": "array",
       "items": {"$ref": "#/$defs/slide"}
     },
+    "deck": {
+      "description": "File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached.",
+      "type": "array",
+      "items": {"type": "string", "minLength": 1}
+    },
     "marks": {
       "description": "Marks made while recording. Omitted when there were none.",
       "type": "array",

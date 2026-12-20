@@ -25,6 +25,9 @@ the timetable and word lists alone and nothing leaves the Mac.
 Canvas, and Lectern reads your classes and their documents to write the word lists.
 The documents stay on this Mac.
 
+A PDF or PowerPoint deck you attach to a recording also stays on this Mac. Lectern
+reads it as extra context for that lecture. The files are not sent to Claude.
+
 <p align="center">
   <img src="images/pipeline-detail.png" width="960" alt="Detailed Lectern pipeline: capture, live Nano draft, fast pass with pyannote and Qwen naming, overnight hold, then the accurate pass.">
 </p>
@@ -205,18 +208,22 @@ item stays **Record**, **Record system audio**, **One-off recording**, **Open Le
   A **Record** card (leave the class on Automatic, or pick one; **One-off**
   starts a one-off recording for a career fair or anything that isn't a class; **Record system audio**
   captures one app playing on this Mac). While a lecture is recording, the card also shows how far
-  the live draft has got. **In flight** is a short count of what waits in the Inbox, drafts
+  the live draft has got, and **Add slides…** attaches a PDF or PowerPoint deck to that
+  recording. **In flight** is a short count of what waits in the Inbox, drafts
   waiting for the accurate pass, failed recordings, where that pass runs, and when the
   transcriber last ran. **Today** lists the rest of today's classes, each with **Record**.
   Drop audio or video on Overview to put it in the Inbox; a photo, PDF, or calendar file is
-  still read as a timetable. Buttons open the
+  still read as a timetable. Attach lecture slides with **Add slides…**, not by dropping a
+  PDF on Overview. Buttons open the
   Transcripts and Inbox folders and the log, and run the accurate pass now (with a GPU host
   set, that starts the nightly agent, which knows the host). While that pass is running,
   Overview shows **Active job**, and the line at the top follows the lecture it is on.
   When it finishes, that line says what happened, including a draft skipped because its
   recording is missing.
 - **Lectures:** every recording, newest first, including unsorted ones. Pick one to read
-  the transcript in the window: speakers, times, slide lines and marks. Spoken maths
+  the transcript in the window: speakers, times, slide lines and marks. **Add slides…**
+  attaches a PDF or PowerPoint deck to that recording, or **Slides…** adds another file
+  or removes the deck. Spoken maths
   such as “x squared” or “a plus b all squared” is shown as notation. Search by title,
   class, or the words that were spoken. **Notes** shows the study notes when they exist. If the audio file is still on
   this Mac, **Play** plays it, a time in the transcript jumps there, and hovering a word
@@ -532,18 +539,31 @@ After the accurate pass, two more things change in course recordings:
   of turns failed) also sends a notification, because an instructor recording of that
   lecture, if there is one, will be more accurate.
 
-- **Slide markers.** `slides.py` matches the lecture, two minutes at a time, against every page
-  of the course's PDFs in `Slides/`, `Resources/` and `Other/` (syllabi, schedules and other
-  admin files are skipped). If that `@folder` has no such PDFs, it uses the PDFs saved from
-  Canvas in `Meetings/Canvas/<class>/Slides/`. Wherever the lecture moves on to another page, it puts a line
-  like `▸ Slides: class17preclass.pdf p. 9 · Rotational Kinematics` above that turn.
+- **Slide markers.** `slides.py` matches the lecture, two minutes at a time, against slide
+  pages. If you attached a PDF or PowerPoint deck to that recording (**Add slides…** while
+  recording, or on Lectures), those files are the pages. They sit beside the audio as
+  `<name>.slides/` and `<name>.slides.json`, and move with the recording into `Processed/`.
+  Otherwise it uses every page of the course's PDFs in `Slides/`, `Resources/` and `Other/`
+  (syllabi, schedules and other admin files are skipped). If that `@folder` has no such PDFs,
+  it uses the PDFs saved from Canvas in `Meetings/Canvas/<class>/Slides/`. Wherever the
+  lecture moves on to another page, it puts a line like
+  `▸ Slides: class17preclass.pdf p. 9 · Rotational Kinematics` above that turn.
+  - An attached deck is matched on the fast draft as well as the accurate pass. Course-folder
+    PDFs are matched on the accurate pass only.
   - Words that every lecture of the class uses ("notes", "example") don't count, and a
     lecture needs two strong matches before it gets any markers. So a lecture whose slides
     aren't in its course folder gets none, rather than wrong ones.
-  - It needs `pdftotext` (Homebrew `poppler`); the extracted text is cached in
+  - PDF pages need `pdftotext` (Homebrew `poppler`). PowerPoint decks are read from the
+    slide XML, so they work without poppler. The extracted text is cached in
     `~/Library/Caches/meeting-transcriber-slides/`.
-  - `SLIDE_TERMS=1` also gives the accurate model the matched pages' distinctive words as
-    hotwords. It's off until the reference clips show whether it helps.
+  - An attached deck also gives the accurate model that deck's distinctive words as
+    hotwords. `SLIDE_TERMS=1` does the same for matched course-folder pages. It's off
+    until the reference clips show whether course-folder terms help.
+  - Attach or remove a deck after the transcript exists and Lectures rewrites the markers
+    from the turns already in the JSON (`./transcribe_meetings.py --slides lecture.json`).
+    Hotwords cannot change a finished accurate transcript unless that pass is run again.
+  - Dropping a PDF on Overview still reads it as a timetable. Attach lecture slides from
+    the Record card or from Lectures.
 
 - **Chapter breaks.** After the accurate pass, a heading is cut at a long pause, about every
   few minutes, with no language model. The `.md` gets a line like `## 12:34`, and the `.json`
@@ -719,6 +739,8 @@ fields:
 | `acoustics` | Peak, loudness, clipping, and rumble of the 16 kHz WAV the models hear. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
+| `deck` | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
+| `slides` | Slide markers, when an attached deck or course PDFs matched the draft. Omitted when there are none |
 
 `acoustics` is measured on the same 16 kHz mono WAV the draft and the accurate
 pass read. It does not change the audio or the words. `quality` is still the
@@ -826,7 +848,8 @@ they first speak. Other recordings keep `Speaker N`.
 | `draft_turns_kept` | How many sentences kept the draft's text because the accurate model failed. Those turns' `text` starts with `[unclear] ` |
 | `pipeline` | Version of the accurate pass that wrote the file. This version writes `4` |
 | `quality` | How readable the recording was. See below |
-| `slides` | Slide markers, when the lecture matched course PDFs. The key is omitted when there are none |
+| `slides` | Slide markers, when the lecture matched an attached deck or course PDFs. The key is omitted when there are none |
+| `deck` | File names of the PDF or PowerPoint decks attached to this recording. The key is omitted when none were attached |
 | `chapters` | Chapter breaks cut at a long pause. The key is omitted when there are none |
 | `alternate_of` | Stem of the clearer recording of the same lecture, when this file is the second recording. Added after the accurate pass. The key is omitted otherwise |
 
@@ -923,7 +946,8 @@ after the accurate pass. `acoustics` is kept from the draft, or measured then
 if the draft had none. `slides` appears only when markers were found.
 `chapters` appears when the accurate pass cut a break. `marks` appears when
 a mark was made while recording. `capture` appears when the recorder wrote
-how the file was made. `alternate_of` appears only on the second
+how the file was made. `deck` appears when a PDF or PowerPoint deck was
+attached to the recording. `alternate_of` appears only on the second
 recording of a lecture.
 
 Other tools should read `status` and `ready` rather than infer them from
@@ -1249,7 +1273,7 @@ editor window. Off for the menu bar leaves the Dock app and the window.
 | `LIVE_DRAFT` | `1` | `0` = do not draft while recording. The draft then starts after Stop, as before |
 | `LIVE_CHUNK_S` | `90` | Seconds of new audio before the live draft bursts through the next stretch |
 | `VOCAB_MIN_SIM` | `0.85` | How closely a heard word must match a vocab term before it's swapped |
-| `SLIDE_TERMS` | `0` | `1` = add the matched slides' distinctive words to the accurate model's hotwords |
+| `SLIDE_TERMS` | `0` | `1` = add the matched course-folder slides' distinctive words to the accurate model's hotwords. An attached deck always contributes its terms |
 | `CLASSIFY_MARGIN` | `2.0` | (Rules) How clearly the best class must beat the runner-up before a file is auto-sorted by content |
 | `CLASSIFY_MIN_SCORE` | `0.8` | The least a class must score at all before a file is auto-sorted into it |
 | `CLASSIFY_BREADTH` | `10` | Different class terms that must be heard for a full score |

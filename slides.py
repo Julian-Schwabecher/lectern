@@ -1,19 +1,24 @@
-"""Match a lecture to the course's slides and notes, page by page, by what was said.
+"""Match a lecture to slides, page by page, by what was said.
 
-The pages are every PDF in Slides/, Resources/ and Other/ of the class's course folder
+A recording can carry its own deck: PDF or PPTX files copied beside the audio, listed in
+`<stem>.slides.json`. That deck is the slide source for that lecture. When none is attached,
+the pages are every PDF in Slides/, Resources/ and Other/ of the class's course folder
 (the parent of its @folder), except course admin (syllabus, schedule, office hours, ...).
 When that folder has no such PDFs, the PDFs saved from Canvas under Meetings/Canvas/<class>/
 are used instead.
 Pages are compared with the transcript by TF-IDF cosine similarity, plain Python.
 
 - markers(): where the lecture moves on to another page, the line to put above that turn,
-  "▸ Slides: class07preclass.pdf p. 4 · Rolling without slipping". Only pages of the two
-  files that match the whole lecture best, so a stray textbook page doesn't interrupt.
+  "▸ Slides: class07preclass.pdf p. 4 · Rolling without slipping". For a course folder, only
+  pages of the two files that match the whole lecture best, so a stray textbook page doesn't
+  interrupt. An attached deck uses every file the student named.
 - terms(): distinctive words of the best-matching pages, in their usual capitalisation, as
-  extra hotwords for the accurate model (off unless SLIDE_TERMS=1, until measured).
+  extra hotwords for the accurate model. Course-folder terms stay off unless SLIDE_TERMS=1.
+  An attached deck always contributes its terms: the student named that lecture's slides.
 
-Needs pdftotext (poppler, from Homebrew). Without it, or without PDFs, both return nothing.
-Extracted text is cached per file in ~/Library/Caches/meeting-transcriber-slides/.
+PDF pages need pdftotext (poppler, from Homebrew). PPTX pages are read from the slide XML,
+so a PowerPoint deck still matches when poppler is missing. Extracted text is cached per
+file in ~/Library/Caches/meeting-transcriber-slides/.
 """
 
 from __future__ import annotations
@@ -25,8 +30,10 @@ import os
 import re
 import shutil
 import subprocess
+import zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
+from xml.etree import ElementTree
 
 CACHE = Path.home() / "Library/Caches/meeting-transcriber-slides"
 FOLDERS = ("Slides", "Resources", "Other")
@@ -34,6 +41,10 @@ ADMIN = re.compile(r"syllabus|outline|schedule|office|assignment|lists|rubric|de
 MIN_SIM = 0.28      # weakest 2-minute match that earns a marker (2026-10-22: lectures with their own
                     # slides scored 0.29-0.77 where the slide changed; one without, at most 0.26)
 WINDOW = 120.0      # seconds of transcript matched against the pages at a time
+DECK_EXTS = {".pdf", ".pptx"}
+MAX_DECK_BYTES = 15 * 1024 * 1024
+MAX_PPTX_SLIDES = 200
+A_T = re.compile(r"<a:t(?:\s[^>]*)?>(.*?)</a:t>", re.S)
 STOP = set("""
 about above after again against also although always among another because been before being
 below between both cannot could does doing down during each either else ever every from further
@@ -51,39 +62,168 @@ def words(text: str) -> list[str]:
     return [w for w in re.findall(r"[a-z][a-z'-]{2,}", text.lower()) if w not in STOP]
 
 
-def pdf_pages(pdf: Path) -> list[str]:
-    """Text of each page, cached by path + size + modification time."""
-    st = pdf.stat()
-    key = hashlib.sha1(f"{pdf}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()
+def _cache_key(path: Path) -> str:
+    st = path.stat()
+    return hashlib.sha1(f"{path}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()
+
+
+def _cached_pages(path: Path, extract) -> list[str]:
+    key = _cache_key(path)
     cached = CACHE / f"{key}.json"
     if cached.exists():
         return json.loads(cached.read_text())
-    exe = shutil.which("pdftotext") or "/opt/homebrew/bin/pdftotext"
-    p = subprocess.run([exe, "-q", str(pdf), "-"], capture_output=True, text=True, timeout=120)
-    pages = p.stdout.split("\f") if p.returncode == 0 else []
+    pages = extract()
     CACHE.mkdir(parents=True, exist_ok=True)
     cached.write_text(json.dumps(pages))
     return pages
 
 
-class Pages:
-    """TF-IDF vectors of every page of a course's PDFs. background: the text of the class's
-    other lectures. A query word is weighted by how distinctive it is for this lecture among
-    them too, so words every lecture uses ("notes", "example", "class") stop matching pages:
-    without that, a Calculus lecture with no slides of its own matched the intro slides
-    better (0.29) than a Physics lecture matched its own deck (0.28)."""
+def pdf_pages(pdf: Path) -> list[str]:
+    """Text of each page, cached by path + size + modification time."""
+    def extract() -> list[str]:
+        exe = shutil.which("pdftotext") or "/opt/homebrew/bin/pdftotext"
+        p = subprocess.run([exe, "-q", str(pdf), "-"], capture_output=True, text=True, timeout=120)
+        return p.stdout.split("\f") if p.returncode == 0 else []
+    return _cached_pages(pdf, extract)
 
-    def __init__(self, course: Path, background: list[str] = ()):
-        self.items: list[tuple[str, int, str]] = []  # (file name, page number, text)
-        for sub in FOLDERS:
-            for pdf in sorted((course / sub).rglob("*.pdf")) if (course / sub).is_dir() else []:
-                if ADMIN.search(pdf.name):
-                    continue
+
+def _unescape_xml(text: str) -> str:
+    return (text.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", '"').replace("&apos;", "'").replace("&#39;", "'"))
+
+
+def _pptx_slide_text(xml: str) -> str:
+    bits = [_unescape_xml(re.sub(r"<[^>]+>", "", m)).strip() for m in A_T.findall(xml)]
+    text = "\n".join(b for b in bits if b)
+    if text:
+        return text
+    # Some decks put text in other runs. Fall back to every element's text.
+    try:
+        root = ElementTree.fromstring(xml)
+    except ElementTree.ParseError:
+        return ""
+    return "\n".join(t.strip() for t in root.itertext() if t and t.strip())
+
+
+def pptx_pages(pptx: Path) -> list[str]:
+    """Text of each slide, cached by path + size + modification time."""
+    def extract() -> list[str]:
+        pages: list[str] = []
+        with zipfile.ZipFile(pptx) as zf:
+            for i in range(1, MAX_PPTX_SLIDES + 1):
                 try:
-                    pages = pdf_pages(pdf)
-                except (OSError, subprocess.SubprocessError):
+                    xml = zf.read(f"ppt/slides/slide{i}.xml").decode("utf-8", "replace")
+                except KeyError:
+                    break
+                pages.append(_pptx_slide_text(xml))
+        return pages
+    return _cached_pages(pptx, extract)
+
+
+def deck_pages(path: Path) -> list[str]:
+    ext = path.suffix.lower()
+    if ext == ".pdf":
+        return pdf_pages(path)
+    if ext == ".pptx":
+        return pptx_pages(path)
+    return []
+
+
+def sidecar_path(anchor: Path) -> Path:
+    """`lecture.m4a` or `lecture.json` → `lecture.slides.json`."""
+    return anchor.with_name(f"{anchor.stem}.slides.json")
+
+
+def folder_path(anchor: Path) -> Path:
+    """`lecture.m4a` or `lecture.json` → `lecture.slides/`."""
+    return anchor.with_name(f"{anchor.stem}.slides")
+
+
+def load_attached(anchor: Path | None) -> list[tuple[str, Path]]:
+    """Original file name and stored path of each deck attached beside `anchor`."""
+    if anchor is None:
+        return []
+    side = sidecar_path(anchor)
+    folder = folder_path(anchor)
+    if not side.is_file():
+        return []
+    try:
+        data = json.loads(side.read_text())
+    except (OSError, ValueError):
+        return []
+    raw = data.get("files") if isinstance(data, dict) else data
+    if not isinstance(raw, list):
+        return []
+    out: list[tuple[str, Path]] = []
+    for item in raw:
+        if isinstance(item, str):
+            name, stored = item, item
+        elif isinstance(item, dict):
+            stored = str(item.get("stored") or item.get("name") or "").strip()
+            name = str(item.get("name") or stored).strip()
+        else:
+            continue
+        if not stored or "/" in stored or stored in (".", ".."):
+            continue
+        path = folder / stored
+        if path.is_file() and path.suffix.lower() in DECK_EXTS:
+            out.append((name or stored, path))
+    return out
+
+
+def attached_names(anchor: Path | None) -> list[str]:
+    return [name for name, _ in load_attached(anchor)]
+
+
+def decks_for(audio: Path | None = None, transcript: Path | None = None) -> list[tuple[str, Path]]:
+    """Attached decks beside the audio, or beside the transcript when the audio has none."""
+    decks = load_attached(audio)
+    if decks:
+        return decks
+    return load_attached(transcript)
+
+
+def move_attached(src: Path, dest: Path) -> None:
+    """Keep the slides sidecar and copied decks with the audio when the recording is moved."""
+    for side, new in ((sidecar_path(src), sidecar_path(dest)), (folder_path(src), folder_path(dest))):
+        if not side.exists():
+            continue
+        if new.exists():
+            if new.is_dir():
+                shutil.rmtree(new)
+            else:
+                new.unlink()
+        shutil.move(str(side), str(new))
+
+
+class Pages:
+    """TF-IDF vectors of every page of a course's PDFs, or of an attached deck.
+    background: the text of the class's other lectures. A query word is weighted by how
+    distinctive it is for this lecture among them too, so words every lecture uses
+    ("notes", "example", "class") stop matching pages: without that, a Calculus lecture
+    with no slides of its own matched the intro slides better (0.29) than a Physics
+    lecture matched its own deck (0.28)."""
+
+    def __init__(self, course: Path | None, background: list[str] = (),
+                 decks: list[tuple[str, Path]] | None = None):
+        self.items: list[tuple[str, int, str]] = []  # (file name, page number, text)
+        if decks:
+            for name, path in decks:
+                try:
+                    pages = deck_pages(path)
+                except (OSError, subprocess.SubprocessError, zipfile.BadZipFile):
                     continue
-                self.items += [(pdf.name, i, t) for i, t in enumerate(pages, 1) if len(words(t)) >= 8]
+                self.items += [(name, i, t) for i, t in enumerate(pages, 1) if len(words(t)) >= 8]
+        elif course:
+            for sub in FOLDERS:
+                for pdf in sorted((course / sub).rglob("*.pdf")) if (course / sub).is_dir() else []:
+                    if ADMIN.search(pdf.name):
+                        continue
+                    try:
+                        pages = pdf_pages(pdf)
+                    except (OSError, subprocess.SubprocessError):
+                        continue
+                    self.items += [(pdf.name, i, t) for i, t in enumerate(pages, 1) if len(words(t)) >= 8]
         df = Counter(w for _, _, t in self.items for w in set(words(t)))
         n = max(len(self.items), 1)
         self.idf = {w: math.log(n / c) + 1 for w, c in df.items()}
@@ -166,16 +306,29 @@ def title(text: str) -> str:
     return line if len(line) <= 60 else line[:57] + "…"
 
 
-def markers(turns: list, folder: Path | None, background: list[str] = (), cls: str | None = None) -> dict[int, str]:
+def _pages_for(folder: Path | None, background: list[str], cls: str | None,
+               audio: Path | None, transcript: Path | None) -> tuple[Pages | None, bool]:
+    decks = decks_for(audio, transcript)
+    if decks:
+        pages = Pages(None, background, decks=decks)
+        return (pages if pages.items else None), True
+    course = slides_dir(folder, cls)
+    if not course:
+        return None, False
+    pages = Pages(course, background)
+    return (pages if pages.items else None), False
+
+
+def markers(turns: list, folder: Path | None, background: list[str] = (), cls: str | None = None,
+            audio: Path | None = None, transcript: Path | None = None) -> dict[int, str]:
     """Turn index -> marker line, where the best-matching page changes. turns have .start/.text;
     background: the text of the class's other lectures."""
-    course = slides_dir(folder, cls)
-    if not course or not turns:
+    if not turns:
         return {}
-    pages = Pages(course, background)
-    if not pages.items:
+    pages, attached = _pages_for(folder, background, cls, audio, transcript)
+    if not pages:
         return {}
-    files = best_files(pages, " ".join(t.text for t in turns))
+    files = None if attached else best_files(pages, " ".join(t.text for t in turns))
     out, last, i, strong = {}, None, 0, 0
     while i < len(turns):
         j, end = i, turns[i].start + WINDOW
@@ -193,12 +346,13 @@ def markers(turns: list, folder: Path | None, background: list[str] = (), cls: s
     return out if strong >= 2 else {}  # one lucky window is not a lecture that follows these slides
 
 
-def terms(text: str, folder: Path | None, background: list[str] = (), limit: int = 40, cls: str | None = None) -> list[str]:
+def terms(text: str, folder: Path | None, background: list[str] = (), limit: int = 40,
+          cls: str | None = None, audio: Path | None = None,
+          transcript: Path | None = None) -> list[str]:
     """Distinctive words of the pages that best match this lecture, as they are capitalised there."""
-    course = slides_dir(folder, cls)
-    if not course:
+    pages, _attached = _pages_for(folder, background, cls, audio, transcript)
+    if not pages:
         return []
-    pages = Pages(course, background)
     top = [i for s, i in pages.ranked(text)[:8] if s >= MIN_SIM]
     if not top:
         return []
@@ -214,3 +368,7 @@ def terms(text: str, folder: Path | None, background: list[str] = (), limit: int
     common = math.log(max(len(pages.items), 1) / 20) + 1  # in more than 1 page of 20: too common
     picked = [w for w, _ in weight.most_common() if pages.idf[w] > common]
     return [forms[w].most_common(1)[0][0] for w in picked[:limit]]
+
+
+def has_attached(audio: Path | None = None, transcript: Path | None = None) -> bool:
+    return bool(decks_for(audio, transcript))

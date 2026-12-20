@@ -301,12 +301,23 @@ def run_checks(t, root: Path, choice: Path) -> list[str]:
     full = [turn("Instructor", 0.0, "Okay, L'Hôpital and the squeeze theorem, then limits at infinity. The derivative of x squared is 2x.", alias=True),
             turn("Student 1", 400.0, "[unclear] Does it need both bounds?", timed=False, kept_draft=True)]
     pair = ["2026-11-05 09.10 Calc", "2026-11-05 09.11 Calc iPad"]
+    import slides
     for name, engine, model in zip(pair, ("qwen3-asr", "cloud-asr"),
                                    ("mlx-community/Qwen3-ASR-1.7B-8bit", "Some Cloud (model-1)")):
-        quiet(t.write_outputs, name, Path(f"{name}.m4a"), full, 700.0, out, engine=engine, cls="Calc",
+        rec = t.PROCESSED / "Calc" / f"{name}.m4a"
+        rec.write_bytes(b"x")
+        folder = slides.folder_path(rec)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "week3.pdf").write_bytes(b"%PDF-1.4\n")
+        slides.sidecar_path(rec).write_text(json.dumps({
+            "files": [{"name": "week3.pdf", "stored": "week3.pdf"}],
+        }))
+        quiet(t.write_outputs, name, rec, full, 700.0, out, engine=engine, cls="Calc",
               kept=1, quality=t.rate_quality(full, 700.0, 1), model=model, marks=marks,
-              markers={0: "▸ Slides: week3.pdf p. 2 · Limits"}, chapters={1: t.hms(full[1].start)})
-        take(f"{engine} with everything", out / f"{name}.json")
+              markers={0: "▸ Slides: week3.pdf p. 2 · Limits"}, chapters={1: t.hms(full[1].start)},
+              audio=rec)
+        written_full = take(f"{engine} with everything", out / f"{name}.json")
+        check(f"{engine} deck names", written_full.get("deck"), ["week3.pdf"])
     # Two long recordings of one lecture: the second is marked as the alternate.
     quiet(t.pick_alternates, out / f"{pair[1]}.json")
     after = [take(f"alternates, {name}", out / f"{name}.json") for name in pair]

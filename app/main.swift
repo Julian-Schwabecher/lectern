@@ -1115,11 +1115,17 @@ func runtimePython() -> String {
     runtimeDir().appendingPathComponent("python/bin/python3").path
 }
 
-/// Lectern's private Python when it is installed; otherwise the system Python for a draft.
+/// Lectern's private Python. The system Python is a last resort for in-app tools only.
 func pipelinePython() -> String {
     let runtime = runtimePython()
     if FileManager.default.isExecutableFile(atPath: runtime) { return runtime }
     return "/usr/bin/python3"
+}
+
+func runtimeReady() -> Bool {
+    FileManager.default.isExecutableFile(atPath: runtimePython())
+        && FileManager.default.isExecutableFile(atPath: runtimeDir().appendingPathComponent("bin/ffmpeg").path)
+        && FileManager.default.isExecutableFile(atPath: runtimeDir().appendingPathComponent("bin/ffprobe").path)
 }
 
 func pipelinePATH() -> String {
@@ -1343,10 +1349,10 @@ func offerMoveToApplications() -> Bool {
 /// Point the draft, the overnight pass and the watchdog at this copy of Lectern. Empty when nothing is wrong.
 func refreshPipelineAgents() -> [String] {
     if env["LAUNCH_AGENTS_DIR"] != nil { return [] }
-    let py = pipelinePython()
-    guard FileManager.default.fileExists(atPath: py) else {
-        return ["Lectern's Python is missing."]
+    guard runtimeReady() else {
+        return ["Lectern is still installing its Python and ffmpeg."]
     }
+    let py = runtimePython()
     guard FileManager.default.fileExists(atPath: script.path) else {
         return ["The transcriber is missing from the Lectern app."]
     }
@@ -1530,6 +1536,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         w.onStop = { [unowned self] in if self.isRecording { self.stop() } }
         w.onMark = { [unowned self] label in self.mark(label) }
+        w.onAddSlides = { [unowned self] in self.addSlidesWhileRecording() }
+        w.recordingSlides = { [unowned self] in self.recordingSlideLine() }
         w.onSetup = { [unowned self] in self.showSetup() }
         w.onReplayOnboarding = { [unowned self] in self.showOnboardingTour() }
         w.onMenuBarChange = { [unowned self] in self.applyMenuBar() }
@@ -1887,10 +1895,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         RecordHotKeyCenter.shared.applyFromDefaults()
         migrateLecternSupport()
         installLoginItem()
-        let pipelineNotes = refreshPipelineAgents()
-        if status.isEmpty, !pipelineNotes.isEmpty { status = pipelineNotes.joined(separator: " ") }
-        decideOnboarding()
         ensureRuntime()
+        if runtimeReady() {
+            let pipelineNotes = refreshPipelineAgents()
+            if status.isEmpty, !pipelineNotes.isEmpty { status = pipelineNotes.joined(separator: " ") }
+        }
+        decideOnboarding()
         downloadChosenModels(includeAccurate: false)
         if let s = loadSetup(), s.completed {
             ensureAccurateTools(s)
@@ -1976,14 +1986,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Fetch Lectern's private Python and ffmpeg if this copy does not have them yet.
     private func ensureRuntime() {
-        let py = runtimePython()
-        let ff = runtimeDir().appendingPathComponent("bin/ffmpeg").path
-        guard !FileManager.default.isExecutableFile(atPath: py)
-                || !FileManager.default.isExecutableFile(atPath: ff) else { return }
+        guard !runtimeReady() else { return }
         _ = runInstaller(pipelineDir.appendingPathComponent("install-runtime.sh"), done: { [unowned self] ok in
             if ok {
                 let notes = refreshPipelineAgents()
                 if self.status.isEmpty, !notes.isEmpty { self.status = notes.joined(separator: " ") }
+                self.downloadChosenModels(includeAccurate: false)
             } else if self.status.isEmpty {
                 self.status = "Lectern's private Python and ffmpeg did not install: see the log."
             }
@@ -2011,7 +2019,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Download the draft, speaker labels, and (when asked) the accurate model for the current choice.
     func downloadChosenModels(includeAccurate: Bool) {
-        guard env["LAUNCH_AGENTS_DIR"] == nil else { return }
+        guard env["LAUNCH_AGENTS_DIR"] == nil, runtimeReady() else { return }
         modelDownloadAccurate = modelDownloadAccurate || includeAccurate
         if modelDownload != nil {
             modelDownloadAgain = true
@@ -2020,7 +2028,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let script = modelsScript()
         guard FileManager.default.fileExists(atPath: script.path) else { return }
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: pipelinePython())
+        p.executableURL = URL(fileURLWithPath: runtimePython())
         var args = [script.path, "download"]
         if !modelDownloadAccurate { args.append("--draft") }
         p.arguments = args
@@ -3470,6 +3478,28 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         try? data.write(to: url, options: .atomic)
     }
 
+    /// PDF or PowerPoint attached while this recording is running, copied beside the temp audio.
+    private func addSlidesWhileRecording() {
+        guard isRecording, let tmp = tempURL else { return }
+        let urls = chooseSlideDecks()
+        guard !urls.isEmpty else { return }
+        if let error = attachSlideDecks(urls, beside: tmp) {
+            tell("Couldn't add slides", error)
+            return
+        }
+        if urls.contains(where: { $0.pathExtension.lowercased() == "pdf" }) && !pdftotextInstalled() {
+            tell("Slides added", "PDF pages need pdftotext (brew install poppler) before Lectern can read them. PowerPoint decks work without it.")
+        }
+        statusWindowCache?.noteChange()
+        refresh()
+    }
+
+    private func recordingSlideLine() -> String {
+        guard isRecording, let tmp = tempURL else { return "" }
+        let names = attachedSlideNames(beside: tmp)
+        return names.isEmpty ? "" : names.joined(separator: ", ")
+    }
+
     /// A mark during class: timestamp from the recorder, or from the start of this Mac's audio.
     private func mark(_ label: String) {
         guard isRecording, let tmp = tempURL else { return }
@@ -3527,7 +3557,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         stopLiveDraft(wait: false)
         if CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") }) { return }
         if env["LIVE_DRAFT"] == "0" { return }
-        let py = pipelinePython()
+        guard runtimeReady() else { return }
+        let py = runtimePython()
         let cache = workDir.appendingPathComponent(audio.deletingPathExtension().lastPathComponent + ".draft.json")
         let stopFile = workDir.appendingPathComponent(audio.deletingPathExtension().lastPathComponent + ".stop")
         try? FileManager.default.removeItem(at: cache)
@@ -3667,9 +3698,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             writeMarks(beside: dest)
             writeSlot(beside: dest)
             writeCapture(beside: dest)
+            moveSlideDecks(from: tmp, to: dest)
             try? FileManager.default.removeItem(at: marksURL(for: tmp))
             try? FileManager.default.removeItem(at: slotURL(for: tmp))
             try? FileManager.default.removeItem(at: captureURL(for: tmp))
+            try? FileManager.default.removeItem(at: slidesSidecar(for: tmp))
+            try? FileManager.default.removeItem(at: slidesFolder(for: tmp))
             marks = []
             silentSpans = []
             silentOpen = nil

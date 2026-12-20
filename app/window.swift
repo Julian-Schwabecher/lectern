@@ -216,6 +216,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onRecordEvent: () -> Void = {}
     var onStop: () -> Void = {}
     var onMark: (String) -> Void = { _ in }
+    var onAddSlides: () -> Void = {}
+    var recordingSlides: () -> String = { "" }
     var onSetup: () -> Void = {}
     var onReplayOnboarding: () -> Void = {}
     var onMore: () -> Void = {}
@@ -622,6 +624,12 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             }
             recordCard.add(formRow("Mark", subtitle: "A timestamp in the transcript.",
                                    accessory: hstack(marks, spacing: 8)), minHeight: 44)
+            let slides = recordingSlides()
+            let addSlides = glassButton("Add slides…", target: self, action: #selector(addSlidesClicked))
+            recordCard.add(formRow("Slides", subtitle: slides.isEmpty
+                                   ? "PDF or PowerPoint for this lecture. Used as extra context."
+                                   : slides,
+                                   accessory: addSlides), minHeight: 44)
         } else {
             let picked = classPopup.titleOfSelectedItem
             classPopup.removeAllItems()
@@ -684,6 +692,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     @objc private func markClicked(_ sender: NSButton) {
         if let label = sender.identifier?.rawValue { onMark(label) }
+    }
+
+    @objc private func addSlidesClicked() {
+        onAddSlides()
+        DispatchQueue.main.async { self.fillOverview(self.lastStatus) }
     }
 
     @objc private func runAccurateClicked() { onRunAccurate(); DispatchQueue.main.async { self.fillOverview(self.lastStatus) } }
@@ -1383,7 +1396,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private func fillDictionary() {
         let page = pages[.dictionary]!
         page.clear()
-        let intro = wrappingLabel("Each class has its own dictionary of keywords and jargon. Lectures of that class use Meetings/Vocab/<Class>.txt when they are parsed. Refresh reads that class's documents. Open the word list to edit it by hand.",
+        let intro = wrappingLabel("Each class has its own dictionary of keywords and jargon. Refresh gathers terms from that class's documents. Open the word list to edit it by hand.",
                                   size: 12, color: .secondaryLabelColor)
         let introPad = hstack([intro], spacing: 0)
         introPad.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 4)
@@ -1395,8 +1408,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let dicts = loadClassDictionaries(extra: extras)
         if dicts.isEmpty {
             let empty = CardView()
-            empty.add(formRow("No class dictionaries yet",
-                              subtitle: "A class is a word list in Meetings/Vocab. Canvas on Integrations can write one from course documents.",
+            empty.add(formRow("Add a class to start a dictionary",
+                              subtitle: "Connect Canvas on Integrations, or add a class on Schedule. Each class gets a word list you can refresh or edit.",
                               icon: IconTile("character.book.closed", color: .systemIndigo)),
                       separatorInset: 48)
             page.section(nil, empty)
