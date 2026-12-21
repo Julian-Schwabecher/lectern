@@ -18,3 +18,22 @@ python3 app/testdata/run.py
 `run.py` checks every schedule case, then checks that each lecture clip is readable, files under its class when the recording is named after that class, and sits on the lecture-week timetable. `--transcribe` also runs the fast pass on three clips. `--transcribe-all` does every clip.
 
 The fast app self-test is still `app/selftest.sh`. The suite here is the larger corpus.
+
+The test bed runs those checks, plus UI, recording flow, and pipeline cases, in isolated sandboxes. The UI suite clicks every case in one Lectern process:
+
+```
+app/testbed.sh --list
+app/testbed.sh
+app/testbed.sh parser
+```
+
+Programmatic flow and UI checks, isolated from the installed app:
+
+```
+app/uitest.sh
+app/uitest.sh flow ~/Desktop/lecture.m4a
+app/uitest.sh ui
+app/uitest.sh speed
+```
+
+`flow` plays the file through the same recorder path as the microphone, saves the Inbox m4a and sidecars, then runs the fast pass. `ui` clicks through the window off screen and writes pictures. `speed` times those clicks.

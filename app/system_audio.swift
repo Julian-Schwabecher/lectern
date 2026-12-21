@@ -99,10 +99,58 @@ enum SystemAudioApps {
 enum SystemAudioCapture {
     static var allowed: Bool { CGPreflightScreenCaptureAccess() }
 
+    static func shareableContent() async throws -> SCShareableContent {
+        try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+    }
+
     static func shareableApps() async throws -> [SystemAudioApp] {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        apps(from: try await shareableContent())
+    }
+
+    static func apps(from content: SCShareableContent) -> [SystemAudioApp] {
         let raw = content.applications.map { (bundleID: $0.bundleIdentifier, name: $0.applicationName) }
         return SystemAudioApps.listed(raw)
+    }
+
+    /// Closing the lid sleeps the built-in display, and ScreenCaptureKit then lists no displays.
+    /// Windows and apps are still listed, so a window of the chosen app can carry the audio stream.
+    static func hasDisplay(_ content: SCShareableContent) -> Bool { !content.displays.isEmpty }
+
+    static func captureWindows(in content: SCShareableContent, bundleID: String) -> [SCWindow] {
+        content.windows.filter {
+            $0.owningApplication?.bundleIdentifier == bundleID && $0.frame.width >= 2 && $0.frame.height >= 2
+        }
+    }
+
+    static func hasWindow(_ content: SCShareableContent, bundleID: String) -> Bool {
+        !captureWindows(in: content, bundleID: bundleID).isEmpty
+    }
+
+    static func canCapture(_ content: SCShareableContent, bundleID: String) -> Bool {
+        hasDisplay(content) || hasWindow(content, bundleID: bundleID)
+    }
+
+    static func isUnavailable(_ error: Error) -> Bool {
+        let e = error as NSError
+        if e.domain == "lectern" && (e.code == 2 || e.code == 8) { return true }
+        let text = error.localizedDescription.lowercased()
+        return text.contains("no display") || text.contains("no window")
+    }
+
+    /// Display filter when a display is awake; otherwise a window of that app, so lid close does not block this mode.
+    static func contentFilter(content: SCShareableContent, app: SCRunningApplication) throws -> SCContentFilter {
+        if let display = content.displays.first {
+            return SCContentFilter(display: display, including: [app], exceptingWindows: [])
+        }
+        let windows = captureWindows(in: content, bundleID: app.bundleIdentifier)
+        guard let window = windows.max(by: {
+            $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height
+        }) else {
+            throw NSError(domain: "lectern", code: 8, userInfo: [
+                NSLocalizedDescriptionKey: "no display to capture system audio from",
+            ])
+        }
+        return SCContentFilter(desktopIndependentWindow: window)
     }
 
     /// Shows the Screen & System Audio Recording prompt when macOS still asks. A previous
@@ -204,10 +252,7 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
         if let liveURL {
             liveWriter = try? LiveCafWriter(url: liveURL)
         }
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-        guard let display = content.displays.first else {
-            throw NSError(domain: "lectern", code: 2, userInfo: [NSLocalizedDescriptionKey: "no display to capture system audio from"])
-        }
+        let content = try await SystemAudioCapture.shareableContent()
         guard !bundleID.isEmpty else {
             throw NSError(domain: "lectern", code: 6, userInfo: [NSLocalizedDescriptionKey: "pick an app to record"])
         }
@@ -215,7 +260,8 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
             throw NSError(domain: "lectern", code: 7, userInfo: [NSLocalizedDescriptionKey: "that app is not available to record"])
         }
         // Audio is filtered by application: this takes that app only, not the rest of the Mac.
-        let filter = SCContentFilter(display: display, including: [app], exceptingWindows: [])
+        // ScreenCaptureKit still wants a display or a window; the screen itself is discarded.
+        let filter = try SystemAudioCapture.contentFilter(content: content, app: app)
         let config = SCStreamConfiguration()
         config.width = 2
         config.height = 2

@@ -124,6 +124,8 @@ func draftPendingSidecar(for audio: URL) -> URL {
 }
 
 func kickDraftAgent() {
+    // A UI or flow test writes into a temp Meetings folder. Do not wake the installed agent.
+    if CommandLine.arguments.contains(where: { $0.hasPrefix("--uitest") }) { return }
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
     p.arguments = ["kickstart", "gui/\(getuid())/com.\(NSUserName()).meeting-transcriber"]

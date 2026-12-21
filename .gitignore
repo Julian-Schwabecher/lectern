@@ -7,5 +7,7 @@ recovery/
 tools/recover_aac
 app/testdata/parser-db/results/
 app/testdata/lectures/media/
+app/testbed/results/
+app/testbed/ocr-cache/
 .namer-venv/
 .namer-hf/

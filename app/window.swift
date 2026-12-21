@@ -142,7 +142,13 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var transferNote = ""
     private var transferReport = ""
     private let transferSourcePopup = NSPopUpButton()
-    // Settings and Models, built once and kept in step by syncSettings()
+    // Settings and Models, built once. Cheap controls sync on every visit; cards rebuild only when their inputs change.
+    /// Last Models rebuild: model choice, cloud clients, naming scheme, and download inputs.
+    private var lastModelsRebuildKey: String?
+    /// Last Settings rebuild: the naming scheme card.
+    private var lastSettingsRebuildKey: String?
+    /// Self-test dumps fill every page, including the hidden Models and Settings cards.
+    private var fillingAllPages = false
     private let reminderSwitch = NSSwitch()
     private let reminderDelay = NSPopUpButton()
     private let menuBarShowSwitch = NSSwitch()
@@ -173,9 +179,18 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let recommendCard = CardView()
     private let draftMarket = CardView()
     private let accurateMarket = CardView()
+    /// Marketplace rows already on screen. A later refresh reuses them unless the catalog's ids or names changed.
+    private var draftMarketRows: [MarketRow] = []
+    private var accurateMarketRows: [MarketRow] = []
+    private var draftMarketKey: [String] = []
+    private var accurateMarketKey: [String] = []
     private let modelNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
     private let downloadsCard = CardView()
     private let downloadsNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
+    /// Last models.py inventory. A Models or Settings click paints this immediately.
+    private var lastModelInventory: ModelInventory?
+    private var modelInventoryEpoch = 0
+    private var modelInventoryApplied = 0
     private let namerCard = CardView()
     private let namerNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
     private var namerBusy = false
@@ -1532,12 +1547,122 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             cloudAccuratePopup.bezelStyle = .glass; cloudAccuratePopup.borderShape = .capsule
         }
         refreshCloudClients()
+        buildMarketRows()
     }
 
     private func marketButton(title: String, id: String, action: Selector, primary: Bool) -> NSButton {
         let b = glassButton(title, role: primary ? .primary : .normal, size: .small, target: self, action: action)
         b.identifier = NSUserInterfaceItemIdentifier(id)
         return b
+    }
+
+    /// One draft or accurate marketplace row. The title, icons, Use button, and In use label stay; a later refresh only changes which of those are showing.
+    private final class MarketRow {
+        let id: String
+        let stack: NSStackView
+        let status: NSTextField
+        let plainIcon: IconTile
+        let starIcon: IconTile?
+        let inUseLabel: NSTextField
+        let useButton: NSButton
+
+        init(id: String, stack: NSStackView, status: NSTextField, plainIcon: IconTile, starIcon: IconTile?,
+             inUseLabel: NSTextField, useButton: NSButton) {
+            self.id = id
+            self.stack = stack
+            self.status = status
+            self.plainIcon = plainIcon
+            self.starIcon = starIcon
+            self.inUseLabel = inUseLabel
+            self.useButton = useButton
+        }
+    }
+
+    /// Ids and names, so a catalog edit rebuilds the rows and a choice change does not.
+    private func marketCatalogKey(_ options: [ModelOption]) -> [String] {
+        options.map { "\($0.id)\t\($0.name)" }
+    }
+
+    private func marketPlainIcon(accurate: Bool, off: Bool) -> IconTile {
+        if accurate && off { return IconTile("pause.circle.fill", color: .systemGray) }
+        return accurate ? IconTile("sparkles", color: .systemPurple) : IconTile("hare.fill", color: .systemTeal)
+    }
+
+    private func setMarketUsePrimary(_ button: NSButton, primary: Bool) {
+        if #available(macOS 26, *) {
+            button.tintProminence = primary ? .primary : .automatic
+        } else {
+            button.bezelColor = primary ? .controlAccentColor : nil
+        }
+    }
+
+    private func applyMarketRowState(_ row: MarketRow, accurate: Bool, option: ModelOption, inUse: Bool, recommended: Bool) {
+        let line = modelMarketSubtitle(option, accurate: accurate, recommended: recommended)
+        if row.status.stringValue != line { row.status.stringValue = line }
+        if let star = row.starIcon {
+            let showStar = recommended && option.id != "off"
+            star.isHidden = !showStar
+            row.plainIcon.isHidden = showStar
+        }
+        row.inUseLabel.isHidden = !inUse
+        row.useButton.isHidden = inUse
+        setMarketUsePrimary(row.useButton, primary: recommended)
+    }
+
+    private func buildMarketRow(_ option: ModelOption, accurate: Bool, inUse: Bool, recommended: Bool) -> MarketRow {
+        let off = option.id == "off"
+        let plainIcon = marketPlainIcon(accurate: accurate, off: off)
+        let starIcon = off ? nil : IconTile("star.fill", color: .systemBlue)
+        let buttonID = accurate ? "accurate:\(option.id)" : "fast:\(option.id)"
+        let inUseLabel = valueLabel("In use")
+        let useButton = marketButton(title: "Use", id: buttonID, action: #selector(useMarketModel(_:)), primary: recommended)
+        let accessory = hstack([inUseLabel, useButton], spacing: 0)
+        let title = accurate && off ? "Off, keep the draft" : option.name
+        let stack = formRow(title, subtitle: modelMarketSubtitle(option, accurate: accurate, recommended: recommended),
+                            icon: plainIcon, accessory: accessory) as! NSStackView
+        let status = (stack.arrangedSubviews[1] as! NSStackView).arrangedSubviews[1] as! NSTextField
+        if let starIcon {
+            stack.insertArrangedSubview(starIcon, at: 1)
+        }
+        let row = MarketRow(id: option.id, stack: stack, status: status, plainIcon: plainIcon, starIcon: starIcon,
+                            inUseLabel: inUseLabel, useButton: useButton)
+        applyMarketRowState(row, accurate: accurate, option: option, inUse: inUse, recommended: recommended)
+        return row
+    }
+
+    /// Build the draft or accurate rows once. Later refreshes update In use, Use, recommended, and the short status line.
+    private func syncMarketList(_ card: CardView, rows: inout [MarketRow], key: inout [String], options: [ModelOption],
+                                accurate: Bool, inUseId: String, cloudOn: Bool, recommendedId: String) {
+        let next = marketCatalogKey(options)
+        if key != next || rows.count != options.count {
+            card.removeAllRows()
+            rows = options.map { option in
+                let row = buildMarketRow(option, accurate: accurate,
+                                         inUse: option.id == inUseId && !cloudOn,
+                                         recommended: option.id == recommendedId)
+                card.add(row.stack, separatorInset: 48)
+                return row
+            }
+            key = next
+            return
+        }
+        for (row, option) in zip(rows, options) {
+            applyMarketRowState(row, accurate: accurate, option: option,
+                                inUse: option.id == inUseId && !cloudOn,
+                                recommended: option.id == recommendedId)
+        }
+    }
+
+    /// Put the marketplace rows on the Models page when the window is created. Later refreshes reuse them.
+    private func buildMarketRows() {
+        guard let catalog else { return }
+        let ids = currentModelIds()
+        let rec = recommendedPair(catalog)
+        let cloud = loadCloudStore()
+        syncMarketList(draftMarket, rows: &draftMarketRows, key: &draftMarketKey, options: catalog.fast,
+                       accurate: false, inUseId: ids.fast, cloudOn: cloud.draft != nil, recommendedId: rec.fast)
+        syncMarketList(accurateMarket, rows: &accurateMarketRows, key: &accurateMarketKey, options: catalog.accurate,
+                       accurate: true, inUseId: ids.accurate, cloudOn: cloud.accurate != nil, recommendedId: rec.accurate)
     }
 
     private func refreshMarket() {
@@ -1572,27 +1697,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                                   accessory: usingRec ? valueLabel("In use") : marketButton(title: "Use recommended", id: rec.level, action: #selector(useRecommended), primary: true)),
                           separatorInset: 48)
 
-        draftMarket.removeAllRows()
-        for option in catalog.fast {
-            let inUse = option.id == ids.fast && cloud.draft == nil
-            let recommended = option.id == rec.fast
-            let accessory: NSView = inUse ? valueLabel("In use") : marketButton(title: "Use", id: "fast:\(option.id)", action: #selector(useMarketModel(_:)), primary: recommended)
-            draftMarket.add(formRow(option.name, subtitle: modelMarketSubtitle(option, accurate: false, recommended: recommended),
-                                    icon: IconTile(recommended ? "star.fill" : "hare.fill", color: recommended ? .systemBlue : .systemTeal),
-                                    accessory: accessory), separatorInset: 48)
-        }
-
-        accurateMarket.removeAllRows()
-        for option in catalog.accurate {
-            let inUse = option.id == ids.accurate && cloud.accurate == nil
-            let recommended = option.id == rec.accurate
-            let accessory: NSView = inUse ? valueLabel("In use") : marketButton(title: "Use", id: "accurate:\(option.id)", action: #selector(useMarketModel(_:)), primary: recommended)
-            accurateMarket.add(formRow(option.id == "off" ? "Off, keep the draft" : option.name,
-                                       subtitle: modelMarketSubtitle(option, accurate: true, recommended: recommended),
-                                       icon: IconTile(option.id == "off" ? "pause.circle.fill" : (recommended ? "star.fill" : "sparkles"),
-                                                      color: option.id == "off" ? .systemGray : (recommended ? .systemBlue : .systemPurple)),
-                                       accessory: accessory), separatorInset: 48)
-        }
+        syncMarketList(draftMarket, rows: &draftMarketRows, key: &draftMarketKey, options: catalog.fast,
+                       accurate: false, inUseId: ids.fast, cloudOn: cloud.draft != nil, recommendedId: rec.fast)
+        syncMarketList(accurateMarket, rows: &accurateMarketRows, key: &accurateMarketKey, options: catalog.accurate,
+                       accurate: true, inUseId: ids.accurate, cloudOn: cloud.accurate != nil, recommendedId: rec.accurate)
         modelNote.stringValue = "Pick a draft for the fast pass and a model for the accurate pass. Lectern downloads the models you pick. Next run uses them. Transcripts already finished are left alone."
     }
 
@@ -1871,7 +1979,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         fillAllPages()
     }
 
-    private func syncSettings() {
+    /// Switches, popups, hotkey, and the icon picker. Does not rebuild Models or Settings cards.
+    private func syncSettingsControls() {
         let d = UserDefaults.standard
         reminderSwitch.state = d.bool(forKey: "reminderOn") ? .on : .off
         reminderDelay.selectItem(at: Self.delays.firstIndex(of: d.integer(forKey: "reminderMinutes")) ?? 3)
@@ -1892,14 +2001,87 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if let i = AudioPref.qualities.firstIndex(where: { $0.id == AudioPref.quality }) {
             audioQualityPopup.selectItem(at: i)
         }
-        refreshScheme()
-        refreshNamer()
         syncHotKey()
-        refreshDownloads()
         iconPicker.sync()
+    }
+
+    private func modelChoiceRebuildKey() -> String {
+        let ids = currentModelIds()
+        return "\(ids.fast)\t\(ids.accurate)"
+    }
+
+    private func cloudClientsRebuildKey() -> String {
+        let store = loadCloudStore()
+        let clients = store.clients.map { client in
+            let key = cloudHasKey(client.id) ? "1" : "0"
+            return "\(client.id)\t\(client.name)\t\(client.model)\t\(client.check ?? "")\t\(key)"
+        }.joined(separator: "\n")
+        return "\(store.draft ?? "")\t\(store.accurate ?? "")\n\(clients)"
+    }
+
+    private func namingSchemeRebuildKey() -> String {
+        let scheme = loadNamingScheme()
+        return "\(scheme.preset)\t\(scheme.tokens.joined(separator: "\u{1e}"))"
+    }
+
+    private func downloadInputsRebuildKey() -> String {
+        let ids = currentModelIds()
+        return "\(ids.fast)\t\(ids.accurate)\t\(currentDiarizer())\t\(accurateHost())\t\(namerBusy ? "1" : "0")"
+    }
+
+    private func modelsRebuildKey() -> String {
+        [modelChoiceRebuildKey(), cloudClientsRebuildKey(), namingSchemeRebuildKey(), downloadInputsRebuildKey(),
+         catalog == nil ? "0" : "1"].joined(separator: "\n")
+    }
+
+    private func settingsRebuildKey() -> String {
+        namingSchemeRebuildKey()
+    }
+
+    /// Marketplace, cloud clients, naming, lecture naming, and On this Mac.
+    private func rebuildModelsPage() {
+        fillModelsSchemeCard()
+        refreshNamer()
+        refreshDownloads()
         refreshCloudClients()
-        guard catalog != nil else { return }
-        refreshMarket()
+        if catalog != nil { refreshMarket() }
+        lastModelsRebuildKey = modelsRebuildKey()
+    }
+
+    private func rebuildSettingsPage() {
+        fillSettingsSchemeCard()
+        lastSettingsRebuildKey = settingsRebuildKey()
+    }
+
+    /// Opening Models rebuilds that page only when its inputs changed. Settings cards stay as they are.
+    private func syncModelsPage() {
+        namingSchemeWindow?.sync()
+        if lastModelsRebuildKey != modelsRebuildKey() {
+            rebuildModelsPage()
+        } else {
+            // Download files can land without those inputs changing. Keep the cached list, then read again.
+            requestModelInventory()
+        }
+    }
+
+    /// Opening Settings rebuilds the naming card only when the scheme changed. The marketplace stays as it is.
+    private func syncSettingsPage() {
+        namingSchemeWindow?.sync()
+        if lastSettingsRebuildKey != settingsRebuildKey() {
+            rebuildSettingsPage()
+        }
+    }
+
+    private func syncSettings() {
+        syncSettingsControls()
+        switch current {
+        case .models:
+            syncModelsPage()
+        case .settings:
+            syncSettingsPage()
+        default:
+            break
+        }
     }
 
     private func namerOption() -> ModelOption? {
@@ -1907,8 +2089,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
 
     private func namerDownloaded() -> Bool {
-        let ids = currentModelIds()
-        let inv = readModelInventory(fast: ids.fast, accurate: ids.accurate)
+        guard let inv = lastModelInventory else { return false }
         let repo = namerOption()?.mlx ?? "mlx-community/Qwen3-0.6B-4bit"
         return inv.items.contains { $0.id == "hf:\(repo)" }
     }
@@ -1964,9 +2145,18 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
 
     private func refreshScheme() {
-        fillModelsSchemeCard()
-        fillSettingsSchemeCard()
         namingSchemeWindow?.sync()
+        // Init and a dump fill both cards. A naming change rebuilds the page on screen and leaves the other until it opens.
+        let fillModels = fillingAllPages || current != .settings
+        let fillSettings = fillingAllPages || current != .models
+        if fillModels {
+            fillModelsSchemeCard()
+            if lastModelsRebuildKey != nil { lastModelsRebuildKey = modelsRebuildKey() }
+        }
+        if fillSettings {
+            fillSettingsSchemeCard()
+            if lastSettingsRebuildKey != nil { lastSettingsRebuildKey = settingsRebuildKey() }
+        }
     }
 
     private func fillModelsSchemeCard() {
@@ -2038,10 +2228,45 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         refreshScheme()
     }
 
+    /// Paint the last inventory now, then read models.py off the main thread and update On this Mac.
     private func refreshDownloads() {
-        downloadsCard.removeAllRows()
+        paintDownloads(lastModelInventory)
+        requestModelInventory()
+    }
+
+    private func requestModelInventory() {
+        modelInventoryEpoch += 1
+        let epoch = modelInventoryEpoch
         let ids = currentModelIds()
-        let inv = readModelInventory(fast: ids.fast, accurate: ids.accurate)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let inv = readModelInventory(fast: ids.fast, accurate: ids.accurate)
+            DispatchQueue.main.async {
+                guard epoch == self.modelInventoryEpoch else { return }
+                self.lastModelInventory = inv
+                self.modelInventoryApplied = epoch
+                self.paintDownloads(inv)
+                self.refreshNamer()
+            }
+        }
+    }
+
+    /// Self-test dumps need the real On this Mac list. Spin the run loop until the background inventory lands.
+    private func waitForModelInventory() {
+        if modelInventoryEpoch == 0 { refreshDownloads() }
+        while modelInventoryApplied < modelInventoryEpoch {
+            RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+        }
+    }
+
+    private func paintDownloads(_ inv: ModelInventory?) {
+        downloadsCard.removeAllRows()
+        guard let inv else {
+            downloadsNote.stringValue = "Reading downloaded models…"
+            downloadsCard.add(formRow("Reading downloads…",
+                                      subtitle: "The list comes from models.py next to the pipeline."),
+                              separatorInset: 48)
+            return
+        }
         if let error = inv.error, !error.isEmpty {
             downloadsNote.stringValue = error
             downloadsCard.add(formRow("Could not read downloaded models",
@@ -2104,22 +2329,28 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             alert.messageText = "Could not remove the download"
             alert.informativeText = result.error
             alert.runModal()
+        } else if let inv = lastModelInventory {
+            lastModelInventory = ModelInventory(total: inv.total, unused: inv.unused, unusedBytes: inv.unusedBytes,
+                                                items: inv.items.filter { $0.id != id }, error: inv.error)
         }
         refreshDownloads()
     }
 
     @objc private func removeUnusedDownloads() {
-        let ids = currentModelIds()
-        let inv = readModelInventory(fast: ids.fast, accurate: ids.accurate)
-        guard inv.unusedBytes > 0 else { return }
+        guard let inv = lastModelInventory, inv.unusedBytes > 0 else { return }
         guard confirmRemove("Remove unused downloads?",
                             "This frees \(inv.unused). Models in use stay. A removed model downloads again the next time it is needed.") else { return }
+        let ids = currentModelIds()
         let result = runModelsPy(["prune"] + modelInventoryArgs(fast: ids.fast, accurate: ids.accurate))
         if !result.ok {
             let alert = NSAlert()
             alert.messageText = "Could not remove unused downloads"
             alert.informativeText = result.error
             alert.runModal()
+        } else {
+            lastModelInventory = ModelInventory(total: inv.total, unused: inv.unused, unusedBytes: 0,
+                                                items: inv.items.filter { !($0.canRemove && $0.status != "In use") },
+                                                error: inv.error)
         }
         refreshDownloads()
     }
@@ -2266,7 +2497,12 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         fillSchedule()
         fillDictionary()
         fillIntegrations()
-        syncSettings()
+        fillingAllPages = true
+        syncSettingsControls()
+        namingSchemeWindow?.sync()
+        rebuildModelsPage()
+        rebuildSettingsPage()
+        fillingAllPages = false
     }
 
     private func fillVisiblePage() {
@@ -2280,11 +2516,13 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         case .dictionary:
             fillDictionary()
         case .models:
-            syncSettings()
+            syncSettingsControls()
+            syncModelsPage()
         case .integrations:
             fillIntegrations()
         case .settings:
-            syncSettings()
+            syncSettingsControls()
+            syncSettingsPage()
         }
     }
 
@@ -2325,6 +2563,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     /// `image` is the window on its first page, and next to it one PNG per page.
     func dump(toText text: URL, image: URL) {
         fillAllPages()
+        waitForModelInventory()
         var lines: [String] = []
         func walk(_ v: NSView) {
             if v.isHidden { return }
@@ -2391,6 +2630,84 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         guard current != .lectures, let doc = pages[current]?.scroll.documentView else { return }
         doc.scroll(.zero)
         pages[current]?.scroll.reflectScrolledClipView(pages[current]!.scroll.contentView)
+    }
+
+    /// UI test: fill from the fixture files and lay the window out off screen.
+    func uitestPrepare() {
+        fill(PipelineStatus(health: ["Checking…"]))
+        fill(readPipelineStatus())
+        window.appearance = NSAppearance(named: .aqua)
+        window.setContentSize(NSSize(width: 900, height: 640))
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    func uitestSelect(_ page: Page) {
+        select(page)
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    func uitestSearch(_ query: String) {
+        recordings.uitestSearch(query)
+        window.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    func uitestOpenLecture(row: Int) {
+        recordings.uitestOpenRow(row)
+        window.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    func uitestSeekFirstWord() -> Double? {
+        recordings.uitestSeekFirstWord()
+    }
+
+    func uitestPlayerTime() -> Double {
+        recordings.uitestPlayerTime()
+    }
+
+    func uitestLectureText() -> String {
+        recordings.dumpLines().joined(separator: "\n")
+    }
+
+    func uitestPageText() -> String {
+        if current == .lectures { return recordings.dumpLines().joined(separator: "\n") }
+        var lines: [String] = [current.title]
+        func walk(_ v: NSView) {
+            if v.isHidden { return }
+            if let t = v as? NSTextField { lines.append(t.stringValue); return }
+            if let b = v as? NSPopUpButton { lines.append("[popup] \(b.titleOfSelectedItem ?? "")"); return }
+            if let b = v as? NSButton {
+                if !b.title.isEmpty { lines.append(b.title) }
+                else if let tip = b.toolTip, !tip.isEmpty { lines.append(tip) }
+                return
+            }
+            v.subviews.forEach(walk)
+        }
+        walk(pages[current]!.column)
+        return lines.joined(separator: "\n")
+    }
+
+    /// Picture of the page on screen, without walking every other page.
+    func uitestSnapshot(image: URL) {
+        window.appearance = NSAppearance(named: .aqua)
+        let view: NSView = current == .lectures ? recordings : (pages[current]!.scroll.documentView ?? window.contentView!)
+        view.layoutSubtreeIfNeeded()
+        view.layoutSubtreeIfNeeded()
+        guard view.bounds.width > 1, view.bounds.height > 1,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance {
+            NSColor.windowBackgroundColor.setFill()
+            view.bounds.fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: image)
+        let windowURL = image.deletingLastPathComponent()
+            .appendingPathComponent(image.deletingPathExtension().lastPathComponent + "-window.png")
+        dumpWindowImage(window, windowURL)
     }
 }
 

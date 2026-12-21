@@ -155,8 +155,19 @@ enum MicInput {
     }
 }
 
+/// The microphone recorder, or a file standing in for it. Both write the same 48 kHz CAF.
+protocol LectureRecorder: AnyObject {
+    var deviceName: String { get }
+    var averagePower: Float { get }
+    var currentTime: TimeInterval { get }
+    var writeError: String? { get }
+    var onStopped: ((Error?) -> Void)? { get set }
+    func start() throws
+    func stop()
+}
+
 /// Records one microphone to a 48 kHz mono PCM CAF, metering like `AVAudioRecorder`.
-final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
+final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, LectureRecorder {
     let url: URL
     let deviceName: String
     var onStopped: ((Error?) -> Void)?
@@ -365,6 +376,251 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate 
         }
         if peak <= 1e-8 { return -160 }
         return 20 * log10(peak)
+    }
+}
+
+/// Peak dB of a PCM buffer, same scale as `MicRecorder.averagePower`.
+func lectureMicPowerDB(_ buffer: AVAudioPCMBuffer) -> Float {
+    let frames = Int(buffer.frameLength)
+    let channels = Int(buffer.format.channelCount)
+    guard frames > 0, channels > 0 else { return -160 }
+    var peak: Float = 0
+    if let data = buffer.floatChannelData {
+        if buffer.format.isInterleaved {
+            let ptr = data[0]
+            for i in 0..<(frames * channels) { peak = max(peak, abs(ptr[i])) }
+        } else {
+            for c in 0..<channels {
+                let ptr = data[c]
+                for i in 0..<frames { peak = max(peak, abs(ptr[i])) }
+            }
+        }
+    } else if let data = buffer.int16ChannelData {
+        let scale: Float = 1 / 32768
+        if buffer.format.isInterleaved {
+            let ptr = data[0]
+            for i in 0..<(frames * channels) { peak = max(peak, abs(Float(ptr[i]) * scale)) }
+        } else {
+            for c in 0..<channels {
+                let ptr = data[c]
+                for i in 0..<frames { peak = max(peak, abs(Float(ptr[i]) * scale)) }
+            }
+        }
+    }
+    if peak <= 1e-8 { return -160 }
+    return 20 * log10(peak)
+}
+
+/// Plays a saved audio file into the same 48 kHz CAF the microphone writes.
+/// Realtime pacing matches a live mic; `--fast` writes as soon as the file can be read.
+final class FileMicRecorder: NSObject, LectureRecorder {
+    let url: URL
+    let source: URL
+    let deviceName: String
+    var onStopped: ((Error?) -> Void)?
+    var onFinished: (() -> Void)?
+    var realtime = true
+    var silenceAfterFile = true
+
+    private let feedQueue = DispatchQueue(label: "lectern.file-mic")
+    private let lock = NSLock()
+    private var file: AVAudioFile?
+    private var converter: AVAudioConverter?
+    private var accepting = false
+    private var peakDB: Float = -160
+    private var framesWritten: Int64 = 0
+    private var lastWriteError: String?
+    private var processingFormat: AVAudioFormat
+    private var finishedFile = false
+
+    init(url: URL, source: URL) throws {
+        self.url = url
+        self.source = source
+        self.deviceName = "File: \(source.lastPathComponent)"
+        guard FileManager.default.isReadableFile(atPath: source.path) else {
+            throw NSError(domain: "lectern", code: 30,
+                          userInfo: [NSLocalizedDescriptionKey: "could not read \(source.lastPathComponent)"])
+        }
+        guard let placeholder = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48_000,
+                                              channels: 1, interleaved: false) else {
+            throw NSError(domain: "lectern", code: 31,
+                          userInfo: [NSLocalizedDescriptionKey: "could not make the file-mic audio format"])
+        }
+        self.processingFormat = placeholder
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 48_000,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
+        ]
+        super.init()
+        try? FileManager.default.removeItem(at: url)
+        let writer = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        file = writer
+        processingFormat = writer.processingFormat
+        _ = try AVAudioFile(forReading: source)
+    }
+
+    var averagePower: Float {
+        lock.lock(); defer { lock.unlock() }
+        return peakDB
+    }
+
+    var currentTime: TimeInterval {
+        lock.lock(); defer { lock.unlock() }
+        return Double(framesWritten) / 48_000
+    }
+
+    var writeError: String? {
+        lock.lock(); defer { lock.unlock() }
+        return lastWriteError
+    }
+
+    var fileDidFinish: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return finishedFile
+    }
+
+    func start() throws {
+        lock.lock()
+        accepting = true
+        peakDB = -160
+        lastWriteError = nil
+        framesWritten = 0
+        finishedFile = false
+        lock.unlock()
+        feedQueue.async { [weak self] in self?.feed() }
+    }
+
+    func stop() {
+        lock.lock(); accepting = false; lock.unlock()
+        feedQueue.sync {
+            file = nil
+            converter = nil
+        }
+    }
+
+    private func feed() {
+        let reader: AVAudioFile
+        do {
+            reader = try AVAudioFile(forReading: source)
+        } catch {
+            fail(error)
+            return
+        }
+        let chunk: AVAudioFrameCount = 4096
+        while true {
+            lock.lock(); let go = accepting; lock.unlock()
+            guard go else { return }
+            guard let input = AVAudioPCMBuffer(pcmFormat: reader.processingFormat, frameCapacity: chunk) else {
+                fail(NSError(domain: "lectern", code: 32,
+                             userInfo: [NSLocalizedDescriptionKey: "could not read \(source.lastPathComponent)"]))
+                return
+            }
+            if reader.framePosition >= reader.length {
+                input.frameLength = 0
+            } else {
+                do {
+                    try reader.read(into: input, frameCount: chunk)
+                } catch {
+                    // AVAudioFile throws eofErr (-39) at the end of some files.
+                    input.frameLength = 0
+                }
+            }
+            if input.frameLength == 0 {
+                lock.lock()
+                let firstEnd = !finishedFile
+                finishedFile = true
+                let keepGoing = silenceAfterFile && accepting
+                lock.unlock()
+                if firstEnd { DispatchQueue.main.async { self.onFinished?() } }
+                if !keepGoing { return }
+                writeSilence(frames: 4800)
+                if realtime { Thread.sleep(forTimeInterval: 0.1) }
+                continue
+            }
+            do {
+                try write(input)
+            } catch {
+                lock.lock(); lastWriteError = error.localizedDescription; lock.unlock()
+            }
+            if realtime {
+                let seconds = Double(input.frameLength) / max(reader.processingFormat.sampleRate, 1)
+                if seconds > 0 { Thread.sleep(forTimeInterval: seconds) }
+            }
+        }
+    }
+
+    private func writeSilence(frames: AVAudioFrameCount) {
+        guard let silent = AVAudioPCMBuffer(pcmFormat: processingFormat, frameCapacity: frames) else { return }
+        silent.frameLength = frames
+        if let data = silent.floatChannelData {
+            memset(data[0], 0, Int(frames) * MemoryLayout<Float>.size)
+        }
+        do { try writeConverted(silent) } catch {
+            lock.lock(); lastWriteError = error.localizedDescription; lock.unlock()
+        }
+    }
+
+    private func write(_ buffer: AVAudioPCMBuffer) throws {
+        let converted = try convert(buffer, to: processingFormat)
+        try writeConverted(converted)
+    }
+
+    private func writeConverted(_ converted: AVAudioPCMBuffer) throws {
+        guard let file, converted.frameLength > 0 else { return }
+        try file.write(from: converted)
+        let db = lectureMicPowerDB(converted)
+        lock.lock()
+        peakDB = db
+        framesWritten += Int64(converted.frameLength)
+        lock.unlock()
+    }
+
+    private func fail(_ error: Error) {
+        lock.lock(); accepting = false; lastWriteError = error.localizedDescription; lock.unlock()
+        DispatchQueue.main.async { self.onStopped?(error) }
+    }
+
+    private func convert(_ buffer: AVAudioPCMBuffer, to format: AVAudioFormat) throws -> AVAudioPCMBuffer {
+        if buffer.format.sampleRate == format.sampleRate,
+           buffer.format.channelCount == format.channelCount,
+           buffer.format.commonFormat == format.commonFormat,
+           buffer.format.isInterleaved == format.isInterleaved {
+            return buffer
+        }
+        if converter == nil || converter?.inputFormat != buffer.format || converter?.outputFormat != format {
+            converter = AVAudioConverter(from: buffer.format, to: format)
+        }
+        guard let converter else {
+            throw NSError(domain: "lectern", code: 33,
+                          userInfo: [NSLocalizedDescriptionKey: "could not convert file-mic audio"])
+        }
+        let ratio = format.sampleRate / max(buffer.format.sampleRate, 1)
+        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32
+        guard let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: max(capacity, 1)) else {
+            throw NSError(domain: "lectern", code: 34,
+                          userInfo: [NSLocalizedDescriptionKey: "could not convert file-mic audio"])
+        }
+        var consumed = false
+        var convError: NSError?
+        let status = converter.convert(to: out, error: &convError) { _, inputStatus in
+            if consumed {
+                inputStatus.pointee = .noDataNow
+                return nil
+            }
+            consumed = true
+            inputStatus.pointee = .haveData
+            return buffer
+        }
+        if status == .error {
+            throw convError ?? NSError(domain: "lectern", code: 35,
+                                       userInfo: [NSLocalizedDescriptionKey: "could not convert file-mic audio"])
+        }
+        return out
     }
 }
 

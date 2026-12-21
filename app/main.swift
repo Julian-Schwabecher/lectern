@@ -1388,7 +1388,7 @@ func refreshPipelineAgents() -> [String] {
 
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem!
-    private var recorder: MicRecorder?
+    private var recorder: LectureRecorder?
     private var systemRecorder: SystemAudioRecorder?
     private var recordSource: RecordSource?
     /// Capture facts written beside the saved audio, then copied into the transcript JSON.
@@ -1405,17 +1405,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var skipSystemAudioPicker = false   // self-test picks the app itself
     private var systemStartID = UUID()
     private var startedAt: Date?
-    private var isRecording: Bool { recorder != nil || systemRecorder != nil || systemAudioStarting }
+    var isRecording: Bool { recorder != nil || systemRecorder != nil || systemAudioStarting }
     /// Self-test: draw the menu bar as if this source were recording, without the microphone.
     private var menuBarLook: RecordSource?
-    private var tempURL: URL?
-    private var name = "Meeting"
+    var tempURL: URL?
+    var name = "Meeting"
     /// The timetable slot this recording matched, if one is on now.
-    private var recordingSlot: ClassSlot?
+    var recordingSlot: ClassSlot?
     /// Marks made while this recording is running. Each is a timestamp beside the audio.
     private var marks: [(t: TimeInterval, label: String)] = []
     private var timer: Timer?
-    private var status = ""
+    var status = ""
     private var worker: Process?
     private var accurateOutput = ""
     private var accurateWatch: Timer?
@@ -1425,7 +1425,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var liveCache: URL?
     private var liveStopFile: URL?
     private var activity: NSObjectProtocol?
-    private var saveDirOverride: URL?
+    var saveDirOverride: URL?
     /// Set while a one-off event is recording: the Inbox subfolder the file is saved into.
     private var recordingEvent: String?
     private var saveDir: URL {
@@ -1458,7 +1458,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var scheduleReview: ScheduleReviewWindow?
     private var uploadFile: URL { workDir.appendingPathComponent("schedule-upload.json") }
 
-    private func statusWindow() -> StatusWindow {
+    func statusWindow() -> StatusWindow {
         if let w = statusWindowCache { return w }
         let w = StatusWindow()
         w.live = { [unowned self] in
@@ -1562,7 +1562,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.addObserver(forName: AppIcon.didChange, object: nil, queue: .main) { [weak self] _ in
             self?.refresh()
         }
-        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") }) {
+        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) {
             LecternUpdates.shared.isRecording = { [weak self] in self?.isRecording ?? false }
             LecternUpdates.shared.start()
             AppIcon.start()   // the colour chosen in Settings
@@ -1605,6 +1605,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             beginRecording()   // straight in: the test is about threading and file handling, not permission
             if lidTest { fakeLidCloseAt = Date().addingTimeInterval(2) }
             if marksTest {
+                // The 1 s clock stops a mic recording when the lid is shut. The deadline
+                // mark is at 1.2 s, so a closed lid would end the take first and drop it.
+                fakeLidCloseAt = Date.distantFuture
                 Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { _ in self.mark("didn't follow") }
                 Timer.scheduledTimer(withTimeInterval: 0.8, repeats: false) { _ in self.mark("this matters") }
                 Timer.scheduledTimer(withTimeInterval: 1.2, repeats: false) { _ in self.mark("deadline") }
@@ -1791,7 +1794,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             exit(0)
         }
         // `--selftest-system-audio <folder>`: the Inbox file format, the lid rule for this mode,
-        // the menu, and a real capture when Screen & System Audio Recording is already allowed.
+        // the menu, and a real capture when Screen & System Audio Recording is already allowed
+        // and a display or app window is available.
         if let i = args.firstIndex(of: "--selftest-system-audio"), i + 1 < args.count {
             selftestSystemAudio(URL(fileURLWithPath: args[i + 1]))
             return
@@ -1886,7 +1890,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                 image: out.appendingPathComponent("integrations.png"))
             exit(0)
         }
-        if args.contains(where: { $0.hasPrefix("--selftest") }) { return }
+        // `--uitest-flow <audio> <folder>`: play a file through the mic recorder, save, write flow.json.
+        // `--uitest-ui <folder>`: click through the window off screen, with pictures and timings.
+        if let i = args.firstIndex(of: "--uitest-flow"), i + 2 < args.count {
+            uitestFlow(audio: URL(fileURLWithPath: args[i + 1]), out: URL(fileURLWithPath: args[i + 2]),
+                       fast: args.contains("--fast"), className: uitestClassName(args))
+            return
+        }
+        if let i = args.firstIndex(of: "--uitest-ui"), i + 1 < args.count {
+            uitestUI(out: URL(fileURLWithPath: args[i + 1]),
+                     script: args.firstIndex(of: "--script").flatMap { $0 + 1 < args.count ? URL(fileURLWithPath: args[$0 + 1]) : nil },
+                     repeats: uitestRepeats(args))
+            return
+        }
+        if args.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) { return }
         if offerMoveToApplications() {
             NSApp.terminate(nil)
             return
@@ -2572,6 +2589,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// File format, lid rule, menu titles, and a capture when permission is already granted.
+    /// A closed lid or a missing display is reported in capture.txt; the writer, lid rule and menu still have to pass.
     private func selftestSystemAudio(_ folder: URL) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var problems: [String] = []
@@ -2613,6 +2631,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if SystemAudioApps.preferred(in: listed, frontBundleID: Bundle.main.bundleIdentifier, lastBundleID: nil)?.bundleID != "com.apple.Safari" {
             problems.append("a lecture app should be the default when Lectern itself is front")
         }
+        // This Mac may have hidden the item; the self-test checks the menu as the app ships, without saving that.
+        var menuArgs = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        menuArgs[MenuBarPref.showKey] = true
+        menuArgs[MenuBarPref.recordKey] = true
+        menuArgs[MenuBarPref.systemAudioKey] = true
+        menuArgs[MenuBarPref.oneOffKey] = true
+        menuArgs[MenuBarPref.openKey] = true
+        menuArgs[MenuBarPref.quitKey] = true
+        menuArgs[MenuBarPref.orderKey] = MenuBarPref.defaultOrder.joined(separator: ",")
+        UserDefaults.standard.setVolatileDomain(menuArgs, forName: UserDefaults.argumentDomain)
+        applyMenuBar()
         let menu = menuDump()
         try? menu.write(to: folder.appendingPathComponent("menu.txt"), atomically: true, encoding: .utf8)
         if !menu.contains("Record system audio") {
@@ -2631,10 +2660,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             exit(all.isEmpty ? 0 : 1)
         }
 
-        guard SystemAudioCapture.allowed else {
-            try? "skipped: Screen & System Audio Recording is not allowed yet"
+        func skipCapture(_ reason: String) {
+            try? "skipped: \(reason)"
                 .write(to: folder.appendingPathComponent("capture.txt"), atomically: true, encoding: .utf8)
             finish()
+        }
+
+        func captureBlocked(_ text: String) -> Bool {
+            let s = text.lowercased()
+            return s.contains("no display") || s.contains("no window") || s.contains("not allowed")
+                || s.contains("permission") || s.contains("no app available")
+        }
+
+        guard SystemAudioCapture.allowed else {
+            skipCapture("Screen & System Audio Recording is not allowed yet")
             return
         }
 
@@ -2648,18 +2687,37 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         player.arguments = ["/System/Library/Sounds/Glass.aiff"]
         try? player.run()
         Task { @MainActor in
-            let apps = (try? await SystemAudioCapture.shareableApps()) ?? []
-            let pick = apps.first(where: { $0.bundleID.localizedCaseInsensitiveContains("afplay") || $0.name.localizedCaseInsensitiveContains("afplay") })
-                ?? SystemAudioApps.preferred(in: apps,
-                                             frontBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-                                             lastBundleID: nil)
-            guard let pick else {
-                self.status = "no app available to capture"
-                return
+            do {
+                let content = try await SystemAudioCapture.shareableContent()
+                let apps = SystemAudioCapture.apps(from: content)
+                let pool = SystemAudioCapture.hasDisplay(content)
+                    ? apps
+                    : apps.filter { SystemAudioCapture.hasWindow(content, bundleID: $0.bundleID) }
+                let pick = pool.first(where: { $0.bundleID.localizedCaseInsensitiveContains("afplay") || $0.name.localizedCaseInsensitiveContains("afplay") })
+                    ?? SystemAudioApps.preferred(in: pool,
+                                                 frontBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+                                                 lastBundleID: nil)
+                    ?? SystemAudioApps.preferred(in: apps,
+                                                 frontBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+                                                 lastBundleID: nil)
+                guard let pick else {
+                    self.status = content.displays.isEmpty
+                        ? "no display to capture system audio from"
+                        : "no app available to capture"
+                    return
+                }
+                if !SystemAudioCapture.canCapture(content, bundleID: pick.bundleID) {
+                    self.status = "no display to capture system audio from"
+                    return
+                }
+                self.systemAudioBundleID = pick.bundleID
+                self.systemAudioAppName = pick.name
+                self.beginSystemAudioRecording()
+            } catch {
+                self.status = SystemAudioCapture.isUnavailable(error) || !SystemAudioCapture.allowed
+                    ? error.localizedDescription
+                    : "Could not record system audio: \(error.localizedDescription)"
             }
-            self.systemAudioBundleID = pick.bundleID
-            self.systemAudioAppName = pick.name
-            self.beginSystemAudioRecording()
         }
         Timer.scheduledTimer(withTimeInterval: 6, repeats: false) { _ in
             player.terminate()
@@ -2669,6 +2727,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return
             }
             if self.systemRecorder == nil {
+                if captureBlocked(self.status) {
+                    skipCapture(self.status.isEmpty ? "no display to capture system audio from" : self.status)
+                    return
+                }
                 finish(["lid close stopped system audio, or capture never started: \(self.status)"])
                 return
             }
@@ -2924,7 +2986,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refresh()
     }
 
-    private func refresh() {
+    func refresh() {
         guard let b = item.button else { return }
         b.imagePosition = .imageLeading
         let recording = isRecording || menuBarLook != nil
@@ -3099,6 +3161,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func start() {
+        if fileMicSource() != nil { beginRecording(); return }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: beginRecording()
         case .notDetermined:
@@ -3115,10 +3178,51 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
     }
 
-    private func beginRecording() {
+    func beginRecording() {
         // PCM CAF stays readable while the lecture is still being written. Stop converts it to the Inbox m4a.
         // Settings → Audio picks the input. Automatic uses this Mac's mic, or a desk mic, while AirPods are connected.
+        // `--file-mic` / LECTERN_FILE_MIC plays a saved file through this same path.
         let url = workDir.appendingPathComponent("meeting-\(UUID().uuidString).caf")
+        if let source = fileMicSource() {
+            do {
+                let made = try FileMicRecorder(url: url, source: source)
+                made.realtime = !CommandLine.arguments.contains("--fast") && env["LECTERN_FILE_MIC_FAST"] != "1"
+                made.silenceAfterFile = !CommandLine.arguments.contains("--uitest-flow")
+                made.onStopped = { [weak self] error in
+                    guard let self, self.recorder === made else { return }
+                    self.stop()
+                    if let error {
+                        self.status = "File mic stopped: \(error.localizedDescription)"
+                    } else {
+                        self.status = "File mic stopped"
+                    }
+                    self.refresh()
+                }
+                made.onFinished = { [weak self] in
+                    guard let self, self.recorder === made else { return }
+                    if CommandLine.arguments.contains("--uitest-flow") { self.stop() }
+                }
+                try made.start()
+                recorder = made; recordSource = .microphone; tempURL = url; startedAt = Date(); status = ""; silentSeconds = 0
+                captureMode = "mic"
+                captureInputName = made.deviceName
+                captureInputUID = "file-mic"
+                captureAutomatic = false
+                captureVolume = nil
+                silentSpans = []
+                silentOpen = nil
+                marks = []
+                closeBanner()
+                startRecordingClock()
+                startLiveDraft(audio: url)
+                refresh()
+            } catch {
+                status = "Could not start recording: \(error.localizedDescription)"
+                recordingEvent = nil
+                refresh()
+            }
+            return
+        }
         let devices = MicInput.rankedCaptureDevices()
         guard !devices.isEmpty else {
             status = "No microphone found"
@@ -3364,8 +3468,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var fakeLidCloseAt: Date?   // self-test only
 
     /// True when the laptop lid is shut (IOPMrootDomain's AppleClamshellState).
+    /// LECTERN_TEST_LID=open or closed pins the answer for the test bed.
     private func lidClosed() -> Bool {
         if let t = fakeLidCloseAt { return Date() >= t }
+        if let forced = env["LECTERN_TEST_LID"], !forced.isEmpty {
+            return forced == "closed"
+        }
         let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
         guard root != 0 else { return false }
         defer { IOObjectRelease(root) }
@@ -3501,7 +3609,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// A mark during class: timestamp from the recorder, or from the start of this Mac's audio.
-    private func mark(_ label: String) {
+    func mark(_ label: String) {
         guard isRecording, let tmp = tempURL else { return }
         let t = recorder?.currentTime ?? Date().timeIntervalSince(startedAt ?? Date())
         marks.append((t, label))
@@ -3650,7 +3758,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func stop() {
+    @objc func stop() {
         guard isRecording, let tmp = tempURL else { return }
         systemStartID = UUID()
         closeSilentSpan()

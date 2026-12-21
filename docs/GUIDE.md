@@ -476,6 +476,9 @@ labs, office hours and the like are left out.
   lectures in `app/testdata/lectures/`. `--transcribe` also runs the fast pass on a few clips.
   `--selftest-status <folder>` draws that window with the real data, with no mic,
   to `<folder>/status.png`.
+  `app/uitest.sh` plays a saved audio file through the mic recorder, checks the
+  Inbox file and sidecars, then clicks through the window off screen and writes
+  pictures and timings.
   `open -a Lectern --args --test-reminder` shows a sample banner for
   20 s; its Record button only writes a log line.
 
