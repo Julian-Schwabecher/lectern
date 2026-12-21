@@ -32,7 +32,7 @@ The Markdown looks like this:
 **Instructor** [04:18]: Good question. No, only that they have the same limit at that point…
 ```
 
-The header lists each speaker, their talk time, and the first thing they said, so you can tell who "Speaker 2" is. Turns follow the speaker, then split on sentence ends into paragraphs of about a minute.
+The header lists each speaker, their talk time, and the first thing they said, so you can tell who "Speaker 2" is. Turns follow the speaker, then split on sentence ends into paragraphs of about a minute. On a lecture, another speaker is kept only when they ask a question.
 
 Unclear stretches stay marked `[unclear]`. After the accurate pass, a course recording also gets an audio-quality line in the header: `good`, `fair`, or `poor`, with the words per minute and how many turns the accurate model failed on. Clear lectures run 100–190 words a minute; very noisy ones come out near 70. *Poor* (under 85 words a minute, or more than 12% of turns failed) also sends a notification, because an instructor recording of that lecture, if there is one, will be more accurate.
 
@@ -69,6 +69,15 @@ A rename moves the transcript's whole family of files and its course-folder copi
 Longest recordings go first, so where two land on one name the lecture keeps the plain one and a scrap gets ` (2)`.
 
 After the accurate pass, when one voice has at least 60% of the talking time (true of every lecture so far), it is labelled **Instructor**, and the others **Student 1, 2, …** in the order they first speak. Other recordings keep `Speaker N`. To rename speakers, find and replace `Speaker 2` → `Alex` in the Markdown.
+
+On a lecture, the transcript keeps the instructor in full, and keeps another speaker when that turn is a question, such as "Does the squeeze theorem need both bounds?" Speech recognition often drops the question mark, so a turn that starts like a question is kept as well. Remaining students are numbered again from Student 1. Tutorials, practicals, events, and meetings keep every speaker. The draft uses the same lecture cut, so the recording is readable the same day.
+
+```sh
+./transcribe_meetings.py --questions --dry-run
+./transcribe_meetings.py --questions
+```
+
+That rewrites lectures already on disk from the turns already in the JSON, without re-transcribing. The nightly pass does the same.
 
 Until the accurate pass, speakers stay as the draft labelled them. Draft vs Final is the badge on Lectures.
 

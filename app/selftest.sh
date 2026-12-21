@@ -843,6 +843,8 @@ check "confidence: draft scores survive, and a rewritten word loses them" \
   "$(/usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-confidence)" "OK"
 check "chapters: backfill writes breaks onto accurate transcripts only" \
   "$(MEETINGS_DIR="$OUT/chapters" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-chapters | tail -1)" "OK"
+check "questions: lecture transcripts keep other speakers only when they ask a question" \
+  "$(MEETINGS_DIR="$OUT/questions" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-questions | tail -1)" "OK"
 check "slot: transcript JSON keeps course, meeting, room, and scheduled start" \
   "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 -c '
 import json, sys

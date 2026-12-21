@@ -24,7 +24,7 @@ After the file is in the Inbox, the fast pass writes the first transcript. Befor
 
 The same pass labels who spoke when, with pyannote community-1 by default, or NVIDIA Nemotron 3 if you pick that in Advanced settings…. A headcount in the file name, such as `Game night (5 people)`, helps those labels. If Qwen3-0.6B is on this Mac, it reads the transcript and writes a short topic for the file name. Transcription is not blocked if that naming model is missing.
 
-The header of the Markdown file says **Fast draft**. You also get `.srt` subtitles and `.json`. A recording Lectern itself saved skips the 60-second Inbox settle wait. Dropped files still wait until they have been unchanged that long.
+The header of the Markdown file says **Fast draft**. You also get `.srt` subtitles and `.json`. On a lecture, the draft keeps another speaker only when they ask a question. The accurate pass still rereads every speaker. A recording Lectern itself saved skips the 60-second Inbox settle wait. Dropped files still wait until they have been unchanged that long.
 
 The fast pass starts soon after a recording lands, on battery too, unless you change when transcription runs in More settings…. Speed on an M3 is about 80 seconds per 47-minute lecture, so 10 hours of audio takes roughly 20 minutes.
 
@@ -52,7 +52,7 @@ To run the accurate pass right now, regardless of time or power:
 
 ## After the accurate pass
 
-On a course recording where one voice has at least 60% of the talking time, that voice is labelled **Instructor**, and the others **Student 1**, **Student 2**, and so on, in the order they first speak. Other recordings keep `Speaker N`.
+On a course recording where one voice has at least 60% of the talking time, that voice is labelled **Instructor**, and the others **Student 1**, **Student 2**, and so on, in the order they first speak. Other recordings keep `Speaker N`. On a lecture, another speaker is then kept only when they ask a question. Tutorials, practicals, events, and meetings keep every speaker.
 
 The header also gets an audio-quality line: `good`, `fair`, or `poor`, with the words per minute and how many turns the accurate model failed on. Clear lectures run 100–190 words a minute; very noisy ones come out near 70. *Poor* (under 85 words a minute, or more than 12% of turns failed) also sends a notification.
 

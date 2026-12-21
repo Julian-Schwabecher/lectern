@@ -532,7 +532,9 @@ scrap gets ` (2)`.
 After the accurate pass, two more things change in course recordings:
 - **Speaker labels.** When one voice has at least 60% of the talking time (true of every
   lecture so far), it is labelled **Instructor**, and the others **Student 1, 2, …** in the
-  order they first speak. Other recordings keep `Speaker N`.
+  order they first speak. Other recordings keep `Speaker N`. On a lecture, another speaker
+  is kept only when they ask a question. Tutorials, practicals, events, and meetings keep
+  every speaker.
 - **An audio-quality line** in the header: `good`, `fair` or `poor`, with the words per
   minute and how many turns the accurate model failed on. Clear lectures run 100–190 words a
   minute; very noisy ones come out near 70. *Poor* (under 85 words a minute, or more than 12%
@@ -735,7 +737,8 @@ fields:
 | `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
 | `audio` | Meetings-relative path to the recording after processing (`Processed/…`), or an absolute path when the file was transcribed in place outside Meetings. Older files may still hold an absolute path. `null` if no path was stored |
 | `speakers` | Speaker labels in header order: `Speaker 1`, `Speaker 2`, … |
-| `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute |
+| `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, another speaker is kept only when they ask a question |
+| `all_turns` | Every draft turn, including speech the lecture transcript left out. Present only while a filtered draft is waiting for the accurate pass. Other tools should read `turns` |
 | `acoustics` | Peak, loudness, clipping, and rumble of the 16 kHz WAV the models hear. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
@@ -839,7 +842,8 @@ The accurate JSON keeps the draft fields and adds the rest. `status` becomes
 `asr_model` stays the draft model id. On a course recording where
 one voice has at least 60% of the talking time, `speakers` and each turn's
 `speaker` become `Instructor` and `Student 1`, `Student 2`, … in the order
-they first speak. Other recordings keep `Speaker N`.
+they first speak. Other recordings keep `Speaker N`. On a lecture, `turns` keeps
+another speaker only when they ask a question.
 
 | Field | Meaning |
 |---|---|
@@ -960,6 +964,8 @@ Transcripts already on disk may omit `schema_version`, `status`, `ready`,
 written again: those keys are part of the JSON this version writes.
 `./transcribe_meetings.py --chapters` fills in `chapters` on an accurate
 transcript without rewriting the rest of the file.
+`./transcribe_meetings.py --questions` rewrites a lecture already on disk so
+other speakers stay only when they ask a question.
 `./transcribe_meetings.py --math` writes `math` and `math_spans` onto
 transcripts already on disk, and leaves the spoken `text` as it is.
 `./transcribe_meetings.py --backfill-words [--dry-run] [--limit N]` fills

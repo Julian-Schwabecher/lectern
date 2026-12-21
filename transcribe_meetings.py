@@ -2063,6 +2063,20 @@ def turns_from_json(d: dict) -> list[Turn]:
             for t in d.get("turns") or []]
 
 
+def turn_from_record(t: dict) -> Turn:
+    """A stored turn, with word times and the accurate-pass flags when they are there."""
+    turn = _draft_turn(t)
+    turn.kept_draft = bool(t.get("kept_draft"))
+    turn.alias = bool(t.get("alias"))
+    words_from = t.get("words_from")
+    turn.words_from = words_from if isinstance(words_from, str) else None
+    return turn
+
+
+def turns_from_records(raw: list | None) -> list[Turn]:
+    return [turn_from_record(t) for t in raw or [] if isinstance(t, dict) and "speaker" in t]
+
+
 def chapters_from_json(d: dict) -> dict[int, str]:
     out: dict[int, str] = {}
     for raw in d.get("chapters") or []:
@@ -2339,6 +2353,60 @@ def backfill_math(dry_run: bool) -> int:
         keep_mtime(j, st)
         publish(draft_class(j, d), j.stem, j.parent)
     log(f"{n} transcript(s) {'would get' if dry_run else 'got'} maths LaTeX")
+    return 0
+
+
+def rewrite_lecture_questions(j: Path, dry_run: bool) -> bool:
+    """Drop non-question speech from other speakers on one lecture already on disk."""
+    try:
+        d = json.loads(j.read_text())
+    except (OSError, ValueError):
+        return False
+    if not isinstance(d, dict) or "turns" not in d:
+        return False
+    cls = draft_class(j, d)
+    source = d["all_turns"] if isinstance(d.get("all_turns"), list) and d["all_turns"] else d["turns"]
+    full = turns_from_records(source)
+    shown, stash = lecture_turns(full, cls, j.stem, d.get("meeting"))
+    current = turns_from_records(d.get("turns"))
+    need_stash = stash is not None and is_draft(d) and accurate_pass_due()
+    if _same_turns(shown, current) and bool(d.get("all_turns")) == need_stash:
+        return False
+    log(f"{'would keep' if dry_run else 'keeping'} student questions on "
+        f"{j.parent.relative_to(TRANSCRIPTS) / j.stem if TRANSCRIPTS in j.parents or j.parent == TRANSCRIPTS else j.stem}")
+    if dry_run:
+        return True
+    src = Path(d.get("source") or f"{j.stem}.m4a")
+    audio = lecture_audio(j, d)
+    accurate = is_accurate(d)
+    markers = None
+    if accurate or attached_deck(j, d, audio):
+        markers = slide_markers(shown, cls, j, audio=audio)
+    chapters = chapter_breaks(shown) if accurate else None
+    write_outputs(j.stem, src, shown, float(d.get("duration") or 0), j.parent,
+                  engine=d.get("engine") or "parakeet", audio=audio, cls=cls,
+                  kept=sum(1 for t in shown if t.kept_draft) if accurate else None,
+                  quality=d.get("quality") if isinstance(d.get("quality"), dict) else None,
+                  markers=markers, model=d.get("model"), marks=d.get("marks") or load_marks(audio),
+                  chapters=chapters, status=d.get("status") or "draft",
+                  acoustics=d.get("acoustics") if isinstance(d.get("acoustics"), dict) else None,
+                  slot=slot_fields(d), capture=d.get("capture") if isinstance(d.get("capture"), dict) else None,
+                  all_turns=stash if need_stash else None)
+    publish(cls, j.stem, j.parent)
+    return True
+
+
+def backfill_questions(dry_run: bool) -> int:
+    """On lecture transcripts already on disk, keep other speakers only when they ask a question."""
+    n = 0
+    for j in sorted(TRANSCRIPTS.rglob("*.json")):
+        if j.name.endswith(".fast.json"):
+            continue
+        if rewrite_lecture_questions(j, dry_run):
+            n += 1
+    log(f"{n} lecture transcript(s) {'would keep' if dry_run else 'kept'} only student questions")
+    if not dry_run:
+        write_index()
     return 0
 
 
@@ -2671,6 +2739,21 @@ def stamp_transcript_json(path: Path, status: str) -> None:
     path.write_text(json.dumps(data, indent=2))
 
 
+def _turn_record(t: Turn) -> dict:
+    rec = asdict(t)
+    if not rec["kept_draft"]:
+        del rec["kept_draft"]
+    if not rec["alias"]:
+        del rec["alias"]
+    if rec["words"]:
+        for w in rec["words"]:
+            if not w.get("guessed"):
+                w.pop("guessed", None)
+    if not rec.get("words_from"):
+        rec.pop("words_from", None)
+    return rec
+
+
 def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
                   out_dir: Path, engine: str = "parakeet", audio: Path | None = None,
                   cls: str | None = None, kept: int | None = None,
@@ -2678,13 +2761,14 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
                   model: str | None = None, marks: list[dict] | None = None,
                   chapters: dict[int, str] | None = None, status: str = "draft",
                   acoustics: dict | None = None, slot: dict | None = None,
-                  capture: dict | None = None) -> Path:
+                  capture: dict | None = None, all_turns: list[Turn] | None = None) -> Path:
     """kept: for the accurate pass, how many turns kept the draft's text; quality: its rating;
     markers: turn index -> "▸ Slides: ..." line to put above that turn;
     marks: recording marks, each {"t": seconds, "label": ...};
     chapters: turn index -> heading time, written as ## in the .md and as JSON entries;
     status: `draft` for the fast pass, `accurate` after the accurate pass;
-    acoustics: peak, loudness, clipping, and rumble of the 16 kHz WAV."""
+    acoustics: peak, loudness, clipping, and rumble of the 16 kHz WAV;
+    all_turns: unfiltered draft turns, kept only while the accurate pass still needs them."""
     out_dir.mkdir(parents=True, exist_ok=True)
     speakers = sorted({t.speaker for t in turns}, key=speaker_order)
     talk = {s: sum(t.end - t.start for t in turns if t.speaker == s) for s in speakers}
@@ -2803,20 +2887,10 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
     if chapters:
         data["chapters"] = [{"turn": i, "start": turns[i].start, "heading": h}
                             for i, h in sorted(chapters.items())]
-    data["turns"] = []
-    for t in turns:
-        rec = asdict(t)
-        if not rec["kept_draft"]:
-            del rec["kept_draft"]
-        if not rec["alias"]:
-            del rec["alias"]
-        if rec["words"]:
-            for w in rec["words"]:
-                if not w.get("guessed"):
-                    w.pop("guessed", None)
-        if not rec.get("words_from"):
-            rec.pop("words_from", None)
-        data["turns"].append(rec)
+    data["turns"] = [_turn_record(t) for t in turns]
+    # A filtered lecture draft keeps every speaker here so the accurate pass can reread them.
+    if all_turns is not None:
+        data["all_turns"] = [_turn_record(t) for t in all_turns]
     # Spoken words stay in turns[].text, the Markdown, and the SRT. math / math_spans
     # are the same turns with formulas as LaTeX, for Lectures and other tools.
     import math_latex
@@ -3281,15 +3355,20 @@ def process_file(src: Path) -> Path:
         segs = diarize(wav, tmp, hint)
         labels = assign_speakers(words, segs)
         turns = shape_turns(build_turns(words, labels))
+        slot = load_slot(src)
+        meeting = slot_fields(slot).get("meeting")
+        shown, full = lecture_turns(turns, cls, stem, meeting)
         # Where the audio will live afterwards (the nightly accurate pass needs it).
         done_dir = PROCESSED / cls if cls else PROCESSED
         audio_home = unique_dest(done_dir, src.name) if INBOX in src.parents else src
         markers = None
         if attached_deck(audio=src):
-            markers = slide_markers(turns, cls, out_dir / f"{stem}.json", audio=src)
-        md = write_outputs(stem, src, turns, duration, out_dir, engine=draft_engine(),
+            markers = slide_markers(shown, cls, out_dir / f"{stem}.json", audio=src)
+        stash = full if full is not None and accurate_pass_due() else None
+        md = write_outputs(stem, src, shown, duration, out_dir, engine=draft_engine(),
                            audio=audio_home, cls=cls, marks=marks, acoustics=acoustics,
-                           slot=load_slot(src), capture=load_capture(src), markers=markers)
+                           slot=slot, capture=load_capture(src), markers=markers,
+                           all_turns=stash)
     text_ext, summary_ext = import_transfer.sidecar_names(
         "otter" if otter.otter or otter.source == "otter" else (otter.source or "auto"))
     if otter.transcript:
@@ -3306,7 +3385,7 @@ def process_file(src: Path) -> Path:
         move_draft_sidecars(src, audio_home)
         for f in companions:
             shutil.move(f, unique_dest(done_dir, f.name))
-    n_spk = len({t.speaker for t in turns})
+    n_spk = len({t.speaker for t in shown})
     log(f"done {src.name}: {hms(duration)} audio, {n_spk} speakers, class {cls or '-'}, "
         f"{time.time() - t0:.0f}s -> {md}")
     clear_live_publish()
@@ -3484,7 +3563,8 @@ def process_text_import(transcript: Path, summary: Path | None = None, title: st
         stem = stem_title
     topic = local_topic(text) if wants_topic(stem, cls) else None
     stem = unique_stem(out_dir, auto_name(stem, cls, text, topic))
-    md = write_outputs(stem, src, turns, duration, out_dir, engine="import",
+    shown, _ = lecture_turns(turns, cls, stem, None)
+    md = write_outputs(stem, src, shown, duration, out_dir, engine="import",
                        audio=None, cls=cls)
     text_ext, summary_ext = import_transfer.sidecar_names(
         "otter" if info.otter or info.source == "otter" else (info.source or source or "auto"))
@@ -3613,14 +3693,16 @@ def deck_names(audio: Path | None = None, src: Path | None = None, transcript: P
 def prepare(j: Path, audio: Path, tmp: Path) -> float:
     """audio.wav and segments.json for the worker, in tmp; returns the length in seconds."""
     d = json.loads(j.read_text())
+    heard = dict(d)
+    heard["turns"] = draft_turns_for_accurate(d)
     wav = tmp / "audio.wav"
     to_wav(audio, wav)
     segs = diarize(wav, tmp, speaker_hint(Path(d["source"]).stem))
     vocab = build_vocab(draft_class(j, d), tmp / "vocab.txt", draft_otter(j).keywords or [])
     # An attached deck is this lecture's slides, so its terms always hint the accurate model.
     # Course-folder terms stay behind SLIDE_TERMS until the reference clips show they help.
-    hotwords = vocab_terms(vocab) + (slide_terms(j, d) if SLIDE_TERMS or attached_deck(j, d, audio) else [])
-    (tmp / "segments.json").write_text(json.dumps({"segments": accurate_segments(d, segs),
+    hotwords = vocab_terms(vocab) + (slide_terms(j, heard) if SLIDE_TERMS or attached_deck(j, d, audio) else [])
+    (tmp / "segments.json").write_text(json.dumps({"segments": accurate_segments(heard, segs),
                                                    "hotwords": list(dict.fromkeys(hotwords))}))
     return wav.stat().st_size / (16000 * 2)
 
@@ -3652,6 +3734,184 @@ def label_speakers(turns: list[Turn], cls: str | None) -> list[Turn]:
     for t in turns:
         names.setdefault(t.speaker, f"Student {len(names)}")
     return [replace(t, speaker=names[t.speaker]) for t in turns]
+
+
+# Lecture transcripts keep the main voice, and other speakers only when they ask a question.
+# Tutorials, practicals, events, and meetings keep every speaker. ASR often drops "?", so a
+# turn also counts as a question when it starts like one ("Does the squeeze theorem…").
+_WH_WORDS = {"who", "whom", "whose", "which", "what", "when", "where", "why", "how"}
+_AUX_WORDS = {
+    "is", "are", "was", "were", "am", "do", "does", "did", "can", "could",
+    "would", "will", "shall", "should", "may", "might", "have", "has", "had",
+}
+_WH_FOLLOW = _AUX_WORDS | {"about", "if"}
+_QUESTION_PHRASES = (
+    "i was wondering", "i'm wondering", "i am wondering",
+    "i don't understand", "i do not understand", "i didn't understand",
+    "i did not understand", "could you", "can you", "would you", "will you",
+    "do you know", "does anyone know", "what if", "how come", "you mean",
+)
+_TUTORIAL_NAME = re.compile(r"\b(?:tut|tutorial|practical)\b|\b(?:TUT|PRA)\d{4}\b", re.I)
+_LECTURE_NAME = re.compile(r"\blecture\b|\bLEC\d{4}\b", re.I)
+
+
+def _plain_speech(text: str) -> str:
+    return re.sub(r"^\[unclear\]\s*", "", text or "").strip()
+
+
+def _sentence_asks(sentence: str) -> bool:
+    raw = _plain_speech(sentence).strip("\"'")
+    if not raw:
+        return False
+    if "?" in raw:
+        return True
+    core = re.sub(r"[.!,;:]+$", "", raw).strip()
+    words = re.findall(r"[A-Za-z']+", core)
+    if not words:
+        return False
+    first = words[0].lower()
+    second = words[1].lower() if len(words) > 1 else ""
+    stem = first[:-2] if first.endswith("'s") else first
+    if first in {"what's", "who's", "where's", "how's", "when's", "why's", "which's"} or stem in _WH_WORDS:
+        if stem in {"what", "which"} or first in {"what's", "which's"}:
+            return first.endswith("'s") or second in _WH_FOLLOW or second.endswith("'s")
+        return True
+    if first in _AUX_WORDS:
+        return True
+    low = core.lower()
+    if any(phrase in low for phrase in _QUESTION_PHRASES):
+        return True
+    return low.endswith(" right")
+
+
+def is_question_text(text: str) -> bool:
+    """True when this stretch of speech is a question, including ASR with no '?'."""
+    raw = _plain_speech(text)
+    if not raw:
+        return False
+    if "?" in raw:
+        return True
+    parts = re.split(r"(?<=[.!])\s+", raw)
+    return any(_sentence_asks(part) for part in parts if part.strip())
+
+
+def question_only_turn(turn: Turn) -> Turn | None:
+    """The question sentences in a turn, or None when none of it is a question."""
+    sentences = split_sentences(turn)
+    kept = [s for s in sentences if is_question_text(s.text)]
+    if not kept:
+        return None
+    if len(kept) == len(sentences):
+        return turn
+    if len(kept) == 1:
+        return kept[0]
+    return _join_turns(kept)
+
+
+def lecture_kind_hint(stem: str, meeting: str | None) -> bool | None:
+    """True for a lecture, False for a tutorial, practical, or event, None when unknown."""
+    if meeting == "lecture":
+        return True
+    if meeting in ("tutorial", "event"):
+        return False
+    if _TUTORIAL_NAME.search(stem or ""):
+        return False
+    if _LECTURE_NAME.search(stem or ""):
+        return True
+    return None
+
+
+def dominant_speaker(turns: list[Turn]) -> str | None:
+    talk: dict[str, float] = {}
+    for t in turns:
+        talk[t.speaker] = talk.get(t.speaker, 0.0) + max(t.end - t.start, 0.0)
+    if not talk:
+        return None
+    top = max(talk, key=talk.get)
+    if talk[top] < 0.6 * sum(talk.values()):
+        return None
+    return top
+
+
+def lecture_main_speaker(turns: list[Turn], cls: str | None, stem: str,
+                         meeting: str | None) -> str | None:
+    """The voice to keep in full, or None when this recording should keep every speaker."""
+    if not turns:
+        return None
+    kind = lecture_kind_hint(stem, meeting)
+    if kind is False:
+        return None
+    if any(t.speaker == "Instructor" for t in turns):
+        main = "Instructor"
+    else:
+        main = dominant_speaker(turns)
+        if not main:
+            return None
+    if kind is True:
+        return main
+    if cls and lecture_kind(cls) == "class":
+        return main
+    return None
+
+
+def relabel_students(turns: list[Turn]) -> list[Turn]:
+    """After dropping silent students, number the remaining ones from Student 1."""
+    if not any(t.speaker == "Instructor" for t in turns):
+        return turns
+    names = {"Instructor": "Instructor"}
+    out = []
+    for t in turns:
+        if t.speaker != "Instructor":
+            names.setdefault(t.speaker, f"Student {len(names)}")
+        out.append(t if t.speaker == "Instructor" else replace(t, speaker=names[t.speaker]))
+    return out
+
+
+def keep_lecture_questions(turns: list[Turn], cls: str | None, stem: str,
+                           meeting: str | None) -> list[Turn]:
+    """On a lecture, keep the main speaker and other speakers only when they ask a question."""
+    main = lecture_main_speaker(turns, cls, stem, meeting)
+    if not main:
+        return turns
+    kept: list[Turn] = []
+    for t in turns:
+        if t.speaker == main:
+            kept.append(t)
+            continue
+        asked = question_only_turn(t)
+        if asked:
+            kept.append(asked)
+    return relabel_students(kept)
+
+
+def lecture_turns(turns: list[Turn], cls: str | None, stem: str,
+                  meeting: str | None) -> tuple[list[Turn], list[Turn] | None]:
+    """Shown turns, and the unfiltered turns when a lecture dropped any speech."""
+    shown = keep_lecture_questions(turns, cls, stem, meeting)
+    if shown is turns or _same_turns(shown, turns):
+        return turns, None
+    return shown, turns
+
+
+def _same_turns(a: list[Turn], b: list[Turn]) -> bool:
+    if len(a) != len(b):
+        return False
+    return all(x.speaker == y.speaker and x.start == y.start and x.end == y.end and x.text == y.text
+               for x, y in zip(a, b))
+
+
+def draft_turns_for_accurate(d: dict) -> list[dict]:
+    """Turns the accurate pass should reread: every speaker, even when the draft hid some."""
+    raw = d.get("all_turns")
+    if isinstance(raw, list) and raw:
+        return raw
+    return d.get("turns") or []
+
+
+def accurate_pass_due() -> bool:
+    import models
+    import cloud_clients
+    return models.accurate_id != "off" or bool(cloud_clients.active("accurate"))
 
 
 def recorded_span(j: Path, d: dict) -> tuple[datetime, datetime] | None:
@@ -3751,6 +4011,7 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
         raise RuntimeError("accurate pass produced no text")
     d = json.loads(j.read_text())
     stem, out_dir, cls = j.stem, j.parent, draft_class(j, d)
+    draft_turns = draft_turns_for_accurate(d)
     with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
         vocab = build_vocab(cls, Path(tmp) / "vocab.txt", draft_otter(j).keywords or [])
         turns, kept = [], 0
@@ -3768,7 +4029,7 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
             words_from = None
             if kept_draft:
                 # The draft text stands, so keep the draft model's times for those words.
-                words = draft_words(d["turns"], r["start"], r["end"], r["speaker"])
+                words = draft_words(draft_turns, r["start"], r["end"], r["speaker"])
                 if words is not None:
                     words_from = "draft"
             else:
@@ -3780,7 +4041,7 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
                     # Qwen3-ASR and a cloud client return text only. Align the draft's
                     # times onto the new text when that draft has them. A rewritten word
                     # loses the draft's confidence, because that score belonged to the old wording.
-                    words = draft_words(d["turns"], r["start"], r["end"], r["speaker"])
+                    words = draft_words(draft_turns, r["start"], r["end"], r["speaker"])
                     if words is not None:
                         words = realign(words, text)
                         words_from = "aligned"
@@ -3791,6 +4052,9 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
     turns = shape_turns(turns)
     kept = sum(1 for t in turns if t.kept_draft)
     quality = rate_quality(turns, duration, kept)
+    meeting = slot_fields(d, load_slot(audio)).get("meeting")
+    turns, _ = lecture_turns(turns, cls, stem, meeting)
+    kept = sum(1 for t in turns if t.kept_draft)
     markers = slide_markers(turns, cls, j)
     marks = d.get("marks") or load_marks(audio)
     chapters = chapter_breaks(turns)
@@ -4217,6 +4481,7 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
     import cloud_clients
     backfill_chapters(False)
     backfill_math(False)
+    backfill_questions(False)
     if models.accurate_id == "off" and not cloud_clients.active("accurate"):
         log("accurate pass is off (model choice); drafts stand")
         notes_pass()
@@ -5514,6 +5779,91 @@ def expand_import_paths(files: list[Path], source: str) -> tuple[list[Path], lis
     return audio, texts
 
 
+def questions_selftest() -> int:
+    """Lecture transcripts keep other speakers only when they ask a question."""
+    problems: list[str] = []
+
+    def check(name: str, got, want) -> None:
+        if got != want:
+            problems.append(f"{name}: want {want!r}, got {got!r}")
+
+    check("question mark", is_question_text("Does it need both bounds?"), True)
+    check("question without mark", is_question_text("Does the squeeze theorem need both bounds"), True)
+    check("what is", is_question_text("What is the limit"), True)
+    check("what's", is_question_text("What's the derivative"), True)
+    check("what we did", is_question_text("What we did last time was the product rule."), False)
+    check("aside", is_question_text("Yeah okay."), False)
+    check("answer", is_question_text("The answer is two."), False)
+    check("unclear question", is_question_text("[unclear] Can you repeat that"), True)
+
+    lecture = [
+        Turn("Instructor", 0.0, 40.0, "Today we prove the constant multiple rule."),
+        Turn("Student 1", 41.0, 43.0, "Yeah okay."),
+        Turn("Student 2", 44.0, 48.0, "Does the squeeze theorem need both bounds?"),
+        Turn("Instructor", 49.0, 90.0, "Only that they have the same limit."),
+        Turn("Student 1", 91.0, 96.0, "Yeah. Why does that work?"),
+    ]
+    shown = keep_lecture_questions(lecture, "Calc", "2026-11-04 14.10 Calc", "lecture")
+    check("lecture speakers", [t.speaker for t in shown],
+          ["Instructor", "Student 1", "Instructor", "Student 2"])
+    check("lecture keeps the question", shown[1].text, "Does the squeeze theorem need both bounds?")
+    check("lecture keeps only the asked sentence", "Why does that work?" in shown[3].text, True)
+    check("lecture drops the aside in a mixed turn", "Yeah" in shown[3].text, False)
+
+    tutorial = keep_lecture_questions(lecture, "Calc", "2026-11-04 14.10 Calc Tutorial", "tutorial")
+    check("tutorial keeps every speaker", [t.text for t in tutorial], [t.text for t in lecture])
+
+    meeting = keep_lecture_questions(
+        [Turn("Speaker 1", 0.0, 40.0, "Shall we start?"),
+         Turn("Speaker 2", 41.0, 50.0, "I booked the room.")],
+        None, "standup", None)
+    check("a meeting keeps every speaker", len(meeting), 2)
+
+    global MEETINGS_DIR, TRANSCRIPTS, PROCESSED, VOCAB
+    root = Path(tempfile.mkdtemp(prefix="lectern-questions-"))
+    saved = MEETINGS_DIR, TRANSCRIPTS, PROCESSED, VOCAB
+    MEETINGS_DIR, TRANSCRIPTS, PROCESSED, VOCAB = root, root / "Transcripts", root / "Processed", root / "Vocab"
+    real_log = log
+    globals()["log"] = lambda msg: None
+    try:
+        VOCAB.mkdir(parents=True)
+        (VOCAB / "Calc.txt").write_text("@match: Calc\n")
+        folder = TRANSCRIPTS / "Calc"
+        folder.mkdir(parents=True)
+        PROCESSED.mkdir(parents=True)
+        stem = "2026-11-04 14.10 Calc"
+        turns = [{"speaker": t.speaker, "start": t.start, "end": t.end, "text": t.text} for t in lecture]
+        data = {"source": f"{stem}.m4a", "duration": 96.0, "engine": "cohere-asr", "class": "Calc",
+                "meeting": "lecture", "turns": turns,
+                "quality": {"rating": "good", "why": "ok", "words_per_min": 140, "draft_share": 0.0}}
+        j = folder / f"{stem}.json"
+        j.write_text(json.dumps(data, indent=2))
+        (folder / f"{stem}.md").write_text("# lecture\n")
+        rewrite_lecture_questions(j, dry_run=True)
+        check("dry-run leaves the lecture", json.loads(j.read_text())["turns"], turns)
+        rewrite_lecture_questions(j, dry_run=False)
+        got = json.loads(j.read_text())
+        check("backfill drops the aside", [t["speaker"] for t in got["turns"]],
+              ["Instructor", "Student 1", "Instructor", "Student 2"])
+        check("backfill writes the question", got["turns"][1]["text"],
+              "Does the squeeze theorem need both bounds?")
+        md = (folder / f"{stem}.md").read_text()
+        check("markdown drops the aside", "Yeah okay." in md, False)
+        check("markdown keeps the question", "Does the squeeze theorem need both bounds?" in md, True)
+        rewrite_lecture_questions(j, dry_run=False)
+        check("a second pass leaves the lecture", json.loads(j.read_text())["turns"], got["turns"])
+    finally:
+        MEETINGS_DIR, TRANSCRIPTS, PROCESSED, VOCAB = saved
+        globals()["log"] = real_log
+        shutil.rmtree(root, ignore_errors=True)
+
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
 def main() -> int:
     if "--selftest-semantic" in sys.argv:
         return semantic_selftest()
@@ -5536,6 +5886,8 @@ def main() -> int:
         return index_selftest()
     if "--selftest-chapters" in sys.argv:
         return chapters_selftest()
+    if "--selftest-questions" in sys.argv:
+        return questions_selftest()
     if "--selftest-backfill-words" in sys.argv:
         return backfill_selftest()
     if "--selftest-capture" in sys.argv:
@@ -5577,6 +5929,7 @@ def main() -> int:
     #   transcribe_meetings.py --backfill-words [--dry-run] [--limit N] [--guess-only]
     #                                                      write word times into JSON already on disk
     #   transcribe_meetings.py --math [--dry-run]           spoken maths → LaTeX on transcripts already on disk
+    #   transcribe_meetings.py --questions [--dry-run]      lecture transcripts keep other speakers only for questions
     #   transcribe_meetings.py --write-index                 rewrite Transcripts/index.json
     import models
     global ASR_MODEL
@@ -5589,7 +5942,7 @@ def main() -> int:
     args, files, quiet = sys.argv[1:], [], False
     is_nightly, force, audio_dirs, limit, do_publish = False, False, [], None, False
     redo, redo_all, dry_run, do_notes, do_rename, do_chapters = False, False, False, False, False, False
-    do_backfill, guess_only, do_math, do_slides = False, False, False, False
+    do_backfill, guess_only, do_math, do_slides, do_questions = False, False, False, False, False
     live_audio = live_cache = live_stop = live_publish = None
     live_title = live_class = live_started = None
     global IMPORT_SOURCE
@@ -5647,6 +6000,8 @@ def main() -> int:
             guess_only = True
         elif a == "--math":
             do_math = True
+        elif a == "--questions":
+            do_questions = True
         else:
             files.append(Path(a).expanduser().resolve())
 
@@ -5658,13 +6013,13 @@ def main() -> int:
                           live_title, live_class, live_started)
 
     # The nightly pass has its own lock so new recordings still get a fast draft.
-    lock_path = NIGHT_LOCK_PATH if is_nightly or redo or do_notes or do_rename or do_chapters or do_math or do_slides else LOCK_PATH
+    lock_path = NIGHT_LOCK_PATH if is_nightly or redo or do_notes or do_rename or do_chapters or do_math or do_slides or do_questions else LOCK_PATH
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     lock = open(lock_path, "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        if redo or do_notes or do_rename or do_chapters or do_math or do_slides:
+        if redo or do_notes or do_rename or do_chapters or do_math or do_slides or do_questions:
             log("the accurate pass is running; try again when it has finished")
             return 1
         if do_backfill:
@@ -5695,6 +6050,8 @@ def main() -> int:
         return backfill_words_all(dry_run, limit, hear=not guess_only)
     if do_math:
         return backfill_math(dry_run)
+    if do_questions:
+        return backfill_questions(dry_run)
 
     made: list[Path] = []
 
