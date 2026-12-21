@@ -198,6 +198,13 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var live: () -> (recording: String, message: String, next: String) = { ("", "", "") }
     /// Classes still ahead, soonest first. Overview lists today's and Records one by name.
     var upcomingSlots: () -> [ClassSlot] = { [] }
+    /// Timetable slots from this calendar month and the previous one that ended with no matching recording.
+    var missedSlots: () -> [ClassSlot] = { [] }
+    /// Month shown in the Missed calendar. Nil means the current month, or the month of the latest miss.
+    private var missedMonth: Date?
+    private var missedDay: Date?
+    var onAddMissedRecording: (ClassSlot) -> Void = { _ in }
+    var onMissedFile: (URL, ClassSlot) -> Void = { _, _ in }
     /// How far the live draft has got while a lecture is recording.
     var liveDraftLine: () -> String = { "" }
     var onDelayChange: () -> Void = {}
@@ -583,6 +590,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                           icon: IconTile("calendar", color: .systemOrange), accessory: schedule), separatorInset: 48)
         page.section("Today", today)
 
+        if let missed = missedSection(footnote: "Days with no recording this month. Add a classmate's file, or drop one on Overview.") {
+            page.section("Missed", missed.card, footnote: missed.footnote)
+        }
+
         let drop = DropZone()
         drop.onDrop = { [weak self] url in self?.onFile(url) }
         let hint = wrappingLabel("Audio or video goes into the Inbox. A photo, PDF, or calendar file is read as a timetable.", size: 12, color: .secondaryLabelColor)
@@ -923,6 +934,186 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         DispatchQueue.main.async { self.updateLive() }
     }
 
+    /// Month calendar of missed classes, plus the selected day's rows. Nil when nothing is missed.
+    private func missedSection(footnote: String) -> (card: CardView, footnote: NSView)? {
+        let missed = missedSlots()
+        guard !missed.isEmpty else { return nil }
+        let cal = Calendar.current
+        let now = Date()
+        let current = startOfMonth(now)
+        let earliest = missedLookbackStart(now)
+        if missedMonth == nil {
+            let latest = missed.map(\.start).max() ?? now
+            missedMonth = startOfMonth(latest)
+        }
+        if let month = missedMonth {
+            if month < earliest { missedMonth = earliest }
+            if month > current { missedMonth = current }
+        }
+        let month = missedMonth ?? current
+        let monthMissed = missed.filter { cal.isDate($0.start, equalTo: month, toGranularity: .month) }
+        if missedDay == nil || !(cal.isDate(missedDay!, equalTo: month, toGranularity: .month)) {
+            missedDay = monthMissed.map(\.start).max().map { cal.startOfDay(for: $0) }
+                ?? (cal.isDate(now, equalTo: month, toGranularity: .month) ? cal.startOfDay(for: now) : month)
+        }
+        let card = CardView()
+        card.add(missedMonthHeader(month: month, earliest: earliest, current: current), separatorInset: 14, minHeight: 36)
+        card.add(missedMonthGrid(month: month, missed: monthMissed, now: now), separatorInset: 14, vertical: 10, minHeight: 180)
+        let day = missedDay ?? cal.startOfDay(for: now)
+        let daySlots = monthMissed.filter { cal.isDate($0.start, inSameDayAs: day) }.sorted { $0.start < $1.start }
+        if daySlots.isEmpty {
+            card.add(formRow(stamp(day, "EEE MMM d"),
+                             subtitle: "No missed classes on this day",
+                             icon: IconTile("calendar", color: .systemGray)), separatorInset: 48)
+        } else {
+            for slot in daySlots {
+                card.add(missedRow(slot), separatorInset: 48, minHeight: 48)
+            }
+        }
+        return (card, wrappingLabel(footnote, size: 12, color: .secondaryLabelColor))
+    }
+
+    private func missedMonthHeader(month: Date, earliest: Date, current: Date) -> NSView {
+        let prev = glassButton("Previous month", symbol: "chevron.left", target: self, action: #selector(missedPrevMonth))
+        prev.setAccessibilityLabel("Previous month")
+        prev.isEnabled = month > earliest
+        let next = glassButton("Next month", symbol: "chevron.right", target: self, action: #selector(missedNextMonth))
+        next.setAccessibilityLabel("Next month")
+        next.isEnabled = month < current
+        let title = label(missedMonthTitle(month), size: 13, weight: .semibold)
+        title.alignment = .center
+        return hstack([prev, spacer(), title, spacer(), next], spacing: 8)
+    }
+
+    private func missedMonthGrid(month: Date, missed: [ClassSlot], now: Date) -> NSView {
+        let cal = Calendar.current
+        let missedDays = Set(missed.map { cal.startOfDay(for: $0.start) })
+        let first = startOfMonth(month)
+        let dayCount = cal.range(of: .day, in: .month, for: first)?.count ?? 30
+        let lead = (cal.component(.weekday, from: first) - cal.firstWeekday + 7) % 7
+        var weekdaySymbols = cal.veryShortWeekdaySymbols
+        if cal.firstWeekday > 1 {
+            weekdaySymbols = Array(weekdaySymbols[(cal.firstWeekday - 1)...] + weekdaySymbols[..<(cal.firstWeekday - 1)])
+        }
+        func weekRow(_ cells: [NSView]) -> NSView {
+            let row = NSStackView()
+            row.orientation = .horizontal
+            row.distribution = .fillEqually
+            row.alignment = .centerY
+            row.spacing = 2
+            row.translatesAutoresizingMaskIntoConstraints = false
+            for cell in cells {
+                cell.setContentHuggingPriority(.defaultLow, for: .horizontal)
+                row.addArrangedSubview(cell)
+            }
+            return row
+        }
+        var weeks: [NSView] = [weekRow(weekdaySymbols.map { day in
+            let t = label(day, size: 11, weight: .semibold, color: .secondaryLabelColor)
+            t.alignment = .center
+            return t
+        })]
+        var cells: [NSView] = Array(repeating: NSView(), count: lead)
+        for day in 1...dayCount {
+            guard let date = cal.date(byAdding: .day, value: day - 1, to: first) else { continue }
+            cells.append(missedDayButton(date: date, day: day, missed: missedDays.contains(cal.startOfDay(for: date)),
+                                         today: cal.isDateInToday(date), future: date > now && !cal.isDateInToday(date)))
+        }
+        while cells.count % 7 != 0 { cells.append(NSView()) }
+        for i in stride(from: 0, to: cells.count, by: 7) {
+            weeks.append(weekRow(Array(cells[i..<(i + 7)])))
+        }
+        let grid = vstack(weeks, spacing: 2, align: .centerX)
+        for week in weeks {
+            week.widthAnchor.constraint(equalTo: grid.widthAnchor).isActive = true
+        }
+        return grid
+    }
+
+    private func missedDayButton(date: Date, day: Int, missed: Bool, today: Bool, future: Bool) -> NSView {
+        let b = NSButton(title: "\(day)", target: self, action: #selector(missedDayClicked(_:)))
+        b.isBordered = false
+        b.bezelStyle = .inline
+        b.font = .systemFont(ofSize: 13, weight: today || missed ? .semibold : .regular)
+        b.identifier = .init(stamp(date, "yyyy-MM-dd"))
+        let selected = missedDay.map { Calendar.current.isDate($0, inSameDayAs: date) } ?? false
+        if future {
+            b.contentTintColor = .tertiaryLabelColor
+            b.isEnabled = false
+        } else if missed {
+            b.contentTintColor = .systemOrange
+        } else {
+            b.contentTintColor = .labelColor
+        }
+        if selected { b.contentTintColor = .controlAccentColor }
+        let mark = label(missed ? "●" : " ", size: 8, color: missed ? .systemOrange : .clear)
+        mark.alignment = .center
+        let stack = vstack([b, mark], spacing: 0, align: .centerX)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        return stack
+    }
+
+    @objc private func missedPrevMonth() {
+        let month = missedMonth ?? startOfMonth(Date())
+        missedMonth = Calendar.current.date(byAdding: .month, value: -1, to: month)
+        missedDay = nil
+        refillMissedPages()
+    }
+
+    @objc private func missedNextMonth() {
+        let month = missedMonth ?? startOfMonth(Date())
+        missedMonth = Calendar.current.date(byAdding: .month, value: 1, to: month)
+        missedDay = nil
+        refillMissedPages()
+    }
+
+    @objc private func missedDayClicked(_ sender: NSButton) {
+        guard let raw = sender.identifier?.rawValue else { return }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        f.dateFormat = "yyyy-MM-dd"
+        missedDay = f.date(from: raw)
+        refillMissedPages()
+    }
+
+    private func refillMissedPages() {
+        if current == .overview { fillOverview(lastStatus) }
+        else if current == .schedule { fillSchedule() }
+        else {
+            fillOverview(lastStatus)
+            fillSchedule()
+        }
+    }
+
+    /// One missed class: the name, when it was, and a way to add a recording. Dropping a file on the row does the same.
+    private func missedRow(_ slot: ClassSlot) -> NSView {
+        let add = glassButton("Add recording…", symbol: "square.and.arrow.down", target: self, action: #selector(addMissedClicked(_:)))
+        add.identifier = .init(slot.key)
+        let row = formRow(slot.className.isEmpty ? slot.course : slot.className,
+                          subtitle: "\(slot.label) · No recording",
+                          icon: IconTile(slot.isEvent ? "star.fill" : "book.closed.fill", color: .systemOrange),
+                          accessory: add)
+        let drop = DropView()
+        drop.onDrop = { [weak self] url in self?.onMissedFile(url, slot) }
+        drop.translatesAutoresizingMaskIntoConstraints = false
+        row.translatesAutoresizingMaskIntoConstraints = false
+        drop.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: drop.leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: drop.trailingAnchor),
+            row.topAnchor.constraint(equalTo: drop.topAnchor),
+            row.bottomAnchor.constraint(equalTo: drop.bottomAnchor),
+        ])
+        return drop
+    }
+
+    @objc private func addMissedClicked(_ sender: NSButton) {
+        guard let key = sender.identifier?.rawValue,
+              let slot = missedSlots().first(where: { $0.key == key }) else { return }
+        onAddMissedRecording(slot)
+    }
+
     // MARK: lectures
 
     private func fillLectures(_ s: PipelineStatus) {
@@ -949,6 +1140,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                      separatorInset: 48)
         }
         page.section("Schedule", card)
+
+        if let missed = missedSection(footnote: "This month and last month. A recording still in the Inbox, or one that failed, still counts.") {
+            page.section("Missed", missed.card, footnote: missed.footnote)
+        }
 
         let classes = CardView()
         let names = classNames()

@@ -8,9 +8,9 @@
 
 Give Lectern a timetable so it can name lectures and remind you to record.
 
-The timetable names **Record for class**, fills **Today** on Overview, and lets Lectern ask you to record when a class starts. Class names on that timetable come from each class's `@match:` list. See [Classes and word lists](classes.html). How to start the recording itself is on [Recording](recording.html).
+The timetable names **Record for class**, fills **Today** on Overview, and lets Lectern ask you to record when a class starts. After a class ends, Overview and Schedule show **Missed** as a month calendar of slots that have no recording. Class names on that timetable come from each class's `@match:` list. See [Classes and word lists](classes.html). How to start the recording itself is on [Recording](recording.html).
 
-**Open Lectern → Schedule** shows where the class times come from and the next class. **Class times from** names the current source. **Next up** is the next class in the next 14 days, or `None in the next 14 days`.
+**Open Lectern → Schedule** shows where the class times come from and the next class. **Class times from** names the current source. **Next up** is the next class in the next 14 days, or `None in the next 14 days`. If there is no timetable, **Missed** stays empty.
 
 ## Calendar
 
@@ -20,7 +20,7 @@ An event counts when its title is a vocab class's `@match:` name, like `Calc` or
 
 A title that names a one-off recording already made with **One-off recording** (a `Vocab/<name>.txt` with `@noclass`) is kept as that event. The recording is named after that vocab class (`Calc` → `Calculus`).
 
-The last schedule is cached in `~/Library/Application Support/Lectern/classes.json`. If the calendar cannot be read, the cache stays. If Calendar access was refused, allow Lectern in System Settings → Privacy & Security → Calendars.
+The last schedule is cached in `~/Library/Application Support/Lectern/classes.json`. Ended slots from this calendar month and the previous month stay in `past-classes.json`, so a missed class is still listed after the forward cache moves on. If the calendar cannot be read, the cache stays. If Calendar access was refused, allow Lectern in System Settings → Privacy & Security → Calendars.
 
 The **Class list** on the Schedule page names the courses from the calendar or an uploaded schedule. If it is empty: "Classes appear here when the calendar or an uploaded schedule has them."
 
@@ -63,6 +63,16 @@ open -a Lectern --args --test-reminder
 ```
 
 Its Record button only writes a log line.
+
+## Missed classes
+
+A missed class is a timetable slot that has already ended and has no matching lecture recording. Lectern waits until the slot is over. If the calendar or the uploaded timetable has an end time, that is the end. If it does not, the slot stays open for two hours after the start, the same window Lectern already uses for the class on now. A class still in progress, a future class, and a slot whose recording is still running are not listed.
+
+**Missed** is a calendar month. Days with a missed class are marked. Click a day to see those classes. **Previous month** and **Next month** move between this month and last month. Labs, practicals, office hours, cancelled events, and all-day events stay out, same as the rest of the timetable. Tutorials count only when that class's vocab file has `@remind: lectures, tutorials`. Named one-off events that already get a record reminder count too.
+
+A recording matches when the `lecture.slot.json` sidecar beside it names that slot, or when its start time and class name line up with the slot. The class name can be the vocab name, a `@match:` name, **Record for class**, or the course code. A file still in the Inbox, still being transcribed, failed, or unsorted still counts. Two recordings of one lecture still count. The gap is a missing recording, not a missing transcript.
+
+The selected day's rows name the class and when it was. **Add recording…** chooses a file, or drop the file on that row. Overview still accepts a dropped recording into the Inbox. Lectern does not start a recording for a missed class.
 
 ## Google Calendar and other sources
 

@@ -57,14 +57,15 @@
 <details class="toc-inline"><summary>On this page</summary><a href="#calendar">Calendar</a>
 <a href="#uploaded-timetable">Uploaded timetable</a>
 <a href="#record-reminder">Record reminder</a>
+<a href="#missed-classes">Missed classes</a>
 <a href="#google-calendar-and-other-sources">Google Calendar and other sources</a></details>
-<p>The timetable names <strong>Record for class</strong>, fills <strong>Today</strong> on Overview, and lets Lectern ask you to record when a class starts. Class names on that timetable come from each class&#x27;s <code>@match:</code> list. See <a href="classes.html">Classes and word lists</a>. How to start the recording itself is on <a href="recording.html">Recording</a>.</p>
-<p><strong>Open Lectern → Schedule</strong> shows where the class times come from and the next class. <strong>Class times from</strong> names the current source. <strong>Next up</strong> is the next class in the next 14 days, or <code>None in the next 14 days</code>.</p>
+<p>The timetable names <strong>Record for class</strong>, fills <strong>Today</strong> on Overview, and lets Lectern ask you to record when a class starts. After a class ends, Overview and Schedule show <strong>Missed</strong> as a month calendar of slots that have no recording. Class names on that timetable come from each class&#x27;s <code>@match:</code> list. See <a href="classes.html">Classes and word lists</a>. How to start the recording itself is on <a href="recording.html">Recording</a>.</p>
+<p><strong>Open Lectern → Schedule</strong> shows where the class times come from and the next class. <strong>Class times from</strong> names the current source. <strong>Next up</strong> is the next class in the next 14 days, or <code>None in the next 14 days</code>. If there is no timetable, <strong>Missed</strong> stays empty.</p>
 <h2 id="calendar">Calendar</h2>
 <p>At launch and every 6 hours, Lectern reads the next 14 days of the calendars in the macOS Calendar app (iCloud, Google, Exchange: whatever you have added there). It asks for access once. A class you move or cancel is followed.</p>
 <p>An event counts when its title is a vocab class&#x27;s <code>@match:</code> name, like <code>Calc</code> or <code>MATH101</code> (a lecture; <code>Calc Lecture</code> too), or that plus <code>Tut</code>/<code>Tutorial</code> (a tutorial, kept only when the class&#x27;s vocab file has <code>@remind: lectures, tutorials</code>). <code>Calc Lab</code>, <code>Physics Practical</code>, <code>Calc Office hours</code>, all-day events, and cancelled events are left out.</p>
 <p>A title that names a one-off recording already made with <strong>One-off recording</strong> (a <code>Vocab/&lt;name&gt;.txt</code> with <code>@noclass</code>) is kept as that event. The recording is named after that vocab class (<code>Calc</code> → <code>Calculus</code>).</p>
-<p>The last schedule is cached in <code>~/Library/Application Support/Lectern/classes.json</code>. If the calendar cannot be read, the cache stays. If Calendar access was refused, allow Lectern in System Settings → Privacy &amp; Security → Calendars.</p>
+<p>The last schedule is cached in <code>~/Library/Application Support/Lectern/classes.json</code>. Ended slots from this calendar month and the previous month stay in <code>past-classes.json</code>, so a missed class is still listed after the forward cache moves on. If the calendar cannot be read, the cache stays. If Calendar access was refused, allow Lectern in System Settings → Privacy &amp; Security → Calendars.</p>
 <p>The <strong>Class list</strong> on the Schedule page names the courses from the calendar or an uploaded schedule. If it is empty: &quot;Classes appear here when the calendar or an uploaded schedule has them.&quot;</p>
 <h2 id="uploaded-timetable">Uploaded timetable</h2>
 <p>If the class times are not on the calendar, upload a timetable. <strong>Open Lectern</strong> takes a photo or screenshot, a PDF, an <code>.ics</code>, a <code>.csv</code>, a <code>.json</code>, or plain text.</p>
@@ -84,6 +85,11 @@
 <p>To show a sample banner for 20 seconds:</p>
 <pre><code class="language-sh">open -a Lectern --args --test-reminder</code></pre>
 <p>Its Record button only writes a log line.</p>
+<h2 id="missed-classes">Missed classes</h2>
+<p>A missed class is a timetable slot that has already ended and has no matching lecture recording. Lectern waits until the slot is over. If the calendar or the uploaded timetable has an end time, that is the end. If it does not, the slot stays open for two hours after the start, the same window Lectern already uses for the class on now. A class still in progress, a future class, and a slot whose recording is still running are not listed.</p>
+<p><strong>Missed</strong> is a calendar month. Days with a missed class are marked. Click a day to see those classes. <strong>Previous month</strong> and <strong>Next month</strong> move between this month and last month. Labs, practicals, office hours, cancelled events, and all-day events stay out, same as the rest of the timetable. Tutorials count only when that class&#x27;s vocab file has <code>@remind: lectures, tutorials</code>. Named one-off events that already get a record reminder count too.</p>
+<p>A recording matches when the <code>lecture.slot.json</code> sidecar beside it names that slot, or when its start time and class name line up with the slot. The class name can be the vocab name, a <code>@match:</code> name, <strong>Record for class</strong>, or the course code. A file still in the Inbox, still being transcribed, failed, or unsorted still counts. Two recordings of one lecture still count. The gap is a missing recording, not a missing transcript.</p>
+<p>The selected day&#x27;s rows name the class and when it was. <strong>Add recording…</strong> chooses a file, or drop the file on that row. Overview still accepts a dropped recording into the Inbox. Lectern does not start a recording for a missed class.</p>
 <h2 id="google-calendar-and-other-sources">Google Calendar and other sources</h2>
 <p><strong>Google Calendar…</strong> on the Schedule page connects Google Calendar and can add a repeating event as a lecture of one class, even when the event title is not one of that class&#x27;s <code>@match:</code> names.</p>
 <ol><li>Click <strong>Google Calendar…</strong>.</li><li>Click <strong>Connect Google Calendar</strong>. If no Google Calendar client is set up on this Mac, add the Google account in System Settings → Internet Accounts, then connect again.</li><li>Choose a repeating event and the class it belongs to, then <strong>Add as lecture</strong>.</li><li><strong>Remove</strong> takes a lecture off that list. <strong>Refresh events</strong> reloads the repeating events.</li></ol>
@@ -97,6 +103,7 @@
 <a href="#calendar">Calendar</a>
 <a href="#uploaded-timetable">Uploaded timetable</a>
 <a href="#record-reminder">Record reminder</a>
+<a href="#missed-classes">Missed classes</a>
 <a href="#google-calendar-and-other-sources">Google Calendar and other sources</a></aside>
 </div>
 <footer class="foot">

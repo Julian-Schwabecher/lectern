@@ -57,6 +57,7 @@ struct ClassSlot: Codable, Equatable {
     let kind: String        // lecture | tutorial | event
     let room: String
     let className: String   // the vocab class the recording is named after: Calculus; for an event, the event's name
+    var end: Date? = nil    // calendar or timetable end, when the source had one
     var key: String { "\(course) \(kind) \(stamp(start, "yyyy-MM-dd HH:mm"))" }
     var isEvent: Bool { kind == "event" }
     /// What the reminder asks about: "MATH101 lecture, Hall 1130 (Thu Oct 22 14:00)".
@@ -149,7 +150,7 @@ func parseSchedule(_ text: String, from start: Date, classes: [String: String], 
         let hm = parts[0].prefix(5).split(separator: ":").compactMap { Int($0) }
         guard hm.count == 2, let t = cal.date(bySettingHour: hm[0], minute: hm[1], second: 0, of: day) else { continue }
         out.append(ClassSlot(start: t, course: course, kind: kind, room: parts.count >= 5 ? parts[4] : "",
-                             className: classes[course] ?? course))
+                             className: classes[course] ?? course, end: slotEnd(on: day, range: parts[0], start: t)))
     }
     return out
 }
@@ -294,9 +295,11 @@ func calendarSlots(_ items: [[String: Any]], nicknames: [(word: String, classNam
               let startText = (e["start"] as? [String: Any])?["dateTime"] as? String,
               let start = iso.date(from: startText) else { continue }
         let room = ((e["location"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
+        let end = ((e["end"] as? [String: Any])?["dateTime"] as? String).flatMap { iso.date(from: $0) }
         if let m = classMeeting(title: title, nicknames: nicknames) {
-            out.append(ClassSlot(start: start, course: m.course, kind: m.kind, room: room, className: m.className))
-        } else if let slot = eventSlot(start: start, title: title, room: room, events: events) {
+            out.append(ClassSlot(start: start, course: m.course, kind: m.kind, room: room, className: m.className, end: end))
+        } else if var slot = eventSlot(start: start, title: title, room: room, events: events) {
+            slot.end = end
             out.append(slot)
         }
     }
@@ -312,7 +315,7 @@ var useGoogleCalendar: Bool { FileManager.default.fileExists(atPath: googleCalen
 
 /// The next `days` of every calendar in the macOS Calendar app (EventKit), as Google-style items for calendarSlots.
 /// The first call asks for calendar access.
-func eventKitEvents(from start: Date, days: Int) async throws -> [[String: Any]] {
+func eventKitEvents(from start: Date, days: Int, lookbackDays: Int = 0) async throws -> [[String: Any]] {
     let store = EKEventStore()
     let granted: Bool
     if #available(macOS 14.0, *) { granted = try await store.requestFullAccessToEvents() }
@@ -321,16 +324,18 @@ func eventKitEvents(from start: Date, days: Int) async throws -> [[String: Any]]
         throw NSError(domain: "calendar", code: 4, userInfo: [NSLocalizedDescriptionKey:
             "no access to Calendar: allow it in System Settings → Privacy & Security → Calendars"])
     }
-    let pred = store.predicateForEvents(withStart: start.addingTimeInterval(-reminderUntil),
+    let lookback = Double(max(0, lookbackDays)) * 86_400
+    let pred = store.predicateForEvents(withStart: start.addingTimeInterval(-reminderUntil - lookback),
                                         end: start.addingTimeInterval(Double(days) * 86_400), calendars: nil)
     let iso = ISO8601DateFormatter()
     return store.events(matching: pred).filter { !$0.isAllDay }.map { e in
         ["summary": e.title ?? "", "location": e.location ?? "", "status": e.status == .canceled ? "cancelled" : "confirmed",
-         "start": ["dateTime": iso.string(from: e.startDate)]]
+         "start": ["dateTime": iso.string(from: e.startDate)],
+         "end": ["dateTime": iso.string(from: e.endDate)]]
     }
 }
 
-func googleCalendarEvents(from start: Date, days: Int) async throws -> [[String: Any]] {
+func googleCalendarEvents(from start: Date, days: Int, lookbackDays: Int = 0) async throws -> [[String: Any]] {
     let dir = googleCalendarDir
     func json(_ name: String) throws -> [String: Any] {
         try JSONSerialization.jsonObject(with: Data(contentsOf: dir.appendingPathComponent(name))) as? [String: Any] ?? [:]
@@ -362,7 +367,7 @@ func googleCalendarEvents(from start: Date, days: Int) async throws -> [[String:
     var q = URLComponents(string: "https://www.googleapis.com/calendar/v3/calendars/primary/events")!
     q.queryItems = [URLQueryItem(name: "singleEvents", value: "true"), URLQueryItem(name: "orderBy", value: "startTime"),
                     URLQueryItem(name: "maxResults", value: "250"),
-                    URLQueryItem(name: "timeMin", value: iso.string(from: start.addingTimeInterval(-reminderUntil))),
+                    URLQueryItem(name: "timeMin", value: iso.string(from: start.addingTimeInterval(-reminderUntil - Double(max(0, lookbackDays)) * 86_400))),
                     URLQueryItem(name: "timeMax", value: iso.string(from: start.addingTimeInterval(Double(days) * 86_400)))]
     var r = URLRequest(url: q.url!, timeoutInterval: 30)
     r.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
@@ -1549,6 +1554,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let workDir = lecternSupportDir
     // record reminder: the classes ahead, which ones were already asked about (kept 3 days), and self-test hooks
     private var slots: [ClassSlot] = []
+    /// Timetable slots from this calendar month and the previous one that have already ended. Missed classes read this plus `slots`.
+    private var pastSlots: [ClassSlot] = []
     private var asked: [String: Date] = (UserDefaults.standard.dictionary(forKey: "reminderAsked") as? [String: Date]) ?? [:]
     private var reminderTimers: [Timer] = []
     private var notifier: ((ClassSlot) -> Void)?   // self-test: stands in for the banner
@@ -1588,6 +1595,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return self.slots.filter { slot in
                 slot.start > now || (Calendar.current.isDateInToday(slot.start) && slot.start.addingTimeInterval(2 * 3600) > now)
             }.sorted { $0.start < $1.start }
+        }
+        w.missedSlots = { [unowned self] in self.currentMissedClasses() }
+        w.onAddMissedRecording = { [unowned self] slot in self.chooseMissedRecording(slot) }
+        w.onMissedFile = { [unowned self] url, slot in
+            if isRecordingFile(url) { self.importRecording(from: url, for: slot) }
         }
         w.liveDraftLine = { [unowned self] in
             guard self.isRecording, let cache = self.liveCache,
@@ -1806,12 +1818,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let i = args.firstIndex(of: "--selftest-icons"), i + 1 < args.count {
             AppIcon.selftest(URL(fileURLWithPath: args[i + 1])); exit(0)
         }
+        // `--selftest-missed <folder> <out.json>`: match timetable slots to recordings and list the misses.
+        if let i = args.firstIndex(of: "--selftest-missed"), i + 2 < args.count {
+            selftestMissed(URL(fileURLWithPath: args[i + 1]), out: URL(fileURLWithPath: args[i + 2]))
+        }
         // `--selftest-status <folder>`: fill the status window from the real files (MEETINGS_DIR, CACHES_DIR, WATCHDOG, ...
         // say where), write its text to <folder>/status.txt and a picture of it to <folder>/status.png. No mic, no window shown.
         if let i = args.firstIndex(of: "--selftest-status"), i + 1 < args.count {
             let out = URL(fileURLWithPath: args[i + 1])
             try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
             if let d = try? Data(contentsOf: slotsFile), let s = try? JSONDecoder().decode([ClassSlot].self, from: d) { slots = s }
+            pastSlots = decodeSlots(pastSlotsFile)
             if let up = loadUpload() {
                 uploadedName = up.fileName
                 uploadedStart = up.startDate.flatMap(scheduleDay)
@@ -1820,7 +1837,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     slots = uploadedScheduleSlots(up.text, from: Date(), nicknames: vocabNicknames(), classes: vocabClasses(),
                                                   until: uploadedEnd, since: uploadedStart)
                 }
+                if pastSlots.isEmpty {
+                    pastSlots = uploadedPastSlots(up.text, now: Date(), nicknames: vocabNicknames(), classes: vocabClasses(),
+                                                  until: uploadedEnd, since: uploadedStart)
+                }
             }
+            rememberPastSlots()
             statusWindow().fill(PipelineStatus(health: ["Checking…"]))   // as show() does, then filled again as refresh() does
             let statusStarted = CFAbsoluteTimeGetCurrent()
             let status = readPipelineStatus()
@@ -2272,6 +2294,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: record reminder
 
     private var slotsFile: URL { workDir.appendingPathComponent("classes.json") }
+    /// Ended slots from this calendar month and the previous one, so a missed class still shows after the forward cache rolls on.
+    private var pastSlotsFile: URL { workDir.appendingPathComponent("past-classes.json") }
     /// Class names taken from the current schedule. Record for class reads this, not the word lists.
     private var classListFile: URL { workDir.appendingPathComponent("class-list.json") }
 
@@ -2284,6 +2308,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             slots = s
             writeClassList(s)
         }
+        pastSlots = decodeSlots(pastSlotsFile)
+        rememberPastSlots()
         fetchSchedule()
         reminderTimers = [
             Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in self.fetchSchedule() },
@@ -2296,13 +2322,34 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return try? JSONDecoder().decode(StoredUpload.self, from: data)
     }
 
-    private func applySchedule(_ s: [ClassSlot], source: String) {
+    private func applySchedule(_ s: [ClassSlot], source: String, past: [ClassSlot]? = nil) {
+        rememberPastSlots(extra: past)
         slots = s
         if let data = try? JSONEncoder().encode(s) { try? data.write(to: slotsFile, options: .atomic) }
         writeClassList(s)
+        rememberPastSlots(extra: past, replace: past != nil)
         let events = s.filter(\.isEvent).count
         appendLog("record-reminder: \(s.count - events) classes\(events == 0 ? "" : ", \(events) events") in the next 14 days, from \(source)")
         if statusWindowCache?.window.isVisible == true { statusWindow().fill(readPipelineStatus()) }
+    }
+
+    /// Keep ended slots from this calendar month and the previous one. A successful lookback replaces the cache; otherwise ended slots roll off the forward list into it.
+    private func rememberPastSlots(extra: [ClassSlot]? = nil, replace: Bool = false) {
+        let now = Date()
+        let rolled = endedLookbackSlots(from: slots + pastSlots + (extra ?? []), now: now)
+        pastSlots = replace ? endedLookbackSlots(from: (extra ?? []) + slots, now: now) : rolled
+        encodeSlots(pastSlots, to: pastSlotsFile)
+    }
+
+    private func timetableSlots() -> [ClassSlot] {
+        mergedSlots(slots + pastSlots)
+    }
+
+    private func currentMissedClasses(now: Date = Date()) -> [ClassSlot] {
+        if scheduleCleared && uploadedName == nil && slots.isEmpty && pastSlots.isEmpty { return [] }
+        let active: ActiveLecture? = isRecording
+            ? ActiveLecture(slot: recordingSlot, name: name, startedAt: startedAt ?? now) : nil
+        return missedClasses(timetable: timetableSlots(), recordings: libraryRecordings(), now: now, active: active)
     }
 
     /// One name per class on the schedule, the name a recording is filed under.
@@ -2327,23 +2374,27 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
         guard a.runModal() == .alertFirstButtonReturn else { return }
         try? FileManager.default.removeItem(at: uploadFile)
+        try? FileManager.default.removeItem(at: pastSlotsFile)
         uploadedName = nil
         uploadedStart = nil
         uploadedEnd = nil
         scheduleCleared = true
+        pastSlots = []
         scheduleReview?.window.close()
-        applySchedule([], source: "nothing: the schedule was cleared")
+        applySchedule([], source: "nothing: the schedule was cleared", past: [])
     }
 
     private func fetchSchedule() {
         if let up = loadUpload() {
             let start = up.startDate.flatMap(scheduleDay)
             let end = up.endDate.flatMap(scheduleDay)
-            let s = uploadedScheduleSlots(up.text, from: Date(), nicknames: vocabNicknames(), classes: vocabClasses(), until: end, since: start)
+            let now = Date()
+            let s = uploadedScheduleSlots(up.text, from: now, nicknames: vocabNicknames(), classes: vocabClasses(), until: end, since: start)
+            let past = uploadedPastSlots(up.text, now: now, nicknames: vocabNicknames(), classes: vocabClasses(), until: end, since: start)
             uploadedName = up.fileName
             uploadedStart = start
             uploadedEnd = end
-            applySchedule(s, source: "uploaded \(up.fileName)")
+            applySchedule(s, source: "uploaded \(up.fileName)", past: past)
             return
         }
         uploadedName = nil
@@ -2354,18 +2405,23 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let haveSchedule = !slots.isEmpty
         Task {
             var s: [ClassSlot]?
+            var past: [ClassSlot]?
             let google = googleCalendarConnected(workDir: self.workDir)
             var source = google ? "Google Calendar" : "the Calendar app"
             do {
-                let events = google ? try await googleCalendarOccurrences(from: today, days: 14, workDir: self.workDir)
-                                    : try await eventKitEvents(from: today, days: 14)
+                // The same calendar read as the forward cache, widened to this month and the previous one.
+                let lookback = missedLookbackDayCount(today)
+                let events = google ? try await googleCalendarOccurrences(from: today, days: 14, workDir: self.workDir, lookbackDays: lookback)
+                                    : try await eventKitEvents(from: today, days: 14, lookbackDays: lookback)
                 // Nickname matching stays on the primary Google calendar, as before. A chosen repeating
                 // event can live on any calendar.
-                let named = google ? try await googleCalendarEvents(from: today, days: 14) : events
+                let named = google ? try await googleCalendarEvents(from: today, days: 14, lookbackDays: lookback) : events
                 let matched = calendarSlots(named, nicknames: vocabNicknames())
                 let chosen = assignedLectureSlots(events, picks: loadLecturePicks(self.workDir),
                                                   classes: vocabClasses(), source: google ? "google" : "calendar")
-                s = mergeSchedule(matched, extra: chosen)
+                let merged = mergeSchedule(matched, extra: chosen)
+                s = forwardSlots(from: merged, now: today)
+                past = endedLookbackSlots(from: merged, now: today)
             } catch {
                 appendLog("record-reminder: could not read \(source) (\(error.localizedDescription))")
                 if !haveSchedule && canvasURL != nil {
@@ -2380,7 +2436,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 appendLog("record-reminder: keeping the last schedule (\(haveSchedule ? "cached" : "none yet"))")
                 return
             }
-            DispatchQueue.main.async { self.applySchedule(s, source: source) }
+            DispatchQueue.main.async { self.applySchedule(s, source: source, past: past) }
         }
     }
 
@@ -2444,10 +2500,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Copy a dropped recording into the Inbox. The transcriber picks it up from there.
-    private func importRecording(from url: URL) {
+    /// A file added for a missed class keeps that slot beside it, so the gap can clear before the transcript is filed.
+    private func importRecording(from url: URL, for slot: ClassSlot? = nil) {
         let fm = FileManager.default
         try? fm.createDirectory(at: inbox, withIntermediateDirectories: true)
-        var dest = inbox.appendingPathComponent(url.lastPathComponent)
+        var destName = url.lastPathComponent
+        if let slot, recordingStart(fromName: destName) == nil {
+            let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH.mm"
+            let ext = url.pathExtension
+            destName = ext.isEmpty ? "\(f.string(from: slot.start)) \(slot.className)"
+                                   : "\(f.string(from: slot.start)) \(slot.className).\(ext)"
+        }
+        var dest = inbox.appendingPathComponent(destName)
         let stem = dest.deletingPathExtension().lastPathComponent
         let ext = dest.pathExtension
         var n = 2
@@ -2458,6 +2522,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         do {
             try fm.copyItem(at: url, to: dest)
+            if let slot { writeSlot(slot, beside: dest) }
             status = "Saved \(dest.lastPathComponent) into the Inbox"
             appendLog("inbox: dropped \(url.lastPathComponent)")
             kickDraftAgent()
@@ -2466,6 +2531,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             tell("Couldn't add \(url.lastPathComponent)", error.localizedDescription)
         }
+    }
+
+    private func chooseMissedRecording(_ slot: ClassSlot) {
+        let panel = NSOpenPanel()
+        panel.title = "Add a recording"
+        panel.message = "A classmate's file for \(slot.className), \(slot.label)."
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = recordingFileExts.compactMap { UTType(filenameExtension: $0) }
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        importRecording(from: url, for: slot)
     }
 
     private func importSchedule(from url: URL) {
@@ -2508,7 +2585,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         uploadedName = name
         uploadedStart = firstDay
         uploadedEnd = lastDay
-        applySchedule(slots, source: "uploaded \(name)")
+        let past = uploadedPastSlots(kept, now: Date(), nicknames: nicks, classes: classes, until: lastDay, since: firstDay)
+        applySchedule(slots, source: "uploaded \(name)", past: past)
         showLectureSchedule()
     }
 
@@ -2541,7 +2619,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let data = try? JSONEncoder().encode(up) { try? data.write(to: uploadFile, options: .atomic) }
         uploadedStart = start
         uploadedEnd = end
-        applySchedule(slots, source: "uploaded \(up.fileName)")
+        let past = uploadedPastSlots(up.text, now: Date(), nicknames: vocabNicknames(), classes: vocabClasses(), until: end, since: start)
+        applySchedule(slots, source: "uploaded \(up.fileName)", past: past)
         scheduleReview?.show(slots: slots, since: start, until: end)
     }
 
@@ -2551,7 +2630,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         up.text = text
         if let data = try? JSONEncoder().encode(up) { try? data.write(to: uploadFile, options: .atomic) }
         let events = parseUploadedSchedule(up.text, from: Date(), nicknames: vocabNicknames(), classes: vocabClasses(), until: uploadedEnd, since: uploadedStart).filter(\.isEvent)
-        applySchedule((slots.filter { !$0.isEvent } + events).sorted { $0.start < $1.start }, source: "corrected \(up.fileName)")
+        let past = uploadedPastSlots(up.text, now: Date(), nicknames: vocabNicknames(), classes: vocabClasses(), until: uploadedEnd, since: uploadedStart)
+        applySchedule((slots.filter { !$0.isEvent } + events).sorted { $0.start < $1.start }, source: "corrected \(up.fileName)", past: past)
     }
 
     private func useCalendar() {
@@ -3269,11 +3349,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func writeSlot(beside audio: URL) {
-        let url = slotURL(for: audio)
         guard let slot = recordingSlot else {
-            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: slotURL(for: audio))
             return
         }
+        writeSlot(slot, beside: audio)
+    }
+
+    private func writeSlot(_ slot: ClassSlot, beside audio: URL) {
+        let url = slotURL(for: audio)
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime]
         iso.timeZone = .current

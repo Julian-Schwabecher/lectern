@@ -212,6 +212,10 @@ item stays **Record**, **Record system audio**, **One-off recording**, **Open Le
   recording. **In flight** is a short count of what waits in the Inbox, drafts
   waiting for the accurate pass, failed recordings, where that pass runs, and when the
   transcriber last ran. **Today** lists the rest of today's classes, each with **Record**.
+  **Missed** is a month calendar of slots that have ended with no recording.
+  Days with a gap are marked. Click a day, then **Add recording…** to put a classmate's
+  file in the Inbox for that slot. A class still in progress, or one whose recording is
+  still running, is not listed.
   Drop audio or video on Overview to put it in the Inbox; a photo, PDF, or calendar file is
   still read as a timetable. Attach lecture slides with **Add slides…**, not by dropping a
   PDF on Overview. Buttons open the
@@ -247,7 +251,8 @@ item stays **Record**, **Record system audio**, **One-off recording**, **Open Le
   transcript's `.md` file into Finder, an editor or a chat; a recording with no `.md` drags
   its JSON.
 - **Schedule:** where the class times come from and the next class. The class list
-  names the courses from the calendar or an uploaded schedule. Drop a photo, PDF or
+  names the courses from the calendar or an uploaded schedule. **Missed** is the same
+  month calendar as Overview. Drop a photo, PDF or
   calendar file on the window, upload or paste one, or go back to the calendar.
   **Clear schedule** forgets the upload and the class times: no reminders until you upload
   or paste a schedule, or choose **Use calendar** (the calendar isn't read in the meantime).
@@ -429,7 +434,11 @@ labs, office hours and the like are left out.
   `@noclass`) is kept as that event. The recording is named
   after that vocab class (Calc → Calculus). The last schedule is cached in
   `~/Library/Application Support/Lectern/classes.json`; if the calendar
-  can't be read, the cache stays.
+  can't be read, the cache stays. Ended slots from this calendar month and the previous
+  month stay in `past-classes.json`. After a slot ends with no matching recording,
+  Overview and Schedule mark that day on the **Missed** month calendar. A recording
+  matches by its `lecture.slot.json` sidecar, or by start time and class name. Inbox,
+  failed, and unsorted files still count.
   - Alternatives: if `~/.config/google-calendar-mcp/` holds a
     [Google Calendar MCP](https://github.com/nspady/google-calendar-mcp) sign-in
     (`GOOGLE_CALENDAR_MCP_DIR`), Lectern reads your primary Google Calendar through
