@@ -128,6 +128,9 @@ LOCK_PATH = Path.home() / "Library/Caches/meeting-transcriber.lock"
 NIGHT_LOCK_PATH = Path.home() / "Library/Caches/meeting-transcriber-nightly.lock"
 # Written after every fast-pass run for watchdog.sh, which macOS keeps out of iCloud Drive.
 STATUS_PATH = Path.home() / "Library/Caches/meeting-transcriber.status"
+# The lecture the fast or accurate pass is on right now, and the last draft that finished.
+JOB_PATH = Path.home() / "Library/Caches/meeting-transcriber.job"
+READY_PATH = Path.home() / "Library/Caches/meeting-transcriber.ready"
 
 # Nightly accurate pass (Cohere Transcribe 2.0, or Qwen3-ASR, via mlx-audio): only runs
 # between NIGHT_START and NIGHT_END o'clock, on AC power.
@@ -3195,6 +3198,16 @@ def rename_all(dry_run: bool) -> int:
 
 
 def process_file(src: Path) -> Path:
+    write_job("draft", src.name,
+              stages=["preparing", "transcribing", "naming", "labeling", "writing"],
+              stage="preparing")
+    try:
+        return _process_file(src)
+    finally:
+        clear_job()
+
+
+def _process_file(src: Path) -> Path:
     hint = speaker_hint(src.stem)
     cls = detect_class(src)
     companions = find_companions(src)
@@ -3204,6 +3217,14 @@ def process_file(src: Path) -> Path:
     draft_name = cloud_clients.client_label(cloud_clients.active("draft")) or ASR_MODEL
     log(f"processing {src.name} (class: {cls or 'to be worked out'}, speaker hint: {hint or 'auto'}, "
         f"draft: {draft_name}, diarizer: {DIARIZER}, companion files: {len(companions)})")
+    stages = ["preparing", "transcribing"]
+    if cls is None:
+        stages.append("sorting")
+    stages += ["naming", "labeling"]
+    if attached_deck(audio=src):
+        stages.append("slides")
+    stages.append("writing")
+    job_plan(stages, "preparing")
     t0 = time.time()
     with tempfile.TemporaryDirectory(prefix="meeting-") as tmp:
         tmp = Path(tmp)
@@ -3212,11 +3233,13 @@ def process_file(src: Path) -> Path:
         duration = wav.stat().st_size / (16000 * 2)
         acoustics = acoustics_of_wav(wav)
         vocab = build_vocab(cls, tmp / "vocab.txt", otter.keywords or [])
+        job_stage("transcribing")
         wait_for_draft_cache(src)
         import cloud_clients
         words = None if cloud_clients.active("draft") else load_draft_cache(src, duration)
         if words:
             log(f"using the live draft cache for {src.name} ({len(words)} words)")
+            job_stage("transcribing", "Using the live draft")
             if vocab:
                 words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
         else:
@@ -3227,6 +3250,7 @@ def process_file(src: Path) -> Path:
             # Nothing in the name or folder: go by the weekly slot and by what was said
             # (vocabulary hits, then semantic similarity to each class), then apply that
             # class's alias fixes to the words we already have.
+            job_stage("sorting")
             text = " ".join(w.text for w in words) + " " + " ".join(otter.keywords or [])
             when = stem_start(src.stem)
             if not when and otter.date and (otter.date.hour or otter.date.minute):
@@ -3244,8 +3268,10 @@ def process_file(src: Path) -> Path:
         else:
             stem = src.stem
         text_for_name = " ".join(w.text for w in words)
+        job_stage("naming")
         topic = local_topic(text_for_name) if wants_topic(stem, cls) else None
         stem = unique_stem(out_dir, auto_name(stem, cls, text_for_name, topic))  # "2026-10-19 15.28 Physics"
+        job_stage("labeling")
         segs = diarize(wav, tmp, hint)
         labels = assign_speakers(words, segs)
         turns = shape_turns(build_turns(words, labels))
@@ -3254,7 +3280,9 @@ def process_file(src: Path) -> Path:
         audio_home = unique_dest(done_dir, src.name) if INBOX in src.parents else src
         markers = None
         if attached_deck(audio=src):
+            job_stage("slides")
             markers = slide_markers(turns, cls, out_dir / f"{stem}.json", audio=src)
+        job_stage("writing")
         md = write_outputs(stem, src, turns, duration, out_dir, engine=draft_engine(),
                            audio=audio_home, cls=cls, marks=marks, acoustics=acoustics,
                            slot=load_slot(src), capture=load_capture(src), markers=markers)
@@ -3430,6 +3458,15 @@ def turns_from_import(text: str) -> list[Turn]:
 def process_text_import(transcript: Path, summary: Path | None = None, title: str | None = None,
                         source: str = "auto", extras: list[Path] | None = None) -> Path:
     """A lecture from imported text when the export has no audio to re-transcribe."""
+    write_job("draft", transcript.name, stages=["reading", "naming", "writing"], stage="reading")
+    try:
+        return _process_text_import(transcript, summary, title, source, extras)
+    finally:
+        clear_job()
+
+
+def _process_text_import(transcript: Path, summary: Path | None = None, title: str | None = None,
+                         source: str = "auto", extras: list[Path] | None = None) -> Path:
     companions = [p for p in [transcript, summary, *(extras or [])] if p and p.exists()]
     info = import_transfer.read_companions(companions, source)
     text = info.transcript or doc_text(transcript)
@@ -3437,9 +3474,15 @@ def process_text_import(transcript: Path, summary: Path | None = None, title: st
         raise RuntimeError(f"no text in {transcript.name}")
     src = transcript
     cls = detect_class(src)
+    stages = ["reading"]
+    if cls is None:
+        stages.append("sorting")
+    stages += ["naming", "writing"]
+    job_plan(stages, "reading")
     turns = turns_from_import(text)
     duration = turns[-1].end if turns else 0.0
     if cls is None:
+        job_stage("sorting")
         when = info.date
         cls, why = classify(text + " " + " ".join(info.keywords or []), when, duration / 60,
                             title or split_title(src.stem)[0])
@@ -3450,8 +3493,10 @@ def process_text_import(transcript: Path, summary: Path | None = None, title: st
         stem = f"{info.date:%Y-%m-%d} {stem_title}"
     else:
         stem = stem_title
+    job_stage("naming")
     topic = local_topic(text) if wants_topic(stem, cls) else None
     stem = unique_stem(out_dir, auto_name(stem, cls, text, topic))
+    job_stage("writing")
     md = write_outputs(stem, src, turns, duration, out_dir, engine="import",
                        audio=None, cls=cls)
     text_ext, summary_ext = import_transfer.sidecar_names(
@@ -3582,7 +3627,9 @@ def prepare(j: Path, audio: Path, tmp: Path) -> float:
     """audio.wav and segments.json for the worker, in tmp; returns the length in seconds."""
     d = json.loads(j.read_text())
     wav = tmp / "audio.wav"
+    job_stage("preparing")
     to_wav(audio, wav)
+    job_stage("labeling")
     segs = diarize(wav, tmp, speaker_hint(Path(d["source"]).stem))
     vocab = build_vocab(draft_class(j, d), tmp / "vocab.txt", draft_otter(j).keywords or [])
     # An attached deck is this lecture's slides, so its terms always hint the accurate model.
@@ -3788,26 +3835,43 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
 def upgrade(j: Path, audio: Path) -> Path:
     """Re-transcribe one draft on this Mac with the accurate model, turn by turn along the
     draft's own turns; keep the draft as .fast.*"""
-    import models
-    repo = models.accurate_repo("mlx")
-    if repo:
-        os.environ["ACCURATE_MODEL"] = repo
-    log(f"accurate pass: {j.stem} ({repo or 'default model'}, "
-        f"class: {draft_class(j, json.loads(j.read_text())) or '-'})")
-    t0 = time.time()
-    with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
-        tmp = Path(tmp)
-        duration = prepare(j, audio, tmp)
-        run([VENV_PYTHON, HERE / "accurate_worker.py", tmp / "audio.wav", tmp / "segments.json",
-             tmp / "acc.json"])
-        payload = json.loads((tmp / "acc.json").read_text())
-    md = finish(j, audio, payload["turns"], duration, f"{time.time() - t0:.0f}s", payload.get("model"))
-    named = apply_local_name(md.with_suffix(".json"))
-    return named.with_suffix(".md")
+    write_job("accurate", j.stem,
+              stages=["preparing", "labeling", "rereading", "writing"], stage="preparing")
+    try:
+        import models
+        repo = models.accurate_repo("mlx")
+        if repo:
+            os.environ["ACCURATE_MODEL"] = repo
+        log(f"accurate pass: {j.stem} ({repo or 'default model'}, "
+            f"class: {draft_class(j, json.loads(j.read_text())) or '-'})")
+        t0 = time.time()
+        with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
+            tmp = Path(tmp)
+            duration = prepare(j, audio, tmp)
+            job_stage("rereading")
+            run([VENV_PYTHON, HERE / "accurate_worker.py", tmp / "audio.wav", tmp / "segments.json",
+                 tmp / "acc.json"])
+            payload = json.loads((tmp / "acc.json").read_text())
+        job_stage("writing")
+        md = finish(j, audio, payload["turns"], duration, f"{time.time() - t0:.0f}s", payload.get("model"))
+        named = apply_local_name(md.with_suffix(".json"))
+        return named.with_suffix(".md")
+    finally:
+        clear_job()
 
 
 def upgrade_cloud(j: Path, audio: Path) -> Path:
     """Re-transcribe one draft with the assigned cloud client, turn by turn."""
+    write_job("accurate", j.stem,
+              stages=["preparing", "labeling", "rereading", "checking", "writing"],
+              stage="preparing")
+    try:
+        return _upgrade_cloud(j, audio)
+    finally:
+        clear_job()
+
+
+def _upgrade_cloud(j: Path, audio: Path) -> Path:
     import cloud_clients
     from accurate_worker import MIN_LEN, plausible
     client = cloud_clients.active("accurate")
@@ -3823,7 +3887,9 @@ def upgrade_cloud(j: Path, audio: Path) -> Path:
         prompt = " ".join((spec.get("hotwords") or [])[:40]) or None
         segments = [s for s in sorted(spec["segments"], key=lambda s: s[0]) if s[1] - s[0] >= MIN_LEN]
         turns = []
-        for start, end, spk, draft in segments:
+        kept_n = 0
+        for n, (start, end, spk, draft) in enumerate(segments, start=1):
+            job_stage("rereading", f"{n} of {len(segments)}")
             clip = tmp / "clip.wav"
             extract_wav(tmp / "audio.wav", clip, start, end)
             try:
@@ -3833,9 +3899,13 @@ def upgrade_cloud(j: Path, audio: Path) -> Path:
                 text = None
             kept = text is None or (draft is not None and not plausible(text, draft))
             if kept:
+                kept_n += 1
                 text = draft
             if text:
                 turns.append({"speaker": spk, "start": start, "end": end, "text": text, "kept_draft": kept})
+    if kept_n:
+        job_stage("checking", f"{kept_n} kept from the draft")
+    job_stage("writing")
     md = finish(j, audio, turns, duration, f"on {label}, {time.time() - t0:.0f}s", label, engine="cloud-asr")
     named = apply_local_name(md.with_suffix(".json"))
     return named.with_suffix(".md")
@@ -5086,6 +5156,80 @@ def write_status() -> None:
         log(f"could not write {STATUS_PATH}: {e}")
 
 
+def _write_cache_json(path: Path, data: dict) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f".{path.name}.{os.getpid()}")
+        tmp.write_text(json.dumps(data, ensure_ascii=False) + "\n")
+        tmp.replace(path)
+    except Exception as e:  # never fail a run over a status file the window reads
+        log(f"could not write {path}: {e}")
+
+
+_current_job: dict | None = None
+
+
+def write_job(kind: str, name: str, stages: list[str] | None = None, stage: str = "") -> None:
+    """The lecture the fast or accurate pass is on, and which step it is on."""
+    global _current_job
+    steps = list(stages or [])
+    _current_job = {
+        "kind": kind,
+        "name": name,
+        "started": time.time(),
+        "stage": stage or (steps[0] if steps else ""),
+        "stages": steps,
+    }
+    _flush_job()
+
+
+def job_plan(stages: list[str], stage: str) -> None:
+    """Replace the step list once the pass knows which of them this lecture needs."""
+    if _current_job is None:
+        return
+    _current_job["stages"] = list(stages)
+    _current_job["stage"] = stage
+    _current_job.pop("detail", None)
+    _flush_job()
+
+
+def job_stage(stage: str, detail: str = "") -> None:
+    """Move the Jobs page to this step. detail is a short count, such as '12 of 40'."""
+    if _current_job is None:
+        return
+    _current_job["stage"] = stage
+    if detail:
+        _current_job["detail"] = detail
+    else:
+        _current_job.pop("detail", None)
+    _flush_job()
+
+
+def _flush_job() -> None:
+    if _current_job is not None:
+        _write_cache_json(JOB_PATH, _current_job)
+
+
+def clear_job() -> None:
+    global _current_job
+    _current_job = None
+    try:
+        JOB_PATH.unlink(missing_ok=True)
+    except OSError as e:
+        log(f"could not clear {JOB_PATH}: {e}")
+
+
+def write_ready(kind: str, name: str, transcript: Path | None = None, failed: str | None = None) -> None:
+    """The last draft (or import) that finished, so the app can say the transcript is ready."""
+    data = {"kind": kind, "name": name, "finished": time.time()}
+    if transcript is not None:
+        data["title"] = transcript.stem
+        data["transcript"] = str(transcript.with_suffix(".json"))
+    if failed:
+        data["failed"] = failed
+    _write_cache_json(READY_PATH, data)
+
+
 def semantic_selftest() -> int:
     """The decision, then the embedder on the example classes. Prints OK or what failed."""
     problems = []
@@ -5670,6 +5814,7 @@ def main() -> int:
         try:
             md = process_file(src)
             made.append(md)
+            write_ready("draft", src.name, md)
             if not quiet:
                 notify("Meeting transcribed", md.stem)
         except Exception as e:  # keep going with the other files
@@ -5682,6 +5827,7 @@ def main() -> int:
                 move_capture(src, dest)
                 move_slides(src, dest)
                 move_draft_sidecars(src, dest)
+            write_ready("draft", src.name, failed=str(e)[:120])
             notify("Meeting transcription failed", f"{src.name}: {str(e)[:120]}")
 
     if files:
@@ -5696,10 +5842,12 @@ def main() -> int:
                     lec.get("title"), lec.get("source") or IMPORT_SOURCE,
                     [Path(p) for p in lec.get("extras") or []])
                 made.append(md)
+                write_ready("draft", Path(lec["transcript"]).name, md)
                 if not quiet:
                     notify("Lecture imported", md.stem)
             except Exception as e:
                 log(f"FAILED text import {lec.get('title')}: {e}")
+                write_ready("draft", Path(lec["transcript"]).name, failed=str(e)[:120])
         write_index()
         return 0
 
@@ -5718,10 +5866,12 @@ def main() -> int:
             try:
                 md = process_import_job(job)
                 made.append(md)
+                write_ready("draft", job.name, md)
                 if not quiet:
                     notify("Lecture imported", md.stem)
             except Exception as e:
                 log(f"FAILED text import {job.name}: {e}")
+                write_ready("draft", job.name, failed=str(e)[:120])
         targets, wait = pending_files()
         for src in targets:
             handle(src)

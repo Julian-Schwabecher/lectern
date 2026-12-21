@@ -220,6 +220,12 @@ item stays **Record**, **Record system audio**, **One-off recording**, **Open Le
   Overview shows **Active job**, and the line at the top follows the lecture it is on.
   When it finishes, that line says what happened, including a draft skipped because its
   recording is missing.
+- **Jobs:** what is processing now (the live draft, the fast draft, the accurate pass,
+  and jobs on a GPU host), what is waiting in the Inbox or for the accurate pass, and
+  what failed. A running draft or accurate pass lists its steps, such as transcribing,
+  labeling speakers, and writing the transcript. While a draft is running, a card at the
+  top right of the window names the current step; when the draft transcript is ready,
+  that card offers **Open**.
 - **Lectures:** every recording, newest first, including unsorted ones. Pick one to read
   the transcript in the window: speakers, times, slide lines and marks. **Add slides…**
   attaches a PDF or PowerPoint deck to that recording, or **Slides…** adds another file

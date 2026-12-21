@@ -12,7 +12,7 @@ A finished lecture is a Markdown transcript, JSON, and subtitles. The Lectures p
 
 ## Reading in the app
 
-**Open Lectern → Lectures** lists every recording, newest first, including unsorted ones. Filter with **All classes** or one class, or **Unsorted**. Search by title, class, date, or the words that were spoken.
+**Open Lectern → Lectures** lists every recording, newest first, including unsorted ones. Filter with **All classes** or one class, or **Unsorted**. Search by title, class, date, or the words that were spoken. While a draft is still being written, **Jobs** shows it; the top-right card offers **Open** when the transcript is ready.
 
 Pick a recording to read the transcript in the window: speakers, times, slide lines, and marks. **Add slides…** attaches a PDF or PowerPoint deck to that recording, or **Slides…** adds another file or removes the deck. Spoken maths such as "x squared" or "a plus b all squared" is shown as notation. The Markdown and SRT stay the spoken words.
 

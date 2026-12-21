@@ -1,6 +1,6 @@
-// The Lectern window: a sidebar of pages (Overview, Lectures, Schedule, Dictionary, Models, Integrations, Settings) beside scrolling
+// The Lectern window: a sidebar of pages (Overview, Jobs, Lectures, Schedule, Dictionary, Models, Integrations, Settings) beside scrolling
 // grouped cards, with Record in the toolbar. Overview is the hub: record, drop a file, and see what is in flight.
-// Lectures is a recording view: the list, and the transcript to read.
+// Jobs lists what is processing now, what is waiting, and what failed. Lectures is a recording view: the list, and the transcript to read.
 // On macOS 26 and later the sidebar and toolbar are Liquid Glass.
 // What it shows comes from the pipeline's own files (readPipelineStatus) and from the app (live, the hooks below);
 // it writes only the settings it shows (reminder, audio, menu bar, hotkey, model choice).
@@ -28,9 +28,9 @@ class DropView: NSView {
 }
 
 enum Page: Int, CaseIterable {
-    case overview, lectures, schedule, dictionary, models, integrations, settings
-    var title: String { ["Overview", "Lectures", "Schedule", "Dictionary", "Models", "Integrations", "Settings"][rawValue] }
-    var symbol: String { ["waveform", "doc.text", "calendar", "character.book.closed", "cpu", "puzzlepiece.extension", "gearshape"][rawValue] }
+    case overview, jobs, lectures, schedule, dictionary, models, integrations, settings
+    var title: String { ["Overview", "Jobs", "Lectures", "Schedule", "Dictionary", "Models", "Integrations", "Settings"][rawValue] }
+    var symbol: String { ["waveform", "list.bullet.rectangle", "doc.text", "calendar", "character.book.closed", "cpu", "puzzlepiece.extension", "gearshape"][rawValue] }
 }
 
 /// One page: a scroll view whose document is a centred column of cards.
@@ -108,6 +108,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var timer: Timer?
     private var liveTimer: Timer?
     private var lastStatus = PipelineStatus(health: ["Checking…"])
+    private var draftToast: NSView?
+    var onDraftToastOpen: () -> Void = {}
+    var onDraftToastClose: () -> Void = {}
+    var onWindowClosed: () -> Void = {}
+    var onWindowShown: () -> Void = {}
     // Overview, kept so the live parts update every second without a rebuild
     private let heroIcon = NSImageView()
     private let heroTitle = label("", size: 17, weight: .semibold)
@@ -321,7 +326,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if let p = Page(rawValue: sidebar.selectedRow), p != current { select(p) }
     }
 
-    /// Shows a page (the sidebar, ⌘1…⌘6, Settings… in the app menu).
+    /// Shows a page (the sidebar, ⌘1…⌘8, Settings… in the app menu).
     func select(_ page: Page) {
         current = page
         if sidebar.selectedRow != page.rawValue {
@@ -410,6 +415,15 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         } else if !s.allGood {
             symbol = "exclamationmark.triangle.fill"; tint = .systemOrange
             heroTitle.stringValue = "Needs attention"
+        } else if let job = s.currentJob {
+            symbol = job.kind == "accurate" ? "sparkles" : "doc.badge.clock.fill"
+            tint = job.kind == "accurate" ? .systemPurple : .systemOrange
+            let stage = jobStageTitle(job.stage)
+            heroTitle.stringValue = stage.isEmpty ? (job.kind == "accurate" ? "Accurate pass" : "Drafting transcript") : stage
+        } else if s.fastRunning || s.accurateRunning || accurateRunning() {
+            symbol = s.accurateRunning || accurateRunning() ? "sparkles" : "doc.badge.clock.fill"
+            tint = s.accurateRunning || accurateRunning() ? .systemPurple : .systemOrange
+            heroTitle.stringValue = s.accurateRunning || accurateRunning() ? "Accurate pass" : "Drafting transcript"
         } else if next != nil {
             symbol = "calendar"; tint = .systemRed
             heroTitle.stringValue = next!.className.isEmpty ? "Next class" : next!.className
@@ -429,6 +443,17 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             lines = []
         } else if !s.allGood {
             lines = s.health
+            if let job = s.currentJob {
+                let stage = jobStageTitle(job.stage)
+                lines.append(stage.isEmpty ? jobDisplayName(job.name) : "\(jobDisplayName(job.name)) · \(stage)")
+            }
+        } else if let job = s.currentJob {
+            lines.append(jobDisplayName(job.name))
+            if !job.detail.isEmpty { lines.append(job.detail) }
+        } else if s.fastRunning {
+            lines.append("The draft pass is running.")
+        } else if s.accurateRunning || accurateRunning() {
+            lines.append("The accurate pass is running.")
         } else if let next {
             lines.append(l.next.isEmpty ? next.label : l.next)
         }
@@ -439,7 +464,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             } else {
                 lines = [s.allGood ? "Recordings are transcribed as they come in." : ""]
             }
-        } else if s.allGood, !recording, let last = s.lectures.first, next == nil {
+        } else if s.allGood, !recording, s.currentJob == nil, !s.fastRunning, !s.accurateRunning,
+                  let last = s.lectures.first, next == nil {
             lines.append("Last lecture: \(last.title)")
         }
         heroDetail.stringValue = lines.joined(separator: "\n")
@@ -496,11 +522,31 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if s.jobs > 0 { accurate += ", \(s.jobs) out" }
         if accurateRunning() { accurate = "Active job" }
         let flight = CardView()
-        flight.add(formRow("Inbox", icon: IconTile("tray.fill", color: .systemIndigo),
-                           accessory: valueLabel(s.inbox == 0 ? "Empty" : "\(s.inbox) waiting")), separatorInset: 48)
-        flight.add(formRow("Drafts", icon: IconTile("doc.badge.clock.fill", color: .systemOrange),
-                           accessory: valueLabel(s.drafts == 0 ? "None waiting" : "\(s.drafts) waiting for the accurate pass")),
-                   separatorInset: 48)
+        if let job = s.currentJob {
+            let stage = jobStageTitle(job.stage)
+            let row = formRow(jobDisplayName(job.name),
+                              subtitle: stage.isEmpty ? "Processing" : stage,
+                              icon: IconTile(job.kind == "accurate" ? "sparkles" : "doc.badge.clock.fill",
+                                             color: job.kind == "accurate" ? .systemPurple : .systemOrange),
+                              accessory: valueLabel("Jobs"))
+            flight.add(clickableRow(row) { [weak self] in self?.select(.jobs) }, separatorInset: 48)
+        } else if s.fastRunning || s.accurateRunning || accurateRunning() {
+            let accurate = s.accurateRunning || accurateRunning()
+            let row = formRow(accurate ? "Accurate pass" : "Draft pass",
+                              subtitle: "Processing",
+                              icon: IconTile(accurate ? "sparkles" : "doc.badge.clock.fill",
+                                             color: accurate ? .systemPurple : .systemOrange),
+                              accessory: valueLabel("Jobs"))
+            flight.add(clickableRow(row) { [weak self] in self?.select(.jobs) }, separatorInset: 48)
+        }
+        flight.add(clickableRow(formRow("Inbox", icon: IconTile("tray.fill", color: .systemIndigo),
+                                        accessory: valueLabel(s.inbox == 0 ? "Empty" : "\(s.inbox) waiting"))) { [weak self] in
+            self?.select(.jobs)
+        }, separatorInset: 48)
+        flight.add(clickableRow(formRow("Drafts", icon: IconTile("doc.badge.clock.fill", color: .systemOrange),
+                                        accessory: valueLabel(s.drafts == 0 ? "None waiting" : "\(s.drafts) waiting for the accurate pass"))) { [weak self] in
+            self?.select(.jobs)
+        }, separatorInset: 48)
         if !s.failed.isEmpty {
             let failed = formRow("Failed", icon: IconTile("exclamationmark.triangle.fill", color: .systemRed),
                                  accessory: valueLabel(s.failed.count == 1 ? "1 recording" : "\(s.failed.count) recordings"))
@@ -565,6 +611,166 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         page.add(actions)
     }
 
+    // MARK: jobs
+
+    /// What is processing now, what is waiting, and what failed.
+    private func fillJobs(_ s: PipelineStatus) {
+        let page = pages[.jobs]!
+        page.clear()
+        let l = live()
+        let recording = !l.recording.isEmpty
+        let currentName = s.currentJob.map { jobDisplayName($0.name) }
+
+        let now = CardView()
+        var nowRows = 0
+        if recording {
+            let drafted = liveDraftLine()
+            now.add(formRow("Live draft",
+                            subtitle: drafted.isEmpty ? "Transcribing finished stretches while the class is going." : drafted,
+                            icon: IconTile("waveform", color: .systemTeal),
+                            accessory: valueLabel(l.recording)), separatorInset: 48, minHeight: 48)
+            nowRows += 1
+        }
+        if let job = s.currentJob {
+            let kind = job.kind == "accurate" ? "Accurate pass" : "Draft"
+            let started = job.started.map { "Started \(ago($0))" } ?? "Running"
+            let stage = jobStageTitle(job.stage)
+            now.add(formRow(jobDisplayName(job.name),
+                            subtitle: stage.isEmpty ? "\(kind) · \(started)" : "\(kind) · \(started)",
+                            icon: IconTile(job.kind == "accurate" ? "sparkles" : "doc.badge.clock.fill",
+                                           color: job.kind == "accurate" ? .systemPurple : .systemOrange),
+                            accessory: valueLabel(stage.isEmpty ? "Processing" : stage)), separatorInset: 48, minHeight: 48)
+            nowRows += 1
+            if !job.stages.isEmpty {
+                now.add(jobSteps(job), separatorInset: 48, vertical: 10, horizontal: 14)
+            }
+        } else if s.fastRunning {
+            now.add(formRow("Draft pass", subtitle: "The transcriber is running.",
+                            icon: IconTile("doc.badge.clock.fill", color: .systemOrange),
+                            accessory: valueLabel("Processing")), separatorInset: 48)
+            nowRows += 1
+        } else if s.accurateRunning || accurateRunning() {
+            now.add(formRow("Accurate pass", subtitle: s.host.isEmpty ? "On this Mac" : "On the GPU host (\(s.host))",
+                            icon: IconTile("sparkles", color: .systemPurple),
+                            accessory: valueLabel("Processing")), separatorInset: 48)
+            nowRows += 1
+        }
+        for job in s.remoteJobs where !job.failed {
+            if currentName == job.name { continue }
+            let sent = job.sent.map { "Sent \(ago($0))" } ?? "Accurate pass"
+            now.add(formRow(job.name, subtitle: sent,
+                            icon: IconTile("sparkles", color: .systemPurple),
+                            accessory: valueLabel("On the GPU host")), separatorInset: 48, minHeight: 48)
+            nowRows += 1
+        }
+        if nowRows == 0 {
+            now.add(formRow("Nothing is processing",
+                            subtitle: "A recording shows up here while its draft or the accurate pass is running.",
+                            icon: IconTile("checkmark.circle.fill", color: .systemGreen)), separatorInset: 48)
+        }
+        page.section("Now", now)
+
+        let waiting = CardView()
+        var waitRows = 0
+        for item in s.inboxItems {
+            let name = URL(fileURLWithPath: item.name).lastPathComponent
+            if let job = s.currentJob, job.kind == "draft",
+               jobDisplayName(job.name) == jobDisplayName(item.name) { continue }
+            let arrived = item.when.map { "Arrived \(ago($0))" } ?? "In the Inbox"
+            waiting.add(clickableRow(formRow(name, subtitle: arrived,
+                                             icon: IconTile("tray.fill", color: .systemIndigo),
+                                             accessory: valueLabel("Waiting"))) { [weak self] in self?.onOpenInbox() },
+                        separatorInset: 48)
+            waitRows += 1
+        }
+        for item in s.draftItems {
+            let name = jobDisplayName(item.name)
+            if let job = s.currentJob, job.kind == "accurate", jobDisplayName(job.name) == name { continue }
+            if s.remoteJobs.contains(where: { !$0.failed && $0.name == name }) { continue }
+            let written = item.when.map { "Draft \(ago($0))" } ?? "Waiting for the accurate pass"
+            let lecture = lecture(matchingDraft: item.name, in: s.lectures)
+            let row = formRow(lecture?.title ?? name, subtitle: written,
+                              icon: IconTile("doc.badge.clock.fill", color: .systemOrange),
+                              accessory: valueLabel("Accurate pass"))
+            if let lecture {
+                waiting.add(clickableRow(row) { [weak self] in self?.openLecture(lecture.json) }, separatorInset: 48)
+            } else {
+                waiting.add(row, separatorInset: 48)
+            }
+            waitRows += 1
+        }
+        if waitRows > 0 {
+            page.section("Waiting", waiting)
+        }
+
+        if !s.failed.isEmpty || s.remoteJobs.contains(where: \.failed) {
+            let failed = CardView()
+            for name in s.failed {
+                failed.add(clickableRow(formRow(name, subtitle: "Moved to Failed",
+                                                icon: IconTile("exclamationmark.triangle.fill", color: .systemRed),
+                                                accessory: valueLabel("Failed"))) {
+                    NSWorkspace.shared.open(meetingsDir.appendingPathComponent("Failed"))
+                }, separatorInset: 48)
+            }
+            for job in s.remoteJobs where job.failed {
+                failed.add(formRow(job.name, subtitle: "The GPU host did not finish this lecture.",
+                                   icon: IconTile("exclamationmark.triangle.fill", color: .systemRed),
+                                   accessory: valueLabel("Failed")), separatorInset: 48)
+            }
+            page.section("Failed", failed)
+        }
+    }
+
+    /// A thin bar and a quiet step list, the way Software Update and Finder show a transfer.
+    private func jobSteps(_ job: PipelineStatus.CurrentJob) -> NSView {
+        let current = job.stages.firstIndex(of: job.stage) ?? 0
+        let bar = NSProgressIndicator()
+        bar.isIndeterminate = false
+        bar.style = .bar
+        bar.controlSize = .small
+        bar.minValue = 0
+        bar.maxValue = Double(max(job.stages.count, 1))
+        bar.doubleValue = Double(current) + 0.45
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        let count = label("\(current + 1) of \(job.stages.count)", size: 11, color: .secondaryLabelColor)
+        count.setContentHuggingPriority(.required, for: .horizontal)
+        let meter = hstack([bar, count], spacing: 8)
+        bar.widthAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
+        bar.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let steps = NSStackView()
+        steps.orientation = .vertical
+        steps.alignment = .leading
+        steps.spacing = 5
+        for (i, id) in job.stages.enumerated() {
+            let symbol = i < current ? "checkmark" : i == current ? "circle.fill" : "circle"
+            let image = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil)!)
+            image.symbolConfiguration = .init(pointSize: 10, weight: .semibold)
+            image.contentTintColor = i < current ? .secondaryLabelColor : i == current ? .controlAccentColor : .tertiaryLabelColor
+            image.translatesAutoresizingMaskIntoConstraints = false
+            image.widthAnchor.constraint(equalToConstant: 14).isActive = true
+            let title = label(jobStageTitle(id), size: 12,
+                              weight: i == current ? .medium : .regular,
+                              color: i <= current ? .labelColor : .secondaryLabelColor)
+            var bits: [NSView] = [image, title]
+            if i == current, !job.detail.isEmpty {
+                bits.append(label(job.detail, size: 11, color: .secondaryLabelColor))
+            }
+            steps.addArrangedSubview(hstack(bits, spacing: 6))
+        }
+        let block = vstack([meter, steps], spacing: 10)
+        block.alignment = .leading
+        meter.widthAnchor.constraint(equalTo: block.widthAnchor).isActive = true
+        return block
+    }
+
+    /// Open a lecture on the Lectures page.
+    func openLecture(_ json: URL) {
+        recordings.openLecture(json)
+        select(.lectures)
+        fillLectures(lastStatus)
+    }
+
     /// The parts that change every second while recording: the Record card, the toolbar button, the window's subtitle.
     private func updateLive() {
         let l = live()
@@ -578,6 +784,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if current == .overview, let shown = recordingShown, shown != recording {
             fillOverview(lastStatus)
             return
+        }
+        if current == .jobs, recording {
+            fillJobs(lastStatus)
         }
         if recordingShown == recording {
             func find(_ v: NSView, id: String) -> NSTextField? {
@@ -2262,6 +2471,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     /// Self-test dumps every page, so those builds still fill the whole window.
     func fillAllPages() {
         fillOverview(lastStatus)
+        fillJobs(lastStatus)
         fillLectures(lastStatus)
         fillSchedule()
         fillDictionary()
@@ -2273,6 +2483,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         switch current {
         case .overview:
             break
+        case .jobs:
+            fillJobs(lastStatus)
         case .lectures:
             fillLectures(lastStatus)
         case .schedule:
@@ -2308,6 +2520,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.refresh() }
         liveTimer?.invalidate()
         liveTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.updateLive() }
+        onWindowShown()
     }
 
     /// Rebuild after something the app did, such as an accurate pass starting or finishing.
@@ -2319,7 +2532,57 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     func windowWillClose(_: Notification) {
         timer?.invalidate(); timer = nil
         liveTimer?.invalidate(); liveTimer = nil
+        hideDraftToast()
+        onWindowClosed()
     }
+
+    /// A small card at the top right of the window: the draft now running, or that it is ready.
+    func showDraftToast(title: String, body: String, openTitle: String?) {
+        hideDraftToast()
+        guard let host = window.contentView else { return }
+        let heading = label(title, size: 13, weight: .semibold)
+        heading.lineBreakMode = .byTruncatingTail
+        let detail = wrappingLabel(body, size: 12, color: .secondaryLabelColor)
+        var buttons: [NSView] = []
+        if let openTitle {
+            buttons.append(glassButton(openTitle, role: .primary, size: .small, target: self, action: #selector(draftToastOpenClicked)))
+        }
+        buttons.append(glassButton("Close", size: .small, target: self, action: #selector(draftToastCloseClicked)))
+        let actions = hstack([spacer()] + buttons, spacing: 8)
+        let stack = vstack([heading, detail, actions], spacing: 8)
+        stack.alignment = .leading
+        actions.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        let card = glassSurface(stack, radius: 14, padding: 12)
+        card.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(card, positioned: .above, relativeTo: nil)
+        NSLayoutConstraint.activate([
+            card.topAnchor.constraint(equalTo: host.safeAreaLayoutGuide.topAnchor, constant: 10),
+            card.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -12),
+            card.widthAnchor.constraint(equalToConstant: 280),
+        ])
+        draftToast = card
+    }
+
+    func hideDraftToast() {
+        draftToast?.removeFromSuperview()
+        draftToast = nil
+    }
+
+    /// Self-test: the toast's words, or empty when none is showing.
+    func draftToastDump() -> String {
+        guard let toast = draftToast else { return "" }
+        var lines: [String] = []
+        func walk(_ v: NSView) {
+            if let t = v as? NSTextField, !t.stringValue.isEmpty { lines.append(t.stringValue) }
+            else if let b = v as? NSButton, !b.title.isEmpty { lines.append(b.title) }
+            v.subviews.forEach(walk)
+        }
+        walk(toast)
+        return lines.joined(separator: "\n")
+    }
+
+    @objc private func draftToastOpenClicked() { onDraftToastOpen() }
+    @objc private func draftToastCloseClicked() { onDraftToastClose() }
 
     /// Self-test: every piece of text on every page, and pictures (no screen-recording permission needed):
     /// `image` is the window on its first page, and next to it one PNG per page.

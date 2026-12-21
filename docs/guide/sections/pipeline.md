@@ -28,6 +28,8 @@ The header of the Markdown file says **Fast draft**. You also get `.srt` subtitl
 
 The fast pass starts soon after a recording lands, on battery too, unless you change when transcription runs in More settings…. Speed on an M3 is about 80 seconds per 47-minute lecture, so 10 hours of audio takes roughly 20 minutes.
 
+**Open Lectern → Jobs** shows the draft while it is being written, and anything still waiting in the Inbox. The running job lists the steps: preparing the audio, transcribing, sorting the class when the name does not already say it, naming the lecture, labeling speakers, matching slides when a deck is attached, and writing the transcript. The accurate pass lists preparing, labeling speakers, rereading the draft, and writing. A card at the top right of the window names the current step, and says when that draft transcript is ready.
+
 ## Overnight accurate pass
 
 The draft is meant to be useful the same day. The accurate pass is a second, heavier reread. On this Mac it runs between 01:00 and 07:00, while the Mac is awake and on AC power. A second launchd job, `com.$USER.meeting-transcriber.nightly`, checks every 30 minutes.

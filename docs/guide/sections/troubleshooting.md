@@ -2,7 +2,7 @@
 
 What to check when recording, transcription, or sorting stops.
 
-Start with the log and the watchdog. Overview shows the same problems `watchdog.sh --dry-run` finds. Thresholds for those checks are in [Settings](settings.html).
+Start with the log and the watchdog. Overview shows the same problems `watchdog.sh --dry-run` finds. **Jobs** lists what is processing now and what is waiting. Thresholds for those checks are in [Settings](settings.html).
 
 ## The log
 

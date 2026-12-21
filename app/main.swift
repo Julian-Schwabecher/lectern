@@ -443,6 +443,29 @@ struct PipelineStatus {
         let when: Date?
         let seconds: Double?
     }
+    /// The lecture the fast or accurate pass is on, from meeting-transcriber.job.
+    struct CurrentJob {
+        let kind: String        // draft | accurate
+        let name: String
+        let started: Date?
+        let stage: String
+        let detail: String
+        let stages: [String]
+    }
+    /// One accurate-pass job already sent to the GPU host.
+    struct RemoteJob {
+        let name: String
+        let sent: Date?
+        let failed: Bool
+    }
+    /// The last draft that finished, from meeting-transcriber.ready.
+    struct ReadyDraft {
+        let name: String
+        let title: String
+        let transcript: URL?
+        let failed: String?
+        let finished: Date
+    }
     var health: [String] = []   // ["All good."] or the problems
     var inbox = 0, drafts = 0, jobs = 0
     var inboxItems: [Waiting] = []
@@ -452,6 +475,11 @@ struct PipelineStatus {
     var host = ""               // ACCURATE_HOST of the nightly agent; empty = this Mac overnight
     var lastRun: Date?
     var lectures: [Lecture] = []
+    var currentJob: CurrentJob?
+    var remoteJobs: [RemoteJob] = []
+    var readyDraft: ReadyDraft?
+    var fastRunning = false
+    var accurateRunning = false
     var allGood: Bool { health == ["All good."] }
 }
 
@@ -1073,15 +1101,16 @@ func readPipelineStatus() -> PipelineStatus {
     }
     s.failed = failedRecordings()
     s.lastRun = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
-    let jobs = cachesDir.appendingPathComponent("meeting-transcriber-remote")
-    for f in (try? FileManager.default.contentsOfDirectory(atPath: jobs.path)) ?? [] {
-        if f == "unreachable" { s.hostDown = true }
-        guard f.hasSuffix(".json"), let d = try? Data(contentsOf: jobs.appendingPathComponent(f)),
-              let job = try? JSONSerialization.jsonObject(with: d) as? [String: Any], job["failed"] == nil else { continue }
-        s.jobs += 1
-    }
+    let remote = readRemoteJobs()
+    s.remoteJobs = remote.jobs
+    s.hostDown = remote.hostDown
+    s.jobs = remote.jobs.filter { !$0.failed }.count
     s.host = accurateHost()
     s.lectures = allRecordings()
+    s.fastRunning = fastLockHeld()
+    s.accurateRunning = nightlyLockHeld()
+    s.currentJob = readCurrentJob()
+    s.readyDraft = readReadyDraft()
     return s
 }
 
@@ -1161,6 +1190,82 @@ func nightlyLockPath() -> String {
 }
 
 func nightlyLockHeld() -> Bool { lockHeld(nightlyLockPath()) }
+
+func fastLockPath() -> String {
+    cachesDir.appendingPathComponent("meeting-transcriber.lock").path
+}
+
+func fastLockHeld() -> Bool { lockHeld(fastLockPath()) }
+
+func jobDisplayName(_ path: String) -> String {
+    let url = URL(fileURLWithPath: path)
+    let stem = url.deletingPathExtension().lastPathComponent
+    return stem.isEmpty ? path : stem
+}
+
+func readCurrentJob() -> PipelineStatus.CurrentJob? {
+    let url = cachesDir.appendingPathComponent("meeting-transcriber.job")
+    guard let data = try? Data(contentsOf: url),
+          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let kind = obj["kind"] as? String, let name = obj["name"] as? String,
+          !kind.isEmpty, !name.isEmpty else { return nil }
+    let started = (obj["started"] as? Double).map { Date(timeIntervalSince1970: $0) }
+        ?? (obj["started"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
+    let held = kind == "accurate" ? nightlyLockHeld() : fastLockHeld()
+    guard held else { return nil }
+    let stages = (obj["stages"] as? [String]) ?? []
+    return .init(kind: kind, name: name, started: started,
+                 stage: obj["stage"] as? String ?? "",
+                 detail: obj["detail"] as? String ?? "",
+                 stages: stages)
+}
+
+func jobStageTitle(_ id: String) -> String {
+    switch id {
+    case "preparing": return "Preparing audio"
+    case "transcribing": return "Transcribing"
+    case "sorting": return "Sorting the class"
+    case "naming": return "Naming the lecture"
+    case "labeling": return "Labeling speakers"
+    case "slides": return "Matching slides"
+    case "writing": return "Writing the transcript"
+    case "rereading": return "Rereading the draft"
+    case "checking": return "Checking against the draft"
+    case "reading": return "Reading the import"
+    default: return id
+    }
+}
+
+func readReadyDraft() -> PipelineStatus.ReadyDraft? {
+    let url = cachesDir.appendingPathComponent("meeting-transcriber.ready")
+    guard let data = try? Data(contentsOf: url),
+          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let name = obj["name"] as? String, !name.isEmpty else { return nil }
+    let finishedRaw = (obj["finished"] as? Double) ?? (obj["finished"] as? NSNumber)?.doubleValue
+    guard let finishedRaw else { return nil }
+    let transcript = (obj["transcript"] as? String).flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+    return .init(name: name,
+                 title: (obj["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? jobDisplayName(name),
+                 transcript: transcript,
+                 failed: (obj["failed"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+                 finished: Date(timeIntervalSince1970: finishedRaw))
+}
+
+func readRemoteJobs() -> (jobs: [PipelineStatus.RemoteJob], hostDown: Bool) {
+    let dir = cachesDir.appendingPathComponent("meeting-transcriber-remote")
+    var jobs: [PipelineStatus.RemoteJob] = []
+    var hostDown = false
+    for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] {
+        if f == "unreachable" { hostDown = true }
+        guard f.hasSuffix(".json"), let d = try? Data(contentsOf: dir.appendingPathComponent(f)),
+              let job = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { continue }
+        let draft = (job["draft"] as? String) ?? (job["job"] as? String) ?? f
+        let sent = (job["sent"] as? Double).map { Date(timeIntervalSince1970: $0) }
+            ?? (job["sent"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
+        jobs.append(.init(name: jobDisplayName(draft), sent: sent, failed: job["failed"] != nil))
+    }
+    return (jobs.sorted { $0.name < $1.name }, hostDown)
+}
 
 /// A log line from the accurate pass, without the timestamp, as a status sentence.
 func accuratePassLine(_ raw: String) -> String? {
@@ -1449,6 +1554,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var notifier: ((ClassSlot) -> Void)?   // self-test: stands in for the banner
     private var banner: NSPanel?
     private var bannerSlot: ClassSlot?
+    private var draftWatch: Timer?
+    private var sawDraftJob = false
+    private var draftJobName = ""
+    private var dismissedDraftRun = ""
+    private var dismissedDraftReady: Date?
+    private var shownDraftReady: Date?
+    private var draftReadyTranscript: URL?
+    private var draftPopupTitle = ""
+    private var draftPopupBody = ""
+    private var draftPopupOpen: String?
     private var inUseOverride: Bool?               // self-test: stands in for "is someone at the Mac"
     private var uploadedName: String?
     private var uploadedStart: Date?
@@ -1550,6 +1665,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onOpenTranscripts = { [unowned self] in self.openTranscripts() }
         w.onOpenInbox = { [unowned self] in self.openInbox() }
         w.onOpenLog = { [unowned self] in self.openLog() }
+        w.onDraftToastOpen = { [unowned self] in self.openDraftReady() }
+        w.onDraftToastClose = { [unowned self] in self.closeDraftPopup(dismiss: true) }
+        w.onWindowClosed = { [unowned self] in self.placeDraftPopup() }
+        w.onWindowShown = { [unowned self] in self.placeDraftPopup() }
         statusWindowCache = w
         return w
     }
@@ -1710,10 +1829,24 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusWindow().fill(status)
             statusWindow().fill(readPipelineStatus())
             statusWindow().setAppIconPickerOpen(true)
+            if let job = readCurrentJob(), job.kind == "draft" {
+                let stage = jobStageTitle(job.stage)
+                let body = job.detail.isEmpty ? jobDisplayName(job.name) : "\(jobDisplayName(job.name)) · \(job.detail)"
+                statusWindow().showDraftToast(title: stage.isEmpty ? "Drafting transcript" : stage,
+                                              body: body, openTitle: nil)
+            } else if let ready = readReadyDraft(), ready.failed == nil {
+                statusWindow().showDraftToast(title: "Draft transcript ready", body: ready.title, openTitle: "Open")
+            }
             statusWindow().dump(toText: out.appendingPathComponent("status.txt"), image: out.appendingPathComponent("status.png"))
             NamingSchemeEditorWindow().dump(toText: out.appendingPathComponent("naming.txt"),
                                             image: out.appendingPathComponent("naming.png"))
             statusWindow().selftestLectureActions(to: out.appendingPathComponent("lecture-actions.txt"))
+            // A draft job on the fixture cache: the toast's words, without showing a window.
+            if statusWindow().draftToastDump().isEmpty == false {
+                try? statusWindow().draftToastDump().write(to: out.appendingPathComponent("draft-toast.txt"),
+                                                           atomically: true, encoding: .utf8)
+                statusWindow().hideDraftToast()
+            }
             statusWindow().setClassListOpen(false)
             statusWindow().setAppIconPickerOpen(false)
             statusWindow().dump(toText: out.appendingPathComponent("status-collapsed.txt"), image: out.appendingPathComponent("status-collapsed.png"))
@@ -1907,6 +2040,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             downloadChosenModels(includeAccurate: true)
         }
         startReminders(test: args.contains("--test-reminder"))
+        startDraftWatch()
         // `--record-demo <folder>`: drive the window through a short session and write PNG frames.
         // Used to film the GitHub lander; fixtures come from the environment, as in the self-tests.
         if let i = args.firstIndex(of: "--record-demo"), i + 1 < args.count {
@@ -2518,6 +2652,102 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         banner?.orderOut(nil)
         banner = nil
         bannerSlot = nil
+    }
+
+    /// Watch the fast pass so a draft popup can say when the transcript is ready.
+    private func startDraftWatch() {
+        draftWatch?.invalidate()
+        checkDraftJob()
+        draftWatch = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.checkDraftJob()
+        }
+    }
+
+    private func checkDraftJob() {
+        let job = readCurrentJob()
+        let ready = readReadyDraft()
+        if let job, job.kind == "draft" {
+            sawDraftJob = true
+            if draftJobName != job.name {
+                draftJobName = job.name
+                dismissedDraftRun = ""
+            }
+            if dismissedDraftRun != job.name {
+                let stage = jobStageTitle(job.stage)
+                let title = stage.isEmpty ? "Drafting transcript" : stage
+                let body = job.detail.isEmpty ? jobDisplayName(job.name) : "\(jobDisplayName(job.name)) · \(job.detail)"
+                let changed = draftPopupTitle != title || draftPopupBody != body
+                showDraftPopup(title: title, body: body, openTitle: nil)
+                if changed { statusWindowCache?.noteChange() }
+            }
+            return
+        }
+        let recent = ready.map { Date().timeIntervalSince($0.finished) < 90 } ?? false
+        if let ready, (sawDraftJob || recent), shownDraftReady != ready.finished,
+           dismissedDraftReady != ready.finished {
+            sawDraftJob = false
+            draftJobName = ""
+            shownDraftReady = ready.finished
+            draftReadyTranscript = ready.transcript
+            if let failed = ready.failed {
+                showDraftPopup(title: "Draft failed", body: "\(jobDisplayName(ready.name)): \(failed)", openTitle: nil)
+            } else {
+                showDraftPopup(title: "Draft transcript ready", body: ready.title, openTitle: "Open")
+            }
+            statusWindowCache?.noteChange()
+            appendLog("draft-ready: \(ready.failed == nil ? ready.title : "failed \(ready.name)")")
+            return
+        }
+        if sawDraftJob, job == nil {
+            // The job ended and no ready file arrived: drop the running popup.
+            sawDraftJob = false
+            draftJobName = ""
+            if draftPopupOpen == nil, !draftPopupTitle.isEmpty, draftPopupTitle != "Draft transcript ready",
+               draftPopupTitle != "Draft failed" {
+                closeDraftPopup(dismiss: false)
+            }
+        }
+    }
+
+    private func showDraftPopup(title: String, body: String, openTitle: String?) {
+        if draftPopupTitle == title, draftPopupBody == body, draftPopupOpen == openTitle {
+            return
+        }
+        draftPopupTitle = title
+        draftPopupBody = body
+        draftPopupOpen = openTitle
+        placeDraftPopup()
+    }
+
+    /// The card lives in the Lectern window. Nothing is posted to the screen or to Notification Center.
+    private func placeDraftPopup() {
+        guard !draftPopupTitle.isEmpty else { return }
+        guard statusWindowCache?.window.isVisible == true else {
+            statusWindowCache?.hideDraftToast()
+            return
+        }
+        statusWindow().showDraftToast(title: draftPopupTitle, body: draftPopupBody, openTitle: draftPopupOpen)
+    }
+
+    private func closeDraftPopup(dismiss: Bool) {
+        if dismiss {
+            if draftPopupOpen != nil || draftPopupTitle == "Draft failed" || draftPopupTitle == "Draft transcript ready" {
+                dismissedDraftReady = shownDraftReady
+            } else if !draftJobName.isEmpty {
+                dismissedDraftRun = draftJobName
+            }
+        }
+        draftPopupTitle = ""
+        draftPopupBody = ""
+        draftPopupOpen = nil
+        statusWindowCache?.hideDraftToast()
+    }
+
+    private func openDraftReady() {
+        let json = draftReadyTranscript
+        closeDraftPopup(dismiss: true)
+        statusWindow().show(.lectures)
+        if let json { statusWindow().openLecture(json) }
     }
 
     private func selftestSchedule(_ input: String, _ day: String, _ output: String) {
