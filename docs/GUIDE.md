@@ -551,8 +551,9 @@ scrap gets ` (2)`.
 After the accurate pass, two more things change in course recordings:
 - **Speaker labels.** When one voice has at least 60% of the talking time (true of every
   lecture so far), it is labelled **Instructor**, and the others **Student 1, 2, …** in the
-  order they first speak. Other recordings keep `Speaker N`. On a lecture, another speaker
-  is kept only when they ask a question. Tutorials, practicals, events, and meetings keep
+  order they first speak. Other recordings keep `Speaker N`. On a lecture, a student
+  is kept only when they ask a question, and a co-lecturer or guest who speaks at length
+  is kept in full. Tutorials, practicals, events, and meetings keep
   every speaker.
 - **An audio-quality line** in the header: `good`, `fair` or `poor`, with the words per
   minute and how many turns the accurate model failed on. Clear lectures run 100–190 words a
@@ -756,7 +757,7 @@ fields:
 | `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
 | `audio` | Meetings-relative path to the recording after processing (`Processed/…`), or an absolute path when the file was transcribed in place outside Meetings. Older files may still hold an absolute path. `null` if no path was stored |
 | `speakers` | Speaker labels in header order: `Speaker 1`, `Speaker 2`, … |
-| `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, another speaker is kept only when they ask a question |
+| `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, a student is kept only when they ask a question, and a co-lecturer or guest who speaks at length is kept in full |
 | `all_turns` | Every turn of a filtered lecture, including the speech `turns` left out. Omitted when nothing was left out. Other tools should read `turns` |
 | `acoustics` | Peak, loudness, clipping, and rumble of the recording, as a 16 kHz WAV. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
@@ -862,7 +863,8 @@ The accurate JSON keeps the draft fields and adds the rest. `status` becomes
 one voice has at least 60% of the talking time, `speakers` and each turn's
 `speaker` become `Instructor` and `Student 1`, `Student 2`, … in the order
 they first speak. Other recordings keep `Speaker N`. On a lecture, `turns` keeps
-another speaker only when they ask a question.
+a student only when they ask a question. A co-lecturer or guest who speaks at length
+is kept in full.
 
 | Field | Meaning |
 |---|---|

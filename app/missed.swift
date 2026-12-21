@@ -11,15 +11,24 @@ let missedMatchLead: TimeInterval = 25 * 60
 
 /// One recording already on this Mac: Inbox, Processed, Failed, or a transcript.
 struct LibraryRecording {
-    var url: URL
-    var start: Date?
-    var names: [String]
-    var sidecar: [String: String]
-
+    let url: URL
+    let start: Date?
+    let names: [String]
+    let sidecar: [String: String]
     /// When it could have started: the recorded time, then the local time in the file name. The name
     /// still lines up with an uploaded timetable after the Mac moved to another time zone.
-    var starts: [Date] {
-        [start, recordingStart(fromName: url.lastPathComponent)].compactMap { $0 }
+    /// Read once here, because every class of a term is compared with every recording.
+    let starts: [Date]
+    /// The class time its sidecar names.
+    let scheduled: Date?
+
+    init(url: URL, start: Date?, names: [String], sidecar: [String: String]) {
+        self.url = url
+        self.start = start
+        self.names = names
+        self.sidecar = sidecar
+        starts = [start, recordingStart(fromName: url.lastPathComponent)].compactMap { $0 }
+        scheduled = sidecar["scheduled_start"].flatMap(parseFlexibleDate)
     }
 
     /// Saved by plain Record outside any class: "2026-11-04 13.57 Meeting". It says nothing about the class.
@@ -131,21 +140,28 @@ func textNamesClass(_ text: String, words: [String]) -> Bool {
     return false
 }
 
+/// Making a formatter costs far more than using one, and a scan reads hundreds of dates.
+/// They are never changed after this, so any thread can parse with them.
+private let isoDateFormatters: [ISO8601DateFormatter] = {
+    let plain = ISO8601DateFormatter(), fractional = ISO8601DateFormatter()
+    plain.formatOptions = [.withInternetDateTime]
+    fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return [plain, fractional]
+}()
+private let localDateFormatters: [DateFormatter] =
+    ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH.mm"].map { format in
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .autoupdatingCurrent
+        f.dateFormat = format
+        return f
+    }
+
 func parseFlexibleDate(_ text: String) -> Date? {
     let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !s.isEmpty else { return nil }
-    let iso = ISO8601DateFormatter()
-    iso.formatOptions = [.withInternetDateTime]
-    if let d = iso.date(from: s) { return d }
-    iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    if let d = iso.date(from: s) { return d }
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
-    f.timeZone = .current
-    for format in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH.mm"] {
-        f.dateFormat = format
-        if let d = f.date(from: s) { return d }
-    }
+    for iso in isoDateFormatters { if let d = iso.date(from: s) { return d } }
+    for local in localDateFormatters { if let d = local.date(from: s) { return d } }
     return nil
 }
 
@@ -173,16 +189,16 @@ func loadSlotSidecar(_ audio: URL) -> [String: String] {
     return out
 }
 
-func sidecarMatches(_ sidecar: [String: String], slot: ClassSlot) -> Bool {
-    guard !sidecar.isEmpty else { return false }
+/// `scheduled` is the sidecar's `scheduled_start`, already read.
+func sidecarMatches(_ sidecar: [String: String], scheduled: Date?, slot: ClassSlot) -> Bool {
+    guard let scheduled, abs(scheduled.timeIntervalSince(slot.start)) < 60 else { return false }
     let klass = sidecar["class"] ?? ""
     let course = sidecar["course"] ?? ""
     let named = (!klass.isEmpty && (namesMatch(klass, slot.className) || namesMatch(klass, slot.course)))
         || (!course.isEmpty && (namesMatch(course, slot.course) || namesMatch(course, slot.className)))
     guard named else { return false }
     if let kind = sidecar["kind"], !kind.isEmpty, kind != slot.kind { return false }
-    guard let startText = sidecar["scheduled_start"], let start = parseFlexibleDate(startText) else { return false }
-    return abs(start.timeIntervalSince(slot.start)) < 60
+    return true
 }
 
 func recordingStartLinesUp(_ start: Date, slot: ClassSlot) -> Bool {
@@ -195,7 +211,7 @@ func recordingStartLinesUp(_ start: Date, slot: ClassSlot) -> Bool {
 /// final (`elsewhere`), so a tutorial does not clear the lecture before it. A sidecar for a slot the
 /// timetable no longer has, such as a corrected start time, falls back to name and time.
 func recordingMatches(_ recording: LibraryRecording, slot: ClassSlot, wanted: [String], elsewhere: Bool = false) -> Bool {
-    if sidecarMatches(recording.sidecar, slot: slot) { return true }
+    if sidecarMatches(recording.sidecar, scheduled: recording.scheduled, slot: slot) { return true }
     if elsewhere { return false }
     if let kind = recording.sidecar["kind"], !kind.isEmpty, kind != slot.kind { return false }
     guard recording.starts.contains(where: { recordingStartLinesUp($0, slot: slot) }) else { return false }
@@ -205,8 +221,8 @@ func recordingMatches(_ recording: LibraryRecording, slot: ClassSlot, wanted: [S
 func activeRecordingCovers(_ active: ActiveLecture?, slot: ClassSlot, wanted: [String]) -> Bool {
     guard let active else { return false }
     if let s = active.slot, s.key == slot.key { return true }
-    if let s = active.slot, sidecarMatches(["class": s.className, "course": s.course, "kind": s.kind,
-                                            "scheduled_start": ISO8601DateFormatter().string(from: s.start)], slot: slot) {
+    if let s = active.slot, sidecarMatches(["class": s.className, "course": s.course, "kind": s.kind],
+                                           scheduled: s.start, slot: slot) {
         return true
     }
     let rec = LibraryRecording(url: URL(fileURLWithPath: active.name), start: active.startedAt,
@@ -373,7 +389,7 @@ func matchClasses(timetable: [ClassSlot], recordings: [LibraryRecording],
     guard !slots.isEmpty else { return [] }
     var names: [String: [String]] = [:]
     let placed = recordings.map { rec in
-        (rec, !rec.sidecar.isEmpty && slots.contains { sidecarMatches(rec.sidecar, slot: $0) })
+        (rec, slots.contains { sidecarMatches(rec.sidecar, scheduled: rec.scheduled, slot: $0) })
     }
     return slots.map { slot in
         let key = "\(slot.className)|\(slot.course)|\(slot.kind)"
@@ -449,11 +465,14 @@ func selftestMissed(_ folder: URL, out: URL) {
         active = ActiveLecture(slot: slot, name: rec["className"] as? String ?? rec["name"] as? String ?? "", startedAt: start)
     }
     let root = folder.appendingPathComponent("meetings")
+    let began = ProcessInfo.processInfo.systemUptime
     let recordings = libraryRecordings(root: root)
     let missed = missedClasses(timetable: slots, recordings: recordings, now: now,
                                since: (obj["since"] as? String).flatMap(parseFlexibleDate), active: active)
     let matched = matchClasses(timetable: slots, recordings: recordings).filter(\.recorded).map(\.slot)
     let payload: [String: Any] = [
+        "seconds": ProcessInfo.processInfo.systemUptime - began,
+        "recordings": recordings.count,
         "missed": missed.map { ["key": $0.key, "className": $0.className, "label": $0.label] },
         "matched": matched.map(\.key),
         "forward": forwardSlots(from: slots, now: now).map(\.key),

@@ -2388,15 +2388,15 @@ def backfill_math(dry_run: bool) -> int:
     return 0
 
 
-_TURN_LINE = re.compile(r"^\*\*(.+?)\*\* \[[\d:]+\]: ")
+_WRITTEN_LINE = re.compile(r"^\*\*(.+?)\*\* \[[\d:]+\]: ")   # a turn or a recording mark
 
 
 def markdown_edited(md: str, d: dict) -> bool:
     """True when the Markdown is no longer what Lectern wrote: a renamed speaker, a fixed word, added notes."""
     body = md.split("\n---\n", 1)[-1].splitlines()
-    turns = [line for line in body if _TURN_LINE.match(line) and not line.startswith("**Mark** ")]
+    turns = [line for line in body if _WRITTEN_LINE.match(line) and not line.startswith("**Mark** ")]
     wrote = [f"**{t['speaker']}** [{hms(t['start'])}]: {t['text']}" for t in d["turns"]]
-    other = [line for line in body if line.strip() and not _TURN_LINE.match(line)
+    other = [line for line in body if line.strip() and not _WRITTEN_LINE.match(line)
              and not line.startswith("## ") and not _SLIDE_LINE.match(line)]
     return turns != wrote or bool(other)
 
@@ -2451,6 +2451,8 @@ def rewrite_lecture_questions(j: Path, dry_run: bool) -> bool:
     # The words were not transcribed again: keep which model wrote them, when, and where the audio is.
     new = json.loads(j.read_text())
     new.update({k: d[k] for k in ("asr_model", "accurate_model", "model", "audio", "pipeline") if k in d})
+    if "draft_turns_kept" not in d:
+        new.pop("draft_turns_kept", None)   # its absence is how accurate_version() knows the first version
     j.write_text(json.dumps(new, indent=2))
     new_md = md_path.read_text()
     header = re.compile(r"^- Length: .*\n- .*$", re.M)   # the date and the model, as first written
@@ -3958,7 +3960,7 @@ def question_only_turn(turn: Turn) -> Turn | None:
     if len(kept) == len(sentences):
         return turn
     if len(kept) == 1:
-        return kept[0]
+        return _with_unclear(kept[0])
     return _join_turns(kept)
 
 
@@ -5193,6 +5195,7 @@ def slides_selftest() -> int:
     md = ["# " + stem, "", "---", ""]
     for t in turns:
         md += [f"**{t.speaker}** [{hms(t.start)}]: {t.text}", ""]
+    md += ["**Mark** [00:20]: Mark 1", ""]   # pressed while recording: not a turn
     (folder / f"{stem}.md").write_text("\n".join(md))
     refresh_slides([j])
     rewritten = json.loads(j.read_text())

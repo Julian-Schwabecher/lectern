@@ -32,7 +32,7 @@ The Markdown looks like this:
 **Instructor** [04:18]: Good question. No, only that they have the same limit at that point…
 ```
 
-The header lists each speaker, their talk time, and the first thing they said, so you can tell who "Speaker 2" is. Turns follow the speaker, then split on sentence ends into paragraphs of about a minute. On a lecture, another speaker is kept only when they ask a question.
+The header lists each speaker, their talk time, and the first thing they said, so you can tell who "Speaker 2" is. Turns follow the speaker, then split on sentence ends into paragraphs of about a minute. On a lecture, a student is kept only when they ask a question (see below).
 
 Unclear stretches stay marked `[unclear]`. After the accurate pass, a course recording also gets an audio-quality line in the header: `good`, `fair`, or `poor`, with the words per minute and how many turns the accurate model failed on. Clear lectures run 100–190 words a minute; very noisy ones come out near 70. *Poor* (under 85 words a minute, or more than 12% of turns failed) also sends a notification, because an instructor recording of that lecture, if there is one, will be more accurate.
 

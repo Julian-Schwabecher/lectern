@@ -306,9 +306,8 @@ func calendarSlots(_ items: [[String: Any]], nicknames: [(word: String, classNam
     return out.sorted { $0.start < $1.start }
 }
 
-/// The next `days` of the primary Google Calendar, one item per occurrence, with the Google Calendar MCP's
-/// sign-in: its OAuth client (gcp-oauth.keys.json) and refresh token (tokens.json). The access token is refreshed in
-/// memory when it has expired; nothing is written back.
+/// The Google Calendar MCP's sign-in: its OAuth client (gcp-oauth.keys.json) and refresh token (tokens.json).
+/// Lectern reads them and writes nothing back.
 let googleCalendarDir = URL(fileURLWithPath: env["GOOGLE_CALENDAR_MCP_DIR"] ?? home.appendingPathComponent(".config/google-calendar-mcp").path)
 /// A Google Calendar MCP sign-in is there: read Google directly instead of the Calendar app's calendars.
 var useGoogleCalendar: Bool { FileManager.default.fileExists(atPath: googleCalendarDir.appendingPathComponent("tokens.json").path) }
@@ -335,34 +334,9 @@ func eventKitEvents(from start: Date, days: Int, lookbackDays: Int = 0) async th
     }
 }
 
-func googleCalendarEvents(from start: Date, days: Int, lookbackDays: Int = 0) async throws -> [[String: Any]] {
-    let dir = googleCalendarDir
-    func json(_ name: String) throws -> [String: Any] {
-        try JSONSerialization.jsonObject(with: Data(contentsOf: dir.appendingPathComponent(name))) as? [String: Any] ?? [:]
-    }
-    let client = (try json("gcp-oauth.keys.json"))["installed"] as? [String: Any] ?? [:]
-    let accounts = try json("tokens.json")
-    guard let tok = (accounts["normal"] ?? accounts.values.first) as? [String: Any] else {
-        throw NSError(domain: "calendar", code: 1, userInfo: [NSLocalizedDescriptionKey: "no sign-in in \(dir.path)/tokens.json"])
-    }
-    var access = tok["access_token"] as? String ?? ""
-    let expiry = (tok["expiry_date"] as? Double ?? 0) / 1000
-    if access.isEmpty || expiry < Date().timeIntervalSince1970 + 120 {
-        var r = URLRequest(url: URL(string: client["token_uri"] as? String ?? "https://oauth2.googleapis.com/token")!, timeoutInterval: 30)
-        r.httpMethod = "POST"
-        r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        var form = URLComponents()
-        form.queryItems = [URLQueryItem(name: "client_id", value: client["client_id"] as? String),
-                           URLQueryItem(name: "client_secret", value: client["client_secret"] as? String),
-                           URLQueryItem(name: "refresh_token", value: tok["refresh_token"] as? String),
-                           URLQueryItem(name: "grant_type", value: "refresh_token")]
-        r.httpBody = Data((form.percentEncodedQuery ?? "").utf8)
-        let (data, _) = try await URLSession.shared.data(for: r)
-        guard let t = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["access_token"] as? String else {
-            throw NSError(domain: "calendar", code: 2, userInfo: [NSLocalizedDescriptionKey: "Google refused the refresh (\(String(data: data, encoding: .utf8)?.prefix(120) ?? "")): sign the Google Calendar MCP in again"])
-        }
-        access = t
-    }
+/// The next `days` of the primary Google Calendar, one item per occurrence, with Lectern's own sign-in or the MCP's.
+func googleCalendarEvents(from start: Date, days: Int, workDir: URL, lookbackDays: Int = 0) async throws -> [[String: Any]] {
+    let access = try await googleAccessToken(workDir: workDir)
     let iso = ISO8601DateFormatter()
     var q = URLComponents(string: "https://www.googleapis.com/calendar/v3/calendars/primary/events")!
     let query = [URLQueryItem(name: "singleEvents", value: "true"), URLQueryItem(name: "orderBy", value: "startTime"),
@@ -2214,12 +2188,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// A new Meetings folder gets the setup window. An install that already has recordings does not;
-    /// Set up… in the app opens it either way.
+    /// A new Meetings folder gets the setup window. An install that already has recordings does not,
+    /// also when setup was left unfinished: Lectern is in use, and it still has to install the accurate
+    /// pass's tools. Set up… in the app opens it either way.
     private func decideOnboarding() {
         if let s = loadSetup() {
             if s.completed { return }
-            openSetup(s)
+            if recordingsOnDisk() { seedExistingSetup() } else { openSetup(s) }
             return
         }
         if meetingsHaveRecordings(workDir) {
@@ -2826,7 +2801,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                     : try await eventKitEvents(from: today, days: 14, lookbackDays: lookback)
                 // Nickname matching stays on the primary Google calendar, as before. A chosen repeating
                 // event can live on any calendar.
-                let named = google ? try await googleCalendarEvents(from: today, days: 14, lookbackDays: lookback) : events
+                let named = google ? try await googleCalendarEvents(from: today, days: 14, workDir: self.workDir, lookbackDays: lookback) : events
                 let matched = calendarSlots(named, nicknames: vocabNicknames())
                 let chosen = assignedLectureSlots(events, picks: loadLecturePicks(self.workDir),
                                                   classes: vocabClasses(), source: google ? "google" : "calendar")

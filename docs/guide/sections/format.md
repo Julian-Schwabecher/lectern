@@ -37,7 +37,8 @@ Lectern rewrites a transcript in place: once when the accurate pass finishes, an
 | `accurate_model` | string | Accurate-pass choice, or `off` |
 | `audio` | string or `null` | Meetings-relative path after processing (`Processed/…`), or an absolute path outside Meetings |
 | `speakers` | array of strings | Speaker labels, in the order the transcript introduces them |
-| `turns` | array | The text. Each turn has `speaker`, `start`, `end`, `text`, and `words`. Spoken maths may also carry `math` and `math_spans` |
+| `turns` | array | The transcript Lectern shows. Each turn has `speaker`, `start`, `end`, `text`, and `words`. Spoken maths may also carry `math` and `math_spans`. On a lecture, what students say is left out unless it is a question |
+| `all_turns` | array | Everything that was said, in the same shape as `turns`. Present only when `turns` leaves speech out |
 | `math_version` | integer | Present after the maths pass. `turns[].text` stays the spoken words |
 | `deck` | array of strings | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
 
@@ -55,6 +56,7 @@ Read `status` and `ready` rather than inferring them from `engine` or from a `.f
 
 - The number goes up when a field is removed or renamed, or when its type or meaning changes.
 - A new field does not raise the number. Read the fields you know and ignore the rest.
+- Lectern 0.0.18 left the number at `1`. `turns` is still the transcript Lectern shows, and a file whose `turns` leaves speech out carries `all_turns`. A tool that needs every word reads `all_turns` when it is there, and `turns` when it is not.
 - If the number is higher than the one your tool was written for, stop or warn rather than guess.
 - A file with no `schema_version` was written before the format was versioned.
 

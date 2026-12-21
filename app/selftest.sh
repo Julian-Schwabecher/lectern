@@ -1294,6 +1294,41 @@ for name in ("2026-10-13 14.05 Calculus", "2026-10-14 10.55 Calculus", "2026-10-
 (inbox / "2026-10-14 10.55 Calculus.slot.json").write_text(side("2026-10-14T10:00", "tutorial"))
 PY
 MEETINGS_DIR="$M2/meetings" TZ=America/Toronto "$BIN" --selftest-missed "$M2" "$OUT/missed2.json"
+# A whole term: 180 classes against 600 recordings. The window asks again every 15 seconds.
+M3="$OUT/missed3"; mkdir -p "$M3/meetings/Processed" "$M3/meetings/Vocab"
+print "@match: Calc, MATH101" > "$M3/meetings/Vocab/Calculus.txt"
+/usr/bin/python3 - "$M3" <<'PY'
+import datetime as dt, json, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+codes = [("MATH101", "Calculus"), ("PHYS110", "Physics"), ("CHEM120", "Chemistry"), ("HIST130", "History")]
+slots, day = [], dt.date(2026, 11, 2)
+while len(slots) < 180:
+    for hour, (course, cls) in zip((9, 10, 11, 12, 14), codes + codes[:1]):
+        slots.append({"start": f"{day}T{hour:02}:00:00-05:00", "end": f"{day}T{hour:02}:50:00-05:00", "course": course,
+                      "kind": "lecture", "room": "", "className": cls})
+    day += dt.timedelta(days=1)
+slots = slots[:180]
+json.dump({"now": "2026-12-21T18:00:00-05:00", "since": "2026-09-08T09:00:00-04:00", "slots": slots}, open(root / "case.json", "w"))
+out = root / "meetings/Processed"
+for i, s in enumerate(slots):
+    if i in (7, 100):
+        continue   # the two missed ones
+    start = dt.datetime.fromisoformat(s["start"])
+    name = f"{start:%Y-%m-%d %H.%M} {s['className']}"
+    (out / f"{name}.m4a").write_text("audio")
+    if i % 2:
+        (out / f"{name}.slot.json").write_text(json.dumps({"class": s["className"], "course": s["course"],
+                                                           "kind": "lecture", "scheduled_start": s["start"]}))
+for i in range(422):   # the months before
+    start = dt.datetime(2026, 9, 8, 9) + dt.timedelta(hours=3 * i)
+    (out / f"{start:%Y-%m-%d %H.%M} Meeting {i}.m4a").write_text("audio")
+PY
+MEETINGS_DIR="$M3/meetings" TZ=America/Toronto "$BIN" --selftest-missed "$M3" "$OUT/missed3.json"
+check "missed: a whole term finds the two that were missed" \
+  "$(/usr/bin/jq -r '[(.recordings | tostring)] + [.missed[].key] | join(" | ")' "$OUT/missed3.json")" \
+  "600 | CHEM120 lecture 2026-11-03 11:00 | MATH101 lecture 2026-11-22 09:00"
+check "missed: a whole term is quick" "$(/usr/bin/jq '.seconds < 5' "$OUT/missed3.json")" "true"
 check "missed: a corrected time and an unnamed recording count, a tutorial does not cover the lecture after it" \
   "$(/usr/bin/jq -r '[.missed[].key] | join(" | ")' "$OUT/missed2.json")" \
   "MATH101 lecture 2026-10-14 11:00 | PHYS110 lecture 2026-10-16 14:00"

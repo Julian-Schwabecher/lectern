@@ -221,6 +221,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var missedWork: () -> (() -> [ClassSlot]) = { { [] } }
     private var missedList: [ClassSlot] = []
     private var refreshCount = 0
+    private var missedScanning = false
+    private var missedScanWanted = false
     /// Month shown in the Missed calendar. Nil means the current month, or the month of the latest miss.
     private var missedMonth: Date?
     private var missedDay: Date?
@@ -277,6 +279,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         window.titlebarAppearsTransparent = true
         window.toolbarStyle = .unified
         window.setFrameAutosaveName("LecternMain")
+        window.autorecalculatesKeyViewLoop = true   // pages are rebuilt while the window is up
         for p in Page.allCases { pages[p] = PageView(p) }
         heroIcon.widthAnchor.constraint(equalToConstant: 36).isActive = true
         buildModels()
@@ -2967,16 +2970,35 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
 
     private func refresh() {
-        let missedNow = missedWork()
         refreshCount += 1
         let count = refreshCount
         DispatchQueue.global(qos: .userInitiated).async {
             let s = readPipelineStatus()
-            let missed = missedNow()
             DispatchQueue.main.async {
                 guard count == self.refreshCount else { return }
-                self.missedList = missed
                 self.fill(s)
+            }
+        }
+        scanMissed()
+    }
+
+    /// The first scan reads every transcript, so the pages do not wait for it, and one runs at a time.
+    /// What it finds is always used: a newer refresh only asks for another scan after it.
+    private func scanMissed() {
+        if missedScanning { missedScanWanted = true; return }
+        missedScanning = true
+        let scan = missedWork()
+        DispatchQueue.global(qos: .utility).async {
+            let missed = scan()
+            DispatchQueue.main.async {
+                self.missedScanning = false
+                let shown = self.missedList.map { $0.key + $0.label }
+                self.missedList = missed
+                if self.window.isVisible, missed.map({ $0.key + $0.label }) != shown { self.fill(self.lastStatus) }
+                if self.missedScanWanted {
+                    self.missedScanWanted = false
+                    if self.window.isVisible { self.scanMissed() }
+                }
             }
         }
     }

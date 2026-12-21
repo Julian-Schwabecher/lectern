@@ -691,8 +691,12 @@ func englishList(_ parts: [String]) -> String {
 /// An existing install (transcripts, an inbox, or a cached schedule) is not a new user.
 /// Seeded vocab files alone are not enough: install.sh copies those in before anyone records.
 func meetingsHaveRecordings(_ work: URL) -> Bool {
+    FileManager.default.fileExists(atPath: work.appendingPathComponent("classes.json").path) || recordingsOnDisk()
+}
+
+/// Something was recorded, dropped in, or transcribed. A calendar that was read does not count.
+func recordingsOnDisk() -> Bool {
     let fm = FileManager.default
-    if fm.fileExists(atPath: work.appendingPathComponent("classes.json").path) { return true }
     for name in ["Transcripts", "Processed", "Inbox"] {
         let dir = meetingsDir.appendingPathComponent(name)
         guard let items = try? fm.contentsOfDirectory(atPath: dir.path) else { continue }
@@ -993,6 +997,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         super.init()
         window.title = "Set up Lectern"
         window.isReleasedWhenClosed = false
+        window.autorecalculatesKeyViewLoop = true   // each page replaces the views, so Tab must find the new ones
         window.delegate = self
         root.orientation = .vertical
         root.alignment = .leading
@@ -1638,7 +1643,7 @@ extension OnboardingWindow {
     }
 
     private func pollDownloads() {
-        guard page == OnboardPage.download, !inTour else { return }
+        guard page == OnboardPage.download, !inTour, !didFinish else { return }
         var status = readDownloadStatus(setup)
         if !status.ready && !status.working && !status.failed {
             onPrepareDownloads(setup)
@@ -2000,7 +2005,9 @@ extension OnboardingWindow {
     }
 
     func showDone(_ notes: [String]) {
+        stopDownloadTimer()
         didFinish = true
+        setup.completed = true
         body.arrangedSubviews.forEach { $0.removeFromSuperview() }
         body.addArrangedSubview(heading("Done"))
         let lines = notes.isEmpty ? ["Lectern will use these choices."] : notes
