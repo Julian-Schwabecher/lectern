@@ -365,15 +365,25 @@ func googleCalendarEvents(from start: Date, days: Int, lookbackDays: Int = 0) as
     }
     let iso = ISO8601DateFormatter()
     var q = URLComponents(string: "https://www.googleapis.com/calendar/v3/calendars/primary/events")!
-    q.queryItems = [URLQueryItem(name: "singleEvents", value: "true"), URLQueryItem(name: "orderBy", value: "startTime"),
+    let query = [URLQueryItem(name: "singleEvents", value: "true"), URLQueryItem(name: "orderBy", value: "startTime"),
                     URLQueryItem(name: "maxResults", value: "250"),
                     URLQueryItem(name: "timeMin", value: iso.string(from: start.addingTimeInterval(-reminderUntil - Double(max(0, lookbackDays)) * 86_400))),
                     URLQueryItem(name: "timeMax", value: iso.string(from: start.addingTimeInterval(Double(days) * 86_400)))]
-    var r = URLRequest(url: q.url!, timeoutInterval: 30)
-    r.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
-    let (data, _) = try await URLSession.shared.data(for: r)
-    guard let items = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["items"] as? [[String: Any]] else {
-        throw NSError(domain: "calendar", code: 3, userInfo: [NSLocalizedDescriptionKey: "no events in Google's reply (\(String(data: data, encoding: .utf8)?.prefix(120) ?? ""))"])
+    // Oldest first, so the coming classes are on the last page of a busy calendar.
+    var items: [[String: Any]] = []
+    var page = ""
+    for _ in 0..<20 {
+        q.queryItems = query + (page.isEmpty ? [] : [URLQueryItem(name: "pageToken", value: page)])
+        var r = URLRequest(url: q.url!, timeoutInterval: 30)
+        r.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
+        let (data, _) = try await URLSession.shared.data(for: r)
+        let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard let found = reply?["items"] as? [[String: Any]] else {
+            throw NSError(domain: "calendar", code: 3, userInfo: [NSLocalizedDescriptionKey: "no events in Google's reply (\(String(data: data, encoding: .utf8)?.prefix(120) ?? ""))"])
+        }
+        items += found
+        page = reply?["nextPageToken"] as? String ?? ""
+        if page.isEmpty { break }
     }
     return items
 }
@@ -448,7 +458,7 @@ struct PipelineStatus {
         let when: Date?
         let seconds: Double?
     }
-    /// The lecture the fast or accurate pass is on, from meeting-transcriber.job.
+    /// The lecture a pass is on, from meeting-transcriber.job (draft) or meeting-transcriber-nightly.job.
     struct CurrentJob {
         let kind: String        // draft | accurate
         let name: String
@@ -480,7 +490,9 @@ struct PipelineStatus {
     var host = ""               // ACCURATE_HOST of the nightly agent; empty = this Mac overnight
     var lastRun: Date?
     var lectures: [Lecture] = []
-    var currentJob: CurrentJob?
+    /// The draft pass and the accurate pass can run at the same time; the draft comes first.
+    var currentJobs: [CurrentJob] = []
+    var currentJob: CurrentJob? { currentJobs.first }
     var remoteJobs: [RemoteJob] = []
     var readyDraft: ReadyDraft?
     var fastRunning = false
@@ -1068,6 +1080,7 @@ func recentLectures(_ count: Int) -> [PipelineStatus.Lecture] {
 func parseStatusWait(_ text: String) -> (inbox: [PipelineStatus.Waiting], drafts: [PipelineStatus.Waiting]) {
     var inbox: [PipelineStatus.Waiting] = []
     var drafts: [PipelineStatus.Waiting] = []
+    var accurateOff = false
     for raw in text.split(separator: "\n") {
         let line = String(raw)
         if line.hasPrefix("inbox ") {
@@ -1082,15 +1095,47 @@ func parseStatusWait(_ text: String) -> (inbox: [PipelineStatus.Waiting], drafts
             guard parts.count == 3 else { continue }
             let when = Double(parts[0]).map { Date(timeIntervalSince1970: $0) }
             drafts.append(.init(name: String(parts[2]), when: when, seconds: Double(parts[1])))
+        } else if line == "accurate off" {
+            accurateOff = true
         }
     }
-    return (inbox, drafts)
+    // With the accurate pass off, a draft is the finished transcript. Nothing is waiting.
+    return (inbox, accurateOff ? [] : drafts)
 }
 
 func failedRecordings() -> [String] {
     let dir = meetingsDir.appendingPathComponent("Failed")
     let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
     return names.filter { !$0.hasPrefix(".") && isRecordingFile(dir.appendingPathComponent($0)) }.sorted()
+}
+
+/// The recordings in the Inbox right now, or nil when the folder can't be read. The status file is
+/// only written when a whole run ends, so during a run it is out of date.
+func inboxRecordings(known: [PipelineStatus.Waiting]) -> [PipelineStatus.Waiting]? {
+    let fm = FileManager.default
+    let keys: [URLResourceKey] = [.isDirectoryKey, .attributeModificationDateKey]
+    guard let top = try? fm.contentsOfDirectory(at: inbox, includingPropertiesForKeys: keys) else { return nil }
+    let arrived = Dictionary(known.map { ($0.name, $0.when) }, uniquingKeysWith: { a, _ in a })
+    var found: [PipelineStatus.Waiting] = []
+    func add(_ file: URL, under folder: String) {
+        var name = file.lastPathComponent
+        if name.hasPrefix("."), name.hasSuffix(".icloud") { name = String(name.dropFirst().dropLast(7)) }
+        guard !name.hasPrefix("."), isRecordingFile(URL(fileURLWithPath: name)) else { return }
+        let path = folder.isEmpty ? name : "\(folder)/\(name)"
+        let changed = (try? file.resourceValues(forKeys: [.attributeModificationDateKey]))?.attributeModificationDate
+        found.append(.init(name: path, when: (arrived[path] ?? nil) ?? changed, seconds: nil))
+    }
+    for item in top.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+        if (try? item.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            let inside = (try? fm.contentsOfDirectory(at: item, includingPropertiesForKeys: keys)) ?? []
+            for file in inside.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                add(file, under: item.lastPathComponent)
+            }
+        } else {
+            add(item, under: "")
+        }
+    }
+    return found
 }
 
 func readPipelineStatus() -> PipelineStatus {
@@ -1101,9 +1146,10 @@ func readPipelineStatus() -> PipelineStatus {
         let wait = parseStatusWait(text)
         s.inboxItems = wait.inbox
         s.draftItems = wait.drafts
-        s.inbox = wait.inbox.count
         s.drafts = wait.drafts.count
     }
+    if let now = inboxRecordings(known: s.inboxItems) { s.inboxItems = now }
+    s.inbox = s.inboxItems.count
     s.failed = failedRecordings()
     s.lastRun = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
     let remote = readRemoteJobs()
@@ -1114,17 +1160,27 @@ func readPipelineStatus() -> PipelineStatus {
     s.lectures = allRecordings()
     s.fastRunning = fastLockHeld()
     s.accurateRunning = nightlyLockHeld()
-    s.currentJob = readCurrentJob()
+    s.currentJobs = readCurrentJobs()
     s.readyDraft = readReadyDraft()
     return s
 }
 
-/// The lecture a draft line names, when that transcript is already on disk.
-func lecture(matchingDraft name: String, in lectures: [PipelineStatus.Lecture]) -> PipelineStatus.Lecture? {
-    let stem = (name as NSString).deletingPathExtension
-    return lectures.first {
-        $0.json.path.hasSuffix("/" + name) || $0.json.deletingPathExtension().path.hasSuffix("/" + stem)
+/// Lectures by the name a draft line uses ("Calculus/2026-11-04 14.10 Limits", or only the last part).
+func lecturesByDraftName(_ lectures: [PipelineStatus.Lecture]) -> [String: PipelineStatus.Lecture] {
+    var found: [String: PipelineStatus.Lecture] = [:]
+    for lecture in lectures {
+        let stem = lecture.json.deletingPathExtension()
+        let name = stem.lastPathComponent
+        for key in ["\(stem.deletingLastPathComponent().lastPathComponent)/\(name)", name] where found[key] == nil {
+            found[key] = lecture
+        }
     }
+    return found
+}
+
+/// The key `lecturesByDraftName` uses for a draft line such as "Calculus/2026-11-04 14.10 Limits.json".
+func draftNameKey(_ name: String) -> String {
+    (name as NSString).deletingPathExtension.split(separator: "/").suffix(2).joined(separator: "/")
 }
 
 func ago(_ d: Date, now: Date = Date()) -> String {
@@ -1251,22 +1307,29 @@ func fastLockPath() -> String {
 
 func fastLockHeld() -> Bool { lockHeld(fastLockPath()) }
 
+/// A lecture name has a dot in its time ("14.10 Limits"), so only a real file ending is dropped.
 func jobDisplayName(_ path: String) -> String {
     let url = URL(fileURLWithPath: path)
-    let stem = url.deletingPathExtension().lastPathComponent
+    let ext = url.pathExtension.lowercased()
+    let known = recordingFileExts.contains(ext) || ["json", "txt", "md", "srt", "vtt", "pdf", "docx"].contains(ext)
+    let stem = known ? url.deletingPathExtension().lastPathComponent : url.lastPathComponent
     return stem.isEmpty ? path : stem
 }
 
-func readCurrentJob() -> PipelineStatus.CurrentJob? {
-    let url = cachesDir.appendingPathComponent("meeting-transcriber.job")
+/// What each pass is on now. A file only counts while the pass that writes it holds its lock.
+func readCurrentJobs() -> [PipelineStatus.CurrentJob] {
+    [("meeting-transcriber.job", fastLockPath()), ("meeting-transcriber-nightly.job", nightlyLockPath())]
+        .compactMap { lockHeld($0.1) ? readJob($0.0) : nil }
+}
+
+func readJob(_ file: String) -> PipelineStatus.CurrentJob? {
+    let url = cachesDir.appendingPathComponent(file)
     guard let data = try? Data(contentsOf: url),
           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let kind = obj["kind"] as? String, let name = obj["name"] as? String,
           !kind.isEmpty, !name.isEmpty else { return nil }
     let started = (obj["started"] as? Double).map { Date(timeIntervalSince1970: $0) }
         ?? (obj["started"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
-    let held = kind == "accurate" ? nightlyLockHeld() : fastLockHeld()
-    guard held else { return nil }
     let stages = (obj["stages"] as? [String]) ?? []
     return .init(kind: kind, name: name, started: started,
                  stage: obj["stage"] as? String ?? "",
@@ -1407,7 +1470,7 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
     }()
     if unchanged { return false }
     let lock = suffix == "meeting-transcriber" ? "meeting-transcriber.lock" : "meeting-transcriber-nightly.lock"
-    if lockHeld(home.appendingPathComponent("Library/Caches/\(lock)").path) { return true }
+    if lockHeld(cachesDir.appendingPathComponent(lock).path) { return true }
     try? FileManager.default.createDirectory(at: launchAgentsDir, withIntermediateDirectories: true)
     guard (root as NSDictionary).write(to: plist, atomically: true) else { return false }
     bootAgent(label, plist)
@@ -1621,6 +1684,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var dismissedDraftReady: Date?
     private var shownDraftReady: Date?
     private var draftReadyTranscript: URL?
+    /// When the first draft this launch saw had started. Anything finished before that is old.
+    private var draftsSince: Date?
+    private var draftReadyUntil = Date.distantPast
     private var draftPopupTitle = ""
     private var draftPopupBody = ""
     private var draftPopupOpen: String?
@@ -1649,7 +1715,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 slot.start > now || (Calendar.current.isDateInToday(slot.start) && slot.start.addingTimeInterval(2 * 3600) > now)
             }.sorted { $0.start < $1.start }
         }
-        w.missedSlots = { [unowned self] in self.currentMissedClasses() }
+        w.missedWork = { [unowned self] in self.missedWork() }
         w.onAddMissedRecording = { [unowned self] slot in self.chooseMissedRecording(slot) }
         w.onMissedFile = { [unowned self] url, slot in
             if isRecordingFile(url) { self.importRecording(from: url, for: slot) }
@@ -1905,9 +1971,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let statusMs = Int((CFAbsoluteTimeGetCurrent() - statusStarted) * 1000)
             try? "\(statusMs)\n".write(to: out.appendingPathComponent("status-ms.txt"), atomically: true, encoding: .utf8)
             statusWindow().fill(status)
-            statusWindow().fill(readPipelineStatus())
+            statusWindow().fillNow(readPipelineStatus())
             statusWindow().setAppIconPickerOpen(true)
-            if let job = readCurrentJob(), job.kind == "draft" {
+            if let job = readCurrentJobs().first(where: { $0.kind == "draft" }) {
                 let stage = jobStageTitle(job.stage)
                 let body = job.detail.isEmpty ? jobDisplayName(job.name) : "\(jobDisplayName(job.name)) · \(job.detail)"
                 statusWindow().showDraftToast(title: stage.isEmpty ? "Drafting transcript" : stage,
@@ -1964,7 +2030,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             uploadedName = url.lastPathComponent
             self.slots = slots
             statusWindow().fill(PipelineStatus(health: ["Checking…"]))
-            statusWindow().fill(readPipelineStatus())
+            statusWindow().fillNow(readPipelineStatus())
             statusWindow().dump(toText: out.appendingPathComponent("schedule.txt"),
                                 image: out.appendingPathComponent("schedule.png"))
             exit(0)
@@ -2116,6 +2182,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApp.terminate(nil)
             return
         }
+        // Classes from before Lectern was on this Mac are not missed ones.
+        if UserDefaults.standard.object(forKey: "missedSince") == nil {
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "missedSince")
+        }
         RecordHotKeyCenter.shared.onPress = { [weak self] in self?.recordFromHotKey() }
         RecordHotKeyCenter.shared.applyFromDefaults()
         migrateLecternSupport()
@@ -2199,6 +2269,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         _ = factoryResetLectern()
         asked = [:]
         slots = []
+        pastSlots = []
         uploadedName = nil
         uploadedStart = nil
         uploadedEnd = nil
@@ -2606,7 +2677,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         rememberPastSlots(extra: past, replace: past != nil)
         let events = s.filter(\.isEvent).count
         appendLog("record-reminder: \(s.count - events) classes\(events == 0 ? "" : ", \(events) events") in the next 14 days, from \(source)")
-        if statusWindowCache?.window.isVisible == true { statusWindow().fill(readPipelineStatus()) }
+        statusWindowCache?.noteChange()
     }
 
     /// Keep ended slots from this calendar month and the previous one. A successful lookback replaces the cache; otherwise ended slots roll off the forward list into it.
@@ -2621,11 +2692,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mergedSlots(slots + pastSlots)
     }
 
-    private func currentMissedClasses(now: Date = Date()) -> [ClassSlot] {
-        if scheduleCleared && uploadedName == nil && slots.isEmpty && pastSlots.isEmpty { return [] }
+    /// What the Missed section needs, taken now on the main thread. The closure reads the library and can run anywhere.
+    private func missedWork(now: Date = Date()) -> () -> [ClassSlot] {
+        let timetable = timetableSlots()
+        if timetable.isEmpty { return { [] } }
+        let first = UserDefaults.standard.object(forKey: "missedSince") == nil ? now
+            : Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "missedSince"))
         let active: ActiveLecture? = isRecording
             ? ActiveLecture(slot: recordingSlot, name: name, startedAt: startedAt ?? now) : nil
-        return missedClasses(timetable: timetableSlots(), recordings: libraryRecordings(), now: now, active: active)
+        return { missedClasses(timetable: timetable, recordings: libraryRecordings(), now: now, since: first, active: active) }
     }
 
     /// One name per class on the schedule, the name a recording is filed under.
@@ -2651,6 +2726,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard a.runModal() == .alertFirstButtonReturn else { return }
         try? FileManager.default.removeItem(at: uploadFile)
         try? FileManager.default.removeItem(at: pastSlotsFile)
+        clearScheduleOcrCache()
         uploadedName = nil
         uploadedStart = nil
         uploadedEnd = nil
@@ -3020,10 +3096,35 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func checkDraftJob() {
-        let job = readCurrentJob()
+        let job = readCurrentJobs().first { $0.kind == "draft" }
         let ready = readReadyDraft()
-        if let job, job.kind == "draft" {
+        if let job, draftsSince == nil { draftsSince = job.started ?? Date() }
+        restoreDraftPopup()
+        // Only a draft that finished after the first one this launch saw is news. A file left from
+        // days ago is not, even when a new draft was just stopped.
+        let news = ready.map { r in
+            Date().timeIntervalSince(r.finished) < 90 || (draftsSince.map { r.finished >= $0 } ?? false)
+        } ?? false
+        if let ready, news, shownDraftReady != ready.finished, dismissedDraftReady != ready.finished {
+            sawDraftJob = job != nil
+            draftJobName = job?.name ?? ""
+            shownDraftReady = ready.finished
+            draftReadyTranscript = ready.transcript
+            // With another recording already being drafted, the news stays up for a minute first.
+            draftReadyUntil = Date().addingTimeInterval(60)
+            if let failed = ready.failed {
+                showDraftPopup(title: "Draft failed", body: "\(jobDisplayName(ready.name)): \(failed)", openTitle: nil)
+            } else {
+                showDraftPopup(title: "Draft transcript ready", body: ready.title, openTitle: "Open")
+            }
+            statusWindowCache?.noteChange()
+            appendLog("draft-ready: \(ready.failed == nil ? ready.title : "failed \(ready.name)")")
+            return
+        }
+        if let job {
             sawDraftJob = true
+            let showingNews = draftPopupTitle == "Draft transcript ready" || draftPopupTitle == "Draft failed"
+            if showingNews, Date() < draftReadyUntil { return }
             if draftJobName != job.name {
                 draftJobName = job.name
                 dismissedDraftRun = ""
@@ -3038,23 +3139,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             return
         }
-        let recent = ready.map { Date().timeIntervalSince($0.finished) < 90 } ?? false
-        if let ready, (sawDraftJob || recent), shownDraftReady != ready.finished,
-           dismissedDraftReady != ready.finished {
-            sawDraftJob = false
-            draftJobName = ""
-            shownDraftReady = ready.finished
-            draftReadyTranscript = ready.transcript
-            if let failed = ready.failed {
-                showDraftPopup(title: "Draft failed", body: "\(jobDisplayName(ready.name)): \(failed)", openTitle: nil)
-            } else {
-                showDraftPopup(title: "Draft transcript ready", body: ready.title, openTitle: "Open")
-            }
-            statusWindowCache?.noteChange()
-            appendLog("draft-ready: \(ready.failed == nil ? ready.title : "failed \(ready.name)")")
-            return
-        }
-        if sawDraftJob, job == nil {
+        if sawDraftJob {
             // The job ended and no ready file arrived: drop the running popup.
             sawDraftJob = false
             draftJobName = ""
@@ -3072,6 +3157,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         draftPopupTitle = title
         draftPopupBody = body
         draftPopupOpen = openTitle
+        placeDraftPopup()
+    }
+
+    /// A hidden or minimised window drops the card. Put it back once the window is on screen again.
+    private func restoreDraftPopup() {
+        guard !draftPopupTitle.isEmpty, let w = statusWindowCache, w.window.isVisible, !w.hasDraftToast else { return }
         placeDraftPopup()
     }
 
@@ -3100,10 +3191,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func openDraftReady() {
-        let json = draftReadyTranscript
+        // A later pass can rename the lecture while the card is up; the ready file follows the rename.
+        let latest = readReadyDraft().flatMap { $0.finished == shownDraftReady ? $0.transcript : nil }
+        let json = latest ?? draftReadyTranscript
         closeDraftPopup(dismiss: true)
         statusWindow().show(.lectures)
-        if let json { statusWindow().openLecture(json) }
+        if let json, FileManager.default.fileExists(atPath: json.path) { statusWindow().openLecture(json) }
     }
 
     private func selftestSchedule(_ input: String, _ day: String, _ output: String) {

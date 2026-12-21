@@ -15,6 +15,25 @@ struct LibraryRecording {
     var start: Date?
     var names: [String]
     var sidecar: [String: String]
+
+    /// When it could have started: the recorded time, then the local time in the file name. The name
+    /// still lines up with an uploaded timetable after the Mac moved to another time zone.
+    var starts: [Date] {
+        [start, recordingStart(fromName: url.lastPathComponent)].compactMap { $0 }
+    }
+
+    /// Saved by plain Record outside any class: "2026-11-04 13.57 Meeting". It says nothing about the class.
+    var unnamed: Bool {
+        sidecar.isEmpty && ([url.lastPathComponent] + names).allSatisfy(saysNoClass)
+    }
+}
+
+/// "Meeting", "2026-11-04 13.57 Meeting.m4a" and "Unsorted" name no class.
+func saysNoClass(_ name: String) -> Bool {
+    let stem = isRecordingFile(URL(fileURLWithPath: name)) || name.hasSuffix(".json") ? (name as NSString).deletingPathExtension : name
+    let title = recordingStart(fromName: stem + ".x") == nil ? stem : String(stem.dropFirst(16))
+    return title.trimmingCharacters(in: .whitespaces)
+        .range(of: #"^(meeting|unsorted)( \(\d+\))?$"#, options: [.regularExpression, .caseInsensitive]) != nil
 }
 
 struct ActiveLecture {
@@ -85,8 +104,7 @@ func namesMatch(_ a: String, _ b: String) -> Bool {
     a.compare(b, options: .caseInsensitive) == .orderedSame
 }
 
-func recordingNamesClass(_ recording: LibraryRecording, slot: ClassSlot, dir: URL = vocabDir) -> Bool {
-    let wanted = slotIdentityNames(slot, dir: dir)
+func recordingNamesClass(_ recording: LibraryRecording, wanted: [String]) -> Bool {
     if recording.names.contains(where: { name in wanted.contains(where: { namesMatch(name, $0) }) }) {
         return true
     }
@@ -172,15 +190,19 @@ func recordingStartLinesUp(_ start: Date, slot: ClassSlot) -> Bool {
     return dt >= -missedMatchLead && start < slotClose(slot)
 }
 
-/// Sidecar from the recorder, or start time and class name without one.
-func recordingMatches(_ recording: LibraryRecording, slot: ClassSlot, dir: URL = vocabDir) -> Bool {
+/// Sidecar from the recorder, or start time and class name without one. `wanted` is `slotIdentityNames(slot)`,
+/// read once per class because it opens the word lists. A sidecar for another slot on the timetable is
+/// final (`elsewhere`), so a tutorial does not clear the lecture before it. A sidecar for a slot the
+/// timetable no longer has, such as a corrected start time, falls back to name and time.
+func recordingMatches(_ recording: LibraryRecording, slot: ClassSlot, wanted: [String], elsewhere: Bool = false) -> Bool {
     if sidecarMatches(recording.sidecar, slot: slot) { return true }
-    if !recording.sidecar.isEmpty { return false }
-    guard recordingNamesClass(recording, slot: slot, dir: dir), let start = recording.start else { return false }
-    return recordingStartLinesUp(start, slot: slot)
+    if elsewhere { return false }
+    if let kind = recording.sidecar["kind"], !kind.isEmpty, kind != slot.kind { return false }
+    guard recording.starts.contains(where: { recordingStartLinesUp($0, slot: slot) }) else { return false }
+    return recording.unnamed || recordingNamesClass(recording, wanted: wanted)
 }
 
-func activeRecordingCovers(_ active: ActiveLecture?, slot: ClassSlot, dir: URL = vocabDir) -> Bool {
+func activeRecordingCovers(_ active: ActiveLecture?, slot: ClassSlot, wanted: [String]) -> Bool {
     guard let active else { return false }
     if let s = active.slot, s.key == slot.key { return true }
     if let s = active.slot, sidecarMatches(["class": s.className, "course": s.course, "kind": s.kind,
@@ -189,7 +211,7 @@ func activeRecordingCovers(_ active: ActiveLecture?, slot: ClassSlot, dir: URL =
     }
     let rec = LibraryRecording(url: URL(fileURLWithPath: active.name), start: active.startedAt,
                                names: [active.name], sidecar: [:])
-    return recordingMatches(rec, slot: slot, dir: dir)
+    return recordingMatches(rec, slot: slot, wanted: wanted)
 }
 
 func walkFiles(_ folder: URL) -> [URL] {
@@ -225,7 +247,46 @@ func sidecarFromJSON(_ obj: [String: Any]) -> [String: String] {
     return out["scheduled_start"] == nil ? [:] : out
 }
 
+/// What `libraryRecordings` needs from one transcript, kept until the file changes. A term of
+/// transcripts is hundreds of megabytes of JSON, and the window asks every 15 seconds.
+private struct ReadTranscript {
+    var modified: Date
+    var size: Int
+    var names: [String]
+    var sidecar: [String: String]
+    var started: Date?
+    var audio: String
+}
+
+private let readTranscriptsLock = NSLock()
+private var readTranscripts: [String: ReadTranscript] = [:]
+
+private func readTranscript(_ url: URL, folder: String) -> ReadTranscript? {
+    let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey, .ubiquitousItemDownloadingStatusKey])
+    if values?.ubiquitousItemDownloadingStatus == .notDownloaded {
+        // iCloud moved it off this Mac. Its name and folder are enough, and reading it would download it.
+        return ReadTranscript(modified: .distantPast, size: 0, names: folder.isEmpty ? [] : [folder], sidecar: [:], started: nil, audio: "")
+    }
+    let modified = values?.contentModificationDate ?? .distantPast
+    let size = values?.fileSize ?? 0
+    readTranscriptsLock.lock()
+    let kept = readTranscripts[url.path]
+    readTranscriptsLock.unlock()
+    if let kept, kept.modified == modified, kept.size == size { return kept }
+    guard let data = try? Data(contentsOf: url),
+          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+    let read = ReadTranscript(modified: modified, size: size, names: namesFromJSON(obj, folder: folder),
+                              sidecar: sidecarFromJSON(obj),
+                              started: (obj["started_at"] as? String).flatMap(parseFlexibleDate),
+                              audio: obj["audio"] as? String ?? "")
+    readTranscriptsLock.lock()
+    readTranscripts[url.path] = read
+    readTranscriptsLock.unlock()
+    return read
+}
+
 /// Recordings in Inbox, Processed, Failed, and Transcripts. A file still waiting or failed still counts.
+/// Reads files, so call it off the main thread.
 func libraryRecordings(root: URL = meetingsDir) -> [LibraryRecording] {
     var out: [LibraryRecording] = []
     var seen = Set<String>()
@@ -252,21 +313,20 @@ func libraryRecordings(root: URL = meetingsDir) -> [LibraryRecording] {
     let transcripts = root.appendingPathComponent("Transcripts")
     for url in walkFiles(transcripts) where url.pathExtension == "json" && !url.lastPathComponent.hasSuffix(".fast.json")
         && url.lastPathComponent != "index.json" && !url.lastPathComponent.hasSuffix(".slot.json") {
-        guard let data = try? Data(contentsOf: url),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
         let folder = url.deletingLastPathComponent().lastPathComponent
-        let clsFolder = folder == "Transcripts" ? "" : folder
-        var sidecar = sidecarFromJSON(obj)
+        guard let read = autoreleasepool(invoking: { readTranscript(url, folder: folder == "Transcripts" ? "" : folder) }) else { continue }
+        var sidecar = read.sidecar
         let audioGuess = url.deletingPathExtension().appendingPathExtension("m4a")
         let beside = loadSlotSidecar(audioGuess)
         if sidecar.isEmpty { sidecar = beside }
-        var names = namesFromJSON(obj, folder: clsFolder)
+        var names = read.names
         names += beside.values
         let start = sidecar["scheduled_start"].flatMap(parseFlexibleDate)
-            ?? (obj["started_at"] as? String).flatMap(parseFlexibleDate)
+            ?? read.started
             ?? recordingStart(fromName: url.lastPathComponent)
         add(LibraryRecording(url: url, start: start, names: names, sidecar: sidecar))
-        if let audio = obj["audio"] as? String, !audio.isEmpty {
+        if !read.audio.isEmpty {
+            let audio = read.audio
             let audioURL = audio.hasPrefix("/") ? URL(fileURLWithPath: audio) : root.appendingPathComponent(audio)
             if FileManager.default.fileExists(atPath: audioURL.path) {
                 let side = loadSlotSidecar(audioURL)
@@ -291,14 +351,35 @@ func mergedSlots(_ slots: [ClassSlot]) -> [ClassSlot] {
     return seen.values.sorted { $0.start < $1.start }
 }
 
-/// Past timetable slots with no matching recording. Empty when there is no timetable.
+/// Past timetable slots with no matching recording. Empty when there is no timetable. `since` is when
+/// Lectern was first opened here: classes before that, and before the first recording, are not missed.
 func missedClasses(timetable: [ClassSlot], recordings: [LibraryRecording], now: Date = Date(),
-                   active: ActiveLecture? = nil, dir: URL = vocabDir) -> [ClassSlot] {
-    guard !timetable.isEmpty else { return [] }
-    return mergedSlots(timetable).filter { slot in
-        guard slotEnded(slot, now: now), inMissedLookback(slot, now: now) else { return false }
-        if activeRecordingCovers(active, slot: slot, dir: dir) { return false }
-        return !recordings.contains { recordingMatches($0, slot: slot, dir: dir) }
+                   since: Date? = nil, active: ActiveLecture? = nil, dir: URL = vocabDir) -> [ClassSlot] {
+    let matched = matchClasses(timetable: timetable, recordings: recordings, dir: dir)
+    let floor = since.map { first in
+        Calendar.current.startOfDay(for: ([first] + recordings.compactMap(\.start)).min() ?? first)
+    }
+    return matched.filter { slot, recorded, wanted in
+        guard !recorded, slotEnded(slot, now: now), inMissedLookback(slot, now: now) else { return false }
+        if let floor, slot.start < floor { return false }
+        return !activeRecordingCovers(active, slot: slot, wanted: wanted)
+    }.map(\.slot)
+}
+
+/// Every slot, whether a recording covers it, and the names that mean its class.
+func matchClasses(timetable: [ClassSlot], recordings: [LibraryRecording],
+                  dir: URL = vocabDir) -> [(slot: ClassSlot, recorded: Bool, wanted: [String])] {
+    let slots = mergedSlots(timetable)
+    guard !slots.isEmpty else { return [] }
+    var names: [String: [String]] = [:]
+    let placed = recordings.map { rec in
+        (rec, !rec.sidecar.isEmpty && slots.contains { sidecarMatches(rec.sidecar, slot: $0) })
+    }
+    return slots.map { slot in
+        let key = "\(slot.className)|\(slot.course)|\(slot.kind)"
+        let wanted = names[key] ?? slotIdentityNames(slot, dir: dir)
+        names[key] = wanted
+        return (slot, placed.contains { recordingMatches($0.0, slot: slot, wanted: wanted, elsewhere: $0.1) }, wanted)
     }
 }
 
@@ -322,8 +403,9 @@ func endedLookbackSlots(from all: [ClassSlot], now: Date) -> [ClassSlot] {
     mergedSlots(all).filter { slotEnded($0, now: now) && inMissedLookback($0, now: now) }
 }
 
+/// The schedule from now on. A class that is still going stays in it, so Record is named after it.
 func forwardSlots(from all: [ClassSlot], now: Date) -> [ClassSlot] {
-    all.filter { $0.start >= now.addingTimeInterval(-reminderUntil) }.sorted { $0.start < $1.start }
+    all.filter { slotClose($0) > now || $0.start >= now.addingTimeInterval(-reminderUntil) }.sorted { $0.start < $1.start }
 }
 
 func encodeSlots(_ slots: [ClassSlot], to url: URL) {
@@ -367,13 +449,14 @@ func selftestMissed(_ folder: URL, out: URL) {
         active = ActiveLecture(slot: slot, name: rec["className"] as? String ?? rec["name"] as? String ?? "", startedAt: start)
     }
     let root = folder.appendingPathComponent("meetings")
-    let missed = missedClasses(timetable: slots, recordings: libraryRecordings(root: root), now: now, active: active)
-    let matched = slots.filter { slot in
-        libraryRecordings(root: root).contains { recordingMatches($0, slot: slot) }
-    }
+    let recordings = libraryRecordings(root: root)
+    let missed = missedClasses(timetable: slots, recordings: recordings, now: now,
+                               since: (obj["since"] as? String).flatMap(parseFlexibleDate), active: active)
+    let matched = matchClasses(timetable: slots, recordings: recordings).filter(\.recorded).map(\.slot)
     let payload: [String: Any] = [
         "missed": missed.map { ["key": $0.key, "className": $0.className, "label": $0.label] },
         "matched": matched.map(\.key),
+        "forward": forwardSlots(from: slots, now: now).map(\.key),
         "lookback": "month",
         "lookbackStart": stamp(missedLookbackStart(now), "yyyy-MM-dd"),
     ]

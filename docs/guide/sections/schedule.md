@@ -70,7 +70,9 @@ A missed class is a timetable slot that has already ended and has no matching le
 
 **Missed** is a calendar month. Days with a missed class are marked. Click a day to see those classes. **Previous month** and **Next month** move between this month and last month. Labs, practicals, office hours, cancelled events, and all-day events stay out, same as the rest of the timetable. Tutorials count only when that class's vocab file has `@remind: lectures, tutorials`. Named one-off events that already get a record reminder count too.
 
-A recording matches when the `lecture.slot.json` sidecar beside it names that slot, or when its start time and class name line up with the slot. The class name can be the vocab name, a `@match:` name, **Record for class**, or the course code. A file still in the Inbox, still being transcribed, failed, or unsorted still counts. Two recordings of one lecture still count. The gap is a missing recording, not a missing transcript.
+A recording matches when the `lecture.slot.json` sidecar beside it names that slot, or when its start time and class name line up with the slot. The class name can be the vocab name, a `@match:` name, **Record for class**, or the course code. A file still in the Inbox, still being transcribed, failed, or unsorted still counts. A recording saved as **Meeting** at that time counts as well. Two recordings of one lecture still count. The gap is a missing recording, not a missing transcript.
+
+Classes from before Lectern was first opened on this Mac are not listed, unless you already had recordings from then.
 
 The selected day's rows name the class and when it was. **Add recording…** chooses a file, or drop the file on that row. Overview still accepts a dropped recording into the Inbox. Lectern does not start a recording for a missed class.
 

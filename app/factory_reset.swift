@@ -71,6 +71,7 @@ func factoryResetLectern() -> [String] {
     try? FileManager.default.removeItem(at: lecturePicksURL(work))
     try? FileManager.default.removeItem(at: work.appendingPathComponent("google-oauth.keys.json"))
     try? FileManager.default.removeItem(at: work.appendingPathComponent("schedule-upload.json"))
+    clearScheduleOcrCache()
     try? FileManager.default.removeItem(at: work.appendingPathComponent("classes.json"))
     try? FileManager.default.removeItem(at: work.appendingPathComponent("past-classes.json"))
     try? FileManager.default.removeItem(at: work.appendingPathComponent("class-list.json"))

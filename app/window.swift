@@ -109,6 +109,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var liveTimer: Timer?
     private var lastStatus = PipelineStatus(health: ["Checking…"])
     private var draftToast: NSView?
+    /// The live draft line the Jobs page shows, or nil when it was filled while nothing was recording.
+    private var jobsLiveDraft: String?
     var onDraftToastOpen: () -> Void = {}
     var onDraftToastClose: () -> Void = {}
     var onWindowClosed: () -> Void = {}
@@ -150,6 +152,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     // Settings and Models, built once. Cheap controls sync on every visit; cards rebuild only when their inputs change.
     /// Last Models rebuild: model choice, cloud clients, naming scheme, and download inputs.
     private var lastModelsRebuildKey: String?
+    private var lastModelsRestKey: String?
     /// Last Settings rebuild: the naming scheme card.
     private var lastSettingsRebuildKey: String?
     /// Self-test dumps fill every page, including the hidden Models and Settings cards.
@@ -214,7 +217,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     /// Classes still ahead, soonest first. Overview lists today's and Records one by name.
     var upcomingSlots: () -> [ClassSlot] = { [] }
     /// Timetable slots from this calendar month and the previous one that ended with no matching recording.
-    var missedSlots: () -> [ClassSlot] = { [] }
+    /// Called on the main thread for a snapshot of the timetable; the closure it returns reads the library.
+    var missedWork: () -> (() -> [ClassSlot]) = { { [] } }
+    private var missedList: [ClassSlot] = []
+    private var refreshCount = 0
     /// Month shown in the Missed calendar. Nil means the current month, or the month of the latest miss.
     private var missedMonth: Date?
     private var missedDay: Date?
@@ -472,6 +478,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         } else if let job = s.currentJob {
             lines.append(jobDisplayName(job.name))
             if !job.detail.isEmpty { lines.append(job.detail) }
+            // The Record button next to this is for the next class, so say which one that is.
+            if let next, !next.className.isEmpty { lines.append("Next: \(l.next.isEmpty ? next.label : l.next)") }
         } else if s.fastRunning {
             lines.append("The draft pass is running.")
         } else if s.accurateRunning || accurateRunning() {
@@ -645,24 +653,27 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         page.clear()
         let l = live()
         let recording = !l.recording.isEmpty
-        let currentName = s.currentJob.map { jobDisplayName($0.name) }
+        let currentNames = Set(s.currentJobs.map { jobDisplayName($0.name) })
+        jobsLiveDraft = recording ? liveDraftLine() : nil
 
         let now = CardView()
         var nowRows = 0
         if recording {
             let drafted = liveDraftLine()
+            let elapsed = valueLabel(l.recording)
+            elapsed.identifier = .init("elapsed")
             now.add(formRow("Live draft",
                             subtitle: drafted.isEmpty ? "Transcribing finished stretches while the class is going." : drafted,
                             icon: IconTile("waveform", color: .systemTeal),
-                            accessory: valueLabel(l.recording)), separatorInset: 48, minHeight: 48)
+                            accessory: elapsed), separatorInset: 48, minHeight: 48)
             nowRows += 1
         }
-        if let job = s.currentJob {
+        for job in s.currentJobs {
             let kind = job.kind == "accurate" ? "Accurate pass" : "Draft"
             let started = job.started.map { "Started \(ago($0))" } ?? "Running"
             let stage = jobStageTitle(job.stage)
             now.add(formRow(jobDisplayName(job.name),
-                            subtitle: stage.isEmpty ? "\(kind) · \(started)" : "\(kind) · \(started)",
+                            subtitle: "\(kind) · \(started)",
                             icon: IconTile(job.kind == "accurate" ? "sparkles" : "doc.badge.clock.fill",
                                            color: job.kind == "accurate" ? .systemPurple : .systemOrange),
                             accessory: valueLabel(stage.isEmpty ? "Processing" : stage)), separatorInset: 48, minHeight: 48)
@@ -670,19 +681,20 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             if !job.stages.isEmpty {
                 now.add(jobSteps(job), separatorInset: 48, vertical: 10, horizontal: 14)
             }
-        } else if s.fastRunning {
+        }
+        if s.currentJobs.isEmpty, s.fastRunning {
             now.add(formRow("Draft pass", subtitle: "The transcriber is running.",
                             icon: IconTile("doc.badge.clock.fill", color: .systemOrange),
                             accessory: valueLabel("Processing")), separatorInset: 48)
             nowRows += 1
-        } else if s.accurateRunning || accurateRunning() {
+        } else if s.currentJobs.isEmpty, s.accurateRunning || accurateRunning() {
             now.add(formRow("Accurate pass", subtitle: s.host.isEmpty ? "On this Mac" : "On the GPU host (\(s.host))",
                             icon: IconTile("sparkles", color: .systemPurple),
                             accessory: valueLabel("Processing")), separatorInset: 48)
             nowRows += 1
         }
         for job in s.remoteJobs where !job.failed {
-            if currentName == job.name { continue }
+            if currentNames.contains(job.name) { continue }
             let sent = job.sent.map { "Sent \(ago($0))" } ?? "Accurate pass"
             now.add(formRow(job.name, subtitle: sent,
                             icon: IconTile("sparkles", color: .systemPurple),
@@ -700,8 +712,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         var waitRows = 0
         for item in s.inboxItems {
             let name = URL(fileURLWithPath: item.name).lastPathComponent
-            if let job = s.currentJob, job.kind == "draft",
-               jobDisplayName(job.name) == jobDisplayName(item.name) { continue }
+            if s.currentJobs.contains(where: { $0.kind == "draft" && jobDisplayName($0.name) == jobDisplayName(item.name) }) { continue }
             let arrived = item.when.map { "Arrived \(ago($0))" } ?? "In the Inbox"
             waiting.add(clickableRow(formRow(name, subtitle: arrived,
                                              icon: IconTile("tray.fill", color: .systemIndigo),
@@ -709,13 +720,14 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                         separatorInset: 48)
             waitRows += 1
         }
+        let written = s.draftItems.isEmpty ? [:] : lecturesByDraftName(s.lectures)
         for item in s.draftItems {
             let name = jobDisplayName(item.name)
-            if let job = s.currentJob, job.kind == "accurate", jobDisplayName(job.name) == name { continue }
+            if s.currentJobs.contains(where: { $0.kind == "accurate" && jobDisplayName($0.name) == name }) { continue }
             if s.remoteJobs.contains(where: { !$0.failed && $0.name == name }) { continue }
-            let written = item.when.map { "Draft \(ago($0))" } ?? "Waiting for the accurate pass"
-            let lecture = lecture(matchingDraft: item.name, in: s.lectures)
-            let row = formRow(lecture?.title ?? name, subtitle: written,
+            let age = item.when.map { "Draft \(ago($0))" } ?? "Waiting for the accurate pass"
+            let lecture = written[draftNameKey(item.name)]
+            let row = formRow(lecture?.title ?? name, subtitle: age,
                               icon: IconTile("doc.badge.clock.fill", color: .systemOrange),
                               accessory: valueLabel("Accurate pass"))
             if let lecture {
@@ -811,7 +823,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             fillOverview(lastStatus)
             return
         }
-        if current == .jobs, recording {
+        if current == .jobs, jobsLiveDraft != (recording ? liveDraftLine() : nil) {
             fillJobs(lastStatus)
         }
         if recordingShown == recording {
@@ -823,6 +835,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                 find(recordCard, id: "elapsed")?.stringValue = l.recording
                 let drafted = liveDraftLine()
                 find(recordCard, id: "drafted")?.stringValue = drafted.isEmpty ? "Starting…" : drafted
+                if current == .jobs, let jobs = pages[.jobs]?.column {
+                    find(jobs, id: "elapsed")?.stringValue = l.recording
+                }
                 if current == .overview, let hero = pages[.overview]?.column {
                     find(hero, id: "elapsed")?.stringValue = {
                         var lines = [l.recording]
@@ -951,7 +966,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     /// Month calendar of missed classes, plus the selected day's rows. Nil when nothing is missed.
     private func missedSection(footnote: String) -> (card: CardView, footnote: NSView)? {
-        let missed = missedSlots()
+        let missed = missedList
         guard !missed.isEmpty else { return nil }
         let cal = Calendar.current
         let now = Date()
@@ -1125,7 +1140,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     @objc private func addMissedClicked(_ sender: NSButton) {
         guard let key = sender.identifier?.rawValue,
-              let slot = missedSlots().first(where: { $0.key == key }) else { return }
+              let slot = missedList.first(where: { $0.key == key }) else { return }
         onAddMissedRecording(slot)
     }
 
@@ -2434,7 +2449,12 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
 
     private func modelsRebuildKey() -> String {
-        [modelChoiceRebuildKey(), cloudClientsRebuildKey(), namingSchemeRebuildKey(), downloadInputsRebuildKey(),
+        [modelsRestKey(), namingSchemeRebuildKey()].joined(separator: "\n")
+    }
+
+    /// Everything Models shows except the naming scheme, which an edit can refresh by itself.
+    private func modelsRestKey() -> String {
+        [modelChoiceRebuildKey(), cloudClientsRebuildKey(), downloadInputsRebuildKey(),
          catalog == nil ? "0" : "1"].joined(separator: "\n")
     }
 
@@ -2450,6 +2470,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         refreshCloudClients()
         if catalog != nil { refreshMarket() }
         lastModelsRebuildKey = modelsRebuildKey()
+        lastModelsRestKey = modelsRestKey()
     }
 
     private func rebuildSettingsPage() {
@@ -2555,7 +2576,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let fillSettings = fillingAllPages || current != .models
         if fillModels {
             fillModelsSchemeCard()
-            if lastModelsRebuildKey != nil { lastModelsRebuildKey = modelsRebuildKey() }
+            // Only the page on screen is known to be otherwise current. The other one is rebuilt when it opens.
+            if lastModelsRebuildKey != nil {
+                lastModelsRebuildKey = lastModelsRestKey == modelsRestKey() ? modelsRebuildKey() : ""
+            }
         }
         if fillSettings {
             fillSettingsSchemeCard()
@@ -2934,10 +2958,24 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
 
     private func refresh() {
+        let missedNow = missedWork()
+        refreshCount += 1
+        let count = refreshCount
         DispatchQueue.global(qos: .userInitiated).async {
             let s = readPipelineStatus()
-            DispatchQueue.main.async { self.fill(s) }
+            let missed = missedNow()
+            DispatchQueue.main.async {
+                guard count == self.refreshCount else { return }
+                self.missedList = missed
+                self.fill(s)
+            }
         }
+    }
+
+    /// The missed list and the pages in one go, for a self-test that dumps the window right after.
+    func fillNow(_ s: PipelineStatus) {
+        missedList = missedWork()()
+        fill(s)
     }
 
     func show(_ page: Page? = nil) {
@@ -3002,6 +3040,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
 
     /// Self-test: the toast's words, or empty when none is showing.
+    var hasDraftToast: Bool { draftToast != nil }
+
     func draftToastDump() -> String {
         guard let toast = draftToast else { return "" }
         var lines: [String] = []
@@ -3093,7 +3133,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     /// UI test: fill from the fixture files and lay the window out off screen.
     func uitestPrepare() {
         fill(PipelineStatus(health: ["Checking…"]))
-        fill(readPipelineStatus())
+        fillNow(readPipelineStatus())
         window.appearance = NSAppearance(named: .aqua)
         window.setContentSize(NSSize(width: 900, height: 640))
         window.contentView?.layoutSubtreeIfNeeded()
@@ -3130,7 +3170,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     func uitestPageText() -> String {
         if current == .lectures { return recordings.dumpLines().joined(separator: "\n") }
-        var lines: [String] = [current.title]
+        // The page's own words only. Its title is not in here, so a blank page fails its check.
+        var lines: [String] = []
         func walk(_ v: NSView) {
             if v.isHidden { return }
             if let t = v as? NSTextField { lines.append(t.stringValue); return }

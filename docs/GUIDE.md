@@ -438,7 +438,8 @@ labs, office hours and the like are left out.
   month stay in `past-classes.json`. After a slot ends with no matching recording,
   Overview and Schedule mark that day on the **Missed** month calendar. A recording
   matches by its `lecture.slot.json` sidecar, or by start time and class name. Inbox,
-  failed, and unsorted files still count.
+  failed, and unsorted files still count. Classes from before Lectern was on this Mac,
+  or before its first recording, are not listed.
   - Alternatives: if `~/.config/google-calendar-mcp/` holds a
     [Google Calendar MCP](https://github.com/nspady/google-calendar-mcp) sign-in
     (`GOOGLE_CALENDAR_MCP_DIR`), Lectern reads your primary Google Calendar through
@@ -756,7 +757,7 @@ fields:
 | `audio` | Meetings-relative path to the recording after processing (`Processed/…`), or an absolute path when the file was transcribed in place outside Meetings. Older files may still hold an absolute path. `null` if no path was stored |
 | `speakers` | Speaker labels in header order: `Speaker 1`, `Speaker 2`, … |
 | `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, another speaker is kept only when they ask a question |
-| `all_turns` | Every draft turn, including speech the lecture transcript left out. Present only while a filtered draft is waiting for the accurate pass. Other tools should read `turns` |
+| `all_turns` | Every turn of a filtered lecture, including the speech `turns` left out. Omitted when nothing was left out. Other tools should read `turns` |
 | `acoustics` | Peak, loudness, clipping, and rumble of the 16 kHz WAV the models hear. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
@@ -982,8 +983,9 @@ Transcripts already on disk may omit `schema_version`, `status`, `ready`,
 written again: those keys are part of the JSON this version writes.
 `./transcribe_meetings.py --chapters` fills in `chapters` on an accurate
 transcript without rewriting the rest of the file.
-`./transcribe_meetings.py --questions` rewrites a lecture already on disk so
-other speakers stay only when they ask a question.
+`./transcribe_meetings.py --questions [--dry-run]` applies the same cut to lectures
+already on disk. Nothing runs it for you. The files it replaces are kept in
+`Meetings/Replaced/questions/`, and Markdown you edited is skipped.
 `./transcribe_meetings.py --math` writes `math` and `math_spans` onto
 transcripts already on disk, and leaves the spoken `text` as it is.
 `./transcribe_meetings.py --backfill-words [--dry-run] [--limit N]` fills

@@ -35,7 +35,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from xml.etree import ElementTree
 
-CACHE = Path.home() / "Library/Caches/meeting-transcriber-slides"
+CACHE = Path(os.environ.get("CACHES_DIR") or Path.home() / "Library/Caches").expanduser() / "meeting-transcriber-slides"
 FOLDERS = ("Slides", "Resources", "Other")
 ADMIN = re.compile(r"syllabus|outline|schedule|office|assignment|lists|rubric|demo|basic information", re.I)
 MIN_SIM = 0.28      # weakest 2-minute match that earns a marker (2026-10-22: lectures with their own

@@ -70,14 +70,18 @@ Longest recordings go first, so where two land on one name the lecture keeps the
 
 After the accurate pass, when one voice has at least 60% of the talking time (true of every lecture so far), it is labelled **Instructor**, and the others **Student 1, 2, …** in the order they first speak. Other recordings keep `Speaker N`. To rename speakers, find and replace `Speaker 2` → `Alex` in the Markdown.
 
-On a lecture, the transcript keeps the instructor in full, and keeps another speaker when that turn is a question, such as "Does the squeeze theorem need both bounds?" Speech recognition often drops the question mark, so a turn that starts like a question is kept as well. Remaining students are numbered again from Student 1. Tutorials, practicals, events, and meetings keep every speaker. The draft uses the same lecture cut, so the recording is readable the same day.
+On a lecture, the transcript keeps the instructor in full, and keeps another speaker when that turn is a question, such as "Does the squeeze theorem need both bounds?" Speech recognition often drops the question mark, so a turn that starts like a question is kept as well. A co-lecturer or guest who speaks at length is kept in full. Remaining students are numbered again from Student 1. Tutorials, practicals, labs, seminars, events, and meetings keep every speaker. The draft uses the same lecture cut, so the recording is readable the same day.
+
+Nothing is thrown away. The header says how many words were left out, and every turn stays in the JSON as `all_turns`.
+
+Lectures already on disk stay as they are. To apply the same cut to them, without transcribing again:
 
 ```sh
 ./transcribe_meetings.py --questions --dry-run
 ./transcribe_meetings.py --questions
 ```
 
-That rewrites lectures already on disk from the turns already in the JSON, without re-transcribing. The nightly pass does the same.
+The first line only lists what would change. The files the second one replaces are kept in `Meetings/Replaced/questions/`, and Markdown you edited is skipped.
 
 Until the accurate pass, speakers stay as the draft labelled them. Draft vs Final is the badge on Lectures.
 

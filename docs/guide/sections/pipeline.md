@@ -20,7 +20,7 @@ Keep the lid open for a microphone recording. A MacBook cuts its built-in microp
 
 ## Fast draft
 
-After the file is in the Inbox, the fast pass writes the first transcript. Before either pass, ffmpeg writes a 16 kHz mono WAV and normalizes loudness to −16 LUFS, with peaks limited to −1.5 dBTP. The stored recording is unchanged. On the Praxis 2026-09-22 and Calculus 2026-10-08 reference clips, that step recovered lecture speech the draft model had skipped. Cohere Transcribe 2.0 Nano runs on the Neural Engine.
+After the file is in the Inbox, the fast pass writes the first transcript. Before either pass, ffmpeg writes a 16 kHz mono WAV and normalizes loudness to −16 LUFS, with peaks limited to −1.5 dBTP. The stored recording is unchanged. Cohere Transcribe 2.0 Nano runs on the Neural Engine.
 
 The same pass labels who spoke when, with pyannote community-1 by default, or NVIDIA Nemotron 3 if you pick that in Advanced settings…. A headcount in the file name, such as `Game night (5 people)`, helps those labels. If Qwen3-0.6B is on this Mac, it reads the transcript and writes a short topic for the file name. Transcription is not blocked if that naming model is missing.
 

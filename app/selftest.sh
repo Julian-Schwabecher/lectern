@@ -144,6 +144,23 @@ ocr_text="$(/usr/bin/jq -r '.text' "$OUT/ocr.json")"
 check "upload: a picture of a timetable is read" "$ocr_slots" \
   "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00"
 [[ "$ocr_slots" == "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00" ]] || print "ocr text: $ocr_text"
+# A picture is remembered once it has been read. An empty reading, which a busy Mac can produce, is not an answer.
+OCRC="$OUT/ocr-cache"; mkdir -p "$OCRC"
+GRID="$HERE/testdata/parser-db/sources/mock-grid-24h.png"
+CACHES_DIR="$OCRC" "$BIN" --selftest-import "$GRID" 2026-09-14 "$OUT/ocr-1.json" $SET
+check "upload: a read picture is remembered" "$(ls "$OCRC/lectern-schedule-ocr" | grep -vc -- '-table.json')" "1"
+/usr/bin/python3 - "$OCRC/lectern-schedule-ocr" <<'PY'
+import json, sys
+from pathlib import Path
+for f in Path(sys.argv[1]).glob("*.json"):
+    d = json.loads(f.read_text())
+    if "boxes" in d:
+        d["boxes"], d["text"] = [], ""
+        f.write_text(json.dumps(d))
+PY
+CACHES_DIR="$OCRC" "$BIN" --selftest-import "$GRID" 2026-09-14 "$OUT/ocr-2.json" $SET
+check "upload: an empty remembered reading is read again" \
+  "$(/usr/bin/jq '.slots | length' "$OUT/ocr-1.json") $(/usr/bin/jq '.slots | length' "$OUT/ocr-2.json")" "8 8"
 rm "$OUT/meetings/Vocab/Structures.txt" "$OUT/meetings/Vocab/Programming.txt" "$OUT/meetings/Vocab/Eng Math.txt"
 
 # The reminder's settings as they ship, whatever they are set to on this Mac (the app shares its preferences with this build)
@@ -185,6 +202,10 @@ check "setting: reminders off means no asking (the decisions test then reports w
 C="$OUT/caches"; A="$OUT/agents"; T="$OUT/meetings/Transcripts"
 mkdir -p "$C/meeting-transcriber-remote" "$A" "$T/Calc" "$T/Praxis" "$OUT/meetings/Failed"
 print -l "# fixture" "inbox 1790000000 a.m4a" "draft 1790000000 1800 Calc/x.json" "draft 1790000000 1800 Praxis/y.json" > "$C/meeting-transcriber.status"
+# b.m4a arrived after that file was written, which is how it looks during a run.
+mkdir -p "$OUT/meetings/Inbox"
+print -n 'x' > "$OUT/meetings/Inbox/a.m4a"
+print -n 'x' > "$OUT/meetings/Inbox/b.m4a"
 print -n 'x' > "$OUT/meetings/Failed/broken.m4a"
 print '{"job": "out"}' > "$C/meeting-transcriber-remote/1.json"
 print '{"job": "bad", "failed": 1}' > "$C/meeting-transcriber-remote/2.json"
@@ -237,7 +258,7 @@ print("\n".join(lines[start:end]))
 ' "$1" "$2"
 }
 check "status: the watchdog's problem shows, not All good" "$(got 'meeting-transcriber.nightly cannot start (exit 78).') $(got 'All good')" "yes no"
-check "status: what waits" "$(got '1 waiting') $(got '2 waiting for the accurate pass')" "yes yes"
+check "status: what waits" "$(got '2 waiting') $(got '2 waiting for the accurate pass')" "yes yes"
 OVER="$(page_text "$OUT/status/status.txt" Overview)"
 JOBS="$(page_text "$OUT/status/status.txt" Jobs)"
 ogot() { [[ "$OVER" == *"$1"* ]] && print yes || print no }
@@ -247,8 +268,8 @@ check "status: Overview keeps In flight to counts, and still offers a drop" \
   "yes yes yes no no"
 check "status: the sidebar has a Jobs tab" "$(got 'Jobs')" "yes"
 check "status: Jobs lists what waits, the GPU job, and failed recordings" \
-  "$(jgot 'Now') $(jgot 'out') $(jgot 'On the GPU host') $(jgot 'Waiting') $(jgot 'a.m4a') $(jgot 'Failed') $(jgot 'broken.m4a') $(jgot 'Nothing waiting')" \
-  "yes yes yes yes yes yes yes no"
+  "$(jgot 'Now') $(jgot 'out') $(jgot 'On the GPU host') $(jgot 'Waiting') $(jgot 'a.m4a') $(jgot 'b.m4a') $(jgot 'Failed') $(jgot 'broken.m4a') $(jgot 'Nothing waiting')" \
+  "yes yes yes yes yes yes yes yes no"
 check "status: Overview lists today's classes, and leaves recent lectures to Lectures" \
   "$(got 'Today') $(got 'No classes left today') $(got 'Recent') $(got 'All lectures')" "yes yes no no"
 check "status: GPU host down, one job out (the failed one doesn't count)" "$(got 'GPU host unreachable, drafts wait (me@gpu), 1 out')" "yes"
@@ -401,6 +422,11 @@ RJOBS="$(page_text "$OUT/status-running/status.txt" Jobs)"
 check "status: Jobs shows a running accurate pass" \
   "$([[ "$RJOBS" == *'Accurate pass'* ]] && print yes || print no) $([[ "$RJOBS" == *'Processing'* ]] && print yes || print no)" \
   "yes yes"
+# With the accurate pass off, finished drafts are not waiting for anything. The accurate job names a
+# lecture with a dot in its time and an ending, while the draft pass is on another recording.
+cp "$OUT/caches/meeting-transcriber.status" "$OUT/status-lines"
+print -l "# fixture" "draft 1790000000 1800 Calc/2026-11-04 14.10 Calc – Limits and continuity.json" "accurate off" > "$OUT/caches/meeting-transcriber.status"
+print '{"kind":"accurate","name":"2026-11-04 14.10 Calc – Limits and continuity.json","started":1790000000,"stage":"rereading","stages":["rereading","checking","writing"]}' > "$OUT/caches/meeting-transcriber-nightly.job"
 # A held fast-pass lock plus a job file is a draft being written.
 print '{"kind":"draft","name":"2026-11-04 14.10 Calculus.m4a","started":1790000000,"stage":"labeling","stages":["preparing","transcribing","naming","labeling","writing"]}' > "$OUT/caches/meeting-transcriber.job"
 python3 -c '
@@ -410,18 +436,20 @@ open(p, "a").close()
 fd = os.open(p, os.O_RDWR)
 fcntl.flock(fd, fcntl.LOCK_EX)
 print("held", flush=True)
+other = os.open(sys.argv[2], os.O_RDWR | os.O_CREAT)
+fcntl.flock(other, fcntl.LOCK_EX)
 time.sleep(30)
-' "$OUT/caches/meeting-transcriber.lock" &
+' "$OUT/caches/meeting-transcriber.lock" "$OUT/caches/meeting-transcriber-nightly.lock" &
 DRAFTPID=$!
 for i in 1 2 3 4 5 6 7 8 9 10; do
-  [[ -f "$OUT/caches/meeting-transcriber.lock" ]] || { sleep 0.1; continue }
+  [[ -f "$OUT/caches/meeting-transcriber.lock" && -f "$OUT/caches/meeting-transcriber-nightly.lock" ]] || { sleep 0.1; continue }
   python3 -c 'import fcntl, os, sys
 fd=os.open(sys.argv[1], os.O_RDONLY)
 try:
     fcntl.flock(fd, fcntl.LOCK_EX|fcntl.LOCK_NB)
 except BlockingIOError:
     sys.exit(0)
-sys.exit(1)' "$OUT/caches/meeting-transcriber.lock" && break
+sys.exit(1)' "$OUT/caches/meeting-transcriber-nightly.lock" && break
   sleep 0.1
 done
 CACHES_DIR="$OUT/caches" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work" \
@@ -444,7 +472,13 @@ check "status: Overview names the draft step while it is running" \
 check "status: a running draft job shows the top-right toast" \
   "$([[ "$DTOAST" == *'Labeling speakers'* ]] && print yes || print no) $([[ "$DTOAST" == *'2026-11-04 14.10 Calculus'* ]] && print yes || print no)" \
   "yes yes"
-rm -f "$OUT/caches/meeting-transcriber.job"
+check "status: Jobs shows a draft and an accurate pass side by side, by their full names" \
+  "$([[ "$DJOBS" == *'Calc – Limits and continuity'* ]] && print yes || print no) $([[ "$DJOBS" == *'Rereading the draft'* ]] && print yes || print no) $(print -r -- "$DJOBS" | grep -cx '2026-11-04 14')" \
+  "yes yes 0"
+check "status: with the accurate pass off, a finished draft is not waiting" \
+  "$([[ "$DOVER" == *'None waiting'* ]] && print yes || print no)" "yes"
+rm -f "$OUT/caches/meeting-transcriber.job" "$OUT/caches/meeting-transcriber-nightly.job" "$OUT/meetings/Inbox/a.m4a" "$OUT/meetings/Inbox/b.m4a"
+mv "$OUT/status-lines" "$OUT/caches/meeting-transcriber.status"
 print '{"kind":"draft","name":"2026-11-04 14.10 Calculus.m4a","title":"Calc – Limits and continuity","transcript":"'"$T"'/Calc/2026-11-04 14.10 Calc – Limits and continuity.json","finished":'"$(date +%s)"'}' > "$OUT/caches/meeting-transcriber.ready"
 CACHES_DIR="$OUT/caches" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work" \
   MODEL_CONFIG="$OUT/models-choice.json" FLUIDAUDIO_MODELS="$OUT/fluid-models" \
@@ -1233,6 +1267,40 @@ MEETINGS_DIR="$MISSED/meetings" "$BIN" --selftest-missed "$MISSED" "$OUT/missed-
 check "missed: no timetable lists nothing" \
   "$(/usr/bin/jq -r '[.missed[].key] | join(" | ")' "$OUT/missed-empty.json")" ""
 
+# Slots that moved, unnamed recordings, classes from before Lectern, and a class that is still going.
+M2="$OUT/missed2"; mkdir -p "$M2/meetings/Inbox" "$M2/meetings/Vocab" "$M2/meetings/Transcripts/Calculus"
+print "@match: Calc, MATH101" > "$M2/meetings/Vocab/Calculus.txt"
+/usr/bin/python3 - "$M2" <<'PY'
+import json, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+def slot(day, start, end, course="MATH101", cls="Calculus", kind="lecture"):
+    return {"start": f"{day}T{start}:00-04:00", "end": f"{day}T{end}:00-04:00", "course": course,
+            "kind": kind, "room": "", "className": cls}
+json.dump({"now": "2026-10-22T14:30:00-04:00", "since": "2026-10-12T09:00:00-04:00", "slots": [
+    slot("2026-10-05", "14:00", "15:00"),                                  # before the first recording
+    slot("2026-10-13", "14:10", "15:00"),                                  # was 14:00 when it was recorded
+    slot("2026-10-14", "10:00", "11:00", kind="tutorial"), slot("2026-10-14", "11:00", "12:00"),
+    slot("2026-10-15", "14:00", "15:00", "PHYS110", "Physics"),            # recorded as Meeting, 3 min early
+    slot("2026-10-16", "14:00", "15:00", "PHYS110", "Physics"),            # really missed
+    slot("2026-10-22", "14:00", "15:00"), slot("2026-10-22", "16:00", "17:00", "PHYS110", "Physics"),
+]}, open(root / "case.json", "w"))
+side = lambda start, kind="lecture": json.dumps({"class": "Calculus", "course": "MATH101", "kind": kind, "room": "",
+                                                 "scheduled_start": f"{start}:00-04:00"})
+inbox = root / "meetings/Inbox"
+for name in ("2026-10-13 14.05 Calculus", "2026-10-14 10.55 Calculus", "2026-10-15 13.57 Meeting"):
+    (inbox / f"{name}.m4a").write_text("audio")
+(inbox / "2026-10-13 14.05 Calculus.slot.json").write_text(side("2026-10-13T14:00"))
+(inbox / "2026-10-14 10.55 Calculus.slot.json").write_text(side("2026-10-14T10:00", "tutorial"))
+PY
+MEETINGS_DIR="$M2/meetings" TZ=America/Toronto "$BIN" --selftest-missed "$M2" "$OUT/missed2.json"
+check "missed: a corrected time and an unnamed recording count, a tutorial does not cover the lecture after it" \
+  "$(/usr/bin/jq -r '[.missed[].key] | join(" | ")' "$OUT/missed2.json")" \
+  "MATH101 lecture 2026-10-14 11:00 | PHYS110 lecture 2026-10-16 14:00"
+check "missed: a class that is still going stays on the schedule" \
+  "$(/usr/bin/jq -r '.forward | join(" | ")' "$OUT/missed2.json")" \
+  "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00"
+
 # Overview and Schedule show the missed row, with Add recording.
 mkdir -p "$OUT/work-missed" "$OUT/meetings-missed/Vocab" "$OUT/meetings-missed/Inbox" \
   "$OUT/meetings-missed/Transcripts" "$OUT/meetings-missed/Processed"
@@ -1255,7 +1323,7 @@ json.dump([{
 PY
 CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work-missed" \
   MEETINGS_DIR="$OUT/meetings-missed" MODEL_CONFIG="$OUT/models-choice.json" FLUIDAUDIO_MODELS="$OUT/fluid-models" \
-  HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status-missed" $SET -appIconColour teal -appIconLook dark
+  HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status-missed" $SET -missedSince 0 -appIconColour teal -appIconLook dark
 SM="$(cat "$OUT/status-missed/status.txt" 2>/dev/null)"
 check "missed: Overview and Schedule show a month calendar, the class, and Add recording" \
   "$([[ "$SM" == *$'[Overview]'* ]] && [[ "$SM" == *'Missed'* ]] && [[ "$SM" == *'Calculus'* ]] && [[ "$SM" == *'No recording'* ]] && [[ "$SM" == *'Add recording…'* ]] && [[ "$SM" == *'Previous month'* ]] && [[ "$SM" == *"$(date +'%B %Y')"* ]] && print yes || print no)" \
@@ -1272,7 +1340,7 @@ json.dump({"class": "Calculus", "course": "MATH101", "kind": "lecture", "room": 
 PY
 CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work-missed" \
   MEETINGS_DIR="$OUT/meetings-missed" MODEL_CONFIG="$OUT/models-choice.json" FLUIDAUDIO_MODELS="$OUT/fluid-models" \
-  HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status-missed-cleared" $SET -appIconColour teal -appIconLook dark
+  HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status-missed-cleared" $SET -missedSince 0 -appIconColour teal -appIconLook dark
 SC="$(cat "$OUT/status-missed-cleared/status.txt" 2>/dev/null)"
 check "missed: a matching Inbox recording clears the gap" \
   "$([[ "$SC" == *'No recording'* ]] && print yes || print no)" "no"

@@ -101,6 +101,7 @@ def catalog() -> list[dict]:
         ("pipeline-backfill", [sys.executable, str(REPO / "transcribe_meetings.py"), "--selftest-backfill-words"]),
         ("pipeline-acoustics", [sys.executable, str(REPO / "transcribe_meetings.py"), "--selftest-acoustics"]),
         ("pipeline-transfer", [sys.executable, str(REPO / "transcribe_meetings.py"), "--selftest-transfer"]),
+        ("pipeline-questions", [sys.executable, str(REPO / "transcribe_meetings.py"), "--selftest-questions"]),
         ("pipeline-math", [sys.executable, str(REPO / "transcribe_meetings.py"), "--selftest-math"]),
         ("pipeline-namer-rules", [sys.executable, str(REPO / "transcribe_meetings.py"), "--selftest-namer"]),
         ("pipeline-namer", [sys.executable, str(REPO / "namer.py"), "--selftest"]),
@@ -117,12 +118,19 @@ def catalog() -> list[dict]:
     for pid, cmd in pipeline:
         cases.append({"id": pid, "suite": "pipeline", "kind": "pipeline", "cmd": cmd})
 
-    for page in ("Overview", "Jobs", "Lectures", "Schedule", "Dictionary", "Models", "Integrations", "Settings"):
+    # Each page has to show words from one of its own cards, so a blank page fails.
+    pages = {
+        "Overview": ["In flight", "Last run"], "Jobs": ["Nothing is processing"], "Lectures": ["Calculus"],
+        "Schedule": ["Upload"], "Dictionary": ["Dictionary"], "Models": ["Draft marketplace", "Naming scheme"],
+        "Integrations": ["Transfer", "Canvas"], "Settings": ["Record reminder", "Factory reset"],
+    }
+    for page, words in pages.items():
         cases.append({
             "id": f"ui-page-{page.lower()}",
             "suite": "ui",
             "kind": "ui",
-            "steps": [f"page {page}", f"expect {page}", f"snapshot {page.lower()}"],
+            "steps": [f"page {page}", *(["wait 1500"] if page == "Models" else []),
+                      *(f"expect {word}" for word in words), f"snapshot {page.lower()}"],
         })
     cases.append({
         "id": "ui-lectures-open-search-seek",
@@ -271,6 +279,14 @@ def run_parser(case: dict) -> dict:
         env = case_env(root)
         env["MEETINGS_DIR"] = str(vocab)
         PARSER_OCR_CACHE.mkdir(parents=True, exist_ok=True)
+        # The cache holds parsed lines, so text a different build read would hide a parser change.
+        app_time = binary().stat().st_mtime
+        for old in PARSER_OCR_CACHE.rglob("*.json"):
+            try:
+                if old.stat().st_mtime < app_time:
+                    old.unlink()
+            except FileNotFoundError:
+                pass  # another case got there first
         env["CACHES_DIR"] = str(PARSER_OCR_CACHE)
         proc = run_cmd([str(binary()), "--selftest-import", str(source), spec["asOf"], str(out), *SET], env)
         got = []

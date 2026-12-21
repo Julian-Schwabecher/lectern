@@ -104,6 +104,7 @@ private struct CachedOcrBoxRecord: Codable {
 
 private struct CachedOcrPageRecord: Codable {
     var version: Int
+    var build: String
     var text: String
     var boxes: [CachedOcrBoxRecord]
     var angle: Double?
@@ -113,6 +114,7 @@ private struct CachedOcrPageRecord: Codable {
 
 private struct CachedTableRecord: Codable {
     var version: Int
+    var build: String
     var lines: [String]?
     var width: Int
     var height: Int
@@ -123,10 +125,16 @@ private struct CachedTableHit {
     var lines: [String]?
 }
 
-private let scheduleOcrCacheVersion = 1
+private let scheduleOcrCacheVersion = 2
+/// The cache holds parsed lines, not only raw text, so a new build or a new macOS reads the picture again.
+private let scheduleOcrCacheBuild = [
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0",
+    ProcessInfo.processInfo.operatingSystemVersionString,
+].joined(separator: " · ")
+/// Pictures kept on disk. The oldest go first.
+private let scheduleOcrCacheLimit = 40
 private let scheduleOcrCacheLock = NSLock()
 private var scheduleOcrBoxCache: [OcrCacheKey: [OcrBox]] = [:]
-private var scheduleOcrPageCache: [OcrCacheKey: ScheduleOcrPage] = [:]
 private var scheduleOcrTableCache: [OcrCacheKey: CachedTableHit] = [:]
 
 private func ocrImageBytes(_ image: CGImage) -> Data? {
@@ -173,7 +181,7 @@ private func cachedOcrBoxes(_ image: CGImage, key: OcrCacheKey? = nil) -> [OcrBo
     }
     scheduleOcrCacheLock.unlock()
     let boxes = ocrBoxes(image)
-    rememberOcrBoxes(key, boxes)
+    if !boxes.isEmpty { rememberOcrBoxes(key, boxes) }
     return boxes
 }
 
@@ -181,8 +189,9 @@ private func pageFromDisk(_ key: OcrCacheKey, image: CGImage) -> ScheduleOcrPage
     let url = scheduleOcrCacheFile(key)
     guard let data = try? Data(contentsOf: url),
           let record = try? JSONDecoder().decode(CachedOcrPageRecord.self, from: data),
-          record.version == scheduleOcrCacheVersion,
-          record.width == key.width, record.height == key.height else { return nil }
+          record.version == scheduleOcrCacheVersion, record.build == scheduleOcrCacheBuild,
+          record.width == key.width, record.height == key.height,
+          !record.boxes.isEmpty else { return nil }
     var page = image
     if let angle = record.angle {
         guard let upright = rotated(image, radians: CGFloat(angle)) else { return nil }
@@ -195,6 +204,7 @@ private func pageFromDisk(_ key: OcrCacheKey, image: CGImage) -> ScheduleOcrPage
 private func storePageOnDisk(_ key: OcrCacheKey, page: ScheduleOcrPage) {
     let record = CachedOcrPageRecord(
         version: scheduleOcrCacheVersion,
+        build: scheduleOcrCacheBuild,
         text: page.text,
         boxes: page.boxes.map(CachedOcrBoxRecord.init),
         angle: page.angle,
@@ -205,28 +215,30 @@ private func storePageOnDisk(_ key: OcrCacheKey, page: ScheduleOcrPage) {
     let dir = scheduleOcrCacheDir()
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     try? data.write(to: scheduleOcrCacheFile(key), options: .atomic)
+    pruneScheduleOcrCache()
 }
 
 private func cachedSchedulePage(_ image: CGImage, key: OcrCacheKey) -> ScheduleOcrPage? {
-    scheduleOcrCacheLock.lock()
-    if let hit = scheduleOcrPageCache[key] {
-        scheduleOcrCacheLock.unlock()
-        return hit
-    }
-    scheduleOcrCacheLock.unlock()
     guard let loaded = pageFromDisk(key, image: image) else { return nil }
-    scheduleOcrCacheLock.lock()
-    scheduleOcrPageCache[key] = loaded
-    scheduleOcrCacheLock.unlock()
     if loaded.angle == nil { rememberOcrBoxes(key, loaded.boxes) }
     return loaded
 }
 
-private func rememberSchedulePage(_ key: OcrCacheKey, page: ScheduleOcrPage) {
+/// Forget every timetable picture: Clear schedule and Factory reset.
+func clearScheduleOcrCache() {
     scheduleOcrCacheLock.lock()
-    scheduleOcrPageCache[key] = page
+    scheduleOcrBoxCache = [:]
+    scheduleOcrTableCache = [:]
     scheduleOcrCacheLock.unlock()
-    storePageOnDisk(key, page: page)
+    try? FileManager.default.removeItem(at: scheduleOcrCacheDir())
+}
+
+private func pruneScheduleOcrCache() {
+    let fm = FileManager.default
+    guard let files = try? fm.contentsOfDirectory(at: scheduleOcrCacheDir(), includingPropertiesForKeys: [.contentModificationDateKey]),
+          files.count > scheduleOcrCacheLimit else { return }
+    let dated = files.map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast) }
+    for (file, _) in dated.sorted(by: { $0.1 > $1.1 }).dropFirst(scheduleOcrCacheLimit) { try? fm.removeItem(at: file) }
 }
 
 /// Read a schedule image, straightening it first when the text is tilted.
@@ -238,26 +250,29 @@ func readScheduleImage(_ image: CGImage) -> (text: String, boxes: [OcrBox], imag
     var page = image
     var boxes = cachedOcrBoxes(page, key: key)
     var angle: Double?
-    if let radians = deskewRotation(page, boxes: boxes), let upright = rotated(page, radians: radians) {
-        page = upright
-        angle = Double(radians)
-        boxes = cachedOcrBoxes(page)
+    let observed = boxes.isEmpty ? nil : recognizedText(page)
+    var complete = observed != nil
+    if let observed, let radians = deskewRotation(observed), let upright = rotated(page, radians: radians) {
+        let straight = cachedOcrBoxes(upright)
+        if !straight.isEmpty {
+            page = upright
+            angle = Double(radians)
+            boxes = straight
+        } else {
+            complete = false
+        }
     }
     let text = readingOrder(boxes)
-    if let key {
-        rememberSchedulePage(key, page: ScheduleOcrPage(text: text, boxes: boxes, image: page, angle: angle))
+    // An empty or half-finished reading is never kept: it would answer for this picture for good.
+    if let key, complete {
+        storePageOnDisk(key, page: ScheduleOcrPage(text: text, boxes: boxes, image: page, angle: angle))
     }
     return (text, boxes, page)
 }
 
-private func deskewRotation(_ image: CGImage, boxes: [OcrBox]) -> CGFloat? {
-    let request = VNRecognizeTextRequest()
-    request.recognitionLevel = .accurate
-    request.usesLanguageCorrection = false
-    request.recognitionLanguages = ["en-US"]
-    try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+private func deskewRotation(_ observed: [VNRecognizedTextObservation]) -> CGFloat? {
     var angles: [CGFloat] = []
-    for obs in request.results ?? [] {
+    for obs in observed {
         guard let cand = obs.topCandidates(1).first, cand.string.count >= 6 else { continue }
         let s = cand.string
         let i0 = s.startIndex
@@ -638,7 +653,7 @@ private func lineScore(_ lines: [String]) -> Int {
 
 @available(macOS 26.0, *)
 private func cachedDocumentTableLines(_ image: CGImage) -> [String]? {
-    guard let key = ocrCacheKey(image) else { return documentTableLines(image) }
+    guard let key = ocrCacheKey(image) else { return documentTableLines(image).lines }
     scheduleOcrCacheLock.lock()
     if let hit = scheduleOcrTableCache[key] {
         scheduleOcrCacheLock.unlock()
@@ -648,15 +663,16 @@ private func cachedDocumentTableLines(_ image: CGImage) -> [String]? {
     let url = scheduleOcrTableFile(key)
     if let data = try? Data(contentsOf: url),
        let record = try? JSONDecoder().decode(CachedTableRecord.self, from: data),
-       record.version == scheduleOcrCacheVersion,
+       record.version == scheduleOcrCacheVersion, record.build == scheduleOcrCacheBuild,
        record.width == key.width, record.height == key.height {
         scheduleOcrCacheLock.lock()
         scheduleOcrTableCache[key] = CachedTableHit(lines: record.lines)
         scheduleOcrCacheLock.unlock()
         return record.lines
     }
-    let lines = documentTableLines(image)
-    let record = CachedTableRecord(version: scheduleOcrCacheVersion, lines: lines, width: key.width, height: key.height)
+    let (lines, failed) = documentTableLines(image)
+    if failed { return nil }
+    let record = CachedTableRecord(version: scheduleOcrCacheVersion, build: scheduleOcrCacheBuild, lines: lines, width: key.width, height: key.height)
     if let data = try? JSONEncoder().encode(record) {
         try? FileManager.default.createDirectory(at: scheduleOcrCacheDir(), withIntermediateDirectories: true)
         try? data.write(to: url, options: .atomic)
@@ -668,8 +684,8 @@ private func cachedDocumentTableLines(_ image: CGImage) -> [String]? {
 }
 
 @available(macOS 26.0, *)
-private func documentTableLines(_ image: CGImage) -> [String]? {
-    guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return nil }
+private func documentTableLines(_ image: CGImage) -> (lines: [String]?, failed: Bool) {
+    guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return (nil, true) }
     let box = DocumentBox()
     let sem = DispatchSemaphore(value: 0)
     Task {
@@ -678,11 +694,12 @@ private func documentTableLines(_ image: CGImage) -> [String]? {
             let docs = try await RecognizeDocumentsRequest().perform(on: data)
             box.tables = docs.first?.document.tables ?? []
         } catch {
-            box.tables = []
+            box.failed = true
         }
     }
     sem.wait()
-    guard let table = box.tables.max(by: { $0.rows.count < $1.rows.count }), table.rows.count >= 3 else { return nil }
+    if box.failed { return (nil, true) }
+    guard let table = box.tables.max(by: { $0.rows.count < $1.rows.count }), table.rows.count >= 3 else { return (nil, false) }
     var dayForCol: [Int: Int] = [:]
     var headerRow = 0
     for (ri, row) in table.rows.enumerated() {
@@ -698,7 +715,7 @@ private func documentTableLines(_ image: CGImage) -> [String]? {
             break
         }
     }
-    guard dayForCol.count >= 3 else { return nil }
+    guard dayForCol.count >= 3 else { return (nil, false) }
     var seenLate = false
     var lines: [String] = []
     for (ri, row) in table.rows.enumerated() where ri > headerRow {
@@ -732,12 +749,13 @@ private func documentTableLines(_ image: CGImage) -> [String]? {
             lines.append("\(weekdayName(day)) \(String(format: "%02d:%02d", time.h, time.m)) \(blob)")
         }
     }
-    return lines.isEmpty ? nil : lines
+    return (lines.isEmpty ? nil : lines, false)
 }
 
 @available(macOS 26.0, *)
 private final class DocumentBox: @unchecked Sendable {
     var tables: [DocumentObservation.Container.Table] = []
+    var failed = false
 }
 
 /// The weekly lines of a photographed timetable. Visual cells win when they can be found;

@@ -103,7 +103,7 @@ The draft JSON, and the `.fast.json` kept after the accurate pass, have these fi
 | `audio` | Meetings-relative path to the recording after processing (`Processed/…`), or an absolute path when the file was transcribed in place outside Meetings. Older files may still hold an absolute path. `null` if no path was stored |
 | `speakers` | Speaker labels in header order: `Speaker 1`, `Speaker 2`, … |
 | `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, another speaker is kept only when they ask a question |
-| `all_turns` | Every draft turn, including speech the lecture transcript left out. Present only while a filtered draft is waiting for the accurate pass. Other tools should read `turns` |
+| `all_turns` | Every turn of a filtered lecture, including the speech `turns` left out. Omitted when nothing was left out. Other tools should read `turns` |
 | `acoustics` | Peak, loudness, clipping, and rumble of the 16 kHz WAV the models hear. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |

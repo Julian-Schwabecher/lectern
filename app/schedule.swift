@@ -199,6 +199,8 @@ func endTime(in line: String) -> (h: Int, m: Int)? {
 func slotEnd(on day: Date, range: String, start: Date) -> Date? {
     guard let t = endTime(in: range) ?? endTime(in: range.replacingOccurrences(of: "–", with: "-")),
           var end = atTime(day, t) else { return nil }
+    // "5:00-7:00" starts at 17:00 here, so its end is the evening too, not the next morning.
+    if end <= start, t.h < 12, let evening = Calendar.current.date(byAdding: .hour, value: 12, to: end), evening > start { return evening }
     if end <= start, let next = Calendar.current.date(byAdding: .day, value: 1, to: end) { end = next }
     return end
 }
@@ -1113,13 +1115,27 @@ func storedScheduleText(_ text: String, boxes: [OcrBox], from start: Date, nickn
     return normalizeSchedule(text)
 }
 
+/// The text Vision finds in an image, or nil when recognition itself failed. Vision can refuse a
+/// request on a busy Mac, so one failure is tried again before it counts.
+func recognizedText(_ image: CGImage) -> [VNRecognizedTextObservation]? {
+    for attempt in 0..<2 {
+        if attempt > 0 { Thread.sleep(forTimeInterval: 0.4) }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        request.recognitionLanguages = ["en-US"]
+        do {
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+            return request.results ?? []
+        } catch {
+            NSLog("Lectern could not read the text in a picture: %@", error.localizedDescription)
+        }
+    }
+    return nil
+}
+
 func ocrBoxes(_ image: CGImage) -> [OcrBox] {
-    let request = VNRecognizeTextRequest()
-    request.recognitionLevel = .accurate
-    request.usesLanguageCorrection = false
-    request.recognitionLanguages = ["en-US"]
-    try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-    return (request.results ?? []).compactMap { obs in
+    (recognizedText(image) ?? []).compactMap { obs in
         guard let s = obs.topCandidates(1).first?.string, !s.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         return OcrBox(text: s, box: obs.boundingBox)
     }

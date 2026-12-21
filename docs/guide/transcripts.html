@@ -91,10 +91,12 @@
 ./transcribe_meetings.py --rename-all</code></pre>
 <p>Longest recordings go first, so where two land on one name the lecture keeps the plain one and a scrap gets <code> (2)</code>.</p>
 <p>After the accurate pass, when one voice has at least 60% of the talking time (true of every lecture so far), it is labelled <strong>Instructor</strong>, and the others <strong>Student 1, 2, …</strong> in the order they first speak. Other recordings keep <code>Speaker N</code>. To rename speakers, find and replace <code>Speaker 2</code> → <code>Alex</code> in the Markdown.</p>
-<p>On a lecture, the transcript keeps the instructor in full, and keeps another speaker when that turn is a question, such as &quot;Does the squeeze theorem need both bounds?&quot; Speech recognition often drops the question mark, so a turn that starts like a question is kept as well. Remaining students are numbered again from Student 1. Tutorials, practicals, events, and meetings keep every speaker. The draft uses the same lecture cut, so the recording is readable the same day.</p>
+<p>On a lecture, the transcript keeps the instructor in full, and keeps another speaker when that turn is a question, such as &quot;Does the squeeze theorem need both bounds?&quot; Speech recognition often drops the question mark, so a turn that starts like a question is kept as well. A co-lecturer or guest who speaks at length is kept in full. Remaining students are numbered again from Student 1. Tutorials, practicals, labs, seminars, events, and meetings keep every speaker. The draft uses the same lecture cut, so the recording is readable the same day.</p>
+<p>Nothing is thrown away. The header says how many words were left out, and every turn stays in the JSON as <code>all_turns</code>.</p>
+<p>Lectures already on disk stay as they are. To apply the same cut to them, without transcribing again:</p>
 <pre><code class="language-sh">./transcribe_meetings.py --questions --dry-run
 ./transcribe_meetings.py --questions</code></pre>
-<p>That rewrites lectures already on disk from the turns already in the JSON, without re-transcribing. The nightly pass does the same.</p>
+<p>The first line only lists what would change. The files the second one replaces are kept in <code>Meetings/Replaced/questions/</code>, and Markdown you edited is skipped.</p>
 <p>Until the accurate pass, speakers stay as the draft labelled them. Draft vs Final is the badge on Lectures.</p>
 <h2 id="slides-marks-and-notes">Slides, marks, and notes</h2>
 <h3 id="slide-markers">Slide markers</h3>

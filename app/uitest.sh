@@ -139,8 +139,10 @@ run_ui() {
   print "== ui click-through =="
   seed_lecture
   MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$ROOT/transcribe_meetings.py" --write-index >/dev/null || true
-  "$BIN" --uitest-ui "$OUT/ui" $SET
+  local code=0
+  "$BIN" --uitest-ui "$OUT/ui" $SET || code=$?
   cat "$OUT/ui/ui.txt"
+  return $code
 }
 
 run_speed() {
