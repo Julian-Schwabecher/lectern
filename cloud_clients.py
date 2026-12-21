@@ -244,6 +244,7 @@ def wav_duration(path: Path) -> float:
 
 
 def extract_wav(src: Path, dest: Path, start: float, end: float) -> None:
+    """Slice a WAV the pipeline already converted and loudness-normalized."""
     subprocess.run(
         [ffmpeg_bin(), "-nostdin", "-y", "-i", str(src), "-ss", f"{start:.3f}", "-to", f"{end:.3f}",
          "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(dest)],

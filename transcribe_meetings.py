@@ -2,7 +2,7 @@
 """Transcribe meeting recordings dropped into a (synced) Inbox folder.
 
 Pipeline per file:
-  ffmpeg -> 16 kHz mono WAV
+  ffmpeg -> 16 kHz mono WAV, loudness normalized to -16 LUFS
   measure peak, loudness, clipping, and rumble into the transcript JSON
   FluidAudio `cohere-transcribe` (Cohere Transcribe 2.0 Nano, word timestamps)
   or FluidAudio `transcribe` (Parakeet TDT, word timestamps)
@@ -230,9 +230,17 @@ def speaker_hint(name: str) -> int | None:
     return None
 
 
+# The models hear a 16 kHz mono WAV. loudnorm brings quiet lecture speech up to
+# -16 LUFS and limits peaks at -1.5 dBTP. aresample keeps the file at 16 kHz:
+# loudnorm alone can write 192 kHz. On the six reference clips this recovered
+# stretches Nano had skipped (Praxis 2026-09-22: 16 words -> 140) and left the
+# clear clips readable. The stored Inbox recording is unchanged.
+ASR_WAV_AF = "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=16000"
+
+
 def to_wav(src: Path, dst: Path) -> None:
-    run([ffmpeg_bin(), "-nostdin", "-y", "-i", src, "-vn", "-ac", "1", "-ar", "16000",
-         "-c:a", "pcm_s16le", dst])
+    run([ffmpeg_bin(), "-nostdin", "-y", "-i", src, "-vn", "-ac", "1",
+         "-af", ASR_WAV_AF, "-ar", "16000", "-c:a", "pcm_s16le", dst])
 
 
 def _dbfs(level: float) -> float:
@@ -508,9 +516,16 @@ def audio_duration(path: Path) -> float:
     return max(probed, estimated)
 
 
-def extract_wav(src: Path, dest: Path, start: float, end: float) -> None:
-    run([ffmpeg_bin(), "-nostdin", "-y", "-i", src, "-ss", f"{start:.3f}", "-to", f"{end:.3f}",
-         "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", dest])
+def extract_wav(src: Path, dest: Path, start: float, end: float, *, loudnorm: bool = True) -> None:
+    """Cut [start, end] to a 16 kHz WAV. Live chunks come from the original recording,
+    so they are loudness-normalized here. A slice of an already prepared WAV passes
+    loudnorm=False so the stretch is not normalized twice."""
+    cmd = [ffmpeg_bin(), "-nostdin", "-y", "-i", src, "-ss", f"{start:.3f}", "-to", f"{end:.3f}",
+           "-ac", "1"]
+    if loudnorm:
+        cmd += ["-af", ASR_WAV_AF]
+    cmd += ["-ar", "16000", "-c:a", "pcm_s16le", dest]
+    run(cmd)
 
 
 class AsrSession:
@@ -823,6 +838,23 @@ def acoustics_selftest() -> int:
         check("json acoustics", written.get("acoustics"), q)
         check("json keys", sorted(written["acoustics"]),
               ["clip_share", "loudness_dbfs", "peak_dbfs", "rumble_share"])
+        # Conversion the models hear: 16 kHz after loudnorm, quiet speech brought up.
+        quiet_long = tmp / "quiet-long.wav"
+        heard = tmp / "heard.wav"
+        _write_tone(quiet_long, 1000, seconds=4.0, amp=0.02)
+        before = measure_acoustics(quiet_long)
+        to_wav(quiet_long, heard)
+        with wave.open(str(heard), "rb") as w:
+            check("heard rate", w.getframerate(), 16000)
+            check("heard channels", w.getnchannels(), 1)
+        after = measure_acoustics(heard)
+        check("quiet lecture brought up", after["loudness_dbfs"] > before["loudness_dbfs"] + 10, True)
+        check("normalized peak below the rail", after["peak_dbfs"] < -0.5, True)
+        sliced = tmp / "slice.wav"
+        extract_wav(quiet_long, sliced, 0.5, 2.5)
+        with wave.open(str(sliced), "rb") as w:
+            check("live slice rate", w.getframerate(), 16000)
+        check("live slice length", 1.8 < sliced.stat().st_size / (16000 * 2) < 2.2, True)
     if problems:
         print("FAILED: " + "; ".join(problems))
         return 1
@@ -3825,7 +3857,7 @@ def upgrade_cloud(j: Path, audio: Path) -> Path:
         turns = []
         for start, end, spk, draft in segments:
             clip = tmp / "clip.wav"
-            extract_wav(tmp / "audio.wav", clip, start, end)
+            extract_wav(tmp / "audio.wav", clip, start, end, loudnorm=False)
             try:
                 text = cloud_clients.transcribe_text(clip, client, prompt)
             except Exception as e:
@@ -3883,7 +3915,7 @@ RUNNER = """#!/bin/sh
 # Low priority: it waits while any other process holds 1 GiB or more of GPU memory.
 cd "$(dirname "$0")" || exit 1
 flock ../gpu.lock sh -c 'while [ "$(nvidia-smi --query-compute-apps=used_memory --format=csv,noheader,nounits | sort -n | tail -n 1)" -ge 1024 ] 2>/dev/null; do sleep 60; done
-  ffmpeg -nostdin -loglevel error -y -i input.* -ac 1 -ar 16000 audio.wav &&
+  ffmpeg -nostdin -loglevel error -y -i input.* -ac 1 -af loudnorm=I=-16:TP=-1.5:LRA=11,aresample=16000 -ar 16000 audio.wav &&
   ACCURATE_BACKEND=cuda "$HOME/$1/venv/bin/python" accurate_worker.py audio.wav segments.json acc.json' \\
   sh "$1" > worker.log 2>&1
 echo $? > exit.tmp && mv exit.tmp exit

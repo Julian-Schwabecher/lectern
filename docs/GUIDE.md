@@ -743,9 +743,9 @@ fields:
 | `slides` | Slide markers, when an attached deck or course PDFs matched the draft. Omitted when there are none |
 
 `acoustics` is measured on the same 16 kHz mono WAV the draft and the accurate
-pass read. It does not change the audio or the words. `quality` is still the
-transcript rating (words a minute, and how often the accurate model kept the
-draft).
+pass read, after loudness normalization. The measurement itself does not change
+the words. `quality` is still the transcript rating (words a minute, and how
+often the accurate model kept the draft).
 
 | Field | Meaning |
 |---|---|
@@ -974,7 +974,9 @@ be heard. `--dry-run` lists the lectures it would fill.
 
 Every recording is transcribed twice:
 
-1. **Fast draft (minutes).** Cohere Transcribe 2.0 Nano runs on the Neural Engine.
+1. **Fast draft (minutes).** ffmpeg first writes a 16 kHz mono WAV and normalizes
+   loudness to −16 LUFS. The stored recording is unchanged. Cohere Transcribe 2.0
+   Nano then runs on the Neural Engine.
    The header says "Fast draft". While Lectern is recording, it writes a PCM CAF
    that can be read before Stop. About every 90 seconds it transcribes the finished
    stretch at full speed, caches the words, and sleeps. It does not slow the model
