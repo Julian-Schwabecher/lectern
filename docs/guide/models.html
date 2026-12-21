@@ -87,7 +87,7 @@
 <p>The draft and the accurate pass each stay <strong>On this Mac</strong> until you assign a client. An assigned draft sends the recording to that client and still labels speakers here. An assigned accurate pass re-transcribes each draft turn on that client whenever a draft is waiting, the same way a GPU host does. Picking a local model for that pass puts it back on this Mac. A long recording is sent in ten-minute pieces.</p>
 <p>The audio leaves the Mac for the assigned pass. Check your school&#x27;s rules before turning a client on. See <a href="privacy.html">Privacy</a>.</p>
 <h2 id="downloading-and-removing-models">Downloading and removing models</h2>
-<p>Once Lectern.app is built, the app downloads the models the current choice needs. No Hugging Face token is needed.</p>
+<p>Once Lectern.app is built, Set up… downloads the models the current choice needs, and waits until they are ready. A later change on this page downloads the new choice. No Hugging Face token is needed.</p>
 <p><strong>On this Mac</strong> lists what is already downloaded: the draft, the accurate pass, speaker labels, lecture naming, and leftovers from older models. Each row shows the size and whether the current choice still needs it. <strong>Remove</strong> deletes one unused download. <strong>Remove unused</strong> deletes every download the current choice does not need. Models in use stay, except lecture naming, which can be removed. A removed model downloads again the next time it is needed.</p>
 <p>Draft and speaker-label files live in <code>~/Library/Application Support/FluidAudio/Models/</code>. Accurate-pass and lecture-naming weights live in the Hugging Face cache (<code>~/.cache/huggingface/hub/</code>).</p>
 </div>

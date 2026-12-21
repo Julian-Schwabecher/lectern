@@ -15,8 +15,8 @@ status window, so the names there and the repos here cannot drift.
 Downloaded weights live in two caches: FluidAudio's Core ML folder for the
 draft and speaker labels, and the Hugging Face hub for the accurate pass.
 `inventory`, `remove` and `prune` list those files and delete unused ones.
-`download` fetches the models the current choice needs. The app runs that
-after it is built.
+`download` fetches the models the current choice needs. `status` reports
+which of those files are already here. The app runs both during Set up….
 """
 
 from __future__ import annotations
@@ -856,33 +856,46 @@ def _download_accurate(accurate: str, host: str) -> None:
         raise RuntimeError(f"accurate model {accurate} did not download")
 
 
-def download_models(fast: str | None = None, accurate: str | None = None,
+def download_status(fast: str | None = None, accurate: str | None = None,
                     diarizer: str | None = None, host: str | None = None,
-                    draft_only: bool = False, dry_run: bool = False) -> dict:
-    """Fetch the models the current choice needs. Safe to call again."""
+                    draft_only: bool = False) -> dict:
+    """Which of the current choice's models are already on this Mac."""
     fast_now, acc_now = _choice_ids(fast, accurate)
     diarizer = (diarizer or os.environ.get("DIARIZER") or "pyannote").strip() or "pyannote"
     host = accurateHost(host)
     missing = []
-    if not fast_ready(fast_now):
+    fast_ok = fast_ready(fast_now)
+    diarizer_ok = diarizer_ready(diarizer)
+    accurate_ok = accurate_ready(acc_now, host)
+    if not fast_ok:
         missing.append(f"draft:{fast_now}")
-    if not diarizer_ready(diarizer):
+    if not diarizer_ok:
         missing.append(f"diarizer:{diarizer}")
-    if not draft_only and not accurate_ready(acc_now, host):
+    if not draft_only and not accurate_ok:
         missing.append(f"accurate:{acc_now}")
+    return {"fast": fast_now, "accurate": acc_now, "diarizer": diarizer,
+            "host": host, "fast_ready": fast_ok, "diarizer_ready": diarizer_ok,
+            "accurate_ready": accurate_ok, "missing": missing}
+
+
+def download_models(fast: str | None = None, accurate: str | None = None,
+                    diarizer: str | None = None, host: str | None = None,
+                    draft_only: bool = False, dry_run: bool = False) -> dict:
+    """Fetch the models the current choice needs. Safe to call again."""
+    data = download_status(fast, accurate, diarizer, host, draft_only=draft_only)
     if dry_run:
-        if missing:
-            print("missing " + ", ".join(missing))
+        if data["missing"]:
+            print("missing " + ", ".join(data["missing"]))
         else:
             print("models ready")
-        return {"fast": fast_now, "accurate": acc_now, "diarizer": diarizer,
-                "host": host, "missing": missing}
+        return data
+    fast_now, acc_now = data["fast"], data["accurate"]
+    diarizer, host = data["diarizer"], data["host"]
     _download_fast(fast_now)
     _download_diarizer(diarizer)
     if not draft_only:
         _download_accurate(acc_now, host)
-    return {"fast": fast_now, "accurate": acc_now, "diarizer": diarizer,
-            "host": host, "missing": []}
+    return download_status(fast_now, acc_now, diarizer, host, draft_only=draft_only)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -922,6 +935,15 @@ def main(argv: list[str] | None = None) -> int:
         if as_json:
             print(json.dumps(data))
         return 0
+    if cmd == "status":
+        data = download_status(fast, accurate, diarizer, host, draft_only=draft_only)
+        if as_json:
+            print(json.dumps(data))
+        elif data["missing"]:
+            print("missing " + ", ".join(data["missing"]))
+        else:
+            print("models ready")
+        return 0
     if cmd == "inventory":
         data = inventory(fast, accurate, diarizer, host)
         if as_json:
@@ -943,7 +965,7 @@ def main(argv: list[str] | None = None) -> int:
         data = prune_unused(fast, accurate, diarizer, host)
         print(json.dumps(data) if as_json else f"{data['total']} still downloaded")
         return 0
-    raise SystemExit("usage: models.py [check|inventory|download|remove ID|prune] [--json] [--draft] [--dry-run] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
+    raise SystemExit("usage: models.py [check|inventory|download|status|remove ID|prune] [--json] [--draft] [--dry-run] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
 
 
 if __name__ == "__main__":

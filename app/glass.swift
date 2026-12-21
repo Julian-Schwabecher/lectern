@@ -141,9 +141,13 @@ final class IconTile: NSView {
         let path = NSBezierPath(roundedRect: bounds, xRadius: r, yRadius: r)
         color.setFill()
         path.fill()
-        // A soft top light, as the system's tiles have.
-        NSGradient(starting: NSColor.white.withAlphaComponent(0.22), ending: NSColor.white.withAlphaComponent(0))?
-            .draw(in: path, angle: -90)
+        // A soft top light, as the system's tiles have. A gradient fills opaque white in the
+        // off-screen PDF pictures, so the highlight is a translucent rect instead.
+        NSGraphicsContext.saveGraphicsState()
+        path.addClip()
+        NSColor.white.withAlphaComponent(0.18).setFill()
+        NSRect(x: bounds.minX, y: bounds.midY, width: bounds.width, height: bounds.midY).fill()
+        NSGraphicsContext.restoreGraphicsState()
     }
 }
 

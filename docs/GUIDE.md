@@ -54,7 +54,7 @@ iPhone and iPad aren't supported at the moment: see
 
 ## Install (once, on the Mac)
 
-Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**. Open that copy. The first launch puts a private Python and ffmpeg in Lectern's folder and downloads the models.
+Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**. Open that copy. The first launch puts a private Python and ffmpeg in Lectern's folder. Set up… downloads those tools and the models before it finishes.
 
 To build from source:
 
@@ -74,7 +74,7 @@ cd lectern
   to Claude. After the app is built, it puts a private Python 3.12 and static `ffmpeg`/`ffprobe` in
   `~/Library/Application Support/Lectern/runtime`, and the agents run that Python
   (`~/Library/Application Support/Lectern/runtime/python/bin/python3`), never the `python3` on PATH.
-  Homebrew and the system Python are left alone. The app also downloads the models the current choice needs.
+  Homebrew and the system Python are left alone. Set up… downloads the models the current choice needs.
 - loads the watchdog, `com.$USER.meeting-transcriber.watchdog` (see below), from the same app
 - starts Lectern at every login. Its first launch walks through recording, the draft, sorting and the overnight pass, then opens **Set up…**.
 
@@ -90,19 +90,19 @@ the public key is `SUPublicEDKey` in the app.
 
 `install-agents.sh` only builds FluidAudio. Lectern.app writes the agents
 on launch and points them at the pipeline in its own bundle. After the app is built, it installs
-its private Python and ffmpeg, and downloads the models. An agent that already exists keeps
+its private Python and ffmpeg. Set up… downloads the models. An agent that already exists keeps
 its settings. A folder already chosen in Set up… is the folder those agents use.
 
 Everything else is a choice in the app (**Open Lectern** in the menu bar):
 - **Set up…**: where recordings go, which models, and whether to wake this Mac at 1:30 for the
   more accurate pass. That pass runs only while the Mac is plugged in. The first time, the page
   follows a short tour of how a timetable gets in and how a recording becomes a transcript.
-  Everything else starts at its default.
+  The last page downloads Python, ffmpeg, the models, and the accurate pass's tools
+  (`install-accurate.sh`: mlx-audio in `~/Library/Application Support/Lectern/venv`, only when that
+  pass runs on this Mac). These files stay on this Mac. **Start** waits until they are ready. Everything else starts at its default.
 - **More settings…**: a class schedule, word lists from course files, when to
-  transcribe, a GPU machine, the same wake, and Claude. Finishing either installs what
-  the choices need, in the background:
-  the accurate pass's tools (`install-accurate.sh`: mlx-audio in `~/Library/Application Support/Lectern/venv`, only when that
-  pass runs on this Mac; tried again at each launch until it works).
+  transcribe, a GPU machine, the same wake, and Claude. Finishing More settings… still
+  installs anything those choices need that is missing, and retries at each launch until it works.
 - **Advanced settings…**: speaker labels, sorting thresholds, Claude's models and timeouts, the
   GPU machine's folder, the watchdog's thresholds. See [Settings](#settings).
 

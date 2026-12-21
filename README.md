@@ -79,7 +79,7 @@ You need an Apple Silicon Mac (M1 or later) on macOS 14 or later.
 
 1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg).
 2. Open the disk image and drag **Lectern** into **Applications**.
-3. Open Lectern from Applications. The first launch puts a private Python and ffmpeg in Lectern's own folder, then downloads the models. It does not install Homebrew packages or change the system Python.
+3. Open Lectern from Applications. The first launch puts a private Python and ffmpeg in Lectern's own folder. Set up… downloads those tools and the models before it finishes. It does not install Homebrew packages or change the system Python.
 
 Lectern is the Dock app, the menu bar, and the transcriber. It starts at login.
 
@@ -91,7 +91,7 @@ cd lectern
 ./install.sh
 ```
 
-On first launch, **Set up…** asks where recordings go, which models to use, and whether to wake this Mac at 1:30 for the overnight pass. That pass runs only while the Mac is plugged in.
+On first launch, **Set up…** asks where recordings go, which models to use, and whether to wake this Mac at 1:30 for the overnight pass. That pass runs only while the Mac is plugged in. The last page downloads Python, ffmpeg, and the models. These files stay on this Mac, and **Start** waits until they are ready.
 
 **Keep the lid open while you record the microphone.** A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording. A lecture is recorded from this Mac's microphone, or a USB desk mic, even when AirPods are connected.
 
