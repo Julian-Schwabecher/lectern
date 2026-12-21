@@ -583,6 +583,9 @@ check "onboarding: a folder chosen in iCloud Drive" \
   "iCloud Drive/School/Lectures | iCloud Drive/Meetings | iCloud Drive/Meetings | iCloud Drive/Meetings"
 check "onboarding: an app's iCloud folder gets a Meetings folder" \
   "$(sed -n 's/^app: //p' "$I")" "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Meetings"
+check "onboarding: an unfinished setup opens again, unless it was skipped and Lectern has recordings" \
+  "$(paste -s -d '|' "$OUT/onb/launch.txt")" \
+  "empty: skipped asks, answered asks|catalog: skipped asks, answered asks|recording: skipped in use, answered asks"
 check "onboarding: the summary names the iCloud folder" \
   "$(sed -n 's/^review: //p' "$I")" "Recordings and transcripts go in iCloud Drive/School, backed up by iCloud."
 check "onboarding: the models page lists models and marks the recommendation" \

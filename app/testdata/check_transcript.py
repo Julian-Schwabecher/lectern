@@ -318,6 +318,13 @@ def run_checks(t, root: Path, choice: Path) -> list[str]:
               audio=rec)
         written_full = take(f"{engine} with everything", out / f"{name}.json")
         check(f"{engine} deck names", written_full.get("deck"), ["week3.pdf"])
+    # A lecture whose student comments were left out of turns: all_turns has every word.
+    said = full + [turn("Student 2", 420.0, "I used the ratio test instead.")]
+    name = "2026-11-07 09.10 Calc Lecture"
+    quiet(t.write_outputs, name, Path(f"{name}.m4a"), full, 700.0, out, engine="cohere", cls="Calc", all_turns=said)
+    filtered = take("a filtered lecture", out / f"{name}.json")
+    check("all_turns has what turns leaves out", (len(filtered["turns"]), len(filtered["all_turns"])), (2, 3))
+    check("nothing left out, no all_turns", "all_turns" in draft, False)
     # Two long recordings of one lecture: the second is marked as the alternate.
     quiet(t.pick_alternates, out / f"{pair[1]}.json")
     after = [take(f"alternates, {name}", out / f"{name}.json") for name in pair]
@@ -354,8 +361,12 @@ def run_checks(t, root: Path, choice: Path) -> list[str]:
                   json.loads(path.read_text()).get("schema_version"), version)
 
     # 6. The schema lists every key the pipeline writes, and nothing it never writes.
-    seen = set().union(*(json_paths(d) for d in written.values()))
-    listed = schema_paths(schema)
+    #    all_turns has the shape of turns, so its fields count as those of turns.
+    def shared(paths: set[str]) -> set[str]:
+        return {p.replace("all_turns[].", "turns[].", 1) for p in paths}
+
+    seen = shared(set().union(*(json_paths(d) for d in written.values())))
+    listed = shared(schema_paths(schema))
     if seen - listed:
         problems.append(f"written but not in the schema: {', '.join(sorted(seen - listed))}")
     if listed - seen:

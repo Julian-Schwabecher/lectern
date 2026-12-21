@@ -694,15 +694,19 @@ func meetingsHaveRecordings(_ work: URL) -> Bool {
     FileManager.default.fileExists(atPath: work.appendingPathComponent("classes.json").path) || recordingsOnDisk()
 }
 
-/// Something was recorded, dropped in, or transcribed. A calendar that was read does not count.
-func recordingsOnDisk() -> Bool {
-    let fm = FileManager.default
-    for name in ["Transcripts", "Processed", "Inbox"] {
-        let dir = meetingsDir.appendingPathComponent(name)
-        guard let items = try? fm.contentsOfDirectory(atPath: dir.path) else { continue }
-        if items.contains(where: { !$0.hasPrefix(".") }) { return true }
+/// Something was recorded, dropped in, or transcribed. A calendar that was read does not count, and
+/// neither does index.json: the pipeline writes that catalog on its first run, over an empty Inbox.
+func recordingsOnDisk(_ root: URL = meetingsDir) -> Bool {
+    ["Transcripts", "Processed", "Inbox"].contains { name in
+        let items = (try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(name).path)) ?? []
+        return items.contains { !$0.hasPrefix(".") && $0 != "index.json" }
     }
-    return false
+}
+
+/// Setup was closed with Not now, nothing in it was answered, and Lectern has been used since. Then it
+/// counts as set up, or the window would open at every login. Answers already given are never replaced.
+func skippedSetupInUse(_ s: Setup, root: URL = meetingsDir) -> Bool {
+    s == Setup() && recordingsOnDisk(root)
 }
 
 func seedExistingSetup() {
@@ -2320,6 +2324,24 @@ func runOnboardingSelftest(_ out: URL) {
         "review: " + reviewText({ var s = Setup(); s.save = "icloud"; s.meetingsDir = cloud.appendingPathComponent("School").path; return s }()).components(separatedBy: "\n")[0],
     ]
     try? icloudLines.joined(separator: "\n").write(to: out.appendingPathComponent("icloud.txt"), atomically: true, encoding: .utf8)
+
+    // An unfinished setup at the next launch: skipped or answered, with an empty library, only the
+    // catalog the pipeline writes, and a recording.
+    let library = out.appendingPathComponent("library")
+    var answered = Setup()
+    answered.save = "local"
+    answered.accurateModel = "off"
+    func launch(_ label: String) -> String {
+        "\(label): skipped \(skippedSetupInUse(Setup(), root: library) ? "in use" : "asks"), answered \(skippedSetupInUse(answered, root: library) ? "in use" : "asks")"
+    }
+    var launches = [launch("empty")]
+    try? fm.createDirectory(at: library.appendingPathComponent("Transcripts"), withIntermediateDirectories: true)
+    try? "{}".write(to: library.appendingPathComponent("Transcripts/index.json"), atomically: true, encoding: .utf8)
+    launches.append(launch("catalog"))
+    try? fm.createDirectory(at: library.appendingPathComponent("Processed"), withIntermediateDirectories: true)
+    try? "audio".write(to: library.appendingPathComponent("Processed/2026-11-04 14.10 Physics.m4a"), atomically: true, encoding: .utf8)
+    launches.append(launch("recording"))
+    try? launches.joined(separator: "\n").write(to: out.appendingPathComponent("launch.txt"), atomically: true, encoding: .utf8)
 
     let course = out.appendingPathComponent("course")
     try? fm.createDirectory(at: course, withIntermediateDirectories: true)

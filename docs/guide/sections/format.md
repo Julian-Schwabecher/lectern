@@ -38,7 +38,7 @@ Lectern rewrites a transcript in place: once when the accurate pass finishes, an
 | `audio` | string or `null` | Meetings-relative path after processing (`Processed/…`), or an absolute path outside Meetings |
 | `speakers` | array of strings | Speaker labels, in the order the transcript introduces them |
 | `turns` | array | The transcript Lectern shows. Each turn has `speaker`, `start`, `end`, `text`, and `words`. Spoken maths may also carry `math` and `math_spans`. On a lecture, what students say is left out unless it is a question |
-| `all_turns` | array | Everything that was said, in the same shape as `turns`. Present only when `turns` leaves speech out |
+| `all_turns` | array | Everything that was said, in the same shape as `turns` but without `math`. Present only when `turns` leaves speech out |
 | `math_version` | integer | Present after the maths pass. `turns[].text` stays the spoken words |
 | `deck` | array of strings | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
 

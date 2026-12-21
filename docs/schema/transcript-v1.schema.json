@@ -142,7 +142,7 @@
       "items": {"$ref": "#/$defs/turn"}
     },
     "all_turns": {
-      "description": "Everything that was said, in the same shape as turns. Present only when turns leaves speech out.",
+      "description": "Everything that was said, in the same shape as turns but without math. Present only when turns leaves speech out.",
       "type": "array",
       "items": {"$ref": "#/$defs/turn"}
     },

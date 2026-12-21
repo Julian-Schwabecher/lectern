@@ -2189,12 +2189,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// A new Meetings folder gets the setup window. An install that already has recordings does not,
-    /// also when setup was left unfinished: Lectern is in use, and it still has to install the accurate
-    /// pass's tools. Set up… in the app opens it either way.
+    /// and neither does one that chose Not now and has recorded since: it still has to install the
+    /// accurate pass's tools. Set up… in the app opens it either way.
     private func decideOnboarding() {
         if let s = loadSetup() {
             if s.completed { return }
-            if recordingsOnDisk() { seedExistingSetup() } else { openSetup(s) }
+            if skippedSetupInUse(s) { seedExistingSetup() } else { openSetup(s) }
             return
         }
         if meetingsHaveRecordings(workDir) {
