@@ -6,6 +6,7 @@
 // classes holds that window until term begins, and an optional end of classes stops it.
 import AppKit
 import Vision
+import CoreML
 import PDFKit
 import ImageIO
 import CoreText
@@ -1124,6 +1125,7 @@ func recognizedText(_ image: CGImage) -> [VNRecognizedTextObservation]? {
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
         request.recognitionLanguages = ["en-US"]
+        if attempt > 0 { useOnlyCPU(request) }
         do {
             try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
             return request.results ?? []
@@ -1132,6 +1134,16 @@ func recognizedText(_ image: CGImage) -> [VNRecognizedTextObservation]? {
         }
     }
     return nil
+}
+
+/// The Neural Engine is what fails on a busy Mac. The CPU finds the same lines.
+private func useOnlyCPU(_ request: VNRecognizeTextRequest) {
+    guard let stages = try? request.supportedComputeStageDevices else { return }
+    for (stage, devices) in stages {
+        for device in devices {
+            if case .cpu = device { request.setComputeDevice(device, for: stage) }
+        }
+    }
 }
 
 func ocrBoxes(_ image: CGImage) -> [OcrBox] {
@@ -1178,7 +1190,7 @@ func loadSchedule(at url: URL) throws -> (text: String, boxes: [OcrBox], image: 
     if imageExtensions.contains(ext) {
         guard let image = cgImage(at: url) else { throw ScheduleReadError(message: "That image couldn't be opened.") }
         let read = readScheduleImage(image)
-        if read.boxes.isEmpty { throw ScheduleReadError(message: "No text found in the image.") }
+        if read.boxes.isEmpty { throw ScheduleReadError(message: "No text found in the image. If it shows a timetable, try again in a minute.") }
         return (read.text, read.boxes, read.image)
     }
     let magic = try? Data(contentsOf: url).prefix(4)

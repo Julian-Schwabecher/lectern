@@ -20,7 +20,7 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 
 **Which model?** lists the models by name. The one recommended for this Mac is highlighted. Parakeet, Qwen3-ASR, and the other models are on [Models](models.html). The choice is saved to `~/Library/Application Support/Lectern/models.json`.
 
-**Would you like this Mac to wake at 1:30?** is **Wake it at 1:30** or **Don't wake this Mac**. The accurate pass runs overnight, only while this Mac is plugged in. Wake asks for your password. The same wake is also in More settings….
+**Would you like this Mac to wake at 1:30?** is **Wake it at 1:30** or **Don't wake this Mac**. The accurate pass runs overnight, only while this Mac is plugged in. Wake replaces any other scheduled wake and asks for your password. The same wake is also in More settings….
 
 **Downloading what Lectern needs** fetches Python, ffmpeg, the chosen models, and the accurate-pass tools. These files stay on this Mac. **Start** waits until they are ready. **Try again** retries a failed download.
 

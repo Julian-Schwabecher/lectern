@@ -193,6 +193,127 @@ final class DownloadProgressBar: NSView {
     }
 }
 
+// More settings… draws its radio buttons and checkboxes in the same amber as Set up….
+
+private func setupChoiceRadio(_ title: String, target: AnyObject?, action: Selector?) -> NSButton {
+    SetupRadioButton(title: title, target: target, action: action)
+}
+
+private func setupChoiceCheck(_ title: String, target: AnyObject?, action: Selector?) -> NSButton {
+    SetupCheckButton(title: title, target: target, action: action)
+}
+
+private class SetupGlyphButton: NSButton {
+    override init(frame frameRect: NSRect) { super.init(frame: frameRect) }
+    required init?(coder: NSCoder) { super.init(coder: coder) }
+
+    convenience init(title: String, target: AnyObject?, action: Selector?) {
+        self.init(frame: .zero)
+        self.title = title
+        self.target = target
+        self.action = action
+        isBordered = false
+        imagePosition = .imageLeading
+        setButtonType(glyphButtonType)
+        font = .systemFont(ofSize: 13, weight: .medium)
+    }
+
+    var glyphButtonType: NSButton.ButtonType { .radio }
+
+    override var title: String {
+        didSet { invalidateIntrinsicContentSize(); needsDisplay = true }
+    }
+    override var state: NSControl.StateValue {
+        didSet { needsDisplay = true }
+    }
+    override var isEnabled: Bool {
+        didSet { needsDisplay = true }
+    }
+    override var font: NSFont? {
+        didSet { invalidateIntrinsicContentSize(); needsDisplay = true }
+    }
+
+    override var intrinsicContentSize: NSSize {
+        let face = font ?? .systemFont(ofSize: 13, weight: .medium)
+        let text = (title as NSString).size(withAttributes: [.font: face])
+        return NSSize(width: 22 + ceil(text.width), height: max(18, ceil(text.height)))
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let side: CGFloat = 16
+        let box = NSRect(x: 0.5, y: (bounds.height - side) / 2, width: side, height: side)
+        drawGlyph(in: box)
+        let face = font ?? .systemFont(ofSize: 13, weight: .medium)
+        let color = NSColor.labelColor.withAlphaComponent(isEnabled ? 1 : 0.45)
+        let attrs: [NSAttributedString.Key: Any] = [.font: face, .foregroundColor: color]
+        let text = title as NSString
+        let size = text.size(withAttributes: attrs)
+        text.draw(at: NSPoint(x: 22, y: (bounds.height - size.height) / 2), withAttributes: attrs)
+    }
+
+    func drawGlyph(in box: NSRect) {}
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    override func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds.insetBy(dx: -2, dy: -1), xRadius: 4, yRadius: 4).fill()
+    }
+    override var focusRingMaskBounds: NSRect { bounds.insetBy(dx: -2, dy: -1) }
+}
+
+private final class SetupRadioButton: SetupGlyphButton {
+    override var glyphButtonType: NSButton.ButtonType { .radio }
+
+    override func drawGlyph(in box: NSRect) {
+        if state == .on {
+            lecternAmber.withAlphaComponent(isEnabled ? 1 : 0.45).setFill()
+            NSBezierPath(ovalIn: box).fill()
+            let p = NSBezierPath()
+            p.move(to: NSPoint(x: box.minX + box.width * 0.24, y: box.minY + box.height * 0.50))
+            p.line(to: NSPoint(x: box.minX + box.width * 0.42, y: box.minY + box.height * 0.70))
+            p.line(to: NSPoint(x: box.minX + box.width * 0.76, y: box.minY + box.height * 0.32))
+            p.lineWidth = 1.8
+            p.lineCapStyle = .round
+            p.lineJoinStyle = .round
+            lecternAmberInk.withAlphaComponent(isEnabled ? 1 : 0.45).setStroke()
+            p.stroke()
+        } else {
+            NSColor.secondaryLabelColor.withAlphaComponent(isEnabled ? 1 : 0.45).setStroke()
+            let ring = NSBezierPath(ovalIn: box.insetBy(dx: 0.7, dy: 0.7))
+            ring.lineWidth = 1.2
+            ring.stroke()
+        }
+    }
+}
+
+private final class SetupCheckButton: SetupGlyphButton {
+    override var glyphButtonType: NSButton.ButtonType { .switch }
+
+    override func drawGlyph(in box: NSRect) {
+        let rounded = NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4)
+        if state == .on {
+            lecternAmber.withAlphaComponent(isEnabled ? 1 : 0.45).setFill()
+            rounded.fill()
+            let p = NSBezierPath()
+            p.move(to: NSPoint(x: box.minX + box.width * 0.22, y: box.minY + box.height * 0.50))
+            p.line(to: NSPoint(x: box.minX + box.width * 0.42, y: box.minY + box.height * 0.70))
+            p.line(to: NSPoint(x: box.minX + box.width * 0.78, y: box.minY + box.height * 0.30))
+            p.lineWidth = 1.8
+            p.lineCapStyle = .round
+            p.lineJoinStyle = .round
+            lecternAmberInk.withAlphaComponent(isEnabled ? 1 : 0.45).setStroke()
+            p.stroke()
+        } else {
+            NSColor.secondaryLabelColor.withAlphaComponent(isEnabled ? 1 : 0.45).setStroke()
+            rounded.lineWidth = 1.2
+            rounded.stroke()
+        }
+    }
+}
+
 /// Capsule primary action in the tour amber.
 private final class SetupPrimaryButton: NSButton {
     override init(frame frameRect: NSRect) { super.init(frame: frameRect) }
@@ -243,6 +364,16 @@ private final class SetupPrimaryButton: NSButton {
         let size = text.size(withAttributes: attrs)
         text.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2), withAttributes: attrs)
     }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    override func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+    }
+    override var focusRingMaskBounds: NSRect { bounds }
 }
 
 func catalogDownloadSizeMB(id: String, fast: String, accurate: String) -> Int? {
@@ -829,6 +960,8 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     var setup = Setup()
     var onFinish: (Setup) -> [String] = { _ in [] }
     var onPrepareDownloads: (Setup) -> Void = { _ in }
+    /// The window closed, with Start or without it.
+    var onClosed: () -> Void = {}
     var readDownloadStatus: (Setup) -> SetupDownloadStatus = { _ in .testReady }
     private var page = 0
     private var flow = OnboardPage.setupFlow(accurateOff: false)
@@ -950,7 +1083,6 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         } else {
             showPage(flow[0])
         }
-        if !more { onPrepareDownloads(setup) }
         window.center()
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
@@ -977,12 +1109,26 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         downloadBar = nil
         downloadRetry = nil
         prepare(page)
+        // A pick rebuilds the cards. Someone using the keyboard stays on the card they chose.
+        let onCard = window.firstResponder is ClickRow
         body.arrangedSubviews.forEach { $0.removeFromSuperview() }
         fillPage(page)
         applySetupChrome(OnboardPage.isSetup(page))
         glassify(body)
         refreshFooter()
         fit()
+        scrollToTop()
+        if onCard, let card = chosenCard(in: body) { window.makeFirstResponder(card) }
+    }
+
+    private func chosenCard(in view: NSView) -> ClickRow? {
+        if let row = view as? ClickRow, row.chosen == true { return row }
+        return view.subviews.lazy.compactMap { self.chosenCard(in: $0) }.first
+    }
+
+    private func scrollToTop() {
+        bodyScroll.contentView.scroll(to: .zero)
+        bodyScroll.reflectScrolledClipView(bodyScroll.contentView)
     }
 
     private func prepare(_ n: Int) {
@@ -1018,17 +1164,18 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private func fit(expand: Bool = false) {
         let screen = (window.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
         let maxH = expand ? CGFloat.greatestFiniteMagnitude : screen - 48
-        bodyScrollHeight.constant = 10_000
-        window.layoutIfNeeded()
+        body.layoutSubtreeIfNeeded()
         let bodyH = max(body.fittingSize.height, 1)
-        let full = root.fittingSize.height - bodyScrollHeight.constant + bodyH
-        if full <= maxH {
-            bodyScrollHeight.constant = bodyH
-            window.setContentSize(NSSize(width: width, height: max(360, full)))
-        } else {
-            bodyScrollHeight.constant = max(240, bodyH - (full - maxH))
-            window.setContentSize(NSSize(width: width, height: maxH))
-        }
+        let chrome = root.fittingSize.height - bodyScrollHeight.constant
+        // Set up… keeps one height from page to page.
+        let floor: CGFloat = (!inTour && OnboardPage.isSetup(page)) || didFinish ? 500 : 360
+        let height = min(maxH, max(floor, chrome + bodyH))
+        let scroll = max(240, min(bodyH, height - chrome))
+        // The download page asks twice a second. Nothing moves unless the page really changed.
+        guard abs(scroll - bodyScrollHeight.constant) > 0.5
+                || abs((window.contentView?.frame.height ?? 0) - height) > 0.5 else { return }
+        bodyScrollHeight.constant = scroll
+        window.setContentSize(NSSize(width: width, height: height))
         window.layoutIfNeeded()
     }
 
@@ -1141,6 +1288,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     func windowWillClose(_ notification: Notification) {
         tourStage?.stop()
         stopDownloadTimer()
+        onClosed()
     }
 
     /// Settled frames, plus a few mid-animation ones, for the self-test.
@@ -1220,7 +1368,7 @@ extension OnboardingWindow {
 
     @discardableResult
     private func choice(_ title: String, _ detail: String, on: Bool, action: Selector, tag: Int) -> NSButton {
-        let b = NSButton(radioButtonWithTitle: title, target: self, action: action)
+        let b = setupChoiceRadio(title, target: self, action: action)
         b.tag = tag
         b.state = on ? .on : .off
         b.font = .systemFont(ofSize: 13, weight: .medium)
@@ -1538,7 +1686,9 @@ extension OnboardingWindow {
                                accessory: choiceCheck(row.on),
                                titleWeight: .medium)
             if row.enabled {
-                card.add(clickableRow(form, click: row.click), separatorInset: 48, minHeight: 48)
+                let choice = clickableRow(form, click: row.click)
+                (choice as? ClickRow)?.chosen = row.on
+                card.add(choice, separatorInset: 48, minHeight: 48)
             } else {
                 form.alphaValue = 0.5
                 card.add(form, separatorInset: 48, minHeight: 48)
@@ -1686,7 +1836,7 @@ extension OnboardingWindow {
     private func fillWords() {
         body.addArrangedSubview(heading("Word lists from course files"))
         body.addArrangedSubview(wrap("Names the models don't know (Toulmin, Jourawski) get misheard. A list per class is passed to the accurate pass as hints. Lectern can start one from a syllabus, slides, or notes. Delete ordinary words afterwards. A word two courses share doesn't help tell them apart."))
-        let check = NSButton(checkboxWithTitle: "Make a word list from course files", target: self, action: #selector(toggleWords(_:)))
+        let check = setupChoiceCheck("Make a word list from course files", target: self, action: #selector(toggleWords(_:)))
         check.state = setup.useWordBank ? .on : .off
         body.addArrangedSubview(check)
         guard setup.useWordBank else { return }
@@ -1819,7 +1969,7 @@ extension OnboardingWindow {
     }
 
     private func claudeBox(_ title: String, _ detail: String, on: Bool, tag: Int) {
-        let b = NSButton(checkboxWithTitle: title, target: self, action: #selector(toggleClaude(_:)))
+        let b = setupChoiceCheck(title, target: self, action: #selector(toggleClaude(_:)))
         b.tag = tag
         b.state = on ? .on : .off
         b.font = .systemFont(ofSize: 13, weight: .medium)
@@ -1855,8 +2005,10 @@ extension OnboardingWindow {
         body.addArrangedSubview(heading("Done"))
         let lines = notes.isEmpty ? ["Lectern will use these choices."] : notes
         for line in lines { body.addArrangedSubview(wrap(line)) }
+        applySetupChrome(true)
         refreshFooter()
         fit()
+        scrollToTop()
     }
 
     private func commitFields() {
@@ -1925,7 +2077,6 @@ extension OnboardingWindow {
         if OnboardPage.isSetup(flow.first ?? -1) {
             flow = OnboardPage.setupFlow(accurateOff: setup.accurateModel == "off")
         }
-        if !setup.fastModel.isEmpty { onPrepareDownloads(setup) }
         showPage(OnboardPage.models)
     }
 
@@ -1935,7 +2086,6 @@ extension OnboardingWindow {
         if OnboardPage.isSetup(flow.first ?? -1) {
             flow = OnboardPage.setupFlow(accurateOff: setup.accurateModel == "off")
         }
-        if !setup.fastModel.isEmpty { onPrepareDownloads(setup) }
         showPage(OnboardPage.models)
     }
 

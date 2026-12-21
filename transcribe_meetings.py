@@ -236,16 +236,18 @@ def speaker_hint(name: str) -> int | None:
 
 
 # The models hear a 16 kHz mono WAV. loudnorm brings quiet lecture speech up to
-# -16 LUFS and limits peaks at -1.5 dBTP. aresample keeps the file at 16 kHz:
-# loudnorm alone can write 192 kHz. On the six reference clips this recovered
-# stretches Nano had skipped (Praxis 2026-09-22: 16 words -> 140) and left the
-# clear clips readable. The stored Inbox recording is unchanged.
-ASR_WAV_AF = "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=16000"
+# -16 LUFS and limits peaks at -1.5 dBTP. The mix to mono comes first, or a stereo
+# file ends up 3 dB or more under that level. aresample keeps the file at 16 kHz:
+# loudnorm alone can write 192 kHz. On noisy recordings the draft model skips less
+# speech this way, and it also repeats itself a little more often. The stored Inbox
+# recording is unchanged.
+ASR_WAV_AF = "aformat=channel_layouts=mono,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=16000"
 
 
-def to_wav(src: Path, dst: Path) -> None:
+def to_wav(src: Path, dst: Path, *, loudnorm: bool = True) -> None:
+    """The WAV the models hear. loudnorm=False keeps the recorded level, for measuring it."""
     run([ffmpeg_bin(), "-nostdin", "-y", "-i", src, "-vn", "-ac", "1",
-         "-af", ASR_WAV_AF, "-ar", "16000", "-c:a", "pcm_s16le", dst])
+         *(["-af", ASR_WAV_AF] if loudnorm else []), "-ar", "16000", "-c:a", "pcm_s16le", dst])
 
 
 def _dbfs(level: float) -> float:
@@ -254,7 +256,7 @@ def _dbfs(level: float) -> float:
 
 
 def measure_acoustics(wav: Path) -> dict:
-    """Peak, loudness, clipping, and rumble of the 16 kHz WAV the models hear.
+    """Peak, loudness, clipping, and rumble of a recording as a 16 kHz WAV.
 
     peak_dbfs / loudness_dbfs: loudest sample and whole-file RMS, dB relative to
     full scale (0 is the rail). clip_share: fraction of samples at full scale.
@@ -307,21 +309,14 @@ def measure_acoustics(wav: Path) -> dict:
             "rumble_share": round(rumble, 3)}
 
 
-def acoustics_of_wav(wav: Path) -> dict | None:
-    """Measure wav; a failure is logged and left out of the transcript."""
-    try:
-        return measure_acoustics(wav)
-    except Exception as e:
-        log(f"acoustics skipped for {wav.name}: {e}")
-        return None
-
-
 def acoustics_of_recording(audio: Path) -> dict | None:
-    """Convert audio to the 16 kHz WAV the models hear, then measure it."""
+    """Convert audio to 16 kHz at the level it was recorded, then measure it. The WAV the
+    models hear is no use here: loudnorm hides clipping and how quiet the microphone was.
+    A failure is logged and left out of the transcript."""
     try:
         with tempfile.TemporaryDirectory(prefix="meeting-acoustics-") as tmp:
             wav = Path(tmp) / "audio.wav"
-            to_wav(audio, wav)
+            to_wav(audio, wav, loudnorm=False)
             return measure_acoustics(wav)
     except Exception as e:
         log(f"acoustics skipped for {audio.name}: {e}")
@@ -521,12 +516,20 @@ def audio_duration(path: Path) -> float:
     return max(probed, estimated)
 
 
+# A live chunk starts this many seconds early, so loudnorm has settled when it begins.
+LOUDNORM_LEAD_S = 20.0
+
+
 def extract_wav(src: Path, dest: Path, start: float, end: float, *, loudnorm: bool = True) -> None:
     """Cut [start, end] to a 16 kHz WAV. Live chunks come from the original recording,
     so they are loudness-normalized here. A slice of an already prepared WAV passes
-    loudnorm=False so the stretch is not normalized twice."""
-    cmd = [ffmpeg_bin(), "-nostdin", "-y", "-i", src, "-ss", f"{start:.3f}", "-to", f"{end:.3f}",
-           "-ac", "1"]
+    loudnorm=False so the stretch is not normalized twice.
+
+    ffmpeg seeks to just before the stretch. Without that it would filter the recording
+    from 0:00 for every chunk, which costs more the longer the lecture runs."""
+    lead = max(0.0, start - LOUDNORM_LEAD_S)
+    cmd = [ffmpeg_bin(), "-nostdin", "-y", "-ss", f"{lead:.3f}", "-i", src,
+           "-ss", f"{start - lead:.3f}", "-to", f"{end - lead:.3f}", "-ac", "1"]
     if loudnorm:
         cmd += ["-af", ASR_WAV_AF]
     cmd += ["-ar", "16000", "-c:a", "pcm_s16le", dest]
@@ -860,6 +863,30 @@ def acoustics_selftest() -> int:
         with wave.open(str(sliced), "rb") as w:
             check("live slice rate", w.getframerate(), 16000)
         check("live slice length", 1.8 < sliced.stat().st_size / (16000 * 2) < 2.2, True)
+        # The acoustics describe the recording, not the evened-out copy.
+        check("acoustics keep the recorded level",
+              (acoustics_of_recording(quiet_long) or {}).get("loudness_dbfs"), before["loudness_dbfs"])
+        # A late chunk is the right stretch: 40 s of a 1 kHz tone, then a 40 Hz one.
+        parts = [tmp / "part1.wav", tmp / "part2.wav"]
+        _write_tone(parts[0], 1000, seconds=40.0, amp=0.1)
+        _write_tone(parts[1], 40, seconds=10.0, amp=0.1)
+        joined = tmp / "joined.wav"
+        with wave.open(str(joined), "wb") as out:
+            for i, part in enumerate(parts):
+                with wave.open(str(part), "rb") as w:
+                    if i == 0:
+                        out.setparams(w.getparams())
+                    out.writeframes(w.readframes(w.getnframes()))
+        for name, start, end, low in (("before", 36.0, 39.9, False), ("after", 40.1, 44.0, True)):
+            extract_wav(joined, sliced, start, end)
+            check(f"late chunk {name} the change", measure_acoustics(sliced)["rumble_share"] > 0.5, low)
+            check(f"late chunk {name} length", abs(sliced.stat().st_size / (16000 * 2) - (end - start)) < 0.05, True)
+        # Both channels alike: as loud as the mono file, not 3 dB under it.
+        stereo = tmp / "stereo.wav"
+        run([ffmpeg_bin(), "-nostdin", "-y", "-i", quiet_long, "-ac", "2", stereo])
+        to_wav(stereo, heard)
+        check("stereo as loud as mono",
+              abs(measure_acoustics(heard)["loudness_dbfs"] - after["loudness_dbfs"]) < 1.0, True)
     if problems:
         print("FAILED: " + "; ".join(problems))
         return 1
@@ -3381,7 +3408,7 @@ def _process_file(src: Path) -> Path:
         wav = tmp / "audio.wav"
         to_wav(src, wav)
         duration = wav.stat().st_size / (16000 * 2)
-        acoustics = acoustics_of_wav(wav)
+        acoustics = acoustics_of_recording(src)
         vocab = build_vocab(cls, tmp / "vocab.txt", otter.keywords or [])
         job_stage("transcribing")
         wait_for_draft_cache(src)
@@ -4343,7 +4370,7 @@ RUNNER = """#!/bin/sh
 # Low priority: it waits while any other process holds 1 GiB or more of GPU memory.
 cd "$(dirname "$0")" || exit 1
 flock ../gpu.lock sh -c 'while [ "$(nvidia-smi --query-compute-apps=used_memory --format=csv,noheader,nounits | sort -n | tail -n 1)" -ge 1024 ] 2>/dev/null; do sleep 60; done
-  ffmpeg -nostdin -loglevel error -y -i input.* -ac 1 -af loudnorm=I=-16:TP=-1.5:LRA=11,aresample=16000 -ar 16000 audio.wav &&
+  ffmpeg -nostdin -loglevel error -y -i input.* -ac 1 -af aformat=channel_layouts=mono,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=16000 -ar 16000 audio.wav &&
   ACCURATE_BACKEND=cuda "$HOME/$1/venv/bin/python" accurate_worker.py audio.wav segments.json acc.json' \\
   sh "$1" > worker.log 2>&1
 echo $? > exit.tmp && mv exit.tmp exit

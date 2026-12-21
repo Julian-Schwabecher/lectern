@@ -750,13 +750,28 @@ def fast_ready(model_id: str) -> bool:
         _kind, sub, decoder = spec
         dest = root / sub
         return all((dest / name).exists() for name in (*COHERE_NEEDED, decoder))
-    return dir_bytes(root) > 0
+    return fluid_complete(root)
+
+
+PYANNOTE_NEEDED = ("Segmentation.mlmodelc", "FBank.mlmodelc", "Embedding.mlmodelc", "PldaRho.mlmodelc",
+                   "plda-parameters.json")
+
+
+def fluid_complete(root: Path, needed: tuple[str, ...] = ()) -> bool:
+    """A FluidAudio folder with nothing half-written: a file still arriving is *.partial, and a
+    finished Core ML model has its coremldata.bin."""
+    if not root.is_dir() or any(root.rglob("*.partial")):
+        return False
+    models = [p for p in root.rglob("*.mlmodelc") if p.is_dir()]
+    return (bool(models) and all((m / "coremldata.bin").is_file() for m in models)
+            and all((root / name).exists() for name in needed))
 
 
 def diarizer_ready(kind: str) -> bool:
-    folders = DIARIZER_DIRS.get(kind) or DIARIZER_DIRS["pyannote"]
+    kind = kind if kind in DIARIZER_DIRS else "pyannote"
     fluid = fluidaudio_models_dir()
-    return any(dir_bytes(fluid / name) > 0 for name in folders)
+    needed = PYANNOTE_NEEDED if kind == "pyannote" else ()
+    return any(fluid_complete(fluid / name, needed) for name in DIARIZER_DIRS[kind])
 
 
 def accurate_mlx_repo(accurate: str) -> str | None:
@@ -766,11 +781,29 @@ def accurate_mlx_repo(accurate: str) -> str | None:
     return _repo(spec, "mlx")
 
 
+def hf_snapshot_complete(repo: str) -> bool:
+    """The weights are all there. A blob still arriving is *.incomplete and has no name in snapshots/."""
+    for snap in (hf_repo_dir(repo) / "snapshots").glob("*"):
+        if not (snap / "config.json").exists():
+            continue
+        index = snap / "model.safetensors.index.json"
+        if index.exists():
+            try:
+                names = set(json.loads(index.read_text())["weight_map"].values())
+            except (OSError, ValueError, KeyError, AttributeError):
+                continue
+            if names and all((snap / name).exists() for name in names):
+                return True
+        elif any(p.exists() for p in snap.glob("model*.safetensors")):  # not a small side file
+            return True
+    return False
+
+
 def accurate_ready(accurate: str, host: str) -> bool:
     if accurate == "off" or host:
         return True
     repo = accurate_mlx_repo(accurate)
-    return bool(repo) and dir_bytes(hf_repo_dir(repo)) > 0
+    return bool(repo) and hf_snapshot_complete(repo)
 
 
 def _download_fast(model_id: str) -> None:

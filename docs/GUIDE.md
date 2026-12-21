@@ -758,14 +758,14 @@ fields:
 | `speakers` | Speaker labels in header order: `Speaker 1`, `Speaker 2`, … |
 | `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, another speaker is kept only when they ask a question |
 | `all_turns` | Every turn of a filtered lecture, including the speech `turns` left out. Omitted when nothing was left out. Other tools should read `turns` |
-| `acoustics` | Peak, loudness, clipping, and rumble of the 16 kHz WAV the models hear. Omitted when the measurement failed |
+| `acoustics` | Peak, loudness, clipping, and rumble of the recording, as a 16 kHz WAV. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
 | `deck` | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
 | `slides` | Slide markers, when an attached deck or course PDFs matched the draft. Omitted when there are none |
 
-`acoustics` is measured on the same 16 kHz mono WAV the draft and the accurate
-pass read, after loudness normalization. The measurement itself does not change
+`acoustics` is measured on a 16 kHz mono copy at the level that was recorded,
+before the loudness normalization the models get. It does not change the audio or
 the words. `quality` is still the transcript rating (words a minute, and how
 often the accurate model kept the draft).
 

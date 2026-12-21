@@ -38,7 +38,7 @@ The first launch plays a short walkthrough: adding a timetable, recording from t
 
 1. **Where should recordings go?** **iCloud Drive** is the usual choice. Recordings and transcripts go in `iCloud Drive/Meetings`. If iCloud Drive is off, choose **This Mac only** (`Documents/Lectern`) or **Another folder**.
 2. **Which model?** The list shows the models by name. The one recommended for this Mac is highlighted. Parakeet, Qwen3-ASR, and the other models are on the Models page.
-3. **Would you like this Mac to wake at 1:30?** This page is skipped when the accurate pass is off. The accurate pass runs overnight, only while this Mac is plugged in. A sleeping Mac doesn't run it. **Wake it at 1:30** asks for your password. **Don't wake this Mac** still runs the pass if you leave this Mac awake and plugged in.
+3. **Would you like this Mac to wake at 1:30?** This page is skipped when the accurate pass is off. The accurate pass runs overnight, only while this Mac is plugged in. A sleeping Mac doesn't run it. **Wake it at 1:30** asks for your password and replaces any other scheduled wake. **Don't wake this Mac** still runs the pass if you leave this Mac awake and plugged in.
 4. **Downloading what Lectern needs.** Python, ffmpeg, the draft model, speaker labels, and, when the accurate pass runs on this Mac, the accurate-pass tools and model. These files stay on this Mac. **Start** waits until they are ready. If a download fails, **Try again** retries it.
 
 Click **Start**. If Lectern has more to say, it shows a short **Done** note.

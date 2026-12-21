@@ -1663,6 +1663,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var modelDownloadAgain = false
     private var modelDownloadAccurate = false
     private var setupDownloads: Setup?              // Set up… is waiting on these files
+    private var downloadReading: DownloadReading?
+    private var readingDownloads = false
+    /// Set up… is fetching a pair that is not saved yet.
+    var setupIsDownloading: Bool { setupDownloads != nil }
     private var runtimeInstallFailed = false
     private var modelDownloadFailed = false
     private var accurateToolsFailed = false
@@ -2225,20 +2229,27 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         openSetup(Setup())
     }
 
-    private func openSetup(_ s: Setup, more: Bool = false) {
+    private func openSetup(_ s: Setup, more: Bool = false, tour: Bool = false) {
         onboarding.onFinish = { [unowned self] chosen in self.finishSetup(chosen) }
         onboarding.onPrepareDownloads = { [unowned self] chosen in self.beginSetupDownloads(chosen) }
         onboarding.readDownloadStatus = { [unowned self] chosen in self.setupDownloadStatus(chosen) }
-        onboarding.present(s, more: more)
+        onboarding.onClosed = { [unowned self] in self.setupDownloads = nil }
+        // Until Start, the file says setup is not finished, so the next launch opens this window again.
+        if !s.completed { writeSetup(s) }
+        // The Models page can have changed the pair since setup.json was written.
+        var now = s
+        if let saved = savedModelChoice() {
+            now.fastModel = saved.fast
+            now.accurateModel = saved.accurate
+            now.modelLevel = saved.level ?? ""
+        }
+        onboarding.present(now, more: more, tour: tour)
     }
 
     @objc private func showSetup() { openSetup(loadSetup() ?? Setup()) }
     /// Settings → Rerun onboarding…. Plays the walkthrough even after setup is finished.
     @objc private func showOnboardingTour() {
-        onboarding.onFinish = { [unowned self] chosen in self.finishSetup(chosen) }
-        onboarding.onPrepareDownloads = { [unowned self] chosen in self.beginSetupDownloads(chosen) }
-        onboarding.readDownloadStatus = { [unowned self] chosen in self.setupDownloadStatus(chosen) }
-        onboarding.present(loadSetup() ?? Setup(), more: false, tour: true)
+        openSetup(loadSetup() ?? Setup(), tour: true)
     }
     @objc private func showMoreSettings() { openSetup(loadSetup() ?? Setup(), more: true) }
     @objc private func showAdvanced() { advancedWindow.show() }
@@ -2340,6 +2351,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         p.executableURL = URL(fileURLWithPath: runtimePython())
         var args = [script.path, "download"]
         if !modelDownloadAccurate { args.append("--draft") }
+        // Set up… saves its pair at Start. Until then the downloader is told which models to fetch.
+        if let s = setupDownloads {
+            args += ["--fast", s.fastModel, "--accurate", s.accurateModel, "--host", normalizedSetup(s).host]
+        }
         p.arguments = args
         p.currentDirectoryURL = lecternSupportDir
         var e = env
@@ -2362,6 +2377,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         p.terminationHandler = { proc in
             DispatchQueue.main.async {
                 self.modelDownload = nil
+                self.downloadReading = nil   // from before the last files landed
                 self.modelDownloadFailed = proc.terminationStatus != 0
                 if proc.terminationStatus != 0, self.status.isEmpty {
                     self.status = "A model did not download: see the log. Lectern tries again at the next launch."
@@ -2386,17 +2402,22 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Set up… writes the model choice, then fetches Python, ffmpeg, the models, and the accurate-pass tools.
-    private func beginSetupDownloads(_ chosen: Setup) {
+    /// The pair on the Models page, or the one recommended for this Mac, where Set up… has none yet.
+    private func withModelDefaults(_ chosen: Setup) -> Setup {
         var s = chosen
-        if s.fastModel.isEmpty || s.accurateModel.isEmpty {
-            let saved = savedModelChoice()
-            if s.fastModel.isEmpty { s.fastModel = saved?.fast ?? loadModelCatalog()?.defaultFast ?? "cohere-nano" }
-            if s.accurateModel.isEmpty { s.accurateModel = saved?.accurate ?? loadModelCatalog()?.defaultAccurate ?? "cohere2" }
-        }
-        if !s.fastModel.isEmpty && !s.accurateModel.isEmpty {
-            writeModelChoice(fast: s.fastModel, accurate: s.accurateModel, level: s.modelLevel.isEmpty ? nil : s.modelLevel)
-        }
+        guard s.fastModel.isEmpty || s.accurateModel.isEmpty else { return s }
+        let saved = savedModelChoice()
+        let rec = loadModelCatalog().map { recommendedPair($0, host: normalizedSetup(s).host) }
+        if s.fastModel.isEmpty { s.fastModel = saved?.fast ?? rec?.fast ?? "cohere-nano" }
+        if s.accurateModel.isEmpty { s.accurateModel = saved?.accurate ?? rec?.accurate ?? "cohere2" }
+        return s
+    }
+
+    /// Set up… fetches Python, ffmpeg, the models, and the accurate-pass tools. Start saves the choice.
+    private func beginSetupDownloads(_ chosen: Setup) {
+        // Quitting here keeps the answers so far, and the next launch comes back to this window.
+        if !chosen.completed { writeSetup(chosen) }
+        let s = withModelDefaults(chosen)
         setupDownloads = s
         runtimeInstallFailed = false
         modelDownloadFailed = false
@@ -2424,13 +2445,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// What the Set up… download page shows. Required files must be ready before Start.
     private func setupDownloadStatus(_ chosen: Setup) -> SetupDownloadStatus {
-        var s = chosen
-        if s.fastModel.isEmpty { s.fastModel = savedModelChoice()?.fast ?? loadModelCatalog()?.defaultFast ?? "cohere-nano" }
-        if s.accurateModel.isEmpty { s.accurateModel = savedModelChoice()?.accurate ?? loadModelCatalog()?.defaultAccurate ?? "cohere2" }
+        let s = withModelDefaults(chosen)
         let runtimeOK = runtimeReady()
+        let draftId = resolvedDraftModelId(s.fastModel)
+        let reading = readDownloads(s, draftId: draftId)
         let runtimeWorking = installer != nil && !runtimeOK
         let runtimeState: SetupDownloadState = runtimeOK ? .ready : (runtimeInstallFailed ? .failed : (runtimeWorking || installer != nil ? .working : .waiting))
-        let runtimeProgress = runtimeState == .working ? runtimeDownloadProgress() : (file: "", bytes: Int64(0))
+        let runtimeProgress = runtimeState == .working ? (file: reading?.runtimeFile ?? "", bytes: reading?.runtimeBytes ?? 0) : (file: "", bytes: Int64(0))
         var items = [
             SetupDownloadItem(id: "runtime", title: "Python and ffmpeg",
                               detail: runtimeOK ? "In Lectern's folder" : "Private tools for transcription",
@@ -2438,11 +2459,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                               bytes: runtimeProgress.bytes,
                               currentFile: runtimeProgress.file),
         ]
-        let models = runtimeOK ? readModelDownloadStatus(fast: s.fastModel, accurate: s.accurateModel, host: normalizedSetup(s).host) : nil
+        let models = runtimeOK ? reading?.models : nil
         let draftReady = models?.fastReady == true
         let speakersReady = models?.diarizerReady == true
         let downloading = modelDownload != nil
-        let draftId = resolvedDraftModelId(s.fastModel)
         let draftState: SetupDownloadState = !runtimeOK ? .waiting : (draftReady ? .ready : (modelDownloadFailed ? .failed : (downloading ? .working : .waiting)))
         let speakersState: SetupDownloadState = !runtimeOK ? .waiting : (speakersReady ? .ready : (modelDownloadFailed ? .failed : (downloading && draftReady ? .working : .waiting)))
         items.append(SetupDownloadItem(
@@ -2450,14 +2470,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             detail: catalogModelName(kind: "fast", id: s.fastModel),
             state: draftState,
             sizeMB: catalogDownloadSizeMB(id: "draft", fast: draftId, accurate: s.accurateModel),
-            bytes: draftState == .working ? setupFolderBytes(fluidAudioModelsDir().appendingPathComponent(draftModelFolder(draftId))) : 0,
+            bytes: draftState == .working ? reading?.draftBytes ?? 0 : 0,
             currentFile: draftState == .working ? catalogModelName(kind: "fast", id: draftId) : ""))
         let speakerName = currentDiarizer() == "nemotron" ? "Nemotron" : "Pyannote"
         items.append(SetupDownloadItem(
             id: "speakers", title: "Speaker labels",
             detail: speakerName,
             state: speakersState,
-            bytes: speakersState == .working ? speakerLabelBytes() : 0,
+            bytes: speakersState == .working ? reading?.speakerBytes ?? 0 : 0,
             currentFile: speakersState == .working ? "\(speakerName) speaker labels" : ""))
         if needsLocalAccurate(s) {
             let toolsOK = accurateToolsReady
@@ -2467,7 +2487,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 id: "accurate-tools", title: "Accurate pass tools",
                 detail: "mlx-audio for the overnight reread",
                 state: toolsState,
-                bytes: toolsState == .working ? setupFolderBytes(lecternSupportDir.appendingPathComponent("venv")) : 0,
+                bytes: toolsState == .working ? reading?.toolsBytes ?? 0 : 0,
                 currentFile: toolsState == .working ? "mlx-audio" : ""))
             let accurateReady = models?.accurateReady == true
             let accurateState: SetupDownloadState = !toolsOK ? .waiting : (accurateReady ? .ready : (modelDownloadFailed ? .failed : (downloading && speakersReady && modelDownloadAccurate ? .working : .waiting)))
@@ -2476,7 +2496,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 detail: catalogModelName(kind: "accurate", id: s.accurateModel),
                 state: accurateState,
                 sizeMB: catalogDownloadSizeMB(id: "accurate", fast: s.fastModel, accurate: s.accurateModel),
-                bytes: accurateState == .working ? accurateModelBytes(s.accurateModel) : 0,
+                bytes: accurateState == .working ? reading?.accurateBytes ?? 0 : 0,
                 currentFile: accurateState == .working ? catalogModelName(kind: "accurate", id: s.accurateModel) : ""))
         } else {
             items.append(SetupDownloadItem(id: "accurate-tools", title: "Accurate pass tools",
@@ -2488,8 +2508,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let required = items.filter { $0.state != .skipped }
         let failed = required.contains { $0.state == .failed }
-        let ready = required.allSatisfy { $0.state == .ready }
-        let working = required.contains { $0.state == .working }
+        // Files can look finished while the downloader still has some to fetch or check.
+        let ready = modelDownload == nil && required.allSatisfy { $0.state == .ready }
+        let working = modelDownload != nil || reading == nil || required.contains { $0.state == .working }
         let summary: String
         if failed {
             summary = "A download did not finish. Check the network, then try again. Details are in the log."
@@ -2525,6 +2546,44 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         line += ". Keep Lectern open until this finishes."
         return line
+    }
+
+    /// What is on disk so far. Asking models.py and adding up folders takes a tenth of a second or
+    /// more, so it runs off the main thread and the page shows the last answer.
+    private struct DownloadReading {
+        var pair: String
+        var models: ModelReadyFlags?
+        var runtimeFile = "", runtimeBytes: Int64 = 0
+        var draftBytes: Int64 = 0, speakerBytes: Int64 = 0, toolsBytes: Int64 = 0, accurateBytes: Int64 = 0
+    }
+
+    private func readDownloads(_ s: Setup, draftId: String) -> DownloadReading? {
+        let host = normalizedSetup(s).host
+        let pair = [s.fastModel, s.accurateModel, host].joined(separator: "\n")
+        if !readingDownloads {
+            readingDownloads = true
+            let asked = modelDownload
+            let runtimeOK = runtimeReady()
+            let tools = needsLocalAccurate(s) && !accurateToolsReady
+            DispatchQueue.global(qos: .userInitiated).async {
+                var r = DownloadReading(pair: pair)
+                if runtimeOK {
+                    r.models = self.readModelDownloadStatus(fast: s.fastModel, accurate: s.accurateModel, host: host)
+                    r.draftBytes = setupFolderBytes(fluidAudioModelsDir().appendingPathComponent(draftModelFolder(draftId)))
+                    r.speakerBytes = self.speakerLabelBytes()
+                    if tools { r.toolsBytes = setupFolderBytes(lecternSupportDir.appendingPathComponent("venv")) }
+                    r.accurateBytes = self.accurateModelBytes(s.accurateModel)
+                } else {
+                    (r.runtimeFile, r.runtimeBytes) = self.runtimeDownloadProgress()
+                }
+                DispatchQueue.main.async {
+                    self.readingDownloads = false
+                    // A download that ended meanwhile makes this answer old.
+                    if self.modelDownload === asked { self.downloadReading = r }
+                }
+            }
+        }
+        return downloadReading?.pair == pair ? downloadReading : nil
     }
 
     private func runtimeDownloadProgress() -> (file: String, bytes: Int64) {

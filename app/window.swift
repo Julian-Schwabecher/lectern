@@ -2766,6 +2766,15 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     @objc private func removeUnusedDownloads() {
         guard let inv = lastModelInventory, inv.unusedBytes > 0 else { return }
+        // Set up… downloads a pair that is not in the settings yet, so prune would call
+        // it unused and delete it while it arrives.
+        if (NSApp.delegate as? App)?.setupIsDownloading == true {
+            let alert = NSAlert()
+            alert.messageText = "Set up… is still downloading models"
+            alert.informativeText = "Remove unused downloads when that has finished."
+            alert.runModal()
+            return
+        }
         guard confirmRemove("Remove unused downloads?",
                             "This frees \(inv.unused). Models in use stay. A removed model downloads again the next time it is needed.") else { return }
         let ids = currentModelIds()

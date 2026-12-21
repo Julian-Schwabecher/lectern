@@ -438,10 +438,31 @@ final class TopDownView: NSView {
 /// A row that runs `onClick`. Used on Overview so a lecture or a waiting file can be opened.
 final class ClickRow: NSView {
     var onClick: (() -> Void)?
+    /// Set on a row that is one of several choices. VoiceOver then reads it as a radio button.
+    var chosen: Bool?
     override func mouseDown(with event: NSEvent) { onClick?() }
+    // Tab reaches the row when keyboard navigation is on, the same as a system button.
+    override var acceptsFirstResponder: Bool { onClick != nil && NSApp.isFullKeyboardAccessEnabled }
+    override var canBecomeKeyView: Bool { onClick != nil && super.canBecomeKeyView }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill() }
+    override func keyDown(with event: NSEvent) {
+        if event.charactersIgnoringModifiers == " ", let onClick { onClick() } else { super.keyDown(with: event) }
+    }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
     override func isAccessibilityElement() -> Bool { onClick != nil }
-    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityRole() -> NSAccessibility.Role? { chosen == nil ? .button : .radioButton }
+    override func accessibilityValue() -> Any? { chosen.map { $0 ? 1 : 0 } }
+    override func accessibilityLabel() -> String? {
+        var words: [String] = []
+        func walk(_ v: NSView) {
+            if v.isHidden { return }
+            if let t = v as? NSTextField, !t.stringValue.isEmpty { words.append(t.stringValue) }
+            v.subviews.forEach(walk)
+        }
+        walk(self)
+        return words.isEmpty ? nil : words.joined(separator: ", ")
+    }
     override func accessibilityPerformPress() -> Bool {
         onClick?()
         return onClick != nil
