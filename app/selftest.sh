@@ -485,23 +485,27 @@ check "onboarding: an app's iCloud folder gets a Meetings folder" \
   "$(sed -n 's/^app: //p' "$I")" "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Meetings"
 check "onboarding: the summary names the iCloud folder" \
   "$(sed -n 's/^review: //p' "$I")" "Recordings and transcripts go in iCloud Drive/School, backed up by iCloud."
-check "onboarding: a recommendation for each machine, and the other models" \
-  "$(has '8 GB Mac — Cohere Nano') $(has '16 GB Mac — Cohere 2.0') $(has '24 GB Mac — Cohere 2.0') $(has 'GPU 8 GB — Cohere 2.0') $(has 'GPU 4 GB — Cohere Nano') $(has 'this Mac') $(has "Other pairs, or no accurate pass, are in the status window's menus: Parakeet, Qwen3-ASR, and Off.")" \
-  "yes yes yes yes yes yes yes"
-# Set up… is one question per page: the folder, the models, then the 1:30 wake. The rest is More settings….
+check "onboarding: the models page lists models and marks the recommendation" \
+  "$(has 'Cohere Transcribe 2.0 Nano') $(has 'Cohere Transcribe 2.0') $(has 'Off, keep the draft') $(has 'Recommended for this Mac') $(has 'The highlighted model is recommended for this Mac.') $(has 'Parakeet v2') $(has '8 GB Mac — Cohere Nano') $(has 'Pick the pair marked for this Mac.') $(has 'marketplace')" \
+  "yes yes yes yes yes no no no no"
+# Set up… is one question per page: the folder, the models, the 1:30 wake, then the downloads. The rest is More settings….
 page() { awk -v n="$1" '$0=="--- page " n {on=1; next} /^--- page/{on=0} on' "$P"; }
 Q="$(page 0)"
 M="$(page 8)"
 W="$(page 9)"
+D="$(page 10)"
 qhas() { print -r -- "$Q" | grep -F -q "$1" && print yes || print no }
 mhas() { print -r -- "$M" | grep -F -q "$1" && print yes || print no }
 whas() { print -r -- "$W" | grep -F -q "$1" && print yes || print no }
-check "onboarding: Set up… asks where, which model, and the 1:30 wake" \
-  "$(qhas 'Where should recordings go?') $(qhas 'Which model?') $(mhas 'Which model?') $(mhas 'Where should recordings go?') $(whas 'Would you like this Mac to wake at 1:30?') $(whas 'only while this Mac is plugged in') $(whas 'Start') $(qhas 'Start') $(qhas 'Class schedule') $(qhas 'Claude (optional)') $(has 'How will the audio get in?')" \
-  "yes no yes no yes yes yes no no no no"
+dhas() { print -r -- "$D" | grep -F -q "$1" && print yes || print no }
+check "onboarding: Set up… asks where, which model, the 1:30 wake, then downloads" \
+  "$(qhas 'Where should recordings go?') $(qhas 'The next pages') $(mhas 'Which model?') $(mhas 'Where should recordings go?') $(mhas 'Parakeet v2') $(mhas 'Recommended for this Mac') $(mhas 'marketplace') $(whas 'Would you like this Mac to wake at 1:30?') $(whas 'only while this Mac is plugged in') $(whas 'Start') $(dhas 'Downloading what Lectern needs') $(dhas 'stay on this Mac') $(dhas 'Start waits until they are ready') $(dhas 'Python and ffmpeg') $(dhas 'Draft model') $(dhas 'Speaker labels') $(dhas 'Accurate pass tools') $(dhas 'Accurate model') $(dhas 'Start') $(qhas 'Start') $(qhas 'Class schedule') $(qhas 'Claude (optional)') $(has 'How will the audio get in?')" \
+  "yes no yes no no yes no yes yes no yes yes yes yes yes yes yes yes yes no no no no"
 check "onboarding: the questions" \
-  "$(has 'Set up Lectern') $(has 'Which model?') $(has 'Class schedule') $(has 'Word lists from course files') $(has 'The mic stays in the menu bar') $(has 'When should a recording be transcribed?') $(has 'Only when plugged in') $(has 'An always-on machine') $(has 'When this Mac is asleep') $(has 'Wake it at 1:30') $(has 'Fast drafts only') $(has 'Claude (optional)') $(has 'Sort recordings with Claude Haiku') $(has 'Write study notes')" \
-  "yes yes yes yes yes yes yes yes yes yes yes yes yes yes"
+  "$(has 'Where should recordings go?') $(has 'Which model?') $(has 'Would you like this Mac to wake at 1:30?') $(has 'Downloading what Lectern needs') $(has 'Class schedule') $(has 'Word lists from course files') $(has 'The mic stays in the menu bar') $(has 'When should a recording be transcribed?') $(has 'Only when plugged in') $(has 'An always-on machine') $(has 'When this Mac is asleep') $(has 'Wake it at 1:30') $(has 'Fast drafts only') $(has 'Claude (optional)') $(has 'Sort recordings with Claude Haiku') $(has 'Write study notes')" \
+  "yes yes yes yes yes yes yes yes yes yes yes yes yes yes yes yes"
+check "onboarding: setup pages do not repeat Set up Lectern as a heading" \
+  "$(has 'Set up Lectern')" "no"
 T="$OUT/onb/terms.txt"
 yn() { grep -F -q "$1" "$2" && print y || print n }
 check "onboarding: words kept from a course file" \
@@ -546,7 +550,7 @@ check "onboarding: the summary names the machine, the class and when" \
   "$(yn 'lab@gpu' "$OUT/onb/review.txt") $(yn Physics "$OUT/onb/review.txt") $(yn 'plugged in' "$OUT/onb/review.txt")" \
   "y y y"
 check "onboarding: pictures of the pages" \
-  "$([[ -s "$OUT/onb/save.png" && -s "$OUT/onb/models.png" && -s "$OUT/onb/wake.png" && -s "$OUT/onb/review.png" ]] && print yes || print no)" "yes"
+  "$([[ -s "$OUT/onb/save.png" && -s "$OUT/onb/models.png" && -s "$OUT/onb/wake.png" && -s "$OUT/onb/download.png" && -s "$OUT/onb/review.png" ]] && print yes || print no)" "yes"
 TR="$OUT/onb/tour.txt"
 check "onboarding: the tour is not the setup page" \
   "$(qhas 'Record from the menu bar') $(qhas 'Set it up')" "no no"
@@ -826,6 +830,10 @@ check "acoustics: peak, loudness, clipping, and rumble land in the JSON" \
 check "models: download is a dry run until the app asks for the files" \
   "$(FLUIDAUDIO_MODELS="$OUT/empty-fluid" HUGGINGFACE_HUB_CACHE="$OUT/empty-hf" MODEL_CATALOG="$HERE/../models.json" \
      /usr/bin/python3 "$HERE/../models.py" download --draft --dry-run --fast cohere-nano --accurate cohere2 --diarizer pyannote)" \
+  "missing draft:cohere-nano, diarizer:pyannote"
+check "models: status lists the same missing files as a dry-run download" \
+  "$(FLUIDAUDIO_MODELS="$OUT/empty-fluid" HUGGINGFACE_HUB_CACHE="$OUT/empty-hf" MODEL_CATALOG="$HERE/../models.json" \
+     /usr/bin/python3 "$HERE/../models.py" status --draft --fast cohere-nano --accurate cohere2 --diarizer pyannote)" \
   "missing draft:cohere-nano, diarizer:pyannote"
 
 # Course-folder copies: current JSON and SRT beside the Markdown, never .fast.json.

@@ -8,7 +8,7 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 
 ## Set up…
 
-**Set up…** (Open Lectern → Settings) asks one question per page: where recordings go, which models, and, when the accurate pass is on, whether to wake this Mac at 1:30. That pass runs only while the Mac is plugged in. Everything else starts at its default.
+**Set up…** (Open Lectern → Settings) asks one question per page: where recordings go, which model, and, when the accurate pass is on, whether to wake this Mac at 1:30. The last page downloads Python, ffmpeg, and the models, and **Start** waits until those files are ready. That pass runs only while the Mac is plugged in. Everything else starts at its default.
 
 | In the app | Variable | Default |
 |---|---|---|
@@ -18,13 +18,15 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 
 **Where should recordings go?** offers **iCloud Drive**, **This Mac only** (`Documents/Lectern`), or **Another folder**. Transcripts go in the same folder as the recordings.
 
-**Which model?** picks the pair recommended for this Mac. Other pairs, Parakeet, Qwen3-ASR, Off, and cloud clients, are on [Models](models.html). The choice is saved to `~/Library/Application Support/Lectern/models.json`.
+**Which model?** lists the models by name. The one recommended for this Mac is highlighted. Parakeet, Qwen3-ASR, and the other models are on [Models](models.html). The choice is saved to `~/Library/Application Support/Lectern/models.json`.
 
-**Would you like this Mac to wake at 1:30?** is **Wake it at 1:30** or **Don't wake this Mac**. Wake replaces any other scheduled wake and asks for your password. The same wake is also in More settings….
+**Would you like this Mac to wake at 1:30?** is **Wake it at 1:30** or **Don't wake this Mac**. The accurate pass runs overnight, only while this Mac is plugged in. Wake asks for your password. The same wake is also in More settings….
+
+**Downloading what Lectern needs** fetches Python, ffmpeg, the chosen models, and the accurate-pass tools. These files stay on this Mac. **Start** waits until they are ready. **Try again** retries a failed download.
 
 ## More settings…
 
-**More settings…** (Open Lectern) holds a class schedule, word lists from course files, when to transcribe, a GPU machine, the overnight wake, and Claude. Finishing either Set up… or More settings… installs what the choices need, in the background.
+**More settings…** (Open Lectern) holds a class schedule, word lists from course files, when to transcribe, a GPU machine, the overnight wake, and Claude. Set up… downloads Python, ffmpeg, and the models on its last page. Finishing More settings… installs anything those choices still need.
 
 | In the app | Variable | Default |
 |---|---|---|

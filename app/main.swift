@@ -1111,6 +1111,55 @@ func runtimeDir() -> URL {
     lecternSupportDir.appendingPathComponent("runtime")
 }
 
+func fluidAudioModelsDir() -> URL {
+    if let p = env["FLUIDAUDIO_MODELS"], !p.isEmpty { return URL(fileURLWithPath: p) }
+    return home.appendingPathComponent("Library/Application Support/FluidAudio/Models")
+}
+
+func huggingFaceHubDir() -> URL {
+    if let p = env["HUGGINGFACE_HUB_CACHE"], !p.isEmpty { return URL(fileURLWithPath: p) }
+    if let p = env["HF_HUB_CACHE"], !p.isEmpty { return URL(fileURLWithPath: p) }
+    if let p = env["HF_HOME"], !p.isEmpty { return URL(fileURLWithPath: p).appendingPathComponent("hub") }
+    return home.appendingPathComponent(".cache/huggingface/hub")
+}
+
+func draftModelFolder(_ id: String) -> String {
+    switch id {
+    case "cohere-nano": return "cohere-transcribe-2.0-nano"
+    case "v2": return "parakeet-tdt-0.6b-v2"
+    case "v3": return "parakeet-tdt-0.6b-v3"
+    case "ultra": return "parakeet-ultra"
+    case "redux": return "parakeet-redux"
+    case "110m": return "parakeet-tdt-ctc-110m"
+    case "cohere2": return "cohere-transcribe-2.0"
+    default: return id
+    }
+}
+
+/// The draft that actually downloads on this Mac. Redux needs macOS 15; Cohere Nano needs 14.
+func resolvedDraftModelId(_ id: String) -> String {
+    guard let option = loadModelCatalog()?.fast.first(where: { $0.id == id }),
+          let need = option.minMacOS, machineMacOSMajor() < need else { return id }
+    return id == "redux" ? "v3" : "v2"
+}
+
+func setupFolderBytes(_ url: URL) -> Int64 {
+    var isDir: ObjCBool = false
+    guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
+    if !isDir.boolValue {
+        return Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    }
+    guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey], options: []) else { return 0 }
+    var total: Int64 = 0
+    for case let item as URL in enumerator {
+        let values = try? item.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        if values?.isRegularFile == true {
+            total += Int64(values?.fileSize ?? 0)
+        }
+    }
+    return total
+}
+
 func runtimePython() -> String {
     runtimeDir().appendingPathComponent("python/bin/python3").path
 }
@@ -1440,6 +1489,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var modelDownload: Process?
     private var modelDownloadAgain = false
     private var modelDownloadAccurate = false
+    private var setupDownloads: Setup?              // Set up… is waiting on these files
+    private var runtimeInstallFailed = false
+    private var modelDownloadFailed = false
+    private var accurateToolsFailed = false
     // In-progress recordings live here (not in the system temp folder, which can be purged).
     private let workDir = lecternSupportDir
     // record reminder: the classes ahead, which ones were already asked about (kept 3 days), and self-test hooks
@@ -1901,8 +1954,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if status.isEmpty, !pipelineNotes.isEmpty { status = pipelineNotes.joined(separator: " ") }
         }
         decideOnboarding()
-        downloadChosenModels(includeAccurate: false)
         if let s = loadSetup(), s.completed {
+            downloadChosenModels(includeAccurate: false)
             ensureAccurateTools(s)
             downloadChosenModels(includeAccurate: true)
         }
@@ -1931,6 +1984,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func openSetup(_ s: Setup, more: Bool = false) {
         onboarding.onFinish = { [unowned self] chosen in self.finishSetup(chosen) }
+        onboarding.onPrepareDownloads = { [unowned self] chosen in self.beginSetupDownloads(chosen) }
+        onboarding.readDownloadStatus = { [unowned self] chosen in self.setupDownloadStatus(chosen) }
         onboarding.present(s, more: more)
     }
 
@@ -1938,6 +1993,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Settings → Rerun onboarding…. Plays the walkthrough even after setup is finished.
     @objc private func showOnboardingTour() {
         onboarding.onFinish = { [unowned self] chosen in self.finishSetup(chosen) }
+        onboarding.onPrepareDownloads = { [unowned self] chosen in self.beginSetupDownloads(chosen) }
+        onboarding.readDownloadStatus = { [unowned self] chosen in self.setupDownloadStatus(chosen) }
         onboarding.present(loadSetup() ?? Setup(), more: false, tour: true)
     }
     @objc private func showMoreSettings() { openSetup(loadSetup() ?? Setup(), more: true) }
@@ -1987,11 +2044,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Fetch Lectern's private Python and ffmpeg if this copy does not have them yet.
     private func ensureRuntime() {
         guard !runtimeReady() else { return }
+        runtimeInstallFailed = false
         _ = runInstaller(pipelineDir.appendingPathComponent("install-runtime.sh"), done: { [unowned self] ok in
+            self.runtimeInstallFailed = !ok
             if ok {
                 let notes = refreshPipelineAgents()
                 if self.status.isEmpty, !notes.isEmpty { self.status = notes.joined(separator: " ") }
-                self.downloadChosenModels(includeAccurate: false)
+                if let pending = self.setupDownloads {
+                    self.continueSetupDownloads(pending)
+                } else {
+                    self.downloadChosenModels(includeAccurate: false)
+                }
             } else if self.status.isEmpty {
                 self.status = "Lectern's private Python and ffmpeg did not install: see the log."
             }
@@ -2010,7 +2073,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @discardableResult
     private func ensureAccurateTools(_ s: Setup) -> [String] {
         guard s.accurateModel != "off", normalizedSetup(s).host.isEmpty, !accurateToolsReady else { return [] }
+        accurateToolsFailed = false
         let started = runInstaller(pipelineDir.appendingPathComponent("install-accurate.sh"), done: { [unowned self] ok in
+            self.accurateToolsFailed = !ok
             self.status = ok ? "" : "The accurate pass's tools did not install: see the log. Lectern tries again at the next launch."
             if ok { self.downloadChosenModels(includeAccurate: true) }
         })
@@ -2053,6 +2118,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         p.terminationHandler = { proc in
             DispatchQueue.main.async {
                 self.modelDownload = nil
+                self.modelDownloadFailed = proc.terminationStatus != 0
                 if proc.terminationStatus != 0, self.status.isEmpty {
                     self.status = "A model did not download: see the log. Lectern tries again at the next launch."
                 }
@@ -2069,9 +2135,201 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         do {
             try p.run()
             modelDownload = p
+            modelDownloadFailed = false
         } catch {
+            modelDownloadFailed = true
             if status.isEmpty { status = "A model did not download: see the log." }
         }
+    }
+
+    /// Set up… writes the model choice, then fetches Python, ffmpeg, the models, and the accurate-pass tools.
+    private func beginSetupDownloads(_ chosen: Setup) {
+        var s = chosen
+        if s.fastModel.isEmpty || s.accurateModel.isEmpty {
+            let saved = savedModelChoice()
+            if s.fastModel.isEmpty { s.fastModel = saved?.fast ?? loadModelCatalog()?.defaultFast ?? "cohere-nano" }
+            if s.accurateModel.isEmpty { s.accurateModel = saved?.accurate ?? loadModelCatalog()?.defaultAccurate ?? "cohere2" }
+        }
+        if !s.fastModel.isEmpty && !s.accurateModel.isEmpty {
+            writeModelChoice(fast: s.fastModel, accurate: s.accurateModel, level: s.modelLevel.isEmpty ? nil : s.modelLevel)
+        }
+        setupDownloads = s
+        runtimeInstallFailed = false
+        modelDownloadFailed = false
+        accurateToolsFailed = false
+        ensureRuntime()
+        continueSetupDownloads(s)
+    }
+
+    private func continueSetupDownloads(_ s: Setup) {
+        guard runtimeReady() else { return }
+        let notes = refreshPipelineAgents()
+        if status.isEmpty, !notes.isEmpty { status = notes.joined(separator: " ") }
+        downloadChosenModels(includeAccurate: false)
+        if s.accurateModel != "off", normalizedSetup(s).host.isEmpty {
+            _ = ensureAccurateTools(s)
+            if accurateToolsReady { downloadChosenModels(includeAccurate: true) }
+        } else {
+            downloadChosenModels(includeAccurate: true)
+        }
+    }
+
+    private func needsLocalAccurate(_ s: Setup) -> Bool {
+        s.accurateModel != "off" && normalizedSetup(s).host.isEmpty
+    }
+
+    /// What the Set up… download page shows. Required files must be ready before Start.
+    private func setupDownloadStatus(_ chosen: Setup) -> SetupDownloadStatus {
+        var s = chosen
+        if s.fastModel.isEmpty { s.fastModel = savedModelChoice()?.fast ?? loadModelCatalog()?.defaultFast ?? "cohere-nano" }
+        if s.accurateModel.isEmpty { s.accurateModel = savedModelChoice()?.accurate ?? loadModelCatalog()?.defaultAccurate ?? "cohere2" }
+        let runtimeOK = runtimeReady()
+        let runtimeWorking = installer != nil && !runtimeOK
+        let runtimeState: SetupDownloadState = runtimeOK ? .ready : (runtimeInstallFailed ? .failed : (runtimeWorking || installer != nil ? .working : .waiting))
+        let runtimeProgress = runtimeState == .working ? runtimeDownloadProgress() : (file: "", bytes: Int64(0))
+        var items = [
+            SetupDownloadItem(id: "runtime", title: "Python and ffmpeg",
+                              detail: runtimeOK ? "In Lectern's folder" : "Private tools for transcription",
+                              state: runtimeState,
+                              bytes: runtimeProgress.bytes,
+                              currentFile: runtimeProgress.file),
+        ]
+        let models = runtimeOK ? readModelDownloadStatus(fast: s.fastModel, accurate: s.accurateModel, host: normalizedSetup(s).host) : nil
+        let draftReady = models?.fastReady == true
+        let speakersReady = models?.diarizerReady == true
+        let downloading = modelDownload != nil
+        let draftId = resolvedDraftModelId(s.fastModel)
+        let draftState: SetupDownloadState = !runtimeOK ? .waiting : (draftReady ? .ready : (modelDownloadFailed ? .failed : (downloading ? .working : .waiting)))
+        let speakersState: SetupDownloadState = !runtimeOK ? .waiting : (speakersReady ? .ready : (modelDownloadFailed ? .failed : (downloading && draftReady ? .working : .waiting)))
+        items.append(SetupDownloadItem(
+            id: "draft", title: "Draft model",
+            detail: catalogModelName(kind: "fast", id: s.fastModel),
+            state: draftState,
+            sizeMB: catalogDownloadSizeMB(id: "draft", fast: draftId, accurate: s.accurateModel),
+            bytes: draftState == .working ? setupFolderBytes(fluidAudioModelsDir().appendingPathComponent(draftModelFolder(draftId))) : 0,
+            currentFile: draftState == .working ? catalogModelName(kind: "fast", id: draftId) : ""))
+        let speakerName = currentDiarizer() == "nemotron" ? "Nemotron" : "Pyannote"
+        items.append(SetupDownloadItem(
+            id: "speakers", title: "Speaker labels",
+            detail: speakerName,
+            state: speakersState,
+            bytes: speakersState == .working ? speakerLabelBytes() : 0,
+            currentFile: speakersState == .working ? "\(speakerName) speaker labels" : ""))
+        if needsLocalAccurate(s) {
+            let toolsOK = accurateToolsReady
+            let toolsWorking = installer != nil && runtimeOK && !toolsOK
+            let toolsState: SetupDownloadState = !runtimeOK ? .waiting : (toolsOK ? .ready : (accurateToolsFailed ? .failed : (toolsWorking ? .working : .waiting)))
+            items.append(SetupDownloadItem(
+                id: "accurate-tools", title: "Accurate pass tools",
+                detail: "mlx-audio for the overnight reread",
+                state: toolsState,
+                bytes: toolsState == .working ? setupFolderBytes(lecternSupportDir.appendingPathComponent("venv")) : 0,
+                currentFile: toolsState == .working ? "mlx-audio" : ""))
+            let accurateReady = models?.accurateReady == true
+            let accurateState: SetupDownloadState = !toolsOK ? .waiting : (accurateReady ? .ready : (modelDownloadFailed ? .failed : (downloading && speakersReady && modelDownloadAccurate ? .working : .waiting)))
+            items.append(SetupDownloadItem(
+                id: "accurate", title: "Accurate model",
+                detail: catalogModelName(kind: "accurate", id: s.accurateModel),
+                state: accurateState,
+                sizeMB: catalogDownloadSizeMB(id: "accurate", fast: s.fastModel, accurate: s.accurateModel),
+                bytes: accurateState == .working ? accurateModelBytes(s.accurateModel) : 0,
+                currentFile: accurateState == .working ? catalogModelName(kind: "accurate", id: s.accurateModel) : ""))
+        } else {
+            items.append(SetupDownloadItem(id: "accurate-tools", title: "Accurate pass tools",
+                                          detail: s.accurateModel == "off" ? "The accurate pass is off" : "The accurate pass runs on another machine",
+                                          state: .skipped))
+            items.append(SetupDownloadItem(id: "accurate", title: "Accurate model",
+                                          detail: s.accurateModel == "off" ? "The accurate pass is off" : "The accurate pass runs on another machine",
+                                          state: .skipped))
+        }
+        let required = items.filter { $0.state != .skipped }
+        let failed = required.contains { $0.state == .failed }
+        let ready = required.allSatisfy { $0.state == .ready }
+        let working = required.contains { $0.state == .working }
+        let summary: String
+        if failed {
+            summary = "A download did not finish. Check the network, then try again. Details are in the log."
+        } else if ready {
+            summary = "Everything Lectern needs is on this Mac."
+        } else if let line = downloadWorkingSummary(items) {
+            summary = line
+        } else if !runtimeOK {
+            summary = "Fetching Python and ffmpeg first. The models follow."
+        } else {
+            summary = "Downloading the models this Mac will use. Keep Lectern open until this finishes."
+        }
+        return SetupDownloadStatus(items: items, ready: ready, failed: failed, working: working, summary: summary)
+    }
+
+    private func downloadWorkingSummary(_ items: [SetupDownloadItem]) -> String? {
+        let active = items.filter { $0.state == .working }
+        guard !active.isEmpty else { return nil }
+        if active.count > 1 {
+            return "Downloading \(active.map(\.title).joined(separator: " and ")). Keep Lectern open until this finishes."
+        }
+        let item = active[0]
+        var line = "Downloading \(item.title)"
+        if !item.currentFile.isEmpty, item.currentFile != item.title {
+            line += ": \(item.currentFile)"
+        } else if !item.detail.isEmpty {
+            line += ": \(item.detail)"
+        }
+        if let mb = item.sizeMB, mb > 0, item.bytes > 0 {
+            line += " · \(formatDownloadBytes(item.bytes)) of \(formatDiskMB(mb))"
+        } else if item.bytes > 0 {
+            line += " · \(formatDownloadBytes(item.bytes))"
+        }
+        line += ". Keep Lectern open until this finishes."
+        return line
+    }
+
+    private func runtimeDownloadProgress() -> (file: String, bytes: Int64) {
+        let cache = runtimeDir().appendingPathComponent("cache")
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: cache.path)) ?? []).sorted()
+        if let part = names.first(where: { $0.hasSuffix(".part") }) {
+            let url = cache.appendingPathComponent(part)
+            let size = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            return (String(part.dropLast(5)), size)
+        }
+        let bytes = setupFolderBytes(runtimeDir())
+        if bytes > 0 { return ("Python and ffmpeg", bytes) }
+        return ("Python and ffmpeg", 0)
+    }
+
+    private func speakerLabelBytes() -> Int64 {
+        let root = fluidAudioModelsDir()
+        let folders = currentDiarizer() == "nemotron"
+            ? ["nemotron-3-diarization", "nemotron-3-diarization-coreml"]
+            : ["speaker-diarization", "speaker-diarization-coreml"]
+        return folders.reduce(0) { $0 + setupFolderBytes(root.appendingPathComponent($1)) }
+    }
+
+    private func accurateModelBytes(_ id: String) -> Int64 {
+        guard let repo = loadModelCatalog()?.accurate.first(where: { $0.id == id })?.mlx, !repo.isEmpty else { return 0 }
+        let folder = "models--" + repo.replacingOccurrences(of: "/", with: "--")
+        return setupFolderBytes(huggingFaceHubDir().appendingPathComponent(folder))
+    }
+
+    private func catalogModelName(kind: String, id: String) -> String {
+        guard let catalog = loadModelCatalog() else { return id }
+        if kind == "fast" { return catalog.fast.first { $0.id == id }?.name ?? id }
+        return catalog.accurate.first { $0.id == id }?.name ?? id
+    }
+
+    private struct ModelReadyFlags {
+        var fastReady = false
+        var diarizerReady = false
+        var accurateReady = false
+    }
+
+    private func readModelDownloadStatus(fast: String, accurate: String, host: String) -> ModelReadyFlags {
+        let result = runModelsPy(["status", "--json", "--fast", fast, "--accurate", accurate,
+                                  "--diarizer", currentDiarizer(), "--host", host])
+        guard result.ok, let obj = result.json else { return ModelReadyFlags() }
+        return ModelReadyFlags(
+            fastReady: obj["fast_ready"] as? Bool ?? false,
+            diarizerReady: obj["diarizer_ready"] as? Bool ?? false,
+            accurateReady: obj["accurate_ready"] as? Bool ?? false)
     }
 
     /// Runs install-accurate.sh from this app, its output into the log; after the one running, if any.
@@ -2123,6 +2381,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         s.completed = true
         var notes = refreshPipelineAgents()
         notes += applySetup(s, attemptWake: s.overnight == "wake")
+        setupDownloads = nil
         notes += ensureAccurateTools(s)
         downloadChosenModels(includeAccurate: true)
         UserDefaults.standard.set(s.schedule == "calendar", forKey: "reminderOn")

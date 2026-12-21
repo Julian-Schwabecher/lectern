@@ -76,7 +76,7 @@ The audio leaves the Mac for the assigned pass. Check your school's rules before
 
 ## Downloading and removing models
 
-Once Lectern.app is built, the app downloads the models the current choice needs. No Hugging Face token is needed.
+Once Lectern.app is built, Set up… downloads the models the current choice needs, and waits until they are ready. A later change on this page downloads the new choice. No Hugging Face token is needed.
 
 **On this Mac** lists what is already downloaded: the draft, the accurate pass, speaker labels, lecture naming, and leftovers from older models. Each row shows the size and whether the current choice still needs it. **Remove** deletes one unused download. **Remove unused** deletes every download the current choice does not need. Models in use stay, except lecture naming, which can be removed. A removed model downloads again the next time it is needed.
 

@@ -21,12 +21,12 @@ func tourCopy(_ scene: Int) -> TourCopy {
     case TourScene.schedule:
         return TourCopy(
             title: "Add your timetable",
-            detail: "Drop a screenshot of the course timetable, or an .ics download. Lectern reads the classes it knows. Click a cell to correct it, and set the start and end of classes.",
+            detail: "Drop a screenshot of the course timetable, or an .ics download. Lectern reads the classes it knows. Click a cell to correct it.",
             picture: "A timetable screenshot and an .ics file dropping in, then the week of classes.")
     case TourScene.draft:
         return TourCopy(
             title: "A draft, in about a minute",
-            detail: "An hour of lecture comes back in about a minute and a half, with who spoke. A file you drop in the Inbox takes the same path. It runs on this Mac. The audio is not uploaded.",
+            detail: "An hour of lecture comes back in about a minute and a half, with who spoke. It runs on this Mac. The audio is not uploaded.",
             picture: "A transcript draft. The instructor and a student each have a line.")
     case TourScene.filed:
         return TourCopy(
@@ -36,12 +36,12 @@ func tourCopy(_ scene: Int) -> TourCopy {
     case TourScene.overnight:
         return TourCopy(
             title: "A second pass overnight",
-            detail: "Plugged in, overnight, a second pass rereads it with your course's words. Where that pass isn't sure, the draft's wording stays and is marked unclear.",
+            detail: "Overnight, while plugged in, the accurate pass rereads the draft. Unsure stretches keep the draft wording and are marked unclear.",
             picture: "The same transcript after the overnight pass. Toolman has been corrected to Toulmin.")
     default:
         return TourCopy(
             title: "Record from the menu bar",
-            detail: "When a class on your calendar starts, Lectern can ask you to record it. One click records, and Record for class names the file. Leave the lid open: closing it turns the microphone off.",
+            detail: "When a class on your calendar starts, Lectern can ask you to record it. Record for class names the file. Leave the lid open: closing it turns the microphone off.",
             picture: "Recording Calculus from the menu bar. The waveform is moving.")
     }
 }
@@ -725,6 +725,8 @@ final class TourDots: NSView {
     var count = TourScene.count
     var index = 0 { didSet { needsDisplay = true } }
     var onPick: (Int) -> Void = { _ in }
+    /// Setup uses the same dots as a stepper. The tour keeps them clickable.
+    var interactive = true
     private let gap: CGFloat = 8
 
     override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 28) }
@@ -750,6 +752,7 @@ final class TourDots: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard interactive else { return }
         let p = convert(event.locationInWindow, from: nil)
         for (i, rect) in frames().enumerated() where rect.insetBy(dx: -8, dy: -12).contains(p) {
             onPick(i)
@@ -758,7 +761,7 @@ final class TourDots: NSView {
     }
 
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .pointingHand)
+        if interactive { addCursorRect(bounds, cursor: .pointingHand) }
     }
 }
 
@@ -793,6 +796,11 @@ private enum Palette {
     static let folderOn = RGB(0.29, 0.37, 0.52)
     static let menu = RGB(0, 0, 0, 0.28)
 }
+
+/// Tour Palette amber, the same colour the walkthrough and the shipped icon use.
+let lecternAmber = Palette.amber.color
+/// Dark ink the tour draws on amber fills, so labels stay readable in light and dark mode.
+let lecternAmberInk = Palette.ink.color
 
 private func span(_ t: CGFloat, _ a: CGFloat, _ b: CGFloat) -> CGFloat {
     let d = b - a

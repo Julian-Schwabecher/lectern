@@ -12,7 +12,7 @@ Download Lectern on an Apple Silicon Mac and finish Set up….
 
 Lectern runs on a Mac with Apple Silicon (M1 or later) and macOS 14 or later. There is no iPhone or iPad app for now; see [iPhone and iPad](platforms.html).
 
-The first launch puts a private Python and ffmpeg in Lectern's own folder and downloads the models it needs. Homebrew and the system Python stay as they are. You do not need a Hugging Face token.
+The first launch puts a private Python and ffmpeg in Lectern's own folder. Set up… downloads those tools and the models it needs before it finishes. Homebrew and the system Python stay as they are. You do not need a Hugging Face token.
 
 Set up… recommends a model pair for this Mac's memory. An 8 GB Mac uses Cohere Transcribe 2.0 Nano for both passes. A 16 GB Mac uses Nano for the draft and Cohere Transcribe 2.0 overnight. See [Models](models.html).
 
@@ -37,10 +37,11 @@ The first launch plays a short walkthrough: adding a timetable, recording from t
 **Set up Lectern** asks one question per page. Everything else starts at its default. You can change the rest later in **More settings…**.
 
 1. **Where should recordings go?** **iCloud Drive** is the usual choice. Recordings and transcripts go in `iCloud Drive/Meetings`. If iCloud Drive is off, choose **This Mac only** (`Documents/Lectern`) or **Another folder**.
-2. **Which model?** Pick the pair marked for this Mac. A quick draft runs here, then a slower, more accurate pass.
-3. **Would you like this Mac to wake at 1:30?** This page is skipped when the accurate pass is off. The accurate pass runs between 1:00 and 7:00, and only while the Mac is plugged in. **Wake it at 1:30** asks for your password and replaces any other scheduled wake. **Don't wake this Mac** still runs the pass if you leave the Mac awake and plugged in overnight.
+2. **Which model?** The list shows the models by name. The one recommended for this Mac is highlighted. Parakeet, Qwen3-ASR, and the other models are on the Models page.
+3. **Would you like this Mac to wake at 1:30?** This page is skipped when the accurate pass is off. The accurate pass runs overnight, only while this Mac is plugged in. A sleeping Mac doesn't run it. **Wake it at 1:30** asks for your password. **Don't wake this Mac** still runs the pass if you leave this Mac awake and plugged in.
+4. **Downloading what Lectern needs.** Python, ffmpeg, the draft model, speaker labels, and, when the accurate pass runs on this Mac, the accurate-pass tools and model. These files stay on this Mac. **Start** waits until they are ready. If a download fails, **Try again** retries it.
 
-Click **Start**. If Lectern has more to say, it shows a short **Done** note. The accurate pass's tools then install in the background; drafts work meanwhile.
+Click **Start**. If Lectern has more to say, it shows a short **Done** note.
 
 Lectern is ready to record. Open it from the Dock, or click the microphone in the menu bar and choose **Open Lectern**. **Set up…** stays on the Settings page if you want to change the folder, the models, or the wake later. Every setting is listed in [Settings](settings.html).
 
