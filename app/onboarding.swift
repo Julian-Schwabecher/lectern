@@ -282,7 +282,7 @@ let lecternSupportDir: URL = {
 /// it creates the new folder, and an empty new folder must not hide the old files.
 func migrateLecternSupport() {
     if env["WORK_DIR"] != nil { return }
-    if CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") }) { return }
+    if CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) { return }
     let fm = FileManager.default
     let old = home.appendingPathComponent("Library/Application Support/MeetingRecorder")
     guard fm.fileExists(atPath: old.path) else { return }

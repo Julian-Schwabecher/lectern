@@ -1020,6 +1020,37 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         applyFilter(keepSelection: true)
     }
 
+    func uitestSearch(_ query: String) {
+        search.stringValue = query
+        applyFilter(keepSelection: false)
+    }
+
+    func uitestOpenRow(_ row: Int) {
+        guard row >= 0, row < shown.count else { return }
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        table.scrollRowToVisible(row)
+        open(shown[row], resetNotes: shown[row].json != selectedJSON)
+    }
+
+    func uitestSeekFirstWord() -> Double? {
+        guard let storage = textView.textStorage, storage.length > 0 else { return nil }
+        var found: Double?
+        storage.enumerateAttribute(transcriptTimeKey, in: NSRange(location: 0, length: storage.length)) { value, _, stop in
+            if let n = value as? NSNumber {
+                found = n.doubleValue
+                stop.pointee = true
+            }
+        }
+        guard let t = found else { return nil }
+        textView.seekEnabled = player != nil
+        seek(t)
+        return t
+    }
+
+    func uitestPlayerTime() -> Double {
+        player?.currentTime ?? -1
+    }
+
     /// The strings the self-test reads: the list, then the open transcript.
     func dumpLines() -> [String] {
         var lines = ["Lectures", "Search recordings"]

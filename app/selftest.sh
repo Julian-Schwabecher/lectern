@@ -6,6 +6,7 @@ set -u
 HERE="${0:A:h}"
 BIN="$HERE/build/Lectern.app/Contents/MacOS/Lectern"
 OUT="$(mktemp -d)"
+export LECTERN_TEST_LID="${LECTERN_TEST_LID:-open}"
 fail=0
 check() { if [[ "$2" == "$3" ]]; then print "ok   $1"; else print "FAIL $1: expected «$3», got «$2»"; fail=1; fi }
 
