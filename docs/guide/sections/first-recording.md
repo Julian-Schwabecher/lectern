@@ -28,7 +28,7 @@ The first **Record** asks for microphone access. Allow it when macOS asks. If ac
 4. Leave the lid open. While recording, the menu bar shows a red dot and the elapsed time. Overview shows how far the live draft has got.
 5. Speak for a short stretch, then choose **Stop & save**. The Record card in the Lectern window uses the same label. The toolbar button reads **Stop**.
 
-The file lands in the Inbox, and the draft starts.
+The file lands in the Inbox, and the draft starts. **Jobs** in the Lectern window shows that draft while it runs, and a card at the top right says when the transcript is ready.
 
 If the menu bar shows `⚠ no audio`, or the status says `No audio is reaching the mic: is the lid closed or the input muted?`, check the lid and the input, then record again.
 
@@ -38,7 +38,7 @@ Other ways to capture a lecture, including system audio and a dropped file, are 
 
 The fast draft usually appears within minutes. An hour of lecture comes back in about a minute and a half, with who spoke.
 
-1. Open Lectern and go to **Lectures**.
+1. Open Lectern. When the top-right card says the draft is ready, choose **Open**, or go to **Lectures**.
 2. Pick the recording. It has a **Draft** badge until the accurate pass replaces it.
 3. Read the speaker-labelled transcript. A first draft labels voices **Speaker 1**, **Speaker 2**, and so on.
 4. If the audio is still on this Mac, click **Play**, or click a word to start playback from that word.

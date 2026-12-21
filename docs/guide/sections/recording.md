@@ -135,6 +135,8 @@ To transcribe a file by hand, without moving it:
 
 **Stop & save** writes an `.m4a` named with the date, the start time, and the class or recording name, such as `2026-11-04 14.10 Calculus.m4a`. The transcriber picks it up within minutes and writes the draft. After processing, the original moves to `Processed/`. A file that fails moves to `Failed/`, and you get a macOS notification either way.
 
+**Open Lectern → Jobs** lists what is processing now, what is waiting in the Inbox or for the accurate pass, and what failed. While a draft is running, a small card at the top right of the window says so; when the draft is ready, that card offers **Open**.
+
 Read the draft on the Lectures page. See [Transcripts](transcripts.html).
 
 ## Unsaved recordings

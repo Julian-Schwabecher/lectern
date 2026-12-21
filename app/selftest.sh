@@ -221,7 +221,7 @@ got() { [[ "$S" == *"$1"* ]] && print yes || print no }
 page_text() {
   /usr/bin/python3 -c '
 import sys
-pages = ["[Overview]", "[Lectures]", "[Schedule]", "[Dictionary]", "[Models]", "[Integrations]", "[Settings]"]
+pages = ["[Overview]", "[Jobs]", "[Lectures]", "[Schedule]", "[Dictionary]", "[Models]", "[Integrations]", "[Settings]"]
 lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
 want = "[" + sys.argv[2] + "]"
 start = next((i for i, line in enumerate(lines) if line == want), None)
@@ -237,9 +237,17 @@ print("\n".join(lines[start:end]))
 }
 check "status: the watchdog's problem shows, not All good" "$(got 'meeting-transcriber.nightly cannot start (exit 78).') $(got 'All good')" "yes no"
 check "status: what waits" "$(got '1 waiting') $(got '2 waiting for the accurate pass')" "yes yes"
+OVER="$(page_text "$OUT/status/status.txt" Overview)"
+JOBS="$(page_text "$OUT/status/status.txt" Jobs)"
+ogot() { [[ "$OVER" == *"$1"* ]] && print yes || print no }
+jgot() { [[ "$JOBS" == *"$1"* ]] && print yes || print no }
 check "status: Overview keeps In flight to counts, and still offers a drop" \
-  "$(got 'In flight') $(got '1 recording') $(got 'Drop a recording here') $(got 'a.m4a') $(got 'broken.m4a')" \
+  "$(ogot 'In flight') $(ogot '1 recording') $(ogot 'Drop a recording here') $(ogot 'a.m4a') $(ogot 'broken.m4a')" \
   "yes yes yes no no"
+check "status: the sidebar has a Jobs tab" "$(got 'Jobs')" "yes"
+check "status: Jobs lists what waits, the GPU job, and failed recordings" \
+  "$(jgot 'Now') $(jgot 'out') $(jgot 'On the GPU host') $(jgot 'Waiting') $(jgot 'a.m4a') $(jgot 'Failed') $(jgot 'broken.m4a') $(jgot 'Nothing waiting')" \
+  "yes yes yes yes yes yes yes no"
 check "status: Overview lists today's classes, and leaves recent lectures to Lectures" \
   "$(got 'Today') $(got 'No classes left today') $(got 'Recent') $(got 'All lectures')" "yes yes no no"
 check "status: GPU host down, one job out (the failed one doesn't count)" "$(got 'GPU host unreachable, drafts wait (me@gpu), 1 out')" "yes"
@@ -388,6 +396,63 @@ R="$(cat "$OUT/status-running/status.txt" 2>/dev/null)"
 check "status: a running accurate pass shows as an active job" \
   "$([[ "$R" == *'Active job'* ]] && print yes || print no) $([[ "$R" == *'Accurate pass running…'* ]] && print yes || print no) $([[ "$R" == *'Run accurate pass now'* ]] && print yes || print no)" \
   "yes yes no"
+RJOBS="$(page_text "$OUT/status-running/status.txt" Jobs)"
+check "status: Jobs shows a running accurate pass" \
+  "$([[ "$RJOBS" == *'Accurate pass'* ]] && print yes || print no) $([[ "$RJOBS" == *'Processing'* ]] && print yes || print no)" \
+  "yes yes"
+# A held fast-pass lock plus a job file is a draft being written.
+print '{"kind":"draft","name":"2026-11-04 14.10 Calculus.m4a","started":1790000000,"stage":"labeling","stages":["preparing","transcribing","naming","labeling","writing"]}' > "$OUT/caches/meeting-transcriber.job"
+python3 -c '
+import fcntl, os, sys, time
+p = sys.argv[1]
+open(p, "a").close()
+fd = os.open(p, os.O_RDWR)
+fcntl.flock(fd, fcntl.LOCK_EX)
+print("held", flush=True)
+time.sleep(30)
+' "$OUT/caches/meeting-transcriber.lock" &
+DRAFTPID=$!
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  [[ -f "$OUT/caches/meeting-transcriber.lock" ]] || { sleep 0.1; continue }
+  python3 -c 'import fcntl, os, sys
+fd=os.open(sys.argv[1], os.O_RDONLY)
+try:
+    fcntl.flock(fd, fcntl.LOCK_EX|fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(0)
+sys.exit(1)' "$OUT/caches/meeting-transcriber.lock" && break
+  sleep 0.1
+done
+CACHES_DIR="$OUT/caches" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work" \
+  MODEL_CONFIG="$OUT/models-choice.json" FLUIDAUDIO_MODELS="$OUT/fluid-models" \
+  HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status-draft" $SET -appIconColour teal -appIconLook dark
+kill "$DRAFTPID" 2>/dev/null || true
+wait "$DRAFTPID" 2>/dev/null || true
+DJOBS="$(page_text "$OUT/status-draft/status.txt" Jobs)"
+DTOAST="$(cat "$OUT/status-draft/draft-toast.txt" 2>/dev/null)"
+check "status: Jobs shows the draft being written" \
+  "$([[ "$DJOBS" == *'2026-11-04 14.10 Calculus'* ]] && print yes || print no) $([[ "$DJOBS" == *'Labeling speakers'* ]] && print yes || print no) $([[ "$DJOBS" == *'Draft'* ]] && print yes || print no)" \
+  "yes yes yes"
+check "status: Jobs breaks the draft into transcription, naming, and labeling" \
+  "$([[ "$DJOBS" == *'Preparing audio'* ]] && print yes || print no) $([[ "$DJOBS" == *'Transcribing'* ]] && print yes || print no) $([[ "$DJOBS" == *'Naming the lecture'* ]] && print yes || print no) $([[ "$DJOBS" == *'Labeling speakers'* ]] && print yes || print no) $([[ "$DJOBS" == *'Writing the transcript'* ]] && print yes || print no) $([[ "$DJOBS" == *'4 of 5'* ]] && print yes || print no)" \
+  "yes yes yes yes yes yes"
+DOVER="$(page_text "$OUT/status-draft/status.txt" Overview)"
+check "status: Overview names the draft step while it is running" \
+  "$([[ "$DOVER" == *'Labeling speakers'* ]] && print yes || print no) $([[ "$DOVER" == *'2026-11-04 14.10 Calculus'* ]] && print yes || print no) $([[ "$DOVER" == *'a.m4a'* ]] && print yes || print no)" \
+  "yes yes no"
+check "status: a running draft job shows the top-right toast" \
+  "$([[ "$DTOAST" == *'Labeling speakers'* ]] && print yes || print no) $([[ "$DTOAST" == *'2026-11-04 14.10 Calculus'* ]] && print yes || print no)" \
+  "yes yes"
+rm -f "$OUT/caches/meeting-transcriber.job"
+print '{"kind":"draft","name":"2026-11-04 14.10 Calculus.m4a","title":"Calc – Limits and continuity","transcript":"'"$T"'/Calc/2026-11-04 14.10 Calc – Limits and continuity.json","finished":'"$(date +%s)"'}' > "$OUT/caches/meeting-transcriber.ready"
+CACHES_DIR="$OUT/caches" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work" \
+  MODEL_CONFIG="$OUT/models-choice.json" FLUIDAUDIO_MODELS="$OUT/fluid-models" \
+  HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status-ready" $SET -appIconColour teal -appIconLook dark
+RTOAST="$(cat "$OUT/status-ready/draft-toast.txt" 2>/dev/null)"
+check "status: a finished draft shows that the transcript is ready" \
+  "$([[ "$RTOAST" == *'Draft transcript ready'* ]] && print yes || print no) $([[ "$RTOAST" == *'Calc – Limits and continuity'* ]] && print yes || print no) $([[ "$RTOAST" == *'Open'* ]] && print yes || print no)" \
+  "yes yes yes"
+rm -f "$OUT/caches/meeting-transcriber.ready"
 check "status: the rest of the settings" \
   "$(got 'Rerun onboarding…') $(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…') $(got 'Check for Updates…') $(got 'Factory reset…')" "yes yes yes yes yes yes"
 MENU="$(cat "$OUT/status/menu.txt" 2>/dev/null)"
