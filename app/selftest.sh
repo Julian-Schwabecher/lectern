@@ -1041,6 +1041,166 @@ check "capture: the sidecar beside the recording names mode, input, bitrate, vol
 check "capture: the transcriber keeps those fields" \
   "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-capture)" "OK"
 
+# Missed classes: a past timetable slot with no matching recording, and the matches that clear it.
+MISSED="$OUT/missed"
+mkdir -p "$MISSED/meetings/Inbox" "$MISSED/meetings/Processed/Calculus" "$MISSED/meetings/Failed" \
+  "$MISSED/meetings/Transcripts/Calculus" "$MISSED/meetings/Vocab"
+print "@match: Calc, MATH101\n@remind: lectures, tutorials" > "$MISSED/meetings/Vocab/Calculus.txt"
+print "@match: Physics, PHYS110" > "$MISSED/meetings/Vocab/Physics.txt"
+/usr/bin/python3 - "$MISSED/case.json" <<'PY'
+import json, sys
+json.dump({
+  "now": "2026-10-22T18:00:00-04:00",
+  "slots": [
+    {"start": "2026-10-22T14:00:00-04:00", "end": "2026-10-22T15:00:00-04:00",
+     "course": "MATH101", "kind": "lecture", "room": "Hall 1130", "className": "Calculus"},
+    {"start": "2026-10-22T16:00:00-04:00", "end": "2026-10-22T17:00:00-04:00",
+     "course": "PHYS110", "kind": "lecture", "room": "Sci 102", "className": "Physics"},
+    {"start": "2026-10-22T17:30:00-04:00", "end": "2026-10-22T19:00:00-04:00",
+     "course": "MATH101", "kind": "tutorial", "room": "Hall B025", "className": "Calculus"},
+    {"start": "2026-10-23T14:00:00-04:00", "end": "2026-10-23T15:00:00-04:00",
+     "course": "MATH101", "kind": "lecture", "room": "Hall 1130", "className": "Calculus"}
+  ]
+}, open(sys.argv[1], "w"))
+PY
+MEETINGS_DIR="$MISSED/meetings" "$BIN" --selftest-missed "$MISSED" "$OUT/missed-none.json"
+check "missed: a past slot with no recording is listed" \
+  "$(/usr/bin/jq -r '[.missed[].key] | join(" | ")' "$OUT/missed-none.json")" \
+  "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00"
+check "missed: an in-progress slot and a future slot stay off the list" \
+  "$(/usr/bin/jq -r '[.missed[].key] | join(" | ")' "$OUT/missed-none.json" | grep -E '17:30|2026-10-23' >/dev/null && print yes || print no)" "no"
+check "missed: the lookback is the calendar month, plus the month before" \
+  "$(/usr/bin/jq -r '[.lookback, .lookbackStart] | join(" ")' "$OUT/missed-none.json")" "month 2026-09-01"
+/usr/bin/python3 - "$MISSED/case-month.json" <<'PY'
+import json, sys
+json.dump({
+  "now": "2026-10-22T18:00:00-04:00",
+  "slots": [
+    {"start": "2026-08-31T14:00:00-04:00", "end": "2026-08-31T15:00:00-04:00",
+     "course": "MATH101", "kind": "lecture", "room": "Hall 1130", "className": "Calculus"},
+    {"start": "2026-09-15T14:00:00-04:00", "end": "2026-09-15T15:00:00-04:00",
+     "course": "MATH101", "kind": "lecture", "room": "Hall 1130", "className": "Calculus"},
+    {"start": "2026-10-01T14:00:00-04:00", "end": "2026-10-01T15:00:00-04:00",
+     "course": "MATH101", "kind": "lecture", "room": "Hall 1130", "className": "Calculus"}
+  ]
+}, open(sys.argv[1], "w"))
+PY
+cp "$MISSED/case-month.json" "$MISSED/case.json"
+MEETINGS_DIR="$MISSED/meetings" "$BIN" --selftest-missed "$MISSED" "$OUT/missed-month.json"
+check "missed: this month and last month are kept, earlier months are not" \
+  "$(/usr/bin/jq -r '[.missed[].key] | join(" | ")' "$OUT/missed-month.json")" \
+  "MATH101 lecture 2026-09-15 14:00 | MATH101 lecture 2026-10-01 14:00"
+/usr/bin/python3 - "$MISSED/case.json" <<'PY'
+import json, sys
+json.dump({
+  "now": "2026-10-22T18:00:00-04:00",
+  "slots": [
+    {"start": "2026-10-22T14:00:00-04:00", "end": "2026-10-22T15:00:00-04:00",
+     "course": "MATH101", "kind": "lecture", "room": "Hall 1130", "className": "Calculus"},
+    {"start": "2026-10-22T16:00:00-04:00", "end": "2026-10-22T17:00:00-04:00",
+     "course": "PHYS110", "kind": "lecture", "room": "Sci 102", "className": "Physics"},
+    {"start": "2026-10-22T17:30:00-04:00", "end": "2026-10-22T19:00:00-04:00",
+     "course": "MATH101", "kind": "tutorial", "room": "Hall B025", "className": "Calculus"},
+    {"start": "2026-10-23T14:00:00-04:00", "end": "2026-10-23T15:00:00-04:00",
+     "course": "MATH101", "kind": "lecture", "room": "Hall 1130", "className": "Calculus"}
+  ]
+}, open(sys.argv[1], "w"))
+PY
+
+print -n 'audio' > "$MISSED/meetings/Inbox/2026-10-22 14.05 Calculus.m4a"
+/usr/bin/python3 - "$MISSED/meetings/Inbox/2026-10-22 14.05 Calculus.slot.json" <<'PY'
+import json, sys
+json.dump({"class": "Calculus", "course": "MATH101", "kind": "lecture", "room": "Hall 1130",
+           "scheduled_start": "2026-10-22T14:00:00-04:00"}, open(sys.argv[1], "w"))
+PY
+MEETINGS_DIR="$MISSED/meetings" "$BIN" --selftest-missed "$MISSED" "$OUT/missed-sidecar.json"
+check "missed: an Inbox recording with the slot sidecar matches, even before it is filed" \
+  "$(/usr/bin/jq -r '[.missed[].key] | join(" | ")' "$OUT/missed-sidecar.json")" \
+  "PHYS110 lecture 2026-10-22 16:00"
+check "missed: the sidecar match is recorded" \
+  "$(/usr/bin/jq -r '.matched | join(" | ")' "$OUT/missed-sidecar.json")" \
+  "MATH101 lecture 2026-10-22 14:00"
+
+rm -f "$MISSED/meetings/Inbox/2026-10-22 14.05 Calculus.m4a" "$MISSED/meetings/Inbox/2026-10-22 14.05 Calculus.slot.json"
+print -n 'audio' > "$MISSED/meetings/Inbox/2026-10-22 14.10 Calc.m4a"
+MEETINGS_DIR="$MISSED/meetings" "$BIN" --selftest-missed "$MISSED" "$OUT/missed-name.json"
+check "missed: a dropped file whose start and @match name line up with the slot counts as recorded" \
+  "$(/usr/bin/jq -r '[.missed[].key] | join(" | ")' "$OUT/missed-name.json")" \
+  "PHYS110 lecture 2026-10-22 16:00"
+
+print -n 'audio' > "$MISSED/meetings/Failed/2026-10-22 16.02 Physics.m4a"
+print -n 'audio' > "$MISSED/meetings/Processed/Calculus/2026-10-22 14.12 Calculus.m4a"
+MEETINGS_DIR="$MISSED/meetings" "$BIN" --selftest-missed "$MISSED" "$OUT/missed-failed.json"
+check "missed: a failed recording and a second copy of the lecture still count as recorded" \
+  "$(/usr/bin/jq -r '[.missed[].key] | join(" | ")' "$OUT/missed-failed.json")" ""
+
+/usr/bin/python3 - "$MISSED/case-active.json" "$MISSED/case.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[2]))
+d["slots"] = [s for s in d["slots"] if s["course"] == "PHYS110"]
+d["recording"] = {"className": "Physics", "course": "PHYS110", "kind": "lecture",
+                  "start": "2026-10-22T16:05:00-04:00", "slotStart": "2026-10-22T16:00:00-04:00"}
+json.dump(d, open(sys.argv[1], "w"))
+PY
+rm -rf "$MISSED/meetings/Inbox" "$MISSED/meetings/Failed" "$MISSED/meetings/Processed"
+mkdir -p "$MISSED/meetings/Inbox"
+cp "$MISSED/case-active.json" "$MISSED/case.json"
+MEETINGS_DIR="$MISSED/meetings" "$BIN" --selftest-missed "$MISSED" "$OUT/missed-active.json"
+check "missed: a slot is not missed while a recording for it is running" \
+  "$(/usr/bin/jq -r '[.missed[].key] | join(" | ")' "$OUT/missed-active.json")" ""
+
+/usr/bin/python3 - "$MISSED/case.json" <<'PY'
+import json, sys
+json.dump({"now": "2026-10-22T18:00:00-04:00", "slots": []}, open(sys.argv[1], "w"))
+PY
+MEETINGS_DIR="$MISSED/meetings" "$BIN" --selftest-missed "$MISSED" "$OUT/missed-empty.json"
+check "missed: no timetable lists nothing" \
+  "$(/usr/bin/jq -r '[.missed[].key] | join(" | ")' "$OUT/missed-empty.json")" ""
+
+# Overview and Schedule show the missed row, with Add recording.
+mkdir -p "$OUT/work-missed" "$OUT/meetings-missed/Vocab" "$OUT/meetings-missed/Inbox" \
+  "$OUT/meetings-missed/Transcripts" "$OUT/meetings-missed/Processed"
+print "@match: Calc, MATH101" > "$OUT/meetings-missed/Vocab/Calculus.txt"
+print '["Calculus"]' > "$OUT/work-missed/class-list.json"
+print '[]' > "$OUT/work-missed/classes.json"
+# The UI dump uses the real clock, so write a slot that ended two hours ago.
+/usr/bin/python3 - "$OUT/work-missed/past-classes.json" <<'PY'
+import json, sys, datetime
+start = datetime.datetime.now().astimezone() - datetime.timedelta(hours=3)
+end = start + datetime.timedelta(hours=1)
+# Swift's JSONEncoder default Date is seconds since 2001-01-01.
+epoch = datetime.datetime(2001, 1, 1, tzinfo=datetime.timezone.utc)
+def swift(d):
+    return (d.astimezone(datetime.timezone.utc) - epoch).total_seconds()
+json.dump([{
+    "start": swift(start), "end": swift(end), "course": "MATH101", "kind": "lecture",
+    "room": "Hall 1130", "className": "Calculus"
+}], open(sys.argv[1], "w"))
+PY
+CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work-missed" \
+  MEETINGS_DIR="$OUT/meetings-missed" MODEL_CONFIG="$OUT/models-choice.json" FLUIDAUDIO_MODELS="$OUT/fluid-models" \
+  HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status-missed" $SET -appIconColour teal -appIconLook dark
+SM="$(cat "$OUT/status-missed/status.txt" 2>/dev/null)"
+check "missed: Overview and Schedule show a month calendar, the class, and Add recording" \
+  "$([[ "$SM" == *$'[Overview]'* ]] && [[ "$SM" == *'Missed'* ]] && [[ "$SM" == *'Calculus'* ]] && [[ "$SM" == *'No recording'* ]] && [[ "$SM" == *'Add recording…'* ]] && [[ "$SM" == *'Previous month'* ]] && [[ "$SM" == *"$(date +'%B %Y')"* ]] && print yes || print no)" \
+  "yes"
+print -n 'audio' > "$OUT/meetings-missed/Inbox/classmate.m4a"
+/usr/bin/python3 - "$OUT/meetings-missed/Inbox/classmate.slot.json" "$OUT/work-missed/past-classes.json" <<'PY'
+import json, sys, datetime
+slots = json.load(open(sys.argv[2]))
+epoch = datetime.datetime(2001, 1, 1, tzinfo=datetime.timezone.utc)
+start = epoch + datetime.timedelta(seconds=slots[0]["start"])
+iso = start.astimezone().isoformat(timespec="seconds")
+json.dump({"class": "Calculus", "course": "MATH101", "kind": "lecture", "room": "Hall 1130",
+           "scheduled_start": iso}, open(sys.argv[1], "w"))
+PY
+CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OUT/work-missed" \
+  MEETINGS_DIR="$OUT/meetings-missed" MODEL_CONFIG="$OUT/models-choice.json" FLUIDAUDIO_MODELS="$OUT/fluid-models" \
+  HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status-missed-cleared" $SET -appIconColour teal -appIconLook dark
+SC="$(cat "$OUT/status-missed-cleared/status.txt" 2>/dev/null)"
+check "missed: a matching Inbox recording clears the gap" \
+  "$([[ "$SC" == *'No recording'* ]] && print yes || print no)" "no"
+
 # The matched class slot, written beside the recording and copied into the transcript JSON.
 mkdir -p "$OUT/slot"
 "$BIN" --selftest-slot "$OUT/slot"

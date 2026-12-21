@@ -29,7 +29,7 @@ If a class or a known event is on now, **Record** names the file after that clas
 
 **Open Lectern** (⌘,) opens the app. The toolbar **Record** button turns into **Stop** while a recording is running, and the window subtitle shows the elapsed time. **File → Record** is ⌘R and works while Lectern is the front app.
 
-On Overview, the **Record** card can leave the class on **Automatic** or pick one. **Today** lists the rest of today's classes, each with **Record**. While a lecture is recording, the card also shows how far the live draft has got, and **Add slides…** attaches a PDF or PowerPoint deck to that recording. Dropping a PDF on Overview still reads it as a timetable. Attach lecture slides with **Add slides…**, not by dropping the deck.
+On Overview, the **Record** card can leave the class on **Automatic** or pick one. **Today** lists the rest of today's classes, each with **Record**. While a lecture is recording, the card also shows how far the live draft has got, and **Add slides…** attaches a PDF or PowerPoint deck to that recording. Dropping a PDF on Overview still reads it as a timetable. Attach lecture slides with **Add slides…**, not by dropping the deck. After a class ends with no recording, **Missed** on Overview and Schedule marks that day on a month calendar so you can add a classmate's file. Lectern does not start that recording on its own. See [Schedule and reminders](schedule.html).
 
 While either mode is recording, the menu bar icon turns into a red dot with the elapsed time. System audio also shows `Mac` beside the time, and the menu names the mode. Click the icon, then **Stop & save**. The file lands in `Inbox/`.
 

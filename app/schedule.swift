@@ -182,6 +182,27 @@ func startTime(in line: String) -> (h: Int, m: Int)? {
     return nil
 }
 
+/// The end of a printed range on the line, when there is one.
+func endTime(in line: String) -> (h: Int, m: Int)? {
+    let colon = #"(?i)(?<!\d)(\d{1,2}):(\d{2})\s*(a\.?m\.?|p\.?m\.?)?(?:\s*(?:-|to)\s*(\d{1,2}):(\d{2})\s*(a\.?m\.?|p\.?m\.?)?)"#
+    if let m = firstMatch(colon, line), let h = Int(m[4]), let min = Int(m[5]) {
+        return clock(hour: h, minute: min, ap: m.count > 6 ? m[6] : m[3], endHour: nil, endAP: nil)
+    }
+    let ampm = #"(?i)(?<!\d)(\d{1,2})\s*(a\.?m\.?|p\.?m\.?)(?:\s*(?:-|to)\s*(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?)"#
+    if let m = firstMatch(ampm, line), let h = Int(m[3]) {
+        return clock(hour: h, minute: Int(m[4]) ?? 0, ap: (m.count > 5 && !m[5].isEmpty) ? m[5] : m[2], endHour: nil, endAP: nil)
+    }
+    return nil
+}
+
+/// End of a slot on `day`, from a printed range or from a known end clock.
+func slotEnd(on day: Date, range: String, start: Date) -> Date? {
+    guard let t = endTime(in: range) ?? endTime(in: range.replacingOccurrences(of: "–", with: "-")),
+          var end = atTime(day, t) else { return nil }
+    if end <= start, let next = Calendar.current.date(byAdding: .day, value: 1, to: end) { end = next }
+    return end
+}
+
 /// A printed range ("9:00-12:00", "1:00 - 2:00"), not a bare row label ("9:00").
 func timeRange(in line: String) -> (h: Int, m: Int)? {
     guard line.range(of: #"(?i)\d{1,2}:\d{2}\s*(?:a\.?m\.?|p\.?m\.?)?\s*(?:-|to)\s*\d{1,2}:\d{2}"#, options: .regularExpression) != nil else { return nil }
@@ -462,7 +483,8 @@ private func parseLoose(_ text: String, from start: Date, nicknames: [Nickname],
             continue
         }
         for t in when {
-            out.append(ClassSlot(start: t, course: meet.course, kind: meet.kind, room: meet.room, className: meet.className))
+            out.append(ClassSlot(start: t, course: meet.course, kind: meet.kind, room: meet.room, className: meet.className,
+                                 end: slotEnd(on: t, range: line, start: t)))
         }
     }
     return out
@@ -570,6 +592,7 @@ private func parseICS(_ text: String, from start: Date, nicknames: [Nickname], c
         let block = part.components(separatedBy: "END:VEVENT").first ?? part
         var summary = "", location = "", status = "", rrule = ""
         var when: Date?
+        var until: Date?
         var ex: [Date] = []
         for raw in block.split(separator: "\n") {
             let p = splitICSProperty(String(raw))
@@ -578,6 +601,7 @@ private func parseICS(_ text: String, from start: Date, nicknames: [Nickname], c
             case "LOCATION": location = p.value.replacingOccurrences(of: "\\", with: "")
             case "STATUS": status = p.value.uppercased()
             case "DTSTART": when = parseICSTime(p.value, tzid: p.params["TZID"])
+            case "DTEND": until = parseICSTime(p.value, tzid: p.params["TZID"])
             case "RRULE": rrule = p.value
             case "EXDATE":
                 for piece in p.value.split(separator: ",") {
@@ -591,13 +615,17 @@ private func parseICS(_ text: String, from start: Date, nicknames: [Nickname], c
         // ACORN titles are "CIV102H1 LEC0101": the course code and the section, not a vocab nickname.
         if let m = meeting(in: summary, nicknames: nicknames, classes: classes) {
             let dates = rrule.isEmpty ? [when] : expandWeekly(start: when, rule: rrule, from: start, until: lastDay)
+            let length = until.map { $0.timeIntervalSince(when) }
             for d in dates where !ex.contains(where: { abs($0.timeIntervalSince(d)) < 90 }) {
-                out.append(ClassSlot(start: d, course: m.course, kind: m.kind, room: room.isEmpty ? m.room : room, className: m.className))
+                let end = length.flatMap { $0 > 0 ? d.addingTimeInterval($0) : nil }
+                out.append(ClassSlot(start: d, course: m.course, kind: m.kind, room: room.isEmpty ? m.room : room, className: m.className, end: end))
             }
         } else if let slot = eventSlot(start: when, title: summary, room: room) {
             let dates = rrule.isEmpty ? [when] : expandWeekly(start: when, rule: rrule, from: start, until: nil)
+            let length = until.map { $0.timeIntervalSince(when) }
             for d in dates where !ex.contains(where: { abs($0.timeIntervalSince(d)) < 90 }) {
-                out.append(ClassSlot(start: d, course: slot.course, kind: "event", room: room, className: slot.className))
+                let end = length.flatMap { $0 > 0 ? d.addingTimeInterval($0) : nil }
+                out.append(ClassSlot(start: d, course: slot.course, kind: "event", room: room, className: slot.className, end: end))
             }
         }
     }
@@ -684,7 +712,8 @@ private func parseCSV(_ text: String, from start: Date, nicknames: [Nickname], c
             continue
         } else { continue }
         let where_ = meet.room.isEmpty ? room : meet.room
-        out.append(ClassSlot(start: when, course: meet.course, kind: meet.kind, room: where_, className: meet.className))
+        out.append(ClassSlot(start: when, course: meet.course, kind: meet.kind, room: where_, className: meet.className,
+                             end: slotEnd(on: when, range: whenText, start: when)))
     }
     return out
 }
@@ -728,8 +757,10 @@ private func parseJSONSchedule(_ text: String, from start: Date, nicknames: [Nic
         guard let when = flexibleDate(startText, from: start) else { continue }
         let line = "\(title) \(course) \(kind) \(room)"
         if let meet = meeting(in: line, nicknames: nicknames, classes: classes) {
+            let endText = (e["end"] as? String) ?? ""
+            let end = endText.isEmpty ? nil : flexibleDate(endText, from: start)
             out.append(ClassSlot(start: when, course: meet.course, kind: meet.kind,
-                                 room: meet.room.isEmpty ? room : meet.room, className: meet.className))
+                                 room: meet.room.isEmpty ? room : meet.room, className: meet.className, end: end))
         } else if let slot = eventSlot(start: when, title: title.isEmpty ? line : title, room: room) {
             out.append(slot)
         }

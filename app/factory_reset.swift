@@ -72,6 +72,7 @@ func factoryResetLectern() -> [String] {
     try? FileManager.default.removeItem(at: work.appendingPathComponent("google-oauth.keys.json"))
     try? FileManager.default.removeItem(at: work.appendingPathComponent("schedule-upload.json"))
     try? FileManager.default.removeItem(at: work.appendingPathComponent("classes.json"))
+    try? FileManager.default.removeItem(at: work.appendingPathComponent("past-classes.json"))
     try? FileManager.default.removeItem(at: work.appendingPathComponent("class-list.json"))
     if loadModelCatalog() == nil {
         try? FileManager.default.removeItem(at: modelChoiceURL())
@@ -138,6 +139,7 @@ func runFactoryResetSelftest(_ out: URL) {
     try? Data("{}".utf8).write(to: lecternSupportDir.appendingPathComponent("google-oauth.keys.json"))
     try? Data("{}".utf8).write(to: lecternSupportDir.appendingPathComponent("schedule-upload.json"))
     try? Data("[]".utf8).write(to: lecternSupportDir.appendingPathComponent("classes.json"))
+    try? Data("[]".utf8).write(to: lecternSupportDir.appendingPathComponent("past-classes.json"))
 
     try? fm.createDirectory(at: launchAgentsDir, withIntermediateDirectories: true)
     for (suffix, envVars) in [
@@ -178,7 +180,8 @@ func runFactoryResetSelftest(_ out: URL) {
          && loadLecturePicks(lecternSupportDir).isEmpty
          && !fm.fileExists(atPath: lecternSupportDir.appendingPathComponent("google-oauth.keys.json").path))
     flag("upload gone", !fm.fileExists(atPath: lecternSupportDir.appendingPathComponent("schedule-upload.json").path)
-         && !fm.fileExists(atPath: lecternSupportDir.appendingPathComponent("classes.json").path))
+         && !fm.fileExists(atPath: lecternSupportDir.appendingPathComponent("classes.json").path)
+         && !fm.fileExists(atPath: lecternSupportDir.appendingPathComponent("past-classes.json").path))
     flag("reminder on", defaults.bool(forKey: "reminderOn"))
     flag("reminder 10", defaults.integer(forKey: "reminderMinutes") == 10)
     flag("quality standard", AudioPref.quality == "standard")

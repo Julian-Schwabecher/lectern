@@ -149,7 +149,7 @@ private func googlePages(_ path: String, query: [URLQueryItem], token: String) a
 }
 
 /// Occurrences on every Google calendar, with the repeating series id kept on each one.
-func googleCalendarOccurrences(from start: Date, days: Int, workDir: URL) async throws -> [[String: Any]] {
+func googleCalendarOccurrences(from start: Date, days: Int, workDir: URL, lookbackDays: Int = 0) async throws -> [[String: Any]] {
     let token = try await googleAccessToken(workDir: workDir)
     let calendars = try await googlePages("users/me/calendarList", query: [
         URLQueryItem(name: "maxResults", value: "250"),
@@ -163,7 +163,7 @@ func googleCalendarOccurrences(from start: Date, days: Int, workDir: URL) async 
             URLQueryItem(name: "singleEvents", value: "true"),
             URLQueryItem(name: "orderBy", value: "startTime"),
             URLQueryItem(name: "maxResults", value: "250"),
-            URLQueryItem(name: "timeMin", value: iso.string(from: start.addingTimeInterval(-reminderUntil))),
+            URLQueryItem(name: "timeMin", value: iso.string(from: start.addingTimeInterval(-reminderUntil - Double(max(0, lookbackDays)) * 86_400))),
             URLQueryItem(name: "timeMax", value: iso.string(from: start.addingTimeInterval(Double(days) * 86_400))),
         ], token: token)
         for var item in items {
@@ -249,7 +249,8 @@ func assignedLectureSlots(_ items: [[String: Any]], picks: [LecturePick], classe
               let start = iso.date(from: startText) else { continue }
         let course = classes.first(where: { $0.value == pick.className })?.key ?? pick.className
         let room = ((e["location"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
-        out.append(ClassSlot(start: start, course: course, kind: pick.kind, room: room, className: pick.className))
+        let end = ((e["end"] as? [String: Any])?["dateTime"] as? String).flatMap { iso.date(from: $0) }
+        out.append(ClassSlot(start: start, course: course, kind: pick.kind, room: room, className: pick.className, end: end))
     }
     return out
 }
