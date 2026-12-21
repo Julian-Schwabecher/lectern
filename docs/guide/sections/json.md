@@ -107,7 +107,7 @@ The draft JSON, and the `.fast.json` kept after the accurate pass, have these fi
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
 
-`acoustics` is measured on the same 16 kHz mono WAV the draft and the accurate pass read. It does not change the audio or the words. `quality` is still the transcript rating (words a minute, and how often the accurate model kept the draft).
+`acoustics` is measured on the same 16 kHz mono WAV the draft and the accurate pass read, after loudness normalization. The measurement itself does not change the words. `quality` is still the transcript rating (words a minute, and how often the accurate model kept the draft).
 
 | Field | Meaning |
 |---|---|
