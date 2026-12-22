@@ -77,6 +77,9 @@ private extension AVAudioPlayer {
     }
 }
 
+/// `--uitest-ui`: a script is clicking through the windows.
+let uitestClicking = CommandLine.arguments.contains("--uitest-ui")
+
 /// Set by `--uitest-flow` so the recorder sees the file even though `env` was snapshotted at launch.
 var uitestFileMic: URL?
 
@@ -237,7 +240,7 @@ extension App {
     /// `--script` may be a flat step list, or named cases:
     ///   case ui-page-today
     ///   page Today
-    ///   expect Record
+    ///   sees Record
     /// Each named case writes `<folder>/<id>/steps.json` with its own pass/fail and timings.
     func uitestUI(out: URL, script: URL?, repeats: Int) {
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -308,19 +311,19 @@ extension App {
     private func defaultUItestScript() -> [String] {
         [
             "page Today",
-            "expect Latest lectures",
+            "sees Latest lectures",
             "snapshot today",
             "page Activity",
-            "expect Nothing is processing",
+            "sees Nothing is processing",
             "find derivative",
-            "expect Calculus",
+            "sees Calculus",
             "class Calculus",
-            "expect Limits and continuity",
+            "sees Limits and continuity",
             "class Physics",
-            "expect-not Limits and continuity",
+            "refute Limits and continuity",
             "class ",
             "page Lectures",
-            "expect Calculus",
+            "sees Calculus",
             "open-lecture 0",
             "snapshot lectures",
             "search derivative",
@@ -334,10 +337,10 @@ extension App {
             "page Models",
             "page Integrations",
             "page Recording",
-            "expect Record reminder",
+            "sees Record reminder",
             "snapshot recording",
             "page General",
-            "expect Factory reset",
+            "sees Factory reset",
             "snapshot general",
             "page Today",
             "snapshot today-end",
@@ -401,20 +404,11 @@ extension App {
             case "wait":
                 let ms = Int(arg) ?? 100
                 RunLoop.current.run(until: Date().addingTimeInterval(Double(ms) / 1000))
-            case "expect":
-                let text = window.uitestPageText()
-                if !text.localizedCaseInsensitiveContains(arg) {
-                    problems.append("expected \(arg)")
-                }
-                note = text
-            case "expect-not":
-                let text = window.uitestPageText()
-                if text.localizedCaseInsensitiveContains(arg) { problems.append("did not expect \(arg)") }
-                note = text
-            case "expect-menu":
+            case "record-menu":
+                // The menu beside Record in the toolbar. The note is what it says.
                 let titles = window.toolbarMenu()
-                if !titles.contains(arg) { problems.append("expected \(arg) in the Record menu") }
-                note = titles.joined(separator: ", ")
+                if !arg.isEmpty, !titles.contains(arg) { problems.append("the Record menu has no \(arg)") }
+                note = titles.joined(separator: " | ")
             case "snapshot":
                 let stem = arg.isEmpty ? String(format: "step-%02d", i + 1) : arg
                 window.uitestSnapshot(image: out.appendingPathComponent("\(stem).png"))
@@ -502,15 +496,18 @@ private func uitestHideOthers(_ main: NSWindow) {
     }
 }
 
-/// Every view that is showing, front window first.
-private func uitestViews(_ root: NSView?) -> [NSView] {
-    guard let root, !root.isHidden, root.alphaValue > 0 else { return [] }
-    return [root] + root.subviews.flatMap { uitestViews($0) }
+/// Every view that is showing, front window first, but none of `left` or what is in them.
+private func uitestViews(_ root: NSView?, without left: [NSView] = []) -> [NSView] {
+    guard let root, !root.isHidden, root.alphaValue > 0, !left.contains(root) else { return [] }
+    return [root] + root.subviews.flatMap { uitestViews($0, without: left) }
 }
 
-private func uitestTexts(_ root: NSView?) -> [String] {
-    uitestViews(root).compactMap { view in
+private func uitestTexts(_ root: NSView?, without left: [NSView] = []) -> [String] {
+    uitestViews(root, without: left).compactMap { view in
+        // A class in the week draws its own words, and a day of the Missed calendar its dot.
+        if view is SlotBlock || view is MonthDayButton { return view.accessibilityLabel() }
         if let popup = view as? NSPopUpButton { return popup.titleOfSelectedItem }
+        if let tabs = view as? NSSegmentedControl { return (0..<tabs.segmentCount).compactMap { tabs.label(forSegment: $0) }.joined(separator: "\n") }
         if let button = view as? NSButton { return uitestName(button) }
         if let field = view as? NSTextField {
             // Once a button has been drawn, macOS keeps its title in a field inside it. The button already said it.
@@ -561,18 +558,23 @@ private func uitestSettings(_ main: NSWindow) -> NSWindow? { (main.delegate as? 
 
 private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: URL) -> (String, String?) {
     let views = uitestRoots(window).flatMap { uitestViews($0) }
-    let table = views.compactMap { $0 as? NSTableView }.first
+    let status = window.delegate as? StatusWindow
+    let sidebar = status.map { [$0.uitestSidebar as NSView] } ?? []
+    let table = views.compactMap { $0 as? NSTableView }.first { !sidebar.contains($0) }
     func settle() {
         RunLoop.current.run(until: Date().addingTimeInterval(0.06))
         uitestHideOthers(window)
         window.contentView?.layoutSubtreeIfNeeded()
     }
-    func rows() -> [String] {
+    /// What a table says, line by line. A heading starts with "# ".
+    func list(_ table: NSTableView?) -> [String] {
         guard let table else { return [] }
         return (0..<table.numberOfRows).map { row in
-            uitestTexts(table.view(atColumn: 0, row: row, makeIfNecessary: true)).joined(separator: " | ")
+            let heading = table.delegate?.tableView?(table, isGroupRow: row) == true
+            return (heading ? "# " : "") + uitestTexts(table.view(atColumn: 0, row: row, makeIfNecessary: true)).joined(separator: " | ")
         }
     }
+    func rows() -> [String] { list(table).filter { !$0.hasPrefix("# ") } }
     /// "Use #3" is the third button called Use, from the top.
     func button(_ asked: String) -> NSButton? {
         var name = asked, nth = 1
@@ -580,10 +582,14 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
             name = String(asked[..<mark.lowerBound])
             nth = n
         }
-        let all = views.compactMap { $0 as? NSButton }.filter { !($0 is NSPopUpButton) }
-        let named = all.filter { uitestSame(uitestName($0), name) }
-        let found = named.isEmpty ? all.filter { uitestSame(uitestRowLabel($0), name) } : named
-        return nth <= found.count ? found[nth - 1] : nil
+        // The window in front first: a row called Record there is meant, not the Record button of the window behind it.
+        for root in uitestRoots(window) {
+            let all = uitestViews(root).compactMap { $0 as? NSButton }.filter { !($0 is NSPopUpButton) }
+            let named = all.filter { uitestSame(uitestName($0), name) }
+            let found = named.isEmpty ? all.filter { uitestSame(uitestRowLabel($0), name) } : named
+            if nth <= found.count { return found[nth - 1] }
+        }
+        return nil
     }
     /// A row that is clicked as a whole, such as a choice in Set up…, by its first line.
     func clickRow(_ name: String) -> ClickRow? {
@@ -591,10 +597,30 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
             row.onClick != nil && uitestTexts(row).first.map { uitestSame($0, name) } == true
         }
     }
-    func text() -> String { uitestRoots(window).flatMap { uitestTexts($0) }.joined(separator: "\n") }
+    /// A tab such as Notes, and the switch it is on.
+    func tab(_ name: String) -> (tabs: NSSegmentedControl, index: Int)? {
+        for case let tabs as NSSegmentedControl in views {
+            if let i = (0..<tabs.segmentCount).first(where: { tabs.label(forSegment: $0) == name }) { return (tabs, i) }
+        }
+        return nil
+    }
+    /// The window in front. The sidebar is left out: it says the same beside every page.
+    func text() -> String { uitestTexts(uitestRoots(window).first, without: sidebar).joined(separator: "\n") }
 
     switch cmd {
     case "click":
+        // A class in the week, by the start of what VoiceOver says: "Calculus, Monday 10:00".
+        if button(arg) == nil, let block = views.lazy.compactMap({ $0 as? SlotBlock }).first(where: { $0.accessibilityLabel()?.hasPrefix(arg) == true }) {
+            _ = block.accessibilityPerformPress()
+            settle()
+            return ("", nil)
+        }
+        if button(arg) == nil, let (tabs, i) = tab(arg) {
+            tabs.selectedSegment = i
+            tabs.sendAction(tabs.action, to: tabs.target)
+            settle()
+            return ("", nil)
+        }
         if button(arg) == nil, let row = clickRow(arg) {
             row.onClick?()
             settle()
@@ -608,6 +634,7 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         settle()
         return ("", nil)
     case "picked":
+        if let (tabs, i) = tab(arg) { return ("", tabs.selectedSegment == i ? nil : "\(arg) is not the tab that shows") }
         guard let row = clickRow(arg) else { return ("", "no choice \(arg)") }
         return ("", row.chosen == true ? nil : "\(arg) is not the one picked")
     case "enabled", "disabled":
@@ -682,7 +709,8 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         let said = uitestDialogs.last ?? ""
         return (said, said.localizedCaseInsensitiveContains(arg) ? nil : "no dialog said \(arg)")
     case "sees", "refute":
-        let said = text()
+        // What should not be there is looked for in every window.
+        let said = cmd == "sees" ? text() : uitestRoots(window).flatMap { uitestTexts($0, without: sidebar) }.joined(separator: "\n")
         let has = said.localizedCaseInsensitiveContains(arg)
         return (said, has == (cmd == "sees") ? nil : cmd == "sees" ? "nothing says \(arg)" : "\(arg) should not be there")
     case "until":
@@ -726,7 +754,11 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         settle()
         return ("", nil)
     case "dump":
-        writeJSON(["text": text(), "rows": rows(), "dialogs": uitestDialogs, "controls": uitestControls(views)],
+        let roots = uitestRoots(window), card = status?.uitestCard
+        let windows = roots.map { ["title": $0.window?.title ?? "", "text": uitestTexts($0, without: sidebar + [card].compactMap { $0 }).joined(separator: "\n")] }
+        writeJSON(["windows": windows, "sidebar": list(status?.uitestSidebar), "card": uitestTexts(card).joined(separator: "\n"),
+                   "reader": views.lazy.compactMap { $0 as? NSTextView }.first?.string ?? "", "rows": rows(), "list": list(table),
+                   "dialogs": uitestDialogs, "controls": uitestControls(uitestViews(roots.first))],
                   to: out.appendingPathComponent("\(arg.isEmpty ? "dump" : arg).dump.json"))
         return ("", nil)
     case "audit":

@@ -77,8 +77,8 @@ def crash(box: Box):
     marks = part.with_suffix(".marks.json")
     same([m["label"] for m in load_json(marks)["marks"]] if marks.exists() else [], ["this matters"], "marks beside the audio")
     from suites.ui import click_through
-    said = load_json(click_through(box, {"next": ["page Overview", "dump"]})["next"]["folder"] / "dump.dump.json")["text"]
-    expect("unsaved recording" in said, "Overview does not mention the unsaved recording")
+    said = load_json(click_through(box, {"next": ["page Today", "dump"]})["next"]["folder"] / "dump.dump.json")["windows"][0]["text"]
+    expect("unsaved recording" in said, "Today does not mention the unsaved recording")
 
 
 @case("flow", "same-minute")

@@ -46,7 +46,7 @@ def home(box: Box):
 @case("guard", "out-of-the-way")
 def out_of_the_way(box: Box):
     "Windows and dialogs that a test opens are never on the screen, never take the focus, and put nothing in the Dock."
-    script = box.write("script.txt", "\n".join(["case go", "hidden", "page Settings", "click Advanced settings…", "hidden",
+    script = box.write("script.txt", "\n".join(["case go", "hidden", "page General", "click Advanced settings…", "hidden",
                                                 "click Factory reset…", "dialog Factory reset", "hidden", "page Schedule", "hidden"]) + "\n")
     box.app("--uitest-ui", box.out, "--script", script, ok=None)
     steps = load_json(box.out / "go/steps.json")

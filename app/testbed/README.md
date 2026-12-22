@@ -22,10 +22,10 @@ It needs the Command Line Tools and `ffmpeg`. The lecture clips come from `pytho
 | `selftest` | The app's own checks (`app/selftest.sh`), one process for each part. |
 | `parser` | Every timetable in `app/testdata/parser-db`: calendars, PDFs, pasted text and photos. |
 | `lectures` | Which class a recording's name leads to, and what a search on Lectures finds. |
-| `ui` | Every page of the window: what it says, its layout at three sizes, in light and in dark. |
+| `ui` | Every page of the window and of Settings: what it says, its layout at three sizes, in light and in dark. |
 | `windows` | What the controls do: models, cloud clients, naming, the menu, the schedule, Set up…, Factory reset, the reminder, and files that change while the window is open. |
 | `flow` | A real lecture clip played into the recorder, from Record to the saved file. |
-| `jobs` | The Jobs page and the draft card during a real run, and the Missed calendar. |
+| `jobs` | Activity, Today and the draft card during a real run, and the Missed calendar. |
 | `live` | The draft during a recording: every word once, a crash, the lid, a full stop. |
 | `fastpass` | The first draft: turns, subtitles, word lists, import, power settings, and what happens when something breaks. |
 | `questions` | What stays in a lecture transcript when students speak, and how loud the models hear a quiet recording. |
@@ -92,28 +92,33 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 
 ## Window scripts
 
-`Lectern --uitest-ui <folder> --script <file>` clicks through the window off screen. The `ui`, `windows` and `jobs` suites write those scripts. A control is found by its title, or by the words in its row.
+`Lectern --uitest-ui <folder> --script <file>` clicks through the window off screen. The `ui`, `windows` and `jobs` suites write those scripts. A control is found by its title, or by the words in its row, in the window in front before the ones behind it.
 
 | Step | What it does |
 |---|---|
-| `page Models` | Opens a page of the sidebar. |
+| `page Today`, `page Models` | Opens a page of the sidebar (Today, Schedule, Activity, Lectures) and closes Settings, or opens a pane of Settings (General, Recording, Models, Dictionary, Integrations) in front of it. |
 | `click Upload schedule…`, `enabled Record`, `disabled Record` | Presses a button, or checks that it can be pressed. `Use #3` is the third one with that name. |
+| `click Calculus, Monday 11:00`, `click Notes`, `picked Notes` | Clicks a class in the week, or a tab, or checks which tab shows. |
 | `click Don't wake this Mac`, `picked Don't wake this Mac` | Clicks a choice in Set up…, or checks that it is the one picked. |
 | `drop Calculus · No recording = /path` | Drops a file on the area whose text has all these words. |
 | `switch Row title = off`, `switched Row title = off` | Sets a switch, or checks it. |
 | `choose Quality = Standard (96 kbps)`, `chosen …` | Picks from a menu, or checks what is picked. |
 | `type Canvas URL = https://…`, `type End of classes = 2026-12-18` | Fills in a field, or the date beside a checkbox. |
 | `answer Reset`, `dialog text` | Names the button that closes the next dialog (it is cancelled otherwise), or checks what the last dialog said. |
-| `sees text`, `refute text`, `until 5 text` | The page, sheet or window in front says this, does not, or will within 5 seconds. |
+| `sees text`, `refute text`, `until 5 text` | The page, sheet or window in front says this, or will within 5 seconds; `refute`: no window does. The sidebar does not count: it says the same beside every page. |
 | `open-window` | Opens the window as a click on the Dock icon does, still out of sight. It then keeps itself up to date and shows the draft card. |
 | `refresh` | What the window does every 15 seconds while it is open. |
 | `remind`, `remind Record` | Asks about the class that is on, if it is time to, and presses a button of the banner. |
 | `menu`, `menu Deadline` | The menu of the menu bar item, and picks a line of it. |
-| `rows 4`, `row text` | How many rows the list has, or that one of them says this. |
-| `search text`, `open-lecture 0`, `seek-word` | The Lectures page. |
-| `record`, `stop`, `mark deadline`, `wait 500` | A recording from the sound file in `LECTERN_FILE_MIC`. |
-| `resize 720x480`, `appearance dark` | The window's size and look. |
-| `snapshot name`, `picture name`, `dump name` | The page, the window in front, or every word and control as JSON. |
+| `record-menu`, `record-menu Calculus` | The menu beside Record in the toolbar, and that it has this line. |
+| `rows 4`, `row text` | How many rows the list has, or that one of them says this. Headings such as Yesterday are not rows. |
+| `class Calculus`, `class Unsorted`, `class ` | The lectures of one class, those of none, or all of them. |
+| `search text`, `find text` | Searches on Lectures, or in the toolbar from whatever page is up. |
+| `open-lecture 0`, `seek-word` | Opens a lecture, and clicks one of its words. |
+| `sweep-list` | Drags the edge of the list over all its widths and checks the rows at each. |
+| `record`, `stop`, `mark deadline`, `wait 500` | A recording from the sound file in `LECTERN_FILE_MIC`. Without that file nothing is recorded: a script never gets to the microphone. |
+| `resize 720x480`, `appearance dark` | The size of the window in front, and the look of the windows. |
+| `snapshot name`, `picture name`, `dump name` | The page, the window in front, or every word and control as JSON: the windows from the front, the sidebar, the draft card, the list with its headings, and the text of the open lecture. |
 | `hidden` | Checks that nothing of this is on the screen, has the focus or is in the Dock. |
 | `audit name` | Layout faults of the window in front as JSON: text cut off or too faint, things that overlap or leave the window, buttons without a name. |
 

@@ -4002,6 +4002,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func start() {
         if fileMicSource() != nil { beginRecording(); return }
+        if refusedInTest() { return }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: beginRecording()
         case .notDetermined:
@@ -4010,6 +4011,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         default: micDenied()
         }
+    }
+
+    /// A click-through test records from a file or not at all. A script that hits Record by mistake must not listen to
+    /// the room or to this Mac, and must not make macOS ask for either.
+    private func refusedInTest() -> Bool {
+        guard uitestClicking else { return false }
+        dropStart()
+        status = "A click-through test records only from LECTERN_FILE_MIC"
+        return true
     }
 
     private func micDenied() {
@@ -4125,6 +4135,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func startSystemAudio() {
+        if refusedInTest() { return }
         if SystemAudioCapture.allowed {
             chooseSystemAudioApp()
             return

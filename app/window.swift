@@ -3332,13 +3332,17 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     /// The page the steps after this one read: one of the window's, or a pane of Settings. As by hand, Settings is open
     /// while one of its panes is looked at, and closed for a page of the window.
     private var uitestPage: Page = .today {
-        didSet { if uitestPage.inSettings { settingsWindow.window.orderFront(nil) } else { settingsMade?.window.orderOut(nil) } }
+        didSet { if !uitestPage.inSettings { settingsMade?.window.orderOut(nil) } }
     }
     /// The Settings window, once it was opened.
     var uitestSettings: NSWindow? { settingsMade?.window }
+    /// The sidebar, and the card that follows a draft. Neither is part of the page.
+    var uitestSidebar: NSTableView { sidebar }
+    var uitestCard: NSView? { draftToast }
 
     func uitestSelect(_ page: Page) {
-        select(page)
+        // Settings opens the way it does by hand, which also decides where the keyboard goes.
+        if page.inSettings { settingsWindow.show(page) } else { select(page) }
         uitestPage = page
         if page.inSettings { settingsWindow.window.contentView?.layoutSubtreeIfNeeded() }
         window.contentView?.layoutSubtreeIfNeeded()
@@ -3383,7 +3387,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
 
     func uitestClass(_ name: String) {
-        showLectures(name.isEmpty ? nil : name)
+        showLectures(name.isEmpty ? nil : name == "Unsorted" ? "" : name)
         uitestPage = .lectures
         window.contentView?.layoutSubtreeIfNeeded()
     }

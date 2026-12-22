@@ -1,4 +1,4 @@
-"""What the window says and does: each page's controls, the windows Settings opens, and what they leave on disk.
+"""What the window says and does: each page's controls, Settings and the windows it opens, and what they leave on disk.
 
 ui.py checks that the pages open and look right. Here a case seeds a sandbox, clicks through a script in one app
 process, and compares the whole answer: the rows a page shows, the files and settings it wrote, what it left alone.
@@ -21,7 +21,7 @@ from threading import Thread
 from bed import REPO, Box, Stuck, alone, case, expect, load_json, same, tone
 from suites.ui import faults, library
 
-SIDEBAR = ["Overview", "Jobs", "Lectures", "Schedule", "Dictionary", "Models", "Integrations", "Settings"]
+PAGES = ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "Models", "Dictionary", "Integrations"]   # from General on in Settings
 CATALOG = load_json(REPO / "models.json")
 AGENT = f"com.{getpass.getuser()}.meeting-transcriber"
 PIPELINE_AGENTS = ("", ".nightly", ".watchdog")
@@ -46,30 +46,44 @@ def drive(box: Box, *steps: str, look: str = "Light", **kw) -> dict[str, dict]:
     return {p.name.removesuffix(".dump.json"): load_json(p) for p in (out / "go").glob("*.dump.json")}
 
 
-def around_sidebar(dump: dict) -> tuple[list[str], list[str]]:
-    lines = [s for line in dump["text"].splitlines() if (s := line.strip())]
-    at = [i for i in range(len(lines)) if lines[i:i + len(SIDEBAR)] == SIDEBAR]
-    expect(at, f"the sidebar is not {SIDEBAR}: {lines[-20:]}")
-    return lines[:at[-1]], lines[at[-1] + len(SIDEBAR):]
+def words(text: str) -> list[str]:
+    return [s for line in text.splitlines() if (s := line.strip())]
 
 
 def card(dump: dict) -> list[str]:
     """The small card over the page that follows a draft: its lines and buttons, or nothing."""
-    return around_sidebar(dump)[1]
+    return words(dump["card"])
+
+
+def window_title(dump: dict) -> str:
+    """The title of the window in front, which is the name of the page."""
+    return dump["windows"][0]["title"]
 
 
 def page(dump: dict, start: str = "", end: str = "") -> list[str]:
-    """The lines on screen without the sidebar, front window first: all of them, or those between two lines."""
-    lines = around_sidebar(dump)[0]
+    """The lines of the window in front, without the sidebar and that card: all of them, or those between two lines.
+    A window behind it is read when `start` is only there."""
+    windows = [words(w["text"]) for w in dump["windows"]]
+    lines = next((w for w in windows if start in w), windows[0]) if start else windows[0]
     for mark in filter(None, (start, end)):
         expect(mark in lines, f"nothing says {mark}: {lines}")
     lines = lines[lines.index(start) + 1:] if start else lines
     return lines[:lines.index(end)] if end else lines
 
 
+def behind(dump: dict) -> list[str]:
+    """The lines of the main window, which is behind every other one."""
+    return words(dump["windows"][-1]["text"])
+
+
 def said(dump: dict, label: str) -> str:
     """The line after a label: a row's value or its subtitle."""
     return page(dump, label)[0]
+
+
+def reader(dump: dict) -> list[str]:
+    """The words of the lecture that is open, line by line. The sign in front of a mark is a picture."""
+    return [" ".join(line.replace("\ufffc", "").split()) for line in words(dump["reader"])]
 
 
 def controls(dump: dict, *kinds: str) -> dict[str, str]:
@@ -81,6 +95,11 @@ def saved_settings(box: Box) -> dict:
     """What the app keeps in its preferences, without what macOS adds."""
     out = subprocess.run(["/usr/bin/defaults", "export", box.binary.parents[3].name, "-"], capture_output=True).stdout
     return {k: v for k, v in plistlib.loads(out).items() if k.startswith(SETTINGS)}
+
+
+def preset(box: Box, key: str, *value: str) -> None:
+    """One of the app's own settings, as an earlier launch left it: ("-bool", "YES")."""
+    subprocess.run(["/usr/bin/defaults", "write", box.binary.parents[3].name, key, *value], check=True)
 
 
 def install_agents(box: Box, **env: str) -> None:
@@ -251,7 +270,7 @@ def naming_schemes(box: Box):
             "Current": "2026-10-19 15.28 Calculus – Constant multiple rule", "Course and lecture number": "2026-10-19 MAT101 04"}
     names = ["Current", *menu]
     dumps = drive(box, *(s for now, title in zip(names, names[1:]) for s in
-                         ("page Models", f"choose {now} = {title}", f"dump models {title}", "page Settings", f"dump settings {title}",
+                         ("page Models", f"choose {now} = {title}", f"dump models {title}", "page Recording", f"dump settings {title}",
                           "click Edit naming scheme…", f"dump editor {title}", "click Done")))
     for title, example in menu.items():
         models = page(dumps[f"models {title}"], "Naming scheme")
@@ -263,11 +282,11 @@ def naming_schemes(box: Box):
 @case("windows", "naming-editor")
 def naming_editor(box: Box):
     "Words typed into the name and blocks taken out of it are saved at once as a custom scheme, and are there after a restart."
-    dumps = drive(box, "page Settings", "click Edit naming scheme…", "type Scheme = Week 1", "dump typed", "click Remove",
+    dumps = drive(box, "page Recording", "click Edit naming scheme…", "type Scheme = Week 1", "dump typed", "click Remove",
                   "dump removed", "click Done", "dump closed")
     same([said(dumps["typed"], "Preview"), said(dumps["removed"], "Preview")],
          ["Week 12026-10-19 15.28 Calculus – Constant multiple rule", "Week 1 15.28 Calculus – Constant multiple rule"], "previews")
-    same(page(dumps["closed"])[:2], ["Settings", "Audio"], "the page after Done")
+    same(page(dumps["closed"])[:2], ["Audio", "Input"], "the page after Done")
     same(load_json(box.root / "naming.json"),
          {"preset": "custom", "tokens": ["text:Week 1 ", "time", "text: ", "class", "text: – ", "content"]}, "naming.json")
     dumps = drive(box, "page Models", "chosen Custom = Custom", "click Edit naming scheme…", "dump")
@@ -299,54 +318,58 @@ def timetable(box: Box, *classes: str):
         yield {"CANVAS_MCP_URL": url, "TZ": zone}, now
 
 
-# Classes that arrive fill the page only while the window is on screen, so there is nothing to wait for but time.
-READ_CLASSES = ["page Schedule", "answer Clear", "click Clear schedule", "page Settings", "page Schedule",
-                "click Use calendar", "wait 900", "refresh"]
+def read_classes(box: Box) -> list[str]:
+    """The steps that ask the hub for the classes. The button for it is there once the timetable was cleared.
+    Classes that arrive fill the page only while the window is on screen, so there is nothing to wait for but time."""
+    preset(box, "scheduleCleared", "-bool", "YES")
+    return ["page Schedule", "click Use calendar", "wait 900", "refresh"]
 
 
 @case("windows", "schedule-classes")
 def schedule_classes(box: Box):
-    "Schedule names the next class and every class once, and Overview lists what is left of today in order of time."
+    "Schedule has every class of the week once, with its times and what became of it, and Today lists today's in order of time."
     with timetable(box, "0, 07:00–08:00 · class · CHEM5 lecture L1 · Chemistry · Room 3",
                    "0, 15:00–16:00 · class · PHYS110 tutorial T1 · Physics · Lab 2",
                    "0, 11:00–12:00 · class · MATH101 lecture L1 · Calculus · Hall 1",
                    "0, 13:00–14:00 · class · MATH101 tutorial T2 · Calculus · Hall 1",
                    "0, 23:59 · due · MATH101 problem set",
                    "1, 10:00–11:00 · class · MATH101 lecture L1 · Calculus · Hall 1") as (env, now):
-        dumps = drive(box, *READ_CLASSES, "page Schedule", "dump schedule", "page Overview", "dump overview", env=env)
-    day = now.strftime("%a %b %-d")
-    same(page(dumps["schedule"], "Schedule", "Missed"),
-         ["Schedule", "Class times from", "Calendar", "Next up", f"MATH101 lecture, Hall 1 ({day} 11:00), asks at 11:10"], "Schedule")
-    lines = page(dumps["schedule"], "Next month", "Drop a timetable here")
+        dumps = drive(box, *read_classes(box), "page Schedule", "dump schedule", "page Today", "dump today", env=env)
+    today = [s for s in page(dumps["schedule"]) if f", {now:%A} " in s]
+    same(sorted(today), [f"CHEM5, {now:%A} 07:00–08:00, Room 3, No recording", f"Calculus, {now:%A} 11:00–12:00, Hall 1",
+                         f"Physics, {now:%A} 15:00–16:00, Lab 2"], "today in the week")
+    lines = page(dumps["schedule"], "Next month", "Timetable")
     missed = lines.index("Add recording…")
-    same(lines[missed - 2:], ["CHEM5", f"CHEM5 lecture, Room 3 ({day} 07:00) · No recording", "Add recording…",
+    weekly = f"{now:%a} 11:00", f"{now + dt.timedelta(days=1):%a} 10:00"
+    either = [f"MATH101 · {'; '.join(order)} · Hall 1" for order in (weekly, weekly[::-1])]   # a week can start on Sunday
+    same(lines[missed - 2:], ["CHEM5", "Today 07:00 · Lecture · Room 3 · No recording", "Add recording…",
                               "This month and last month. A recording still in the Inbox, or one that failed, still counts.",
-                              "Class list", "CHEM5", "Calculus", "Physics"], "the class that was missed, and the classes")
-    same(page(dumps["overview"], "Today", "Class times"),
-         ["Calculus", f"MATH101 lecture, Hall 1 ({day} 11:00)", "Record",
-          "Physics", f"PHYS110 tutorial, Lab 2 ({day} 15:00)", "Record"], "Today on Overview")
-    same(page(dumps["overview"])[1:3], ["Calculus", f"MATH101 lecture, Hall 1 ({day} 11:00), asks at 11:10"], "the top of Overview")
+                              "Class list", "CHEM5", "Calculus", either[either[1] in lines], "Physics", f"PHYS110 · {now:%a} 15:00 · Lab 2"],
+         "the class that was missed, and the classes")
+    same(page(dumps["schedule"], "Timetable")[:2], ["Class times from", "Calendar"], "where the times are from")
+    same(page(dumps["today"])[:3], ["Next: Calculus, today 11:00", "New recording", "Named after what is said in it. · Asks to record at 11:10"],
+         "the top of Today")
+    same(page(dumps["today"], "Schedule", "Drop a recording or a timetable anywhere on this window to add it."),
+         ["07:00", "08:00", "CHEM5", "lecture · Room 3 · No recording", "Add recording…", "11:00", "12:00", "Calculus", "MATH101 lecture · Hall 1",
+          "15:00", "16:00", "Physics", "PHYS110 tutorial · Lab 2"], "Classes on Today")
 
 
-@case("windows", "schedule-class-on-now",
-      known="while a class is on, the top of Overview has that class's name over the time and room of the next one")
+@case("windows", "schedule-class-on-now")
 def class_on_now(box: Box):
-    "During a class, the top of Overview has that class's own time and room under its name, next to its Record button."
+    "During a class, the top of Today has that class picked, with its own time and room, next to Record."
     with timetable(box, "0, 08:30–10:30 · class · MATH101 lecture L1 · Calculus · Hall 1",
                    "0, 15:00–16:00 · class · PHYS110 lecture L1 · Physics · Lab 2") as (env, now):
-        dumps = drive(box, *READ_CLASSES, "page Overview", "dump", env=env)
-    lines = page(dumps["dump"])[1:3]
-    same(lines[0], "Calculus", "the class at the top of Overview")
-    same(lines[1], f"MATH101 lecture, Hall 1 ({now:%a %b %-d} 08:30)", "the line under Calculus")
+        dumps = drive(box, *read_classes(box), "page Today", "dump", env=env)
+    same(page(dumps["dump"])[:4], ["On now, since 08:30", "Calculus", "MATH101 lecture · Hall 1", "Record"], "the top of Today")
 
 
 @case("windows", "schedule-record-now")
 def record_now(box: Box):
-    "Automatic records for the class that started last, and a one-off after it is filed on its own, without that class."
+    "Record is set to the class that started last, and a one-off after it is filed on its own, without that class."
     with timetable(box, "0, 08:01–10:00 · class · PHYS110 lecture L1 · Physics · Lab 2",
                    "0, 09:00–10:00 · class · MATH101 lecture L1 · Calculus · Hall 1") as (env, now):
-        drive(box, *READ_CLASSES, "page Overview", "choose Record now = Automatic", "record", "wait 1200", "stop",
-              "until 5 Record now", "click One-off", "until 5 Stop & save", "wait 1200", "stop",
+        drive(box, *read_classes(box), "page Today", "chosen What to record = Calculus", "record", "wait 1200", "stop",
+              "until 5 Automatic", "choose What to record = One-off recording", "click Record", "until 5 Stop & save", "wait 1200", "stop",
               env={**env, "LECTERN_FILE_MIC": tone(box.root / "tone.wav", 20)})
     names = [re.sub(r"\d{4}-\d\d-\d\d \d\d\.\d\d ", "", f) for f in box.files(box.inbox) if f.endswith((".m4a", ".caf", ".slot.json"))]
     same(names, ["Calculus.m4a", "Calculus.slot.json", "One-off/One-off.m4a"], "recordings, and the classes they are for")
@@ -357,6 +380,9 @@ def record_now(box: Box):
 
 # Google Calendar… reads the classes again after a lecture is removed there, which is the only way a script can ask for it.
 REMOVE_LECTURE = ["page Schedule", "click Google Calendar…", "click Remove", "refresh"]
+
+
+TIMETABLE = "drop a photo, PDF, or calendar file on this window"   # what the page says about dropping a timetable
 
 
 def uploaded(box: Box, **term: str) -> None:
@@ -376,14 +402,15 @@ def schedule_term(box: Box):
     says = {}
     for name, term in {"no dates": {}, "ends": {"endDate": day(3)}, "starts": {"startDate": day(12)}, "over": {"endDate": day(-1)}}.items():
         uploaded(box, **term)
-        dump = drive(box, *REMOVE_LECTURE, "page Schedule", "dump", env={"TZ": zone})["dump"]
-        says[name] = [said(dump, "Class times from"), said(dump, "Next up"), len(load_json(box.work / "classes.json"))]
-    label = lambda n: f"MATH101 lecture, Hall 1130 ({now + dt.timedelta(days=n):%a %b %-d} 15:00), asks at 15:10"
+        dumps = drive(box, *REMOVE_LECTURE, "page Schedule", "dump schedule", "page Today", "dump today", env={"TZ": zone})
+        says[name] = [said(dumps["schedule"], "Class times from"), behind(dumps["today"])[0], len(load_json(box.work / "classes.json"))]
     long = lambda n: f"{now + dt.timedelta(days=n):%b %-d}"
-    same(says, {"no dates": ["week.txt · 14 in the next 14 days", label(0), 14],
-                "ends": [f"week.txt · 4 in the next 14 days · through {long(3)}", label(0), 4],
-                "starts": [f"week.txt · starts {long(12)} · 14 classes", label(12), 14],
-                "over": [f"week.txt · ended {long(-1)}", "None in the next 14 days", 0]}, "Schedule, and the classes Lectern asks about")
+    same(says, {"no dates": ["week.txt · 14 in the next 14 days", "Next: Calculus, today 15:00", 14],
+                "ends": [f"week.txt · 4 in the next 14 days · through {long(3)}", "Next: Calculus, today 15:00", 4],
+                "starts": [f"week.txt · starts {long(12)} · 14 classes", f"Next: Calculus, {now + dt.timedelta(days=12):%a} {long(12)}, 15:00", 14],
+                "over": [f"week.txt · ended {long(-1)}", "Ready", 0]}, "Schedule, the next class on Today, and the classes Lectern asks about")
+    today = behind(dumps["today"])
+    same(today[today.index("Schedule") + 1:][:2], ["No classes today", "None in the next 14 days"], "Today with the timetable that is over")
 
 
 @case("windows", "schedule-term-dates")
@@ -394,7 +421,7 @@ def schedule_term_dates(box: Box):
     week = "".join(f"{d}\n15:00 - 16:00 MATH101 lecture\n" for d in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"))
     term = lambda: {k: v for k, v in load_json(box.work / "schedule-upload.json").items() if k.endswith("Date")}
     says = lambda dump: said(dump, "Class times from")
-    upload = ["page Schedule", f"drop Drop a timetable here = {box.write('week.txt', week)}", "until 10 End of classes"]
+    upload = ["page Schedule", f"drop {TIMETABLE} = {box.write('week.txt', week)}", "until 10 End of classes"]
     dumps = drive(box, *upload, "switch End of classes = on", f"type End of classes = {day(5)}", "refresh", "page Schedule", "dump ends",
                   "switch Start of classes = on", f"type Start of classes = {day(9)}", "dialog Those dates don't meet", "refresh", "dump refused",
                   "switched End of classes = on", "switch End of classes = off", "refresh", "dump open")
@@ -408,21 +435,28 @@ def schedule_term_dates(box: Box):
 @case("windows", "schedule-clear")
 def schedule_clear(box: Box):
     "Clear schedule asks first. Then the upload and the class names are gone, and only Use calendar brings classes back."
+    env = {"TZ": morning()[0]}
+    files = [box.work / f"{name}.json" for name in ("schedule-upload", "classes", "class-list")]
+    uploaded(box)
     box.json("work/class-list.json", ["Calculus", "Physics"])
-    files = {n: box.json(f"work/{n}", v) for n, v in {"classes.json": [], "class-list.json": ["Calculus", "Physics"],
-             "schedule-upload.json": {"fileName": "week.txt", "text": "Monday 10:00 MATH101 lecture"}}.items()}
-    before = [f.read_text() for f in files.values()]
-    dump = drive(box, "page Schedule", "click Clear schedule", "dialog Clear the class schedule?", "page Settings", "page Schedule",
-                 "dump")["dump"]
-    same([f.read_text() for f in files.values()], before, "the schedule files after Cancel")
-    same(page(dump, "Class list", "Drop a timetable here"), ["Calculus", "Physics"], "the class list after Cancel")
-    drive(box, "page Schedule", "answer Clear", "click Clear schedule")
-    same([files["schedule-upload.json"].exists(), load_json(files["classes.json"]), load_json(files["class-list.json"])],
-         [False, [], []], "the upload, the class times and the class names")
-    dumps = drive(box, "page Schedule", "sees None (cleared)", "sees No classes on the calendar yet", "dump cleared",
-                  "click Use calendar", "page Settings", "page Schedule", "dump calendar")
-    offered = {name: [c["name"] for c in dumps[name]["controls"] if c["name"] in ("Use calendar", "Clear schedule")] for name in dumps}
-    same(offered, {"cleared": ["Use calendar"], "calendar": ["Clear schedule"]}, "what is offered next")
+    drive(box, *REMOVE_LECTURE, env=env)
+    before = [load_json(f) for f in files]
+    same(len(before[1]), 14, "class times from the upload")
+    uploaded(box)
+    dump = drive(box, *REMOVE_LECTURE, "click Clear schedule", "dialog Clear the class schedule?", "page Today", "page Schedule", "dump",
+                 env=env)["dump"]
+    same([load_json(f) for f in files], before, "the schedule files after Cancel")
+    same(page(dump, "Class list", "Timetable"), ["Calculus", "MATH101 · Sun, Mon, Tue, Wed, Thu, Fri, Sat 15:00 · Hall 1130"],
+         "the class list after Cancel")
+    uploaded(box)
+    dumps = drive(box, *REMOVE_LECTURE, "answer Clear", "click Clear schedule", "page Schedule", "dump", env=env)
+    same([files[0].exists(), load_json(files[1]), load_json(files[2])], [False, [], []], "the upload, the class times and the class names")
+    dumps = {"cleared": dumps["dump"], **drive(box, "page Schedule", "dump restarted", "click Use calendar", "page Today", "page Schedule",
+                                               "dump calendar", env=env)}
+    offered = {name: [behind(dumps[name])[0], *(line for line in behind(dumps[name]) if line in ("Use calendar", "Clear schedule"))]
+               for name in dumps}
+    cleared = ["The timetable is cleared", "Use calendar"]
+    same(offered, {"cleared": cleared, "restarted": cleared, "calendar": ["No timetable yet"]}, "the page, and what it offers next")
 
 
 # ---------------------------------------------------------------- Dictionary
@@ -436,20 +470,17 @@ def dictionary_lists(box: Box):
     box.write("meetings/Vocab/Physics.txt", "@match: PHYS110\n")
     box.write("meetings/Vocab/_shared.txt", "shared word\n")
     box.write("meetings/Vocab/Friends.txt", "@noclass\nparty\n")
-    lines = page(drive(box, "page Dictionary", "dump")["dump"])[2:]
-    drop = {"Word list", "Refresh from documents", "Open word list", "No documents on this Mac yet. Refresh can read Canvas or a syllabus folder."}
-    same([s for s in lines if s not in drop],
-         ["Calculus", "Calculus", "4 terms", f"{box.vocab}/Calculus.txt".removeprefix("/private"),
-          "syllabus", "Epsilon delta", "Canvas documents", "Jacobian", "hand-edited word list", "derivative: dee ex", "Hessian",
-          "Physics", "Physics", "No terms yet", f"{box.vocab}/Physics.txt".removeprefix("/private"), "No terms gathered yet",
-          "Refresh reads this class's Canvas documents or syllabus."], "Dictionary")
+    lines = page(drive(box, "page Dictionary", "dump")["dump"])[1:]
+    about = ["No documents on this Mac yet.", "Refresh from documents", "Open word list"]
+    same(lines, ["Calculus", "4 terms", *about, "Syllabus", "Epsilon delta", "Canvas documents", "Jacobian",
+                 "Hand-edited word list", "derivative: dee ex", "Hessian", "Physics", "No terms yet", *about], "Dictionary")
 
 
 @case("windows", "dictionary-empty")
 def dictionary_empty(box: Box):
     "Without a class, Dictionary says how to get one and has no button that would do nothing."
     dump = drive(box, "page Dictionary", "dump")["dump"]
-    same(page(dump)[2:], ["Add a class to start a dictionary", "Connect Canvas on Integrations, or add a class on Schedule. "
+    same(page(dump)[1:], ["Add a class to start a dictionary", "Connect Canvas on Integrations, or add a class on Schedule. "
                           "Each class gets a word list you can refresh or edit."], "Dictionary")
     same([c["name"] for c in dump["controls"] if c["kind"] == "NSButton"], [], "buttons")
 
@@ -525,14 +556,15 @@ def canvas_connect(box: Box):
     with web(canvas) as (url, _):
         dumps = drive(box, "page Integrations", *connect(f"{url}/login?x=1", "right"), "dump")
     lines = page(dumps["dump"], "Canvas")
-    same(lines[:10], ["Canvas", f"Ada · {url}", "2 classes", "Classes", "MATH101", "Calculus I", "Remove", "PHYS110", "Mechanics", "Remove"],
-         "Canvas on Integrations")
+    same(lines[:11], ["Canvas", f"Ada · {url}", "2 classes", "Disconnect", "Classes", "MATH101", "Calculus I", "Remove", "PHYS110", "Mechanics",
+                      "Remove"], "Canvas on Integrations")
     same(lines[-1], "Connected. 2 classes.", "the message")
     account = load_json(box.work / "canvas.json")
     same([account["url"], account["user"], [c["className"] for c in account["courses"]]], [url, "Ada", ["MATH101", "PHYS110"]], "canvas.json")
     same(load_json(box.work / "canvas-token.json"), {"token": "right"}, "the token")
     same(oct((box.work / "canvas-token.json").stat().st_mode & 0o777), "0o600", "who can read the token")
-    expect("right" not in (box.work / "canvas.json").read_text() + dumps["dump"]["text"], "the token shows outside its file")
+    shown = json.dumps([dumps["dump"]["windows"], dumps["dump"]["controls"]])
+    expect("right" not in (box.work / "canvas.json").read_text() + shown, "the token shows outside its file")
 
 
 @case("windows", "canvas-classes")
@@ -556,8 +588,7 @@ def canvas_classes(box: Box):
          "the sign-in, the word lists, and a transcript of the removed class")
 
 
-@case("windows", "canvas-word-lists-page",
-      known="a class Canvas has no documents for is sent to Schedule to make word lists, and that button is on Integrations")
+@case("windows", "canvas-word-lists-page")
 def canvas_word_lists_page(box: Box):
     "When Refresh has nothing to read, the page its message names has the button it names."
     box.write("meetings/Vocab/Chess.txt", "@match: Chess\n")
@@ -577,7 +608,7 @@ def transfer_sources(box: Box):
     sys.path.insert(0, str(REPO))
     from import_transfer import SOURCE_LABELS
     labels = list(SOURCE_LABELS.values())
-    dumps = drive(box, "page Integrations", *(f"choose {a} = {b}" for a, b in zip(labels, labels[1:])), "page Settings",
+    dumps = drive(box, "page Integrations", *(f"choose {a} = {b}" for a, b in zip(labels, labels[1:])), "page General",
                   "page Integrations", "dump")
     same(controls(dumps["dump"], "NSPopUpButton")["Source"], labels[-1], "the source")
 
@@ -585,29 +616,32 @@ def transfer_sources(box: Box):
 # ---------------------------------------------------------------- Settings
 
 
-SHIPPED = {"Input": "Automatic", "Quality": "Standard (96 kbps)", "Show Lectern in the menu bar": "1", "Icon": "Microphone",
-           "Show the red dot while recording": "1", "Show the elapsed time while recording": "1",
+SHIPPED = {"Show Lectern in the menu bar": "1", "Icon": "Microphone", "Show the red dot while recording": "1",
+           "Show the elapsed time while recording": "1", "Input": "Automatic", "Quality": "Standard (96 kbps)",
            "Ask to record on this Mac when a class starts": "1", "Ask": "10 min after it starts"}
-CHANGED = {"Input": "Automatic", "Quality": "Compact (64 kbps)", "Show Lectern in the menu bar": "0", "Icon": "Waveform (off)",
-           "Show the red dot while recording": "0 (off)", "Show the elapsed time while recording": "0 (off)",
+CHANGED = {"Show Lectern in the menu bar": "0", "Icon": "Waveform (off)", "Show the red dot while recording": "0 (off)",
+           "Show the elapsed time while recording": "0 (off)", "Input": "Automatic", "Quality": "Compact (64 kbps)",
            "Ask to record on this Mac when a class starts": "0", "Ask": "at the start (off)"}
-CHANGE = ["page Settings", "choose Quality = Compact (64 kbps)", "choose Icon = Waveform", "switch Show the red dot while recording = off",
-          "switch Show the elapsed time while recording = off", "switch Show Lectern in the menu bar = off", "choose Ask = at the start",
-          "switch Ask to record on this Mac when a class starts = off", "click Amber", "click Teal"]
+CHANGE = ["page Recording", "choose Quality = Compact (64 kbps)", "choose Ask = at the start",
+          "switch Ask to record on this Mac when a class starts = off", "page General", "choose Icon = Waveform",
+          "switch Show the red dot while recording = off", "switch Show the elapsed time while recording = off",
+          "switch Show Lectern in the menu bar = off", "click Amber", "click Teal"]
+CHOICES = ["page General", "dump General", "page Recording", "dump Recording"]
 
 
-def choices(dump: dict) -> dict[str, str]:
-    return controls(dump, "NSPopUpButton", "NSSwitch")
+def choices(dumps: dict[str, dict]) -> dict[str, str]:
+    """The switches and menus of General and Recording, after the steps in CHOICES."""
+    return {**controls(dumps["General"], "NSPopUpButton", "NSSwitch"), **controls(dumps["Recording"], "NSPopUpButton", "NSSwitch")}
 
 
 @case("windows", "settings-kept")
 def settings_kept(box: Box):
     "Every switch and menu in Settings is saved as it is changed and shown again after a restart; what it turns off is greyed out."
-    same(choices(drive(box, "page Settings", "dump")["dump"]), SHIPPED, "Settings on a new Mac")
+    same(choices(drive(box, *CHOICES)), SHIPPED, "Settings on a new Mac")
     drive(box, *CHANGE)
-    dump = drive(box, "page Settings", "dump")["dump"]
-    same(choices(dump), CHANGED, "Settings after a restart")
-    same(page(dump, "App icon")[0], "Teal", "the app icon")
+    dumps = drive(box, *CHOICES)
+    same(choices(dumps), CHANGED, "Settings after a restart")
+    same(page(dumps["General"], "App icon")[0], "Teal", "the app icon")
     same(saved_settings(box), {"audioQuality": "compact", "menuBarDotOn": False, "menuBarIcon": "waveform", "menuBarOn": False,
                                "menuBarTimeOn": False, "reminderMinutes": 0, "reminderOn": False, "appIconColour": "teal"}, "preferences")
     same(box.files(box.work), ["models.json"], "Lectern's own files")
@@ -626,29 +660,29 @@ def menus(dump: dict) -> list[list[str]]:
 @case("windows", "menu-editor")
 def menu_editor(box: Box):
     "A command taken off the menu leaves both menus, can be put back, and stays so after a restart; Stop & save cannot be taken off."
-    dumps = drive(box, "page Settings", "click Customize menu…", "dump all", "click Record", "click Open Lectern", "dump fewer", "click Done",
+    dumps = drive(box, "page General", "click Customize menu…", "dump all", "click Record", "click Open Lectern", "dump fewer", "click Done",
                   "dump closed")
     same(menus(dumps["all"]), [["Every button is on the menu."], IDLE, WHILE], "the menus at first")
     fewer = [["Record", "Open Lectern"], [s for s in IDLE if s not in ("Record", "Open Lectern")], [s for s in WHILE if s != "Open Lectern"]]
     same(menus(dumps["fewer"]), fewer, "the menus without Record and Open Lectern")
-    same(page(dumps["closed"])[:2], ["Settings", "Audio"], "the page after Done")
-    again = drive(box, "page Settings", "click Customize menu…", "dump")["dump"]
+    same(page(dumps["closed"])[:2], ["Menu bar", "Show Lectern in the menu bar"], "the page after Done")
+    again = drive(box, "page General", "click Customize menu…", "dump")["dump"]
     same(menus(again), fewer, "the menus after a restart")
     removable = [c["row"] for c in again["controls"] if c["name"] == "Remove"]
     same(removable, fewer[1] + [s for s in fewer[2] if s != "Stop & save"], "commands that can be taken off")
-    drive(box, "page Settings", "click Customize menu…", "click Deadline")
-    last = menus(drive(box, "page Settings", "click Customize menu…", "dump")["dump"])
+    drive(box, "page General", "click Customize menu…", "click Deadline")
+    last = menus(drive(box, "page General", "click Customize menu…", "dump")["dump"])
     same(last, [["Record", "Deadline", "Open Lectern"], fewer[1], [s for s in fewer[2] if s != "Deadline"]], "the menus without one of the marks")
 
 
 @case("windows", "shortcut-cleared")
 def shortcut_cleared(box: Box):
     "The recording shortcut is shown as it was set, and Clear takes it away for good."
-    for key, value in {"recordHotKeyCode": 15, "recordHotKeyModifiers": (1 << 18) + (1 << 19) + (1 << 20)}.items():
-        subprocess.run(["/usr/bin/defaults", "write", box.binary.parents[3].name, key, "-int", str(value)], check=True)
+    preset(box, "recordHotKeyCode", "-int", "15")
+    preset(box, "recordHotKeyModifiers", "-int", str((1 << 18) + (1 << 19) + (1 << 20)))
     with alone("shortcut"):
-        drive(box, "page Settings", "sees ⌃⌥⌘R starts a microphone recording from any app", "click Clear", "sees No global shortcut", "disabled Clear")
-    drive(box, "page Settings", "sees No global shortcut", "refute ⌃⌥⌘R", "disabled Clear")
+        drive(box, "page Recording", "sees ⌃⌥⌘R starts a microphone recording from any app", "click Clear", "sees No global shortcut", "disabled Clear")
+    drive(box, "page Recording", "sees No global shortcut", "refute ⌃⌥⌘R", "disabled Clear")
 
 
 # ---------------------------------------------------------------- Advanced settings…
@@ -660,13 +694,13 @@ def advanced_refused(box: Box):
     install_agents(box)
     before = {n: (box.root / n).read_bytes() for n in [f"work/{f}" for f in box.files(box.work)] + [f"agents/{f}" for f in box.files(box.agents)]}
     settle = "Wait for a file to finish (seconds)"
-    dumps = drive(box, "page Settings", "click Advanced settings…", f"type {settle} = soon", "click Save", "dump word",
+    dumps = drive(box, "page General", "click Advanced settings…", f"type {settle} = soon", "click Save", "dump word",
                   f"type {settle} = -5", "click Save", "dump negative", f"type {settle} = 30",
                   "type Word list match (0–1) = high", "click Save", "dump number", "click Cancel", "dump closed",
                   "click Advanced settings…", "dump again")
     same([next(s for s in page(dumps[n]) if s.endswith("please.")) for n in ("word", "negative", "number")],
          [f"{settle}: a whole number, please."] * 2 + ["Word list match (0–1): a number, please."], "messages")
-    same(page(dumps["closed"])[:2], ["Settings", "Audio"], "the page after Cancel")
+    same(page(dumps["closed"])[:2], ["Menu bar", "Show Lectern in the menu bar"], "the page after Cancel")
     same({k: v for k, v in controls(dumps["again"], "NSTextField").items() if v}, {}, "fields after Cancel")
     same({n: (box.root / n).read_bytes() for n in before}, before, "Lectern's files and agents")
 
@@ -676,14 +710,14 @@ def advanced_saved(box: Box):
     "Saved values reach setup.json and the agents they belong to, are shown again, and Use defaults takes them out."
     install_agents(box)
     set_up(box, host="me@gpu")
-    drive(box, "page Settings", "click Advanced settings…", "type Wait for a file to finish (seconds) = 30",
+    drive(box, "page General", "click Advanced settings…", "type Wait for a file to finish (seconds) = 30",
           "choose Speaker labels = nemotron", "type Draft for too long (days) = 5", "type Least score = 0.8", "click Save")
     chosen = {"DIARIZER": "nemotron", "SETTLE_SECONDS": "30", "DRAFT_DAYS": "5"}
     setup = load_json(box.work / "setup.json")
     same([setup["advanced"], setup["host"], setup["completed"]], [chosen, "me@gpu", True], "setup.json, where a default is not written")
     pipeline = {k: chosen[k] for k in ("DIARIZER", "SETTLE_SECONDS")}
     same([agent(box, name) for name in PIPELINE_AGENTS], [pipeline, pipeline, {"DRAFT_DAYS": "5"}], "the agents")
-    dumps = drive(box, "page Settings", "click Advanced settings…", "dump saved", "click Use defaults", "click Save", "dump closed")
+    dumps = drive(box, "page General", "click Advanced settings…", "dump saved", "click Use defaults", "click Save", "dump closed")
     same({k: v for k, v in controls(dumps["saved"], "NSTextField").items() if v},
          {"Wait for a file to finish (seconds)": "30", "Draft for too long (days)": "5"}, "fields after a restart")
     same(load_json(box.work / "setup.json").get("advanced", {}), {}, "advanced values in setup.json")
@@ -701,7 +735,7 @@ def configured(box: Box) -> dict:
 
 
 # Where to save, the models, whether to wake at night, and the downloads, which in a sandbox are always done.
-SET_UP = ["page Settings", "click Set up…", *["click Continue"] * 3, "click Start"]
+SET_UP = ["page General", "click Set up…", *["click Continue"] * 3, "click Start"]
 
 
 @case("windows", "setup-unchanged")
@@ -712,15 +746,15 @@ def setup_unchanged(box: Box):
     set_up(box, when="plugged", host="me@gpu", claudeSort=True, claudeNotes=True, advanced={"SETTLE_SECONDS": "30"}, fastModel="v2",
            accurateModel="qwen06", schedule="none")
     box.json("work/models.json", {"fast": "v2", "accurate": "qwen06"})
-    drive(box, "page Settings", "switch Ask to record on this Mac when a class starts = off")
+    drive(box, "page Recording", "switch Ask to record on this Mac when a class starts = off")
     before = configured(box)
-    dumps = drive(box, "page Settings", "click Set up…", "click Not now", "dump closed", "click More settings…", "dump more", "click Cancel")
-    same(page(dumps["closed"])[:2], ["Settings", "Audio"], "the page after Not now")
+    dumps = drive(box, "page General", "click Set up…", "click Not now", "dump closed", "click More settings…", "dump more", "click Cancel")
+    same(page(dumps["closed"])[:2], ["Menu bar", "Show Lectern in the menu bar"], "the page after Not now")
     same(configured(box), before, "settings after Not now and Cancel")
     drive(box, *SET_UP)
     same(configured(box), before, "settings after Set up…")
     pages = int(next(s for s in page(dumps["more"]) if s.startswith("1 of "))[5:])
-    drive(box, "page Settings", "click More settings…", *["click Continue"] * (pages - 1), "click Finish")
+    drive(box, "page General", "click More settings…", *["click Continue"] * (pages - 1), "click Finish")
     same(configured(box), before, "settings after More settings…")
 
 
@@ -732,7 +766,7 @@ def setup_outdated(box: Box):
     set_up(box)
     drive(box, *SET_UP)
     accurate = CATALOG["accurate"][-1]
-    drive(box, "page Models", "click Parakeet v2", f"click {accurate['name']}", "page Settings",
+    drive(box, "page Models", "click Parakeet v2", f"click {accurate['name']}", "page Recording",
           "switch Ask to record on this Mac when a class starts = off")
     before = configured(box)
     same([before["models"], before["reminder"]], [{"fast": "v2", "accurate": accurate["id"]}, False], "what was picked in the window")
@@ -764,13 +798,13 @@ def setup_choices(box: Box):
     before = configured(box)
     small = CATALOG["levels"][0]
     nano = next(m["name"] for m in CATALOG["accurate"] if m["id"] == small["accurate"])
-    pick = ["page Settings", "click Set up…", "click Continue", f"click {nano}", "click Continue", "click Don't wake this Mac", "picked Don't wake this Mac", "click Continue"]
+    pick = ["page General", "click Set up…", "click Continue", f"click {nano}", "click Continue", "click Don't wake this Mac", "picked Don't wake this Mac", "click Continue"]
     drive(box, *pick, "click Back", "click Back", "click Back", "click Not now", "click More settings…", "click No classes", "click Cancel")
     same(configured(box), before, "settings after Not now and Cancel")
     drive(box, *pick, "sees Everything Lectern needs is on this Mac", "click Start")
     models = {"fast": small["fast"], "accurate": small["accurate"], "level": small["id"]}
     same(load_json(box.work / "models.json"), models, "models.json")
-    dumps = drive(box, "page Settings", "click More settings…", "click No classes", "click Continue", "click Continue",
+    dumps = drive(box, "page General", "click More settings…", "click No classes", "click Continue", "click Continue",
                   "click Only when plugged in", "click Continue", "click This Mac", "click Continue", "click Fast drafts only", "click Continue",
                   "click Write study notes", "click Continue", "dump review", "click Finish")
     same(page(dumps["review"], "Ready", "Back"),
@@ -790,7 +824,7 @@ def setup_accurate_off(box: Box):
     install_agents(box)
     set_up(box)
     accurate = next(m["name"] for m in CATALOG["accurate"] if m["id"] == CATALOG["levels"][0]["accurate"])
-    models = ["page Settings", "click Set up…", "click Continue", "click Off, keep the draft"]
+    models = ["page General", "click Set up…", "click Continue", "click Off, keep the draft"]
     dumps = drive(box, *models, "dump off", "click Continue", "dump next", "click Back", f"click {accurate}", "dump on", "click Continue", "dump night",
                   "click Back", "click Back", "click Not now")
     same([next(s for s in page(dumps[n]) if re.fullmatch(r"\d of \d", s)) for n in ("off", "next", "on", "night")],
@@ -805,10 +839,10 @@ def setup_wake_refused(box: Box):
     "When macOS does not allow the nightly wake, setup says so at the end, and the rest of the answers count."
     install_agents(box)
     set_up(box, overnight="leave")
-    dumps = drive(box, "page Settings", "click Set up…", "click Continue", "click Continue", "click Wake it at 1:30", "click Continue", "click Start",
+    dumps = drive(box, "page General", "click Set up…", "click Continue", "click Continue", "click Wake it at 1:30", "click Continue", "click Start",
                   "dump done", "click Close", "dump closed")
     expect(any(s.startswith("The wake was not set (") for s in page(dumps["done"])), f"nothing says the wake was not set: {page(dumps['done'])}")
-    same(page(dumps["closed"])[0], "Settings", "the page after Close")
+    same(page(dumps["closed"])[0], "Menu bar", "the page after Close")
     setup = load_json(box.work / "setup.json")
     same((setup["completed"], setup["overnight"]), (True, "wake"), "setup.json")
 
@@ -820,11 +854,11 @@ def setup_unfinished(box: Box):
     set_up(box, completed=False)
     small = CATALOG["levels"][0]
     nano = next(m["name"] for m in CATALOG["accurate"] if m["id"] == small["accurate"])
-    drive(box, "page Settings", "click Set up…", "click Skip", "click Continue", f"click {nano}", "click Continue", "click Wake it at 1:30",
+    drive(box, "page General", "click Set up…", "click Skip", "click Continue", f"click {nano}", "click Continue", "click Wake it at 1:30",
           "click Continue", "sees Downloading what Lectern needs")   # and the app quits here
     setup = load_json(box.work / "setup.json")
     same([setup[k] for k in ("completed", "fastModel", "accurateModel", "overnight")], [False, small["fast"], small["accurate"], "wake"], "setup.json")
-    drive(box, "page Settings", "click Set up…", "click Skip", "click Continue", "click Continue", "click Continue", "click Start", "click Close")
+    drive(box, "page General", "click Set up…", "click Skip", "click Continue", "click Continue", "click Continue", "click Start", "click Close")
     setup = load_json(box.work / "setup.json")
     same([setup[k] for k in ("completed", "overnight")], [True, "wake"], "setup.json after Start")
 
@@ -834,7 +868,7 @@ def tour(box: Box):
     "Rerun onboarding… plays its five pages forwards and back, and leaves everything as it was."
     set_up(box)
     before = {n: (box.work / n).read_text() for n in box.files(box.work)}
-    dumps = drive(box, "page Settings", "click Rerun onboarding…", "dump 1", *(s for n in range(2, 6) for s in ("click Continue", f"dump {n}")),
+    dumps = drive(box, "page General", "click Rerun onboarding…", "dump 1", *(s for n in range(2, 6) for s in ("click Continue", f"dump {n}")),
                   "click Back", "dump back")
     titles = [page(dumps[str(n)])[0] for n in range(1, 6)]
     same([len(set(titles)), page(dumps["back"])[0] == titles[3]], [5, True], "pages, and the one Back goes to")
@@ -865,12 +899,12 @@ def factory_reset(box: Box):
         box.write(name, name)
     kept = ("meetings", "fluid-models", "hf-hub")
     before = {n: (box.root / n).read_bytes() for n in box.files() if n.startswith(kept)}
-    dumps = drive(box, "page Settings", "answer Reset", "click Reset", "dialog Factory reset Lectern?",
-                  "dialog Recordings, transcripts, word lists, downloaded models, and the recordings folder stay.", "wait 300", "dump",
-                  "page Models", "page Overview")
+    dumps = drive(box, "page General", "answer Reset", "click Reset…", "dialog Factory reset Lectern?",
+                  "dialog Recordings, transcripts, word lists, downloaded models, and the recordings folder stay.", "wait 300",
+                  *CHOICES, "page Models", "page Today")
     same({n: (box.root / n).read_bytes() for n in box.files() if n.startswith(kept)}, before, "recordings, transcripts, word lists and downloads")
     same(box.files(box.work), ["2026-12-01 10.00.caf", "models.json", "setup.json"], "Lectern's own files")
-    same([choices(dumps["dump"]), page(dumps["dump"], "App icon")[0], saved_settings(box)], [SHIPPED, "Amber", {}], "Settings")
+    same([choices(dumps), page(dumps["General"], "App icon")[0], saved_settings(box)], [SHIPPED, "Amber", {}], "Settings")
     same(load_json(box.root / "naming.json"), {"preset": "current"}, "the naming scheme")
     shipped = {"CLASSIFIER": "rules", "NOTES": "0"}
     same([{k: v for k, v in agent(box, n).items() if k in keys} for n, keys in
@@ -888,36 +922,32 @@ def factory_reset(box: Box):
 
 @case("windows", "factory-reset-classes")
 def reset_classes(box: Box):
-    "After Factory reset the classes of the old timetable are gone from Schedule and Overview, and nothing asks about them."
+    "After Factory reset the classes of the old timetable are gone from Schedule and Today, and nothing asks about them."
     uploaded(box)
-    dumps = drive(box, *REMOVE_LECTURE, "page Schedule", "dump before", "page Settings", "answer Reset", "click Reset", "wait 300",
-                  "refresh", "page Schedule", "dump schedule", "page Overview", "dump overview", env={"TZ": morning()[0]})
+    dumps = drive(box, *REMOVE_LECTURE, "page Schedule", "dump before", "page General", "answer Reset", "click Reset…", "wait 300",
+                  "refresh", "page Schedule", "dump schedule", "page Today", "dump today", env={"TZ": morning()[0]})
     same(said(dumps["before"], "Class times from"), "week.txt · 14 in the next 14 days", "the timetable before the reset")
-    same([said(dumps["schedule"], "Class times from"), said(dumps["schedule"], "Next up")], ["Calendar", "None in the next 14 days"], "Schedule")
-    same(page(dumps["overview"], "Today", "Class times"), ["No classes left today", "None in the next 14 days"], "Today on Overview")
+    today = behind(dumps["today"])
+    same([behind(dumps["schedule"])[0], today[0], today[today.index("Schedule") + 1]],
+         ["No timetable yet", "Ready", "No timetable yet"], "Schedule, the top of Today, and its classes")
 
 
 @case("windows", "factory-reset-recording")
 def reset_recording(box: Box):
     "Factory reset waits while a recording runs: it says so, resets nothing, and the recording is still saved."
-    drive(box, "page Settings", "choose Quality = High (160 kbps)")
-    drive(box, "page Overview", "record", "wait 1200", "page Settings", "answer Reset", "click Reset", "dialog Stop the recording first",
-          "chosen Quality = High (160 kbps)", "stop", "wait 1200", env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 10)})
+    drive(box, "page Recording", "choose Quality = High (160 kbps)")
+    drive(box, "page Today", "record", "wait 1200", "page General", "answer Reset", "click Reset…", "dialog Stop the recording first",
+          "page Recording", "chosen Quality = High (160 kbps)", "stop", "wait 1200", env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 10)})
     same(saved_settings(box)["audioQuality"], "high", "the recording quality")
     same([f.rsplit(".", 1)[1] for f in box.files(box.inbox) if f.endswith(".m4a")], ["m4a"], "recordings in the Inbox")
 
 
-# ---------------------------------------------------------------- Overview
+# ---------------------------------------------------------------- Today and Activity
 
 
-def flight(dump: dict) -> dict[str, str]:
-    lines = page(dump, "In flight", "Today")
-    return dict(zip(lines[::2], lines[1::2]))
-
-
-@case("windows", "overview-waiting")
-def overview_waiting(box: Box):
-    "Overview counts what waits, says every problem the watchdog finds, and that the GPU host does not answer."
+@case("windows", "activity-waiting")
+def activity_waiting(box: Box):
+    "Activity lists what waits and what failed and says that the GPU host does not answer; both pages have every problem the watchdog finds."
     now = int(time.time())
     box.write("caches/meeting-transcriber.status", f"inbox {now - 900} a.m4a\ninbox {now} gone.m4a\ndraft {now} 1200 Calculus/x.json\n")
     for name in ("one.m4a", "two.wav", "why.txt", ".hidden.m4a"):
@@ -929,43 +959,61 @@ def overview_waiting(box: Box):
     install_agents(box, ACCURATE_HOST="me@gpu")
     for name, text in {"a.json": "{}", "b.json": '{"failed": "x"}', "unreachable": ""}.items():
         box.write(f"caches/meeting-transcriber-remote/{name}", text)
-    dump = drive(box, "page Overview", "dump")["dump"]
-    same(page(dump)[1:5], ["Needs attention", *problems, "Record"], "the top of Overview")
-    same(flight(dump), {"Inbox": "2 waiting", "Drafts": "1 waiting for the accurate pass", "Failed": "2 recordings",
-                        "Accurate pass": "GPU host unreachable, drafts wait (me@gpu), 1 out", "Last run": "just now"}, "In flight")
+    box.write("caches/meeting-transcriber-nightly.ran", "")
+    dumps = drive(box, "page Today", "dump today", "page Activity", "dump activity")
+    lines = page(dumps["today"])
+    same([lines[:4], lines[lines.index("2 recordings failed") + 1]], [["Needs attention", *problems, "Activity"], "one.m4a, two.wav"], "Today")
+    activity = dumps["activity"]
+    same(page(activity, "", "Now"), ["Needs attention", *problems, "Open log"], "the top of Activity")
+    same(page(activity, "Waiting", "one.m4a"), ["b c.m4a", "Arrived just now", "For its draft", "a.m4a", "Arrived 15 min ago", "For its draft",
+                                                "x", "Draft just now", "For the accurate pass", "Failed"], "Waiting")
+    same(page(activity, "Now", "Waiting"), ["a", "Accurate pass", "On the GPU host"], "Now")
+    same(page(activity, "Failed", "Accurate pass"), ["one.m4a", "Moved to Failed", "Failed", "two.wav", "Moved to Failed", "Failed",
+                                                     "b", "The GPU host did not finish this lecture.", "Failed"], "Failed")
+    same(page(activity, "The GPU host did not finish this lecture.")[1:6],
+         ["Accurate pass", "GPU host unreachable, drafts wait (me@gpu), 1 out", "Run now", "Last run", "just now"], "Accurate pass")
+    expect("Activity | 2" in activity["sidebar"], f"the sidebar does not count what failed: {activity['sidebar']}")
 
 
 WATCHDOGS = {"silent": ("exit 1", "The watchdog printed nothing"), "missing": (None, "watchdog.sh is missing")}
 for name, (body, says) in WATCHDOGS.items():
-    @case("windows", f"overview-watchdog-{name}", args=(body, says))
-    def overview_watchdog(box: Box, body, says):
-        "A watchdog that cannot answer is a problem on Overview, never All good."
+    @case("windows", f"attention-watchdog-{name}", args=(body, says))
+    def attention_watchdog(box: Box, body, says):
+        "A watchdog that cannot answer is a problem on Today, and never silence."
         script = box.root / "watchdog.sh"
         script.write_text(f"#!/bin/zsh -f\n{body}\n") if body else script.unlink()
-        lines = page(drive(box, "page Overview", "dump")["dump"])
-        same([lines[1], lines[2][:len(says)]], ["Needs attention", says], "the top of Overview")
+        lines = page(drive(box, "page Today", "dump")["dump"])
+        same([lines[0], lines[1][:len(says)]], ["Needs attention", says], "the top of Today")
 
 
-@case("windows", "overview-unsaved")
-def overview_unsaved(box: Box):
-    "Recordings a crash left unsaved are counted on Overview and left where they are; an empty file is not one."
+@case("windows", "record-menu")
+def record_menu(box: Box):
+    "The menu beside Record in the toolbar offers every class and a one-off recording, from any page."
+    box.json("work/class-list.json", ["Calculus", "Physics"])
+    drive(box, "page Activity", "record-menu")
+    same(notes(box, "record-menu"), ["Calculus | Physics | One-off Recording | Record System Audio"], "the Record menu")
+
+
+@case("windows", "attention-unsaved")
+def attention_unsaved(box: Box):
+    "Recordings a crash left unsaved are counted on Today and left where they are; an empty file is not one."
     names = ["2026-12-01 10.00.caf", "2026-12-02 11.00.m4a"]
     for name in names:
         tone(box.work / name, 2)
     box.write("work/empty.caf", "")
-    lines = page(drive(box, "page Overview", "dump")["dump"])
-    same(lines[2], "2 unsaved recording(s) in Application Support/Lectern: see README “Recovering”", "the message")
+    lines = page(drive(box, "page Today", "dump")["dump"], "Record", "Classes")
+    same(lines[-1], "2 unsaved recording(s) in Application Support/Lectern: see README “Recovering”", "the message under Record")
     expect(all((box.work / n).stat().st_size > 1000 for n in names), "an unsaved recording was touched")
 
 
-@case("windows", "overview-active")
-def overview_active(box: Box):
-    "While another process runs the accurate pass, Overview says so and does not offer to start a second one."
+@case("windows", "accurate-active")
+def accurate_active(box: Box):
+    "While another process runs the accurate pass, Activity says so and does not offer to start a second one."
     with open(box.caches / "meeting-transcriber-nightly.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        dump = drive(box, "page Overview", "disabled Accurate pass running…", "dump")["dump"]
-    same(flight(dump)["Accurate pass"], "Processing", "the accurate pass")
-    drive(box, "page Overview", "enabled Run accurate pass now")
+        dump = drive(box, "page Activity", "disabled Running…", "dump")["dump"]
+    same(page(dump, "Now")[:3], ["Accurate pass", "On this Mac", "Processing"], "what Activity says is going on")
+    drive(box, "page Activity", "enabled Run now")
 
 
 RUNS = {"done": ('print("2026-12-21 10:00:00 accurate pass: upgraded 2 transcript(s), 0 draft(s) left")',
@@ -977,32 +1025,38 @@ RUNS = {"done": ('print("2026-12-21 10:00:00 accurate pass: upgraded 2 transcrip
         "killed": ('print("2026-12-21 10:00:00 accurate pass: 2026-09-07 10.00 Calculus (cohere, class: Calculus)")\ntime.sleep(0.3)\n'
                    "os.kill(os.getpid(), 9)", "Accurate pass failed: see the log")}
 for name, (body, says) in RUNS.items():
-    @case("windows", f"overview-run-{name}", args=(body, says), known="" if name != "killed" else
-          "when the pipeline process itself dies during an accurate pass started from Overview, Overview shows the last lecture's name as if it had worked; a model process that is killed is reported as FAILED")
-    def overview_run(box: Box, body, says):
-        "A pass started from Overview is shown while it runs, and then what came of it; the log has its output."
+    @case("windows", f"accurate-run-{name}", args=(body, says), known="" if name != "killed" else
+          "when the pipeline process itself dies during an accurate pass started from Activity, Activity shows the last lecture's name as if it had worked; a model process that is killed is reported as FAILED")
+    def accurate_run(box: Box, body, says):
+        "A pass started from Activity is shown while it runs, and then what came of it; the log has its output."
         script = box.write("stub/transcribe_meetings.py", "import atexit, json, os, sys, time\natexit.register(time.sleep, 0.2)\n"
                            f"json.dump(sys.argv[1:], open({str(box.out / 'args.json')!r}, 'w'))\ntime.sleep(2)\n{body}\n")
-        dumps = drive(box, "open-window", "page Overview", "click Run accurate pass now", "until 5 Accurate pass running…",
-                      "disabled Accurate pass running…", "dump during", "until 15 Run accurate pass now", "enabled Run accurate pass now", "dump after", env={"TRANSCRIBER": script})
+        dumps = drive(box, "open-window", "page Activity", "click Run now", "until 5 Running…", "disabled Running…", "dump during",
+                      "until 15 Run now", "enabled Run now", "dump after", env={"TRANSCRIBER": script})
+        during = page(dumps["during"], "Now")
+        same(during[:3], ["Accurate pass", "On this Mac", "Processing"], "Now while it runs")
         # The first is what a click says, the second what the next look at the pipeline says.
-        expect(page(dumps["during"])[2] in ("Accurate pass running", "The accurate pass is running."), f"the top of Overview while it runs: {page(dumps['during'])[:4]}")
-        same(flight(dumps["during"])["Accurate pass"], "Processing", "In flight while it runs")
-        same(page(dumps["after"])[2], says, "what came of it")
+        said_so = during[during.index("Running…") + 1]
+        expect(said_so in ("Accurate pass running", "The accurate pass is running."), f"beside the button while it runs: {said_so}")
+        same(page(dumps["after"], "Run now")[0], says, "what came of it")
         same(load_json(box.out / "args.json"), ["--nightly", "--force"], "how the pipeline was started")
         log = (box.home / "Library/Logs/meeting-transcriber.log").read_text()
         expect(body.split('"')[1] in log, f"the log says {log!r}")
 
 
-@case("windows", "overview-accurate-off",
-      known="Overview says the accurate pass runs on this Mac overnight when it is turned off, or given to a cloud client")
-def overview_accurate_off(box: Box):
-    "Overview does not promise an overnight pass on this Mac when there is none."
+@case("windows", "accurate-place-off", known="Activity says the accurate pass runs on this Mac overnight when it is turned off")
+def accurate_place_off(box: Box):
+    "Activity does not promise an overnight pass when the accurate pass is turned off."
     box.json("work/models.json", {"fast": "v2", "accurate": "off"})
-    off = flight(drive(box, "page Overview", "dump")["dump"])["Accurate pass"]
+    where = page(drive(box, "page Activity", "dump")["dump"], "Accurate pass")[0]
+    expect(not where.startswith("On this Mac"), f"Activity says {where}")
+
+
+@case("windows", "accurate-place-cloud")
+def accurate_place_cloud(box: Box):
+    "Activity names the cloud client that does the accurate pass, and when."
     clients(box, accurate="c1")
-    cloud = flight(drive(box, "page Overview", "dump")["dump"])["Accurate pass"]
-    same([s for s in (off, cloud) if s.startswith("On this Mac")], [], "where Overview says the pass runs, once off and once in the cloud")
+    same(page(drive(box, "page Activity", "dump")["dump"], "Accurate pass")[0], "On Groq, as soon as a draft is ready", "where the pass runs")
 
 
 # ---------------------------------------------------------------- Lectures
@@ -1034,13 +1088,16 @@ def limits(box: Box) -> None:
 def lecture_read(box: Box):
     "An open lecture shows its chapters, slides, speakers, marks and maths in order of time, and a word seeks the recording to itself."
     limits(box)
-    dumps = drive(box, "page Lectures", "rows 1", "row Calculus – limits | Final | Mon Sep 7, 10:00 · Audio good", "open-lecture 0", "dump")
-    lines = page(dumps["dump"])
-    same(lines[lines.index("00:00 / 1:01:40") + 1:],
-         ["Notes", "Slides…", "Copy transcript", "Share…", "Show file", "Limits", "▸ Slides: week 1, page 4", "Instructor  00:00",
-          "The limit of x² is four", "Mark  00:02  this matters", "Student 1  00:04", "[unclear] why is that", "Continuity",
-          "Instructor  1:00:00", "because it is continuous", "Mark  1:00:01  deadline"], "the lecture")
-    expect("Mon Sep 7, 10:00 · Calculus · Audio good · 1:01:40 · Slides: week 1.pdf" in lines, f"the line under the title: {lines}")
+    dump = drive(box, "resize 1200x800", "page Lectures", "rows 1", "open-lecture 0", "dump")["dump"]
+    same(dump["list"], ["# September", "limits | Calculus · Mon Sep 7 · 1 h 2 min"], "the list")
+    same(reader(dump), ["Limits", "▸ Slides: week 1, page 4", "Instructor", "00:00 The limit of x² is four", "00:02 This matters", "Student 1",
+                        "00:04 [unclear] why is that", "Continuity", "Instructor", "1:00:00 because it is continuous", "1:00:01 Deadline"],
+         "the lecture")
+    about = page(dump, "Calculus · Mon Sep 7, 10:00 · 1 h 2 min · Audio good · Slides: week 1.pdf")
+    same(about[:about.index("Chapters")], ["Final", "Transcript", "Notes", "Slides…", "Copy transcript", "Share…", "Show file", "Contents",
+                                           "Back 15 seconds", "Play", "Forward 15 seconds", "00:00", "1:01:40", "1×"], "what is above the text")
+    same(about[about.index("Chapters"):], ["Chapters", "00:00", "Limits", "1:00:00", "Continuity", "Your marks", "00:02", "This matters",
+                                           "1:00:01", "Deadline", "Questions", "00:04", "[unclear] why is that"], "the contents beside the text")
 
 
 @case("windows", "lecture-seek")
@@ -1052,15 +1109,14 @@ def lecture_seek(box: Box):
     same(steps[-3]["note"], "seek 1.50 player 1.50", "the word's time and the player's")
 
 
-@case("windows", "lecture-notes", known="the Notes button does nothing visible: the page keeps showing the transcript (and Copy then takes the notes)")
+@case("windows", "lecture-notes")
 def lecture_notes(box: Box):
     "Notes shows the study notes in place of the transcript, and Transcript goes back."
     limits(box)
-    dumps = drive(box, "page Lectures", "open-lecture 0", "click Notes", "dump notes")
-    lines = page(dumps["notes"], "Show file")
-    same(lines, ["# Study notes", "A limit is x²."], "the page after Notes")
-    dumps = drive(box, "page Lectures", "open-lecture 0", "click Notes", "click Transcript", "dump")
-    expect("The limit of x² is four" in page(dumps["dump"]), "Transcript does not bring the words back")
+    dumps = drive(box, "page Lectures", "open-lecture 0", "picked Transcript", "enabled Copy transcript", "dump first", "click Notes", "picked Notes",
+                  "enabled Copy notes", "dump notes", "click Transcript", "picked Transcript", "dump back")
+    same(reader(dumps["notes"]), ["Study notes", "A limit is x²."], "the page after Notes")
+    same(reader(dumps["back"]), reader(dumps["first"]), "the page after Transcript")
 
 
 NOTHING = ["This recording has no transcript text yet."]
@@ -1072,7 +1128,7 @@ DAMAGED = {
     "odd types": ('{"duration":"12","turns":[{"speaker":null,"start":"1.5","text":"odd"},{"text":" "},7],"marks":[{"label":"m"},{"t":3}],'
                   '"chapters":[{"turn":9,"heading":"Beyond"}]}', None),
     "an old draft": ('{"turns":[{"speaker":"SPEAKER_00","start":0,"end":3,"text":"[unclear] from version one"}]}',
-                     ["SPEAKER_00  00:00", "[unclear] from version one"])}
+                     ["SPEAKER_00", "00:00 [unclear] from version one"])}
 
 
 @case("windows", "lecture-damaged")
@@ -1084,27 +1140,33 @@ def lecture_damaged(box: Box):
               "# Calculus\n\n---\n\nwords from the Markdown\n")
     newest_first = list(reversed(DAMAGED))
     dumps = drive(box, "page Lectures", *(s for i in range(len(DAMAGED)) for s in (f"open-lecture {i}", f"dump {i}")))
-    same([r.split(" | ")[:2] for r in dumps["0"]["rows"]], [[f"Calculus – {n}", "Draft"] for n in newest_first], "rows")
+    same([r.split(" | ")[:2] for r in dumps["0"]["rows"]], [[n, "Draft"] for n in newest_first], "rows")
     for i, name in enumerate(newest_first):
         want = DAMAGED[name][1]
         if want:
-            same(page(dumps[str(i)], "Show file"), want, f"the lecture that is {name}")
+            same(reader(dumps[str(i)]), want, f"the lecture that is {name}")
 
 
 @case("windows", "lecture-list")
 def lecture_list(box: Box):
-    "The list is newest first across classes, undated ones last, without kept drafts; the class menu has the unsorted ones apart."
+    "The list is newest first across classes, under the day or month, undated ones last, without kept drafts; a class shows its own, and so do the unsorted."
     turns = {"turns": [{"speaker": "A", "start": 0, "end": 1, "text": "hello"}]}
     for name, engine in {"Physics/2026-09-08 09.00 Physics – units": "qwen3-asr", "Calculus/2026-09-08 10.00 Calculus – chain rule": "",
-                         "Calculus/2026-08-30 10.00 Calculus": "cloud-asr", "voice memo": "import",
+                         "Calculus/2025-08-30 10.00 Calculus": "cloud-asr", "voice memo": "import",
                          "2026-09-09 08.00 Coffee": "cohere-asr"}.items():
         box.json(f"meetings/Transcripts/{name}.json", {"engine": engine, **turns})
-    box.json("meetings/Transcripts/Calculus/2026-08-30 10.00 Calculus.fast.json", turns)
-    dumps = drive(box, "page Lectures", "dump all", "choose All classes = Unsorted", "dump unsorted", "choose Unsorted = Physics", "dump physics")
-    rows = ["Coffee | Final | Wed Sep 9, 08:00 · Unsorted · Accurate", "Calculus – chain rule | Draft | Tue Sep 8, 10:00 · Fast draft",
-            "Physics – units | Final | Tue Sep 8, 09:00 · Accurate", "Calculus | Final | Sun Aug 30, 10:00 · Accurate",
-            "voice memo | Draft | Unsorted · Imported text"]
-    same([dumps[n]["rows"] for n in ("all", "unsorted", "physics")], [rows, [rows[0], rows[4]], [rows[2]]], "rows")
+    box.json("meetings/Transcripts/Calculus/2025-08-30 10.00 Calculus.fast.json", turns)
+    recent = [dt.datetime.now() - dt.timedelta(days=d) for d in (0, 1, 3)]
+    for day in recent:
+        box.json(f"meetings/Transcripts/Chess/{day:%Y-%m-%d} 00.00 Chess.json", {"engine": "cohere-asr", **turns})
+    dumps = drive(box, "page Lectures", "dump all", *(s for c in ("Unsorted", "Physics") for s in (f"class {c}", f"dump {c}")))
+    same(dumps["all"]["list"], ["# Today", "Chess | Chess · 00:00", "# Yesterday", "Chess | Chess · 00:00",
+                                "# Last 7 days", f"Chess | Chess · {recent[2]:%a} 00:00",
+                                "# September", "Coffee | Unsorted · Wed Sep 9", "chain rule | Draft | Calculus · Tue Sep 8", "units | Physics · Tue Sep 8",
+                                "# August 2025", "Calculus | Calculus · Sat Aug 30", "# No date", "voice memo | Draft | Unsorted"], "every lecture")
+    same([dumps[c]["list"] for c in ("Unsorted", "Physics")],
+         [["# September", "Coffee | Wed Sep 9", "# No date", "voice memo | Draft"], ["# September", "units | Tue Sep 8"]], "one class at a time")
+    same([window_title(dumps[c]) for c in ("Unsorted", "Physics")], ["Unsorted", "Physics"], "the title of the window")
 
 
 def shelf(box: Box) -> list[str]:
@@ -1116,11 +1178,11 @@ def shelf(box: Box) -> list[str]:
 
 
 def reading(dump: dict) -> str:
-    """The words of the lecture that is open."""
-    return page(dump, "Show file")[-1]
+    """The last words of the lecture that is open, without their time."""
+    return reader(dump)[-1].split(" ", 1)[1]
 
 
-@case("windows", "lecture-stays-open-when-one-arrives", known="a transcript that arrives closes the lecture being read and opens the one at the top")
+@case("windows", "lecture-stays-open-when-one-arrives")
 def stays_open_new(box: Box):
     "A new transcript goes on top of the list; the lecture that is being read stays open."
     shelf(box)
@@ -1130,11 +1192,11 @@ def stays_open_new(box: Box):
     same([reading(dumps[n]) for n in ("before", "after")], ["the words of 2026-09-07"] * 2, "the open lecture")
 
 
-@case("windows", "lecture-stays-open-in-a-search", known="clearing the search closes the lecture being read and opens the one at the top")
+@case("windows", "lecture-stays-open-in-a-search")
 def stays_open_search(box: Box):
     "A search that still lists the lecture being read leaves it open."
     shelf(box)
-    dumps = drive(box, "page Lectures", "open-lecture 2", "dump before", "type Search recordings = 2026-09-06", "dump one", "type Search recordings =", "dump all")
+    dumps = drive(box, "page Lectures", "open-lecture 2", "dump before", "find 2026-09-06", "dump one", "find ", "dump all")
     same([len(dumps[n]["rows"]) for n in dumps], [4, 1, 4], "lectures in the list")
     same([reading(dumps[n]) for n in dumps], ["the words of 2026-09-06"] * 3, "the open lecture")
 
@@ -1143,8 +1205,8 @@ def stays_open_search(box: Box):
 def lecture_none(box: Box):
     "Before the first recording, Lectures says when transcripts will show up and has nothing to click."
     dump = drive(box, "page Lectures", "rows 0", "dump")["dump"]
-    same(page(dump)[-1], "Transcripts show up here once a recording has been through the fast pass.", "Lectures")
-    same([c["name"] for c in dump["controls"] if c["kind"] == "NSButton" and c["name"] not in ("", "search")], [], "buttons")
+    same(page(dump), ["No lectures yet", "Record a class, or drop a recording on this window. Its transcript shows up here a few minutes later."],
+         "Lectures")
 
 
 @case("windows", "lecture-upgraded")
@@ -1161,7 +1223,7 @@ def lecture_upgraded(box: Box):
     writer.start()
     dumps = drive(box, "page Lectures", "open-lecture 0", "dump before", "wait 1800", "open-lecture 1", "open-lecture 0", "dump after")
     writer.join()
-    same([page(dumps[n], "Show file")[-1] for n in ("before", "after")], ["the draft words", "the accurate words"], "the words")
+    same([reading(dumps[n]) for n in ("before", "after")], ["the draft words", "the accurate words"], "the words")
 
 
 def changes(box: Box, *steps: dict[str, str], gone: Path = Path("/nowhere")) -> None:
@@ -1186,7 +1248,7 @@ def transcript(text: str, **more) -> str:
 
 @case("windows", "refresh")
 def refresh(box: Box):
-    "While the window is open, the list, the open lecture and Overview follow what the pipeline writes."
+    "While the window is open, the list, the open lecture and Activity follow what the pipeline writes."
     draft, new = (f"meetings/Transcripts/{n}.json" for n in ("Calculus/2026-09-07 10.00 Calculus", "Physics/2026-09-08 09.00 Physics – units"))
     status, now = "caches/meeting-transcriber.status", int(time.time())
     box.write(draft, transcript("the draft words"))
@@ -1194,14 +1256,15 @@ def refresh(box: Box):
     arrived = box.write("meetings/Inbox/new.m4a", "x")
     changes(box, {draft: transcript("the accurate words", engine="cohere-asr"), status: ""},
             {new: transcript("the new lecture")}, gone=arrived)
-    dumps = drive(box, "page Overview", "dump two waiting", "page Lectures", "open-lecture 0", "dump draft", "refresh", "dump accurate",
-                  "refresh", "dump new", "page Overview", "dump none waiting")
-    final = "Calculus | Final | Mon Sep 7, 10:00 · Accurate"
+    dumps = drive(box, "page Activity", "dump two waiting", "page Lectures", "open-lecture 0", "dump draft", "refresh", "dump accurate",
+                  "refresh", "dump new", "page Activity", "dump none waiting")
+    final = "Calculus | Calculus · Mon Sep 7"
     same([dumps[n]["rows"] for n in ("draft", "accurate", "new")],
-         [["Calculus | Draft | Mon Sep 7, 10:00 · Fast draft"], [final], ["Physics – units | Draft | Tue Sep 8, 09:00 · Fast draft", final]], "rows")
-    same([page(dumps[n], "Show file")[-1] for n in ("draft", "accurate")], ["the draft words", "the accurate words"], "the open lecture")
-    same([[flight(dumps[n])[k] for k in ("Inbox", "Drafts")] for n in ("two waiting", "none waiting")],
-         [["1 waiting", "1 waiting for the accurate pass"], ["Empty", "None waiting"]], "In flight on Overview")
+         [["Calculus | Draft | Calculus · Mon Sep 7"], [final], ["units | Draft | Physics · Tue Sep 8", final]], "rows")
+    same([reading(dumps[n]) for n in ("draft", "accurate", "new")], ["the draft words", "the accurate words", "the accurate words"], "the open lecture")
+    same(page(dumps["two waiting"], "Waiting", "Accurate pass"), ["new.m4a", "Arrived just now", "For its draft",
+                                                                  "Calculus", "Draft just now", "For the accurate pass"], "what waits at first")
+    expect("Waiting" not in page(dumps["none waiting"]), f"Activity still has something waiting: {page(dumps['none waiting'])}")
 
 
 def open_while(box: Box, *arrives: dict[str, str]) -> dict[str, dict]:
@@ -1211,13 +1274,12 @@ def open_while(box: Box, *arrives: dict[str, str]) -> dict[str, dict]:
     return drive(box, "page Lectures", "open-lecture 0", "dump 0", *(s for n in range(1, len(arrives) + 1) for s in ("refresh", f"dump {n}")))
 
 
-@case("windows", "refresh-newer-lecture",
-      known="when a newer lecture arrives, the window leaves the lecture being read and opens the one that is now in its row")
+@case("windows", "refresh-newer-lecture")
 def refresh_newer(box: Box):
     "A lecture that is being read stays open when a newer one arrives above it in the list."
     dumps = open_while(box, {"meetings/Transcripts/Physics/2026-09-08 09.00 Physics.json": transcript("the new lecture")})
     same(len(dumps["1"]["rows"]), 2, "rows after it arrived")
-    same(page(dumps["1"], "Show file")[-1], "the words of one model", "the open lecture")
+    same(reading(dumps["1"]), "the words of one model", "the open lecture")
 
 
 @case("windows", "refresh-second-pass",
@@ -1225,30 +1287,29 @@ def refresh_newer(box: Box):
 def refresh_second_pass(box: Box):
     "An open lecture shows the words of a second accurate pass."
     dumps = open_while(box, {f"{LIMITS}.json": transcript("the words of another model", engine="cohere-asr")})
-    same(page(dumps["1"], "Show file")[-1], "the words of another model", "the open lecture")
+    same(reading(dumps["1"]), "the words of another model", "the open lecture")
 
 
-@case("windows", "refresh-notes", known="study notes written while their lecture is open bring no Notes button until another lecture is opened")
+@case("windows", "refresh-notes", known="study notes written while their lecture is open bring no Notes tab until another lecture is opened")
 def refresh_notes(box: Box):
     "An open lecture offers its study notes once they are written."
     dumps = open_while(box, {f"{LIMITS}.notes.md": "# Study notes\n"})
-    same(["Notes" in page(dumps[n]) for n in ("0", "1")], [False, True], "whether there is a Notes button, before and after")
+    same(["Notes" in page(dumps[n]) for n in ("0", "1")], [False, True], "whether there is a Notes tab, before and after")
 
 
 # ---------------------------------------------------------------- the windows Settings opens
 
 
 OPENED = {"Set up…": 3, "More settings…": 7, "Rerun onboarding…": 5, "Advanced settings…": 1, "Edit naming scheme…": 1, "Customize menu…": 1}
-HELP = "in Advanced settings…, the help of Semantic similarity is two lines tall and needs three, so its end is cut off"
 for title, count in OPENED.items():
-    @case("windows", f"layout-{title.lower().replace(' ', '-').removesuffix('…')}", args=(title, count),
-          known=HELP if title == "Advanced settings…" else "")
+    @case("windows", f"layout-{title.lower().replace(' ', '-').removesuffix('…')}", args=(title, count))
     def opened_layout(box: Box, title, count):
         "In light and in dark, no text in the window is cut off, faint, outside it or on top of another, and every button has a name."
         set_up(box)
         for look in ("light", "dark"):
             steps = [s for n in range(1, count + 1) for s in ("click Continue", f"audit {look} {n}")][1:]
-            drive(box, f"appearance {look}", "page Settings", f"click {title}", *steps, look=look.capitalize())
+            pane = "Recording" if title == "Edit naming scheme…" else "General"
+            drive(box, f"appearance {look}", f"page {pane}", f"click {title}", *steps, look=look.capitalize())
         found = {p.name: faults(p) for p in box.out.glob("window-*/go/*.audit.json")}
         same(len(found), 2 * count, "pages looked at")
         same({name: f for name, f in found.items() if f}, {}, "layout faults")
@@ -1270,9 +1331,9 @@ def reminder(box: Box):
     on = f"0, {start:%H:%M}–{start + dt.timedelta(hours=1):%H:%M} · class ·"
     with timetable(box, f"{on} MATH101 lecture L1 · Calculus · Hall 1", f"{on} PHYS110 lecture L1 · Physics · Lab 2") as (env, _):
         env["LECTERN_FILE_MIC"] = tone(box.root / "tone.wav", 20)
-        drive(box, *READ_CLASSES, "remind Not now", env=env)
-        drive(box, *READ_CLASSES, "remind Record", "wait 1200", "stop", "remind", env=env)
-    asked = [f"Record the {c} lecture? | Started {start:%H:%M} in {room} · saved as “{name}” | Record | Not now"
+        drive(box, *read_classes(box), "remind Not now", env=env)
+        drive(box, *read_classes(box), "remind Record", "wait 1200", "stop", "remind", env=env)
+    asked = [f"Record the {c} lecture? | Started {start:%H:%M} in {room} · saved as “{name}” | Not now | Record"
              for c, room, name in (("MATH101", "Hall 1", "Calculus"), ("PHYS110", "Lab 2", "Physics"))]
     same(notes(box, "remind"), [*asked, ""], "what the reminder said each time")
     same([f[17:] for f in box.files(box.inbox) if f.endswith((".m4a", ".slot.json"))], ["Physics.m4a", "Physics.slot.json"], "recordings")
@@ -1282,8 +1343,8 @@ def reminder(box: Box):
 def menu_warning(box: Box):
     "The menu bar menu warns about a recording that the lid cut short, and not about one that was stopped."
     sound = tone(box.root / "tone.wav", 20)
-    drive(box, "page Overview", "record", "wait 1200", "stop", "menu", env={"LECTERN_FILE_MIC": sound})
-    drive(box, "page Overview", "record", "wait 2500", "menu", env={"LECTERN_FILE_MIC": sound, "LECTERN_TEST_LID": "closed"})
+    drive(box, "page Today", "record", "wait 1200", "stop", "menu", env={"LECTERN_FILE_MIC": sound})
+    drive(box, "page Today", "record", "wait 2500", "menu", env={"LECTERN_FILE_MIC": sound, "LECTERN_TEST_LID": "closed"})
     idle = "●  Record | Record system audio | One-off recording"
     same(notes(box, "menu"), [f"{idle} | Open Lectern | Quit", f"{idle} | ⚠  Recording stopped: lid closed | Open Lectern | Quit"], "the menu")
 
@@ -1305,7 +1366,7 @@ def transfer_skip(box: Box):
 @case("windows", "every-page-damaged-files")
 def damaged_files(box: Box):
     "With all of its settings files cut off, the window opens, every page says what it says on a new Mac, and no file is replaced."
-    pages = [s for name in SIDEBAR for s in (f"page {name}", f"dump {name}")]
+    pages = [s for name in PAGES for s in (f"page {name}", f"dump {name}")]
     set_up(box)
     new = drive(box, *pages)
     clients(box)
@@ -1314,7 +1375,7 @@ def damaged_files(box: Box):
     for name in files:
         box.write(name, '{"fast": "v2", "preset": "course-number", "clients": [{"id"')
     damaged = drive(box, *pages)
-    for name in SIDEBAR:
+    for name in PAGES:
         same(page(damaged[name]), page(new[name]), name)
     same({(box.root / n).read_text() for n in files}, {'{"fast": "v2", "preset": "course-number", "clients": [{"id"'}, "the damaged files")
 
@@ -1338,7 +1399,7 @@ def long_names(box: Box):
     for folder in ("Inbox", "Failed"):
         box.write(f"meetings/{folder}/2026-09-08 10.00 {long}.m4a", "x")
     box.write("watchdog.sh", "#!/bin/zsh -f\n" + f"print {json.dumps(long * 2)}\n" * 3)
-    drive(box, "resize 720x480", *(s for name in SIDEBAR for s in (f"page {name}", f"audit {name}")),
+    drive(box, "resize 720x480", *(s for name in PAGES for s in (f"page {name}", f"audit {name}")),
           "page Lectures", "open-lecture 0", "audit the lecture")
     # This caption is cut off with any names, which ui-layout-models-small has as a known bug.
     found = {p.name: faults(p, but="A title you typed stays.") for p in box.out.glob("window-*/go/*.audit.json")}

@@ -15,15 +15,20 @@ from suites.lectures import LECTURES, seed
 SET = ["-reminderOn", "YES", "-reminderMinutes", "10"]
 SHOTS = RESULTS / "ui"      # the pictures of the last run
 PAGES = {
-    "Overview": ["Record now", "All good", "Drop a recording here", "Run accurate pass now"],
-    "Jobs": ["Nothing is processing"],
-    "Lectures": ["All classes", "Today we continue with"],
-    "Schedule": ["Next up", "Drop a timetable here", "Upload schedule…"],
-    "Dictionary": ["Calculus", "Word list", "derivative"],
-    "Models": ["Recommended for this Mac", "Cohere Transcribe 2.0 Nano", "Cloud clients", "Naming scheme"],
-    "Integrations": ["Drop an export here", "Canvas URL", "Access token"],
-    "Settings": ["Quality", "Show Lectern in the menu bar", "Advanced settings…", "Factory reset…"],
+    "Today": ["Record", "Classes", "Latest lectures", "Drop a recording or a timetable anywhere on this window"],
+    "Schedule": ["No timetable yet", "Upload schedule…", "Or drop a photo, PDF, or calendar file on this window"],
+    "Activity": ["Nothing is processing", "Accurate pass", "Run now", "Last run"],
+    "Lectures": ["Today we continue with", "Copy transcript"],
 }
+PANES = {   # of the Settings window
+    "General": ["Show Lectern in the menu bar", "Advanced settings…", "Factory reset…", "Folders"],
+    "Recording": ["Input volume", "Quality", "Record reminder", "Edit naming scheme…"],
+    "Models": ["Recommended for this Mac", "Cohere Transcribe 2.0 Nano", "Cloud clients", "Draft marketplace"],
+    "Dictionary": ["Calculus", "derivative", "Refresh from documents"],
+    "Integrations": ["Drop an export here", "Canvas URL", "Access token"],
+}
+SIZES = {"default": "900x640", "small": "720x480", "large": "1500x950"}
+PANE_SIZES = {"default": "700x620", "small": "620x360", "large": "860x950"}   # Settings gets no narrower or wider
 
 
 def library(box: Box) -> None:
@@ -82,7 +87,7 @@ def ui(name: str, steps: list[str], about: str, check=passed, known: str = "") -
     CASES.append(c)
 
 
-for page, words in PAGES.items():
+for page, words in {**PAGES, **PANES}.items():
     ui(f"page-{page.lower()}", [f"page {page}", *(f"sees {w}" for w in words), "snapshot page"],
        "The page opens, says what it is for, and can be pictured.")
 
@@ -100,28 +105,29 @@ def tidy(report: dict) -> None:
     same(faults(next(report["folder"].glob("*.audit.json"))), {}, "layout faults")
 
 
-CAPTION = "the caption under Naming scheme on Models is one line tall and needs two, so its last words are cut off"
-CUT = {("models", "default"): CAPTION, ("models", "large"): CAPTION, ("models", "small"): CAPTION,
-       ("overview", "small"): "the last line under Record now is cut off"}
-for page in PAGES:
-    for size, wh in (("default", "900x640"), ("small", "720x480"), ("large", "1500x950")):
-        ui(f"layout-{page.lower()}-{size}", [f"resize {wh}", f"page {page}", "audit", "resize 900x640"],
-           "No text is cut off, nothing overlaps or leaves the window, and every button has a name.",
-           tidy, CUT.get((page.lower(), size), ""))
-    ui(f"dark-{page.lower()}", ["appearance dark", f"page {page}", "audit", "appearance light"],
-       "In dark mode every label still stands out from the window.",
-       tidy, CUT.get((page.lower(), "default"), ""))
+for page in [*PAGES, *PANES]:
+    sizes = SIZES if page in PAGES else PANE_SIZES
+    for size, wh in sizes.items():
+        # `resize` changes the window in front, so the page comes first. It is opened again at that size.
+        ui(f"layout-{page.lower()}-{size}", [f"page {page}", f"resize {wh}", f"page {page}", "audit", f"resize {sizes['default']}"],
+           "No text is cut off, nothing overlaps or leaves the window, and every button has a name.", tidy)
+    ui(f"dark-{page.lower()}", [f"page {page}", "appearance dark", "audit", "appearance light"],
+       "In dark mode every label still stands out from the window.", tidy)
 
 ui("lecture-list", ["page Lectures", f"rows {len(LECTURES)}", *(f"row {s['id']}" for s in LECTURES)],
    "Every lecture has a row.")
 SAY = [s["id"] for s in LECTURES if any("derivative" in word for word in [s["id"], *s["keywords"]])]
 ui("lecture-search", ["search derivative", f"rows {len(SAY)}", *(f"row {i}" for i in SAY), "search ", f"rows {len(LECTURES)}"],
    "A search leaves only the lectures that say the word, and clearing it brings the rest back.")
-ui("lecture-search-miss", ["search no-such-phrase-xyz", "rows 0", "refute calc-limits", "search "],
-   "A word nobody said finds nothing.")
-ui("lecture-filter", ["page Lectures", "choose All classes = Calculus", "rows 4", "refute physics-units",
-                      "search tangent", "rows 1", "search ", "choose Calculus = All classes", f"rows {len(LECTURES)}"],
-   "The class menu narrows the list, and a search stays inside it.")
+ui("lecture-search-miss", ["search no-such-phrase-xyz", "rows 0", "sees No matches", "refute calc-limits", "search ", "refute No matches"],
+   "A word nobody said finds nothing, and the page says so.")
+ui("lecture-filter", ["class Calculus", "rows 4", "refute physics-units", "search tangent", "rows 1", "search ", "rows 4",
+                      "class ", f"rows {len(LECTURES)}"],
+   "A class in the sidebar narrows the list, and a search stays inside it.")
+ui("lecture-divider", ["page Lectures", "sweep-list"],
+   "At every width of the list each row is as tall as its text, and the list keeps the width it was dragged to.")
+ui("search-from-today", ["page Today", "find derivative", f"rows {len(SAY)}", "find ", f"rows {len(LECTURES)}", "page Today", "sees Latest lectures"],
+   "The search field in the toolbar works from any page and ends up on Lectures.")
 ui("lecture-open", ["page Lectures", "search physics-units", "open-lecture 0", "sees Today we continue with", "sees Physics",
                     "enabled Copy transcript", "enabled Show file", "search "],
    "Opening a lecture shows its words and its actions.")
@@ -135,11 +141,11 @@ def untimed() -> None:
 def quick(report: dict) -> None:
     passed(report)
     untimed()
-    slow = {s["step"]: s["cpuMs"] for s in report["steps"][len(PAGES):] if s["cpuMs"] > 120}
+    slow = {s["step"]: s["cpuMs"] for s in report["steps"][len(PAGES) + len(PANES):] if s["cpuMs"] > 120}
     same(slow, {}, "pages that took over 120 ms of work to come back to")
 
 
-ui("speed-return", [f"page {p}" for p in PAGES] * 2, "Coming back to a page does not build it again.", quick)
+ui("speed-return", [f"page {p}" for p in [*PAGES, *PANES]] * 2, "Coming back to a page does not build it again.", quick)
 
 
 # ---------------------------------------------------------------- cases with a process of their own
@@ -155,15 +161,10 @@ def alone(name: str, about: str, known: str = "", **kw):
 @alone("settings-survive", "What is changed in Settings is still so after the app restarts.")
 def settings_survive(box: Box):
     changes = ["Show the red dot while recording = off", "Show the elapsed time while recording = off"]
-    menus = {"Quality": None, "Ask": None}
-    first = click_through(box, {"look": ["page Settings", "dump"]})["look"]
-    controls = load_json(first["folder"] / "dump.dump.json")["controls"]
-    for name in menus:
-        expect(any(c["row"] == name for c in controls), f"Settings has no {name} menu")
-    steps = ["page Settings", *(f"switch {c}" for c in changes), "choose Quality = High (160 kbps)"]
-    report = click_through(box, {"change": steps})["change"]
+    report = click_through(box, {"change": ["page General", *(f"switch {c}" for c in changes), "page Recording",
+                                            "choose Quality = High (160 kbps)", "choose Ask = at the start"]})["change"]
     passed(report)
-    again = click_through(box, {"again": ["page Settings", *(f"switched {c}" for c in changes),
+    again = click_through(box, {"again": ["page General", *(f"switched {c}" for c in changes), "page Recording",
                                           "chosen Quality = High (160 kbps)"]})["again"]
     passed(again)
 
@@ -174,26 +175,26 @@ def model_choice(box: Box):
     passed(click_through(box, {"use": ["page Models", "dump before", "click Parakeet v2"]})["use"])
     same(load_json(box.work / "models.json")["fast"], "v2", "the draft model in models.json")
     again = click_through(box, {"again": ["page Models", "dump"]})["again"]
-    said = load_json(again["folder"] / "dump.dump.json")["text"]
-    expect("Using the recommended pair" not in said, "Models still says the recommended pair is in use")
+    said = load_json(again["folder"] / "dump.dump.json")["windows"][0]["text"]
+    expect("Draft marketplace" in said and "Using the recommended pair" not in said, f"Models still says the recommended pair is in use: {said}")
 
 
 @alone("reset-cancelled", "Factory reset asks first, and cancelling changes nothing.")
 def reset_cancelled(box: Box):
     library(box)
     before = {n: (box.work / n).read_text() for n in box.files(box.work)}
-    report = click_through(box, {"reset": ["page Settings", "click Reset", "dialog reset"]})["reset"]
+    report = click_through(box, {"reset": ["page General", "click Reset…", "dialog reset"]})["reset"]
     passed(report)
     same({n: (box.work / n).read_text() for n in before}, before, "Lectern's own files")
     same(len(list(box.transcripts.rglob("*.json"))), len(LECTURES), "transcripts")
 
 
-@alone("record-and-stop", "Record on Overview makes a recording in the Inbox, and Stop saves it.")
+@alone("record-and-stop", "Record on Today makes a recording in the Inbox, and Stop saves it.")
 def record_and_stop(box: Box):
     from bed import tone
     sound = tone(box.root / "tone.wav", 20)
-    report = click_through(box, {"rec": ["page Overview", "record", "until 5 Stop", "wait 1500", "mark deadline", "stop",
-                                         "until 5 Record now"]},
+    report = click_through(box, {"rec": ["page Today", "record", "until 5 Stop & save", "wait 1500", "mark deadline", "stop",
+                                         "until 5 Automatic", "enabled Record"]},
                            env={"LECTERN_FILE_MIC": sound})["rec"]
     passed(report)
     saved = [f for f in box.files(box.inbox) if f.endswith(".m4a")]

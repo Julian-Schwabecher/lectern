@@ -265,7 +265,7 @@ def app_dies(box: Box):
     helper = [pid for pid, _ in at_work(box.plans) if "--live" in command_of(pid)]
     same(len(helper), 1, "processes that write the live draft")
     box.stop(app)
-    click_through(box, {"next": ["page Overview", "dump"]})
+    click_through(box, {"next": ["page Today", "dump"]})
     box.until("the live draft's process still runs, with the app gone", lambda: "--live" not in command_of(helper[0]), 5)
 
 

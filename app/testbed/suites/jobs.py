@@ -1,14 +1,16 @@
-"""What Lectern says while it works: the Jobs page over a real run, and the Missed calendar over a real library."""
+"""What Lectern says while it works: Activity and Today over a real run, and the Missed calendar over a real library."""
 from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import time
 
 from bed import PIPELINE, RUN, Box, case, expect, load_json, same, tone
 from suites.fastpass import CALC, REC, drop, go, notices
 from suites.ui import faults
-from suites.windows import REMOVE_LECTURE, card, controls, drive, page, reading, shelf, transcript, uploaded
+from suites.windows import (REMOVE_LECTURE, TIMETABLE, behind, card, controls, drive, page, reader, reading, shelf, transcript, uploaded,
+                            window_title)
 
 STEPS = ["preparing", "transcribing", "naming", "labeling", "writing"]
 
@@ -49,35 +51,36 @@ def steps_of_a_draft(box: Box):
 
 @case("jobs", "page-during-a-draft")
 def page_during(box: Box):
-    "During a draft the Jobs page and Overview name the recording and the step it is on, and it no longer waits in the Inbox."
+    "During a draft Activity and Today name the recording and the step it is on, and it no longer waits in the Inbox."
     run = running(box, sleep=12)
     job = box.caches / "meeting-transcriber.job"
     box.until("the draft did not start", lambda: job.exists() and load_json(job)["stage"] == "transcribing")
     drop(box, "2026-11-05 14.10 Calculus.m4a")
-    dumps = drive(box, "page Jobs", "dump jobs", "page Overview", "dump overview",
-                  *(s for size in ("1500x950", "900x640", "720x480") for s in (f"resize {size}", "page Jobs", f"audit {size}")))
-    same({p.name: f for p in box.out.glob("window-*/go/*.audit.json") if (f := faults(p))}, {}, "layout faults on Jobs")
+    dumps = drive(box, "page Activity", "dump activity", "page Today", "dump today", f"click {REC}", "dump opened",
+                  *(s for size in ("1500x950", "900x640", "720x480") for name in ("Activity", "Today")
+                    for s in (f"resize {size}", f"page {name}", f"audit {name} {size}")))
+    same({p.name: f for p in box.out.glob("window-*/go/*.audit.json") if (f := faults(p))}, {}, "layout faults on the two pages")
     expect(run.poll() is None, "the draft was over too soon")
     box.stop(run)
-    lines = page(dumps["jobs"])
+    lines = page(dumps["activity"], "", "Accurate pass")
     expect(any(line.startswith("Draft · Started") for line in lines), f"no line says when the draft started: {lines}")
     same([s for s in lines if not s.startswith(("Draft · ", "Arrived "))],
-         ["Jobs", "Now", REC, "Transcribing", "2 of 5", "Preparing audio", "Transcribing", "Naming the lecture", "Labeling speakers",
-          "Writing the transcript", "Waiting", "2026-11-05 14.10 Calculus.m4a", "Waiting"], "the Jobs page")
-    lines = page(dumps["overview"], "In flight")
-    same(lines[:3], [REC, "Transcribing", "Jobs"], "the first row of In flight")
+         ["Now", REC, "Transcribing", "2 of 5", "Preparing audio", "Transcribing", "Naming the lecture", "Labeling speakers",
+          "Writing the transcript", "Waiting", "2026-11-05 14.10 Calculus.m4a", "For its draft"], "Activity")
+    same(page(dumps["today"], "", "Classes")[-2:], [REC, "Step 2 of 5 · Transcribing"], "the draft on Today")
+    same(window_title(dumps["opened"]), "Activity", "the page a click on it opens")
 
 
 @case("jobs", "after-a-killed-run")
 def after_a_kill(box: Box):
-    "A run that was killed leaves its job file behind. Jobs does not show it as running, and the next run starts clean."
+    "A run that was killed leaves its job file behind. Activity does not show it as running, and the next run starts clean."
     run = running(box, sleep=12)
     job = box.caches / "meeting-transcriber.job"
     box.until("the draft did not start", lambda: job.exists() and load_json(job)["stage"] == "transcribing")
     box.stop(run)
     expect(job.exists(), "the killed run left no job file, so this case checks nothing")
-    lines = page(drive(box, "page Jobs", "dump")["dump"])
-    same((lines[2], lines[-3], lines[-1]), ("Nothing is processing", f"{REC}.m4a", "Waiting"), f"the Jobs page: {lines}")
+    lines = page(drive(box, "page Activity", "dump")["dump"], "Now", "Accurate pass")
+    same((lines[0], lines[-4:-2], lines[-1]), ("Nothing is processing", ["Waiting", f"{REC}.m4a"], "For its draft"), f"Activity: {lines}")
     box.plan("fluidaudiocli", {})
     go(box)
     same((job.exists(), load_json(box.caches / "meeting-transcriber.ready")["title"]), (False, REC), "job file and announcement after the next run")
@@ -85,14 +88,14 @@ def after_a_kill(box: Box):
 
 @case("jobs", "a-draft-that-failed")
 def failed_draft(box: Box):
-    "When a recording cannot be transcribed, the announcement says so and why, and Jobs lists it under Failed."
+    "When a recording cannot be transcribed, the announcement says so and why, and Activity lists it under Failed."
     box.plan("fluidaudiocli", {"fail": {"transcribe": "the model is broken"}})
     drop(box)
     go(box, ok=None)
     told = load_json(box.caches / "meeting-transcriber.ready")
     expect(told["name"] == f"{REC}.m4a" and told.get("failed") and "transcript" not in told, f"the announcement: {told}")
-    lines = page(drive(box, "page Jobs", "dump")["dump"], "Failed")
-    same(lines, [f"{REC}.m4a", "Moved to Failed", "Failed"], "Failed on the Jobs page")
+    lines = page(drive(box, "page Activity", "dump")["dump"], "Failed", "Accurate pass")
+    same(lines, [f"{REC}.m4a", "Moved to Failed", "Failed"], "Failed on Activity")
 
 
 CARD = "Draft transcript ready"
@@ -103,7 +106,7 @@ def card_for_a_draft(box: Box):
     "A card in the window names the step of a draft, then says that the transcript is ready, and Open shows that lecture."
     run = running(box, sleep=3, text="The words of the new lecture.")
     box.until("the draft did not start", lambda: (box.caches / "meeting-transcriber.job").exists())
-    dumps = drive(box, "open-window", "page Overview", "until 4 Close", "dump during", f"until 20 {CARD}", "dump ready",
+    dumps = drive(box, "open-window", "page Today", "until 4 Close", "dump during", f"until 20 {CARD}", "dump ready",
                   "click Open", "dump opened", "wait 1300", "dump later")
     same(run.wait(20), 0, "the fast pass")
     step, *rest = card(dumps["during"])
@@ -111,12 +114,10 @@ def card_for_a_draft(box: Box):
     same(rest, [REC, "Close"], "the rest of the card during the draft")
     same(card(dumps["ready"]), [CARD, REC, "Open", "Close"], "the card after it")
     for name in ("opened", "later"):
-        lines = page(dumps[name])
-        same(("The words of the new lecture." in lines, card(dumps[name])), (True, []), f"the lecture is on the page, and the card: {name}")
+        same((opened(dumps[name]), card(dumps[name])), (["The words of the new lecture."], []), f"the lecture on the page, and the card: {name}")
 
 
 OTHER = "Physics/2026-11-20 09.00 Physics.json"
-TOP_AGAIN = "whenever the list is filled again, Lectures opens the lecture at the top instead of the one asked for or being read: "
 
 
 def with_another(box: Box) -> None:
@@ -126,29 +127,29 @@ def with_another(box: Box) -> None:
 
 
 def opened(dump: dict) -> list[str]:
-    lines = page(dump)
-    return [words for words in ("The words of the new lecture.", "The words of the other lecture.") if words in lines]
+    text = " ".join(reader(dump))
+    return [words for words in ("The words of the new lecture.", "The words of the other lecture.") if words in text]
 
 
-@case("jobs", "card-opens-its-own-lecture", known=TOP_AGAIN + "Open on the card of a finished draft")
+@case("jobs", "card-opens-its-own-lecture")
 def card_own(box: Box):
     "Open on the card shows the lecture that was drafted, also when another one is at the top of the list."
     with_another(box)
     run = running(box, sleep=1, text="The words of the new lecture.")
     same(run.wait(20), 0, "the fast pass")
-    dumps = drive(box, "open-window", "page Overview", f"until 20 {CARD}", "refresh", "click Open", "dump")
+    dumps = drive(box, "open-window", "page Today", f"until 20 {CARD}", "refresh", "click Open", "dump")
     same(len(dumps["dump"]["rows"]), 2, "lectures in the list")
     same(opened(dumps["dump"]), ["The words of the new lecture."], "the lecture on the page")
 
 
-@case("jobs", "card-while-another-is-drafted", known=TOP_AGAIN + "Open on the card while another recording is drafted")
+@case("jobs", "card-while-another-is-drafted")
 def card_and_another(box: Box):
     "With another recording still to do, Open on the card of the finished one shows that lecture."
     with_another(box)
     drop(box, "2026-11-05 14.10 Calculus.m4a")
     run = running(box, sleep=5, text="The words of the new lecture.")
     box.until("the draft did not start", lambda: (box.caches / "meeting-transcriber.job").exists())
-    dumps = drive(box, "open-window", "page Overview", f"until 20 {CARD}", "wait 1500", "click Open", "wait 500", "dump")
+    dumps = drive(box, "open-window", "page Today", f"until 20 {CARD}", "wait 1500", "click Open", "wait 500", "dump")
     expect(run.poll() is None, "both drafts were over too soon")
     box.stop(run)
     same(opened(dumps["dump"]), ["The words of the new lecture."], "the lecture on the page")
@@ -159,7 +160,7 @@ def card_closed(box: Box):
     "A card that was closed stays away for the rest of that draft, and one for the finished transcript still comes."
     run = running(box, sleep=4)
     box.until("the draft did not start", lambda: (box.caches / "meeting-transcriber.job").exists())
-    dumps = drive(box, "open-window", "page Overview", "until 4 Close", "click Close", "dump closed", "wait 1500", "dump still",
+    dumps = drive(box, "open-window", "page Today", "until 4 Close", "click Close", "dump closed", "wait 1500", "dump still",
                   f"until 20 {CARD}", "click Close", "wait 1500", "dump after")
     same(run.wait(20), 0, "the fast pass")
     same([card(dumps[n]) for n in ("closed", "still", "after")], [[]] * 3, "the card")
@@ -170,7 +171,7 @@ def card_failed(box: Box):
     "When a draft fails while the window is open, the card says so and why, without Open."
     run = running(box, sleep=2, fail={"transcribe": "the model broke"})
     box.until("the draft did not start", lambda: (box.caches / "meeting-transcriber.job").exists())
-    dumps = drive(box, "open-window", "page Overview", "until 20 Draft failed", "dump")
+    dumps = drive(box, "open-window", "page Today", "until 20 Draft failed", "dump")
     run.wait(20)
     same(card(dumps["dump"]), ["Draft failed", f"{REC}: fluidaudiocli transcribe failed:", "the model broke", "Close"], "the card")
 
@@ -183,7 +184,7 @@ def card_old(box: Box):
     ready = box.caches / "meeting-transcriber.ready"
     told = load_json(ready)
     ready.write_text(json.dumps({**told, "finished": told["finished"] - 3600}))
-    same(card(drive(box, "open-window", "page Overview", "wait 1500", "dump")["dump"]), [], "the card")
+    same(card(drive(box, "open-window", "page Today", "wait 1500", "dump")["dump"]), [], "the card")
 
 
 @case("jobs", "accurate-pass-has-its-own-file")
@@ -196,19 +197,18 @@ def own_file(box: Box):
     job = box.caches / "meeting-transcriber-nightly.job"
     box.until("the accurate pass did not start", lambda: job.exists() and load_json(job)["stage"] == "rereading")
     same((box.caches / "meeting-transcriber.job").exists(), False, "it wrote the draft's file")
-    lines = page(drive(box, "page Jobs", "dump")["dump"], "Now")
+    lines = page(drive(box, "page Activity", "dump")["dump"], "Now")
     expect(night.poll() is None, "the accurate pass was over too soon")
     box.stop(night)
-    same((lines[0], lines[1].split(" · ")[0], lines[2:4]), (REC, "Accurate pass", ["Rereading the draft", "3 of 4"]), "the Jobs page")
+    same((lines[0], lines[1].split(" · ")[0], lines[2:4]), (REC, "Accurate pass", ["Rereading the draft", "3 of 4"]), "Activity")
 
 
 # ---------------------------------------------------------------- Missed
 
 
 def missed_days(dump: dict) -> list[int]:
-    """The days with a dot in the month on the page."""
-    lines = page(dump, "Missed")
-    return [int(day) for day, mark in zip(lines, lines[1:]) if mark == "●" and day.isdigit()]
+    """The days with a dot in the month on the page. Such a day is a button that says "Monday December 21, missed, today"."""
+    return [int(said[1]) for line in behind(dump) if (said := re.match(r"\w+ \w+ (\d+), missed\b", line))]
 
 
 def weekly(box: Box, *recorded: int) -> tuple[list[dt.datetime], list[str]]:
@@ -220,16 +220,16 @@ def weekly(box: Box, *recorded: int) -> tuple[list[dt.datetime], list[str]]:
     for n in recorded:
         tone(box.meetings / f"Processed/Calculus/{held[n]:%Y-%m-%d %H.%M} Calculus.m4a", 1)
     timetable = box.write("timetable.txt", f"{last:%A}\n08:00 - 09:00 MATH101 lecture\n")
-    return held, ["page Schedule", f"drop Drop a timetable here = {timetable}", "until 10 Start of classes", "refresh"]
+    return held, ["page Schedule", f"drop {TIMETABLE} = {timetable}", "until 10 Start of classes", "refresh"]
 
 
-@case("jobs", "open-a-waiting-draft", known=TOP_AGAIN + "a click on a waiting draft on Jobs")
+@case("jobs", "open-a-waiting-draft")
 def open_waiting(box: Box):
-    "A draft that waits for the accurate pass is a row on Jobs, and a click on it opens that lecture."
+    "A draft that waits for the accurate pass is a row on Activity, and a click on it opens that lecture."
     names = shelf(box)
     box.write("caches/meeting-transcriber.status", f"draft {int(time.time())} 1200 {names[2]}.json\n")
-    dumps = drive(box, "page Lectures", "page Jobs", "dump jobs", "click Calculus", "dump")
-    expect("Accurate pass" in page(dumps["jobs"]), "the draft is not on Jobs")
+    dumps = drive(box, "page Lectures", "page Activity", "dump activity", "click Calculus", "dump")
+    expect("For the accurate pass" in page(dumps["activity"]), "the draft is not on Activity")
     same(reading(dumps["dump"]), "the words of 2026-09-06", "the lecture that opened")
 
 
@@ -237,14 +237,16 @@ def open_waiting(box: Box):
 def missed_calendar(box: Box):
     "Classes that ended without a recording are marked on their days, in this month and the last; recorded ones are not."
     held, upload = weekly(box, 1, 3)
-    dumps = drive(box, *upload, "page Schedule", "sees Add recording…", "dump now", "page Overview", "sees Add recording…",
+    dumps = drive(box, *upload, "page Schedule", "dump now",
                   *(["click Previous month", "dump before"] if held[0].month != held[2].month else []))
     missed = [held[0], held[2]]
     same(missed_days(dumps["now"]), sorted(d.day for d in missed if d.month == held[0].month), "the marked days")
     if "before" in dumps:
         same(missed_days(dumps["before"]), [held[2].day], "the marked days of the month before")
-    lines = page(dumps["now"])
-    expect("Calculus" in lines and f"MATH101 lecture ({held[0]:%a %b} {held[0].day} 08:00) · No recording" in lines, f"the class itself: {lines}")
+    lines = behind(dumps["now"])
+    about = f"{held[0]:%a %b} {held[0].day}, 08:00 · MATH101 lecture · No recording"
+    expect(about in lines, f"nothing says {about}: {lines}")
+    same([lines[lines.index(about) + n] for n in (-1, 1)], ["Calculus", "Add recording…"], "around the missed class")
 
 
 @case("jobs", "missed-outside-the-term")
@@ -253,7 +255,7 @@ def missed_term(box: Box):
     held, _ = weekly(box, 3)   # the recording says that Lectern was in use before all of them
     uploaded(box, text=f"{held[0]:%A}\n08:00 - 09:00 MATH101 lecture\n",
              startDate=f"{held[1] - dt.timedelta(days=2):%Y-%m-%d}", endDate=f"{held[1] + dt.timedelta(days=2):%Y-%m-%d}")
-    dumps = drive(box, *REMOVE_LECTURE, "page Schedule", "sees Add recording…", "dump now", "page Overview", "click Previous month", "dump before")
+    dumps = drive(box, *REMOVE_LECTURE, "page Schedule", "dump now", "click Previous month", "dump before")
     days = {name: missed_days(dumps[name]) for name in dumps}
     this = held[1].month == dt.date.today().month
     same(days, {"now": [held[1].day] if this else [], "before": [] if this else [held[1].day]}, "the marked days, this month and the last")
@@ -264,11 +266,11 @@ def missed_add(box: Box):
     "A friend's file dropped on a missed class goes to the Inbox under that class and time, and the day is no longer marked."
     held, upload = weekly(box, 1, 2, 3)
     friend = tone(box.root / "from a friend.m4a", 1)
-    dumps = drive(box, *upload, "page Schedule", "sees Add recording…", "dump before", f"drop Calculus · No recording = {friend}",
-                  "refresh", "page Overview", "page Schedule", "dump after")
+    dumps = drive(box, *upload, "page Schedule", "dump before", f"drop Calculus · No recording = {friend}",
+                  "refresh", "page Today", "page Schedule", "dump after")
     same(missed_days(dumps["before"]), [held[0].day], "the marked days before")
     name = f"{held[0]:%Y-%m-%d %H.%M} Calculus"
     same(box.files(box.inbox), [f"{name}.m4a", f"{name}.slot.json"], "the Inbox")
     slot = load_json(box.inbox / f"{name}.slot.json")
     same((slot["class"], slot["kind"], dt.datetime.fromisoformat(slot["scheduled_start"]).replace(tzinfo=None)), ("Calculus", "lecture", held[0]), "the class beside it")
-    expect("Missed" not in page(dumps["after"]), "the class is still listed as missed")
+    same(["Missed" in behind(dumps[n]) for n in ("before", "after")], [True, False], "whether the page lists missed classes, before and after")
