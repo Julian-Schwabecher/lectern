@@ -293,7 +293,7 @@
   .ply button:hover { color: var(--w-fg); }
   .ply button b { position: absolute; top: 9.5px; font-size: .4375rem; font-weight: 700; line-height: 1; }
   .ply [data-play], .ply [data-play]:hover { background: var(--w-acc); color: #fff; font-size: .9375rem; }
-  .line { position: relative; display: flex; flex: 1; gap: 3px; min-width: 16px; }
+  .line { position: relative; display: flex; flex: 1; gap: min(3px, 3%); min-width: 16px; }
   .line i { height: 5px; border-radius: 2px; background: color-mix(in srgb, var(--w-fg) 15%, transparent); }
   .line b, .line s, .line u { position: absolute; left: var(--x, 0%); }
   .line b { left: var(--p, 0%); top: -4px; width: 3px; height: 13px; border-radius: 2px; background: var(--w-tint); }
@@ -1072,7 +1072,7 @@ civility</pre></div>
     <div>
       <h2 id="privacy-h">Nothing goes to an AI service unless you turn it on</h2>
       <p class="sub">By default, recording, both passes, speaker labels and sorting all run on your Mac. Lectern has no server and no accounts.</p>
-      <p class="sub">Your lecture folder starts out in your own iCloud Drive, so Apple syncs it. To keep it off iCloud, choose This Mac only when you set Lectern up. Your lectures then go in Documents, so check that iCloud isn't syncing Documents too. If you change this later, only new recordings go there, and Lectern shows only what is in the new folder. To keep your old lectures and word lists in Lectern, <a href="guide/privacy.html#default-everything-runs-on-this-mac">move their files over</a>.</p>
+      <p class="sub">Your lecture folder starts out in your own iCloud Drive, so Apple syncs it. To keep it off iCloud, choose This Mac only when you set Lectern up. Your lectures then go in Documents, so check that iCloud isn't syncing Documents too. If you change this later, the lectures you have stay where they are, and Lectern shows only what is in the new folder. To see the old ones in Lectern again, <a href="guide/privacy.html#default-everything-runs-on-this-mac">move their files over</a>.</p>
       <p class="rules"><b>Ask before you record.</b> Many schools require the instructor's permission to record a class, and some courses forbid giving course material to AI services. Check the rules first, and check again before you turn on Claude or an online transcription service.</p>
     </div>
     <div class="pv">

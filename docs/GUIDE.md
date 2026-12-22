@@ -15,14 +15,14 @@ Recording, transcription and speaker labelling all run on the Mac. By default th
 folder is in your own iCloud Drive, so iCloud syncs the audio and the transcripts to your other
 devices. **This Mac only** in Set up… puts them in `~/Documents/Lectern` instead, which stays off
 iCloud unless iCloud syncs your Documents folder. With **Another folder**, they are wherever that
-folder is: in a Dropbox or Google Drive folder, that service gets a copy. A change of folder counts
-for new recordings, and Lectern shows only what is in the new folder. To keep your old lectures and
-word lists in Lectern, move the files from each old folder (`Transcripts`, `Processed`, `Vocab` and
-so on) into the folder of the same name in the new one. If Finder finds a folder with the same name
-there, such as a class's, don't choose **Replace**: that deletes the new one with everything in it.
-Lectern may have made new, nearly empty word lists in `Vocab`: replace those files with your old
-ones. Apart from that folder, the
-audio leaves the Mac only if you name a GPU machine in More settings… (`ACCURATE_HOST`):
+folder is: in a Dropbox or Google Drive folder, that service gets a copy. After a change of
+folder, what is already transcribed stays in the old one, and Lectern shows only what is in the new
+one. To see your old lectures in Lectern again, move the files from each old folder (`Transcripts`,
+`Processed` and so on) into the folder of the same name in the new one. If Finder finds a folder
+with the same name there, such as a class's, don't choose **Replace**: that deletes the new one with
+everything in it. The lectures can take about ten minutes to show up. Then look at the word lists in
+the new `Vocab` folder: if your own words are missing, copy your old lists over them. Apart from that
+folder, the audio leaves the Mac only if you name a GPU machine in More settings… (`ACCURATE_HOST`):
 then the accurate pass runs there, and the audio goes there over SSH. A cloud client
 in **Settings → Models** is the other way audio can leave: the pass you assign it to is
 sent to that API, and speaker labels still run on this Mac.
