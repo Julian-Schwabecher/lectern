@@ -16,7 +16,9 @@ folder is in your own iCloud Drive, so iCloud syncs the audio and the transcript
 devices. **This Mac only** in Set up… puts them in `~/Documents/Lectern` instead, which stays off
 iCloud unless iCloud syncs your Documents folder. With **Another folder**, they are wherever that
 folder is: in a Dropbox or Google Drive folder, that service gets a copy. A change of folder counts
-for new recordings; the ones you have stay where they are. Apart from that folder, the
+for new recordings, and Lectern shows only what is in the new folder. To keep your old lectures and
+word lists in Lectern, move everything from the old folder into the new one. Lectern may have made
+new, nearly empty word lists there: replace them with your old ones. Apart from that folder, the
 audio leaves the Mac only if you name a GPU machine in More settings… (`ACCURATE_HOST`):
 then the accurate pass runs there, and the audio goes there over SSH. A cloud client
 in **Settings → Models** is the other way audio can leave: the pass you assign it to is
@@ -32,7 +34,9 @@ the timetable and word lists alone and nothing leaves the Mac.
 
 **Settings → Integrations → Canvas** is another optional call: the access token goes to your school's
 Canvas, and Lectern reads your classes and their documents to write the word lists.
-The documents stay beside your recordings, in the folder you chose.
+The documents stay beside your recordings, in the folder you chose. A Google Calendar sign-in of
+Lectern's own (**Google Calendar…** in Schedule, with a Google client of yours) asks Google for your
+calendars and their events, read-only. Calendars in the macOS Calendar app need no such sign-in.
 
 A PDF or PowerPoint deck you attach to a recording stays beside that recording. Lectern
 reads it as extra context for that lecture. The files are not sent to Claude.

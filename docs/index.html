@@ -169,7 +169,7 @@
   .mstat.on { color: #ff8f86; }
   .dot { width: 11px; height: 11px; border-radius: 50%; background: #ff5148; }
 
-  .win { display: grid; grid-template: minmax(0, 1fr) / 11.5rem minmax(0, 1fr); height: 40rem; margin: 20px 22px 24px; border-radius: 14px; overflow: hidden;
+  .win { display: grid; grid-template: minmax(0, 1fr) / min(11.5rem, 26%) minmax(0, 1fr); height: 40rem; margin: 20px 22px 24px; border-radius: 14px; overflow: hidden;
          background: var(--w-pane); color: var(--w-fg); box-shadow: 0 0 0 1px rgba(0, 0, 0, .22), 0 22px 50px -18px rgba(0, 0, 0, .6); }
   .side { padding: 0 9px; overflow-y: auto; scrollbar-width: none; background: var(--w-side); border-right: 1px solid var(--w-line); }
   .lights { display: flex; align-items: center; gap: 8px; height: 50px; padding-left: 6px; }
@@ -184,14 +184,14 @@
   .nav-i[aria-selected="true"] { background: var(--w-acc); }
   .nav-i[aria-selected="true"], .nav-i[aria-selected="true"] > .i, .nav-i[aria-selected="true"] .n { color: #fff; }
   .cd { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
-  .nav-i .cd { margin: 0 3.5px; }
+  .nav-i .cd { margin: 0 3.5px; } .nav-i[aria-selected="true"] .cd { background: #fff; }
 
   .main { position: relative; display: grid; grid-template-rows: 3.25rem auto minmax(0, 1fr); min-width: 0; min-height: 0; }
   .tbar { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 18px; }
   .tbar div { flex: 1; min-width: 0; }
   .tbar b { display: block; font-weight: 700; }
   .tbar small:empty { display: none; } .tbar small { display: block; color: var(--w-2); font-size: .6875rem; font-variant-numeric: tabular-nums; }
-  .find { display: flex; align-items: center; gap: 7px; width: 196px; height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--w-line); background: var(--w-btn); color: var(--w-2); }
+  .find { display: flex; align-items: center; gap: 7px; width: 196px; height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--w-line); background: var(--w-btn); color: var(--w-2); white-space: nowrap; overflow: hidden; }
   .wb { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--w-btn-line);
         background: var(--w-btn); color: var(--w-fg); font-size: .8125rem; font-weight: 500; line-height: 1; white-space: nowrap; }
   .wb .i { font-size: .875rem; }
@@ -269,7 +269,7 @@
   .toast div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
   .toast .wb { min-height: 26px; font-size: .75rem; }
 
-  .lec { display: grid; grid-template: minmax(0, 1fr) / 14.75rem minmax(0, 1fr); padding: 0; overflow: hidden; }
+  .lec { display: grid; grid-template: minmax(0, 1fr) / min(14.75rem, 38%) minmax(0, 1fr); padding: 0; overflow: hidden; }
   .l-list { min-width: 0; overflow-y: auto; scrollbar-width: thin; padding: 0 7px 8px; border-right: 1px solid var(--w-line); }
   .l-list ul { display: grid; gap: 1px; }
   .lh { margin: 12px 9px 4px; color: var(--w-2); font-size: .6875rem; font-weight: 600; } .lh:first-child { margin-top: 4px; }
@@ -282,7 +282,7 @@
   .bdg { flex: none; padding: 2px 7px; border-radius: 999px; font-size: .625rem; font-weight: 650; line-height: 1.3; }
   .bdg.dr { color: var(--orange); background: color-mix(in srgb, var(--orange) 15%, transparent); }
   .bdg.fi { color: var(--green); background: color-mix(in srgb, var(--green) 15%, transparent); }
-  .rd { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+  .rd { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; }
   .rd-h { padding: 4px 18px 9px; border-bottom: 1px solid var(--w-line); }
   .ttl { font-size: 1.25rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; }
   .rd .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; margin-top: 3px; color: var(--w-2); font-size: .75rem; }
@@ -308,7 +308,7 @@
   .tn .w { border-radius: 4px; }
   .js .tn .w { cursor: pointer; }
   .js .tn .w:hover { background: var(--w-sel); }
-  .mk { display: grid; grid-template-columns: 2.375rem minmax(0, 1fr); gap: 0 12px; align-items: center; margin: 5px 0; padding: 5px 8px; border-radius: 8px; background: color-mix(in srgb, var(--purple) 11%, transparent); color: var(--purple); }
+  .mk { display: grid; grid-template-columns: 2.375rem minmax(0, 1fr); gap: 0 12px; align-items: center; margin: 5px 0; padding: 5px 8px; border-radius: 8px; background: color-mix(in srgb, var(--m, var(--purple)) 11%, transparent); color: var(--m, var(--purple)); }
   .mk b { display: flex; align-items: center; gap: 6px; font-weight: 650; }
   .sl { padding: 4px 8px 4px calc(2.375rem + 20px); color: var(--w-2); font-size: .75rem; }
 
@@ -339,6 +339,7 @@
   .desk[data-phase="rec"] [data-when]:not([data-when~="rec"]), .desk[data-phase="job"] [data-when]:not([data-when~="job"]),
   .desk[data-phase="ready"] [data-when]:not([data-when~="ready"]) { display: none; }
   .under { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; width: min(1000px, 100%); margin: 16px auto 0; padding: 0 6px; color: #dfe2ea; font-size: .875rem; text-align: left; }
+  html:not(.js) .do { display: none; }
   .under button { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 40px; padding: 0 15px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .3); background: rgba(10, 13, 22, .5); color: #fff; font-size: .875rem; font-weight: 600; cursor: pointer; }
   .under button:hover { background: rgba(10, 13, 22, .8); }
 
@@ -375,7 +376,7 @@
   .tx:has(#pass-draft:checked) .ver .a, .tx:has(#pass-final:checked) .ver .d { display: block; visibility: hidden; }
   .tx-body { display: grid; padding: 4px 20px 10px; }
   .turn { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr); gap: 2px 14px; padding: 13px 0; }
-  .turn + .turn, .turn + .slide { border-top: 1px solid var(--line); }
+  .turn + .turn, .turn + .slide, .slide + .turn { border-top: 1px solid var(--line); }
   .who { font-size: .875rem; font-weight: 650; }
   .ts { display: block; color: var(--dim); font-size: .8125rem; font-weight: 400; font-variant-numeric: tabular-nums; }
   .turn p { font-size: 1rem; line-height: 1.55; }
@@ -447,7 +448,7 @@
   .art-miss { padding: 18px 26px 8px; }
   .art-miss > div { width: min(320px, 100%); }
   .art-miss strong { display: block; margin-bottom: 4px; text-align: center; font-size: .9375rem; }
-  .art-miss .grid7 { font-size: .875rem; }
+  .art-miss .grid7 { font-size: .875rem; } .art-miss .grid7 span { padding: 1px 0 6px; }
 
   .more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(32px, 5vw, 64px); margin-top: clamp(36px, 5vw, 56px); }
   .more div { display: grid; grid-template-columns: min(9.5em, 38%) minmax(0, 1fr); overflow-wrap: anywhere; gap: 4px 18px; padding: 15px 0; border-top: 1px solid var(--line-strong); }
@@ -551,8 +552,8 @@
     .more { grid-template-columns: minmax(0, 1fr); }
     .foot { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .foot > div:first-child { grid-column: 1 / -1; }
-    .win { grid-template-columns: 164px minmax(0, 1fr); margin-inline: 14px; }
-    .lec { grid-template-columns: 206px minmax(0, 1fr); }
+    .win { grid-template-columns: min(10.25rem, 30%) minmax(0, 1fr); margin-inline: 14px; }
+    .lec { grid-template-columns: min(12.875rem, 40%) minmax(0, 1fr); }
     .find { width: 150px; }
   }
   @media (max-width: 50em) {
@@ -566,7 +567,7 @@
     .side { padding: 6px; border: 0; border-bottom: 1px solid var(--w-line); }
     .lights, .side-h, .nav-i.cls, .nav-i .n, .find, .dup, .rd .opt, .ics, .ttl, .rd .meta { display: none; }
     .side [role="tablist"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .nav-i { flex-direction: column; justify-content: center; gap: 2px; min-height: 44px; padding: 4px 0; font-size: .75rem; }
+    .nav-i { flex-direction: column; justify-content: center; gap: 2px; min-height: 44px; padding: 4px 0; font-size: .75rem; text-align: center; }
     .main { flex: 1; min-height: 0; }
     .tbar { padding-inline: 14px 10px; }
     .pg { padding-inline: 12px; }
@@ -581,7 +582,7 @@
     .rd { flex: 1; } .rd-h { padding: 8px 12px 9px; } .ply { margin: 0; } .tns { padding: 8px 4px 12px; }
     .wk-w { overflow-x: auto; } .wk { min-width: 500px; }
     .toast { justify-self: stretch; width: auto; margin-inline: 12px; }
-    .under { flex-direction: column; align-items: center; text-align: center; } .under span { text-wrap: balance; }
+    .under { flex-direction: column; align-items: center; text-align: center; } .under > span { text-wrap: balance; }
 
     .day { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 18px; }
     .day-sky { height: auto; border-radius: 13px; background: linear-gradient(180deg, #b9d5e6 0%, #f3dfb6 26%, #eda56d 38%, #9a5577 45%, #3a2f66 51%, #0a0f1f 62%, #141a39 72%, #5b3f7e 80%, #d57a63 87%, #f6b873 93%, #fbe3b8 100%); }
@@ -597,14 +598,19 @@
     .tx-top { flex-direction: column; align-items: stretch; padding: 12px; } .tx-file { padding-left: 4px; }
     .seg label { flex: 1; text-align: center; }
     .tx-body { padding: 2px 16px 8px; } .turn { grid-template-columns: minmax(0, 1fr); } .who { display: flex; align-items: baseline; gap: 10px; } .slide { padding-left: 0; }
-    .art { height: 14.75rem; padding: 20px 18px 0; } .art-ask { height: 11.875rem; } .art-menu, .art-ask { padding: 0; } .art-sort, .art-math { padding: 14px 20px; }
+    .art { height: 14.75rem; padding: 20px 18px 0; } .art-ask { height: 11.875rem; } .art-menu { height: 15.5rem; } .art-menu, .art-ask { padding: 0; } .art-sort, .art-math { padding: 14px 20px; }
     .menus { right: 14px; } .menu { min-width: 188px; } .menu.cls { min-width: 96px; } .pad { display: none; }
     .art-math q { font-size: .9375rem; } .art-math em { font-size: 1.1875rem; } .art-math p { gap: 10px; }
     .file pre { font-size: .78125rem; } .heard { right: 12px; font-size: .875rem; }
     .card-body { padding: 18px 20px 22px; }
+    .src pre { padding: 48px 16px 14px; }
     .more div, .needs div { grid-template-columns: minmax(0, 1fr); }
     .pv-row, .pv-top, .pv-note { padding-inline: 18px; } .pv-top { min-height: 132px; }
     .foot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 380px) {
+    .pv-top { min-height: 156px; }
+    .con-t[data-when="rec"] { flex-wrap: wrap; row-gap: 6px; } .con-t[data-when="rec"] > div { flex: 1 0 100%; } .con-t[data-when="rec"] .clk { flex: 1; }
   }
   @media (max-width: 360px) { .menu.cls { display: none; } .nav { padding-left: 8px; } .brand { gap: 6px; margin-right: 0; } .nav-links a { padding-inline: 8px; } .nav-cta { margin-left: 0; padding-inline: 13px; } }
 
@@ -613,7 +619,7 @@
     :root, .night { color-scheme: light; --page: #fff; --surface: #fff; --surface-2: #fff; --raise: #fff; --fg: #111; --muted: #444; --dim: #555; --accent: #8f4f00; --ok: #0b7656;
                     --line: rgba(0, 0, 0, .15); --line-strong: rgba(0, 0, 0, .3); --shadow: none; --switch-off: rgba(22, 27, 41, .5); --switch-on: #b06a00; }
     .under { color: var(--muted); }
-    .nav, .skip, .sky, canvas, .stage::after, .end::after, .under button, .copy { display: none; }
+    .nav, .skip, .sky, canvas, .stage::after, .end::after, .under button, .do, .copy { display: none; }
     .dark-band { background: none; }
     .hero, .end { padding-block: 24px; } .stage { padding-bottom: 0; } section, section.follow { padding: 24px 0; }
     em.serif { background: none; color: inherit; }
@@ -649,6 +655,7 @@
   <symbol id="i-down1" viewBox="0 0 24 24"><path d="m5.5 9.5 6.5 6.5 6.5-6.5"/></symbol>
   <symbol id="i-tray" viewBox="0 0 24 24"><path d="M3.5 13.5 6 5.5h12l2.5 8V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18v-4.5Zm0 0H9a3 3 0 0 0 6 0h5.5"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M10.5 4.5 12 9l4.5 1.5L12 12l-1.5 4.5L9 12l-4.5-1.5L9 9l1.5-4.5ZM17.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z"/></symbol>
+  <symbol id="i-ask" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.8a2.4 2.4 0 1 1 3.5 2.1c-.8.4-1.2.9-1.2 1.7M12 16.4v.1"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5h3l4.5-4v13L7 14.5H4v-5ZM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
@@ -753,7 +760,8 @@
               <button disabled class="fr" type="button" data-show="r-calc" data-when="ready"><i class="cd k-calc"></i><span class="t">Limits and continuity<small>Calculus · Today 14:10 · 49 min</small></span><b class="bdg dr">Draft</b><svg aria-hidden="true" class="i"><use href="#i-right"/></svg></button>
               <button disabled class="fr" type="button" data-show="r-phys"><i class="cd k-phys"></i><span class="t">Rotational kinematics<small>Physics · Yesterday 15:10 · 48 min</small></span><svg aria-hidden="true" class="i"><use href="#i-right"/></svg></button>
               <button disabled class="fr" type="button" data-show="r-loop"><i class="cd k-prog"></i><span class="t">Loops and invariants<small>Programming · Mon Nov 2 · 49 min</small></span><svg aria-hidden="true" class="i"><use href="#i-right"/></svg></button>
-              <button disabled class="fr" type="button" data-show="r-sqz" data-when="ready"><i class="cd k-calc"></i><span class="t">The squeeze theorem<small>Calculus · Mon Nov 2 · 51 min</small></span><svg aria-hidden="true" class="i"><use href="#i-right"/></svg></button>
+              <button disabled class="fr" type="button" data-show="r-sqz"><i class="cd k-calc"></i><span class="t">The squeeze theorem<small>Calculus · Mon Nov 2 · 51 min</small></span><svg aria-hidden="true" class="i"><use href="#i-right"/></svg></button>
+              <button disabled class="fr" type="button" data-show="r-evid" data-when="rec job"><i class="cd k-dsgn"></i><span class="t">Primary and secondary research<small>Design · Mon Nov 2 · 50 min</small></span><svg aria-hidden="true" class="i"><use href="#i-right"/></svg></button>
             </div>
             <p class="note">Drop a recording or a timetable anywhere on this window to add it. <b>Choose a file…</b></p>
           </div>
@@ -893,7 +901,7 @@
         </div>
       </div>
     </div>
-    <div class="under"><span>A preview of Lectern, redrawn for this page. You can record, set marks, look around and play. The lectures are made up, and there is no sound.</span>
+    <div class="under"><span>A preview of Lectern, redrawn for this page. <span class="do">You can record, set marks, look around and play. </span>The lectures are made up<span class="do">, and there is no sound</span>.</span>
       <button type="button" id="demo-ctl" hidden><svg aria-hidden="true" class="i f"><use href="#i-pause"/></svg><span>Pause</span></button></div>
   </div>
 </div>
@@ -911,7 +919,7 @@
       <ol class="stops" role="list">
         <li><span class="tm">10:10 a.m.</span><h3>You press Record</h3><p>About every 90 seconds, Lectern transcribes the stretch that just finished.</p></li>
         <li><span class="tm">11:03 a.m.</span><h3>The draft is ready</h3><p>Most of the lecture is already transcribed when you press Stop. The last stretch and the speaker labels take a few minutes more.</p></li>
-        <li><span class="tm">1:38 a.m.</span><h3>The second pass runs</h3><p>Between 1 and 7 a.m., while the Mac is awake and plugged in, every draft is transcribed again. A Mac with 16 GB of memory uses a larger model for it.</p></li>
+        <li><span class="tm">1:38 a.m.</span><h3>The second pass runs</h3><p>Between 1 and 7 a.m., while the Mac is awake and plugged in, every draft is transcribed again. Lectern keeps a plugged-in Mac awake until that is done. A Mac with 16 GB of memory uses a larger model for it.</p></li>
         <li><span class="tm">Morning</span><h3>The final version is there</h3><p>It has taken the draft's place. The draft is kept next to it, in case you want to compare.</p></li>
       </ol>
     </div>
@@ -1036,7 +1044,7 @@ civility</pre></div>
       <article class="card c5">
         <div class="art art-miss" aria-hidden="true">
           <div><strong>October 2026</strong>
-          <div class="grid7"><b>S</b><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span class="ms">14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span><span>22</span><span>23</span><span>24</span><span>25</span><span>26</span><span>27</span><span class="ms">28</span><span>29</span><span>30</span><span>31</span></div></div>
+          <div class="grid7"><b>S</b><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b><span></span><span></span><span></span><span></span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span class="ms">14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span><span>22</span><span>23</span><span>24</span><span>25</span><span>26</span><span>27</span><span class="ms">28</span><span>29</span><span>30</span><span>31</span></div></div>
         </div>
         <div class="card-body">
           <h3>See which classes you missed</h3>
@@ -1064,7 +1072,7 @@ civility</pre></div>
     <div>
       <h2 id="privacy-h">Nothing goes to an AI service unless you turn it on</h2>
       <p class="sub">By default, recording, both passes, speaker labels and sorting all run on your Mac. Lectern has no server and no accounts.</p>
-      <p class="sub">Your lecture folder starts out in your own iCloud Drive, so Apple syncs it. To keep it off iCloud, choose This Mac only when you set Lectern up. Your lectures then go in Documents, so check that iCloud isn't syncing Documents too. If you change this later, only new recordings go there. The ones you have stay in iCloud Drive until you move or delete them.</p>
+      <p class="sub">Your lecture folder starts out in your own iCloud Drive, so Apple syncs it. To keep it off iCloud, choose This Mac only when you set Lectern up. Your lectures then go in Documents, so check that iCloud isn't syncing Documents too. If you change this later, only new recordings go there, and Lectern shows only what is in the new folder. To keep your old lectures and word lists in Lectern, move everything from the old folder into the new one.</p>
       <p class="rules"><b>Ask before you record.</b> Many schools require the instructor's permission to record a class, and some courses forbid giving course material to AI services. Check the rules first, and check again before you turn on Claude or an online transcription service.</p>
     </div>
     <div class="pv">
@@ -1099,7 +1107,7 @@ civility</pre></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-5" aria-describedby="pd-5" data-to="your school's Canvas"></button>
       </div>
       <div class="pv-row">
-        <div><b id="pv-6">Read your timetable from Google Calendar</b><p id="pd-6">Lectern signs in to your Google account and asks for your events. It can read them, not change them.</p></div>
+        <div><b id="pv-6">Sign in to Google Calendar directly</b><p id="pd-6">You rarely need this. If your Google account is in the Mac's Calendar app, Lectern reads your timetable there and sends Google nothing. A direct sign-in needs a Google client of your own. Lectern then asks Google for your events, and can't change them.</p></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-6" aria-describedby="pd-6" data-to="Google"></button>
       </div>
       </div>
@@ -1113,7 +1121,7 @@ civility</pre></div>
     <h2 id="accuracy-h">How accurate is it?</h2>
     <p class="sub">It depends mostly on the room and the microphone. On 17 real lectures, recorded from a student's seat, the draft got about 12 words in a hundred wrong. The second pass got about 9 wrong with the model for a Mac with 16 GB of memory, and as many as the draft with the one for 8 GB.</p>
     <p class="after">Those are Lectern's own measurements, on 11 hours of recordings from two courses and a few minutes of a third. The closest thing to a correct text was what most of five speech models heard on the room's own microphone. Nobody has checked it by ear, so take the numbers as a rough guide. Three of the lectures were recorded with Lectern on a MacBook. There the draft got 7.4% of the words wrong and the second pass, with the 16 GB model, 5.8%.</p>
-    <p class="after">The drafts were made on a Mac and the second pass was scored on a GPU machine. Four of the lectures were also run on a Mac and came out about the same (5.0% against 5.1%). All of this is for versions after 0.0.18. In 0.0.18 the second pass did worse than the draft: about 15 words in a hundred wrong against 14.</p>
+    <p class="after">The drafts were made on a Mac and the second pass was scored on a GPU machine. Four of the lectures were also run on a Mac and came out about the same (5.0% against 5.1%). All of this is for versions after 0.0.18. In 0.0.18 the second pass did worse than the draft: about 15 words in a hundred wrong with the 16 GB model and 19 with the 8 GB one, against 14 for the draft.</p>
     <p class="after">The models' makers and others have tested the same two models on public recordings:</p>
     <table class="acc">
       <thead><tr><th scope="col">Recording</th><th scope="col">Second pass, 16 GB of memory<small>Cohere Transcribe 2.0</small></th><th scope="col">Every draft, and second pass on 8 GB<small>Cohere Transcribe 2.0 Nano</small></th></tr></thead>
@@ -1150,7 +1158,7 @@ civility</pre></div>
         <div><dt>First launch</dt><dd>Downloads the speech models once: about 5.4 GB with 16 GB of memory, about 2 GB with 8 GB.</dd></div>
         <div><dt>Language</dt><dd>Lectures in English.</dd></div>
         <div><dt>In class</dt><dd>Keep the lid open. A closed MacBook switches its microphone off.</dd></div>
-        <div><dt>At night</dt><dd>The second pass needs the Mac plugged in, and awake or set to wake at 1:30 a.m.</dd></div>
+        <div><dt>At night</dt><dd>The second pass needs the Mac plugged in, and awake or set to wake at 1:30 a.m. Lectern then keeps it awake until the pass is done.</dd></div>
         <div><dt>Updates</dt><dd>Lectern downloads them by itself and installs them when you quit it. If you don't quit for about a week, a window offers the update.</dd></div>
       </dl>
       <details class="src">
@@ -1179,7 +1187,7 @@ cd lectern
       </details>
       <details>
         <summary>What if my Mac is asleep at night?</summary>
-        <p>The second pass waits for the next night the Mac is awake and plugged in, and you keep the draft until then. Lectern can wake the Mac at 1:30 a.m. macOS asks for your password to set that up, and that wake replaces any other one you have scheduled.</p>
+        <p>The second pass waits for the next night the Mac is awake and plugged in, and you keep the draft until then. Lectern can wake the Mac at 1:30 a.m. macOS asks for your password to set that up, and that wake replaces any other one you have scheduled. Once the pass has started, Lectern keeps a plugged-in Mac awake until it is done, or until 7 a.m.</p>
       </details>
       <details>
         <summary>Will it use up my battery in class?</summary>
@@ -1341,7 +1349,8 @@ cd lectern
     var TITLE = { today: 'Today', schedule: 'Schedule', activity: 'Activity', lectures: 'All Lectures' };
     var END = 2952, LATE = d.getElementById('demo-live').textContent;
     var secs = END - 4, step = 0, wait = 0, auto = false, played = false, paused = false, seen = false, player = null, pick = '';
-    var made = d.getElementById('demo-marks');
+    var made = d.getElementById('demo-marks'), marks = [], calc = d.getElementById('r-calc'), row = calc.querySelector('.mk').cloneNode(true);
+    var LOOK = { "Didn't follow": ['ask', 'orange'], 'This matters': ['star', 'purple'], Deadline: ['clock', 'red-t'] };
 
     var put = function (sel, text) { each(all(sel, desk), function (el) { el.textContent = text; }); };
     var at = function (what) { return desk.getAttribute('data-' + what); };
@@ -1358,9 +1367,25 @@ cd lectern
       }
     };
     var mark = function (s, name) {
+      marks.push([s, name]);
       var c = made.appendChild(d.createElement('span'));
       c.className = 'chip'; c.textContent = stamp(s) + '\u00a0 ' + name;
       if (made.children.length > 4) made.removeChild(made.firstChild);
+    };
+    // The marks set while recording show up in the sample transcript and on its timeline.
+    var keep = function () {
+      var line = calc.querySelector('.line');
+      each(all('.mk, .line u', calc), function (el) { el.parentNode.removeChild(el); });
+      marks.forEach(function (m) {
+        var p = row.cloneNode(true), dot = d.createElement('u'), look = LOOK[m[1]];
+        p.style.setProperty('--m', 'var(--' + look[1] + ')');
+        p.querySelector('small').textContent = stamp(m[0]);
+        p.querySelector('use').setAttribute('href', '#i-' + look[0]); p.querySelector('.i').classList.toggle('f', look[0] === 'star');
+        p.querySelector('b').lastChild.nodeValue = m[1];
+        calc.querySelector('.tns').insertBefore(p, Array.prototype.filter.call(all('.tn', calc), function (t) { return +t.getAttribute('data-t') > m[0]; })[0] || null);
+        dot.style.setProperty('--x', Math.min(100, m[0] / END * 100) + '%');
+        line.insertBefore(dot, line.lastChild);
+      });
     };
     // On a phone the lectures and the week scroll sideways. Keep the open lecture, or today, in view.
     var align = function () {
@@ -1404,6 +1429,7 @@ cd lectern
       var cur = desk.querySelector('.li[aria-pressed="true"]');
       if (!shown(cur.parentNode)) open(Array.prototype.filter.call(rows, shown)[0].querySelector('.li').getAttribute('data-open'));
       align();
+      if (name !== 'lectures') halt();   // the player is on that page
     };
     var phase = function (name) { desk.setAttribute('data-phase', name); list(); label(); };
     var open = function (id) {
@@ -1421,10 +1447,11 @@ cd lectern
         li.innerHTML = NAMES[i] + (i === 1 && step === 1 ? ' <small>Using the live draft</small>' : '');
       });
     };
-    var record = function (from) { secs = from; made.textContent = ''; if (from > 480) mark(480, 'This matters'); clock(); toast.hidden = true; phase('rec'); go('today'); };
-    var stop = function () { step = 0; stage(); phase('job'); go('activity'); };
+    var record = function (from) { secs = from; made.textContent = ''; marks = []; if (from > 480) mark(480, 'This matters'); clock(); toast.hidden = true; phase('rec'); go('today'); };
+    var stop = function () { step = 0; stage(); keep(); phase('job'); go('activity'); };
     var ready = function () {
       phase('ready'); toast.hidden = false;
+      if (at('page') === 'lectures') align();   // the new lecture pushed the open one aside
       if (!auto) say('Draft transcript ready');
     };
     var show = function (id) { if (id === 'r-calc') toast.hidden = true; go('lectures'); open(id); };

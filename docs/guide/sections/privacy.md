@@ -10,7 +10,7 @@ By default, no transcription service gets your audio. Recording, transcription, 
 
 With the defaults, every step from the microphone to the transcript runs on this Mac:
 
-- Recording writes the audio into Lectern's folder. If that folder is in iCloud Drive, as it is by default, your iCloud holds a copy of everything in it: recordings, transcripts, word lists, Canvas documents, and slide decks. The same goes for a Dropbox or Google Drive folder you chose with **Another folder**: that service gets a copy. If you change the folder later, only new recordings go to the new one. The ones you have stay where they are until you move or delete them.
+- Recording writes the audio into Lectern's folder. If that folder is in iCloud Drive, as it is by default, your iCloud holds a copy of everything in it: recordings, transcripts, word lists, Canvas documents, and slide decks. The same goes for a Dropbox or Google Drive folder you chose with **Another folder**: that service gets a copy. If you change the folder later, only new recordings go to the new one, and Lectern shows only what is in it. To keep your old lectures and word lists in Lectern, move everything from the old folder into the new one. Lectern may have made new, nearly empty word lists there: replace them with your old ones.
 - The live draft, the fast draft, and the overnight accurate pass all run here. See [How transcription works](pipeline.html).
 - Speaker labels run here, including when a cloud client writes the words.
 - Lecture naming uses Qwen3-0.6B on this Mac. Nothing leaves the Mac for that topic line.
@@ -33,6 +33,7 @@ Each of these is off until you turn it on.
 | More settings… → Claude → Sort recordings with Claude Haiku | About 1,000 words of an unsorted transcript go to Claude Haiku, through the Claude Code CLI, and only when the folder and file name do not already name a class. With them go the recording's title, start time and length, which classes met in that weekly slot before, and each class's name, `@about:` line and first 25 terms |
 | More settings… → Claude → Write study notes | The whole transcript goes to Claude to write study notes, with its speakers and times, the slide markers, and the course name and date. The audio stays here |
 | Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists beside your recordings |
+| Schedule → Timetable → Google Calendar…, with a Google client of your own | A sign-in to Google, then read-only requests for the account's calendars and their events. Calendars in the macOS Calendar app need no such sign-in |
 
 A GPU machine is a computer you name. The audio travels over SSH. A VPN such as Tailscale keeps it off the open internet. See [How transcription works](pipeline.html).
 

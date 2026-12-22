@@ -56,7 +56,7 @@ Lectern is for students who bring a MacBook to class. The same Mac records the l
 ### When you study
 
 - Click a word to hear it. Search every lecture by what was said.
-- See who is the instructor and jump to the questions students asked, once the class's word list names a [course folder](https://julian-schwabecher.github.io/lectern/guide/classes.html#copies-in-course-folders). Until then the voices are Speaker 1, Speaker 2 and so on.
+- After the second pass, see who is the instructor and jump to the questions students asked. This needs a class word list that names a [course folder](https://julian-schwabecher.github.io/lectern/guide/classes.html#copies-in-course-folders). Drafts, and classes without one, show Speaker 1, Speaker 2 and so on.
 - Spoken maths is shown as notation: "x squared" becomes x².
 - Attach the slides to see which page each part was about. (PDFs need `brew install poppler`.)
 - Add recordings you already have, or [import](https://julian-schwabecher.github.io/lectern/guide/import.html) from Otter, Zoom, Teams and other apps.
@@ -82,7 +82,7 @@ You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models a
 **Before your first class**
 
 - Keep the lid open. Closing it cuts the microphone, so Lectern stops and saves.
-- Plug the Mac in at night. The second pass runs between 1:00 and 7:00 while the Mac is awake, and setup can wake it at 1:30.
+- Plug the Mac in at night. The second pass runs between 1:00 and 7:00 while the Mac is awake, and setup can wake it at 1:30. Once it has started, Lectern keeps a plugged-in Mac awake until it is done or the night is over.
 - Give each class a word list. It tells Lectern which class it is hearing and fixes mishearings, such as `Toolman` → `Toulmin`. Lectern can [start the lists from Canvas](https://julian-schwabecher.github.io/lectern/guide/classes.html#canvas) (you add the misheard versions), or you can start from an [example](examples/vocab/).
 
 ## Privacy
@@ -95,10 +95,10 @@ These features do send something. Each is off until you set it up:
 |---|---|---|
 | Your own GPU machine | The audio and its draft, with terms from the class's word list and slides, over SSH, to a computer you run | More settings… |
 | Cloud transcription | The audio, with up to 40 terms from the class's word list and slides, to the service you pick | Settings → Models |
-| Sorting with Claude | About 1,000 words of each lecture whose name doesn't already give its class, with its name, time and length, and a short description of your classes | More settings… |
+| Sorting with Claude | About 1,000 words of each lecture whose name doesn't already give its class, with its name, time and length, which classes you recorded at that hour before, and each class's name, description and terms | More settings… |
 | Study notes from Claude | The transcript's text, never the audio | More settings… |
 | Canvas | Your access token, to your school's Canvas | Settings → Integrations |
-| Google Calendar | A read-only request for your events | Schedule |
+| Google Calendar, signed in to directly | A sign-in with a Google client of your own, and read-only requests for your events. A Google account in the Mac's Calendar app needs none of this | Schedule |
 
 > [!IMPORTANT]
 > Ask before you record. Many schools require the instructor's permission, and some courses forbid uploading course material to AI services. Check both before you record, and before you turn on cloud transcription or Claude.

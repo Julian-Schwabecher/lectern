@@ -268,7 +268,8 @@
     if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
       var asked = headings.filter(function (heading) { return location.hash === "#" + heading.id; })[0];
       var top = asked ? asked.getBoundingClientRect().top : -1;
-      current = top >= 0 && top < window.innerHeight ? asked : headings[headings.length - 1];
+      if (top >= 0 && top < window.innerHeight) current = asked;
+      else if (window.scrollY > 0) current = headings[headings.length - 1];
     }
     tocLinks.forEach(function (link) {
       var on = current && link.getAttribute("href") === "#" + current.id;
