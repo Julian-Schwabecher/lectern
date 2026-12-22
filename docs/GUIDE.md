@@ -680,7 +680,8 @@ After the accurate pass, two more things change:
 - **Two recordings of one lecture** (the menu bar app and a file you dropped in, say) are
   recognised after the accurate pass: the same class, with an `@folder:` line, at least 10
   minutes each, similar lengths, overlapping by at least half the shorter one.
-  - The clearer one (more words a minute, then fewer failed turns) stays in the course folder.
+  - The clearer one (more words a minute that the accurate pass read itself) stays in the
+    course folder.
   - The other is marked an alternate: `alternate_of` in its JSON, a line in its header, and
     no notes. Its copy leaves the course folder, but it stays in `Meetings/Transcripts/`.
   - Piecing together the better stretches of each is left until there are real pairs to
@@ -1152,10 +1153,10 @@ Every recording is transcribed twice:
    turned on, new ones are written, 4 lectures per run. The command can be stopped and started again.
    `--dry-run` lists the lectures first, and `--audio-dir DIR` also looks for recordings in another
    folder. It is for all lectures at once: with a lecture's name or `--limit` it changes nothing.
-   A transcript stays as it is when its recording is gone, when the file with that name is not as
-   long as the transcript, or when its course folder is on a disk that is not connected. While the
-   accurate pass is Off, the command changes nothing. With **Fast drafts only**, the lectures stay
-   drafts until you press **Run now** on **Activity**.
+   A transcript stays as it is when its recording is gone or can't be read, when the file with that
+   name is not as long as the transcript, or when its course folder is on a disk that is not
+   connected. While the accurate pass is Off, the command changes nothing. With **Fast drafts
+   only**, the lectures stay drafts until you press **Run now** on **Activity**.
    A 50-minute lecture takes about two and a half minutes on an M3 Mac, and less on a GPU host.
 
    It stops at 07:00, or when you unplug, and picks up where it left off the
@@ -1339,16 +1340,17 @@ Words from the class's word list go along with each request, so that the service
 When a few pieces of a lecture come back without a text, those sentences keep the draft's words,
 marked `[unclear]`. When the service is overloaded, gets too many requests or can't be reached,
 Lectern asks again for one to four minutes. When that doesn't help, or the service refuses the key,
-has no credit left or does not know the model, the drafts stay. So they do when it leaves ten pieces
-in a row or more than half of a lecture without a text. The log says why. The next run is at most 30
-minutes later and asks only for what is missing: the answers so far are kept in
+has no credit left or does not know the model, the drafts stay. So they do when it doesn't answer
+for ten pieces in a row or for more than half of a lecture. The log says why. The next run is at
+most 30 minutes later and asks only for what is missing: the answers so far are kept in
 `~/Library/Caches/meeting-transcriber-cloud/` until the lecture is done, or until no cloud client
 does the accurate pass any more. Lectures take turns, so one the client can't do does not hold up
 the others.
 
-Next to nothing of what the draft heard counts as no text. The service charges for those answers
-too, so Lectern asks it about that lecture again only after a day, then after two, four, and so on.
-**Run now** on **Activity** asks at once.
+A draft also stays when the service hears next to nothing of what the draft did. The first ten
+pieces come from all over the lecture, so that this shows early. The service charges for those
+answers too, so Lectern asks it about that lecture again only after a day, then after two, four,
+and so on. **Run now** on **Activity** asks at once.
 
 For OpenAI, Lectern fills in `whisper-1`, which OpenAI plans to shut down on February 26, 2027.
 Its newer models `gpt-transcribe` and `gpt-4o-transcribe` don't say when each word was spoken.

@@ -128,7 +128,7 @@ Unticking the box turns notes off. What leaves the Mac is on [Privacy](privacy.h
 
 Two recordings of one lecture (the menu bar app and a file you dropped in, say) are recognised after the accurate pass: the same class, with an `@folder:` line, at least 10 minutes each, similar lengths, overlapping by at least half the shorter one.
 
-The clearer one (more words a minute, then fewer failed turns) stays in the course folder. The other is marked an alternate: a line in its header, and no notes. Its copy leaves the course folder, but it stays in `Meetings/Transcripts/`. The list of lectures shows **Second recording** on that row.
+The clearer one (more words a minute that the accurate pass read itself) stays in the course folder. The other is marked an alternate: a line in its header, and no notes. Its copy leaves the course folder, but it stays in `Meetings/Transcripts/`. The list of lectures shows **Second recording** on that row.
 
 ## Files on disk
 

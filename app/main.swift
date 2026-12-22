@@ -4854,8 +4854,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         status = "Accurate pass running"
         statusWindowCache?.noteChange()
         // With a GPU host, the nightly agent is the one that knows it: this process has no ACCURATE_HOST and `python3`
-        // on PATH is Apple's, so running the script from here would grind through the drafts on the Mac.
-        if !accurateHost().isEmpty {
+        // on PATH is Apple's, so running the script from here would grind through the drafts on the Mac. A cloud client
+        // goes before the host, and only a run by hand asks it again about a lecture in which it heard next to nothing.
+        let onClient = loadCloudStore().accurate.map(cloudHasKey) ?? false
+        if !accurateHost().isEmpty && !onClient {
             let start = logSize()
             let k = Process()
             k.executableURL = URL(fileURLWithPath: "/bin/launchctl")

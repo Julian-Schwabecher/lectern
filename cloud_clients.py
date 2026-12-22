@@ -437,7 +437,7 @@ def transcribe_deepgram(wav: Path, client: dict, prompt: str | None = None) -> l
     query = f"model={quote(model)}&language={quote(language)}&punctuate=true&smart_format=true"
     # Nova-3 and Flux take "keyterm", one for every term. The models before them take "keywords",
     # which are single words.
-    terms = prompt.split(", ") if prompt else []
+    terms = [term for term in (prompt or "").split(", ") if term.strip()]
     if model.startswith(("nova-3", "flux")):
         while len(", ".join(terms).encode()) > 1000:  # with over 500 tokens it refuses the request
             terms.pop()
@@ -834,6 +834,8 @@ def selftest() -> int:
             long = [f"Schwarzschild radius of a rotating black hole {i:02}" for i in range(40)]
             outcome(lambda: transcribe_text(wav, {**accurate, "model": "nova-3"}, ", ".join(long)))
             check("no more terms than nova-3 takes", parse_qs(urlparse(asked[0]).query)["keyterm"], long[:20])
+            outcome(lambda: transcribe_text(wav, {**accurate, "model": "nova-3"}, "R&D, , Euler"))
+            check("a line of the word list without a term", asked[0].count("keyterm="), 2)
             outcome(lambda: transcribe_text(wav, assembly, f"Poincaré map, {long[0]}, R&D"))
             check("no longer terms than assemblyai takes", boosted, ["Poincaré map", "R&D"])
 

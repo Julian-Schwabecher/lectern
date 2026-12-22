@@ -82,7 +82,8 @@ def take_the_apps_settings() -> None:
             os.environ.setdefault(name, str(settings[name]))
         return
     if damaged and not {"CLASSIFIER", "NOTES"} <= os.environ.keys():
-        print("Lectern's settings can't be read, so this run sends nothing to Claude", flush=True)
+        # Not on stdout: what an import prints there is read by the app.
+        print("Lectern's settings can't be read, so this run sends nothing to Claude", file=sys.stderr, flush=True)
         os.environ.setdefault("CLASSIFIER", "rules")
         os.environ.setdefault("NOTES", "0")
 
@@ -525,13 +526,19 @@ def hear(listen, start: float, end: float, again: bool = False) -> list[Word]:
 def unstuck(listen, start: float, end: float) -> list[Word]:
     """One window's words. Where the model got stuck on a phrase, the words before it are at wrong
     times too, since the times are fitted to the text. So each half is heard on its own. One it gets
-    stuck in as well counts as not heard, if that is long enough for listen_again() to try it once more."""
+    stuck in as well counts as not heard, together with as much of the other as makes a hole that
+    listen_again() tries once more. A window too short for that stays as it is."""
     words = listen(start, end)
     if ASR_MODEL in COHERE_FAST and loop_copies(words):
         half = (start + end) / 2
-        halves = [listen(start, half + SEAM_S), listen(half - SEAM_S, end)]
-        if half - start > HOLE_S or not any(map(loop_copies, halves)):
-            return join_words(*([] if loop_copies(h) else h for h in halves), half)
+        first, second = listen(start, half + SEAM_S), listen(half - SEAM_S, end)
+        stuck = bool(loop_copies(first)), bool(loop_copies(second))
+        hole = HOLE_S + 2 * SEAM_S  # the windows beside this one and the other half fill up to 4 s of it
+        if not any(stuck):
+            return join_words(first, second, half)
+        if end - start > hole:
+            return ([] if all(stuck) else join_words([], second, max(half, start + hole)) if stuck[0]
+                    else join_words(first, [], min(half, end - hole)))
     return words
 
 
@@ -698,12 +705,13 @@ def probed_duration(path: Path) -> float:
 
 
 def decoded_duration(path: Path) -> float:
-    """Seconds of sound, read to its end. A header can have no length, a video's is its picture's, and
-    a file that was cut off still has the one of the whole. Pauses in its time stamps don't count."""
-    out = subprocess.run([ffmpeg_bin(), "-nostdin", "-v", "error", "-i", str(path), "-map", "0:a:0", "-af", "asetpts=N/SR/TB",
-                          "-f", "null", "-progress", "pipe:1", "-nostats", "-"], capture_output=True, text=True).stdout
-    ends = re.findall(r"^out_time_us=(\d+)", out or "", re.M)
-    return int(ends[-1]) / 1e6 if ends else 0.0
+    """Seconds of sound, read to its end as to_wav() does. A header can have no length, a video's is
+    its picture's, and a file that was cut off still has the one of the whole. Pauses in its time
+    stamps don't count, and two recordings joined in one file count both."""
+    out = subprocess.run([ffmpeg_bin(), "-nostdin", "-v", "error", "-y", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000",
+                          "-f", "s16le", "-progress", "pipe:1", "-nostats", "/dev/null"], capture_output=True, text=True).stdout
+    sizes = re.findall(r"^total_size=(\d+)", out or "", re.M)
+    return int(sizes[-1]) / 32000 if sizes else 0.0
 
 
 def same_length(audio: Path, seconds: float | None) -> bool:
@@ -912,6 +920,7 @@ def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None =
     log(f"live draft: watching {audio.name}")
     own = tempfile.TemporaryDirectory(prefix="meeting-live-")
     sound = audio
+    unrepaired = False  # whether the draft on disk says it is whole, but is not repaired yet
 
     def publish_now(duration: float, complete: bool) -> None:
         if publish is None:
@@ -943,13 +952,16 @@ def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None =
                     listen = listener(session, sound, Path(tmp))
                     chunk = join_words(words, hear(listen, start, end), committed)[len(words):]
                     if stopping:  # Lectern waits 3 minutes, and hours of silence at the end can take longer
-                        write_draft_cache(cache, words + chunk, end, complete=True)
+                        extra = loop_copies(chunk) if ASR_MODEL in COHERE_FAST else ()
+                        write_draft_cache(cache, words + [w for i, w in enumerate(chunk) if i not in extra], end, complete=True)
+                        unrepaired = True
                     else:
                         chunk = [w for w in chunk if middle(w) < end - SEAM_S]
                     words += listen_again(chunk, listen, words[-1].end if words else 0.0,
                                           end if stopping else None)
                 committed = end if stopping else end - SEAM_S
                 write_draft_cache(cache, words, committed, complete=stopping)
+                unrepaired = False
                 publish_now(duration, False)
                 log(f"live draft: {committed:.0f}s cached, {len(words)} words")
                 continue  # burst again if more audio is already waiting
@@ -962,6 +974,8 @@ def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None =
         return 0
     except Exception as e:
         log(f"live draft FAILED {audio.name}: {e}")
+        if unrepaired:  # then the recording is transcribed again from its start
+            cache.unlink(missing_ok=True)
         return 1
     finally:
         session.close()
@@ -1062,6 +1076,19 @@ def _draft_problems() -> list[str]:
         if set(want) <= set(said(hear(failing, 0.0, end))) and not more or len(both) != len(want) or len(set(want) - set(both)) != lost:
             problems.append(f"a {how} window at {bad[0]:.0f} s, clips over {longer} s: {len(want)} words were said, "
                             f"{len(both)} came out, {len(set(want) - set(both))} were missed")
+
+    for tail in range(16, 36, 2):  # stuck in a last window of any length, and in one of its halves or both
+        end = 180.25 + tail
+        half = (180.0 + end) / 2
+        whole, first, second = (180.0, end), (180.0, half + SEAM_S), (half - SEAM_S, end)
+        for bad in ((whole, first), (whole, second), (whole, first, second)):
+            def twice(a: float, b: float) -> list[Word]:
+                return [replace(w, text=("so", "we", "wait")[i % 3]) if (a, b) in bad and w.start > a + 2 else w
+                        for i, w in enumerate(listen(a, b))]
+            got = said(listen_again(hear(twice, 0.0, end), twice, 0.0, end))
+            if got != said([w for w in truth if w.end < end]):
+                problems.append(f"stuck in {bad}: lost {[w.text for w in truth if w.end < end and w.text not in got]}, last words {got[-3:]}")
+    end = 211.0
 
     def hopeless(a: float, b: float) -> list[Word]:
         return listen(a, b, stuck=(a,) if 80 < a < 130 else ())
@@ -1184,6 +1211,8 @@ def _live_loop_problems(folder: Path) -> list[str]:
         w.writeframes(samples.tobytes())
     total, length, clips, saved = len(samples) / rate, 0.0, [], False
     whole_by: list[bool] = []  # whether the draft on disk was whole when a clip was heard
+    fails = stuck = False      # what the model does in a clip heard after that, and in every clip
+    drafts: list[tuple[int, bool]] = []
 
     def growing(_path: Path) -> float:
         nonlocal length
@@ -1201,6 +1230,10 @@ def _live_loop_problems(folder: Path) -> list[str]:
                 heard.frombytes(w.readframes(w.getnframes()))
             clips.append(round(len(heard) / rate, 2))
             whole_by.append(cache.exists() and json.loads(cache.read_text())["complete"])
+            if fails and whole_by[-1]:
+                raise RuntimeError("made up")
+            if stuck:
+                return [Word("wait", i / 4, i / 4 + 0.2) for i in range(int(4 * clips[-1]))]
             step = rate // 100
             loud = [max(heard[i:i + step]) for i in range(0, len(heard), step)] + [0]
             out, since = [], None
@@ -1216,7 +1249,7 @@ def _live_loop_problems(folder: Path) -> list[str]:
         def close(self) -> None:
             pass
 
-    stand_ins = {"AsrSession": Ears, "audio_duration": growing, "fast_pass_allowed": lambda: True,
+    stand_ins = {"AsrSession": Ears, "audio_duration": growing, "fast_pass_allowed": lambda: True, "write_draft_cache": write_draft_cache,
                  "ASR_MODEL": next(iter(COHERE_FAST)), "LIVE_CHUNK_S": 60.0, "LIVE_POLL_S": 0.0,
                  "log": lambda *_: None}
     real = {name: globals()[name] for name in stand_ins}
@@ -1243,12 +1276,24 @@ def _live_loop_problems(folder: Path) -> list[str]:
         total, length, saved, globals()["LIVE_CHUNK_S"] = total + 50, 0.0, False, 60.0
         whole_by.clear()
         live_draft(audio, cache, stop)
-        silent = [w["text"] for w in json.loads(cache.read_text())["words"]]
-        total -= 50
+        silent, on_disk = [w["text"] for w in json.loads(cache.read_text())["words"]], whole_by[:]
+        stop.unlink()
+        cache.unlink()
+        length, fails = 0.0, True
+        unrepaired = live_draft(audio, cache, stop), cache.exists()
+        stop.unlink()
+        spoken, total, length, fails, stuck, keep = total - 50, 12.0, 0.0, False, True, write_draft_cache
+        globals()["write_draft_cache"] = lambda path, words, *rest, complete: drafts.append((len(words), complete)) or keep(path, words, *rest, complete=complete)
+        live_draft(audio, cache, stop)
+        total = spoken
     finally:
         globals().update(real)
-    if silent != [text for text, _ in said] or whole_by[-2:] != [True, True] or whole_by[0]:
-        problems.append(f"{len(silent)} words with a silent end, and the draft on disk was whole {whole_by}")
+    if silent != [text for text, _ in said] or on_disk[-2:] != [True, True] or on_disk[0]:
+        problems.append(f"{len(silent)} words with a silent end, and the draft on disk was whole {on_disk}")
+    if unrepaired != (1, False):
+        problems.append(f"a draft whose end could not be heard again was left for the fast pass: {unrepaired}")
+    if not drafts or set(drafts) != {(1, True)}:
+        problems.append(f"the draft on disk had a stuck model's words in it at the end: {drafts}")
     if soon != [text for text, _ in said] or len(clips) < 2 * len(live):
         problems.append(f"with words every 10 s, {len(said)} were said, {len(soon)} came out, from windows of {clips} s")
     if failed or not got["complete"] or abs(got["committed"] - total) > 0.05:
@@ -2474,10 +2519,12 @@ def subtitle_cues(turns: list[Turn]) -> list[tuple[float, float, str]]:
             limit = cues[i + 1][0] - 0.05 if i + 1 < len(cues) else start + CUE_MIN_S
             end = min(max(end, start + CUE_MIN_S), max(end, limit))
         held.append((start, end, text))
-    # Parakeet word times can overlap by a tenth of a second; keep cues in order.
+    # Parakeet word times can overlap by a tenth of a second, and two people can talk at once. Keep
+    # cues in order: one that waits for the one before it is there as long as it was said, up to CUE_MIN_S.
     ordered: list[tuple[float, float, str]] = []
     for start, end, text in held:
         if ordered and start < ordered[-1][1]:
+            end = max(end, ordered[-1][1] + min(end - start, CUE_MIN_S))
             start = ordered[-1][1]
         if end <= start:
             end = start + 0.04
@@ -4031,20 +4078,28 @@ def drafts() -> list[Path]:
     return sorted(out, key=lambda p: p.stat().st_mtime)
 
 
+def readable_file(path: Path) -> bool:
+    """is_file(), but False for one in a folder that may not be entered. Up to Python 3.13 that raises."""
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def find_audio(d: dict, audio_dirs: list[Path], sure: bool = False) -> Path | None:
     """The recording of a transcript: where its JSON says, else a file of the same name in
     audio_dirs or Processed/. Names repeat ("New Recording 5.m4a"), so a file found by its name
     must also be as long as the transcript. With `sure` the first one must be as well: much later
     another recording can lie there."""
     stored = resolve_audio_path(d.get("audio") if isinstance(d.get("audio"), str) else None)
-    if stored and stored.is_file() and (not sure or same_length(stored, d.get("duration"))):
+    if stored and readable_file(stored) and (not sure or same_length(stored, d.get("duration"))):
         return stored
     names = dict.fromkeys(([stored.name] if stored else []) + [d["source"]])
     for name in names:
         found = [folder / name for folder in audio_dirs]
         found += PROCESSED.rglob(glob.escape(name)) if PROCESSED.is_dir() else []
         for path in found:
-            if path != stored and path.is_file() and same_length(path, d.get("duration")):
+            if path != stored and readable_file(path) and same_length(path, d.get("duration")):
                 return path
     return None
 
@@ -4636,9 +4691,9 @@ def save_corrected(stem: str, out_dir: Path, course: Path, dest: Path) -> bool:
 
 def pick_alternates(j: Path) -> bool:
     """Two recordings of one lecture (phone and iPad, say): same class, overlapping by half the
-    shorter one. Keep the clearer one in the course folder (more words a minute, then fewer
-    failed turns) and mark the other an alternate: its copy leaves the course folder, it stays in iCloud.
-    True if j itself became the alternate."""
+    shorter one. Keep the clearer one in the course folder (more words a minute that the accurate
+    model read, and not the draft) and mark the other an alternate: its copy leaves the course
+    folder, it stays in iCloud. True if j itself became the alternate."""
     try:
         d = json.loads(j.read_text())
     except (OSError, ValueError):
@@ -4662,12 +4717,17 @@ def pick_alternates(j: Path) -> bool:
         # lecture (Calculus 10-15) must not be able to push the lecture out of the folder.
         if overlap < 0.5 * short or short < 600 or short < 0.5 * long_:
             continue
-        rank = lambda q: (q["words_per_min"], -q["draft_share"])  # noqa: E731
+        rank = lambda q: q["words_per_min"] * (1 - q["draft_share"])  # noqa: E731
         keep, drop, dropd = (j, o, od) if rank(d["quality"]) >= rank(od["quality"]) else (o, j, d)
+        folder, aside = class_folder(cls), REPLACED / drop.parent.relative_to(TRANSCRIPTS)
+        try:
+            corrected = save_corrected(drop.stem, drop.parent, folder, aside)
+        except OSError as e:
+            log(f"two recordings of one lecture: {keep.stem} and {drop.stem} both stay in {folder}, "
+                f"because what may be corrected in the second can't be saved: {e}")
+            continue
         dropd["alternate_of"] = keep.stem
         drop.write_text(json.dumps(dropd, indent=2))
-        folder, aside = class_folder(cls), REPLACED / drop.parent.relative_to(TRANSCRIPTS)
-        corrected = save_corrected(drop.stem, drop.parent, folder, aside)
         md = drop.with_suffix(".md")
         if md.exists():
             md.write_text(md.read_text().replace(
@@ -4768,7 +4828,8 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
     turns = label_speakers(turns, cls)
     turns = shape_turns(turns)
     kept = sum(1 for t in turns if t.kept_draft)
-    quality = rate_quality(turns, duration, kept)
+    # Of a recording that was cut off after its draft was made, the turns go on after its end.
+    quality = rate_quality(turns, max([duration, *(t.end for t in turns)]), kept)
     meeting = slot_fields(d, load_slot(audio)).get("meeting")
     turns, full = lecture_turns(turns, cls, stem, meeting)
     kept = sum(1 for t in turns if t.kept_draft)
@@ -4859,7 +4920,7 @@ def _who(client: dict) -> list:
 
 def _upgrade_cloud(j: Path, audio: Path) -> Path:
     import cloud_clients
-    from accurate_worker import inside, plausible, read_recording, said, wav_loudness
+    from accurate_worker import inside, read_recording, said, wav_loudness
     client = cloud_clients.active("accurate")
     if not client:
         raise RuntimeError("no cloud client is assigned to the accurate pass")
@@ -4887,22 +4948,23 @@ def _upgrade_cloud(j: Path, audio: Path) -> Path:
             row or leaves ten pieces in a row or most of the lecture unanswered can't be used now:
             the pass ends, the draft stays, and what was answered is kept for the next run.
 
-            The same goes for one that answers without what was said, which shows where the draft
-            has 12 words or more, if it has that in ten pieces. But those answers are paid for, so
-            it is asked again only after a day, and if they are no better then after two, four and
-            so on."""
+            It also ends for one that hears next to nothing where the draft has 12 words or more, in
+            most of those pieces or in the first ten. These come from all over the lecture, or one
+            noisy stretch would decide. Such answers are paid for as well, so it is asked again only
+            after a day, and if it hears no more then after two, four and so on."""
             nonlocal first, silent
             whole, first = first, False
             words = prompt if hotwords else None
             # Not which words: a new lecture can change the ones that come from a slide deck.
             asked = [*_who(client), bool(words)]
-            there = [" ".join(row[3] or "" for row in inside(segments, *span)) for span in spans]
-            clear = [said(draft) >= 12 for draft in there]
-            texts, failed_on, deaf_for, useless = [], [], [], []
-
-            def too_many(pieces: list[bool], of: int) -> bool:
-                return pieces[-10:] == [True] * 10 or pieces[-1:] == [True] and sum(pieces) > of / 2
-            for n, (start, end) in enumerate(spans, start=1):
+            there = [said(" ".join(row[3] or "" for row in inside(segments, *span))) for span in spans]
+            clear = [i for i, count in enumerate(there) if count >= 12] if whole else []
+            clear = clear if len(clear) >= 10 else []
+            tries = [clear[(2 * k + 1) * len(clear) // 20] for k in range(10)] if clear else []
+            texts: list[tuple] = [(None, None)] * len(spans)
+            failed_on, useless, answered = [], [], 0
+            for n, i in enumerate(dict.fromkeys([*tries, *range(len(spans))]), start=1):
+                start, end = spans[i]
                 job_stage("rereading", f"{n} of {len(spans)}")
                 clip = tmp / "clip.wav"
                 extract_wav(tmp / "audio.wav", clip, start, end)
@@ -4919,22 +4981,26 @@ def _upgrade_cloud(j: Path, audio: Path) -> Path:
                             raise  # one piece without a reply can be that piece's fault, this is not
                         log(f"accurate pass: {label} failed on {j.stem} {start:.0f}-{end:.0f}s: {e}")
                         failed = e
-                text = answers.get(key)
-                texts.append((text, None))
-                failed_on.append(text is None)
-                if clear[n - 1] and sum(clear) >= 10:
-                    deaf_for.append(text is None or not plausible(text, there[n - 1], end - start))
-                    useless += [key] if deaf_for[-1] and text is not None else []
-                silence = too_many(failed_on, len(spans))
-                if whole and (silence or too_many(deaf_for, sum(clear))):
-                    if 2 * len(useless) > sum(deaf_for):
-                        rest = answers.get("rest") or {}
-                        hours = 2 * rest["hours"] if rest.get("client") == _who(client) else RETRY_HOURS
-                        answers["rest"] = {"client": _who(client), "hours": hours, "until": time.time() + hours * 3600}
+                failed_on.append(bool(failed))
+                if failed:
+                    if whole and (failed_on[-10:] == [True] * 10 or sum(failed_on) > len(spans) / 2):
+                        raise cloud_clients.Unavailable(
+                            f"it did not answer {sum(failed_on)} of {n} requests: {failed}") from failed
+                    continue
+                texts[i] = (answers[key], None)
+                if i not in clear:
+                    continue
+                answered += 1
+                if said(answers[key]) > max(3, there[i] / 10):
+                    continue
+                useless.append(key)
+                if len(useless) == answered == 10 or len(useless) > len(clear) / 2:
+                    rest = answers.get("rest") or {}
+                    hours = 2 * rest["hours"] if rest.get("client") == _who(client) else RETRY_HOURS
+                    answers["rest"] = {"client": _who(client), "hours": hours, "until": time.time() + hours * 3600}
                     _write_cache_json(kept, {k: a for k, a in answers.items() if k not in useless})
                     raise cloud_clients.Unavailable(
-                        f"it did not answer {sum(failed_on)} of {n} requests: {failed}" if silence else
-                        f"it heard nothing of what was said in {sum(deaf_for)} of {len(deaf_for)} pieces") from failed
+                        f"it heard next to nothing of what was said in {len(useless)} of {answered} pieces")
             return texts
 
         turns = read_recording(read, wav_loudness(tmp / "audio.wav"), duration, segments, spec.get("hotwords"))
@@ -5262,7 +5328,7 @@ def redo_damaged(dry_run: bool, older: bool = False, audio_dirs: list[Path] | No
         name = fj.parent.relative_to(TRANSCRIPTS) / stem
         audio = find_audio(fast, audio_dirs or [], sure=older) or find_audio(acc, [], sure=older)
         if older and not audio:
-            log(f"kept {name}: {why}, but its recording is gone or has another length")
+            log(f"kept {name}: {why}, but its recording is gone, can't be read or has another length")
             continue
         log(f"{'would redo' if dry_run else 'redo'} {name}: {why}")
         try:
@@ -6135,8 +6201,12 @@ def accurate_selftest() -> int:
             for what, draft, hears, want in (
                     ("nothing", [talk], silent, (10, "draft")),
                     ("the same two words", [talk], lambda _start: "Thank you.", (10, "draft")),
-                    ("nothing, with work at the board in between", [talk, "Okay.", "So."], silent, (None, "draft")),
+                    ("nothing, with work at the board in between", [talk, "Okay.", "So."], silent, (10, "draft")),
                     ("nothing, where the draft has a word at most", ["Okay."], silent, (None, "accurate")),
+                    ("nothing of the first five minutes", [talk], lambda start: talk if start >= 300 else "", (None, "accurate")),
+                    ("nothing of five minutes in the middle", [talk], lambda start: "" if 300 <= start < 600 else talk, (None, "accurate")),
+                    ("nothing of most of it", [talk], lambda start: talk if start < 390 else "", (None, "draft")),
+                    ("less than half of every sentence", [talk], lambda _start: talk[:80], (None, "accurate")),
                     ("nothing only there", [talk] * 12 + ["Okay."] * 18, lambda start: talk if start < 360 else "", (None, "accurate"))):
                 lecture(*draft)
                 asked.clear()
@@ -6159,6 +6229,24 @@ def accurate_selftest() -> int:
             asked.clear()
             nightly_cloud([], None)
             check("another model is asked at once", len(asked), 10)
+            # Requests that fail in between: no answer is paid for twice, and only useless ones make it rest.
+            paid, runs = [], []
+            hears, fails, error = (lambda start: paid.append(start) or ""), (lambda _start: len(asked) % 4), RuntimeError
+            lecture(talk)
+            for _ in range(4):
+                asked.clear()
+                nightly_cloud([], None)
+                runs.append(len(asked) > 0)
+            check("answers that say nothing, between errors: paid twice, and the runs that ask", (len(paid) - len(set(paid)), runs),
+                  (0, [True, True, False, False]))
+            lecture(talk)
+            fails = lambda _start: len(asked) > 1
+            asked.clear()
+            nightly_cloud([], None)
+            check("one such answer, and then only errors", (len(asked), len(json.loads(kept.read_text()))), (11, 1))
+            hears, fails = (lambda _start: talk), (lambda _start: False)
+            nightly_cloud([], None)
+            check("is no reason to rest", json.loads(j.read_text())["status"], "accurate")
             check("two classes can have a lecture of one name", len({answers_file(TRANSCRIPTS / cls / "Lecture 5.json") for cls in ("Calc", "Physics")}), 2)
             length = 70
             kept.unlink(missing_ok=True)
@@ -6237,10 +6325,17 @@ def redo_selftest() -> int:
                 run([ffmpeg_bin(), "-v", "error", "-f", "lavfi", "-i", *how, PROCESSED / "Calc" / name])
             cut = PROCESSED / "Calc" / "cut.m4a"
             cut.write_bytes(cut.read_bytes()[:cut.stat().st_size // 2])
+            for n, (hz, channels) in enumerate(((44100, "1"), (48000, "2"))):  # two recordings joined in one file
+                run([ffmpeg_bin(), "-v", "error", "-f", "lavfi", "-i", f"sine=duration=3:sample_rate={hz}", "-ac", channels, root / f"{n}.aac"])
+            (PROCESSED / "Calc" / "joined.aac").write_bytes(b"".join((root / f"{n}.aac").read_bytes() for n in range(2)))
+            (PROCESSED / "Closed").mkdir()  # a folder nobody may look into
+            (PROCESSED / "Closed").chmod(0)
             lectures = {"old [lab]": {}, "gone": {}, "elsewhere": {}, "new": {"pipeline": ACCURATE_VERSION},
                         "replaced": {"audio": "Processed/Calc/replaced.wav", "source": "replaced.wav", "duration": 90.0},
                         "cut": {"audio": "Processed/Calc/cut.m4a", "duration": 20.0},
+                        "closed": {"audio": "Processed/Closed/closed.m4a"},
                         "pause": {"audio": "Processed/Calc/pause.mka", "source": "pause.mka", "duration": 2.0, "id": "id of pause"},
+                        "joined": {"audio": "Processed/Calc/joined.aac", "source": "joined.aac", "duration": 6.0},
                         "moved": {"audio": "Inbox/a.wav", "source": "New Recording 5.wav", "duration": 1.0},
                         "namesake": {"audio": "Inbox/b.wav", "source": "New Recording 5.wav", "duration": 3000.0}}
             for stem, more in lectures.items():
@@ -6293,10 +6388,11 @@ def redo_selftest() -> int:
             if redone("--redo-all") or REPLACED.exists():
                 problems.append("lectures went back although nobody can see what was corrected in their course folder")
             (VOCAB / "Calc.txt").write_text(f"@folder: {course}\n")
-            for args, want in (("--redo-all --dry-run", []), ("--redo-all", ["pause", "moved"]), ("--redo-all", ["old [lab]", "pause", "moved"]),
-                               ("--redo-all --audio-dir", ["old [lab]", "elsewhere", "pause", "moved"]),
-                               ("--redo-damaged", ["old [lab]", "elsewhere", "pause", "moved", "looped"])):
-                (calc / "old [lab].md").chmod(0 if want == ["pause", "moved"] else 0o644)  # one that can't be read
+            some = ["pause", "joined", "moved"]
+            for args, want in (("--redo-all --dry-run", []), ("--redo-all", some), ("--redo-all", ["old [lab]", *some]),
+                               ("--redo-all --audio-dir", ["old [lab]", "elsewhere", *some]),
+                               ("--redo-damaged", ["old [lab]", "elsewhere", *some, "looped"])):
+                (calc / "old [lab].md").chmod(0 if want == some else 0o644)  # one that can't be read
                 got = redone(*args.split(), *([str(extra)] if "audio-dir" in args else []))
                 if got != want:
                     problems.append(f"{args}: want {want} back as drafts, got {got}")
@@ -6390,12 +6486,14 @@ def redo_selftest() -> int:
                 for name in ("NOTES", "CLASSIFIER", "NIGHT_START", "NIGHT_END", "TRANSCRIBE_WHEN", "ONLY_ON_AC"):
                     os.environ.pop(name, None)
                 os.environ.update(given)
-                with contextlib.redirect_stdout(io.StringIO()) as told:
+                with contextlib.redirect_stdout(io.StringIO()) as printed, contextlib.redirect_stderr(io.StringIO()) as told:
                     take_the_apps_settings()
                 got = tuple(os.environ.get(name) for name in ("NOTES", "CLASSIFIER", "NIGHT_END", "TRANSCRIBE_WHEN"))
-                if got != want or bool(told.getvalue()) != (list(files.values()) == [damaged] * 2):
-                    problems.append(f"{what}: {got}, not {want}; it said {told.getvalue()!r}")
+                if got != want or bool(told.getvalue()) != (list(files.values()) == [damaged] * 2) or printed.getvalue():
+                    problems.append(f"{what}: {got}, not {want}; it said {told.getvalue()!r} and printed {printed.getvalue()!r}")
         finally:
+            for folder in (root / "Processed").glob("Closed"):
+                folder.chmod(0o755)
             sys.argv = argv
             globals().update(real)
             for name, value in env.items():
@@ -6934,6 +7032,9 @@ def json_selftest() -> int:
         subtitles = (root / "both" / "both.srt").read_text().split()
         check("words missing in the subtitles where two people talk at once",
               [w for t in both for w in t.text.split() if w not in subtitles], [])
+        cues = subtitle_cues(both)
+        check("or there for too short to be read", [text for start, end, text in cues if end - start < 0.3], [])
+        check("or two at once", [text for (_, end, _), (start, _, text) in zip(cues, cues[1:]) if start < end], [])
     finally:
         for k, v in saved.items():
             if v is None:

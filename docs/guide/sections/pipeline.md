@@ -67,7 +67,7 @@ This turns them back into drafts for the next accurate pass:
 
 Until the next accurate pass those lectures show their draft again. The old versions go to `Meetings/Replaced/v<N>/`, with any names or corrections you typed into them: those are not carried over. A copy in the course folder that you changed goes there too, as `<name> (course folder).md`, and so does a copy of the study notes. With study notes turned on, new ones are written after the accurate pass, 4 lectures per run. You can stop the command and start it again. It is for all lectures at once: with a lecture's name or `--limit` it changes nothing.
 
-Add `--audio-dir DIR` when the recordings are somewhere else, such as a voice-memo folder. A transcript stays as it is when its recording is gone, when the file with that name is not as long as the transcript, or when its course folder is on a disk that is not connected. While the accurate pass is **Off**, the command changes nothing. With **Fast drafts only**, the lectures stay drafts until you press **Run now** on **Activity**.
+Add `--audio-dir DIR` when the recordings are somewhere else, such as a voice-memo folder. A transcript stays as it is when its recording is gone or can't be read, when the file with that name is not as long as the transcript, or when its course folder is on a disk that is not connected. While the accurate pass is **Off**, the command changes nothing. With **Fast drafts only**, the lectures stay drafts until you press **Run now** on **Activity**.
 
 A 50-minute lecture takes about two and a half minutes on an M3 Mac, and less on a GPU host. With Cohere 2.0 the pass uses about 5 GB of memory while it runs, with Nano about 1.7 GB.
 
@@ -112,6 +112,6 @@ A cloud client assigned to the accurate pass also rereads each draft whenever a 
 
 - When a few pieces of a lecture come back without a text, those sentences keep the draft's words, marked `[unclear]`.
 - When the service is overloaded, gets too many requests, or can't be reached, Lectern asks again for one to four minutes.
-- When that doesn't help, or the service refuses the key, has no credit left, or does not know the model, the drafts stay. So they do when it leaves ten pieces in a row or more than half of a lecture without a text. The log says why.
-- Next to nothing of what the draft heard counts as no text. The service charges for those answers too, so Lectern asks it about that lecture again only after a day, then after two, four, and so on. **Run now** on **Activity** asks at once.
+- When that doesn't help, or the service refuses the key, has no credit left, or does not know the model, the drafts stay. So they do when it doesn't answer for ten pieces in a row or for more than half of a lecture. The log says why.
+- A draft also stays when the service hears next to nothing of what the draft did. The first ten pieces come from all over the lecture, so that this shows early. The service charges for those answers too, so Lectern asks it about that lecture again only after a day, then after two, four, and so on. **Run now** on **Activity** asks at once.
 - The next run is at most 30 minutes later. It asks only for what is missing: the answers so far are kept in `~/Library/Caches/meeting-transcriber-cloud/` until the lecture is done, or until no cloud client does the accurate pass any more. Lectures take turns, so one the client can't do does not hold up the others.

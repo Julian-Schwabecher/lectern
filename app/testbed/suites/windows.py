@@ -1116,6 +1116,17 @@ for name, (body, says) in RUNS.items():
         expect(body.split('"')[1] in log, f"the log says {log!r}")
 
 
+@case("windows", "accurate-run-client-before-host")
+def accurate_run_client(box: Box):
+    "With a GPU host and a cloud client, Run now asks the client itself. The nightly agent would leave out a lecture in which the client heard nothing."
+    install_agents(box, ACCURATE_HOST="me@gpu")
+    clients(box, accurate="c1")
+    script = box.write("stub/transcribe_meetings.py", "import json, os, sys, time\n"
+                       f"json.dump([*sys.argv[1:], os.environ.get('ACCURATE_HOST')], open({str(box.out / 'args.json')!r}, 'w'))\ntime.sleep(1)\n")
+    drive(box, "open-window", "page Activity", "click Run now", "until 5 Running…", "until 15 Run now", env={"TRANSCRIBER": script})
+    same(load_json(box.out / "args.json"), ["--nightly", "--force", "me@gpu"], "how the pipeline was started")
+
+
 @case("windows", "accurate-place-off", known="Activity says the accurate pass runs on this Mac overnight when it is turned off")
 def accurate_place_off(box: Box):
     "Activity does not promise an overnight pass when the accurate pass is turned off."

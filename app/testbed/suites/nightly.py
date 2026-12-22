@@ -689,6 +689,36 @@ def two_recordings_corrected(box: Box):
     same({f: (replaced / f).read_text() for f in box.files(replaced)}, {f"{old.stem} (course folder).md": corrected}, "Replaced")
 
 
+@case("nightly", "two-recordings-one-unreadable")
+def two_recordings_unreadable(box: Box):
+    "When the other recording's copy in the course folder can't be saved first, both stay there, and the new lecture is finished all the same."
+    school = course(box)
+    old = accurate(box, "2026-11-04 14.12 Calculus", duration=660, quality={"rating": "good", "words_per_min": 1, "draft_share": 0.0, "why": ""})
+    box.pipeline("--publish-all")
+    (school / f"{old.stem}.md").chmod(0)
+    long_draft(box)
+    box.plan("venv-python", {"print": {"--topic": "Chain rule"}})
+    said = night(box, env={"NAMER": "1"}).stdout
+    expect("FAILED" not in said and "can't be saved" in said, said)
+    same(box.files(school), sorted(family(f"{STEM} – Chain rule", ".md", ".json", ".srt") + family(old.stem, ".md", ".json", ".srt")), "the course folder")
+    same([load_json(j).get("alternate_of") for j in sorted(old.parent.glob("*.json"))], [None] * 3, "alternates")
+
+
+@case("nightly", "two-recordings-one-cut-off")
+def two_recordings_cut_off(box: Box):
+    "A recording that was cut off after its draft was made does not take a complete one's place: the words after the cut are only the draft's."
+    school = course(box)
+    whole = accurate(box, "2026-11-04 14.12 Calculus", duration=1200, quality={"rating": "good", "words_per_min": 95, "draft_share": 0.0, "why": ""})
+    box.pipeline("--publish-all")
+    j = long_draft(box)   # 660 s of what was a recording of 20 minutes, with 100 words in each
+    box.plan("venv-python", {"turns": [{**turn(60 * n, 60 * n + 58, "word " * 100), "kept_draft": n > 10} for n in range(20)]})
+    night(box)
+    quality = load_json(j)["quality"]
+    expect(95 < quality["words_per_min"] < 110, f"words a minute, with a mark on each of the draft's turns: {quality}")
+    same([load_json(x).get("alternate_of") for x in (whole, j)], [None, whole.stem], "alternates")
+    same(box.files(school), family(whole.stem, ".md", ".json", ".srt"), "the course folder")
+
+
 for name, minutes, words, kept, rating in (
         ("clear", 10, 1100, 6, "good"), ("slow", 10, 1094, 0, "fair"), ("some-failed", 10, 1100, 7, "fair"),
         ("hardly-heard", 10, 844, 0, "poor"), ("many-failed", 10, 1500, 13, "poor"), ("a-few-seconds", 0.1, 110, 0, "good")):
@@ -1185,7 +1215,7 @@ def cloud_hears_nothing(box: Box):
     with Cloud(box, [""]) as cloud:
         first = night(box).stdout
         n = len(cloud.asked)
-        expect(5 <= n <= 10 and f"it heard nothing of what was said in {n} of {n} pieces" in first, first)
+        expect(5 <= n <= 10 and f"it heard next to nothing of what was said in {n} of {n} pieces" in first, first)
         night(box)
         same(len(cloud.asked), n, "requests after the next run")
         night(box, "--force")
