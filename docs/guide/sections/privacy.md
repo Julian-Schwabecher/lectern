@@ -4,17 +4,17 @@ See what stays on the Mac, and which optional extras send data elsewhere.
 
 By default, audio and transcripts never leave your Mac. Recording, transcription, speaker labels, lecture naming, and sorting all run on it. Lectern's folder lives in your own iCloud Drive, or in another folder you chose in Set up…. Lectern has no server of its own for those files. There is no subscription and no Lectern account.
 
-## Default: everything stays on this Mac
+## Default: everything runs on this Mac
 
-With the defaults, a lecture stays on this Mac from the microphone to the transcript:
+With the defaults, every step from the microphone to the transcript runs on this Mac:
 
-- Recording writes the audio into Lectern's folder on this Mac.
+- Recording writes the audio into Lectern's folder. If that folder is in iCloud Drive, as it is by default, your iCloud holds a copy of everything in it: recordings, transcripts, word lists, Canvas documents, and slide decks.
 - The live draft, the fast draft, and the overnight accurate pass all run here. See [How transcription works](pipeline.html).
 - Speaker labels run here, including when a cloud client writes the words.
 - Lecture naming uses Qwen3-0.6B on this Mac. Nothing leaves the Mac for that topic line.
 - Sorting uses the timetable and the class word lists. Unsure files stay unsorted.
-- Canvas documents, once downloaded, stay in `Meetings/Canvas/` on this Mac.
-- A PDF or PowerPoint deck you attach to a recording stays on this Mac. Lectern uses it as extra context for that lecture.
+- Canvas documents, once downloaded, stay in `Meetings/Canvas/`.
+- A PDF or PowerPoint deck you attach to a recording stays beside that recording. Lectern uses it as extra context for that lecture.
 
 **Settings → Models** downloads the weights the current choice needs. That download is the model files, and it needs no Hugging Face token. A released Lectern also checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once an hour for a newer GitHub release. Those checks fetch an update feed. They do not send recordings.
 
@@ -26,17 +26,17 @@ Each of these is off until you turn it on.
 
 | Choice in the app | What leaves the Mac |
 |---|---|
-| More settings… → An always-on machine → Another machine | Audio goes over SSH to your own GPU machine for the accurate pass |
-| Settings → Models → Cloud clients | Audio for the assigned pass goes to that transcription API. Speaker labels still run on this Mac |
-| More settings… → Claude → Sort recordings with Claude Haiku | About 1,000 words of an unsorted transcript go to Claude Haiku, through the Claude Code CLI, and only when the folder and file name do not already name a class |
-| More settings… → Claude → Write study notes | The transcript's text goes to Claude to write study notes. The audio stays here |
+| More settings… → An always-on machine → Another machine | The recording goes over SSH to your own GPU machine for the accurate pass, with its draft transcript, up to 120 terms of the class's word list, and the distinctive words of an attached deck |
+| Settings → Models → Cloud clients | Audio for the assigned pass goes to that transcription API, with up to 40 terms: the class's word list first and then, for the accurate pass, words from an attached deck. Speaker labels still run on this Mac |
+| More settings… → Claude → Sort recordings with Claude Haiku | About 1,000 words of an unsorted transcript go to Claude Haiku, through the Claude Code CLI, and only when the folder and file name do not already name a class. With them go the recording's title, start time and length, which classes met in that weekly slot before, and each class's name, `@about:` line and first 25 terms |
+| More settings… → Claude → Write study notes | The whole transcript goes to Claude to write study notes, with its speakers and times, the slide markers, and the course name and date. The audio stays here |
 | Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac |
 
 A GPU machine is a computer you name. The audio travels over SSH. A VPN such as Tailscale keeps it off the open internet. See [How transcription works](pipeline.html).
 
 A cloud client is a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a custom OpenAI-compatible server. The draft and the accurate pass each stay **On this Mac** until you assign a client. A long recording is sent in ten-minute pieces. See [Models](models.html).
 
-Haiku sorting runs on the claude.ai login that Claude Code uses. Any `ANTHROPIC_API_KEY` in the environment is removed for the call, so it cannot bill per token. If Claude cannot be reached, the rules decide instead, and nothing leaves the Mac.
+Haiku sorting and study notes run on the claude.ai login that Claude Code uses. Any `ANTHROPIC_API_KEY` in the environment is removed for the call, so it cannot bill per token. If Claude cannot be reached, the rules sort instead, and nothing leaves the Mac.
 
 Study notes send only the transcript's text. A 50-minute lecture takes about 25 seconds. Unticking **Write study notes** turns them off.
 

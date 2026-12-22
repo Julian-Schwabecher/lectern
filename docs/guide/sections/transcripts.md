@@ -1,9 +1,3 @@
-<!--
-  Writer: this file is the source for transcripts.html.
-  Fill the headings, remove the waiting note, then run:
-    python3 tools/build_docs.py
--->
-
 # Transcripts
 
 Read, search, copy, and find the files Lectern writes for each lecture.
@@ -18,7 +12,7 @@ Pick a recording to read the transcript in the window: speakers, times, slide li
 
 The line under the title ends with a **Draft** or **Final** badge; in the list, only a draft has one. Draft is the fast pass's text, which the accurate pass replaces when it runs. Final means the accurate pass wrote it, so it will not change. If the accurate pass is off, the draft is the finished transcript; see [How transcription works](pipeline.html).
 
-If the audio file is still on this Mac, **Play** plays it. The timeline shows the chapters, your marks as dots, and in blue where a student speaks. Click it to go there; the text follows. A time in the transcript jumps there too. Hover a word, then click it, to start playback from that word. The buttons beside **Play** go back or forward 15 seconds, and **1×** changes the speed. The **Lecture** menu has the same with shortcuts, such as ⌥⌘P for play and ⌥⌘↓ for the next mark.
+If the audio file is still on this Mac, **Play** plays it. The timeline shows the chapters, your marks as dots, and in blue where a student speaks. Click it to go there; the text follows. A time in the transcript jumps there too. Hover a word, then click it, to start playback from that word. The buttons beside **Play** go back or forward 15 seconds, and **1×** changes the speed. The **Lecture** menu has play, the 15-second steps, and your marks with shortcuts, such as ⌥⌘P for play and ⌥⌘↓ for the next mark.
 
 A lecture with study notes has two tabs, **Transcript** and **Notes**. Study notes are off until you tick **Write study notes** in More settings….
 
@@ -34,7 +28,7 @@ The Markdown looks like this:
 
 The header lists each speaker, their talk time, and the first thing they said, so you can tell who "Speaker 2" is. Turns follow the speaker, then split on sentence ends into paragraphs of about a minute. On a lecture, a student is kept only when they ask a question (see below).
 
-Unclear stretches stay marked `[unclear]`. After the accurate pass, a course recording also gets an audio-quality line in the header: `good`, `fair`, or `poor`, with the words per minute and how many turns the accurate model failed on. Clear lectures run 100–190 words a minute; very noisy ones come out near 70. *Poor* (under 85 words a minute, or more than 12% of turns failed) also sends a notification, because an instructor recording of that lecture, if there is one, will be more accurate.
+Unclear stretches stay marked `[unclear]`. After the accurate pass, the header also has an audio-quality line: `good`, `fair`, or `poor`, with the words per minute and how many turns the accurate model failed on. Clear lectures run 100–190 words a minute; very noisy ones come out near 70. *Poor* is under 85 words a minute, or more than 12% of turns failed. In a class with an `@folder:` line, a poor lecture of 10 minutes or longer also sends a notification, because an instructor recording of that lecture, if there is one, will be more accurate.
 
 ## Names and speakers
 
@@ -43,23 +37,23 @@ Course recordings are named like `2026-10-19 15.28 Physics – Rotational kinema
 - the date and time first, since the timetable goes by that prefix;
 - then the class (the vocab file's name);
 - then Lecture, Tutorial, or Practical, where the recording's own name said so (Otter's `LEC0101`, "Calc Tut");
-- then the topic, a 2–6-word title from Qwen3-0.6B when that model is on this Mac, or from the notes pass.
+- then the topic, a 2–6-word title from Qwen3-0.6B, which runs on this Mac, or from the study notes.
 
 **Settings → Recording → Naming scheme** is the editor. **Settings → Models → Naming scheme** shows the same choice. It picks how a generic lecture is named.
 
 - **Current** is the name above.
 - **Course and lecture number** writes names like `2026-10-19 MAT101 04`.
 - **Date, class, and 3-word topic** writes names like `2026-10-19 Calculus Constant multiple rule`.
-- **Custom** builds a name from Date, Time, Course code, Class name, Lecture kind, Lecture number, and Content in 2, 3, 4, or up to 6 words. **Edit naming scheme…** opens an editor where the name is a string: type static text and drag in blocks such as Date or Content. The editor can also add a Dash, Comma, Hyphen, Underscore, Period, or Space between pieces, and Uppercase next or Lowercase next.
+- **Custom** builds a name from Date, Time, Course code, Class name, Lecture kind, Lecture number, and Content in 2, 3, 4, or up to 6 words. **Edit naming scheme…** opens an editor where the name is a string: type anything that should stay the same, such as a dash, a comma, or a space, and drag in blocks such as Date or Content. **Uppercase next** and **Lowercase next** change the block after them.
 
 A title you typed stays. Some parts of a recording's own name are dropped and some kept:
 
 - **Dropped:** generic titles, meaning Voice Memos' place name ("University of Somewhere - Main Campus 27"), "New Recording 5", and the class's own names ("Calc").
 - **Kept:** a real title you gave a recording, and then no topic is added. A name that has a topic keeps it, so a later naming pass or rewritten notes will not rename the lecture again, and a topic you set by hand stays.
-- **If Qwen3-0.6B is missing or fails:** the current naming stays. A course recording keeps the date, time, and class. A generic Meeting or One-off name still uses the first sentence. Transcription is not blocked.
+- **If Qwen3-0.6B is missing or fails:** the lecture is transcribed all the same. With **Current**, a course recording is named by date, time, and class, and a Meeting or One-off by its first sentence. A scheme with Content takes those words from the first sentence too.
 - **Unchanged:** other recordings, like a conference or unsorted ones.
 
-A rename moves the transcript's whole family of files and its course-folder copies. Old → new names are logged in `Meetings/renames.json`. To rename existing transcripts:
+A rename moves the transcript's whole family of files and its course-folder copies. Old → new names are logged in `Meetings/renames.json`. To rename existing transcripts, [run these by hand](settings.html#running-a-script-by-hand). The first only lists what would change:
 
 ```sh
 ./transcribe_meetings.py --rename-all --dry-run
@@ -68,9 +62,9 @@ A rename moves the transcript's whole family of files and its course-folder copi
 
 Longest recordings go first, so where two land on one name the lecture keeps the plain one and a scrap gets ` (2)`.
 
-After the accurate pass, when one voice has at least 60% of the talking time (true of every lecture so far), it is labelled **Instructor**, and the others **Student 1, 2, …** in the order they first speak. Other recordings keep `Speaker N`. To rename speakers, find and replace `Speaker 2` → `Alex` in the Markdown.
+After the accurate pass, in a class with an `@folder:` line, a voice with at least 60% of the talking time (true of every lecture so far) is labelled **Instructor**, and the others **Student 1, 2, …** in the order they first speak. All other recordings keep `Speaker N`. To rename speakers, find and replace `Speaker 2` → `Alex` in the Markdown.
 
-On a lecture, the transcript keeps the instructor in full, and keeps another speaker when that turn is a question, such as "Does the squeeze theorem need both bounds?" Speech recognition often drops the question mark, so a turn that starts like a question is kept as well. A co-lecturer or guest who speaks at length is kept in full. Remaining students are numbered again from Student 1. Tutorials, practicals, labs, seminars, events, and meetings keep every speaker. The draft uses the same lecture cut, so the recording is readable the same day.
+On a lecture, the transcript keeps the instructor in full. From another speaker it keeps only the sentences that ask something, such as "Does the squeeze theorem need both bounds?" Speech recognition often drops the question mark, so a sentence that starts like a question is kept as well. A co-lecturer or guest who speaks at length is kept in full. Remaining students are numbered again from Student 1. Tutorials, practicals, labs, seminars, events, and meetings keep every speaker. The draft uses the same lecture cut, so the recording is readable the same day.
 
 Nothing is thrown away. The header says how many words were left out, and every turn stays in the JSON as `all_turns`.
 
@@ -91,22 +85,22 @@ Until the accurate pass, speakers stay as the draft labelled them. Draft vs Fina
 
 If you attached a PDF or PowerPoint deck to that recording (**Add slides…** while it is running, or later on the lecture), Lectern matches the lecture against those pages first. The files sit beside the audio as `<name>.slides/` and `<name>.slides.json`, and move with the recording into `Processed/`. An attached deck is matched on the fast draft as well as the accurate pass.
 
-Otherwise `slides.py` matches the lecture, two minutes at a time, against every page of the course's PDFs in `Slides/`, `Resources/`, and `Other/` (syllabi, schedules, and other admin files are skipped). If that `@folder` has no such PDFs, it uses the PDFs saved from Canvas in `Meetings/Canvas/<class>/Slides/`. Wherever the lecture moves on to another page, it puts a line like `▸ Slides: class17preclass.pdf p. 9 · Rotational Kinematics` above that turn.
+Otherwise the accurate pass matches the lecture, two minutes at a time, against every page of the course's PDFs. It looks in `Slides/`, `Resources/`, and `Other/` beside the class's `@folder` (`~/School/MATH101/Slides/`). If there are none, or the class has no `@folder`, it uses the PDFs saved from Canvas in `Meetings/Canvas/<class>/`. Syllabi, schedules, and other admin files are skipped. Wherever the lecture moves on to another page, it puts a line like `▸ Slides: class17preclass.pdf p. 9 · Rotational Kinematics` above that turn.
 
 Words that every lecture of the class uses ("notes", "example") do not count, and a lecture needs two strong matches before it gets any markers. A lecture whose slides are not in its course folder and has no attached deck gets none, rather than wrong ones.
 
-PDF pages need `pdftotext` (Homebrew `poppler`). PowerPoint decks are read from the slide XML, so they work without poppler. The extracted text is cached in `~/Library/Caches/meeting-transcriber-slides/`. An attached deck also gives the accurate model that deck's distinctive words as hotwords. Attach or remove a deck after the transcript exists and Lectern rewrites the markers from the turns already in the JSON (`./transcribe_meetings.py --slides lecture.json`).
+PDF pages need `pdftotext`, which is part of Homebrew's `poppler` (`brew install poppler`). PowerPoint decks work without it. The extracted text is cached in `~/Library/Caches/meeting-transcriber-slides/`. When the accurate model is Qwen3-ASR or a cloud client, it also gets the distinctive words of an attached deck as hints; Cohere takes none. A cloud client gets 40 terms in all, and the class's word list comes first. Attach or remove a deck after the transcript exists and Lectern rewrites the markers from the turns already in the JSON (`./transcribe_meetings.py --slides lecture.json`).
 
 ### Chapter breaks
 
-After the accurate pass, a heading is cut at a long pause, about every few minutes, with no language model. The `.md` gets a line like `## 12:34`. Slide markers stay when a course PDF matches. A lecture whose slides are not in the course folder still gets these breaks. Accurate transcripts finished before this still have no breaks.
+After the accurate pass, a heading is cut at a long pause, about every few minutes, with no language model. The `.md` gets a line like `## 12:34`. Slide markers stay when a course PDF matches. A lecture whose slides are not in the course folder still gets these breaks.
+
+The nightly pass also adds them to older accurate transcripts that have none, from the turns already in the JSON, without transcribing again. To do that now:
 
 ```sh
 ./transcribe_meetings.py --chapters --dry-run
 ./transcribe_meetings.py --chapters
 ```
-
-That writes the breaks from the turns already in the JSON, without re-transcribing. The nightly pass does the same for any accurate lecture still missing them.
 
 ### Marks
 
@@ -114,29 +108,31 @@ A mark made while recording is its own line in the `.md` (`**Mark** [mm:ss]: did
 
 ### Study notes
 
-Study notes are `<name>.notes.md`, copied to the course folder next to the transcript. They stay off unless you tick **Write study notes** in More settings…. `notes.py` asks Claude (`claude -p`, Sonnet, your claude.ai login) to turn the transcript into notes, using only what it says, with words that were probably misheard marked (?):
+Study notes are `<name>.notes.md`, copied to the course folder next to the transcript. They stay off unless you tick **Write study notes** in More settings…. Then every lecture of 10 minutes or longer in a class with an `@folder:` line gets them after the accurate pass. Lectern asks Claude (`claude -p`, Sonnet, your claude.ai login) to turn the transcript into notes, using only what it says, with words that were probably misheard marked (?):
 
 - a summary; key terms with the definitions given in class; formulas in LaTeX;
 - **logistics** (deadlines, tests, labs, what to prepare, room or time changes), each with the words used and when they were said;
 - questions students asked and the answers; Anki cloze cards (`{{c1::…}}`).
 
-The notes pass runs after the accurate pass, at most 4 lectures per run. Logistics also go into `Meetings/notices.json`. Those from lectures of the last 7 days send a notification. Only the transcript's text goes to Claude, never the audio. A 50-minute lecture takes about 25 s.
+At most 4 lectures are done per run. Logistics also go into `Meetings/notices.json`. Those from lectures of the last 7 days send a notification. Claude gets the whole transcript with its speakers and times, the slide markers, and the course name and date, never the audio. A 50-minute lecture takes about 25 s.
+
+To write the notes that are still missing now:
 
 ```sh
-./transcribe_meetings.py --notes --limit 4
+NOTES=1 ./transcribe_meetings.py --notes --limit 4
 ```
 
 Unticking the box turns notes off. What leaves the Mac is on [Privacy](privacy.html).
 
 ### Two recordings of one lecture
 
-Two recordings of one lecture (the menu bar app and a file you dropped in, say) are recognised after the accurate pass: same class, at least 10 minutes each, similar lengths, overlapping by at least half the shorter one.
+Two recordings of one lecture (the menu bar app and a file you dropped in, say) are recognised after the accurate pass: the same class, with an `@folder:` line, at least 10 minutes each, similar lengths, overlapping by at least half the shorter one.
 
-The clearer one (more words a minute, then fewer failed turns) stays in the course folder. The other is marked an alternate: a line in its header, and no notes. Its copy leaves the course folder, but it stays in iCloud `Transcripts/`. The list of lectures shows **Second recording** on that row.
+The clearer one (more words a minute, then fewer failed turns) stays in the course folder. The other is marked an alternate: a line in its header, and no notes. Its copy leaves the course folder, but it stays in `Meetings/Transcripts/`. The list of lectures shows **Second recording** on that row.
 
 ## Files on disk
 
-Each lecture has `<name>.json` beside `<name>.md` and `<name>.srt`, in `Meetings/Transcripts/` (unsorted) or `Meetings/Transcripts/<Class>/`. When the class has an `@folder`, the current `.json`, `.md`, and `.srt` are also copied there. See [Classes and word lists](classes.html).
+Each lecture has `<name>.json` beside `<name>.md` and `<name>.srt`, in `Meetings/Transcripts/` (unsorted) or `Meetings/Transcripts/<Class>/`. When the class has an `@folder`, the current `.json`, `.md`, `.srt`, and study notes are also copied there. See [Classes and word lists](classes.html).
 
 - Read `<name>.json`. It is always the newest version of the lecture.
 - Skip `<name>.fast.json`. It is the draft, kept for comparison after the accurate pass replaced it.

@@ -53,31 +53,32 @@
     <p class="kicker">Reference · How-to</p>
 <div class="article">
 <h1>Uninstall</h1>
-<p class="lede">Remove the app and agents. Recordings stay where you put them.</p>
+<p class="lede">Remove the app and what it left on this Mac. Recordings stay where you put them.</p>
 <details class="toc-inline"><summary>On this page</summary><a href="#stop-and-remove-the-app">Stop and remove the app</a>
 <a href="#what-stays">What stays</a>
-<a href="#models-and-leftover-agents">Models and leftover agents</a></details>
+<a href="#downloaded-models">Downloaded models</a></details>
 <p>Quit Lectern, unload the launchd agents, and delete the apps. Recordings, transcripts, and word lists stay in the folder Set up… chose.</p>
 <h2 id="stop-and-remove-the-app">Stop and remove the app</h2>
-<pre><code class="language-sh">for l in com.$USER.meeting-transcriber com.$USER.meeting-transcriber.nightly com.$USER.meeting-transcriber.watchdog com.$USER.voicememo-import com.$USER.voicememo-sync com.$USER.meeting-recorder; do
-  launchctl bootout gui/$(id -u)/$l; rm ~/Library/LaunchAgents/$l.plist
+<pre><code class="language-sh">for p in $(find ~/Library/LaunchAgents -name &#x27;com.*.meeting-recorder.plist&#x27; -o -name &quot;com.$USER.meeting-transcriber*.plist&quot; -o -name &quot;com.$USER.voicememo-*.plist&quot;); do
+  launchctl bootout gui/$(id -u) &quot;$p&quot;; rm &quot;$p&quot;
 done
 osascript -e &#x27;quit app &quot;Lectern&quot;&#x27; -e &#x27;quit app &quot;MeetingRecorder&quot;&#x27;
 rm -rf /Applications/Lectern.app ~/Applications/Lectern.app ~/Applications/MeetingRecorder.app ~/Applications/VoiceMemoImporter.app</code></pre>
-<p><code>voicememo-import</code>, <code>voicememo-sync</code>, <code>MeetingRecorder.app</code>, and <code>VoiceMemoImporter.app</code> are leftovers from older installs. The same commands remove them. See <a href="platforms.html">iPhone and iPad</a>.</p>
+<p>The first lines unload Lectern&#x27;s background jobs and its start at login. The names with <code>voicememo</code>, <code>MeetingRecorder</code>, and <code>VoiceMemoImporter</code> are from older installs; see <a href="platforms.html">iPhone and iPad</a>.</p>
 <h2 id="what-stays">What stays</h2>
 <p>Your recordings and transcripts stay where Set up… put them: <code>iCloud Drive/Meetings</code> by default, or <code>~/Documents/Lectern</code> without iCloud Drive, or the folder you chose. Word lists in <code>Vocab/</code> stay with that folder.</p>
-<p>The app&#x27;s choices stay in <code>~/Library/Application Support/Lectern/</code>.</p>
-<h2 id="models-and-leftover-agents">Models and leftover agents</h2>
-<p>Downloaded models stay until you remove them in <strong>Settings → Models</strong>, or delete <code>~/Library/Application Support/FluidAudio/Models/</code> and the Lectern weights in <code>~/.cache/huggingface/hub/</code>.</p>
-<p>Older installs may still have <code>com.$USER.voicememo-import</code>, <code>com.$USER.voicememo-sync</code>, and <code>VoiceMemoImporter.app</code>. The commands above unload and delete those as well. See <a href="platforms.html">iPhone and iPad</a>.</p>
+<p>These stay too. Delete them in Finder if you want nothing left (<strong>Go → Go to Folder…</strong> takes the path):</p>
+<ul><li><code>~/Library/Application Support/Lectern/</code>: the app&#x27;s choices, its private Python and ffmpeg, the accurate pass&#x27;s tools, cloud client keys, and the Canvas and Google sign-ins. A recording that was never saved would be here as well.</li><li><code>~/Library/Logs/meeting-transcriber.log</code>, and in <code>~/Library/Caches/</code> everything that starts with <code>meeting-transcriber</code> or <code>lectern</code>: the log and the caches.</li><li>In <code>~/Library/Preferences/</code>, <code>Caches/</code>, <code>HTTPStorages/</code>, and <code>WebKit/</code>, the items with <code>meeting-recorder</code> in their names: the app&#x27;s own preferences.</li></ul>
+<h2 id="downloaded-models">Downloaded models</h2>
+<p>The models take the most space, up to several gigabytes. <strong>Settings → Models</strong> removes only those the current choice does not use, so delete the rest in Finder:</p>
+<ul><li><code>~/Library/Application Support/FluidAudio/Models/</code>: the draft and speaker-label models.</li><li>In <code>~/.cache/huggingface/hub/</code>, the folders with <code>cohere-transcribe</code>, <code>Qwen3-ASR</code>, or <code>Qwen3-0.6B</code> in their names: the accurate pass and lecture naming. Other programs that use Hugging Face keep their models in the same place.</li></ul>
 </div>
     <nav class="pager" aria-label="Previous and next"><a href="troubleshooting.html"><span>Previous</span>Troubleshooting</a><a class="next" href="platforms.html"><span>Next</span>iPhone and iPad</a></nav>
   </main>
   <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
 <a href="#stop-and-remove-the-app">Stop and remove the app</a>
 <a href="#what-stays">What stays</a>
-<a href="#models-and-leftover-agents">Models and leftover agents</a></aside>
+<a href="#downloaded-models">Downloaded models</a></aside>
 </div>
 <footer class="foot">
   <p>Lectern documentation</p>

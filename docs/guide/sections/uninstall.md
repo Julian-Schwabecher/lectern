@@ -1,29 +1,34 @@
 # Uninstall
 
-Remove the app and agents. Recordings stay where you put them.
+Remove the app and what it left on this Mac. Recordings stay where you put them.
 
 Quit Lectern, unload the launchd agents, and delete the apps. Recordings, transcripts, and word lists stay in the folder Set up… chose.
 
 ## Stop and remove the app
 
 ```sh
-for l in com.$USER.meeting-transcriber com.$USER.meeting-transcriber.nightly com.$USER.meeting-transcriber.watchdog com.$USER.voicememo-import com.$USER.voicememo-sync com.$USER.meeting-recorder; do
-  launchctl bootout gui/$(id -u)/$l; rm ~/Library/LaunchAgents/$l.plist
+for p in $(find ~/Library/LaunchAgents -name 'com.*.meeting-recorder.plist' -o -name "com.$USER.meeting-transcriber*.plist" -o -name "com.$USER.voicememo-*.plist"); do
+  launchctl bootout gui/$(id -u) "$p"; rm "$p"
 done
 osascript -e 'quit app "Lectern"' -e 'quit app "MeetingRecorder"'
 rm -rf /Applications/Lectern.app ~/Applications/Lectern.app ~/Applications/MeetingRecorder.app ~/Applications/VoiceMemoImporter.app
 ```
 
-`voicememo-import`, `voicememo-sync`, `MeetingRecorder.app`, and `VoiceMemoImporter.app` are leftovers from older installs. The same commands remove them. See [iPhone and iPad](platforms.html).
+The first lines unload Lectern's background jobs and its start at login. The names with `voicememo`, `MeetingRecorder`, and `VoiceMemoImporter` are from older installs; see [iPhone and iPad](platforms.html).
 
 ## What stays
 
 Your recordings and transcripts stay where Set up… put them: `iCloud Drive/Meetings` by default, or `~/Documents/Lectern` without iCloud Drive, or the folder you chose. Word lists in `Vocab/` stay with that folder.
 
-The app's choices stay in `~/Library/Application Support/Lectern/`.
+These stay too. Delete them in Finder if you want nothing left (**Go → Go to Folder…** takes the path):
 
-## Models and leftover agents
+- `~/Library/Application Support/Lectern/`: the app's choices, its private Python and ffmpeg, the accurate pass's tools, cloud client keys, and the Canvas and Google sign-ins. A recording that was never saved would be here as well.
+- `~/Library/Logs/meeting-transcriber.log`, and in `~/Library/Caches/` everything that starts with `meeting-transcriber` or `lectern`: the log and the caches.
+- In `~/Library/Preferences/`, `Caches/`, `HTTPStorages/`, and `WebKit/`, the items with `meeting-recorder` in their names: the app's own preferences.
 
-Downloaded models stay until you remove them in **Settings → Models**, or delete `~/Library/Application Support/FluidAudio/Models/` and the Lectern weights in `~/.cache/huggingface/hub/`.
+## Downloaded models
 
-Older installs may still have `com.$USER.voicememo-import`, `com.$USER.voicememo-sync`, and `VoiceMemoImporter.app`. The commands above unload and delete those as well. See [iPhone and iPad](platforms.html).
+The models take the most space, up to several gigabytes. **Settings → Models** removes only those the current choice does not use, so delete the rest in Finder:
+
+- `~/Library/Application Support/FluidAudio/Models/`: the draft and speaker-label models.
+- In `~/.cache/huggingface/hub/`, the folders with `cohere-transcribe`, `Qwen3-ASR`, or `Qwen3-0.6B` in their names: the accurate pass and lecture naming. Other programs that use Hugging Face keep their models in the same place.

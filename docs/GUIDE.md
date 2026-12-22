@@ -1,6 +1,8 @@
 # Lectern: the full guide
 
-The readable documentation is at [guide/](guide/). This file remains the full Markdown source.
+The same documentation in pages, with search, is at
+<https://julian-schwabecher.github.io/lectern/guide/>. [How to change those pages](guide/README.md)
+says where their text is.
 
 The [README](../README.md) is the short version. This is everything: how each part works, every
 setting, and the measurements behind the defaults.
@@ -16,16 +18,17 @@ sent to that API, and speaker labels still run on this Mac.
 
 Two optional steps call out, and both are off unless you tick them on the Claude page of
 More settings…: sorting a recording into its class with Claude Haiku (`CLASSIFIER=haiku`: about
-1,000 words of the transcript go to Claude through the Claude Code CLI, `claude -p`, and
-only for recordings whose folder and file name don't already name a class), and study notes
-(`NOTES=1`: the transcript's text goes to Claude). With the defaults, sorting uses
+1,000 words of the transcript and a short description of each class go to Claude through the
+Claude Code CLI, `claude -p`, and only for recordings whose folder and file name don't already
+name a class), and study notes (`NOTES=1`: the whole transcript goes to Claude). The guide's
+[Privacy page](guide/sections/privacy.md) lists what goes with each. With the defaults, sorting uses
 the timetable and word lists alone and nothing leaves the Mac.
 
 **Settings → Integrations → Canvas** is another optional call: the access token goes to your school's
 Canvas, and Lectern reads your classes and their documents to write the word lists.
-The documents stay on this Mac.
+The documents stay in Lectern's folder.
 
-A PDF or PowerPoint deck you attach to a recording also stays on this Mac. Lectern
+A PDF or PowerPoint deck you attach to a recording stays beside that recording. Lectern
 reads it as extra context for that lecture. The files are not sent to Claude.
 
 <p align="center">
@@ -281,7 +284,7 @@ In **Settings**:
 - **Models:** a marketplace of draft and accurate models, with a pair recommended
   from this Mac's memory, macOS, and GPU host. **Naming scheme** picks Current,
   a strict default, or a custom name built from course code, class, date, lecture
-  number, and a 2–4 word topic. **Lecture naming** can download
+  number, and a 2–6 word topic. **Lecture naming** can download
   Qwen3-0.6B, which reads a transcript on this Mac and writes a short topic.
   **On this Mac** lists every download
   and its size, and can remove unused ones. See [Models](#models).
@@ -310,12 +313,11 @@ The menu has no status line. A message that needs seeing, such as unsaved record
 microphone access, no permission to record system audio, a failed save or a recording
 cut short by the lid, appears as a ⚠ item that opens the app.
 
-```sh
-app/build.sh              # build, install to ~/Applications, launch
-app/build.sh --login      # same, and start it at every login
-app/build.sh --when-idle  # same, but wait for a recording in progress to finish first
-app/build.sh --build-only # compile and sign only
-```
+`app/build.sh` builds the app, installs it to `~/Applications` and opens it. Options:
+
+- `--login` also starts it at every login;
+- `--when-idle` waits for a recording in progress to finish first;
+- `--build-only` compiles and signs, and installs nothing.
 
 Installing quits the running app, which would end a recording in progress, so
 `build.sh` refuses to install while a recording file is open unless given `--when-idle`.
@@ -332,8 +334,8 @@ order. **Stop & save** stays on the recording menu even if every other item is
 off. If **Open Lectern** is off the menu, the Dock icon and the app window still
 open Lectern.
 
-The first Record after each rebuild asks for microphone permission. **Record system
-audio** asks for Screen & System Audio Recording (macOS uses that setting
+The first **Record** asks for microphone permission, and macOS can ask again after Lectern
+is updated or rebuilt. **Record system audio** asks for Screen & System Audio Recording (macOS uses that setting
 for system audio; Lectern saves only the audio, not the screen). If permission
 was denied, Lectern opens that Settings pane and does not start. The Mac won't
 idle-sleep while recording. Lectern never starts either mode on its own. While
@@ -401,29 +403,54 @@ started without one of them.
 
 #### Recovering an unsaved recording
 
-In-progress audio lives in `~/Library/Application Support/Lectern/`
-until Stop moves it to the Inbox. A microphone recording is a `.caf` until
-Stop converts it to `.m4a`. System audio still writes `.m4a` as it goes, plus
-a `.live.caf` sidecar for the draft. If the app is killed mid-recording, a
-system-audio `.m4a` has all the audio but no index ("moov atom not found").
-To rebuild it:
+A recording in progress lives in `~/Library/Application Support/Lectern/` until Stop moves it
+to the Inbox: a `.caf` for the microphone, which Stop converts to `.m4a`; for system audio an
+`.m4a`, plus a `.live.caf` with the same sound for the draft. If Lectern or the Mac crashes,
+the sound up to that moment is still there. Do this before you record again: saving the next
+recording deletes every `.live.caf` file.
+
+1. In Finder, choose **Go → Go to Folder…** and paste `~/Library/Application Support/Lectern`.
+2. Find the file that starts with `meeting-` and ends in `.caf`. For system audio that is the
+   `.live.caf`; the `.m4a` beside it will not open.
+3. Rename it like Lectern's own recordings, for example `2026-11-04 14.10 Calculus.caf`. The
+   name gives the transcript its date, time and class.
+4. Move it into `Meetings/Inbox/`. It is transcribed like any other recording.
+5. When the transcript is there, delete what is left of that recording. Lectern mentions it
+   each time it opens until it is gone.
+
+If only the `.m4a` is left: it has all the sound but no index, so players and `ffmpeg` refuse
+it ("moov atom not found"). `tools/recover_aac.c` can rebuild it. Put the file in Downloads as
+`broken.m4a`, then paste this into Terminal. If macOS offers to install its command line tools,
+accept, and paste it again when they are installed.
 
 ```sh
-brew install faad2
-cc -O2 -I/opt/homebrew/include -L/opt/homebrew/lib -o tools/recover_aac tools/recover_aac.c -lfaad
-tools/recover_aac broken.m4a 61440 out.aac     # 61440 = where the audio starts
-ffmpeg -i out.aac -c copy fixed.m4a
+cd ~/Downloads
+curl -LO https://raw.githubusercontent.com/Julian-Schwabecher/lectern/main/tools/recover_aac.c
+curl -LO https://github.com/FreewareAdvancedAudio/faad2/archive/refs/tags/2.11.4.tar.gz
+tar xf 2.11.4.tar.gz
+cc -O2 -w -DHAVE_STDINT_H -DPACKAGE_VERSION='"2.11.4"' -Ifaad2-2.11.4/include -Ifaad2-2.11.4/libfaad -o recover_aac recover_aac.c faad2-2.11.4/libfaad/*.c
+./recover_aac broken.m4a 61440 fixed.aac
+"$HOME/Library/Application Support/Lectern/runtime/bin/ffmpeg" -i fixed.aac -c copy fixed.m4a
 ```
 
-It walks the raw AAC frames with a decoder and should report `errors 0` and an
-end position equal to the file size.
+`61440` is where the sound starts in the file. The tool walks the raw AAC frames with a decoder
+and should print `errors 0` and about the length of the lecture. Then rename `fixed.m4a` and
+move it into the Inbox as above. Homebrew's faad2 cannot do this since version 2.12: the tool
+then prints `frames 1 (0.0 s = 0.0 min)`.
 
 ### Mac: terminal
 
+`record-meeting` is a small recorder for Terminal. It is in Lectern's source code, not in the
+app, and needs `ffmpeg` from Homebrew. In the source folder:
+
 ```sh
-./record-meeting "Game night (5 people)"     # Ctrl-C to stop
-./record-meeting --list                      # pick another mic with MIC=<n>
+./record-meeting "Game night (5 people)"
 ```
+
+Press **q** to stop and save. Ctrl-C leaves the recording in a temporary folder instead of the
+Inbox. `./record-meeting --list` lists the microphones, and `MIC=2 ./record-meeting "Game night"`
+records with number 2. The file goes to iCloud Drive/Meetings unless `MEETINGS_DIR` names
+another folder.
 
 Or save a QuickTime or Voice Memos recording into the Inbox folder. Any
 common audio or video format works: m4a, mp3, wav, mp4, mov, and so on.
@@ -446,21 +473,27 @@ labs, office hours and the like are left out.
   name, like `Calc` or `MATH101` (a lecture; `Calc Lecture` too), or that plus
   `Tut`/`Tutorial` (a tutorial, kept only when the class's vocab file has
   `@remind: lectures, tutorials`). `Calc Lab`, `Physics Practical`,
-  `Calc Office hours`, all-day and cancelled events don't. A title that names a
-  one-off recording already made with **One-off recording** (a `Vocab/<name>.txt` with
-  `@noclass`) is kept as that event. The recording is named
-  after that vocab class (Calc → Calculus). The last schedule is cached in
+  `Calc Office hours`, all-day and cancelled events don't. The recording is named
+  after the class, not after the event (Calc → Calculus). An event that is not a class
+  counts once it has a word list of its own, `Vocab/<name>.txt` with the line `@noclass`,
+  and keeps its own name. The last schedule is cached in
   `~/Library/Application Support/Lectern/classes.json`; if the calendar
   can't be read, the cache stays. Ended slots from this calendar month and the previous
   month stay in `past-classes.json`. After a slot ends with no matching recording,
   Today and Schedule list it as missed. A recording
-  matches by its `lecture.slot.json` sidecar, or by start time and class name. Inbox,
+  matches by the `<name>.slot.json` file beside it, or by start time and class name. Inbox,
   failed, and unsorted files still count. Classes from before Lectern was on this Mac,
   or before its first recording, are not listed.
-  - Alternatives: if `~/.config/google-calendar-mcp/` holds a
-    [Google Calendar MCP](https://github.com/nspady/google-calendar-mcp) sign-in
-    (`GOOGLE_CALENDAR_MCP_DIR`), Lectern reads your primary Google Calendar through
-    Google's API instead. `CANVAS_MCP_URL` can name an MCP server with a
+  - Alternatives: **Google Calendar…** under **Timetable** can sign in to Google directly. That
+    needs a Google client on this Mac: the one of a
+    [Google Calendar MCP](https://github.com/nspady/google-calendar-mcp) in
+    `~/.config/google-calendar-mcp/` (`GOOGLE_CALENDAR_MCP_DIR`), or your own as
+    `google-oauth.keys.json` in `~/Library/Application Support/Lectern/`. Once you are signed in
+    there, or in that MCP, Lectern reads only that Google account and no longer the Calendar app.
+    Class names are matched on its primary calendar, and **Add as lecture** makes a repeating
+    event on any of its calendars a lecture of one class. That button has no effect on events of
+    the Calendar app: put their title on the class's `@match:` line instead.
+    `CANVAS_MCP_URL` can name an MCP server with a
     `class_schedule` tool, used only when there's no schedule at all yet.
   - **Or upload one.** **Open Lectern** takes a
     photo or screenshot, a PDF, an `.ics`, a `.csv`, a `.json`, or plain text. Lectern reads the
@@ -472,7 +505,8 @@ labs, office hours and the like are left out.
     of classes and the end of classes. Reminders wait until the start, and the uploaded schedule
     stops after the end. Click a cell to correct a lecture the photo got wrong, or to add one it missed.
     After that window closes, **Show** on the **Lecture schedule** row under **Timetable** opens it
-    again. While an upload is loaded it replaces the calendar; **Use calendar** goes back.
+    again. If the timetable itself changes, upload it again: Lectern keeps going through the copy it
+    saved. While an upload is loaded it replaces the calendar; **Use calendar** goes back.
     **Clear schedule** forgets the upload and the class times until then.
     Dropping a file on the window does the same thing. A banner asks you to record when
     each class starts (macOS won't post a system notification for this app).
@@ -521,7 +555,7 @@ labs, office hours and the like are left out.
   (`.github/workflows/mac-tests.yml`), so it need not run on yours: `gh run watch` follows
   a run, `gh run download` fetches its logs and pictures. The cases that play a lecture
   clip are skipped there. Models and the microphone are only tested on a real Mac.
-  `open -a Lectern --args --test-reminder` shows a sample banner for
+  With Lectern quit, `open -a Lectern --args --test-reminder` shows a sample banner for
   20 s; its Record button only writes a log line.
 
 ## What you get
@@ -542,8 +576,8 @@ labs, office hours and the like are left out.
 - then the class (the vocab file's name);
 - then Lecture, Tutorial or Practical, where the recording's own name said so (Otter's
   `LEC0101`, "Calc Tut");
-- then the topic, a 2–6-word title from Qwen3-0.6B when that model is on this Mac,
-  or from the notes pass.
+- then the topic, a 2–6-word title from Qwen3-0.6B, which runs on this Mac, or from the
+  study notes.
 
 **Naming scheme.** **Settings → Recording → Naming scheme** opens the editor, and Settings → Models
 shows the same choice. It picks how a generic lecture is named.
@@ -551,9 +585,9 @@ shows the same choice. It picks how a generic lecture is named.
 (`2026-10-19 MAT101 04`) and **Date, class, and 3-word topic**
 (`2026-10-19 Calculus Constant multiple rule`). **Custom** builds a name from
 Date, Time, Course code, Class name, Lecture kind, Lecture number, and Content
-in 2, 3, 4, or up to 6 words. The editor can also add a Dash, Comma, Hyphen,
-Underscore, Period, or Space between pieces, and Uppercase next or Lowercase next.
-A title you typed stays. The choice is
+in 2, 3, 4, or up to 6 words. Type anything that should stay the same, such as a dash, a comma
+or a space, and drag the blocks in. **Uppercase next** and **Lowercase next** change the block
+after them. A title you typed stays. The choice is
 `~/Library/Application Support/Lectern/naming.json`.
 
 Some parts of a recording's own name are dropped and some kept:
@@ -562,9 +596,9 @@ Some parts of a recording's own name are dropped and some kept:
 - **Kept:** a real title you gave a recording, and then no topic is added. A name that has a
   topic keeps it, so a later naming pass or rewritten notes won't rename the lecture again,
   and a topic you set by hand stays.
-- **If Qwen3-0.6B is missing or fails:** the current naming stays. A course recording keeps
-  the date, time and class. A generic Meeting or One-off name still uses the first sentence.
-  Transcription is not blocked.
+- **If Qwen3-0.6B is missing or fails:** the lecture is transcribed all the same. With
+  **Current**, a course recording is named by date, time and class, and a Meeting or One-off by
+  its first sentence. A scheme with Content takes those words from the first sentence too.
 - **Unchanged:** other recordings, like a conference or unsorted ones.
 
 A rename moves the transcript's whole family of files and its course-folder copies. It also
@@ -574,26 +608,28 @@ alternates. Old → new names are logged in `Meetings/renames.json`.
 recordings go first, so where two land on one name the lecture keeps the plain one and a
 scrap gets ` (2)`.
 
-After the accurate pass, two more things change in course recordings:
-- **Speaker labels.** When one voice has at least 60% of the talking time (true of every
-  lecture so far), it is labelled **Instructor**, and the others **Student 1, 2, …** in the
-  order they first speak. Other recordings keep `Speaker N`. On a lecture, a student
-  is kept only when they ask a question, and a co-lecturer or guest who speaks at length
-  is kept in full. Tutorials, practicals, events, and meetings keep
+After the accurate pass, two more things change:
+- **Speaker labels.** In a class with an `@folder:` line, a voice with at least 60% of the
+  talking time (true of every lecture so far) is labelled **Instructor**, and the others
+  **Student 1, 2, …** in the order they first speak. All other recordings keep `Speaker N`. On a
+  lecture, only the sentences in which a student asks something are kept, and a co-lecturer or
+  guest who speaks at length is kept in full. Tutorials, practicals, events, and meetings keep
   every speaker.
 - **An audio-quality line** in the header: `good`, `fair` or `poor`, with the words per
   minute and how many turns the accurate model failed on. Clear lectures run 100–190 words a
-  minute; very noisy ones come out near 70. *Poor* (under 85 words a minute, or more than 12%
-  of turns failed) also sends a notification, because an instructor recording of that
-  lecture, if there is one, will be more accurate.
+  minute; very noisy ones come out near 70. *Poor* is under 85 words a minute, or more than 12%
+  of turns failed. In a class with an `@folder:` line, a poor lecture of 10 minutes or longer
+  also sends a notification, because an instructor recording of that lecture, if there is one,
+  will be more accurate.
 
 - **Slide markers.** `slides.py` matches the lecture, two minutes at a time, against slide
   pages. If you attached a PDF or PowerPoint deck to that recording (**Add slides…** while
   recording, or later on the lecture), those files are the pages. They sit beside the audio as
   `<name>.slides/` and `<name>.slides.json`, and move with the recording into `Processed/`.
-  Otherwise it uses every page of the course's PDFs in `Slides/`, `Resources/` and `Other/`
-  (syllabi, schedules and other admin files are skipped). If that `@folder` has no such PDFs,
-  it uses the PDFs saved from Canvas in `Meetings/Canvas/<class>/Slides/`. Wherever the
+  Otherwise it uses every page of the course's PDFs in `Slides/`, `Resources/` and `Other/` beside
+  the class's `@folder` (`~/School/MATH101/Slides/`). If there are none, or the class has no
+  `@folder`, it uses the PDFs saved from Canvas in `Meetings/Canvas/<class>/`. Syllabi, schedules
+  and other admin files are skipped. Wherever the
   lecture moves on to another page, it puts a line like
   `▸ Slides: class17preclass.pdf p. 9 · Rotational Kinematics` above that turn.
   - An attached deck is matched on the fast draft as well as the accurate pass. Course-folder
@@ -601,12 +637,13 @@ After the accurate pass, two more things change in course recordings:
   - Words that every lecture of the class uses ("notes", "example") don't count, and a
     lecture needs two strong matches before it gets any markers. So a lecture whose slides
     aren't in its course folder gets none, rather than wrong ones.
-  - PDF pages need `pdftotext` (Homebrew `poppler`). PowerPoint decks are read from the
-    slide XML, so they work without poppler. The extracted text is cached in
+  - PDF pages need `pdftotext`, which is part of Homebrew's `poppler` (`brew install poppler`).
+    PowerPoint decks are read from the slide XML, so they work without it. The extracted text is cached in
     `~/Library/Caches/meeting-transcriber-slides/`.
-  - An attached deck also gives the accurate model that deck's distinctive words as
-    hotwords. `SLIDE_TERMS=1` does the same for matched course-folder pages. It's off
-    until the reference clips show whether course-folder terms help.
+  - When the accurate model is Qwen3-ASR or a cloud client, it also gets the distinctive words of
+    an attached deck as hints. Cohere takes none. A cloud client gets 40 terms in all, and the
+    class's word list comes first. `SLIDE_TERMS=1` does the same for matched
+    course-folder pages. It's off until the reference clips show whether course-folder terms help.
   - Attach or remove a deck after the transcript exists and Lectern rewrites the markers
     from the turns already in the JSON (`./transcribe_meetings.py --slides lecture.json`).
     Hotwords cannot change a finished accurate transcript unless that pass is run again.
@@ -617,33 +654,34 @@ After the accurate pass, two more things change in course recordings:
   few minutes, with no language model. The `.md` gets a line like `## 12:34`, and the `.json`
   gets a `chapters` list (`turn`, `start`, `heading`). Slide markers stay when a course PDF
   matches. A lecture whose slides aren't in the course folder still gets these breaks.
-  Accurate transcripts finished before this still have no breaks.
-  `./transcribe_meetings.py --chapters [--dry-run]` writes them from the turns already in
-  the JSON, without re-transcribing. The nightly pass does the same for any accurate
-  lecture still missing them.
+  The nightly pass also adds them to older accurate transcripts that have none, from the turns
+  already in the JSON, without transcribing again. `./transcribe_meetings.py --chapters
+  [--dry-run]` does that now.
 
 - **Study notes**, `<name>.notes.md`, copied to the course folder next to the transcript.
-  Off unless you tick **Write study notes** in More settings… (`NOTES=1`). `notes.py` asks Claude (`claude -p`, Sonnet, your claude.ai login) to turn the transcript into
+  Off unless you tick **Write study notes** in More settings… (`NOTES=1`). Then every lecture of
+  10 minutes or longer in a class with an `@folder:` line gets them after the accurate pass.
+  `notes.py` asks Claude (`claude -p`, Sonnet, your claude.ai login) to turn the transcript into
   notes, using only what it says, with words that were probably misheard marked (?):
   - a summary; key terms with the definitions given in class; formulas in LaTeX;
   - **logistics** (deadlines, tests, labs, what to prepare, room or time changes), each with
     the words used and when they were said;
   - questions students asked and the answers; Anki cloze cards (`{{c1::…}}`).
 
-  The notes pass runs after the accurate pass, at most 4 lectures per run
-  (`NOTES_PER_RUN`), so a big `--redo-all` doesn't use up the plan's limits.
+  At most 4 lectures are done per run (`NOTES_PER_RUN`), so a big `--redo-all` doesn't use up the plan's limits.
   - Logistics also go into `Meetings/notices.json`. Those from lectures of the last 7 days
     send a notification.
-  - `./transcribe_meetings.py --notes [--limit N]` writes notes by hand; unticking the box turns them off.
-  - Only the transcript's text goes to Claude, never the audio. A 50-minute lecture takes
-    about 25 s.
+  - `NOTES=1 ./transcribe_meetings.py --notes [--limit N]` writes the notes that are still missing
+    [by hand](#running-a-script-by-hand). Unticking the box turns them off.
+  - Claude gets the whole transcript with its speakers and times, the slide markers, and the
+    course name and date, never the audio. A 50-minute lecture takes about 25 s.
 
 - **Two recordings of one lecture** (the menu bar app and a file you dropped in, say) are
-  recognised after the accurate pass: same class, at least 10 minutes each, similar
-  lengths, overlapping by at least half the shorter one.
+  recognised after the accurate pass: the same class, with an `@folder:` line, at least 10
+  minutes each, similar lengths, overlapping by at least half the shorter one.
   - The clearer one (more words a minute, then fewer failed turns) stays in the course folder.
   - The other is marked an alternate: `alternate_of` in its JSON, a line in its header, and
-    no notes. Its copy leaves the course folder, but it stays in iCloud `Transcripts/`.
+    no notes. Its copy leaves the course folder, but it stays in `Meetings/Transcripts/`.
   - Piecing together the better stretches of each is left until there are real pairs to
     tune it on.
 
@@ -674,23 +712,23 @@ it pretty-printed.
 `Meetings/live-draft.json` is the handoff during class. Lectern rewrites it
 after each live burst, and once more when recording stops. The file is
 pretty-printed and replaced atomically, so a reader never sees a half write.
-It stays until the finished `<name>.json` is written, then Lectern removes it.
-Speakers and turns are not in this file: those wait for the full recording.
+It stays until the recording's own `<name>.json` is written after Stop, then Lectern
+removes it. Speakers and turns are not in this file: those wait for the full recording.
 
 | Field | Meaning |
 |---|---|
 | `schema` | Live-draft schema version. This version writes `1` |
 | `stage` | Always `live` |
 | `source` | File name of the in-progress CAF |
-| `title` | Recording name, often the class |
+| `title` | Recording name, often the class. Empty when none was given |
 | `started_at` | When recording started, ISO 8601, or `null` |
 | `duration` | Seconds of audio written so far |
 | `committed` | Seconds of audio already drafted |
 | `complete` | `false` while recording, `true` after Stop finishes the tail |
-| `engine` | `cohere` for the default draft, or `parakeet` when a Parakeet model ran |
-| `asr_model` | Draft model id that ran |
+| `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model runs, or `cloud` when a cloud client writes the draft |
+| `asr_model` | Draft model id that runs. With `cloud`, the draft model chosen for this Mac, not the client's |
 | `class` | Class or recording name passed at start. `null` when none was given |
-| `words` | Words drafted so far, each with `text`, `start`, `end`, and `confidence` |
+| `words` | Words drafted so far, each with `text`, `start`, `end`, `guessed` (`true` when the time was filled in, not measured), and `confidence` (`null` when the model gave none) |
 
 ```json
 {
@@ -706,7 +744,7 @@ Speakers and turns are not in this file: those wait for the full recording.
   "asr_model": "cohere-nano",
   "class": "Calculus",
   "words": [
-    {"text": "Okay,", "start": 0.24, "end": 0.51}
+    {"text": "Okay,", "start": 0.24, "end": 0.51, "guessed": false, "confidence": null}
   ]
 }
 ```
@@ -721,7 +759,14 @@ finished transcript. Skip files whose names end in `.fast.json` when you want
 the current lecture. Every one of those JSON files carries `schema_version`,
 `status`, and `ready`: `draft` on the fast draft and on `.fast.json`,
 `draft-only` when the accurate pass is off, `accurate` after the accurate pass.
-`ready` is `true` when the file is the finished transcript.
+`ready` is `true` when the file is the finished transcript. Turning the accurate pass off
+does not change drafts that are already written: they keep `draft`, and `ready` stays
+`false`.
+
+Text you import without a recording has `engine` set to `import`, and it is finished as it
+is: `status` is `draft-only`, `ready` is `true`, and `accurate_model` is `off`. `source` is
+the name of the text file, `audio` and every turn's `words` are `null`, and there is no
+`acoustics`. The times in it, `duration` included, are estimated from the number of words.
 
 ### Format version and schema
 
@@ -742,16 +787,20 @@ One schema covers the draft, `.fast.json`, and the accurate file.
 - If the number is higher than the one your tool was written for, stop or
   warn rather than guess.
 - A file with no `schema_version` was written before the format was versioned
-  and can lack fields. Lectern sets the number only when it writes the whole
-  file. A rename or a status stamp leaves an older file's number as it was.
+  and can lack fields. Lectern also writes the number into such a file when it
+  renames the lecture or keeps it as `.fast.json`, and does not add the missing
+  fields. So check that a field is there before you use it.
 
-`Transcripts/index.json` is the catalog of those current lectures. After a
-draft or accurate transcript is written or renamed, Lectern rewrites it
-atomically. Each entry has the stem, class, `json` / `md` / `srt` paths
-relative to `Transcripts/`, whether the lecture is still a draft or already
-accurate, the audio-quality rating, whether it stayed unsorted, `alternate_of`
-when it is the second recording, and when the JSON was last written. Other
-tools can read this file instead of walking folders. `.fast.json` is not listed.
+`Transcripts/index.json` is the catalog of the current lectures. Other tools can
+read this file instead of walking folders. Lectern replaces it atomically whenever
+it writes or renames a transcript. It holds `updated`, the time of that write in
+seconds since 1970, and `lectures`, newest first. Each entry has `stem`, `id`,
+`class`, and `unsorted`; the `json`, `md` and `srt` paths relative to
+`Transcripts/`; `pass`, which is `accurate` after the accurate pass and `draft`
+for everything else, also when that pass is off; `quality`, the audio-quality
+rating, `null` on a draft; `alternate_of`, `null` except on the second recording
+of a lecture; and `updated`, when the JSON was last changed. `.fast.json` is not
+listed.
 
 A mark made while recording is also in this file, as `marks`. After the
 accurate pass the file can also carry `chapters`, and a turn can carry
@@ -769,7 +818,7 @@ fields:
 | `ready` | `true` when this file is the finished transcript (`draft-only` or `accurate`). `false` while a draft is waiting |
 | `id` | Stable lecture id. It stays the same when the transcript is renamed or rewritten |
 | `title` | The readable name, the file stem without its date and start time |
-| `started_at` | Local start from the file name, such as `2026-11-04T14:10:00`. `null` when the name has no date |
+| `started_at` | Local start from the file name, such as `2026-11-04T14:10:00`. Midnight when the name has a date but no time, `null` when it has no date |
 | `kind` | `class`, `one-off`, or `unsorted` |
 | `course` | Course code from the matched timetable slot, such as `MATH101`. Omitted when the recording matched no slot |
 | `meeting` | `lecture`, `tutorial`, or `event` from the matched timetable slot. Omitted when the recording matched no slot |
@@ -777,19 +826,20 @@ fields:
 | `scheduled_start` | Scheduled start of the matched slot, such as `2026-10-22T14:00:00-04:00`. Omitted when the recording matched no slot |
 | `source` | File name of the recording that was transcribed |
 | `duration` | Length of the recording, in seconds |
-| `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model ran, or `cloud` when a cloud client wrote the draft |
-| `asr_model` | Draft model id that ran: `cohere-nano`, `v2`, `110m`, `ultra`, `v3`, or `redux` (see [Models](#models)). Below macOS 15, a Redux choice writes `v3`. A cloud draft writes the client's name and model |
+| `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model ran, `cloud` when a cloud client wrote the draft, or `import` for text without a recording |
+| `asr_model` | Draft model id that ran: `cohere-nano`, `v2`, `110m`, `ultra`, `v3`, or `redux` (see [Models](#models)). Below macOS 14, a Nano choice writes `v2`. Below macOS 15, a Redux choice writes `v3`. A cloud draft writes the client's name and model |
 | `accurate_model` | Accurate-pass choice: a catalogue id such as `cohere2`, `off` when that pass is off, or a cloud client's name and model. On a draft this is the pass that will run |
 | `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
 | `audio` | Meetings-relative path to the recording after processing (`Processed/…`), or an absolute path when the file was transcribed in place outside Meetings. Older files may still hold an absolute path. `null` if no path was stored |
-| `speakers` | Speaker labels in header order: `Speaker 1`, `Speaker 2`, … |
-| `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, a student is kept only when they ask a question, and a co-lecturer or guest who speaks at length is kept in full |
-| `all_turns` | Every turn of a filtered lecture, including the speech `turns` left out. Omitted when nothing was left out. Other tools should read `turns` |
+| `speakers` | The labels used in `turns`: `Instructor` first when there is one, then the others by number |
+| `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, only the questions students ask are kept, and a co-lecturer or guest who speaks at length is kept in full |
+| `all_turns` | Every turn of a filtered lecture, including the speech `turns` left out, without `math`. Omitted when nothing was left out. The students who stay in `turns` are numbered again, so match the two by time, not by label. Other tools should read `turns` |
+| `math_version` | Version of the spoken-maths pass that went over `turns`. Omitted on files from before that pass |
 | `acoustics` | Peak, loudness, clipping, and rumble of the recording, as a 16 kHz WAV. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
 | `deck` | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
-| `slides` | Slide markers, when an attached deck or course PDFs matched the draft. Omitted when there are none |
+| `slides` | Slide markers, when an attached deck matched. Course PDFs are matched only on the accurate pass. Omitted when there are none |
 
 `acoustics` is measured on a 16 kHz mono copy at the level that was recorded,
 before the loudness normalization the models get. It does not change the audio or
@@ -831,13 +881,12 @@ Each turn:
 | `text` | What was said. Spoken maths stays in this field |
 | `math` | The same turn with formulas as LaTeX in `$...$`. Omitted when the turn has no maths |
 | `math_spans` | Which spoken words each formula replaces: `from` and `to` (whitespace tokens in `text`) and `latex`. Omitted with `math` |
-| `math_version` | Version of the spoken-maths pass. Set on the transcript, not on each turn |
 | `words` | The words of the turn, each with `text`, `start`, `end`, and `confidence`. The fast draft uses the draft model's times. `confidence` is the draft model's score from 0 to 1 when Parakeet wrote one, and `null` when the model gave none or the word was rewritten. A word whose time was filled in, not measured, has `guessed: true`. `null` when that turn has no word times |
-| `words_from` | Where those times came from. `draft`: the draft model's own times. `aligned`: those times moved onto the accurate text. `accurate`: the accurate model's own times. Omitted when `words` is `null` |
+| `words_from` | Where those times came from. `draft`: the draft model's own times. `aligned`: those times moved onto the accurate text. `accurate`: the accurate model's own times. Omitted when `words` is `null`, or when `--backfill-words` wrote the times |
 
 The Markdown transcript and the SRT keep the spoken words. Lectern reads `math` when it is there and draws the LaTeX as notation.
 
-The examples below keep one or two turns so the shape is easy to read.
+The examples below keep one or two turns, and one word of each, so the shape is easy to read.
 
 ```json
 {
@@ -874,9 +923,11 @@ The examples below keep one or two turns so the shape is easy to read.
       "text": "Okay, last time we finished the epsilon-delta definition of a limit.",
       "words": [
         {"text": "Okay,", "start": 0.24, "end": 0.51, "confidence": null}
-      ]
+      ],
+      "words_from": "draft"
     }
-  ]
+  ],
+  "math_version": 2
 }
 ```
 
@@ -885,12 +936,12 @@ The examples below keep one or two turns so the shape is easy to read.
 The accurate JSON keeps the draft fields and adds the rest. `status` becomes
 `accurate` and `ready` becomes `true`. `engine` becomes
 `cohere-asr`, `qwen3-asr` when Qwen3-ASR ran, or `cloud-asr` when a cloud client ran.
-`asr_model` stays the draft model id. On a course recording where
+`asr_model` stays the draft model id. When the class has an `@folder` and
 one voice has at least 60% of the talking time, `speakers` and each turn's
 `speaker` become `Instructor` and `Student 1`, `Student 2`, … in the order
 they first speak. Other recordings keep `Speaker N`. On a lecture, `turns` keeps
-a student only when they ask a question. A co-lecturer or guest who speaks at length
-is kept in full.
+only the questions students ask, on the draft as well. A co-lecturer or guest who
+speaks at length is kept in full.
 
 | Field | Meaning |
 |---|---|
@@ -901,8 +952,8 @@ is kept in full.
 | `quality` | How readable the recording was. See below |
 | `slides` | Slide markers, when the lecture matched an attached deck or course PDFs. The key is omitted when there are none |
 | `deck` | File names of the PDF or PowerPoint decks attached to this recording. The key is omitted when none were attached |
-| `chapters` | Chapter breaks cut at a long pause. The key is omitted when there are none |
-| `alternate_of` | Stem of the clearer recording of the same lecture, when this file is the second recording. Added after the accurate pass. The key is omitted otherwise |
+| `chapters` | Chapter breaks, one every five minutes or more, at a long pause when there is one. The key is omitted when there are none |
+| `alternate_of` | Stem of the clearer recording of the same lecture, when this file is the second recording. Added after the accurate pass, in a class with an `@folder`. The key is omitted otherwise |
 
 Each `chapters` entry:
 
@@ -912,16 +963,19 @@ Each `chapters` entry:
 | `start` | When that turn starts, in seconds |
 | `heading` | The Markdown heading, such as `12:34` |
 
-An accurate turn keeps `words`. When Cohere Transcribe 2.0 ran, those times are the accurate model's own. When the accurate model returned text only, the draft's times are kept, aligned onto the new text if the model replaced the draft. A word whose text stayed the same keeps the draft's `confidence`. A rewritten word has `confidence: null`, because that score belonged to the old wording. A word whose time was filled in, not measured, has `guessed: true`. A sentence the accurate pass was unsure about stays its own turn, with `kept_draft: true`, and its `text` starts with `[unclear] `. Neighbouring clear sentences stay in their paragraphs. A turn whose words an alias rewrote has `alias: true`. Those two keys are omitted when they are false.
+An accurate turn keeps `words`. When a Cohere model ran, those times are the accurate model's own, and `confidence` is `null` because it gives no score. When the accurate model returned text only, the draft's times are kept, aligned onto the new text if the model replaced the draft. A word whose text stayed the same keeps the draft's `confidence`. A rewritten word has `confidence: null`, because that score belonged to the old wording. A word whose time was filled in, not measured, has `guessed: true`. A sentence the accurate pass was unsure about stays its own turn, with `kept_draft: true`, and its `text` starts with `[unclear] `. Neighbouring clear sentences stay in their paragraphs. A turn whose words an alias rewrote has `alias: true`. Those two keys are omitted when they are false.
 
 `quality`:
 
 | Field | Meaning |
 |---|---|
 | `rating` | `good`, `fair`, or `poor` |
-| `words_per_min` | Words in the transcript divided by the recording length in minutes, rounded |
-| `draft_share` | `draft_turns_kept` divided by the number of turns, rounded to three decimals |
+| `words_per_min` | Words said divided by the recording length in minutes, rounded |
+| `draft_share` | Share of the turns that kept the draft's text, rounded to three decimals |
 | `why` | The same numbers as a sentence, matching the Markdown header |
+
+These count everything that was said, also what a filtered lecture leaves out of `turns`. So
+`draft_share` can differ from `draft_turns_kept` divided by the length of `turns`.
 
 Each `slides` entry:
 
@@ -978,17 +1032,24 @@ Each `slides` entry:
       "start": 0.24,
       "end": 24.32,
       "text": "Okay, last time we finished the epsilon-delta definition of a limit.",
-      "words": null
+      "words": [
+        {"text": "Okay,", "start": 0.24, "end": 0.51, "confidence": null}
+      ],
+      "words_from": "accurate"
     },
     {
       "speaker": "Student 1",
       "start": 252.1,
       "end": 258.4,
       "text": "[unclear] Does the squeeze theorem need both bounds to be continuous?",
-      "words": null,
-      "kept_draft": true
+      "words": [
+        {"text": "Does", "start": 252.1, "end": 252.34, "confidence": null}
+      ],
+      "kept_draft": true,
+      "words_from": "draft"
     }
-  ]
+  ],
+  "math_version": 2
 }
 ```
 
@@ -1008,21 +1069,22 @@ that wrote the current text.
 
 Transcripts already on disk may omit `schema_version`, `status`, `ready`,
 `asr_model`, `accurate_model`, `model`, `words`, `chapters`, and `acoustics` until they are
-written again: those keys are part of the JSON this version writes.
-`./transcribe_meetings.py --chapters` fills in `chapters` on an accurate
-transcript without rewriting the rest of the file.
-`./transcribe_meetings.py --questions [--dry-run]` applies the same cut to lectures
-already on disk. Nothing runs it for you. The files it replaces are kept in
-`Meetings/Replaced/questions/`, and Markdown you edited is skipped.
-`./transcribe_meetings.py --math` writes `math` and `math_spans` onto
-transcripts already on disk, and leaves the spoken `text` as it is.
-`./transcribe_meetings.py --backfill-words [--dry-run] [--limit N]` fills
-missing `words` on lectures already on disk, so a click on a word in the app
-can start at that word. It keeps the transcript text, hears the recording again
-for the draft model's times, and aligns those times onto each turn. If the
-`.fast.json` draft already has word times, those are used. `--guess-only`
-spreads each turn's start and end across its words when the recording cannot
-be heard. `--dry-run` lists the lectures it would fill.
+written again: those keys are part of the JSON this version writes. The nightly run adds
+missing `chapters`, `math` and `math_spans` by itself, and leaves the spoken `text` as it is.
+
+Two commands bring other parts of old transcripts up to date
+([Running a script by hand](#running-a-script-by-hand)). With `--dry-run`, each only lists the
+lectures it would change.
+
+- `./transcribe_meetings.py --backfill-words` fills in missing `words`, so a click on a word in
+  the app can start at that word. It keeps the transcript text. The times come from the
+  `.fast.json` draft when it has them. Otherwise the draft model hears the recording again, and
+  its times are aligned onto each turn. When there is no recording either, each turn's time is
+  spread evenly over its words, which get `guessed: true`. `--guess-only` never hears a
+  recording, and `--limit 4` stops after four lectures.
+- `./transcribe_meetings.py --questions` applies the lecture cut, which keeps only the questions
+  students ask, to lectures already on disk. What it leaves out stays in `all_turns`. The files
+  it replaces are kept in `Meetings/Replaced/questions/`, and Markdown you edited is skipped.
 
 ## Fast draft now, accurate version overnight
 
@@ -1073,6 +1135,9 @@ The Mac has to be awake for the accurate pass. To wake it every night, choose **
 password). One night awake and plugged in
 clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog
 says so.
+
+**Run now** on **Activity** starts it at any hour, plugged in or not. The command below does the
+same; [Running a script by hand](#running-a-script-by-hand) says where to type it.
 
 To run it right now, regardless of time or power:
 `./transcribe_meetings.py --nightly --force [--limit N]`
@@ -1179,8 +1244,12 @@ chip, memory and macOS at the top, then the pair recommended for those specs.
 draft and Cohere 2.0 overnight. A GPU host uses 2.0 when the GPU has 8 GB, Nano when
 it has 4 GB. **Use recommended** applies that pair. The draft marketplace is the fast
 pass, minutes after a recording: Nano for 14 languages, Parakeet v2 for clean English,
-Ultra when it isn't English, 110M or Redux when memory or disk is tight. The accurate
-marketplace is the overnight pass, including Off. Each row says whether the model fits
+Ultra when it isn't English, 110M or Redux when memory or disk is tight. Lectern asks Cohere,
+Qwen3-ASR and cloud clients for English, whatever languages they know: for another language, choose
+a 25-language Parakeet draft (Ultra, v3 or Redux) and set the accurate pass to Off. The accurate
+marketplace is the overnight pass, including Off. Lectern does not check how much memory a GPU host
+has and always recommends 2.0 for it, so for a GPU with 4 GB choose Nano yourself. Each row says
+whether the model fits
 this machine. **Use** picks that model for its task. The choice is saved to
 `~/Library/Application Support/Lectern/models.json` and the next pipeline run reads
 it. The app downloads that model. Transcripts already finished are left as they are.
@@ -1259,7 +1328,8 @@ Cohere Transcribe 2.0 overnight.
 
 ## Settings
 
-Every setting is in the app; `install.sh` takes none. The app writes them into the launchd
+Every setting is in the app, except three that Lectern reads only when it starts (under
+**Advanced settings…** below); `install.sh` takes none. The app writes them into the launchd
 agents' environment (`~/Library/LaunchAgents/com.$USER.meeting-transcriber*.plist`) and keeps a
 copy in `~/Library/Application Support/Lectern/setup.json`, which a re-install applies
 again.
@@ -1268,7 +1338,7 @@ again.
 
 | In the app | Variable | Default |
 |---|---|---|
-| Where should recordings go? | `MEETINGS_DIR` | iCloud Drive/Meetings, or any folder you choose in iCloud Drive. Any synced folder works, e.g. Dropbox, Google Drive or Syncthing (use this for Android) |
+| Where should recordings go? | `MEETINGS_DIR` | iCloud Drive/Meetings. Any other folder works too, such as one that Dropbox, Google Drive or Syncthing keeps in sync |
 | Which model? (and Settings → Models) | `models.json` choice; `ASR_MODEL` / `ACCURATE_MODEL` only without one | the pair recommended for this Mac |
 | Cloud clients (Settings → Models) | `cloud-clients.json` | none: both passes stay on this Mac |
 
@@ -1280,7 +1350,7 @@ again.
 | An always-on machine | `ACCURATE_HOST` | empty: this Mac, overnight |
 | When this Mac is asleep | `NIGHT_START` / `NIGHT_END` (`0`/`0` = fast drafts only), the 1:30 wake | `1` / `7`, no wake |
 | Claude → Sort recordings with Claude Haiku | `CLASSIFIER` | `rules`: timetable and word lists only, nothing leaves the Mac. Ticked: `haiku`, falling back to the rules |
-| Claude → Write study notes | `NOTES` | `0` |
+| Claude → Write study notes | `NOTES` | `0`. Ticked: `1`, for lectures of 10 minutes or longer in a class with an `@folder:` line |
 
 **App icon** (Settings → General) is kept with the app's own preferences
 (`appIconColour`, `appIconLook`), not in the agents or `setup.json`: Amber, and Automatic on
@@ -1320,8 +1390,10 @@ follows the switches, in that default order. **Customize menu…** opens the
 editor window. Off for the menu bar leaves the Dock app and the window.
 **Stop & save** stays on the menu while a recording is running.
 
-**Advanced settings…** (Lectern menu, or Settings → General). An empty field is the default. `LIVE_DRAFT` and
-`LIVE_CHUNK_S` are not in that window; they are read from Lectern's own environment:
+**Advanced settings…** (Lectern menu, or Settings → General). An empty field is the default.
+`LIVE_DRAFT`, `LIVE_CHUNK_S` and `CANVAS_MCP_URL` are not in that window. Lectern reads them when
+it starts: quit it, then open it from Terminal with the one you want, for example
+`open --env LIVE_DRAFT=0 -a Lectern`. It applies until you quit Lectern again.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -1330,7 +1402,7 @@ editor window. Off for the menu bar leaves the Dock app and the window.
 | `LIVE_DRAFT` | `1` | `0` = do not draft while recording. The draft then starts after Stop, as before |
 | `LIVE_CHUNK_S` | `90` | Seconds of new audio before the live draft bursts through the next stretch |
 | `VOCAB_MIN_SIM` | `0.85` | How closely a heard word must match a vocab term before it's swapped |
-| `SLIDE_TERMS` | `0` | `1` = add the matched course-folder slides' distinctive words to the accurate model's hotwords. An attached deck always contributes its terms |
+| `SLIDE_TERMS` | `0` | `1` = give the accurate model the distinctive words of the course slides that match a lecture. Only Qwen3-ASR and cloud clients take such hints. A deck you attached always adds its words |
 | `CLASSIFY_MARGIN` | `2.0` | (Rules) How clearly the best class must beat the runner-up before a file is auto-sorted by content |
 | `CLASSIFY_MIN_SCORE` | `0.8` | The least a class must score at all before a file is auto-sorted into it |
 | `CLASSIFY_BREADTH` | `10` | Different class terms that must be heard for a full score |
@@ -1348,6 +1420,35 @@ editor window. Off for the menu bar leaves the Dock app and the window.
 | `DRAFT_DAYS` | `3` | (Watchdog) Days a lecture may stay a fast draft |
 | `REPEAT_HOURS` | `6` | (Watchdog) Hours between repeat notifications for the same problem (drafts: 24) |
 
+`VOCAB_MIN_SIM` only changes drafts written by Parakeet.
+
+### Running a script by hand
+
+You rarely need this. A file dropped on the window is transcribed by itself, and **Run now** on
+**Activity** starts the accurate pass.
+
+The scripts are inside the app. Paste these lines into a new Terminal window. After that, every
+`./transcribe_meetings.py` and `./watchdog.sh` command in this guide works in that window as
+printed.
+
+```sh
+cd /Applications/Lectern.app/Contents/Resources/Pipeline
+export PATH="$HOME/Library/Application Support/Lectern/runtime/python/bin:$PATH"
+export MEETINGS_DIR="$HOME/Library/Mobile Documents/com~apple~CloudDocs/Meetings"
+export CLASSIFIER=rules NOTES=0
+```
+
+- The first line goes to the scripts. A Lectern you built yourself is in
+  `~/Applications/Lectern.app`.
+- The second puts Lectern's own Python first.
+- The third is the folder you chose in **Set up…**. This is the default one.
+- The last keeps Claude off in this window. In 0.0.18 a script run by hand does not know which
+  Claude boxes you ticked: without this line it sorts and writes study notes with Claude whenever
+  the `claude` command is installed.
+
+The models, the cloud clients and the naming scheme need no line. The scripts read those choices
+themselves.
+
 For one run by hand, the scripts still read environment variables: `MODEL_FAST` /
 `MODEL_ACCURATE` override the saved model choice (a menu id such as `cohere-nano`, `cohere2`,
 `v2`, `qwen17-8bit`, `off`), and any variable above works the same way.
@@ -1358,16 +1459,25 @@ To transcribe a file by hand, without moving it anywhere:
 ## Uninstall
 
 ```sh
-for l in com.$USER.meeting-transcriber com.$USER.meeting-transcriber.nightly com.$USER.meeting-transcriber.watchdog com.$USER.voicememo-import com.$USER.voicememo-sync com.$USER.meeting-recorder; do
-  launchctl bootout gui/$(id -u)/$l; rm ~/Library/LaunchAgents/$l.plist
+for p in $(find ~/Library/LaunchAgents -name 'com.*.meeting-recorder.plist' -o -name "com.$USER.meeting-transcriber*.plist" -o -name "com.$USER.voicememo-*.plist"); do
+  launchctl bootout gui/$(id -u) "$p"; rm "$p"
 done
 osascript -e 'quit app "Lectern"' -e 'quit app "MeetingRecorder"'
 rm -rf ~/Applications/Lectern.app ~/Applications/MeetingRecorder.app ~/Applications/VoiceMemoImporter.app
 ```
-Your recordings and transcripts stay where Set up… put them, and the app's choices stay in
-`~/Library/Application Support/Lectern/`. Downloaded models stay until you remove them in
-**Settings → Models**, or delete `~/Library/Application Support/FluidAudio/Models/` and the
-Lectern weights in `~/.cache/huggingface/hub/`.
+Your recordings and transcripts stay where Set up… put them. These stay too; delete them if you
+want nothing left:
+
+- `~/Library/Application Support/Lectern/`: the app's choices, its private Python and ffmpeg, the
+  accurate pass's tools, cloud client keys, and the Canvas and Google sign-ins. A recording that was
+  never saved would be here as well.
+- `~/Library/Logs/meeting-transcriber.log`, and in `~/Library/Caches/` everything that starts with
+  `meeting-transcriber` or `lectern`.
+- In `~/Library/Preferences/`, `Caches/`, `HTTPStorages/` and `WebKit/`, the items with
+  `meeting-recorder` in their names: the app's own preferences.
+- The models. **Settings → Models** removes only those the current choice does not use. The rest are
+  in `~/Library/Application Support/FluidAudio/Models/` and, in `~/.cache/huggingface/hub/`, in the
+  folders with `cohere-transcribe`, `Qwen3-ASR` or `Qwen3-0.6B` in their names.
 
 ## Classes and custom vocabulary
 
@@ -1381,16 +1491,33 @@ rename it, edit its `@` lines). There is also an optional
 |---|---|
 | `@match: Calc, MATH101` | Other names in file names and calendar events that mean this class |
 | `@about: …` | One line on the course, used when telling classes apart |
-| `@folder: ~/School/MATH101/Lectures` | Where copies of its transcripts go (optional) |
+| `@folder: ~/School/MATH101/Lectures` | The class's folder for lectures (optional). Copies of its transcripts go there, and it turns on Instructor and Student labels, study notes, and more: see [Copies in your course folders](#copies-in-your-course-folders) |
+| `@sources: ~/School/MATH101` | A folder of course files that **Refresh from documents** reads for new terms (optional) |
 | `@remind: lectures, tutorials` | Which calendar events get a record reminder (default: lectures) |
 | `@noclass` | Vocabulary for a folder that isn't a class (see below). **One-off recording** writes this. |
 
+Every other line is one term. After a colon come misheard versions of it, which Lectern always
+replaces with the term:
+
 ```
-Toulmin: Toolman, Tolman        # term, then misheard versions that are always replaced
+Toulmin: Toolman, Tolman
 steelmanning: seal manning
 Perry scheme: Perry screen
-civility                        # term alone = boost recognition only
+civility
 ```
+
+A comment needs a line of its own that starts with `#`. Anything else on a term's line becomes
+part of the term.
+
+**Only list misheard versions that would never be a correct word in that class.** For example,
+list "Toolman", never "stability", because they are always replaced.
+
+A term with nothing after it, such as `civility`, helps Lectern tell which class a recording
+belongs to. What else it does depends on the model. Cohere, the default for both passes, takes no
+hints: if it keeps getting a name wrong, add the wrong spelling after a colon. Parakeet drafts
+match terms by sound. `VOCAB_MIN_SIM` (default 0.85) sets how strict that is; lower values catch
+more but start swapping in ordinary words: at FluidAudio's own default, "two minutes" became
+"Toulmin". Qwen3-ASR gets up to 120 of the terms as hints, and a cloud client the first 40.
 
 A recording belongs to a class if either of these holds:
 1. it's dropped into `Inbox/<Class>/`;
@@ -1401,9 +1528,9 @@ can be reached and by the rules below when it can't.
 
 #### Haiku (opt-in: More settings… → Claude, `CLASSIFIER=haiku`)
 
-`claude -p --model haiku` is given each class's `@about:` description and first
-25 terms, the recording's start time and length, the weekly-slot history as a
-hint, and three 350-word excerpts (near the start, the middle, late on). It
+`claude -p --model haiku` is given each class's name, `@about:` description and
+first 25 terms, the recording's title, start time and length, the weekly-slot history
+as a hint, and three 350-word excerpts (near the start, the middle, late on). It
 answers with one class or `none`, a confidence, and a one-sentence reason, which
 goes in the log:
 
@@ -1446,21 +1573,23 @@ existing transcripts again and compare with the folders they are in.
 
 #### The rules (the default, `CLASSIFIER=rules`)
 
-3. **it started in a weekly slot that has always been one class.** The start time
+A recording belongs to a class if, checked in this order:
+
+1. **it started in a weekly slot that has always been one class.** The start time
    comes from the file name (`2026-10-02 14.11 …`, which the menu bar recorder
    produces). If at least 2 earlier recordings
    (`TIMETABLE_MIN`) began on the same weekday within 25 minutes
    (`TIMETABLE_WINDOW`), and all are in one class, that's the class. Nothing to
    configure: the timetable is read from what's already sorted. Measured on 41
    timed lectures: 22 weekly slots, none shared between courses.
-4. **its content matches one class's vocabulary clearly.** After the fast pass, the
+2. **its content matches one class's vocabulary clearly.** After the fast pass, the
    transcript is scored against every `Vocab/<Class>.txt`; the winner must beat the
    runner-up by 2× (`CLASSIFY_MARGIN`) **and** score at least 0.8 itself
    (`CLASSIFY_MIN_SCORE`). The score is vocabulary hits per 1000 words, scaled
    down when fewer than 10 different terms are heard (`CLASSIFY_BREADTH`). Real
    lectures score a median of about 11; without the floor, two AI-conference
    talks with tiny scores were once filed as Programming.
-5. **what was said is semantically close to one class.** When the word list doesn't
+3. **what was said is semantically close to one class.** When the word list doesn't
    decide, the transcript is compared with each class's `@about` line and terms by
    the Mac's on-device sentence embedding. Nothing is uploaded. The nearest class
    is used only when it scores at least 0.55 (`SEM_MIN`), leads the runner-up by
@@ -1486,32 +1615,34 @@ little course vocabulary (e.g. a 9-minute logistics talk) need a class in the na
 
 ### Copies in your course folders
 
-A class's vocab file can name a destination folder:
+A class's word list can name the folder where you keep its lectures:
 
 ```
 @folder: ~/School/MATH101/Lectures
 ```
 
-After the fast pass, the transcript `.md`, the current `.json`, the `.srt`,
-and Otter's summary if any, are copied there; the nightly accurate pass
-overwrites those copies when it upgrades the draft. The draft kept as
-`.fast.json` stays in iCloud `Transcripts/` only. iCloud `Transcripts/` remains
-the source of truth, so deleting a copy in the course folder loses nothing.
-A class without an `@folder` line stays in iCloud only.
+After the fast pass, the transcript `.md`, the current `.json`, the `.srt`, study
+notes, and the summary of an imported lecture are copied there. The accurate pass
+overwrites those copies when it upgrades the draft. The draft kept as `.fast.json`
+stays in `Meetings/Transcripts/` only. `Meetings/Transcripts/` remains the source of
+truth, so deleting a copy in the course folder loses nothing.
+
+The line does more than copy. Only a class with `@folder` gets:
+
+- **Instructor** and **Student** labels instead of numbered speakers;
+- study notes, when they are turned on;
+- slide markers from the PDFs beside that folder, such as `~/School/MATH101/Slides/`.
+  A deck you attach, and slides from Canvas, work without it;
+- a notification when a lecture's audio is poor;
+- the check for two recordings of one lecture;
+- lecture names that use the course code, which is the folder above (`MATH101`).
+  Without the line they use the class's own name.
+
+A class without an `@folder` line stays in `Meetings/Transcripts/<Class>/` only.
 Unsorted recordings aren't copied anywhere.
 
-To (re)copy every existing transcript: `./transcribe_meetings.py --publish-all`. Content matching works better the more
-distinctive terms each vocab file has, so avoid generic words ("friction",
-"uncertainty") that several classes share.
-
-Its transcript goes to `Transcripts/<Class>/`.
-
-**Only list aliases that would never be a correct word in that class.** For
-example, alias "Toolman", never "stability", because aliases are always replaced.
-
-Plain terms (no aliases) are matched by sound. `VOCAB_MIN_SIM` (default 0.85)
-controls how strict that is. Lower values catch more but start swapping in
-ordinary words: at FluidAudio's own default, "two minutes" became "Toulmin".
+To copy every existing transcript again, [by hand](#running-a-script-by-hand):
+`./transcribe_meetings.py --publish-all`.
 
 To add a class, create `Vocab/<ClassName>.txt`. Settings → Integrations → Canvas can write one per class
 from that class's Canvas documents. **Settings → Dictionary** shows each class's list, where
@@ -1520,17 +1651,16 @@ that class is parsed with `Vocab/<Class>.txt`.
 
 ### What goes in a word list
 
-Each list holds terms already heard plus, since 2026-10-04, topics still to come,
-taken from the course syllabus. The
-accurate pass gets up to 120 of them as hints. Rules that the testing behind
-those additions produced:
+Terms already heard in the course, plus topics still to come from its syllabus. Rules that
+testing produced:
 
 - **Keep terms distinctive to the course.** A term two courses share can't help
   tell them apart: "free body diagram" was in both Physics and Structures until
   it was removed from Physics. "potential energy", "center of mass" and
-  "resonance" were left out of Physics for the same reason.
-- **Avoid a term that is just a common word in another form.** "kilonewton"
-  made the fast pass write "kilonewton" for "kilonewtons", and "method of
+  "resonance" were left out of Physics for the same reason. Avoid generic words too
+  ("friction", "uncertainty").
+- **With a Parakeet draft, avoid a term that is just a common word in another
+  form.** "kilonewton" made it write "kilonewton" for "kilonewtons", and "method of
   sections" turned "section" into "sections". Both were removed.
 - **Prefer names and jargon to everyday words.** The models already know
   "velocity"; they don't know "Jourawski", "Bunyakovsky" or "Bouwmeester".
@@ -1549,9 +1679,10 @@ pass finds drafts in any subfolder.
 
 **One-off recording** does this for you: it starts at once, files the recording in
 `Inbox/One-off/` (or `Inbox/<event>/` when that event is on the calendar now),
-and writes the matching `Vocab` file with `@noclass`. The transcript is then named
-from what was said. You can also make that folder and
-word list by hand. Nothing is ever auto-sorted into an `@noclass` folder, the
+and writes the matching `Vocab` file with `@noclass`. A one-off is then named from
+what was said; an event keeps its own name. For Lectern to know an event on your
+calendar, make its word list yourself: `Vocab/Career fair.txt` with the single line
+`@noclass`, named as the event is on the calendar. Nothing is ever auto-sorted into an `@noclass` folder, the
 recorder's "Record for class" menu leaves it out, and its terms and aliases are
 used when the accurate pass re-transcribes that folder's recordings. A later
 file whose name contains the event is filed there too.
@@ -1565,6 +1696,14 @@ Open **Settings → Integrations** and use **Transfer / Import**. Pick the sourc
 or leave it on Automatic, drop or choose the export (a folder, zip, or set of
 files), check the preview, then import. A plain recording can still be dropped
 anywhere on the main window.
+
+The transcriber matches a transcript to its recording by file name, such as `Calc.m4a` and
+`Calc_transcript.docx`. If the preview shows a transcript as unmatched, rename it that way and
+drop the export again. **Pair transcript…** joins the two in the preview only: under another name,
+the text stays in the Inbox unused. Zoom gives the files of every meeting the same names, such as
+`audio_only.m4a` and `meeting_saved_closed_caption.txt`, and those two do not pair. Rename both
+after the lecture first (`2026-09-25 14.00 Calculus.m4a`,
+`2026-09-25 14.00 Calculus_transcript.txt`), and import one meeting at a time.
 
 The assistant recognises Otter.ai, Descript, Rev, Fireflies.ai, Notta, Trint,
 Sonix, Happy Scribe, Temi, MacWhisper, Word / OneNote / Teams, Zoom,
@@ -1594,7 +1733,8 @@ For each recording, the transcriber does the following:
 - **adds Otter's "SUMMARY KEYWORDS"** for that lecture to the vocabulary for that run
 - moves the recording and its companion files to `Processed/<Class>/`
 
-If the files are already on the Mac, you can skip the iCloud upload with
+If the files are already on the Mac, you can skip the iCloud upload,
+[by hand](#running-a-script-by-hand), with
 `./transcribe_meetings.py ~/Downloads/otter/` or
 `./transcribe_meetings.py --from zoom ~/Downloads/zoom-export`.
 Automatic is the default. Transcripts still land in `Meetings/Transcripts`,

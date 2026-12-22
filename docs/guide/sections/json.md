@@ -12,30 +12,46 @@ Each lecture has `<name>.json` beside `<name>.md` and `<name>.srt`, in `Meetings
 
 - Read `<name>.json`. It is always the newest version of the lecture.
 - Skip `<name>.fast.json`. After the accurate pass, the draft is kept as `<name>.fast.json` and `<name>.json` is rewritten with the accurate text.
-- Other `.json` files in those folders (`<name>.marks.json`, `notices.json`, …) are not transcripts. A transcript is the file that has `schema_version` (or, before version 1, `turns`).
-- `Transcripts/index.json` is the catalog of those current lectures. After a draft or accurate transcript is written or renamed, Lectern rewrites it atomically. Each entry has the stem, class, `json` / `md` / `srt` paths relative to `Transcripts/`, whether the lecture is still a draft or already accurate, the audio-quality rating, whether it stayed unsorted, `alternate_of` when it is the second recording, and when the JSON was last written. Other tools can read this file instead of walking folders. `.fast.json` is not listed.
+- Other `.json` files are not transcripts. `<name>.marks.json`, `<name>.slot.json`, `<name>.capture.json`, and `<name>.slides.json` sit beside the recording, and `notices.json` and `renames.json` are in `Meetings/`. A transcript is a file that has `schema_version` (or, before version 1, `turns`).
+- `Transcripts/index.json` is the [catalog](#the-catalog) of the current lectures. Other tools can read this file instead of walking folders.
 - While a lecture is still recording, `Meetings/live-draft.json` is the live handoff.
 
 Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a rename (`--rename-all`), a redo (`--redo-damaged`, `--redo-all`) or an upgrade of the pass. Key your own records on `id`, not on the file name.
 
+### The catalog
+
+Lectern replaces `Transcripts/index.json` atomically whenever it writes or renames a transcript. The file holds `updated`, the time of that write in seconds since 1970, and `lectures`, newest first. `.fast.json` files are not listed.
+
+| Field | Meaning |
+|---|---|
+| `stem` | File name of the lecture, without an extension |
+| `id` | The lecture's `id`. Omitted when its JSON has none |
+| `class` | Class name. `null` when the recording stayed unsorted |
+| `unsorted` | `true` when there is no class |
+| `json`, `md`, `srt` | Paths relative to `Transcripts/`. `null` when that file is not there |
+| `pass` | `accurate` after the accurate pass, `draft` for everything else, also when that pass is off |
+| `quality` | Audio-quality rating: `good`, `fair`, or `poor`. `null` on a draft |
+| `alternate_of` | Stem of the clearer recording, when this is the second recording of a lecture. `null` otherwise |
+| `updated` | When the JSON was last changed, in seconds since 1970 |
+
 ## Live draft
 
-`Meetings/live-draft.json` is the handoff during class. Lectern rewrites it after each live burst, and once more when recording stops. The file is pretty-printed and replaced atomically, so a reader never sees a half write. It stays until the finished `<name>.json` is written, then Lectern removes it. Speakers and turns are not in this file: those wait for the full recording.
+`Meetings/live-draft.json` is the handoff during class. Lectern rewrites it after each live burst, and once more when recording stops. The file is pretty-printed and replaced atomically, so a reader never sees a half write. It stays until the recording's own `<name>.json` is written after Stop, then Lectern removes it. Speakers and turns are not in this file: those wait for the full recording.
 
 | Field | Meaning |
 |---|---|
 | `schema` | Live-draft schema version. This version writes `1` |
 | `stage` | Always `live` |
 | `source` | File name of the in-progress CAF |
-| `title` | Recording name, often the class |
+| `title` | Recording name, often the class. Empty when none was given |
 | `started_at` | When recording started, ISO 8601, or `null` |
 | `duration` | Seconds of audio written so far |
 | `committed` | Seconds of audio already drafted |
 | `complete` | `false` while recording, `true` after Stop finishes the tail |
-| `engine` | `cohere` for the default draft, or `parakeet` when a Parakeet model ran |
-| `asr_model` | Draft model id that ran |
+| `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model runs, or `cloud` when a cloud client writes the draft |
+| `asr_model` | Draft model id that runs. With `cloud`, the draft model chosen for this Mac, not the client's |
 | `class` | Class or recording name passed at start. `null` when none was given |
-| `words` | Words drafted so far, each with `text`, `start`, `end`, and `confidence` |
+| `words` | Words drafted so far, each with `text`, `start`, `end`, `guessed` (`true` when the time was filled in, not measured), and `confidence` (`null` when the model gave none) |
 
 ```json
 {
@@ -51,20 +67,22 @@ Lectern rewrites a transcript in place: once when the accurate pass finishes, an
   "asr_model": "cohere-nano",
   "class": "Calculus",
   "words": [
-    {"text": "Okay,", "start": 0.24, "end": 0.51}
+    {"text": "Okay,", "start": 0.24, "end": 0.51, "guessed": false, "confidence": null}
   ]
 }
 ```
 
 ## Fast draft and the accurate pass
 
-Until the accurate pass finishes, `<name>.json` is the fast draft. After that pass, the draft is kept as `<name>.fast.json` and `<name>.json` is rewritten with the accurate text. If the accurate pass is off, the draft JSON is the finished transcript. Skip files whose names end in `.fast.json` when you want the current lecture. Every one of those JSON files carries `schema_version`, `status`, and `ready`: `draft` on the fast draft and on `.fast.json`, `draft-only` when the accurate pass is off, `accurate` after the accurate pass. `ready` is `true` when the file is the finished transcript.
+Until the accurate pass finishes, `<name>.json` is the fast draft. After that pass, the draft is kept as `<name>.fast.json` and `<name>.json` is rewritten with the accurate text. If the accurate pass is off, the draft JSON is the finished transcript. Skip files whose names end in `.fast.json` when you want the current lecture. Every one of those JSON files carries `schema_version`, `status`, and `ready`: `draft` on the fast draft and on `.fast.json`, `draft-only` when the accurate pass is off, `accurate` after the accurate pass. `ready` is `true` when the file is the finished transcript. Turning the accurate pass off does not change drafts that are already written: they keep `draft`, and `ready` stays `false`.
 
-The accurate JSON keeps the draft fields and adds the rest. `status` becomes `accurate` and `ready` becomes `true`. `engine` becomes `cohere-asr`, `qwen3-asr` when Qwen3-ASR ran, or `cloud-asr` when a cloud client ran. `asr_model` stays the draft model id. On a course recording where one voice has at least 60% of the talking time, `speakers` and each turn's `speaker` become `Instructor` and `Student 1`, `Student 2`, … in the order they first speak. Other recordings keep `Speaker N`. On a lecture, `turns` keeps a student only when they ask a question. A co-lecturer or guest who speaks at length is kept in full.
+The accurate JSON keeps the draft fields and adds the rest. `status` becomes `accurate` and `ready` becomes `true`. `engine` becomes `cohere-asr`, `qwen3-asr` when Qwen3-ASR ran, or `cloud-asr` when a cloud client ran. `asr_model` stays the draft model id. When the class has an `@folder` and one voice has at least 60% of the talking time, `speakers` and each turn's `speaker` become `Instructor` and `Student 1`, `Student 2`, … in the order they first speak. Other recordings keep `Speaker N`. On a lecture, `turns` keeps only the questions students ask, on the draft as well. A co-lecturer or guest who speaks at length is kept in full.
 
 A finished lecture always has `draft_turns_kept`, `pipeline`, and `quality` after the accurate pass. `acoustics` is kept from the draft, or measured then if the draft had none. `slides` appears only when markers were found. `deck` appears when a PDF or PowerPoint deck was attached to the recording. `chapters` appears when the accurate pass cut a break. `marks` appears when a mark was made while recording. `capture` appears when the recorder wrote how the file was made. `alternate_of` appears only on the second recording of a lecture.
 
 Other tools should read `status` and `ready` rather than infer them from `engine` or from a `.fast.json` beside the file. `asr_model` is the draft model. After the accurate pass, `accurate_model` and `model` name the model that wrote the current text.
+
+Text you import without a recording has `engine` set to `import`, and it is finished as it is: `status` is `draft-only`, `ready` is `true`, and `accurate_model` is `off`. `source` is the name of the text file, `audio` and every turn's `words` are `null`, and there is no `acoustics`. The times in it, `duration` included, are estimated from the number of words.
 
 ## Fields and schema
 
@@ -73,7 +91,7 @@ Other tools should read `status` and `ready` rather than infer them from `engine
 - The number goes up when a field is removed or renamed, or when its type or meaning changes. Each number has its own schema file.
 - A new field does not raise the number, and neither does a new `engine` name. Both are added to the current schema file and to the tables below. The schema lets fields it does not list through, so read the fields you know and ignore the rest, and tell a draft from a finished transcript by `status` and `ready`, not by `engine`.
 - If the number is higher than the one your tool was written for, stop or warn rather than guess.
-- A file with no `schema_version` was written before the format was versioned and can lack fields. Lectern sets the number only when it writes the whole file. A rename or a status stamp leaves an older file's number as it was.
+- A file with no `schema_version` was written before the format was versioned and can lack fields. Lectern also writes the number into such a file when it renames the lecture or keeps it as `.fast.json`, and does not add the missing fields. So check that a field is there before you use it.
 
 A mark made while recording is also in this file, as `marks`. After the accurate pass the file can also carry `chapters`, and a turn can carry `kept_draft` or `alias`.
 
@@ -88,7 +106,7 @@ The draft JSON, and the `.fast.json` kept after the accurate pass, have these fi
 | `ready` | `true` when this file is the finished transcript (`draft-only` or `accurate`). `false` while a draft is waiting |
 | `id` | Stable lecture id. It stays the same when the transcript is renamed or rewritten |
 | `title` | The readable name, the file stem without its date and start time |
-| `started_at` | Local start from the file name, such as `2026-11-04T14:10:00`. `null` when the name has no date |
+| `started_at` | Local start from the file name, such as `2026-11-04T14:10:00`. Midnight when the name has a date but no time, `null` when it has no date |
 | `kind` | `class`, `one-off`, or `unsorted` |
 | `course` | Course code from the matched timetable slot, such as `MATH101`. Omitted when the recording matched no slot |
 | `meeting` | `lecture`, `tutorial`, or `event` from the matched timetable slot. Omitted when the recording matched no slot |
@@ -96,17 +114,20 @@ The draft JSON, and the `.fast.json` kept after the accurate pass, have these fi
 | `scheduled_start` | Scheduled start of the matched slot, such as `2026-10-22T14:00:00-04:00`. Omitted when the recording matched no slot |
 | `source` | File name of the recording that was transcribed |
 | `duration` | Length of the recording, in seconds |
-| `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model ran, or `cloud` when a cloud client wrote the draft |
+| `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model ran, `cloud` when a cloud client wrote the draft, or `import` for text without a recording |
 | `asr_model` | Draft model id that ran: `cohere-nano`, `v2`, `110m`, `ultra`, `v3`, or `redux` (see [Models](models.html)). Below macOS 14, a Nano choice writes `v2`. Below macOS 15, a Redux choice writes `v3`. A cloud draft writes the client's name and model |
 | `accurate_model` | Accurate-pass choice: a catalogue id such as `cohere2`, `off` when that pass is off, or a cloud client's name and model. On a draft this is the pass that will run |
 | `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
 | `audio` | Meetings-relative path to the recording after processing (`Processed/…`), or an absolute path when the file was transcribed in place outside Meetings. Older files may still hold an absolute path. `null` if no path was stored |
-| `speakers` | Speaker labels in header order: `Speaker 1`, `Speaker 2`, … |
-| `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, a student is kept only when they ask a question, and a co-lecturer or guest who speaks at length is kept in full |
-| `all_turns` | Every turn of a filtered lecture, including the speech `turns` left out. Omitted when nothing was left out. Other tools should read `turns` |
+| `speakers` | The labels used in `turns`: `Instructor` first when there is one, then the others by number |
+| `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, only the questions students ask are kept, and a co-lecturer or guest who speaks at length is kept in full |
+| `all_turns` | Every turn of a filtered lecture, including the speech `turns` left out, without `math`. Omitted when nothing was left out. The students who stay in `turns` are numbered again, so match the two by time, not by label. Other tools should read `turns` |
+| `math_version` | Version of the spoken-maths pass that went over `turns`. Omitted on files from before that pass |
 | `acoustics` | Peak, loudness, clipping, and rumble of the recording, as a 16 kHz WAV. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
+| `deck` | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
+| `slides` | Slide markers, when an attached deck matched. Course PDFs are matched only on the accurate pass. Omitted when there are none |
 
 `acoustics` is measured on a 16 kHz mono copy at the level that was recorded, before the loudness normalization the models get. It does not change the audio or the words. `quality` is still the transcript rating (words a minute, and how often the accurate model kept the draft).
 
@@ -145,13 +166,12 @@ Each turn:
 | `text` | What was said. Spoken maths stays in this field |
 | `math` | The same turn with formulas as LaTeX in `$...$`. Omitted when the turn has no maths |
 | `math_spans` | Which spoken words each formula replaces: `from` and `to` (whitespace tokens in `text`) and `latex`. Omitted with `math` |
-| `math_version` | Version of the spoken-maths pass. Set on the transcript, not on each turn |
 | `words` | The words of the turn, each with `text`, `start`, `end`, and `confidence`. The fast draft uses the draft model's times. `confidence` is the draft model's score from 0 to 1 when Parakeet wrote one, and `null` when the model gave none or the word was rewritten. A word whose time was filled in, not measured, has `guessed: true`. `null` when that turn has no word times |
-| `words_from` | Where those times came from. `draft`: the draft model's own times. `aligned`: those times moved onto the accurate text. `accurate`: the accurate model's own times. Omitted when `words` is `null` |
+| `words_from` | Where those times came from. `draft`: the draft model's own times. `aligned`: those times moved onto the accurate text. `accurate`: the accurate model's own times. Omitted when `words` is `null`, or when `--backfill-words` wrote the times |
 
 The Markdown transcript and the SRT keep the spoken words. Lectern reads `math` when it is there and draws the LaTeX as notation.
 
-The examples below keep one or two turns so the shape is easy to read.
+The examples below keep one or two turns, and one word of each, so the shape is easy to read.
 
 ```json
 {
@@ -188,9 +208,11 @@ The examples below keep one or two turns so the shape is easy to read.
       "text": "Okay, last time we finished the epsilon-delta definition of a limit.",
       "words": [
         {"text": "Okay,", "start": 0.24, "end": 0.51, "confidence": null}
-      ]
+      ],
+      "words_from": "draft"
     }
-  ]
+  ],
+  "math_version": 2
 }
 ```
 
@@ -205,8 +227,8 @@ The examples below keep one or two turns so the shape is easy to read.
 | `quality` | How readable the recording was. See below |
 | `slides` | Slide markers, when the lecture matched an attached deck or course PDFs. The key is omitted when there are none |
 | `deck` | File names of the PDF or PowerPoint decks attached to this recording. The key is omitted when none were attached |
-| `chapters` | Chapter breaks cut at a long pause. The key is omitted when there are none |
-| `alternate_of` | Stem of the clearer recording of the same lecture, when this file is the second recording. Added after the accurate pass. The key is omitted otherwise |
+| `chapters` | Chapter breaks, one every five minutes or more, at a long pause when there is one. The key is omitted when there are none |
+| `alternate_of` | Stem of the clearer recording of the same lecture, when this file is the second recording. Added after the accurate pass, in a class with an `@folder`. The key is omitted otherwise |
 
 Each `chapters` entry:
 
@@ -216,16 +238,18 @@ Each `chapters` entry:
 | `start` | When that turn starts, in seconds |
 | `heading` | The Markdown heading, such as `12:34` |
 
-An accurate turn keeps `words`. When Cohere Transcribe 2.0 ran, those times are the accurate model's own. When the accurate model returned text only, the draft's times are kept, aligned onto the new text if the model replaced the draft. A word whose text stayed the same keeps the draft's `confidence`. A rewritten word has `confidence: null`, because that score belonged to the old wording. A word whose time was filled in, not measured, has `guessed: true`. A sentence the accurate pass was unsure about stays its own turn, with `kept_draft: true`, and its `text` starts with `[unclear] `. Neighbouring clear sentences stay in their paragraphs. A turn whose words an alias rewrote has `alias: true`. Those two keys are omitted when they are false.
+An accurate turn keeps `words`. When a Cohere model ran, those times are the accurate model's own, and `confidence` is `null` because it gives no score. When the accurate model returned text only, the draft's times are kept, aligned onto the new text if the model replaced the draft. A word whose text stayed the same keeps the draft's `confidence`. A rewritten word has `confidence: null`, because that score belonged to the old wording. A word whose time was filled in, not measured, has `guessed: true`. A sentence the accurate pass was unsure about stays its own turn, with `kept_draft: true`, and its `text` starts with `[unclear] `. Neighbouring clear sentences stay in their paragraphs. A turn whose words an alias rewrote has `alias: true`. Those two keys are omitted when they are false.
 
 `quality`:
 
 | Field | Meaning |
 |---|---|
 | `rating` | `good`, `fair`, or `poor` |
-| `words_per_min` | Words in the transcript divided by the recording length in minutes, rounded |
-| `draft_share` | `draft_turns_kept` divided by the number of turns, rounded to three decimals |
+| `words_per_min` | Words said divided by the recording length in minutes, rounded |
+| `draft_share` | Share of the turns that kept the draft's text, rounded to three decimals |
 | `why` | The same numbers as a sentence, matching the Markdown header |
+
+These count everything that was said, also what a filtered lecture leaves out of `turns`. So `draft_share` can differ from `draft_turns_kept` divided by the length of `turns`.
 
 Each `slides` entry:
 
@@ -282,18 +306,37 @@ Each `slides` entry:
       "start": 0.24,
       "end": 24.32,
       "text": "Okay, last time we finished the epsilon-delta definition of a limit.",
-      "words": null
+      "words": [
+        {"text": "Okay,", "start": 0.24, "end": 0.51, "confidence": null}
+      ],
+      "words_from": "accurate"
     },
     {
       "speaker": "Student 1",
       "start": 252.1,
       "end": 258.4,
       "text": "[unclear] Does the squeeze theorem need both bounds to be continuous?",
-      "words": null,
-      "kept_draft": true
+      "words": [
+        {"text": "Does", "start": 252.1, "end": 252.34, "confidence": null}
+      ],
+      "kept_draft": true,
+      "words_from": "draft"
     }
-  ]
+  ],
+  "math_version": 2
 }
 ```
 
-Transcripts already on disk may omit `schema_version`, `status`, `ready`, `asr_model`, `accurate_model`, `model`, `words`, `chapters`, and `acoustics` until they are written again: those keys are part of the JSON this version writes. `./transcribe_meetings.py --chapters` fills in `chapters` on an accurate transcript without rewriting the rest of the file. `./transcribe_meetings.py --questions` rewrites a lecture already on disk so other speakers stay only when they ask a question. `./transcribe_meetings.py --math` writes `math` and `math_spans` onto transcripts already on disk, and leaves the spoken `text` as it is. `./transcribe_meetings.py --backfill-words [--dry-run] [--limit N]` fills missing `words` on lectures already on disk, so a click on a word in the app can start at that word. It keeps the transcript text, hears the recording again for the draft model's times, and aligns those times onto each turn. If the `.fast.json` draft already has word times, those are used. `--guess-only` spreads each turn's start and end across its words when the recording cannot be heard. `--dry-run` lists the lectures it would fill.
+### Transcripts from older versions
+
+Transcripts already on disk may omit `schema_version`, `status`, `ready`, `asr_model`, `accurate_model`, `model`, `words`, `chapters`, and `acoustics` until they are written again: those keys are part of the JSON this version writes. The nightly run adds missing `chapters`, `math`, and `math_spans` by itself, and leaves the spoken `text` as it is.
+
+Two commands bring other parts of old transcripts up to date. Set up Terminal as in [Running a script by hand](settings.html#running-a-script-by-hand) first. With `--dry-run`, each only lists the lectures it would change.
+
+```sh
+./transcribe_meetings.py --backfill-words --dry-run
+./transcribe_meetings.py --questions --dry-run
+```
+
+- `--backfill-words` fills in missing `words`, so a click on a word in the app can start at that word. It keeps the transcript text. The times come from the `.fast.json` draft when it has them. Otherwise the draft model hears the recording again, and its times are aligned onto each turn. When there is no recording either, each turn's time is spread evenly over its words, which get `guessed: true`. `--guess-only` never hears a recording, and `--limit 4` stops after four lectures.
+- `--questions` applies the lecture cut, which keeps only the questions students ask, to lectures already on disk. What it leaves out stays in `all_turns`. The files it replaces are kept in `Meetings/Replaced/questions/`, and Markdown you edited is skipped.

@@ -1,11 +1,11 @@
-# Lectern docs frame
+# Lectern docs
 
 GitHub Pages serves this folder as `/guide/`. Every page uses the shared shell in
 `docs.css` and `docs.js`.
 
-## Where section content goes
+## Where the text of a page is
 
-Each listed page has one Markdown source:
+Each page has one Markdown source:
 
 | Page | Source |
 |---|---|
@@ -27,27 +27,22 @@ Each listed page has one Markdown source:
 | `uninstall.html` | `sections/uninstall.md` |
 | `platforms.html` | `sections/platforms.md` |
 
-A later writer should edit only that section file:
+To change a page:
 
-1. Keep the `# Title` line.
-2. Keep or rewrite the one-sentence purpose under the title.
-3. Remove the waiting note when the section is written.
-4. Fill the headings. Add or rename headings if the article needs them.
-5. Link to other docs pages as `install.html`, `privacy.html`, and so on.
-6. Rebuild.
+1. Edit its file in `sections/`. Keep the `# Title` line and the one-sentence purpose under it.
+2. Link to other pages as `install.html`, `settings.html#advanced-settings`, and so on.
+3. Make the same change in `docs/GUIDE.md`, or in `docs/FORMAT.md` for `format.md`, if it says
+   the same thing. Those two are kept by hand: nothing copies text between them and these pages.
+4. Rebuild, and commit the generated files together with the Markdown.
 
-Do not paste a finished article into the generated `.html` files. The next build
-would overwrite them.
+Do not edit the generated `.html` files. The next build overwrites them.
 
-`docs/GUIDE.md` and `docs/FORMAT.md` remain source material. They are not copied
-into these pages automatically.
-
-The overview (`index.html`) is part of the frame. Its copy lives in
+The text of the overview (`index.html`), the list of pages, and the line about each page are in
 `tools/build_docs.py`.
 
 ## Rebuild
 
-From the repository root:
+From the repository root, with Python 3.12 or later:
 
 ```sh
 python3 tools/build_docs.py

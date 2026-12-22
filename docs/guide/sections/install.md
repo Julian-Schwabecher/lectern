@@ -1,9 +1,3 @@
-<!--
-  Writer: this file is the source for install.html.
-  Fill the headings, remove the waiting note, then run:
-    python3 tools/build_docs.py
--->
-
 # Install
 
 Download Lectern on an Apple Silicon Mac and finish Set up….

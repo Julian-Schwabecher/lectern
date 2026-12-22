@@ -305,7 +305,7 @@
         "rating": {"enum": ["good", "fair", "poor"]},
         "words_per_min": {"type": "integer", "minimum": 0},
         "draft_share": {
-          "description": "draft_turns_kept divided by the number of turns.",
+          "description": "Share of the turns that kept the draft's text, counting also the ones turns leaves out.",
           "type": "number",
           "minimum": 0,
           "maximum": 1

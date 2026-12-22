@@ -1,9 +1,3 @@
-<!--
-  Writer: this file is the source for classes.html.
-  Fill the headings, remove the waiting note, then run:
-    python3 tools/build_docs.py
--->
-
 # Classes and word lists
 
 Name a class, keep its word list, and let Lectern file lectures into the right course.
@@ -20,7 +14,8 @@ Start from the examples in [`examples/vocab/`](https://github.com/Julian-Schwabe
 |---|---|
 | `@match: Calc, MATH101` | Other names in file names and calendar events that mean this class |
 | `@about: …` | One line on the course, used when telling classes apart |
-| `@folder: ~/School/MATH101/Lectures` | Where copies of its transcripts go (optional) |
+| `@folder: ~/School/MATH101/Lectures` | The class's folder for lectures (optional). Copies of its transcripts go there, and it turns on Instructor and Student labels, study notes, and more: see [Copies in course folders](#copies-in-course-folders) |
+| `@sources: ~/School/MATH101` | A folder of course files that **Refresh from documents** reads for new terms (optional) |
 | `@remind: lectures, tutorials` | Which calendar events get a record reminder (default: lectures) |
 | `@noclass` | Vocabulary for a folder that is not a class. **One-off recording** writes this. |
 
@@ -30,26 +25,31 @@ The Schedule page's **Class list** names the courses from the calendar or an upl
 
 ## Word lists
 
-Each list is one term per line. A term alone boosts recognition of that word. After a colon, list misheard versions that are always replaced:
+Each line is one term. After a colon come misheard versions of it, which Lectern always replaces with the term:
 
 ```
-Toulmin: Toolman, Tolman        # term, then misheard versions that are always replaced
+Toulmin: Toolman, Tolman
 steelmanning: seal manning
 Perry scheme: Perry screen
-civility                        # term alone = boost recognition only
+civility
 ```
 
-Only list aliases that would never be a correct word in that class. For example, alias `Toolman`, never `stability`, because aliases are always replaced.
+A comment needs a line of its own that starts with `#`. Anything else on a term's line becomes part of the term.
 
-Plain terms (no aliases) are matched by sound. `VOCAB_MIN_SIM` (default 0.85) controls how strict that is. Lower values catch more but start swapping in ordinary words: at FluidAudio's own default, "two minutes" became "Toulmin".
+Only list misheard versions that would never be a correct word in that class. For example, list `Toolman`, never `stability`, because they are always replaced.
 
-A lecture of that class is parsed with `Vocab/<Class>.txt`. The accurate pass gets up to 120 of those terms as hints.
+A term with nothing after it, such as `civility`, helps Lectern tell which class a recording belongs to. What else it does depends on the model:
+
+- **Cohere**, the default for both passes, takes no hints. If it keeps getting a name wrong, add the wrong spelling after a colon.
+- **Parakeet** drafts match terms by sound. `VOCAB_MIN_SIM` (default 0.85) sets how strict that is. Lower values catch more but start swapping in ordinary words: at FluidAudio's own default, "two minutes" became "Toulmin".
+- **Qwen3-ASR** gets up to 120 of the terms as hints.
+- **Cloud clients** get the first 40.
 
 ### What to put on a list
 
 Keep terms distinctive to the course. A term two courses share cannot help tell them apart: "free body diagram" was in both Physics and Structures until it was removed from Physics. "potential energy", "center of mass" and "resonance" were left out of Physics for the same reason.
 
-Avoid a term that is just a common word in another form. "kilonewton" made the fast pass write "kilonewton" for "kilonewtons", and "method of sections" turned "section" into "sections". Both were removed.
+With a Parakeet draft, avoid a term that is just a common word in another form. "kilonewton" made it write "kilonewton" for "kilonewtons", and "method of sections" turned "section" into "sections". Both were removed.
 
 Prefer names and jargon to everyday words. The models already know "velocity"; they do not know "Jourawski", "Bunyakovsky" or "Bouwmeester".
 
@@ -109,7 +109,7 @@ You can record with any name. Only one-off sessions at unusual times with little
 
 ### Haiku
 
-When Haiku is on, `claude -p --model haiku` is given each class's `@about:` description and first 25 terms, the recording's start time and length, the weekly-slot history as a hint, and three 350-word excerpts. It answers with one class or `none`, a confidence, and a one-sentence reason, which goes in the log.
+When Haiku is on, `claude -p --model haiku` is given each class's name, `@about:` description and first 25 terms, the recording's title, start time and length, the weekly-slot history as a hint, and three 350-word excerpts. It answers with one class or `none`, a confidence, and a one-sentence reason, which goes in the log.
 
 The answer is used unless:
 
@@ -128,17 +128,26 @@ Measured 2026-10-05 on one student's 45 course sessions and 6 non-course recordi
 
 ## Copies in course folders
 
-A class's vocab file can name a destination folder:
+A class's word list can name the folder where you keep its lectures:
 
 ```
 @folder: ~/School/MATH101/Lectures
 ```
 
-After the fast pass, the transcript `.md`, the current `.json`, the `.srt`, and Otter's summary if any, are copied there. The nightly accurate pass overwrites those copies when it upgrades the draft. The draft kept as `.fast.json` stays in iCloud `Transcripts/` only. iCloud `Transcripts/` remains the source of truth, so deleting a copy in the course folder loses nothing.
+After the fast pass, the transcript `.md`, the current `.json`, the `.srt`, study notes, and the summary of an imported lecture are copied there. The accurate pass overwrites those copies when it upgrades the draft. The draft kept as `.fast.json` stays in `Meetings/Transcripts/` only. `Meetings/Transcripts/` remains the source of truth, so deleting a copy in the course folder loses nothing.
 
-A class without an `@folder` line stays in iCloud only. Unsorted recordings are not copied anywhere. Its transcript goes to `Transcripts/<Class>/` when it is filed.
+The line does more than copy. Only a class with `@folder` gets:
 
-To copy every existing transcript again:
+- **Instructor** and **Student** labels instead of numbered speakers;
+- [study notes](transcripts.html#study-notes), when they are turned on;
+- slide markers from the PDFs beside that folder, such as `~/School/MATH101/Slides/`. A deck you attach, and slides from Canvas, work without it;
+- a notification when a lecture's audio is poor;
+- the check for [two recordings of one lecture](transcripts.html#two-recordings-of-one-lecture);
+- lecture names that use the course code, which is the folder above (`MATH101`). Without the line they use the class's own name.
+
+A class without an `@folder` line stays in `Meetings/Transcripts/<Class>/` only. Unsorted recordings are not copied anywhere.
+
+To copy every existing transcript again, [run this by hand](settings.html#running-a-script-by-hand):
 
 ```sh
 ./transcribe_meetings.py --publish-all
@@ -148,7 +157,7 @@ To copy every existing transcript again:
 
 Conferences, clubs, and similar recordings stay unsorted in `Transcripts/` by default. To group some, make a folder and move the files in (move the `.md`, `.json`, and `.srt` together). The nightly pass finds drafts in any subfolder.
 
-**One-off recording** does this for you: it starts at once, files the recording in `Inbox/One-off/` (or `Inbox/<event>/` when that event is on the calendar now), and writes the matching `Vocab` file with `@noclass`. The transcript is then named from what was said. You can also make that folder and word list by hand.
+**One-off recording** does this for you: it starts at once, files the recording in `Inbox/One-off/` (or `Inbox/<event>/` when that event is on the calendar now), and writes the matching `Vocab` file with `@noclass`. A one-off is then named from what was said; an event keeps its own name. For Lectern to know an event on your calendar, make its word list yourself: see [One-off recordings](recording.html#one-off-recordings).
 
 Nothing is ever auto-sorted into an `@noclass` folder. The recorder's **Record for class** menu leaves it out. Its terms and aliases are used when the accurate pass re-transcribes that folder's recordings. A later file whose name contains the event is filed there too.
 
