@@ -368,13 +368,37 @@ def record_now(box: Box):
     with timetable(box, "0, 08:01–10:00 · class · PHYS110 lecture L1 · Physics · Lab 2",
                    "0, 09:00–10:00 · class · MATH101 lecture L1 · Calculus · Hall 1") as (env, now):
         drive(box, *read_classes(box), "page Today", "chosen What to record = Calculus", "record", "wait 1200", "stop",
-              "until 5 Automatic", "choose What to record = One-off recording", "click Record", "until 5 Stop & save", "wait 1200", "stop",
+              "until 5 Automatic", "wait 1100", "choose What to record = One-off recording", "click Record", "until 5 Stop & save", "wait 1200", "stop",
               env={**env, "LECTERN_FILE_MIC": tone(box.root / "tone.wav", 20)})
     names = [re.sub(r"\d{4}-\d\d-\d\d \d\d\.\d\d ", "", f) for f in box.files(box.inbox) if f.endswith((".m4a", ".caf", ".slot.json"))]
     same(names, ["Calculus.m4a", "Calculus.slot.json", "One-off/One-off.m4a"], "recordings, and the classes they are for")
     slot = load_json(next(box.inbox.glob("*.slot.json")))
     same([slot[k] for k in ("class", "course", "kind", "room")] + [slot["scheduled_start"][:16]],
          ["Calculus", "MATH101", "lecture", "Hall 1", f"{now:%Y-%m-%d}T09:00"], "the class of the recording")
+
+
+@case("windows", "schedule-record-class-with-a-folder")
+def record_class_with_folder(box: Box):
+    "A class of the timetable that has transcripts but no word list is recorded as that class, not as a one-off."
+    box.json("meetings/Transcripts/CHEM5/2026-09-07 10.00 CHEM5.json", {"engine": "cohere-asr", "class": "CHEM5", "duration": 60, "turns": []})
+    with timetable(box, "0, 09:00–10:00 · class · CHEM5 lecture L1 · Chemistry · Room 3") as (env, now):
+        drive(box, *read_classes(box), "page Today", "chosen What to record = CHEM5", "record", "wait 1200", "stop",
+              env={**env, "LECTERN_FILE_MIC": tone(box.root / "tone.wav", 20)})
+    names = [re.sub(r"\d{4}-\d\d-\d\d \d\d\.\d\d ", "", f) for f in box.files(box.inbox) if f.endswith((".m4a", ".caf", ".slot.json"))]
+    same(names, ["CHEM5.m4a", "CHEM5.slot.json"], "the recording, and the class beside it")
+    same((box.meetings / "Vocab/CHEM5.txt").exists(), False, "a word list that makes it an event")
+
+
+@case("windows", "schedule-in-a-break")
+def in_a_break(box: Box):
+    "With a calendar that has no class in the next two weeks, Today says so. It does not ask for a timetable."
+    start = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=3) - dt.datetime(2001, 1, 1, tzinfo=dt.timezone.utc)).total_seconds()
+    box.json("work/classes.json", [])
+    box.json("work/class-list.json", [])
+    box.json("work/past-classes.json", [{"start": start, "end": start + 3600, "course": "MATH101", "kind": "lecture", "room": "Hall 1", "className": "Calculus"}])
+    box.app("--selftest-status", box.out / "status")   # a script of steps would have to ask a real calendar
+    today = words((box.out / "status/status.txt").read_text().split("[Today]")[1].split("[Schedule]")[0])
+    same(today[today.index("Schedule") + 1:][:2], ["No classes today", "None in the next 14 days"], "Classes on Today")
 
 
 # Google Calendar… reads the classes again after a lecture is removed there, which is the only way a script can ask for it.
@@ -1001,8 +1025,56 @@ def attention_unsaved(box: Box):
         tone(box.work / name, 2)
     box.write("work/empty.caf", "")
     lines = page(drive(box, "page Today", "dump")["dump"], "Record", "Classes")
-    same(lines[-1], "2 unsaved recording(s) in Application Support/Lectern: see README “Recovering”", "the message under Record")
+    same(lines[-1], "2 unsaved recording(s) in Application Support/Lectern: see “Recovering an unsaved recording” in Help", "the message under Record")
     expect(all((box.work / n).stat().st_size > 1000 for n in names), "an unsaved recording was touched")
+
+
+@case("windows", "stop-double-click")
+def stop_double_click(box: Box):
+    "Stop turns into Record. The second click of a double click on it does not start another recording."
+    drive(box, "page Today", "record", "until 5 Stop & save", "wait 1200", "click Stop & save", "until 5 Automatic", "click Record", "wait 300",
+          "enabled Record", "refute Stop & save", "wait 1000", "click Record", "until 5 Stop & save", "wait 1200", "stop",
+          env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 20)})
+    same(len([f for f in box.files(box.inbox) if f.endswith(".m4a")]), 2, "recordings: the first, and the one a second later")
+
+
+@case("windows", "record-on-a-class-page")
+def record_on_class_page(box: Box):
+    "Record on the page of a class without lectures records that class, and shows the recording that is already running."
+    box.json("work/class-list.json", ["Calculus", "Chess", "Physics"])
+    box.json("meetings/Transcripts/Physics/2026-09-08 09.00 Physics – units.json", {"engine": "cohere-asr", "class": "Physics", "duration": 60, "turns": []})
+    drive(box, "class Calculus", "sees Record Calculus, or drop", "click Record", "wait 1200", "class Chess", "sees Record Chess, or drop", "click Record",
+          "sees Stop & save", "stop", env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 20)})
+    same([f.split(" ", 2)[2] for f in box.files(box.inbox) if f.endswith(".m4a")], ["Calculus.m4a"], "recordings")
+
+
+@case("windows", "live-words-promised")
+def live_words_promised(box: Box):
+    "While a recording runs, Today and Activity promise a live transcript only when one is being written."
+    from suites.live import ears
+    ears(box)
+    script = box.write("stub/transcribe_meetings.py", "import os, sys, time\nstop = sys.argv[sys.argv.index('--stop-file') + 1]\n"
+                       "for _ in range(600):\n    if os.path.exists(stop): break\n    time.sleep(0.1)\n")
+    env = {"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 20), "TRANSCRIBER": script}
+    for live, today, activity in (("1", "The first words show up here after about two minutes.", "Transcribing finished stretches while the class is going."),
+                                  ("0", "No live transcript this time. The recording is transcribed later.", "No live draft this time. The recording is transcribed later.")):
+        drive(box, "page Today", "record", "until 5 Stop & save", "wait 1100", f"sees {today}", "page Activity", f"sees {activity}", "stop",
+              env={**env, "LIVE_DRAFT": live})
+
+
+@case("windows", "saved-line-ends")
+def saved_line_ends(box: Box):
+    "After Stop, Today says that the recording is saved and being transcribed, until its draft is ready."
+    def announce():
+        box.until("nothing was saved", lambda: list(box.inbox.glob("*.m4a")), 20)
+        time.sleep(1.5)
+        told = box.json("told.json", {"name": next(box.inbox.glob("*.m4a")).name, "title": "Limits", "transcript": "", "finished": time.time()})
+        told.rename(box.caches / "meeting-transcriber.ready")
+    writer = Thread(target=announce)
+    writer.start()
+    drive(box, "open-window", "page Today", "record", "until 5 Stop & save", "wait 1200", "stop", "until 5 transcribing in the background",
+          "until 10 Draft transcript ready", "refresh", "refute transcribing in the background", env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 20)})
+    writer.join()
 
 
 @case("windows", "accurate-active")
@@ -1065,6 +1137,9 @@ def accurate_place_cloud(box: Box):
 LIMITS = "meetings/Transcripts/Calculus/2026-09-07 10.00 Calculus – limits"
 
 
+SEPTEMBER = "# September" if dt.date.today().year == 2026 else "# September 2026"   # the list names the year of another year's months
+
+
 def limits(box: Box) -> None:
     """A finished lecture with everything a lecture can have. Its audio is silent."""
     words = "The limit of x squared is four".split()
@@ -1089,7 +1164,7 @@ def lecture_read(box: Box):
     "An open lecture shows its chapters, slides, speakers, marks and maths in order of time, and a word seeks the recording to itself."
     limits(box)
     dump = drive(box, "resize 1200x800", "page Lectures", "rows 1", "open-lecture 0", "dump")["dump"]
-    same(dump["list"], ["# September", "limits | Calculus · Mon Sep 7 · 1 h 2 min"], "the list")
+    same(dump["list"], [SEPTEMBER, "limits | Calculus · Mon Sep 7 · 1 h 2 min"], "the list")
     same(reader(dump), ["Limits", "▸ Slides: week 1, page 4", "Instructor", "00:00 The limit of x² is four", "00:02 This matters", "Student 1",
                         "00:04 [unclear] why is that", "Continuity", "Instructor", "1:00:00 because it is continuous", "1:00:01 Deadline"],
          "the lecture")
@@ -1164,10 +1239,10 @@ def lecture_list(box: Box):
     dumps = drive(box, "page Lectures", "dump all", *(s for c in ("Unsorted", "Physics") for s in (f"class {c}", f"dump {c}")))
     same(dumps["all"]["list"], ["# Today", "Chess | Chess · 00:00", "# Yesterday", "Chess | Chess · 00:00",
                                 "# Last 7 days", f"Chess | Chess · {recent[2]:%a} 00:00",
-                                "# September", "Coffee | Unsorted · Wed Sep 9", "chain rule | Draft | Calculus · Tue Sep 8", "units | Physics · Tue Sep 8",
+                                SEPTEMBER, "Coffee | Unsorted · Wed Sep 9", "chain rule | Draft | Calculus · Tue Sep 8", "units | Physics · Tue Sep 8",
                                 "# August 2025", "Calculus | Calculus · Sat Aug 30", "# No date", "voice memo | Draft | Unsorted"], "every lecture")
     same([dumps[c]["list"] for c in ("Unsorted", "Physics")],
-         [["# September", "Coffee | Wed Sep 9", "# No date", "voice memo | Draft"], ["# September", "units | Tue Sep 8"]], "one class at a time")
+         [[SEPTEMBER, "Coffee | Wed Sep 9", "# No date", "voice memo | Draft"], [SEPTEMBER, "units | Tue Sep 8"]], "one class at a time")
     same([window_title(dumps[c]) for c in ("Unsorted", "Physics")], ["Unsorted", "Physics"], "the title of the window")
 
 
@@ -1405,6 +1480,5 @@ def long_names(box: Box):
     box.write("watchdog.sh", "#!/bin/zsh -f\n" + f"print {json.dumps(long * 2)}\n" * 3)
     drive(box, "resize 720x480", *(s for name in PAGES for s in (f"page {name}", f"audit {name}")),
           "page Lectures", "open-lecture 0", "audit the lecture")
-    # This caption is cut off with any names, which ui-layout-models-small has as a known bug.
-    found = {p.name: faults(p, but="A title you typed stays.") for p in box.out.glob("window-*/go/*.audit.json")}
+    found = {p.name: faults(p) for p in box.out.glob("window-*/go/*.audit.json")}
     same({name: f for name, f in found.items() if f}, {}, "layout faults")

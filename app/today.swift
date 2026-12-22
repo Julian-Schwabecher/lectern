@@ -11,7 +11,8 @@ struct LiveClass {
     var source = ""
     var seconds = 0.0
     var marks: [(t: Double, label: String)] = []
-    /// How far the live draft has got, and the last words of it.
+    /// Whether a live draft is being written, how far it has got, and the last words of it.
+    var drafting = false
     var drafted = 0.0
     var words = ""
 }
@@ -260,8 +261,7 @@ final class RecordConsole: NSObject {
         guard Date().timeIntervalSince(sourcesRead) > 4 else { return }
         sourcesRead = Date()
         let devices = MicInput.devices().sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        let used = MicInput.selected()?.name
-        let automatic = used.map { "Automatic (\($0))" } ?? "Automatic"
+        let automatic = (MicInput.preferred()?.name).map { "Automatic (\($0))" } ?? "Automatic"
         let titles = [automatic] + devices.map(\.name) + ["System audio from one app"]
         if source.itemArray.filter({ !$0.isSeparatorItem }).map(\.title) != titles {
             source.removeAllItems()
@@ -388,7 +388,8 @@ final class RecordConsole: NSObject {
         let deck = owner.recordingSlides()
         slides.stringValue = deck.isEmpty ? "No slides added. A PDF or PowerPoint helps with names and formulas." : deck
         draftHead.stringValue = now.drafted > 0 ? "Live transcript, up to \(clockStamp(now.drafted))" : "Live transcript"
-        draft.stringValue = now.words.isEmpty ? "The first words show up here after about a minute." : now.words
+        draft.stringValue = !now.words.isEmpty ? now.words
+            : now.drafting ? "The first words show up here after about two minutes." : "No live transcript this time. The recording is transcribed later."
         draft.textColor = now.words.isEmpty ? .secondaryLabelColor : .labelColor
     }
 
@@ -401,6 +402,7 @@ final class RecordConsole: NSObject {
     @objc func stopClicked() {
         guard !owner.justPressedRecord else { return }
         owner.onStop()
+        owner.notePressedRecord()
         DispatchQueue.main.async { self.owner.updateLive() }
     }
 
@@ -543,8 +545,8 @@ final class TodayPage: NSObject {
         let card = CardView()
         for (slot, state) in zip(slots, states) { card.add(slotRow(slot, state), separatorInset: 82, vertical: 9, minHeight: 50) }
         if slots.isEmpty {
-            // A timetable whose last day has passed is still there, without a class to come.
-            if owner.classNames().isEmpty, next == nil, !owner.hasUpload() {
+            // A timetable without a class to come is still one: its last day has passed, or it is winter break.
+            if owner.classNames().isEmpty, next == nil, !owner.hasUpload(), owner.timetable().isEmpty {
                 card.add(formRow("No timetable yet", subtitle: "With one, recordings are named after your classes, and Lectern asks to record when a class starts.",
                                  icon: IconTile("calendar.badge.plus", color: .systemBlue),
                                  accessory: glassButton("Add timetable…", target: owner, action: #selector(StatusWindow.openSchedule))), separatorInset: 48, minHeight: 52)

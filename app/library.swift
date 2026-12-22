@@ -1555,6 +1555,9 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
             }
         }
         settle()
+        // The list lets go of its first width a moment after it is first shown, sooner than anyone can drag it.
+        let limit = Date().addingTimeInterval(2)
+        while list.constraints.contains(where: { $0.priority == .init(255) }), Date() < limit { settle() }
         let widest = min(340, Int(split.bounds.width) - 240)
         for x in Array(220...widest) + Array((220...widest).reversed()) {
             split.setPosition(CGFloat(x), ofDividerAt: 0)

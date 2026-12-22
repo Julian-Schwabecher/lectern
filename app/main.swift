@@ -1709,7 +1709,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let source = self.recordSource == .systemAudio
                 ? (self.systemAudioAppName.isEmpty ? "this Mac" : self.systemAudioAppName) : (self.recorder?.deviceName ?? "")
             return LiveClass(name: self.name, source: source, seconds: self.recordingElapsed(), marks: self.marks,
-                             drafted: draft.committed, words: draft.words)
+                             drafting: self.liveWorker?.isRunning == true, drafted: draft.committed, words: draft.words)
         }
         w.onAddMissedRecording = { [unowned self] slot in self.chooseMissedRecording(slot) }
         w.onMissedFile = { [unowned self] url, slot in
@@ -1718,7 +1718,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.liveDraftLine = { [unowned self] in
             guard self.isRecording else { return "" }
             let committed = self.readLiveDraft().committed
-            return committed > 0 ? "Drafted \(clockStamp(committed)) of this lecture" : ""
+            if committed > 0 { return "Drafted \(clockStamp(committed)) of this lecture" }
+            return self.liveWorker?.isRunning == true ? "Transcribing finished stretches while the class is going."
+                : "No live draft this time. The recording is transcribed later."
         }
         w.scheduleSummary = { [unowned self] in
             if self.scheduleCleared && self.uploadedName == nil { return "None (cleared)" }
@@ -1819,7 +1821,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .filter { $0.hasSuffix(".m4a") || $0.hasSuffix(".caf") }
             .filter { leftoverRecordingHasAudio(workDir.appendingPathComponent($0)) }
         if !leftovers.isEmpty {
-            status = "\(leftovers.count) unsaved recording(s) in Application Support/Lectern: see README “Recovering”"
+            status = "\(leftovers.count) unsaved recording(s) in Application Support/Lectern: see “Recovering an unsaved recording” in Help"
         }
         // Closing the lid ends the recording (see tick()). This covers the other way the
         // Mac can go to sleep mid-recording: save what we have first.
@@ -3198,6 +3200,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             draftJobName = job?.name ?? ""
             shownDraftReady = ready.finished
             draftReadyTranscript = ready.transcript
+            if status.hasPrefix("Saved “\(ready.name)”") { status = "" }   // it says that this is still to come
             // With another recording already being drafted, the news stays up for a minute first.
             draftReadyUntil = Date().addingTimeInterval(60)
             if let failed = ready.failed {
@@ -3880,7 +3883,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .write(to: folder.appendingPathComponent("menu-order.txt"), atomically: true, encoding: .utf8)
         MenuBarEditorWindow().dump(toText: folder.appendingPathComponent("editor.txt"),
                                    image: folder.appendingPathComponent("editor.png"))
-        status = "16 unsaved recording(s) in Application Support/Lectern: see README “Recovering”"
+        status = "16 unsaved recording(s) in Application Support/Lectern: see “Recovering an unsaved recording” in Help"
         try? menuDump().write(to: folder.appendingPathComponent("menu-problem.txt"), atomically: true, encoding: .utf8)
         status = "Accurate pass running"
         try? menuDump().write(to: folder.appendingPathComponent("menu-progress.txt"), atomically: true, encoding: .utf8)
@@ -3959,7 +3962,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// A one-off made before, or an event on the timetable.
     private func namesEvent(_ name: String) -> Bool {
-        knownEventNames().contains { namesMatch($0, name) }
+        // Its folder of transcripts does not make a class of the timetable an event.
+        if slots.contains(where: { !$0.isEvent && namesMatch($0.className, name) }) { return false }
+        return knownEventNames().contains { namesMatch($0, name) }
             || (slots.contains { $0.isEvent && namesMatch($0.className, name) } && !isClassFolderName(safeEventName(name)))
     }
 

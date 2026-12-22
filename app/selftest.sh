@@ -1520,13 +1520,18 @@ check "schedule: a recording is for the class that is on, not for the one about 
 check "schedule: a class picked by hand holds until it ends, another class starts, or the day is over" \
   "$(/usr/bin/jq -r '.picks | map(if . then "y" else "-" end) | join("")' "$OUT/missed4.json")" "y-y--"
 
-# Today and Schedule show the missed class, with Add recording.
+# Today and Schedule show the missed class, with Add recording. The window has the real clock, so this is done in a time
+# zone where it is morning now: a class of a few hours ago is then on this day, in this week and in this month.
+export TZ="$(/usr/bin/python3 -c '
+import datetime
+ahead = (9 - datetime.datetime.now(datetime.timezone.utc).hour + 12) % 24 - 12
+print(f"Etc/GMT{-ahead:+d}" if ahead else "UTC")')"
 mkdir -p "$OUT/work-missed" "$OUT/meetings-missed/Vocab" "$OUT/meetings-missed/Inbox" \
   "$OUT/meetings-missed/Transcripts" "$OUT/meetings-missed/Processed"
 print "@match: Calc, MATH101" > "$OUT/meetings-missed/Vocab/Calculus.txt"
 print '["Calculus"]' > "$OUT/work-missed/class-list.json"
 print '[]' > "$OUT/work-missed/classes.json"
-# The UI dump uses the real clock, so write a slot that ended two hours ago.
+# A slot that ended two hours ago.
 /usr/bin/python3 - "$OUT/work-missed/past-classes.json" <<'PY'
 import json, sys, datetime
 start = datetime.datetime.now().astimezone() - datetime.timedelta(hours=3)
@@ -1585,6 +1590,7 @@ CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OU
   HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status-missed-read" $SET -missedSince 0 -appIconColour teal -appIconLook dark
 check "missed: once its transcript is there the class opens it, also when the file name has no time" \
   "$(grep '^\[class\] ' "$OUT/status-missed-read/status.txt" 2>/dev/null | sed -E 's/, [A-Z][a-z]+day [0-9:–]+//')" "[class] Calculus, Hall 1130, Recorded"
+export TZ=America/Toronto
 
 # The matched class slot, written beside the recording and copied into the transcript JSON.
 mkdir -p "$OUT/slot"

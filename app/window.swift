@@ -878,15 +878,16 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         add("Record System Audio", #selector(recordSystem))
     }
 
-    /// When a Record button was last clicked. It turns into Stop, so the second click of a double click must do nothing.
+    /// When Record or Stop was last clicked. One turns into the other, so the second click of a double click must do nothing.
     private var recordPressed = Date.distantPast
     var justPressedRecord: Bool { Date().timeIntervalSince(recordPressed) < 1 }
-    /// Called when the start is done. It can take a moment, and a second click waits for it.
+    /// Called when the start or the save is done. Either can take a moment, and a second click waits for it.
     func notePressedRecord() { recordPressed = Date() }
 
     @objc private func recordClicked() {
         guard !justPressedRecord else { return }
-        if live().recording.isEmpty { onRecord(nil); notePressedRecord() } else { onStop() }
+        if live().recording.isEmpty { onRecord(nil) } else { onStop() }
+        notePressedRecord()
         DispatchQueue.main.async { self.updateLive() }
     }
     @objc private func recordOneOff() { onRecordEvent(false); DispatchQueue.main.async { self.updateLive() } }
@@ -894,7 +895,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func markFromMenu(_ sender: NSMenuItem) { if let mark = sender.representedObject as? String { onMark(mark) } }
     /// The button of an empty class page: the class it is about.
     private func recordHere() {
-        guard live().recording.isEmpty else { return }
+        guard live().recording.isEmpty else { select(.today); return }   // what is being recorded is there
         onRecord(recordings.classFilter.flatMap { $0.isEmpty ? nil : $0 })
         DispatchQueue.main.async { self.updateLive() }
     }
@@ -2467,7 +2468,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         setup.add(formRow("Set up…", subtitle: "Where recordings go, which models, and the 1:30 wake.",
                           icon: IconTile("slider.horizontal.3", color: .systemBlue),
                           accessory: glassButton("Open", target: self, action: #selector(setupClicked))), separatorInset: 48)
-        setup.add(formRow("More settings…", subtitle: "Schedule, audio, Claude, and when transcripts run.",
+        setup.add(formRow("More settings…", subtitle: "Schedule, Claude, and when transcripts run.",
                           icon: IconTile("ellipsis.circle.fill", color: .systemIndigo),
                           accessory: glassButton("Open", target: self, action: #selector(moreClicked))), separatorInset: 48)
         setup.add(formRow("Advanced settings…", subtitle: "Tuning for transcription, sorting and the watchdog.",
@@ -3378,18 +3379,25 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     func uitestPageText() -> String { pageLines(uitestPage).joined(separator: "\n") }
 
-    /// A search the way it is typed: into the toolbar's field, from whatever page is up.
-    func uitestFind(_ text: String) {
-        searchItem?.searchField.stringValue = text
-        search(text)
+    /// A search the way it is typed: into the toolbar's field, from whatever page is up. False without that field.
+    func uitestFind(_ text: String) -> Bool {
+        guard let field = searchItem?.searchField else { return false }
+        field.stringValue = text
+        NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: field)
         uitestPage = current
         window.contentView?.layoutSubtreeIfNeeded()
+        return true
     }
 
-    func uitestClass(_ name: String) {
-        showLectures(name.isEmpty ? nil : name == "Unsorted" ? "" : name)
+    /// A click on a class in the sidebar. No name is all lectures. False when the sidebar has no such class.
+    func uitestClass(_ name: String) -> Bool {
+        let wanted = name.isEmpty ? nil : name == "Unsorted" ? "" : name
+        let row = side.firstIndex { if case .lectures(let cls, _) = $0 { return cls == wanted } else { return false } }
+        guard let row else { return false }
+        sidebar.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         uitestPage = .lectures
         window.contentView?.layoutSubtreeIfNeeded()
+        return true
     }
 
     /// The page's own words only. Its title is not in here, so a blank page fails its check.

@@ -255,10 +255,9 @@ def missed_term(box: Box):
     held, _ = weekly(box, 3)   # the recording says that Lectern was in use before all of them
     uploaded(box, text=f"{held[0]:%A}\n08:00 - 09:00 MATH101 lecture\n",
              startDate=f"{held[1] - dt.timedelta(days=2):%Y-%m-%d}", endDate=f"{held[1] + dt.timedelta(days=2):%Y-%m-%d}")
-    dumps = drive(box, *REMOVE_LECTURE, "page Schedule", "dump now", "click Previous month", "dump before")
-    days = {name: missed_days(dumps[name]) for name in dumps}
-    this = held[1].month == dt.date.today().month
-    same(days, {"now": [held[1].day] if this else [], "before": [] if this else [held[1].day]}, "the marked days, this month and the last")
+    other = "Previous" if held[1].month == dt.date.today().month else "Next"   # the calendar opens on the month of the last missed class
+    dumps = drive(box, *REMOVE_LECTURE, "page Schedule", "dump its", f"click {other} month", "dump other")
+    same({name: missed_days(dumps[name]) for name in dumps}, {"its": [held[1].day], "other": []}, "the marked days in its month and in the other one")
 
 
 @case("jobs", "missed-add-recording")

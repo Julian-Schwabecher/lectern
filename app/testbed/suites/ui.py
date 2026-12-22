@@ -97,11 +97,10 @@ for page, words in {**PAGES, **PANES}.items():
        "The page opens, says what it is for, and can be pictured.")
 
 
-def faults(path: Path, but: str = "no such text") -> dict[str, list[str]]:
-    """What an `audit` found wrong, without the cut-off text that starts with `but`."""
+def faults(path: Path) -> dict[str, list[str]]:
+    """What an `audit` found wrong."""
     audit = load_json(path)
     expect(audit["checked"] >= 4, f"{path.name}: only {audit['checked']} things on it")
-    audit["cut"] = [s for s in audit["cut"] if not s.startswith(but)]
     return {k: audit[k] for k in ("cut", "faint", "outside", "overlapping", "unnamed") if audit[k]}
 
 

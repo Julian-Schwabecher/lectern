@@ -383,10 +383,10 @@ extension App {
                 window.uitestSearch(arg)
                 note = window.uitestLectureText()
             case "find":
-                window.uitestFind(arg)
+                if !window.uitestFind(arg) { problems.append("the toolbar has no search field") }
                 note = window.uitestPageText()
             case "class":
-                window.uitestClass(arg)
+                if !window.uitestClass(arg) { problems.append("the sidebar has no \(arg.isEmpty ? "All Lectures" : arg)") }
                 note = window.uitestLectureText()
             case "open-lecture":
                 window.uitestSelect(.lectures)

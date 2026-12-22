@@ -233,7 +233,7 @@ def recovery(box: Box):
 
 @case("watchdog", "dry-run-leaves-no-trace")
 def dry_run(box: Box):
-    "Looking (Overview does it all day) neither notifies nor counts as a check."
+    "Looking (Today does it all day) neither notifies nor counts as a check."
     mac(box, jobs={"": None})
     watch(box)
     before = snapshot(box.home)
@@ -354,14 +354,14 @@ def install_ampersand(box: Box):
 
 
 @case("watchdog", "dry-run-uses-the-chosen-thresholds",
-      known="--dry-run (Overview's health) uses the default thresholds, not the ones Advanced settings… saved in the agent")
+      known="--dry-run (what Today shows) uses the default thresholds, not the ones Advanced settings… saved in the agent")
 def dry_run_thresholds(box: Box):
-    "Overview and the notifications judge by the same thresholds: the ones chosen in Advanced settings…."
+    "Today and the notifications judge by the same thresholds: the ones chosen in Advanced settings…."
     mac(box, status=(f"draft {ago(4 * 24 * 60)} 3000 a.json", f"inbox {ago(180)} a.m4a"))
     watch(box, "--install", env={"DRAFT_DAYS": "5", "STUCK_MINUTES": "200"})
     chosen = {k: v for k, v in installed(box)["EnvironmentVariables"].items() if k != "PATH"}
     same(watch(box, env=chosen), [], "the check launchd runs")
-    same(health(box), ["All good."], "what Overview shows")
+    same(health(box), ["All good."], "what Today shows")
 
 
 @case("watchdog", "waiting-for-the-night-is-not-stuck",

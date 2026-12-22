@@ -31,7 +31,7 @@ Lectern is for students who bring a MacBook to class. You record from the menu b
 > **Mac only, for now.** Lectern is built around one MacBook that records and transcribes. There is no iPhone or iPad support at the moment.
 
 <p align="center">
-  <img src="docs/images/demo-poster.png" width="560" alt="Lectern recording a Calculus lecture: Today shows the running time, the marks, and the live transcript">
+  <img src="docs/images/demo-poster.png" width="560" alt="Lectern 0.0.18 recording a Calculus lecture: the timer, pipeline health, and the next class">
 </p>
 
 ## What it does

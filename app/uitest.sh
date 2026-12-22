@@ -49,6 +49,7 @@ prepare_env() {
   chmod +x "$OUT/watchdog.sh"
   print -l "@match: Calc, MATH101, Calculus" "@about: MATH101 Calculus" "derivative" "squeeze theorem" \
     > "$OUT/meetings/Vocab/Calculus.txt"
+  print '["Calculus", "Physics"]' > "$OUT/work/class-list.json"
   print '{"preset":"current"}' > "$OUT/naming.json"
   if [[ -f "$(support_src)/models.json" ]]; then
     cp "$(support_src)/models.json" "$OUT/work/models.json"

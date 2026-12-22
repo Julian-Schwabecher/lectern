@@ -43,10 +43,9 @@ final class ActivityPage: NSObject {
 
         let now = CardView()
         if recording {
-            let drafted = owner.liveDraftLine()
             let elapsed = valueLabel(l.recording)
             elapsed.identifier = .init("elapsed")
-            now.add(formRow("Live draft", subtitle: drafted.isEmpty ? "Transcribing finished stretches while the class is going." : drafted,
+            now.add(formRow("Live draft", subtitle: owner.liveDraftLine(),
                             icon: IconTile("waveform", color: .systemTeal), accessory: elapsed), separatorInset: 48, minHeight: 48)
         }
         for job in s.currentJobs {
