@@ -111,18 +111,13 @@ func vocabAbout(_ text: String) -> String {
     return ""
 }
 
-func textMentionsTerm(_ text: String, _ term: String) -> Bool {
-    let hay = text.lowercased()
+/// `documents` have their text in lower case, so it is lowered once and not once for every term.
+func inferTermSource(_ term: String, documents: [DocumentChunk]) -> DictionarySource {
     let needle = term.lowercased()
-    if needle.isEmpty { return false }
-    return hay.contains(needle)
-}
-
-func inferTermSource(_ term: String, className: String, documents: [DocumentChunk]) -> DictionarySource {
-    let hits = documents.filter { textMentionsTerm($0.text, term) }
-    if hits.contains(where: { $0.source == .syllabus }) { return .syllabus }
-    if hits.contains(where: { $0.source == .canvas }) { return .canvas }
-    if classSourcesFolder(className) != nil, hits.contains(where: { $0.source == .syllabus }) { return .syllabus }
+    if needle.isEmpty { return .hand }
+    for source in [DictionarySource.syllabus, .canvas] where documents.contains(where: { $0.source == source && holds($0.text, needle) }) {
+        return source
+    }
     return .hand
 }
 
@@ -188,14 +183,11 @@ func classDocumentChunks(_ className: String) -> [DocumentChunk] {
     localCanvasChunks(className) + sourcesFolderChunks(className)
 }
 
-func classDocumentNote(_ className: String) -> String {
-    let canvas = localCanvasChunks(className)
-    let sources = sourcesFolderChunks(className)
+/// `documents` is everything `classDocumentChunks` read for the class.
+func classDocumentNote(_ className: String, documents: [DocumentChunk]) -> String {
     var bits: [String] = []
-    if canvas.contains(where: { $0.source == .syllabus }) || sources.contains(where: { $0.source == .syllabus }) {
-        bits.append("syllabus")
-    }
-    if canvas.contains(where: { $0.source == .canvas }) { bits.append("Canvas documents") }
+    if documents.contains(where: { $0.source == .syllabus }) { bits.append("syllabus") }
+    if documents.contains(where: { $0.source == .canvas }) { bits.append("Canvas documents") }
     if bits.isEmpty {
         if canvasConnected(), loadCanvasAccount()?.courses.contains(where: { $0.className == className }) == true {
             return "Canvas is connected. Refresh reads this class's documents."
@@ -210,13 +202,14 @@ func loadClassDictionary(_ className: String, documents: [DocumentChunk]? = nil)
     let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
     let docs = documents ?? classDocumentChunks(className)
     let parsed = parseVocabTerms(text)
+    let lowered = docs.map { DocumentChunk(source: $0.source, name: $0.name, text: $0.text.lowercased()) }
     let terms = parsed.map { row -> DictionaryTerm in
-        let source = row.marked ?? inferTermSource(row.term, className: className, documents: docs)
+        let source = row.marked ?? inferTermSource(row.term, documents: lowered)
         return DictionaryTerm(term: row.term, aliases: row.aliases, source: source, line: row.line)
     }
     return ClassDictionary(name: className, file: file, terms: terms, about: vocabAbout(text),
                            hasFile: FileManager.default.fileExists(atPath: file.path),
-                           documentNote: classDocumentNote(className))
+                           documentNote: classDocumentNote(className, documents: docs))
 }
 
 private let dictionaryCacheLock = NSLock()

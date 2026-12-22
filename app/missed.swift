@@ -157,6 +157,22 @@ private let localDateFormatters: [DateFormatter] =
         return f
     }
 
+private let stampFormattersLock = NSLock()
+private var stampFormatters: [String: DateFormatter] = [:]
+
+/// The formatter `stamp` uses for this format, made once.
+func stampFormatter(_ format: String) -> DateFormatter {
+    stampFormattersLock.lock()
+    defer { stampFormattersLock.unlock() }
+    if let kept = stampFormatters[format] { return kept }
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.timeZone = .autoupdatingCurrent
+    f.dateFormat = format
+    stampFormatters[format] = f
+    return f
+}
+
 func parseFlexibleDate(_ text: String) -> Date? {
     let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !s.isEmpty else { return nil }
@@ -169,7 +185,9 @@ func parseFlexibleDate(_ text: String) -> Date? {
 func recordingStart(fromName name: String) -> Date? {
     let stem = (name as NSString).deletingPathExtension
     guard stem.count >= 16 else { return nil }
-    return parseFlexibleDate(String(stem.prefix(16)))
+    let text = String(stem.prefix(16))
+    // Lectern's own names are in the last format parseFlexibleDate would try.
+    return localDateFormatters.last?.date(from: text) ?? parseFlexibleDate(text)
 }
 
 func slotSidecar(beside audio: URL) -> URL {

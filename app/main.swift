@@ -68,8 +68,7 @@ struct ClassSlot: Codable, Equatable {
 }
 
 func stamp(_ d: Date, _ format: String) -> String {
-    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = format
-    return f.string(from: d)
+    stampFormatter(format).string(from: d)
 }
 
 /// A course code: letters then digits ("MATH101", "MATH 101", "CS110A").
@@ -161,12 +160,9 @@ private let vocabNickCacheLock = NSLock()
 private var vocabNickCache: [String: (stamp: Date, value: [(word: String, className: String, code: String, tutorials: Bool)])] = [:]
 
 func vocabDirStamp(_ dir: URL) -> Date {
-    var latest = (try? FileManager.default.attributesOfItem(atPath: dir.path)[.modificationDate] as? Date) ?? .distantPast
+    var latest = FileStamp(dir)?.modified ?? .distantPast
     for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") {
-        if let d = (try? FileManager.default.attributesOfItem(atPath: dir.appendingPathComponent(f).path)[.modificationDate] as? Date),
-           d > latest {
-            latest = d
-        }
+        if let d = FileStamp(dir.appendingPathComponent(f))?.modified, d > latest { latest = d }
     }
     return latest
 }
@@ -1031,8 +1027,7 @@ func watchdogLines() -> [String] {
 func lectureHeading(_ stem: String, cls: String) -> (when: String, title: String)? {
     guard let m = stem.range(of: #"^\d{4}-\d{2}-\d{2}( \d{2}\.\d{2})?"#, options: .regularExpression) else { return nil }
     let parts = stem[m].split(separator: " ").map(String.init)
-    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-    guard let day = f.date(from: parts[0]) else { return nil }
+    guard let day = stampFormatter("yyyy-MM-dd").date(from: parts[0]) else { return nil }
     let when = stamp(day, "EEE MMM d") + (parts.count > 1 ? ", " + parts[1].replacingOccurrences(of: ".", with: ":") : "")
     var rest = stem[m.upperBound...].trimmingCharacters(in: .whitespaces)
     if rest.lowercased().hasPrefix(cls.lowercased()) { rest = String(rest.dropFirst(cls.count)).trimmingCharacters(in: .whitespaces) }

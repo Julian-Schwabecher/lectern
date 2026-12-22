@@ -40,8 +40,21 @@ func normalizeSchedule(_ text: String) -> String {
         .replacingOccurrences(of: "−", with: "-")
 }
 
+private let regexLock = NSLock()
+private var regexes: [String: NSRegularExpression] = [:]
+
+/// Every line and event of a timetable is tried against the same patterns, and making one costs far more than using it.
+private func regex(_ pattern: String) -> NSRegularExpression? {
+    regexLock.lock()
+    defer { regexLock.unlock() }
+    if let kept = regexes[pattern] { return kept }
+    let made = try? NSRegularExpression(pattern: pattern)
+    regexes[pattern] = made
+    return made
+}
+
 private func firstMatch(_ pattern: String, _ text: String) -> [String]? {
-    guard let re = try? NSRegularExpression(pattern: pattern) else { return nil }
+    guard let re = regex(pattern) else { return nil }
     let range = NSRange(text.startIndex..., in: text)
     guard let m = re.firstMatch(in: text, range: range) else { return nil }
     return (0..<m.numberOfRanges).map { i in
@@ -52,7 +65,8 @@ private func firstMatch(_ pattern: String, _ text: String) -> [String]? {
 }
 
 private func replace(_ pattern: String, in text: String, with template: String = " ") -> String {
-    text.replacingOccurrences(of: pattern, with: template, options: .regularExpression)
+    guard let re = regex(pattern) else { return text }
+    return re.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: template)
 }
 
 /// A calendar title ("Calc", "Calc Lecture", "Calc Tut") → the class to record, or nil when the rest of the
@@ -124,7 +138,7 @@ private func isBuildingCode(_ code: String) -> Bool {
 /// room (HALL 1130, MB 128) are not codes. A code the vocab file names wins over one that merely looks like one.
 private func courseCode(in text: String, classes: [String: String]) -> String? {
     let pattern = #"\b([A-Z]{2,5})( ?)(\d{2,4})([A-Z]?\d?)\b"#
-    guard let re = try? NSRegularExpression(pattern: pattern) else { return nil }
+    guard let re = regex(pattern) else { return nil }
     let ns = text as NSString
     let skip: Set<String> = ["LEC", "TUT", "PRA", "LAB", "SEM"]
     var found: [String] = []
@@ -264,14 +278,14 @@ private func weekdayHits(_ line: String) -> [Int] {
     var days: [Int] = []
     func overlaps(_ r: NSRange) -> Bool { covered.contains { NSIntersectionRange($0, r).length > 0 } }
     for (name, day) in weekdayNames {
-        guard let re = try? NSRegularExpression(pattern: "(?i)(?<![A-Za-z])\(name)(?![A-Za-z])") else { continue }
+        guard let re = regex("(?i)(?<![A-Za-z])\(name)(?![A-Za-z])") else { continue }
         for m in re.matches(in: line, range: NSRange(location: 0, length: ns.length)) where !overlaps(m.range) {
             covered.append(m.range)
             days.append(day)
         }
     }
     let glued = "(?i)(?<![A-Za-z])((?:Th|Tu|Sa|Su|[MTWRF]){2,})(?![A-Za-z])"
-    if let re = try? NSRegularExpression(pattern: glued) {
+    if let re = regex(glued) {
         for m in re.matches(in: line, range: NSRange(location: 0, length: ns.length)) where !overlaps(m.range(at: 1)) {
             let token = ns.substring(with: m.range(at: 1))
             // "TUT" / "LAB" are section words, not Tue+Tue or a weekday code.
@@ -332,7 +346,7 @@ private func scrub(_ line: String) -> String {
     ]
     for p in patterns { s = replace(p, in: s) }
     // Glued day codes (MWF, TTh), but not a section word like TUT: "Calc TUT" has to stay a tutorial.
-    if let re = try? NSRegularExpression(pattern: "(?i)(?<![A-Za-z])((?:Th|Tu|Sa|Su|[MTWRF]){2,})(?![A-Za-z])") {
+    if let re = regex("(?i)(?<![A-Za-z])((?:Th|Tu|Sa|Su|[MTWRF]){2,})(?![A-Za-z])") {
         let ns = s as NSString
         var cut: [NSRange] = []
         for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
@@ -365,7 +379,7 @@ private func room(in line: String, course: String) -> String {
         s = s.replacingOccurrences(of: "\(letters) \(digits)", with: " ")
     }
     let pattern = #"\b([A-Z][A-Za-z]{1,12})\s+([A-Z]?\d{2,4}[A-Z]?)\b"#
-    guard let re = try? NSRegularExpression(pattern: pattern) else { return "" }
+    guard let re = regex(pattern) else { return "" }
     let ns = s as NSString
     let skip = ["lecture", "tutorial", "practical", "practicle", "laboratory", "seminar", "workshop", "office", "lec", "tut", "pra", "lab", "sem"]
     for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
@@ -535,6 +549,22 @@ private func splitICSProperty(_ line: String) -> (key: String, params: [String: 
     return ((bits.first ?? "").uppercased(), params, value)
 }
 
+private let icsFormattersLock = NSLock()
+private var icsFormatters: [String: DateFormatter] = [:]
+
+private func icsFormatter(_ format: String, _ zone: TimeZone) -> DateFormatter {
+    icsFormattersLock.lock()
+    defer { icsFormattersLock.unlock() }
+    let key = "\(zone.identifier) \(format)"
+    if let kept = icsFormatters[key] { return kept }
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.timeZone = zone
+    f.dateFormat = format
+    icsFormatters[key] = f
+    return f
+}
+
 private func parseICSTime(_ value: String, tzid: String?) -> Date? {
     var v = value.trimmingCharacters(in: .whitespaces)
     if v.count <= 8 { return nil } // an all-day date
@@ -544,11 +574,7 @@ private func parseICSTime(_ value: String, tzid: String?) -> Date? {
     if utc { tz = TimeZone(secondsFromGMT: 0) ?? .current }
     else if let tzid, let t = TimeZone(identifier: tzid) { tz = t }
     else { tz = .current }
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
-    f.timeZone = tz
-    f.dateFormat = v.count >= 15 ? "yyyyMMdd'T'HHmmss" : "yyyyMMdd'T'HHmm"
-    return f.date(from: v)
+    return icsFormatter(v.count >= 15 ? "yyyyMMdd'T'HHmmss" : "yyyyMMdd'T'HHmm", tz).date(from: v)
 }
 
 private func expandWeekly(start: Date, rule: String, from: Date, until lastDay: Date? = nil) -> [Date] {
@@ -572,10 +598,9 @@ private func expandWeekly(start: Date, rule: String, from: Date, until lastDay: 
     var out: [Date] = []
     var seen = 0
     var day = seriesStart
-    for _ in 0..<500 {
+    for daysSince in 0..<500 {
         if seen >= countCap { break }
-        let daysSince = cal.dateComponents([.day], from: seriesStart, to: day).day ?? 0
-        if daysSince >= 0, by.contains(cal.component(.weekday, from: day)), (daysSince / 7) % interval == 0,
+        if by.contains(cal.component(.weekday, from: day)), (daysSince / 7) % interval == 0,
            let t = cal.date(bySettingHour: hour, minute: minute, second: 0, of: day),
            t >= start.addingTimeInterval(-1) {
             if let ruleUntil, t > ruleUntil { break }
@@ -591,6 +616,7 @@ private func expandWeekly(start: Date, rule: String, from: Date, until lastDay: 
 
 private func parseICS(_ text: String, from start: Date, nicknames: [Nickname], classes: [String: String], until lastDay: Date? = nil) -> [ClassSlot] {
     var out: [ClassSlot] = []
+    let events = vocabEvents()
     for part in unfoldICS(text).components(separatedBy: "BEGIN:VEVENT").dropFirst() {
         let block = part.components(separatedBy: "END:VEVENT").first ?? part
         var summary = "", location = "", status = "", rrule = ""
@@ -623,7 +649,7 @@ private func parseICS(_ text: String, from start: Date, nicknames: [Nickname], c
                 let end = length.flatMap { $0 > 0 ? d.addingTimeInterval($0) : nil }
                 out.append(ClassSlot(start: d, course: m.course, kind: m.kind, room: room.isEmpty ? m.room : room, className: m.className, end: end))
             }
-        } else if let slot = eventSlot(start: when, title: summary, room: room) {
+        } else if let slot = eventSlot(start: when, title: summary, room: room, events: events) {
             let dates = rrule.isEmpty ? [when] : expandWeekly(start: when, rule: rrule, from: start, until: nil)
             let length = until.map { $0.timeIntervalSince(when) }
             for d in dates where !ex.contains(where: { abs($0.timeIntervalSince(d)) < 90 }) {
@@ -693,6 +719,7 @@ private func parseCSV(_ text: String, from start: Date, nicknames: [Nickname], c
         return row[i].trimmingCharacters(in: .whitespaces)
     }
     var out: [ClassSlot] = []
+    let events = vocabEvents()
     for row in rows.dropFirst() {
         let allDay = cell(row, allDayCol).lowercased()
         if allDay == "true" || allDay == "yes" || allDay == "1" { continue }
@@ -710,7 +737,7 @@ private func parseCSV(_ text: String, from start: Date, nicknames: [Nickname], c
             meet = FoundMeeting(course: m.course, kind: m.kind, className: m.className, room: room)
         } else if let m = meeting(in: "\(titled) \(room)", nicknames: nicknames, classes: classes) {
             meet = m
-        } else if let slot = eventSlot(start: when, title: titled, room: room) {
+        } else if let slot = eventSlot(start: when, title: titled, room: room, events: events) {
             out.append(slot)
             continue
         } else { continue }
@@ -751,6 +778,7 @@ private func parseJSONSchedule(_ text: String, from start: Date, nicknames: [Nic
     let calendarShaped = items.contains { ($0["start"] as? [String: Any]) != nil }
     if calendarShaped { return calendarSlots(items, nicknames: nicknames) }
     var out: [ClassSlot] = []
+    let events = vocabEvents()
     for e in items {
         let course = (e["course"] as? String) ?? (e["class"] as? String) ?? ""
         let kind = (e["kind"] as? String) ?? (e["type"] as? String) ?? ""
@@ -764,7 +792,7 @@ private func parseJSONSchedule(_ text: String, from start: Date, nicknames: [Nic
             let end = endText.isEmpty ? nil : flexibleDate(endText, from: start)
             out.append(ClassSlot(start: when, course: meet.course, kind: meet.kind,
                                  room: meet.room.isEmpty ? room : meet.room, className: meet.className, end: end))
-        } else if let slot = eventSlot(start: when, title: title.isEmpty ? line : title, room: room) {
+        } else if let slot = eventSlot(start: when, title: title.isEmpty ? line : title, room: room, events: events) {
             out.append(slot)
         }
     }
@@ -896,16 +924,36 @@ private extension Array where Element == CGFloat {
     func adjacent() -> [(CGFloat, CGFloat)] { zip(self, dropFirst()).map { ($0, $1) } }
 }
 
+/// The red, green and blue of a pixel, 0 to 255, or nil outside the picture. `colorAt` makes a colour object for each
+/// one, which was nearly all the time a picture took, so pixels in the plain layouts are read as they are.
+private func pixelReader(_ rep: NSBitmapImageRep) -> (_ x: Int, _ y: Int) -> (Int, Int, Int)? {
+    let w = rep.pixelsWide, h = rep.pixelsHigh, samples = rep.samplesPerPixel
+    let plain = rep.bitsPerSample == 8 && !rep.isPlanar && rep.colorSpace.colorSpaceModel == .rgb
+        && (samples == 3 || (samples == 4 && !rep.bitmapFormat.contains(.alphaFirst)))
+    var pixel = [Int](repeating: 255, count: 8)
+    return { x, y in
+        guard x >= 0, y >= 0, x < w, y < h else { return nil }
+        if plain {
+            rep.getPixel(&pixel, atX: x, y: y)
+            if samples == 3 || pixel[3] == 255 { return (pixel[0], pixel[1], pixel[2]) }
+        }
+        // Asking a grey or CMYK colour for its red ends the app.
+        guard var c = rep.colorAt(x: x, y: y) else { return nil }
+        if c.colorSpace.colorSpaceModel != .rgb {
+            guard let rgb = c.usingColorSpace(.sRGB) else { return nil }
+            c = rgb
+        }
+        return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+    }
+}
+
 /// Top edge of the coloured block around a class, in Vision coordinates. Nil when the page has no block there.
 private func blockTop(_ image: CGImage, around boxes: [CGRect], column day: Int, headers: [(day: Int, x: CGFloat)], gap: CGFloat) -> CGFloat? {
     guard let header = headers.first(where: { $0.day == day }), let seedBox = boxes.first else { return nil }
     let rep = NSBitmapImageRep(cgImage: image)
     let w = rep.pixelsWide, h = rep.pixelsHigh
     guard w > 8, h > 8 else { return nil }
-    func rgb(_ x: Int, _ y: Int) -> (Int, Int, Int)? {
-        guard x >= 0, y >= 0, x < w, y < h, let c = rep.colorAt(x: x, y: y) else { return nil }
-        return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
-    }
+    let rgb = pixelReader(rep)
     func pale(_ p: (Int, Int, Int)) -> Bool { p.0 > 242 && p.1 > 242 && p.2 > 242 }
     func ink(_ p: (Int, Int, Int)) -> Bool { (p.0 + p.1 + p.2) / 3 < 150 }
     func colored(_ p: (Int, Int, Int)) -> Bool { max(p.0, p.1, p.2) - min(p.0, p.1, p.2) > 28 && !pale(p) && !ink(p) }
@@ -927,13 +975,14 @@ private func blockTop(_ image: CGImage, around boxes: [CGRect], column day: Int,
     func same(_ p: (Int, Int, Int)) -> Bool {
         colored(p) && abs(p.0 - seed.0) < 32 && abs(p.1 - seed.1) < 32 && abs(p.2 - seed.2) < 32
     }
-    var seen = Set<Int>()
+    var seen = [Bool](repeating: false, count: w * h)
     var stack = [start]
     var minPixelY = start.1
     var filled = 0
     while let (x, y) = stack.popLast() {
         let key = y * w + x
-        if !seen.insert(key).inserted { continue }
+        if seen[key] { continue }
+        seen[key] = true
         guard let p = rgb(x, y), same(p) else { continue }
         filled += 1
         if filled > 80_000 { return nil }
@@ -953,10 +1002,7 @@ func blockSpan(_ image: CGImage, around boxes: [CGRect], column day: Int, header
     guard let header = headers.first(where: { $0.day == day }), let seedBox = boxes.first else { return nil }
     let rep = NSBitmapImageRep(cgImage: image)
     let w = rep.pixelsWide, h = rep.pixelsHigh
-    func rgb(_ x: Int, _ y: Int) -> (Int, Int, Int)? {
-        guard x >= 0, y >= 0, x < w, y < h, let c = rep.colorAt(x: x, y: y) else { return nil }
-        return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
-    }
+    let rgb = pixelReader(rep)
     func pale(_ p: (Int, Int, Int)) -> Bool { p.0 > 242 && p.1 > 242 && p.2 > 242 }
     func ink(_ p: (Int, Int, Int)) -> Bool { (p.0 + p.1 + p.2) / 3 < 150 }
     func colored(_ p: (Int, Int, Int)) -> Bool { max(p.0, p.1, p.2) - min(p.0, p.1, p.2) > 28 && !pale(p) && !ink(p) }
@@ -978,13 +1024,14 @@ func blockSpan(_ image: CGImage, around boxes: [CGRect], column day: Int, header
     func same(_ p: (Int, Int, Int)) -> Bool {
         colored(p) && abs(p.0 - seed.0) < 32 && abs(p.1 - seed.1) < 32 && abs(p.2 - seed.2) < 32
     }
-    var seen = Set<Int>()
+    var seen = [Bool](repeating: false, count: w * h)
     var stack = [start]
     var minPixelY = start.1, maxPixelY = start.1
     var filled = 0
     while let (x, y) = stack.popLast() {
         let key = y * w + x
-        if !seen.insert(key).inserted { continue }
+        if seen[key] { continue }
+        seen[key] = true
         guard let p = rgb(x, y), same(p) else { continue }
         filled += 1
         if filled > 80_000 { return nil }

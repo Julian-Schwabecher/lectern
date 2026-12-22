@@ -105,8 +105,7 @@ func recordingHeading(_ stem: String, cls: String) -> (when: String, title: Stri
         return ("", stem)
     }
     let parts = stem[m].split(separator: " ").map(String.init)
-    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-    guard let day = f.date(from: parts[0]) else { return ("", stem) }
+    guard let day = stampFormatter("yyyy-MM-dd").date(from: parts[0]) else { return ("", stem) }
     let when = stamp(day, "EEE MMM d") + (parts.count > 1 ? ", " + parts[1].replacingOccurrences(of: ".", with: ":") : "")
     let rest = stem[m.upperBound...].trimmingCharacters(in: .whitespaces)
     return (when, rest.isEmpty ? stem : rest)
@@ -118,6 +117,59 @@ let accurateEngines: Set<String> = ["qwen3-asr", "cohere-asr", "cloud-asr"]
 /// Final: the accurate pass wrote this transcript, so it won't be replaced. Draft: the fast pass's text.
 func transcriptIsFinal(_ d: [String: Any]) -> Bool {
     accurateEngines.contains(d["engine"] as? String ?? "")
+}
+
+/// Which version of a file this is. The change time is in it because the pipeline puts a transcript's
+/// modification time back after adding chapters or maths.
+struct FileStamp: Equatable {
+    let modified, changed: Date
+    let size: Int64
+
+    init?(_ url: URL) {
+        var s = stat()
+        guard stat(url.path, &s) == 0 else { return nil }
+        func date(_ t: timespec) -> Date { Date(timeIntervalSince1970: Double(t.tv_sec) + Double(t.tv_nsec) / 1e9) }
+        modified = date(s.st_mtimespec)
+        changed = date(s.st_ctimespec)
+        size = s.st_size
+    }
+}
+
+/// `text.contains(word)` for long texts. Plain letters are looked for as bytes, 25 times faster. Next to an accent
+/// or another mark a match may be part of a character, and K, ; and ` have twins elsewhere in Unicode, so `contains`
+/// decides those, and line breaks, which can be one character of two bytes.
+func holds(_ text: String, _ word: String) -> Bool {
+    guard !word.isEmpty, word.utf8.allSatisfy({ $0 < 0x80 && !"K;`\r\n".utf8.contains($0) }) else { return text.contains(word) }
+    var text = text, word = word
+    let plain: Bool? = text.withUTF8 { t in
+        word.withUTF8 { w in
+            guard let base = t.baseAddress, let hit = memmem(base, t.count, w.baseAddress!, w.count) else { return false }
+            let from = UnsafeRawPointer(hit) - UnsafeRawPointer(base), to = from + w.count
+            return (from == 0 || t[from - 1] < 0x80) && (to == t.count || t[to] < 0x80) ? true : nil
+        }
+    }
+    return plain ?? text.contains(word)
+}
+
+private let lectureFieldsLock = NSLock()
+private var lectureFieldsCache: [String: (stamp: FileStamp, fields: [String: Any])] = [:]
+
+/// A transcript JSON without its turns, kept until the file changes. A new lecture then costs the
+/// Lectures list one file to read, not every one there is.
+func lectureFields(_ file: URL) -> [String: Any] {
+    let stamp = FileStamp(file)
+    lectureFieldsLock.lock()
+    let hit = lectureFieldsCache[file.path]
+    lectureFieldsLock.unlock()
+    if let hit, hit.stamp == stamp { return hit.fields }
+    // A file that cannot be read, still downloading from iCloud say, is tried again next time.
+    guard let stamp, var fields = (try? JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: Any] else { return [:] }
+    fields["turns"] = nil
+    fields["all_turns"] = nil
+    lectureFieldsLock.lock()
+    lectureFieldsCache[file.path] = (stamp, fields)
+    lectureFieldsLock.unlock()
+    return fields
 }
 
 func lectureDetail(_ d: [String: Any]) -> (detail: String, rating: String?) {
@@ -212,7 +264,7 @@ func lecture(fromJSON file: URL, cls: String) -> PipelineStatus.Lecture {
     let stem = file.deletingPathExtension().lastPathComponent
     let head = recordingHeading(stem, cls: cls)
     let folder = file.deletingLastPathComponent()
-    let d = (try? JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: Any] ?? [:]
+    let d = lectureFields(file)
     let info = lectureDetail(d)
     let notes = folder.appendingPathComponent("\(stem).notes.md")
     let markdown = folder.appendingPathComponent("\(stem).md")
@@ -301,8 +353,7 @@ func recordingsStamp() -> String {
         for f in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         where f.hasSuffix(".json") && !f.hasSuffix(".fast.json") && f != "index.json" {
             let url = folder.appendingPathComponent(f)
-            let mtime = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-            bits.append("\(url.path):\(mtime)")
+            bits.append("\(url.path):\(FileStamp(url)?.modified.timeIntervalSince1970 ?? 0)")
         }
     }
     take(transcripts)
@@ -441,39 +492,32 @@ func turnAttributes(_ turn: TranscriptTurn, kind: String, time: Double? = nil) -
 /// When the turn has maths, formulas are shown as notation and keep the first spoken word's time.
 func addTurnSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
                    body: [NSAttributedString.Key: Any], timed: Bool) {
-    let spans = timedWords(turn)
-    let tokens = turn.text.split(whereSeparator: \.isWhitespace).map(String.init)
     let speech = body.merging(turnAttributes(turn, kind: "speech")) { _, new in new }
-    let mathFont = NSFont.systemFont(ofSize: (body[.font] as? NSFont)?.pointSize ?? 14)
-    let italic = NSFontManager.shared.convert(mathFont, toHaveTrait: .italicFontMask)
-    var mathAttrs = speech
-    mathAttrs[.font] = italic
     if !turn.mathSpans.isEmpty {
-        addTurnMathSpeech(out, turn, tokens: tokens, times: spans, speech: speech, math: mathAttrs, timed: timed)
+        let tokens = turn.text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let mathFont = NSFont.systemFont(ofSize: (body[.font] as? NSFont)?.pointSize ?? 14)
+        var mathAttrs = speech
+        mathAttrs[.font] = NSFontManager.shared.convert(mathFont, toHaveTrait: .italicFontMask)
+        addTurnMathSpeech(out, turn, tokens: tokens, times: timedWords(turn), speech: speech, math: mathAttrs, timed: timed)
         return
     }
-    guard timed, spans.count == tokens.count else {
-        out.append(NSAttributedString(string: turn.text, attributes: speech))
-        return
-    }
-    var i = turn.text.startIndex
-    var wi = 0
-    while i < turn.text.endIndex {
-        if turn.text[i].isWhitespace {
-            var j = i
-            while j < turn.text.endIndex && turn.text[j].isWhitespace { j = turn.text.index(after: j) }
-            out.append(NSAttributedString(string: String(turn.text[i..<j]), attributes: speech))
-            i = j
-        } else {
-            var j = i
-            while j < turn.text.endIndex && !turn.text[j].isWhitespace { j = turn.text.index(after: j) }
-            var attrs = speech
-            if wi < spans.count { attrs[transcriptTimeKey] = NSNumber(value: spans[wi].start) }
-            out.append(NSAttributedString(string: String(turn.text[i..<j]), attributes: attrs))
-            wi += 1
-            i = j
+    // Added whole, with the times set on it after: adding every word by itself takes three times as long.
+    let said = NSMutableAttributedString(string: turn.text, attributes: speech)
+    if timed {
+        var starts = timedWords(turn).makeIterator()
+        var at = 0, from: Int?
+        func endWord() {
+            guard let first = from, let word = starts.next() else { return }
+            said.addAttribute(transcriptTimeKey, value: NSNumber(value: word.start), range: NSRange(location: first, length: at - first))
+            from = nil
         }
+        for ch in turn.text {
+            if ch.isWhitespace { endWord() } else if from == nil { from = at }
+            at += ch.utf16.count
+        }
+        endWord()
     }
+    out.append(said)
 }
 
 /// Maths turn: spoken words stay the seek targets; each formula is one notation run.
@@ -484,11 +528,19 @@ func addTurnMathSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
     var i = 0
     var si = 0
     let spans = turn.mathSpans
+    // The words between two formulas are added together.
+    var said = "", starts: [(at: NSRange, time: Double)] = []
+    func addWords() {
+        let words = NSMutableAttributedString(string: said, attributes: speech)
+        for s in starts { words.addAttribute(transcriptTimeKey, value: NSNumber(value: s.time), range: s.at) }
+        out.append(words)
+        said = ""
+        starts = []
+    }
     while i < tokens.count {
-        if i > 0 {
-            out.append(NSAttributedString(string: " ", attributes: speech))
-        }
+        if i > 0 { said += " " }
         if si < spans.count, spans[si].from == i, spans[si].to <= tokens.count {
+            addWords()
             let sp = spans[si]
             var shown = renderLatex(sp.latex)
             let last = tokens[sp.to - 1]
@@ -504,11 +556,13 @@ func addTurnMathSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
             si += 1
             continue
         }
-        var attrs = speech
-        if timed, i < times.count { attrs[transcriptTimeKey] = NSNumber(value: times[i].start) }
-        out.append(NSAttributedString(string: tokens[i], attributes: attrs))
+        if timed, i < times.count {
+            starts.append((NSRange(location: said.utf16.count, length: tokens[i].utf16.count), times[i].start))
+        }
+        said += tokens[i]
         i += 1
     }
+    addWords()
 }
 
 /// Selected transcript text, rewritten so each turn keeps its speaker and timestamp.

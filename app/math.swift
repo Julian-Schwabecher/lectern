@@ -84,29 +84,53 @@ private func mathTokenize(_ text: String) -> [MathTok] {
     }
 }
 
-private func mathIsNumber(_ w: String) -> Bool {
-    w.range(of: #"^\d+(\.\d+)?$"#, options: .regularExpression) != nil
-        || w.range(of: #"^\d+(\.\d+)?[A-Za-z]$"#, options: .regularExpression) != nil
-        || mathNumberWords[w] != nil
+private enum MathNumeral { case number, lettered }
+
+/// "3" and "2.5" are a number, "3x" and "2.5t" are lettered, anything else is nil. Every word of every
+/// lecture comes through here, so ASCII is scanned. A word that starts like a number and then has some other
+/// character goes to the regular expressions, whose \d takes more than 0-9.
+private func mathNumeral(_ w: String) -> MathNumeral? {
+    var digits = 0, points = 0, lettered = false
+    for c in w.unicodeScalars {
+        if !c.isASCII {
+            if w.range(of: #"^\d+(\.\d+)?$"#, options: .regularExpression) != nil { return .number }
+            return w.range(of: #"^\d+(\.\d+)?[A-Za-z]$"#, options: .regularExpression) != nil ? .lettered : nil
+        }
+        if lettered { return nil }
+        if ("0"..."9").contains(c) {
+            digits += 1
+        } else if digits == 0 {
+            return nil
+        } else if c == ".", points == 0 {
+            points = 1
+            digits = 0
+        } else if mathIsAsciiLetter(c) {
+            lettered = true
+        } else {
+            return nil
+        }
+    }
+    return digits == 0 ? nil : lettered ? .lettered : .number
+}
+
+private func mathIsAsciiLetter(_ c: Unicode.Scalar) -> Bool {
+    ("a"..."z").contains(c) || ("A"..."Z").contains(c)
 }
 
 private func mathIsLetter(_ w: String) -> Bool {
-    w.range(of: #"^[A-Za-z]$"#, options: .regularExpression) != nil
+    guard let c = w.unicodeScalars.first, mathIsAsciiLetter(c) else { return false }
+    return w.unicodeScalars.count == 1
 }
 
 private func mathIsVar(_ tok: MathTok, mathContext: Bool = false) -> Bool {
-    if tok.word.range(of: #"^\d+(\.\d+)?[A-Za-z]$"#, options: .regularExpression) != nil { return true }
+    if mathNumeral(tok.word) == .lettered { return true }
     guard mathIsLetter(tok.word) else { return false }
     if mathEnglishLetters.contains(tok.word) { return mathContext }
     return true
 }
 
 private func mathAtomLatex(_ tok: MathTok) -> String? {
-    if let m = tok.word.range(of: #"^(\d+(?:\.\d+)?)([A-Za-z])$"#, options: .regularExpression) {
-        let s = String(tok.word[m])
-        return s
-    }
-    if tok.word.range(of: #"^\d+(\.\d+)?$"#, options: .regularExpression) != nil { return tok.word }
+    if mathNumeral(tok.word) != nil { return tok.word }
     if let n = mathNumberWords[tok.word] { return n }
     if let g = mathGreek[tok.word] { return g }
     if mathIsVar(tok, mathContext: true) { return tok.word }
@@ -140,8 +164,13 @@ private let mathRelops: [([String], String)] = [
     (["greater", "than"], ">"),
 ]
 
+private let mathDifferenceQuotient = try? NSRegularExpression(pattern: #"^(.*) ([+-]) \\frac\{(.+)\}\{(\\Delta [^}]+|\\Delta|h|dx)\}$"#)
+
 private final class MathParser {
     let toks: [MathTok]
+    /// What parseFactor found at each word. A minus is tried before it is read, so without this
+    /// every one inside another doubles the work.
+    private var factors: [Int: (String, Int)?] = [:]
     init(_ toks: [MathTok]) { self.toks = toks }
     var n: Int { toks.count }
 
@@ -164,8 +193,7 @@ private final class MathParser {
         let w = word(i)
         if mathFuncs[w] != nil { return true }
         if let t = peek(i), mathIsLetter(t.word), ["of", "at"].contains(word(i + 1)), i + 2 < n { return true }
-        if w.range(of: #"^\d+(\.\d+)?[A-Za-z]$"#, options: .regularExpression) != nil,
-           word(i + 1) == "of", i + 2 < n { return true }
+        if word(i + 1) == "of", i + 2 < n, mathNumeral(w) == .lettered { return true }
         return false
     }
 
@@ -324,7 +352,7 @@ private final class MathParser {
         let trig = mathFuncs[w] != nil
         if let fn = mathFuncs[w] {
             name = fn
-        } else if w.range(of: #"^(\d+(?:\.\d+)?)([A-Za-z])$"#, options: .regularExpression) != nil {
+        } else if mathNumeral(w) == .lettered {
             coeff = String(w.dropLast())
             name = String(w.last!)
         } else if let t = peek(i), mathIsLetter(t.word) {
@@ -346,6 +374,13 @@ private final class MathParser {
     }
 
     func parseFactor(_ i: Int) -> (String, Int)? {
+        if let known = factors[i] { return known }
+        let found = readFactor(i)
+        factors.updateValue(found, forKey: i)
+        return found
+    }
+
+    private func readFactor(_ i: Int) -> (String, Int)? {
         guard i < n else { return nil }
         var j = i
         var sign = ""
@@ -370,7 +405,7 @@ private final class MathParser {
         let left = toks[j - 1]
         if !left.punct.isEmpty { return false }
         if mathStop.contains(right.word), !mathEnglishLetters.contains(right.word) { return false }
-        let leftOk = left.word.range(of: #"^\d+(\.\d+)?$"#, options: .regularExpression) != nil
+        let leftOk = mathNumeral(left.word) == .number
             || mathNumberWords[left.word] != nil
             || mathIsVar(left, mathContext: true)
         if leftOk, startsFunction(j) || mathIsVar(right, mathContext: true) || mathFuncs[right.word] != nil {
@@ -491,8 +526,7 @@ private final class MathParser {
     }
 
     func liftDifferenceQuotient(_ latex: String) -> String? {
-        guard let re = try? NSRegularExpression(pattern: #"^(.*) ([+-]) \\frac\{(.+)\}\{(\\Delta [^}]+|\\Delta|h|dx)\}$"#),
-              let m = re.firstMatch(in: latex, range: NSRange(latex.startIndex..., in: latex)),
+        guard latex.contains("\\frac"), let m = mathDifferenceQuotient?.firstMatch(in: latex, range: NSRange(latex.startIndex..., in: latex)),
               m.numberOfRanges == 5 else { return nil }
         func g(_ i: Int) -> String { String(latex[Range(m.range(at: i), in: latex)!]) }
         return "\\frac{\(g(1)) \(g(2)) \(g(3))}{\(g(4))}"
@@ -532,25 +566,26 @@ private final class MathParser {
     }
 }
 
+private let mathMarkers: Set<String> = [
+    "squared", "cubed", "plus", "minus", "times", "over", "equals", "divided",
+    "root", "square", "cube", "sine", "cosine", "tangent", "sin", "cos", "tan",
+    "log", "ln", "delta", "limit", "derivative", "dx", "of", "to",
+    "equal", "less", "greater", "absolute", "negative", "raised", "all",
+]
+
 private func mathEnough(_ toks: [MathTok], _ start: Int, _ end: Int, _ latex: String) -> Bool {
     guard end > start else { return false }
     let words = (start..<end).map { toks[$0].word }
     let n = end - start
-    let markers: Set<String> = [
-        "squared", "cubed", "plus", "minus", "times", "over", "equals", "divided",
-        "root", "square", "cube", "sine", "cosine", "tangent", "sin", "cos", "tan",
-        "log", "ln", "delta", "limit", "derivative", "dx", "of", "to",
-        "equal", "less", "greater", "absolute", "negative", "raised", "all",
-    ]
     if n == 1 {
         let w = words[0]
         if mathEnglishLetters.contains(w) || mathStop.contains(w) { return false }
-        if w.range(of: #"^\d+(\.\d+)?[A-Za-z]$"#, options: .regularExpression) != nil { return true }
+        if mathNumeral(w) == .lettered { return true }
         if mathGreek[w] != nil || mathFuncs[w] != nil { return true }
         if mathIsLetter(w), !mathEnglishLetters.contains(w) { return true }
         return false
     }
-    if words.contains(where: { markers.contains($0) || mathFuncs[$0] != nil || mathGreek[$0] != nil }) {
+    if words.contains(where: { mathMarkers.contains($0) || mathFuncs[$0] != nil || mathGreek[$0] != nil }) {
         return true
     }
     if latex.contains("\\frac") || latex.contains("\\sqrt") || latex.contains("\\Delta") || latex.contains("^") {

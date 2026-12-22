@@ -21,11 +21,13 @@ Hint the number of speakers in the file name for better labels, e.g.
 from __future__ import annotations
 
 import array
+import ctypes
 import difflib
 import fcntl
 import json
 import math
 import os
+import random
 import re
 import shutil
 import signal
@@ -35,8 +37,10 @@ import tempfile
 import time
 import uuid
 import wave
+from bisect import bisect_left, bisect_right
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
+from itertools import accumulate
 from pathlib import Path
 
 import import_transfer
@@ -262,46 +266,49 @@ def measure_acoustics(wav: Path) -> dict:
     full scale (0 is the rail). clip_share: fraction of samples at full scale.
     rumble_share: fraction of energy an 80 Hz high-pass removes (HVAC, thumps).
     """
-    peak = 0
-    sumsq = 0.0
-    rumble_sq = 0.0
-    clipped = 0
-    n = 0
-    prev_x = 0.0
-    prev_y = 0.0
+    peak = clipped = n = 0
+    sumsq = rumble_sq = 0.0
     with wave.open(str(wav), "rb") as w:
         if w.getnchannels() != 1 or w.getsampwidth() != 2 or w.getcomptype() != "NONE":
             raise ValueError("acoustics need a 16-bit mono PCM WAV")
         sr = w.getframerate() or 16000
-        dt = 1.0 / sr
         rc = 1.0 / (2.0 * math.pi * 80.0)
-        alpha = rc / (rc + dt)
+        alpha = rc / (rc + 1.0 / sr)
+        # An hour is 58 million samples: a Python loop takes 5 s for it, macOS's vDSP a third of one.
+        # What the high-pass y[n] = alpha * (y[n-1] + x[n] - x[n-1]) removes from x is itself a filter,
+        # r[n] = (1 - alpha) * x[n] + alpha * r[n-1]. vDSP_deq22D wants the two samples before a block
+        # in front of it, so both buffers start with two spare places.
+        vdsp = ctypes.CDLL("/System/Library/Frameworks/Accelerate.framework/Accelerate")
+        low_pass = (ctypes.c_double * 5)(1.0 - alpha, 0.0, 0.0, -alpha, 0.0)
+        x, r = (ctypes.c_double * (sr + 2))(), (ctypes.c_double * (sr + 2))()
+        x_new, r_new = ctypes.byref(x, 16), ctypes.byref(r, 16)
+        one, out = ctypes.c_long(1), ctypes.c_double()
         while True:
             raw = w.readframes(sr)
             if not raw:
                 break
-            samples = array.array("h")
-            samples.frombytes(raw)
-            if sys.byteorder != "little":
-                samples.byteswap()
-            for s in samples:
-                a = -s if s < 0 else s
-                if a > peak:
-                    peak = a
-                if a >= 32767:
-                    clipped += 1
-                x = s / 32768.0
-                sumsq += x * x
-                y = alpha * (prev_y + x - prev_x)
-                r = x - y
-                rumble_sq += r * r
-                prev_x = x
-                prev_y = y
-            n += len(samples)
+            count, odd = divmod(len(raw), 2)
+            if odd:
+                raise ValueError("the WAV ends in the middle of a sample")
+            size = ctypes.c_ulong(count)
+            vdsp.vDSP_vflt16D(raw, one, x_new, one, size)
+            vdsp.vDSP_maxmgvD(x_new, one, ctypes.byref(out), size)
+            loudest = int(out.value)
+            peak = max(peak, loudest)
+            if loudest >= 32767:
+                samples = array.array("h", raw)
+                clipped += sum(samples.count(rail) for rail in (32767, -32767, -32768))
+            vdsp.vDSP_svesqD(x_new, one, ctypes.byref(out), size)
+            sumsq += out.value
+            vdsp.vDSP_deq22D(x, one, low_pass, r, one, size)
+            vdsp.vDSP_svesqD(r_new, one, ctypes.byref(out), size)
+            rumble_sq += out.value
+            x[0], x[1], r[0], r[1] = x[count], x[count + 1], r[count], r[count + 1]
+            n += count
     if n == 0:
         return {"peak_dbfs": -120.0, "loudness_dbfs": -120.0,
                 "clip_share": 0.0, "rumble_share": 0.0}
-    rms = math.sqrt(sumsq / n)
+    rms = math.sqrt(sumsq / n) / 32768.0
     rumble = 0.0 if sumsq <= 0 else min(1.0, rumble_sq / sumsq)
     return {"peak_dbfs": round(_dbfs(peak / 32768.0), 1),
             "loudness_dbfs": round(_dbfs(rms), 1),
@@ -810,6 +817,22 @@ def _write_tone(path: Path, hz: float, seconds: float = 1.0, amp: float = 0.2,
         w.writeframes(samples.tobytes())
 
 
+def _plain_acoustics(samples: array.array, sr: int) -> dict:
+    """measure_acoustics one sample at a time, for its self-test."""
+    rc = 1.0 / (2.0 * math.pi * 80.0)
+    alpha = rc / (rc + 1.0 / sr)
+    last = passed = sumsq = rumble_sq = 0.0
+    for v in samples:
+        passed = alpha * (passed + v - last)
+        last = v
+        sumsq += v * v
+        rumble_sq += (v - passed) ** 2
+    return {"peak_dbfs": round(_dbfs(max(map(abs, samples)) / 32768.0), 1),
+            "loudness_dbfs": round(_dbfs(math.sqrt(sumsq / len(samples)) / 32768.0), 1),
+            "clip_share": round(sum(abs(v) >= 32767 for v in samples) / len(samples), 6),
+            "rumble_share": round(min(1.0, rumble_sq / sumsq), 3)}
+
+
 def acoustics_selftest() -> int:
     """Peak, loudness, clipping, and rumble on made-up WAVs, then the JSON field."""
     problems = []
@@ -839,6 +862,21 @@ def acoustics_selftest() -> int:
         check("clipped share", c["clip_share"] > 0.9, True)
         check("silence", (s["peak_dbfs"], s["loudness_dbfs"], s["clip_share"], s["rumble_share"]),
               (-120.0, -120.0, 0.0, 0.0))
+        # The same numbers as plain arithmetic, on noise that clips and ends partway through a second.
+        noise, rng = tmp / "noise.wav", random.Random(4)
+        level = 0.0
+        samples = array.array("h")
+        for _ in range(16000 * 3 + 1234):
+            level = 0.98 * level + rng.gauss(0, 2500)
+            samples.append(max(-32768, min(32767, int(level))))
+        with wave.open(str(noise), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(samples.tobytes())
+        plain = _plain_acoustics(samples, 16000)
+        check("noise clips", plain["clip_share"] > 0, True)
+        check("same as plain arithmetic", measure_acoustics(noise), plain)
         folder = tmp / "Transcripts"
         turns = [Turn("Speaker 1", 0.0, 1.0, "A quiet tone.", None)]
         write_outputs("tone", Path("tone.wav"), turns, 1.0, folder, acoustics=q)
@@ -1001,7 +1039,8 @@ def classify_text(text: str) -> tuple[str | None, str]:
             continue
         hits = distinct = 0
         for t in terms:
-            n = len(re.findall(rf"(?<![a-z]){re.escape(t)}(?![a-z])", low))
+            # Most terms are not in the text at all, and a plain search says so far sooner.
+            n = len(re.findall(rf"(?<![a-z]){re.escape(t)}(?![a-z])", low)) if t in low else 0
             hits += n
             distinct += n > 0
         scores[vf.stem] = (hits / words * 1000) * min(1.0, distinct / CLASSIFY_BREADTH) ** 0.5
@@ -1664,9 +1703,12 @@ def assign_speakers(words: list[Word], segs: list[Segment]) -> list[str]:
     """
     labels: list[str] = []
     prev = segs[0].speaker if segs else "?"
+    # reach[i]: the latest end among segs[:i + 1]. Everything before the first reach past a moment is over by then.
+    reach = list(accumulate((s.end for s in segs), max))
     for w in words:
         best, best_overlap = None, 0.0
-        for s in segs:
+        for i in range(bisect_right(reach, w.start), len(segs)):
+            s = segs[i]
             if s.start > w.end:
                 break
             overlap = min(w.end, s.end) - max(w.start, s.start)
@@ -1674,11 +1716,15 @@ def assign_speakers(words: list[Word], segs: list[Segment]) -> list[str]:
                 best, best_overlap = s.speaker, overlap
         if best is None:
             mid = (w.start + w.end) / 2
-            near = min(segs, key=lambda s: min(abs(mid - s.start), abs(mid - s.end)),
-                       default=None)
-            if near and min(abs(mid - near.start), abs(mid - near.end)) <= 1.0:
-                best = near.speaker
-            else:
+            nearest = 1.0
+            for i in range(bisect_left(reach, mid - 1.1), len(segs)):
+                s = segs[i]
+                if s.start > mid + 1.1:
+                    break
+                away = min(abs(mid - s.start), abs(mid - s.end))
+                if away < nearest or (best is None and away == nearest):
+                    best, nearest = s.speaker, away
+            if best is None:
                 best = prev
         labels.append(best)
         prev = best
@@ -2045,6 +2091,12 @@ def split_selftest() -> int:
         problems.append(f"unclear mark spread onto a clear paragraph: {[t.text for t in mixed]}")
     if not any(t.text == "Clear opening." for t in clear) or not any(t.text == "Clear closing." for t in clear):
         problems.append(f"clear sentences were lost: {[t.text for t in mixed]}")
+    # Speakers: a long segment under short ones, a gap, and words past either end.
+    segs = [Segment("A", 0.0, 9.0), Segment("B", 1.0, 2.0), Segment("C", 2.0, 2.5), Segment("B", 8.5, 12.0), Segment("C", 13.5, 14.0)]
+    said = [(0.2, 0.6, "A"), (1.0, 2.0, "A"), (2.1, 2.4, "A"), (8.8, 9.4, "B"), (12.2, 12.4, "B"), (13.0, 13.3, "C"), (15.4, 15.6, "C")]
+    got = assign_speakers([W("w", a, b) for a, b, _ in said], segs)
+    if got != [who for _, _, who in said]:
+        problems.append(f"speakers: {got}")
     if problems:
         print("FAILED: " + "; ".join(problems))
         return 1
