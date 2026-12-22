@@ -9,11 +9,12 @@ app/testbed.sh 'flow-*' ui-page-models these cases
 app/testbed.sh --failed                what failed the last time it ran
 app/testbed.sh --all                   also the suites that need the speech models or the microphone
 app/testbed.sh --coverage              and list the code no case reaches
+app/testbed.sh --part 1/3              every third case, so that three Macs share a run
 app/testbed.sh --known                 the bugs that cases have found and that are not fixed yet
 app/testbed.sh --list
 ```
 
-It needs the Command Line Tools and `ffmpeg`. The lecture clips come from `python3 app/testdata/lectures/fetch.py`; without them the cases that play a clip are skipped, and the report counts them.
+It needs the Command Line Tools and `ffmpeg`. The lecture clips come from `python3 app/testdata/lectures/fetch.py`; without them the cases that play a clip are skipped, and the report counts them. GitHub runs all of it on three of its own Macs for every push (`.github/workflows/mac-tests.yml`), without the clips.
 
 ## What each suite covers
 

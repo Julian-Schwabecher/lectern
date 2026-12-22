@@ -495,15 +495,15 @@ labs, office hours and the like are left out.
   `app/uitest.sh` plays a saved audio file through the mic recorder, checks the
   Inbox file and sidecars, then clicks through the window off screen and writes
   pictures and timings.
-  GitHub runs all of these except the lecture clips on its own Macs for every push
-  (`.github/workflows/mac-tests.yml`), so they need not run on yours: `gh run watch` follows
-  a run, `gh run download` fetches its logs and pictures. Models and the microphone are
-  only tested on a real Mac.
   `app/testbed.sh` runs all of these and more, each case in its own sandbox: the
   pipeline on whole recordings with stand-ins for the models, the watchdog and the
   install scripts, the recorder when the lid closes or the app dies, and every page
   of the window. `app/testbed/README.md` says what each suite covers and how to add
   a case.
+  GitHub runs the test bed on three of its own Macs for every push
+  (`.github/workflows/mac-tests.yml`), so it need not run on yours: `gh run watch` follows
+  a run, `gh run download` fetches its logs and pictures. The cases that play a lecture
+  clip are skipped there. Models and the microphone are only tested on a real Mac.
   `open -a Lectern --args --test-reminder` shows a sample banner for
   20 s; its Record button only writes a log line.
 
