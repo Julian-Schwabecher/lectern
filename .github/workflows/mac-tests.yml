@@ -22,10 +22,12 @@ concurrency:
 jobs:
   test:
     name: Build and test
-    runs-on: xcode-27
+    # Not xcode-27: on GitHub's macOS 27 image Apple's accurate text recognition fails on every picture
+    # (checked 2026-12-21), and the timetable photo tests need it.
+    runs-on: macos-26
     timeout-minutes: 45
     env:
-      REPORTS: ${{ github.workspace }}/reports
+      REPORTS: ${{ github.workspace }}/ci-reports
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
@@ -39,7 +41,7 @@ jobs:
           # The test timetables are in Toronto time.
           sudo systemsetup -settimezone America/Toronto >/dev/null 2>&1 || true
           date; sw_vers; swiftc --version; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
-          command -v ffmpeg || brew install --quiet ffmpeg
+          brew install --quiet ffmpeg poppler
 
       - name: Build
         id: build
@@ -78,7 +80,7 @@ jobs:
         with:
           name: reports
           path: |
-            reports
+            ci-reports
             app/testbed/results/summary.json
           retention-days: 7
           if-no-files-found: ignore

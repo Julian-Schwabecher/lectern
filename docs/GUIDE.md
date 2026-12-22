@@ -495,6 +495,10 @@ labs, office hours and the like are left out.
   `app/uitest.sh` plays a saved audio file through the mic recorder, checks the
   Inbox file and sidecars, then clicks through the window off screen and writes
   pictures and timings.
+  GitHub runs all of these except the lecture clips on its own Macs for every push
+  (`.github/workflows/mac-tests.yml`), so they need not run on yours: `gh run watch` follows
+  a run, `gh run download` fetches its logs and pictures. Models and the microphone are
+  only tested on a real Mac.
   `open -a Lectern --args --test-reminder` shows a sample banner for
   20 s; its Record button only writes a log line.
 
