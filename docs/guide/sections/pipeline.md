@@ -40,6 +40,10 @@ The draft is meant to be useful the same day. The accurate pass is a second, hea
 
 The Mac has to be awake for that pass. **Wake it at 1:30** in More settings… asks macOS to wake this Mac for it. One night awake and plugged in clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog says so. The pass stops at 07:00, or when you unplug, and picks up where it left off the next night.
 
+While that pass has a lecture to work on, Lectern keeps this Mac awake, as long as it is on power. The display can still sleep. Once the pass is done, the night is over or you unplug the Mac, it sleeps as usual again. **Run now** does the same at any hour, and so does a draft that is set to run overnight. While a GPU machine does the work, this Mac can sleep.
+
+On a night that matters, leave the lid open. A Mac on power can keep working with the lid shut, but macOS puts it to sleep when it gets too warm.
+
 On this Mac the default accurate model is Cohere Transcribe 2.0, through mlx-audio. An 8 GB Mac uses Cohere Transcribe 2.0 Nano for that pass instead. The pass works in this order:
 
 1. It reads the whole recording, start to end, in pieces of up to 30 seconds, each cut at the quietest moment. That includes stretches where neither the draft nor pyannote heard anyone: in a noisy hall both miss real speech. Qwen3-ASR and cloud clients leave out a piece in which nobody was heard at all, because a model can make up words in silence.

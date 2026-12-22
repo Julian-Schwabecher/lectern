@@ -1169,6 +1169,13 @@ password). One night awake and plugged in
 clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog
 says so.
 
+While the pass has a lecture to work on, Lectern keeps this Mac awake (`caffeinate`), as long as
+it is on power. The display can still sleep. Once the pass is done, the night is over or you unplug
+the Mac, it sleeps as usual again. **Run now** does the same at any hour, and so does a draft that
+is set to run overnight. While a GPU machine does the work, this Mac can sleep. On a night that
+matters, leave the lid open: a Mac on power can keep working with the lid shut, but macOS puts it
+to sleep when it gets too warm.
+
 **Run now** on **Activity** starts it at any hour, plugged in or not. The command below does the
 same; [Running a script by hand](#running-a-script-by-hand) says where to type it.
 

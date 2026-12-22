@@ -40,6 +40,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 import wave
@@ -241,6 +242,86 @@ def run(cmd: list[str | Path]) -> subprocess.CompletedProcess:
 def on_ac_power() -> bool:
     out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout
     return "AC Power" in out
+
+
+# ---------------------------------------------------------------- staying awake
+#
+# A Mac nobody uses goes to sleep after a minute or so, in the middle of a lecture, and the rest waits for another
+# night. While a pass works, `caffeinate` holds it: -s keeps a Mac on power up, also with the lid shut, and -i keeps
+# one that is awake from dozing off. The display may sleep. -w lets go when this process is gone, however it ended.
+# macOS still puts a Mac to sleep that gets too hot or runs out of battery.
+
+AWAKE_CHECK = float(os.environ.get("AWAKE_CHECK", "20"))  # seconds between two looks at the power and the clock
+AWAKE_HOURS = 4       # more than one lecture takes, so a pass that hangs does not keep the Mac up for good
+AWAKE_HANDOVER = 180  # seconds the draft pass leaves the accurate pass it has just started to get going
+
+
+class StayAwake:
+    """Holds the Mac awake from hold() to release(), while it is on power and, unless forced, inside the night window."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.over: threading.Event | None = None    # set by release(), which ends the watch
+        self.tool: subprocess.Popen | None = None   # caffeinate, while it holds
+        self.force, self.until = False, 0.0
+
+    def hold(self, force: bool = False) -> None:
+        """Before each lecture. The first call starts holding, the next ones only move the limit for a pass that hangs."""
+        with self.lock:
+            self.force, self.until = force, time.time() + AWAKE_HOURS * 3600
+            if self.over:
+                return
+            self.over = threading.Event()
+            self._look()
+        threading.Thread(target=self._watch, args=(self.over,), daemon=True).start()
+
+    def release(self, handover: float = 0) -> None:
+        """The work is done. With a handover the Mac stays up that many seconds more, for the pass that comes next."""
+        with self.lock:
+            if self.over:
+                self.over.set()
+                self.over = None
+            if not self.tool:
+                return
+            if handover:
+                # In a session of its own, or launchd ends it with this run. The first one goes on until this process
+                # ends: without a moment's overlap a Mac with its lid shut would be asleep at once.
+                self._caffeinate("-t", str(int(handover)), start_new_session=True)
+                return
+            self._let_go("the pass is done")
+
+    def _watch(self, over: threading.Event) -> None:
+        while not over.wait(AWAKE_CHECK):
+            with self.lock:
+                if not over.is_set():
+                    self._look()
+
+    def _look(self) -> None:
+        try:
+            why = ("the night window is over" if not (self.force or in_night_window()) else
+                   "one lecture is taking too long" if time.time() > self.until else
+                   "" if on_ac_power() else "it is not on power")
+            if why:
+                self._let_go(why)
+            elif not self.tool or self.tool.poll() is not None:
+                self.tool = self._caffeinate("-w", str(os.getpid()))
+                log("keeping this Mac awake while the pass works")
+        except OSError as e:  # the pass goes on without it
+            log(f"could not keep this Mac awake: {e}")
+
+    def _caffeinate(self, *args: str, **kw) -> subprocess.Popen:
+        return subprocess.Popen(["caffeinate", "-i", "-s", *args], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+
+    def _let_go(self, why: str) -> None:
+        if self.tool:
+            self.tool.terminate()
+            self.tool.wait()
+            self.tool = None
+            log(f"this Mac may sleep again: {why}")
+
+
+awake = StayAwake()
 
 
 # ---------------------------------------------------------------- data
@@ -5056,6 +5137,7 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None, force: bool = False
             if not audio:
                 log(f"accurate pass: no audio for {j.stem} ({d.get('source')}), skipping")
                 continue
+            awake.hold(force)
             upgrade_cloud(j, audio)
             done += 1
         except cloud_clients.Unavailable as e:
@@ -5063,6 +5145,7 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None, force: bool = False
             break
         except Exception as e:
             log(f"accurate pass FAILED on {label} for {j.stem}: {e}")
+    awake.release()
     if done:
         accurate_pass_ran()
         log(f"accurate pass on {label}: upgraded {done} transcript(s), {len(drafts())} draft(s) left")
@@ -5484,11 +5567,13 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
         if not audio:
             log(f"accurate pass: no audio for {j.stem} ({d.get('source')}), skipping")
             continue
+        awake.hold(force)
         try:
             upgrade(j, audio)
             done += 1
         except Exception as e:
             log(f"accurate pass FAILED {j.stem}: {e}")
+    awake.release()
     if done:
         log(f"accurate pass: upgraded {done} transcript(s), {len(drafts())} draft(s) left")
     if done or force:
@@ -7754,11 +7839,14 @@ def main() -> int:
                 log(f"FAILED text import {job.name}: {e}")
                 write_ready("draft", job.name, failed=str(e)[:120])
         targets, wait = pending_files()
+        if targets and TRANSCRIBE_WHEN == "overnight":
+            awake.hold()
         for src in targets:
             handle(src)
         if not targets and not pending_import_jobs() and (wait <= 0 or time.time() + wait > deadline):
             if made:  # this agent has no ACCURATE_HOST; locally the nightly run waits for night
                 kick_accurate_pass()
+                awake.release(0 if models.accurate_id == "off" else AWAKE_HANDOVER)
             write_status()
             write_index()
             return 0
