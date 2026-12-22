@@ -259,9 +259,10 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
   and jobs on a GPU host), what is waiting in the Inbox or for the accurate pass, and
   what failed. A running draft or accurate pass lists its steps, such as transcribing,
   labeling speakers, and writing the transcript. The accurate pass's row says where and when it
-  runs, or that it is off, and **Run now** starts it by hand; with a GPU host set, that starts the nightly agent,
-  which knows the host. After **Run now**, a line on the page says that the pass is running and,
-  when it is done, how it ended: how many drafts it replaced, that it had no recording for a draft, or why it did not start.
+  runs, or that it is off, and **Run now** starts it by hand; with a GPU host set and no cloud client on
+  the accurate pass, that starts the nightly agent, which knows the host. After **Run now**, a line on the
+  page says that the pass is running and, when it is done, how it ended: how many drafts it replaced, that
+  it had no recording for a draft, or why it did not start.
   **Last run** is when the accurate pass last ran. While a draft is running, a card at the
   top right of the window names the current step; when the draft transcript is ready,
   that card offers **Open**.
@@ -1392,10 +1393,11 @@ most 30 minutes later and asks only for what is missing: the answers so far are 
 does the accurate pass any more. Lectures take turns, so one the client can't do does not hold up
 the others.
 
-A draft also stays when the service hears next to nothing of what the draft did. The first ten
-pieces come from all over the lecture, so that this shows early. The service charges for those
-answers too, so Lectern asks it about that lecture again only after a day, then after two, four,
-and so on. **Run now** on **Activity** asks at once.
+A draft also stays when the service hears next to nothing of what the draft did in most of a
+lecture, where pieces without an answer count as well. The first ten pieces come from all over the
+lecture, so that a service that hears nothing shows early. It charges for those answers too, so
+Lectern asks it about that lecture again only after a day, then after two, four, and so on.
+**Run now** on **Activity** asks at once.
 
 For OpenAI, Lectern fills in `whisper-1`, which OpenAI plans to shut down on February 26, 2027.
 Its newer models `gpt-transcribe` and `gpt-4o-transcribe` don't say when each word was spoken.
@@ -1642,7 +1644,9 @@ hints: if it keeps getting a name wrong, add the wrong spelling after a colon. P
 match terms by sound. `VOCAB_MIN_SIM` (default 0.85) sets how strict that is; lower values catch
 more but start swapping in ordinary words: at FluidAudio's own default, "two minutes" became
 "Toulmin". Qwen3-ASR gets up to 120 of the terms as hints, and a cloud client the first 40.
-Deepgram's models before Nova-3 take only the ones that are a single word.
+OpenAI, Groq, and custom servers get them up to 800 characters in all, and Deepgram's Nova-3 up to
+about 1,000. Deepgram's older models take only the ones that are a single word, and AssemblyAI none
+of more than six words.
 
 A recording belongs to a class if either of these holds:
 1. it's dropped into `Inbox/<Class>/`;

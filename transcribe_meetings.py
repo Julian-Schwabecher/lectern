@@ -667,12 +667,13 @@ def listen_again(words: list[Word], listen, start: float, end: float | None) -> 
     words = without_loops(words)
     ends = [start] + [w.end for w in words]
     starts = [w.start for w in words] + ([] if end is None else [end])
+    # A recording has nothing before its start. So there the first window ends between the two that
+    # failed, the one from 0:00 on and its first half (see unstuck): in a lecture after 25 s.
+    from_start = (min(end or WINDOW_S, WINDOW_S) + SEAM_S) * 2 / 3 - WINDOW_S
     found = []
     for a, b in zip(ends, starts):
         if b - a > HOLE_S:
-            # A recording has nothing before its start, and from 0:00 on this would be the window
-            # that failed. There the first one ends 15 s earlier instead.
-            heard = hear(listen, a - HOLE_PAD_S if a >= HOLE_PAD_S else -HOP_S / 2,
+            heard = hear(listen, a - HOLE_PAD_S if a >= HOLE_PAD_S else from_start,
                          min(b + HOLE_PAD_S, end or b + HOLE_PAD_S), again=True)
             found += [w for w in without_loops(heard) if a <= middle(w) <= b]
     return sorted(words + found, key=lambda w: w.start)
@@ -1171,18 +1172,22 @@ def _draft_problems() -> list[str]:
             problems.append(f"a {how} window at {bad[0]:.0f} s, clips over {longer} s: {len(want)} words were said, "
                             f"{len(both)} came out, {len(set(want) - set(both))} were missed")
 
-    for tail in range(16, 36, 2):  # stuck in a last window of any length, and in one of its halves or both
+    stuck_in = []
+    for tail in range(16, 36, 2):  # a last window of any length, and one of its halves or both
         end = 180.25 + tail
         half = (180.0 + end) / 2
         whole, first, second = (180.0, end), (180.0, half + SEAM_S), (half - SEAM_S, end)
-        for bad in ((whole, first), (whole, second), (whole, first, second)):
-            def twice(a: float, b: float) -> list[Word]:
-                return [replace(w, text=("so", "we", "wait")[i % 3]) if (a, b) in bad and w.start > a + 2 else w
-                        for i, w in enumerate(listen(a, b))]
-            got = said(listen_again(hear(twice, 0.0, end), twice, 0.0, end))
-            if got != said([w for w in truth if w.end < end]):
-                problems.append(f"stuck in {bad}: lost {[w.text for w in truth if w.end < end and w.text not in got]}, last words {got[-3:]}")
-    end = 211.0
+        stuck_in += [(end, bad) for bad in ((whole, first), (whole, second), (whole, first, second))]
+    for end in (20.25, 27.25, 211.0):  # the first window and its first half
+        first = min(end, WINDOW_S)
+        stuck_in.append((end, ((0.0, first), (0.0, first / 2 + SEAM_S))))
+    for end, bad in stuck_in:
+        def twice(a: float, b: float) -> list[Word]:
+            return [replace(w, text=("so", "we", "wait")[i % 3]) if (a, b) in bad and w.start > a + 2 else w
+                    for i, w in enumerate(listen(a, b))]
+        got = said(listen_again(hear(twice, 0.0, end), twice, 0.0, end))
+        if got != said([w for w in truth if w.end < end]):
+            problems.append(f"stuck in {bad}: lost {[w.text for w in truth if w.end < end and w.text not in got]}, last words {got[-3:]}")
 
     def hopeless(a: float, b: float) -> list[Word]:
         return listen(a, b, stuck=(a,) if 80 < a < 130 else ())
@@ -4812,6 +4817,14 @@ def save_corrected(stem: str, out_dir: Path, course: Path, dest: Path) -> bool:
     return found
 
 
+def read_per_min(d: dict) -> float:
+    """Words a minute that the accurate model read, without what is still the draft's. By words,
+    since every sentence it failed on is a turn of its own, and what it read makes long ones."""
+    turns = draft_turns_for_accurate(d)
+    said, read = (sum(len(t["text"].split()) for t in turns if every or not t.get("kept_draft")) for every in (True, False))
+    return d["quality"]["words_per_min"] * (read / said if said else 1)
+
+
 def pick_alternates(j: Path) -> bool:
     """Two recordings of one lecture (phone and iPad, say): same class, overlapping by half the
     shorter one. Keep the clearer one in the course folder (more words a minute that the accurate
@@ -4840,8 +4853,7 @@ def pick_alternates(j: Path) -> bool:
         # lecture (Calculus 10-15) must not be able to push the lecture out of the folder.
         if overlap < 0.5 * short or short < 600 or short < 0.5 * long_:
             continue
-        rank = lambda q: q["words_per_min"] * (1 - q["draft_share"])  # noqa: E731
-        keep, drop, dropd = (j, o, od) if rank(d["quality"]) >= rank(od["quality"]) else (o, j, d)
+        keep, drop, dropd = (j, o, od) if read_per_min(d) >= read_per_min(od) else (o, j, d)
         folder, aside = class_folder(cls), REPLACED / drop.parent.relative_to(TRANSCRIPTS)
         try:
             corrected = save_corrected(drop.stem, drop.parent, folder, aside)
@@ -5071,10 +5083,12 @@ def _upgrade_cloud(j: Path, audio: Path) -> Path:
             row or leaves ten pieces in a row or most of the lecture unanswered can't be used now:
             the pass ends, the draft stays, and what was answered is kept for the next run.
 
-            It also ends for one that hears next to nothing where the draft has 12 words or more, in
-            most of those pieces or in the first ten. These come from all over the lecture, or one
-            noisy stretch would decide. Such answers are paid for as well, so it is asked again only
-            after a day, and if it hears no more then after two, four and so on."""
+            It also ends when most of what was said is lost. That goes by the pieces where the draft
+            has 12 words or more: next to nothing as an answer counts like none. If the first ten
+            are all like that, it ends right there. They come from all over the lecture, or one
+            noisy stretch would decide. Such answers are paid for as well, so where they are the
+            reason it is asked again only after a day, and if it hears no more then after two, four
+            and so on."""
             nonlocal first, silent
             whole, first = first, False
             words = prompt if hotwords else None
@@ -5082,10 +5096,10 @@ def _upgrade_cloud(j: Path, audio: Path) -> Path:
             asked = [*_who(client), bool(words)]
             there = [said(" ".join(row[3] or "" for row in inside(segments, *span))) for span in spans]
             clear = [i for i, count in enumerate(there) if count >= 12] if whole else []
-            clear = clear if len(clear) >= 10 else []
+            clear = clear if len(clear) > 2 else []
             tries = [clear[(2 * k + 1) * len(clear) // 20] for k in range(10)] if clear else []
             texts: list[tuple] = [(None, None)] * len(spans)
-            failed_on, useless, answered = [], [], 0
+            failed_on, useless, answered, missed, error = [], [], 0, 0, None
             for n, i in enumerate(dict.fromkeys([*tries, *range(len(spans))]), start=1):
                 start, end = spans[i]
                 job_stage("rereading", f"{n} of {len(spans)}")
@@ -5105,25 +5119,26 @@ def _upgrade_cloud(j: Path, audio: Path) -> Path:
                         log(f"accurate pass: {label} failed on {j.stem} {start:.0f}-{end:.0f}s: {e}")
                         failed = e
                 failed_on.append(bool(failed))
-                if failed:
-                    if whole and (failed_on[-10:] == [True] * 10 or sum(failed_on) > len(spans) / 2):
-                        raise cloud_clients.Unavailable(
-                            f"it did not answer {sum(failed_on)} of {n} requests: {failed}") from failed
-                    continue
-                texts[i] = (answers[key], None)
-                if i not in clear:
-                    continue
-                answered += 1
-                if said(answers[key]) > max(3, there[i] / 10):
-                    continue
-                useless.append(key)
-                if len(useless) == answered == 10 or len(useless) > len(clear) / 2:
+                error = failed or error
+                if not failed:
+                    texts[i] = (answers[key], None)
+                if i in clear and failed:
+                    missed += 1
+                elif i in clear:
+                    answered += 1
+                    useless += [key] if said(answers[key]) <= max(3, there[i] / 10) else []
+                lost = 2 * (missed + len(useless)) > len(clear)
+                if len(useless) == answered == 10 or lost and len(useless) > missed:
                     rest = answers.get("rest") or {}
                     hours = 2 * rest["hours"] if rest.get("client") == _who(client) else RETRY_HOURS
                     answers["rest"] = {"client": _who(client), "hours": hours, "until": time.time() + hours * 3600}
                     _write_cache_json(kept, {k: a for k, a in answers.items() if k not in useless})
                     raise cloud_clients.Unavailable(
                         f"it heard next to nothing of what was said in {len(useless)} of {answered} pieces")
+                if whole and (lost or failed_on[-10:] == [True] * 10 or sum(failed_on) > len(spans) / 2):
+                    also = f" and heard next to nothing in {len(useless)} more" if useless else ""
+                    raise cloud_clients.Unavailable(
+                        f"it did not answer {sum(failed_on)} of {n} requests{also}: {error}") from error
             return texts
 
         turns = read_recording(read, wav_loudness(tmp / "audio.wav"), duration, segments, spec.get("hotwords"))
@@ -6689,7 +6704,8 @@ def accurate_selftest() -> int:
                     ("nothing of the first five minutes", [talk], lambda start: talk if start >= 300 else "", (None, "accurate")),
                     ("nothing of five minutes in the middle", [talk], lambda start: "" if 300 <= start < 600 else talk, (None, "accurate")),
                     ("nothing of most of it", [talk], lambda start: talk if start < 390 else "", (None, "draft")),
-                    ("less than half of every sentence", [talk], lambda _start: talk[:80], (None, "accurate")),
+                    ("a third of every sentence", [talk], lambda _start: talk[:40], (None, "accurate")),
+                    ("nothing of two minutes, and that is all there is", [talk] * 4 + ["Okay."] * 26, silent, (None, "draft")),
                     ("nothing only there", [talk] * 12 + ["Okay."] * 18, lambda start: talk if start < 360 else "", (None, "accurate"))):
                 lecture(*draft)
                 asked.clear()
@@ -6730,6 +6746,20 @@ def accurate_selftest() -> int:
             hears, fails = (lambda _start: talk), (lambda _start: False)
             nightly_cloud([], None)
             check("is no reason to rest", json.loads(j.read_text())["status"], "accurate")
+            # Neither is most of the lecture, but together they are. It rests if it is more for the answers.
+            for error_in, good_in, rests in ((2, 10, False), (4, 5, True)):
+                lecture(talk)
+                asked.clear()
+                fails = lambda _start: len(asked) % error_in == 1
+                hears = lambda _start: "" if len(asked) % good_in else talk
+                nightly_cloud([], None)
+                check(f"an error in one of {error_in} requests and what was said in one of {good_in}: requests, status, rests",
+                      (len(asked) < 45, json.loads(j.read_text())["status"], "rest" in json.loads(kept.read_text())), (True, "draft", rests))
+            fails, hears = (lambda _start: False), lambda start: f"{start:.0f} is where we take both limits, and so the answer is five, as you see here."
+            lecture(talk)
+            nightly_cloud([], None)
+            at = [int(n) for t in json.loads(j.read_text())["turns"] for n in re.findall(r"(\d+) is where", t["text"])]
+            check("what it heard is where it was said", (len(at) > 20, at), (True, sorted(at)))
             check("two classes can have a lecture of one name", len({answers_file(TRANSCRIPTS / cls / "Lecture 5.json") for cls in ("Calc", "Physics")}), 2)
             length = 70
             kept.unlink(missing_ok=True)

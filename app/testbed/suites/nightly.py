@@ -758,6 +758,22 @@ def two_recordings_unreadable(box: Box):
     same([load_json(j).get("alternate_of") for j in sorted(old.parent.glob("*.json"))], [None] * 3, "alternates")
 
 
+@case("nightly", "two-recordings-a-few-sentences-failed")
+def two_recordings_few_failed(box: Box):
+    "A recording with more words a minute stays in the course folder although the accurate model failed on a few sentences: it goes by words, not by turns."
+    school = course(box)
+    fewer = accurate(box, "2026-11-04 14.12 Calculus", duration=660, quality={"rating": "good", "words_per_min": 115, "draft_share": 0.0, "why": ""})
+    box.pipeline("--publish-all")
+    j = long_draft(box)   # 11 minutes, 140 words in each, and a sentence of six words in every other one that is the draft's
+    box.plan("venv-python", {"turns": [{**t, "kept_draft": failed} for n in range(11) for t, failed in (
+        (turn(60 * n, 60 * n + 54, "word " * 139 + "end."), False), (turn(60 * n + 55, 60 * n + 58, "We say that once more here."), n % 2 == 0))]})
+    night(box)
+    quality = load_json(j)["quality"]
+    expect(quality["words_per_min"] > 140 and quality["draft_share"] > 0.2, f"many turns failed, and few words: {quality}")
+    same([load_json(x).get("alternate_of") for x in (fewer, j)], [j.stem, None], "alternates")
+    same(box.files(school), family(STEM, ".md", ".json", ".srt"), "the course folder")
+
+
 @case("nightly", "two-recordings-one-cut-off")
 def two_recordings_cut_off(box: Box):
     "A recording that was cut off after its draft was made does not take a complete one's place: the words after the cut are only the draft's."

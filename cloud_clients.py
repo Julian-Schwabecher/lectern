@@ -836,7 +836,7 @@ def selftest() -> int:
             check("no more terms than nova-3 takes", parse_qs(urlparse(asked[0]).query)["keyterm"], long[:20])
             outcome(lambda: transcribe_text(wav, {**accurate, "model": "nova-3"}, "R&D, , Euler"))
             check("a line of the word list without a term", asked[0].count("keyterm="), 2)
-            outcome(lambda: transcribe_text(wav, assembly, f"Poincaré map, {long[0]}, R&D"))
+            outcome(lambda: transcribe_text(wav, assembly, f"Poincaré map, , {long[0]}, R&D"))
             check("no longer terms than assemblyai takes", boosted, ["Poincaré map", "R&D"])
 
             def proxy(req: Request, timeout: float):
