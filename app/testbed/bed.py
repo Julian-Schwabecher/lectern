@@ -443,8 +443,6 @@ class Box:
 
     def app(self, *args, **kw) -> subprocess.CompletedProcess:
         """The app under test, as its own copy with its own preferences."""
-        if args[0] == "--uitest-ui":
-            args += ("-AppleShowScrollBars", "WhenScrolling")   # on a Mac with a mouse they take room, and every page is narrower
         return self.run([self.binary, *args], **kw)
 
     def pipeline(self, *args, **kw) -> subprocess.CompletedProcess:
