@@ -359,8 +359,8 @@ Self-tests (not run by `app/build.sh`; run them after changing the app):
   status file must say `stopped because the lid was closed`.
 - `Lectern --selftest-system-audio <folder>` writes the same `.m4a` the
   Inbox expects, checks that system audio records one app and does not use the
-  lid-close rule, and records a few seconds of that app when permission is
-  already granted.
+  lid-close rule, and with `LECTERN_TEST_CAPTURE=1` records a few seconds of
+  that app when permission is already granted.
 - `Lectern --selftest-marks <folder>` records, places the three marks, and
   stops; `<name>.marks.json` beside the saved audio must hold those marks.
   `<name>.capture.json` beside the same file must name the mode, input,

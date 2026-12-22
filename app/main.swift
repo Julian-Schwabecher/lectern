@@ -3374,9 +3374,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             skipCapture("Screen & System Audio Recording is not allowed yet")
             return
         }
-        // The rest records what this Mac plays, which can be someone's call.
-        guard env["LECTERN_TEST_CAPTURE"] != "0" else {
-            skipCapture("not on a Mac someone is using")
+        // The rest records what this Mac plays, which can be someone's call. So only when asked for.
+        guard env["LECTERN_TEST_CAPTURE"] == "1" else {
+            skipCapture("LECTERN_TEST_CAPTURE is not 1")
             return
         }
 

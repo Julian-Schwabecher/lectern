@@ -768,7 +768,7 @@ check "onboarding: when a recording is transcribed" "$(when_ok soon) $(when_ok p
 fi  # part setup
 
 if part controls; then
-# System audio: Inbox m4a format, lid rule, menu. A real capture runs only when permission is already granted.
+# System audio: Inbox m4a format, lid rule, menu. A real capture runs only with LECTERN_TEST_CAPTURE=1 and the permission.
 mkdir -p "$OUT/system-audio" "$OUT/system-audio-work"
 WORK_DIR="$OUT/system-audio-work" "$BIN" --selftest-system-audio "$OUT/system-audio" $SET
 check "system audio: writer, lid rule, menu" \
