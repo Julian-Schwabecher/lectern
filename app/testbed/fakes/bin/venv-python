@@ -1,0 +1,42 @@
+#!/usr/bin/python3
+"""Lectern's venv: the accurate model (accurate_worker.py) and the local naming model. Plan (venv-python.json):
+
+    {"text": {"0": "what turn 0 really said"},  by turn number; the other turns keep the draft's words
+     "turns": [...],                            or the worker's whole answer
+     "model": "name", "fail": "message", "sleep": 5,
+     "run": {"import mlx_lm": 0},               exit code for `-c` code or `-m` arguments that contain this
+     "print": {"generate": "Chain rule"}}       and what it prints
+"""
+import json
+import sys
+import time
+sys.path.insert(0, __file__.rsplit("/", 2)[0])
+from fake import called, plan
+
+args = sys.argv[1:]
+P = plan("venv-python", {})
+if args and args[0].endswith("accurate_worker.py"):
+    with open(args[2]) as f:
+        given = json.load(f)
+    called("venv-python", given)
+    time.sleep(P.get("sleep", 0))
+    if P.get("fail"):
+        sys.exit(P["fail"])
+    turns = P.get("turns")
+    if turns is None:
+        turns = []
+        for i, (start, end, speaker, draft) in enumerate(given["segments"]):
+            text = P.get("text", {}).get(str(i), draft)
+            if not text:   # the worker leaves out what it did not hear
+                continue
+            turns.append({"speaker": speaker, "start": start, "end": end, "text": text, "kept_draft": False})
+    with open(args[3], "w") as f:
+        json.dump({"turns": turns, "model": P.get("model", "CohereLabs/cohere-transcribe-2.0")}, f)
+else:
+    called("venv-python", None if sys.stdin.isatty() else sys.stdin.read())
+    time.sleep(P.get("sleep", 0))
+    said = " ".join(args)
+    for part, text in P.get("print", {}).items():
+        if part in said:
+            print(text)
+    sys.exit(next((code for part, code in P.get("run", {}).items() if part in said), 0))

@@ -1,0 +1,1265 @@
+"""The shell scripts around the app (watchdog, installers, record-meeting, release), and what ships: the built app, the update feed and the docs site."""
+from __future__ import annotations
+
+import ast
+import base64
+import json
+import os
+import plistlib
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import time
+import xml.etree.ElementTree as ET
+import zipfile
+from datetime import datetime
+from email.utils import parsedate_to_datetime
+from hashlib import sha256
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+from bed import APP, BUILT_APP, REAL_HOME, REPO, RUN, Box, Skip, case, expect, load_json, same, tone
+
+DOCS = REPO / "docs"
+SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+
+
+def stub(box: Box, name: str, script: str = "", at: str = "stubs") -> Path:
+    """A program of this case's own, found before the real one. Its arguments go into calls/stubs.log."""
+    path = box.write(f"{at}/{name}", f'#!/bin/zsh -f\nprint -r -- "{name} $*" >> "$BED_CALLS/stubs.log"\n{script}\n')
+    path.chmod(0o755)
+    if at == "stubs" and str(path.parent) not in box.env["PATH"]:
+        box.env["PATH"] = f"{path.parent}:{box.env['PATH']}"
+    return path
+
+
+def stub_calls(box: Box) -> list[str]:
+    log = box.calls_dir / "stubs.log"
+    return log.read_text().splitlines() if log.exists() else []
+
+
+def copy_script(box: Box, name: str, swaps: dict[str, str] | None = None) -> Path:
+    """One of the repo's scripts in a folder of the sandbox, because it writes next to itself. `swaps` replaces what cannot be stubbed."""
+    text = (REPO / name).read_text()
+    for old, new in (swaps or {}).items():
+        same(text.count(old), 1, f"times {name} says {old}")
+        text = text.replace(old, new)
+    path = box.write(f"repo/{name}", text)
+    path.chmod(0o755)
+    return path
+
+
+def snapshot(folder: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(folder)): p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}
+
+
+# ---------------------------------------------------------------- watchdog
+
+WATCHDOG = REPO / "watchdog.sh"
+AGENT = "com.student.meeting-transcriber"
+STATUS = "home/Library/Caches/meeting-transcriber.status"
+STATE = "home/Library/Caches/meeting-transcriber-watchdog.state"
+DRAFT_NOTE = "after 3 days: the accurate pass needs the Mac awake on power 01:00-07:00."
+HOUR = 3600
+
+
+def ago(minutes: float, now: float | None = None) -> int:
+    return int((now or time.time()) - minutes * 60)
+
+
+def clock(t: float) -> str:
+    return time.strftime("%b %d %H:%M", time.localtime(t))
+
+
+def mac(box: Box, *, jobs: dict | None = None, status: tuple | None = (), age: float = 5, awake: float = 9 * 60,
+        booted: float | None = None, now: float | None = None) -> None:
+    """A Mac with Lectern on it. `jobs` is (PID, last exit) by agent, None for one launchd does not know. `status` is what
+    the last fast pass wrote `age` minutes ago. `awake` is minutes since it woke, `booted` one that has not slept yet."""
+    box.env.update(USER="student", TZ=os.environ.get("TZ"))
+    jobs = {"": ("-", 0), ".nightly": ("-", 0), **(jobs or {})}
+    rows = ["PID\tStatus\tLabel", "812\t0\tcom.apple.Finder"]
+    for name, job in jobs.items():
+        label = name if name.startswith("com.") else AGENT + name
+        box.write(f"home/Library/LaunchAgents/{label}.plist", "")
+        rows += [f"{job[0]}\t{job[1]}\t{label}"] if job else []
+    box.plan("launchctl", {"list": "\n".join(rows) + "\n"})
+    woke, boot = (0, ago(booted, now)) if booted is not None else (ago(awake, now), ago(9999, now))
+    stub(box, "sysctl", f'[[ $2 == kern.waketime ]] && print "{{ sec = {woke}, usec = 81 }} Mon" || print "{{ sec = {boot}, usec = 9 }} Mon"')
+    if status is not None:
+        path = box.write(STATUS, "\n".join(["# transcribe_meetings.py, read by watchdog.sh", *status]) + "\n")
+        os.utime(path, (ago(age, now),) * 2)
+
+
+def watch(box: Box, *args, **kw) -> list[str]:
+    """One check, started the way launchd and the app start it: without Homebrew, which it has to outlive."""
+    env = {"PATH": box.env["PATH"].replace(":/opt/homebrew/bin:/usr/local/bin", ""), **kw.pop("env", {})}
+    done = box.run(["/bin/zsh", "-f", WATCHDOG, *args], env=env, **kw)
+    same(done.stderr, "", "errors from the watchdog")
+    return done.stdout.splitlines()
+
+
+def health(box: Box) -> list[str]:
+    return watch(box, "--dry-run")
+
+
+def notifications(box: Box) -> list[str]:
+    calls = [c["argv"] for c in box.calls("osascript")]
+    same([c[-2] for c in calls], ["Lectern needs a look"] * len(calls), "titles")
+    return [c[-1] for c in calls]
+
+
+def later(box: Box, hours: float) -> None:
+    """The same Mac some hours on, by moving what the watchdog wrote down into the past."""
+    state = box.root / STATE
+    state.write_text(re.sub(r"\d{9,}", lambda m: str(int(m[0]) - round(hours * HOUR)), state.read_text()))
+
+
+AGENTS = {
+    "loaded": ({}, ["All good."]),
+    "running": ({"": ("4242", 0)}, ["All good."]),
+    "not-loaded": ({"": None}, ["meeting-transcriber is not loaded."]),
+    "failing": ({".nightly": ("-", 1)}, ["meeting-transcriber.nightly failed (exit 1)."]),
+    "failing-and-running-again": ({"": ("4242", 2)}, ["meeting-transcriber failed (exit 2)."]),
+    "cannot-start": ({"": ("-", 78), ".nightly": ("-", 78)},
+                     ["meeting-transcriber cannot start (exit 78).", "meeting-transcriber.nightly cannot start (exit 78)."]),
+    "refused-access": ({"": ("-", 77)}, ["meeting-transcriber was refused access (exit 77; Full Disk Access?)."]),
+    "killed": ({"": ("-", -9)}, ["meeting-transcriber was killed (signal 9)."]),
+    "phone-importers": ({"com.student.voicememo-import": ("-", 3), "com.student.voicememo-sync": None},
+                        ["voicememo-import failed (exit 3).", "voicememo-sync is not loaded."]),
+}
+
+
+def agents(box: Box, jobs: dict, want: list[str]):
+    "Each installed agent that launchd does not know, or whose last run failed, is named with the reason."
+    mac(box, jobs=jobs)
+    same(health(box), want, "what is wrong")
+
+
+for name, spec in AGENTS.items():
+    case("watchdog", f"agent-{name}", args=spec)(agents)
+
+
+# What the fast pass wrote, how the Mac was, and what is wrong. {n} is the time n minutes ago.
+LATE = {
+    "inbox-just-under": ({"status": ["inbox {124} Physics.m4a"]}, ["All good."]),
+    "inbox-one": ({"status": ["inbox {186} Eng Math/2026-11-04 14.10 Calculus.m4a", "inbox {30} new.m4a"]},
+                  ["1 recording has waited in Meetings/Inbox since {186}."]),
+    "inbox-many": ({"status": ["inbox {200} b.m4a", "inbox {900} a.m4a", "inbox {300} c.m4a"]},
+                   ["3 recordings have waited in Meetings/Inbox since {900}."]),
+    "inbox-judged-at-the-last-run": ({"status": ["inbox {190} a.m4a"], "age": 180},
+                                     ["The transcriber hasn't finished a run since {180}."]),
+    "draft-one": ({"status": ["draft {5760} 3000 Calculus/a.json", "draft {4000} 3000 Calculus/b.json"]},
+                  [f"1 lecture is still a fast draft {DRAFT_NOTE}"]),
+    "draft-many": ({"status": ["draft {5760} 3000 a.json", "draft {4330} 120 b.json"]},
+                   [f"2 lectures are still fast drafts {DRAFT_NOTE}"]),
+    "draft-too-short-to-matter": ({"status": ["draft {5760} 119 Voice memo 3000.json"]}, ["All good."]),
+    "draft-with-the-accurate-pass-off": ({"status": ["draft {5760} 3000 a.json", "accurate off"]}, ["All good."]),
+    "stale": ({"age": 65}, ["The transcriber hasn't finished a run since {65}."]),
+    "stale-just-under": ({"age": 55}, ["All good."]),
+    "stale-while-asleep": ({"age": 700, "awake": 50}, ["All good."]),
+    "stale-while-switched-off": ({"age": 700, "booted": 50}, ["All good."]),
+    "stale-never-slept": ({"age": 700, "booted": 90}, ["The transcriber hasn't finished a run since {700}."]),
+    "stale-while-transcribing": ({"age": 90, "jobs": {"": ("4242", 0)}}, ["All good."]),
+    "never-ran": ({"status": None}, ["The transcriber has never written ~/Library/Caches/meeting-transcriber.status."]),
+}
+
+
+def late(box: Box, given: dict, want: list[str]):
+    "Recordings that wait too long, drafts that stay drafts and a fast pass that stopped are reported, and nothing before its time."
+    now = time.time()
+
+    def filled(lines: list[str], show) -> list[str]:
+        return [re.sub(r"\{(\d+)\}", lambda m: show(ago(int(m[1]), now)), line) for line in lines]
+    if given.get("status"):
+        given = {**given, "status": filled(given["status"], str)}
+    mac(box, now=now, **given)
+    same(health(box), filled(want, clock), "what is wrong")
+
+
+for name, spec in LATE.items():
+    case("watchdog", name, args=spec)(late)
+
+
+@case("watchdog", "quiet-when-healthy")
+def quiet(box: Box):
+    "A check that finds nothing says nothing, in the log or as a notification."
+    mac(box)
+    same((watch(box), watch(box), notifications(box)), ([], [], []), "log lines and notifications")
+
+
+@case("watchdog", "second-check-notifies")
+def second_check(box: Box):
+    "A problem is written down on the first check and notified on the second, once, with every problem in one message, causes first."
+    waiting = ago(300)
+    mac(box, status=(f"inbox {waiting} a.m4a", f"draft {ago(9000)} 900 a.json"), jobs={"": ("-", 78), ".nightly": None})
+    problems = ["meeting-transcriber cannot start (exit 78).", "meeting-transcriber.nightly is not loaded.",
+                f"1 recording has waited in Meetings/Inbox since {clock(waiting)}.", f"1 lecture is still a fast draft {DRAFT_NOTE}"]
+    same([line[20:] for line in watch(box)], [f"watchdog: seen, will notify if still there next check: {p}" for p in problems], "the first check's log")
+    same(notifications(box), [], "notifications after one check")
+    same([line[20:] for line in watch(box)], ["watchdog: notify: " + " ".join(problems)], "the second check's log")
+    same(watch(box), [], "the third check's log")
+    same(notifications(box), [" ".join(problems)], "notifications after three checks")
+
+
+@case("watchdog", "repeats")
+def repeats(box: Box):
+    "The same problem is repeated after 6 hours, a late draft only after a day."
+    mac(box, status=(f"draft {ago(9000)} 900 a.json",), jobs={"": ("-", 1)})
+    failed, draft = "meeting-transcriber failed (exit 1).", f"1 lecture is still a fast draft {DRAFT_NOTE}"
+    watch(box), watch(box)
+    for hours in (5.9, 0.2, 5.9, 0.2, 12):
+        later(box, hours)
+        watch(box)
+    same(notifications(box), [f"{failed} {draft}", failed, failed, f"{failed} {draft}"], "notifications over a day")
+
+
+@case("watchdog", "recovery")
+def recovery(box: Box):
+    "A problem that went away is written down as cleared, and one that comes back has to be seen twice again."
+    mac(box, jobs={"": None})
+    watch(box), watch(box)
+    mac(box)
+    same([line[20:] for line in watch(box)], [f"watchdog: cleared: agent:{AGENT}"], "the log after the repair")
+    mac(box, jobs={"": None})
+    watch(box)
+    same(len(notifications(box)), 1, "notifications before the second check")
+    watch(box)
+    same(notifications(box), ["meeting-transcriber is not loaded."] * 2, "notifications")
+
+
+@case("watchdog", "dry-run-leaves-no-trace")
+def dry_run(box: Box):
+    "Looking (Overview does it all day) neither notifies nor counts as a check."
+    mac(box, jobs={"": None})
+    watch(box)
+    before = snapshot(box.home)
+    same((health(box), health(box)), (["meeting-transcriber is not loaded."],) * 2, "what is wrong")
+    same((snapshot(box.home) == before, notifications(box)), (True, []), "home folder unchanged, and notifications")
+
+
+@case("watchdog", "fresh-mac")
+def fresh_mac(box: Box):
+    "Before the agents and the caches folder exist, there is nothing to be wrong yet, and a check still works."
+    mac(box, status=None, awake=20)
+    shutil.rmtree(box.home / "Library")
+    same((health(box), watch(box), notifications(box)), (["All good."], [], []), "report, log and notifications")
+
+
+@case("watchdog", "damaged-state")
+def damaged_state(box: Box):
+    "Notes cut off by a full disk do not silence it."
+    mac(box, jobs={"": None})
+    box.write(STATE, f"inbox\t{ago(90)}\t0\nagent:{AGENT}\t{str(ago(30))[:5]}")
+    watch(box), watch(box)
+    same(notifications(box), ["meeting-transcriber is not loaded."], "notifications")
+
+
+def aged(box: Box, name: str, minutes: float) -> Path:
+    """A fast draft in Transcripts that has been there for a while."""
+    path = box.json(f"meetings/Transcripts/{name}", {"status": "draft", "engine": "cohere", "duration": 3000, "turns": [], "source": "gone.m4a"})
+    os.utime(path, (ago(minutes),) * 2)
+    return path
+
+
+def waited(box: Box, hours: float) -> int:
+    """As if the recording in the Inbox had come in that much earlier. A file's arrival time cannot be set. Returns when that was."""
+    path, back = box.root / STATUS, round(hours * HOUR)
+    path.write_text(re.sub(r"(?m)^inbox (\d+)", lambda m: f"inbox {int(m[1]) - back}", path.read_text()))
+    return next((int(line.split()[1]) for line in path.read_text().splitlines() if line.startswith("inbox ")), 0)
+
+
+@case("watchdog", "reads-the-pipelines-status")
+def with_pipeline(box: Box):
+    "What a real fast pass leaves waiting and still in draft is what the watchdog reports."
+    mac(box, status=None)
+    box.env.pop("CACHES_DIR")   # on a real Mac both use ~/Library/Caches
+    aged(box, "Calculus/2026-11-04 14.10 Calculus.json", 4 * 24 * 60)
+    tone(box.inbox / "Eng Math" / "Week 3 (2 people).m4a")
+    box.plan("pmset", {"ac": False})
+    box.pipeline(env={"TRANSCRIBE_WHEN": "plugged"})
+    came = waited(box, 3)
+    same(health(box), [f"1 recording has waited in Meetings/Inbox since {clock(came)}.", f"1 lecture is still a fast draft {DRAFT_NOTE}"],
+         "what is wrong")
+
+
+# ---------------------------------------------------------------- the watchdog's own agent
+
+
+def agent_plist(program: Path, **knobs) -> dict:
+    log = "Library/Logs/meeting-transcriber.log"
+    return {"Label": f"{AGENT}.watchdog", "ProgramArguments": ["/bin/zsh", "-f", str(program)],
+            "EnvironmentVariables": {"PATH": SYSTEM_PATH, "STUCK_MINUTES": "120", "STALE_MINUTES": "60", "DRAFT_DAYS": "3",
+                                     "REPEAT_HOURS": "6", **knobs},
+            "StartInterval": 1800, "RunAtLoad": True, "StandardOutPath": log, "StandardErrorPath": log}
+
+
+def installed(box: Box) -> dict:
+    path = box.home / f"Library/LaunchAgents/{AGENT}.watchdog.plist"
+    box.run(["/usr/bin/plutil", "-lint", path])
+    made = plistlib.loads(path.read_bytes())
+    for key in ("StandardOutPath", "StandardErrorPath"):
+        made[key] = str(Path(made[key]).relative_to(box.home))
+    return made
+
+
+@case("watchdog", "install")
+def install_watchdog(box: Box):
+    "--install writes the agent launchd needs (every 30 minutes, no Homebrew), loads it, and doing it again changes nothing."
+    mac(box)
+    stub(box, "launchctl", "[[ $1 == bootout ]] && exit 3; exit 0")
+    said = watch(box, "--install")
+    same(installed(box), agent_plist(WATCHDOG), "the agent")
+    same(len(said), 1, "lines printed")
+    expect(said[0].startswith(f"Installed {AGENT}.watchdog "), said[0])
+    before = snapshot(box.home)
+    watch(box, "--install")
+    expect(snapshot(box.home) == before, "the second --install changed something")
+    domain, plist = f"gui/{os.getuid()}", box.home / f"Library/LaunchAgents/{AGENT}.watchdog.plist"
+    same(stub_calls(box), [f"launchctl bootout {domain}/{AGENT}.watchdog", f"launchctl bootstrap {domain} {plist}"] * 2, "launchctl calls")
+
+
+@case("watchdog", "install-keeps-thresholds")
+def install_keeps(box: Box):
+    "A new Lectern keeps the thresholds chosen in Advanced settings…, and one given on the command line replaces only itself."
+    mac(box)
+    path = box.home / f"Library/LaunchAgents/{AGENT}.watchdog.plist"
+    path.write_bytes(plistlib.dumps({"Label": f"{AGENT}.watchdog", "ProgramArguments": ["/bin/zsh", "/Old/Lectern.app/watchdog.sh"],
+                                     "EnvironmentVariables": {"STUCK_MINUTES": "200", "STALE_MINUTES": "90", "DRAFT_DAYS": "5", "REPEAT_HOURS": "12"}}))
+    watch(box, "--install")
+    chosen = {"STUCK_MINUTES": "200", "STALE_MINUTES": "90", "DRAFT_DAYS": "5", "REPEAT_HOURS": "12"}
+    same(installed(box), agent_plist(WATCHDOG, **chosen), "the agent")
+    watch(box, "--install", env={"DRAFT_DAYS": "9"})
+    same(installed(box), agent_plist(WATCHDOG, **{**chosen, "DRAFT_DAYS": "9"}), "the agent after DRAFT_DAYS=9")
+
+
+@case("watchdog", "install-refused")
+def install_refused(box: Box):
+    "When launchd does not take the agent, --install fails and does not claim it worked."
+    mac(box)
+    box.plan("launchctl", {"exit": 5})
+    same(watch(box, "--install", ok=False), [], "what it said")
+
+
+@case("watchdog", "install-from-a-folder-with-an-ampersand", known="--install writes the folder into the plist unescaped, so an & in its name makes a broken agent")
+def install_ampersand(box: Box):
+    "The folder Lectern lies in may have any name."
+    mac(box)
+    script = shutil.copy(WATCHDOG, box.write("R&D/watchdog.sh", ""))
+    box.run(["/bin/zsh", "-f", script, "--install"])
+    same(installed(box), agent_plist(script), "the agent")
+
+
+@case("watchdog", "dry-run-uses-the-chosen-thresholds",
+      known="--dry-run (Overview's health) uses the default thresholds, not the ones Advanced settings… saved in the agent")
+def dry_run_thresholds(box: Box):
+    "Overview and the notifications judge by the same thresholds: the ones chosen in Advanced settings…."
+    mac(box, status=(f"draft {ago(4 * 24 * 60)} 3000 a.json", f"inbox {ago(180)} a.m4a"))
+    watch(box, "--install", env={"DRAFT_DAYS": "5", "STUCK_MINUTES": "200"})
+    chosen = {k: v for k, v in installed(box)["EnvironmentVariables"].items() if k != "PATH"}
+    same(watch(box, env=chosen), [], "the check launchd runs")
+    same(health(box), ["All good."], "what Overview shows")
+
+
+@case("watchdog", "waiting-for-the-night-is-not-stuck",
+      known="with Transcribe: Overnight, a recording that waits for the night is reported as stuck after two hours")
+def waiting_for_night(box: Box):
+    "A recording that waits because the user chose to transcribe overnight is not a problem."
+    mac(box, status=None)
+    box.env.pop("CACHES_DIR")
+    tone(box.inbox / "2026-11-04 10.10 Calculus.m4a")
+    box.pipeline(env={"TRANSCRIBE_WHEN": "overnight", "NIGHT_START": "0", "NIGHT_END": "0"})
+    waited(box, 3)
+    same(health(box), ["All good."], "what is wrong")
+
+
+@case("watchdog", "hung-fast-pass", known="a fast pass that never ends is not reported: while the agent has a PID, the watchdog does not look at how long ago a run finished, however long that is")
+def hung_pass(box: Box):
+    "A fast pass that has been running since yesterday and finished nothing is reported."
+    mac(box, age=30 * 60, awake=40 * 60, jobs={"": (1, 0)})
+    expect(health(box) != ["All good."], "All good, 30 hours after the last run finished")
+
+
+@case("watchdog", "unreachable-gpu-host")
+def unreachable_host(box: Box):
+    "While the GPU machine cannot be reached the draft stays as it was, and after 3 days the watchdog says so."
+    mac(box, status=None)
+    box.env.pop("CACHES_DIR")
+    stub(box, "ssh", "print -u2 'ssh: connect to host gpu port 22: Operation timed out'; exit 255")
+    tone(box.meetings / "Processed/gone.m4a")
+    draft = aged(box, "Calculus/2026-11-04 14.10 Calculus.json", 4 * 24 * 60)
+    said = box.pipeline("--nightly", "--force", env={"ACCURATE_HOST": "gpu"}).stdout
+    expect("gpu unreachable, drafts wait for it" in said, said)
+    same(load_json(draft)["status"], "draft", "what the transcript is")
+    box.pipeline(env={"ACCURATE_HOST": "gpu"})
+    same(health(box), [f"1 lecture is still a fast draft {DRAFT_NOTE}"], "what is wrong")
+
+
+@case("watchdog", "lock-left-behind")
+def lock_left(box: Box):
+    "The lock file of a run that was killed does not keep the next run from finishing."
+    mac(box, age=600)
+    box.env.pop("CACHES_DIR")
+    for name in ("meeting-transcriber.lock", "meeting-transcriber-nightly.lock"):
+        box.write(f"home/Library/Caches/{name}", "4242")
+    expect(health(box) != ["All good."], "the fast pass has not run for ten hours and nothing is wrong")
+    box.pipeline()
+    same(health(box), ["All good."], "what is wrong after a run")
+
+
+# ---------------------------------------------------------------- installers
+
+
+@case("install", "scripts-parse")
+def scripts_parse(box: Box):
+    "Every script in the repo is valid for the shell its first line names, and can be started."
+    listed = subprocess.run(["/usr/bin/git", "-C", REPO, "ls-files", "-z"], capture_output=True, text=True, check=True).stdout
+    checked, wrong = [], []
+    for name in filter(None, listed.split("\0")):
+        path = REPO / name
+        first = path.read_bytes()[:40].split(b"\n")[0].decode(errors="replace") if path.is_file() else ""
+        shell = re.match(r"#!\s*(/bin/(?:zsh|bash|sh))\b", first)
+        if not shell and not name.endswith(".sh"):
+            continue
+        checked.append(name)
+        if not shell or not os.access(path, os.X_OK):
+            wrong.append(f"{name} cannot be started")
+        elif (done := box.run([shell[1], "-n", path], ok=None)).returncode or done.stderr:
+            wrong.append(done.stderr.strip())
+    same(wrong, [], "scripts with an error")
+    expect({"install.sh", "watchdog.sh", "record-meeting", "app/build.sh"} <= set(checked), f"only looked at {checked}")
+
+
+def installer(box: Box, *, agents: str = "", build: str = "", app: str = "") -> list:
+    """install.sh with stand-ins for the parts that build. Building "installs" an app that notes how it is started."""
+    box.env["USER"] = "student"
+    script = copy_script(box, "install.sh")
+    stub(box, "install-agents.sh", agents, at="repo")
+    stub(box, "Lectern", app, at="built")
+    stub(box, "build.sh", build or f"mkdir -p ~/Applications/Lectern.app/Contents/MacOS; cp {box.root}/built/Lectern ~/Applications/Lectern.app/Contents/MacOS/",
+         at="repo/app")
+    return ["/bin/zsh", script]
+
+
+@case("install", "first-time")
+def first_time(box: Box):
+    "The first install builds FluidAudio, then the app to start at login, and does not make up choices."
+    said = box.run(installer(box)).stdout
+    same(stub_calls(box), ["install-agents.sh ", "build.sh --login"], "steps")
+    expect("Lectern is installed." in said and "Recordings:" not in said, said)
+    same([f for f in box.files(box.home) if not f.startswith("Applications/")], [], "other files in the home folder")
+
+
+@case("install", "again-keeps-settings")
+def again(box: Box):
+    "Installing again applies the choices already saved, leaves their file alone, and says where recordings go."
+    saved = box.json("home/Library/Application Support/Lectern/setup.json", {"completed": True, "fastModel": "v2", "save": "folder", "meetingsDir": "~/Lectures"})
+    before = saved.read_bytes()
+    command = installer(box)
+    (box.home / "Library/LaunchAgents" / f"{AGENT}.plist").write_bytes(
+        plistlib.dumps({"Label": AGENT, "EnvironmentVariables": {"MEETINGS_DIR": "/Users/student/My Lectures"}}))
+    for _ in range(2):
+        said = box.run(command).stdout
+        expect("  Recordings: /Users/student/My Lectures/Inbox   Log:" in said, said)
+    same(stub_calls(box), ["install-agents.sh ", "build.sh --login", "Lectern --apply-setup"] * 2, "steps")
+    same(saved.read_bytes(), before, "setup.json")
+
+
+@case("install", "settings-from-before-the-rename")
+def old_settings(box: Box):
+    "Choices saved when the app was called MeetingRecorder are still applied."
+    box.json("home/Library/Application Support/MeetingRecorder/setup.json", {"completed": True})
+    box.run(installer(box))
+    same(stub_calls(box)[2:], ["Lectern --apply-setup"], "steps after the build")
+
+
+@case("install", "settings-cannot-be-applied")
+def not_applied(box: Box):
+    "If the saved choices cannot be applied, the app is still installed and the user is told where to set them."
+    box.json("home/Library/Application Support/Lectern/setup.json", {"completed": True})
+    done = box.run(installer(box, app="exit 1"))
+    expect("open Set up… in the app" in done.stderr and "Lectern is installed." in done.stdout, done.stderr + done.stdout)
+
+
+@case("install", "app-not-built")
+def app_not_built(box: Box):
+    "When the app cannot be installed, for example during a recording, install.sh fails, says how to go on, and claims nothing."
+    done = box.run(installer(box, build="exit 1"), ok=False)
+    same((done.stdout, done.stderr), ("", "The app was built but not installed (see above). Run app/build.sh --login when it can be.\n"), "what it said")
+
+
+@case("install", "tools-not-built")
+def tools_not_built(box: Box):
+    "Without FluidAudio no app is built, because it could not transcribe."
+    same((box.run(installer(box, agents="exit 1"), ok=False).stdout, stub_calls(box)), ("", ["install-agents.sh "]), "output and steps")
+
+
+# install-agents.sh: FluidAudio from a local git repository instead of GitHub, "built" by a stand-in for swift.
+
+SERVE_SOURCE = "Sources/FluidAudioCLI/Commands/ASR/Cohere/CohereTranscribeCommand.swift"
+SERVE = 'let serve = arguments[0] == "--serve"'
+CLI = "repo/vendor/FluidAudio/.build/release/fluidaudiocli"
+
+
+def git(box: Box, folder: Path, *args) -> str:
+    return box.run(["/usr/bin/git", "-C", folder, "-c", "user.name=t", "-c", "user.email=t@example.com", *args]).stdout.strip()
+
+
+def release_upstream(box: Box, models: str) -> None:
+    """A FluidAudio on the "internet" that knows these models. The file Lectern patches is rebuilt from the patch itself."""
+    source: list[str] = []
+    for line in (REPO / "patches/fluidaudio-cohere-serve.patch").read_text().splitlines():
+        if hunk := re.match(r"@@ -(\d+)", line):
+            source += ["//"] * (int(hunk[1]) - 1 - len(source))
+        elif source and not line.startswith("+"):
+            source.append(line[1:])
+    upstream = box.root / "upstream"
+    box.write(f"upstream/{SERVE_SOURCE}", "\n".join(source) + "\n")
+    box.write("upstream/models", models + "\n")
+    if not (upstream / ".git").exists():
+        git(box, upstream, "init", "-q", "-b", "main")
+    git(box, upstream, "add", "-A")
+    git(box, upstream, "commit", "-q", "-m", models)
+    box.write("home/.gitconfig", f'[url "file://{upstream}"]\n\tinsteadOf = https://github.com/FluidInference/FluidAudio\n')
+
+
+def tools_installer(box: Box, swift: str = "") -> list:
+    script = copy_script(box, "install-agents.sh")
+    box.write("repo/patches/fluidaudio-cohere-serve.patch", (REPO / "patches/fluidaudio-cohere-serve.patch").read_text())
+    stub(box, "swift", swift or "mkdir -p .build/release; print -r -- \"#!/bin/zsh -f\nprint 'models: $(<models)'\" > .build/release/fluidaudiocli; chmod +x .build/release/fluidaudiocli")
+    return ["/bin/zsh", script]
+
+
+@case("install", "tools-first-time")
+def tools_first(box: Box):
+    "FluidAudio is fetched, given the --serve the live draft needs, and built once. A second run needs no internet and builds nothing."
+    release_upstream(box, "2.0-nano")
+    command = tools_installer(box)
+    box.run(command)
+    same(box.run([box.root / CLI]).stdout, "models: 2.0-nano\n", "the program that was built")
+    source = (box.root / "repo/vendor/FluidAudio" / SERVE_SOURCE).read_text()
+    same(source.count(SERVE), 1, "times --serve was added")
+    shutil.rmtree(box.root / "upstream")
+    same(box.run(command).stderr, "", "warnings from the second run")
+    same(stub_calls(box), ["swift build -c release --product fluidaudiocli"], "builds")
+
+
+@case("install", "tools-built-without-serve")
+def tools_old_build(box: Box):
+    "A FluidAudio that was built before the live draft needed --serve gets it and is built again."
+    release_upstream(box, "2.0-nano")
+    command = tools_installer(box, "mkdir -p .build/release; print -r -- \"#!/bin/zsh -f\nprint 'models: 2.0-nano, serve: $(grep -c -- --serve " + SERVE_SOURCE + ")'\" > .build/release/fluidaudiocli; chmod +x .build/release/fluidaudiocli")
+    git(box, box.root, "clone", "-q", "https://github.com/FluidInference/FluidAudio", "repo/vendor/FluidAudio")
+    box.run([box.root / "stubs/swift", "build"], cwd=box.root / "repo/vendor/FluidAudio")
+    same(box.run([box.root / CLI]).stdout, "models: 2.0-nano, serve: 0\n", "the program from before")
+    box.run(command)
+    expect(not box.run([box.root / CLI]).stdout.endswith(" 0\n"), "the program is still the one without --serve")
+
+
+@case("install", "tools-update", known="install.sh cannot be run again once FluidAudio has a newer commit: the check for Cohere 2.0 never matches the real CLI's --help, so every rerun tries to update, and fetch --depth 1 plus merge --ff-only fails with unrelated histories")
+def tools_update(box: Box):
+    "A FluidAudio from before Cohere 2.0 is updated and rebuilt with --serve."
+    release_upstream(box, "1.0")
+    command = tools_installer(box)
+    box.run(command)
+    release_upstream(box, "2.0-nano")
+    box.run(command)
+    same(box.run([box.root / CLI]).stdout, "models: 2.0-nano\n", "the program after the update")
+    same((box.root / "repo/vendor/FluidAudio" / SERVE_SOURCE).read_text().count(SERVE), 1, "times --serve was added")
+
+
+@case("install", "tools-update-offline")
+def tools_update_offline(box: Box):
+    "Without internet the update fails and the older FluidAudio is still there and works."
+    release_upstream(box, "1.0")
+    command = tools_installer(box)
+    box.run(command)
+    shutil.rmtree(box.root / "upstream")
+    expect("is ready" not in box.run(command, ok=False).stdout, "it says FluidAudio is ready")
+    same(box.run([box.root / CLI]).stdout, "models: 1.0\n", "the older program")
+
+
+@case("install", "tools-do-not-compile")
+def tools_broken(box: Box):
+    "When FluidAudio does not compile, the compiler's words are shown and nothing says it is ready."
+    release_upstream(box, "2.0-nano")
+    done = box.run(tools_installer(box, swift="print 'error: no such module CoreML'; exit 1"), ok=False)
+    expect("error: no such module CoreML" in done.stderr and "is ready" not in done.stdout, done.stdout + done.stderr)
+    same((box.root / CLI).exists(), False, "a program is there")
+
+
+@case("install", "no-command-line-tools")
+def no_compiler(box: Box):
+    "Without Apple's Command Line Tools it says how to get them and downloads nothing."
+    release_upstream(box, "2.0-nano")
+    command = tools_installer(box)
+    copy_script(box, "install-agents.sh", {"/usr/bin/xcode-select -p >": f"{stub(box, 'xcode-select', 'exit 2')} -p >"})
+    done = box.run(command, ok=False)
+    expect("xcode-select --install" in done.stderr, done.stderr)
+    same((box.root / "repo/vendor").exists(), False, "something was downloaded")
+
+
+# install-runtime.sh and install-accurate.sh: a "web" folder instead of the internet, and small archives with the same insides.
+
+FAKE_PYTHON = """#!/bin/zsh -f
+root="${0:A:h:h}"
+[[ -f "$root/lib/python3.12/os.py" ]] || { print -u2 "Fatal Python error: Failed to import encodings module"; exit 1 }
+[[ "$1 $2" == "-m venv" ]] || exit 0
+mkdir -p "$3/bin" "$3/site"
+print -r -- '#!/bin/zsh -f
+PYTHONPATH="${0:A:h:h}/site" exec /usr/bin/python3 "$@"' > "$3/bin/python"
+chmod +x "$3/bin/python"
+[[ -e "$BED_CALLS/no-pip" ]] && { print -u2 "Error: ensurepip returned non-zero exit status 1."; exit 1 }
+print -r -- '#!/bin/zsh -f
+print -r -- "pip $*" >> "$BED_CALLS/stubs.log"
+mkdir -p "${0:A:h:h}/site/mlx_audio/stt/models/$(<$BED_CALLS/mlx)" && touch "${0:A:h:h}/site/mlx_audio/__init__.py"
+[[ -e "$BED_CALLS/full" ]] && { print -u2 "ERROR: Could not install packages due to an OSError: No space left on device"; exit 1 }
+exit 0' > "$3/bin/pip"
+chmod +x "$3/bin/pip"
+"""
+RUNTIME = ["bin/ffmpeg", "bin/ffprobe", "python/bin/python3", "python/lib/python3.12/os.py"]
+DOWNLOADS = {"cpython": [], "ffmpeg": RUNTIME[2:], "ffprobe": ["bin/ffmpeg", *RUNTIME[2:]]}   # each, and what is installed before it
+
+
+def runtime(box: Box, script: str = "install-runtime.sh", uses: str = "Lectern", **env) -> list:
+    """The installer with its pinned checksums changed to those of the small archives, and curl that copies from web/."""
+    web, text = box.root / "web", (REPO / "install-runtime.sh").read_text()
+    web.mkdir()
+    python = web / unquote(re.search(r'PY_URL="(.*)"', text)[1].rsplit("/", 1)[1])
+    box.write("make/python/lib/python3.12/os.py", "")
+    box.write("make/python/bin/python3", FAKE_PYTHON).chmod(0o755)
+    with tarfile.open(python, "w:gz") as tar:   # programs first, as in the real one
+        tar.add(box.root / "make/python/bin", "python/bin")
+        tar.add(box.root / "make/python/lib", "python/lib")
+    swaps = {re.search(r'PY_SHA="(\w+)"', text)[1]: sha256(python.read_bytes()).hexdigest()}
+    for tool in ("ffmpeg", "ffprobe"):
+        inside = zipfile.ZipInfo(tool)
+        inside.external_attr = 0o100755 << 16   # the real zip's ffmpeg can be started too
+        with zipfile.ZipFile(web / f"{tool}.zip", "w") as z:
+            z.writestr(inside, f"#!/bin/zsh -f\nprint '{tool} version 9.1'\n" + "# the rest of the program\n" * 50 + "exit 0\n")
+        swaps[re.search(rf"install_static {tool} (\w+)", text)[1]] = sha256((web / f"{tool}.zip").read_bytes()).hexdigest()
+    copy_script(box, "install-runtime.sh", swaps)
+    stub(box, "curl", """dest="${@[$(( ${@[(i)-o]} + 1 ))]}" url="${@[-1]}" name="${${@[-1]:t}//\\%2B/+}"
+[[ -f web/$name ]] || { print -u2 "curl: (6) Could not resolve host: ${${url#https://}%%/*}"; exit 6 }
+cp "web/$name" "$dest\"""")
+    box.write("calls/mlx", "cohere_asr_v2")
+    box.env["LECTERN_SUPPORT"] = None
+    if script != "install-runtime.sh":
+        copy_script(box, script)
+    return ["/bin/zsh", box.root / "repo" / script]
+
+
+def have(box: Box, support: str = "Lectern") -> list[str]:
+    """What is installed, without the downloads that are kept."""
+    folder = box.home / "Library/Application Support" / support / "runtime"
+    return [f for f in box.files(folder) if not f.startswith("cache/")] if folder.exists() else []
+
+
+def downloads(box: Box) -> list[str]:
+    return [line.split("/")[-1] for line in stub_calls(box) if line.startswith("curl ")]
+
+
+def works(box: Box) -> None:
+    same(have(box), RUNTIME, "what is installed")
+    for program in RUNTIME[:3]:
+        box.run([box.home / "Library/Application Support/Lectern/runtime" / program, "-version"])
+
+
+@case("install", "runtime")
+def runtime_first(box: Box):
+    "Python and ffmpeg land in Lectern's own folder and nowhere else, and a second run downloads and changes nothing."
+    command = runtime(box)
+    box.run(command)
+    works(box)
+    same([f for f in box.files(box.home) if not f.startswith("Library/Application Support/Lectern/runtime/")], [], "files elsewhere")
+    same(len(downloads(box)), 3, "downloads")
+    before = snapshot(box.home)
+    box.run(command)
+    same((snapshot(box.home) == before, len(downloads(box))), (True, 3), "unchanged by a second run, and downloads")
+
+
+def no_download(box: Box, part: str, damaged: bool):
+    "A download that fails, or arrives damaged, installs nothing of that program and fails, and the next run puts it right."
+    command = runtime(box)
+    file = next(p for p in (box.root / "web").iterdir() if p.name.startswith(part))
+    good = file.read_bytes()
+    file.write_bytes(good + b"changed on the way") if damaged else file.unlink()   # it would still unpack
+    done = box.run(command, ok=False)
+    expect("Python and ffmpeg are in" not in done.stdout, done.stdout)
+    same(have(box), DOWNLOADS[part], "what is installed")
+    file.write_bytes(good)
+    box.run(command)
+    works(box)
+
+
+for part in DOWNLOADS:
+    for how in ("missing", "damaged"):
+        case("install", f"runtime-{part}-{how}", args=(part, how == "damaged"))(no_download)
+
+
+@case("install", "runtime-damaged-cache")
+def damaged_cache(box: Box):
+    "A download that was damaged after it was kept is fetched again, not unpacked."
+    command = runtime(box)
+    box.run(command)
+    support = box.home / "Library/Application Support/Lectern/runtime"
+    for kept in (support / "cache").glob("*.*"):
+        if kept.is_file():
+            kept.write_bytes(b"damaged")
+    shutil.rmtree(support / "python")
+    shutil.rmtree(support / "bin")
+    box.run(command)
+    works(box)
+
+
+@case("install", "runtime-python-half-unpacked",
+      known="a Python that was unpacked halfway is kept for good: the next run only looks for bin/python3")
+def half_python(box: Box):
+    "When the disk fills up while Python is unpacked, the next run unpacks it again."
+    command = runtime(box)
+    tar = stub(box, "tar", '/usr/bin/tar "$@"; rm -rf ~/Library/Application\\ Support/Lectern/runtime/python/lib; print -u2 "tar: Write failed: No space left on device"; exit 1')
+    box.run(command, ok=False)
+    tar.unlink()
+    box.run(command)
+    works(box)
+
+
+@case("install", "runtime-ffmpeg-half-copied",
+      known="an ffmpeg that was copied halfway is kept for good: the next run only looks whether the file can be started")
+def half_ffmpeg(box: Box):
+    "When the disk fills up while ffmpeg is copied, the next run copies it again."
+    command = runtime(box)
+    cp = stub(box, "cp", 'if [[ "$2" != */runtime/bin/ffmpeg ]]; then exec /bin/cp "$@"; fi\n/bin/cp "$1" "$2"; print "exit 1" > "$2"; print -u2 "cp: $2: No space left on device"; exit 1')
+    box.run(command, ok=False)
+    cp.unlink()
+    box.run(command)
+    works(box)
+
+
+@case("install", "runtime-before-the-rename")
+def runtime_old_folder(box: Box):
+    "A Mac that still has the MeetingRecorder folder gets the tools there, not in a second folder."
+    old = box.write("home/Library/Application Support/MeetingRecorder/setup.json", "{}").parent
+    box.run(runtime(box))
+    same((have(box, "MeetingRecorder"), sorted(p.name for p in old.parent.iterdir())), (RUNTIME, ["MeetingRecorder"]), "installed files and folders")
+
+
+@case("install", "runtime-intel")
+def runtime_intel(box: Box):
+    "On an Intel Mac it says the tools are for Apple Silicon and creates nothing."
+    command = runtime(box)
+    stub(box, "uname", "print x86_64")
+    expect("Apple Silicon" in box.run(command, ok=False).stderr, "it does not say why")
+    same((have(box), downloads(box)), ([], []), "installed files and downloads")
+
+
+VENV = "Library/Application Support/Lectern/venv"
+PIP = "pip install -q -U mlx-audio>=0.6.11 soundfile sentencepiece mlx-lm"
+
+
+@case("install", "accurate")
+def accurate(box: Box):
+    "The accurate pass's tools go into Lectern's venv, made with Lectern's own Python. A second run keeps the venv."
+    command = runtime(box, "install-accurate.sh")
+    box.run(command)
+    works(box)
+    kept = box.write(f"home/{VENV}/site/downloaded-before", "")
+    same(box.run(command).stdout.splitlines()[-1][-5:], " done", "the last line")
+    expect(kept.exists(), "the venv was made again")
+    same([c for c in stub_calls(box) if c.startswith("pip ")], [PIP] * 2, "pip calls")
+
+
+@case("install", "accurate-half-installed")
+def accurate_half(box: Box):
+    "When only some of the packages could be installed it fails, and the next launch finishes the job."
+    command = runtime(box, "install-accurate.sh")
+    full = box.write("calls/full", "")
+    same("done" in box.run(command, ok=False).stdout, False, "it says done")
+    full.unlink()
+    same(box.run(command).stdout.splitlines()[-1][-5:], " done", "the last line")
+
+
+@case("install", "accurate-venv-half-made", known="a venv without pip is kept for good: the next run only looks for bin/python, then cannot find pip")
+def half_venv(box: Box):
+    "When making the venv is interrupted before pip is in it, the next launch makes it again."
+    command = runtime(box, "install-accurate.sh")
+    broken = box.write("calls/no-pip", "")
+    box.run(command, ok=False)
+    broken.unlink()
+    box.run(command)
+
+
+@case("install", "accurate-too-old")
+def accurate_old(box: Box):
+    "An mlx-audio without Cohere Transcribe 2 is refused in words."
+    command = runtime(box, "install-accurate.sh")
+    box.write("calls/mlx", "cohere_asr")
+    expect("mlx-audio is too old for Cohere Transcribe 2" in box.run(command, ok=False).stderr, "it does not say why")
+
+
+@case("install", "accurate-without-python")
+def accurate_no_python(box: Box):
+    "Without Lectern's Python nothing else is attempted, least of all with the Python of this Mac."
+    command = runtime(box, "install-accurate.sh")
+    shutil.rmtree(box.root / "web")
+    box.run(command, ok=False)
+    same(((box.home / VENV).exists(), [c for c in stub_calls(box) if c.startswith("pip ")]), (False, []), "a venv, and pip calls")
+
+
+# record-meeting, with a stand-in for the microphone
+
+RECORDER = """for last; do :; done
+[[ "$last" == *.m4a ]] || { print -u2 "[AVFoundation indev @ 0x1] AVFoundation audio devices:\n[AVFoundation indev @ 0x1] [0] MacBook Pro Microphone"; exit 251 }
+print -r -- "half" > "$last"
+trap 'print -r -- "sound" > "$last"; exit 255' INT
+print -r -- "$last" > "$BED_CALLS/recording"
+while :; do sleep 0.05; done"""
+ONE_SOUND = 'print -r -- "sound" > "${@[-1]}"; exit 255'
+# A shell started in the background of another ignores Ctrl-C, and so would everything below it.
+HEARS_CTRL_C = [sys.executable, "-c", "import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execv(sys.argv[1], sys.argv[1:])"]
+
+
+def microphone(box: Box, ffmpeg: str = RECORDER, at: str = "stubs") -> None:
+    """The stand-in, and a temporary folder inside the sandbox, because a recording that is lost stays there."""
+    box.env.update(USER="student", TZ=os.environ.get("TZ"))
+    stub(box, "ffmpeg", ffmpeg, at=at)
+    stub(box, "mktemp", f"mkdir -p {box.root}/tmp; print {box.root}/tmp")
+
+
+def record(box: Box, *args) -> tuple[str, list[str]]:
+    """Start record-meeting and press Ctrl-C once it records. Returns the time in the name it chose, and what was in the Inbox by then."""
+    job = box.start([*HEARS_CTRL_C, "/bin/zsh", REPO / "record-meeting", *args])
+    part = Path(box.until("ffmpeg was not started", lambda: (box.calls_dir / "recording").exists() and (box.calls_dir / "recording").read_text().strip()))
+    inbox = box.files(box.inbox)
+    box.stop(job, signal.SIGINT)
+    return part.name[:16], inbox
+
+
+@case("install", "record-meeting",
+      known="Ctrl-C ends record-meeting together with ffmpeg, so the finished recording stays in a temporary folder and never reaches the Inbox (pressing q does save it)")
+def record_meeting(box: Box):
+    "Ctrl-C ends the recording and puts it in the Inbox under the name that was given, from the chosen microphone."
+    microphone(box)
+    box.env["MIC"] = "2"
+    at, _ = record(box, "Game night (5 people)")
+    expect(abs((datetime.now() - datetime.strptime(at, "%Y-%m-%d %H.%M")).total_seconds()) < 180, f"the name says {at}")
+    same(snapshot(box.inbox), {f"{at} Game night (5 people).m4a": b"sound\n"}, "in the Inbox")
+    expect(any(c.startswith("ffmpeg ") and " -f avfoundation -i :2 " in c for c in stub_calls(box)), f"another microphone: {stub_calls(box)}")
+
+
+@case("install", "record-meeting-nothing-half-written")
+def record_whole(box: Box):
+    "While it records, the Inbox stays empty, so the transcriber cannot start on half a file."
+    microphone(box)
+    same(record(box, "Calculus")[1], [], "in the Inbox while it records")
+
+
+@case("install", "record-meeting-breaks-off")
+def record_breaks_off(box: Box):
+    "When the recording ends with an error, for example because the microphone was unplugged, what was recorded is still saved."
+    microphone(box, ONE_SOUND)
+    done = box.run(["/bin/zsh", REPO / "record-meeting", "Calculus"], ok=None)
+    same([(name[17:], sound) for name, sound in snapshot(box.inbox).items()], [("Calculus.m4a", b"sound\n")], "in the Inbox")
+    expect(done.returncode == 0 and "Saved to Inbox: " in done.stdout, done.stdout + done.stderr)
+
+
+@case("install", "record-meeting-chosen-microphone")
+def record_chosen_microphone(box: Box):
+    "MIC= picks the microphone; without it the first one is recorded."
+    microphone(box, ONE_SOUND)
+    for mic in (None, "2"):
+        box.run(["/bin/zsh", REPO / "record-meeting"], ok=None, env={"MIC": mic})
+    same([re.search(r" -i (\S+) ", call)[1] for call in stub_calls(box) if call.startswith("ffmpeg ")], [":0", ":2"], "the microphones")
+
+
+@case("install", "record-meeting-no-microphone")
+def record_nothing(box: Box):
+    "When nothing could be recorded it fails and does not say it saved something."
+    microphone(box, "print -u2 'Input/output error'; exit 251")
+    done = box.run(["/bin/zsh", REPO / "record-meeting"], ok=False)
+    expect("Saved" not in done.stdout, done.stdout)
+    same(box.files(box.inbox), [], "in the Inbox")
+
+
+@case("install", "record-meeting-list")
+def record_list(box: Box):
+    "--list prints the microphones and records nothing."
+    microphone(box)
+    same(box.run(["/bin/zsh", REPO / "record-meeting", "--list"], ok=None).stdout.splitlines(),
+         ["[AVFoundation indev @ 0x1] AVFoundation audio devices:", "[AVFoundation indev @ 0x1] [0] MacBook Pro Microphone"], "the list")
+
+
+@case("install", "record-meeting-with-lecterns-ffmpeg",
+      known="record-meeting needs an ffmpeg on PATH; the one Lectern installs for itself is not found, so without Homebrew it cannot record")
+def record_private_ffmpeg(box: Box):
+    "It works on a Mac without Homebrew, with the ffmpeg Lectern installed for itself."
+    microphone(box, ONE_SOUND, at="home/Library/Application Support/Lectern/runtime/bin")
+    done = box.run(["/bin/zsh", REPO / "record-meeting", "Calculus"], ok=None, env={"PATH": f"{box.root}/stubs:{SYSTEM_PATH}"})
+    same(([f[17:] for f in box.files(box.inbox)], done.stderr), (["Calculus.m4a"], ""), "in the Inbox, and errors")
+
+
+@case("install", "record-meeting-chosen-folder",
+      known="record-meeting saves to iCloud Drive/Meetings unless MEETINGS_DIR is set by hand, also when Set up… chose another folder, so that recording is never transcribed")
+def record_chosen_folder(box: Box):
+    "The recording goes to the folder chosen in Set up…, the one that is being transcribed."
+    microphone(box, ONE_SOUND)
+    (box.home / f"Library/LaunchAgents/{AGENT}.plist").write_bytes(
+        plistlib.dumps({"Label": AGENT, "EnvironmentVariables": {"MEETINGS_DIR": str(box.meetings)}}))
+    box.json("home/Library/Application Support/Lectern/setup.json", {"completed": True, "save": "folder", "meetingsDir": str(box.meetings)})
+    box.run(["/bin/zsh", REPO / "record-meeting", "Calculus"], env={"MEETINGS_DIR": None})
+    same([f[17:] for f in box.files(box.inbox)], ["Calculus.m4a"], "in the chosen folder's Inbox")
+
+
+# ---------------------------------------------------------------- the built app
+
+CONTENTS = BUILT_APP / "Contents"
+BUNDLED = CONTENTS / "Resources/Pipeline"
+SITE = "https://julian-schwabecher.github.io/lectern/"
+CODE = "https://github.com/Julian-Schwabecher/lectern/"
+SPARKLE = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
+
+
+def info() -> dict:
+    return plistlib.loads((CONTENTS / "Info.plist").read_bytes())
+
+
+def feed(path: Path = DOCS / "appcast.xml") -> list[dict]:
+    """The releases in the update feed, in its order."""
+    releases = []
+    for item in ET.parse(path).getroot().iter("item"):
+        package = item.find("enclosure")
+        releases.append({
+            "title": item.findtext("title"), "version": item.findtext(SPARKLE + "shortVersionString"), "build": item.findtext(SPARKLE + "version"),
+            "at": parsedate_to_datetime(item.findtext("pubDate")), "notes": item.findtext("description").strip(),
+            "page": item.findtext(SPARKLE + "releaseNotesLink"), "all": item.findtext(SPARKLE + "fullReleaseNotesLink"),
+            "url": package.get("url"), "length": package.get("length"), "signature": package.get(SPARKLE + "edSignature")})
+    return releases
+
+
+def numbers(version: str) -> list[int]:
+    return [int(part) for part in version.split(".")]
+
+
+def programs() -> list[Path]:
+    """Every executable and library in the app."""
+    magic = (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
+    return [p for p in sorted(CONTENTS.rglob("*")) if p.is_file() and not p.is_symlink() and p.open("rb").read(4) in magic]
+
+
+@case("package", "signature")
+def signature(box: Box):
+    "The app and everything inside it is signed and unchanged since; macOS refuses to open it otherwise."
+    box.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", BUILT_APP])
+
+
+@case("package", "runs-on-the-promised-macos")
+def minimum_macos(box: Box):
+    "Every program in the app runs on Apple Silicon and on the oldest macOS that Info.plist and the docs promise."
+    promised = info()["LSMinimumSystemVersion"]
+    wrong = []
+    for program in programs():
+        name = str(program.relative_to(CONTENTS))
+        built = box.run(["/usr/bin/vtool", "-arch", "arm64", "-show-build", program], ok=None).stdout
+        needs = re.search(r"(?:minos|version) (\d+\.\d+)", built)
+        if not needs or numbers(needs[1]) > numbers(promised):
+            wrong.append(f"{name} needs {needs[1] if needs else 'another processor'}")
+    same(wrong, [], f"programs that do not run on macOS {promised}")
+    expect({"MacOS/Lectern", "MacOS/embed", "MacOS/fluidaudiocli"} <= {str(p.relative_to(CONTENTS)) for p in programs()}, "a program is missing")
+    for page in (REPO / "README.md", DOCS / "guide/sections/install.md", DOCS / "index.html"):
+        expect(f"macOS {promised.split('.')[0]} or later" in page.read_text(), f"{page.name} promises another macOS")
+
+
+@case("package", "info-plist")
+def info_plist(box: Box):
+    "The app says what it is, why it asks for the microphone, the calendar and the screen, and where its updates come from."
+    made, source = info(), plistlib.loads((APP / "Info.plist").read_bytes())
+    same({**made, "CFBundleIdentifier": ""}, {**source, "CFBundleIdentifier": ""}, "Info.plist, apart from the bundle ID")
+    expect(re.fullmatch(r"com\.[\w-]+\.meeting-recorder", made["CFBundleIdentifier"]), made["CFBundleIdentifier"])
+    for key in ("NSMicrophoneUsageDescription", "NSCalendarsFullAccessUsageDescription", "NSCalendarsUsageDescription",
+                "NSScreenCaptureUsageDescription", "NSAudioCaptureUsageDescription"):
+        expect(made.get(key, "").startswith("Lectern "), f"{key}: {made.get(key)}")
+    same((made["SUFeedURL"], made["SUEnableAutomaticChecks"], len(base64.b64decode(made["SUPublicEDKey"], validate=True))),
+         (SITE + "appcast.xml", True, 32), "update feed, automatic checks, bytes in the public key")
+    same((CONTENTS / "Resources" / f"{made['CFBundleIconFile']}.icns").read_bytes()[:4], b"icns", "the icon")
+    expect(os.access(CONTENTS / "MacOS" / made["CFBundleExecutable"], os.X_OK), "the program Info.plist names")
+
+
+@case("package", "version")
+def version(box: Box):
+    "The app's version is the newest one in the update feed, so an up-to-date Lectern does not offer itself an update."
+    newest = feed()[-1]
+    same((info()["CFBundleShortVersionString"], info()["CFBundleVersion"]), (newest["version"], newest["build"]), "version and build")
+
+
+@case("package", "pipeline-is-current")
+def pipeline_files(box: Box):
+    "The transcriber in the app is the one in this folder, and has every module and script it asks for."
+    old = [p.name for p in sorted(BUNDLED.iterdir()) if p.read_bytes() != (REPO / p.name).read_bytes()]
+    same(old, [], "files in the app that are not the repo's (build again?)")
+    there, ours, wanted = {p.name for p in BUNDLED.iterdir()}, {p.stem for p in REPO.glob("*.py")}, set()
+    for module in BUNDLED.glob("*.py"):
+        for node in ast.walk(ast.parse(module.read_text())):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+            wanted |= {f"{name}.py" for name in names if name in ours}
+        wanted |= set(re.findall(r'HERE / "([\w-]+\.\w+)"', module.read_text()))
+    for script in BUNDLED.glob("*.sh"):
+        wanted |= set(re.findall(r'"\$HERE/([\w-]+\.\w+)"', script.read_text()))
+    swift = "\n".join(p.read_text() for p in APP.glob("*.swift"))
+    wanted |= set(re.findall(r'pipelineDir\.appendingPathComponent\("([^"]+)"\)', swift))
+    same(sorted(wanted - there), [], "files the app asks for and does not have")
+    expect({"transcribe_meetings.py", "naming.py", "watchdog.sh", "install-runtime.sh", "models.json"} <= wanted, f"only looked for {sorted(wanted)}")
+    same([n for n in wanted if n.endswith(".sh") and not os.access(BUNDLED / n, os.X_OK)], [], "scripts that cannot be started")
+
+
+@case("package", "pipeline-starts")
+def pipeline_starts(box: Box):
+    "The transcriber in the app runs from there, without this folder."
+    own = {"MODEL_CATALOG": None, "FLUIDAUDIO_BIN": None}
+    box.run([RUN.python, BUNDLED / "transcribe_meetings.py", "--write-index"], env=own)
+    same(load_json(box.transcripts / "index.json")["lectures"], [], "the index of no lectures")
+    code = ("import importlib, sys; sys.path.insert(0, sys.argv[1]); m = {n: importlib.import_module(n) for n in sys.argv[2:]}; "
+            "print(m['transcribe_meetings'].FLUIDAUDIO, m['models'].CATALOG_PATH, sep='\\n')")
+    said = box.run([RUN.python, "-c", code, BUNDLED, *sorted(p.stem for p in BUNDLED.glob("*.py"))], env=own).stdout
+    same(said.splitlines(), [str(CONTENTS / "MacOS/fluidaudiocli"), str(BUNDLED / "models.json")], "the speech models' program and the model list it uses")
+
+
+@case("package", "icons")
+def icons(box: Box):
+    "Every colour the icon picker offers has its light and dark drawing, for older and for newer macOS."
+    folder = CONTENTS / "Resources/Icons"
+    colours = [line.split("\t")[0] for line in (folder / "palettes.tsv").read_text().splitlines() if line and not line.startswith("#")]
+    expect(len(colours) > 5, f"colours: {colours}")
+    want = [f"{style}/{colour}-{look}.png" for style in ("11", "26") for colour in colours for look in ("dark", "light")]
+    same([f for f in box.files(folder) if f != "palettes.tsv"], sorted(want), "drawings")
+    same([f for f in want if (folder / f).read_bytes()[:8] != b"\x89PNG\r\n\x1a\n"], [], "drawings that are not pictures")
+
+
+@case("package", "no-builder-paths",
+      known="fluidaudiocli holds one source path from the builder's home folder, with the user name (the author's full name is public in the repo anyway)")
+def no_home_paths(box: Box):
+    "Nothing in the app says where on the builder's Mac it was made."
+    found = {str(p.relative_to(CONTENTS)): sorted(set(re.findall(rb"/Users/" + REAL_HOME.name.encode() + rb"/[ -~]*", p.read_bytes())))
+             for p in CONTENTS.rglob("*") if p.is_file() and not p.is_symlink()}
+    same({name: hits for name, hits in found.items() if hits}, {}, "paths into the builder's home folder")
+
+
+@case("package", "no-personal-data")
+def no_personal_data(box: Box):
+    "No mail address or key was left in the files the app ships as text."
+    texts = [CONTENTS / "Info.plist", *BUNDLED.iterdir()]
+    found = {p.name: re.findall(r"[\w.+-]+@[\w-]+\.[a-z]{2,}\b|sk-[\w-]{12,}|AIza[\w-]{20,}|BEGIN [A-Z ]*PRIVATE KEY", p.read_text()) for p in texts}
+    same({name: hits for name, hits in found.items() if hits}, {}, "addresses and keys")
+
+
+# ---------------------------------------------------------------- releases and the docs site
+
+
+@case("package", "appcast")
+def appcast(box: Box):
+    "Every release in the update feed is newer than the one before, signed, and says the same as its release notes."
+    releases = feed()
+    expect(len(releases) >= 14, f"{len(releases)} releases")
+    for before, r in zip([None, *releases], releases):
+        v = r["version"]
+        same((r["title"], r["url"], r["page"], r["all"]),
+             (f"Lectern {v}", f"{CODE}releases/download/v{v}/Lectern-{v}.zip", f"{SITE}releases/{v}.html", f"{SITE}releases/"), f"{v}: title and links")
+        same(r["notes"], (DOCS / f"releases/{v}.md").read_text().strip(), f"{v}: release notes")
+        same(len(base64.b64decode(r["signature"], validate=True)), 64, f"{v}: bytes in the signature")
+        expect(int(r["length"]) > 5_000_000, f"{v}: length {r['length']}")
+        if before:
+            expect(numbers(v) > numbers(before["version"]) and int(r["build"]) > int(before["build"]) and r["at"] > before["at"],
+                   f"{v} ({r['build']}) is not newer than {before['version']} ({before['build']})")
+    same(len({r["signature"] for r in releases}), len(releases), "different signatures")
+
+
+def release(box: Box, *, sign: str = "print c2lnbmF0dXJl", dmg: str = "", notes: str | None = "# Lectern 0.0.100\n\nFixes <b> & ]]> marks.\n\n- One\n- Two\n") -> list:
+    """app/release.sh in the sandbox, with the real app as the build and stand-ins for the build itself, the disk image and the keychain."""
+    repo = box.root / "repo"
+    shutil.copytree(DOCS / "releases", repo / "docs/releases")
+    shutil.copy(DOCS / "appcast.xml", repo / "docs")
+    if notes is not None:
+        box.write("repo/docs/releases/0.0.100.md", notes)
+    script = copy_script(box, "app/release.sh")
+    shutil.copy(APP / "Info.plist", repo / "app")
+    (repo / "app/build").mkdir()
+    subprocess.run(["/bin/cp", "-c", "-R", BUILT_APP, repo / "app/build"], check=True)
+    stub(box, "build.sh", at="repo/app")
+    stub(box, "dmg.sh", dmg, at="repo/app")
+    stub(box, "sign_update", sign, at="repo/app/build/sparkle-2.11.0/bin")
+    return ["/bin/zsh", script]
+
+
+@case("package", "release")
+def release_works(box: Box):
+    "release.sh adds the signed zip and its notes to the feed, a notes page and the list of pages, and the zip still holds a signed app."
+    command, repo, before = release(box), box.root / "repo", feed()
+    pages = snapshot(repo / "docs/releases")
+    box.run([*command, "0.0.100", "99"])
+    zipped = repo / "app/build/Lectern-0.0.100.zip"
+    same([c for c in stub_calls(box) if not c.startswith("Lectern ")],
+         ["build.sh --build-only", "dmg.sh 0.0.100", f"sign_update --account lectern -p {zipped}"], "steps")
+    *others, new = feed(repo / "docs/appcast.xml")
+    same(others, before, "the releases before it")
+    expect(abs(time.time() - new.pop("at").timestamp()) < 120, "its date is not now")
+    same(new, {"title": "Lectern 0.0.100", "version": "0.0.100", "build": "99", "notes": "# Lectern 0.0.100\n\nFixes <b> & ]]> marks.\n\n- One\n- Two",
+               "page": f"{SITE}releases/0.0.100.html", "all": f"{SITE}releases/", "url": f"{CODE}releases/download/v0.0.100/Lectern-0.0.100.zip",
+               "length": str(zipped.stat().st_size), "signature": "c2lnbmF0dXJl"}, "the new release")
+    plist = plistlib.loads((repo / "app/Info.plist").read_bytes())
+    same(plist, {**plistlib.loads((APP / "Info.plist").read_bytes()), "CFBundleShortVersionString": "0.0.100", "CFBundleVersion": "99"}, "Info.plist")
+    after = snapshot(repo / "docs/releases")
+    same(sorted(n for n in after if after[n] != pages.get(n)), ["0.0.100.html", "index.html"], "pages written")
+    expect("<h1>Lectern 0.0.100</h1>\n  <p>Fixes &lt;b&gt; &amp; ]]&gt; marks.</p>\n  <ul>\n  <li>One</li>\n  <li>Two</li>\n  </ul>\n" in after["0.0.100.html"].decode(),
+           after["0.0.100.html"].decode()[-400:])
+    same(re.findall(r'href="([\d.]+)\.html"', after["index.html"].decode()), ["0.0.100", *(r["version"] for r in reversed(before))], "the list of releases")
+    box.run(["/usr/bin/ditto", "-x", "-k", zipped, box.root / "unpacked"])
+    box.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", box.root / "unpacked/Lectern.app"])
+
+
+def release_refused(box: Box, args: tuple, given: dict, says: str):
+    "A release that lacks something stops with an error and leaves the update feed alone."
+    command = release(box, **given)
+    done = box.run([*command, *args], ok=False)
+    expect(says in done.stderr, done.stderr)
+    same((box.root / "repo/docs/appcast.xml").read_bytes(), (DOCS / "appcast.xml").read_bytes(), "the feed")
+
+
+for name, spec in {
+    "without-a-build-number": (("0.0.100",), {}, "usage: app/release.sh"),
+    "without-notes": (("0.0.100", "99"), {"notes": None}, "docs/releases/0.0.100.md"),
+    "with-empty-notes": (("0.0.100", "99"), {"notes": "\n"}, "is empty"),
+    "without-a-disk-image": (("0.0.100", "99"), {"dmg": "print -u2 'hdiutil: create failed'; exit 1"}, "hdiutil: create failed"),
+    "without-the-key": (("0.0.100", "99"), {"sign": "print -u2 'Signing key not found'; exit 1"}, "Signing key not found"),
+    "with-a-used-build-number": (("0.0.100", "16"), {}, "already lists build 16"),
+}.items():
+    case("package", f"release-{name}", args=spec)(release_refused)
+
+
+@case("package", "disk-image-needs-the-whole-app")
+def disk_image(box: Box):
+    "No disk image is made without an app, or of one that could not transcribe."
+    script = copy_script(box, "app/dmg.sh")
+    stub(box, "hdiutil")
+    expect("Build Lectern.app first" in box.run(["/bin/zsh", script, "1.0"], ok=False).stderr, "it does not say what is missing")
+    box.write("repo/app/build/Lectern.app/Contents/MacOS/Lectern", "")
+    expect("missing fluidaudiocli" in box.run(["/bin/zsh", script, "1.0"], ok=False).stderr, "it does not say what is missing")
+    same(stub_calls(box), [], "hdiutil calls")
+
+
+@case("package", "disk-image")
+def disk_image_made(box: Box):
+    "The disk image holds the app and a link to Applications to drag it to, under its version and under the name the website links to."
+    script = copy_script(box, "app/dmg.sh")
+    for program in ("Lectern", "fluidaudiocli"):
+        box.write(f"repo/app/build/Lectern.app/Contents/MacOS/{program}", "").chmod(0o755)
+    stub(box, "hdiutil", """case $1 in
+  create) stage="${@[$(( ${@[(i)-srcfolder]} + 1 ))]}"; (cd "$stage" && for f in *; do print -r -- "$f -> $(readlink "$f")"; done) > "${@[-1]}" ;;
+  convert) cp "$2" "${@[$(( ${@[(i)-o]} + 1 ))]}" ;;
+esac""")
+    stub(box, "osascript", "exit 1")   # the Finder may refuse to arrange the window
+    box.run(["/bin/zsh", script, "1.0"])
+    inside = "Applications -> /Applications\nLectern.app -> \n"
+    built = box.root / "repo/app/build"
+    same({p.name: p.read_text() for p in sorted(built.iterdir()) if p.is_file()}, {"Lectern-1.0.dmg": inside, "Lectern.dmg": inside}, "the disk images and what they hold")
+    same([c.split()[1] for c in stub_calls(box) if c.startswith("hdiutil ")], ["create", "attach", "detach", "convert"], "hdiutil calls")
+    linked = re.findall(r'releases/latest/download/([\w.-]+)', (DOCS / "index.html").read_text())
+    expect(linked and set(linked) == {"Lectern.dmg"}, f"the website links to {linked}")
+
+
+class Page(HTMLParser):
+    """The ids on a page, and what it links to or loads."""
+
+    def __init__(self, path: Path):
+        super().__init__()
+        self.ids, self.links = {"top"}, []
+        self.feed(path.read_text())
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if key == "id":
+                self.ids.add(value)
+            elif key in ("href", "src", "poster") and value:
+                self.links.append(value)
+
+
+def broken(page: Path, link: str, ids: dict[Path, set]) -> str:
+    """Why a link leads nowhere, or ''. Links to other people's sites are not looked at."""
+    base = page.parent
+    for prefix, folder in ((SITE, DOCS), (CODE + "blob/main/", REPO), (CODE + "tree/main/", REPO)):
+        if link.startswith(prefix):
+            link, base = link[len(prefix):], folder
+    parts = urlparse(link)
+    if parts.scheme:
+        return ""
+    target = (base / unquote(parts.path)).resolve() if parts.path or base != page.parent else page
+    if target.is_dir() and DOCS in [target, *target.parents]:
+        target /= "index.html"
+    if not target.exists():
+        return f"{page.relative_to(REPO)}: {link} is not there"
+    if parts.fragment and target in ids and unquote(parts.fragment) not in ids[target]:
+        return f"{page.relative_to(REPO)}: {link} has no such heading"
+    return ""
+
+
+def heading_ids(text: str) -> set[str]:
+    """The ids GitHub gives the headings of a Markdown file."""
+    seen: dict[str, int] = {}
+    ids = set(re.findall(r'(?:id|name)="([^"]+)"', text))
+    for title in re.findall(r"(?m)^#{1,6} +(.+?) *$", re.sub(r"(?ms)^```.*?^```", "", text)):
+        slug = re.sub(r"[^\w\- ]", "", re.sub(r"\]\([^)]*\)", "]", title).lower()).replace(" ", "-")
+        ids.add(f"{slug}-{seen[slug]}" if slug in seen else slug)
+        seen[slug] = seen.get(slug, 0) + 1
+    return ids
+
+
+@case("package", "site-links")
+def site_links(box: Box):
+    "Every link, picture and video on the website, in its search and in the README and guide leads somewhere, down to the heading."
+    pages = {path: Page(path) for path in DOCS.rglob("*.html")}
+    texts = {path: path.read_text() for path in (REPO / "README.md", *DOCS.glob("*.md"), DOCS / "guide/README.md")}
+    ids = {**{path: page.ids for path, page in pages.items()}, **{path: heading_ids(text) for path, text in texts.items()}}
+    links = [(path, link) for path, page in pages.items() for link in page.links]
+    links += [(path, link) for path, text in texts.items()
+              for link in re.findall(r'\]\(([^)\s]+)\)|(?:src|href)="([^"]+)"', re.sub(r"(?ms)^```.*?^```|`[^`\n]*`", "", text)) for link in link if link]
+    links += [(DOCS / "guide/index.html", hit["href"]) for hit in load_json(DOCS / "guide/search.json")]
+    links += [(DOCS / "index.html", link) for swift in APP.glob("*.swift") for link in re.findall(re.escape(SITE) + r'[^"\s)]*', swift.read_text())]
+    expect(len(pages) > 30 and len(links) > 1000, f"only {len(pages)} pages and {len(links)} links")
+    same(sorted({why for page, link in links if (why := broken(page, link, ids))}), [], "links that lead nowhere")
+
+
+@case("package", "docs-are-rendered")
+def docs_rendered(box: Box):
+    "The docs pages and their search are what tools/build_docs.py makes of the Markdown now, and none is left over from a page that is gone."
+    if box.run([RUN.python, "-c", "import sys; print(sys.version_info >= (3, 12))"]).stdout.strip() != "True":
+        raise Skip("tools/build_docs.py needs Python 3.12")
+    guide = shutil.copytree(DOCS / "guide", box.root / "repo/docs/guide")
+    made = [p for p in guide.iterdir() if p.suffix == ".html" or p.name.startswith("search.")]
+    for page in made:
+        page.unlink()
+    box.write("repo/tools/build_docs.py", (REPO / "tools/build_docs.py").read_text())
+    box.run([RUN.python, "tools/build_docs.py"], cwd=box.root / "repo")
+    got, want = snapshot(guide), snapshot(DOCS / "guide")
+    same(sorted(got), sorted(want), "files in docs/guide")
+    same([n for n in got if got[n] != want[n]], [], "pages that are not what their Markdown gives")
+    same(sorted(p.stem for p in (guide / "sections").iterdir()), sorted(p.stem for p in made if p.suffix == ".html" and p.stem != "index"), "sections and pages")
+
+
+@case("package", "release-pages-are-rendered")
+def release_pages(box: Box):
+    "Every release notes page and the list of releases are what release.sh makes of the Markdown notes."
+    command = release(box)
+    (box.root / "repo/docs/releases/0.0.100.md").unlink()
+    app = box.root / "repo/app/build/Lectern.app"
+    shutil.rmtree(app)
+    app.mkdir()
+    pages = box.root / "repo/docs/releases"
+    versions = [r["version"] for r in feed()]
+    for page in pages.glob("*.html"):
+        page.unlink()
+    for i, v in enumerate(versions):
+        box.run([*command, v, str(900 + i)])
+    got, want = snapshot(pages), snapshot(DOCS / "releases")
+    same(sorted(got), sorted(want), "files in docs/releases")
+    same([n for n in got if got[n].split() != want[n].split()], [], "pages that are not what their Markdown gives")

@@ -1,0 +1,130 @@
+"""Recording, end to end, with a sound file in place of the microphone: what was heard is what is saved."""
+import datetime as dt
+import subprocess
+
+from bed import Box, case, clip, expect, ffmpeg, lecture_cases, load_json, same, tone
+
+SET = ["-reminderOn", "YES", "-reminderMinutes", "10"]
+
+
+def loudness(path, step: float = 0.05) -> list[float]:
+    """How loud each 50 ms of a recording is, from 0 to 1."""
+    raw = subprocess.run([ffmpeg.exe, "-nostdin", "-loglevel", "error", "-i", str(path), "-ac", "1", "-ar", "8000",
+                          "-f", "s16le", "-"], capture_output=True, check=True).stdout
+    import array
+    samples = array.array("h", raw[:len(raw) // 2 * 2])
+    n = int(8000 * step)
+    return [(sum(s * s for s in samples[i:i + n]) / n) ** 0.5 / 32768 for i in range(0, len(samples) - n + 1, n)]
+
+
+def alike(a: list[float], b: list[float], most_shift: int = 10) -> float:
+    """Best correlation of two loudness curves, allowing half a second of shift."""
+    def corr(x, y):
+        n = min(len(x), len(y))
+        x, y = x[:n], y[:n]
+        mx, my = sum(x) / n, sum(y) / n
+        top = sum((p - mx) * (q - my) for p, q in zip(x, y))
+        return top / max((sum((p - mx) ** 2 for p in x) * sum((q - my) ** 2 for q in y)) ** 0.5, 1e-12)
+    return max(corr(a[max(0, s):], b[max(0, -s):]) for s in range(-most_shift, most_shift + 1))
+
+
+def flow(box: Box, sound, *args, cls="Calculus", ok=True, **kw) -> dict:
+    box.app("--uitest-flow", sound, box.out, "--class", cls, *args, *SET, ok=ok, env={"LECTERN_FILE_MIC": sound, **kw})
+    return load_json(box.out / "flow.json")
+
+
+def recorded(box: Box, spec: dict):
+    """The saved recording has the clip's length and its sound, and its sidecars say what class it was."""
+    sound = clip(spec["id"])
+    report = flow(box, sound, "--fast", cls=spec["className"])
+    same(report["problems"], [], "problems")
+    saved = box.inbox / report["saved"].rsplit("/", 1)[-1]
+    expect(abs(report["savedSeconds"] - report["sourceSeconds"]) < 0.5,
+           f"saved {report['savedSeconds']:.2f} s of {report['sourceSeconds']:.2f} s")
+    before, after = loudness(sound), loudness(saved)
+    expect(alike(before, after) > 0.95, f"the saved sound is not the clip (likeness {alike(before, after):.2f})")
+    level = (sum(after) / len(after)) / max(sum(before) / len(before), 1e-9)
+    expect(0.7 < level < 1.4, f"the saved sound is {level:.2f} times as loud")
+    stem = saved.stem
+    same([f for f in box.files(box.inbox) if not f.startswith(stem)], [], "other files in the Inbox")
+    expect((box.inbox / f"{stem}.ready").exists() or any(f.endswith(".ready") for f in box.files(box.inbox)),
+           "no .ready marker, so the transcriber waits for the file to settle")
+    same([f for f in box.files(box.work) if f.endswith((".caf", ".m4a"))], [], "unsaved audio left behind")
+
+
+for spec in lecture_cases():
+    case("flow", spec["id"], args=(spec,))(recorded)
+
+
+@case("flow", "lid-closes")
+def lid_closes(box: Box):
+    "Closing the lid ends the recording, keeps what was heard, and says why."
+    report = flow(box, tone(box.root / "tone.wav", 15), ok=None, LECTERN_TEST_LID="closed")
+    expect("lid" in report["status"], f"status: {report['status']}")
+    expect(0.3 < report["savedSeconds"] < 6, f"{report['savedSeconds']:.1f} s were saved")
+
+
+@case("flow", "crash-keeps-audio")
+def crash(box: Box):
+    "If the app dies while recording, the audio and the marks up to then are on disk, and the next start says so."
+    sound = tone(box.root / "tone.wav", 30)
+    app = box.start([box.binary, "--uitest-flow", sound, box.out, "--class", "Calculus", *SET], env={"LECTERN_FILE_MIC": sound})
+    part = box.until("no recording was started", lambda: next(iter(box.work.glob("meeting-*.caf")), None))
+    box.until("the recording did not grow", lambda: part.stat().st_size > 300_000)
+    box.stop(app)
+    heard = loudness(part)
+    expect(len(heard) >= 40 and min(heard[5:35]) > 0.01, f"{len(heard) / 20:.1f} s can be read back")
+    marks = part.with_suffix(".marks.json")
+    same([m["label"] for m in load_json(marks)["marks"]] if marks.exists() else [], ["this matters"], "marks beside the audio")
+    from suites.ui import click_through
+    said = load_json(click_through(box, {"next": ["page Overview", "dump"]})["next"]["folder"] / "dump.dump.json")["text"]
+    expect("unsaved recording" in said, "Overview does not mention the unsaved recording")
+
+
+@case("flow", "same-minute")
+def same_minute(box: Box):
+    "A second recording of a class in the same minute gets a name of its own, and leaves the first one as it was."
+    now = dt.datetime.now()
+    first = {f"{now + dt.timedelta(minutes=m):%Y-%m-%d %H.%M} Calculus.{end}": f"the first {end}"
+             for m in range(3) for end in ("m4a", "marks.json", "slot.json")}
+    for name, text in first.items():
+        box.write(f"meetings/Inbox/{name}", text)
+    flow(box, tone(box.root / "tone.wav", 2), "--fast", ok=None)
+    same({n: (box.inbox / n).read_text() for n in first}, first, "the first recording and its sidecars")
+    new = [f for f in box.files(box.inbox) if f not in first]
+    expect(new, "the second recording was not saved")
+    stem = ".".join(new[0].split(".")[:2])
+    expect(stem.endswith(" Calculus (2)"), f"the second recording is called {stem}")
+    same([f for f in new if not f.startswith(stem)], [], "files that belong to neither")
+    expect(len(loudness(box.inbox / f"{stem}.m4a")) > 30, "the second recording is empty")
+
+
+@case("flow", "no-conversion")
+def no_conversion(box: Box):
+    "When the recording cannot be turned into an m4a, the lecture is still saved, as it was recorded."
+    box.write("work/runtime/bin/ffmpeg", "#!/bin/sh\nexit 1\n").chmod(0o755)
+    flow(box, tone(box.root / "tone.wav", 3), "--fast", ok=None)
+    saved = [f for f in box.files(box.inbox) if f.endswith((".caf", ".m4a"))]
+    same([f[17:] for f in saved], ["Calculus.caf"], "recordings in the Inbox")
+    expect(len(heard := loudness(box.inbox / saved[0])) > 50 and min(heard[5:45]) > 0.01, f"{len(heard) / 20:.1f} s can be heard")
+    same([f for f in box.files(box.work) if f.endswith((".caf", ".m4a"))], [], "unsaved audio left behind")
+
+
+@case("flow", "silence-is-noted", timeout=60)
+def silence(box: Box):
+    "Silence is written down as such, so a dead microphone can be told from a quiet lecture."
+    sound = box.root / "quiet.wav"
+    ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=3:sample_rate=16000", "-af", "volume=2,apad=pad_dur=11", "-ac", "1", sound)
+    flow(box, sound, ok=None)
+    capture = load_json(next(box.inbox.glob("*.capture.json")))
+    spans = capture["silent_spans"]
+    expect(len(spans) == 1 and 2 <= spans[0]["start"] <= 5 and spans[0]["end"] >= 12, f"silent spans: {spans}")
+
+
+@case("flow", "not-audio")
+def not_audio(box: Box):
+    "A source that cannot be read is an error the user sees, not an empty recording."
+    sound = box.write("notes.wav", "this is not audio")
+    report = flow(box, sound, "--fast", ok=None)
+    same(report["ok"], False, "the flow report")
+    same([f for f in box.files(box.inbox) if f.endswith(".m4a")], [], "recordings saved")

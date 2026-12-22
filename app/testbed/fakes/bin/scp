@@ -1,0 +1,45 @@
+#!/usr/bin/python3
+"""Copies to and from the GPU host, whose home is the folder host/ in the sandbox (see ssh). Plan (scp.json), all optional:
+
+    {"fail": {"input.m4a": [255, "lost connection"]},  the copy of this file breaks off halfway
+     "hold": true}                                     nothing is copied until the plan no longer says so, or for 60 s
+"""
+import os
+import sys
+import time
+sys.path.insert(0, __file__.rsplit("/", 2)[0])
+from fake import called, plan
+
+called("scp")
+for _ in range(1200):
+    try:
+        P = plan("scp", {})
+    except ValueError:  # the case is writing it
+        P = {"hold": True}
+    if not P.get("hold"):
+        break
+    time.sleep(0.05)
+args = sys.argv[1:]
+while args[0].startswith("-"):
+    args = args[2 if args[0] == "-o" else 1:]
+
+
+def local(path):
+    host, colon, rest = path.partition(":")
+    return os.path.join(os.path.dirname(os.environ["BED_CALLS"]), "host", rest) if colon and "/" not in host else path
+
+
+*sources, target = map(local, args)
+for source in sources:
+    dest = os.path.join(target, os.path.basename(source)) if target.endswith("/") or os.path.isdir(target) else target
+    try:
+        with open(source, "rb") as f:
+            data = f.read()
+        code, message = next((v for part, v in P.get("fail", {}).items() if part in dest), (0, ""))
+        with open(dest, "wb") as f:
+            f.write(data[:len(data) // 2] if code else data)
+    except OSError as e:
+        sys.exit("scp: %s: %s" % (e.filename, e.strerror))
+    if code:
+        print(message, file=sys.stderr)
+        sys.exit(code)

@@ -2150,6 +2150,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         if let i = args.firstIndex(of: "--uitest-ui"), i + 1 < args.count {
+            startDraftWatch()
             uitestUI(out: URL(fileURLWithPath: args[i + 1]),
                      script: args.firstIndex(of: "--script").flatMap { $0 + 1 < args.count ? URL(fileURLWithPath: args[$0 + 1]) : nil },
                      repeats: uitestRepeats(args))
@@ -4838,5 +4839,22 @@ if CommandLine.arguments.contains("--apply-setup") {
 let app = NSApplication.shared
 let delegate = App()
 app.delegate = delegate
+/// What a script in uitest.swift needs of the parts that only this file can reach.
+extension App {
+    /// What the 30 s timer does, with somebody at the Mac: the banner that asks to record, if one is up.
+    func uitestReminder() -> NSView? {
+        inUseOverride = true
+        checkReminder()
+        return banner?.contentView
+    }
+
+    /// The menu bar item's menu, as a click on it would show it now.
+    func uitestMenu() -> NSMenu? {
+        if let menu = item.menu { fillStatusMenu(menu, recording: isRecording) }
+        return item.menu
+    }
+}
+
+_ = uitestStayOutOfTheWay()         // only in a test run
 app.setActivationPolicy(.regular)   // Dock app; the mic stays in the menu bar
 app.run()

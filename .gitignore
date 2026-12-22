@@ -9,5 +9,6 @@ app/testdata/parser-db/results/
 app/testdata/lectures/media/
 app/testbed/results/
 app/testbed/ocr-cache/
+app/testbed/cache/
 .namer-venv/
 .namer-hf/

@@ -495,6 +495,11 @@ labs, office hours and the like are left out.
   `app/uitest.sh` plays a saved audio file through the mic recorder, checks the
   Inbox file and sidecars, then clicks through the window off screen and writes
   pictures and timings.
+  `app/testbed.sh` runs all of these and more, each case in its own sandbox: the
+  pipeline on whole recordings with stand-ins for the models, the watchdog and the
+  install scripts, the recorder when the lid closes or the app dies, and every page
+  of the window. `app/testbed/README.md` says what each suite covers and how to add
+  a case.
   `open -a Lectern --args --test-reminder` shows a sample banner for
   20 s; its Record button only writes a log line.
 

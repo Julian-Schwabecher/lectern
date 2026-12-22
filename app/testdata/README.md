@@ -19,7 +19,7 @@ python3 app/testdata/run.py
 
 The fast app self-test is still `app/selftest.sh`. The suite here is the larger corpus.
 
-The test bed runs those checks, plus UI, recording flow, and pipeline cases, in isolated sandboxes. The UI suite clicks every case in one Lectern process:
+The test bed runs those checks and the rest of the suites, each case in its own sandbox. `app/testbed/README.md` says what it covers:
 
 ```
 app/testbed.sh --list

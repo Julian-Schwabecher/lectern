@@ -1,0 +1,8 @@
+#!/usr/bin/python3
+"""Notifications: written down, never shown. Like the real one it knows no \\u escapes, and a script with one is refused."""
+import sys
+sys.path.insert(0, __file__.rsplit("/", 2)[0])
+from fake import called
+called("osascript")
+if "\\u" in " ".join(sys.argv):
+    sys.exit("syntax error: Expected \"\"\" but found unknown token. (-2741)")

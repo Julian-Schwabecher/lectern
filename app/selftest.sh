@@ -2,10 +2,14 @@
 # Self-tests of Lectern.app that need no microphone or clicks: the record reminder's schedule parsing (fixtures in
 # app/testdata) and its decisions (a made-up class, a stand-in notification). Build first: app/build.sh --build-only.
 #   app/selftest.sh            → "selftest: OK" or what failed (exit 1)
+#   app/selftest.sh setup      → only that part: schedule, upload, photo, window, setup, controls, files,
+#                                transfer, cloud, canvas, marks
 set -u
 HERE="${0:A:h}"
-BIN="$HERE/build/Lectern.app/Contents/MacOS/Lectern"
-OUT="$(mktemp -d)"
+BIN="${LECTERN_BIN:-$HERE/build/Lectern.app/Contents/MacOS/Lectern}"
+OUT="$(mktemp -d "${TMPDIR:-/tmp}/lectern-selftest.XXXXXX")"   # mktemp -d alone does not look at TMPDIR
+OUT="${OUT#/private}"   # as the app writes a path in /var or /tmp
+export TZ=America/Toronto   # the fixtures have times in UTC, and the checks say what they are in Toronto
 export LECTERN_TEST_LID="${LECTERN_TEST_LID:-open}"
 fail=0
 check() { if [[ "$2" == "$3" ]]; then print "ok   $1"; else print "FAIL $1: expected «$3», got «$2»"; fail=1; fi }
@@ -19,6 +23,37 @@ export MEETINGS_DIR="$OUT/meetings"
 export NAMING_CONFIG="$OUT/naming.json"
 print '{"preset":"current"}' > "$NAMING_CONFIG"
 
+# The reminder's settings as they ship, whatever they are set to on this Mac (the app shares its preferences with this build)
+SET=(-reminderOn YES -reminderMinutes 10 -micInputUID '' -scheduleCleared NO -menuBarOn YES -menuBarIcon mic -menuBarDotOn YES -menuBarTimeOn YES -menuBarItemRecord YES -menuBarItemSystemAudio YES -menuBarItemClass YES -menuBarItemOneOff YES -menuBarItemMarks YES -menuBarItemProblem YES -menuBarItemOpen YES -menuBarItemQuit YES -menuBarItemMarkFollow YES -menuBarItemMarkMatters YES -menuBarItemMarkDeadline YES -menuBarItemOrder stop,record,systemAudio,class,oneOff,markFollow,markMatters,markDeadline,problem,open,quit -audioQuality standard -recordHotKeyCode -1 -recordHotKeyModifiers 0)
+
+# Dump text for one sidebar page: from its [Title] marker to the next page marker.
+page_text() {
+  /usr/bin/python3 -c '
+import sys
+pages = ["[Overview]", "[Jobs]", "[Lectures]", "[Schedule]", "[Dictionary]", "[Models]", "[Integrations]", "[Settings]"]
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+want = "[" + sys.argv[2] + "]"
+start = next((i for i, line in enumerate(lines) if line == want), None)
+if start is None:
+    sys.exit(0)
+end = len(lines)
+for i in range(start + 1, len(lines)):
+    if lines[i] in pages:
+        end = i
+        break
+print("\n".join(lines[start:end]))
+' "$1" "$2"
+}
+yn() { grep -F -q "$1" "$2" && print y || print n }
+want() { /usr/bin/jq -r ".$1" "$E"; }
+gotp() { /usr/bin/plutil -extract "$1" raw "$2"; }
+
+# The checks run in parts that do not depend on each other. All of them run unless part names are given;
+# app/testbed.sh runs the parts side by side. A new check goes inside a part, never between two.
+PARTS=("$@")
+part() { (( ! ${#PARTS} )) || [[ " ${PARTS[*]} " == *" $1 "* ]] }
+
+if part schedule; then
 # Calendar events (the reminder's source; Google's API shape, which EventKit events are converted to): a made-up week
 "$BIN" --selftest-calendar "$HERE/testdata/calendar-week.json" "$OUT/cal0.json"
 check "calendar: only nicknames with a vocab class count (here Calc, Physics, Praxis)" \
@@ -55,10 +90,12 @@ check "calendar: the event label is the name, the room and the time" \
   "$(/usr/bin/jq -r '.slots[] | select(.kind == "event") | .label' "$OUT/cal-event.json")" \
   "Career Fair, Gym (Fri Oct 23 10:00)"
 rm "$OUT/meetings/Vocab/Career Fair.txt"
+fi  # part schedule
 
-# The reminder's settings as they ship, whatever they are set to on this Mac (the app shares its preferences with this build)
-SET=(-reminderOn YES -reminderMinutes 10 -micInputUID '' -scheduleCleared NO -menuBarOn YES -menuBarIcon mic -menuBarDotOn YES -menuBarTimeOn YES -menuBarItemRecord YES -menuBarItemSystemAudio YES -menuBarItemClass YES -menuBarItemOneOff YES -menuBarItemMarks YES -menuBarItemProblem YES -menuBarItemOpen YES -menuBarItemQuit YES -menuBarItemMarkFollow YES -menuBarItemMarkMatters YES -menuBarItemMarkDeadline YES -menuBarItemOrder stop,record,systemAudio,class,oneOff,markFollow,markMatters,markDeadline,problem,open,quit -audioQuality standard -recordHotKeyCode -1 -recordHotKeyModifiers 0)
-
+if part upload; then
+print "@match: Civ, ENGR120, Suspension Bridge, Introduction to Dynamics" > "$OUT/meetings/Vocab/Structures.txt"
+print "@match: CS, CS110" > "$OUT/meetings/Vocab/Programming.txt"
+print "@match: Eng Math, MATH120" > "$OUT/meetings/Vocab/Eng Math.txt"
 # An uploaded schedule: the same classes, from a photo's text, a weekly list, a spreadsheet, an .ics, HTML or JSON.
 LOOSE="MATH101 lecture 2026-10-22 14:00 | CS110 lecture 2026-10-23 12:00 | DSGN100 lecture 2026-10-26 11:00 | CS110 lecture 2026-10-26 12:00 | MATH101 tutorial 2026-10-27 10:00 | CS110 lecture 2026-10-28 12:00 | MATH101 lecture 2026-10-29 14:00 | CS110 lecture 2026-10-30 12:00 | DSGN100 lecture 2026-11-02 11:00 | CS110 lecture 2026-11-02 12:00 | MATH101 tutorial 2026-11-03 10:00 | CS110 lecture 2026-11-04 12:00"
 "$BIN" --selftest-import "$HERE/testdata/schedule-loose.txt" 2026-10-22 "$OUT/loose.json" $SET
@@ -88,6 +125,7 @@ check "upload: an HTML timetable" \
 check "upload: a JSON list of classes" \
   "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/simple.json")" \
   "MATH101 lecture 2026-10-22 14:00 | MATH101 tutorial 2026-11-03 10:00"
+"$BIN" --selftest-calendar "$HERE/testdata/calendar-week.json" "$OUT/cal.json"
 "$BIN" --selftest-import "$HERE/testdata/calendar-week.json" 2026-10-22 "$OUT/upcal.json" $SET
 check "upload: a Google Calendar JSON export is the same classes as the calendar" \
   "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/upcal.json")" \
@@ -138,33 +176,8 @@ check "import ui: Schedule can reopen the lecture schedule after the review wind
 check "upload: a photo of a weekly grid, read from where each course sits" \
   "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/grid.json")" \
   "MATH101 lecture 2026-10-22 14:00 | MATH101 tutorial 2026-10-27 10:00 | MATH101 lecture 2026-10-29 14:00 | MATH101 tutorial 2026-11-03 10:00"
-"$BIN" --selftest-ocr 2026-10-22 "$OUT/ocr.json" $SET
-ocr_slots="$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/ocr.json")"
-ocr_text="$(/usr/bin/jq -r '.text' "$OUT/ocr.json")"
-check "upload: a picture of a timetable is read" "$ocr_slots" \
-  "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00"
-[[ "$ocr_slots" == "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00" ]] || print "ocr text: $ocr_text"
-# A picture is remembered once it has been read. An empty reading, which a busy Mac can produce, is not an answer.
-OCRC="$OUT/ocr-cache"; mkdir -p "$OCRC"
-GRID="$HERE/testdata/parser-db/sources/mock-grid-24h.png"
-CACHES_DIR="$OCRC" "$BIN" --selftest-import "$GRID" 2026-09-14 "$OUT/ocr-1.json" $SET
-check "upload: a read picture is remembered" "$(ls "$OCRC/lectern-schedule-ocr" | grep -vc -- '-table.json')" "1"
-/usr/bin/python3 - "$OCRC/lectern-schedule-ocr" <<'PY'
-import json, sys
-from pathlib import Path
-for f in Path(sys.argv[1]).glob("*.json"):
-    d = json.loads(f.read_text())
-    if "boxes" in d:
-        d["boxes"], d["text"] = [], ""
-        f.write_text(json.dumps(d))
-PY
-CACHES_DIR="$OCRC" "$BIN" --selftest-import "$GRID" 2026-09-14 "$OUT/ocr-2.json" $SET
-check "upload: an empty remembered reading is read again" \
-  "$(/usr/bin/jq '.slots | length' "$OUT/ocr-1.json") $(/usr/bin/jq '.slots | length' "$OUT/ocr-2.json")" "8 8"
 rm "$OUT/meetings/Vocab/Structures.txt" "$OUT/meetings/Vocab/Programming.txt" "$OUT/meetings/Vocab/Eng Math.txt"
 
-# The reminder's settings as they ship, whatever they are set to on this Mac (the app shares its preferences with this build)
-SET=(-reminderOn YES -reminderMinutes 10 -micInputUID '' -scheduleCleared NO -menuBarOn YES -menuBarIcon mic -menuBarDotOn YES -menuBarTimeOn YES -menuBarItemRecord YES -menuBarItemSystemAudio YES -menuBarItemClass YES -menuBarItemOneOff YES -menuBarItemMarks YES -menuBarItemProblem YES -menuBarItemOpen YES -menuBarItemQuit YES -menuBarItemMarkFollow YES -menuBarItemMarkMatters YES -menuBarItemMarkDeadline YES -menuBarItemOrder stop,record,systemAudio,class,oneOff,markFollow,markMatters,markDeadline,problem,open,quit -audioQuality standard -recordHotKeyCode -1 -recordHotKeyModifiers 0)
 "$BIN" --selftest-schedule "$HERE/testdata/schedule-oct.txt" 2026-10-22 "$OUT/oct.json" $SET
 OCT="PHYS110 lecture 2026-10-22 10:00 | MATH101 lecture 2026-10-22 14:00 | ENGR120 lecture 2026-10-22 16:00 | DSGN100 lecture 2026-10-23 11:00 | CS110 lecture 2026-10-23 12:00 | DSGN100 lecture 2026-11-03 09:00 | MATH101 tutorial 2026-11-03 10:00 | MATH120 lecture 2026-11-03 16:00"
 check "lectures of every course and MATH101 tutorials; no practicals, studios or other tutorials" \
@@ -197,7 +210,36 @@ check "setting: asking 5 min after the start moves the reminder window" \
 "$BIN" --selftest-reminder "$OUT/off" -reminderOn NO -reminderMinutes 10
 check "setting: reminders off means no asking (the decisions test then reports what's missing)" \
   "$([[ "$(cat "$OUT/off/reminder-status.txt" 2>/dev/null)" == *"expected one reminder"* ]] && print yes || print no)" "yes"
+fi  # part upload
 
+if part photo; then
+# A picture of a timetable, read with the text recognition in macOS.
+"$BIN" --selftest-ocr 2026-10-22 "$OUT/ocr.json" $SET
+ocr_slots="$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/ocr.json")"
+ocr_text="$(/usr/bin/jq -r '.text' "$OUT/ocr.json")"
+check "upload: a picture of a timetable is read" "$ocr_slots" \
+  "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00"
+[[ "$ocr_slots" == "MATH101 lecture 2026-10-22 14:00 | PHYS110 lecture 2026-10-22 16:00" ]] || print "ocr text: $ocr_text"
+# A picture is remembered once it has been read. An empty reading, which a busy Mac can produce, is not an answer.
+OCRC="$OUT/ocr-cache"; mkdir -p "$OCRC"
+GRID="$HERE/testdata/parser-db/sources/mock-grid-24h.png"
+CACHES_DIR="$OCRC" "$BIN" --selftest-import "$GRID" 2026-09-14 "$OUT/ocr-1.json" $SET
+check "upload: a read picture is remembered" "$(ls "$OCRC/lectern-schedule-ocr" | grep -vc -- '-table.json')" "1"
+/usr/bin/python3 - "$OCRC/lectern-schedule-ocr" <<'PY'
+import json, sys
+from pathlib import Path
+for f in Path(sys.argv[1]).glob("*.json"):
+    d = json.loads(f.read_text())
+    if "boxes" in d:
+        d["boxes"], d["text"] = [], ""
+        f.write_text(json.dumps(d))
+PY
+CACHES_DIR="$OCRC" "$BIN" --selftest-import "$GRID" 2026-09-14 "$OUT/ocr-2.json" $SET
+check "upload: an empty remembered reading is read again" \
+  "$(/usr/bin/jq '.slots | length' "$OUT/ocr-1.json") $(/usr/bin/jq '.slots | length' "$OUT/ocr-2.json")" "8 8"
+fi  # part photo
+
+if part window; then
 # The status window, on a made-up pipeline: one agent failing, the GPU host down, two recent lectures
 C="$OUT/caches"; A="$OUT/agents"; T="$OUT/meetings/Transcripts"
 mkdir -p "$C/meeting-transcriber-remote" "$A" "$T/Calc" "$T/Praxis" "$OUT/meetings/Failed"
@@ -239,24 +281,6 @@ CACHES_DIR="$C" LAUNCH_AGENTS_DIR="$A" WATCHDOG="$OUT/watchdog.sh" WORK_DIR="$OU
   HUGGINGFACE_HUB_CACHE="$OUT/hf-hub" "$BIN" --selftest-status "$OUT/status" $SET -appIconColour teal -appIconLook dark
 S="$(cat "$OUT/status/status.txt" 2>/dev/null)"
 got() { [[ "$S" == *"$1"* ]] && print yes || print no }
-# Dump text for one sidebar page: from its [Title] marker to the next page marker.
-page_text() {
-  /usr/bin/python3 -c '
-import sys
-pages = ["[Overview]", "[Jobs]", "[Lectures]", "[Schedule]", "[Dictionary]", "[Models]", "[Integrations]", "[Settings]"]
-lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
-want = "[" + sys.argv[2] + "]"
-start = next((i for i, line in enumerate(lines) if line == want), None)
-if start is None:
-    sys.exit(0)
-end = len(lines)
-for i in range(start + 1, len(lines)):
-    if lines[i] in pages:
-        end = i
-        break
-print("\n".join(lines[start:end]))
-' "$1" "$2"
-}
 check "status: the watchdog's problem shows, not All good" "$(got 'meeting-transcriber.nightly cannot start (exit 78).') $(got 'All good')" "yes no"
 check "status: what waits" "$(got '2 waiting') $(got '2 waiting for the accurate pass')" "yes yes"
 OVER="$(page_text "$OUT/status/status.txt" Overview)"
@@ -535,7 +559,9 @@ check "status: an uploaded schedule can be reopened from Schedule" \
   "$([[ "$SU" == *'Lecture schedule'* ]] && print yes || print no) $([[ "$SU" == *$'\nShow\n'* ]] && print yes || print no) $([[ "$SU" == *'schedule-loose.txt'* ]] && print yes || print no)" \
   "yes yes yes"
 rm -f "$OUT/meetings/Vocab/Calc.txt"
+fi  # part window
 
+if part setup; then
 # The app icon's colours (app/icon/palettes.tsv): every drawing is in the bundle, the Dock is given the right one,
 # clicks in the picker change it, and the picker fits the Settings card. The clicks save to a dictionary in the test,
 # so this Mac's saved choice is neither read nor changed.
@@ -610,7 +636,6 @@ check "onboarding: the questions" \
 check "onboarding: setup pages do not repeat Set up Lectern as a heading" \
   "$(has 'Set up Lectern')" "no"
 T="$OUT/onb/terms.txt"
-yn() { grep -F -q "$1" "$2" && print y || print n }
 check "onboarding: words kept from a course file" \
   "$(yn 'Rotational kinematics' "$T") $(yn 'moment of inertia' "$T") $(yn 'parallel axis theorem' "$T") $(yn 'epsilon-delta' "$T") $(yn 'Jourawski' "$T")" \
   "y y y y y"
@@ -624,8 +649,6 @@ check "onboarding: the class word list" \
 E="$OUT/onb/expect.json"
 fastp="$OUT/onb/agents/com.$USER.meeting-transcriber.plist"
 nightp="$OUT/onb/agents/com.$USER.meeting-transcriber.nightly.plist"
-want() { /usr/bin/jq -r ".$1" "$E"; }
-gotp() { /usr/bin/plutil -extract "$1" raw "$2"; }
 check "onboarding: fast pass timing and folder" \
   "$(gotp EnvironmentVariables.ONLY_ON_AC "$fastp") $(gotp EnvironmentVariables.TRANSCRIBE_WHEN "$fastp") $(gotp EnvironmentVariables.MEETINGS_DIR "$fastp") $(gotp EnvironmentVariables.DIARIZER "$fastp")" \
   "$(want onlyOnAC) $(want transcribeWhen) $(want meetingsDir) nemotron"
@@ -721,7 +744,9 @@ sys.exit(0 if ok else 1)
 ' && print yes || print no
 }
 check "onboarding: when a recording is transcribed" "$(when_ok soon) $(when_ok plugged) $(when_ok overnight)" "yes yes yes"
+fi  # part setup
 
+if part controls; then
 # System audio: Inbox m4a format, lid rule, menu. A real capture runs only when permission is already granted.
 mkdir -p "$OUT/system-audio" "$OUT/system-audio-work"
 WORK_DIR="$OUT/system-audio-work" "$BIN" --selftest-system-audio "$OUT/system-audio" $SET
@@ -833,7 +858,9 @@ else:
     print("yes")
 PY
 )" "yes"
+fi  # part controls
 
+if part files; then
 # One-off events: `@noclass` vocab, Inbox folder, and a file name that carries the event.
 "$BIN" --selftest-event "Career Fair" "$OUT/event.json"
 check "event: a career fair gets a safe name and an @noclass word list" \
@@ -891,7 +918,9 @@ klass = t.identity_fields("2026-11-04 14.10 Calculus", "Calculus")
 loose = t.identity_fields("notes", None)
 print(first["id"] == again["id"] == after["id"], first["kind"], after["title"], after["started_at"], klass["kind"], loose["kind"], loose["started_at"], "source" in first and first["class"] == "One-off")
 ' | tail -1)" "True one-off engineering career fair 2026-10-23T10:00:00 class unsorted None True"
+fi  # part files
 
+if part transfer; then
 # Transfer assistant: Otter pairing, a DOCX/TXT source, a VTT source, unmatched files, text-only import.
 check "transfer: pairing, unmatched files, and text-only import" \
   "$(MEETINGS_DIR="$OUT/transfer-meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-transfer | tail -1)" "OK"
@@ -922,7 +951,6 @@ check "live draft: ready marker and cache reuse" \
 # Older JSON with no word times: fill them so click-a-word can seek.
 check "backfill: missing word times are written into existing JSON" \
   "$(MEETINGS_DIR="$OUT/backfill" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-backfill-words)" "OK"
-
 
 # Acoustic measurements written into the transcript JSON. The pipeline scripts run on the
 # system Python; the app uses Lectern's private 3.12 for the agents.
@@ -971,7 +999,9 @@ data = json.loads((out / "lecture.json").read_text())
 print(data.get("class"), data.get("course"), data.get("kind"), data.get("meeting"), data.get("room"), data.get("scheduled_start") == slot.get("scheduled_start"))
 ')" \
   "Calculus MATH101 class lecture Hall 1130 True"
+fi  # part transfer
 
+if part cloud; then
 # Cloud clients: parsers, a mock API, and the Models page store.
 check "cloud: parsers and mock clients" \
   "$(CLOUD_CLIENTS="$OUT/cloud-py/cloud-clients.json" /usr/bin/python3 "$HERE/../cloud_clients.py" --selftest)" "OK"
@@ -1015,7 +1045,9 @@ check "cloud: a working key is marked ready" \
 check "cloud: a refused key is reported and not treated as ready" \
   "$(sed -n '1p' "$OUT/cloud-bad.txt" 2>/dev/null) $(grep -F 'refused the key' "$OUT/cloud-bad.txt" >/dev/null && print yes || print no)" \
   "refused yes"
+fi  # part cloud
 
+if part canvas; then
 # Canvas: paste a token, list classes, write a unique word list per class from the documents.
 CANVAS_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
 python3 "$HERE/testdata/canvas/serve.py" "$CANVAS_PORT" &
@@ -1137,7 +1169,12 @@ turns = [
 got = slides.markers(turns, None, cls="PHYS110")
 print("week-1.pdf" in " ".join(got.values()), "p. 1" in " ".join(got.values()), "p. 2" in " ".join(got.values()))
 ')" "True True True"
+fi  # part canvas
 
+if part marks; then
+# Empty pipeline folders: what the window part puts in its own is not wanted here.
+C="$OUT/caches-marks"; A="$OUT/agents-marks"; mkdir -p "$C" "$A"
+[[ -e "$OUT/watchdog.sh" ]] || print -l '#!/bin/zsh -f' 'print "All good."' > "$OUT/watchdog.sh"
 # Recording marks: three timestamps beside the saved audio.
 mkdir -p "$OUT/marks"
 "$BIN" --selftest-marks "$OUT/marks"
@@ -1392,6 +1429,7 @@ SLOT="$(find "$OUT/slot" -name '*.slot.json' | head -1)"
 check "slot: course, lecture, room, class, and a scheduled start" \
   "$(/usr/bin/jq -r '[.course, .kind, .room, .class, (.scheduled_start | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T"))] | join(",")' "$SLOT" 2>/dev/null)" \
   "MATH101,lecture,Hall 1130,Calculus,true"
+fi  # part marks
 
 rm -rf "$OUT"
 (( fail )) && { print "selftest: FAILED"; exit 1 }

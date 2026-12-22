@@ -1,0 +1,71 @@
+#!/usr/bin/python3
+"""The speech and speaker models. Plan (fluidaudiocli.json), all optional:
+
+    {"text": "words to have heard",            spread evenly over the recording
+     "words": [["Hello", 0.0, 0.4, 0.93], ...]  or exact words: text, start, end, confidence
+     "segments": [["1", 0, 30], ["2", 30, 60]]  who speaks when (one speaker by default)
+     "fail": {"transcribe": "message"},         a command that breaks, by name
+     "sleep": 5}                                seconds each command takes
+"""
+import json
+import subprocess
+import sys
+import time
+sys.path.insert(0, __file__.rsplit("/", 2)[0])
+from fake import called, plan
+
+called("fluidaudiocli")
+P = plan("fluidaudiocli", {})
+args = sys.argv[1:]
+command = args[0] if args else ""
+
+
+def option(name, default=None):
+    return args[args.index(name) + 1] if name in args else default
+
+
+def seconds(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                         capture_output=True, text=True).stdout.strip()
+    return float(out or 0)
+
+
+def heard(path):
+    if "words" in P:
+        return [(w + [None])[:4] for w in P["words"]]
+    text = P.get("text", "Today we continue with the derivative of a function.").split()
+    step = seconds(path) / max(len(text), 1)
+    return [[w, round(i * step, 3), round((i + 0.9) * step, 3), 0.95] for i, w in enumerate(text)]
+
+
+time.sleep(P.get("sleep", 0))
+if command in P.get("fail", {}):
+    sys.exit(P["fail"][command])
+if command == "transcribe":
+    words = heard(args[1])
+    with open(option("--output-json"), "w") as f:
+        json.dump({"text": " ".join(w[0] for w in words), "wordTimings": [
+            {"word": w, "startTime": a, "endTime": b, **({} if c is None else {"confidence": c})} for w, a, b, c in words]}, f)
+elif command == "cohere-transcribe":
+    def show(path):
+        for w, a, b, _ in heard(path):
+            print("[%8.3f - %8.3f]  %s" % (a, b, w), flush=True)
+    if "--serve" in args:
+        print("READY", flush=True)
+        for line in sys.stdin:
+            if line.strip() == "QUIT":
+                break
+            show(line.strip())
+            print("---END---", flush=True)
+    else:
+        show(args[1])
+elif command in ("process", "nemotron3-diarize"):
+    segments = P["segments"] if "segments" in P else [["1", 0, seconds(args[1])]]
+    with open(option("--output"), "w") as f:
+        if command == "process":
+            json.dump({"segments": [{"speakerId": s, "startTimeSeconds": a, "endTimeSeconds": b} for s, a, b in segments]}, f)
+        else:
+            for s, a, b in segments:
+                f.write("SPEAKER audio 1 %s %s <NA> <NA> %s <NA> <NA>\n" % (a, b - a, s))
+else:
+    sys.exit("the stand-in for fluidaudiocli has no command " + command)

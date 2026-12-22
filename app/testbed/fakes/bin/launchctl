@@ -1,0 +1,11 @@
+#!/usr/bin/python3
+"""launchd: never touched. Plan: {"list": "<what `launchctl list` prints>", "exit": 0,
+"exits": {"bootout": 3}}, where "exits" is by subcommand."""
+import sys
+sys.path.insert(0, __file__.rsplit("/", 2)[0])
+from fake import called, plan
+called("launchctl")
+p = plan("launchctl", {})
+if sys.argv[1:2] == ["list"]:
+    sys.stdout.write(p.get("list", "PID\tStatus\tLabel\n"))
+sys.exit(p.get("exits", {}).get(sys.argv[1] if sys.argv[1:] else "", p.get("exit", 0)))

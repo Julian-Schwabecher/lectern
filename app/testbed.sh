@@ -1,11 +1,14 @@
 #!/bin/zsh -f
-# Lectern test bed. Isolated sandboxes, no desktop control.
-#   app/testbed.sh                 default suites
-#   app/testbed.sh --list          print case ids
-#   app/testbed.sh parser          one suite
-#   app/testbed.sh parser-found-civil
-#   app/testbed.sh --failed        rerun last failures
-#   app/testbed.sh --suite transcribe
+# Lectern's test bed: every case in its own sandbox, one report. Nothing on this Mac is changed.
+#   app/testbed.sh                 the default suites
+#   app/testbed.sh --build         build the app first when the code is newer
+#   app/testbed.sh parser 'ui-*'   suites, case ids or patterns
+#   app/testbed.sh --failed        what failed the last time it ran
+#   app/testbed.sh --all           also the suites that need the speech models or the microphone
+#   app/testbed.sh --coverage      and list the code no case reaches
+#   app/testbed.sh --known         the bugs that are not fixed yet
+#   app/testbed.sh --list
+# app/testbed/README.md says what each suite covers and how to add a case.
 set -euo pipefail
 HERE="${0:A:h}"
 exec /usr/bin/python3 "$HERE/testbed/run.py" "$@"

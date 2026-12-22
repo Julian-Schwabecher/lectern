@@ -1,0 +1,36 @@
+#!/usr/bin/python3
+"""The login on the GPU host. The host's home is the folder host/ in the sandbox, and commands really run there.
+A job is queued, not started: `setsid -f` adds its command to host/processes, which is what pgrep looks through.
+Plan (ssh.json), all optional:
+
+    {"fail": {"mkdir": [1, "No space left on device"],  exit code and message of a command that contains this
+              "": [255, "Connection timed out"]},       "" is in every command: the host is down
+     "drop": "setsid",                                  this command runs, and then the connection is lost
+     "sleep": 5}                                        seconds before each command
+"""
+import os
+import subprocess
+import sys
+import time
+sys.path.insert(0, __file__.rsplit("/", 2)[0])
+from fake import called, plan
+
+TOOLS = r"""setsid() { shift; { printf '%q ' "$@"; echo; } >> "$HOME/processes"; }
+pgrep() { { sed 's/\\//g' "$HOME/processes" 2>/dev/null; echo "$REMOTE_SHELL"; } | grep -qE -- "$2"; }
+"""
+called("ssh")
+P = plan("ssh", {})
+args = sys.argv[1:]
+while args[0].startswith("-"):
+    args = args[2 if args[0] == "-o" else 1:]
+command = " ".join(args[1:])  # as ssh does it: the words are joined, and the host's shell splits them again
+home = os.path.join(os.path.dirname(os.environ["BED_CALLS"]), "host")
+os.makedirs(home, exist_ok=True)
+time.sleep(P.get("sleep", 0))
+for part, (code, message) in P.get("fail", {}).items():
+    if part in command:
+        print(message, file=sys.stderr)
+        sys.exit(code)
+code = subprocess.run(["/bin/sh", "-c", TOOLS + command], cwd=home, stdin=subprocess.DEVNULL, env={
+    "HOME": home, "PATH": os.environ["PATH"], "REMOTE_SHELL": "sh -c " + command}).returncode
+sys.exit(255 if P.get("drop") and P["drop"] in command else code)

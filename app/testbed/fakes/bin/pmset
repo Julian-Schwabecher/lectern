@@ -1,0 +1,7 @@
+#!/usr/bin/python3
+"""Power. Plan: {"ac": true}. Plugged in unless a case says otherwise."""
+import sys
+sys.path.insert(0, __file__.rsplit("/", 2)[0])
+from fake import called, plan
+called("pmset")
+print("Now drawing from '%s Power'" % ("AC" if plan("pmset", {}).get("ac", True) else "Battery"))

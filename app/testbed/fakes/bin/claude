@@ -1,0 +1,27 @@
+#!/usr/bin/python3
+"""`claude -p`. It never reaches Claude. Plan (claude.json):
+
+    {"answers": [{...}, ...],   structured answers in order, the last one repeats
+     "error": "Usage limit",    is_error, as the CLI reports a refused call
+     "raw": "not json",         print exactly this
+     "sleep": 5, "exit": 1}
+"""
+import json
+import sys
+import time
+sys.path.insert(0, __file__.rsplit("/", 2)[0])
+from fake import called, plan
+
+before = called("claude", sys.stdin.read())
+P = plan("claude")
+if P is None:
+    sys.exit("a test reached claude without a plan for its answer")
+time.sleep(P.get("sleep", 0))
+if "raw" in P:
+    print(P["raw"])
+elif "error" in P:
+    print(json.dumps({"type": "result", "is_error": True, "result": P["error"]}))
+else:
+    answers = P["answers"]
+    print(json.dumps({"type": "result", "is_error": False, "structured_output": answers[min(before, len(answers) - 1)]}))
+sys.exit(P.get("exit", 0))

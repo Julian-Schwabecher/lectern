@@ -1,19 +1,120 @@
 # Lectern test bed
 
-The bed launches the worktree app in a temp sandbox and records every case.
+Every case runs in its own sandbox, and one report says what passed. Nothing on this Mac is changed: not the installed Lectern, its settings, the Meetings folder, or launchd.
 
 ```
-app/build.sh --build-only
+app/testbed.sh --build                 build the app when the code is newer, then run the default suites
+app/testbed.sh nightly watchdog        these suites
+app/testbed.sh 'flow-*' ui-page-models these cases
+app/testbed.sh --failed                what failed the last time it ran
+app/testbed.sh --all                   also the suites that need the speech models or the microphone
+app/testbed.sh --coverage              and list the code no case reaches
+app/testbed.sh --known                 the bugs that cases have found and that are not fixed yet
 app/testbed.sh --list
-app/testbed.sh
-app/testbed.sh parser
-app/testbed.sh --failed
 ```
 
-Default suites: `selftest`, `parser`, `lectures`, `pipeline`, `ui`, `flow`.
+It needs the Command Line Tools and `ffmpeg`. The lecture clips come from `python3 app/testdata/lectures/fetch.py`; without them the cases that play a clip are skipped, and the report counts them.
 
-Optional suites: `transcribe`, `hardware`.
+## What each suite covers
 
-Each case gets its own Meetings folder, work dir, caches, agents, and a stub watchdog. Parser cases share `app/testbed/ocr-cache/` so a later import of the same timetable photo can reuse the recognized boxes. The UI suite shares one of those sandboxes and runs every UI case in a single Lectern process, so the window starts once. Each UI case still writes its own pass/fail result and step timings. `LECTERN_TEST_LID=open` keeps a closed laptop lid from stopping fixture recordings. The installed Lectern and the real Meetings folder are left alone.
+| Suite | What it checks |
+|---|---|
+| `selftest` | The app's own checks (`app/selftest.sh`), one process for each part. |
+| `parser` | Every timetable in `app/testdata/parser-db`: calendars, PDFs, pasted text and photos. |
+| `lectures` | Which class a recording's name leads to, and what a search on Lectures finds. |
+| `ui` | Every page of the window: what it says, its layout at three sizes, in light and in dark. |
+| `windows` | What the controls do: models, cloud clients, naming, the menu, the schedule, Set up…, Factory reset, the reminder, and files that change while the window is open. |
+| `flow` | A real lecture clip played into the recorder, from Record to the saved file. |
+| `jobs` | The Jobs page and the draft card during a real run, and the Missed calendar. |
+| `live` | The draft during a recording: every word once, a crash, the lid, a full stop. |
+| `fastpass` | The first draft: turns, subtitles, word lists, import, power settings, and what happens when something breaks. |
+| `questions` | What stays in a lecture transcript when students speak, and how loud the models hear a quiet recording. |
+| `classify` | Which class a recording is filed under: name, folder, time slot, content, Claude. |
+| `nightly` | The accurate pass on this Mac: which turns are kept, notes, chapters, maths, names, full disks and stopped runs. |
+| `remote` | The accurate pass on a GPU host: what is sent and fetched, and what happens when the host or the connection goes away. |
+| `pipeline` | The self-tests of the pipeline's own modules. |
+| `tools` | Models and downloads, cloud clients, imports from other apps, naming schemes, maths, slides. |
+| `watchdog`, `install`, `package` | The watchdog's reports, the install scripts and `record-meeting`, and what is inside the built app. |
+| `guard` | The bed itself: nothing is written to this Mac, nothing shows on its screen, and no broken case or suite passes unnoticed. |
+| `transcribe`, `accuracy`, `hardware` | Only with `--all` or by name: the real speech models, how many words they get wrong, and the microphone. |
 
-Results land in `app/testbed/results/`.
+Not covered: the look of a page beyond the layout faults that `audit` finds, macOS permission dialogs, updates through Sparkle, notarization, and real accounts (Google Calendar, Canvas, Claude and the cloud clients are stand-ins).
+
+## While it runs
+
+The windows a case opens are invisible, take no focus, make no sound and put nothing in the Dock or the menu bar (`uitestStayOutOfTheWay` in `app/uitest.swift`). `guard-out-of-the-way` fails when that breaks. The run has a low priority, so other work on the Mac goes first. Ctrl-C or a kill ends it with everything it started, and the next run removes what a crash left behind. Every process a case starts is ended with it, including what the app starts by itself.
+
+Everything runs in the time zone of Toronto, wherever the Mac is. `TZ=Asia/Tokyo app/testbed.sh` tries another one. `BED_RESULTS=<folder>` puts the results elsewhere, for two runs at a time. What the whole Mac has only once, such as the global shortcut, is used by one case at a time (`alone` in `bed.py`), also between two runs. If the installed Lectern has ⌃⌥⌘R as its shortcut, quit it first: `selftest-controls` fails while another app holds those keys.
+
+## Results
+
+`results/summary.json` is the last run. `results/state.json` has the latest result of every case, so a run of one suite does not forget what failed in another. A failed case leaves its whole sandbox in `results/failures/<case>/`, with every command and its output in `commands.log`. `results/ui/` has the pictures of the last window run.
+
+| Result | Meaning |
+|---|---|
+| `ok` | It passed. |
+| `FAIL` | It failed, crashed or ran out of time. The run goes on. |
+| `known` | Its check fails because of a bug that is written down in the case. The day it passes, the case fails until the mark is removed. A case that breaks before it gets to the check, for example because a button has a new name, is a `FAIL` and not `known`. |
+| `skip` | It could not run here, and the report says why. |
+
+## How a case is kept apart from this Mac
+
+- It gets a folder with its own home, Meetings folder, support folder, caches and launch agents.
+- The app runs as a copy with its own bundle ID, so its settings are not the installed app's. Cases that run at the same time use different copies.
+- `sandbox-exec` refuses writes to the real home folder, connections to anything but this Mac, the clipboard, opening other apps, and the real `launchctl` and `osascript`. `guard-real-files` fails when anything tried.
+- `fakes/bin` stands in for the programs around Lectern: the speech and speaker models (`fluidaudiocli`), the accurate and naming models (`venv-python`), `claude`, `ssh` and `scp` to a GPU host that is a folder in the sandbox, `launchctl`, `osascript`, `brctl` and `pmset`. A case says what they answer with `box.plan(tool, …)` and reads how they were called with `box.calls(tool)`.
+
+## Adding a case
+
+Put it in a file in `suites/`. Every file there is loaded.
+
+```python
+from bed import Box, case, same, tone
+
+@case("fastpass", "one-recording")
+def one_recording(box: Box):
+    "One line that says what has to be true."
+    box.write("meetings/Vocab/Calculus.txt", "@match: Calc, MATH101\n")
+    box.plan("fluidaudiocli", {"text": "Today we continue with the derivative."})
+    audio = tone(box.inbox / "2026-11-04 14.10 Calculus.m4a", 6)
+    box.pipeline(audio)
+    ...
+```
+
+- `box.pipeline(...)`, `box.app(...)`, `box.run([...])` and `box.python("out(...)")` run something in the sandbox. They fail the case on a bad exit code unless it says `ok=False` or `ok=None`.
+- `same(got, want, what)` and `expect(ok, message)` decide the case. Compare the whole answer, not a word in it. A check that also passes on an empty page or a missing file is not a check.
+- Before you keep a case, break the code it covers and see it fail.
+- A bug the case finds gets `known="what is wrong"` until it is fixed.
+- `serial=True` runs a case alone, for the few that measure time or need the whole Mac.
+- `Skip("why")` is for something this Mac does not have, never for something that went wrong.
+
+The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for each `part`.
+
+## Window scripts
+
+`Lectern --uitest-ui <folder> --script <file>` clicks through the window off screen. The `ui`, `windows` and `jobs` suites write those scripts. A control is found by its title, or by the words in its row.
+
+| Step | What it does |
+|---|---|
+| `page Models` | Opens a page of the sidebar. |
+| `click Upload schedule…`, `enabled Record`, `disabled Record` | Presses a button, or checks that it can be pressed. `Use #3` is the third one with that name. |
+| `click Don't wake this Mac`, `picked Don't wake this Mac` | Clicks a choice in Set up…, or checks that it is the one picked. |
+| `drop Calculus · No recording = /path` | Drops a file on the area whose text has all these words. |
+| `switch Row title = off`, `switched Row title = off` | Sets a switch, or checks it. |
+| `choose Quality = Standard (96 kbps)`, `chosen …` | Picks from a menu, or checks what is picked. |
+| `type Canvas URL = https://…`, `type End of classes = 2026-12-18` | Fills in a field, or the date beside a checkbox. |
+| `answer Reset`, `dialog text` | Names the button that closes the next dialog (it is cancelled otherwise), or checks what the last dialog said. |
+| `sees text`, `refute text`, `until 5 text` | The page, sheet or window in front says this, does not, or will within 5 seconds. |
+| `open-window` | Opens the window as a click on the Dock icon does, still out of sight. It then keeps itself up to date and shows the draft card. |
+| `refresh` | What the window does every 15 seconds while it is open. |
+| `remind`, `remind Record` | Asks about the class that is on, if it is time to, and presses a button of the banner. |
+| `menu`, `menu Deadline` | The menu of the menu bar item, and picks a line of it. |
+| `rows 4`, `row text` | How many rows the list has, or that one of them says this. |
+| `search text`, `open-lecture 0`, `seek-word` | The Lectures page. |
+| `record`, `stop`, `mark deadline`, `wait 500` | A recording from the sound file in `LECTERN_FILE_MIC`. |
+| `resize 720x480`, `appearance dark` | The window's size and look. |
+| `snapshot name`, `picture name`, `dump name` | The page, the window in front, or every word and control as JSON. |
+| `hidden` | Checks that nothing of this is on the screen, has the focus or is in the Dock. |
+| `audit name` | Layout faults of the window in front as JSON: text cut off or too faint, things that overlap or leave the window, buttons without a name. |
+
+Every step records `ms` and `cpuMs`. Time limits go on `cpuMs`, because other work on the Mac stretches `ms`.

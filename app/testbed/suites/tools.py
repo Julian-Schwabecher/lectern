@@ -1,0 +1,1292 @@
+"""The smaller tools: models, lecture names, cloud clients, slides, imports from other apps and spoken maths."""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import threading
+import wave
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from bed import REPO, RUN, Box, case, expect, load_json, same, tone
+
+SETTINGS = {"NOTES": "0", "CLASSIFIER": "off", "SETTLE_SECONDS": "0", "NIGHT_START": "0", "NIGHT_END": "24"}
+
+
+class Server:
+    """A web service on this Mac. answer(path, body) gives the status, the body, and what else to say about its length."""
+
+    def __init__(self, answer):
+        self.seen, self.hold, server = [], None, self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                server.seen.append((self.command, self.path, dict(self.headers), body))
+                code, said, *length = answer(self.path, body)
+                said = said if isinstance(said, bytes) else said.encode() if isinstance(said, str) else json.dumps(said).encode()
+                self.send_response(code)
+                self.send_header("Content-Length", str(length[0] if length else len(said)))
+                self.end_headers()
+                try:
+                    self.wfile.write(said)
+                    if server.hold:
+                        server.hold.wait(8)
+                except OSError:
+                    pass   # the client was killed
+
+            do_POST = do_GET
+
+        self.http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.http.server_port}"
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.http.shutdown()
+        self.http.server_close()
+
+
+def tool(box: Box, name: str, *args, ok: bool | None = True, env: dict | None = None, **kw):
+    return box.run([RUN.python, REPO / name, *args], ok=ok, env=env, **kw)
+
+
+def put(path: Path, size: int = 2000) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x" * size)
+    return path
+
+
+def script(box: Box, name: str, text: str) -> Path:
+    path = box.write(name, text)
+    path.chmod(0o755)
+    return path
+
+
+# ---------------------------------------------------------------- models
+
+CATALOG = load_json(REPO / "models.json")
+FAST, ACCURATE, TEXT, LEVELS = ({m["id"]: m for m in CATALOG[k]} for k in ("fast", "accurate", "text", "levels"))
+COHERE, QWEN = "models--CohereLabs--cohere-transcribe-2.0", "models--mlx-community--Qwen3-ASR-0.6B-8bit"
+NANO_DIR = "fluid-models/cohere-transcribe-2.0-nano/q8"
+
+
+@case("tools", "models-catalogue")
+def catalogue(box: Box):
+    "Every model has its own id, a well-formed repo, a believable size, and the memory its description promises."
+    for kind in ("fast", "accurate", "text", "levels"):
+        ids = [m["id"] for m in CATALOG[kind]]
+        same(sorted(ids), sorted(set(ids)), f"{kind} ids")
+    odd = []
+    for m in [*CATALOG["fast"], *CATALOG["accurate"], *CATALOG["text"]]:
+        if m["id"] == "off":
+            continue
+        repos = [m[k] for k in ("mlx", "cuda") if k in m]
+        told = re.search(r"about ([\d.]+) GB", m["blurb"])
+        odd += [m["id"] for ok in (
+            all(re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9][A-Za-z0-9._-]+", r) for r in repos), 0.2 <= m["ram_gb"] <= 8,
+            200 <= m.get("disk_mb", 200) <= 5000, not told or abs(float(told[1]) - m["ram_gb"]) <= 0.25,
+            m.get("fallback", "v2") in FAST and not FAST.get(m.get("fallback"), {}).get("min_macos")) if not ok]
+    same(odd, [], "models with an odd entry")
+    same(sorted(m for m in ACCURATE if m != "off" and not {"mlx", "cuda"} <= set(ACCURATE[m])), [], "accurate models without a repo")
+
+
+@case("tools", "models-ids-in-use")
+def model_ids(box: Box):
+    "Every model id the pipeline or the app names is one that models.json has."
+    here = box.python("import models, transcribe_meetings as t\nout([sorted(models.FAST_DIRS), sorted(models.COHERE_FAST), t.ASR_MODEL])")
+    same(sorted(set(here[0]) - {"cohere2"}), sorted(FAST), "draft models with a folder on disk")   # cohere2 as a draft is for the command line
+    same((here[1], here[2] in FAST), (["cohere-nano", "cohere2"], True), "the models the pipeline fetches itself, and its default")
+    named = {"fast": [], "accurate": [], "level": [], "text": []}
+    for path in (REPO / "app").glob("*.swift"):
+        source = path.read_text()
+        named["fast"] += re.findall(r'\b(?:fast|fastModel|"ASR_MODEL")\s*[:=!]=?\s*(?:macos < 14 \? )?"([\w.-]+)"', source)
+        named["accurate"] += re.findall(r'\b(?:accurate|accurateModel)\s*[:=!]=?\s*"([\w.-]+)"', source)
+        named["level"] += re.findall(r'levels\.first \{ \$0\.id == "([^"]+)"', source)
+        named["text"] += re.findall(r'text\?\.first \{ \$0\.id == "([^"]+)"', source)
+    for kind, known in (("fast", FAST), ("accurate", ACCURATE), ("level", LEVELS), ("text", TEXT)):
+        expect(named[kind], f"no {kind} id found in the app's source; has it moved?")
+        same(sorted(set(named[kind]) - set(known)), [], f"{kind} ids the app names and models.json lacks")
+
+
+@case("tools", "models-by-memory")
+def by_memory(box: Box):
+    "Each size of Mac is offered the pair the guide promises, and the pair leaves the Mac 4 GB or more for the rest."
+    same({lv["id"]: (lv["fast"], lv["accurate"]) for lv in CATALOG["levels"]},
+         {"8": ("cohere-nano", "cohere-nano"), "16": ("cohere-nano", "cohere2"), "24": ("cohere-nano", "cohere2"),
+          "gpu8": ("cohere-nano", "cohere2"), "gpu4": ("cohere-nano", "cohere-nano")}, "recommended pairs")
+    for lv in CATALOG["levels"]:
+        room = lv["memory_gb"] - 4 if "memory_gb" in lv else int(lv["id"][3:])
+        need = ACCURATE[lv["accurate"]]["ram_gb" if "memory_gb" in lv else "vram_gb"]
+        expect(max(need, FAST[lv["fast"]]["ram_gb"]) <= room, f"{lv['label']}: {need} GB does not fit in {room} GB")
+
+
+@case("tools", "models-choice")
+def model_choice(box: Box):
+    "The saved choice decides, a one-run override wins over it, and an id nobody knows changes nothing."
+    saved = {"fast": "v3", "accurate": "qwen06"}
+    default = ("cohere-nano", "cohere2")
+    for text, env, want in (
+            (None, {}, default), ("{broken", {}, default), ("[1]", {}, default), ({"fast": "gone", "accurate": "gone"}, {}, default),
+            (saved, {}, ("v3", "qwen06")), (saved, {"MODEL_FAST": "110m", "MODEL_ACCURATE": "off"}, ("110m", "off")),
+            (saved, {"MODEL_FAST": "gone", "MODEL_ACCURATE": "gone"}, ("v3", "qwen06")), ({"accurate": "off"}, {"ASR_MODEL": "v2"}, ("v2", "off")),
+            (None, {"ACCURATE_MODEL": "Qwen/Qwen3-ASR-1.7B"}, ("cohere-nano", "qwen17-4bit"))):
+        box.write("work/models.json", text if isinstance(text, str) else json.dumps(text))
+        if text is None:
+            (box.work / "models.json").unlink()
+        got = json.loads(tool(box, "models.py", "inventory", "--json", env=env).stdout)
+        same((got["fast"], got["accurate"]), want, f"the models for {text} with {env}")
+
+
+SPEAKERS = ["Embedding.mlmodelc/coremldata.bin", "FBank.mlmodelc/coremldata.bin", "PldaRho.mlmodelc/coremldata.bin",
+            "Segmentation.mlmodelc/coremldata.bin", "plda-parameters.json"]
+
+
+def speaker_labels(box: Box, size: int = 500) -> None:
+    "The Pyannote models as FluidAudio leaves them."
+    folder = box.root / "fluid-models/speaker-diarization"
+    for name in SPEAKERS:
+        put(folder / name, size if name.endswith(".bin") else 4 * size)
+
+
+def downloads(box: Box) -> None:
+    """What a Mac collects: two drafts, two accurate models, the speaker labels, leftovers, and another program's model."""
+    fluid, hub = box.root / "fluid-models", box.root / "hf-hub"
+    for name, size in {"cohere-transcribe-2.0-nano/q8/vocab.json": 585_000, "parakeet-tdt-0.6b-v2/Encoder.mlmodelc/weights.bin": 44_000,
+                       "parakeet-tdt-0.6b-v2/Encoder.mlmodelc/coremldata.bin": 1000, "parakeet-ctc-110m-coreml/weights.bin": 1500, "kokoro/voice.bin": 700}.items():
+        put(fluid / name, size)
+    for repo, size in ((COHERE, 1_200_000), (QWEN, 640_000), ("models--intfloat--e5", 9000), ("models--mlx-community--cohere-transcribe-old", 1700)):
+        blob = put(hub / repo / "blobs/abc", size)
+        (hub / repo / "snapshots/rev").mkdir(parents=True)
+        (hub / repo / "snapshots/rev/model.safetensors").symlink_to(blob)
+        (hub / repo / "snapshots/rev/config.json").touch()
+    speaker_labels(box)
+
+
+@case("tools", "models-clean-up")
+def clean_up(box: Box):
+    "The list shows what is there and in use; Remove and Delete unused take only what Lectern no longer needs."
+    same(tool(box, "models.py", "inventory").stdout, "No models downloaded.\n0 B downloaded, 0 B unused\n", "with nothing downloaded")
+    downloads(box)
+    same(tool(box, "models.py", "inventory").stdout.splitlines(), [
+        "  1.2 MB  In use    Accurate pass     Cohere Transcribe 2.0",
+        "  585 KB  In use    Draft             Cohere Transcribe 2.0 Nano",
+        "  4.0 KB  In use    Speaker labels    Pyannote speaker labels",
+        "  640 KB  Unused    Accurate pass     Qwen3-ASR 0.6B 8-bit",
+        "   45 KB  Unused    Draft             Parakeet v2",
+        "  1.7 KB  Leftover  Leftover          mlx-community/cohere-transcribe-old",
+        "  1.5 KB  Leftover  Leftover          Parakeet CTC 110M",
+        "2.5 MB downloaded, 688 KB unused"], "the list")
+    before = box.files()
+    tool(box, "models.py", "remove", "draft:v2")
+    same(sorted(set(before) - set(box.files())), [f"fluid-models/parakeet-tdt-0.6b-v2/Encoder.mlmodelc/{f}.bin" for f in ("coremldata", "weights")], "after Remove")
+    same(tool(box, "models.py", "prune").stdout, "1.8 MB still downloaded\n", "what Delete unused says")
+    same([*box.files(box.root / "fluid-models"), *sorted(p.name for p in (box.root / "hf-hub").iterdir())], [
+        "cohere-transcribe-2.0-nano/q8/vocab.json", "kokoro/voice.bin", *(f"speaker-diarization/{f}" for f in SPEAKERS), COHERE, "models--intfloat--e5"],
+        "what is left")
+
+
+@case("tools", "models-other-speaker-model")
+def other_speakers(box: Box):
+    "With Nemotron chosen for the speaker labels, Delete unused keeps it and takes Pyannote."
+    for name in ("nemotron-3-diarization/weights.bin", "speaker-diarization/config.json"):
+        put(box.root / "fluid-models" / name, 3000)
+    same(tool(box, "models.py", "prune", "--diarizer", "nemotron").stdout, "3.0 KB still downloaded\n", "what Delete unused says")
+    same(box.files(box.root / "fluid-models"), ["nemotron-3-diarization/weights.bin"], "what is left")
+
+
+@case("tools", "models-refused")
+def refused(box: Box):
+    "Nothing is deleted when the model is in use, unknown, another program's, or a path in disguise."
+    downloads(box)
+    before = box.files()
+    for item, said in (("draft:cohere-nano", "Cohere Transcribe 2.0 Nano is in use"), ("hf:CohereLabs/cohere-transcribe-2.0", "Cohere Transcribe 2.0 is in use"),
+                       ("hf:intfloat/e5", "no downloaded model hf:intfloat/e5"), ("leftover:kokoro", "no downloaded model leftover:kokoro"),
+                       ("hf:../../meetings", "no downloaded model hf:../../meetings"), ("draft:", "no downloaded model draft:")):
+        done = tool(box, "models.py", "remove", item, ok=False)
+        same((done.stderr.strip(), done.stdout), (said, ""), f"remove {item}")
+    same([f for f in box.files() if f != "commands.log"], before, "the files")
+
+
+@case("tools", "models-missing")
+def missing(box: Box):
+    "A dry run names what the current choice still lacks, and downloads nothing."
+    need = ["draft:cohere-nano", "diarizer:pyannote", "accurate:cohere2"]
+    for args, want in (([], need), (["--draft"], need[:2]), (["--accurate", "off"], need[:2]), (["--host", "me@gpu"], need[:2]),
+                       (["--fast", "v3", "--diarizer", "nemotron"], ["draft:v3", "diarizer:nemotron", need[2]])):
+        same(tool(box, "models.py", "download", "--dry-run", *args).stdout, f"missing {', '.join(want)}\n", f"missing with {args}")
+    chosen = {"DIARIZER": "nemotron", "ACCURATE_HOST": "me@gpu"}   # how the app passes them
+    same(tool(box, "models.py", "download", "--dry-run", env=chosen).stdout, "missing draft:cohere-nano, diarizer:nemotron\n", f"missing with {chosen}")
+    downloads(box)
+    same(tool(box, "models.py", "download", "--dry-run", "--fast", "v2").stdout, "models ready\n", "with all of it there")
+    same((box.calls("fluidaudiocli"), box.calls("venv-python")), ([], []), "programs started")
+
+
+Q8 = {"cohere_encoder_v3.mlmodelc/coremldata.bin": 300, "cohere_encoder_v3.mlmodelc/weights/weight.bin": 300_000,
+      "cohere_decoder_cache_external_v5_int8.mlmodelc/model.mil": 300, "cohere_cross_kv.mlmodelc/model.mil": 300,
+      "cohere_alignment_head.mlmodelc/model.mil": 300, "alignment_tokenizer.json": 20, "vocab.json": 20}
+WEIGHT = "cohere_encoder_v3.mlmodelc/weights/weight.bin"
+
+
+class Hub(Server):
+    """huggingface.co with the draft model. `broken` answers for a file by name until it is emptied."""
+
+    def __init__(self, box: Box):
+        self.broken, others = {}, {"README.md": 40, "cohere_decoder_old.mlmodelc/model.mil": 300}
+        speaker_labels(box)
+
+        def answer(path, _):
+            if path.startswith("/api/"):
+                return 200, [{"type": "directory", "path": "q8/cohere_cross_kv.mlmodelc"},
+                             *({"type": "file", "path": f"q8/{f}"} for f in sorted({**Q8, **others}))]
+            name = path.split("/resolve/main/q8/")[1]
+            return self.broken.get(name) or (200, b"w" * {**Q8, **others}[name])
+        super().__init__(answer)
+        self.box = box
+        self.script = box.write("download.py", f"import os, resource, sys, urllib.request as web\nsys.path.insert(0, {str(REPO)!r})\n" + """
+real = web.urlopen
+def here(request, **more):
+    request.full_url = request.full_url.replace("https://huggingface.co", os.environ["HUB"])
+    return real(request, **more)
+web.urlopen = here
+if os.environ.get("ROOM"):
+    resource.setrlimit(resource.RLIMIT_FSIZE, (int(os.environ["ROOM"]),) * 2)
+import models
+sys.exit(models.main(["download", "--draft"]))
+""")
+
+    def fetch(self, **env):
+        """Run the download; what it asked for and what is on disk with its size."""
+        self.seen.clear()
+        done = self.box.run([RUN.python, self.script], ok=None, env={"HUB": self.url, **env})
+        root = self.box.root / NANO_DIR
+        return done, [p.rpartition("/q8/")[2] if "/resolve/" in p else "list" for _, p, *_ in self.seen], \
+            {f: (root / f).stat().st_size for f in self.box.files(root)}
+
+
+@case("tools", "download-draft")
+def download_draft(box: Box):
+    "The draft model lands whole, with only the files it needs, and a second run fetches nothing."
+    with Hub(box) as hub:
+        done, asked, there = hub.fetch()
+        same((done.returncode, asked, there), (0, ["list", *sorted(Q8)], Q8), "the download")
+        done, asked, there = hub.fetch()
+        same((done.stdout, asked, there), ("draft cohere-nano already downloaded\nspeaker labels pyannote already downloaded\n", [], Q8), "the second run")
+
+
+for name, broken, env in (("missing", (404, ""), {}), ("server-error", (503, "busy"), {}), ("disk-full", None, {"ROOM": 100_000})):
+    @case("tools", f"download-{name}", args=(broken, env))
+    def download_fails(box: Box, broken, env):
+        "A download that fails says so, leaves no half file, and the next run fetches only what is missing."
+        with Hub(box) as hub:
+            hub.broken = {WEIGHT: broken} if broken else {}
+            done, _, there = hub.fetch(**env)
+            same((done.returncode, sorted(there)), (1, sorted(f for f in Q8 if f not in (WEIGHT, "vocab.json"))), "exit and files after the failure")
+            expect(done.stderr.strip(), "nothing was said about the failure")
+            hub.broken = {}
+            done, asked, there = hub.fetch()
+            same((done.returncode, asked, there), (0, ["list", WEIGHT, "vocab.json"], Q8), "the next run")
+
+
+@case("tools", "download-connection-lost", known="a model file whose server closes the connection early without an error is kept as if it were whole (1000 of 300,000 bytes), and later runs say already downloaded; a reset is handled")
+def download_cut(box: Box):
+    "A file that arrives with fewer bytes than the server announced is not taken for the model."
+    with Hub(box) as hub:
+        hub.broken = {WEIGHT: (200, b"w" * 1000, 300_000)}
+        hub.fetch()
+        hub.broken = {}
+        same(hub.fetch()[2], Q8, "the files after a second run")
+
+
+@case("tools", "download-killed", known="the half file of a download that was cut off by a restart or a crash stays on the disk (name.PID.part) until the model's folder is removed")
+def download_killed(box: Box):
+    "After a restart in the middle of a download the next run completes the model and tidies up the half file."
+    with Hub(box) as hub:
+        for f in sorted(Q8)[:4]:
+            put(box.root / NANO_DIR / f, Q8[f])
+        hub.broken, hub.hold = {WEIGHT: (200, b"w" * 100_000, 300_000)}, threading.Event()
+        proc = box.start([RUN.python, hub.script], env={"HUB": hub.url})
+        box.until("the weights never started to arrive", lambda: list((box.root / NANO_DIR).rglob("weight.bin.*.part")))
+        box.stop(proc)
+        hub.hold.set()
+        hub.broken, hub.hold = {}, None
+        done, _, there = hub.fetch()
+        same((done.returncode, there), (0, Q8), "the next run")
+
+
+FETCHES = '#!/bin/sh\necho "$@" >> "$HOME/asked"\nmkdir -p "$(dirname "$GETS")"\necho weights > "$GETS"\n: > "$(dirname "$GETS")/config.json"\n'
+
+
+@case("tools", "download-through-tools")
+def download_tools(box: Box):
+    "The other models come through FluidAudio and the venv; a tool that fails, or claims success and leaves nothing, is an error."
+    speaker_labels(box)
+    good, quiet, none = script(box, "bin/fetch", FETCHES), script(box, "bin/quiet", "#!/bin/sh\n"), box.root / "none"
+    draft, there = "downloading draft model v3\n", "draft v3 already downloaded\nspeaker labels pyannote already downloaded\n"
+    for accurate, env, code, said, error in (
+            ("off", {"FLUIDAUDIO_BIN": none}, 1, draft, f"FluidAudio CLI not found at {none}"), ("off", {"FLUIDAUDIO_BIN": quiet}, 1, draft, "draft model v3 did not download"),
+            ("off", {"FLUIDAUDIO_BIN": good, "GETS": box.root / "fluid-models/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/coremldata.bin"}, 0,
+             draft + "speaker labels pyannote already downloaded\naccurate pass model skipped\n", ""),
+            ("qwen06", {"VENV_PYTHON": none}, 0, there + "accurate model qwen06 waits for the accurate pass tools\n", ""),
+            ("qwen06", {"VENV_PYTHON": quiet}, 1, there + "downloading accurate model qwen06\n", "accurate model qwen06 did not download"),
+            ("qwen06", {"VENV_PYTHON": "/usr/bin/false"}, 1, there + "downloading accurate model qwen06\n", "returned non-zero exit status 1."),
+            ("qwen06", {"VENV_PYTHON": good, "GETS": box.root / f"hf-hub/{QWEN}/snapshots/rev/model.safetensors"}, 0, there + "downloading accurate model qwen06\n", ""),
+            ("qwen06", {}, 0, there + "accurate model qwen06 already downloaded\n", "")):
+        done = tool(box, "models.py", "download", "--fast", "v3", "--accurate", accurate, ok=None, env=env)
+        same((done.returncode, done.stdout), (code, said), f"exit and output with {accurate} and {env}")
+        expect(done.stderr.strip().endswith(error) and bool(done.stderr) == bool(error), f"{accurate} {env}: {done.stderr!r}")
+    asked = (box.home / "asked").read_text()
+    expect("--model-version v3" in asked and "snapshot_download('mlx-community/Qwen3-ASR-0.6B-8bit')" in asked, asked)
+
+
+@case("tools", "download-accurate-halfway")
+def accurate_halfway(box: Box):
+    "The half file of an interrupted Hugging Face download does not count as the model."
+    put(box.root / "hf-hub" / COHERE / "blobs/abc.incomplete", 4000)
+    same(tool(box, "models.py", "download", "--dry-run", "--fast", "v2").stdout, "missing draft:v2, diarizer:pyannote, accurate:cohere2\n", "what is missing")
+
+
+@case("tools", "models-on-this-mac")
+def this_mac(box: Box):
+    "The Models page recommends by this Mac's memory, and says which models leave it too little."
+    gb = round(int(subprocess.run(["/usr/sbin/sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout) / 2 ** 30)
+    catalog = json.loads(json.dumps(CATALOG))
+    for level, memory in zip(catalog["levels"], (gb, gb + 8, gb + 16)):   # this Mac becomes the smallest one
+        level["memory_gb"] = memory
+    free = (9, 3.9, 4, 5.9, 6, 7, 8)
+    for model, left in zip((m for m in catalog["accurate"] if m["id"] != "off"), free):
+        model["ram_gb"] = round(gb - left, 1)
+    box.app("--selftest-status", box.out, env={"MODEL_CATALOG": box.json("catalog.json", catalog)})
+    rows = [r.split(" · ") for r in (box.out / "status.txt").read_text().splitlines() if " GB memory · " in r]
+    same([r[-1] for r in rows], ["fits this Mac"] * len(FAST) + ["fits this Mac", "too big", "tight", "tight"] + ["fits this Mac"] * 3, "what each model says")
+    same([i for i, r in enumerate(rows) if r[0] == "Recommended"], [0, len(FAST)], "the recommended rows (Nano for both)")
+
+
+# ---------------------------------------------------------------- where the tools are found
+
+
+@case("tools", "runtime-order")
+def runtime_order(box: Box):
+    "A program is taken from its setting, then from Lectern's own folder, then from the Mac; the folder from before the rename counts until the new one exists."
+    own, other = script(box, "work/runtime/bin/ffmpeg", "#!/bin/sh\n"), script(box, "bin/some-tool", "#!/bin/sh\n")
+    find = "import runtime\nout([runtime.ffmpeg_bin(), runtime.tool_bin('some-tool'), runtime.tool_bin('no-such-tool')])"
+    path = {"PATH": f"{other.parent}:/usr/bin:/bin"}
+    same(box.python(find, env=path), [str(own), str(other), "no-such-tool"], "with Lectern's own ffmpeg")
+    same(box.python(find, env={**path, "FFMPEG": "/x/ffmpeg"})[0], "/x/ffmpeg", "with a setting")
+    where = "import runtime, naming, namer, models, cloud_clients\nout([m.app_support().name for m in (runtime, naming, namer, models, cloud_clients)])"
+    for folders, want in (([], "Lectern"), (["MeetingRecorder"], "MeetingRecorder"), (["MeetingRecorder", "Lectern"], "Lectern")):
+        for f in folders:
+            (box.home / "Library/Application Support" / f).mkdir(parents=True, exist_ok=True)
+        same(box.python(where, env={"LECTERN_SUPPORT": None}), [want] * 5, f"the support folder with {folders}")
+
+
+# ---------------------------------------------------------------- names
+
+CALCULUS = "@match: Calc, MATH101\n@folder: ~/School/MATH101/Lectures\n"
+LOUD = ["fmt_upper", "class", "text: – ", "kind", "text: ", "number", "sep_comma", "content_4"]
+
+
+@case("tools", "names-settings")
+def name_settings(box: Box):
+    "The saved naming scheme is read as it was made; what is damaged or unknown in it falls back to the scheme before."
+    for text, want in (
+            (None, ("current", [])), ("{", ("current", [])), ('["custom"]', ("current", [])), ('{"preset": "gone"}', ("current", [])),
+            ('{"preset": "course-number", "tokens": ["time"]}', ("course-number", ["date", "course_code", "number"])),
+            ('{"preset": "custom"}', ("custom", ["date", "class", "content_2"])), ('{"preset": "custom", "tokens": ["nope"]}', ("custom", ["date", "class", "content_2"])),
+            ('{"preset": "custom", "tokens": ["date", "date", "sep_dash", "sep_dash", "gone", "text:a/b", "text::c", "text:", 7, " class "]}',
+             ("custom", ["date", "sep_dash", "sep_dash", "text:a b c", "class"]))):
+        box.write("naming.json", text) if text else (box.root / "naming.json").unlink()
+        got = json.loads(tool(box, "naming.py").stdout)
+        same((got["preset"], got["tokens"]), want, f"the scheme for {text}")
+
+
+for name, tokens, want in (("everything", LOUD, "CALCULUS – Lecture 04, Constant multiple rule"),
+                           ("odd", ["date", "date", "nope", "text:a/b:c", "time", "sep_dot", "fmt_lower", "course_code", "sep_dash"], "2026-10-19a b c15.28.mat101")):
+    @case("tools", f"names-preview-{name}", args=(tokens, want))
+    def name_preview(box: Box, tokens, want):
+        "The example in Settings is the name the pipeline makes from the same blocks."
+        box.json("naming.json", {"preset": "custom", "tokens": tokens})
+        box.app("--selftest-status", box.out)
+        page = (box.out / "naming.txt").read_text().splitlines()
+        same(page[page.index("Preview") + 1], want, "the example in the app")
+        same([page[page.index(s) + 1] for s in ("Course and lecture number", "Date, class, and 3-word topic")],
+             ["2026-10-19 MAT101 04", "2026-10-19 Calculus Constant multiple rule"], "the examples of the fixed schemes")
+        same(tool(box, "naming.py", "--preview").stdout.strip(), want, "the pipeline's example")
+
+
+def named(box: Box, rows: tuple, transcripts: tuple = ()) -> None:
+    """Check rows of scheme, recording, class, topic and the name the lecture gets."""
+    box.write("meetings/Vocab/Calculus.txt", CALCULUS)
+    box.write("meetings/Vocab/Clubs.txt", "@noclass\n")
+    for f in transcripts:
+        box.json(f"meetings/Transcripts/{f}", {})
+    got = box.python("""
+import naming, transcribe_meetings as t
+names = []
+for scheme, stem, cls, topic in json.loads(sys.argv[1]):
+    naming.config_path().write_text(json.dumps({"preset": "custom", "tokens": scheme} if isinstance(scheme, list) else {"preset": scheme}))
+    names.append(t.auto_name(stem, cls, "", topic))
+out(names)""", json.dumps([r[:4] for r in rows]))
+    for row, name in zip(rows, got):
+        same(name, row[4], f"the name for {row[:4]}")
+
+
+REC = "2026-10-21 10.00 Calculus"
+
+
+@case("tools", "names-table")
+def name_table(box: Box):
+    "Each scheme builds the name from the lecture's date, class and topic; a missing piece takes its separator with it, and a typed title stays."
+    named(box, (
+        ("current", REC, "Calculus", "Chain rule", f"{REC} – Chain rule"), ("current", REC, "Calculus", None, REC),
+        ("current", f"{REC} LEC0101", "Calculus", "Chain rule", f"{REC} Lecture – Chain rule"),
+        ("current", f"{REC} TUT0204 (2)", "Calculus", None, f"{REC} Tutorial (2)"),
+        ("current", "2026-10-21 10.00 Meeting", None, "Budget for spring", "2026-10-21 10.00 Budget for spring"),
+        ("current", REC, "Calculus", "The constant multiple rule and the sum rule for all differentiable functions", f"{REC} – The constant multiple rule and the sum rule for all"),
+        ("course-number", REC, "Calculus", "Chain rule", "2026-10-21 MATH101 03"), ("course-number", REC, None, None, REC),
+        ("course-number", "2026-10-21 10.00", None, None, "2026-10-21 01"),
+        ("short-topic", REC, "Calculus", "The chain rule for composites", "2026-10-21 Calculus The chain rule"),
+        ("short-topic", REC, "Calculus", None, "2026-10-21 Calculus"),
+        ("short-topic", f"{REC} – Squeeze theorem", "Calculus", "Chain rule", f"{REC} – Squeeze theorem"),
+        ("short-topic", "2026-10-21 10.00 Midterm review", "Calculus", "Chain rule", "2026-10-21 10.00 Calculus Midterm review"),
+        (["content_2", "sep_dash", "course_code"], REC, "Calculus", None, "MATH101"),
+        (["date", "sep_comma", "content", "sep_dash", "class"], REC, "Calculus", None, "2026-10-21 – Calculus"),
+        (["fmt_lower", "class", "sep_underscore", "fmt_upper", "content_2", "sep_dot", "time"], REC, "Calculus", "chain rule", "calculus_CHAIN RULE.10.00"),
+        (["text:Week – ", "number"], REC, "Calculus", None, "Week – 03"), (["sep_dash"], REC, "Calculus", None, REC),
+        (["course_code", "date"], "2026-10-21 10.00 Clubs", "Clubs", None, "2026-10-21"),
+        (["class", "content_2"], "2026-10-21 10.00", "Calculus", 'a/b: "c" d', "Calculus a b")),
+        ("Calculus/2026-10-14 10.00 Calculus.json", "Calculus/2026-10-19 10.00 Calculus.json", "Calculus/2026-10-19 10.00 Calculus.fast.json",
+         "Calculus/2026-10-26 10.00 Calculus.json"))
+
+
+@case("tools", "names-number-with-slides", known="the lecture number counts a slides list that lies beside a transcript as one more lecture; that happens only for lectures whose audio is gone, since a deck is otherwise kept with the audio")
+def number_with_slides(box: Box):
+    "The lecture number counts lectures, not the files that lie beside them."
+    named(box, (("course-number", REC, "Calculus", None, "2026-10-21 MATH101 02"),),
+          ("Calculus/2026-10-14 10.00 Calculus.json", "Calculus/2026-10-14 10.00 Calculus.slides.json"))
+
+
+@case("tools", "names-kind", known="a recording whose name holds a section or kind (LEC0101, Calc Tut) counts as a title someone typed, so no scheme is applied and the Lecture kind block never shows")
+def name_kind(box: Box):
+    "A recording that carries its section takes the scheme, with the kind and number of that section."
+    named(box, ((["date", "course_code", "kind", "number"], f"{REC} TUT0204", "Calculus", None, "2026-10-21 MATH101 Tutorial 204"),))
+
+
+@case("tools", "names-with-accents", known="letters with an accent are cut out of topics, in the scheme, the naming model's answer and the title made from the talk: Schrödinger becomes Schr dinger")
+def name_accents(box: Box):
+    "A topic keeps its accented letters."
+    named(box, (("short-topic", REC, "Calculus", "Poincaré maps and flows", "2026-10-21 Calculus Poincaré maps and"),))
+    same(box.python("import namer, transcribe_meetings as t\nout([namer.parse_topic('Schrödinger equation'), t.content_title('Poincaré maps and Lagrange.')])"),
+         ["Schrödinger equation", "Poincaré maps Lagrange"], "the topics")
+
+
+@case("tools", "names-end-to-end")
+def names_end_to_end(box: Box):
+    "Two lectures that come out with the same name both stay, with all their files and course copies, and the night keeps the names."
+    box.json("naming.json", {"preset": "custom", "tokens": ["class", "sep_dash", "content_2"]})
+    box.json("work/models.json", {"fast": "v2", "accurate": "cohere2"})
+    box.write("meetings/Vocab/Calculus.txt", CALCULUS)
+    box.plan("fluidaudiocli", {"text": "Today we prove the constant multiple rule for derivatives of a scaled function."})
+    for day in (19, 21):
+        tone(box.inbox / f"2026-10-{day} 15.28 Calculus.wav", 4)
+    box.pipeline(env=SETTINGS)
+    names = ["Calculus – Today prove (2)", "Calculus – Today prove"]
+    want = sorted(f"{n}{e}" for n in names for e in (".json", ".md", ".srt"))
+    same(box.files(box.transcripts / "Calculus"), want, "the transcripts")
+    box.pipeline("--nightly", "--force", env=SETTINGS)
+    same([f for f in box.files(box.transcripts / "Calculus") if ".fast" not in f], want, "the transcripts after the night")
+    same(box.files(box.home / "School/MATH101/Lectures"), want, "the course folder")
+    same(sorted(load_json(box.transcripts / f"Calculus/{n}.json")["source"] for n in names),
+         ["2026-10-19 15.28 Calculus.wav", "2026-10-21 15.28 Calculus.wav"], "the recordings they came from")
+
+
+# the naming model
+
+FAILS_DOWNLOAD = '#!/bin/sh\ncase "$*" in *snapshot*) echo "No space left on device" >&2; exit 1;; esac\n'
+NAMER_WEIGHTS = "hf-hub/models--mlx-community--Qwen3-0.6B-4bit/snapshots/rev/model.safetensors"
+TALK = "today we prove the constant multiple rule for derivatives of a scaled function"
+MLX = '''import json, os
+class Tokenizer:
+    def apply_chat_template(self, messages, **_):
+        return " ".join(m["content"] for m in messages)
+    def encode(self, text):
+        return text.split()
+    def decode(self, words):
+        return " ".join(words)
+def load(repo):
+    return repo, Tokenizer()
+def generate(model, tokenizer, prompt, **_):
+    open(os.environ["PROMPT"], "w").write(prompt)
+    if os.environ["REPLY"] == "crash":
+        raise MemoryError("no room for the model")
+    return os.environ["REPLY"]
+'''
+
+
+def ask_topic(box: Box, reply: str, said: str = TALK, weights: int = 1_100_000) -> tuple:
+    """The naming model's answer for a talk: what is printed, what it complains about, and what the model was given."""
+    box.write("mlx/mlx_lm/__init__.py", MLX)
+    box.write("mlx/mlx_lm/sample_utils.py", "def make_sampler(temp):\n    return None\n")
+    put(box.root / NAMER_WEIGHTS, weights)
+    prompt = box.write("prompt.txt", "")
+    done = tool(box, "namer.py", "--topic", stdin=said, env={"PYTHONPATH": box.root / "mlx", "PROMPT": prompt, "REPLY": reply})
+    return done.stdout.strip(), done.stderr.strip(), prompt.read_text()
+
+
+@case("tools", "topic-answers")
+def topic_answers(box: Box):
+    "Of the naming model's answer only a topic of 2 to 6 words is used, without its thinking, label, quotes or forbidden characters."
+    for reply, want in (
+            ("Constant multiple rule", "Constant multiple rule"), ("<think>\nLimits?\n</think>\n\nchain rule proofs.", "Chain rule proofs"),
+            ('Topic: "Limits: left/right"', "Limits left right"), ("\n\n  Title - Newton's laws  \nIt covers forces.", "Newton's laws"),
+            ("The proof of the constant multiple rule for scaled functions", "The proof of the constant multiple"),
+            ("Calculus", ""), ("", ""), ("<think>\n\n</think>", ""), ("??? !!!", "")):
+        same(ask_topic(box, reply)[:2], (want, ""), f"the topic for {reply!r}")
+
+
+@case("tools", "topic-from-the-talk")
+def topic_talk(box: Box):
+    "The model reads what was said and by whom; a talk too long for it keeps its beginning and end, and one of a few words is not sent."
+    turns = [{"speaker": "Instructor", "text": TALK}, {"speaker": "", "text": "any questions"}, "broken", {"text": None}]
+    expect(ask_topic(box, "x", json.dumps({"turns": turns}))[2].endswith(f"Transcript:\nInstructor: {TALK}\nany questions"), "the words of a transcript file")
+    same([ask_topic(box, "Some good topic", said)[::2] for said in ("", "good morning everyone", json.dumps({"turns": []}))], [("", "")] * 3, "short talks")
+    prompt = ask_topic(box, "x", " ".join(f"w{i}" for i in range(40_000)))[2].split()
+    expect(29_000 < len(prompt) <= 30_000 and prompt[-1] == "w39999" and "w0" in prompt and "w20000" not in prompt, f"{len(prompt)} words, up to {prompt[-1]}")
+
+
+@case("tools", "topic-without-the-model")
+def topic_without(box: Box):
+    "Without the whole model, or when it crashes, there is no topic and no failure: the lecture keeps its name."
+    same(ask_topic(box, "Some good topic", weights=900_000), ("", "", ""), "with a model file that is not whole")
+    same(ask_topic(box, "crash")[:2], ("", "namer failed: no room for the model"), "when the model crashes")
+    (box.root / NAMER_WEIGHTS).unlink()
+    done = tool(box, "namer.py", "--topic", "--download-if-missing", stdin=TALK, env={"VENV_PYTHON": script(box, "bin/python", FAILS_DOWNLOAD)})
+    same((done.stdout, done.stderr.splitlines()[0]), ("", "namer download skipped: download failed:"), "when it cannot be downloaded")
+
+
+@case("tools", "namer-download")
+def namer_download(box: Box):
+    "Download fetches the naming model through the venv, and says why when a step fails."
+    ready = lambda env: tool(box, "namer.py", "--ready", ok=None, env=env).returncode   # noqa: E731
+    script(box, "work/runtime/python/bin/python3", "#!/bin/sh\nexit 0\n")   # Lectern's own Python, so nothing gets installed
+    good = {"VENV_PYTHON": script(box, "bin/python", FETCHES), "GETS": box.root / "none"}
+    same(ready(good), 1, "ready before the download")
+    for code, env, said in ((FAILS_DOWNLOAD, {}, "download failed:\nNo space left on device"),
+                            ("#!/bin/sh\nexit 0\n", {}, "mlx-community/Qwen3-0.6B-4bit downloaded but the weights are missing"),
+                            ('#!/bin/sh\ncase "$*" in *mlx_lm*) exit 1;; esac\n', {}, "mlx-lm did not install")):
+        done = tool(box, "namer.py", "--download", ok=False, env={"VENV_PYTHON": script(box, "bin/other", code), **env})
+        same((done.stdout, done.stderr.strip()), ("", said), "what a failed download says")
+    put(box.root / NAMER_WEIGHTS, 1_100_000)
+    same((tool(box, "namer.py", "--download", env=good).stdout.strip(), ready(good), ready({"VENV_PYTHON": box.root / "none"})),
+         (str((box.root / NAMER_WEIGHTS).parents[2]), 0, 1), "with the model there: the path, ready, and ready without the venv")
+
+
+@case("tools", "namer-download-without-tools")
+def namer_tools(box: Box):
+    "On a Mac without the accurate pass's tools, Download makes the venv first and installs what the naming model needs."
+    python, venv = script(box, "made/python", FETCHES), box.work / "venv/bin/python"
+    script(box, "work/runtime/python/bin/python3", f'#!/bin/sh\n[ "$1 $2" = "-m venv" ] && mkdir -p "$3/bin" && cp "{python}" "$3/bin/python"\n')
+    put(box.root / NAMER_WEIGHTS, 1_100_000)
+    done = tool(box, "namer.py", "--download", ok=None, env={"VENV_PYTHON": venv, "GETS": box.root / "none"})
+    same((done.returncode, done.stdout.strip(), done.stderr), (0, str((box.root / NAMER_WEIGHTS).parents[2]), ""), "exit and output")
+    asked = (box.home / "asked").read_text().splitlines()
+    same([line for line in asked if line.startswith("-m pip")], ["-m pip install -q -U mlx-lm huggingface_hub"], "what was installed")
+
+
+# ---------------------------------------------------------------- cloud clients
+
+KEY = "sk-SECRET-123"
+HEARD = "Today we take the limit of the secant line."
+WORDS = [(w, round(0.1 + i * 0.4, 1), round(0.4 + i * 0.4, 1)) for i, w in enumerate(HEARD.split())]
+
+
+def assign(box: Box, kind: str, url: str) -> None:
+    """The draft goes to a cloud client, as the Models page saves it."""
+    box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    box.json("work/cloud-clients.json", {"draft": "c1", "accurate": None, "clients": [
+        {"id": "c1", "name": "Campus", "kind": kind, "base_url": url, "model": "m-1", "language": "en"}]})
+    box.json("work/cloud-keys.json", {"c1": KEY})
+    box.write("meetings/Vocab/Calculus.txt", "@match: Calc\nsecant line\nRiemann\n")
+    tone(box.inbox / f"{REC}.wav", 4)
+
+
+def draft(box: Box, **more):
+    """One fast pass: what it said, the drafted transcript, and where everything ended up."""
+    done = box.pipeline(env=SETTINGS, **more)
+    made = box.transcripts / f"Calculus/{REC}.json"
+    return done.stdout + done.stderr, load_json(made) if made.exists() else None, [f for f in box.files(box.meetings) if not f.startswith("Vocab/")]
+
+
+DONE = sorted([f"Processed/Calculus/{REC}.wav", "Transcripts/index.json", *(f"Transcripts/Calculus/{REC}{e}" for e in (".json", ".md", ".srt"))])
+FAILED = [f"Failed/{REC}.wav", "Transcripts/index.json"]
+
+
+def openai(path, body):
+    return 200, {"text": HEARD, "words": [{"word": w, "start": a, "end": b} for w, a, b in WORDS]}
+
+
+def deepgram(path, body):
+    return 200, {"results": {"channels": [{"alternatives": [{"words": [{"word": w.lower(), "punctuated_word": w, "start": a, "end": b} for w, a, b in WORDS]}]}]}}
+
+
+def assemblyai(path, body):
+    return 200, {"/v2/upload": {"upload_url": "http://files/1"}, "/v2/transcript": {"id": "job-1"}}.get(
+        path, {"status": "completed", "words": [{"text": w, "start": a * 1000, "end": b * 1000} for w, a, b in WORDS]})
+
+
+for kind, answer, asked in (
+        ("openai", openai, [("POST", "/audio/transcriptions", f"Bearer {KEY}")]),
+        ("deepgram", deepgram, [("POST", "/listen?model=m-1&language=en&punctuate=true&smart_format=true&keywords=secant,line,Riemann", f"Token {KEY}")]),
+        ("assemblyai", assemblyai, [("POST", "/v2/upload", KEY), ("POST", "/v2/transcript", KEY), ("GET", "/v2/transcript/job-1", KEY)])):
+    @case("tools", f"cloud-{kind}", args=(kind, answer, asked))
+    def cloud_draft(box: Box, kind, answer, asked):
+        "A draft assigned to a cloud client is sent there with the class's words, comes back with its times, and no local speech model runs."
+        with Server(answer) as service:
+            assign(box, kind, service.url)
+            _, made, files = draft(box)
+        same([(m, p, {k.lower(): v for k, v in h.items()}["authorization"]) for m, p, h, _ in service.seen], asked, "the requests")
+        same(files, DONE, "the Meetings folder")
+        same((made["engine"], made["asr_model"], " ".join(t["text"] for t in made["turns"]), made["turns"][0]["start"]),
+             ("cloud", "Campus (m-1)", HEARD, 0.1), "the transcript")
+        expect(service.seen[0][3].count(b"RIFF") == 1, "the recording was not sent as a WAV")
+        if kind == "openai":
+            sent = dict(re.findall(r'name="([^"]+)"\r\n\r\n(.*?)\r\n', service.seen[0][3].decode("latin-1")))
+            same({k: sent.get(k) for k in ("model", "language", "response_format", "prompt")},
+                 {"model": "m-1", "language": "en", "response_format": "verbose_json", "prompt": "secant line Riemann"}, "the form")
+        if kind == "assemblyai":
+            same(json.loads(service.seen[1][3]), {"audio_url": "http://files/1", "language_code": "en", "speech_model": "m-1", "model": "m-1",
+                                                  "word_boost": ["secant", "line", "Riemann"]}, "the job")
+        same([c["argv"][0] for c in box.calls("fluidaudiocli")], ["process"], "local models that ran (speaker labels only)")
+
+
+@case("tools", "cloud-assemblyai-takes-its-time")
+def cloud_waits(box: Box):
+    "While AssemblyAI is still working on a recording it is asked again, until the words are there."
+    states = ["queued", "processing"]
+
+    def answer(path, body):
+        return (200, {"status": states.pop(0)}) if path.endswith("/job-1") and states else assemblyai(path, body)
+    with Server(answer) as service:
+        assign(box, "assemblyai", service.url)
+        _, made, files = draft(box, ok=None)
+    same((files, [p for _, p, *_ in service.seen][2:]), (DONE, ["/v2/transcript/job-1"] * 3), "the Meetings folder, and how often it was asked")
+    same(" ".join(t["text"] for t in made["turns"]), HEARD, "the transcript")
+
+
+@case("tools", "cloud-deepgram-odd-words", known="a word list with an accented letter, an & or a # breaks the request to Deepgram: the words go into the address as they are, "
+      "and with Poincaré in the list every recording of the class goes to Failed")
+def cloud_odd_words(box: Box):
+    "The words of a class reach Deepgram letter by letter, also Poincaré and R&D."
+    with Server(deepgram) as service:
+        assign(box, "deepgram", service.url)
+        box.write("meetings/Vocab/Calculus.txt", "@match: Calc\nPoincaré\nR&D\n")
+        same(draft(box, ok=None)[2], DONE, "the Meetings folder")
+    same(",".join(parse_qs(urlparse(service.seen[0][1]).query)["keywords"]), "Poincaré,R&D", "the words sent")
+
+
+@case("tools", "cloud-openai-without-word-times")
+def cloud_sentences(box: Box):
+    "A compatible server that refuses to time words is asked again without that, and the times it gives its sentences place the words."
+    said = [{"text": "Today we take", "start": 0.5, "end": 1.1}, {"text": "the limit of the secant line.", "start": 2.0, "end": 3.2}]
+
+    def answer(path, body):
+        boundary = service.seen[-1][2]["Content-Type"].partition("boundary=")[2].encode()
+        if b"timestamp_granularities" in body or not body.startswith(b"--" + boundary) or b"secant line Riemann" not in body:
+            return 400, {"error": "cannot read this form"}
+        return 200, {"text": HEARD, "segments": said}
+    with Server(answer) as service:
+        assign(box, "openai", service.url)
+        _, made, files = draft(box, ok=None)
+    same((files, len(service.seen)), (DONE, 2), "the Meetings folder, and the requests")
+    same([(w["text"], round(w["start"], 1)) for t in made["turns"] for w in t["words"]],
+         [("Today", 0.5), ("we", 0.7), ("take", 0.9), ("the", 2.0), ("limit", 2.2), ("of", 2.4), ("the", 2.6), ("secant", 2.8), ("line.", 3.0)], "the words")
+
+
+for name, kind, answer, says in (
+        ("bad-key", "openai", (401, {"error": "bad key"}), 'POST {url}/audio/transcriptions failed (401): {{"error": "bad key"}}'),
+        ("server-error", "deepgram", (500, "oops"), "POST {url}/listen failed (500): oops"),
+        ("login-page", "openai", (200, "<html>Sign in</html>"), "POST {url}/audio/transcriptions returned non-JSON"),
+        ("silence", "openai", (200, {"text": ""}), "Campus (m-1) returned no speech"),
+        ("bad-times", "openai", (200, {"words": [{"word": "a", "start": "soon"}]}), "could not convert string to float: 'soon'"),
+        ("no-upload", "assemblyai", (200, {}), "AssemblyAI upload returned no upload_url"),
+        ("job-fails", "assemblyai", (200, {"upload_url": "u", "id": "1", "status": "error", "error": "no audio stream"}), "AssemblyAI failed: no audio stream"),
+        ("offline", "openai", None, "POST {url}/audio/transcriptions failed: [Errno 61] Connection refused")):
+    @case("tools", f"cloud-fails-{name}", args=(kind, answer, says))
+    def cloud_fails(box: Box, kind, answer, says):
+        "When the service fails the recording is kept in Failed, the log says why without the key, and a second try from the Inbox works."
+        with Server(lambda path, body: answer) as service:
+            if not answer:
+                service.http.server_close()
+            assign(box, kind, service.url)
+            said, _, files = draft(box, ok=None)
+        same(files, FAILED, "the Meetings folder")
+        expect(f"{REC}.wav: {says.format(url=service.url)}" in said, said)
+        logs = said + (box.root / "commands.log").read_text() + "".join(p.read_text(errors="replace") for p in box.home.rglob("*") if p.is_file())
+        expect(KEY not in logs, "the key is in the log")
+        same([c["argv"][1].count(f"{REC}.wav") for c in box.calls("osascript")], [1], "notifications")
+        with Server({"openai": openai, "deepgram": deepgram, "assemblyai": assemblyai}[kind]) as service:
+            assign(box, kind, service.url)
+            (box.meetings / f"Failed/{REC}.wav").unlink()
+            same(draft(box)[2], DONE, "the Meetings folder after the second try")
+
+
+@case("tools", "cloud-no-answer")
+def cloud_no_answer(box: Box):
+    "A service that takes the recording and never answers is given up on, and the recording is kept."
+    late = threading.Event()
+    with Server(lambda path, body: (late.wait(30), (200, ""))[1]) as service:
+        assign(box, "deepgram", service.url)
+        box.python("import cloud_clients as c, transcribe_meetings as t\nc.http_json.__kwdefaults__['timeout'] = 0.5\nsys.argv = ['transcribe_meetings.py']\nt.main()",
+                   env=SETTINGS, timeout=12)
+        late.set()
+    same(box.files(box.meetings), [*FAILED, "Vocab/Calculus.txt"], "the Meetings folder")
+
+
+@case("tools", "cloud-busy-once", known="one 429 (too many requests) from Deepgram or AssemblyAI sends the recording to Failed: only the OpenAI-compatible clients happen to ask a second time")
+def cloud_busy(box: Box):
+    "A service that says it is busy is asked again a moment later."
+    with Server(lambda path, body: deepgram(path, body) if len(service.seen) > 1 else (429, "slow down")) as service:
+        assign(box, "deepgram", service.url)
+        same(draft(box)[2], DONE, "the Meetings folder")
+
+
+@case("tools", "cloud-answer-without-text", known="from an OpenAI-compatible server, an answer that is JSON but not an object is taken for the lecture: the transcript reads [1] or None, and the recording counts as done")
+def cloud_odd_answer(box: Box):
+    "An answer without a transcript in it is a failure, not a transcript."
+    with Server(lambda path, body: (200, "[1]")) as service:
+        assign(box, "openai", service.url)
+        same(draft(box)[2], FAILED, "the Meetings folder")
+
+
+@case("tools", "cloud-long-recording")
+def cloud_long(box: Box):
+    "A long recording goes in ten-minute pieces under 25 MB, and every word comes back once, at its own time, also where two pieces meet."
+    at = [5, 300, 599.2, 599.9, 600.4, 650, 1198.5, 1290]   # the third is in both pieces, the fourth is cut by the end of the first
+    sound = box.root / "lecture.wav"
+    with wave.open(str(sound), "wb") as out:
+        out.setnchannels(1), out.setsampwidth(2), out.setframerate(16000)
+        frames, second = bytearray(1300 * 32000), 32000
+        for i, start in enumerate(at):
+            a = round(start * second)
+            frames[a:a + 9600] = (1000 * (i + 1)).to_bytes(2, "little") * 4800   # word i is 0.3 s of the value i + 1 thousand
+        out.writeframes(bytes(frames))
+
+    def listen(path, body):
+        pcm = body[body.index(b"data") + 8:]
+        words, last = [], 0
+        for k in range(0, len(pcm) - 320, 320):   # every 10 ms
+            value = round(int.from_bytes(pcm[k:k + 2], "little", signed=True) / 1000)
+            if value and value != last:
+                words.append({"word": f"w{value}", "start": k / 32000, "end": k / 32000 + 0.01})
+            elif value:
+                words[-1]["end"] = k / 32000 + 0.01
+            last = value
+        return 200, {"results": {"channels": [{"alternatives": [{"words": words}]}]}}
+
+    with Server(listen) as service:
+        got = box.python("import cloud_clients as c\nout(c.transcribe_words(Path(sys.argv[1]), {'kind': 'deepgram', 'base_url': sys.argv[2], 'api_key': 'k'}))",
+                         sound, service.url)
+    same([len(b) // 1_000_000 for *_, b in service.seen], [19, 19, 3], "megabytes sent")
+    same([w for w, *_ in got], [f"w{i + 1}" for i in range(len(at))], "the words")
+    same([round(s, 1) for _, s, _ in got], at, "when they start")
+
+
+@case("tools", "cloud-not-assigned")
+def cloud_off(box: Box):
+    "Without an assigned client that has a key, the recording never leaves this Mac and the local draft model does the work."
+    with Server(openai) as service:
+        assign(box, "openai", service.url)
+        client = {"id": "c1", "name": "Campus", "kind": "openai", "base_url": service.url, "model": "m-1"}
+        for store, keys in (("[broken", {"c1": KEY}), ({"draft": "c1", "clients": None}, {"c1": KEY}), ({"draft": "gone", "clients": [client]}, {"gone": KEY}),
+                            ({"draft": None, "clients": [client]}, {"c1": KEY}), ({"draft": "c1", "accurate": "c1", "clients": [client]}, {"c1": " "})):
+            box.write("work/cloud-clients.json", store if isinstance(store, str) else json.dumps(store))
+            box.json("work/cloud-keys.json", keys)
+            same(box.python("import cloud_clients as c\nout([c.active('draft'), c.active('accurate')])"), [None, None], f"who gets audio with {store} and {keys}")
+        same((draft(box)[1]["engine"], service.seen), ("parakeet", []), "what wrote the draft, and the requests")
+
+
+@case("tools", "cloud-key-check")
+def key_check(box: Box):
+    "Adding a client tells a working key from a refused one, and from a server that cannot say, without sending sound."
+    refused = 'The server refused the key ({}). {{"error": "no such key"}}'
+    for code, want in ((200, ["ok", "The key worked."]), (401, ["refused", refused.format(401)]), (403, ["refused", refused.format(403)]),
+                       (404, ["unchecked", "The server has no key-check page. The client was saved, but Lectern could not confirm the key."]),
+                       (500, ["unchecked", "The key check returned 500."])):
+        with Server(lambda path, body: (code, {"error": "no such key"})) as service:
+            box.app("--selftest-cloud-check", service.url, KEY, box.out / "check.txt")
+            same((box.out / "check.txt").read_text().splitlines(), want, f"what the app says about a {code}")
+            same([(m, p, h["Authorization"], b) for m, p, h, b in service.seen], [("GET", "/models", f"Bearer {KEY}", b"")], "the request")
+
+
+# ---------------------------------------------------------------- slides
+
+SPIN = "moment of inertia parallel axis theorem angular velocity shear stress torsion of circular shafts radius of gyration centroid"
+ROLL = "conservation of angular momentum gyroscope precession static friction kinetic friction rolling resistance instantaneous contact point"
+DECK = [("Rotational kinematics &amp; torsion", SPIN), ("Rolling without slipping, and why the wheel of a bicycle does not skid", ROLL)]
+MARKS = ["▸ Slides: week 7.pptx p. 1 · Rotational kinematics & torsion",
+         "▸ Slides: week 7.pptx p. 2 · Rolling without slipping, and why the wheel of a bicycle …"]
+OUTLINE = [("Course outline", "marking scheme office hours late penalties textbook tutorials midterm final examination weighting policy")]
+
+
+def pptx(path: Path, slides: list) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as deck:
+        for i, texts in enumerate(slides, 1):
+            runs = "".join(f"<a:p><a:r><a:t>{t}</a:t></a:r></a:p>" for t in texts)
+            deck.writestr(f"ppt/slides/slide{i}.xml", f'<?xml version="1.0"?><p:sld xmlns:a="a" xmlns:p="p">{runs}</p:sld>')
+    return path
+
+
+def with_decks(box: Box, *decks: Path) -> Path:
+    """A finished Physics lecture: two minutes on rotation, then two on rolling, with these decks attached."""
+    j = box.transcripts / "Physics/2026-10-19 15.28 Physics.json"
+    turns = [{"speaker": "Instructor", "start": 0.0, "end": 100.0, "text": f"So {SPIN} today."}, {"speaker": "Instructor", "start": 130.0, "end": 240.0, "text": f"Now {ROLL} again."}]
+    box.json(j, {"engine": "cohere", "class": "Physics", "duration": 240, "source": "2026-10-19 15.28 Physics.m4a", "turns": turns})
+    j.with_suffix(".md").write_text("# Physics\n\n---\n\n" + "\n\n".join(f"**Instructor** [{at}]: {t['text']}" for at, t in zip(("00:00", "02:10"), turns)) + "\n")
+    box.json(j.with_name(f"{j.stem}.slides.json"), {"files": [{"name": d.name, "stored": d.name} for d in decks]})
+    for deck in decks:
+        if deck.exists():
+            put(j.with_name(f"{j.stem}.slides") / deck.name).write_bytes(deck.read_bytes())
+    return j
+
+
+def mark(box: Box, j: Path, **env) -> tuple:
+    """--slides on one lecture: the markers in its JSON, and the page's lines."""
+    box.pipeline("--slides", j, env=env)
+    page = j.with_suffix(".md").read_text().split("---\n\n")[1].split("\n\n")
+    return [(s["turn"], s["marker"]) for s in load_json(j).get("slides") or []], [line.strip() for line in page]
+
+
+def pdftotext(box: Box, *pages: str, code: int = 0) -> dict:
+    """A pdftotext that finds these pages in every PDF and counts its calls."""
+    text = "\f".join(pages)
+    exe = script(box, "bin/pdftotext", f'#!/bin/sh\necho "$2" >> "$HOME/pdfs"\nprintf %s "{text}"\nexit {code}\n')
+    return {"PATH": f"{exe.parent}:{box.env['PATH']}"}
+
+
+@case("tools", "slides-attached")
+def slides_attached(box: Box):
+    "An attached deck puts its page and title above the turn where the lecture moves to it, once; without the deck the lines go again."
+    j = with_decks(box, pptx(box.root / "week 7.pptx", DECK))
+    before = j.with_suffix(".md").read_text().split("---\n\n")[1].strip().split("\n\n")
+    marks, page = mark(box, j)
+    same(marks, [(0, MARKS[0]), (1, MARKS[1])], "the markers")
+    same(page, [f"*{MARKS[0]}*", before[0], f"*{MARKS[1]}*", before[1]], "the page")
+    same(load_json(j)["deck"], ["week 7.pptx"], "the deck")
+    same(mark(box, j), (marks, page), "a second run")
+    j.with_name(f"{j.stem}.slides.json").unlink()
+    same((mark(box, j), load_json(j).get("deck")), (([], before), None), "without the deck")
+
+
+@case("tools", "slides-new-version")
+def slides_replaced(box: Box):
+    "When a deck is replaced by a new version with the same name, the lecture is matched to the new pages."
+    j = with_decks(box, pptx(box.root / "week 7.pptx", DECK))
+    same([m.split(" · ")[0] for _, m in mark(box, j)[0]], ["▸ Slides: week 7.pptx p. 1", "▸ Slides: week 7.pptx p. 2"], "the first version")
+    pptx(j.with_name(f"{j.stem}.slides") / "week 7.pptx", [*OUTLINE, *DECK[::-1]])
+    same([m.split(" · ")[0] for _, m in mark(box, j)[0]], ["▸ Slides: week 7.pptx p. 3", "▸ Slides: week 7.pptx p. 2"], "the new version")
+
+
+@case("tools", "slides-words-of-every-lecture")
+def slides_common(box: Box):
+    "Words that every lecture of the class uses do not make a page match, only what sets this lecture apart does."
+    box.write("meetings/Vocab/Physics.txt", "@folder: ~/School/PHYS110/Lectures\n")
+    box.write("home/School/PHYS110/Slides/week 7.pdf", "%PDF")
+    j, env = with_decks(box), pdftotext(box, SPIN, ROLL)
+    same(len(mark(box, j, **env)[0]), 2, "markers while it is the only lecture")
+    for day in (5, 7, 12):
+        box.json(f"meetings/Transcripts/Physics/2026-10-{day:02} 15.28 Physics.json", {"class": "Physics", "turns": [{"text": f"{SPIN} {ROLL}"}]})
+    same(mark(box, j, **env)[0], [], "markers when three other lectures say the same words")
+
+
+@case("tools", "slides-another-topic")
+def slides_other(box: Box):
+    "A deck that is not about the lecture, or matches only one stretch of it, gives no markers."
+    for deck in (OUTLINE, OUTLINE + DECK[:1]):
+        same(mark(box, with_decks(box, pptx(box.root / "week 7.pptx", deck)))[0], [], f"markers with {len(deck)} slides")
+
+
+@case("tools", "slides-one-unreadable")
+def slides_unreadable(box: Box):
+    "Decks that are missing, empty, no PowerPoint file at all or in another format do not keep a good one from being used."
+    bad = [box.write("a.pptx", "not a zip"), box.write("b.pptx", ""), box.root / "gone.pptx", box.write("notes.key", "x"), box.write("c.pdf", "not a PDF")]
+    j = with_decks(box, *bad, pptx(box.root / "week 7.pptx", DECK))
+    same([m for _, m in mark(box, j, **pdftotext(box, code=1))[0]], MARKS, "the markers")
+
+
+@case("tools", "slides-damaged-deck", known="a PowerPoint file with damaged contents (a zlib error) costs the lecture the markers of its other decks too")
+def slides_damaged(box: Box):
+    "A deck that is damaged inside does not keep a good one from being used."
+    bad = pptx(box.root / "bad.pptx", [(SPIN * 20,)])
+    data = bytearray(bad.read_bytes())
+    data[60:90] = b"\xff" * 30
+    bad.write_bytes(data)
+    same([m for _, m in mark(box, with_decks(box, bad, pptx(box.root / "week 7.pptx", DECK)))[0]], MARKS, "the markers")
+
+
+@case("tools", "slides-cache-cut-short", known="a text cache of a deck that was written only halfway is never made again: that deck's lecture, or every lecture of the class for a course PDF, gets no slide markers until the cache file is deleted")
+def slides_cache(box: Box):
+    "When the stored text of a deck is damaged, it is read from the deck again."
+    j = with_decks(box, pptx(box.root / "week 7.pptx", DECK))
+    mark(box, j)
+    [cache] = (box.caches / "meeting-transcriber-slides").glob("*.json")
+    cache.write_text(cache.read_text()[:50])
+    same([m for _, m in mark(box, j)[0]], MARKS, "the markers")
+
+
+@case("tools", "slides-pdf-failed-once", known="when pdftotext fails on a PDF once, the PDF counts as empty from then on")
+def slides_pdf_once(box: Box):
+    "A PDF that could not be read is tried again the next time."
+    j = with_decks(box, box.write("week 7.pdf", "%PDF"))
+    same(mark(box, j, **pdftotext(box, code=1))[0], [], "markers while pdftotext fails")
+    same(len(mark(box, j, **pdftotext(box, SPIN, ROLL))[0]), 2, "markers once it works")
+
+
+@case("tools", "slides-course-folder")
+def slides_course(box: Box):
+    "Without a deck of its own a lecture is matched to the class's PDFs, not its outline or schedule, or else to those saved from Canvas; each is read once."
+    box.write("meetings/Vocab/Physics.txt", "@folder: ~/School/PHYS110/Lectures\n")
+    j, env = with_decks(box), pdftotext(box, SPIN, ROLL)
+    box.write("meetings/Canvas/Physics/Slides/canvas week.pdf", "%PDF")
+    for f in ("Slides/syllabus.pdf", "Slides/notes.txt", "Lectures/class16.pdf"):
+        box.write(f"home/School/PHYS110/{f}", "%PDF")
+    same([m.split(" · ")[0] for _, m in mark(box, j, **env)[0]], ["▸ Slides: canvas week.pdf p. 1", "▸ Slides: canvas week.pdf p. 2"], "with nothing but an outline in the course folder")
+    box.write("home/School/PHYS110/Slides/Unit 2/class17.pdf", "%PDF")
+    for _ in range(2):
+        same([m.split(" · ")[0] for _, m in mark(box, j, **env)[0]], ["▸ Slides: class17.pdf p. 1", "▸ Slides: class17.pdf p. 2"], "with a deck in the course folder")
+    same(load_json(j).get("deck"), None, "the lecture's own deck")
+    same([Path(p).name for p in (box.home / "pdfs").read_text().splitlines()], ["canvas week.pdf", "class17.pdf"], "the PDFs read")
+
+
+@case("tools", "slides-long-deck")
+def slides_long(box: Box):
+    "In a deck of 200 slides the page numbers are right, also past slide 9 and across an empty slide."
+    fill = [(f"Filler number{i}", f"topic{i} alpha beta gamma delta epsilon zeta eta theta") for i in range(195)]
+    j = with_decks(box, pptx(box.root / "week 7.pptx", [*fill[:10], DECK[0], *fill[10:], ("",), *fill[:2], DECK[1]]))
+    same([m.split(" · ")[0] for _, m in mark(box, j)[0]], ["▸ Slides: week 7.pptx p. 11", "▸ Slides: week 7.pptx p. 200"], "the markers")
+
+
+# ---------------------------------------------------------------- exports from other apps
+
+
+def export(box: Box, files: dict, name: str = "export") -> Path:
+    """An export folder: sound for None, text or bytes for the rest."""
+    folder = box.root / name
+    for file, content in files.items():
+        path = folder / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if content is None:
+            tone(path, 3)
+        else:
+            path.write_bytes(content if isinstance(content, bytes) else content.encode())
+    return folder
+
+
+OTTER = "Calc\nFri, Sep 25, 2026 2:10PM • 50:12\n\nSUMMARY KEYWORDS\nchain rule, limit\n\nSPEAKERS\nSpeaker 1\n\nSpeaker 1  00:01\nThe chain rule.\n"
+SRT = "1\n00:00:03,000 --> 00:00:06,000\nWelcome to calculus.\n\n2\n01:00:03,000 --> 01:00:06,000\n<i>Limits</i> next.\n"
+
+
+for name, files, want in (
+        ("otter", {"Calc_otter_ai.mp3": None, "Calc_transcript.txt": OTTER, "Calc_summary.txt": "Limits.", "Calc_otter_ai (1).mp3": None,
+                   "Calc_transcript (1).txt": OTTER.replace("Sep 25", "Sep 28"), "Untitled.txt": "loose"},
+         ("otter", [("Calc", "2026-09-25", "Calc_otter_ai.mp3", "Calc_transcript.txt", "Calc_summary.txt"),
+                    ("Calc (1)", "2026-09-28", "Calc_otter_ai (1).mp3", "Calc_transcript (1).txt", None)], ["Untitled.txt"])),
+        ("zoom", {"Calculus week 3/audio_only.m4a": None, "Calculus week 3/meeting_saved_closed_caption.txt": "14:00:01 Welcome",
+                  "Calculus week 3/video1.mp4": b"x", "GMT20261002-140000_Recording.m4a": None, "GMT20261002-140000_Recording.transcript.vtt": "WEBVTT\n"},
+         ("zoom", [("Calculus week 3", None, "audio_only.m4a", "meeting_saved_closed_caption.txt", None),
+                   ("export", "2026-10-02", "GMT20261002-140000_Recording.m4a", "GMT20261002-140000_Recording.transcript.vtt", None)], [])),
+        ("meet", {"Physics Transcript.sbv": "0:00:01.000,0:00:03.000\nHello\n", "Physics Recording.mp4": b"x", "Chat.txt": "hi", "photo.png": b"x"},
+         ("meet", [("Physics", None, "Physics Recording.mp4", "Physics Transcript.sbv", None)], ["Chat.txt", "photo.png"])),
+        ("sound-only", {"Week 1/a.m4a": None, "Week 1/b.m4a": None, ".hidden.m4a": b"x", "Thumbs.db": b"x"},
+         ("auto", [("a", None, "a.m4a", None, None), ("b", None, "b.m4a", None, None)], [])),
+        ("nothing", {}, ("auto", [], [])),
+        ("only-two", {"Lecture 5.wav": None, "what was said.txt": "September 25, 2026\nHello"},
+         ("auto", [("Lecture 5", "2026-09-25", "Lecture 5.wav", "what was said.txt", None)], [])),
+        ("notes", {"Praxis.wav": None, "Praxis notes.txt": "Bring the model.", "Praxis.txt": "Welcome to Praxis, everyone."},
+         ("auto", [("Praxis", None, "Praxis.wav", "Praxis.txt", "Praxis notes.txt")], []))):
+    @case("tools", f"import-pairs-{name}", args=(files, want), known={
+        "only-two": "the one recording and the one transcript of a folder are not paired when their names differ: the code that should do it is never reached",
+        "notes": "the import preview shows 'Praxis notes.txt' as the transcript when it sorts before the real one, 'Praxis.txt'; the imported lecture itself comes out right"}.get(name, ""))
+    def import_pairs(box: Box, files, want):
+        "The preview pairs each recording with its own transcript and summary, dates it, names the app it came from, and lists what fits nowhere."
+        folder = export(box, files)
+        folder.mkdir(exist_ok=True)
+        plan = json.loads(box.pipeline("--preview-import", folder).stdout)
+        base = lambda p: p and Path(p).name   # noqa: E731
+        same((plan["source"], [(x["title"], x["date"], base(x["audio"]), base(x["transcript"]), base(x["summary"])) for x in plan["lectures"]],
+              sorted(u["name"] for u in plan["unmatched"])), want, "source, lectures and the rest")
+        same(box.files(box.meetings), [], "files made by a preview")
+
+
+def import_now(box: Box, *paths: Path, pairings: dict | None = None, **env) -> dict:
+    """Import into the Inbox, and what the app reads from it."""
+    extra = ["--pairings", box.json("pairings.json", pairings)] if pairings else []
+    said = box.pipeline("--import-inbox", *extra, *paths, env={**SETTINGS, **env}).stdout
+    return json.loads(said[said.index("{\n"):])
+
+
+@case("tools", "import-copies")
+def import_copies(box: Box):
+    "Import copies what the preview showed, leaves the export as it was, and a second import puts new copies beside the first."
+    folder = export(box, {"Calc_otter_ai.mp3": None, "Calc_transcript.txt": OTTER, "Calc_summary.txt": "Limits.", "Lab.m4a": None, "photo.png": b"x"})
+    before = {f: (folder / f).read_bytes() for f in box.files(folder)}
+    for n in ("", " (2)"):
+        report = import_now(box, folder)
+        same([(x["title"], Path(x["audio"]).name, x["transcript"] and Path(x["transcript"]).name) for x in report["landed"]],
+             [("Lab", f"Lab{n}.m4a", None), ("Calc", f"Calc_otter_ai{n}.mp3", f"Calc_transcript{n}.txt")], "what landed")
+        same(report["skipped"], [{"title": "photo.png", "why": "unmatched other"}], "what did not")
+    same({f: (folder / f).read_bytes() for f in box.files(folder)}, before, "the export")
+    names = ["Calc_otter_ai.mp3", "Calc_otter_ai.mp3.ready", "Calc_transcript.txt", "Calc_summary.txt", "Lab.m4a", "Lab.m4a.ready"]
+    same(box.files(box.inbox), sorted(names + [re.sub(r"(\.(mp3|m4a|txt))", r" (2)\1", f, count=1) for f in names]), "the Inbox")
+    same((box.inbox / "Calc_otter_ai (2).mp3").read_bytes(), before["Calc_otter_ai.mp3"], "the second copy")
+
+
+@case("tools", "import-choices")
+def import_choices(box: Box):
+    "What was unticked or changed in the preview of a zip is what gets imported."
+    with zipfile.ZipFile(box.root / "export.zip", "w") as z:
+        for path in export(box, {"Calc_otter_ai.mp3": None, "Calc_transcript.txt": OTTER, "Lab.m4a": None, "Praxis.m4a": None, "Praxis.srt": SRT}).iterdir():
+            z.write(path, path.name)
+    plan = json.loads(box.pipeline("--preview-import", box.root / "export.zip").stdout)
+    ids = {x["title"]: x["id"] for x in plan["lectures"]}
+    report = import_now(box, box.root / "export.zip", pairings={"skip": [ids["Lab"]], "lectures": [{"id": ids["Praxis"], "transcript": None}]})
+    same(box.files(box.inbox), ["Calc_otter_ai.mp3", "Calc_otter_ai.mp3.ready", "Calc_transcript.txt", "Praxis.m4a", "Praxis.m4a.ready"], "the Inbox")
+    same(report["skipped"], [{"title": "Lab", "why": "skipped"}], "what was skipped")
+
+
+@case("tools", "import-hostile-zip")
+def import_zip(box: Box):
+    "A zip cannot write outside its own folder; what macOS adds to it is left out, a broken one is refused, and nothing stays in the temporary folder."
+    (box.root / "tmp/deep").mkdir(parents=True)
+    sound = tone(box.root / "a.m4a", 3).read_bytes()
+    with zipfile.ZipFile(box.root / "export.zip", "w") as z:
+        for name in ("Week 1/Calculus.m4a", "../evil.m4a", "../../evil.m4a", str(box.root / "evil.m4a"), "__MACOSX/Week 1/._Calculus.m4a", "Week 1/.hidden.m4a"):
+            z.writestr(name, sound)
+    before = box.files()
+    report = import_now(box, box.root / "export.zip", TMPDIR=box.root / "tmp/deep")
+    same([Path(x["audio"]).name for x in report["landed"]], ["Calculus.m4a"], "what landed")
+    same(sorted({*box.files()} - {*before, "commands.log"}), ["meetings/Inbox/Calculus.m4a", "meetings/Inbox/Calculus.m4a.ready"], "new files")
+    same(list((box.root / "tmp/deep").iterdir()), [], "the temporary folder")
+    report = import_now(box, box.write("broken.zip", "not a zip"), box.root / "gone")
+    same((report["landed"], box.files(box.inbox)), ([], ["Calculus.m4a", "Calculus.m4a.ready"]), "a broken zip")
+
+
+def zoom(box: Box) -> Path:
+    """Two Zoom meetings: each in a folder of its own, all with the same file names."""
+    return export(box, {"2026-09-25 14.00 Calculus/audio_only.m4a": None, "2026-09-25 14.00 Calculus/meeting_saved_closed_caption.txt": "Jane Doe: Welcome to calculus.",
+                        "2026-10-02 14.00 Physics/audio_only.m4a": tone(box.root / "p.m4a", 5).read_bytes(),
+                        "2026-10-02 14.00 Physics/meeting_saved_closed_caption.txt": "Jane Doe: Welcome to physics."}, "zoom")
+
+
+@case("tools", "import-zoom-zip", known="in a zip where two folders hold files of the same name (two Zoom meetings), only one recording and one caption file reach the Inbox, and both lectures are reported as imported with it")
+def zoom_zip(box: Box):
+    "Every meeting in a zip arrives with its own sound, also when their files have the same names."
+    folder = zoom(box)
+    with zipfile.ZipFile(box.root / "zoom.zip", "w") as z:
+        for name in box.files(folder):
+            z.write(folder / name, name)
+    import_now(box, box.root / "zoom.zip")
+    same(sorted(p.stat().st_size for p in box.inbox.glob("*.m4a")), sorted(p.stat().st_size for p in folder.rglob("*.m4a")), "sizes of the recordings in the Inbox")
+
+
+@case("tools", "import-zoom-folder", known="Zoom's files lose their folder's name on import: the lecture is called audio_only, without its date or class, and the captions stay in the Inbox for good")
+def zoom_folder(box: Box):
+    "An imported Zoom meeting becomes a lecture with the date and class its folder names, and its captions go with it."
+    box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    box.write("meetings/Vocab/Calculus.txt", CALCULUS)
+    import_now(box, zoom(box) / "2026-09-25 14.00 Calculus")
+    box.pipeline(env=SETTINGS)
+    same(box.files(box.inbox), [], "what is left in the Inbox")
+    same([p.name[:10] for p in (box.transcripts / "Calculus").glob("*.md")], ["2026-09-25"], "the lecture")
+
+
+def text_import(box: Box, files: dict) -> dict:
+    """Import transcripts without sound: what each lecture says, by whom."""
+    box.pipeline("--import-inbox", export(box, files), env=SETTINGS)
+    return {p.stem: [(t["speaker"], t["text"]) for t in load_json(p)["turns"]] for p in box.transcripts.glob("*.json") if p.name != "index.json"}
+
+
+@case("tools", "import-text")
+def import_text(box: Box):
+    "A transcript without sound becomes a lecture with its words and speakers, whatever format it came in, and the original is kept beside it."
+    word, said = {}, box.write("word.txt", "Ana: Friction opposes motion.\nBen: Always?")
+    for kind in ("docx", "doc", "rtf"):
+        subprocess.run(["/usr/bin/textutil", "-convert", kind, "-output", box.root / f"word.{kind}", said], check=True)
+        word[f"{kind.title()}_transcript.{kind}"] = (box.root / f"word.{kind}").read_bytes()
+    fireflies = {"title": "x", "sentences": [{"speaker_name": "Ana", "text": "Energy is conserved."}, {"speaker_name": "Ben", "text": "Why?"}]}
+    files = {**word, "Json_transcript.json": json.dumps(fireflies), "Srt.srt": SRT,
+             "Plain_transcript.txt": "Ana: Today: limits.\nand continuity.\n\nNo name here.\n",
+             "Vtt.vtt": "WEBVTT\nNOTE made by a tool\n\n00:03.000 --> 00:06.000\n<b>Vectors</b> add.\n", "Sbv.sbv": "0:00:01.000,0:00:03.000\nForces balance.\n"}
+    same(text_import(box, files), {
+        **{kind: [("Ana", "Friction opposes motion."), ("Ben", "Always?")] for kind in ("Docx", "Doc", "Rtf")}, "Json": [("Ana", "Energy is conserved."), ("Ben", "Why?")],
+        "Srt": [("Speaker 1", "Welcome to calculus. Limits next.")], "Plain": [("Ana", "Today: limits. and continuity."), ("Ana", "No name here.")],
+        "Vtt": [("Speaker 1", "Vectors add.")], "Sbv": [("Speaker 1", "Forces balance.")]}, "the lectures")
+    same(box.files(box.inbox), [], "the Inbox")
+    same(sorted(p.name for p in (box.meetings / "Processed").iterdir()), sorted(files), "the originals")
+    same((box.transcripts / "Srt.import.txt").read_text(), "Welcome to calculus.\nLimits next.", "the imported words beside the transcript")
+
+
+CUES = "WEBVTT\n\n{}\n00:00:03.000 --> 00:00:06.000\n{}\n\n{}\n01:00:03.000 --> 01:00:06.000\n{}\n"
+for name, file, content, want, known in (
+        ("teams", "Talk.vtt", CUES.format("6f1a2b3c-1111/12-0", "<v Jane Doe>Welcome, everyone.</v>", "6f1a2b3c-1111/13-0", "<v Jane Doe>Today: torque.</v>"),
+         "Welcome, everyone. Today: torque.", "a subtitle line that lies wholly inside tags is dropped: in a Teams transcript every one-line cue is lost, and the lecture is the cue ids or the import fails"),
+        ("cue-numbers", "Talk.vtt", CUES.format(1, "Welcome, everyone.", 2, "Now torque."), "Welcome, everyone. Now torque.",
+         "the cue numbers of a VTT file (Zoom writes them) end up between the sentences"),
+        ("byte-order-mark", "Talk.srt", "\ufeff" + SRT, "Welcome to calculus. Limits next.", "a byte order mark at the start of a subtitle file lets its first cue number (or the word WEBVTT) into the text"),
+        ("a-number-said", "Talk.srt", SRT.replace("<i>Limits</i> next.", "42"), "Welcome to calculus. 42", "a subtitle line that is only a number is dropped as if it were a cue number"),
+        ("otter-times", "Talk_transcript.txt", "Speaker 1  0:01\nOkay, welcome.\n\nSpeaker 2  0:12\nAt 10:30 we meet.\n", "Okay, welcome. At 10:30 we meet.",
+         "Otter's lines 'Speaker 1  0:01' and any time of day are split at the colon: the speaker is 'Speaker 1  0' and the text starts with 01"),
+        ("utf-16", "Talk_transcript.txt", "Limits and continuity".encode("utf-16"), "Limits and continuity", "a transcript saved as UTF-16 is imported as garbage"),
+        ("windows-accents", "Talk_transcript.txt", "Théorème de Bayes".encode("cp1252"), "Théorème de Bayes", "a transcript in the Windows encoding loses its accented letters")):
+    @case("tools", f"import-text-{name}", args=(file, content, want), known=known)
+    def import_text_odd(box: Box, file, content, want):
+        "Only what was said becomes the lecture's text, letter by letter."
+        same(" ".join(t for _, t in text_import(box, {file: content})["Talk"]), want, "the text")
+
+
+@case("tools", "import-text-times", known="the times in imported subtitles are thrown away: an hour of subtitles without speaker names becomes one turn at 0:00 and a lecture of one minute")
+def import_times(box: Box):
+    "Subtitles bring their times along: the lecture is as long as they say, and each line is where it was said."
+    text_import(box, {"Talk.srt": SRT})
+    got = load_json(box.transcripts / "Talk.json")
+    same((got["duration"], [t["start"] for t in got["turns"]]), (3606, [3, 3603]), "length and starts")
+
+
+@case("tools", "import-report", known="when an import has a transcript without sound, log lines come before the report, so the app cannot read it and shows it raw")
+def import_report(box: Box):
+    "What --import-inbox prints is the report the app reads, and nothing else."
+    said = box.pipeline("--import-inbox", export(box, {"Talk.srt": SRT}), env=SETTINGS).stdout
+    expect(said.startswith("{"), said)
+
+
+@case("tools", "import-title-endings", known="a title that ends in the letters of an app's name or of 'notes' loses them: Keynotes becomes Key, Dr Trev becomes Dr T")
+def import_titles(box: Box):
+    "Only a separate word at the end of a file name is taken off as the app's own."
+    plan = json.loads(box.pipeline("--preview-import", export(box, {"Keynotes.m4a": b"x", "Dr Trev.m4a": b"x", "Limits_audio_only.m4a": b"x"})).stdout)
+    same([x["title"] for x in plan["lectures"]], ["Dr Trev", "Keynotes", "Limits"], "the titles")
+
+
+# ---------------------------------------------------------------- spoken maths
+
+FORMULAS = {
+    "so f of x equals x squared plus one, and then we differentiate": "so $f(x) = x^2 + 1$, and then we differentiate",
+    "x cubed plus 2x squared minus 5x plus 1": "$x^3 + 2x^2 - 5x + 1$", "x to the fourth": "$x^4$", "i to the power of two": "$i^2$",
+    "e to the x": "$e^x$", "e to the negative x": "$e^{-x}$", "two to the ten": "$2^{10}$", "two x squared": "$2x^2$",
+    "y equals m x plus b": "$y = m x + b$", "a times b equals b times a": r"$a \cdot b = b \cdot a$", "five minus three is equal to two": "$5 - 3 = 2$",
+    "s of t equals 5t squared": "$s(t) = 5t^2$", "x of t equals three t squared plus two": "$x(t) = 3t^2 + 2$", "f of g of x": "$f(g(x))$", "f at zero": "$f(0)$",
+    "f of x minus g of x": "$f(x) - g(x)$", "f of a plus h minus f of a over h": r"$\frac{f(a + h) - f(a)}{h}$",
+    "one over x squared": r"$\frac{1}{x^2}$", "x plus y over z": r"$\frac{x + y}{z}$", "x over y plus z": r"$\frac{x}{y} + z$", "x squared over two": r"$\frac{x^2}{2}$",
+    "delta x over delta t": r"$\frac{\Delta x}{\Delta t}$", "lambda equals h over p": r"$\lambda = \frac{h}{p}$", "b squared minus four a c": "$b^2 - 4a c$",
+    "so dy by dx equals 2x.": r"so $\frac{dy}{dx} = 2x$.", "d by dt of x": r"$\frac{d}{dt}(x)$", "the derivative of x squared is 2x": "the derivative of $x^2$ is $2x$",
+    "the limit as n goes to infinity": r"$\lim_{n \to \infty}$", "the limit as x goes to zero of sine x over x": r"$\lim_{x \to 0}$ of $\frac{\sin(x)}{x}$",
+    "at t equals zero": "at $t = 0$", "x equals 3.": "$x = 3$.", "is x squared, right?": "is $x^2$, right?",
+    "x is greater than or equal to zero": r"$x \geq 0$", "x less than 5": "$x < 5$", "absolute value of x": "$|x|$",
+    "square root of two": r"$\sqrt{2}$", "cube root of eight": r"$\sqrt[3]{8}$", "log of x": r"$\log(x)$", "n log n": r"$n \log(n)$", "tangent of theta": r"$\tan(\theta)$"}
+PRETTY = {   # how the app draws some of them
+    "x cubed plus 2x squared minus 5x plus 1": "x³ + 2x² - 5x + 1", "e to the negative x": "e^(-x)", "two to the ten": "2¹⁰", "one over x squared": "1/x²",
+    "f of a plus h minus f of a over h": "(f(a + h) - f(a))/(h)", "delta x over delta t": "Δx/Δt", "lambda equals h over p": "λ = h/p",
+    "the limit as x goes to zero of sine x over x": "lim x → 0 of (sin(x))/(x)", "x is greater than or equal to zero": "x ≥ 0", "cube root of eight": "∛8"}
+PLAIN = """testing one two three|index zero one two|the exam is in room 101 at 2|chapter 3 section 4|Room 3 at 10|on page 45|in 2026|we get two
+there are two or three ways to do this|I plan to go to the store|let's go over the plan|a three by four matrix|I did this four times|ten times|twenty five percent
+she got an A minus on the test|see you at 3|the class is at 2 to 3|between 2 and 3|from 2 to 3|over the weekend|chapter four over the break|he scored nine out of ten
+exercise 4 is due on Friday|a second derivative|type I error|i is the index|sign in at the door|wait a sec|one of the students|one to one|X-ray|the x-axis|less than ten people
+that equals zero|is equal to the sum|two thirds|row two column three|a T-cell|the square root of the problem|the tangent line|sum over the class|half of the class|plus I think that's fine
+minus the obvious|at least five of them|I have two exams|the power of the press|the function of the heart|a limited amount of time|she signs for the parcel|he goes to infinity and beyond
+I have a question|on the one hand, a point|as easy as one two three|that is a big plus""".replace("\n", "|").split("|")
+
+
+def spoken(box: Box, phrases: list) -> list:
+    """What math_latex.py makes of a transcript with these phrases: its turns."""
+    path = box.json("lecture.json", {"turns": [{"speaker": "Instructor", "start": i, "end": i + 1, "text": p} for i, p in enumerate(phrases)]})
+    tool(box, "math_latex.py", path)
+    return load_json(path)["turns"]
+
+
+@case("tools", "maths-formulas")
+def formulas(box: Box):
+    "Formulas read aloud in a lecture are written as formulas; the spoken words stay, and each formula names the words it stands for."
+    turns = spoken(box, list(FORMULAS))
+    same({t["text"]: t.get("math") for t in turns}, FORMULAS, "the formulas")
+    for t in turns:
+        words = t["text"].split()
+        for span in reversed(t["math_spans"]):
+            tail = re.search(r"[.,?]*$", words[span["to"] - 1])[0]
+            words[span["from"]:span["to"]] = [f"${span['latex']}${tail}"]
+        same(" ".join(words), t["math"], f"the formulas put in place of their words in {t['text']!r}")
+
+
+@case("tools", "maths-plain-speech")
+def plain_speech(box: Box):
+    "Ordinary sentences with numbers, letters and words like times, over and plus stay as they were said."
+    same([t["math"] for t in spoken(box, PLAIN) if "math" in t], [], "sentences changed")
+
+
+for name, phrases, known in (
+        ("numbers", {"we have 1 2 3": None, "on October 22 2026": None}, "numbers in digits said one after another without a comma are glued together on the Lectures page: October 22 2026 is shown as October 222026, chapters 3 4 as chapters 34"),
+        ("capitals", {"F equals m a": "$F = m a$", "E equals m c squared": "$E = m c^2$", "Plan A and plan B": None, "vitamin C is important": None},
+         "capital letters become small ones, in formulas (F = ma reads f = ma) and in plain speech (plan b, vitamin c)"),
+        ("everyday-words", {"three times a week": None, "log in to Quercus": None, "U of T students": None, "delta airlines": None, "C plus plus": None},
+         "everyday phrases are shown as maths: three times a week reads 3 · a week and U of T reads u(t); log in is only set in italics"),
+        ("sums-and-roots", {"x one plus x two": None, "the sum from i equals one to n of i squared": r"$\sum_{i = 1}^{n} i^2$",
+                            "minus b plus or minus the square root of b squared minus four a c over two a": r"$\frac{-b \pm \sqrt{b^2 - 4a c}}{2a}$"},
+         "sums, plus or minus and numbered variables come out as other formulas: x one plus x two is shown as x 1 + x two")):
+    @case("tools", f"maths-{name}", args=(phrases,), known=known)
+    def maths_wrong(box: Box, phrases):
+        "What is shown as a formula is what was said; where that is not certain the words stay."
+        same({t["text"]: t.get("math") for t in spoken(box, list(phrases))}, phrases, "the formulas")
+
+
+def shown(box: Box, phrases: list) -> list:
+    """What the app's transcript page shows for each phrase, before and after the maths step."""
+    turns = spoken(box, phrases)
+    lines = []
+    for data in ({"turns": [{k: v for k, v in t.items() if not k.startswith("math")} for t in turns]}, load_json(box.root / "lecture.json")):
+        box.app("--selftest-transcript", box.json("shown.json", data), box.out / "page.txt")
+        [line] = [line for line in (box.out / "page.txt").read_text().splitlines() if line.startswith("preview")]
+        lines.append(line.split(" | ")[1::2])   # every other piece is a speaker and a time
+    return list(zip(phrases, *lines))
+
+
+@case("tools", "maths-in-the-app")
+def maths_app(box: Box):
+    "The app shows the same formulas for a transcript that has not been through the maths step yet as for one that has."
+    rows = shown(box, [*FORMULAS, *PLAIN])
+    same([r for r in rows if r[1] != r[2]], [], "lines that differ, without and with the step")
+    same([r[2] for r in rows if r[0] in PLAIN], PLAIN, "ordinary sentences")
+    same({r[0]: r[2] for r in rows if r[0] in PRETTY}, PRETTY, "formulas on the page")
+
+
+for name, phrases, want, known in (
+        ("roots", ["the nth root of two"], [("the nth root of two", "the ⁿ√2")], "after the maths step the app draws an nth root as a square root: the nth root of two is shown as √2"),
+        ("delta", ["two f of x plus delta x"], [("2f(x + Δx)", "2f(x + Δx)")], "where the app converts the maths itself (transcripts before the maths step, turns that kept the draft's text) two f of x plus delta x is shown as 2f(x+Deltax)")):
+    @case("tools", f"maths-in-the-app-{name}", args=(phrases, want), known=known)
+    def maths_app_odd(box: Box, phrases, want):
+        "What the app draws is the formula that was said, before and after the maths step."
+        same([r[1:] for r in shown(box, phrases)], want, "what the app shows")
+
+
+@case("tools", "maths-on-old-transcripts")
+def maths_backfill(box: Box):
+    "--math adds formulas to finished transcripts once, and takes away those an older version saw in plain words; drafts, damaged files and the readable page are left alone, and a dry run changes nothing."
+    j = box.json(f"meetings/Transcripts/Calculus/{REC}.json", {"class": "Calculus", "math_version": 1, "turns": [
+        {"speaker": "Instructor", "start": 0, "end": 1, "text": "So e to the x."}, {"text": "Go over it.", "math": r"$\frac{g}{i}$.", "math_spans": [{"from": 0, "to": 3, "latex": r"\frac{g}{i}"}]}]})
+    for name, text in ((f"{REC}.md", "So e to the x."), (f"{REC}.fast.json", j.read_text()), ("broken.json", "{"), ("other.json", "[]")):
+        box.write(f"meetings/Transcripts/Calculus/{name}", text)
+    before = {f: (box.meetings / f).read_bytes() for f in box.files(box.meetings)}
+    box.pipeline("--math", "--dry-run")
+    same({f: (box.meetings / f).read_bytes() for f in box.files(box.meetings)}, before, "after a dry run")
+    box.pipeline("--math")
+    after = {f: (box.meetings / f).read_bytes() for f in box.files(box.meetings)}
+    same([f for f in after if after[f] != before.get(f)], [f"Transcripts/Calculus/{REC}.json"], "changed files")
+    same([(t["text"], t.get("math")) for t in load_json(j)["turns"]], [("So e to the x.", "So $e^x$."), ("Go over it.", None)], "the turns")
+    same([len(t.get("math_spans", [])) for t in load_json(j)["turns"]], [1, 0], "formulas in each turn")
+    expect("0 transcript(s) got maths LaTeX" in box.pipeline("--math").stdout, "the second run did it again")
+    same((box.meetings / f"Transcripts/Calculus/{REC}.json").read_bytes(), after[f"Transcripts/Calculus/{REC}.json"], "after a second run")

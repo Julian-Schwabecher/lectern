@@ -1,0 +1,9 @@
+#!/usr/bin/python3
+"""iCloud: a download is asked for and nothing arrives. Plan: {"arrives": "words the file then holds"}."""
+import sys
+from pathlib import Path
+sys.path.insert(0, __file__.rsplit("/", 2)[0])
+from fake import called, plan
+called("brctl")
+if sys.argv[1:2] == ["download"] and "arrives" in plan("brctl", {}):
+    Path(sys.argv[2]).write_text(plan("brctl")["arrives"])

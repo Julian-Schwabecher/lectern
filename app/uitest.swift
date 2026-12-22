@@ -5,6 +5,77 @@ import Cocoa
 import AVFoundation
 import Darwin
 
+// MARK: staying out of the way
+
+/// A test run must not disturb whoever is using the Mac: no window or menu bar icon to see, no Dock icon, no focus
+/// taken and no sound. The windows still open, so what is in them can be checked. True when this is a test run.
+func uitestStayOutOfTheWay() -> Bool {
+    guard CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) else { return false }
+    func swap(_ type: AnyClass, _ real: Selector, _ quiet: Selector) {
+        guard let a = class_getInstanceMethod(type, real), let b = class_getInstanceMethod(type, quiet) else { return }
+        method_exchangeImplementations(a, b)
+    }
+    // Each of the names below then runs instead of the real one, and calls the real one by its own name.
+    swap(NSWindow.self, #selector(NSWindow.makeKeyAndOrderFront(_:)), #selector(NSWindow.quietMakeKeyAndOrderFront(_:)))
+    swap(NSWindow.self, #selector(NSWindow.orderFront(_:)), #selector(NSWindow.quietOrderFront(_:)))
+    swap(NSWindow.self, #selector(NSWindow.orderFrontRegardless), #selector(NSWindow.quietOrderFrontRegardless))
+    swap(NSWindow.self, #selector(NSWindow.order(_:relativeTo:)), #selector(NSWindow.quietOrder(_:relativeTo:)))
+    swap(NSWindow.self, #selector(NSWindow.beginSheet(_:completionHandler:)), #selector(NSWindow.quietBeginSheet(_:completionHandler:)))
+    swap(NSApplication.self, #selector(NSApplication.runModal(for:)), #selector(NSApplication.quietRunModal(for:)))
+    swap(NSApplication.self, #selector(NSApplication.activate(ignoringOtherApps:)), #selector(NSApplication.quietActivate(ignoringOtherApps:)))
+    swap(NSApplication.self, #selector(NSApplication.setActivationPolicy(_:)), #selector(NSApplication.quietSetActivationPolicy(_:)))
+    swap(NSStatusItem.self, #selector(setter: NSStatusItem.isVisible), #selector(NSStatusItem.quietSetVisible(_:)))
+    swap(NSStatusItem.self, #selector(getter: NSStatusItem.isVisible), #selector(NSStatusItem.quietIsVisible))
+    swap(AVAudioPlayer.self, #selector(AVAudioPlayer.play as (AVAudioPlayer) -> () -> Bool), #selector(AVAudioPlayer.quietPlay))
+    return true
+}
+
+private extension NSWindow {
+    func hideFromTheScreen() {
+        animationBehavior = .none
+        alphaValue = 0
+        ignoresMouseEvents = true
+    }
+    @objc func quietMakeKeyAndOrderFront(_ sender: Any?) { hideFromTheScreen(); quietMakeKeyAndOrderFront(sender) }
+    @objc func quietOrderFront(_ sender: Any?) { hideFromTheScreen(); quietOrderFront(sender) }
+    @objc func quietOrderFrontRegardless() { hideFromTheScreen(); quietOrderFrontRegardless() }
+    @objc func quietOrder(_ place: NSWindow.OrderingMode, relativeTo other: Int) {
+        if place != .out { hideFromTheScreen() }
+        quietOrder(place, relativeTo: other)
+    }
+    @objc func quietBeginSheet(_ sheet: NSWindow, completionHandler done: ((NSApplication.ModalResponse) -> Void)?) {
+        sheet.hideFromTheScreen()
+        quietBeginSheet(sheet, completionHandler: done)
+    }
+}
+
+private extension NSApplication {
+    @objc func quietRunModal(for window: NSWindow) -> NSApplication.ModalResponse {
+        window.hideFromTheScreen()
+        return quietRunModal(for: window)
+    }
+    @objc func quietActivate(ignoringOtherApps _: Bool) {}
+    @objc func quietSetActivationPolicy(_: NSApplication.ActivationPolicy) -> Bool { quietSetActivationPolicy(.prohibited) }
+}
+
+/// What the app asked for. A test reads this, and the icon stays out of the menu bar.
+private var uitestIconShown = true
+
+private extension NSStatusItem {
+    @objc func quietSetVisible(_ shown: Bool) {
+        uitestIconShown = shown
+        quietSetVisible(false)
+    }
+    @objc func quietIsVisible() -> Bool { uitestIconShown }
+}
+
+private extension AVAudioPlayer {
+    @objc func quietPlay() -> Bool {
+        volume = 0
+        return quietPlay()
+    }
+}
+
 /// Set by `--uitest-flow` so the recorder sees the file even though `env` was snapshotted at launch.
 var uitestFileMic: URL?
 
@@ -171,6 +242,7 @@ extension App {
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let window = statusWindow()
         window.uitestPrepare()
+        uitestAnswerDialogs(main: window.window)
         var steps = defaultUItestScript()
         var named: [(id: String, steps: [String])] = []
         if let script, let text = try? String(contentsOf: script, encoding: .utf8) {
@@ -265,6 +337,7 @@ extension App {
         var problems: [String] = []
         for (i, raw) in steps.enumerated() {
             let started = CFAbsoluteTimeGetCurrent()
+            let cpuStarted = clock()
             let parts = raw.split(separator: " ", maxSplits: 1).map(String.init)
             let cmd = parts[0]
             let arg = parts.count > 1 ? parts[1] : ""
@@ -316,11 +389,45 @@ extension App {
                 window.uitestSnapshot(image: out.appendingPathComponent("\(stem).png"))
                 try? window.uitestPageText().write(to: out.appendingPathComponent("\(stem).txt"),
                                                    atomically: true, encoding: .utf8)
+            case "menu":
+                // The note is what it says. `menu Deadline` also picks that line.
+                let lines = (uitestMenu()?.items ?? []).filter { !$0.isSeparatorItem }
+                note = lines.map(\.title).joined(separator: " | ")
+                if !arg.isEmpty {
+                    if let line = lines.first(where: { $0.title.localizedCaseInsensitiveContains(arg) }), let menu = line.menu {
+                        menu.performActionForItem(at: menu.index(of: line))
+                    } else {
+                        problems.append("the menu has no \(arg)")
+                    }
+                }
+            case "remind":
+                // The note is the banner. `remind Record` also clicks that button.
+                let banner = uitestReminder()
+                note = uitestTexts(banner).joined(separator: " | ")
+                if !arg.isEmpty {
+                    if let button = uitestViews(banner).compactMap({ $0 as? NSButton }).first(where: { $0.title == arg }) {
+                        button.performClick(nil)
+                    } else {
+                        problems.append("no reminder with \(arg)")
+                    }
+                }
+            case "open-window":
+                // As a click on the Dock icon does: the window is on screen (with nothing to see) and keeps itself up to date.
+                window.show()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.06))
+            case "refresh":
+                // What the 15 s timer does while the window is on screen.
+                window.fillNow(readPipelineStatus())
+                RunLoop.current.run(until: Date().addingTimeInterval(0.06))
             default:
-                problems.append("unknown step \(cmd)")
+                let (said, problem) = uitestControl(cmd, arg, window: window.window, out: out)
+                note = said
+                if let problem { problems.append(problem) }
             }
             let ms = Int((CFAbsoluteTimeGetCurrent() - started) * 1000)
-            log.append(["step": raw, "ms": ms, "note": String(note.prefix(400))])
+            // Other work on the Mac stretches ms. The time this process spent computing hardly moves.
+            let cpuMs = Int(Double(clock() - cpuStarted) * 1000 / Double(CLOCKS_PER_SEC))
+            log.append(["step": raw, "ms": ms, "cpuMs": cpuMs, "note": String(note.prefix(400))])
         }
         let report: [String: Any] = [
             "ok": problems.isEmpty,
@@ -330,4 +437,345 @@ extension App {
         writeJSON(report, to: out.appendingPathComponent("steps.json"))
         return report
     }
+}
+
+// MARK: controls
+
+/// Dialogs the app opened during a script, by what they said. Nobody is there to answer, so each is closed at once:
+/// with the button named by the last `answer` step, or cancelled.
+private var uitestDialogs: [String] = []
+private var uitestAnswer = ""
+
+private func uitestAnswerDialogs(main: NSWindow) {
+    let timer = Timer(timeInterval: 0.05, repeats: true) { _ in
+        uitestHideOthers(main)
+        guard let modal = NSApp.modalWindow else { return }
+        uitestDialogs.append(uitestTexts(modal.contentView).joined(separator: "\n"))
+        let buttons = uitestViews(modal.contentView).compactMap { $0 as? NSButton }
+        if !uitestAnswer.isEmpty, let button = buttons.first(where: { $0.title == uitestAnswer }) {
+            button.performClick(nil)
+        } else {
+            NSApp.abortModal()
+        }
+        modal.orderOut(nil)
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    RunLoop.main.add(timer, forMode: .modalPanel)
+}
+
+/// Windows a click opens stay readable to the script and off the user's screen.
+private func uitestHideOthers(_ main: NSWindow) {
+    for other in NSApp.windows where other !== main && other.isVisible && other.alphaValue > 0 {
+        other.alphaValue = 0
+        other.ignoresMouseEvents = true
+    }
+}
+
+/// Every view that is showing, front window first.
+private func uitestViews(_ root: NSView?) -> [NSView] {
+    guard let root, !root.isHidden, root.alphaValue > 0 else { return [] }
+    return [root] + root.subviews.flatMap { uitestViews($0) }
+}
+
+private func uitestTexts(_ root: NSView?) -> [String] {
+    uitestViews(root).compactMap { view in
+        if let popup = view as? NSPopUpButton { return popup.titleOfSelectedItem }
+        if let button = view as? NSButton { return uitestName(button) }
+        if let field = view as? NSTextField {
+            // Once a button has been drawn, macOS keeps its title in a field inside it. The button already said it.
+            return (field.superview as? NSButton)?.title == field.stringValue ? nil : field.stringValue
+        }
+        return (view as? NSTextView)?.string
+    }.filter { !$0.isEmpty }
+}
+
+/// What a control is called: its title, else its tooltip, else what VoiceOver says.
+private func uitestName(_ view: NSView) -> String {
+    if let button = view as? NSButton, !(view is NSPopUpButton), !button.title.isEmpty { return button.title }
+    if let tip = view.toolTip, !tip.isEmpty { return tip }
+    return view.accessibilityLabel() ?? ""
+}
+
+/// The words beside a switch, menu or field: the nearest row around it that has any.
+private func uitestRowLabel(_ control: NSView) -> String {
+    var parent = control.superview
+    while let row = parent {
+        let words = uitestViews(row).filter { !$0.isDescendant(of: control) }.compactMap { view -> String? in
+            guard let field = view as? NSTextField, !field.isEditable, !field.stringValue.isEmpty else { return nil }
+            return field.stringValue
+        }
+        if let first = words.first { return first }
+        parent = row.superview
+    }
+    return ""
+}
+
+private func uitestSame(_ a: String, _ b: String) -> Bool { a.compare(b, options: .caseInsensitive) == .orderedSame }
+
+/// "Row = value" steps. The row may itself hold no " = ". "Row =" is an empty value.
+private func uitestPair(_ arg: String) -> (String, String) {
+    if arg.hasSuffix(" =") { return (String(arg.dropLast(2)), "") }
+    guard let cut = arg.range(of: " = ") else { return (arg, "") }
+    return (String(arg[..<cut.lowerBound]), String(arg[cut.upperBound...]))
+}
+
+/// The front of what the app shows: a sheet or a window it opened, else the main window.
+private func uitestRoots(_ main: NSWindow) -> [NSView] {
+    let opened = NSApp.windows.filter { $0 !== main && $0.isVisible && $0.styleMask.contains(.titled) }
+    return ([main.attachedSheet] + opened + [main]).compactMap { $0?.contentView }
+}
+
+private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: URL) -> (String, String?) {
+    let views = uitestRoots(window).flatMap { uitestViews($0) }
+    let table = views.compactMap { $0 as? NSTableView }.first
+    func settle() {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.06))
+        uitestHideOthers(window)
+        window.contentView?.layoutSubtreeIfNeeded()
+    }
+    func rows() -> [String] {
+        guard let table else { return [] }
+        return (0..<table.numberOfRows).map { row in
+            uitestTexts(table.view(atColumn: 0, row: row, makeIfNecessary: true)).joined(separator: " | ")
+        }
+    }
+    /// "Use #3" is the third button called Use, from the top.
+    func button(_ asked: String) -> NSButton? {
+        var name = asked, nth = 1
+        if let mark = asked.range(of: " #", options: .backwards), let n = Int(asked[mark.upperBound...]), n > 0 {
+            name = String(asked[..<mark.lowerBound])
+            nth = n
+        }
+        let all = views.compactMap { $0 as? NSButton }.filter { !($0 is NSPopUpButton) }
+        let named = all.filter { uitestSame(uitestName($0), name) }
+        let found = named.isEmpty ? all.filter { uitestSame(uitestRowLabel($0), name) } : named
+        return nth <= found.count ? found[nth - 1] : nil
+    }
+    /// A row that is clicked as a whole, such as a choice in Set up…, by its first line.
+    func clickRow(_ name: String) -> ClickRow? {
+        views.compactMap { $0 as? ClickRow }.first { row in
+            row.onClick != nil && uitestTexts(row).first.map { uitestSame($0, name) } == true
+        }
+    }
+    func text() -> String { uitestRoots(window).flatMap { uitestTexts($0) }.joined(separator: "\n") }
+
+    switch cmd {
+    case "click":
+        if button(arg) == nil, let row = clickRow(arg) {
+            row.onClick?()
+            settle()
+            return ("", nil)
+        }
+        guard let target = button(arg) else {
+            return (views.compactMap { ($0 as? NSButton).map(uitestName) }.joined(separator: " | "), "no button \(arg)")
+        }
+        guard target.isEnabled else { return ("", "\(arg) is disabled") }
+        target.performClick(nil)
+        settle()
+        return ("", nil)
+    case "picked":
+        guard let row = clickRow(arg) else { return ("", "no choice \(arg)") }
+        return ("", row.chosen == true ? nil : "\(arg) is not the one picked")
+    case "enabled", "disabled":
+        guard let target = button(arg) else { return ("", "no button \(arg)") }
+        return ("", target.isEnabled == (cmd == "enabled") ? nil : "\(arg) is not \(cmd)")
+    case "switch", "switched":
+        let (name, value) = uitestPair(arg)
+        let on = value == "on"
+        let state: () -> Bool?
+        let flip: () -> Void
+        if let s = views.compactMap({ $0 as? NSSwitch }).first(where: { uitestSame(uitestRowLabel($0), name) }) {
+            state = { s.state == .on }; flip = { s.performClick(nil) }
+        } else if let b = button(name) {
+            state = { b.state == .on }; flip = { b.performClick(nil) }
+        } else { return ("", "no switch \(name)") }
+        if cmd == "switch", state() != on { flip(); settle() }
+        return ("", state() == on ? nil : "\(name) is not \(value)")
+    case "choose", "chosen":
+        let (name, value) = uitestPair(arg)
+        guard let popup = views.compactMap({ $0 as? NSPopUpButton }).first(where: {
+            uitestSame(uitestRowLabel($0), name) || uitestSame(uitestName($0), name) || $0.titleOfSelectedItem == name
+        }) else { return ("", "no menu \(name)") }
+        if cmd == "choose" {
+            guard popup.item(withTitle: value) != nil else {
+                return (popup.itemTitles.joined(separator: " | "), "\(name) has no \(value)")
+            }
+            popup.selectItem(withTitle: value)
+            popup.sendAction(popup.action, to: popup.target)
+            settle()
+        }
+        let now = popup.titleOfSelectedItem ?? ""
+        return (now, now == value ? nil : "\(name) is \(now), not \(value)")
+    case "type":
+        let (name, value) = uitestPair(arg)
+        // A date beside its checkbox: `type End of classes = 2026-12-18`.
+        if let picker = views.compactMap({ $0 as? NSDatePicker }).first(where: { picker in
+            picker.superview.map { uitestViews($0) }?.contains { ($0 as? NSButton).map { uitestSame($0.title, name) } == true } == true
+        }) {
+            guard let day = scheduleDay(value) else { return ("", "\(value) is no date") }
+            picker.dateValue = day
+            picker.sendAction(picker.action, to: picker.target)
+            settle()
+            return ("", nil)
+        }
+        guard let field = views.compactMap({ $0 as? NSTextField }).first(where: {
+            $0.isEditable && (uitestSame($0.placeholderString ?? "", name) || uitestSame(uitestRowLabel($0), name)
+                || uitestSame(uitestName($0), name))
+        }) else { return ("", "no field \(name)") }
+        field.stringValue = value
+        NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: field)
+        field.sendAction(field.action, to: field.target)
+        settle()
+        return ("", nil)
+    case "drop":
+        // What dropping a file from Finder does. The row is the smallest drop target that says all of these words.
+        let (words, path) = uitestPair(arg)
+        let targets = views.compactMap { $0 as? DropView }.filter { target in
+            let said = uitestTexts(target).joined(separator: " ")
+            return words.components(separatedBy: " · ").allSatisfy { said.localizedCaseInsensitiveContains($0) }
+        }
+        guard let target = targets.min(by: { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }) else {
+            return ("", "nothing to drop on says \(words)")
+        }
+        guard FileManager.default.fileExists(atPath: path) else { return ("", "there is no file \(path)") }
+        target.onDrop(URL(fileURLWithPath: path))
+        settle()
+        return ("", nil)
+    case "answer":
+        uitestAnswer = arg
+        return ("", nil)
+    case "dialog":
+        let said = uitestDialogs.last ?? ""
+        return (said, said.localizedCaseInsensitiveContains(arg) ? nil : "no dialog said \(arg)")
+    case "sees", "refute":
+        let said = text()
+        let has = said.localizedCaseInsensitiveContains(arg)
+        return (said, has == (cmd == "sees") ? nil : cmd == "sees" ? "nothing says \(arg)" : "\(arg) should not be there")
+    case "until":
+        // until 5 text: waits up to 5 s for the words, and goes on as soon as they are there.
+        let parts = arg.split(separator: " ", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let limit = Double(parts[0]) else { return ("", "until needs SECONDS TEXT") }
+        let end = Date().addingTimeInterval(limit)
+        while !text().localizedCaseInsensitiveContains(parts[1]) {
+            if Date() > end { return (text(), "after \(parts[0]) s nothing says \(parts[1])") }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            uitestHideOthers(window)
+        }
+        return ("", nil)
+    case "hidden":
+        // The promise of uitestStayOutOfTheWay: whoever is using the Mac sees nothing of this and keeps the focus.
+        let seen = NSApp.windows.filter { $0.isVisible && $0.alphaValue > 0 }.map { $0.title.isEmpty ? "a window without a title" : $0.title }
+        let faults = (seen.isEmpty ? [] : ["on the screen: \(seen.joined(separator: ", "))"])
+            + (NSApp.isActive ? ["it took the focus"] : []) + (NSApp.activationPolicy() == .regular ? ["it is in the Dock"] : [])
+        return (NSApp.windows.filter(\.isVisible).map(\.title).joined(separator: " | "), faults.isEmpty ? nil : faults.joined(separator: "; "))
+    case "picture":
+        // The window in front, in the look it has. `snapshot` is the page, always light.
+        guard let front = uitestRoots(window).first?.window else { return ("", "no window") }
+        settle()
+        dumpWindowImage(front, out.appendingPathComponent("\(arg.isEmpty ? "front" : arg).png"))
+        return ("", nil)
+    case "rows":
+        let all = rows()
+        return (all.joined(separator: "\n"), all.count == Int(arg) ? nil : "\(all.count) rows, not \(arg)")
+    case "row":
+        let all = rows()
+        return (all.joined(separator: "\n"), all.contains { $0.localizedCaseInsensitiveContains(arg) } ? nil : "no row says \(arg)")
+    case "resize":
+        let size = arg.split(separator: "x").compactMap { Double($0) }
+        guard size.count == 2 else { return ("", "resize needs WIDTHxHEIGHT") }
+        window.setContentSize(NSSize(width: size[0], height: size[1]))
+        settle()
+        return ("", nil)
+    case "appearance":
+        window.appearance = NSAppearance(named: arg == "dark" ? .darkAqua : .aqua)
+        settle()
+        return ("", nil)
+    case "dump":
+        writeJSON(["text": text(), "rows": rows(), "dialogs": uitestDialogs, "controls": uitestControls(views)],
+                  to: out.appendingPathComponent("\(arg.isEmpty ? "dump" : arg).dump.json"))
+        return ("", nil)
+    case "audit":
+        guard let content = uitestRoots(window).first else { return ("", "no window") }
+        // Wrapped text settles over a few passes, as it does on screen.
+        for _ in 0..<4 {
+            uitestViews(content).forEach { $0.needsLayout = true }
+            settle()
+        }
+        writeJSON(uitestAudit(content), to: out.appendingPathComponent("\(arg.isEmpty ? "page" : arg).audit.json"))
+        return ("", nil)
+    default:
+        return ("", "unknown step \(cmd)")
+    }
+}
+
+private func uitestControls(_ views: [NSView]) -> [[String: Any]] {
+    views.compactMap { view in
+        guard let control = view as? NSControl, !(view is NSTextField) || (view as? NSTextField)?.isEditable == true else { return nil }
+        return ["kind": String(describing: type(of: view)), "name": uitestName(view), "row": uitestRowLabel(view),
+                "enabled": control.isEnabled, "value": (view as? NSPopUpButton)?.titleOfSelectedItem ?? control.stringValue]
+    }
+}
+
+/// Layout faults a person would notice: text cut off, two things on top of each other, a control past the window's
+/// edge, and a button with no words for VoiceOver.
+private func uitestAudit(_ content: NSView) -> [String: Any] {
+    var cut: [String] = [], shortened: [String] = [], faint: [String] = []
+    var outside: [String] = [], overlapping: [String] = [], unnamed: [String] = []
+    var placed: [(name: String, frame: NSRect, view: NSView)] = []
+    for view in uitestViews(content) {
+        let isText = (view as? NSTextField).map { !$0.stringValue.isEmpty } ?? false
+        guard isText || view is NSButton || view is NSSwitch else { continue }
+        // A control inside a table cell or a button belongs to that control.
+        if sequence(first: view.superview, next: { $0?.superview }).contains(where: { $0 is NSButton || $0 is NSTableView }) { continue }
+        let frame = view.convert(view.bounds, to: content)
+        let name = isText ? (view as! NSTextField).stringValue : uitestName(view)
+        let short = String(name.prefix(70))
+        if let field = view as? NSTextField, isText, !field.isEditable, let cell = field.cell {
+            let need = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: field.maximumNumberOfLines == 1 || !cell.wraps
+                                                       ? .greatestFiniteMagnitude : field.bounds.width, height: .greatestFiniteMagnitude))
+            let ellipsis = !cell.wraps && [.byTruncatingTail, .byTruncatingMiddle, .byTruncatingHead].contains(field.lineBreakMode)
+            if need.width > field.bounds.width + 1.5, ellipsis {
+                shortened.append(short)   // ends in "…", which says there is more
+            } else if need.width > field.bounds.width + 1.5 || need.height > field.bounds.height + 1.5 {
+                cut.append(String(format: "%@ (needs %.0fx%.0f, has %.0fx%.0f)", short, need.width, need.height,
+                                  field.bounds.width, field.bounds.height))
+            }
+        }
+        if let field = view as? NSTextField, isText, field.isEnabled {
+            let ratio = uitestContrast(field)
+            if ratio < 2 { faint.append(String(format: "%@ (contrast %.1f)", short, ratio)) }
+        }
+        if frame.minX < -1 || frame.maxX > content.bounds.width + 1 { outside.append(short) }
+        if !isText, !(view is NSPopUpButton), !(view is NSSwitch), name.isEmpty { unnamed.append(String(describing: type(of: view))) }
+        placed.append((short.isEmpty ? String(describing: type(of: view)) : short, frame, view))
+    }
+    for (i, a) in placed.enumerated() {
+        for b in placed[(i + 1)...] where !b.view.isDescendant(of: a.view) && !a.view.isDescendant(of: b.view) {
+            // A page scrolls under the toolbar; only things on the same page can collide.
+            guard a.view.enclosingScrollView === b.view.enclosingScrollView else { continue }
+            let both = a.frame.intersection(b.frame)
+            if both.width > 3, both.height > 3 { overlapping.append("\(a.name) / \(b.name)") }
+        }
+    }
+    return ["cut": cut, "shortened": shortened, "faint": faint, "outside": outside, "overlapping": overlapping, "unnamed": unnamed, "checked": placed.count]
+}
+
+/// Contrast of a label against the window behind it, in the appearance it is drawn in (1 is invisible, 21 black on white).
+private func uitestContrast(_ field: NSTextField) -> Double {
+    var ratio = 21.0
+    field.effectiveAppearance.performAsCurrentDrawingAppearance {
+        guard let back = NSColor.windowBackgroundColor.usingColorSpace(.sRGB),
+              let front = (field.textColor ?? .labelColor).usingColorSpace(.sRGB) else { return }
+        func light(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> Double {
+            let c = [r, g, b].map { $0 <= 0.03928 ? Double($0) / 12.92 : pow((Double($0) + 0.055) / 1.055, 2.4) }
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+        }
+        let a = front.alphaComponent
+        func over(_ f: CGFloat, _ b: CGFloat) -> CGFloat { f * a + b * (1 - a) }
+        let x = light(over(front.redComponent, back.redComponent), over(front.greenComponent, back.greenComponent),
+                      over(front.blueComponent, back.blueComponent))
+        let y = light(back.redComponent, back.greenComponent, back.blueComponent)
+        ratio = (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+    return ratio
 }
