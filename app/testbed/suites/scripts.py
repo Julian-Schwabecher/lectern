@@ -1157,12 +1157,15 @@ def release_again(box: Box):
     kept = [repo / "app/build/Lectern-0.0.100.zip", repo / "docs/appcast.xml"]
     before = [p.read_bytes() for p in kept]
     expect("already lists build 99" in box.run(command, ok=False).stderr, "it does not say why it stops")
+    same([c for c in stub_calls(box) if c.startswith("build.sh")], ["build.sh --build-only"], "builds")   # two zips made in one second are the same
     same([p.name for p, was in zip(kept, before) if p.read_bytes() != was], [], "files that changed")
 
 
 def release_refused(box: Box, args: tuple, given: dict, says: str):
     "A release that lacks something stops with an error and leaves the update feed alone. What can be known beforehand stops it before anything is built."
     command = release(box, **given)
+    if args[0] != "0.0.100":
+        box.write(f"repo/docs/releases/{args[0]}.md", f"# Lectern {args[0]}\n\n- One\n")
     done = box.run([*command, *args], ok=False)
     expect(says in done.stderr, done.stderr)
     same((box.root / "repo/docs/appcast.xml").read_bytes(), (DOCS / "appcast.xml").read_bytes(), "the feed")
@@ -1182,7 +1185,9 @@ for name, spec in {
     "with-a-used-build-number": (("0.0.100", "016"), {}, "already lists build 16"),
     "with-no-number-as-its-build": (("0.0.100", "v99"), {}, "is not a version and a build number"),
     "with-an-older-build-number": (("0.0.100", "4"), {}, "is not newer than"),
+    "with-two-numbers-as-its-version": (("0.1", "99"), {}, "is not a version and a build number"),
     "with-a-version-that-is-out": (("0.0.17", "99"), {}, "already lists build 16 (0.0.17)"),
+    "with-an-older-version": (("0.0.3", "99"), {}, "is not newer than"),
 }.items():
     case("package", f"release-{name}", args=spec)(release_refused)
 
