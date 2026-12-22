@@ -6,7 +6,7 @@ import time
 import wave
 from pathlib import Path
 
-from bed import FAKES, PIPELINE, REPO, RUN, Box, case, expect, ffmpeg, load_json, same, tone
+from bed import FAKES, PIPELINE, REPO, RUN, Box, case, checked, expect, ffmpeg, load_json, same, tone
 
 ONE, TWO, THREE = (f"2026-11-0{day} 14.10 Calculus" for day in (4, 5, 6))
 SAID = "Today we continue with the derivative. It is the limit of a quotient."
@@ -470,7 +470,9 @@ def result_breaks_quietly(box: Box):
     night(box)
     gpu(box)
     box.plan("scp", {"fail": {"acc.json": [255, "lost connection"]}})
-    same(len(night(box)), 1, "log lines")
+    with checked():
+        lines = night(box)
+    same(len(lines), 1, "log lines")
 
 
 @case("remote", "useless-result",

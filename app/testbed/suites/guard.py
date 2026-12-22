@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-from bed import REAL_HOME, REAL_SUPPORT, RESULTS, Box, Case, case, expect, judge, load_json, row, same, Skip
+from bed import REAL_HOME, REAL_SUPPORT, RESULTS, Box, Case, case, checked, expect, judge, load_json, row, same, Skip, Stuck
 
 
 @case("guard", "real-home-is-read-only")
@@ -66,6 +66,12 @@ def verdicts(box: Box):
     got = [verdict(lambda: None), verdict(lambda: same(1, 2, "x")), verdict(broken), verdict(lambda: same(1, 2, "x"), "a bug"),
            verdict(lambda: None, "a bug"), verdict(broken, "a bug"), verdict(lambda: sys.exit(0)), verdict(lambda: sys.exit(0), "a bug")]
     same(got, ["ok", "fail", "fail", "known", "fail", "fail", "fail", "fail"], "verdicts")
+    def exits():
+        box.run(["/usr/bin/false"])
+    def bad_exit():
+        with checked():
+            exits()
+    same([verdict(exits, "a bug"), verdict(bad_exit, "a bug")], ["fail", "known"], "a command that fails before the check, and one that is the check")
 
     def left_out():
         raise Skip("why")
@@ -154,7 +160,7 @@ def hung(box: Box):
     started = time.monotonic()
     try:
         box.run(["/bin/zsh", "-fc", "sleep 60 & sleep 60"], timeout=1)
-    except AssertionError as e:
+    except Stuck as e:
         expect("still running after 1 s" in str(e), str(e))
     else:
         raise AssertionError("the hung command was not noticed")

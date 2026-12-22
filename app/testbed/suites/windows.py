@@ -393,7 +393,7 @@ def schedule_term_dates(box: Box):
     week = "".join(f"{d}\n15:00 - 16:00 MATH101 lecture\n" for d in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"))
     term = lambda: {k: v for k, v in load_json(box.work / "schedule-upload.json").items() if k.endswith("Date")}
     says = lambda dump: said(dump, "Class times from")
-    upload = ["page Schedule", f"drop Drop a timetable here = {box.write('week.txt', week)}", "until 10 End of classes"]
+    upload = ["page Schedule", f"drop Drop a timetable here = {box.write('week.txt', week)}", "until 10 Start of classes"]
     dumps = drive(box, *upload, "switch End of classes = on", f"type End of classes = {day(5)}", "refresh", "page Schedule", "dump ends",
                   "switch Start of classes = on", f"type Start of classes = {day(9)}", "dialog Those dates don't meet", "refresh", "dump refused",
                   "switched End of classes = on", "switch End of classes = off", "refresh", "dump open")
@@ -976,14 +976,15 @@ RUNS = {"done": ('print("2026-12-21 10:00:00 accurate pass: upgraded 2 transcrip
         "killed": ('print("2026-12-21 10:00:00 accurate pass: 2026-09-07 10.00 Calculus (cohere, class: Calculus)")\ntime.sleep(0.3)\n'
                    "os.kill(os.getpid(), 9)", "Accurate pass failed: see the log")}
 for name, (body, says) in RUNS.items():
-    @case("windows", f"overview-run-{name}", args=(body, says), known="" if name != "killed" else
+    @case("windows", f"overview-run-{name}", args=(body, says, name), known="" if name != "killed" else
           "when the pipeline process itself dies during an accurate pass started from Overview, Overview shows the last lecture's name as if it had worked; a model process that is killed is reported as FAILED")
-    def overview_run(box: Box, body, says):
+    def overview_run(box: Box, body, says, name):
         "A pass started from Overview is shown while it runs, and then what came of it; the log has its output."
         script = box.write("stub/transcribe_meetings.py", "import atexit, json, os, sys, time\natexit.register(time.sleep, 0.2)\n"
                            f"json.dump(sys.argv[1:], open({str(box.out / 'args.json')!r}, 'w'))\ntime.sleep(2)\n{body}\n")
         dumps = drive(box, "open-window", "page Overview", "click Run accurate pass now", "until 5 Accurate pass running…",
-                      "disabled Accurate pass running…", "dump during", "until 15 Run accurate pass now", "enabled Run accurate pass now", "dump after", env={"TRANSCRIBER": script})
+                      "disabled Accurate pass running…", "dump during", "until 15 Run accurate pass now", "enabled Run accurate pass now",
+                      "wait 1000" if name == "killed" else f"until 5 {says}", "dump after", env={"TRANSCRIBER": script})
         # The first is what a click says, the second what the next look at the pipeline says.
         expect(page(dumps["during"])[2] in ("Accurate pass running", "The accurate pass is running."), f"the top of Overview while it runs: {page(dumps['during'])[:4]}")
         same(flight(dumps["during"])["Accurate pass"], "Processing", "In flight while it runs")

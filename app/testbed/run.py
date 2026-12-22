@@ -26,6 +26,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 
@@ -241,7 +242,7 @@ def main() -> int:
     parser.add_argument("--suite", action="append", help="a suite to run; repeatable")
     parser.add_argument("--all", action="store_true", help="also the optional suites")
     parser.add_argument("--failed", action="store_true", help="rerun what failed the last time it ran")
-    parser.add_argument("--known", action="store_true", help="the known bugs, as each case last found them")
+    parser.add_argument("--known", action="store_true", help="the known bugs")
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--part", help="1/3 for the first of three Macs that share a run")
     parser.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 2))
@@ -269,9 +270,10 @@ def main() -> int:
         return 0
     if args.known:
         suites = {c.suite for c in chosen}
-        bugs = [r for r in state.values() if r["status"] == "known" and r["suite"] in suites]
-        for r in sorted(bugs, key=lambda r: (r["suite"], r["id"])):
-            print(f"{r['id']}\n    {r['detail'].split(' [')[0]}")
+        bugs = {i: r["detail"].split(" [")[0] for i, r in state.items() if r["status"] == "known" and r["suite"] in suites}
+        bugs.update({c.id: c.known for c in chosen if c.known})
+        for i in sorted(bugs):
+            print(f"{i}\n    {bugs[i]}")
         print(f"{len(bugs)} known bugs")
         return 0
     if not chosen and not broken:
@@ -285,7 +287,8 @@ def main() -> int:
         sys.exit(f"{why} Run app/build.sh --build-only, or app/testbed.sh --build.")
 
     if not any(c.suite in OPTIONAL for c in chosen):   # those say how fast the models are
-        os.nice(10)   # whoever is using the Mac goes first
+        with suppress(OSError):   # it is as low as it goes
+            os.nice(10)   # whoever is using the Mac goes first
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))   # a kill tidies up as Ctrl-C does
     clear_leftovers()
     RESULTS.mkdir(parents=True, exist_ok=True)
