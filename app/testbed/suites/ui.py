@@ -9,7 +9,7 @@ import time
 from functools import partial
 from pathlib import Path
 
-from bed import CASES, RESULTS, RUN, Box, Case, Skip, case, expect, judge, load_json, same
+from bed import CASES, RESULTS, RUN, Box, Case, Skip, Stuck, case, expect, judge, load_json, same
 from suites.lectures import LECTURES, seed
 
 SET = ["-reminderOn", "YES", "-reminderMinutes", "10"]
@@ -51,7 +51,8 @@ def click_through(box: Box, scripts: dict[str, list[str]], **kw) -> dict[str, di
 
 
 def passed(report: dict) -> None:
-    same(report["problems"], [], "problems")
+    if report["problems"]:
+        raise Stuck("; ".join(report["problems"]))
 
 
 def note(report: dict, step: str) -> str:
@@ -72,6 +73,10 @@ def shared_window(cases: list[Case]) -> list[dict]:
             report = reports[c.id]
             ms = sum(s["ms"] for s in report["steps"])
             rows.append(judge(c, started, partial(c.check, report), ms))
+            kept = RESULTS / "failures" / c.id
+            shutil.rmtree(kept, ignore_errors=True)
+            if rows[-1]["status"] == "fail":
+                rows[-1]["kept"] = str(shutil.copytree(report["folder"], kept))
             pictures = SHOTS / c.id
             shutil.rmtree(pictures, ignore_errors=True)
             if any(report["folder"].glob("*.png")):

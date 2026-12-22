@@ -6,7 +6,8 @@
 #                                transfer, cloud, canvas, marks
 set -u
 HERE="${0:A:h}"
-OUT="$(mktemp -d "${TMPDIR:-/tmp}/lectern-selftest.XXXXXX")"   # mktemp -d alone does not look at TMPDIR
+OUT="${TMPDIR:-/tmp}"
+OUT="$(mktemp -d "${OUT%/}/lectern-selftest.XXXXXX")"   # mktemp -d alone does not look at TMPDIR
 OUT="${OUT#/private}"   # as the app writes a path in /var or /tmp
 BIN="${LECTERN_BIN:-}"
 ID=""
@@ -72,6 +73,9 @@ gotp() { /usr/bin/plutil -extract "$1" raw "$2"; }
 # The checks run in parts that do not depend on each other. All of them run unless part names are given;
 # app/testbed.sh runs the parts side by side. A new check goes inside a part, never between two.
 PARTS=("$@")
+for p in $PARTS; do
+  grep -q "^if part $p; then" "${0:A}" || { print "There is no part $p. The top of this script lists them."; exit 2 }
+done
 part() { (( ! ${#PARTS} )) || [[ " ${PARTS[*]} " == *" $1 "* ]] }
 
 if part schedule; then

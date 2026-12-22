@@ -13,7 +13,7 @@ import wave
 import zipfile
 from pathlib import Path
 
-from bed import PIPELINE, RUN, Box, case, expect, load_json, same, tone
+from bed import PIPELINE, RUN, Box, case, checked, expect, load_json, same, tone
 
 REC = "2026-11-04 14.10 Calculus"
 TALK = "Today we continue with the derivative."
@@ -1023,5 +1023,6 @@ def empty_import(box: Box):
     text = box.write("meetings/Inbox/Week 1.txt", "")
     box.json("meetings/Inbox/Week 1.lectern-import.json", {"title": "Week 1", "source": "auto", "transcript": str(text), "summary": None, "extras": []})
     drop(box)
-    go(box, timeout=6)
+    with checked():
+        go(box, timeout=6)
     same([f for f in tree(box) if "Week 1" not in f], sorted([f"Processed/Calculus/{REC}.m4a", *made(f"Calculus/{REC}")]), "the Meetings folder")

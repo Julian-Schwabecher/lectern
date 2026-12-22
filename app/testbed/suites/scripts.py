@@ -979,7 +979,7 @@ def info_plist(box: Box):
     "The app says what it is, why it asks for the microphone, the calendar and the screen, and where its updates come from."
     made, source = info(), plistlib.loads((APP / "Info.plist").read_bytes())
     same({**made, "CFBundleIdentifier": ""}, {**source, "CFBundleIdentifier": ""}, "Info.plist, apart from the bundle ID")
-    expect(re.fullmatch(r"com\.[\w-]+\.meeting-recorder", made["CFBundleIdentifier"]), made["CFBundleIdentifier"])
+    expect(re.fullmatch(r"com\.[\w.-]+\.meeting-recorder", made["CFBundleIdentifier"]), made["CFBundleIdentifier"])
     for key in ("NSMicrophoneUsageDescription", "NSCalendarsFullAccessUsageDescription", "NSCalendarsUsageDescription",
                 "NSScreenCaptureUsageDescription", "NSAudioCaptureUsageDescription"):
         expect(made.get(key, "").startswith("Lectern "), f"{key}: {made.get(key)}")

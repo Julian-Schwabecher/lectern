@@ -14,7 +14,7 @@ app/testbed.sh --known                 the bugs that cases have found and that a
 app/testbed.sh --list
 ```
 
-It needs the Command Line Tools and `ffmpeg`. The lecture clips come from `python3 app/testdata/lectures/fetch.py`; without them the cases that play a clip are skipped, and the report counts them. GitHub runs all of it on three of its own Macs for every push (`.github/workflows/mac-tests.yml`), without the clips.
+It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmpeg`. The first build downloads Sparkle, and the first `--coverage` coverage.py. The lecture clips come from `python3 app/testdata/lectures/fetch.py`; without them the cases that play a clip are skipped, and the report counts them. GitHub runs all of it on three of its own Macs for every push (`.github/workflows/mac-tests.yml`), without the clips.
 
 ## What each suite covers
 
@@ -49,7 +49,7 @@ Everything runs in the time zone of Toronto, wherever the Mac is. `TZ=Asia/Tokyo
 
 ## Results
 
-`results/summary.json` is the last run. `results/state.json` has the latest result of every case, so a run of one suite does not forget what failed in another. A failed case leaves its whole sandbox in `results/failures/<case>/`, with every command and its output in `commands.log`. `results/ui/` has the pictures of the last window run.
+`results/summary.json` is the last run. `results/state.json` has the latest result of every case, so a run of one suite does not forget what failed in another. A failed case leaves its whole sandbox in `results/failures/<case>/`, with every command and its output in `commands.log`. One of the `ui` cases that share a window leaves what its steps saw. `results/ui/` has the pictures of the last window run.
 
 | Result | Meaning |
 |---|---|
@@ -62,7 +62,7 @@ Everything runs in the time zone of Toronto, wherever the Mac is. `TZ=Asia/Tokyo
 
 - It gets a folder with its own home, Meetings folder, support folder, caches and launch agents.
 - The app runs as a copy with its own bundle ID, so its settings are not the installed app's. Cases that run at the same time use different copies.
-- `sandbox-exec` refuses writes to the real home folder, connections to anything but this Mac, the clipboard, opening other apps, and the real `launchctl` and `osascript`. `guard-real-files` fails when anything tried.
+- `sandbox-exec` refuses writes to the real home folder, connections to anything but this Mac, the clipboard, opening other apps, and the real `launchctl` and `osascript`. `guard-real-files` fails when anything tried to write to Lectern's own files on this Mac.
 - `fakes/bin` stands in for the programs around Lectern: the speech and speaker models (`fluidaudiocli`), the accurate and naming models (`venv-python`), `claude`, `ssh` and `scp` to a GPU host that is a folder in the sandbox, `launchctl`, `osascript`, `brctl` and `pmset`. A case says what they answer with `box.plan(tool, …)` and reads how they were called with `box.calls(tool)`.
 
 ## Adding a case

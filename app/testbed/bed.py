@@ -18,6 +18,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import pwd
 import re
 import shutil
 import signal
@@ -51,6 +52,8 @@ BUNDLE_ID = "com.lectern.testbed"
 GUARD_TAG = f"lectern-bed-guard-{os.getpid()}"
 # The bed and all it starts are in one time zone, so a Mac in Tokyo gets the results of one in Toronto. TZ=… tries another.
 os.environ.setdefault("TZ", "America/Toronto")
+# The agents are named after the account, and a shell that nobody logged in to can have no name here or root's.
+os.environ["USER"] = os.environ["LOGNAME"] = pwd.getpwuid(os.getuid()).pw_name
 time.tzset()
 OWN_FOLDERS = ("Caches", "HTTPStorages", "Saved Application State", "WebKit")  # where macOS keeps things per bundle ID
 GRAPHICS = Path(os.confstr(65538) or tempfile.gettempdir())   # and what it compiled to draw an app's windows (_CS_DARWIN_USER_CACHE_DIR)
@@ -99,6 +102,15 @@ class Stuck(Exception):
     It is a failure even in a case with a known bug, or a broken test would hide behind the mark for good."""
 
 
+@contextmanager
+def checked():
+    """Around a command whose exit code or time limit is itself what the case checks, so that it can be the known bug."""
+    try:
+        yield
+    except Stuck as e:
+        raise AssertionError(str(e)) from None
+
+
 class Known(Exception):
     """Still the shortcoming the case's data already admits to (a timetable marked knownGap)."""
 
@@ -119,7 +131,7 @@ def judge(c: Case, started: float, work: Callable, ms: int | None = None) -> dic
         status, detail = "known", str(why)
     except (Exception, SystemExit) as e:  # noqa: BLE001
         status, detail = "fail", str(e)
-        if not isinstance(e, AssertionError) or not detail:
+        if not isinstance(e, (AssertionError, Stuck)) or not detail:
             detail = f"{type(e).__name__}: {e} ({traceback.extract_tb(e.__traceback__)[-1].name})"
         if c.known and isinstance(e, AssertionError):
             status, detail = "known", f"{c.known} [{detail[:800]}]"
@@ -376,8 +388,8 @@ class Box:
             _kill(proc)
             out, err = proc.communicate()
             self._log(cmd, f"stopped after {limit} s", out + err)
-            raise AssertionError(f"{Path(cmd[0]).name} {' '.join(cmd[1:3])} was still running after {limit} s; "
-                                 f"last output: {_short((err or out or '').strip()[-300:])}") from None
+            raise Stuck(f"{Path(cmd[0]).name} {' '.join(cmd[1:3])} was still running after {limit} s; "
+                        f"last output: {_short((err or out or '').strip()[-300:])}") from None
         finally:
             RUN.live.discard(proc.pid)
         if _alive(proc.pid):
@@ -385,8 +397,8 @@ class Box:
         done = subprocess.CompletedProcess(cmd, proc.returncode, out, err)
         self._log(cmd, f"exit {proc.returncode}", out + err)
         if ok is True and proc.returncode != 0:
-            raise AssertionError(f"{Path(cmd[0]).name} {' '.join(cmd[1:3])} exited {proc.returncode}: "
-                                 f"{_short((err or out).strip()[-500:])}")
+            raise Stuck(f"{Path(cmd[0]).name} {' '.join(cmd[1:3])} exited {proc.returncode}: "
+                        f"{_short((err or out).strip()[-500:])}")
         if ok is False and proc.returncode == 0:
             raise AssertionError(f"{Path(cmd[0]).name} {' '.join(cmd[1:3])} was expected to fail and did not: "
                                  f"{_short(out.strip()[-300:])}")
@@ -431,6 +443,8 @@ class Box:
 
     def app(self, *args, **kw) -> subprocess.CompletedProcess:
         """The app under test, as its own copy with its own preferences."""
+        if args[0] == "--uitest-ui":
+            args += ("-AppleShowScrollBars", "WhenScrolling")   # on a Mac with a mouse they take room, and every page is narrower
         return self.run([self.binary, *args], **kw)
 
     def pipeline(self, *args, **kw) -> subprocess.CompletedProcess:
@@ -596,7 +610,8 @@ def ffmpeg(*args) -> None:
     subprocess.run([ffmpeg.exe, "-nostdin", "-y", "-loglevel", "error", *map(str, args)], check=True)
 
 
-ffmpeg.exe = shutil.which("ffmpeg") or str(REAL_SUPPORT / "runtime/bin/ffmpeg")
+ffmpeg.exe = (shutil.which("ffmpeg", path=os.environ.get("PATH", os.defpath) + ":/opt/homebrew/bin:/usr/local/bin")
+              or str(REAL_SUPPORT / "runtime/bin/ffmpeg"))
 
 
 def tone(path: Path, seconds: float = 2, hz: int = 440, volume: float = 0.3) -> Path:
