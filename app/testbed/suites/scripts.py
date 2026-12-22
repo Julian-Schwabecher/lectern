@@ -1161,11 +1161,14 @@ def release_again(box: Box):
 
 
 def release_refused(box: Box, args: tuple, given: dict, says: str):
-    "A release that lacks something stops with an error and leaves the update feed alone."
+    "A release that lacks something stops with an error and leaves the update feed alone. What can be known beforehand stops it before anything is built."
     command = release(box, **given)
     done = box.run([*command, *args], ok=False)
     expect(says in done.stderr, done.stderr)
     same((box.root / "repo/docs/appcast.xml").read_bytes(), (DOCS / "appcast.xml").read_bytes(), "the feed")
+    if not {"dmg", "sign"} & set(given):
+        same(stub_calls(box), [], "steps")
+        same((box.root / "repo/app/Info.plist").read_bytes(), (APP / "Info.plist").read_bytes(), "Info.plist")
 
 
 for name, spec in {
@@ -1176,7 +1179,8 @@ for name, spec in {
     "with-unfinished-notes": (("0.0.100", "99"), {"notes": "# Lectern 0.0.100\n\n- One\n- TODO: two\n"}, "still has a TODO"),
     "without-a-disk-image": (("0.0.100", "99"), {"dmg": "print -u2 'hdiutil: create failed'; exit 1"}, "hdiutil: create failed"),
     "without-the-key": (("0.0.100", "99"), {"sign": "print -u2 'Signing key not found'; exit 1"}, "Signing key not found"),
-    "with-a-used-build-number": (("0.0.100", "16"), {}, "already lists build 16"),
+    "with-a-used-build-number": (("0.0.100", "016"), {}, "already lists build 16"),
+    "with-no-number-as-its-build": (("0.0.100", "v99"), {}, "is not a version and a build number"),
     "with-an-older-build-number": (("0.0.100", "4"), {}, "is not newer than"),
     "with-a-version-that-is-out": (("0.0.17", "99"), {}, "already lists build 16 (0.0.17)"),
 }.items():

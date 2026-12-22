@@ -27,7 +27,7 @@ if [[ ! -f "$NOTES_MD" ]]; then
   exit 1
 fi
 
-# What would stop or spoil the release later is looked at before any file changes.
+# The notes, the version and the build number are looked at before any file changes.
 python3 - "$NOTES_MD" "$ROOT/docs/appcast.xml" "$VERSION" "$BUILD" << 'PY'
 import re
 import sys
@@ -41,13 +41,17 @@ if notes.splitlines()[0] != f"# Lectern {version}":
     raise SystemExit(f"{notes_md} does not start with: # Lectern {version}")
 if "TODO" in notes:
     raise SystemExit(f"{notes_md} still has a TODO")
-if not re.fullmatch(r"\d+(\.\d+)+", version) or not re.fullmatch(r"\d+", build):
+if not re.fullmatch(r"\d+\.\d+\.\d+", version) or not re.fullmatch(r"\d+", build):
     raise SystemExit(f"{version} ({build}) is not a version and a build number")
+
+def numbers(version):
+    return [int(part) for part in version.split(".")]
+
 listed = re.findall(r"<sparkle:version>(\d+)</sparkle:version>\s*<sparkle:shortVersionString>([\d.]+)<", Path(feed).read_text(encoding="utf-8"))
 for old_build, old in listed:
-    if build == old_build or version == old:
+    if int(build) == int(old_build) or numbers(version) == numbers(old):
         raise SystemExit(f"appcast already lists build {old_build} ({old}). If it is not published yet, take its item out of docs/appcast.xml and run this again.")
-    if int(build) < int(old_build) or [int(n) for n in version.split(".")] < [int(n) for n in old.split(".")]:
+    if int(build) < int(old_build) or numbers(version) < numbers(old):
         raise SystemExit(f"{version} ({build}) is not newer than {old} ({old_build}), so no Lectern would install it")
 PY
 
