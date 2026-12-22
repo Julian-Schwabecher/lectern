@@ -3374,16 +3374,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             skipCapture("Screen & System Audio Recording is not allowed yet")
             return
         }
+        // The rest records what this Mac plays, which can be someone's call.
+        guard env["LECTERN_TEST_CAPTURE"] != "0" else {
+            skipCapture("not on a Mac someone is using")
+            return
+        }
 
         saveDirOverride = folder
         name = "selftest-system-audio"
         fakeLidCloseAt = Date().addingTimeInterval(1.5)
         skipSystemAudioPicker = true
-        // Play from another process so excludesCurrentProcessAudio does not hide the tone.
-        let player = Process()
-        player.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
-        player.arguments = ["/System/Library/Sounds/Glass.aiff"]
-        try? player.run()
         Task { @MainActor in
             do {
                 let content = try await SystemAudioCapture.shareableContent()
@@ -3391,13 +3391,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let pool = SystemAudioCapture.hasDisplay(content)
                     ? apps
                     : apps.filter { SystemAudioCapture.hasWindow(content, bundleID: $0.bundleID) }
-                let pick = pool.first(where: { $0.bundleID.localizedCaseInsensitiveContains("afplay") || $0.name.localizedCaseInsensitiveContains("afplay") })
-                    ?? SystemAudioApps.preferred(in: pool,
-                                                 frontBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-                                                 lastBundleID: nil)
-                    ?? SystemAudioApps.preferred(in: apps,
-                                                 frontBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-                                                 lastBundleID: nil)
+                let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+                let pick = SystemAudioApps.preferred(in: pool, frontBundleID: front, lastBundleID: nil)
+                    ?? SystemAudioApps.preferred(in: apps, frontBundleID: front, lastBundleID: nil)
                 guard let pick else {
                     self.status = content.displays.isEmpty
                         ? "no display to capture system audio from"
@@ -3418,7 +3414,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         Timer.scheduledTimer(withTimeInterval: 6, repeats: false) { _ in
-            player.terminate()
             if self.systemAudioStarting {
                 self.stop()
                 finish(["capture did not start"])

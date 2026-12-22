@@ -28,16 +28,15 @@ PIPELINE_AGENTS = ("", ".nightly", ".watchdog")
 SETTINGS = ("audioQuality", "menuBar", "reminder", "schedule", "micInput", "appIcon")
 
 
-def drive(box: Box, *steps: str, look: str = "Light", **kw) -> dict[str, dict]:
-    """One script in one app process, where every step has to work. {name: what `dump <name>` wrote}
-    look: Light or Dark, for the windows a click opens. The main window has its own, set by `appearance`."""
+def drive(box: Box, *steps: str, **kw) -> dict[str, dict]:
+    """One script in one app process, where every step has to work. {name: what `dump <name>` wrote}"""
     # Signed in to a Google Calendar that does not answer, so no step can make macOS ask for the calendar on this Mac.
     google = "home/.config/google-calendar-mcp"
     box.json(f"{google}/tokens.json", {"normal": {"refresh_token": "x"}})
     box.json(f"{google}/gcp-oauth.keys.json", {"installed": {"client_id": "c", "token_uri": "http://127.0.0.1:9"}})
     script = box.write("script.txt", "\n".join(["case go", *steps]) + "\n")
     out = box.out / f"window-{time.monotonic_ns()}"
-    done = box.app("--uitest-ui", out, "--script", script, "-AppleInterfaceStyle", look, ok=None, **kw)
+    done = box.app("--uitest-ui", out, "--script", script, ok=None, **kw)
     if not (out / "go/steps.json").exists():
         raise Stuck(f"the app stopped: exit {done.returncode} {done.stderr[-300:]}")
     problems = load_json(out / "go/steps.json")["problems"]
@@ -1249,9 +1248,11 @@ for title, count in OPENED.items():
         set_up(box)
         for look in ("light", "dark"):
             steps = [s for n in range(1, count + 1) for s in ("click Continue", f"audit {look} {n}")][1:]
-            drive(box, f"appearance {look}", "page Settings", f"click {title}", *steps, look=look.capitalize())
-        found = {p.name: faults(p) for p in box.out.glob("window-*/go/*.audit.json")}
-        same(len(found), 2 * count, "pages looked at")
+            drive(box, f"appearance {look}", "page Settings", f"click {title}", *steps)
+        pages = list(box.out.glob("window-*/go/*.audit.json"))
+        same(len(pages), 2 * count, "pages looked at")
+        same([p.name for p in pages if load_json(p)["look"] != p.name.split()[0]], [], "pages in the other look")
+        found = {p.name: faults(p) for p in pages}
         same({name: f for name, f in found.items() if f}, {}, "layout faults")
 
 

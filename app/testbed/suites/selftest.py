@@ -1,4 +1,5 @@
 """app/selftest.sh: the app's own checks. Its parts run side by side, each in its own sandbox."""
+import os
 import re
 import time
 from contextlib import nullcontext
@@ -32,6 +33,8 @@ def checks(box: Box, part: str) -> list[dict]:
                              "SETUP_FILE", "NAMING_CONFIG", "MODEL_CONFIG", "MODEL_CATALOG", "CLOUD_CLIENTS", "CANVAS_FILE",
                              "CANVAS_TOKEN_FILE", "GOOGLE_CALENDAR_MCP_DIR", "FLUIDAUDIO_MODELS", "HUGGINGFACE_HUB_CACHE",
                              "TRANSCRIBER", "FLUIDAUDIO_BIN", "VENV_PYTHON", "CLAUDE_BIN", "EMBED_BIN", "NAMER", "LIVE_DRAFT")}
+    if not os.environ.get("CI"):
+        own["LECTERN_TEST_CAPTURE"] = "0"   # what plays on this Mac is recorded only on a cloud Mac
     # One of the controls is the global shortcut, and only one app on the Mac can have it.
     with alone("shortcut") if part == "controls" else nullcontext():
         started = time.monotonic()

@@ -171,12 +171,14 @@ class GuardWatch:
     """Listens for writes the guard refused, so a case that shrugs off the refusal is still reported."""
 
     def __init__(self) -> None:
-        self.log = tempfile.NamedTemporaryFile("w+", suffix=".log", delete=False)
+        self.log = open(RUN.folder / "guard.log", "w+")
         self.proc = subprocess.Popen(
             ["/usr/bin/log", "stream", "--style", "compact", "--predicate", f'eventMessage CONTAINS "{bed.GUARD_TAG}"'],
             stdout=self.log, stderr=subprocess.DEVNULL)
-        # The log takes a moment to connect, and a listener that hears nothing would pass every run. So it has to hear this.
         self.heard = False
+
+    def connect(self) -> None:
+        """The log takes a moment to connect, and a listener that hears nothing would pass every run. So it has to hear this."""
         probe = bed.REAL_SUPPORT.parent / ".guard-probe"
         for _ in range(40):
             subprocess.run(["/usr/bin/sandbox-exec", "-f", str(RUN.guard), "/usr/bin/touch", str(probe)], capture_output=True)
@@ -307,6 +309,7 @@ def main() -> int:
     report, watch = Report(), GuardWatch()
     report.add(broken)
     try:
+        watch.connect()
         batches: dict = {}
         for c in chosen:
             if c.batch:
@@ -314,23 +317,19 @@ def main() -> int:
         single = [c for c in chosen if not c.batch]
         # Longest first, so one slow case does not run alone at the end.
         together = sorted((c for c in single if not c.serial), key=lambda c: -state.get(c.id, {}).get("ms", 0))
-        with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-            jobs = [pool.submit(run_case, c) for c in together]
-            jobs += [pool.submit(run_batch, group) for group in batches.values() if not group[0].serial]
-            try:
-                for job in as_completed(jobs):
-                    report.add(job.result())
-            except BaseException:   # Ctrl-C or a kill: do not work through the rest of the list first
-                for job in jobs:
-                    job.cancel()
-                bed.stop_everything()
-                raise
-        for group in batches.values():
-            if group[0].serial:
-                report.add(run_batch(group))
-        for c in single:
-            if c.serial:
-                report.add(run_case(c))
+        # The serial ones come after all the others, one at a time.
+        for serial, cases, workers in ((False, together, max(1, args.jobs)), (True, [c for c in single if c.serial], 1)):
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                jobs = [pool.submit(run_case, c) for c in cases]
+                jobs += [pool.submit(run_batch, group) for group in batches.values() if group[0].serial == serial]
+                try:
+                    for job in as_completed(jobs):
+                        report.add(job.result())
+                except BaseException:   # Ctrl-C or a kill: do not work through the rest of the list first
+                    for job in jobs:
+                        job.cancel()
+                    bed.stop_everything()
+                    raise
         report.add([watch.verdict()])
         if recorder:
             recorder.report()
@@ -338,6 +337,7 @@ def main() -> int:
         watch.close()
         bed.forget_workers()
         if args.keep:
+            RUN.guard.unlink(missing_ok=True)   # by which the next run would know the folder, and clear it away
             print(f"sandboxes: {RUN.folder}")
         else:
             shutil.rmtree(RUN.folder, ignore_errors=True)

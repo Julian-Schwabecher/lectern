@@ -98,7 +98,10 @@ def faults(path: Path, but: str = "no such text") -> dict[str, list[str]]:
 
 def tidy(report: dict) -> None:
     passed(report)
-    same(faults(next(report["folder"].glob("*.audit.json"))), {}, "layout faults")
+    audit = next(report["folder"].glob("*.audit.json"))
+    dark = any(s["step"] == "appearance dark" for s in report["steps"])
+    same(load_json(audit)["look"], "dark" if dark else "light", "the look the page had")
+    same(faults(audit), {}, "layout faults")
 
 
 CAPTION = "the caption under Naming scheme on Models is one line tall and needs two, so its last words are cut off"

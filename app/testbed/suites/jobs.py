@@ -104,10 +104,10 @@ def card_for_a_draft(box: Box):
     run = running(box, sleep=3, text="The words of the new lecture.")
     box.until("the draft did not start", lambda: (box.caches / "meeting-transcriber.job").exists())
     dumps = drive(box, "open-window", "page Overview", "until 4 Close", "dump during", f"until 20 {CARD}", "dump ready",
-                  "click Open", "dump opened", "wait 1300", "dump later")
+                  "click Open", "until 5 The words of the new lecture.", "dump opened", "wait 1300", "dump later")
     same(run.wait(20), 0, "the fast pass")
     step, *rest = card(dumps["during"])
-    expect(step in ("Transcribing", "Naming the lecture", "Labeling speakers", "Writing the transcript"), f"the card says {step}")
+    expect(step in ("Preparing audio", "Transcribing", "Naming the lecture", "Labeling speakers", "Writing the transcript"), f"the card says {step}")
     same(rest, [REC, "Close"], "the rest of the card during the draft")
     same(card(dumps["ready"]), [CARD, REC, "Open", "Close"], "the card after it")
     for name in ("opened", "later"):

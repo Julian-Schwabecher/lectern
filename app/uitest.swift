@@ -27,6 +27,9 @@ func uitestStayOutOfTheWay() -> Bool {
     swap(NSStatusItem.self, #selector(setter: NSStatusItem.isVisible), #selector(NSStatusItem.quietSetVisible(_:)))
     swap(NSStatusItem.self, #selector(getter: NSStatusItem.isVisible), #selector(NSStatusItem.quietIsVisible))
     swap(AVAudioPlayer.self, #selector(AVAudioPlayer.play as (AVAudioPlayer) -> () -> Bool), #selector(AVAudioPlayer.quietPlay))
+    swap(NSMenu.self, #selector(NSMenu.popUp(positioning:at:in:)), #selector(NSMenu.quietPopUp(positioning:at:in:)))
+    swap(NSSharingServicePicker.self, #selector(NSSharingServicePicker.show(relativeTo:of:preferredEdge:)),
+         #selector(NSSharingServicePicker.quietShow(relativeTo:of:preferredEdge:)))
     return true
 }
 
@@ -74,6 +77,15 @@ private extension AVAudioPlayer {
         volume = 0
         return quietPlay()
     }
+}
+
+// An open menu would be on the screen, and hold the app until someone picks from it.
+private extension NSMenu {
+    @objc func quietPopUp(positioning _: NSMenuItem?, at _: NSPoint, in _: NSView?) -> Bool { false }
+}
+
+private extension NSSharingServicePicker {
+    @objc func quietShow(relativeTo _: NSRect, of _: NSView, preferredEdge _: NSRectEdge) {}
 }
 
 /// Set by `--uitest-flow` so the recorder sees the file even though `env` was snapshotted at launch.
@@ -243,6 +255,7 @@ extension App {
         let window = statusWindow()
         window.uitestPrepare()
         uitestAnswerDialogs(main: window.window)
+        NSApp.appearance = NSAppearance(named: .aqua)   // until `appearance` says otherwise, whatever this Mac is set to
         var steps = defaultUItestScript()
         var named: [(id: String, steps: [String])] = []
         if let script, let text = try? String(contentsOf: script, encoding: .utf8) {
@@ -342,6 +355,7 @@ extension App {
             let cmd = parts[0]
             let arg = parts.count > 1 ? parts[1] : ""
             var note = ""
+            if cmd != "dialog" { uitestDialogsBefore = uitestDialogs.count }
             switch cmd {
             case "page":
                 if let page = Page.allCases.first(where: { $0.title.compare(arg, options: .caseInsensitive) == .orderedSame }) {
@@ -444,13 +458,16 @@ extension App {
 /// Dialogs the app opened during a script, by what they said. Nobody is there to answer, so each is closed at once:
 /// with the button named by the last `answer` step, or cancelled.
 private var uitestDialogs: [String] = []
+/// How many there had been when the last step other than `dialog` began. `dialog` is about the ones since then.
+private var uitestDialogsBefore = 0
 private var uitestAnswer = ""
 
 private func uitestAnswerDialogs(main: NSWindow) {
     let timer = Timer(timeInterval: 0.05, repeats: true) { _ in
         uitestHideOthers(main)
         guard let modal = NSApp.modalWindow else { return }
-        uitestDialogs.append(uitestTexts(modal.contentView).joined(separator: "\n"))
+        // On a busy Mac this can run again while a dialog that was answered is still closing. That is not another dialog.
+        if modal.isVisible { uitestDialogs.append(uitestTexts(modal.contentView).joined(separator: "\n")) }
         let buttons = uitestViews(modal.contentView).compactMap { $0 as? NSButton }
         if !uitestAnswer.isEmpty, let button = buttons.first(where: { $0.title == uitestAnswer }) {
             button.performClick(nil)
@@ -463,13 +480,19 @@ private func uitestAnswerDialogs(main: NSWindow) {
     RunLoop.main.add(timer, forMode: .modalPanel)
 }
 
+/// What had to be hidden here. uitestStayOutOfTheWay should have done that before anyone could see it, so `hidden` reports it.
+private var uitestSeen: [String] = []
+
 /// Windows a click opens stay readable to the script and off the user's screen.
 private func uitestHideOthers(_ main: NSWindow) {
     for other in NSApp.windows where other !== main && other.isVisible && other.alphaValue > 0 {
+        uitestSeen.append(uitestWindowName(other))
         other.alphaValue = 0
         other.ignoresMouseEvents = true
     }
 }
+
+private func uitestWindowName(_ window: NSWindow) -> String { window.title.isEmpty ? "a window without a title" : window.title }
 
 /// Every view that is showing, front window first.
 private func uitestViews(_ root: NSView?) -> [NSView] {
@@ -597,6 +620,7 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
             uitestSame(uitestRowLabel($0), name) || uitestSame(uitestName($0), name) || $0.titleOfSelectedItem == name
         }) else { return ("", "no menu \(name)") }
         if cmd == "choose" {
+            guard popup.isEnabled else { return ("", "\(name) is disabled") }
             guard popup.item(withTitle: value) != nil else {
                 return (popup.itemTitles.joined(separator: " | "), "\(name) has no \(value)")
             }
@@ -612,6 +636,7 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         if let picker = views.compactMap({ $0 as? NSDatePicker }).first(where: { picker in
             picker.superview.map { uitestViews($0) }?.contains { ($0 as? NSButton).map { uitestSame($0.title, name) } == true } == true
         }) {
+            guard picker.isEnabled else { return ("", "\(name) is disabled") }
             guard let day = scheduleDay(value) else { return ("", "\(value) is no date") }
             picker.dateValue = day
             picker.sendAction(picker.action, to: picker.target)
@@ -622,6 +647,7 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
             $0.isEditable && (uitestSame($0.placeholderString ?? "", name) || uitestSame(uitestRowLabel($0), name)
                 || uitestSame(uitestName($0), name))
         }) else { return ("", "no field \(name)") }
+        guard field.isEnabled else { return ("", "\(name) is disabled") }
         field.stringValue = value
         NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: field)
         field.sendAction(field.action, to: field.target)
@@ -645,7 +671,7 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         uitestAnswer = arg
         return ("", nil)
     case "dialog":
-        let said = uitestDialogs.last ?? ""
+        let said = uitestDialogs.dropFirst(uitestDialogsBefore).last ?? ""
         return (said, said.localizedCaseInsensitiveContains(arg) ? nil : "no dialog said \(arg)")
     case "sees", "refute":
         let said = text()
@@ -664,12 +690,12 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         return ("", nil)
     case "hidden":
         // The promise of uitestStayOutOfTheWay: whoever is using the Mac sees nothing of this and keeps the focus.
-        let seen = NSApp.windows.filter { $0.isVisible && $0.alphaValue > 0 }.map { $0.title.isEmpty ? "a window without a title" : $0.title }
+        let seen = uitestSeen + NSApp.windows.filter { $0.isVisible && $0.alphaValue > 0 }.map(uitestWindowName)
         let faults = (seen.isEmpty ? [] : ["on the screen: \(seen.joined(separator: ", "))"])
             + (NSApp.isActive ? ["it took the focus"] : []) + (NSApp.activationPolicy() == .regular ? ["it is in the Dock"] : [])
         return (NSApp.windows.filter(\.isVisible).map(\.title).joined(separator: " | "), faults.isEmpty ? nil : faults.joined(separator: "; "))
     case "picture":
-        // The window in front, in the look it has. `snapshot` is the page, always light.
+        // The window in front. `snapshot` is the page. Both are always light.
         guard let front = uitestRoots(window).first?.window else { return ("", "no window") }
         settle()
         dumpWindowImage(front, out.appendingPathComponent("\(arg.isEmpty ? "front" : arg).png"))
@@ -687,7 +713,12 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         settle()
         return ("", nil)
     case "appearance":
-        window.appearance = NSAppearance(named: arg == "dark" ? .darkAqua : .aqua)
+        // The app's own look, which every window that opens from now on takes over, also from a Mac in dark mode.
+        NSApp.appearance = NSAppearance(named: arg == "dark" ? .darkAqua : .aqua)
+        for shown in uitestRoots(window) {
+            shown.appearance = nil
+            shown.window?.appearance = nil
+        }
         settle()
         return ("", nil)
     case "dump":
@@ -757,7 +788,9 @@ private func uitestAudit(_ content: NSView) -> [String: Any] {
             if both.width > 3, both.height > 3 { overlapping.append("\(a.name) / \(b.name)") }
         }
     }
-    return ["cut": cut, "shortened": shortened, "faint": faint, "outside": outside, "overlapping": overlapping, "unnamed": unnamed, "checked": placed.count]
+    let look = content.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light"
+    return ["cut": cut, "shortened": shortened, "faint": faint, "outside": outside, "overlapping": overlapping, "unnamed": unnamed,
+            "checked": placed.count, "look": look]
 }
 
 /// Contrast of a label against the window behind it, in the appearance it is drawn in (1 is invisible, 21 black on white).

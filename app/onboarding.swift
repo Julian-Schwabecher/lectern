@@ -1332,10 +1332,12 @@ func dumpWindowImage(_ window: NSWindow, _ url: URL) {
     // cacheDisplay of a window that was never on screen comes out black. A PDF of the
     // view draws the text anyway. Aqua so it isn't white on white.
     let aqua = NSAppearance(named: .aqua)
-    window.appearance = aqua
-    window.contentView?.appearance = aqua
-    window.layoutIfNeeded()
     let view = window.contentView!
+    let looks = (window.appearance, view.appearance)
+    defer { (window.appearance, view.appearance) = looks }
+    window.appearance = aqua
+    view.appearance = aqua
+    window.layoutIfNeeded()
     view.layoutSubtreeIfNeeded()
     let bounds = view.bounds
     guard bounds.width > 1, bounds.height > 1 else { return }
