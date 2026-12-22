@@ -291,7 +291,7 @@ def microphone_mode(box: Box):
     expect(mode.with_name("mic-mode.asked").exists(), "Change… did not open the choice")
 
 
-@alone("many-lectures", "With 400 lectures the list still opens and searches without a long wait.", timeout=120)
+@alone("many-lectures", "With 400 lectures the list still opens and searches without a long wait, and a refresh does not read them all again.", timeout=120)
 def many_lectures(box: Box):
     folder = box.transcripts / "Calculus"
     folder.mkdir()
@@ -301,9 +301,12 @@ def many_lectures(box: Box):
         (folder / f"{stem}.json").write_text(json.dumps({
             "engine": "qwen3-asr", "class": "Calculus", "duration": 3000,
             "turns": [{"speaker": "Instructor", "start": 0, "end": 3000, "text": f"{words} needle{n}"}]}))
-    report = click_through(box, {"many": ["page Lectures", "rows 400", "search needle399", "rows 1", "search needle12", "search "]})["many"]
+    report = click_through(box, {"many": ["page Today", "refresh", "page Lectures", "rows 400", "search needle399", "rows 1", "search needle12", "search "]})["many"]
     passed(report)
     untimed()
+    # What the timer does every 15 s. Turning the spoken maths of every transcript into formulas again takes seconds.
+    again = next(s["cpuMs"] for s in report["steps"] if s["step"] == "refresh")
+    expect(again <= 200 * SLOWER, f"a refresh took {again} ms of work, though no transcript had changed")
     limit = 3000 * SLOWER   # of all cores together: the first search reads every transcript, on all of them
     slow = {s["step"]: s["cpuMs"] for s in report["steps"] if s["cpuMs"] > limit}
     same(slow, {}, f"steps that took over {limit} ms of work")

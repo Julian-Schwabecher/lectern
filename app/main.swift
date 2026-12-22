@@ -1412,6 +1412,10 @@ func bootAgent(_ label: String, _ plist: URL) {
     try? boot.run(); boot.waitUntilExit()
 }
 
+/// When Set up… wakes this Mac. launchd's interval stands still while a Mac sleeps, so one that wakes at 1:30 would be
+/// asleep again before the next run was due. A time of day also starts the run at the wake it slept through.
+let nightlyWakeTime = ["Hour": 1, "Minute": 30]
+
 /// Write one transcriber agent. True when a run had the lock, so this launch left that agent as it was.
 func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: Int, watch: Bool, defaults: [String: String]) -> Bool {
     let label = "com.\(NSUserName()).\(suffix)"
@@ -1431,6 +1435,7 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
         "ProgramArguments": args,
         "EnvironmentVariables": envVars,
         "StartInterval": interval,
+        "StartCalendarInterval": nightlyWakeTime,
         "Nice": nice,
         "StandardOutPath": logURL.path,
         "StandardErrorPath": logURL.path,
@@ -1444,7 +1449,8 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
                    "FFPROBE": envVars["FFPROBE"]!, "LECTERN_SUPPORT": envVars["LECTERN_SUPPORT"]!]
     let unchanged: Bool = {
         guard let old = NSDictionary(contentsOf: plist) as? [String: Any],
-              (old["ProgramArguments"] as? [String]) == args else { return false }
+              (old["ProgramArguments"] as? [String]) == args,
+              (old["StartCalendarInterval"] as? [String: Int]) == nightlyWakeTime else { return false }
         let have = stringEnv(old["EnvironmentVariables"])
         if tracked.contains(where: { have[$0.key] != $0.value }) { return false }
         if watch { return (old["WatchPaths"] as? [String]) == [inbox] }
@@ -1561,6 +1567,24 @@ func refreshPipelineAgents() -> [String] {
         return ["The transcriber is missing from the Lectern app."]
     }
     let meetings = initialMeetingsDirectory().path
+    let busy = installPipelineAgents(py, meetings)
+    let root = URL(fileURLWithPath: meetings)
+    for name in ["Inbox", "Transcripts", "Processed", "Vocab"] {
+        try? FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+    }
+    installWatchdog()
+    var notes: [String] = []
+    if !FileManager.default.isExecutableFile(atPath: fluidBinary()) {
+        notes.append("The draft model is missing from the Lectern app.")
+    }
+    if busy {
+        notes.append("A transcript is in progress. Lectern switches that pass to the app when it finishes.")
+    }
+    return notes
+}
+
+/// The draft and the overnight pass. True when one of them was running and stays as it was.
+func installPipelineAgents(_ py: String, _ meetings: String) -> Bool {
     let busy = installPipelineAgent(
         suffix: "meeting-transcriber",
         args: [py, script.path],
@@ -1575,19 +1599,7 @@ func refreshPipelineAgents() -> [String] {
         defaults: ["DIARIZER": "pyannote", "CLASSIFIER": "rules", "NOTES": "0",
                    "NIGHT_START": "1", "NIGHT_END": "7", "ACCURATE_HOST": "",
                    "MEETINGS_DIR": meetings])
-    let root = URL(fileURLWithPath: meetings)
-    for name in ["Inbox", "Transcripts", "Processed", "Vocab"] {
-        try? FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
-    }
-    installWatchdog()
-    var notes: [String] = []
-    if !FileManager.default.isExecutableFile(atPath: fluidBinary()) {
-        notes.append("The draft model is missing from the Lectern app.")
-    }
-    if busy || nightBusy {
-        notes.append("A transcript is in progress. Lectern switches that pass to the app when it finishes.")
-    }
-    return notes
+    return busy || nightBusy
 }
 
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -1935,6 +1947,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let d = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
                 try? d.write(to: URL(fileURLWithPath: args[i + 2]))
             }
+            exit(0)
+        }
+        // `--selftest-agents`: write the two transcriber agents into LAUNCH_AGENTS_DIR, without launchd. What it says
+        // is whether a running pass kept one of them as it was.
+        if args.contains("--selftest-agents") {
+            guard env["LAUNCH_AGENTS_DIR"] != nil else { exit(1) }
+            print(installPipelineAgents(runtimePython(), initialMeetingsDirectory().path) ? "busy" : "written")
             exit(0)
         }
         if let i = args.firstIndex(of: "--selftest-reminder"), i + 1 < args.count {
