@@ -3,9 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0d16" media="(prefers-color-scheme: dark)">
 <title>Uninstall · Lectern</title>
 <meta name="description" content="Remove the app and agents. Recordings stay where you put them.">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/uninstall.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Lectern">
+<meta property="og:title" content="Uninstall · Lectern">
+<meta property="og:description" content="Remove the app and agents. Recordings stay where you put them.">
+<meta property="og:url" content="https://julian-schwabecher.github.io/lectern/guide/uninstall.html">
+<meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lectern, a lecture recorder and transcriber for the Mac">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
@@ -14,19 +27,26 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
-  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
-  <nav aria-label="Site">
-    <a href="../">Website</a>
+  <a class="brand" href="../index.html"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav class="site" aria-label="Site">
+    <a href="../index.html">Website</a>
     <a href="index.html">Docs</a>
+    <a href="../releases/index.html">Release notes</a>
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
-  <div class="search">
-    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
+  <div class="search" role="search">
+    <input id="q" type="search" role="combobox" aria-label="Search the docs" aria-autocomplete="list" aria-expanded="false" aria-controls="results" aria-keyshortcuts="/" placeholder="Search docs" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <kbd class="hint" aria-hidden="true">/</kbd>
+    <div class="results" id="results-box" tabindex="-1" hidden>
+      <div id="results" role="listbox" aria-label="Search results"></div>
+      <p class="r-empty" id="r-empty" hidden></p>
+    </div>
   </div>
+  <a class="dl" href="../index.html#install">Download</a>
 </header>
-<div class="results" id="results" hidden></div>
+<p class="sr-only" id="search-status" role="status" aria-live="polite"></p>
 <div class="shell">
-  <aside class="side" id="side"><p class="side-label">Docs</p>
+  <nav class="side" id="side" aria-label="Docs"><p class="side-label">Docs</p>
 <a href="index.html">Overview</a>
 <p class="side-label">Start</p>
 <a href="install.html">Install</a>
@@ -48,7 +68,14 @@
 <a href="format.html">Transcript format</a>
 <a href="troubleshooting.html">Troubleshooting</a>
 <a href="uninstall.html" aria-current="page">Uninstall</a>
-<a href="platforms.html">iPhone and iPad</a></aside>
+<a href="platforms.html">iPhone and iPad</a>
+<div class="side-site">
+<p class="side-label">Lectern</p>
+<a href="../index.html">Website</a>
+<a href="../releases/index.html">Release notes</a>
+<a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+<a href="../index.html#install">Download</a>
+</div></nav>
   <main class="main" id="main">
     <p class="kicker">Reference · How-to</p>
 <div class="article">
@@ -59,7 +86,7 @@
 <a href="#downloaded-models">Downloaded models</a></details>
 <p>Quit Lectern, unload the launchd agents, and delete the apps. Recordings, transcripts, and word lists stay in the folder Set up… chose.</p>
 <h2 id="stop-and-remove-the-app">Stop and remove the app</h2>
-<pre><code class="language-sh">for p in $(find ~/Library/LaunchAgents -name &#x27;com.*.meeting-recorder.plist&#x27; -o -name &quot;com.$USER.meeting-transcriber*.plist&quot; -o -name &quot;com.$USER.voicememo-*.plist&quot;); do
+<pre tabindex="0"><code class="language-sh">for p in $(find ~/Library/LaunchAgents -name &#x27;com.*.meeting-recorder.plist&#x27; -o -name &quot;com.$USER.meeting-transcriber*.plist&quot; -o -name &quot;com.$USER.voicememo-*.plist&quot;); do
   launchctl bootout gui/$(id -u) &quot;$p&quot;; rm &quot;$p&quot;
 done
 osascript -e &#x27;quit app &quot;Lectern&quot;&#x27; -e &#x27;quit app &quot;MeetingRecorder&quot;&#x27;
@@ -82,9 +109,8 @@ rm -rf /Applications/Lectern.app ~/Applications/Lectern.app ~/Applications/Meeti
 </div>
 <footer class="foot">
   <p>Lectern documentation</p>
-  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+  <p><a href="../index.html">Website</a> · <a href="../releases/index.html">Release notes</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a> · <a href="https://github.com/Julian-Schwabecher/lectern/issues">Report a problem</a></p>
 </footer>
-<script src="search.js"></script>
-<script src="docs.js"></script>
+<script src="docs.js" data-search="search.js" defer></script>
 </body>
 </html>

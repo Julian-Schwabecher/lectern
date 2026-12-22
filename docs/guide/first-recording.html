@@ -3,9 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0d16" media="(prefers-color-scheme: dark)">
 <title>First recording · Lectern</title>
 <meta name="description" content="Record one short lecture from the menu bar and read the draft.">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/first-recording.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Lectern">
+<meta property="og:title" content="First recording · Lectern">
+<meta property="og:description" content="Record one short lecture from the menu bar and read the draft.">
+<meta property="og:url" content="https://julian-schwabecher.github.io/lectern/guide/first-recording.html">
+<meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lectern, a lecture recorder and transcriber for the Mac">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
@@ -14,19 +27,26 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
-  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
-  <nav aria-label="Site">
-    <a href="../">Website</a>
+  <a class="brand" href="../index.html"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav class="site" aria-label="Site">
+    <a href="../index.html">Website</a>
     <a href="index.html">Docs</a>
+    <a href="../releases/index.html">Release notes</a>
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
-  <div class="search">
-    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
+  <div class="search" role="search">
+    <input id="q" type="search" role="combobox" aria-label="Search the docs" aria-autocomplete="list" aria-expanded="false" aria-controls="results" aria-keyshortcuts="/" placeholder="Search docs" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <kbd class="hint" aria-hidden="true">/</kbd>
+    <div class="results" id="results-box" tabindex="-1" hidden>
+      <div id="results" role="listbox" aria-label="Search results"></div>
+      <p class="r-empty" id="r-empty" hidden></p>
+    </div>
   </div>
+  <a class="dl" href="../index.html#install">Download</a>
 </header>
-<div class="results" id="results" hidden></div>
+<p class="sr-only" id="search-status" role="status" aria-live="polite"></p>
 <div class="shell">
-  <aside class="side" id="side"><p class="side-label">Docs</p>
+  <nav class="side" id="side" aria-label="Docs"><p class="side-label">Docs</p>
 <a href="index.html">Overview</a>
 <p class="side-label">Start</p>
 <a href="install.html">Install</a>
@@ -48,7 +68,14 @@
 <a href="format.html">Transcript format</a>
 <a href="troubleshooting.html">Troubleshooting</a>
 <a href="uninstall.html">Uninstall</a>
-<a href="platforms.html">iPhone and iPad</a></aside>
+<a href="platforms.html">iPhone and iPad</a>
+<div class="side-site">
+<p class="side-label">Lectern</p>
+<a href="../index.html">Website</a>
+<a href="../releases/index.html">Release notes</a>
+<a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+<a href="../index.html#install">Download</a>
+</div></nav>
   <main class="main" id="main">
     <p class="kicker">Start · Tutorial</p>
 <div class="article">
@@ -72,7 +99,7 @@
 <h2 id="read-the-draft">Read the draft</h2>
 <p>The fast draft usually appears within minutes. An hour of lecture comes back in about a minute and a half, with who spoke.</p>
 <ol><li>Open Lectern. When the top-right card says the draft is ready, choose <strong>Open</strong>, or go to <strong>All Lectures</strong> or the class in the sidebar.</li><li>Pick the recording. It has a <strong>Draft</strong> badge until the accurate pass replaces it.</li><li>Read the speaker-labelled transcript. A first draft labels voices <strong>Speaker 1</strong>, <strong>Speaker 2</strong>, and so on.</li><li>If the audio is still on this Mac, click <strong>Play</strong>, click a word to start playback from that word, or click anywhere on the timeline.</li></ol>
-<p>The draft is the fast pass. Overnight, while the Mac is plugged in, a second pass rereads the lecture. Where that pass is unsure, the draft&#x27;s wording stays and is marked <code>[unclear]</code>. After that pass, a course recording with one main voice is labelled <strong>Instructor</strong> and <strong>Student 1</strong>, <strong>Student 2</strong>, …. On a lecture, a student is kept only when they ask a question. How the two passes work is on <a href="pipeline.html">How transcription works</a>. Reading, search, and copy are on <a href="transcripts.html">Transcripts</a>.</p>
+<p>The draft is the fast pass. Overnight, while the Mac is plugged in, a second pass rereads the lecture. Where that pass is unsure, the draft&#x27;s wording stays and is marked <code>[unclear]</code>. After that pass, a recording of a class with one main voice is labelled <strong>Instructor</strong> and <strong>Student 1</strong>, <strong>Student 2</strong>, …, if the class&#x27;s word list has an <code>@folder:</code> line. On a lecture, a student is kept only when they ask a question. How the two passes work is on <a href="pipeline.html">How transcription works</a>. Reading, search, and copy are on <a href="transcripts.html">Transcripts</a>.</p>
 <p>The transcript file is also in the Meetings folder you chose in Set up…, under <code>Transcripts/</code>.</p>
 <h2 id="after-the-first-transcript">After the first transcript</h2>
 <p>Add your classes so the next lecture can be named, reminded, and filed. A class is a word list.</p>
@@ -89,9 +116,8 @@
 </div>
 <footer class="foot">
   <p>Lectern documentation</p>
-  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+  <p><a href="../index.html">Website</a> · <a href="../releases/index.html">Release notes</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a> · <a href="https://github.com/Julian-Schwabecher/lectern/issues">Report a problem</a></p>
 </footer>
-<script src="search.js"></script>
-<script src="docs.js"></script>
+<script src="docs.js" data-search="search.js" defer></script>
 </body>
 </html>

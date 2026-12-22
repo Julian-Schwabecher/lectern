@@ -3,9 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0d16" media="(prefers-color-scheme: dark)">
 <title>Classes and word lists · Lectern</title>
 <meta name="description" content="Name a class, keep its word list, and let Lectern file lectures into the right course.">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/classes.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Lectern">
+<meta property="og:title" content="Classes and word lists · Lectern">
+<meta property="og:description" content="Name a class, keep its word list, and let Lectern file lectures into the right course.">
+<meta property="og:url" content="https://julian-schwabecher.github.io/lectern/guide/classes.html">
+<meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lectern, a lecture recorder and transcriber for the Mac">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
@@ -14,19 +27,26 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
-  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
-  <nav aria-label="Site">
-    <a href="../">Website</a>
+  <a class="brand" href="../index.html"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav class="site" aria-label="Site">
+    <a href="../index.html">Website</a>
     <a href="index.html">Docs</a>
+    <a href="../releases/index.html">Release notes</a>
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
-  <div class="search">
-    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
+  <div class="search" role="search">
+    <input id="q" type="search" role="combobox" aria-label="Search the docs" aria-autocomplete="list" aria-expanded="false" aria-controls="results" aria-keyshortcuts="/" placeholder="Search docs" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <kbd class="hint" aria-hidden="true">/</kbd>
+    <div class="results" id="results-box" tabindex="-1" hidden>
+      <div id="results" role="listbox" aria-label="Search results"></div>
+      <p class="r-empty" id="r-empty" hidden></p>
+    </div>
   </div>
+  <a class="dl" href="../index.html#install">Download</a>
 </header>
-<div class="results" id="results" hidden></div>
+<p class="sr-only" id="search-status" role="status" aria-live="polite"></p>
 <div class="shell">
-  <aside class="side" id="side"><p class="side-label">Docs</p>
+  <nav class="side" id="side" aria-label="Docs"><p class="side-label">Docs</p>
 <a href="index.html">Overview</a>
 <p class="side-label">Start</p>
 <a href="install.html">Install</a>
@@ -48,7 +68,14 @@
 <a href="format.html">Transcript format</a>
 <a href="troubleshooting.html">Troubleshooting</a>
 <a href="uninstall.html">Uninstall</a>
-<a href="platforms.html">iPhone and iPad</a></aside>
+<a href="platforms.html">iPhone and iPad</a>
+<div class="side-site">
+<p class="side-label">Lectern</p>
+<a href="../index.html">Website</a>
+<a href="../releases/index.html">Release notes</a>
+<a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+<a href="../index.html#install">Download</a>
+</div></nav>
   <main class="main" id="main">
     <p class="kicker">Use · How-to</p>
 <div class="article">
@@ -68,12 +95,12 @@
 <h2 id="what-a-class-is">What a class is</h2>
 <p>A class is a word list at <code>Meetings/Vocab/&lt;Class&gt;.txt</code>. The default Meetings folder is <code>iCloud Drive/Meetings</code>. The file name is the class&#x27;s name, used for its <code>Transcripts/</code> and <code>Processed/</code> folders, the recorder&#x27;s menu, and transcript names.</p>
 <p>Start from the examples in <a href="https://github.com/Julian-Schwabecher/lectern/tree/main/examples/vocab/" rel="noopener noreferrer"><code>examples/vocab/</code></a>. Copy one into <code>Meetings/Vocab/</code>, rename it to the class (<code>Calculus.txt</code>), and edit its <code>@</code> lines. There is also an optional <code>Vocab/_common.txt</code>, which applies to every recording.</p>
-<div class="table"><table><thead><tr><th>Line</th><th>Meaning</th></tr></thead><tbody><tr><td><code>@match: Calc, MATH101</code></td><td>Other names in file names and calendar events that mean this class</td></tr><tr><td><code>@about: …</code></td><td>One line on the course, used when telling classes apart</td></tr><tr><td><code>@folder: ~/School/MATH101/Lectures</code></td><td>The class&#x27;s folder for lectures (optional). Copies of its transcripts go there, and it turns on Instructor and Student labels, study notes, and more: see <a href="#copies-in-course-folders">Copies in course folders</a></td></tr><tr><td><code>@sources: ~/School/MATH101</code></td><td>A folder of course files that <strong>Refresh from documents</strong> reads for new terms (optional)</td></tr><tr><td><code>@remind: lectures, tutorials</code></td><td>Which calendar events get a record reminder (default: lectures)</td></tr><tr><td><code>@noclass</code></td><td>Vocabulary for a folder that is not a class. <strong>One-off recording</strong> writes this.</td></tr></tbody></table></div>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Table: What a class is"><table><thead><tr><th scope="col">Line</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>@match: Calc, MATH101</code></td><td>Other names in file names and calendar events that mean this class</td></tr><tr><td><code>@about: …</code></td><td>One line on the course, used when telling classes apart</td></tr><tr><td><code>@folder: ~/School/MATH101/Lectures</code></td><td>The class&#x27;s folder for lectures (optional). Copies of its transcripts go there, and it turns on Instructor and Student labels, study notes, and more: see <a href="#copies-in-course-folders">Copies in course folders</a></td></tr><tr><td><code>@sources: ~/School/MATH101</code></td><td>A folder of course files that <strong>Refresh from documents</strong> reads for new terms (optional)</td></tr><tr><td><code>@remind: lectures, tutorials</code></td><td>Which calendar events get a record reminder (default: lectures)</td></tr><tr><td><code>@noclass</code></td><td>Vocabulary for a folder that is not a class. <strong>One-off recording</strong> writes this.</td></tr></tbody></table></div>
 <p>To add a class by hand, create <code>Vocab/&lt;ClassName&gt;.txt</code>. <strong>Settings → Integrations → Canvas</strong> can write one per class from that class&#x27;s Canvas documents.</p>
 <p>The Schedule page&#x27;s <strong>Class list</strong> names the courses from the calendar or an uploaded schedule. Canvas courses stay on the Canvas card. <strong>Record for class</strong> reads the schedule list, not the word lists alone.</p>
 <h2 id="word-lists">Word lists</h2>
 <p>Each line is one term. After a colon come misheard versions of it, which Lectern always replaces with the term:</p>
-<pre><code>Toulmin: Toolman, Tolman
+<pre tabindex="0"><code>Toulmin: Toolman, Tolman
 steelmanning: seal manning
 Perry scheme: Perry screen
 civility</code></pre>
@@ -93,8 +120,8 @@ civility</code></pre>
 <h2 id="canvas">Canvas</h2>
 <p><strong>Settings → Integrations → Canvas</strong> can write the word lists from an access token.</p>
 <ol><li>Paste the school&#x27;s Canvas address in <strong>Canvas URL</strong>.</li><li>In Canvas, go to Account → Settings → New Access Token, then paste the token.</li><li>Click <strong>Connect</strong>. Lectern checks the token and lists the classes that token can see.</li><li>Click <strong>Make word lists</strong>. Lectern pulls each class&#x27;s syllabus, files, and pages onto this Mac and writes <code>Vocab/&lt;course code&gt;.txt</code> with <code>@match</code> names and the terms that appear in only that class.</li></ol>
-<p>A word two classes share is left out. <strong>Settings → Dictionary</strong> lists the terms. The documents themselves stay in <code>Meetings/Canvas/&lt;class&gt;/</code> (PDFs in <code>Slides/</code>, the rest in <code>Resources/</code>).</p>
-<p>The token goes to your school&#x27;s Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac. The token is kept in <code>~/Library/Application Support/Lectern/canvas-token.json</code> (readable only by you), and only after Canvas accepts it. A failed Connect leaves the URL and token in the fields.</p>
+<p>A word two classes share is left out. <strong>Settings → Dictionary</strong> lists the terms. Canvas writes terms only, with no misheard versions, so with the default Cohere models these lists help Lectern sort recordings but don&#x27;t change the words of a transcript. Add the misheard versions you see after a colon. Canvas doesn&#x27;t write an <code>@folder:</code> line either: add one if you want <a href="#copies-in-course-folders">Instructor and Student labels</a>. The documents themselves stay in <code>Meetings/Canvas/&lt;class&gt;/</code> (PDFs in <code>Slides/</code>, the rest in <code>Resources/</code>).</p>
+<p>The token goes to your school&#x27;s Canvas. Lectern reads your classes and their documents, then keeps the files and word lists beside your recordings. The token is kept in <code>~/Library/Application Support/Lectern/canvas-token.json</code> (readable only by you), and only after Canvas accepts it. A failed Connect leaves the URL and token in the fields.</p>
 <p><strong>Check classes</strong> reads the courses this token can see again. <strong>Disconnect</strong> asks first, then forgets the token. Word lists already written stay.</p>
 <p>The class list can collapse. <strong>Remove</strong> drops a Canvas course that is not a class. Check classes will not bring it back. Its Canvas files, and a word list for that course, are deleted. Transcripts stay.</p>
 <p>Canvas is an optional call. What leaves the Mac is on <a href="privacy.html">Privacy</a>.</p>
@@ -115,16 +142,16 @@ civility</code></pre>
 <ul><li>its confidence is under 0.7: unsorted;</li><li>the weekly slot has history and none of it is for the class Haiku chose: unsorted. Haiku is never allowed to file against the timetable.</li></ul>
 <p>If <code>claude</code> is missing, logged out, offline, throttled, or slower than 90 seconds, the log says <code>haiku unavailable (…); using the rules</code> and the rules decide instead. Expect about 10 seconds per recording.</p>
 <p>Measured 2026-10-05 on one student&#x27;s 45 course sessions and 6 non-course recordings:</p>
-<div class="table"><table><thead><tr><th></th><th>Right</th><th>Unsorted</th><th>Wrong</th><th>Non-course kept out</th></tr></thead><tbody><tr><td>Haiku with the timetable hint</td><td>44 of 45</td><td>1</td><td>0</td><td>6 of 6</td></tr><tr><td>Haiku on content alone</td><td>43 of 45</td><td>2</td><td>0</td><td>6 of 6</td></tr><tr><td>The rules alone</td><td>37 of 42</td><td>5</td><td>0</td><td>6 of 6</td></tr></tbody></table></div>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Table: Haiku"><table><thead><tr><th scope="col">Sorting by</th><th scope="col">Right</th><th scope="col">Unsorted</th><th scope="col">Wrong</th><th scope="col">Non-course kept out</th></tr></thead><tbody><tr><td>Haiku with the timetable hint</td><td>44 of 45</td><td>1</td><td>0</td><td>6 of 6</td></tr><tr><td>Haiku on content alone</td><td>43 of 45</td><td>2</td><td>0</td><td>6 of 6</td></tr><tr><td>The rules alone</td><td>37 of 42</td><td>5</td><td>0</td><td>6 of 6</td></tr></tbody></table></div>
 <h2 id="copies-in-course-folders">Copies in course folders</h2>
 <p>A class&#x27;s word list can name the folder where you keep its lectures:</p>
-<pre><code>@folder: ~/School/MATH101/Lectures</code></pre>
+<pre tabindex="0"><code>@folder: ~/School/MATH101/Lectures</code></pre>
 <p>After the fast pass, the transcript <code>.md</code>, the current <code>.json</code>, the <code>.srt</code>, study notes, and the summary of an imported lecture are copied there. The accurate pass overwrites those copies when it upgrades the draft. The draft kept as <code>.fast.json</code> stays in <code>Meetings/Transcripts/</code> only. <code>Meetings/Transcripts/</code> remains the source of truth, so deleting a copy in the course folder loses nothing.</p>
 <p>The line does more than copy. Only a class with <code>@folder</code> gets:</p>
 <ul><li><strong>Instructor</strong> and <strong>Student</strong> labels instead of numbered speakers;</li><li><a href="transcripts.html#study-notes">study notes</a>, when they are turned on;</li><li>slide markers from the PDFs beside that folder, such as <code>~/School/MATH101/Slides/</code>. A deck you attach, and slides from Canvas, work without it;</li><li>a notification when a lecture&#x27;s audio is poor;</li><li>the check for <a href="transcripts.html#two-recordings-of-one-lecture">two recordings of one lecture</a>;</li><li>lecture names that use the course code, which is the folder above (<code>MATH101</code>). Without the line they use the class&#x27;s own name.</li></ul>
 <p>A class without an <code>@folder</code> line stays in <code>Meetings/Transcripts/&lt;Class&gt;/</code> only. Unsorted recordings are not copied anywhere.</p>
 <p>To copy every existing transcript again, <a href="settings.html#running-a-script-by-hand">run this by hand</a>:</p>
-<pre><code class="language-sh">./transcribe_meetings.py --publish-all</code></pre>
+<pre tabindex="0"><code class="language-sh">./transcribe_meetings.py --publish-all</code></pre>
 <h2 id="events-that-are-not-classes">Events that are not classes</h2>
 <p>Conferences, clubs, and similar recordings stay unsorted in <code>Transcripts/</code> by default. To group some, make a folder and move the files in (move the <code>.md</code>, <code>.json</code>, and <code>.srt</code> together). The nightly pass finds drafts in any subfolder.</p>
 <p><strong>One-off recording</strong> does this for you: it starts at once, files the recording in <code>Inbox/One-off/</code> (or <code>Inbox/&lt;event&gt;/</code> when that event is on the calendar now), and writes the matching <code>Vocab</code> file with <code>@noclass</code>. A one-off is then named from what was said; an event keeps its own name. For Lectern to know an event on your calendar, make its word list yourself: see <a href="recording.html#one-off-recordings">One-off recordings</a>.</p>
@@ -148,9 +175,8 @@ civility</code></pre>
 </div>
 <footer class="foot">
   <p>Lectern documentation</p>
-  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+  <p><a href="../index.html">Website</a> · <a href="../releases/index.html">Release notes</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a> · <a href="https://github.com/Julian-Schwabecher/lectern/issues">Report a problem</a></p>
 </footer>
-<script src="search.js"></script>
-<script src="docs.js"></script>
+<script src="docs.js" data-search="search.js" defer></script>
 </body>
 </html>

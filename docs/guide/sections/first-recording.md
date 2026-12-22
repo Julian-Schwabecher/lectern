@@ -37,7 +37,7 @@ The fast draft usually appears within minutes. An hour of lecture comes back in 
 3. Read the speaker-labelled transcript. A first draft labels voices **Speaker 1**, **Speaker 2**, and so on.
 4. If the audio is still on this Mac, click **Play**, click a word to start playback from that word, or click anywhere on the timeline.
 
-The draft is the fast pass. Overnight, while the Mac is plugged in, a second pass rereads the lecture. Where that pass is unsure, the draft's wording stays and is marked `[unclear]`. After that pass, a course recording with one main voice is labelled **Instructor** and **Student 1**, **Student 2**, …. On a lecture, a student is kept only when they ask a question. How the two passes work is on [How transcription works](pipeline.html). Reading, search, and copy are on [Transcripts](transcripts.html).
+The draft is the fast pass. Overnight, while the Mac is plugged in, a second pass rereads the lecture. Where that pass is unsure, the draft's wording stays and is marked `[unclear]`. After that pass, a recording of a class with one main voice is labelled **Instructor** and **Student 1**, **Student 2**, …, if the class's word list has an `@folder:` line. On a lecture, a student is kept only when they ask a question. How the two passes work is on [How transcription works](pipeline.html). Reading, search, and copy are on [Transcripts](transcripts.html).
 
 The transcript file is also in the Meetings folder you chose in Set up…, under `Transcripts/`.
 

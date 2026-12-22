@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Lecture transcription that runs on your MacBook.</b><br>
-  Record a class from the menu bar. Get a speaker-labelled transcript in seconds, and a more accurate one overnight, sorted into the right class.
+  Record a class from the menu bar. Get a speaker-labelled draft minutes after class, and a more careful transcript overnight, sorted into the right class.
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
 <p align="center">
   <a href="https://julian-schwabecher.github.io/lectern/">Website</a>
   ·
-  <a href="https://julian-schwabecher.github.io/lectern/#demo">Demo video</a>
+  <a href="https://julian-schwabecher.github.io/lectern/#demo">Preview</a>
   ·
   <a href="https://julian-schwabecher.github.io/lectern/guide/">Docs</a>
   ·

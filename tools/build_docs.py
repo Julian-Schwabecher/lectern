@@ -2,12 +2,14 @@
 """Build the Lectern documentation frame.
 
 Section sources live in docs/guide/sections/*.md. This script wraps each
-source in the shared HTML shell and writes docs/guide/*.html, search.js,
-and search.json. GitHub Pages serves docs/ as the site root, so the docs
+source in the shared HTML shell and writes docs/guide/*.html and search.js
+(the search index, one entry per section), plus docs/404.html and
+docs/sitemap.xml. GitHub Pages serves docs/ as the site root, so the docs
 home is /guide/.
 
-Rebuild after editing a section, the overview copy in this file, docs.css,
-or docs.js:
+Rebuild after editing a section or the overview copy in this file. docs.css
+and docs.js are linked as they are and need no rebuild. Works on the Python 3.9
+that ships with macOS.
 
     python3 tools/build_docs.py
 
@@ -15,6 +17,9 @@ Open docs/guide/index.html, or serve the docs folder:
 
     python3 -m http.server --directory docs 8000
     # then http://127.0.0.1:8000/guide/
+
+tools/check_docs.py checks the result: links, anchors, the sitemap and the
+search ranking.
 """
 from __future__ import annotations
 
@@ -24,8 +29,18 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs" / "guide"
+DOCS = ROOT / "docs"
+OUT = DOCS / "guide"
 SECTIONS = OUT / "sections"
+
+SITE = "https://julian-schwabecher.github.io/lectern/"
+REPO = "https://github.com/Julian-Schwabecher/lectern"
+DOWNLOAD = "../index.html#install"  # the download, next to the steps for opening it the first time
+ISSUES = REPO + "/issues"
+OG_IMAGE = SITE + "images/og-card.png"  # 1200x630
+OG_ALT = "Lectern, a lecture recorder and transcriber for the Mac"
+THEME_LIGHT = "#fbf8f1"
+THEME_DARK = "#0a0d16"
 
 PAGES = [
     {
@@ -188,6 +203,8 @@ ITAL = re.compile(r"(?<!\*)\*([^*]+)\*(?!\*)")
 def rewrite_href(href: str, anchors: dict[str, str], local: set[str] | None = None) -> str:
     if href.startswith(("http://", "https://", "mailto:")):
         return href
+    if href == "../":
+        return "../index.html"  # a folder link shows a directory listing from file://
     if href.startswith("#"):
         key = href[1:]
         if local and key in local:
@@ -248,7 +265,34 @@ def render_inline_after_escape(text: str, anchors: dict[str, str], local: set[st
     return render_inline(html.unescape(text), anchors, local)
 
 
-def parse_table(lines: list[str], i: int, anchors: dict[str, str], local: set[str] | None = None) -> tuple[str, int]:
+def strip_links(text: str) -> str:
+    """Markdown with each link reduced to its label (headings in lists of links)."""
+    return LINK.sub(r"\1", text)
+
+
+def plain_inline(text: str) -> str:
+    """Text as a reader sees it: no link targets, no code ticks, no emphasis marks."""
+    text = strip_links(text)
+    text = INLINE_CODE.sub(r"\1", text)
+    text = BOLD.sub(r"\1", text)
+    text = ITAL.sub(r"\1", text)
+    return text
+
+
+HEADING_ID = re.compile(r"\s*\{#([A-Za-z0-9_-]+)\}\s*$")
+
+
+def split_heading(text: str) -> tuple[str, str | None]:
+    """Heading text and the id written after it as {#id}, if any (keeps an old anchor alive)."""
+    m = HEADING_ID.search(text)
+    if not m:
+        return text, None
+    return text[: m.start()].rstrip(), m.group(1)
+
+
+def parse_table(
+    lines: list[str], i: int, anchors: dict[str, str], local: set[str] | None = None, label: str = ""
+) -> tuple[str, int]:
     rows = []
     while i < len(lines) and lines[i].strip().startswith("|"):
         rows.append(lines[i].strip())
@@ -263,16 +307,27 @@ def parse_table(lines: list[str], i: int, anchors: dict[str, str], local: set[st
     body = [cells(r) for r in rows[2:]]
     # Too wide for a phone: three or more columns with sentences in one, or a long path. There
     # docs.css puts a row's cells under each other, with the column's name in front.
-    shown = [LINK.sub(r"\1", c) for row in body for c in row]
+    shown = [plain_inline(c) for row in body for c in row]
     stack = (len(head) > 2 and any(len(c) > 60 for c in shown)) or any(len(w) > 40 for c in shown for w in c.split())
-    out = [f'<div class="table"><table{' class="stack"' if stack else ""}><thead><tr>']
-    out += [f"<th>{render_inline(c, anchors, local)}</th>" for c in head]
-    out.append("</tr></thead><tbody>")
+
+    def role(name: str) -> str:
+        # Cells shown as blocks are no longer a table to a screen reader, unless the roles say so.
+        return f' role="{name}"' if stack else ""
+
+    name = f"Table: {label}" if label else "Table"
+    # Any other table can still be wider than a phone. The wrapper scrolls it, so the page does not.
+    out = [f'<div class="table-wrap" role="region" tabindex="0" aria-label="{html.escape(name, quote=True)}">']
+    out.append("<table" + (' class="stack"' if stack else "") + f'{role("table")}><thead{role("rowgroup")}><tr{role("row")}>')
+    for c in head:
+        # An empty header cell would leave its column unnamed for a screen reader.
+        cell = render_inline(c, anchors, local) if c else '<span class="sr-only">Item</span>'
+        out.append(f'<th scope="col"{role("columnheader")}>{cell}</th>')
+    out.append(f'</tr></thead><tbody{role("rowgroup")}>')
     for row in body:
-        out.append("<tr>")
+        out.append(f'<tr{role("row")}>')
         for n, c in enumerate(row):
-            name = f' data-column="{html.escape(head[n])}"' if stack and 0 < n < len(head) else ""
-            out.append(f"<td{name}>{render_inline(c, anchors, local)}</td>")
+            column = f' data-column="{html.escape(plain_inline(head[n]), quote=True)}"' if stack and 0 < n < len(head) else ""
+            out.append(f'<td{role("cell")}{column}>{render_inline(c, anchors, local)}</td>')
         out.append("</tr>")
     out.append("</tbody></table></div>")
     return "".join(out), i
@@ -330,8 +385,8 @@ def parse_list(lines: list[str], i: int, anchors: dict[str, str], local: set[str
     return rendered, i
 
 
-def unique_id(text: str, used: set[str]) -> str:
-    base = slugify(text) or "section"
+def unique_id(text: str, used: set[str], explicit: str | None = None) -> str:
+    base = explicit or slugify(text) or "section"
     hid = base
     n = 2
     while hid in used:
@@ -344,13 +399,16 @@ def unique_id(text: str, used: set[str]) -> str:
 def heading_ids(md: str) -> list[tuple[int, str, str]]:
     used: set[str] = set()
     found: list[tuple[int, str, str]] = []
+    in_fence = False
     for line in md.replace("\r\n", "\n").split("\n"):
-        if re.match(r"^#{1,4} ", line):
+        if line.startswith("```"):
+            in_fence = not in_fence
+        elif not in_fence and re.match(r"^#{1,4} ", line):
             level = len(line) - len(line.lstrip("#"))
-            text = line[level + 1 :].strip()
+            text, explicit = split_heading(line[level + 1 :].strip())
             if level == 1:
                 continue
-            found.append((level, unique_id(text, used), text))
+            found.append((level, unique_id(text, used, explicit), text))
     return found
 
 
@@ -361,6 +419,7 @@ def render_markdown(md: str, anchors: dict[str, str]) -> tuple[str, list[tuple[i
     planned = heading_ids(md)
     local = {hid for _level, hid, _text in planned}
     heading_i = 0
+    last_heading = ""
     i = 0
     para: list[str] = []
 
@@ -381,7 +440,7 @@ def render_markdown(md: str, anchors: dict[str, str]) -> tuple[str, list[tuple[i
                 i += 1
             i += 1
             cls = f' class="language-{html.escape(lang)}"' if lang else ""
-            out.append(f"<pre><code{cls}>{html.escape(chr(10).join(block))}</code></pre>")
+            out.append(f'<pre tabindex="0"><code{cls}>{html.escape(chr(10).join(block))}</code></pre>')
             continue
         if line.strip().startswith("<!--"):
             flush_para()
@@ -390,7 +449,7 @@ def render_markdown(md: str, anchors: dict[str, str]) -> tuple[str, list[tuple[i
             while i < len(lines) and "-->" not in block[-1]:
                 block.append(lines[i])
                 i += 1
-            # Writer comments stay in the Markdown source and are omitted from HTML.
+            # HTML comments in the Markdown source are left out of the page.
             continue
         if line.strip().startswith(">"):
             flush_para()
@@ -399,8 +458,7 @@ def render_markdown(md: str, anchors: dict[str, str]) -> tuple[str, list[tuple[i
                 quote.append(re.sub(r"^>\s?", "", lines[i].strip()))
                 i += 1
             text = " ".join(part for part in quote if part)
-            cls = "stub" if "waiting to be written" in text.lower() else "note"
-            out.append(f'<p class="{cls}">{render_inline(text, anchors, local)}</p>')
+            out.append(f'<p class="note">{render_inline(text, anchors, local)}</p>')
             continue
         if line.strip().startswith("<"):
             flush_para()
@@ -410,25 +468,27 @@ def render_markdown(md: str, anchors: dict[str, str]) -> tuple[str, list[tuple[i
                 block.append(lines[i])
                 i += 1
             html_block = "\n".join(block)
-            html_block = html_block.replace('src="images/', 'src="../images/')
+            for attr in ("src", "href"):
+                html_block = html_block.replace(f'{attr}="images/', f'{attr}="../images/')
             out.append(html_block)
             continue
         if re.match(r"^#{1,4} ", line):
             flush_para()
             level = len(line) - len(line.lstrip("#"))
-            text = line[level + 1 :].strip()
+            text, _explicit = split_heading(line[level + 1 :].strip())
             if level == 1:
                 out.append(f"<h1>{render_inline(text, anchors, local)}</h1>")
             else:
                 _lvl, hid, _text = planned[heading_i]
                 heading_i += 1
                 toc.append((level, hid, text))
+                last_heading = plain_inline(text)
                 out.append(f'<h{level} id="{html.escape(hid)}">{render_inline(text, anchors, local)}</h{level}>')
             i += 1
             continue
         if line.strip().startswith("|") and i + 1 < len(lines) and re.search(r"\|?\s*-{3,}", lines[i + 1]):
             flush_para()
-            table, i = parse_table(lines, i, anchors, local)
+            table, i = parse_table(lines, i, anchors, local, last_heading)
             out.append(table)
             continue
         if re.match(r"^\s*([-*]|\d+\.)\s+", line):
@@ -458,19 +518,38 @@ def collect_anchors(pages_md: dict[str, str]) -> dict[str, str]:
     return anchors
 
 
+def page_href(slug: str) -> str:
+    return "index.html" if slug == "index" else f"{slug}.html"
+
+
+def side_site_links() -> str:
+    """Website, release notes, GitHub, and the download, for the phone drawer (the header hides them there)."""
+    return (
+        '<div class="side-site">\n'
+        '<p class="side-label">Lectern</p>\n'
+        '<a href="../index.html">Website</a>\n'
+        '<a href="../releases/index.html">Release notes</a>\n'
+        f'<a href="{REPO}">GitHub</a>\n'
+        f'<a href="{DOWNLOAD}">Download</a>\n'
+        "</div>"
+    )
+
+
 def nav_html(current: str) -> str:
     groups: dict[str, list[dict]] = {}
     for page in PAGES:
         groups.setdefault(page["group"], []).append(page)
+    home = ' aria-current="page"' if current == "index" else ""
     parts = [
         '<p class="side-label">Docs</p>',
-        f'<a href="index.html"{" aria-current=\"page\"" if current == "index" else ""}>Overview</a>',
+        f'<a href="index.html"{home}>Overview</a>',
     ]
     for group, pages in groups.items():
         parts.append(f'<p class="side-label">{html.escape(group)}</p>')
         for page in pages:
             cur = ' aria-current="page"' if current == page["slug"] else ""
             parts.append(f'<a href="{page["slug"]}.html"{cur}>{html.escape(page["title"])}</a>')
+    parts.append(side_site_links())
     return "\n".join(parts)
 
 
@@ -479,8 +558,9 @@ def toc_links(toc: list[tuple[int, str, str]]) -> str:
     links = []
     for level, hid, text in items:
         cls = ' class="sub"' if level == 3 else ""
-        name = re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text))
-        links.append(f'<a{cls} href="#{html.escape(hid)}">{name}</a>')
+        # Headings can hold inline code. Show it as code, and keep links out of a link.
+        label = render_inline(strip_links(text), {})
+        links.append(f'<a{cls} href="#{html.escape(hid)}">{label}</a>')
     return "\n".join(links)
 
 
@@ -506,15 +586,34 @@ def toc_inline(toc: list[tuple[int, str, str]]) -> str:
 def pager_html(prev: dict | None, nxt: dict | None) -> str:
     parts = ['<nav class="pager" aria-label="Previous and next">']
     if prev:
-        href = "index.html" if prev["slug"] == "index" else f'{prev["slug"]}.html'
-        parts.append(f'<a href="{href}"><span>Previous</span>{html.escape(prev["title"])}</a>')
+        parts.append(f'<a href="{page_href(prev["slug"])}"><span>Previous</span>{html.escape(prev["title"])}</a>')
     else:
         parts.append("<span></span>")
     if nxt:
-        href = "index.html" if nxt["slug"] == "index" else f'{nxt["slug"]}.html'
-        parts.append(f'<a class="next" href="{href}"><span>Next</span>{html.escape(nxt["title"])}</a>')
+        parts.append(f'<a class="next" href="{page_href(nxt["slug"])}"><span>Next</span>{html.escape(nxt["title"])}</a>')
     parts.append("</nav>")
     return "".join(parts)
+
+
+def head_meta(title: str, description: str, canonical: str, og_type: str) -> str:
+    t = html.escape(title, quote=True)
+    d = html.escape(description, quote=True)
+    return f"""<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="{THEME_LIGHT}" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="{THEME_DARK}" media="(prefers-color-scheme: dark)">
+<title>{t}</title>
+<meta name="description" content="{d}">
+<link rel="canonical" href="{canonical}">
+<meta property="og:type" content="{og_type}">
+<meta property="og:site_name" content="Lectern">
+<meta property="og:title" content="{t}">
+<meta property="og:description" content="{d}">
+<meta property="og:url" content="{canonical}">
+<meta property="og:image" content="{OG_IMAGE}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{html.escape(OG_ALT, quote=True)}">
+<meta name="twitter:card" content="summary_large_image">"""
 
 
 def shell(
@@ -525,8 +624,9 @@ def shell(
     prev: dict | None,
     nxt: dict | None,
     description: str,
+    doc_title: str | None = None,
 ) -> str:
-    canonical = "https://julian-schwabecher.github.io/lectern/guide/"
+    canonical = SITE + "guide/"
     if current != "index":
         canonical += f"{current}.html"
     pager = pager_html(prev, nxt) if prev or nxt else ""
@@ -536,14 +636,15 @@ def shell(
             f"<!-- Shared frame. Section source: sections/{current}.md. "
             "Rebuild with python3 tools/build_docs.py -->\n"
         )
+    doc_title = doc_title or f"{title} · Lectern"
+    meta = head_meta(doc_title, description, canonical, "website" if current == "index" else "article")
+    docs_current = ' aria-current="page"' if current == "index" else ""
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{html.escape(title)} · Lectern</title>
-<meta name="description" content="{html.escape(description)}">
-<link rel="canonical" href="{canonical}">
+{meta}
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
@@ -551,19 +652,26 @@ def shell(
 {source}<a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
-  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
-  <nav aria-label="Site">
-    <a href="../">Website</a>
-    <a href="index.html"{' aria-current="page"' if current == "index" else ""}>Docs</a>
-    <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+  <a class="brand" href="../index.html"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav class="site" aria-label="Site">
+    <a href="../index.html">Website</a>
+    <a href="index.html"{docs_current}>Docs</a>
+    <a href="../releases/index.html">Release notes</a>
+    <a href="{REPO}">GitHub</a>
   </nav>
-  <div class="search">
-    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
+  <div class="search" role="search">
+    <input id="q" type="search" role="combobox" aria-label="Search the docs" aria-autocomplete="list" aria-expanded="false" aria-controls="results" aria-keyshortcuts="/" placeholder="Search docs" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <kbd class="hint" aria-hidden="true">/</kbd>
+    <div class="results" id="results-box" tabindex="-1" hidden>
+      <div id="results" role="listbox" aria-label="Search results"></div>
+      <p class="r-empty" id="r-empty" hidden></p>
+    </div>
   </div>
+  <a class="dl" href="{DOWNLOAD}">Download</a>
 </header>
-<div class="results" id="results" hidden></div>
+<p class="sr-only" id="search-status" role="status" aria-live="polite"></p>
 <div class="shell">
-  <aside class="side" id="side">{nav_html(current)}</aside>
+  <nav class="side" id="side" aria-label="Docs">{nav_html(current)}</nav>
   <main class="main" id="main">
     {body}
     {pager}
@@ -572,10 +680,9 @@ def shell(
 </div>
 <footer class="foot">
   <p>Lectern documentation</p>
-  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+  <p><a href="../index.html">Website</a> · <a href="../releases/index.html">Release notes</a> · <a href="{REPO}">GitHub</a> · <a href="{ISSUES}">Report a problem</a></p>
 </footer>
-<script src="search.js"></script>
-<script src="docs.js"></script>
+<script src="docs.js" data-search="search.js" defer></script>
 </body>
 </html>
 """
@@ -613,21 +720,198 @@ def home_body() -> tuple[str, list[tuple[int, str, str]]]:
     return "\n".join(parts), toc
 
 
-def plain_text(md: str) -> str:
-    """The words on the page, for the search. Commands and names (`MEETINGS_DIR`, `<name>.json`)
-    stay as they are written, because that is how people type them."""
-    text = re.sub(r"<!--.*?-->", " ", md, flags=re.S)
-    text = re.sub(r"^\s*(?:```.*|</?(?:p|img|div)\b.*)$", " ", text, flags=re.M)
-    text = LINK.sub(r"\1", text)
-    text = re.sub(r"^\s*(?:#{1,4}|>|[-*]|\d+\.)\s|\*\*|[`|]", " ", text, flags=re.M)
+# ---------------------------------------------------------------- search index
+#
+# One entry per section of each page: [page, heading, anchor, text, parent heading]. The text
+# is what a reader sees, with link targets and URLs left out, so a word like "html" or
+# "https" does not match every page. docs.js ranks the entries in the browser.
+
+SKIP_FENCES = {"json", "markdown", "md"}  # sample output, not prose: it would match everything
+RULE_ROW = re.compile(r"\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?")
+
+
+def search_text(lines: list[str]) -> str:
+    out: list[str] = []
+    for line in lines:
+        s = line.strip()
+        if not s or RULE_ROW.fullmatch(s):
+            continue
+        s = re.sub(r"^(>\s?|[-*]\s+|\d+\.\s+)", "", s).replace("|", " ")
+        out.append(s)
+    text = " ".join(out)
+    # Tags go, but a name in code stays as people type it: `<name>.json`, `MEETINGS_DIR`.
+    parts = re.split(r"(`[^`]+`)", text)
+    text = "".join(p if n % 2 else re.sub(r"<[^>]+>", " ", p) for n, p in enumerate(parts))
+    text = plain_inline(text)
+    text = re.sub(r"https?://\S+", " ", text)
+    text = html.unescape(text)
     return re.sub(r"\s+", " ", text).strip()
+
+
+def search_sections(md: str) -> list[tuple[str, str, str, str]]:
+    """(heading, anchor, text, parent heading) per section. The first has no heading: the page intro."""
+    planned = heading_ids(md)
+    sections: list[tuple[str, str, str, str]] = []
+    heading, anchor, parent, top = "", "", "", ""
+    body: list[str] = []
+    heading_i = 0
+    in_fence = False
+    skip_fence = False
+
+    def finish() -> None:
+        text = search_text(body)
+        if text or not heading:
+            sections.append((heading, anchor, text, parent))
+
+    for line in md.replace("\r\n", "\n").split("\n"):
+        if line.startswith("```"):
+            if in_fence:
+                in_fence = False
+            else:
+                in_fence = True
+                skip_fence = line[3:].strip().lower() in SKIP_FENCES
+            continue
+        if in_fence:
+            if not skip_fence:
+                body.append(line)
+            continue
+        m = re.match(r"^(#{1,4}) (.*)$", line)
+        if not m:
+            body.append(line)
+            continue
+        level = len(m.group(1))
+        if level == 1:
+            continue
+        finish()
+        body = []
+        _lvl, hid, text = planned[heading_i]
+        heading_i += 1
+        if level == 2:
+            parent = ""
+            top = plain_inline(text)
+        heading, anchor = plain_inline(text), hid
+        if level > 2:
+            parent = top
+    finish()
+    return sections
+
+
+def home_sections(intro_text: str) -> list[tuple[str, str, str, str]]:
+    groups: dict[str, list[dict]] = {}
+    for page in PAGES:
+        groups.setdefault(page["group"], []).append(page)
+    out = [("", "", intro_text, "")]
+    for group, intro in GROUPS:
+        cards = " ".join(f"{p['title']}. {p['blurb']}" for p in groups[group])
+        out.append((group, slugify(group), f"{intro} {cards}", ""))
+    return out
+
+
+def search_payload(pages: list[list], sections: list[list]) -> str:
+    data = {"pages": pages, "sections": sections}
+    return "window.LECTERN_DOCS_SEARCH=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n"
+
+
+# ---------------------------------------------------------------- 404 and sitemap
+
+
+def not_found_html() -> str:
+    """A self-contained page. It is served for any missing address under /lectern/, at any depth,
+    so it has inline CSS and absolute links."""
+    meta = head_meta(
+        "Page not found · Lectern",
+        "This page is not on the Lectern site. Go to the website, the docs, or Troubleshooting.",
+        SITE,
+        "website",
+    ).replace(f'<link rel="canonical" href="{SITE}">\n', "").replace(
+        f'<meta property="og:url" content="{SITE}">\n', ""
+    )
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+{meta}
+<link rel="icon" href="{SITE}images/icon-256.png">
+<style>
+:root {{
+  color-scheme: light dark;
+  --sans: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --serif: ui-serif, "New York", "Iowan Old Style", Palatino, Georgia, serif;
+  --page: {THEME_LIGHT}; --surface: #fff; --fg: #161b29; --muted: #535b6e;
+  --line: rgba(22, 27, 41, .10); --accent: #955000; --on-accent: #fff;
+  --shadow: 0 1px 2px rgba(22, 27, 41, .05), 0 16px 36px -16px rgba(22, 27, 41, .18);
+}}
+@media (prefers-color-scheme: dark) {{
+  :root {{
+    --page: {THEME_DARK}; --surface: #121727; --fg: #f4f1ea; --muted: #a5abbc;
+    --line: rgba(255, 255, 255, .09); --accent: #f8ba58; --on-accent: #10141f;
+    --shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 28px 60px -30px rgba(0, 0, 0, .8);
+  }}
+}}
+*, *::before, *::after {{ box-sizing: border-box; }}
+body {{
+  margin: 0; min-height: 100vh; min-height: 100dvh;
+  display: grid; place-items: center; padding: 24px;
+  background: var(--page); color: var(--fg);
+  font: 16.5px/1.65 var(--sans); -webkit-font-smoothing: antialiased;
+}}
+main {{ width: min(560px, 100%); }}
+.brand {{ display: inline-flex; align-items: center; gap: 9px; margin-bottom: 28px; color: var(--fg); text-decoration: none; font: 600 17px/1 var(--serif); }}
+.brand img {{ width: 26px; height: 26px; border-radius: 7px; }}
+.kicker {{ margin: 0 0 8px; color: var(--accent); font-size: 13.5px; font-weight: 650; }}
+h1 {{ margin: 0 0 14px; font-size: clamp(32px, 6vw, 44px); line-height: 1.08; letter-spacing: -.03em; }}
+p {{ margin: 0 0 1em; color: var(--muted); }}
+.links {{ display: grid; gap: 12px; margin: 28px 0 0; padding: 0; list-style: none; }}
+.links a {{
+  display: block; padding: 16px 18px; border-radius: 16px;
+  border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow);
+  color: var(--fg); text-decoration: none;
+}}
+.links a:hover {{ border-color: var(--accent); }}
+.links b {{ display: block; font-size: 18px; }}
+.links span {{ color: var(--muted); font-size: 14.5px; }}
+a:focus-visible {{ outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }}
+</style>
+</head>
+<body>
+<main>
+  <a class="brand" href="{SITE}"><img src="{SITE}images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <p class="kicker">404</p>
+  <h1>This page isn't here</h1>
+  <p>The address may have a typo, or the page may have moved. These pages are here.</p>
+  <ul class="links">
+    <li><a href="{SITE}"><b>Lectern website</b><span>What Lectern does.</span></a></li>
+    <li><a href="{SITE}#install"><b>Download</b><span>Lectern for the Mac, and how to open it the first time.</span></a></li>
+    <li><a href="{SITE}guide/"><b>Documentation</b><span>Install, record, transcripts, models, and settings.</span></a></li>
+    <li><a href="{SITE}guide/troubleshooting.html"><b>Troubleshooting</b><span>What to check when recording, transcription, or sorting stops.</span></a></li>
+  </ul>
+</main>
+</body>
+</html>
+"""
+
+
+def sitemap_xml() -> str:
+    urls = [SITE, SITE + "guide/"] + [f"{SITE}guide/{p['slug']}.html" for p in PAGES] + [SITE + "releases/"]
+    rows = "\n".join(f"  <url><loc>{html.escape(u)}</loc></url>" for u in urls)
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"{rows}\n"
+        "</urlset>\n"
+    )
+
+
+# ---------------------------------------------------------------- pages
 
 
 def read_section(page: dict) -> str:
     path = SECTIONS / f"{page['slug']}.md"
     if not path.is_file():
         raise SystemExit(f"missing section source: {path.relative_to(ROOT)}")
-    md = path.read_text()
+    md = path.read_text(encoding="utf-8")
     if not re.search(rf"^# {re.escape(page['title'])}\s*$", md, re.M):
         raise SystemExit(f"{path.relative_to(ROOT)} must start with '# {page['title']}'")
     return md
@@ -638,16 +922,13 @@ def page_article(page: dict, md: str, anchors: dict[str, str]) -> tuple[str, lis
     if not re.search(r"<h1[\s>]", article):
         article = f"<h1 id=\"{html.escape(page['slug'])}\">{html.escape(page['title'])}</h1>\n" + article
     # Keep the page title, then the purpose sentence, then the rest.
-    purpose = ""
     match = re.search(r"(<h1\b[^>]*>.*?</h1>)\s*(<p>.*?</p>)", article, re.S)
     if match:
         purpose = match.group(2).replace("<p>", '<p class="lede">', 1)
         article = article[: match.start()] + match.group(1) + "\n" + purpose + article[match.end() :]
     inline = toc_inline(toc)
     if inline:
-        if '<p class="stub">' in article:
-            article = article.replace('<p class="stub">', inline + '\n<p class="stub">', 1)
-        elif '<p class="lede">' in article:
+        if '<p class="lede">' in article:
             article = re.sub(
                 r'(<p class="lede">.*?</p>)',
                 r"\1\n" + inline,
@@ -657,16 +938,13 @@ def page_article(page: dict, md: str, anchors: dict[str, str]) -> tuple[str, lis
             )
         else:
             article = inline + "\n" + article
-    kicker = " · ".join(dict.fromkeys([page["group"], page["kind"]]))  # not "Reference · Reference"
+    # "Reference · Reference" says it twice.
+    kicker = page["group"] if page["group"] == page["kind"] else f"{page['group']} · {page['kind']}"
     body = (
         f'<p class="kicker">{html.escape(kicker)}</p>\n'
         f'<div class="article">\n{article}\n</div>'
     )
     return body, toc
-
-
-def search_payload(entries: list[dict]) -> str:
-    return "window.LECTERN_DOCS_SEARCH = " + json.dumps(entries, indent=2) + ";\n"
 
 
 def main() -> None:
@@ -677,25 +955,33 @@ def main() -> None:
     home, home_toc = home_body()
     inline = toc_inline(home_toc)
     home_html = home.replace("</ol>", "</ol>\n" + inline, 1) if inline else home
+    home_description = "Lectern documentation: install, record, transcripts, models, and settings."
     (OUT / "index.html").write_text(
         shell(
-            "Documentation",
+            "Lectern documentation",
             "index",
             home_html,
             toc_html(home_toc),
             None,
             {"slug": "install", "title": "Install"},
-            "Lectern documentation: install, record, transcripts, models, and settings.",
-        )
+            home_description,
+            doc_title="Lectern documentation",
+        ),
+        encoding="utf-8",
     )
 
-    search = [{
-        "title": "Documentation",
-        "href": "index.html",
-        "blurb": "Install, record, transcripts, models, and settings.",
-        "h": "",
-        "q": "documentation overview start use understand reference install record transcripts models settings lectern",
-    }]
+    # pages: [file, title, weight]. The weight scales a match in the body text only. A Tutorial
+    # repeats what the how-to pages explain, so its text ranks a little lower and the how-to page
+    # comes first. The overview only lists the other pages, so its text ranks lowest.
+    search_pages: list[list] = [["index.html", "Documentation", 0.5]]
+    search_rows: list[list] = []
+    home_intro = plain_inline(
+        "Install Lectern, record a lecture, and find every setting. The pages follow the job you are doing: "
+        "start, use, understand, then look something up. Mac only, for now. Many schools require the "
+        "instructor's permission to record a class. Check the rules before you record."
+    )
+    for heading, anchor, text, parent in home_sections(home_intro):
+        search_rows.append([0, heading, anchor, text, parent])
 
     for i, page in enumerate(PAGES):
         md = pages_md[page["slug"]]
@@ -703,20 +989,17 @@ def main() -> None:
         prev = {"slug": "index", "title": "Overview"} if i == 0 else PAGES[i - 1]
         nxt = PAGES[i + 1] if i + 1 < len(PAGES) else None
         (OUT / f"{page['slug']}.html").write_text(
-            shell(page["title"], page["slug"], body, toc_html(toc), prev, nxt, page["blurb"])
+            shell(page["title"], page["slug"], body, toc_html(toc), prev, nxt, page["blurb"]),
+            encoding="utf-8",
         )
-        headings = " ".join(text for _level, _hid, text in toc)
-        search.append({
-            "title": page["title"],
-            "href": f"{page['slug']}.html",
-            "blurb": page["blurb"],
-            "h": plain_text(headings).lower(),
-            "q": (page["title"] + " " + page["group"] + " " + page["blurb"] + " " + headings + " " + plain_text(md)).lower(),
-        })
+        search_pages.append([f"{page['slug']}.html", page["title"], 0.85 if page["kind"] == "Tutorial" else 1])
+        for heading, anchor, text, parent in search_sections(md):
+            search_rows.append([len(search_pages) - 1, heading, anchor, text, parent])
 
-    (OUT / "search.json").write_text(json.dumps(search, indent=2) + "\n")
-    (OUT / "search.js").write_text(search_payload(search))
-    print(f"wrote {len(PAGES) + 1} pages to {OUT}")
+    (OUT / "search.js").write_text(search_payload(search_pages, search_rows), encoding="utf-8")
+    (DOCS / "404.html").write_text(not_found_html(), encoding="utf-8")
+    (DOCS / "sitemap.xml").write_text(sitemap_xml(), encoding="utf-8")
+    print(f"wrote {len(PAGES) + 1} pages, {len(search_rows)} search entries, 404.html and sitemap.xml")
 
 
 if __name__ == "__main__":

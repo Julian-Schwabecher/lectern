@@ -50,7 +50,7 @@ Calendar access is asked once, so Lectern can read class times. See [Schedule an
 
 ## Recovering an unsaved recording
 
-If Lectern or the Mac crashes during a recording, the sound up to that moment is still in `~/Library/Application Support/Lectern/`. Do this before you record again: saving the next recording deletes every `.live.caf` file.
+A crash does not lose the lecture. If Lectern or the Mac crashes during a recording, the sound up to that moment is still in `~/Library/Application Support/Lectern/`. Do this before you record again: saving the next recording deletes every `.live.caf` file.
 
 1. In Finder, choose **Go → Go to Folder…** and paste `~/Library/Application Support/Lectern`.
 2. Find the file that starts with `meeting-` and ends in `.caf`. A microphone recording leaves one. System audio leaves an `.m4a` that will not open and a `.live.caf` with the same sound: take the `.live.caf`.

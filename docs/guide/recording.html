@@ -3,9 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0d16" media="(prefers-color-scheme: dark)">
 <title>Recording · Lectern</title>
 <meta name="description" content="Capture a lecture from the menu bar, system audio, a dropped file, or the terminal.">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/recording.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Lectern">
+<meta property="og:title" content="Recording · Lectern">
+<meta property="og:description" content="Capture a lecture from the menu bar, system audio, a dropped file, or the terminal.">
+<meta property="og:url" content="https://julian-schwabecher.github.io/lectern/guide/recording.html">
+<meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lectern, a lecture recorder and transcriber for the Mac">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
@@ -14,19 +27,26 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
-  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
-  <nav aria-label="Site">
-    <a href="../">Website</a>
+  <a class="brand" href="../index.html"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav class="site" aria-label="Site">
+    <a href="../index.html">Website</a>
     <a href="index.html">Docs</a>
+    <a href="../releases/index.html">Release notes</a>
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
-  <div class="search">
-    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
+  <div class="search" role="search">
+    <input id="q" type="search" role="combobox" aria-label="Search the docs" aria-autocomplete="list" aria-expanded="false" aria-controls="results" aria-keyshortcuts="/" placeholder="Search docs" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <kbd class="hint" aria-hidden="true">/</kbd>
+    <div class="results" id="results-box" tabindex="-1" hidden>
+      <div id="results" role="listbox" aria-label="Search results"></div>
+      <p class="r-empty" id="r-empty" hidden></p>
+    </div>
   </div>
+  <a class="dl" href="../index.html#install">Download</a>
 </header>
-<div class="results" id="results" hidden></div>
+<p class="sr-only" id="search-status" role="status" aria-live="polite"></p>
 <div class="shell">
-  <aside class="side" id="side"><p class="side-label">Docs</p>
+  <nav class="side" id="side" aria-label="Docs"><p class="side-label">Docs</p>
 <a href="index.html">Overview</a>
 <p class="side-label">Start</p>
 <a href="install.html">Install</a>
@@ -48,7 +68,14 @@
 <a href="format.html">Transcript format</a>
 <a href="troubleshooting.html">Troubleshooting</a>
 <a href="uninstall.html">Uninstall</a>
-<a href="platforms.html">iPhone and iPad</a></aside>
+<a href="platforms.html">iPhone and iPad</a>
+<div class="side-site">
+<p class="side-label">Lectern</p>
+<a href="../index.html">Website</a>
+<a href="../releases/index.html">Release notes</a>
+<a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+<a href="../index.html#install">Download</a>
+</div></nav>
   <main class="main" id="main">
     <p class="kicker">Use · How-to</p>
 <div class="article">
@@ -123,7 +150,7 @@
 <p>To transcribe a file without moving it, see <a href="settings.html#running-a-script-by-hand">Running a script by hand</a>.</p>
 <h3 id="recording-from-terminal">Recording from Terminal</h3>
 <p><code>record-meeting</code> is a small recorder for Terminal. It is in Lectern&#x27;s source code, not in the app, and needs <code>ffmpeg</code> from Homebrew. In the source folder:</p>
-<pre><code class="language-sh">./record-meeting &quot;Game night (5 people)&quot;</code></pre>
+<pre tabindex="0"><code class="language-sh">./record-meeting &quot;Game night (5 people)&quot;</code></pre>
 <p>Press <strong>q</strong> to stop and save. Ctrl-C leaves the recording in a temporary folder instead of the Inbox.</p>
 <p><code>./record-meeting --list</code> lists the microphones, and <code>MIC=2 ./record-meeting &quot;Game night&quot;</code> records with number 2. The file goes to iCloud Drive/Meetings unless <code>MEETINGS_DIR</code> names another folder.</p>
 <h2 id="after-you-stop">After you stop</h2>
@@ -152,9 +179,8 @@
 </div>
 <footer class="foot">
   <p>Lectern documentation</p>
-  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+  <p><a href="../index.html">Website</a> · <a href="../releases/index.html">Release notes</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a> · <a href="https://github.com/Julian-Schwabecher/lectern/issues">Report a problem</a></p>
 </footer>
-<script src="search.js"></script>
-<script src="docs.js"></script>
+<script src="docs.js" data-search="search.js" defer></script>
 </body>
 </html>

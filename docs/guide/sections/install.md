@@ -12,7 +12,19 @@ Set up… recommends a model pair for this Mac's memory. An 8 GB Mac uses Cohere
 
 ## Install
 
-Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**. Open that copy. Lectern starts at login. That app is the Dock icon, the menu bar microphone, and the transcriber.
+1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**.
+2. Open Lectern from Applications, not from the disk image.
+3. macOS may refuse to open it the first time, because Lectern is not notarized by Apple. Click **Done**, then open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway**. macOS asks for your login password. The button is there for about an hour after you tried to open Lectern. On macOS 14, Control-click Lectern in Applications and choose **Open** instead.
+
+Lectern is the Dock icon, the menu bar microphone, and the transcriber. It starts at login.
+
+### macOS will not open it the first time
+
+If Lectern won't open the first time, macOS may say that the app can't be opened, that its developer cannot be verified, or that Apple could not check it for malware. All of these mean the same: Lectern is not notarized. Don't move it to the Trash. Step 3 above opens it.
+
+If **Open Anyway** is gone, try to open Lectern again, and the button comes back for another hour. After you click it, macOS can show the message once more, now with a button that opens Lectern. It remembers your choice for that copy of the app. Apple describes the same steps on [Safely open apps on your Mac](https://support.apple.com/en-us/102445).
+
+### Build from source
 
 To build from source instead, install Apple's [Xcode Command Line Tools](https://developer.apple.com/xcode/resources/), then:
 
@@ -39,13 +51,13 @@ Click **Start**. If Lectern has more to say, it shows a short **Done** note.
 
 Lectern is ready to record. Open it from the Dock, or click the microphone in the menu bar and choose **Open Lectern**. **Set up…** stays in the Lectern menu and in **Settings → General**, if you want to change the folder, the models, or the wake later. Every setting is listed in [Settings](settings.html).
 
-By default, audio and transcripts stay on this Mac. Optional extras that send data elsewhere are off until you turn them on. See [Privacy](privacy.html).
+By default, audio and transcripts stay on this Mac, or in your own iCloud Drive if you keep them there. Optional extras that send data elsewhere are off until you turn them on. See [Privacy](privacy.html).
 
 ## Updates
 
 A released Lectern checks for a newer GitHub release about once an hour and installs it by itself. If a recording is in progress, the relaunch waits until that recording has been saved.
 
-To check now, open **Settings → General → Check for Updates…** (⌘,), or use **Check for Updates…** in the Lectern menu. The prompt shows that version's release notes.
+To check now, open **Settings → General → Check for Updates…** (⌘,), or use **Check for Updates…** in the Lectern menu. The prompt shows that version's [release notes](../releases/index.html).
 
 ## If install stops
 

@@ -12,7 +12,7 @@ You need the Mac awake to record and to write the fast draft. The overnight accu
 
 Earlier versions had two iPhone/iPad pieces, both removed in December 2026 and kept only in the git history:
 
-- **The Voice Memos importer** (`importer/`, `VoiceMemoImporter.app`), which copied memos synced from an iPhone or iPad into the Inbox, and the **iPhone or iPad** choice in Set up….
+- **The Voice Memos importer** (`importer/`, `VoiceMemoImporter.app`), which copied memos synced from an iPhone or iPad into the Inbox, and the **iPhone or iPad** choice that Set up… used to offer.
 - **The iPad record reminder**: the app wrote `Meetings/record-reminder.json` for a Shortcuts automation that offered to start a Voice Memos recording when GoodNotes opened.
 
 An older install keeps working until you remove it: the importer's agents (`com.$USER.voicememo-import`, `com.$USER.voicememo-sync`) and the app stay where they are, and the [Uninstall](uninstall.html) commands still remove them.
@@ -23,6 +23,6 @@ To transcribe a recording made on another device, copy the file into `Meetings/I
 
 A dropped or synced file must sit unchanged for `SETTLE_SECONDS` (60 by default) before it is processed. See [Settings](settings.html).
 
-If the Meetings folder itself is on Dropbox, Google Drive, or Syncthing, that is the path for a phone that syncs files onto the Mac. Set that folder in **Set up…**. Lectern still transcribes on the Mac.
+If the Meetings folder itself is on Dropbox, Google Drive, or Syncthing, that is the path for a phone that syncs files onto the Mac. **Set up…** sets that folder. Lectern still transcribes on the Mac.
 
 Lectern's own transcript stays the source of truth. To bring lectures over from Otter and the other transcription apps, use [Import recordings](import.html).

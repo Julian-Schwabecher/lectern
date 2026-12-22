@@ -208,7 +208,7 @@
     <rect x="888" y="708" width="228" height="140" fill="#fff" stroke="#1c2230"/>
     <text x="900" y="728" font-size="11" font-weight="700" fill="#5c6573">P10  Lecture finish</text>
     <text x="900" y="750" font-size="13" fill="#1c2230">Instructor / Student N</text>
-    <text x="900" y="770" font-size="13" fill="#1c2230">if one voice ≥ 60% time</text>
+    <text x="900" y="770" font-size="13" fill="#1c2230">if @folder and a voice ≥ 60%</text>
     <text x="900" y="790" font-size="13" fill="#1c2230">Quality: good / fair / poor</text>
     <text x="900" y="814" font-size="12" fill="#5c6573">Chapters at long pauses</text>
     <text x="900" y="830" font-size="12" fill="#5c6573">Slide markers if PDFs match</text>

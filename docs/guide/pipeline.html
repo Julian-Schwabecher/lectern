@@ -3,9 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0d16" media="(prefers-color-scheme: dark)">
 <title>How transcription works · Lectern</title>
 <meta name="description" content="Follow a recording from the live draft to the overnight accurate pass.">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/pipeline.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Lectern">
+<meta property="og:title" content="How transcription works · Lectern">
+<meta property="og:description" content="Follow a recording from the live draft to the overnight accurate pass.">
+<meta property="og:url" content="https://julian-schwabecher.github.io/lectern/guide/pipeline.html">
+<meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lectern, a lecture recorder and transcriber for the Mac">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
@@ -14,19 +27,26 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
-  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
-  <nav aria-label="Site">
-    <a href="../">Website</a>
+  <a class="brand" href="../index.html"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav class="site" aria-label="Site">
+    <a href="../index.html">Website</a>
     <a href="index.html">Docs</a>
+    <a href="../releases/index.html">Release notes</a>
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
-  <div class="search">
-    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
+  <div class="search" role="search">
+    <input id="q" type="search" role="combobox" aria-label="Search the docs" aria-autocomplete="list" aria-expanded="false" aria-controls="results" aria-keyshortcuts="/" placeholder="Search docs" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <kbd class="hint" aria-hidden="true">/</kbd>
+    <div class="results" id="results-box" tabindex="-1" hidden>
+      <div id="results" role="listbox" aria-label="Search results"></div>
+      <p class="r-empty" id="r-empty" hidden></p>
+    </div>
   </div>
+  <a class="dl" href="../index.html#install">Download</a>
 </header>
-<div class="results" id="results" hidden></div>
+<p class="sr-only" id="search-status" role="status" aria-live="polite"></p>
 <div class="shell">
-  <aside class="side" id="side"><p class="side-label">Docs</p>
+  <nav class="side" id="side" aria-label="Docs"><p class="side-label">Docs</p>
 <a href="index.html">Overview</a>
 <p class="side-label">Start</p>
 <a href="install.html">Install</a>
@@ -48,7 +68,14 @@
 <a href="format.html">Transcript format</a>
 <a href="troubleshooting.html">Troubleshooting</a>
 <a href="uninstall.html">Uninstall</a>
-<a href="platforms.html">iPhone and iPad</a></aside>
+<a href="platforms.html">iPhone and iPad</a>
+<div class="side-site">
+<p class="side-label">Lectern</p>
+<a href="../index.html">Website</a>
+<a href="../releases/index.html">Release notes</a>
+<a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+<a href="../index.html#install">Download</a>
+</div></nav>
   <main class="main" id="main">
     <p class="kicker">Understand · Explanation</p>
 <div class="article">
@@ -60,9 +87,12 @@
 <a href="#after-the-accurate-pass">After the accurate pass</a>
 <a href="#a-gpu-machine">A GPU machine</a></details>
 <p>Lectern transcribes every recording twice on the same Mac that recorded it. The first pass is a fast draft you can read in minutes. The second pass is a more accurate reread, usually overnight while the Mac is plugged in. An optional GPU machine can run that second pass as soon as a draft is ready.</p>
-<p align="center">
-  <img src="../images/pipeline-detail.png" width="960" alt="Detailed Lectern pipeline: capture, live Nano draft, fast pass with pyannote and Qwen naming, overnight hold, then the accurate pass.">
-</p>
+<figure class="diagram">
+<div class="diagram-scroll" role="region" tabindex="0" aria-label="Pipeline diagram. It scrolls sideways on a small screen.">
+<a href="../images/pipeline-detail.svg"><img src="../images/pipeline-detail.svg" width="1400" height="920" loading="lazy" alt="Detailed Lectern pipeline: capture, live Nano draft, fast pass with pyannote and Qwen naming, overnight hold, then the accurate pass."></a>
+</div>
+<figcaption>Select the diagram to open it full size. On a phone it scrolls sideways.</figcaption>
+</figure>
 <p>The default models are <a href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano" rel="noopener noreferrer">Cohere Transcribe 2.0 Nano</a> for the draft and <a href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0" rel="noopener noreferrer">Cohere Transcribe 2.0</a> for the accurate pass. Both run on this Mac unless you assign a <a href="models.html">cloud client</a> or name a GPU machine. Speaker labels, lecture naming, and sorting stay on the Mac. <a href="privacy.html">Privacy</a> lists the extras that send data elsewhere.</p>
 <h2 id="while-you-record">While you record</h2>
 <p>While a lecture is recording, Lectern writes a PCM CAF that can be read before you press Stop. About every 90 seconds it transcribes what is new at full speed, caches the words, and sleeps. It hears the lecture in the same windows as a draft made after Stop. It does not slow the model down to realtime: a short burst uses less energy than keeping the Neural Engine busy for the whole class.</p>
@@ -74,7 +104,7 @@
 <p>Now and then the model gets stuck in a window and writes one phrase over and over. It then hears the two halves of that window on their own. If a half gets stuck as well, one copy of the phrase stays. (A phrase someone really says at least four times in a row can be cut to one copy too.) And sometimes the model writes nothing although someone speaks, mostly in a very noisy recording. So a stretch of more than 10 seconds without a word is heard once more, with 10 seconds before and after it.</p>
 <p>The same pass labels who spoke when, with pyannote community-1 by default, or NVIDIA Nemotron 3 if you pick that in Advanced settings…. A headcount in the file name, such as <code>Game night (5 people)</code>, helps those labels. Then Qwen3-0.6B, a small model that also runs on this Mac, reads the transcript and writes a short topic for the file name. If that model is missing, Lectern downloads it the first time a lecture needs a name, which can hold up that one draft for up to 10 minutes. If that fails, the lecture is finished without a topic.</p>
 <p>The header of the Markdown file says <strong>Fast draft</strong>. You also get <code>.srt</code> subtitles and <code>.json</code>. On a lecture, the draft keeps only those sentences of a student that ask something. The accurate pass still rereads every speaker. A recording Lectern itself saved skips the 60-second Inbox settle wait. Dropped files still wait until they have been unchanged that long.</p>
-<p>The fast pass starts soon after a recording lands, on battery too, unless you change when transcription runs in More settings…. Speed on an M3 is about 80 seconds per 47-minute lecture, so 10 hours of audio takes roughly 20 minutes.</p>
+<p>The fast pass starts soon after a recording lands, on battery too. <strong>More settings…</strong> changes when transcription runs. Speed on an M3 is about 80 seconds per 47-minute lecture, so 10 hours of audio takes roughly 20 minutes.</p>
 <p><strong>Activity</strong> in the Lectern window shows the draft while it is being written, and anything still waiting in the Inbox. The running job lists the steps: preparing the audio, transcribing, sorting the class when the name does not already say it, naming the lecture, labeling speakers, matching slides when a deck is attached, and writing the transcript. The accurate pass lists preparing, labeling speakers, rereading the draft, and writing. A card at the top right of the window names the current step, and says when that draft transcript is ready.</p>
 <h2 id="overnight-accurate-pass">Overnight accurate pass</h2>
 <p>The draft is meant to be useful the same day. The accurate pass is a second, heavier reread. On this Mac it runs between 01:00 and 07:00, while the Mac is awake and on AC power. A second launchd job, <code>com.$USER.meeting-transcriber.nightly</code>, checks every 30 minutes.</p>
@@ -84,14 +114,14 @@
 <p>Two earlier versions lost accuracy by choosing what the model hears:</p>
 <ul><li>Until 2026-10-21 it transcribed only what pyannote called speech, which on some lectures was 6–45% of the audio, and it let the model&#x27;s loops through. 19 of the first 62 accurate transcripts came out worse than their drafts.</li><li>From 0.0.10 to 0.0.18 it sent every draft sentence as a clip of its own, half of them under 3 seconds long. Without the words around it the model made about 55% more errors on the same sound, and 66% more than now with the loudness step 0.0.18 added. In a lecture hall those accurate transcripts are mostly worse than their drafts (13 of the 17 measured with 0.0.18). On clear recordings it is even (<a href="accuracy.html">Accuracy</a>).</li></ul>
 <p>A transcript&#x27;s <code>.json</code> says which version of the pass made it (<code>pipeline</code>: 4 in 0.0.18, 5 after it). An update of Lectern does not redo finished transcripts. While their recordings are still in <code>Processed/</code>, you can redo the ones made by older versions <a href="settings.html#running-a-script-by-hand">by hand</a>. This lists them:</p>
-<pre><code class="language-sh">./transcribe_meetings.py --redo-all --dry-run</code></pre>
+<pre tabindex="0"><code class="language-sh">./transcribe_meetings.py --redo-all --dry-run</code></pre>
 <p>This turns them back into drafts for the next accurate pass:</p>
-<pre><code class="language-sh">./transcribe_meetings.py --redo-all</code></pre>
+<pre tabindex="0"><code class="language-sh">./transcribe_meetings.py --redo-all</code></pre>
 <p>Until the next accurate pass those lectures show their draft again. The old versions go to <code>Meetings/Replaced/v&lt;N&gt;/</code>, with any names or corrections you typed into them: those are not carried over. A copy in the course folder that you changed goes there too, as <code>&lt;name&gt; (course folder).md</code>, and so does a copy of the study notes. With study notes turned on, new ones are written after the accurate pass, 4 lectures per run. You can stop the command and start it again. It is for all lectures at once: with a lecture&#x27;s name or <code>--limit</code> it changes nothing.</p>
 <p>Add <code>--audio-dir DIR</code> when the recordings are somewhere else, such as a voice-memo folder. A transcript stays as it is when its recording is gone or can&#x27;t be read, when the file with that name is not as long as the transcript, or when its course folder is on a disk that is not connected. While the accurate pass is <strong>Off</strong>, the command changes nothing. With <strong>Fast drafts only</strong>, the lectures stay drafts until you press <strong>Run now</strong> on <strong>Activity</strong>.</p>
 <p>A 50-minute lecture takes about two and a half minutes on an M3 Mac, and less on a GPU host. With Cohere 2.0 the pass uses about 5 GB of memory while it runs, with Nano about 1.7 GB.</p>
 <p>To run the accurate pass right now, regardless of time or power, press <strong>Run now</strong> on <strong>Activity</strong>. The same <a href="settings.html#running-a-script-by-hand">by hand</a>, here for at most 4 lectures:</p>
-<pre><code class="language-sh">./transcribe_meetings.py --nightly --force --limit 4</code></pre>
+<pre tabindex="0"><code class="language-sh">./transcribe_meetings.py --nightly --force --limit 4</code></pre>
 <p>After 0.0.18, commands like these go by your choices in Lectern, such as the meetings folder and whether a lecture may go to Claude. In 0.0.18 they don&#x27;t: <a href="settings.html#running-a-script-by-hand">Running a script by hand</a> has the lines that set both.</p>
 <h2 id="after-the-accurate-pass">After the accurate pass</h2>
 <p>In a class with an <code>@folder:</code> line (<a href="classes.html#copies-in-course-folders">Classes and word lists</a>), a voice with at least 60% of the talking time is labelled <strong>Instructor</strong>, and the others <strong>Student 1</strong>, <strong>Student 2</strong>, and so on, in the order they first speak. All other recordings keep <code>Speaker N</code>. On a lecture, only the sentences in which a student asks something are kept, and a co-lecturer or guest who speaks at length is kept in full. Tutorials, practicals, events, and meetings keep every speaker.</p>
@@ -103,7 +133,7 @@
 <p>The host runs jobs one at a time. On a GPU host the accurate pass uses Cohere Transcribe 2.0 at full precision (bf16, Transformers). A job waits while another process on the host holds 1 GiB or more of GPU memory. A failed job is tried again after 24 hours. A job sent before Lectern was updated to a new version of the pass is sent again. While the host is unreachable, drafts wait, and the watchdog speaks up after 3 days.</p>
 <p>The audio leaves the Mac for that machine, over SSH. A VPN such as Tailscale keeps it off the open internet. That is one of the optional extras on <a href="privacy.html">Privacy</a>.</p>
 <p>The GPU machine needs <code>ffmpeg</code>, <code>flock</code>, and <code>setsid</code>. One-time setup:</p>
-<pre><code class="language-sh">curl -LsSf https://astral.sh/uv/install.sh | sh
+<pre tabindex="0"><code class="language-sh">curl -LsSf https://astral.sh/uv/install.sh | sh
 uv venv --python 3.12 ~/meeting-asr/venv
 uv pip install --python ~/meeting-asr/venv/bin/python &#x27;transformers[torch,audio]&gt;=5.27.0&#x27; soundfile numpy
 ~/meeting-asr/venv/bin/python -c &quot;from huggingface_hub import snapshot_download; snapshot_download(&#x27;CohereLabs/cohere-transcribe-2.0&#x27;)&quot;</code></pre>
@@ -122,9 +152,8 @@ uv pip install --python ~/meeting-asr/venv/bin/python &#x27;transformers[torch,a
 </div>
 <footer class="foot">
   <p>Lectern documentation</p>
-  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+  <p><a href="../index.html">Website</a> · <a href="../releases/index.html">Release notes</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a> · <a href="https://github.com/Julian-Schwabecher/lectern/issues">Report a problem</a></p>
 </footer>
-<script src="search.js"></script>
-<script src="docs.js"></script>
+<script src="docs.js" data-search="search.js" defer></script>
 </body>
 </html>

@@ -3,9 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0d16" media="(prefers-color-scheme: dark)">
 <title>Transcripts · Lectern</title>
 <meta name="description" content="Read, search, copy, and find the files Lectern writes for each lecture.">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/transcripts.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Lectern">
+<meta property="og:title" content="Transcripts · Lectern">
+<meta property="og:description" content="Read, search, copy, and find the files Lectern writes for each lecture.">
+<meta property="og:url" content="https://julian-schwabecher.github.io/lectern/guide/transcripts.html">
+<meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lectern, a lecture recorder and transcriber for the Mac">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
@@ -14,19 +27,26 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
-  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
-  <nav aria-label="Site">
-    <a href="../">Website</a>
+  <a class="brand" href="../index.html"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav class="site" aria-label="Site">
+    <a href="../index.html">Website</a>
     <a href="index.html">Docs</a>
+    <a href="../releases/index.html">Release notes</a>
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
-  <div class="search">
-    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
+  <div class="search" role="search">
+    <input id="q" type="search" role="combobox" aria-label="Search the docs" aria-autocomplete="list" aria-expanded="false" aria-controls="results" aria-keyshortcuts="/" placeholder="Search docs" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <kbd class="hint" aria-hidden="true">/</kbd>
+    <div class="results" id="results-box" tabindex="-1" hidden>
+      <div id="results" role="listbox" aria-label="Search results"></div>
+      <p class="r-empty" id="r-empty" hidden></p>
+    </div>
   </div>
+  <a class="dl" href="../index.html#install">Download</a>
 </header>
-<div class="results" id="results" hidden></div>
+<p class="sr-only" id="search-status" role="status" aria-live="polite"></p>
 <div class="shell">
-  <aside class="side" id="side"><p class="side-label">Docs</p>
+  <nav class="side" id="side" aria-label="Docs"><p class="side-label">Docs</p>
 <a href="index.html">Overview</a>
 <p class="side-label">Start</p>
 <a href="install.html">Install</a>
@@ -48,7 +68,14 @@
 <a href="format.html">Transcript format</a>
 <a href="troubleshooting.html">Troubleshooting</a>
 <a href="uninstall.html">Uninstall</a>
-<a href="platforms.html">iPhone and iPad</a></aside>
+<a href="platforms.html">iPhone and iPad</a>
+<div class="side-site">
+<p class="side-label">Lectern</p>
+<a href="../index.html">Website</a>
+<a href="../releases/index.html">Release notes</a>
+<a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+<a href="../index.html#install">Download</a>
+</div></nav>
   <main class="main" id="main">
     <p class="kicker">Use · How-to</p>
 <div class="article">
@@ -70,9 +97,9 @@
 <p>Pick a recording to read the transcript in the window: speakers, times, slide lines, and marks. <strong>Contents</strong> on the right lists the chapters, your marks, and the questions students asked; click one to go there. In a narrow window the same list opens from its button. View → Bigger Text and Smaller Text change the size of the text. The buttons above the transcript are icons; hold the pointer over one to see its name. <strong>Add slides…</strong> attaches a PDF or PowerPoint deck to that recording, or <strong>Slides…</strong> adds another file or removes the deck. Spoken maths such as &quot;x squared&quot; or &quot;a plus b all squared&quot; is shown as notation. The Markdown and SRT stay the spoken words.</p>
 <p>The line under the title ends with a <strong>Draft</strong> or <strong>Final</strong> badge; in the list, only a draft has one. Draft is the fast pass&#x27;s text, which the accurate pass replaces when it runs. Final means the accurate pass wrote it, so it will not change. If the accurate pass is off, the draft is the finished transcript; see <a href="pipeline.html">How transcription works</a>.</p>
 <p>If the audio file is still on this Mac, <strong>Play</strong> plays it. The timeline shows the chapters, your marks as dots, and in blue where a student speaks. Click it to go there; the text follows. A time in the transcript jumps there too. Hover a word, then click it, to start playback from that word. The buttons beside <strong>Play</strong> go back or forward 15 seconds, and <strong>1×</strong> changes the speed. The <strong>Lecture</strong> menu has play, the 15-second steps, and your marks with shortcuts, such as ⌥⌘P for play and ⌥⌘↓ for the next mark.</p>
-<p>A lecture with study notes has two tabs, <strong>Transcript</strong> and <strong>Notes</strong>. Study notes are off until you tick <strong>Write study notes</strong> in More settings….</p>
+<p>A lecture with study notes has two tabs, <strong>Transcript</strong> and <strong>Notes</strong>. Study notes are off until you tick <strong>Write study notes</strong> in <strong>More settings…</strong> (Settings → General).</p>
 <p>The Markdown looks like this:</p>
-<pre><code class="language-markdown"># 2026-11-04 14.10 Calculus – Limits and continuity
+<pre tabindex="0"><code class="language-markdown"># 2026-11-04 14.10 Calculus – Limits and continuity
 
 **Instructor** [00:00]: Okay, last time we finished the epsilon-delta definition of a limit…
 **Student 1** [04:12]: Does the squeeze theorem need both bounds to be continuous?
@@ -87,14 +114,14 @@
 <p>A title you typed stays. Some parts of a recording&#x27;s own name are dropped and some kept:</p>
 <ul><li><strong>Dropped:</strong> generic titles, meaning Voice Memos&#x27; place name (&quot;University of Somewhere - Main Campus 27&quot;), &quot;New Recording 5&quot;, and the class&#x27;s own names (&quot;Calc&quot;).</li><li><strong>Kept:</strong> a real title you gave a recording, and then no topic is added. A name that has a topic keeps it, so a later naming pass or rewritten notes will not rename the lecture again, and a topic you set by hand stays.</li><li><strong>If Qwen3-0.6B is missing or fails:</strong> the lecture is transcribed all the same. With <strong>Current</strong>, a course recording is named by date, time, and class, and a Meeting or One-off by its first sentence. A scheme with Content takes those words from the first sentence too.</li><li><strong>Unchanged:</strong> other recordings, like a conference or unsorted ones.</li></ul>
 <p>A rename moves the transcript&#x27;s whole family of files and its course-folder copies. Old → new names are logged in <code>Meetings/renames.json</code>. To rename existing transcripts, <a href="settings.html#running-a-script-by-hand">run these by hand</a>. The first only lists what would change:</p>
-<pre><code class="language-sh">./transcribe_meetings.py --rename-all --dry-run
+<pre tabindex="0"><code class="language-sh">./transcribe_meetings.py --rename-all --dry-run
 ./transcribe_meetings.py --rename-all</code></pre>
 <p>Longest recordings go first, so where two land on one name the lecture keeps the plain one and a scrap gets <code> (2)</code>.</p>
 <p>After the accurate pass, in a class with an <code>@folder:</code> line, a voice with at least 60% of the talking time (true of every lecture so far) is labelled <strong>Instructor</strong>, and the others <strong>Student 1, 2, …</strong> in the order they first speak. All other recordings keep <code>Speaker N</code>. To rename speakers, find and replace <code>Speaker 2</code> → <code>Alex</code> in the Markdown.</p>
 <p>On a lecture, the transcript keeps the instructor in full. From another speaker it keeps only the sentences that ask something, such as &quot;Does the squeeze theorem need both bounds?&quot; Speech recognition often drops the question mark, so a sentence that starts like a question is kept as well. A co-lecturer or guest who speaks at length is kept in full. Remaining students are numbered again from Student 1. Tutorials, practicals, labs, seminars, events, and meetings keep every speaker. The draft uses the same lecture cut, so the recording is readable the same day.</p>
 <p>Nothing is thrown away. The header says how many words were left out, and every turn stays in the JSON as <code>all_turns</code>.</p>
 <p>Lectures already on disk stay as they are. To apply the same cut to them, without transcribing again:</p>
-<pre><code class="language-sh">./transcribe_meetings.py --questions --dry-run
+<pre tabindex="0"><code class="language-sh">./transcribe_meetings.py --questions --dry-run
 ./transcribe_meetings.py --questions</code></pre>
 <p>The first line only lists what would change. The files the second one replaces are kept in <code>Meetings/Replaced/questions/</code>, and Markdown you edited is skipped.</p>
 <p>Until the accurate pass, speakers stay as the draft labelled them. Draft vs Final is the badge under the title.</p>
@@ -103,20 +130,20 @@
 <p>If you attached a PDF or PowerPoint deck to that recording (<strong>Add slides…</strong> while it is running, or later on the lecture), Lectern matches the lecture against those pages first. The files sit beside the audio as <code>&lt;name&gt;.slides/</code> and <code>&lt;name&gt;.slides.json</code>, and move with the recording into <code>Processed/</code>. An attached deck is matched on the fast draft as well as the accurate pass.</p>
 <p>Otherwise the accurate pass matches the lecture, two minutes at a time, against every page of the course&#x27;s PDFs. It looks in <code>Slides/</code>, <code>Resources/</code>, and <code>Other/</code> beside the class&#x27;s <code>@folder</code> (<code>~/School/MATH101/Slides/</code>). If there are none, or the class has no <code>@folder</code>, it uses the PDFs saved from Canvas in <code>Meetings/Canvas/&lt;class&gt;/</code>. Syllabi, schedules, and other admin files are skipped. Wherever the lecture moves on to another page, it puts a line like <code>▸ Slides: class17preclass.pdf p. 9 · Rotational Kinematics</code> above that turn.</p>
 <p>Words that every lecture of the class uses (&quot;notes&quot;, &quot;example&quot;) do not count, and a lecture needs two strong matches before it gets any markers. A lecture whose slides are not in its course folder and has no attached deck gets none, rather than wrong ones.</p>
-<p>PDF pages need <code>pdftotext</code>, which is part of Homebrew&#x27;s <code>poppler</code> (<code>brew install poppler</code>). PowerPoint decks work without it. The extracted text is cached in <code>~/Library/Caches/meeting-transcriber-slides/</code>. When the accurate model is Qwen3-ASR or a cloud client, it also gets the distinctive words of an attached deck as hints; Cohere takes none. A cloud client gets 40 terms in all, and the class&#x27;s word list comes first. Attach or remove a deck after the transcript exists and Lectern rewrites the markers from the turns already in the JSON (<code>./transcribe_meetings.py --slides lecture.json</code>).</p>
+<p>PDF pages need <code>pdftotext</code>, which is part of poppler, a free tool. With <a href="https://brew.sh" rel="noopener noreferrer">Homebrew</a> installed, run <code>brew install poppler</code> in Terminal once. PowerPoint decks work without it. The extracted text is cached in <code>~/Library/Caches/meeting-transcriber-slides/</code>. When the accurate model is Qwen3-ASR or a cloud client, it also gets the distinctive words of an attached deck as hints; Cohere takes none. A cloud client gets 40 terms in all, and the class&#x27;s word list comes first. Attach or remove a deck after the transcript exists and Lectern rewrites the markers from the turns already in the JSON (<code>./transcribe_meetings.py --slides lecture.json</code>).</p>
 <h3 id="chapter-breaks">Chapter breaks</h3>
 <p>After the accurate pass, a heading is cut at a long pause, about every few minutes, with no language model. The <code>.md</code> gets a line like <code>## 12:34</code>. Slide markers stay when a course PDF matches. A lecture whose slides are not in the course folder still gets these breaks.</p>
 <p>The nightly pass also adds them to older accurate transcripts that have none, from the turns already in the JSON, without transcribing again. To do that now:</p>
-<pre><code class="language-sh">./transcribe_meetings.py --chapters --dry-run
+<pre tabindex="0"><code class="language-sh">./transcribe_meetings.py --chapters --dry-run
 ./transcribe_meetings.py --chapters</code></pre>
 <h3 id="marks">Marks</h3>
 <p>A mark made while recording is its own line in the <code>.md</code> (<code>**Mark** [mm:ss]: didn&#x27;t follow</code>) and the <code>.srt</code> (<code>Mark: didn&#x27;t follow</code>, in time order with the speech cues). The three marks are <strong>Didn&#x27;t follow</strong>, <strong>This matters</strong>, and <strong>Deadline</strong>. See <a href="recording.html">Recording</a>.</p>
 <h3 id="study-notes">Study notes</h3>
-<p>Study notes are <code>&lt;name&gt;.notes.md</code>, copied to the course folder next to the transcript. They stay off unless you tick <strong>Write study notes</strong> in More settings…. Then every lecture of 10 minutes or longer in a class with an <code>@folder:</code> line gets them after the accurate pass. Lectern asks Claude (<code>claude -p</code>, Sonnet, your claude.ai login) to turn the transcript into notes, using only what it says, with words that were probably misheard marked (?):</p>
+<p>Study notes are <code>&lt;name&gt;.notes.md</code>, copied to the course folder next to the transcript. They stay off unless you tick <strong>Write study notes</strong> in <strong>More settings…</strong> (Settings → General). Then every lecture of 10 minutes or longer in a class with an <code>@folder:</code> line gets them after the accurate pass. Lectern asks Claude (<code>claude -p</code>, Sonnet, your claude.ai login) to turn the transcript into notes, using only what it says, with words that were probably misheard marked (?):</p>
 <ul><li>a summary; key terms with the definitions given in class; formulas in LaTeX;</li><li><strong>logistics</strong> (deadlines, tests, labs, what to prepare, room or time changes), each with the words used and when they were said;</li><li>questions students asked and the answers; Anki cloze cards (<code>{{c1::…}}</code>).</li></ul>
 <p>At most 4 lectures are done per run. Logistics also go into <code>Meetings/notices.json</code>. Those from lectures of the last 7 days send a notification. Claude gets the whole transcript with its speakers and times, the slide markers, and the course name and date, never the audio. A 50-minute lecture takes about 25 s.</p>
 <p>To write the notes that are still missing now:</p>
-<pre><code class="language-sh">NOTES=1 ./transcribe_meetings.py --notes --limit 4</code></pre>
+<pre tabindex="0"><code class="language-sh">NOTES=1 ./transcribe_meetings.py --notes --limit 4</code></pre>
 <p>Unticking the box turns notes off. What leaves the Mac is on <a href="privacy.html">Privacy</a>.</p>
 <h3 id="two-recordings-of-one-lecture">Two recordings of one lecture</h3>
 <p>Two recordings of one lecture (the menu bar app and a file you dropped in, say) are recognised after the accurate pass: the same class, with an <code>@folder:</code> line, at least 10 minutes each, similar lengths, overlapping by at least half the shorter one.</p>
@@ -151,9 +178,8 @@
 </div>
 <footer class="foot">
   <p>Lectern documentation</p>
-  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+  <p><a href="../index.html">Website</a> · <a href="../releases/index.html">Release notes</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a> · <a href="https://github.com/Julian-Schwabecher/lectern/issues">Report a problem</a></p>
 </footer>
-<script src="search.js"></script>
-<script src="docs.js"></script>
+<script src="docs.js" data-search="search.js" defer></script>
 </body>
 </html>

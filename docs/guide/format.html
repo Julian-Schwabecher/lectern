@@ -3,9 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0d16" media="(prefers-color-scheme: dark)">
 <title>Transcript format · Lectern</title>
 <meta name="description" content="The short contract for schema_version 1.">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/format.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Lectern">
+<meta property="og:title" content="Transcript format · Lectern">
+<meta property="og:description" content="The short contract for schema_version 1.">
+<meta property="og:url" content="https://julian-schwabecher.github.io/lectern/guide/format.html">
+<meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lectern, a lecture recorder and transcriber for the Mac">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../images/icon-256.png">
 <link rel="stylesheet" href="docs.css">
 </head>
@@ -14,19 +27,26 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
-  <a class="brand" href="../"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
-  <nav aria-label="Site">
-    <a href="../">Website</a>
+  <a class="brand" href="../index.html"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav class="site" aria-label="Site">
+    <a href="../index.html">Website</a>
     <a href="index.html">Docs</a>
+    <a href="../releases/index.html">Release notes</a>
     <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
   </nav>
-  <div class="search">
-    <input id="q" type="search" placeholder="Search" aria-label="Search the docs" autocomplete="off">
+  <div class="search" role="search">
+    <input id="q" type="search" role="combobox" aria-label="Search the docs" aria-autocomplete="list" aria-expanded="false" aria-controls="results" aria-keyshortcuts="/" placeholder="Search docs" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <kbd class="hint" aria-hidden="true">/</kbd>
+    <div class="results" id="results-box" tabindex="-1" hidden>
+      <div id="results" role="listbox" aria-label="Search results"></div>
+      <p class="r-empty" id="r-empty" hidden></p>
+    </div>
   </div>
+  <a class="dl" href="../index.html#install">Download</a>
 </header>
-<div class="results" id="results" hidden></div>
+<p class="sr-only" id="search-status" role="status" aria-live="polite"></p>
 <div class="shell">
-  <aside class="side" id="side"><p class="side-label">Docs</p>
+  <nav class="side" id="side" aria-label="Docs"><p class="side-label">Docs</p>
 <a href="index.html">Overview</a>
 <p class="side-label">Start</p>
 <a href="install.html">Install</a>
@@ -48,7 +68,14 @@
 <a href="format.html" aria-current="page">Transcript format</a>
 <a href="troubleshooting.html">Troubleshooting</a>
 <a href="uninstall.html">Uninstall</a>
-<a href="platforms.html">iPhone and iPad</a></aside>
+<a href="platforms.html">iPhone and iPad</a>
+<div class="side-site">
+<p class="side-label">Lectern</p>
+<a href="../index.html">Website</a>
+<a href="../releases/index.html">Release notes</a>
+<a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+<a href="../index.html#install">Download</a>
+</div></nav>
   <main class="main" id="main">
     <p class="kicker">Reference</p>
 <div class="article">
@@ -68,10 +95,10 @@
 <p>Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a rename (<code>--rename-all</code>) or a redo (<code>--redo-damaged</code>, <code>--redo-all</code>). An update of Lectern does not rewrite finished text; the nightly run only adds missing chapters and formulas. Key your own records on <code>id</code>, not on the file name.</p>
 <h2 id="fields-every-version-1-transcript-has">Fields every version-1 transcript has</h2>
 <p>The last three, <code>all_turns</code>, <code>math_version</code>, and <code>deck</code>, are there only when they apply.</p>
-<div class="table"><table class="stack"><thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead><tbody><tr><td><code>schema_version</code></td><td data-column="Type">integer</td><td data-column="Meaning"><code>1</code>. See <a href="#versioning">Versioning</a></td></tr><tr><td><code>status</code></td><td data-column="Type"><code>&quot;draft&quot;</code>, <code>&quot;draft-only&quot;</code>, or <code>&quot;accurate&quot;</code></td><td data-column="Meaning">See <a href="#status">Status</a></td></tr><tr><td><code>ready</code></td><td data-column="Type">boolean</td><td data-column="Meaning"><code>true</code> when this file is the finished transcript</td></tr><tr><td><code>id</code></td><td data-column="Type">string (UUID)</td><td data-column="Meaning">Stable lecture id. The same through the draft, the accurate pass, renames and redos</td></tr><tr><td><code>title</code></td><td data-column="Type">string</td><td data-column="Meaning">The file name without its date and start time</td></tr><tr><td><code>started_at</code></td><td data-column="Type">string or <code>null</code></td><td data-column="Meaning">The date and time in the file name, local, no offset (<code>2026-11-04T14:10:00</code>). Midnight when the name has a date but no time, <code>null</code> when it has no date</td></tr><tr><td><code>kind</code></td><td data-column="Type"><code>&quot;class&quot;</code>, <code>&quot;one-off&quot;</code> or <code>&quot;unsorted&quot;</code></td><td data-column="Meaning">What <code>class</code> is: a course, a one-off folder (<code>@noclass</code>), or none</td></tr><tr><td><code>class</code></td><td data-column="Type">string or <code>null</code></td><td data-column="Meaning">The class it was filed under (a vocab file&#x27;s name). <code>null</code> when it stayed unsorted</td></tr><tr><td><code>source</code></td><td data-column="Type">string</td><td data-column="Meaning">File name of the recording that was transcribed</td></tr><tr><td><code>duration</code></td><td data-column="Type">number</td><td data-column="Meaning">Length of the recording, in seconds</td></tr><tr><td><code>engine</code></td><td data-column="Type">string</td><td data-column="Meaning">Which pass wrote the file: a draft engine (<code>cohere</code>, <code>parakeet</code>, <code>cloud</code>), imported text (<code>import</code>), or an accurate one (<code>cohere-asr</code>, <code>qwen3-asr</code>, <code>cloud-asr</code>)</td></tr><tr><td><code>asr_model</code></td><td data-column="Type">string</td><td data-column="Meaning">Draft model that ran</td></tr><tr><td><code>accurate_model</code></td><td data-column="Type">string</td><td data-column="Meaning">Accurate-pass choice, or <code>off</code></td></tr><tr><td><code>audio</code></td><td data-column="Type">string or <code>null</code></td><td data-column="Meaning">Meetings-relative path after processing (<code>Processed/…</code>), or an absolute path outside Meetings</td></tr><tr><td><code>speakers</code></td><td data-column="Type">array of strings</td><td data-column="Meaning">The labels used in <code>turns</code>: <code>Instructor</code> first when there is one, then the others by number</td></tr><tr><td><code>turns</code></td><td data-column="Type">array</td><td data-column="Meaning">The transcript Lectern shows. Each turn has <code>speaker</code>, <code>start</code>, <code>end</code>, <code>text</code>, and <code>words</code>. Spoken maths may also carry <code>math</code> and <code>math_spans</code>. On a lecture, what students say is left out unless it is a question</td></tr><tr><td><code>all_turns</code></td><td data-column="Type">array</td><td data-column="Meaning">Everything that was said, in the same shape as <code>turns</code> but without <code>math</code>. Present only when <code>turns</code> leaves speech out</td></tr><tr><td><code>math_version</code></td><td data-column="Type">integer</td><td data-column="Meaning">Present after the maths pass. <code>turns[].text</code> stays the spoken words</td></tr><tr><td><code>deck</code></td><td data-column="Type">array of strings</td><td data-column="Meaning">File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached</td></tr></tbody></table></div>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Table: Fields every version-1 transcript has"><table class="stack" role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Field</th><th scope="col" role="columnheader">Type</th><th scope="col" role="columnheader">Meaning</th></tr></thead><tbody role="rowgroup"><tr role="row"><td role="cell"><code>schema_version</code></td><td role="cell" data-column="Type">integer</td><td role="cell" data-column="Meaning"><code>1</code>. See <a href="#versioning">Versioning</a></td></tr><tr role="row"><td role="cell"><code>status</code></td><td role="cell" data-column="Type"><code>&quot;draft&quot;</code>, <code>&quot;draft-only&quot;</code>, or <code>&quot;accurate&quot;</code></td><td role="cell" data-column="Meaning">See <a href="#status">Status</a></td></tr><tr role="row"><td role="cell"><code>ready</code></td><td role="cell" data-column="Type">boolean</td><td role="cell" data-column="Meaning"><code>true</code> when this file is the finished transcript</td></tr><tr role="row"><td role="cell"><code>id</code></td><td role="cell" data-column="Type">string (UUID)</td><td role="cell" data-column="Meaning">Stable lecture id. The same through the draft, the accurate pass, renames and redos</td></tr><tr role="row"><td role="cell"><code>title</code></td><td role="cell" data-column="Type">string</td><td role="cell" data-column="Meaning">The file name without its date and start time</td></tr><tr role="row"><td role="cell"><code>started_at</code></td><td role="cell" data-column="Type">string or <code>null</code></td><td role="cell" data-column="Meaning">The date and time in the file name, local, no offset (<code>2026-11-04T14:10:00</code>). Midnight when the name has a date but no time, <code>null</code> when it has no date</td></tr><tr role="row"><td role="cell"><code>kind</code></td><td role="cell" data-column="Type"><code>&quot;class&quot;</code>, <code>&quot;one-off&quot;</code> or <code>&quot;unsorted&quot;</code></td><td role="cell" data-column="Meaning">What <code>class</code> is: a course, a one-off folder (<code>@noclass</code>), or none</td></tr><tr role="row"><td role="cell"><code>class</code></td><td role="cell" data-column="Type">string or <code>null</code></td><td role="cell" data-column="Meaning">The class it was filed under (a vocab file&#x27;s name). <code>null</code> when it stayed unsorted</td></tr><tr role="row"><td role="cell"><code>source</code></td><td role="cell" data-column="Type">string</td><td role="cell" data-column="Meaning">File name of the recording that was transcribed</td></tr><tr role="row"><td role="cell"><code>duration</code></td><td role="cell" data-column="Type">number</td><td role="cell" data-column="Meaning">Length of the recording, in seconds</td></tr><tr role="row"><td role="cell"><code>engine</code></td><td role="cell" data-column="Type">string</td><td role="cell" data-column="Meaning">Which pass wrote the file: a draft engine (<code>cohere</code>, <code>parakeet</code>, <code>cloud</code>), imported text (<code>import</code>), or an accurate one (<code>cohere-asr</code>, <code>qwen3-asr</code>, <code>cloud-asr</code>)</td></tr><tr role="row"><td role="cell"><code>asr_model</code></td><td role="cell" data-column="Type">string</td><td role="cell" data-column="Meaning">Draft model that ran</td></tr><tr role="row"><td role="cell"><code>accurate_model</code></td><td role="cell" data-column="Type">string</td><td role="cell" data-column="Meaning">Accurate-pass choice, or <code>off</code></td></tr><tr role="row"><td role="cell"><code>audio</code></td><td role="cell" data-column="Type">string or <code>null</code></td><td role="cell" data-column="Meaning">Meetings-relative path after processing (<code>Processed/…</code>), or an absolute path outside Meetings</td></tr><tr role="row"><td role="cell"><code>speakers</code></td><td role="cell" data-column="Type">array of strings</td><td role="cell" data-column="Meaning">The labels used in <code>turns</code>: <code>Instructor</code> first when there is one, then the others by number</td></tr><tr role="row"><td role="cell"><code>turns</code></td><td role="cell" data-column="Type">array</td><td role="cell" data-column="Meaning">The transcript Lectern shows. Each turn has <code>speaker</code>, <code>start</code>, <code>end</code>, <code>text</code>, and <code>words</code>. Spoken maths may also carry <code>math</code> and <code>math_spans</code>. On a lecture, what students say is left out unless it is a question</td></tr><tr role="row"><td role="cell"><code>all_turns</code></td><td role="cell" data-column="Type">array</td><td role="cell" data-column="Meaning">Everything that was said, in the same shape as <code>turns</code> but without <code>math</code>. Present only when <code>turns</code> leaves speech out</td></tr><tr role="row"><td role="cell"><code>math_version</code></td><td role="cell" data-column="Type">integer</td><td role="cell" data-column="Meaning">Present after the maths pass. <code>turns[].text</code> stays the spoken words</td></tr><tr role="row"><td role="cell"><code>deck</code></td><td role="cell" data-column="Type">array of strings</td><td role="cell" data-column="Meaning">File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached</td></tr></tbody></table></div>
 <p>Read <code>status</code> and <code>ready</code> rather than inferring them from <code>engine</code> or from a <code>.fast.json</code> beside the file.</p>
 <h2 id="status">Status</h2>
-<div class="table"><table class="stack"><thead><tr><th><code>status</code></th><th><code>ready</code></th><th>Meaning</th></tr></thead><tbody><tr><td><code>draft</code></td><td data-column="`ready`"><code>false</code></td><td data-column="Meaning">Fast draft. The accurate pass is still due. <code>.fast.json</code> stays <code>draft</code>, and so does a draft written before the accurate pass was turned off</td></tr><tr><td><code>draft-only</code></td><td data-column="`ready`"><code>true</code></td><td data-column="Meaning">The accurate pass is off, so the draft is the finished transcript. Imported text without a recording always says this</td></tr><tr><td><code>accurate</code></td><td data-column="`ready`"><code>true</code></td><td data-column="Meaning">The accurate pass wrote this file</td></tr></tbody></table></div>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Table: Status"><table class="stack" role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader"><code>status</code></th><th scope="col" role="columnheader"><code>ready</code></th><th scope="col" role="columnheader">Meaning</th></tr></thead><tbody role="rowgroup"><tr role="row"><td role="cell"><code>draft</code></td><td role="cell" data-column="ready"><code>false</code></td><td role="cell" data-column="Meaning">Fast draft. The accurate pass is still due. <code>.fast.json</code> stays <code>draft</code>, and so does a draft written before the accurate pass was turned off</td></tr><tr role="row"><td role="cell"><code>draft-only</code></td><td role="cell" data-column="ready"><code>true</code></td><td role="cell" data-column="Meaning">The accurate pass is off, so the draft is the finished transcript. Imported text without a recording always says this</td></tr><tr role="row"><td role="cell"><code>accurate</code></td><td role="cell" data-column="ready"><code>true</code></td><td role="cell" data-column="Meaning">The accurate pass wrote this file</td></tr></tbody></table></div>
 <h2 id="versioning">Versioning</h2>
 <ul><li>The number goes up when a field is removed or renamed, or when its type or meaning changes.</li><li>A new field does not raise the number. Read the fields you know and ignore the rest.</li><li>Lectern 0.0.18 left the number at <code>1</code>. <code>turns</code> is still the transcript Lectern shows, and a file whose <code>turns</code> leaves speech out carries <code>all_turns</code>. A tool that needs every word reads <code>all_turns</code> when it is there, and <code>turns</code> when it is not.</li><li>If the number is higher than the one your tool was written for, stop or warn rather than guess.</li><li>A file with no <code>schema_version</code> was written before the format was versioned. Lectern also writes the number into such a file when it renames the lecture or keeps it as <code>.fast.json</code>, without adding the fields it lacks. So check that a field is there before you use it.</li></ul>
 <p><code>pipeline</code> is the accurate-pass version, not the format version.</p>
@@ -94,9 +121,8 @@
 </div>
 <footer class="foot">
   <p>Lectern documentation</p>
-  <p><a href="../">Website</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a></p>
+  <p><a href="../index.html">Website</a> · <a href="../releases/index.html">Release notes</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a> · <a href="https://github.com/Julian-Schwabecher/lectern/issues">Report a problem</a></p>
 </footer>
-<script src="search.js"></script>
-<script src="docs.js"></script>
+<script src="docs.js" data-search="search.js" defer></script>
 </body>
 </html>

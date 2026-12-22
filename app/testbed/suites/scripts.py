@@ -1095,6 +1095,7 @@ def release(box: Box, *, sign: str = "print c2lnbmF0dXJl", dmg: str = "", notes:
     if notes is not None:
         box.write("repo/docs/releases/0.0.100.md", notes)
     script = copy_script(box, "app/release.sh")
+    copy_script(box, "tools/build_releases.py")
     shutil.copy(APP / "Info.plist", repo / "app")
     (repo / "app/build").mkdir()
     subprocess.run(["/bin/cp", "-c", "-R", BUILT_APP, repo / "app/build"], check=True)
@@ -1123,8 +1124,9 @@ def release_works(box: Box):
     same(plist, {**plistlib.loads((APP / "Info.plist").read_bytes()), "CFBundleShortVersionString": "0.0.100", "CFBundleVersion": "99"}, "Info.plist")
     after = snapshot(repo / "docs/releases")
     same(sorted(n for n in after if after[n] != pages.get(n)), ["0.0.100.html", "index.html"], "pages written")
-    expect("<h1>Lectern 0.0.100</h1>\n  <p>Fixes &lt;b&gt; &amp; ]]&gt; marks.</p>\n  <ul>\n  <li>One</li>\n  <li>Two</li>\n  </ul>\n" in after["0.0.100.html"].decode(),
-           after["0.0.100.html"].decode()[-400:])
+    told = re.sub(r"\s*(<[^>]*>)\s*", r"\1", after["0.0.100.html"].decode().partition("<main>")[2].partition("</main>")[0])
+    expect(re.fullmatch(r'<h1>Lectern 0\.0\.100</h1><p class="date"><time datetime="[\d-]+">\w+ \d+, \d+</time></p>'
+                        r"<p>Fixes &lt;b&gt; &amp; \]\]&gt; marks\.</p><ul><li>One</li><li>Two</li></ul>", told), told)
     same(re.findall(r'href="([\d.]+)\.html"', after["index.html"].decode()), ["0.0.100", *(r["version"] for r in reversed(before))], "the list of releases")
     box.run(["/usr/bin/ditto", "-x", "-k", zipped, box.root / "unpacked"])
     box.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", box.root / "unpacked/Lectern.app"])
@@ -1198,14 +1200,14 @@ class Page(HTMLParser):
 
 def broken(page: Path, link: str, ids: dict[Path, set]) -> str:
     """Why a link leads nowhere, or ''. Links to other people's sites are not looked at."""
-    base = page.parent
+    base = None
     for prefix, folder in ((SITE, DOCS), (CODE + "blob/main/", REPO), (CODE + "tree/main/", REPO)):
         if link.startswith(prefix):
             link, base = link[len(prefix):], folder
     parts = urlparse(link)
     if parts.scheme:
         return ""
-    target = (base / unquote(parts.path)).resolve() if parts.path or base != page.parent else page
+    target = ((base or page.parent) / unquote(parts.path)).resolve() if parts.path or base else page
     if target.is_dir() and DOCS in [target, *target.parents]:
         target /= "index.html"
     if not target.exists():
@@ -1235,7 +1237,8 @@ def site_links(box: Box):
     links = [(path, link) for path, page in pages.items() for link in page.links]
     links += [(path, link) for path, text in texts.items()
               for link in re.findall(r'\]\(([^)\s]+)\)|(?:src|href)="([^"]+)"', re.sub(r"(?ms)^```.*?^```|`[^`\n]*`", "", text)) for link in link if link]
-    links += [(DOCS / "guide/index.html", hit["href"]) for hit in load_json(DOCS / "guide/search.json")]
+    found = json.loads((DOCS / "guide/search.js").read_text().partition("=")[2].strip().rstrip(";"))
+    links += [(DOCS / "guide/index.html", found["pages"][page][0] + (f"#{anchor}" if anchor else "")) for page, _, anchor, *_ in found["sections"]]
     links += [(DOCS / "index.html", link) for swift in APP.glob("*.swift") for link in re.findall(re.escape(SITE) + r'[^"\s)]*', swift.read_text())]
     expect(len(pages) > 30 and len(links) > 1000, f"only {len(pages)} pages and {len(links)} links")
     same(sorted({why for page, link in links if (why := broken(page, link, ids))}), [], "links that lead nowhere")
@@ -1243,9 +1246,7 @@ def site_links(box: Box):
 
 @case("package", "docs-are-rendered")
 def docs_rendered(box: Box):
-    "The docs pages and their search are what tools/build_docs.py makes of the Markdown now, and none is left over from a page that is gone."
-    if box.run([RUN.python, "-c", "import sys; print(sys.version_info >= (3, 12))"]).stdout.strip() != "True":
-        raise Skip("tools/build_docs.py needs Python 3.12")
+    "The docs pages, their search, the 404 page and the sitemap are what tools/build_docs.py makes of the Markdown now, and none is left over from a page that is gone."
     guide = shutil.copytree(DOCS / "guide", box.root / "repo/docs/guide")
     made = [p for p in guide.iterdir() if p.suffix == ".html" or p.name.startswith("search.")]
     for page in made:
@@ -1255,23 +1256,27 @@ def docs_rendered(box: Box):
     got, want = snapshot(guide), snapshot(DOCS / "guide")
     same(sorted(got), sorted(want), "files in docs/guide")
     same([n for n in got if got[n] != want[n]], [], "pages that are not what their Markdown gives")
+    same([n for n in ("404.html", "sitemap.xml") if (guide.parent / n).read_bytes() != (DOCS / n).read_bytes()], [], "other files that are not what it writes")
     same(sorted(p.stem for p in (guide / "sections").iterdir()), sorted(p.stem for p in made if p.suffix == ".html" and p.stem != "index"), "sections and pages")
+
+
+@case("package", "docs-check")
+def docs_check(box: Box):
+    "tools/check_docs.py finds nothing wrong: links, headings, the sitemap, and which page the search puts first."
+    said = box.run([RUN.python, REPO / "tools/check_docs.py"])
+    if "node not found" in said.stderr:
+        raise Skip("the rest is fine, but the search needs Node")
+    expect(said.stdout.startswith("ok: "), said.stdout)
 
 
 @case("package", "release-pages-are-rendered")
 def release_pages(box: Box):
-    "Every release notes page and the list of releases are what release.sh makes of the Markdown notes."
-    command = release(box)
-    (box.root / "repo/docs/releases/0.0.100.md").unlink()
-    app = box.root / "repo/app/build/Lectern.app"
-    shutil.rmtree(app)
-    app.mkdir()
-    pages = box.root / "repo/docs/releases"
-    versions = [r["version"] for r in feed()]
+    "Every release notes page and the list of releases are what tools/build_releases.py makes of the Markdown notes and the dates in the update feed."
+    pages = shutil.copytree(DOCS / "releases", box.root / "repo/docs/releases")
+    shutil.copy(DOCS / "appcast.xml", box.root / "repo/docs")
     for page in pages.glob("*.html"):
         page.unlink()
-    for i, v in enumerate(versions):
-        box.run([*command, v, str(900 + i)])
+    box.run([RUN.python, copy_script(box, "tools/build_releases.py")])
     got, want = snapshot(pages), snapshot(DOCS / "releases")
     same(sorted(got), sorted(want), "files in docs/releases")
-    same([n for n in got if got[n].split() != want[n].split()], [], "pages that are not what their Markdown gives")
+    same([n for n in got if got[n] != want[n]], [], "pages that are not what their Markdown gives")

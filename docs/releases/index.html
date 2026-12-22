@@ -4,36 +4,354 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lectern release notes</title>
+  <meta name="description" content="What changed in every version of Lectern, newest first. The latest is 0.0.18, released December 21, 2026.">
+  <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/releases/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Lectern">
+  <meta property="og:url" content="https://julian-schwabecher.github.io/lectern/releases/">
+  <meta property="og:title" content="Lectern release notes">
+  <meta property="og:description" content="What changed in every version of Lectern, newest first. The latest is 0.0.18, released December 21, 2026.">
+  <meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a0d16" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../images/icon-256.png">
   <style>
-    :root { color-scheme: light dark; }
+    :root {
+      color-scheme: light dark;
+      --sans: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --serif: ui-serif, "New York", "Iowan Old Style", Palatino, Georgia, serif;
+      --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+      --page: #fbf8f1;
+      --fg: #161b29;
+      --muted: #535b6e;
+      --accent: #955000;
+      --line: rgba(22, 27, 41, .12);
+      --code: rgba(22, 27, 41, .07);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #0a0d16;
+        --fg: #f4f1ea;
+        --muted: #a5abbc;
+        --accent: #f8ba58;
+        --line: rgba(255, 255, 255, .12);
+        --code: rgba(255, 255, 255, .09);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
     body {
       margin: 0;
-      padding: 24px;
-      font: 16px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
-      color: CanvasText;
-      background: Canvas;
+      background: var(--page);
+      color: var(--fg);
+      font: 16.5px/1.65 var(--sans);
+      -webkit-font-smoothing: antialiased;
     }
-    h1 { font-size: 22px; margin: 0 0 12px; }
-    a { color: LinkText; }
+    a { color: var(--accent); text-underline-offset: 2px; }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .top {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand {
+      display: flex; align-items: center; gap: 9px;
+      color: var(--fg); text-decoration: none;
+      font: 600 17px/1 var(--serif);
+    }
+    .brand img { width: 26px; height: 26px; border-radius: 7px; }
+    .top nav { display: flex; gap: 2px; margin-left: auto; }
+    .top nav a {
+      padding: 8px 10px; border-radius: 999px;
+      color: var(--muted); text-decoration: none; font-size: 14.5px; font-weight: 500;
+    }
+    .top nav a:hover { color: var(--fg); background: var(--code); }
+    .wrap { width: min(52rem, calc(100% - 40px)); margin: 0 auto; }
+    .intro { padding: 40px 0 28px; }
+    h1 { margin: 0 0 12px; font-size: clamp(32px, 4vw, 44px); line-height: 1.08; letter-spacing: -.03em; }
+    .lede { margin: 0; max-width: 42em; color: var(--muted); font-size: 18px; }
+    .release { padding: 26px 0 28px; border-top: 1px solid var(--line); scroll-margin-top: 16px; }
+    .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin-bottom: 10px; }
+    .meta h2 { margin: 0; font: 600 24px/1.2 var(--serif); letter-spacing: -.01em; }
+    .meta h2 a { color: var(--fg); text-decoration-color: var(--line); text-decoration-thickness: 1px; }
+    .meta h2 a:hover, .release:target .meta h2 a { color: var(--accent); text-decoration-color: currentColor; }
+    .meta time, .meta .tag { color: var(--muted); font-size: 14.5px; }
+    .meta .tag { color: var(--accent); font-weight: 600; }
+    .notes > :last-child { margin-bottom: 0; }
+    .notes p { margin: 0 0 .8em; }
+    .notes h3, .notes h4, .notes h5 { margin: 1.2em 0 .4em; font-size: 17px; line-height: 1.3; }
+    .notes ul, .notes ol { margin: 0 0 .8em; padding-left: 1.2em; }
+    .notes ol { padding-left: 1.6em; }
+    .notes li + li { margin-top: .4em; }
+    code {
+      padding: 1px 6px; border-radius: 6px; background: var(--code);
+      font: .88em var(--mono); overflow-wrap: anywhere;
+    }
+    footer { padding: 24px 0 56px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14.5px; }
+    footer a { margin-right: 16px; white-space: nowrap; }
+    @media (max-width: 420px) {
+      .top { padding: 12px 14px; }
+      .top nav a { padding: 8px 8px; font-size: 14px; }
+      .meta h2 { font-size: 22px; }
+    }
+    @media (max-width: 359px) {
+      .top nav .nav-site { display: none; }
+    }
+    @media (min-width: 760px) {
+      .release { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); gap: 0 32px; padding: 32px 0 36px; }
+      .meta { display: block; margin: 0; position: sticky; top: 24px; align-self: start; }
+      .meta h2 { font-size: 26px; }
+      .meta time, .meta .tag { display: block; }
+      .meta .tag { margin-top: 2px; font-size: 13.5px; }
+    }
   </style>
 </head>
 <body>
-  <h1>Lectern release notes</h1>
-  <p><a href="0.0.18.html">Lectern 0.0.18</a></p>
-  <p><a href="0.0.17.html">Lectern 0.0.17</a></p>
-  <p><a href="0.0.16.html">Lectern 0.0.16</a></p>
-  <p><a href="0.0.15.html">Lectern 0.0.15</a></p>
-  <p><a href="0.0.14.html">Lectern 0.0.14</a></p>
-  <p><a href="0.0.13.html">Lectern 0.0.13</a></p>
-  <p><a href="0.0.12.html">Lectern 0.0.12</a></p>
-  <p><a href="0.0.11.html">Lectern 0.0.11</a></p>
-  <p><a href="0.0.10.html">Lectern 0.0.10</a></p>
-  <p><a href="0.0.9.html">Lectern 0.0.9</a></p>
-  <p><a href="0.0.8.html">Lectern 0.0.8</a></p>
-  <p><a href="0.0.7.html">Lectern 0.0.7</a></p>
-  <p><a href="0.0.6.html">Lectern 0.0.6</a></p>
-  <p><a href="0.0.5.html">Lectern 0.0.5</a></p>
-  <p><a href="0.0.4.html">Lectern 0.0.4</a></p>
-  <p><a href="https://github.com/Julian-Schwabecher/lectern/releases">GitHub releases</a></p>
+<header class="top">
+  <a class="brand" href="../index.html"><img src="../images/icon-256.png" width="26" height="26" alt="">Lectern</a>
+  <nav aria-label="Lectern">
+    <a class="nav-site" href="../index.html">Website</a>
+    <a href="../guide/index.html">Docs</a>
+    <a href="../index.html#install">Download</a>
+  </nav>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <h1>Release notes</h1>
+    <p class="lede">What changed in each version of Lectern, newest first.</p>
+  </div>
+  <article class="release" id="v0.0.18">
+    <div class="meta">
+      <h2><a href="0.0.18.html"><span class="sr">Lectern </span>0.0.18</a></h2>
+      <time datetime="2026-12-21">December 21, 2026</time>
+      <span class="tag">Latest</span>
+    </div>
+    <div class="notes">
+<ul>
+<li>Jobs is a new page in the sidebar. It shows what Lectern is transcribing and which step it is on, what is waiting, and what failed. Its shortcut is Command-2, and the pages after it move down by one.</li>
+<li>A small card in the Lectern window follows a draft while it is written. When the transcript is ready, the card offers Open.</li>
+<li>Overview and Schedule show a Missed calendar: classes on your timetable that ended without a recording or a transcript. Add recording… attaches a file you got elsewhere. The calendar covers this month and last month, starting from your first recording, or from today if you have none.</li>
+<li>Add slides… attaches a PDF or PowerPoint deck to a recording, while it runs or later on Lectures, and the transcript shows where the lecture moves to another slide. PDF decks need pdftotext, from Homebrew's poppler.</li>
+<li>A lecture transcript shows the lecturer, and students when they ask a question. Everything else that was said stays in the transcript's JSON file. Finished transcripts do not change. A draft that still waits for the accurate pass gets the new layout.</li>
+<li>Set up… asks one question per page, marks the recommended model, and ends with a download page that shows progress and offers Try again.</li>
+<li>Quiet recordings are brought up to a normal level before the models hear them. Drafts of noisy lectures skip less speech, and they can repeat a word or a phrase more often. The recording itself is not changed.</li>
+<li>Models and Settings open faster. A timetable photo is read once and remembered.</li>
+<li>In a timetable photo, a class directly below another one is no longer read as starting an hour late.</li>
+</ul>
+    </div>
+  </article>
+  <article class="release" id="v0.0.17">
+    <div class="meta">
+      <h2><a href="0.0.17.html"><span class="sr">Lectern </span>0.0.17</a></h2>
+      <time datetime="2026-12-20">December 20, 2026</time>
+    </div>
+    <div class="notes">
+<ul>
+<li>Settings → Factory reset… asks first, then puts every setting back to how Lectern shipped. Recordings, transcripts, word lists, downloaded models, and the recordings folder stay.</li>
+</ul>
+    </div>
+  </article>
+  <article class="release" id="v0.0.16">
+    <div class="meta">
+      <h2><a href="0.0.16.html"><span class="sr">Lectern </span>0.0.16</a></h2>
+      <time datetime="2026-12-20">December 20, 2026</time>
+    </div>
+    <div class="notes">
+<ul>
+<li>Lectern runs on macOS 14 and later. The app is built for that minimum, matching the speech models.</li>
+<li>The README badge and the docs say macOS 14+.</li>
+</ul>
+    </div>
+  </article>
+  <article class="release" id="v0.0.15">
+    <div class="meta">
+      <h2><a href="0.0.15.html"><span class="sr">Lectern </span>0.0.15</a></h2>
+      <time datetime="2026-12-20">December 20, 2026</time>
+    </div>
+    <div class="notes">
+<ul>
+<li>Lectern is a disk image: download Lectern.dmg, open it, and drag Lectern into Applications.</li>
+<li>The first launch keeps Python and ffmpeg in Lectern's own folder. It does not install Homebrew packages or change the system Python.</li>
+<li>If Lectern is opened from the disk image or Downloads, it offers to move itself to Applications.</li>
+</ul>
+    </div>
+  </article>
+  <article class="release" id="v0.0.14">
+    <div class="meta">
+      <h2><a href="0.0.14.html"><span class="sr">Lectern </span>0.0.14</a></h2>
+      <time datetime="2026-12-20">December 20, 2026</time>
+    </div>
+    <div class="notes">
+<ul>
+<li>Overview keeps recording, today's classes, and a short In flight count. Recent lectures stay on Lectures.</li>
+<li>Integrations → Transfer / Import brings lectures over from Otter and the other transcription apps.</li>
+<li>Google Calendar can add a repeating event as a lecture of one class.</li>
+<li>Settings → Naming scheme is a string editor: type the static text and drag in blocks such as Date or Content.</li>
+<li>Dictionary shows each class's terms as wrapping chips.</li>
+<li>The Canvas class list on Integrations can collapse.</li>
+<li>Lectures search builds spoken text only when a search needs it, so opening the window stays quicker on a full library.</li>
+</ul>
+    </div>
+  </article>
+  <article class="release" id="v0.0.13">
+    <div class="meta">
+      <h2><a href="0.0.13.html"><span class="sr">Lectern </span>0.0.13</a></h2>
+      <time datetime="2026-12-20">December 20, 2026</time>
+    </div>
+    <div class="notes">
+<ul>
+<li>Integrations → Canvas has Remove on a pulled course that is not a class. Check classes will not bring it back.</li>
+<li>Settings → Naming scheme builds a lecture name from date, class, course code, lecture number, topic, and separators.</li>
+<li>Settings → Menu bar → Customize menu… opens the drag-and-drop editor in its own window.</li>
+<li>Spoken maths such as “a plus b all squared” is parsed as one formula.</li>
+<li>The first-launch tour starts with adding a timetable. The recording waveform moves more slowly.</li>
+<li>The imported schedule window uses system colours, system fonts, and a Calendar-style week grid.</li>
+</ul>
+    </div>
+  </article>
+  <article class="release" id="v0.0.12">
+    <div class="meta">
+      <h2><a href="0.0.12.html"><span class="sr">Lectern </span>0.0.12</a></h2>
+      <time datetime="2026-12-19">December 19, 2026</time>
+    </div>
+    <div class="notes">
+<ul>
+<li>Settings → Rerun onboarding… plays the first-launch walkthrough again, even after setup is finished.</li>
+</ul>
+    </div>
+  </article>
+  <article class="release" id="v0.0.11">
+    <div class="meta">
+      <h2><a href="0.0.11.html"><span class="sr">Lectern </span>0.0.11</a></h2>
+      <time datetime="2026-12-19">December 19, 2026</time>
+    </div>
+    <div class="notes">
+<ul>
+<li>Canvas lives on Integrations. Connect lists classes; Make word lists pulls the documents.</li>
+<li>Dictionary lists each class's terms and where they came from.</li>
+<li>Settings can set a global shortcut that starts a recording.</li>
+<li>Settings → Menu bar is a drag-and-drop editor for the idle and recording menus.</li>
+<li>Lectures shows spoken maths as notation. The transcript JSON keeps the LaTeX.</li>
+<li>Qwen3-0.6B can name a lecture from what was said, on this Mac.</li>
+<li>Cloud-client setup picks the provider first, then checks the key.</li>
+<li>Settings → App icon starts closed to the colour in use.</li>
+<li>Closing the lid always stops a microphone recording. Silence always shows a warning.</li>
+<li>Overview, Lectures, Schedule, and the menu bar keep long titles, class names, and warnings readable.</li>
+</ul>
+    </div>
+  </article>
+  <article class="release" id="v0.0.10">
+    <div class="meta">
+      <h2><a href="0.0.10.html"><span class="sr">Lectern </span>0.0.10</a></h2>
+      <time datetime="2026-12-19">December 19, 2026</time>
+    </div>
+    <div class="notes">
+<ul>
+<li>Lectures can search what was said, copy a selection with the speaker and time, and share or drag the transcript out.</li>
+<li>Each lecture shows Draft or Final.</li>
+<li>Record system audio asks which app to capture.</li>
+<li>Canvas can write class word lists and keep the course documents on this Mac.</li>
+<li>Models can add a cloud client for the draft or the accurate pass.</li>
+<li>The transcript JSON names the format, whether the lecture is finished, and the current lectures in Transcripts/index.json.</li>
+<li>A recording keeps the matched class, how it was captured, and marks made during class.</li>
+</ul>
+    </div>
+  </article>
+  <article class="release" id="v0.0.9">
+    <div class="meta">
+      <h2><a href="0.0.9.html"><span class="sr">Lectern </span>0.0.9</a></h2>
+      <time datetime="2026-12-19">December 19, 2026</time>
+    </div>
+    <div class="notes">
+<ul>
+<li>In Lectures, click a word to start playback from that word.</li>
+<li>Show file lists the lecture's transcript, recording, notes, and other files.</li>
+<li>Settings can hide the menu bar, change its icon, and choose which commands it offers.</li>
+<li>Settings has the rest of the audio controls.</li>
+<li>Overview shows a running accurate pass and the result when it finishes.</li>
+<li>The landing page matches the current app.</li>
+</ul>
+    </div>
+  </article>
+  <article class="release" id="v0.0.8">
+    <div class="meta">
+      <h2><a href="0.0.8.html"><span class="sr">Lectern </span>0.0.8</a></h2>
+      <time datetime="2026-12-19">December 19, 2026</time>
+    </div>
+    <div class="notes">
+<ul>
+<li>A timetable screenshot is read from the coloured cells and hour rows, so a full week of lectures is kept.</li>
+<li>Settings can choose the microphone. Automatic still uses this Mac's microphone, or a desk mic, while AirPods are connected.</li>
+</ul>
+    </div>
+  </article>
+  <article class="release" id="v0.0.7">
+    <div class="meta">
+      <h2><a href="0.0.7.html"><span class="sr">Lectern </span>0.0.7</a></h2>
+      <time datetime="2026-12-19">December 19, 2026</time>
+    </div>
+    <div class="notes">
+<ul>
+<li>Settings can switch the app icon among nine colours, light or dark.</li>
+<li>Record event… files a career fair or other one-off in its own folder.</li>
+<li>A lecture recording uses this Mac's microphone, or a desk mic, instead of connected AirPods.</li>
+<li>The Lectures search field stays clear of the window title.</li>
+<li>The landing page is redesigned.</li>
+</ul>
+    </div>
+  </article>
+  <article class="release" id="v0.0.6">
+    <div class="meta">
+      <h2><a href="0.0.6.html"><span class="sr">Lectern </span>0.0.6</a></h2>
+      <time datetime="2026-12-19">December 19, 2026</time>
+    </div>
+    <div class="notes">
+<ul>
+<li>While a lecture is recording, Lectern drafts finished stretches of audio and reuses those words after Stop.</li>
+<li>Models is a marketplace that recommends a draft and an accurate model for this Mac.</li>
+<li>Importing a timetable opens the lecture schedule directly, where the last day of classes can be set.</li>
+</ul>
+    </div>
+  </article>
+  <article class="release" id="v0.0.5">
+    <div class="meta">
+      <h2><a href="0.0.5.html"><span class="sr">Lectern </span>0.0.5</a></h2>
+      <time datetime="2026-12-19">December 19, 2026</time>
+    </div>
+    <div class="notes">
+<ul>
+<li>Lectures lists every recording and shows the selected transcript in the window.</li>
+<li>The Schedule page class list can collapse.</li>
+<li>A timetable photo keeps lecture blocks and leaves tutorials off the lecture schedule.</li>
+<li>The draft pass uses Cohere Transcribe 2.0 Nano, and the overnight pass uses Cohere Transcribe 2.0.</li>
+<li>The update prompt shows that version's release notes.</li>
+</ul>
+    </div>
+  </article>
+  <article class="release" id="v0.0.4">
+    <div class="meta">
+      <h2><a href="0.0.4.html"><span class="sr">Lectern </span>0.0.4</a></h2>
+      <time datetime="2026-12-19">December 19, 2026</time>
+    </div>
+    <div class="notes">
+<p>This is the first release Lectern can install from GitHub.</p>
+<ul>
+<li>Check for Updates reads the signed release feed.</li>
+<li>A newer Lectern downloads and replaces the installed app.</li>
+<li>The relaunch waits if a recording is still being saved.</li>
+</ul>
+    </div>
+  </article>
+</main>
+<footer class="wrap">
+  <a href="../index.html">Website</a>
+  <a href="../guide/index.html">Documentation</a>
+  <a href="../index.html#install">Download</a>
+  <a href="https://github.com/Julian-Schwabecher/lectern/releases">GitHub releases</a>
+</footer>
 </body>
 </html>

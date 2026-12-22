@@ -72,9 +72,9 @@ Content matching works better the more distinctive terms each vocab file has, so
 3. Click **Connect**. Lectern checks the token and lists the classes that token can see.
 4. Click **Make word lists**. Lectern pulls each class's syllabus, files, and pages onto this Mac and writes `Vocab/<course code>.txt` with `@match` names and the terms that appear in only that class.
 
-A word two classes share is left out. **Settings → Dictionary** lists the terms. The documents themselves stay in `Meetings/Canvas/<class>/` (PDFs in `Slides/`, the rest in `Resources/`).
+A word two classes share is left out. **Settings → Dictionary** lists the terms. Canvas writes terms only, with no misheard versions, so with the default Cohere models these lists help Lectern sort recordings but don't change the words of a transcript. Add the misheard versions you see after a colon. Canvas doesn't write an `@folder:` line either: add one if you want [Instructor and Student labels](#copies-in-course-folders). The documents themselves stay in `Meetings/Canvas/<class>/` (PDFs in `Slides/`, the rest in `Resources/`).
 
-The token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac. The token is kept in `~/Library/Application Support/Lectern/canvas-token.json` (readable only by you), and only after Canvas accepts it. A failed Connect leaves the URL and token in the fields.
+The token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists beside your recordings. The token is kept in `~/Library/Application Support/Lectern/canvas-token.json` (readable only by you), and only after Canvas accepts it. A failed Connect leaves the URL and token in the fields.
 
 **Check classes** reads the courses this token can see again. **Disconnect** asks first, then forgets the token. Word lists already written stay.
 
@@ -120,7 +120,7 @@ If `claude` is missing, logged out, offline, throttled, or slower than 90 second
 
 Measured 2026-10-05 on one student's 45 course sessions and 6 non-course recordings:
 
-| | Right | Unsorted | Wrong | Non-course kept out |
+| Sorting by | Right | Unsorted | Wrong | Non-course kept out |
 |---|---|---|---|---|
 | Haiku with the timetable hint | 44 of 45 | 1 | 0 | 6 of 6 |
 | Haiku on content alone | 43 of 45 | 2 | 0 | 6 of 6 |

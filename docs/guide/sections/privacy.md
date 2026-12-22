@@ -2,9 +2,9 @@
 
 See what stays on the Mac, and which optional extras send data elsewhere.
 
-By default, audio and transcripts never leave your Mac. Recording, transcription, speaker labels, lecture naming, and sorting all run on it. Lectern's folder lives in your own iCloud Drive, or in another folder you chose in Set up…. Lectern has no server of its own for those files. There is no subscription and no Lectern account.
+By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files. There is no subscription and no Lectern account.
 
-## Default: everything runs on this Mac
+## Default: everything runs on this Mac {#default-everything-stays-on-this-mac}
 
 With the defaults, every step from the microphone to the transcript runs on this Mac:
 
@@ -13,7 +13,7 @@ With the defaults, every step from the microphone to the transcript runs on this
 - Speaker labels run here, including when a cloud client writes the words.
 - Lecture naming uses Qwen3-0.6B on this Mac. Nothing leaves the Mac for that topic line.
 - Sorting uses the timetable and the class word lists. Unsure files stay unsorted.
-- Canvas documents, once downloaded, stay in `Meetings/Canvas/`.
+- Canvas documents, once downloaded, stay in `Meetings/Canvas/`, beside your recordings.
 - A PDF or PowerPoint deck you attach to a recording stays beside that recording. Lectern uses it as extra context for that lecture.
 
 **Settings → Models** downloads the weights the current choice needs. That download is the model files, and it needs no Hugging Face token. A released Lectern also checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once an hour for a newer GitHub release. Those checks fetch an update feed. They do not send recordings.
@@ -30,7 +30,7 @@ Each of these is off until you turn it on.
 | Settings → Models → Cloud clients | Audio for the assigned pass goes to that transcription API, with up to 40 terms: the class's word list first and then, for the accurate pass, words from an attached deck. Speaker labels still run on this Mac |
 | More settings… → Claude → Sort recordings with Claude Haiku | About 1,000 words of an unsorted transcript go to Claude Haiku, through the Claude Code CLI, and only when the folder and file name do not already name a class. With them go the recording's title, start time and length, which classes met in that weekly slot before, and each class's name, `@about:` line and first 25 terms |
 | More settings… → Claude → Write study notes | The whole transcript goes to Claude to write study notes, with its speakers and times, the slide markers, and the course name and date. The audio stays here |
-| Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac |
+| Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists beside your recordings |
 
 A GPU machine is a computer you name. The audio travels over SSH. A VPN such as Tailscale keeps it off the open internet. See [How transcription works](pipeline.html).
 
