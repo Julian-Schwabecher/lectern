@@ -42,6 +42,8 @@ When the accurate pass is **Off**, the draft stands and the watchdog does not ca
 
 If the log shows `Operation not permitted` on the iCloud folder, open System Settings → Privacy & Security → Full Disk Access and add the agent's Python (`~/Library/Application Support/Lectern/runtime/python/bin/python3`).
 
+If the log shows `cannot read …` or `cannot make …` with the name of a folder, Lectern could not open or make your recordings folder. The rest of the line says why: macOS keeps the folder closed, or the disk it is on is not connected. Until that is put right, new recordings wait, the accurate pass is skipped, and the list of your lectures stays as it was.
+
 The first **Record** asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. **Record system audio** asks for Screen & System Audio Recording (macOS uses that setting for system audio; Lectern saves only the audio, not the screen). If permission was denied, Lectern opens that Settings pane and does not start.
 
 A message that needs seeing, such as unsaved recordings, no microphone access, no permission to record system audio, a failed save or a recording cut short by the lid, appears as a ⚠ item on the menu bar that opens the app.

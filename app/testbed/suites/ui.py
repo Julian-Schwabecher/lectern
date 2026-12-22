@@ -176,6 +176,29 @@ def alone(name: str, about: str, known: str = "", **kw):
     return add
 
 
+@alone("no-python-yet", "Until Lectern's own Python is installed, what needs it says so. Apple's Python is not started in its place.")
+def no_python_yet(box: Box):
+    library(box)
+    none, missing = {"LECTERN_TEST_PYTHON": ""}, "Lectern's Python is missing"
+    report = click_through(box, {"none": [
+        "open-window", "page Models", f"until 5 {missing}", "sees Could not read downloaded models", "close",
+        "page Activity", "click Run now", "page Today", f"until 5 {missing}", "menu"]}, env=none)["none"]
+    passed(report)
+    expect("Python needed" in note(report, "menu"), f"the menu does not say it: {note(report, 'menu')}")
+    box.write("export/Calc_otter_ai.txt", "Limits first.")
+    box.app("--selftest-transfer", box.root / "export", box.out / "import", env=none)
+    expect(missing in (box.out / "import/integrations.txt").read_text(), "the import does not say it")
+
+
+@alone("run-now-without-the-disk", "Run now says why the accurate pass did not run when the disk with the Meetings folder is not connected.")
+def run_now_without_disk(box: Box):
+    disk = box.root / "disk"
+    disk.mkdir(0o555)   # nothing can be made here, as in /Volumes
+    report = click_through(box, {"run": ["open-window", "page Activity", "click Run now",
+                                         f"until 20 Accurate pass skipped: cannot make {disk}"]}, env={"MEETINGS_DIR": disk / "Meetings"})["run"]
+    passed(report)
+
+
 @alone("settings-survive", "What is changed in Settings is still so after the app restarts.")
 def settings_survive(box: Box):
     changes = ["Show the red dot while recording = off", "Show the elapsed time while recording = off"]

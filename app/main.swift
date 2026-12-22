@@ -836,7 +836,7 @@ func namingPreview(_ tokens: [String]) -> String {
 
 /// Download or probe the on-device lecture namer. namer.py finds the Lectern venv.
 func runNamer(_ args: [String]) -> (ok: Bool, output: String, error: String) {
-    let py = pipelinePython()
+    guard let py = pipelinePython() else { return (false, "", noPythonYet) }
     let script = namerScript()
     guard FileManager.default.fileExists(atPath: script.path) else {
         return (false, "", "namer.py is missing (\(script.path))")
@@ -867,7 +867,7 @@ func runNamer(_ args: [String]) -> (ok: Bool, output: String, error: String) {
 
 /// Run models.py (inventory, remove, prune). Cache folders follow FLUIDAUDIO_MODELS and the Hugging Face hub env.
 func runModelsPy(_ args: [String]) -> (ok: Bool, json: [String: Any]?, error: String) {
-    let py = pipelinePython()
+    guard let py = pipelinePython() else { return (false, nil, noPythonYet) }
     let script = modelsScript()
     guard FileManager.default.fileExists(atPath: script.path) else {
         return (false, nil, "models.py is missing (\(script.path))")
@@ -1228,12 +1228,20 @@ func runtimePython() -> String {
     runtimeDir().appendingPathComponent("python/bin/python3").path
 }
 
-/// Lectern's private Python. The system Python is a last resort for in-app tools only.
-func pipelinePython() -> String {
+/// Lectern's private Python, for the tools the app starts itself. Nil while it is not installed: Apple's
+/// /usr/bin/python3 does not stand in for it, because on a Mac without the Command Line Tools that only opens a dialog
+/// which offers to install them. A test copy has no private Python and uses LECTERN_TEST_PYTHON, or Apple's. Empty
+/// means none.
+func pipelinePython() -> String? {
     let runtime = runtimePython()
     if FileManager.default.isExecutableFile(atPath: runtime) { return runtime }
-    return "/usr/bin/python3"
+    guard env["WORK_DIR"] != nil || env["LAUNCH_AGENTS_DIR"] != nil else { return nil }
+    let forTests = env["LECTERN_TEST_PYTHON"] ?? "/usr/bin/python3"
+    return forTests.isEmpty ? nil : forTests
 }
+
+/// Said by a tool that was asked for before the private Python is here.
+let noPythonYet = "Lectern's Python is missing. Lectern downloads it after it opens, which takes a few minutes and needs the network."
 
 func runtimeReady() -> Bool {
     FileManager.default.isExecutableFile(atPath: runtimePython())
@@ -2312,6 +2320,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         runtimeInstallFailed = false
         _ = runInstaller(pipelineDir.appendingPathComponent("install-runtime.sh"), done: { [unowned self] ok in
             self.runtimeInstallFailed = !ok
+            if self.status == noPythonYet { self.status = "" }   // now it is here, or the line below says why not
             if ok {
                 let notes = refreshPipelineAgents()
                 if self.status.isEmpty, !notes.isEmpty { self.status = notes.joined(separator: " ") }
@@ -4871,8 +4880,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             return
         }
+        guard let py = pipelinePython() else {
+            status = noPythonYet
+            statusWindowCache?.noteChange()
+            return
+        }
         let p = Process()
-        let py = pipelinePython()
         p.executableURL = URL(fileURLWithPath: py)
         p.arguments = [script.path, "--nightly", "--force"]
         // The nightly agent's settings (Claude, the folder, advanced values), so a run by hand does what it would.
