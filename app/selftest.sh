@@ -6,9 +6,30 @@
 #                                transfer, cloud, canvas, marks
 set -u
 HERE="${0:A:h}"
-BIN="${LECTERN_BIN:-$HERE/build/Lectern.app/Contents/MacOS/Lectern}"
 OUT="$(mktemp -d "${TMPDIR:-/tmp}/lectern-selftest.XXXXXX")"   # mktemp -d alone does not look at TMPDIR
 OUT="${OUT#/private}"   # as the app writes a path in /var or /tmp
+BIN="${LECTERN_BIN:-}"
+ID=""
+tidy() {
+  rm -rf "$OUT"
+  [[ -n "$ID" ]] || return
+  /usr/bin/defaults delete "$ID" 2>/dev/null
+  rm -rf ~/Library/{Preferences/"$ID".plist,Caches/"$ID",HTTPStorages/"$ID",WebKit/"$ID",Saved\ Application\ State/"$ID".savedState} \
+    "$(getconf DARWIN_USER_CACHE_DIR)$ID"
+}
+trap tidy EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+if [[ -z "$BIN" ]]; then
+  # A copy of the build that is an app of its own. The build shares its settings with the installed Lectern, and the
+  # factory reset check empties them for a moment: stopped right then, it would leave that Lectern without any.
+  ID="com.lectern.selftest.$$"
+  cp -c -R "$HERE/build/Lectern.app" "$OUT/Lectern.app" || { print "Build first: app/build.sh --build-only"; exit 1 }
+  /usr/bin/plutil -replace CFBundleIdentifier -string "$ID" "$OUT/Lectern.app/Contents/Info.plist"
+  /usr/bin/plutil -replace LSUIElement -bool YES "$OUT/Lectern.app/Contents/Info.plist"
+  /usr/bin/codesign --force --sign - --identifier "$ID" "$OUT/Lectern.app" 2>/dev/null
+  BIN="$OUT/Lectern.app/Contents/MacOS/Lectern"
+fi
 export TZ=America/Toronto   # the fixtures have times in UTC, and the checks say what they are in Toronto
 export LECTERN_TEST_LID="${LECTERN_TEST_LID:-open}"
 fail=0
@@ -23,7 +44,7 @@ export MEETINGS_DIR="$OUT/meetings"
 export NAMING_CONFIG="$OUT/naming.json"
 print '{"preset":"current"}' > "$NAMING_CONFIG"
 
-# The reminder's settings as they ship, whatever they are set to on this Mac (the app shares its preferences with this build)
+# The settings as they ship, whatever a check before this one left in them
 SET=(-reminderOn YES -reminderMinutes 10 -micInputUID '' -scheduleCleared NO -menuBarOn YES -menuBarIcon mic -menuBarDotOn YES -menuBarTimeOn YES -menuBarItemRecord YES -menuBarItemSystemAudio YES -menuBarItemClass YES -menuBarItemOneOff YES -menuBarItemMarks YES -menuBarItemProblem YES -menuBarItemOpen YES -menuBarItemQuit YES -menuBarItemMarkFollow YES -menuBarItemMarkMatters YES -menuBarItemMarkDeadline YES -menuBarItemOrder stop,record,systemAudio,class,oneOff,markFollow,markMatters,markDeadline,problem,open,quit -audioQuality standard -recordHotKeyCode -1 -recordHotKeyModifiers 0)
 
 # Dump text for one page, or one pane of Settings: from its [Title] marker to the next page marker.
@@ -981,9 +1002,9 @@ check "transfer ui: an Otter folder previews on Integrations" \
   "$(tgot 'Transfer / Import') $(tgot 'Otter.ai') $(tgot 'Calc') $(tgot 'Calc_otter_ai.mp3') $(tgot 'Calc_transcript.txt') $(tgot 'readme.pdf') $(tgot 'Import')" \
   "yes yes yes yes yes yes yes"
 MEETINGS_DIR="$OUT/meetings" WORK_DIR="$OUT/work" "$BIN" --selftest-transfer "$OUT/transfer-zoom" "$OUT/transfer-zoom-ui"
-TZ="$(cat "$OUT/transfer-zoom-ui/integrations.txt" 2>/dev/null)"
+ZU="$(cat "$OUT/transfer-zoom-ui/integrations.txt" 2>/dev/null)"
 check "transfer ui: a Zoom VTT export is recognised" \
-  "$([[ "$TZ" == *'Zoom'* ]] && print yes || print no) $([[ "$TZ" == *'audio_only.m4a'* ]] && print yes || print no) $([[ "$TZ" == *'.vtt'* ]] && print yes || print no)" \
+  "$([[ "$ZU" == *'Zoom'* ]] && print yes || print no) $([[ "$ZU" == *'audio_only.m4a'* ]] && print yes || print no) $([[ "$ZU" == *'.vtt'* ]] && print yes || print no)" \
   "yes yes yes"
 
 # Live draft cache and the ready marker that skips the Inbox settle wait.
@@ -1217,9 +1238,16 @@ if part marks; then
 # Empty pipeline folders: what the window part puts in its own is not wanted here.
 C="$OUT/caches-marks"; A="$OUT/agents-marks"; mkdir -p "$C" "$A"
 [[ -e "$OUT/watchdog.sh" ]] || print -l '#!/bin/zsh -f' 'print "All good."' > "$OUT/watchdog.sh"
+# These checks are about files and times, so the two recordings below get a tone and not the sound of the room.
+/usr/bin/python3 -c '
+import math, struct, sys, wave
+with wave.open(sys.argv[1], "wb") as f:
+    f.setparams((1, 2, 16000, 0, "NONE", ""))
+    f.writeframes(b"".join(struct.pack("<h", round(8000 * math.sin(i / 6))) for i in range(5 * 16000)))
+' "$OUT/tone.wav"
 # Recording marks: three timestamps beside the saved audio.
 mkdir -p "$OUT/marks"
-"$BIN" --selftest-marks "$OUT/marks"
+LECTERN_FILE_MIC="$OUT/tone.wav" "$BIN" --selftest-marks "$OUT/marks"
 check "marks: the sidecar beside the recording holds the three marks" \
   "$(cat "$OUT/marks/selftest-marks-status.txt" 2>/dev/null | grep -F FAILED >/dev/null && print failed || print ok)" "ok"
 MARKS="$(find "$OUT/marks" -name '*.marks.json' | head -1)"
@@ -1556,7 +1584,7 @@ check "missed: once its transcript is there the class opens it, also when the fi
 
 # The matched class slot, written beside the recording and copied into the transcript JSON.
 mkdir -p "$OUT/slot"
-"$BIN" --selftest-slot "$OUT/slot"
+LECTERN_FILE_MIC="$OUT/tone.wav" "$BIN" --selftest-slot "$OUT/slot"
 check "slot: the sidecar beside the recording holds the matched meeting" \
   "$(cat "$OUT/slot/Calculus-status.txt" 2>/dev/null | grep -F FAILED >/dev/null && print failed || print ok)" "ok"
 SLOT="$(find "$OUT/slot" -name '*.slot.json' | head -1)"
@@ -1565,6 +1593,5 @@ check "slot: course, lecture, room, class, and a scheduled start" \
   "MATH101,lecture,Hall 1130,Calculus,true"
 fi  # part marks
 
-rm -rf "$OUT"
 (( fail )) && { print "selftest: FAILED"; exit 1 }
 print "selftest: OK"

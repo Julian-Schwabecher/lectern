@@ -28,7 +28,7 @@ PANES = {   # of the Settings window
     "Integrations": ["Drop an export here", "Canvas URL", "Access token"],
 }
 SIZES = {"default": "900x640", "small": "720x480", "large": "1500x950"}
-PANE_SIZES = {"default": "700x620", "small": "620x360", "large": "860x950"}   # Settings gets no narrower or wider
+PANE_SIZES = {"default": "700x620", "small": "620x360", "large": "860x800"}   # Settings gets no narrower or wider, and no taller than the screen
 
 
 def library(box: Box) -> None:
@@ -102,7 +102,12 @@ def faults(path: Path, but: str = "no such text") -> dict[str, list[str]]:
 
 def tidy(report: dict) -> None:
     passed(report)
-    same(faults(next(report["folder"].glob("*.audit.json"))), {}, "layout faults")
+    path, steps = next(report["folder"].glob("*.audit.json")), [s["step"] for s in report["steps"]]
+    audit = load_json(path)
+    same(audit["look"], "dark" if "appearance dark" in steps else "light", "the look the page had")
+    asked = [s.split()[1] for s in steps[:steps.index("audit")] if s.startswith("resize ")]
+    same([audit["size"]] if asked else [], asked, "the size the page had")
+    same(faults(path), {}, "layout faults")
 
 
 for page in [*PAGES, *PANES]:
@@ -111,7 +116,7 @@ for page in [*PAGES, *PANES]:
         # `resize` changes the window in front, so the page comes first. It is opened again at that size.
         ui(f"layout-{page.lower()}-{size}", [f"page {page}", f"resize {wh}", f"page {page}", "audit", f"resize {sizes['default']}"],
            "No text is cut off, nothing overlaps or leaves the window, and every button has a name.", tidy)
-    ui(f"dark-{page.lower()}", [f"page {page}", "appearance dark", "audit", "appearance light"],
+    ui(f"dark-{page.lower()}", ["appearance dark", f"page {page}", "audit", "appearance light"],
        "In dark mode every label still stands out from the window.", tidy)
 
 ui("lecture-list", ["page Lectures", f"rows {len(LECTURES)}", *(f"row {s['id']}" for s in LECTURES)],

@@ -9,11 +9,12 @@ app/testbed.sh 'flow-*' ui-page-models these cases
 app/testbed.sh --failed                what failed the last time it ran
 app/testbed.sh --all                   also the suites that need the speech models or the microphone
 app/testbed.sh --coverage              and list the code no case reaches
+app/testbed.sh --part 1/3              every third case, so that three Macs share a run
 app/testbed.sh --known                 the bugs that cases have found and that are not fixed yet
 app/testbed.sh --list
 ```
 
-It needs the Command Line Tools and `ffmpeg`. The lecture clips come from `python3 app/testdata/lectures/fetch.py`; without them the cases that play a clip are skipped, and the report counts them.
+It needs the Command Line Tools and `ffmpeg`. The lecture clips come from `python3 app/testdata/lectures/fetch.py`; without them the cases that play a clip are skipped, and the report counts them. GitHub runs all of it on three of its own Macs for every push (`.github/workflows/mac-tests.yml`), without the clips.
 
 ## What each suite covers
 
@@ -42,7 +43,7 @@ Not covered: the look of a page beyond the layout faults that `audit` finds, mac
 
 ## While it runs
 
-The windows a case opens are invisible, take no focus, make no sound and put nothing in the Dock or the menu bar (`uitestStayOutOfTheWay` in `app/uitest.swift`). `guard-out-of-the-way` fails when that breaks. The run has a low priority, so other work on the Mac goes first. Ctrl-C or a kill ends it with everything it started, and the next run removes what a crash left behind. Every process a case starts is ended with it, including what the app starts by itself.
+The windows a case opens are invisible, take no focus, make no sound and put nothing in the Dock or the menu bar (`uitestStayOutOfTheWay` in `app/uitest.swift`). `guard-out-of-the-way` fails when a window shows, takes the focus or gets a Dock icon. Sound and the menu bar have no check. Nothing listens to the room: a case that records gets a sound file. What a Mac plays is recorded only on GitHub's. The run has a low priority, so other work on the Mac goes first. Ctrl-C or a kill ends it with everything it started, and the next run removes what a crash left behind. Every process a case starts is ended with it, including what the app starts by itself.
 
 Everything runs in the time zone of Toronto, wherever the Mac is. `TZ=Asia/Tokyo app/testbed.sh` tries another one. `BED_RESULTS=<folder>` puts the results elsewhere, for two runs at a time. What the whole Mac has only once, such as the global shortcut, is used by one case at a time (`alone` in `bed.py`), also between two runs. If the installed Lectern has ⌃⌥⌘R as its shortcut, quit it first: `selftest-controls` fails while another app holds those keys.
 
@@ -104,7 +105,7 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `switch Row title = off`, `switched Row title = off` | Sets a switch, or checks it. |
 | `choose Quality = Standard (96 kbps)`, `chosen …` | Picks from a menu, or checks what is picked. |
 | `type Canvas URL = https://…`, `type End of classes = 2026-12-18` | Fills in a field, or the date beside a checkbox. |
-| `answer Reset`, `dialog text` | Names the button that closes the next dialog (it is cancelled otherwise), or checks what the last dialog said. |
+| `answer Reset`, `dialog text` | Names the button that closes the next dialog (it is cancelled otherwise), or checks what the dialog of the step before said. |
 | `sees text`, `refute text`, `until 5 text` | The page, sheet or window in front says this, or will within 5 seconds; `refute`: no window does. The sidebar does not count: it says the same beside every page. |
 | `open-window` | Opens the window as a click on the Dock icon does, still out of sight. It then keeps itself up to date and shows the draft card. |
 | `refresh` | What the window does every 15 seconds while it is open. |
@@ -117,9 +118,9 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `open-lecture 0`, `seek-word` | Opens a lecture, and clicks one of its words. |
 | `sweep-list` | Drags the edge of the list over all its widths and checks the rows at each. |
 | `record`, `stop`, `mark deadline`, `wait 500` | A recording from the sound file in `LECTERN_FILE_MIC`. Without that file nothing is recorded: a script never gets to the microphone. |
-| `resize 720x480`, `appearance dark` | The size of the window in front, and the look of the windows. |
-| `snapshot name`, `picture name`, `dump name` | The page, the window in front, or every word and control as JSON: the windows from the front, the sidebar, the draft card, the list with its headings, and the text of the open lecture. |
-| `hidden` | Checks that nothing of this is on the screen, has the focus or is in the Dock. |
+| `resize 720x480`, `appearance dark` | The size of the window in front, and the look of every window. It is light until then. |
+| `snapshot name`, `picture name`, `dump name` | A picture of the page or of the window in front, always light, or every word and control as JSON: the windows from the front, the sidebar, the draft card, the list with its headings, and the text of the open lecture. |
+| `hidden` | Checks that no window of this was or is on the screen, and that it has no focus and no place in the Dock. |
 | `audit name` | Layout faults of the window in front as JSON: text cut off or too faint, things that overlap or leave the window, buttons without a name. |
 
 Every step records `ms` and `cpuMs`. Time limits go on `cpuMs`, because other work on the Mac stretches `ms`.

@@ -917,6 +917,7 @@ def record_chosen_folder(box: Box):
 
 CONTENTS = BUILT_APP / "Contents"
 BUNDLED = CONTENTS / "Resources/Pipeline"
+HAS_SPEECH = (REPO / "vendor/FluidAudio").exists()   # build.sh puts fluidaudiocli in the app only then; GitHub's Macs do without
 SITE = "https://julian-schwabecher.github.io/lectern/"
 CODE = "https://github.com/Julian-Schwabecher/lectern/"
 SPARKLE = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
@@ -967,7 +968,8 @@ def minimum_macos(box: Box):
         if not needs or numbers(needs[1]) > numbers(promised):
             wrong.append(f"{name} needs {needs[1] if needs else 'another processor'}")
     same(wrong, [], f"programs that do not run on macOS {promised}")
-    expect({"MacOS/Lectern", "MacOS/embed", "MacOS/fluidaudiocli"} <= {str(p.relative_to(CONTENTS)) for p in programs()}, "a program is missing")
+    wanted = {"MacOS/Lectern", "MacOS/embed", *(["MacOS/fluidaudiocli"] if HAS_SPEECH else [])}
+    same(sorted(wanted - {str(p.relative_to(CONTENTS)) for p in programs()}), [], "programs the app does not have")
     for page in (REPO / "README.md", DOCS / "guide/sections/install.md", DOCS / "index.html"):
         expect(f"macOS {promised.split('.')[0]} or later" in page.read_text(), f"{page.name} promises another macOS")
 
@@ -1023,7 +1025,8 @@ def pipeline_starts(box: Box):
     code = ("import importlib, sys; sys.path.insert(0, sys.argv[1]); m = {n: importlib.import_module(n) for n in sys.argv[2:]}; "
             "print(m['transcribe_meetings'].FLUIDAUDIO, m['models'].CATALOG_PATH, sep='\\n')")
     said = box.run([RUN.python, "-c", code, BUNDLED, *sorted(p.stem for p in BUNDLED.glob("*.py"))], env=own).stdout
-    same(said.splitlines(), [str(CONTENTS / "MacOS/fluidaudiocli"), str(BUNDLED / "models.json")], "the speech models' program and the model list it uses")
+    speech = CONTENTS / "MacOS/fluidaudiocli" if HAS_SPEECH else BUNDLED / "vendor/FluidAudio/.build/release/fluidaudiocli"
+    same(said.splitlines(), [str(speech), str(BUNDLED / "models.json")], "the speech models' program and the model list it uses")
 
 
 @case("package", "icons")
@@ -1038,7 +1041,8 @@ def icons(box: Box):
 
 
 @case("package", "no-builder-paths",
-      known="fluidaudiocli holds one source path from the builder's home folder, with the user name (the author's full name is public in the repo anyway)")
+      known="fluidaudiocli holds one source path from the builder's home folder, with the user name (the author's full name is public in the repo anyway)"
+      if HAS_SPEECH else "")
 def no_home_paths(box: Box):
     "Nothing in the app says where on the builder's Mac it was made."
     found = {str(p.relative_to(CONTENTS)): sorted(set(re.findall(rb"/Users/" + REAL_HOME.name.encode() + rb"/[ -~]*", p.read_bytes())))

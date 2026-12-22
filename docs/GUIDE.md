@@ -517,6 +517,10 @@ labs, office hours and the like are left out.
   install scripts, the recorder when the lid closes or the app dies, and every page
   of the window. `app/testbed/README.md` says what each suite covers and how to add
   a case.
+  GitHub runs the test bed on three of its own Macs for every push
+  (`.github/workflows/mac-tests.yml`), so it need not run on yours: `gh run watch` follows
+  a run, `gh run download` fetches its logs and pictures. The cases that play a lecture
+  clip are skipped there. Models and the microphone are only tested on a real Mac.
   `open -a Lectern --args --test-reminder` shows a sample banner for
   20 s; its Record button only writes a log line.
 

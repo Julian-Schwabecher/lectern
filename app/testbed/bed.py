@@ -53,6 +53,7 @@ GUARD_TAG = f"lectern-bed-guard-{os.getpid()}"
 os.environ.setdefault("TZ", "America/Toronto")
 time.tzset()
 OWN_FOLDERS = ("Caches", "HTTPStorages", "Saved Application State", "WebKit")  # where macOS keeps things per bundle ID
+GRAPHICS = Path(os.confstr(65538) or tempfile.gettempdir())   # and what it compiled to draw an app's windows (_CS_DARWIN_USER_CACHE_DIR)
 
 
 class Skip(Exception):
@@ -244,11 +245,14 @@ def running(pid: int) -> bool:
 def forget_workers() -> None:
     """What macOS keeps for the test copies of the app, outside their sandboxes."""
     library = REAL_HOME / "Library"
-    names = [(p.stem, re.match(r".*\.r(\d+)w\d+$", p.stem)) for p in (library / "Preferences").glob(f"{BUNDLE_ID}.r*.plist")]
-    killed = [name for name, run in names if run and not running(int(run[1]))]
-    for bundle_id in [*_workers, *killed]:
-        forget_preferences(bundle_id)
-        (library / "Preferences" / f"{bundle_id}.plist").unlink(missing_ok=True)
+    left = {p.name.removesuffix(".plist") for folder in (library / "Preferences", GRAPHICS) for p in folder.glob(f"{BUNDLE_ID}.r*")}
+    killed = [name for name in left if (run := re.fullmatch(r".*\.r(\d+)w\d+", name)) and not running(int(run[1]))]
+    for bundle_id in {*_workers, *killed}:
+        settings = library / "Preferences" / f"{bundle_id}.plist"
+        if bundle_id in _workers or settings.exists():
+            forget_preferences(bundle_id)
+            settings.unlink(missing_ok=True)
+        shutil.rmtree(GRAPHICS / bundle_id, ignore_errors=True)
         for folder in OWN_FOLDERS:
             shutil.rmtree(library / folder / bundle_id, ignore_errors=True)
             shutil.rmtree(library / folder / f"{bundle_id}.savedState", ignore_errors=True)
@@ -460,6 +464,7 @@ class Box:
         for proc in self._started:
             if proc.poll() is None:
                 self.stop(proc)
+            RUN.live.discard(proc.pid)   # macOS gives the number to another process one day
         for group in self._left:
             if _alive(group):
                 os.killpg(group, signal.SIGKILL)

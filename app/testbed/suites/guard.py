@@ -101,6 +101,22 @@ def broken_suite(box: Box):
     same(json.loads(said.stdout), [["a_mistake-loads", "b_late-loads", "c_exit-loads", "d_empty-loads", "e_twice-loads"], ["good-one"]], "broken suites, and cases")
 
 
+@case("guard", "parts-of-a-run")
+def parts(box: Box):
+    "Macs that share a run have every case between them, each once, even when they list the cases in a different order."
+    import run
+    cases = [Case("guard", f"guard-sample-{n}", None) for n in "hbdafceg"]
+    taken = [[c.id for c in run.share(cases[::order], f"{n}/3")] for n, order in ((1, 1), (2, -1), (3, 1))]
+    same(sorted(sum(taken, [])), sorted(c.id for c in cases), "the cases of the three parts together")
+    same([len(ids) for ids in taken], [3, 3, 2], "how many each part has")
+    for wrong in ("0/3", "4/3", "3", "a/b"):
+        try:
+            run.share(cases, wrong)
+        except SystemExit:
+            continue
+        raise AssertionError(f"--part {wrong} was accepted")
+
+
 @case("guard", "odd-sandbox")
 def odd_sandbox(box: Box):
     """A case that locks a folder, makes a pipe and leaves two processes behind is reported like any other, and all of

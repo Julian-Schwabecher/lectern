@@ -7,6 +7,7 @@
     app/testbed.sh --failed            what failed the last time it ran
     app/testbed.sh --all               also the suites that need the models or the microphone
     app/testbed.sh --coverage          and list the code no case reaches
+    app/testbed.sh --part 1/3          every third case, so that three Macs share a run
     app/testbed.sh --list
 """
 from __future__ import annotations
@@ -89,6 +90,16 @@ def select(args: argparse.Namespace, state: dict, broken: set[str]) -> list[Case
     return chosen
 
 
+def share(cases: list[Case], part: str) -> list[Case]:
+    """The cases that part "2/3" of a run takes: every third one, so each part has some of every suite.
+    Counted in order of name: a suite may list its cases in another order on another Mac."""
+    found = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", part)
+    if not found or int(found[1]) > int(found[2]):
+        sys.exit(f"--part is written as 1/3, 2/3 or 3/3, not {part}.")
+    mine = set(sorted(c.id for c in cases)[int(found[1]) - 1::int(found[2])])
+    return [c for c in cases if c.id in mine]
+
+
 def stale_build() -> str:
     """Why the built app is not the code in this folder, or ''. An old build passes or fails for the wrong reason."""
     if not RUN.binary.exists():
@@ -160,12 +171,14 @@ class GuardWatch:
     """Listens for writes the guard refused, so a case that shrugs off the refusal is still reported."""
 
     def __init__(self) -> None:
-        self.log = tempfile.NamedTemporaryFile("w+", suffix=".log", delete=False)
+        self.log = open(RUN.folder / "guard.log", "w+")
         self.proc = subprocess.Popen(
             ["/usr/bin/log", "stream", "--style", "compact", "--predicate", f'eventMessage CONTAINS "{bed.GUARD_TAG}"'],
             stdout=self.log, stderr=subprocess.DEVNULL)
-        # The log takes a moment to connect, and a listener that hears nothing would pass every run. So it has to hear this.
         self.heard = False
+
+    def connect(self) -> None:
+        """The log takes a moment to connect, and a listener that hears nothing would pass every run. So it has to hear this."""
         probe = bed.REAL_SUPPORT.parent / ".guard-probe"
         for _ in range(40):
             subprocess.run(["/usr/bin/sandbox-exec", "-f", str(RUN.guard), "/usr/bin/touch", str(probe)], capture_output=True)
@@ -230,6 +243,7 @@ def main() -> int:
     parser.add_argument("--failed", action="store_true", help="rerun what failed the last time it ran")
     parser.add_argument("--known", action="store_true", help="the known bugs, as each case last found them")
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--part", help="1/3 for the first of three Macs that share a run")
     parser.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 2))
     parser.add_argument("--build", action="store_true", help="build the app first when the code is newer")
     parser.add_argument("--stale-ok", action="store_true", help="test the app as built, even if the code is newer")
@@ -246,6 +260,8 @@ def main() -> int:
         # What failed may be in the suite that no longer loads, so --failed keeps every broken one.
         broken = [r for r in broken if args.failed or r["suite"] in args.targets]
     chosen = select(args, state, {r["suite"] for r in broken})
+    if args.part:
+        chosen = share(chosen, args.part)
     if args.list:
         for c in chosen:
             print(f"{c.suite:12} {c.id:44} {c.about.splitlines()[0] if c.about else ''}")
@@ -293,6 +309,7 @@ def main() -> int:
     report, watch = Report(), GuardWatch()
     report.add(broken)
     try:
+        watch.connect()
         batches: dict = {}
         for c in chosen:
             if c.batch:
@@ -300,23 +317,19 @@ def main() -> int:
         single = [c for c in chosen if not c.batch]
         # Longest first, so one slow case does not run alone at the end.
         together = sorted((c for c in single if not c.serial), key=lambda c: -state.get(c.id, {}).get("ms", 0))
-        with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-            jobs = [pool.submit(run_case, c) for c in together]
-            jobs += [pool.submit(run_batch, group) for group in batches.values() if not group[0].serial]
-            try:
-                for job in as_completed(jobs):
-                    report.add(job.result())
-            except BaseException:   # Ctrl-C or a kill: do not work through the rest of the list first
-                for job in jobs:
-                    job.cancel()
-                bed.stop_everything()
-                raise
-        for group in batches.values():
-            if group[0].serial:
-                report.add(run_batch(group))
-        for c in single:
-            if c.serial:
-                report.add(run_case(c))
+        # The serial ones come after all the others, one at a time.
+        for serial, cases, workers in ((False, together, max(1, args.jobs)), (True, [c for c in single if c.serial], 1)):
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                jobs = [pool.submit(run_case, c) for c in cases]
+                jobs += [pool.submit(run_batch, group) for group in batches.values() if group[0].serial == serial]
+                try:
+                    for job in as_completed(jobs):
+                        report.add(job.result())
+                except BaseException:   # Ctrl-C or a kill: do not work through the rest of the list first
+                    for job in jobs:
+                        job.cancel()
+                    bed.stop_everything()
+                    raise
         report.add([watch.verdict()])
         if recorder:
             recorder.report()
@@ -324,6 +337,7 @@ def main() -> int:
         watch.close()
         bed.forget_workers()
         if args.keep:
+            RUN.guard.unlink(missing_ok=True)   # by which the next run would know the folder, and clear it away
             print(f"sandboxes: {RUN.folder}")
         else:
             shutil.rmtree(RUN.folder, ignore_errors=True)
