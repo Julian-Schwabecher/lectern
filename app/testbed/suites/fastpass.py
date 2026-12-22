@@ -241,13 +241,13 @@ def word_lists_any_case(box: Box):
 
 @case("fastpass", "words-that-overlap")
 def words_that_overlap(box: Box):
-    "Where the model's word times run into each other, as Parakeet's do, the next subtitle waits for the one before it to go."
+    "Where the model's word times run into each other, as Parakeet's do, a subtitle waits for the one before it, and stays as long as it was said."
     box.plan("fluidaudiocli", {"words": [["Wait.", 0.0, 1.4, 0.9], ["Yes.", 1.2, 1.3, 0.9], ["Look", 1.25, 2.2, 0.9], ["here.", 2.3, 2.8, 0.9]]})
     drop(box)
     go(box)
     same([tuple(c.split("\n")[1:]) for c in (box.transcripts / f"Calculus/{REC}.srt").read_text().strip().split("\n\n")],
-         [("00:00:00,000 --> 00:00:01,400", "Speaker 1: Wait."), ("00:00:01,400 --> 00:00:01,440", "Speaker 1: Yes."),
-          ("00:00:01,440 --> 00:00:02,800", "Speaker 1: Look here.")], "the subtitles")
+         [("00:00:00,000 --> 00:00:01,400", "Speaker 1: Wait."), ("00:00:01,400 --> 00:00:01,500", "Speaker 1: Yes."),
+          ("00:00:01,500 --> 00:00:02,800", "Speaker 1: Look here.")], "the subtitles")
 
 
 @case("fastpass", "draft-model-v2")
