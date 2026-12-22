@@ -22,7 +22,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from bed import APP, BUILT_APP, REAL_HOME, REPO, RUN, Box, Skip, case, expect, load_json, same, tone
+from bed import APP, BUILT_APP, REAL_HOME, REPO, RUN, Box, Skip, case, checked, expect, load_json, same, tone
 
 DOCS = REPO / "docs"
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
@@ -350,7 +350,8 @@ def install_ampersand(box: Box):
     mac(box)
     script = shutil.copy(WATCHDOG, box.write("R&D/watchdog.sh", ""))
     box.run(["/bin/zsh", "-f", script, "--install"])
-    same(installed(box), agent_plist(script), "the agent")
+    with checked():
+        same(installed(box), agent_plist(script), "the agent")
 
 
 @case("watchdog", "dry-run-uses-the-chosen-thresholds",
@@ -566,7 +567,8 @@ def tools_update(box: Box):
     command = tools_installer(box)
     box.run(command)
     release_upstream(box, "2.0-nano")
-    box.run(command)
+    with checked():
+        box.run(command)
     same(box.run([box.root / CLI]).stdout, "models: 2.0-nano\n", "the program after the update")
     same((box.root / "repo/vendor/FluidAudio" / SERVE_SOURCE).read_text().count(SERVE), 1, "times --serve was added")
 
@@ -723,7 +725,8 @@ def half_python(box: Box):
     tar = stub(box, "tar", '/usr/bin/tar "$@"; rm -rf ~/Library/Application\\ Support/Lectern/runtime/python/lib; print -u2 "tar: Write failed: No space left on device"; exit 1')
     box.run(command, ok=False)
     tar.unlink()
-    box.run(command)
+    with checked():
+        box.run(command)
     works(box)
 
 
@@ -735,7 +738,8 @@ def half_ffmpeg(box: Box):
     cp = stub(box, "cp", 'if [[ "$2" != */runtime/bin/ffmpeg ]]; then exec /bin/cp "$@"; fi\n/bin/cp "$1" "$2"; print "exit 1" > "$2"; print -u2 "cp: $2: No space left on device"; exit 1')
     box.run(command, ok=False)
     cp.unlink()
-    box.run(command)
+    with checked():
+        box.run(command)
     works(box)
 
 
@@ -789,7 +793,8 @@ def half_venv(box: Box):
     broken = box.write("calls/no-pip", "")
     box.run(command, ok=False)
     broken.unlink()
-    box.run(command)
+    with checked():
+        box.run(command)
 
 
 @case("install", "accurate-too-old")
