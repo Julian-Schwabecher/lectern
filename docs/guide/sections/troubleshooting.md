@@ -22,7 +22,7 @@ Record-reminder lines start with `record-reminder:`. Watchdog findings are `watc
 
 - an agent of the pipeline (`meeting-transcriber`, `.nightly`, and on older installs `voicememo-import` and `voicememo-sync`) isn't loaded or its last run failed. Exit 78 means launchd could not start the program at all, as in the 2026-10-13 outage;
 - the fast pass hasn't finished a run for an hour (`STALE_MINUTES`) while the Mac has been awake;
-- the fast pass or the accurate pass is running but has got nowhere for 6 hours, counted while the Mac is awake. Nothing else is transcribed until that run ends, and restarting the Mac ends it;
+- the fast pass or the accurate pass is running but has got nowhere for 6 hours, counted while the Mac is awake. Until that run ends, no new recording gets a draft, or no draft gets its accurate version. Restarting the Mac ends it;
 - a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`);
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave the Mac open and plugged in overnight, or run the accurate pass by hand with `./transcribe_meetings.py --nightly --force [--limit N]`. When a cloud client does that pass, the message names it.
 
@@ -83,9 +83,9 @@ Use faad2 2.11.4, as here, and not the one from Homebrew: since version 2.12 it 
 
 A lecture is saved in one go: the new files are written in full beside the old ones, and only then take their places. Until then the draft is the lecture.
 
-- **The disk is full.** Nothing changes. A draft stays a draft, and a later accurate pass does the lecture again. A new recording that can't be saved moves to `Failed/` and you get a notification. Make room, and move it back into `Inbox/`.
-- **Lectern, or the Mac, is stopped in the middle.** The next run finishes what was being saved, or starts that lecture again. You don't have to do anything.
-- **One lecture can't be done**, because its files are damaged, say, or because the model hears next to nothing in it or doesn't finish. The log names it, its draft stays, and the others go on. The accurate pass on this Mac tries it again after the others, three times in all. Then it waits until the next night, and after that it tries every second night. **Run now** on **Activity** tries it at once.
+- **The disk is full.** Nothing changes. A draft stays a draft, and a later accurate pass does the lecture again. A new recording that can't be saved moves to `Failed/` and you get a notification. Make room, and move it back into `Inbox/`. Its marks, class and slides follow by themselves.
+- **Lectern, or the Mac, is stopped in the middle.** The next run finishes what was being saved, or starts that lecture again. You don't have to do anything. If you renamed the class's folder in the meantime, a new recording can stay out of the list for a day, and is then transcribed again.
+- **One lecture can't be done**, because its files are damaged, say, or because the model hears next to nothing in it or isn't done after an hour (or three times the lecture's length, if that is longer). The log names it, its draft stays, and the others go on. The accurate pass on this Mac tries it again after the others, three times in all. Then it waits until the next night, and after that it tries every second night. **Run now** on **Activity** tries it at once.
 - **The course folder is away**, on a disk that is not connected, say. The lecture is saved in `Meetings/Transcripts/`, and each later run tries to make the copy.
 
 ### Lectures that 0.0.18 and older lost
@@ -98,7 +98,7 @@ If only the draft and the recording are left, you may have deleted the lecture y
 ./transcribe_meetings.py --bring-back --dry-run
 ```
 
-`./transcribe_meetings.py --bring-back` puts all of them back, and with a name in quotes only that one: `./transcribe_meetings.py --bring-back "2026-11-04 14.10 Calculus"`. To delete a lecture for good, delete its `.fast` files too.
+`./transcribe_meetings.py --bring-back` puts all of them back, and with a name in quotes only that one: `./transcribe_meetings.py --bring-back "2026-11-04 14.10 Calculus"`. It needs the lecture's recording, and it leaves alone what was changed in the last hour. To delete a lecture for good, delete its `.fast` files too.
 
 A draft can have been cut off as well, and then there is nothing to put back. `--bring-back` names such a lecture. Move its recording from `Meetings/Processed/` into `Meetings/Inbox/`, and it is transcribed again.
 

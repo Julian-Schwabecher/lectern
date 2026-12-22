@@ -4,12 +4,13 @@ import os
 import shutil
 
 from bed import Box, case, expect, load_json, same, tone
-from suites import questions, remote
+from suites import questions, remote, tools
 from suites.nightly import ANSWER, LONG, NEWEST, NIGHT, NOTES_ON, STEM, accurate, course, draft, family, long_draft, named, turn
 
 # Runs one command of the pipeline again and again, from the same files each time. The first time it counts the changes the
 # command makes on the disk. Then it is stopped before each of them in turn ("killed"), or finds the disk full for that one
-# ("failed") or from there on ("full"). After each it looks at what is there, runs the command again, and looks again.
+# ("failed") or from there on ("full"), or may not do that one and the next, nor that one when it tries again ("refused").
+# After each it looks at what is there, runs the command again, and looks again. After a stop that next run is stopped as well.
 SWEEP = r'''
 import errno, re, shutil, signal, time
 import transcribe_meetings as tm
@@ -28,10 +29,14 @@ def go(args, stop=0):
     pid = os.fork()
     if pid:
         return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) if hasattr(os, "waitstatus_to_exitcode") else os.waitpid(pid, 0)[1]
-    n = 0
-    def step():
+    n, refused = 0, []
+    def step(*what):
         nonlocal n
         n += 1
+        if how == "refused" and stop and (n in (stop, stop + 1) or what in refused):
+            if n == stop:
+                refused.append(what)
+            raise OSError(errno.EPERM, "Operation not permitted")
         if how == "killed" and n == stop:
             os.kill(os.getpid(), signal.SIGKILL)
         if stop and (how == "failed" and n == stop or how == "full" and n >= stop):
@@ -47,13 +52,13 @@ def go(args, stop=0):
         if any(path.startswith(f"{f}/") for f in folders) and not path.endswith(".lock"):
             if how == "full" and event in ("os.remove", "os.rename", "os.utime", "os.rmdir"):
                 return   # these take no room
-            step()
+            step(event, *map(str, a[:2]))
     code = 70
     try:
         with open(said, "a") as log:
             os.dup2(log.fileno(), 1), os.dup2(log.fileno(), 2)
         flush = tm.to_disk
-        tm.to_disk = lambda f: (step(), flush(f))   # stopped in the middle of a file
+        tm.to_disk = lambda f: (step(f.name), flush(f))   # stopped in the middle of a file
         sys.addaudithook(watch)
         sys.argv = ["transcribe_meetings.py", *args]
         code = tm.main() or 0
@@ -92,7 +97,7 @@ def unlike(now, want):
 
 def tree():
     return {str(p.relative_to(f.parent)): tell(p) for f in folders for p in sorted(f.rglob("*"))
-            if p.is_file() and not re.search(r"\.(lock|status|ready|ran|job)$|^\.DS_Store$|notes\.failed$|-tries\.json$|^index\.json$|^\.(index\.json|meeting-transcriber[a-z.-]*)\.\d+$", p.name)}
+            if p.is_file() and not re.search(r"\.(lock|status|ran|job|asked)$|^meeting-transcriber\.ready$|^\.DS_Store$|notes\.failed$|-tries\.json$|^index\.json$|^\.(index\.json|meeting-transcriber[a-z.-]*)\.\d+$", p.name)}
 
 def lectures():
     return sorted(str(j.relative_to(tm.TRANSCRIPTS)) for j, _ in tm.all_lectures())
@@ -123,6 +128,8 @@ for stop in range(part, steps + 1, parts):
         wrong.append(f"{where}: in the list are only {lectures()}, without {was - known()}")
     if sorted(set(recordings())) != sorted(set(sounds)):
         wrong.append(f"{where}: recordings are {recordings()}")
+    if how == "killed":
+        go(command, 1 + tried % 3)   # and once more, while the next run finishes what this one was saving
     for args in given["again"] or [command]:   # what a user does about it, and the next run
         failed = tm.MEETINGS_DIR / "Failed"
         for p in sorted(failed.rglob("*")) if failed.is_dir() else []:
@@ -163,7 +170,8 @@ def new_recording(box: Box, *how):
     box.plan("fluidaudiocli", {"text": "Today we define the derivative."})
     tone(box.inbox / f"{STEM}.m4a", 2)
     box.json(f"meetings/Inbox/{STEM}.marks.json", {"marks": [{"t": 1.0, "label": "this matters"}]})
-    box.write(f"meetings/Inbox/{STEM}.ready", "")
+    box.write(f"meetings/Inbox/{STEM}.m4a.ready", "")
+    box.write(f"meetings/Inbox/{STEM}.draft.json", "{}")
     same(sweep(box, *how)["lectures"], [f"Calculus/{STEM}.json"], "the lecture")
 
 
@@ -173,6 +181,41 @@ def finished_overnight(box: Box, *how):
     draft(box)
     same([f for f in sweep(box, *how, "--nightly")["files"] if ".fast." in f],
          [f"meetings/Transcripts/Calculus/{f}" for f in family(STEM) if ".fast." in f], "the kept draft")
+
+
+def set_aside(box: Box, *how):
+    "Whatever happens while a recording that can't be transcribed goes to Failed, it is there or in the Inbox, and put back it takes its marks along."
+    course(box, words="@match: Calc, MATH101\n")
+    box.plan("fluidaudiocli", {"fail": {"transcribe": "out of memory"}})
+    tone(box.inbox / f"{STEM}.m4a", 2)
+    box.json(f"meetings/Inbox/{STEM}.marks.json", {"marks": [{"t": 1.0, "label": "this matters"}]})
+    box.write(f"meetings/Inbox/{STEM}.m4a.ready", "")
+    same(sorted(sweep(box, *how, env={"MODEL_FAST": "v2", "MODEL_ACCURATE": "off"})["files"])[:3],
+         [f"meetings/Failed/{STEM}.{e}" for e in ("m4a", "m4a.ready", "marks.json")], "what is in Failed")
+
+
+def text_imported(box: Box, *how):
+    "Whatever happens while an imported text becomes a lecture, it becomes one, and not two."
+    course(box, words="@match: Calc, MATH101\n")
+    text = box.write("meetings/Inbox/2026-11-04 Calculus.txt", "Speaker 1: Today we define the derivative.\n")
+    box.json("meetings/Inbox/Week 1.lectern-import.json", {"title": None, "source": "auto", "transcript": str(text), "summary": None, "extras": []})
+    same(sweep(box, *how, env={"MODEL_FAST": "v2", "MODEL_ACCURATE": "off"})["lectures"], ["Calculus/2026-11-04 Calculus.json"], "the lecture")
+
+
+def given_a_topic(box: Box, *how):
+    "Whatever happens while a finished lecture gets its topic, it is in the list, and the next run gives it the topic."
+    course(box)
+    draft(box, turns=[turn(0, 4, "Today we use the chain rule on a function of a function.")])
+    box.plan("venv-python", {"print": {"--topic": "Chain rule"}})
+    same(sweep(box, *how, "--nightly", env={"NAMER": "1"})["lectures"], [f"Calculus/{STEM} – Chain rule.json"], "the lecture")
+
+
+def slides_matched(box: Box, *how):
+    "Whatever happens while a deck is matched to a lecture, it stays in the list, and the next run finishes it."
+    course(box, "Physics")
+    tools.with_decks(box, tools.pptx(box.root / "week 7.pptx", tools.DECK))
+    box.pipeline("--publish-all")
+    sweep(box, *how, "--slides")
 
 
 def study_notes(box: Box, *how):
@@ -261,10 +304,51 @@ def from_the_gpu(box: Box, *how):
     same(len(sweep(box, *how, "--nightly", folders=("meetings", "caches", "home", "host"), env=remote.ENV)["lectures"]), 1, "lectures")
 
 
+@case("saving", "class-folder-gone-after-a-stop")
+def folder_gone(box: Box):
+    "Stopped after the recording had moved, and then the class's folder is renamed or can't be reached: the next runs try again, and after a day the recording is done once more."
+    box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    course(box, words="@match: Calc, MATH101\n")
+    box.plan("fluidaudiocli", {"text": "Today we define the derivative."})
+    folder = box.transcripts / "Calculus"
+    listed = lambda: sorted(p.name for p in folder.glob("*.json"))
+    env = {**NIGHT, "CLASSIFIER": "rules", "DIARIZER": "pyannote", "SETTLE_SECONDS": "0"}
+    for how in ("put-back", "a-day-later"):
+        stem = f"2026-11-0{4 + (how == 'a-day-later')} 14.10 Calculus"
+        tone(box.inbox / f"{stem}.m4a", 2)
+        stopped = box.python('''import os, signal, transcribe_meetings as t
+real = t.move
+def move(source, target):
+    real(source, target)
+    if str(target).endswith(".m4a"): os.kill(os.getpid(), signal.SIGKILL)
+t.move = move
+sys.argv[0] = "transcribe_meetings.py"
+t.main()''', env=env, ok=None)
+        same(stopped.returncode, -9, "how it ended")
+        away = folder.rename(box.transcripts / "Away")
+        same((box.pipeline(env=env).stdout.count(f"could not finish saving {stem}.json"), (box.inbox / f"{stem}.m4a").exists()), (1, False), "the next run")
+        if how == "put-back":
+            shutil.rmtree(folder, ignore_errors=True)
+            away.rename(folder)
+        else:
+            for plan in (box.caches / "meeting-transcriber-saves").iterdir():
+                os.utime(plan, (plan.stat().st_mtime - 90000,) * 2)
+        said = box.pipeline(env=env).stdout
+        expect(f"{stem}.json" in listed(), f"{how}: in the list are {listed()}; said {said}")
+        same(box.files(box.caches / "meeting-transcriber-saves"), [], "what is still to be done")
+    same(len(box.calls("fluidaudiocli")), 3, "times the model ran: once more only for the one that could not be finished")
+
+
 # In how many parts, so that no case takes much longer than the others.
-for change, parts in ((new_recording, 3), (finished_overnight, 3), (study_notes, 3), (renamed, 2), (second_recording, 4),
-                      (maths, 2), (word_times, 1), (lectures_cut, 1), (redone, 1), (came_back, 1), (from_the_gpu, 4)):
-    for how in ("killed", "failed", "full"):
+for change, parts in ((new_recording, 3), (finished_overnight, 3), (study_notes, 3), (renamed, 2), (second_recording, 4), (given_a_topic, 4),
+                      (maths, 2), (word_times, 1), (lectures_cut, 1), (redone, 1), (came_back, 1), (from_the_gpu, 4),
+                      (set_aside, 1), (slides_matched, 1), (text_imported, 1)):
+    hows = ["killed", "failed", "full"]
+    if change in (new_recording, finished_overnight, renamed, set_aside):
+        hows.append("refused")
+    if change is text_imported:   # with a full disk it fails, and an import that fails is tried again without end (fastpass-empty-import)
+        hows.remove("full")
+    for how in hows:
         for part in range(1, parts + 1):
             name = f"{change.__name__.replace('_', '-')}-{how}" + (f"-{part}" if parts > 1 else "")
             case("saving", name, args=(how, (part, parts)), timeout=150)(change)

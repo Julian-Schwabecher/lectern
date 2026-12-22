@@ -126,7 +126,8 @@ notification when:
 - the fast pass hasn't finished a run for an hour (`STALE_MINUTES`) while the Mac has been
   awake;
 - the fast pass or the accurate pass is running but has got nowhere for 6 hours, counted while
-  the Mac is awake. Nothing else is transcribed until that run ends, and restarting the Mac ends it;
+  the Mac is awake. Until that run ends, no new recording gets a draft, or no draft gets its
+  accurate version. Restarting the Mac ends it;
 - a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`);
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave
   the Mac open and plugged in overnight, or run the accurate pass by hand (below). When a
@@ -714,11 +715,12 @@ take their places. Until then the draft is the lecture.
 
 - **The disk is full.** Nothing changes. A draft stays a draft, and a later accurate pass does the lecture
   again. A new recording that can't be saved moves to `Failed/` and you get a notification. Make room,
-  and move it back into `Inbox/`.
+  and move it back into `Inbox/`. Its marks, class and slides follow by themselves.
 - **Lectern, or the Mac, is stopped in the middle.** The next run finishes what was being saved, or
-  starts that lecture again. You don't have to do anything.
+  starts that lecture again. You don't have to do anything. If you renamed the class's folder in the
+  meantime, a new recording can stay out of the list for a day, and is then transcribed again.
 - **One lecture can't be done**, because its files are damaged, say, or because the model hears next to
-  nothing in it or doesn't finish. The log names it, its draft stays, and the others go on. The accurate
+  nothing in it or isn't done after an hour (or three times the lecture's length, if that is longer). The log names it, its draft stays, and the others go on. The accurate
   pass on this Mac tries it again after the others, three times in all. Then it waits until the next
   night, and after that it tries every second night. **Run now** on **Activity** tries it at once.
 - **The course folder is away**, on a disk that is not connected, say. The lecture is saved in
@@ -734,15 +736,16 @@ comes back and the lecture is transcribed again from its recording. What was the
 version, its notes, and what you corrected in the course folder are kept in `Meetings/Replaced/stopped/`.
 
 If only the draft and the recording are left, you may have deleted the lecture yourself, and Lectern leaves it alone.
-This lists those lectures:
+This lists those lectures ([Running a script by hand](#running-a-script-by-hand) says where to type it):
 
 ```sh
 ./transcribe_meetings.py --bring-back --dry-run
 ```
 
 `./transcribe_meetings.py --bring-back` puts all of them back, and with a name in quotes only that one:
-`./transcribe_meetings.py --bring-back "2026-11-04 14.10 Calculus"`. To delete a lecture for
-good, delete its `.fast` files too.
+`./transcribe_meetings.py --bring-back "2026-11-04 14.10 Calculus"`. It needs the lecture's
+recording, and it leaves alone what was changed in the last hour. To delete a lecture for good, delete
+its `.fast` files too.
 
 A draft can have been cut off as well, and then there is nothing to put back. `--bring-back` names such
 a lecture. Move its recording from `Meetings/Processed/` into `Meetings/Inbox/`, and it is transcribed again.
@@ -1154,7 +1157,7 @@ Every recording is transcribed twice:
    on the whole file. A recording Lectern itself saved skips the 60-second Inbox
    settle wait. Dropped files still wait.
 2. **Accurate pass (overnight, plugged in).** A second launchd job,
-   `com.$USER.meeting-transcriber.nightly`, checks every 30 minutes. Between
+   `com.$USER.meeting-transcriber.nightly`, checks every 30 minutes and at 1:30. Between
    01:00 and 07:00, while on AC power, it re-transcribes every draft with
    **Cohere Transcribe 2.0** (mlx-audio, in Application Support/Lectern/venv).
    It works in this order:
@@ -1178,7 +1181,8 @@ Every recording is transcribed twice:
      least 60% of the talking time, and to the nearest speaker in any other recording;
    - applies the class aliases, and marks a turn an alias rewrote `alias` in the `.json`.
      Qwen3-ASR, if you pick it instead, also gets the class vocab as hotwords;
-   - keeps the draft as `<name>.fast.md` / `.fast.json` / `.fast.srt`.
+   - keeps the draft as `<name>.fast.md` / `.fast.json` / `.fast.srt`. If it is stopped there, or the disk
+     is full, the draft stays the transcript until a later run has finished it.
 
    Before 2026-10-21 it transcribed only what pyannote called speech, which on some lectures
    was 6–45% of the audio, and it let the model's loops through. 19 of the first 62 accurate
@@ -1213,6 +1217,18 @@ The Mac has to be awake for the accurate pass. To wake it every night, choose **
 password). One night awake and plugged in
 clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog
 says so.
+
+While the pass has a lecture to work on, Lectern keeps this Mac awake (`caffeinate`), as long as
+it is on power. The display can still sleep. Once the pass is done, the night is over or you unplug
+the Mac, it sleeps as usual again. **Run now** does the same at any hour, and so does a draft that
+is set to run overnight. While a GPU machine does the work, this Mac can sleep. On a night that
+matters, leave the lid open: a Mac on power may keep working with the lid shut, but macOS puts it
+to sleep when it gets too warm.
+
+A plugged-in Mac that sleeps can also start the pass without the 1:30 wake, because macOS wakes it
+for a moment now and then. To let it sleep through the night, unplug it or choose **Fast drafts
+only** in More settings…. A draft that is set to run overnight still keeps it awake for the few
+minutes it takes.
 
 **Run now** on **Activity** starts it at any hour, plugged in or not. The command below does the
 same; [Running a script by hand](#running-a-script-by-hand) says where to type it.

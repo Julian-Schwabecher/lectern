@@ -122,7 +122,7 @@ if [[ -z $fast_pid ]] && (( EPOCHSECONDS - woke > limit && EPOCHSECONDS - writte
 fi
 
 # A pass at work is not late: a week of recordings takes hours. But each of its steps is written down, and one that
-# stands still for HUNG_HOURS won't end. launchd starts no other run meanwhile, so nothing is transcribed. The hours are
+# stands still for HUNG_HOURS won't end. launchd starts no other run of that pass meanwhile. The hours are
 # counted in checks, two an hour while the Mac is awake: on the clock a night with the lid shut would count too.
 newest() { local t=0 f; for f; do [[ -e $f ]] && zstat -A s +mtime -- $f && (( s > t )) && t=$s; done; print $t }
 CACHES=${STATUS:h}/meeting-transcriber

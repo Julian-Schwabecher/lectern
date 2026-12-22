@@ -43,6 +43,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 import wave
@@ -56,6 +57,7 @@ from typing import Iterator
 import import_transfer
 from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name
 
+NEVER_AT_NIGHT = False   # the accurate pass has no hours: "Fast drafts only". An overnight draft keeps its own
 HERE = Path(__file__).resolve().parent
 
 
@@ -84,6 +86,8 @@ def take_the_apps_settings() -> None:
             continue
         for name in settings.keys() - leave:
             os.environ.setdefault(name, str(settings[name]))
+        global NEVER_AT_NIGHT
+        NEVER_AT_NIGHT = str(settings.get("NIGHT_START", 1)) == str(settings.get("NIGHT_END", 7))
         return
     if damaged and not {"CLASSIFIER", "NOTES"} <= os.environ.keys():
         # Not on stdout: what an import prints there is read by the app.
@@ -178,6 +182,7 @@ AUDIO_EXTS = {
 CACHES = Path(os.environ.get("CACHES_DIR") or Path.home() / "Library/Caches").expanduser()
 LOCK_PATH = CACHES / "meeting-transcriber.lock"
 NIGHT_LOCK_PATH = CACHES / "meeting-transcriber-nightly.lock"
+ASKED_PATH = CACHES / "meeting-transcriber-nightly.asked"  # touched when the draft pass wants the accurate one
 # Written after every fast-pass run for watchdog.sh, which macOS keeps out of iCloud Drive.
 STATUS_PATH = CACHES / "meeting-transcriber.status"
 # The lecture the fast or accurate pass is on right now, and the last draft that finished.
@@ -187,6 +192,7 @@ NIGHT_RAN_PATH = CACHES / "meeting-transcriber-nightly.ran"  # touched when it d
 READY_PATH = CACHES / "meeting-transcriber.ready"
 SAVES = CACHES / "meeting-transcriber-saves"  # what save() is about to do, one file per save under way
 OWED_COPIES = CACHES / "meeting-transcriber-copies"  # lectures whose course folder has not got its copy yet
+OWED_NAMES = CACHES / "meeting-transcriber-names"  # finished lectures that have not been given their topic yet
 TRIES = CACHES / "meeting-transcriber-tries.json"  # drafts the accurate model on this Mac could not do, and when
 NOTES_FAILED = CACHES / "meeting-transcriber-notes.failed"  # lecture -> when Claude last failed on it
 
@@ -291,18 +297,36 @@ def swap(moves: list) -> None:
             move(source, target)
 
 
+def undo(moves: list) -> None:
+    """Take back what was done of a plan that only made new files."""
+    for source, target in reversed(moves):
+        if source and os.path.lexists(target) and not os.path.lexists(source):
+            move(target, source)
+
+
 def forget_plan(plan: Path, parts: list) -> None:
-    for path in (*parts, plan):
-        with contextlib.suppress(OSError):
+    """Clear away a plan and its hidden files. Those that can't be deleted now stay in it, for the next run."""
+    left = []
+    for path in parts:
+        try:
             os.unlink(path)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            left.append(path)
+    with contextlib.suppress(OSError):
+        if left:
+            plan.write_text(json.dumps({"parts": left, "moves": []}) + "\n")
+        else:
+            plan.unlink()
 
 
 def save(*steps: tuple) -> None:
     """Change these files as one, in this order: all of them, or none.
 
     A step is (path, text or bytes) to write a file, (path, other path) to move one there, or
-    (path, None) to delete one. A third part is the file whose date a written one gets. A
-    transcript's .json goes after its other files: it is what puts a lecture in the list.
+    (path, None) to delete one, which comes last. A third part is the file whose date a written one
+    gets. A transcript's .json goes after its other files: it is what puts a lecture in the list.
     No file may be in two steps: the plan could not be carried out a second time."""
     if not steps:
         return
@@ -317,13 +341,15 @@ def save(*steps: tuple) -> None:
             moves.append([parts[-1], str(target)])
         else:
             moves.append([new and str(new), str(target)])
-    all_new = not any(new is None or os.path.lexists(target) for target, new, *_ in steps)
+    moves.sort(key=lambda m: m[0] is None)
+    all_new = not any(new is not None and os.path.lexists(target) for target, new, *_ in steps)
+    doomed = [target for target, new, *_ in steps if new is None and os.path.lexists(target)]
     SAVES.mkdir(parents=True, exist_ok=True)
     plan = SAVES / name
     # Locked for as long as this save is at work, so that no other run takes it for one that was stopped.
     with open(os.open(plan, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_EXLOCK, 0o644), "w") as f:
         try:
-            f.write(json.dumps({"parts": parts, "moves": moves}) + "\n")
+            f.write(json.dumps({"parts": parts, "moves": moves, "all_new": all_new}) + "\n")
             to_disk(f)
             waiting = iter(parts)
             for target, new, *dated in steps:
@@ -347,10 +373,8 @@ def save(*steps: tuple) -> None:
             try:
                 swap(moves)  # once more, because it may have been for a moment
             except OSError:
-                if all_new:  # nothing was there before, so nothing is now
-                    for source, target in reversed(moves):
-                        if os.path.lexists(target) and not os.path.lexists(source):
-                            move(target, source)
+                if all_new and all(map(os.path.lexists, doomed)):  # nothing was there before, so nothing is now
+                    undo(moves)
                     forget_plan(plan, parts)
                 raise  # otherwise the plan stays, and the next run finishes it
             if not isinstance(e, OSError):
@@ -361,7 +385,8 @@ def save(*steps: tuple) -> None:
 
 def finish_saves() -> None:
     """Finish what an earlier run was saving when it was stopped. One that was stopped before its new
-    files were whole has changed nothing yet, and they are cleared away."""
+    files were whole has changed nothing yet, and they are cleared away. Where it can't be finished, each
+    run tries again for a day. Then a new recording goes back to the Inbox, to be done once more."""
     for plan in sorted(SAVES.iterdir()) if SAVES.is_dir() else []:
         try:
             f = open(plan, "r+")
@@ -374,17 +399,26 @@ def finish_saves() -> None:
             try:
                 todo, _, state = f.read().partition("\n")
                 todo = json.loads(todo)
-                what = Path(todo["moves"][-1][1]).name
-            except (ValueError, KeyError, IndexError, TypeError):  # stopped before it had written anything else
+            except ValueError:  # stopped before it had written anything else
                 todo, state = {"parts": [], "moves": []}, ""
-            if state == "ready\n":
+            if state.startswith("ready\n"):
+                what = Path(next((target for source, target in reversed(todo["moves"]) if source), "")).name
                 try:
+                    for source, target in todo["moves"]:
+                        if source in todo["parts"] and not os.path.lexists(source) and not os.path.lexists(target):
+                            raise FileNotFoundError(f"{Path(target).parent} was renamed or can't be reached")
                     swap(todo["moves"])
                     log(f"finished saving {what}: an earlier run was stopped while it did that")
                 except OSError as e:
                     log(f"could not finish saving {what}: {e}")
-                    if time.time() - plan.stat().st_mtime < 86400:
-                        continue  # the next run tries again
+                    with contextlib.suppress(OSError):
+                        if "tried" not in state:   # the day begins now
+                            os.write(f.fileno(), b"tried\n")
+                            continue
+                        if time.time() - plan.stat().st_mtime < 86400:
+                            continue
+                        if todo.get("all_new"):
+                            undo(todo["moves"])
             forget_plan(plan, todo["parts"])
 
 
@@ -441,6 +475,136 @@ class Turn:
     kept_draft: bool = False  # accurate pass failed; draft text kept, marked [unclear]
     alias: bool = False       # vocab alias rewrote this turn's text
     words_from: str | None = None  # draft, aligned, or accurate
+
+
+# ---------------------------------------------------------------- staying awake
+#
+# A Mac nobody uses goes to sleep after a minute or so, in the middle of a lecture, and the rest waits for another
+# night. While a pass works, `caffeinate` holds it: -s keeps a Mac on power up, also with the lid shut, and -i keeps
+# one that is awake from dozing off. The display may sleep. -w lets go when this process is gone, however it ended.
+# macOS still puts a Mac to sleep that gets too hot or runs out of battery.
+
+AWAKE_CHECK = float(os.environ.get("AWAKE_CHECK", "20"))  # seconds between two looks at the power and the clock
+AWAKE_HOURS = 4       # more than one lecture takes, so a pass that hangs does not keep the Mac up for good
+# Seconds the draft pass leaves the accurate one to get going. That may have to finish a study note first.
+AWAKE_HANDOVER = 180 + (NOTES_TIMEOUT if NOTES else 0)
+
+
+class StayAwake:
+    """Holds the Mac awake from hold() to release(), while it is on power and, unless forced, inside the night window."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.over: threading.Event | None = None    # set by release(), which ends the watch
+        self.tool: subprocess.Popen | None = None   # caffeinate, while it holds
+        self.force, self.until = False, 0.0
+
+    def hold(self, force: bool = False) -> None:
+        """Before each lecture. The first call starts holding, the next ones only move the limit for a pass that hangs."""
+        with self.lock:
+            self.force, self.until = force, time.monotonic() + AWAKE_HOURS * 3600   # stands still during sleep
+            if self.over:
+                return
+            self.over = threading.Event()
+            self._look()
+        threading.Thread(target=self._watch, args=(self.over,), daemon=True).start()
+
+    def release(self, handover: float = 0) -> None:
+        """The work is done. With a handover the Mac stays up that many seconds more, for the pass that comes next."""
+        with self.lock:
+            if self.over:
+                self.over.set()
+                self.over = None
+            if not self.tool:
+                return
+            if handover:
+                # In a session of its own, or launchd ends it with this run. Without a moment in which both hold, a
+                # Mac with its lid shut would be asleep at once.
+                self._caffeinate("-t", str(int(handover)), start_new_session=True)
+                time.sleep(2)
+            self._let_go("the pass is done" + (f", and the next one has {handover:.0f} s to start" if handover else ""))
+
+    def _watch(self, over: threading.Event) -> None:
+        while not over.wait(AWAKE_CHECK):
+            with self.lock:
+                if not over.is_set():
+                    self._look()
+
+    def _look(self) -> None:
+        try:
+            why = ("the night window is over" if not (self.force or in_night_window()) else
+                   "one lecture is taking too long" if time.monotonic() > self.until else
+                   "" if on_ac_power() else "it is not on power")
+            if why:
+                self._let_go(why)
+            elif not self.tool or self.tool.poll() is not None:
+                self.tool = self._caffeinate("-w", str(os.getpid()))
+                log("keeping this Mac awake while the pass works")
+        except OSError as e:  # the pass goes on without it
+            log(f"could not keep this Mac awake: {e}")
+
+    def _caffeinate(self, *args: str, **kw) -> subprocess.Popen:
+        return subprocess.Popen(["caffeinate", "-i", "-s", *args], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+
+    def _let_go(self, why: str) -> None:
+        if self.tool:
+            self.tool.terminate()
+            self.tool.wait()
+            self.tool = None
+            log(f"this Mac may sleep again: {why}")
+
+
+awake = StayAwake()
+
+
+_asked = 0   # when the draft pass last asked for the accurate one, as far as this run knows
+
+
+def asked_at() -> int:
+    try:
+        return ASKED_PATH.stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
+def asked_again() -> bool:
+    """Whether the draft pass has finished new drafts since the last look (kick_accurate_pass)."""
+    global _asked
+    before, _asked = _asked, asked_at()
+    return before != _asked
+
+
+def can_go_on() -> bool:
+    """Whether this run of the accurate pass could do one more draft now. With a GPU host the next run sends it."""
+    import cloud_clients
+    import models
+    return bool(cloud_clients.active("accurate")) or (
+        not ACCURATE_HOST and models.accurate_id != "off" and in_night_window() and on_ac_power())
+
+
+def notes_until_asked(limit: int | None) -> None:
+    """Study notes, one after the other. A new draft comes before the next one: main() then starts over, but not a run
+    with a limit."""
+    for _ in range(NOTES_PER_RUN):
+        if limit is None and asked_at() != _asked and can_go_on() or not notes_pass(1):
+            return
+
+
+_begun: set[Path] = set()   # the drafts this run has begun with
+
+
+def each_draft(new: list[Path], order=lambda j: 0):
+    """These drafts, and the ones the draft pass finishes meanwhile. Otherwise they would wait a night: launchd does
+    not start a pass that is running, and starts nothing while this Mac sleeps. They come before the lectures an
+    earlier run failed on. None comes twice in one run, also when main() starts over: it would only fail again."""
+    new = [j for j in new if j not in _begun]
+    while new:
+        j = new.pop(0)
+        _begun.add(j)
+        yield j
+        if asked_again():
+            new = sorted((j for j in drafts() if j not in _begun), key=order)
 
 
 # ---------------------------------------------------------------- steps
@@ -3598,13 +3762,17 @@ def unlock(*files: Path) -> None:
 
 def recording_moves(src: Path, dest: Path) -> list[tuple]:
     """The steps for save() that move a recording, with what the recorder and the app wrote beside it."""
-    unlock(src)
+    live = [(f(dest), f(src)) for f in (ready_sidecar, draft_sidecar, draft_pending_sidecar)]
+    unlock(src, *(old for _, old in live))
     moves = [(marks_sidecar(dest), marks_sidecar(src)), (slot_sidecar(dest), slot_sidecar(src)),
              (capture_sidecar(dest), capture_sidecar(src))]
+    done = PROCESSED in dest.parents   # then the live draft is in the transcript
+    moves += [] if done else live
     import slides
     if not slides.folder_path(dest).exists():  # move_slides() makes room where another deck lies
         moves += [(slides.folder_path(dest), slides.folder_path(src)), (slides.sidecar_path(dest), slides.sidecar_path(src))]
-    return [(new, old) for new, old in moves if old.exists()] + [(dest, src)]
+    return [(new, old) for new, old in moves if old.exists()] + [(dest, src)] + [
+        (old, None) for _, old in live if done and old.exists()]
 
 
 def set_aside(src: Path) -> None:
@@ -3617,23 +3785,19 @@ def set_aside(src: Path) -> None:
         except OSError:  # no room to write down what is about to move. Moving itself takes none
             swap([[old, new] for new, old in moves])
         move_slides(src, dest)
-        move_draft_sidecars(src, dest)
     except OSError as e:
         log(f"could not move {src.name} to Failed: {e}")
 
 
-def move_draft_sidecars(src: Path, dest: Path) -> None:
-    """Keep or drop the live-draft files that sat beside an Inbox recording."""
-    for side, new in (
-        (ready_sidecar(src), ready_sidecar(dest)),
-        (draft_sidecar(src), draft_sidecar(dest)),
-        (draft_pending_sidecar(src), draft_pending_sidecar(dest)),
-    ):
-        if side.exists():
-            if dest.parent == PROCESSED or PROCESSED in dest.parents:
-                side.unlink()
-            else:
-                shutil.move(side, new)
+def take_back(src: Path) -> None:
+    """Of a recording somebody moved from Failed back to the Inbox: its marks, class, slides and so on, which
+    are still in Failed."""
+    failed = FAILED / src.name
+    if INBOX in src.parents and not failed.exists():
+        for new, old in recording_moves(failed, src)[:-1]:
+            with contextlib.suppress(OSError):
+                if not new.exists():
+                    move(old, new)
 
 
 def stamped(data: dict, status: str) -> dict:
@@ -4034,8 +4198,28 @@ def local_topic(text: str) -> str | None:
     return topic
 
 
+def owed_name(j: Path) -> Path:
+    """The note that this lecture is finished, but has not been through apply_local_name() yet."""
+    return OWED_NAMES / owed_copy(j).name
+
+
+def names_owed() -> None:
+    """Name the lectures an earlier run had finished when it was stopped."""
+    for note in sorted(OWED_NAMES.glob("*.json")) if OWED_NAMES.is_dir() else []:
+        with contextlib.suppress(OSError, ValueError):
+            apply_local_name(Path(json.loads(note.read_text())))
+            note.unlink(missing_ok=True)
+
+
 def apply_local_name(j: Path) -> Path:
     """After a transcript exists, name a generic lecture from the scheme and local model."""
+    named = _local_name(j)
+    with contextlib.suppress(OSError):
+        owed_name(j).unlink(missing_ok=True)
+    return named
+
+
+def _local_name(j: Path) -> Path:
     import naming
     try:
         data = json.loads(j.read_text())
@@ -4137,6 +4321,8 @@ def rename_lecture(j: Path, new: str) -> Path:
     cls = draft_class(j, d)
     steps, last, gone = [], [], []
     for p in [p for p in folder.iterdir() if p.name.startswith(f"{old}.")]:
+        if p.stat().st_flags & stat.UF_IMMUTABLE:
+            raise PermissionError(f"{p.name} is locked in Finder")
         target = folder / f"{new}{p.name[len(old):]}"
         fast = read_lecture(p) if p.name == f"{old}.fast.json" else None
         if p == j:
@@ -4233,6 +4419,7 @@ def process_file(src: Path) -> Path:
 
 
 def _process_file(src: Path) -> Path:
+    take_back(src)
     hint = speaker_hint(src.stem)
     cls = detect_class(src)
     companions = find_companions(src)
@@ -4330,7 +4517,6 @@ def _process_file(src: Path) -> Path:
                            all_turns=full)
     if INBOX in src.parents:
         move_slides(src, audio_home)
-        move_draft_sidecars(src, audio_home)
     share(md.with_suffix(".json"), cls)
     n_spk = len({t.speaker for t in shown})
     log(f"done {src.name}: {hms(duration)} audio, {n_spk} speakers, class {cls or '-'}, "
@@ -4553,17 +4739,17 @@ def turns_from_import(text: str) -> list[Turn]:
 
 
 def process_text_import(transcript: Path, summary: Path | None = None, title: str | None = None,
-                        source: str = "auto", extras: list[Path] | None = None) -> Path:
+                        source: str = "auto", extras: list[Path] | None = None, job: Path | None = None) -> Path:
     """A lecture from imported text when the export has no audio to re-transcribe."""
     write_job("draft", transcript.name, stages=["reading", "naming", "writing"], stage="reading")
     try:
-        return _process_text_import(transcript, summary, title, source, extras)
+        return _process_text_import(transcript, summary, title, source, extras, job)
     finally:
         clear_job()
 
 
 def _process_text_import(transcript: Path, summary: Path | None = None, title: str | None = None,
-                         source: str = "auto", extras: list[Path] | None = None) -> Path:
+                         source: str = "auto", extras: list[Path] | None = None, job: Path | None = None) -> Path:
     companions = [p for p in [transcript, summary, *(extras or [])] if p and p.exists()]
     info = import_transfer.read_companions(companions, source)
     text = info.transcript or doc_text(transcript)
@@ -4598,14 +4784,16 @@ def _process_text_import(transcript: Path, summary: Path | None = None, title: s
     text_ext, summary_ext = import_transfer.sidecar_names(
         "otter" if info.otter or info.source == "otter" else (info.source or source or "auto"))
     also = [(out_dir / f"{stem}{ext}", said) for ext, said in ((text_ext, text), (summary_ext, info.summary)) if said]
-    md = write_outputs(stem, src, turns, duration, out_dir, also, engine="import",
+    done_dir = PROCESSED / cls if cls else PROCESSED
+    if INBOX in transcript.parents:  # together with the saving, or a stopped run's text is imported twice, or never
+        homes: list[Path] = []
+        for f in dict.fromkeys(companions):
+            homes.append(unique_dest(done_dir, f.name, homes))
+            also.append((homes[-1], f))
+        unlock(*companions)
+    md = write_outputs(stem, src, turns, duration, out_dir, [*also, *([(job, None)] if job else [])], engine="import",
                        audio=None, cls=cls)
     share(md.with_suffix(".json"), cls)
-    done_dir = PROCESSED / cls if cls else PROCESSED
-    if INBOX in transcript.parents:
-        for f in companions:
-            if f.exists():
-                shutil.move(f, unique_dest(done_dir, f.name))
     log(f"imported text {transcript.name}: no audio to re-transcribe -> {md}")
     return md
 
@@ -4638,9 +4826,7 @@ def process_import_job(job: Path) -> Path:
     transcript = Path(data["transcript"])
     summary = Path(data["summary"]) if data.get("summary") else None
     extras = [Path(p) for p in data.get("extras") or []]
-    md = process_text_import(transcript, summary, data.get("title"), data.get("source") or "auto", extras)
-    job.unlink(missing_ok=True)
-    return md
+    return process_text_import(transcript, summary, data.get("title"), data.get("source") or "auto", extras, job)
 
 
 def class_lectures(cls: str | None, but: Path) -> list[str]:
@@ -5167,6 +5353,8 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
     # The draft is copied, not moved, so that it is the lecture until the finished one has its place.
     draft = [(out_dir / f"{stem}.fast{ext}", now.read_bytes(), now) for ext in (".md", ".srt") if (now := out_dir / f"{stem}{ext}").exists()]
     draft.append((out_dir / f"{stem}.fast.json", json.dumps(stamped(d, "draft"), indent=2), j))
+    if not typed_title(stem, cls):
+        draft.append((owed_name(j), json.dumps(str(j))))
     md = write_outputs(stem, Path(d["source"]), turns, duration, out_dir, draft,
                        engine=engine or accurate_engine(model), audio=audio, cls=cls, kept=kept, quality=quality,
                        markers=markers, model=model, marks=marks, chapters=chapters, status="accurate",
@@ -5359,7 +5547,8 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None, force: bool = False
     client = cloud_clients.active("accurate")
     label = cloud_clients.client_label(client)
     tried = {f: f.stat().st_mtime for f in CLOUD_ANSWERS.glob("*.json")}
-    waiting = sorted(drafts(), key=lambda j: tried.get(answers_file(j), 0.0))
+    order = lambda j: tried.get(answers_file(j), 0.0)
+    waiting = sorted(drafts(), key=order)
     for old in tried.keys() - {answers_file(j) for j in waiting}:  # finished some other way, renamed or deleted
         old.unlink(missing_ok=True)
     waiting = [j for j in waiting if force or not client_rests(j, client)]
@@ -5369,15 +5558,18 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None, force: bool = False
             log(f"accurate pass: {label} can't be used now, every draft waits: {check['detail']}")
             return 0
     done = 0
-    for j in waiting:
+    for j in each_draft(waiting, order):
         if limit is not None and done >= limit:
             break
+        if not force and client_rests(j, client):  # left out above
+            continue
         try:
             d = json.loads(j.read_text())
             audio = find_audio(d, audio_dirs)
             if not audio:
                 log(f"accurate pass: no audio for {j.stem} ({d.get('source')}), skipping")
                 continue
+            awake.hold(force)
             upgrade_cloud(j, audio)
             done += 1
         except cloud_clients.Unavailable as e:
@@ -5385,6 +5577,7 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None, force: bool = False
             break
         except Exception as e:
             log(f"accurate pass FAILED on {label} for {j.stem}: {e}")
+    awake.release()
     if done:
         accurate_pass_ran()
         log(f"accurate pass on {label}: upgraded {done} transcript(s), {len(drafts())} draft(s) left")
@@ -5914,9 +6107,9 @@ def write_notes(j: Path) -> None:
     spoken = " ".join(t.get("text", "") for t in d.get("turns") or [])
     try:
         j = rename_lecture(j, auto_name(j.stem, cls, spoken, ans.get("title")))  # the topic goes in the name
-    except OSError:  # no room: the next run does the whole lecture
-        raise
     except Exception as e:  # the answer is there, and is not asked for twice
+        if isinstance(e, OSError) and not isinstance(e, PermissionError):  # but with no room for it the next run does it all
+            raise
         log(f"could not rename {j.stem}: {e}")
     md = notes.render(ans, course, f"{label}{TOPIC_SEP}{title}" if title else label, f"{j.stem}.md")
     noticed, first = set_notices(j.stem, [{"course": course, "lecture": j.stem, **n} for n in logistics])
@@ -5942,6 +6135,7 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
     import models
     import cloud_clients
     bring_back()
+    names_owed()
     backfill_chapters(False)
     backfill_math(False)
     if not cloud_clients.active("accurate"):  # what one had read of a lecture that is not finished
@@ -5954,7 +6148,7 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
         status = nightly_cloud(audio_dirs, limit, force)
         if force:
             accurate_pass_ran()
-        notes_pass()
+        notes_until_asked(limit)
         return status
     if ACCURATE_HOST:
         status = nightly_remote(audio_dirs, limit)
@@ -5964,7 +6158,7 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
         log(f"accurate pass skipped: {VENV_PYTHON} missing (open Lectern, which installs it, or run install-accurate.sh)")
         return 1
     done = 0
-    for j in drafts():
+    for j in each_draft(drafts()):
         if limit is not None and done >= limit:
             break
         if not force and not (in_night_window() and on_ac_power()):
@@ -5976,26 +6170,27 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
             continue
         try:
             audio = find_audio(d, audio_dirs)
-        except OSError as e:
+        except Exception as e:
             log(f"accurate pass: could not look for the audio of {j.stem}: {e}")
             continue
         if not audio:
             log(f"accurate pass: no audio for {j.stem} ({d.get('source')}), skipping")
             continue
         try:
+            awake.hold(force)
             note_try(j)
             upgrade(j, audio)
             note_try(j, done=True)
             done += 1
         except Exception as e:
             log(f"accurate pass FAILED {j.stem}: {e}")
+    awake.release()
     if done:
         log(f"accurate pass: upgraded {done} transcript(s), {len(drafts())} draft(s) left")
     if done or force:
         accurate_pass_ran()
-    notes_pass()
+    notes_until_asked(limit)
     return 0
-
 
 
 def spoken_tokens(text: str) -> list[str]:
@@ -7227,10 +7422,12 @@ def pending_files() -> tuple[list[Path], float]:
 
 
 def kick_accurate_pass() -> None:
-    """Start the nightly agent now (a no-op while it is running: that run picks the new drafts
-    up), so with ACCURATE_HOST or a cloud client a new draft goes out within a minute, not at
+    """Start the nightly agent now (a no-op while it is running: that run sees ASKED_PATH and picks the
+    new drafts up), so with ACCURATE_HOST or a cloud client a new draft goes out within a minute, not at
     the next 30-minute run. Without either, the nightly run just returns outside its night window."""
     user = os.environ.get("USER") or Path.home().name
+    with contextlib.suppress(OSError):
+        ASKED_PATH.touch()
     subprocess.run(["launchctl", "kickstart", f"gui/{os.getuid()}/com.{user}.meeting-transcriber.nightly"],
                    capture_output=True)
 
@@ -8033,6 +8230,7 @@ def main() -> int:
     #   transcribe_meetings.py --math [--dry-run]           spoken maths → LaTeX on transcripts already on disk
     #   transcribe_meetings.py --questions [--dry-run]      lecture transcripts keep other speakers only for questions
     #   transcribe_meetings.py --write-index                 rewrite Transcripts/index.json
+    import cloud_clients
     import models
     global ASR_MODEL
     models.activate()
@@ -8161,8 +8359,12 @@ def main() -> int:
         write_index()
         return 0
     if is_nightly:
+        asked_again()  # what was asked for up to here is this run
         status = nightly(force, audio_dirs, limit)
         write_index()
+        while limit is None and asked_again() and can_go_on():  # asked for after the last draft: during the notes
+            status = nightly(False, audio_dirs, None)
+            write_index()
         return status
     if do_publish:
         return publish_all()
@@ -8236,14 +8438,20 @@ def main() -> int:
                 write_ready("draft", job.name, failed=str(e)[:120])
         targets, wait = pending_files()
         targets = [src for src in targets if src not in stuck]
+        if targets and TRANSCRIBE_WHEN == "overnight":
+            awake.hold()
         for src in targets:
             handle(src)
-        if not targets and not pending_import_jobs() and (wait <= 0 or time.time() + wait > deadline):
+        if not targets and (wait <= 0 or time.time() + wait > deadline):
             if made:  # this agent has no ACCURATE_HOST; locally the nightly run waits for night
                 kick_accurate_pass()
-            write_status()
-            write_index()
-            return 0
+            next_pass = made and (cloud_clients.active("accurate") or models.accurate_id != "off" and not NEVER_AT_NIGHT)
+            awake.release(AWAKE_HANDOVER if next_pass else 0)
+            made.clear()
+            if not pending_import_jobs():  # one that fails stays there, and is tried again
+                write_status()
+                write_index()
+                return 0
         if not targets:
             time.sleep(wait + 1)
 

@@ -2,6 +2,7 @@
 import fcntl
 import json
 import os
+import stat
 import threading
 import time
 import zipfile
@@ -378,7 +379,7 @@ def nothing_to_hear(box: Box):
     short = draft(box, "2026-11-05 09.00 Calculus", turns=[turn(0, 3, "All of this is there."), *({**t, "start": t["start"] + 60, "end": t["end"] + 60} for t in KEPT)])
     box.plan("venv-python", {"turns": KEPT})
     night(box, "--limit", "1")
-    box.plan("venv-python", {"turns": [turn(0, 3, "All of this is there.")] + [{**t, "start": t["start"] + 60, "end": t["end"] + 60} for t in KEPT]})
+    box.plan("venv-python", {"turns": [{**turn(0, 3, "All of this is there."), "kept_draft": False}] + [{**t, "start": t["start"] + 60, "end": t["end"] + 60} for t in KEPT]})
     night(box)
     same([load_json(j)["status"] for j in (quiet, short)], ["accurate"] * 2, "the lectures")
 
@@ -405,6 +406,36 @@ def failed_wait(box: Box):
     tone(box.meetings / f"Processed/Calculus/{bad.stem}.m4a", 6)
     night(box)
     same((load_json(bad)["status"], str(bad) in load_json(notes)), ("accurate", False), "the lecture with a whole recording, two nights later")
+
+
+@case("nightly", "failed-ones-wait-for-new-drafts")
+def failed_wait_for_new(box: Box):
+    "A draft that is finished during the run comes before a lecture that failed on an earlier night, and none is tried twice in one run, also when the run starts over for a draft that is finished during the notes."
+    first, *later = [draft(box, f"2026-11-0{n} 09.00 {name}") for n, name in ((3, "First"), (4, "Late"), (5, "Last"))]
+    bad = draft(box, "2026-11-02 09.00 Bad")
+    for j in later:
+        j.rename(j.with_suffix(".later"))
+    did = box.python(f"""import transcribe_meetings as t
+real, did = t.upgrade, []
+def arrives(name):
+    for f in Path({str(first.parent)!r}).glob(f"* {{name}}.later"):
+        f.rename(f.with_suffix(".json"))
+        t.kick_accurate_pass()
+def upgrade(j, audio):
+    did.append(j.stem.split()[-1])
+    arrives("Late")
+    if did[-1] == "Bad": raise RuntimeError("no")
+    return real(j, audio)
+def notes(limit=None):
+    did.append("notes")
+    arrives("Last")
+    return 0
+t.note_try(Path({str(bad)!r}))   # the earlier night
+t.upgrade, t.notes_pass = upgrade, notes
+sys.argv[0] = "transcribe_meetings.py"
+t.main()
+out(did)""", "--nightly", env=NIGHT)
+    same(did, ["First", "Late", "Bad", "notes", "Last", "notes"], "what was done, in this order")
 
 
 @case("nightly", "model-that-hangs")
@@ -1065,6 +1096,19 @@ def named(box: Box):
     box.json("meetings/Reference/clips.json", [{"lecture": f"Calculus/{STEM}", "at": 3}])
     box.json("meetings/renames.json", {"Calculus/2026-11-04 14.10 Calc": f"Calculus/{STEM}"})
     return school, j
+
+
+@case("nightly", "locked-in-finder")
+def locked_in_finder(box: Box):
+    "A lecture with a file that is locked in Finder keeps its name, and gets its notes: Claude is not asked for them again and again."
+    named(box)
+    j = accurate(box, duration=660, turns=LONG)
+    os.chflags(j.with_suffix(".md"), stat.UF_IMMUTABLE)
+    box.plan("claude", {"answers": [ANSWER, ANSWER]})
+    said = [box.pipeline("--notes", env=NOTES_ON).stdout for _ in range(2)]
+    os.chflags(j.with_suffix(".md"), 0)   # or the sandbox can't be cleared away
+    expect(f"could not rename {STEM}: {STEM}.md is locked in Finder" in said[0], said[0])
+    same((len(box.calls("claude")), j.exists(), j.with_name(f"{STEM}.notes.md").exists()), (1, True, True), "times Claude was asked, the lecture, its notes")
 
 
 @case("nightly", "named-by-topic")

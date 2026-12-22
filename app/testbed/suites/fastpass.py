@@ -806,13 +806,14 @@ def named_while_busy(box: Box):
 SIDES = {"marks": {"marks": [{"t": 1, "label": "deadline"}]}, "slot": SLOT, "capture": CAPTURE,
          "slides": {"files": [{"name": "Week 5.pdf", "stored": "Week 5.pdf"}]}, "draft": {"model": "v3", "complete": True, "words": []}}
 OFFLINE = {"HTTPS_PROXY": "http://127.0.0.1:9"}
-for name, fast, plan, why in (("model-breaks", "v2", {"fail": {"transcribe": "out of memory"}}, "fluidaudiocli transcribe failed:\\nout of memory"),
+for name, fast, plan, why, *part in (("model-breaks", "v2", {"fail": {"transcribe": "out of memory"}}, "fluidaudiocli transcribe failed:\\nout of memory"),
+                              ("model-breaks-and-only-the-recording-is-put-back", "v2", {"fail": {"transcribe": "out of memory"}}, "fluidaudiocli transcribe failed:\\nout of memory", False),
                               ("speaker-model-breaks", "v2", {"fail": {"process": "bad \"model\""}}, 'fluidaudiocli process failed:\\nbad \\"model\\"'),
                               ("nothing-heard", "v2", {"words": []}, "no speech recognised"),
                               ("nothing-heard-cohere", "cohere-nano", {"words": []}, "Cohere Transcribe returned no word timestamps"),
                               ("model-not-downloaded", "cohere-nano", {}, "<urlopen error [Errno 61] Connection refused>")):
-    @case("fastpass", name, args=(fast, plan, why))
-    def fails(box: Box, fast: str, plan: dict, why: str):
+    @case("fastpass", name, args=(fast, plan, why, not part))
+    def fails(box: Box, fast: str, plan: dict, why: str, all_of_it: bool):
         "The recording goes to Failed with everything beside it, no half transcript is left, you are told why, and put back in the Inbox it works."
         if "words" in plan:
             cohere_ready(box)
@@ -830,7 +831,8 @@ for name, fast, plan, why in (("model-breaks", "v2", {"fail": {"transcribe": "ou
         cohere_ready(box)
         box.plan("fluidaudiocli", {"text": TALK})
         for f in (box.meetings / "Failed").iterdir():
-            f.rename(box.inbox / f.name)
+            if all_of_it or f.name == audio.name:
+                f.rename(box.inbox / f.name)
         go(box, fast=fast)
         same(tree(box), sorted([f"Processed/Calculus/{f}" for f in beside if not f.endswith((".ready", ".draft.json"))] + made(f"Calculus/{REC}")),
              "the Meetings folder after the second try")
@@ -880,7 +882,8 @@ def locked(box: Box):
         os.chflags(f, stat.UF_IMMUTABLE)
     go(box)
     same([f for f in tree(box) if f.startswith(("Inbox/", "Failed/"))], [], "left in the Inbox, or failed")
-    expect(f"Processed/Calculus/{REC}.m4a" in tree(box) and f"Transcripts/Calculus/{REC}.json" in tree(box), tree(box))
+    expect(f"Processed/Calculus/{REC}.m4a" in tree(box), tree(box))
+    same(len([f for f in tree(box) if re.fullmatch(r"Transcripts/Calculus/[^/]*\.json", f)]), 1, "lectures")
 
 
 @case("fastpass", "not-recordings")
