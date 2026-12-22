@@ -22,7 +22,9 @@ More settings…: sorting a recording into its class with Claude Haiku (`CLASSIF
 Claude Code CLI, `claude -p`, and only for recordings whose folder and file name don't already
 name a class), and study notes (`NOTES=1`: the whole transcript goes to Claude). The guide's
 [Privacy page](guide/sections/privacy.md) lists what goes with each. With the defaults, sorting uses
-the timetable and word lists alone and nothing leaves the Mac.
+the timetable and word lists alone and nothing leaves the Mac. That holds for imported transcripts
+too. (In 0.0.18, an imported transcript whose title named no class could go to Claude with the box
+unticked, if Claude Code was installed. That is repaired.)
 
 **Settings → Integrations → Canvas** is another optional call: the access token goes to your school's
 Canvas, and Lectern reads your classes and their documents to write the word lists.
@@ -1522,9 +1524,9 @@ For one run by hand, the scripts still read environment variables: `MODEL_FAST` 
 `v2`, `qwen17-8bit`, `off`), and any variable above works the same way. What you don't set is
 taken from the overnight agent Lectern installed, so a run by hand uses your meetings folder and
 follows the two Claude boxes. Up to 0.0.18 it did not. When that agent's file can't be read, the
-draft's agent says it, and when neither can, nothing goes to Claude. On a Mac without Lectern's
-agents the script's own defaults hold, and with those both Claude boxes count as ticked: put
-`CLASSIFIER=rules NOTES=0` in front of the command to keep everything on the Mac.
+draft's agent says it. Where neither says that a box is ticked, or there are no agents, nothing goes
+to Claude: only `CLASSIFIER=haiku` and `NOTES=1`, written exactly like that, turn it on. Up to 0.0.18
+a missing setting counted as ticked.
 
 To transcribe a file by hand, without moving it anywhere:
 `./transcribe_meetings.py ~/Downloads/call.m4a`

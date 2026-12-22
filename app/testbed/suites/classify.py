@@ -381,9 +381,8 @@ def killed(box: Box):
          "recording and transcripts after the next run")
 
 
-for name, known in (("by-hand", "run by hand without CLASSIFIER, the pipeline sends the transcript to Claude"),
-                    ("import", "importing a text-only export whose title names no class sends about 1,000 words to Claude although sorting with Claude is off, if Claude Code is installed")):
-    @case("classify", f"claude-is-opt-in-{name}", known=known, args=(name,))
+for name in ("by-hand", "import"):   # the other ways to Claude are in the privacy suite
+    @case("classify", f"claude-is-opt-in-{name}", args=(name,))
     def opt_in(box: Box, how: str):
         "Nothing is sent to Claude until sorting with Claude is turned on."
         lists(box)

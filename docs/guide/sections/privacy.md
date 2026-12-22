@@ -38,7 +38,11 @@ A cloud client is a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a 
 
 Haiku sorting and study notes run on the claude.ai login that Claude Code uses. Any `ANTHROPIC_API_KEY` in the environment is removed for the call, so it cannot bill per token. If Claude cannot be reached, the rules sort instead, and nothing leaves the Mac.
 
-Study notes send only the transcript's text. A 50-minute lecture takes about 25 seconds. Unticking **Write study notes** turns them off. After 0.0.18, commands you run in Terminal follow the same two boxes. In 0.0.18 they don't, and can send lectures to Claude: [Running a script by hand](settings.html#running-a-script-by-hand) has the line that prevents it.
+Study notes send only the transcript's text. A 50-minute lecture takes about 25 seconds. Unticking **Write study notes** turns them off.
+
+Both boxes hold for everything Lectern does: recordings, imported transcripts, the accurate pass, and commands you run in Terminal. A setting that is missing or can't be read counts as unticked. When you untick a box while Lectern is working, the lecture Claude is reading at that moment is the last one it gets.
+
+In 0.0.18 two things could still reach Claude with the boxes unticked, on a Mac that has Claude Code installed: an imported transcript whose title named no class (about 1,000 words of it), and commands run in Terminal. Later versions send neither. If you still have 0.0.18, [Running a script by hand](settings.html#running-a-script-by-hand) has the line that keeps Terminal commands on the Mac.
 
 Canvas keeps the access token in `~/Library/Application Support/Lectern/canvas-token.json`, readable only by you, and only after Canvas accepts it. Disconnect forgets the token. Word lists already written stay.
 

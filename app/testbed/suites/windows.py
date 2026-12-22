@@ -781,6 +781,17 @@ def setup_unchanged(box: Box):
     same(configured(box), before, "settings after More settings…")
 
 
+@case("windows", "setup-claude-never-ticked")
+def setup_claude(box: Box):
+    "More settings… shows both Claude boxes empty when Lectern's agents don't mention Claude, and Finish leaves it off."
+    install_agents(box)
+    set_up(box, when="soon", accurateModel="qwen06", schedule="none")
+    pages = int(next(s for s in page(drive(box, "page General", "click More settings…", "dump more")["more"]) if s.startswith("1 of "))[5:])
+    dumps = drive(box, "page General", "click More settings…", *["click Continue"] * (pages - 1), "dump review", "click Finish")
+    expect("Nothing goes to Claude." in page(dumps["review"]), f"the last page: {page(dumps['review'])}")
+    same([{k: agent(box, name).get(k) for k in ("CLASSIFIER", "NOTES")} for name in ("", ".nightly")], [{"CLASSIFIER": "rules", "NOTES": "0"}] * 2, "the agents")
+
+
 @case("windows", "setup-outdated",
       known="Set up… switches the class reminders back to what they were when it was last finished, over a later change in Settings")
 def setup_outdated(box: Box):

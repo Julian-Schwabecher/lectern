@@ -547,14 +547,10 @@ func claudeCLIPath() -> String? {
     return paths.first { FileManager.default.isExecutableFile(atPath: $0) }
 }
 
-/// What the installed agents do now. A key that is missing means the script's own default, which is on
-/// (installs from before Set up… had a Claude page); no agent at all means a new install, which is off.
+/// What the installed agents do now. Only these exact values send anything to Claude (CLAUDE_ON in
+/// transcribe_meetings.py): no agent, no key and any other value mean off.
 func agentClaudeState() -> (sort: Bool, notes: Bool) {
-    let plist = launchAgentsDir.appendingPathComponent("com.\(NSUserName()).meeting-transcriber.plist")
-    guard FileManager.default.fileExists(atPath: plist.path) else { return (false, false) }
-    let sort = launchAgentEnv("meeting-transcriber", "CLASSIFIER")
-    let notes = launchAgentEnv("meeting-transcriber", "NOTES")
-    return (sort.isEmpty ? true : sort == "haiku", notes.isEmpty ? true : notes == "1")
+    (launchAgentEnv("meeting-transcriber", "CLASSIFIER") == "haiku", launchAgentEnv("meeting-transcriber", "NOTES") == "1")
 }
 
 func sanitizedClassName(_ raw: String) -> String? {

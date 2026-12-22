@@ -53,6 +53,22 @@ import import_transfer
 from runtime import ffmpeg_bin, ffprobe_bin
 
 HERE = Path(__file__).resolve().parent
+AGENTS = ("meeting-transcriber.nightly", "meeting-transcriber")
+# A lecture's words go to Claude only when one of these says exactly this (More settings… → Claude): the first
+# to sort recordings into classes, the second for study notes. Missing, empty and any other value mean off.
+CLAUDE_ON = {"CLASSIFIER": "haiku", "NOTES": "1"}
+
+
+def agent_settings(agent: str) -> dict | None:
+    """What Lectern wrote into one of its launch agents, or None when it has no such agent. Raises when the
+    file can't be read."""
+    agents = Path(os.environ.get("LAUNCH_AGENTS_DIR") or Path.home() / "Library/LaunchAgents")
+    user = os.environ.get("USER") or Path.home().name
+    try:
+        plist = plistlib.loads((agents / f"com.{user}.{agent}.plist").read_bytes())
+    except FileNotFoundError:
+        return None
+    return dict(plist.get("EnvironmentVariables") or {})
 
 
 def take_the_apps_settings() -> None:
@@ -60,8 +76,6 @@ def take_the_apps_settings() -> None:
     and whether a lecture may go to Claude, or into the draft's if that one can't be read. The
     defaults below are not what was chosen in the app. What is set in the environment stands, and
     each copy of this script finds its own programs."""
-    agents = Path(os.environ.get("LAUNCH_AGENTS_DIR") or Path.home() / "Library/LaunchAgents")
-    user = os.environ.get("USER") or Path.home().name
     # When a draft is made is up to the draft's agent. By hand it is made now.
     leave = {"FLUIDAUDIO_BIN", "VENV_PYTHON", "FFMPEG", "FFPROBE", "TRANSCRIBE_WHEN", "ONLY_ON_AC"}
     if "TRANSCRIBE_WHEN" in os.environ:
@@ -69,14 +83,13 @@ def take_the_apps_settings() -> None:
         # accurate pass's, 0 to 0 for never, and a draft made overnight would wait for good.
         leave |= {"NIGHT_START", "NIGHT_END"}
     damaged = False
-    for agent in ("meeting-transcriber.nightly", "meeting-transcriber"):
+    for agent in AGENTS:
         try:
-            plist = plistlib.loads((agents / f"com.{user}.{agent}.plist").read_bytes())
-            settings = dict(plist.get("EnvironmentVariables") or {})
-        except FileNotFoundError:
-            continue
+            settings = agent_settings(agent)
         except Exception:
             damaged = True
+            continue
+        if settings is None:
             continue
         for name in settings.keys() - leave:
             os.environ.setdefault(name, str(settings[name]))
@@ -88,8 +101,31 @@ def take_the_apps_settings() -> None:
         os.environ.setdefault("NOTES", "0")
 
 
+def agents_that_say_yes() -> dict[str, list[str]]:
+    """For each of the two Claude settings, the agents in which it is on now."""
+    yes: dict[str, list[str]] = {name: [] for name in CLAUDE_ON}
+    for agent in AGENTS:
+        try:
+            settings = agent_settings(agent) or {}
+        except Exception:
+            continue
+        for name, on in CLAUDE_ON.items():
+            if str(settings.get(name)) == on:
+                yes[name].append(agent)
+    return yes
+
+
+SAID_YES: dict[str, list[str]] = {name: [] for name in CLAUDE_ON}   # when this run began
 if __name__ == "__main__" and not any(arg.startswith("--selftest") for arg in sys.argv):
     take_the_apps_settings()
+    SAID_YES = agents_that_say_yes()
+
+
+def claude_allowed(setting: str) -> bool:
+    """Whether a lecture's words may go to Claude for this now: "CLASSIFIER" or "NOTES". A run can take
+    hours, so a box that was unticked since it began counts too."""
+    on = {"CLASSIFIER": CLASSIFIER == CLAUDE_ON["CLASSIFIER"], "NOTES": NOTES}[setting]
+    return on and set(SAID_YES[setting]) <= set(agents_that_say_yes()[setting])
 
 
 def app_support() -> Path:
@@ -209,7 +245,8 @@ SCHEMA_VERSION = 1
 SLIDE_TERMS = os.environ.get("SLIDE_TERMS", "0") == "1"
 # Study notes per course lecture (notes.py) by `claude -p` on the Max login, after the accurate
 # pass: at most NOTES_PER_RUN per nightly run, so a big --redo-all doesn't eat the plan's limits.
-NOTES = os.environ.get("NOTES", "1") == "1"
+# Off unless it is turned on: the whole transcript goes to Anthropic.
+NOTES = os.environ.get("NOTES") == CLAUDE_ON["NOTES"]
 NOTES_MODEL = os.environ.get("NOTES_MODEL", "sonnet")
 NOTES_PER_RUN = int(os.environ.get("NOTES_PER_RUN", "4"))
 NOTES_TIMEOUT = int(os.environ.get("NOTES_TIMEOUT", "420"))
@@ -1651,14 +1688,19 @@ def timetable_class(when: datetime) -> tuple[str | None, str]:
 
 # "haiku": ask Claude Haiku through the Claude Code CLI (`claude -p`), which runs on the
 # claude.ai login (no API key, no per-token billing), and fall back to the rules below
-# whenever it can't be reached. "rules": never call out. With "haiku", about 1,000 words
-# of each recording whose folder and file name don't name a class are sent to Anthropic;
-# everything else in this pipeline stays on the Mac.
-CLASSIFIER = os.environ.get("CLASSIFIER", "haiku")
-def claude_json(model: str, system: str, schema: dict, prompt: str, timeout: int, folder: str) -> dict:
-    """One `claude -p` call that must answer with JSON matching schema. Runs on the claude.ai
+# whenever it can't be reached. Anything else, and that is the default: never call out. With
+# "haiku", about 1,000 words of each recording whose folder and file name don't name a class
+# are sent to Anthropic.
+CLASSIFIER = os.environ.get("CLASSIFIER", "rules")
+
+
+def claude_json(setting: str, model: str, system: str, schema: dict, prompt: str, timeout: int, folder: str) -> dict:
+    """One `claude -p` call that must answer with JSON matching schema. Nothing else in Lectern starts
+    Claude, so here is where it is refused unless `setting` allows it. Runs on the claude.ai
     login only, without tools, MCP servers or project settings, in an empty folder of its own;
     raises on any failure."""
+    if not claude_allowed(setting):
+        raise RuntimeError("turned off in More settings…")
     cmd = [CLAUDE_BIN, "-p", "--model", model, "--output-format", "json",
            "--json-schema", json.dumps(schema), "--no-session-persistence",
            "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "project",
@@ -1793,7 +1835,7 @@ def llm_classify(text: str, when: datetime | None, minutes: float | None = None,
                              "confidence": {"type": "number"},
                              "reason": {"type": "string"}}}
     try:
-        ans = claude_json(CLASSIFIER_MODEL, _CLASSIFIER_SYSTEM, schema, prompt, CLASSIFIER_TIMEOUT,
+        ans = claude_json("CLASSIFIER", CLASSIFIER_MODEL, _CLASSIFIER_SYSTEM, schema, prompt, CLASSIFIER_TIMEOUT,
                           "classifier")
         cls, conf = ans["class"], float(ans["confidence"])
         reason = " ".join(str(ans.get("reason", "")).split())[:200]
@@ -1980,12 +2022,12 @@ def classify(text: str, when: datetime | None, minutes: float | None = None,
              title: str | None = None) -> tuple[str | None, str]:
     """Class for a recording whose folder and name say nothing.
 
-    Haiku decides when it can be reached (it is shown the weekly-slot history too).
-    Otherwise the rules: weekly slot first, then what was said (vocabulary, then semantic
+    If sorting with Claude is turned on, Haiku decides when it can be reached (it is shown the
+    weekly-slot history too). Otherwise the rules: weekly slot first, then what was said (vocabulary, then semantic
     similarity), and if the slot and the content disagree the file is left unsorted,
     because a wrong folder is worse than none.
     """
-    if CLASSIFIER == "haiku":
+    if claude_allowed("CLASSIFIER"):
         got = llm_classify(text, when, minutes, title)
         if got is not None:
             return got
@@ -5406,7 +5448,7 @@ def set_notices(lecture: str, found: list[dict]) -> bool:
 def notes_pass(limit: int = NOTES_PER_RUN) -> int:
     """Write <stem>.notes.md for up to limit lectures (notes.py), copy them to the course folder,
     record logistics in notices.json and notify about those from the last NOTICE_DAYS days."""
-    if not NOTES or not Path(CLAUDE_BIN).exists():
+    if not claude_allowed("NOTES") or not Path(CLAUDE_BIN).exists():
         return 0
     import notes
     done = 0
@@ -5419,7 +5461,7 @@ def notes_pass(limit: int = NOTES_PER_RUN) -> int:
         label = when[0] if when else j.stem
         try:
             ans = notes.build(d, course, label, lambda system, schema, prompt: claude_json(
-                NOTES_MODEL, system, schema, prompt, NOTES_TIMEOUT, "notes"))
+                "NOTES", NOTES_MODEL, system, schema, prompt, NOTES_TIMEOUT, "notes"))
         except Exception as e:  # logged out, plan limit, timeout, bad output: try again next run
             log(f"notes skipped for {j.stem}: {str(e)[:160]}")
             break
@@ -7673,6 +7715,8 @@ def main() -> int:
         named = [p for p in files if p.suffix == ".json"]
         return refresh_slides(named or None, dry_run)
     if do_notes:
+        if not claude_allowed("NOTES"):
+            log("study notes are off, so nothing goes to Claude (Settings → General → More settings… → Claude turns them on)")
         log(f"notes written for {notes_pass(limit or NOTES_PER_RUN)} lecture(s), {len(notes_due())} still due")
         write_index()
         return 0

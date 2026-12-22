@@ -472,6 +472,12 @@ class Box:
         log = self.calls_dir / f"{tool}.jsonl"
         return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
 
+    def kept_from_claude(self) -> None:
+        """Sending a lecture to Claude is off until someone turns it on. The pipeline shrugs off a call that fails,
+        so a case that never said what Claude answers, and so expects no call, fails here when there was one."""
+        if self.calls("claude") and not (self.plans / "claude.json").exists():
+            raise Stuck(f"something was sent to Claude, which this case does not expect: {_short(self.calls('claude')[0]['stdin'], 200)}")
+
     def close(self, keep_as: str | None = None) -> str | None:
         """Drop the sandbox, or keep it under results/failures/ so the failure can be looked at."""
         kept = None
