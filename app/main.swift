@@ -2202,6 +2202,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let slots = parseUploadedSchedule(loaded.text, from: day, nicknames: vocabNicknames(), classes: vocabClasses(), boxes: loaded.boxes, image: loaded.image, until: endDateArgument(args), since: startDateArgument(args))
             writeSlotFile(slots, args[i + 3], text: loaded.text)
         }
+        // `--selftest-lists <file> <yyyy-MM-dd> <out>`: many small timetables in one run, divided by lines of "=====", and what is read in each: a line
+        // for every class and weekday, with its day, start, end, course, kind, class and room between tabs.
+        if let i = args.firstIndex(of: "--selftest-lists"), i + 3 < args.count {
+            guard let all = try? String(contentsOfFile: args[i + 1], encoding: .utf8) else { exit(1) }
+            let day = dayArgument(args[i + 2]), nicknames = vocabNicknames(), classes = vocabClasses()
+            let read = all.components(separatedBy: "\n=====\n").map { text -> String in
+                let slots = parseUploadedSchedule(text, from: day, nicknames: nicknames, classes: classes)
+                let lines = slots.map { [stamp($0.start, "EEE"), stamp($0.start, "HH:mm"), $0.end.map { stamp($0, "HH:mm") } ?? "", $0.course, $0.kind, $0.className, $0.room].joined(separator: "\t") }
+                return Set(lines).sorted().joined(separator: "\n")
+            }
+            try? read.joined(separator: "\n=====\n").write(toFile: args[i + 3], atomically: true, encoding: .utf8)
+            exit(0)
+        }
         // `--selftest-upload <schedule-upload.json> <yyyy-MM-dd> <file>`: what a launch on that day reads from a kept timetable. The classes to
         // come and those of this month and last month, and then the days a lecture added by hand would have.
         if let i = args.firstIndex(of: "--selftest-upload"), i + 3 < args.count {

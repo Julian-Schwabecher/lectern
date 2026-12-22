@@ -1,0 +1,7359 @@
+# Small timetables, as people paste them, and what a person reads in them: see ../README.md.
+=====
+Monday
+10:00-10:50 WR 121 lecture
+-----
+M 10:00-10:50 WR121
+=====
+Monday
+10:00-10:50 MATH101 WR 205
+-----
+M 10:00-10:50 MATH101 @ WR 205
+=====
+Monday
+10:00-10:50 MATH101 Smith, J M
+-----
+M 10:00-10:50 MATH101
+=====
+Monday
+10:00-10:50 MATH101 Lecture Smith T R
+-----
+M 10:00-10:50 MATH101
+=====
+CRN	Course	Title	Start Date	End Date	Days	Time	Location
+12345	CS 1331 A	Intro to OOP	Aug 24, 2026	Dec 11, 2026	TR	11:00 am - 12:15 pm	CULC 144
+-----
+TR 11:00-12:15 CS1331 @ CULC 144
+=====
+Course,Start Date,End Date,Days,Start Time,End Time,Room
+MATH101,2026-08-24,2026-12-11,MWF,9:00 AM,9:50 AM,SCI 205
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+Course,Days,Start Time,End Time,Room
+MATH101,MWF,09:00,09:50,SCI 205
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+"Course","Days","Start Time","End Time","Room"
+"MATH101","MWF","9:00 AM","9:50 AM","SCI 205"
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+Course,Date,Start,End,Room
+MATH101,2026-09-21,9:00 AM,9:50 AM,SCI 205
+-----
+M 9:00-9:50 MATH101 @ SCI 205
+=====
+Subject,Start Date,Start Time,End Date,End Time,All Day Event,Location
+MATH101 Lecture,09/21/2026,9:00 AM,09/21/2026,9:50 AM,False,SCI 205
+-----
+M 9:00-9:50 MATH101 @ SCI 205
+=====
+Course,Day,Time,Room
+MATH101,Monday,9:00 AM - 9:50 AM,SCI 205
+-----
+M 9:00-9:50 MATH101 @ SCI 205
+=====
+Course,Section,Days,Time,Location
+MATH 1300,001,MWF,9:00 AM - 9:50 AM,SCI 205
+CS 1331,A,TR,11:00 AM - 12:15 PM,CULC 144
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ CULC 144
+=====
+MATH101 15/09/2026 9:00
+PHYS101 18/09/2026 10:00
+-----
+T 9:00 MATH101
+F 10:00 PHYS101
+=====
+MATH 101 Lecture
+Mon 10:00 - 11:00 Hall 1130
+PHYS 110 Lecture
+Tue 14:00 - 15:30 Sci 205
+-----
+M 10:00-11:00 MATH101 @ Hall 1130
+T 14:00-15:30 PHYS110 @ Sci 205
+=====
+MATH101
+Mon 10:00 - 11:00
+PHYS110
+Tue 14:00 - 15:30
+-----
+M 10:00-11:00 MATH101
+T 14:00-15:30 PHYS110
+=====
+MATH 101 Calculus I
+Mon 10:00 - 11:00 Hall 1130
+Wed 10:00 - 11:00 Hall 1130
+PHYS 110 Mechanics
+Tue 14:00 - 15:30 Sci 205
+-----
+MW 10:00-11:00 MATH101 @ Hall 1130
+T 14:00-15:30 PHYS110 @ Sci 205
+=====
+MATH101 Calculus I
+MWF 10:00-10:50
+Hall 1130
+PHYS110 Mechanics
+TR 14:00-15:15
+Sci 205
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+TR 14:00-15:15 PHYS110 @ Sci 205
+=====
+MATH 101-001 Calculus I
+MWF 10:00 AM - 10:50 AM
+Hall 1130
+PHYS 110-002 Mechanics
+TR 2:00 PM - 3:15 PM
+Science 205
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+TR 14:00-15:15 PHYS110 @ Science 205
+=====
+MATH 101: Calculus I
+Lecture: MWF 10:00 AM - 10:50 AM, Hall 1130
+PHYS 110: Mechanics
+Lecture: TR 2:00 PM - 3:15 PM, Science 205
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+TR 14:00-15:15 PHYS110 @ Science 205
+=====
+MATH 101
+Calculus I
+Lecture
+MWF 10:00 AM - 10:50 AM
+Hall 1130
+Lab
+Tue 2:00 PM - 4:00 PM
+Sci 205
+PHYS 110
+Mechanics
+Lecture
+TR 2:00 PM - 3:15 PM
+Science 205
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+TR 14:00-15:15 PHYS110 @ Science 205
+=====
+MATH 101
+MWF 10:00 AM - 10:50 AM
+Lecture
+Hall 1130
+Tue 2:00 PM - 4:00 PM
+Lab
+Sci 205
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+=====
+MATH 1300
+Calculus I
+Status Enrolled
+Units 4.00
+Lecture - Section 01 - Class Nbr 12345
+Days: Monday Wednesday Friday
+Times: 9:00AM to 9:50AM
+Room SCI 2050
+Instructor Jane Doe
+PHYS 1100
+Mechanics
+Days: Tuesday Thursday
+Times: 1:00PM to 2:15PM
+Room ENG 1010
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 2050
+TR 13:00-14:15 PHYS1100 @ ENG 1010
+=====
+Calculus I - MATH 101 - 001
+Associated Term: Fall 2026
+CRN: 12345
+Status: **Web Registered** on May 12, 2026
+Assigned Instructor: Jane Q. Doe
+Grade Mode: Standard Letter
+Credits: 3.000
+Level: Undergraduate
+Campus: Main
+Scheduled Meeting Times
+Type	Time	Days	Where	Date Range	Schedule Type	Instructors
+Class	10:00 am - 10:50 am	MWF	Hall 1130	Aug 24, 2026 - Dec 11, 2026	Lecture	Jane Q. Doe (P)
+General Physics - PHYS 1100 - 002
+Associated Term: Fall 2026
+CRN: 12346
+Scheduled Meeting Times
+Type	Time	Days	Where	Date Range	Schedule Type	Instructors
+Class	2:00 pm - 3:15 pm	TR	Science 205	Aug 24, 2026 - Dec 11, 2026	Lecture	John Doe (P)
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+TR 14:00-15:15 PHYS1100 @ Science 205
+=====
+Monday
+MATH 101 Calculus
+10:00 - 11:00
+Hall 1130
+PHYS 110 Mechanics
+13:00 - 14:00
+Tuesday
+CHEM 102
+9:00 - 10:00
+Sci 205
+-----
+M 10:00-11:00 MATH101 @ Hall 1130
+M 13:00-14:00 PHYS110
+T 9:00-10:00 CHEM102 @ Sci 205
+=====
+Monday
+10:00 - 11:00
+MATH 101 Calculus
+Hall 1130
+13:00 - 14:00
+PHYS 110 Mechanics
+Tuesday
+9:00 - 10:00
+CHEM 102
+Sci 205
+-----
+M 10:00-11:00 MATH101 @ Hall 1130
+M 13:00-14:00 PHYS110
+T 9:00-10:00 CHEM102 @ Sci 205
+=====
+Mon 10:00 - 11:00
+MATH 101 Calculus
+Hall 1130
+Tue 14:00 - 15:00
+PHYS 110 Mechanics
+Science Centre
+-----
+M 10:00-11:00 MATH101 @ Hall 1130
+T 14:00-15:00 PHYS110
+=====
+Mon, Sep 14
+10 – 11am
+MATH 101 Lecture
+Hall 1130
+2 – 3pm
+PHYS 110 Tutorial
+Tue, Sep 15
+9 – 10am
+CHEM 102 Lecture
+-----
+M 10:00-11:00 MATH101 @ Hall 1130
+T 9:00-10:00 CHEM102
+=====
+MATH 101
+Mon 10:00
+BIO 110
+Tue 14:00
+ART 120
+Wed 9:00
+-----
+M 10:00 MATH101
+T 14:00 BIO110
+W 9:00 ART120
+=====
+PHYS 110
+Tue 14:00
+SCI 205
+Thu 14:00
+SCI 205
+CHEM 102
+Fri 9:00
+ENG 1010
+-----
+TR 14:00 PHYS110 @ SCI 205
+F 9:00 CHEM102 @ ENG 1010
+=====
+Math 101
+Mon 10:00
+Bio 110
+Tue 14:00
+-----
+M 10:00 MATH101
+T 14:00 BIO110
+=====
+MATH 101 Calculus
+Mon 10:00
+Art History
+Tue 14:00
+-----
+M 10:00 MATH101
+=====
+MATH 101 Calculus
+Mon 10:00
+BIOL 3 Cells
+Tue 14:00
+-----
+M 10:00 MATH101
+=====
+MATH 101 Calculus, online
+BIOL 3 Cells
+Tue 14:00 - 15:00 Hall 110
+-----
+-
+=====
+MATH 101 Calculus I
+Winter 2027, 3 credits
+Prerequisite: MATH 100
+Lectures: MWF 10:00-10:50, Hall 1130
+Office hours: Tue 14:00-15:00
+Midterm: Oct 20, 18:00-20:00
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+=====
+MATH 101
+MWF
+10:00 AM
+10:50 AM
+Hall 1130
+PHYS 110
+TR
+2:00 PM
+3:15 PM
+Sci 205
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+TR 14:00-15:15 PHYS110 @ Sci 205
+=====
+Monday Tuesday Wednesday Thursday Friday
+9:00
+10:00
+MATH101
+11:00
+12:00
+PHYS110
+13:00
+-----
+-
+=====
+Mon
+Tue
+Wed
+Thu
+Fri
+9:00
+MATH101
+10:00
+PHYS110
+-----
+-
+=====
+Monday Tuesday Wednesday Thursday Friday
+MATH101
+10:00-11:00
+Hall 1130
+PHYS110
+11:00-12:00
+-----
+-
+=====
+Mon/Wed/Fri
+MATH 101
+10:00-10:50
+PHYS 110
+11:00-11:50
+Tue/Thu
+CHEM 102
+9:00-10:15
+-----
+MWF 10:00-10:50 MATH101
+MWF 11:00-11:50 PHYS110
+TR 9:00-10:15 CHEM102
+=====
+My classes: MATH 101, PHYS 110 and CHEM 102
+Mon 10:00 - 11:00 Hall 1130
+Tue 14:00 - 15:00 Sci 205
+-----
+T 14:00-15:00 SCI205
+=====
+MATH 101 - Calculus I
+TBA
+PHYS 110 - Mechanics
+Tue 14:00 - 15:00
+-----
+T 14:00-15:00 PHYS110
+=====
+MATH 101 Lab
+Tue 14:00 - 16:00
+MATH 101 Lecture
+Mon 10:00 - 11:00
+-----
+M 10:00-11:00 MATH101
+=====
+MATH 101 Calculus
+Mon 10:00 - 11:00
+Hall 1130
+J. Smith
+Wed 10:00 - 11:00
+Hall 1130
+J. Smith
+-----
+MW 10:00-11:00 MATH101 @ Hall 1130
+=====
+MATH 101 Calculus
+Monday 10:00 - 11:00
+Dentist Tue 14:00
+Gym
+Wed 18:00
+-----
+M 10:00-11:00 MATH101
+=====
+Mon 10:00 MATH 101
+Tue 14:00 PHYS 110
+Sci 205
+Wed 9:00
+-----
+M 10:00 MATH101
+T 14:00 PHYS110
+=====
+BIO 110
+Mon 10:00 Bio 110
+Tue 14:00 Art 120
+-----
+M 10:00 BIO110
+T 14:00 ART120
+=====
+COMPSCI 1026A Computer Science
+Mon 10:30 - 11:30
+WEIS 170
+PHYSICS 1501A
+Tue 9:30 - 11:30
+-----
+M 10:30-11:30 COMPSCI1026A @ WEIS 170
+T 9:30-11:30 PHYSICS1501A
+=====
+MATH 101 Calculus
+Mon 10:00 - 11:00
+Hall 1130
+Instructor: Jane Smith
+Wed 10:00 - 11:00
+Hall 1130
+Instructor: Jane Smith
+-----
+MW 10:00-11:00 MATH101 @ Hall 1130
+=====
+Math 101 - Calculus I
+Tue/Thu 9:30 AM - 10:45 AM
+Main Building 204
+Eng 220 - Technical Writing
+Mon/Wed 1:00 PM - 2:15 PM
+Main Building 310
+-----
+MW 13:00-14:15 ENG220 @ ?
+TR 9:30-10:45 MATH101 @ ?
+=====
+1. MATH 101 Calculus I
+   MWF 10:00-10:50, Hall 1130
+2. PHYS 110 Mechanics
+   TR 14:00-15:15, Science 205
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+TR 14:00-15:15 PHYS110 @ Science 205
+=====
+MATH 101 Calculus I
+• Mon 10:00 - 11:00
+• Wed 10:00 - 11:00
+PHYS 110 Mechanics
+• Tue 14:00 - 15:30
+-----
+MW 10:00-11:00 MATH101
+T 14:00-15:30 PHYS110
+=====
+Calculus I (MATH 101)
+Mondays and Wednesdays, 10:00 - 11:15
+Mechanics (PHYS 110)
+Tuesdays, 14:00 - 15:30
+-----
+MW 10:00-11:15 MATH101
+T 14:00-15:30 PHYS110
+=====
+9:00 AM - 9:50 AM MWF
+MATH 101 Calculus I
+Hall 1130
+2:00 PM - 3:15 PM TR
+PHYS 110 Mechanics
+Science 205
+-----
+MWF 9:00-9:50 MATH101 @ Hall 1130
+TR 14:00-15:15 PHYS110 @ Science 205
+=====
+MATH 101	Calculus I
+Lecture 1	Monday	10:00	11:00	Hall 1130
+Tutorial 2	Thursday	12:00	13:00	Hall 20
+PHYS 110	Mechanics
+Lecture 1	Tuesday	14:00	15:00	Sci 205
+-----
+M 10:00-11:00 MATH101 @ Hall 1130
+T 14:00-15:00 PHYS110 @ Sci 205
+=====
+CS 1331 Introduction to Programming
+Lecture
+TR 11:00 AM - 12:15 PM
+TECH 144
+Lecture
+Fri 3:00 PM - 4:50 PM
+TECH 210
+PSYC 1101 Introduction to Psychology
+Mon 13:00 - 14:00
+-----
+M 13:00-14:00 PSYC1101
+TR 11:00-12:15 CS1331 @ TECH 144
+F 15:00-16:50 CS1331 @ TECH 210
+=====
+PHYS 110
+Tue 14:00
+SCI 205
+Thu 14:00
+SCI 210
+CHEM 102
+Fri 9:00
+ENG 1010
+-----
+T 14:00 PHYS110 @ SCI 205
+R 14:00 PHYS110 @ SCI 210
+F 9:00 CHEM102 @ ENG 1010
+=====
+MATH 101
+MWF 10:00 - 10:50
+TECH 144
+Lab
+Tue 14:00 - 16:00
+TECH 210
+-----
+MWF 10:00-10:50 MATH101 @ TECH 144
+=====
+CS 1331 Introduction to Programming
+TR 11:00 AM - 12:15 PM
+TECH 144
+Lecture
+Fri 3:00 PM - 4:50 PM
+Online
+-----
+TR 11:00-12:15 CS1331 @ TECH 144
+F 15:00-16:50 CS1331
+=====
+QRS 101
+Mon 10:00
+QRS 110
+Tue 14:00
+-----
+M 10:00 QRS101
+T 14:00 QRS110
+=====
+QRS 101
+Mon 10:00
+TECH 144
+QRS 110
+Tue 14:00
+TECH 210
+-----
+M 10:00 QRS101 @ TECH 144
+T 14:00 QRS110 @ TECH 210
+=====
+MATH 101
+Mon 10:00
+Wed 10:00
+TECH 144
+Fri 9:00
+TECH 210
+CHEM 102
+Tue 9:00
+-----
+M 10:00 MATH101
+T 9:00 CHEM102
+W 10:00 MATH101 @ TECH 144
+F 9:00 MATH101 @ TECH 210
+=====
+MATH 101 Lecture
+Mon 10:00
+QRS 110
+Tue 14:00
+CHEM 102 Lecture
+Wed 9:00
+-----
+M 10:00 MATH101
+T 14:00 QRS110
+W 9:00 CHEM102
+=====
+MATH 101
+MWF 10:00 - 10:50
+Hall 1130
+Lecture
+Tue 14:00 - 16:00
+Sci 205
+Lab
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+=====
+MATH 101 Calculus I
+MWF 10:00 - 10:50
+Hall 1130
+Lab
+Tue 14:00 - 16:00
+Sci 205
+PHYS 110 Mechanics
+Lecture
+TR 14:00 - 15:15
+Sci 205
+Lab
+Wed 14:00 - 16:00
+Sci 120
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+TR 14:00-15:15 PHYS110 @ Sci 205
+=====
+ECON 101
+Tue 16:00-17:00
+TECH 144
+
+MW 8:00-8:50
+
+MATH 101
+Fri 9:00
+-----
+MW 8:00-8:50 ECON101
+T 16:00-17:00 ECON101 @ TECH 144
+F 9:00 MATH101
+=====
+QRS 101
+
+Mon 10:00
+
+QRS 110
+
+Tue 14:00
+-----
+M 10:00 QRS101
+T 14:00 QRS110
+=====
+Lecture: Thu
+13:00 - 14:00
+Cells (BIOL 1107)
+SCI 205
+Lab: Fri
+8:00 - 9:00
+Cells (BIOL 1107)
+SCI 205
+-----
+R 13:00-14:00 BIOL1107 @ SCI 205
+=====
+Mon/Wed 9:00-9:50 BIO 181
+Tue/Thu 10:30-11:45 MAT 265
+Fri 9:00-9:50 ENG 101
+CHE 113 online
+-----
+MW 9:00-9:50 BIO181
+TR 10:30-11:45 MAT265
+F 9:00-9:50 ENG101
+=====
+Mon/Wed 9:00-9:50 BIO 181
+Tue/Thu 10:30-11:45 MAT 265
+Fri 9:00-9:50 ENG 101
+HIS 104 is online, no set time
+-----
+MW 9:00-9:50 BIO181
+TR 10:30-11:45 MAT265
+F 9:00-9:50 ENG101
+=====
+Mon/Wed 9:00-9:50 BIO 181
+Tue/Thu 10:30-11:45 MAT 265
+Fri 9:00-9:50 ENG 101
+need to add: HIS 104
+-----
+MW 9:00-9:50 BIO181
+TR 10:30-11:45 MAT265
+F 9:00-9:50 ENG101
+=====
+Mon/Wed 9:00-9:50 BIO 181
+Tue/Thu 10:30-11:45 MAT 265
+Fri 9:00-9:50 ENG 101
+Textbooks for MATH 241: Stewart
+-----
+MW 9:00-9:50 BIO181
+TR 10:30-11:45 MAT265
+F 9:00-9:50 ENG101
+=====
+Mon/Wed 9:00-9:50 BIO 181
+Tue/Thu 10:30-11:45 MAT 265
+Fri 9:00-9:50 ENG 101
+Meeting with advisor about PSY 200
+-----
+MW 9:00-9:50 BIO181
+TR 10:30-11:45 MAT265
+F 9:00-9:50 ENG101
+=====
+Mon/Wed 9:00-9:50 BIO 181
+Tue/Thu 10:30-11:45 MAT 265
+Fri 9:00-9:50 ENG 101
+Tests in EX 100
+-----
+MW 9:00-9:50 BIO181
+TR 10:30-11:45 MAT265
+F 9:00-9:50 ENG101
+=====
+FA26 Schedule
+Mon/Wed 9:00-9:50 BIO 181
+Tue/Thu 10:30-11:45 MAT 265
+Fri 9:00-9:50 ENG 101
+-----
+MW 9:00-9:50 BIO181
+TR 10:30-11:45 MAT265
+F 9:00-9:50 ENG101
+=====
+Classes for FA 26
+Mon/Wed 9:00-9:50 BIO 181
+Tue/Thu 10:30-11:45 MAT 265
+Fri 9:00-9:50 ENG 101
+-----
+MW 9:00-9:50 BIO181
+TR 10:30-11:45 MAT265
+F 9:00-9:50 ENG101
+=====
+SUNY 2026
+Mon/Wed 9:00-9:50 BIO 181
+Tue/Thu 10:30-11:45 MAT 265
+Fri 9:00-9:50 ENG 101
+-----
+MW 9:00-9:50 BIO181
+TR 10:30-11:45 MAT265
+F 9:00-9:50 ENG101
+=====
+Fall schedule (waitlisted for CS 225)
+Mon/Wed 9:00-9:50 BIO 181
+Tue/Thu 10:30-11:45 MAT 265
+Fri 9:00-9:50 ENG 101
+-----
+MW 9:00-9:50 BIO181
+TR 10:30-11:45 MAT265
+F 9:00-9:50 ENG101
+=====
+Mon/Wed 9:00-9:50 BIO 181
+Tue/Thu 10:30-11:45 MAT 265
+Fri 9:00-9:50 ENG 101
+
+CHE 113 online
+-----
+MW 9:00-9:50 BIO181
+TR 10:30-11:45 MAT265
+F 9:00-9:50 ENG101
+=====
+EECS 183 LAB Fri 1:00PM-3:00PM 1695 BBB
+-----
+-
+=====
+EECS183 Office Hours Tue 3:00PM-4:00PM 3725 BBB
+-----
+-
+=====
+EECS183 Midterm Wed 7:00PM-9:00PM 1800 CHEM
+-----
+-
+=====
+MATH101 Tutorial Wed 10:00-10:50 1130 Hall
+-----
+-
+=====
+CHEM101 lab Tuesday 2:00-4:50 120 Science
+-----
+-
+=====
+EECS 183 LEC MW 10:30AM - 12:00PM 1800 CHEM
+-----
+MW 10:30-12:00 EECS183
+=====
+MATH101 MWF 9:00-9:50 SCI 205 (no final)
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH101 MWF 9:00-9:50 SCI 205 final: TBA
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH101 MWF 9:00-9:50 SCI 205 2 tests, 1 final
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH101 MWF 9:00-9:50 SCI 205 (test 1 in week 4)
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH101 MWF 9:00-9:50 SCI 205 (homework due Fridays)
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH101 MWF 9:00-9:50 SCI 205 (online quizzes)
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH101 MWF 9:00-9:50 SCI 205 exams in class
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH101 MWF 9:00-9:50 SCI 205 OH after class
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH101 MWF 9:00-9:50 SCI 205 deadline Fri
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH101 MWF 9:00-9:50 SCI 205 Prof. Test
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH101 MWF 9:00-9:50 SCI 205 (final exam online)
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH101 MWF 9:00-9:50 SCI 205 no homework
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH101 MWF 9:00-9:50 Lab 012
+-----
+MWF 9:00-9:50 MATH101 @ Lab 012
+=====
+MATH101 MWF 9:00-9:50 LAB 001
+-----
+MWF 9:00-9:50 MATH101 @ LAB 001
+=====
+CHEM101 Final Fri Sep 18 9:00 AM
+-----
+-
+=====
+MATH101 office hours Mon 14:00-15:00
+-----
+-
+=====
+MATH101 Test 1 Wed 18:00-19:30
+-----
+-
+=====
+CHEM101 Quiz Fri 9:00-9:50
+-----
+-
+=====
+MATH101 OH Tue 14:00
+-----
+-
+=====
+MATH101 Problem set 2 Fri 17:00
+-----
+-
+=====
+MATH101 deadline Fri 17:00
+-----
+-
+=====
+MATH101 MWF 9:00-9:50 University Hall, Columbus, OH 43210
+-----
+MWF 9:00-9:50 MATH101
+=====
+Subject,Start Date,Start Time,End Date,End Time,Location
+MATH101,09/14/2026,9:00 AM,09/14/2026,9:50 AM,"University Hall 14, Columbus, OH 43210"
+CS110,09/15/2026,11:00 AM,09/15/2026,12:15 PM,"Dreese Lab 100, Columbus, OH 43210"
+-----
+M 9:00-9:50 MATH101 @ ?
+T 11:00-12:15 CS110 @ ?
+=====
+MAIN	12345	MATH 101	MWF	9:00 AM - 9:50 AM	SCI 205
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+OPEN	25	MATH101	MWF	9:00 AM - 9:50 AM	SCI 205
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+UGRD	25	MATH101	MWF	9:00 AM - 9:50 AM	SCI 205
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+WAIT	12	MATH 101	MWF	9:00 AM - 9:50 AM	SCI 205
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+NYC	12345	MATH 101	MWF	9:00 AM - 9:50 AM	SCI 205
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+FT	25	MATH101	MWF	9:00 AM - 9:50 AM	SCI 205
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+9:00-9:50	MWF	205	MATH101
+-----
+MWF 9:00-9:50 MATH101
+=====
+Mon 9:00-9:50 LH-101 CS110 lecture
+-----
+M 9:00-9:50 CS110
+=====
+CIVL	101	SCI 205	MWF	9:00-9:50
+-----
+MWF 9:00-9:50 CIVL101 @ SCI 205
+=====
+MA	16100	MWF	9:30 AM - 10:20 AM	MATH 175
+-----
+MWF 9:30-10:20 MA16100 @ MATH 175
+=====
+MATH101 MWF 9:00-9:50 Boyd 0306
+-----
+MWF 9:00-9:50 MATH101 @ Boyd 0306
+=====
+MATH101 MWF 9:00-9:50 WI 2006
+-----
+MWF 9:00-9:50 MATH101 @ WI 2006
+=====
+MATH101 MWF 9:00-9:50 SU 2010
+-----
+MWF 9:00-9:50 MATH101 @ SU 2010
+=====
+CS 110, TR 11-12:15, TECH 144
+-----
+TR 11:00-12:15 CS110 @ TECH 144
+=====
+Mon 10:00-11:00 SF1101 lecture CSC108
+-----
+M 10:00-11:00 CSC108
+=====
+Mon 10:00-11:00 BA1130 lecture MATH101
+-----
+M 10:00-11:00 MATH101
+=====
+Aug 12, 2026 11:02 am
+Calculus I - MATH 1300 - 001
+Class	9:00 am - 9:50 am	MWF	SCI 205	Aug 24, 2026 - Dec 11, 2026	Lecture	Staff
+Intro to OOP - CS 1331 - 002
+Class	11:00 am - 12:15 pm	TR	TECH 144	Aug 24, 2026 - Dec 11, 2026	Lecture	Staff
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+8/12/26, 11:02 AM	Student Detail Schedule
+Calculus I - MATH 1300 - 001
+Class	9:00 am - 9:50 am	MWF	SCI 205	Aug 24, 2026 - Dec 11, 2026	Lecture	Staff
+Intro to OOP - CS 1331 - 002
+Class	11:00 am - 12:15 pm	TR	TECH 144	Aug 24, 2026 - Dec 11, 2026	Lecture	Staff
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+Date: Wed, Aug 12, 2026 at 11:02 AM
+Calculus I - MATH 1300 - 001
+Class	9:00 am - 9:50 am	MWF	SCI 205	Aug 24, 2026 - Dec 11, 2026	Lecture	Staff
+Intro to OOP - CS 1331 - 002
+Class	11:00 am - 12:15 pm	TR	TECH 144	Aug 24, 2026 - Dec 11, 2026	Lecture	Staff
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+Student Detail Schedule
+Jordan Roe
+Fall 2026
+Aug 12, 2026 11:02 am
+Calculus I - MATH 1300 - 001
+Class	9:00 am - 9:50 am	MWF	SCI 205	Aug 24, 2026 - Dec 11, 2026	Lecture	Staff
+Intro to OOP - CS 1331 - 002
+Class	11:00 am - 12:15 pm	TR	TECH 144	Aug 24, 2026 - Dec 11, 2026	Lecture	Staff
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+MATH 101
+Room: SCI 205
+MWF 9:00-9:50
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH 101
+Location: SCI 205
+MWF 9:00-9:50
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH 101
+Where: SCI 205
+MWF 9:00-9:50
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH 101
+Building/Room: SCI 205
+MWF 9:00-9:50
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH 101
+SCI 205
+MWF 9:00-9:50
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH 101
+SCI 205
+MWF 9:00-9:50
+CS 110
+TECH 144
+TR 11:00-12:15
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+TR 11:00-12:15 CS110 @ TECH 144
+=====
+MATH 1300: Calculus I
+Office: SCI 220
+Lectures: MWF 9:00-9:50 AM, SCI 205
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+=====
+MATH 1151 - Calculus I
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+12345
+0010
+LEC
+MoWeFr 9:10AM - 10:05AM
+Hitchcock Hall 131
+Staff
+08/25/2026 - 12/09/2026
+ENGLISH 1110.01 - First-Year English Composition
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+12345
+0010
+LEC
+TuTh 12:45PM - 2:05PM
+Denney Hall 214
+Staff
+08/25/2026 - 12/09/2026
+-----
+MWF 9:10-10:05 MATH1151 @ ?
+TR 12:45-14:05 ENGLISH1110 @ ?
+=====
+MATH 270 - Calculus
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+12345
+0010
+LEC
+MoWeFr 9:10AM - 10:05AM
+ECA 131
+Staff
+08/25/2026 - 12/09/2026
+ASU 101-CSE - The ASU Experience
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+12345
+0010
+LEC
+TuTh 12:45PM - 2:05PM
+ECA 214
+Staff
+08/25/2026 - 12/09/2026
+-----
+MWF 9:10-10:05 MATH270 @ ECA 131
+TR 12:45-14:05 ASU101 @ ECA 214
+=====
+MATH 121 - Calculus I
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+12345
+0010
+LEC
+MoWeFr 9:10AM - 10:05AM
+Silver 131
+Staff
+08/25/2026 - 12/09/2026
+CSCI-UA 101 - Intro to Computer Science
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+12345
+0010
+LEC
+TuTh 12:45PM - 2:05PM
+WWH 214
+Staff
+08/25/2026 - 12/09/2026
+-----
+MWF 9:10-10:05 MATH121 @ Silver 131
+TR 12:45-14:05 UA101 @ WWH 214
+=====
+Calculus I - MATH 1501 - A
+Class	9:00 am - 9:50 am	MWF	SCI 205	Aug 24, 2026 - Dec 11, 2026	Lecture	Staff
+Biomolecular Engineering - BMED 2310 - A
+Class	11:00 am - 12:15 pm	TR	TECH 144	Aug 24, 2026 - Dec 11, 2026	Lecture	Staff
+-----
+MWF 9:00-9:50 MATH1501 @ SCI 205
+TR 11:00-12:15 BMED2310 @ TECH 144
+=====
+Introduction to Engineering - ECOR 1101 - B
+Class	9:00 am - 9:50 am	MWF	SCI 205	Aug 24, 2026 - Dec 11, 2026	Lecture	Staff
+-----
+MWF 9:00-9:50 ECOR1101 @ SCI 205
+=====
+ACCT 215 Financial Accounting
+MWF 10:00 AM - 10:50 AM
+15-112 Fundamentals of Programming
+TR 11:00 AM - 12:20 PM
+-----
+MWF 10:00-10:50 ACCT215
+=====
+ACCT 215 Financial Accounting
+MWF 10:00 AM - 10:50 AM
+COMS W1004 Intro to Programming
+TR 11:00 AM - 12:20 PM
+-----
+MWF 10:00-10:50 ACCT215
+=====
+ACCT 215 Financial Accounting
+MWF 10:00 AM - 10:50 AM
+18.06 Linear Algebra
+TR 11:00 AM - 12:20 PM
+-----
+MWF 10:00-10:50 ACCT215
+=====
+ACCT 215 Financial Accounting
+MWF 10:00 AM - 10:50 AM
+C S 312 Intro to Programming
+TR 11:00 AM - 12:20 PM
+-----
+MWF 10:00-10:50 ACCT215
+=====
+ACCT 215 Financial Accounting
+MWF 10:00 AM - 10:50 AM
+E C E 252 Intro to Computer Engineering
+TR 11:00 AM - 12:20 PM
+-----
+MWF 10:00-10:50 ACCT215
+=====
+ACCT 215 Financial Accounting
+MWF 10:00 AM - 10:50 AM
+MATH-M 211 Calculus I
+TR 11:00 AM - 12:20 PM
+-----
+MWF 10:00-10:50 ACCT215
+=====
+ACCT 215 Financial Accounting
+MWF 10:00 AM - 10:50 AM
+COMP_SCI 111-0 Fundamentals
+TR 11:00 AM - 12:20 PM
+-----
+MWF 10:00-10:50 ACCT215
+=====
+MATH& 151 Calculus I
+MWF 9:00 AM - 9:50 AM
+SAM 304
+-----
+MWF 9:00-9:50 MATH151 @ SAM 304
+=====
+BILD 1 The Cell
+MWF 9:00 AM - 9:50 AM
+PCYNH 109
+-----
+-
+=====
+Day	Time	Room	Class
+Mon	9:00-9:50	SCI 205	MATH 101
+Tue	11:00-12:15	TECH 144	CS 110
+-----
+M 9:00-9:50 MATH101 @ SCI 205
+T 11:00-12:15 CS110 @ TECH 144
+=====
+Day	Time	Room	Class
+Mon	9:00-9:50	SCI 205	MATH101
+Tue	11:00-12:15	TECH 144	CS110
+-----
+M 9:00-9:50 MATH101 @ SCI 205
+T 11:00-12:15 CS110 @ TECH 144
+=====
+Day	Time	Room	Class
+Mon	9:00-9:50	SCI 205	MATH 1300
+Tue	11:00-12:15	TECH 144	CS 1331
+-----
+M 9:00-9:50 MATH1300 @ SCI 205
+T 11:00-12:15 CS1331 @ TECH 144
+=====
+Day,Time,Room,Class
+Mon,9:00-9:50,SCI 205,MATH 101
+Tue,11:00-12:15,TECH 144,CS 110
+-----
+M 9:00-9:50 MATH101 @ SCI 205
+T 11:00-12:15 CS110 @ TECH 144
+=====
+<html><table><tr><td>MATH</td><td>1300</td><td>MWF</td><td>9:00 am-9:50 am</td><td>SCI 205</td></tr></table></html>
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+=====
+MATH  101   MWF   9:00-9:50   SCI 205
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH 101
+MWF 9:00 AM - 9:50 AM
+DIS 101
+T 10:00 AM - 10:50 AM
+-----
+MWF 9:00-9:50 MATH101
+T 10:00-10:50 MATH101 @ ?
+=====
+MATH 101
+MWF 9:00 AM - 9:50 AM
+REC 012
+T 10:00 AM - 10:50 AM
+-----
+MWF 9:00-9:50 MATH101
+T 10:00-10:50 MATH101 @ ?
+=====
+MATH 1300 MWF 9:00-9:50 SCI 205, no class Oct 12
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+=====
+MATH 1300 MWF 9:00-9:50 SCI 205, project due 10/2
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+=====
+MATH 1300 MWF 9:00-9:50 SCI 205, (1st exam 10/2)
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+=====
+MATH 1300 MWF 9:00-9:50 SCI 205, Final Exam Dec 14, 8:00 AM - 10:00 AM
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+=====
+MATH 1300 MWF 9:00-9:50 SCI 205 (ends 12/11)
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+=====
+MATH 1300 MWF 9:00-9:50 SCI 205 until Dec 11
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+=====
+MATH 1300 MWF 9:00-9:50 SCI 205 starts Aug 24
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+=====
+MATH 1300 Mon/Wed/Fri 9:00-9:50 starts Aug 24
+-----
+MWF 9:00-9:50 MATH1300
+=====
+MATH 1300 MWF 9:00-9:50 SCI 205
+CS 1331 TR 11:00-12:15 TECH 144, no class Oct 12
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+	Monday	Tuesday	Wednesday	Thursday	Friday
+9:00	MATH 1300		MATH 1300		MATH 1300
+11:00		CS 1331		CS 1331	
+-----
+MWF 9:00 MATH1300
+TR 11:00 CS1331
+=====
+HIST 2111	03	M	6:00 PM - 8:45 PM	HUM 130	Roe, R
+-----
+M 18:00-20:45 HIST2111 @ HUM 130
+=====
+HIST101 M 6:00 PM - 8:45 PM HUM 130, Roe, R
+-----
+M 18:00-20:45 HIST101 @ HUM 130
+=====
+ART 101	M	W	1:00 PM - 3:45 PM	HUM 130
+-----
+MW 13:00-15:45 ART101 @ HUM 130
+=====
+M	12345	HIST	2111	03	W	6:00 PM - 8:45 PM	HUM 130
+-----
+W 18:00-20:45 HIST2111 @ HUM 130
+=====
+BUS 2257	001	M		W		F	9:30 AM	10:30 AM	SSC 2050
+-----
+MWF 9:30-10:30 BUS2257 @ SSC 2050
+=====
+MTH	162	001	F	9:30 AM - 10:45 AM	SCI 205
+-----
+F 9:30-10:45 MTH162 @ SCI 205
+=====
+MTH	132	001	MWF	9:30 AM - 10:45 AM	SCI 205
+-----
+MWF 9:30-10:45 MTH132 @ SCI 205
+=====
+MTH*162*01 MW 9:00 AM - 10:15 AM
+-----
+MW 9:00-10:15 MTH162
+=====
+FR	101	001	MW	9:30 AM - 10:45 AM	SCI 205
+-----
+MW 9:30-10:45 FR101 @ SCI 205
+=====
+WRT	101	001	F	9:30 AM - 10:45 AM	SCI 205
+-----
+F 9:30-10:45 WRT101 @ SCI 205
+=====
+THTR	101	001	MW	9:30 AM - 10:45 AM	SCI 205
+-----
+MW 9:30-10:45 THTR101 @ SCI 205
+=====
+CSE 1301 - Introduction to Computer Science
+Mon/Wed/Fri | 10:00 AM - 10:50 AM | Olin Hall, Room 101
+08/24/2026
+12/11/2026
+PHYS 2211 - Physics I
+Tue/Thu | 11:00 AM - 12:15 PM | Science Center, Room 144
+08/24/2026
+12/11/2026
+-----
+MWF 10:00-10:50 CSE1301 @ ?
+TR 11:00-12:15 PHYS2211 @ ?
+=====
+MATH 101 MWF 9-9:50 SCI 205
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH 101 MWF 7:00p-8:15p SCI 205
+-----
+MWF 19:00-20:15 MATH101 @ SCI 205
+=====
+MATH 101 MWF 9am-9:50 SCI 205
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+MATH 101 TTh 1-2:15p SCI 205
+-----
+TR 13:00-14:15 MATH101 @ SCI 205
+=====
+MATH 101 TTh 11-12:15 SCI 205
+-----
+TR 11:00-12:15 MATH101 @ SCI 205
+=====
+GEOG101 Section 2 - 10:00 AM MWF
+-----
+MWF 10:00 GEOG101
+=====
+MATH 1300	001	FTF	MW	9:00 AM - 9:50 AM	SCI 205
+-----
+MW 9:00-9:50 MATH1300 @ SCI 205
+=====
+MATH 1300	001	MW	9:00 AM - 9:50 AM MT	SCI 205
+-----
+MW 9:00-9:50 MATH1300 @ SCI 205
+=====
+MATH 1300 TR 9:00 AM - 9:50 AM Friday 132
+-----
+TR 9:00-9:50 MATH1300
+=====
+MATH 1300	001	FT	MW	9:00 AM - 9:50 AM	SCI 205
+-----
+MW 9:00-9:50 MATH1300 @ SCI 205
+=====
+Fall 2026: classes begin Aug 24
+MATH 1300 MWF 9:00-9:50 SCI 205
+HIST 2111 W 6:00 PM - 8:45 PM HUM 130
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+W 18:00-20:45 HIST2111 @ HUM 130
+=====
+Updated Aug 12, 2026
+MATH 1300 MWF 9:00-9:50 SCI 205
+HIST 2111 W 6:00 PM - 8:45 PM HUM 130
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+W 18:00-20:45 HIST2111 @ HUM 130
+=====
+Classes: Aug 24 - Dec 11
+MATH 1300 MWF 9:00-9:50 SCI 205
+HIST 2111 W 6:00 PM - 8:45 PM HUM 130
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+W 18:00-20:45 HIST2111 @ HUM 130
+=====
+MATH 1300
+MWF 9:00-9:50
+Aug 24, 2026 - Dec 11, 2026
+HIST 2111
+W 6:00 PM - 8:45 PM
+Aug 24, 2026 - Dec 11, 2026
+ART 1301
+F 1:00 PM - 3:45 PM
+Aug 24, 2026 - Dec 11, 2026
+-----
+MWF 9:00-9:50 MATH1300
+W 18:00-20:45 HIST2111
+F 13:00-15:45 ART1301
+=====
+MATH 1300 Calculus I
+MWF 10:00-10:50
+SCI 205
+Midterm: Oct 14
+CS 1331 Programming
+TR 11:00-12:15
+TECH 144
+-----
+MWF 10:00-10:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+MATH 1300 Calculus I
+MWF 10:00-10:50
+SCI 205
+Final exam: Dec 14
+CS 1331 Programming
+TR 11:00-12:15
+TECH 144
+-----
+MWF 10:00-10:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+MATH 1300 Calculus I
+MWF 10:00-10:50
+SCI 205
+4 credits, no final
+CS 1331 Programming
+TR 11:00-12:15
+TECH 144
+-----
+MWF 10:00-10:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+Title	Course	Days	Time	Location
+American Government	GOVT 2305	MWF	9:00 AM - 9:50 AM	Online
+Calculus I	MATH 1300	MWF	10:00 AM - 10:50 AM	Online
+-----
+MWF 9:00-9:50 GOVT2305
+MWF 10:00-10:50 MATH1300
+=====
+MATH 1300 Calculus I
+MWF 9:00-9:50 SCI 205
+CS 1331 Programming
+TTh 11:00-12:15 TECH 144
+
+Mon 17:00-21:00 Work
+Tue 7:00-8:00 Gym
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+MATH 1300 Calculus I
+MWF 9:00-9:50 SCI 205
+CS 1331 Programming
+TTh 11:00-12:15 TECH 144
+
+Library shift
+Mon 17:00-21:00
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+CS	18000	Lab	L05-2215	T	11:30 AM - 1:20 PM	HAAS G050
+-----
+-
+=====
+CHEM 201 LAB B01 Mon 14:00-16:50 EDC 176
+-----
+-
+=====
+TIMETABLE 2026
+Monday
+09:00-10:00 MA 101
+10:00-11:00 PH 101
+-----
+M 9:00-10:00 MA101
+M 10:00-11:00 PH101
+=====
+EMBA 2026: Monday, 14/09/2026
+09:00-10:30 MBA7001 Strategy Lecture
+11:00-12:30 MBA7002 Finance Lecture
+-----
+M 9:00-10:30 MBA7001
+M 11:00-12:30 MBA7002
+=====
+Monday 14/09/2026 (LT 1010)
+09:00-10:30 MBA7001 Strategy Lecture
+-----
+M 9:00-10:30 MBA7001
+=====
+14/09/2026	Mon	09:00-10:00	MED1001	LT1	MR P JONES
+-----
+M 9:00-10:00 MED1001
+=====
+2026-09-15;08:00;10:00;MA0901 Lineare Algebra;MW 2001
+-----
+T 8:00 MA0901 @ MW 2001
+=====
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:COMP2011 Lecture
+DTSTART:20260907T140000Z
+DTEND:20260907T150000Z
+RRULE:FREQ=WEEKLY;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:COMP 2011 group project
+DTSTART:20260916T200000Z
+DTEND:20260916T210000Z
+END:VEVENT
+END:VCALENDAR
+-----
+M 10:00-11:00 COMP2011
+=====
+Mon 10:00-10:50 JCMB 5327 Introduction to Linear Algebra (MATH08057)
+-----
+M 10:00-10:50 MATH08057 @ JCMB 5327
+=====
+Subject,Start Date,Start Time,End Date,End Time,Location
+COMP1511 Programming Fundamentals,09/14/2026,10:00 AM,09/14/2026,12:00 PM,Lab 02
+-----
+M 10:00-12:00 COMP1511 @ Lab 02
+=====
+COMP1234	Lecture	Computer Lab	10:00	11:00	Mon
+-----
+M 10:00-11:00 COMP1234
+=====
+Mon 10:00-12:00 ECE4095 VLSI Design and Test
+-----
+M 10:00-12:00 ECE4095
+=====
+Monday 10am until 11.30am COMP10120 Lecture
+-----
+M 10:00-11:30 COMP10120
+=====
+Tue 10:00-12:00 EDUC1001 Preparing children for SATs
+-----
+T 10:00-12:00 EDUC1001
+=====
+Tuesday
+10:00-11:00 MBA7001 Strategy Lecture (MSc F/T)
+-----
+T 10:00-11:00 MBA7001
+=====
+Tuesday
+10:00-11:00 COMP10120 Lecture, Smith M, T Jones
+-----
+T 10:00-11:00 COMP10120
+=====
+PHYS110 01 - 2:00 PM Mon
+-----
+M 14:00 PHYS110
+=====
+Tue 14:00-16:00 COMP7001 Lecture LT1 15/09/2026, 29/09/2026, 13/10/2026
+-----
+T 14:00-16:00 COMP7001
+=====
+Day	8:00-9:00	9:00-10:00	10:00-11:00
+Monday	MA 101	PH 101	
+Tuesday		MA 101	PH 101
+-----
+M 8:00-9:00 MA101
+M 9:00-10:00 PH101
+T 9:00-10:00 MA101
+T 10:00-11:00 PH101
+=====
+	8:00	9:00	10:00	11:00
+Mon		
+COMP1511 Lecture
+Clancy Auditorium		
+Tue				
+-----
+-
+=====
+Monday, 14 September 2026
+09:00 - 10:00
+COMP1001 Programming
+Tuesday, 15 September 2026
+11:00 - 12:00
+MATH1001 Calculus
+-----
+M 9:00-10:00 COMP1001
+T 11:00-12:00 MATH1001
+=====
+Mon 14 Sep 18:00-19:00 COMP10120 Lecture
+-----
+M 18:00-19:00 COMP10120
+=====
+	Mon	Tue	Wed	Thu	Fri
+09:00-10:00	MATH 1131 Lecture		MATH 1131 Lecture		
+-----
+MW 9:00-10:00 MATH1131
+=====
+COMP1130 Introduction to Computing
+Mo 2:30PM - 4:15PM
+Lady Shaw Bldg LT1
+09/08/2026 - 12/01/2026
+MATH1510 Calculus for Engineers
+Th 2:30PM - 4:15PM
+Lady Shaw Bldg LT2
+09/08/2026 - 12/01/2026
+-----
+M 14:30-16:15 COMP1130
+R 14:30-16:15 MATH1510
+=====
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:MATH 1300 Calculus I
+DTSTART;TZID=America/Toronto:20260914T130000
+DTEND;TZID=America/Toronto:20260914T135000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261201T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+MW 13:00-13:50 MATH1300
+=====
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:ECE 2026 Introduction to Signal Processing
+DTSTART;TZID=America/Toronto:20260914T100000
+DTEND;TZID=America/Toronto:20260914T105000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261201T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+MW 10:00-10:50 ECE2026
+=====
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:COMP2011 Lecture
+DTSTART;TZID=America/Toronto:20260914T100000
+DTEND;TZID=America/Toronto:20260914T110000
+BEGIN:VALARM
+ACTION:EMAIL
+SUMMARY:Alarm notification
+TRIGGER:-P0DT0H10M0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR
+-----
+M 10:00-11:00 COMP2011
+=====
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:COMP2011 Lecture
+DTSTART;TZID="(UTC+00:00) Dublin, Edinburgh, Lisbon, London":20260914T100000
+DTEND;TZID="(UTC+00:00) Dublin, Edinburgh, Lisbon, London":20260914T110000
+END:VEVENT
+END:VCALENDAR
+-----
+M 10:00-11:00 COMP2011
+=====
+EMBA 2026
+Monday
+09:00 - 10:30
+MBA7001 Strategy
+LT1
+11:00 - 12:30
+MBA7002 Finance
+LT2
+-----
+M 9:00-10:30 MBA7001
+M 11:00-12:30 MBA7002
+=====
+Mon 10:00-12:00 Aula 101 Analisi Matematica
+-----
+-
+=====
+Thu 10:00-11:00 Databases LT 20
+-----
+R 10:00-11:00 LT20
+=====
+Subject,Start Date,Start Time,End Date,End Time,Location
+MATH1151 Lecture,09/14/2026,10:20 AM,09/14/2026,11:15 AM,"Hitchcock Hall, 2070 Neil Ave, Columbus, OH 43210"
+-----
+M 10:20-11:15 MATH1151 @ Hitchcock Hall, 2070 Neil Ave, Columbus, OH 43210
+=====
+Mon 10:00-12:00 CS2040 Lecture LT15 OH MARY ANN
+-----
+M 10:00-12:00 CS2040
+=====
+Mon 10:00-12:00 MATH101 Lectures and Tutorials
+-----
+M 10:00-12:00 MATH101
+=====
+COMP2123-S2C-ND-CC	Data Structures and Algorithms	Lecture	01	Mon	10:00	SYD	J12.01.114	-	1 hr	3/8-21/9, 5/10-2/11
+-----
+M 10:00 COMP2123 @ ?
+=====
+Mon	10:00	12:00	COMP7001	Programming Practice	Lecture	STRAND BLDG S-2.08	Smith, J	28/09/26;05/10/26;12/10/26;19/10/26;02/11/26;09/11/26
+-----
+-
+=====
+Wed 13:00-15:00 COMP2123 Tutorial 07
+-----
+-
+=====
+Monday	09:00 - 10:30	COMP 1001	LT1
+	11:00 - 12:30	COMP 1002	LT2
+-----
+M 9:00-10:30 COMP1001
+M 11:00-12:30 COMP1002
+=====
+MATH1300 Lecture MoWeFr 9:00AM - 9:50AM Hall 205 09/08/2026 - 12/11/2026
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 205
+=====
+Tue 10:00-11:00 Algorithms Lecture Room 012
+-----
+-
+=====
+COMP1010 Programming
+Mon 10:00-11:00
+LT1
+Thu 14:00-15:00
+LT1
+-----
+M 10:00-11:00 COMP1010
+R 14:00-15:00 COMP1010
+=====
+COMP1010 Programming
+Mon 10:00-11:00
+Room 101
+Weeks 1-11
+Thu 14:00-15:00
+Room 101
+Weeks 1-11
+-----
+M 10:00-11:00 COMP1010 @ Room 101
+R 14:00-15:00 COMP1010 @ Room 101
+=====
+COMP1511	Programming Fundamentals	Tue	10:00	12:00	Lab 02
+-----
+T 10:00-12:00 COMP1511 @ Lab 02
+=====
+Monday
+10:00-11:00 MBA7001 Strategy Lecture (MSc F/T)
+-----
+M 10:00-11:00 MBA7001
+=====
+Mon	14:00	1:00	COMP10120	Lecture
+-----
+M 14:00 COMP10120
+=====
+Mon 10:00-11:00 COMP10120 Lecture MR J SMITH
+-----
+M 10:00-11:00 COMP10120
+=====
+Mon 9:00-10:15 ENG 111
+Tue 9:00-10:15 MAT 171
+Wed 11:00-12:15 BIO 111
+HIS 111 online
+-----
+M 9:00-10:15 ENG111
+T 9:00-10:15 MAT171
+W 11:00-12:15 BIO111
+=====
+HIS 111 online
+Mon 9:00-10:15 ENG 111
+Tue 9:00-10:15 MAT 171
+Wed 11:00-12:15 BIO 111
+-----
+M 9:00-10:15 ENG111
+T 9:00-10:15 MAT171
+W 11:00-12:15 BIO111
+=====
+BUSADM 2T8 TIMETABLE
+Mon 9:00 ACC 100
+Tue 10:00 FIN 103
+Wed 11:00 LAW 101
+-----
+M 9:00 ACC100
+T 10:00 FIN103
+W 11:00 LAW101
+=====
+Monday 11:00 SP2001 Lecture Buchanan 216
+-----
+M 11:00 SP2001 @ Buchanan 216
+=====
+OCT 202 Occupational Therapy with Physical Disabilities MW 9:00 AM - 10:50 AM Hall 1130
+-----
+MW 9:00-10:50 OCT202 @ Hall 1130
+=====
+Monday 09:20 AM 10 - 01 Lecture 9:20AM - 10:25AM Merrill Acad 102
+-----
+M 9:20-10:25 AM10 @ Acad 102
+=====
+Monday 09:00 PM 201 SCI 205
+-----
+M 9:00 PM201 @ SCI 205
+=====
+Wednesday 09:00 SCI 2050 Calculus MATH101
+-----
+W 9:00 MATH101 @ SCI 2050
+=====
+Tuesday 09:00 DOW 1013 Data Structures EECS 280
+-----
+T 9:00 EECS280 @ DOW 1013
+=====
+MATH 101:001 MWF 9:00AM - 9:50AM Hall 1130
+-----
+MWF 9:00-9:50 MATH101 @ Hall 1130
+=====
+Monday 10:00 MATH101H1 F LEC 0101 10:00 - 11:00 SCI 2050
+Tuesday 12:00 12:00 - 13:00 ART 2100
+-----
+M 10:00-11:00 MATH101 @ SCI 2050
+=====
+9/14/26, 3:12 PM My Class Schedule
+MATH101 Calculus I
+MWF 10:00 AM - 10:50 AM
+Hall 1130
+CHEM102 Chemistry
+TR 2:00 PM - 3:15 PM
+Science 205
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+TR 14:00-15:15 CHEM102 @ Science 205
+=====
+MATH101 Calculus I
+MWF 10:00 AM - 10:50 AM
+Hall 1130
+CHEM102 Chemistry
+TR 2:00 PM - 3:15 PM
+Science 205
+Last day to drop: 9/28
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+TR 14:00-15:15 CHEM102 @ Science 205
+=====
+MATH101 Calculus I
+MWF 10:00 AM - 10:50 AM
+Hall 1130
+CHEM102 Chemistry
+TR 2:00 PM - 3:15 PM
+Science 205
+Monday, September 14, 2026 Page 1 of 1
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+TR 14:00-15:15 CHEM102 @ Science 205
+=====
+MATH 1010-001
+LEC (12345)
+PHYS 1100-002
+LEC (12346)
+ENGL 1200-005
+LEC (12348)
+Schedule
+MoWeFr 10:00AM - 10:50AM
+Hall 1130
+TuTh 2:00PM - 3:15PM
+Science 205
+Mo 1:00PM - 1:50PM
+Hall 1140
+-----
+MWF 10:00-10:50 MATH1010
+M 13:00-13:50 ENGL1200
+TR 14:00-15:15 PHYS1100
+=====
+Monday Tuesday Wednesday Thursday Friday
+8am
+9am ENGL 1301-005
+10am
+11am MATH 1550-012
+12pm
+-----
+-
+=====
+Monday 09:00 MATH101H1 F LEC 0101 SCI 2050
+Wednesday 09:00 MATHIO1H1 F LEC 0101 SCI 2050
+-----
+M 9:00 MATH101 @ SCI 2050
+=====
+MATH 101 Calculus I
+Office Hours
+Tue 2:00 PM - 3:00 PM
+Lectures
+MWF 10:00 AM - 10:50 AM
+Hall 1130
+-----
+MWF 10:00-10:50 MATH101 @ Hall 1130
+=====
+PHYS110 MWF 10:00 AM - 10:50 AM Hall 1130 Columbus, OH 43210
+-----
+MWF 10:00-10:50 PHYS110 @ Hall 1130
+=====
+Monday 09:00 ECM1400 Lecture Harrison 004
+-----
+M 9:00 ECM1400 @ Harrison 004
+=====
+CHEM102 Chemistry
+Office: Hall 412
+MWF 10:00-10:50 Hall 1130
+-----
+MWF 10:00-10:50 CHEM102 @ Hall 1130
+=====
+Mon 9:00-10:15 ENG 111
+HIS 111 online
+Tue 9:00-10:15 MAT 171
+Wed 11:00-12:15 BIO 111
+-----
+M 9:00-10:15 ENG111
+T 9:00-10:15 MAT171
+W 11:00-12:15 BIO111
+=====
+Monday
+9:00-10:15 ENG 111
+Tuesday
+9:00-10:15 MAT 171
+Wednesday
+11:00-12:15 BIO 111
+HIS 111 online
+-----
+M 9:00-10:15 ENG111
+T 9:00-10:15 MAT171
+W 11:00-12:15 BIO111
+=====
+MW 9:00 AM - 10:15 AM ENG 111
+TR 9:00 AM - 10:15 AM MAT 171
+HIS 111 (online)
+-----
+MW 9:00-10:15 ENG111
+TR 9:00-10:15 MAT171
+=====
+MW 9:00 AM - 10:15 AM ENG 111
+TR 9:00 AM - 10:15 AM MAT 171
+HIS 111
+-----
+MW 9:00-10:15 ENG111
+TR 9:00-10:15 MAT171
+=====
+HIS 111
+MW 9:00 AM - 10:15 AM ENG 111
+TR 9:00 AM - 10:15 AM MAT 171
+-----
+MW 9:00-10:15 ENG111
+TR 9:00-10:15 MAT171
+=====
+Mon 9:00-10:15 ENG 111
+Tue 9:00-10:15 MAT 171
+Wed 11:00-12:15 BIO 111
+Online:
+HIS 111 World Civilizations
+PSY 150 General Psychology
+-----
+M 9:00-10:15 ENG111
+T 9:00-10:15 MAT171
+W 11:00-12:15 BIO111
+=====
+HIS 111 World Civilizations
+PSY 150 General Psychology
+Mon 9:00-10:15 ENG 111
+Tue 9:00-10:15 MAT 171
+Wed 11:00-12:15 BIO 111
+-----
+M 9:00-10:15 ENG111
+T 9:00-10:15 MAT171
+W 11:00-12:15 BIO111
+=====
+ENG 111 Expository Writing
+Mon 9:00-10:15 SCI 205
+HIS 111 World Civilizations
+Online
+MAT 171 Precalculus
+Tue 9:00-10:15 SCI 207
+-----
+M 9:00-10:15 ENG111 @ SCI 205
+T 9:00-10:15 MAT171 @ SCI 207
+=====
+## rooms over the times, some of a kind this knows
+MATH 1300 Calculus I
+Hall 1130
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TECH 144
+TR 11:00 AM - 12:15 PM
+PSYC 1101 Psychology
+Room 12
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+MW 14:00-15:15 PSYC1101 @ Room 12
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## online classes between one-line meetings
+PSY 101 online
+MWF 9:00-9:50 ENG 101
+SOC 101 online
+TTh 11:00-12:15 HIS 105
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 HIS105
+=====
+## classes with two meetings each, rooms in the line of the time
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM TECH 144
+F 2:00 PM - 2:50 PM SEC 205
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM SCI 100
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 100
+TR 11:00-12:15 CS1331 @ TECH 144
+F 14:00-14:50 CS1331 @ ?
+=====
+## class cards with rooms over the times, one class online
+MATH 1300 Calculus I
+TECH 205
+MWF 9:00 AM - 9:50 AM
+PSYC 1101 Psychology
+Online
+CS 1331 Intro to OOP
+TECH 144
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ TECH 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## an online class over a bare code
+PSYC 1101 Psychology
+Online
+ENG 101
+MWF 9:00 AM - 9:50 AM
+BIO 110
+TTh 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 BIO110
+=====
+## class over times, print header of the browser on top
+12/22/26, 5:39 AM My Class Schedule
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Intro
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## same without the header
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Intro
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## hours, then days under them
+MATH 1300 Calculus I
+9:00 AM - 9:50 AM
+MWF
+Hall 1130
+CS 1331 Intro
+11:00 AM - 12:15 PM
+TR
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## day headings, a class without a time last on Monday
+Monday
+MATH 1300
+9:00 - 9:50 AM
+PSYC 1101
+Online
+Tuesday
+CS 1331
+11:00 AM - 12:15 PM
+-----
+M 9:00-9:50 MATH1300
+T 11:00-12:15 CS1331
+=====
+## two columns torn apart
+MATH 1300
+CS 1331
+ENGL 1101
+MWF 9:00 AM - 9:50 AM
+TR 11:00 AM - 12:15 PM
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+MW 14:00-15:15 ENGL1101
+TR 11:00-12:15 CS1331
+=====
+## hand-typed, blank lines between, the first class with its title
+MATH 101 Calculus
+MWF 9:00-9:50
+
+ENG 101
+TTh 11:00-12:15
+
+BIO 110
+MW 2:00-3:15
+-----
+MWF 9:00-9:50 MATH101
+MW 14:00-15:15 BIO110
+TR 11:00-12:15 ENG101
+=====
+## hand-typed, blank lines between, only the first room is known
+ENG 101
+MWF 9:00-9:50
+Hall 1130
+
+BIO 110
+TTh 11:00-12:15
+
+HIS 105
+MW 2:00-3:15
+-----
+MWF 9:00-9:50 ENG101 @ Hall 1130
+MW 14:00-15:15 HIS105
+TR 11:00-12:15 BIO110
+=====
+## bare codes, no rooms, no titles, blank lines between
+ENG 101
+MWF 9:00-9:50
+
+BIO 110
+TTh 11:00-12:15
+
+HIS 105
+MW 2:00-3:15
+-----
+MWF 9:00-9:50 ENG101
+MW 14:00-15:15 HIS105
+TR 11:00-12:15 BIO110
+=====
+## bare codes, no blank lines, one online class
+ENG 101
+MWF 9:00-9:50
+BIO 110
+TTh 11:00-12:15
+HIS 105
+MW 2:00-3:15
+ART 120
+Online
+-----
+MWF 9:00-9:50 ENG101
+MW 14:00-15:15 HIS105
+TR 11:00-12:15 BIO110
+=====
+## bare codes, rooms under all but one
+ENG 101
+MWF 9:00-9:50
+Room 12
+BIO 110
+TTh 11:00-12:15
+HIS 105
+MW 2:00-3:15
+Room 14
+-----
+MWF 9:00-9:50 ENG101 @ Room 12
+MW 14:00-15:15 HIS105 @ Room 14
+TR 11:00-12:15 BIO110
+=====
+## a blank line between class and time
+MATH 1300 Calculus I
+
+MWF 9:00 AM - 9:50 AM
+
+CS 1331 Intro to OOP
+
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## a blank line after each line but one
+MATH 1300 Calculus I
+
+MWF 9:00 AM - 9:50 AM
+
+Hall 1130
+
+CS 1331 Intro to OOP
+
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## bare codes with a blank line after every line
+ENG 101
+
+MWF 9:00-9:50
+
+BIO 110
+
+TTh 11:00-12:15
+
+HIS 105
+
+MW 2:00-3:15
+-----
+MWF 9:00-9:50 ENG101
+MW 14:00-15:15 HIS105
+TR 11:00-12:15 BIO110
+=====
+## the code's title in the next line, bare codes, blank lines between groups
+ENG 101
+College Composition
+MWF 9:00-9:50
+
+BIO 110
+General Biology
+TTh 11:00-12:15
+
+HIS 105
+World History
+MW 2:00-3:15
+-----
+MWF 9:00-9:50 ENG101
+MW 14:00-15:15 HIS105
+TR 11:00-12:15 BIO110
+=====
+## bare codes, title and teacher in the lines under, rooms under the times
+ENG 101
+College Composition
+Jane Smith
+MWF 9:00-9:50
+Room 12
+BIO 110
+General Biology
+Alan Turing
+TTh 11:00-12:15
+Room 14
+HIS 105
+World History
+Mary Roe
+MW 2:00-3:15
+Room 15
+-----
+MWF 9:00-9:50 ENG101 @ Room 12
+MW 14:00-15:15 HIS105 @ Room 15
+TR 11:00-12:15 BIO110 @ Room 14
+=====
+## bare codes with title under, no rooms, no blank lines
+ENG 101
+College Composition
+MWF 9:00-9:50
+BIO 110
+General Biology
+TTh 11:00-12:15
+HIS 105
+World History
+MW 2:00-3:15
+-----
+MWF 9:00-9:50 ENG101
+MW 14:00-15:15 HIS105
+TR 11:00-12:15 BIO110
+=====
+## the first class with a title, bare codes after it, each with a room
+MATH 101 Calculus
+MWF 9:00-9:50
+Room 12
+ENG 101
+TTh 11:00-12:15
+Room 14
+BIO 110
+MW 2:00-3:15
+Room 15
+-----
+MWF 9:00-9:50 MATH101 @ Room 12
+MW 14:00-15:15 BIO110 @ Room 15
+TR 11:00-12:15 ENG101 @ Room 14
+=====
+## six classes of a community college, blank lines between
+ENG 111
+MW 8:00am-9:15am
+Building A Room 104
+
+MAT 171
+TR 9:30am-10:45am
+Building B Room 210
+
+BIO 111
+MW 11:00am-12:15pm
+
+HIS 131
+Online
+
+ART 111
+F 9:00am-11:45am
+
+COM 231
+TR 1:00pm-2:15pm
+Building A Room 112
+-----
+MW 8:00-9:15 ENG111 @ Room 104
+MW 11:00-12:15 BIO111
+TR 9:30-10:45 MAT171 @ Room 210
+TR 13:00-14:15 COM231 @ Room 112
+F 9:00-11:45 ART111
+=====
+## the same with every room
+ENG 111
+MW 8:00am-9:15am
+Building A Room 104
+
+MAT 171
+TR 9:30am-10:45am
+Building B Room 210
+
+BIO 111
+MW 11:00am-12:15pm
+Building C Room 301
+
+HIS 131
+Online
+
+ART 111
+F 9:00am-11:45am
+Building A Room 110
+
+COM 231
+TR 1:00pm-2:15pm
+Building A Room 112
+-----
+MW 8:00-9:15 ENG111 @ Room 104
+MW 11:00-12:15 BIO111 @ Room 301
+TR 9:30-10:45 MAT171 @ Room 210
+TR 13:00-14:15 COM231 @ Room 112
+F 9:00-11:45 ART111 @ Room 110
+=====
+## a blank line before the room
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+
+Hall 1130
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## mixed: known subject codes and one unknown, rooms written like codes
+CHEM 101
+MWF 9:00-9:50
+SCI 205
+
+ENG 101
+TTh 11:00-12:15
+HUM 110
+
+MATH 120
+MW 2:00-3:15
+SCI 210
+-----
+MWF 9:00-9:50 CHEM101 @ SCI 205
+MW 14:00-15:15 MATH120 @ SCI 210
+TR 11:00-12:15 ENG101 @ HUM 110
+=====
+## same, no blank lines
+CHEM 101
+MWF 9:00-9:50
+SCI 205
+ENG 101
+TTh 11:00-12:15
+HUM 110
+MATH 120
+MW 2:00-3:15
+SCI 210
+-----
+MWF 9:00-9:50 CHEM101 @ SCI 205
+MW 14:00-15:15 MATH120 @ SCI 210
+TR 11:00-12:15 ENG101 @ HUM 110
+=====
+## same with titles
+CHEM 101 General Chemistry
+MWF 9:00-9:50
+SCI 205
+
+ENG 101
+TTh 11:00-12:15
+HUM 110
+
+MATH 120 Statistics
+MW 2:00-3:15
+SCI 210
+-----
+MWF 9:00-9:50 CHEM101 @ SCI 205
+MW 14:00-15:15 MATH120 @ SCI 210
+TR 11:00-12:15 ENG101 @ HUM 110
+=====
+## room over the time, blank lines between
+CHEM 101 General Chemistry
+SCI 205
+MWF 9:00-9:50
+
+ENG 101 Composition
+HUM 110
+TTh 11:00-12:15
+
+MATH 120 Statistics
+SCI 210
+MW 2:00-3:15
+-----
+MWF 9:00-9:50 CHEM101 @ SCI 205
+MW 14:00-15:15 MATH120 @ SCI 210
+TR 11:00-12:15 ENG101 @ HUM 110
+=====
+## numbers with a dot
+1. MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+2. CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+3. PSYC 1101 Psychology
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+MW 14:00-15:15 PSYC1101
+TR 11:00-12:15 CS1331
+=====
+## letters with a bracket
+a) MATH 1300 Calculus I
+   MWF 9:00 AM - 9:50 AM
+b) CS 1331 Intro to OOP
+   TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## dashes
+- MATH 1300 Calculus I
+  - MWF 9:00 AM - 9:50 AM
+  - Hall 1130
+- CS 1331 Intro to OOP
+  - TR 11:00 AM - 12:15 PM
+  - TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## bullets
+• MATH 1300 Calculus I
+◦ MWF 9:00 AM – 9:50 AM
+◦ Hall 1130
+• CS 1331 Intro to OOP
+◦ TR 11:00 AM – 12:15 PM
+◦ TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## emoji
+📐 MATH 1300 Calculus I
+🕘 MWF 9:00 AM - 9:50 AM
+📍 Hall 1130
+💻 CS 1331 Intro to OOP
+🕚 TR 11:00 AM - 12:15 PM
+📍 TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## bold marks
+**MATH 1300** Calculus I
+*MWF 9:00 AM - 9:50 AM*
+Hall 1130
+**CS 1331** Intro to OOP
+*TR 11:00 AM - 12:15 PM*
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## check boxes
+- [ ] MATH 1300 Calculus I
+- [ ] MWF 9:00 AM - 9:50 AM
+- [x] CS 1331 Intro to OOP
+- [x] TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## markdown headings
+# Fall 2026
+## MATH 1300 Calculus I
+- MWF 9:00 AM - 9:50 AM
+- Hall 1130
+## CS 1331 Intro to OOP
+- TR 11:00 AM - 12:15 PM
+- TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## markdown headings for all but one, a class named in the text
+# Fall 2026
+## MATH 1300 Calculus I
+- MWF 9:00 AM - 9:50 AM
+- follows MATH 1200
+## CS 1331 Intro to OOP
+- TR 11:00 AM - 12:15 PM
+## ENGL 1101
+- MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+MW 14:00-15:15 ENGL1101
+TR 11:00-12:15 CS1331
+=====
+## "Class 1:" in front
+Class 1: MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Class 2: CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## "Course:", "Time:", "Room:", "Instructor:" in front
+Course: MATH 1300
+Title: Calculus I
+Time: MWF 9:00 AM - 9:50 AM
+Room: SCI 205
+Instructor: Jane Smith
+Course: CS 1331
+Title: Intro to OOP
+Time: TR 11:00 AM - 12:15 PM
+Room: TECH 144
+Instructor: Alan Turing
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## "Course:", "Room:", "Time:" in front
+Course: MATH 1300
+Room: SCI 205
+Time: MWF 9:00 AM - 9:50 AM
+Course: CS 1331
+Room: TECH 144
+Time: TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## "Location: TECH 144" over the time
+MATH 1300 Calculus I
+Location: SCI 205
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+Location: TECH 144
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## "in TECH 144" over the time
+MATH 1300 Calculus I
+in SCI 205
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+in TECH 144
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## pin in front of the room over the time
+📐 MATH 1300 Calculus I
+📍 SCI 205
+🕘 MWF 9:00 AM - 9:50 AM
+💻 CS 1331 Intro to OOP
+📍 TECH 144
+🕚 TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## pin and room, three-digit unknown building with a letter
+MATH 1300 Calculus I
+SCI 205A
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TECH 144B
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205A
+TR 11:00-12:15 CS1331 @ TECH 144B
+=====
+## room and building over the time
+MATH 1300 Calculus I
+SCI 205 (Science Building)
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TECH 144 (Technology Building)
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## teacher and room in one line over the time
+MATH 1300 Calculus I
+Smith, SCI 205
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+Turing, TECH 144
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## room and teacher in one line under the time
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205, Smith
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144, Turing
+PSYC 1101 Psychology
+MW 2:00 PM - 3:15 PM
+SCI 210, Freud
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+MW 14:00-15:15 PSYC1101 @ SCI 210
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## room and building's name under the time
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205 Science Building
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144 Technology Building
+PSYC 1101 Psychology
+MW 2:00 PM - 3:15 PM
+SCI 210 Science Building
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+MW 14:00-15:15 PSYC1101 @ SCI 210
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## room under the time with a dash and the campus, a class that meets twice
+MATH 1300 Calculus I
+MW 9:00 AM - 9:50 AM
+SCI 205 - Main Campus
+F 10:00 AM - 10:50 AM
+SCI 210 - Main Campus
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144 - North Campus
+-----
+MW 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+F 10:00-10:50 MATH1300 @ SCI 210
+=====
+## columns torn apart: classes, times, rooms
+Course
+MATH 1300
+CS 1331
+ENGL 1101
+Time
+MWF 9:00 AM - 9:50 AM
+TR 11:00 AM - 12:15 PM
+MW 2:00 PM - 3:15 PM
+Room
+Hall 1130
+TECH 144
+SCI 205
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+MW 14:00-15:15 ENGL1101 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## columns torn apart: times with days, then classes
+MWF 9:00 AM - 9:50 AM
+TR 11:00 AM - 12:15 PM
+MW 2:00 PM - 3:15 PM
+MATH 1300 Calculus I
+CS 1331 Intro to OOP
+ENGL 1101 Composition
+-----
+MWF 9:00-9:50 MATH1300
+MW 14:00-15:15 ENGL1101
+TR 11:00-12:15 CS1331
+=====
+## the week's days on top in one line, classes under them
+Mon Tue Wed Thu Fri
+MATH 1300
+9:00 AM - 9:50 AM
+CS 1331
+11:00 AM - 12:15 PM
+-----
+-
+=====
+## the week's days in one line, times over classes
+Mon Tue Wed Thu Fri
+9:00 AM - 9:50 AM
+MATH 1300
+11:00 AM - 12:15 PM
+CS 1331
+-----
+-
+=====
+## hours at the left, a grid copied row by row
+Mon	Tue	Wed	Thu	Fri
+9:00
+MATH 1300
+CS 1331
+MATH 1300
+10:00
+ENGL 1101
+-----
+-
+=====
+## a summary of the codes over the details
+Enrolled classes
+MATH 1300
+CS 1331
+ENGL 1101
+Details
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+ENGL 1101 Composition
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+MW 14:00-15:15 ENGL1101
+TR 11:00-12:15 CS1331
+=====
+## agenda by day, times over classes, gym in the evening
+Monday
+9:00 AM - 9:50 AM
+MATH 1300
+6:00 PM - 7:00 PM
+Gym
+Tuesday
+11:00 AM - 12:15 PM
+CS 1331
+6:00 PM - 7:00 PM
+Team meeting
+Wednesday
+2:00 PM - 3:15 PM
+ENGL 1101
+-----
+M 9:00-9:50 MATH1300
+T 11:00-12:15 CS1331
+W 14:00-15:15 ENGL1101
+=====
+## day headings, classes over their times
+Monday
+MATH 1300 Calculus I
+9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Intro to OOP
+11:00 AM - 12:15 PM
+TECH 144
+Tuesday
+PSYC 1101 Psychology
+2:00 PM - 3:15 PM
+SCI 205
+Wednesday
+MATH 1300 Calculus I
+9:00 AM - 9:50 AM
+Hall 1130
+-----
+MW 9:00-9:50 MATH1300 @ Hall 1130
+M 11:00-12:15 CS1331 @ TECH 144
+T 14:00-15:15 PSYC1101 @ SCI 205
+=====
+## day headings with a colon and an empty day
+Monday:
+MATH 1300
+9:00 AM - 9:50 AM
+Tuesday:
+No classes
+Wednesday:
+CS 1331
+11:00 AM - 12:15 PM
+Thursday:
+Free
+Friday:
+ENGL 1101
+2:00 PM - 3:15 PM
+-----
+M 9:00-9:50 MATH1300
+W 11:00-12:15 CS1331
+F 14:00-15:15 ENGL1101
+=====
+## "Monday/Wednesday" and "Tuesday/Thursday" as headings
+Monday/Wednesday
+MATH 1300
+9:00 AM - 9:50 AM
+CS 1331
+11:00 AM - 12:15 PM
+Tuesday/Thursday
+ENGL 1101
+2:00 PM - 3:15 PM
+Friday
+MATH 1300
+9:00 AM - 9:50 AM
+-----
+MWF 9:00-9:50 MATH1300
+MW 11:00-12:15 CS1331
+TR 14:00-15:15 ENGL1101
+=====
+## days in one line and hours in the next
+MATH 1300 Calculus I
+Monday, Wednesday, Friday
+9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+Tuesday, Thursday
+11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## days over the class, hours under it
+Monday, Wednesday, Friday
+MATH 1300 Calculus I
+9:00 AM - 9:50 AM
+Tuesday, Thursday
+CS 1331 Intro to OOP
+11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## days over the class, one of them without a time
+Monday, Wednesday
+MATH 1300 Calculus I
+9:00 AM - 9:50 AM
+Tuesday
+PSYC 1101 Psychology
+time to be announced
+Thursday
+CS 1331 Intro to OOP
+11:00 AM - 12:15 PM
+-----
+MW 9:00-9:50 MATH1300
+R 11:00-12:15 CS1331
+=====
+## dates of a real week as headings, class over time
+Monday, September 14
+MATH 1300
+9:00 AM - 9:50 AM
+CS 1331
+11:00 AM - 12:15 PM
+Tuesday, September 15
+ENGL 1101
+2:00 PM - 3:15 PM
+-----
+M 9:00-9:50 MATH1300
+M 11:00-12:15 CS1331
+T 14:00-15:15 ENGL1101
+=====
+## day headings with the online class last on a day
+Monday
+MATH 1300
+9:00 AM - 9:50 AM
+Tuesday
+CS 1331
+11:00 AM - 12:15 PM
+PSYC 1101 (online)
+Wednesday
+ENGL 1101
+2:00 PM - 3:15 PM
+-----
+M 9:00-9:50 MATH1300
+T 11:00-12:15 CS1331
+W 14:00-15:15 ENGL1101
+=====
+## day headings, class in one line with its hour under it, lab without an hour last
+Monday
+MATH 1300
+9:00 AM - 9:50 AM
+CHEM 1211 Lab (time TBA)
+Tuesday
+CS 1331
+11:00 AM - 12:15 PM
+-----
+M 9:00-9:50 MATH1300
+T 11:00-12:15 CS1331
+=====
+## a weekday name in a title line
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Homework due Fridays
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Quiz every Thursday
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## the hours first, days under them, dash list
+CS 1331 Intro to OOP
+- 11:00 AM - 12:15 PM
+- Tuesday and Thursday
+- TECH 144
+MATH 1300 Calculus I
+- 9:00 AM - 9:50 AM
+- Monday, Wednesday and Friday
+- Hall 1130
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## the hours first, days under them, times over the class
+9:00 AM - 9:50 AM
+Mon, Wed, Fri
+MATH 1300
+11:00 AM - 12:15 PM
+Tue, Thu
+CS 1331
+2:00 PM - 3:15 PM
+Mon, Wed
+ENGL 1101
+-----
+MWF 9:00-9:50 MATH1300
+MW 14:00-15:15 ENGL1101
+TR 11:00-12:15 CS1331
+=====
+## day headings, the last class of Monday has no hour yet, Tuesday's class meets Tuesday
+Monday
+MATH 1300 Calculus
+9:00-9:50
+HIST 1301 Texas History
+TBA
+Tuesday
+CS 1331 OOP
+11:00-12:15
+Wednesday
+MATH 1300 Calculus
+9:00-9:50
+-----
+MW 9:00-9:50 MATH1300
+T 11:00-12:15 CS1331
+=====
+## day headings in capitals with underlines
+MONDAY
+------
+MATH 1300
+9:00 AM - 9:50 AM
+
+TUESDAY
+-------
+CS 1331
+11:00 AM - 12:15 PM
+
+WEDNESDAY
+---------
+MATH 1300
+9:00 AM - 9:50 AM
+-----
+MW 9:00-9:50 MATH1300
+T 11:00-12:15 CS1331
+=====
+## day headings, two hours of one class in a day
+Monday
+MATH 1300
+9:00 AM - 9:50 AM
+1:00 PM - 1:50 PM
+Tuesday
+CS 1331
+11:00 AM - 12:15 PM
+-----
+M 9:00-9:50 MATH1300
+M 13:00-13:50 MATH1300
+T 11:00-12:15 CS1331
+=====
+## agenda with a call in the evening
+Monday
+9:00 AM - 9:50 AM
+MATH 1300
+8:00 PM
+Zoom with mom
+Tuesday
+11:00 AM - 12:15 PM
+CS 1331
+-----
+M 9:00-9:50 MATH1300
+T 11:00-12:15 CS1331
+=====
+## agenda with a shift in the evening
+Monday
+9:00 AM - 9:50 AM
+MATH 1300
+4:00 PM - 8:00 PM
+Library shift
+Tuesday
+11:00 AM - 12:15 PM
+CS 1331
+4:00 PM - 8:00 PM
+Library shift
+Wednesday
+9:00 AM - 9:50 AM
+MATH 1300
+-----
+MW 9:00-9:50 MATH1300
+T 11:00-12:15 CS1331
+=====
+## all five days named, classes on two of them
+Monday
+
+Tuesday
+CS 1331
+11:00 AM - 12:15 PM
+
+Wednesday
+
+Thursday
+CS 1331
+11:00 AM - 12:15 PM
+
+Friday
+-----
+TR 11:00-12:15 CS1331
+=====
+## times over classes, Wednesday empty
+Monday
+9:00 AM - 9:50 AM
+MATH 1300
+
+Tuesday
+11:00 AM - 12:15 PM
+CS 1331
+
+Wednesday
+
+Thursday
+11:00 AM - 12:15 PM
+CS 1331
+
+Friday
+9:00 AM - 9:50 AM
+MATH 1300
+-----
+MF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## class over time, Wednesday empty
+Monday
+MATH 1300
+9:00 AM - 9:50 AM
+
+Tuesday
+CS 1331
+11:00 AM - 12:15 PM
+
+Wednesday
+
+Thursday
+CS 1331
+11:00 AM - 12:15 PM
+
+Friday
+MATH 1300
+9:00 AM - 9:50 AM
+-----
+MF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## Wednesday with a dash for nothing
+Monday
+MATH 1300
+9:00 AM - 9:50 AM
+Tuesday
+CS 1331
+11:00 AM - 12:15 PM
+Wednesday
+-
+Thursday
+CS 1331
+11:00 AM - 12:15 PM
+-----
+M 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## Wednesday "none"
+Monday
+MATH 1300
+9:00 AM - 9:50 AM
+Tuesday
+CS 1331
+11:00 AM - 12:15 PM
+Wednesday
+none
+Thursday
+CS 1331
+11:00 AM - 12:15 PM
+-----
+M 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## school year on top
+SY 2026-2027
+MWF 9:00-10:00 GE 101
+TTh 10:30-12:00 IT 102
+-----
+MWF 9:00-10:00 GE101
+TR 10:30-12:00 IT102
+=====
+## online class at the end
+MWF 9:00-9:50 ENG 101
+TTh 11:00-12:15 HIS 105
+PSY 101 online
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 HIS105
+=====
+## room between class and time
+CS 1331 Intro to OOP
+TECH 144
+TR 11:00 AM - 12:15 PM
+MATH 1300 Calculus I
+TECH 205
+MWF 9:00 AM - 9:50 AM
+-----
+MWF 9:00-9:50 MATH1300 @ TECH 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## syllabus head
+MATH 1300 Calculus I
+Instructor: Jane Doe
+Office: PGH 610
+Class meets: MWF 9:00 AM - 9:50 AM in SEC 100
+-----
+MWF 9:00-9:50 MATH1300 @ ?
+=====
+## mail header
+Date: August 21, 2026 at 10:32 AM
+CS 1331
+TR 11:00 AM - 12:15 PM
+MATH 1300
+MWF 9:00 AM - 9:50 AM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## first class without a code
+World History
+TR 11:00 AM - 12:15 PM
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+MW 14:00-15:15 CS1331
+=====
+## Physics 101
+Math 101
+MWF 9:00 AM - 9:50 AM
+Physics 101
+TTh 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101
+=====
+## bare codes
+MATH 101 Calculus
+MWF 9:00-9:50
+
+ENG 101
+TTh 11:00-12:15
+-----
+MWF 9:00-9:50 MATH101
+TR 11:00-12:15 ENG101
+=====
+## school year over an agenda
+SY 2026-2027
+Monday
+9:00 - 9:50 AM
+MATH 1300
+2:00 - 3:15 PM
+CS 1331
+Tuesday
+11:00 AM - 12:15 PM
+PHYS 110
+-----
+M 9:00-9:50 MATH1300
+M 14:00-15:15 CS1331
+T 11:00-12:15 PHYS110
+=====
+## days under hours
+BIOL 1106
+8:00 AM - 8:50 AM
+Monday, Wednesday, Friday
+CHEM 1211
+9:30 AM - 10:45 AM
+Tuesday, Thursday
+-----
+MWF 8:00-8:50 BIOL1106
+TR 9:30-10:45 CHEM1211
+=====
+## date with the day first
+Monday 14 September 2026
+9:00 - 9:50
+MATH 1001
+Hall 1130
+Tuesday 15 September 2026
+11:00 - 11:50
+CSC 1002
+Hall 1130
+-----
+M 9:00-9:50 MATH1001 @ Hall 1130
+T 11:00-11:50 CSC1002 @ Hall 1130
+=====
+## Lectures / Labs
+CHEM 1211
+Lectures
+MWF 9:00 AM - 9:50 AM
+Labs
+Tue 2:00 PM - 4:50 PM
+-----
+MWF 9:00-9:50 CHEM1211
+=====
+## office hours over the class's time
+PHIL 1301 Ethics
+Office Hours
+MW 11:00 AM - 12:00 PM
+Class
+TR 9:30 AM - 10:45 AM
+-----
+TR 9:30-10:45 PHIL1301
+=====
+## due date under an online class
+PSYC 1101 Psychology
+Online
+Assignments due
+Sundays 11:59 PM
+CS 1331
+TR 11:00 AM - 12:15 PM
+-----
+TR 11:00-12:15 CS1331
+=====
+## words after the time
+MATH 1300
+MWF 9:00 AM - 9:50 AM
+TR 6:00 PM - 8:00 PM soccer practice
+-----
+MWF 9:00-9:50 MATH1300
+=====
+## cross-listed
+PSYC 2100 Statistics for Psychology
+Cross-listed with SOC 2100
+MWF 9:00 AM - 9:50 AM
+-----
+MWF 9:00-9:50 PSYC2100
+=====
+## exam dates
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Midterm: Oct 14
+CS 1331
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## titles under bare codes
+ENG 101
+College Composition
+MWF 9:00 AM - 9:50 AM
+BIO 110
+General Biology
+TTh 11:00 AM - 12:15 PM
+HIS 105
+World History
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 ENG101
+MW 14:00-15:15 HIS105
+TR 11:00-12:15 BIO110
+=====
+## section after a comma
+MATH 1300, LEC 001
+MWF 9:00 AM - 9:50 AM
+CS 1331, LEC 002
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## years in a title
+HIST 3330 Europe 1914-1945
+MWF 9:00 AM - 9:50 AM
+CS 1331
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 HIST3330
+TR 11:00-12:15 CS1331
+=====
+## Markdown headings
+## CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+## MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+SEC 100
+-----
+MWF 9:00-9:50 MATH1300 @ ?
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## PeopleSoft fluid, days in full words, term dates over them
+MATH 1300 Calculus I
+Status Enrolled
+Units 4.00
+Class 001 Lecture
+Start/End Dates 08/24/2026 - 12/11/2026
+Days: Monday Wednesday Friday
+Times: 9:00AM to 9:50AM
+Room: Science Hall 205
+Instructor: Jane Smith
+CS 1331 Intro to OOP
+Status Enrolled
+Units 3.00
+Class 002 Lecture
+Start/End Dates 08/24/2026 - 12/11/2026
+Days: Tuesday Thursday
+Times: 11:00AM to 12:15PM
+Room: TECH 144
+Instructor: Alan Turing
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## PeopleSoft fluid class card: days and hours in two lines, room, dates
+MATH 1300 Calculus I
+001-LEC (12345)
+Monday Wednesday Friday
+9:00AM to 9:50AM
+Science Hall 205
+08/24/2026 - 12/11/2026
+CS 1331 Intro to OOP
+002-LEC (12346)
+Tuesday Thursday
+11:00AM to 12:15PM
+TECH 144
+08/24/2026 - 12/11/2026
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## the same with two-letter days
+MATH 1300 Calculus I
+001-LEC (12345)
+Mo We Fr
+9:00AM to 9:50AM
+Science Hall 205
+CS 1331 Intro to OOP
+002-LEC (12346)
+Tu Th
+11:00AM to 12:15PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## glued days after a colon
+MATH 1300 Calculus I
+Days: MWF
+Time: 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+Days: TR
+Time: 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## one-day class with its term in a line of its own
+CHEM 1211 Chemistry I
+Tuesday
+2:00PM to 3:50PM
+SCI 205
+08/24/2026 - 12/11/2026
+MATH 1300 Calculus I
+Monday Wednesday Friday
+9:00AM to 9:50AM
+Hall 1130
+08/24/2026 - 12/11/2026
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+T 14:00-15:50 CHEM1211 @ SCI 205
+=====
+## "Class Begins: ... Class Ends: ..." of Banner 9
+MATH 1300 Calculus I Section 001
+Class Begins: 08/24/2026 | Class Ends: 12/11/2026
+Monday,Wednesday,Friday 09:00 AM - 09:50 AM
+Science Hall 205
+CS 1331 Intro to OOP Section 002
+Class Begins: 08/24/2026 | Class Ends: 12/11/2026
+Tuesday,Thursday 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## weekly grid pasted from a spreadsheet, codes with a space
+	Mon	Tue	Wed	Thu	Fri
+9:00 AM	MATH 1300		MATH 1300		MATH 1300
+11:00 AM		CS 1331		CS 1331	
+-----
+MWF 9:00 MATH1300
+TR 11:00 CS1331
+=====
+## the same, glued codes
+	Mon	Tue	Wed	Thu	Fri
+9:00 AM	MATH101		MATH101		MATH101
+11:00 AM		CS110		CS110	
+-----
+MWF 9:00 MATH101
+TR 11:00 CS110
+=====
+## the same, days in full, 24 hours
+Time	Monday	Tuesday	Wednesday	Thursday	Friday
+09:00	MATH101		MATH101		MATH101
+11:00		CS110		CS110	
+-----
+MWF 9:00 MATH101
+TR 11:00 CS110
+=====
+## the same with a space
+Time	Monday	Tuesday	Wednesday	Thursday	Friday
+09:00	MATH 101		MATH 101		MATH 101
+11:00		CS 110		CS 110	
+-----
+MWF 9:00 MATH101
+TR 11:00 CS110
+=====
+## with ranges
+Time	Monday	Tuesday	Wednesday	Thursday	Friday
+9:00 - 9:50 AM	MATH 1300		MATH 1300		MATH 1300
+11:00 AM - 12:15 PM		CS 1331		CS 1331	
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## markdown table of a week
+| Time | Mon | Tue | Wed | Thu | Fri |
+|---|---|---|---|---|---|
+| 9:00 AM | MATH 1300 | | MATH 1300 | | MATH 1300 |
+| 11:00 AM | | CS 1331 | | CS 1331 | |
+-----
+MWF 9:00 MATH1300
+TR 11:00 CS1331
+=====
+## two classes in one row
+	Mon	Tue	Wed	Thu	Fri
+9:00 AM	MATH 1300	CS 1331	MATH 1300	CS 1331	MATH 1300
+-----
+MWF 9:00 MATH1300
+TR 9:00 CS1331
+=====
+## week at a glance, one class only
+	Monday	Tuesday	Wednesday	Thursday	Friday	Saturday	Sunday
+9am	MATH 1300-001
+12345 Class
+9:00 am-9:50 am
+SCI 205	 	MATH 1300-001
+12345 Class
+9:00 am-9:50 am
+SCI 205	 	MATH 1300-001
+12345 Class
+9:00 am-9:50 am
+SCI 205	 	 
+-----
+-
+=====
+## week at a glance, unlisted subjects
+	Monday	Tuesday	Wednesday	Thursday	Friday	Saturday	Sunday
+9am	ENG 101-001
+12345 Class
+9:00 am-9:50 am
+HUM 110	 	ENG 101-001
+12345 Class
+9:00 am-9:50 am
+HUM 110	 	ENG 101-001
+12345 Class
+9:00 am-9:50 am
+HUM 110	 	 
+10am	 	 	 	 	 	 	 
+11am	 	HIS 105-002
+12346 Class
+11:00 am-12:15 pm
+HUM 112	 	HIS 105-002
+12346 Class
+11:00 am-12:15 pm
+HUM 112	 	 	 
+-----
+-
+=====
+## week at a glance, the hour labels alone in their rows
+Monday Tuesday Wednesday Thursday Friday Saturday Sunday
+8am
+9am
+MATH 1300-001
+12345 Class
+9:00 am-9:50 am
+SCI 205
+MATH 1300-001
+12345 Class
+9:00 am-9:50 am
+SCI 205
+10am
+11am
+CS 1331-002
+12346 Class
+11:00 am-12:15 pm
+TECH 144
+-----
+-
+=====
+## five day names in one line over class and time in one line
+Mon Tue Wed Thu Fri
+MATH 1300 9:00 AM - 9:50 AM
+CS 1331 11:00 AM - 12:15 PM
+-----
+-
+=====
+## the same, two rows of a grid, glued
+Mon Tue Wed Thu Fri
+MATH101 9:00-9:50
+CS110 11:00-12:15
+-----
+-
+=====
+## one line each, one online class last
+MWF 9:00-9:50 ENG 101
+TTh 11:00-12:15 HIS 105
+TTh 14:00-15:15 ART 120
+PSY 101 online
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 HIS105
+TR 14:00-15:15 ART120
+=====
+## one line each, the online class first
+PSY 101 online, no meetings
+MWF 9:00-9:50 ENG 101
+TTh 11:00-12:15 HIS 105
+TTh 14:00-15:15 ART 120
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 HIS105
+TR 14:00-15:15 ART120
+=====
+## day headings, "9:00 ENG 101" lines, an online class last
+Monday
+9:00-10:15 ENG 101 Composition
+11:00-12:15 HIS 105 World History
+Tuesday
+9:30-10:45 BIO 110 Biology
+Wednesday
+9:00-10:15 ENG 101 Composition
+11:00-12:15 HIS 105 World History
+Online: PSY 101
+-----
+MW 9:00-10:15 ENG101
+MW 11:00-12:15 HIS105
+T 9:30-10:45 BIO110
+=====
+## the advisor's room in the heading
+Jane Doe - advisor Dr. Lee, HUM 210
+Mon 9:00-10:15 ENG 101
+Tue 9:30-10:45 BIO 110
+Wed 9:00-10:15 ENG 101
+-----
+MW 9:00-10:15 ENG101
+T 9:30-10:45 BIO110
+=====
+## the tutoring center's room in the last line
+Mon 9:00-10:15 ENG 101
+Tue 9:30-10:45 BIO 110
+Wed 9:00-10:15 ENG 101
+Tutoring center: LIB 210
+-----
+MW 9:00-10:15 ENG101
+T 9:30-10:45 BIO110
+=====
+## the school's address on top
+Lone Star College, 5000 Research Forest Dr, The Woodlands, TX 77381
+Mon 9:00-10:15 ENG 101
+Tue 9:30-10:45 BIO 110
+Wed 9:00-10:15 ENG 101
+-----
+MW 9:00-10:15 ENG101
+T 9:30-10:45 BIO110
+=====
+## the school's address at the end
+Mon 9:00-10:15 ENG 101
+Tue 9:30-10:45 BIO 110
+Wed 9:00-10:15 ENG 101
+Lone Star College, The Woodlands, TX 77381
+-----
+MW 9:00-10:15 ENG101
+T 9:30-10:45 BIO110
+=====
+## student number of five digits
+Jane Doe ID 12345
+Mon 9:00-10:15 ENG 101
+Tue 9:30-10:45 BIO 110
+-----
+M 9:00-10:15 ENG101
+T 9:30-10:45 BIO110
+=====
+## the programme's year in the heading
+MBA 2027 fall timetable
+Mon 9:00-12:00 OPS 601
+Tue 9:00-12:00 LDR 602
+Wed 9:00-12:00 MKT 603
+-----
+M 9:00-12:00 OPS601
+T 9:00-12:00 LDR602
+W 9:00-12:00 MKT603
+=====
+## all unknown subjects of an engineer, one course without a time
+MWF 8:00-8:50 MEEN 221
+MWF 9:10-10:00 CVEN 305
+TR 9:35-10:50 ISEN 210
+MEEN 381 seminar arranged
+-----
+MWF 8:00-8:50 MEEN221
+MWF 9:10-10:00 CVEN305
+TR 9:35-10:50 ISEN210
+=====
+## nursing: hours first, clinical without an hour
+Mon 8:00-11:00 NUR 201
+Tue 8:00-11:00 NUR 215
+Wed 13:00-15:00 HSC 210
+NUR 201L clinical, hours vary
+-----
+M 8:00-11:00 NUR201
+T 8:00-11:00 NUR215
+W 13:00-15:00 HSC210
+=====
+## textbook list under the timetable
+Mon 9:00-10:15 ENG 101
+Tue 9:30-10:45 BIO 110
+Books: ENG 101 Norton Reader; MAT 120 Stewart
+-----
+M 9:00-10:15 ENG101
+T 9:30-10:45 BIO110
+=====
+## next term's class named under it
+Mon 9:00-10:15 ENG 101
+Tue 9:30-10:45 BIO 110
+Spring: ENG 102
+-----
+M 9:00-10:15 ENG101
+T 9:30-10:45 BIO110
+=====
+## dropped class named under it
+Mon 9:00-10:15 ENG 101
+Tue 9:30-10:45 BIO 110
+Dropped: ART 120
+-----
+M 9:00-10:15 ENG101
+T 9:30-10:45 BIO110
+=====
+## rooms with a dash or a letter in front, an online class
+Mon 9:00-10:15 ENG 101 A-204
+Tue 9:30-10:45 BIO 110 B-17
+Thu 9:30-10:45 BIO 110 B-17
+PSY 101 online
+-----
+M 9:00-10:15 ENG101
+TR 9:30-10:45 BIO110
+=====
+## a known subject among them: untouched
+Mon 9:00-10:15 ENG 101
+Tue 9:30-10:45 BIOL 110
+PSY 101 online
+-----
+M 9:00-10:15 ENG101
+T 9:30-10:45 BIOL110
+=====
+## tabs between the cells, the code last
+Mon	9:00	10:15	ENG 101
+Tue	9:30	10:45	BIO 110
+	TBA		PSY 101
+-----
+M 9:00-10:15 ENG101
+T 9:30-10:45 BIO110
+=====
+## class before time in all lines, untouched
+ENG 101 Mon 9:00-10:15
+BIO 110 Tue 9:30-10:45
+PSY 101 online
+-----
+M 9:00-10:15 ENG101
+T 9:30-10:45 BIO110
+=====
+## a class with a two-digit number, office in the first line
+Office: ETC 212
+MWF 10:00-10:50 EE 20
+MWF 13:00-13:50 ME 40
+-----
+MWF 10:00-10:50 EE20
+MWF 13:00-13:50 ME40
+=====
+## Gmail forward header with "Date:" on top
+---------- Forwarded message ---------
+From: Registrar <registrar@example.edu>
+Date: Fri, Aug 21, 2026 at 10:32 AM
+Subject: Your fall classes
+To: Jane Doe <jane@example.edu>
+
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## Gmail reply line on top
+On Fri, Aug 21, 2026 at 10:32 AM Jane Doe <jane@example.edu> wrote:
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## Apple Notes date over the note
+August 21, 2026 at 10:32 AM
+Fall classes
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## page footer of a print at the end
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+12/22/26, 5:39 AM
+Page 1 of 1
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## "Last updated" with time on top
+Last updated: 8/21/2026 10:32 AM
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## as of, with time
+Class schedule as of 8/21/2026 10:32 AM
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## student data over the list
+Jane Doe
+Student ID: 001234567
+BSc Computer Science, Year 2
+Fall 2026 (Aug 24 - Dec 11)
+Total credits: 7.0
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+Total credits: 7.0
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## advising appointment on top of the list
+Advising: Tue Aug 25, 2:00 PM
+
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## first day of class with a time on top
+Classes start Monday, August 24, 8:00 AM
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## heading that lists the codes, class over its times
+My classes: MATH 1300, CS 1331
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## times over classes, the group's name on top
+BSIT 201 class schedule
+Monday
+9:00 AM - 10:30 AM
+MATH 101
+Room 204
+11:00 AM - 12:30 PM
+PHYS 110
+Room 301
+Tuesday
+9:00 AM - 10:30 AM
+ENGL 102
+Room 204
+-----
+M 9:00-10:30 MATH101 @ Room 204
+M 11:00-12:30 PHYS110 @ Room 301
+T 9:00-10:30 ENGL102 @ Room 204
+=====
+## times over classes, print header with date and time on top
+9/14/26, 8:02 AM Calendar
+Monday, September 14
+9:00 - 9:50 AM
+MATH 1300 Lecture
+Hall 1130
+2:00 - 3:15 PM
+MATH 2210 Lecture
+SCI 205
+-----
+M 9:00-9:50 MATH1300 @ Hall 1130
+M 14:00-15:15 MATH2210 @ SCI 205
+=====
+## a class without a time on top of a list with times over classes
+Online, no set time: PSYC 1101
+Monday
+9:00 - 9:50 AM
+MATH 1300 Lecture
+2:00 - 3:15 PM
+CS 1331 Lecture
+Tuesday
+11:00 AM - 12:15 PM
+ENGL 1101 Lecture
+-----
+M 9:00-9:50 MATH1300
+M 14:00-15:15 CS1331
+T 11:00-12:15 ENGL1101
+=====
+## major and year in capitals over the list
+Major: COSC 2028
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## WhatsApp copy
+[8/21/26, 10:32:15 AM] Jane: my classes
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## Outlook sent line
+From: Registrar
+Sent: Friday, August 21, 2026 10:32 AM
+To: Jane Doe
+Subject: Schedule
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## mail header in the middle: a second mail
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+
+On Fri, Aug 21, 2026 at 10:32 AM Jane Doe <jane@example.edu> wrote:
+
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## kinds as headings, classes under them
+Lectures
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CHEM 1211 Chemistry I
+TR 9:30 AM - 10:45 AM
+Labs
+CHEM 1211 Chemistry I
+Tue 2:00 PM - 4:50 PM
+CS 1331 Intro to OOP
+Fri 1:00 PM - 2:50 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 9:30-10:45 CHEM1211
+=====
+## kinds as headings with blank lines
+Lectures
+
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+
+CHEM 1211 Chemistry I
+TR 9:30 AM - 10:45 AM
+
+Labs
+
+CHEM 1211 Chemistry I
+Tue 2:00 PM - 4:50 PM
+
+CS 1331 Intro to OOP
+Fri 1:00 PM - 2:50 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 9:30-10:45 CHEM1211
+=====
+## kind in brackets under the time
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+(Lecture)
+CHEM 1211 Chemistry I
+TR 9:30 AM - 10:45 AM
+(Lecture)
+Tue 2:00 PM - 4:50 PM
+(Lab)
+-----
+MWF 9:00-9:50 MATH1300
+TR 9:30-10:45 CHEM1211
+=====
+## kind over the time with the room after it
+MATH 1300 Calculus I
+Lecture - Hall 1130
+MWF 9:00 AM - 9:50 AM
+CHEM 1211 Chemistry I
+Lecture - SCI 205
+TR 9:30 AM - 10:45 AM
+Lab - SCI 120
+Tue 2:00 PM - 4:50 PM
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 9:30-10:45 CHEM1211 @ SCI 205
+=====
+## kind over its time, lab first
+CHEM 1211 Chemistry I
+Lab
+Tue 2:00 PM - 4:50 PM
+SCI 120
+Lecture
+TR 9:30 AM - 10:45 AM
+SCI 205
+PHYS 2211 Physics I
+Lab
+Wed 2:00 PM - 4:50 PM
+SCI 122
+Lecture
+MWF 11:00 AM - 11:50 AM
+SCI 206
+-----
+MWF 11:00-11:50 PHYS2211 @ SCI 206
+TR 9:30-10:45 CHEM1211 @ SCI 205
+=====
+## kind under its time, lab first
+CHEM 1211 Chemistry I
+Tue 2:00 PM - 4:50 PM
+Lab
+SCI 120
+TR 9:30 AM - 10:45 AM
+Lecture
+SCI 205
+PHYS 2211 Physics I
+Wed 2:00 PM - 4:50 PM
+Lab
+SCI 122
+MWF 11:00 AM - 11:50 AM
+Lecture
+SCI 206
+-----
+MWF 11:00-11:50 PHYS2211 @ SCI 206
+TR 9:30-10:45 CHEM1211 @ SCI 205
+=====
+## room under its time, then the kind of the next: Lecture / time / room / Lab / time / room
+CHEM 1211 Chemistry I
+Lecture
+TR 9:30 AM - 10:45 AM
+SCI 205
+Lab
+Tue 2:00 PM - 4:50 PM
+SCI 120
+-----
+TR 9:30-10:45 CHEM1211 @ SCI 205
+=====
+## the first meeting has no kind, the second is a lab over its time
+CHEM 1211 Chemistry I
+TR 9:30 AM - 10:45 AM
+Lab
+Tue 2:00 PM - 4:50 PM
+-----
+TR 9:30-10:45 CHEM1211
+=====
+## same with a room
+CHEM 1211 Chemistry I
+TR 9:30 AM - 10:45 AM
+SCI 205
+Lab
+Tue 2:00 PM - 4:50 PM
+SCI 120
+CS 1331 Intro to OOP
+MW 11:00 AM - 12:15 PM
+TECH 144
+Lab
+Fri 1:00 PM - 2:50 PM
+TECH 210
+-----
+MW 11:00-12:15 CS1331 @ TECH 144
+TR 9:30-10:45 CHEM1211 @ SCI 205
+=====
+## kind lines with a colon
+CHEM 1211 Chemistry I
+Lecture:
+TR 9:30 AM - 10:45 AM
+Lab:
+Tue 2:00 PM - 4:50 PM
+Discussion:
+Fri 1:00 PM - 1:50 PM
+-----
+TR 9:30-10:45 CHEM1211
+F 13:00-13:50 CHEM1211
+=====
+## lab in the class's own line, lecture in another entry
+CHEM 1211 Chemistry I
+TR 9:30 AM - 10:45 AM
+SCI 205
+CHEM 1211L Chemistry I Lab
+Tue 2:00 PM - 4:50 PM
+SCI 120
+CS 1331 Intro to OOP
+MW 11:00 AM - 12:15 PM
+TECH 144
+-----
+MW 11:00-12:15 CS1331 @ TECH 144
+TR 9:30-10:45 CHEM1211 @ SCI 205
+=====
+## "LAB" sections: CHEM 1211 LAB 011 in the heading
+CHEM 1211 LEC 001
+TR 9:30 AM - 10:45 AM
+SCI 205
+CHEM 1211 LAB 011
+Tue 2:00 PM - 4:50 PM
+SCI 120
+CS 1331 LEC A
+MW 11:00 AM - 12:15 PM
+TECH 144
+-----
+MW 11:00-12:15 CS1331 @ TECH 144
+TR 9:30-10:45 CHEM1211 @ SCI 205
+=====
+## exam week entries as headings under the class
+MATH 1300 Calculus I
+Lecture
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+Evening exams
+Tue Oct 6, 7:00 PM - 8:30 PM
+Tue Nov 10, 7:00 PM - 8:30 PM
+CS 1331 Intro to OOP
+Lecture
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## "Lecture 1", "Lecture 2" over their times
+MATH 1300 Calculus I
+Lecture 1
+Mon 9:00 AM - 9:50 AM
+Lecture 2
+Wed 9:00 AM - 9:50 AM
+Tutorial 1
+Fri 9:00 AM - 9:50 AM
+-----
+MW 9:00-9:50 MATH1300
+=====
+## seminar class: the word is the kind of the only meeting
+PHIL 3000 Topics in Ethics
+Seminar
+Wed 2:00 PM - 4:50 PM
+MATH 1300 Calculus I
+Lecture
+MWF 9:00 AM - 9:50 AM
+-----
+MWF 9:00-9:50 MATH1300
+=====
+## exam review with a time in the class's block, words over the time
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Exam review
+Sun 5:00 PM - 7:00 PM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## labelled kind under each time
+CHEM 1211 Chemistry I
+MWF 9:00 AM - 9:50 AM
+Type: Lecture
+T 2:00 PM - 4:50 PM
+Type: Lab
+-----
+MWF 9:00-9:50 CHEM1211
+=====
+## labelled kind over each time
+CHEM 1211 Chemistry I
+Type: Lecture
+MWF 9:00 AM - 9:50 AM
+Type: Lab
+T 2:00 PM - 4:50 PM
+-----
+MWF 9:00-9:50 CHEM1211
+=====
+## labelled kind between class and time, two classes
+CHEM 1211 Chemistry I
+Component: Lecture
+MWF 9:00 AM - 9:50 AM
+CHEM 1211 Chemistry I
+Component: Laboratory
+T 2:00 PM - 4:50 PM
+-----
+MWF 9:00-9:50 CHEM1211
+=====
+## a class that meets twice, "Type: Lecture" under each
+MATH 1300 Calculus I
+MW 9:00 AM - 9:50 AM
+Schedule Type: Lecture
+F 10:00 AM - 10:50 AM
+Schedule Type: Lecture
+-----
+MW 9:00-9:50 MATH1300
+F 10:00-10:50 MATH1300
+=====
+## times over classes, labelled kind under the class
+Monday
+9:00 AM - 9:50 AM
+CHEM 1211 Chemistry I
+Type: Lecture
+2:00 PM - 4:50 PM
+CHEM 1211 Chemistry I
+Type: Lab
+-----
+M 9:00-9:50 CHEM1211
+=====
+## room under the labelled kind
+CHEM 1211 Chemistry I
+MWF 9:00 AM - 9:50 AM
+Type: Lecture
+Room: Hall 1130
+T 2:00 PM - 4:50 PM
+Type: Lab
+Room: Hall 1140
+-----
+MWF 9:00-9:50 CHEM1211 @ Hall 1130
+=====
+## title with Lab in the next line, code with L
+CHEM 1211L
+General Chemistry Lab
+Tue 2:00 PM - 4:50 PM
+-----
+-
+=====
+## a lecture and its lab, title under each code
+CHEM 1211
+General Chemistry I
+MWF 9:00 AM - 9:50 AM
+CHEM 1211L
+General Chemistry I Lab
+Tue 2:00 PM - 4:50 PM
+-----
+MWF 9:00-9:50 CHEM1211
+=====
+## "Laboratory" in the title
+BIOL 1107
+Principles of Biology I
+MWF 10:10 AM - 11:00 AM
+BIOL 1107L
+Biology I Laboratory
+W 1:00 PM - 3:50 PM
+-----
+MWF 10:10-11:00 BIOL1107
+=====
+## the title of the lab in the line of the code (as control)
+CHEM 1211L General Chemistry Lab
+Tue 2:00 PM - 4:50 PM
+-----
+-
+=====
+## "Computer Lab" under the time and the class (UK)
+Monday
+09:00 - 10:00
+COMP1000 Programming
+Lecture
+11:00 - 13:00
+COMP1000 Programming
+Computer Lab
+-----
+M 9:00-10:00 COMP1000
+=====
+## "Practical Class"
+Monday
+09:00 - 10:00
+CHEM1001 Chemistry
+Lecture
+11:00 - 13:00
+CHEM1001 Chemistry
+Practical Class
+-----
+M 9:00-10:00 CHEM1001
+=====
+## the class, "Computer Lab", the time
+COMP1000 Programming
+Computer Lab
+Tue 10:00 - 12:00
+-----
+-
+=====
+## title and studio
+ARCH 1010
+Design Studio I
+MWF 1:00 PM - 4:50 PM
+-----
+-
+=====
+## the title in the line under the time (Google Calendar, day by day)
+Monday
+CHEM 1211L
+2:00 PM - 4:50 PM
+General Chemistry Lab
+-----
+-
+=====
+## lecture with a title that only has the word
+ENGL 1101
+Writing Workshop
+TR 9:30 AM - 10:45 AM
+-----
+-
+=====
+## exam under the lecture
+MATH 1300
+Calculus I
+MWF 9:00 AM - 9:50 AM
+MATH 1300
+Common Exam
+T 7:00 PM - 8:30 PM
+-----
+MWF 9:00-9:50 MATH1300
+=====
+## one line each, for comparison
+CHEM 1211L General Chemistry Lab Tue 2:00 PM - 4:50 PM
+-----
+-
+=====
+## a history title with years, class over times
+HIST 3330 Europe 1914-1945
+TR 1:00 PM - 2:15 PM
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+TR 13:00-14:15 HIST3330
+=====
+## the same under day headings
+Monday
+HIST 3330 Europe 1914-1945
+9:00 AM - 9:50 AM
+MATH 1300 Calculus I
+11:00 AM - 11:50 AM
+-----
+M 9:00-9:50 HIST3330
+M 11:00-11:50 MATH1300
+=====
+## title with years in the line under the code
+HIST 3330
+Europe 1815-1914
+TR 1:00 PM - 2:15 PM
+MATH 1300
+Calculus I
+MWF 9:00 AM - 9:50 AM
+-----
+MWF 9:00-9:50 MATH1300
+TR 13:00-14:15 HIST3330
+=====
+## days in the class's line, hours in the next
+MATH 1300 Calculus I - MWF
+9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Intro to OOP - TR
+11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## bare unknown codes, lecture and lab under their times
+BIO 110
+TR 9:30 AM - 10:45 AM
+Lecture
+Tue 2:00 PM - 4:50 PM
+Lab
+ENG 101
+MWF 9:00 AM - 9:50 AM
+Lecture
+-----
+MWF 9:00-9:50 ENG101
+TR 9:30-10:45 BIO110
+=====
+## same, the last class without a kind
+BIO 110
+TR 9:30 AM - 10:45 AM
+Lecture
+Tue 2:00 PM - 4:50 PM
+Lab
+ENG 101
+MWF 9:00 AM - 9:50 AM
+-----
+MWF 9:00-9:50 ENG101
+TR 9:30-10:45 BIO110
+=====
+## begin date in the class's line
+MATH 1300 Calculus I (begins Aug 24)
+MWF 9:00 AM - 9:50 AM
+CHEM 1211 Chemistry I (begins Aug 25)
+Tue 9:30 AM - 10:45 AM
+-----
+MWF 9:00-9:50 MATH1300
+T 9:30-10:45 CHEM1211
+=====
+## day-first dates as headings
+Monday 14 September 2026
+09:00 - 10:00
+COMP1000 Programming
+11:00 - 13:00
+MATH1001 Calculus
+Tuesday 15 September 2026
+14:00 - 15:00
+MATH1002 Linear Algebra
+Wednesday 16 September 2026
+09:00 - 10:00
+COMP1000 Programming
+-----
+MW 9:00-10:00 COMP1000
+M 11:00-13:00 MATH1001
+T 14:00-15:00 MATH1002
+=====
+## day-first dates as headings, class over time
+Monday 14 September 2026
+COMP1000 Programming
+09:00 - 10:00
+MATH1001 Calculus
+11:00 - 13:00
+Tuesday 15 September 2026
+MATH1002 Linear Algebra
+14:00 - 15:00
+Wednesday 16 September 2026
+COMP1000 Programming
+09:00 - 10:00
+-----
+MW 9:00-10:00 COMP1000
+M 11:00-13:00 MATH1001
+T 14:00-15:00 MATH1002
+=====
+## day-first dates in the time's line
+COMP1000 Programming
+Mon 14 Sep 2026, 09:00 - 10:00
+Room 1015
+MATH1001 Calculus
+Mon 14 Sep 2026, 11:00 - 13:00
+Room 1089
+MATH1002 Linear Algebra
+Tue 15 Sep 2026, 14:00 - 15:00
+Room 1089
+-----
+M 9:00-10:00 COMP1000 @ Room 1015
+M 11:00-13:00 MATH1001 @ Room 1089
+T 14:00-15:00 MATH1002 @ Room 1089
+=====
+## the week's first day in a line under a class
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+Week 1 starts Tuesday
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## class with a start date, weekly on one day
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Intro to OOP
+Tue 11:00 AM - 12:15 PM
+TECH 144, from Sep 8
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+T 11:00-12:15 CS1331 @ ?
+=====
+## the book's edition and its price
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+Book: Stewart, Calculus 8e, $120.00
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+Book: Liang, Java 12e, $98.50
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## grades and goals behind the class
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+Grade so far: 92%
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+Grade so far: 88%
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## room of the class, then a class of three-digit unknown subject with a title
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205
+HIS 105 World History
+TR 11:00 AM - 12:15 PM
+HUM 110
+REL 210 World Religions
+MW 2:00 PM - 3:15 PM
+HUM 112
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+MW 14:00-15:15 REL210 @ HUM 112
+TR 11:00-12:15 HIS105 @ HUM 110
+=====
+## the same class with two rooms in turns
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205 (Mon, Wed)
+SCI 210 (Fri)
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ ?
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## times over classes, day in front of the hour in a line of its own, room last, blank lines between
+Mon
+9:00 AM - 9:50 AM
+MATH 1300
+SCI 205
+
+Tue
+11:00 AM - 12:15 PM
+CS 1331
+TECH 144
+
+Wed
+9:00 AM - 9:50 AM
+MATH 1300
+SCI 205
+-----
+MW 9:00-9:50 MATH1300 @ SCI 205
+T 11:00-12:15 CS1331 @ TECH 144
+=====
+## names in full with numbers, as people type them
+Math 101
+MWF 9:00 AM - 9:50 AM
+Physics 101
+TTh 11:00 AM - 12:15 PM
+Chem 101
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH101
+MW 14:00-15:15 CHEM101
+=====
+## same with blank lines and rooms
+Math 101
+MWF 9:00 AM - 9:50 AM
+Room 12
+
+Physics 101
+TTh 11:00 AM - 12:15 PM
+Room 14
+
+English 101
+MW 2:00 PM - 3:15 PM
+Room 15
+
+Chem 101
+TTh 2:00 PM - 3:15 PM
+Room 16
+-----
+MWF 9:00-9:50 MATH101 @ Room 12
+TR 14:00-15:15 CHEM101 @ Room 16
+=====
+## the full name first
+Biology 101
+MWF 9:00 AM - 9:50 AM
+Math 101
+TTh 11:00 AM - 12:15 PM
+Chem 101
+MW 2:00 PM - 3:15 PM
+-----
+MW 14:00-15:15 CHEM101
+TR 11:00-12:15 MATH101
+=====
+## all names in full
+Biology 101
+MWF 9:00 AM - 9:50 AM
+Physics 101
+TTh 11:00 AM - 12:15 PM
+History 202
+MW 2:00 PM - 3:15 PM
+-----
+-
+=====
+## capitals: PHYSICS and one short code
+MATH 101
+MWF 9:00 AM - 9:50 AM
+PHYSICS 101
+TTh 11:00 AM - 12:15 PM
+HISTORY 202
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH101
+MW 14:00-15:15 HISTORY202
+TR 11:00-12:15 PHYSICS101
+=====
+## an appointment in one line between classes in two lines
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+TR 6:00 PM - 8:00 PM soccer practice
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Sat 10:00 AM - 2:00 PM work
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## day headings, lunch and gym in one line
+Monday
+MATH 1300
+9:00 - 9:50
+12:00 - 1:00 Lunch
+CS 1331
+2:00 - 3:15
+5:00 - 6:00 Gym
+Tuesday
+ENGL 1101
+9:30 - 10:45
+-----
+M 9:00-9:50 MATH1300
+M 14:00-15:15 CS1331
+T 9:30-10:45 ENGL1101
+=====
+## cross-listed classes
+PSYC 2100 Statistics for Psychology
+Cross-listed with SOC 2100
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 PSYC2100
+TR 11:00-12:15 CS1331
+=====
+## "also listed as" in brackets under the title
+PSYC 2100
+Statistics for Psychology
+(same as SOC 2100)
+MWF 9:00 AM - 9:50 AM
+CS 1331
+Intro to OOP
+(same as ECE 2031)
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 PSYC2100
+TR 11:00-12:15 CS1331
+=====
+## the day somebody registered, class of one day
+MATH 1300 Calculus I
+Registered on Aug 1, 2026
+MWF 9:00 AM - 9:50 AM
+CHEM 1211 Chemistry I
+Registered on Aug 1, 2026
+Tue 9:30 AM - 10:45 AM
+-----
+MWF 9:00-9:50 MATH1300
+T 9:30-10:45 CHEM1211
+=====
+## registered this week, class of one day
+MATH 1300 Calculus I
+Added 9/14/2026
+MWF 9:00 AM - 9:50 AM
+CHEM 1211 Chemistry I
+Added 9/14/2026
+Thu 9:30 AM - 10:45 AM
+-----
+MWF 9:00-9:50 MATH1300
+R 9:30-10:45 CHEM1211
+=====
+## room after a comma
+MATH 1300, SCI 205
+MWF 9:00 AM - 9:50 AM
+CS 1331, TECH 144
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## room in the line of the time, unknown buildings
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM SCI 205
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## room in the line of the time, a building named like a subject
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM SCI 205
+CHEM 1211 Chemistry I
+TR 11:00 AM - 12:15 PM CHEM 144
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CHEM1211 @ CHEM 144
+=====
+## class in mixed case with its name after it, title-case rooms over the time
+Math 1300 Calculus I
+Sci 205
+MWF 9:00 AM - 9:50 AM
+Phys 2211 Physics I
+Tech 144
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ Sci 205
+TR 11:00-12:15 PHYS2211 @ Tech 144
+=====
+## rooms named after persons and subjects under the times
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Chem 205
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Klaus 1443
+MATH 2210 Linear Algebra
+MW 2:00 PM - 3:15 PM
+Math 12
+-----
+MWF 9:00-9:50 MATH1300 @ Chem 205
+MW 14:00-15:15 MATH2210 @ ?
+TR 11:00-12:15 CS1331 @ Klaus 1443
+=====
+## the class meets twice, rooms of a building named after a subject between
+MATH 1300 Calculus I
+MW 9:00 AM - 9:50 AM
+CHEM 205
+F 10:00 AM - 10:50 AM
+CHEM 207
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MW 9:00-9:50 MATH1300 @ CHEM 205
+TR 11:00-12:15 CS1331 @ TECH 144
+F 10:00-10:50 MATH1300 @ CHEM 207
+=====
+## class with days, a colon, hours and the room in brackets; a lab
+MATH 1300 - Calculus I
+Mon/Wed: 9:00-9:50 AM (Hall 1130)
+Fri: 10:00-10:50 AM (Hall 1140)
+CHEM 1211 - Chemistry I
+Tue/Thu: 9:30-10:45 AM (SCI 205)
+Lab: Thu 2:00-4:50 PM (SCI 120)
+-----
+MW 9:00-9:50 MATH1300 @ Hall 1130
+TR 9:30-10:45 CHEM1211 @ SCI 205
+F 10:00-10:50 MATH1300 @ Hall 1140
+=====
+## periods of a high school, days on top
+Monday - Friday
+Period 1
+MATH 1300
+8:00 AM - 8:50 AM
+Period 2
+CS 1331
+9:00 AM - 9:50 AM
+Period 3
+ENGL 1101
+10:00 AM - 10:50 AM
+-----
+MTWRF 8:00-8:50 MATH1300
+MTWRF 9:00-9:50 CS1331
+MTWRF 10:00-10:50 ENGL1101
+=====
+## Outlook agenda with lengths
+Monday, September 14, 2026
+9:00 AM
+50 min
+MATH 1300 Lecture
+Hall 1130
+2:00 PM
+1 hr 15 min
+CS 1331 Lecture
+TECH 144
+Tuesday, September 15, 2026
+9:30 AM
+1 hr 15 min
+CHEM 1211 Lecture
+SCI 205
+-----
+M 9:00 MATH1300 @ Hall 1130
+M 14:00 CS1331 @ TECH 144
+T 9:30 CHEM1211 @ SCI 205
+=====
+## title with a number over the code
+Calculus 2
+MATH 1310
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+Chemistry 101
+CHEM 1211
+TR 9:30 AM - 10:45 AM
+SCI 205
+-----
+MWF 9:00-9:50 MATH1310 @ Hall 1130
+TR 9:30-10:45 CHEM1211 @ SCI 205
+=====
+## class, then "when" and "where" sentences
+CS 1331
+Meets Tuesdays and Thursdays from 11:00 AM to 12:15 PM
+in TECH 144
+MATH 1300
+Meets Mondays, Wednesdays and Fridays from 9:00 AM to 9:50 AM
+in Hall 1130
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## a lab course and its lecture as two classes of nearly the same code
+CHEM 1211 Chemistry I
+MWF 10:00 AM - 10:50 AM
+Hall 1130
+CHEM 1211L Chemistry I Lab
+Tue 2:00 PM - 4:50 PM
+SCI 120
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 10:00-10:50 CHEM1211 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## credits behind the time
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+4 credits
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+3 credits
+Total 7 credits
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## room first, then the class, then its time
+Hall 1130
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+TECH 144
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## rooms first, all of them like codes, unknown subjects
+SCI 205
+ENG 101
+MWF 9:00 AM - 9:50 AM
+TECH 144
+HIS 105
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 ENG101 @ ?
+TR 11:00-12:15 HIS105 @ ?
+=====
+## bus and train times beside the classes
+Monday
+Bus 7:45 AM
+MATH 1300
+9:00 AM - 9:50 AM
+Bus home 1:10 PM
+Tuesday
+Train 8:05 AM
+CS 1331
+11:00 AM - 12:15 PM
+-----
+M 9:00-9:50 MATH1300
+T 11:00-12:15 CS1331
+=====
+## work shifts between classes of a day
+Monday
+MATH 1300
+9:00 AM - 9:50 AM
+Work
+2:00 PM - 6:00 PM
+Tuesday
+CS 1331
+11:00 AM - 12:15 PM
+Work
+2:00 PM - 6:00 PM
+-----
+M 9:00-9:50 MATH1300
+T 11:00-12:15 CS1331
+=====
+## breaks between classes, a planner of every hour
+Monday
+MATH 1300
+9:00 AM - 9:50 AM
+Break
+10:00 AM - 11:00 AM
+CS 1331
+11:00 AM - 12:15 PM
+Lunch
+12:15 PM - 1:00 PM
+Study at the library
+1:00 PM - 3:00 PM
+CHEM 1211
+3:30 PM - 4:45 PM
+-----
+M 9:00-9:50 MATH1300
+M 11:00-12:15 CS1331
+M 15:30-16:45 CHEM1211
+=====
+## the same planner with a gym that has a number
+Monday
+MATH 1300
+9:00 AM - 9:50 AM
+Gym (floor 2)
+10:00 AM - 11:00 AM
+CS 1331
+11:00 AM - 12:15 PM
+Study in room 12
+1:00 PM - 3:00 PM
+CHEM 1211
+3:30 PM - 4:45 PM
+-----
+M 9:00-9:50 MATH1300
+M 11:00-12:15 CS1331
+M 15:30-16:45 CHEM1211
+=====
+## study group and library in a list of classes, times over them
+Monday
+9:00 AM - 9:50 AM
+MATH 1300
+10:00 AM - 11:00 AM
+Library, 2nd floor
+11:00 AM - 12:15 PM
+CS 1331
+1:00 PM - 3:00 PM
+Study group, room 12
+Tuesday
+9:30 AM - 10:45 AM
+CHEM 1211
+-----
+M 9:00-9:50 MATH1300
+M 11:00-12:15 CS1331
+T 9:30-10:45 CHEM1211
+=====
+## a second line of the title
+CS 1331 Introduction to
+Object-Oriented Programming
+TR 11:00 AM - 12:15 PM
+TECH 144
+MATH 2210 Linear Algebra and
+Differential Equations 1
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+-----
+MWF 9:00-9:50 MATH2210 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## day at the end of the line of the hours, in brackets
+MATH 1300 Calculus I
+9:00 AM - 9:50 AM (Mon, Wed, Fri)
+CS 1331 Intro to OOP
+11:00 AM - 12:15 PM (Tue, Thu)
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## arrows
+MATH 1300 → MWF 9:00 AM - 9:50 AM
+CS 1331 → TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## two classes on one line of a day
+Monday: MATH 1300 9:00-9:50, CS 1331 11:00-12:15
+Tuesday: CHEM 1211 9:30-10:45
+-----
+M 9:00-9:50 MATH1300
+M 11:00-12:15 CS1331
+T 9:30-10:45 CHEM1211
+=====
+## a class, then study in a room, under a day
+Monday
+CS 1331
+11:00 AM - 12:15 PM
+Study in room 12
+1:00 PM - 3:00 PM
+-----
+M 11:00-12:15 CS1331
+=====
+## a class, then work, under a day
+Monday
+CS 1331
+11:00 AM - 12:15 PM
+Work at the library
+1:00 PM - 3:00 PM
+Tuesday
+MATH 1300
+9:00 AM - 9:50 AM
+-----
+M 11:00-12:15 CS1331
+T 9:00-9:50 MATH1300
+=====
+## a club with a room between two classes
+MATH 1300
+MWF 9:00 AM - 9:50 AM
+Chess club, room 204
+Thu 6:00 PM - 8:00 PM
+CS 1331
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## two meetings of a class, the room under the first only
+MATH 1300
+MW 9:00 AM - 9:50 AM
+Hall 1130
+F 10:00 AM - 10:50 AM
+CS 1331
+TR 11:00 AM - 12:15 PM
+-----
+MW 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331
+F 10:00-10:50 MATH1300
+=====
+## every day, in one word
+Mon-Fri
+MATH 1300
+8:00 AM - 8:50 AM
+CS 1331
+9:00 AM - 9:50 AM
+-----
+MTWRF 8:00-8:50 MATH1300
+MTWRF 9:00-9:50 CS1331
+=====
+## A days and B days
+A Day
+MATH 1300
+8:00 AM - 9:20 AM
+B Day
+CS 1331
+8:00 AM - 9:20 AM
+-----
+-
+=====
+## each class with its days in full, the hours over all
+8:00 AM - 8:50 AM
+MATH 1300 - Mon, Wed, Fri
+CS 1331 - Tue, Thu
+-----
+MWF 8:00-8:50 MATH1300
+TR 8:00-8:50 CS1331
+=====
+## the first entry is a job
+Work at the library
+TR 5:00 PM - 9:00 PM
+
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+
+CS 1331 Intro to OOP
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+MW 14:00-15:15 CS1331
+=====
+## the first class has a one-digit number
+MATH 1A Calculus
+MWF 9:00 AM - 9:50 AM
+CHEM 101 Chemistry
+TR 11:00 AM - 12:15 PM
+CS 110 Programming
+MW 2:00 PM - 3:15 PM
+-----
+MW 14:00-15:15 CS110
+TR 11:00-12:15 CHEM101
+=====
+## the first class is E E 215
+E E 215 Fundamentals of Electrical Engineering
+MWF 12:30-1:20
+EEB 105
+CSE 142 Computer Programming I
+MWF 9:30-10:20
+KNE 120
+MATH 124 Calculus
+MWF 10:30-11:20
+SMI 120
+-----
+MWF 9:30-10:20 CSE142 @ KNE 120
+MWF 10:30-11:20 MATH124 @ SMI 120
+=====
+## an asynchronous class between two others, words only
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+PSYC 1101 Psychology
+Asynchronous
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## to be announced, room and teacher between
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+PSYC 1101 Psychology
+Time to be announced
+Room to be announced
+Staff
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## the online class has a bare unknown code
+MATH 1300
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+ENG 1301
+Online
+CS 1331
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## an online class with a weekly live hour
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+PSYC 1101 Psychology
+Online
+Live session Wed 7:00 PM - 8:00 PM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+W 19:00-20:00 PSYC1101
+=====
+## a class without a time last, then a total and an advisor's hour
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+PSYC 1101 Psychology
+Online
+Total: 9 credits
+Advisor meeting
+Fri Sep 18, 2:00 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## an online class last, and the time the list was made
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+PSYC 1101 Psychology
+Online
+9/14/2026 5:39 AM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## an independent study with a meeting by appointment
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+HIST 4999 Independent Study
+By appointment
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## online class with the due day and hour of its work
+PSYC 1101 Psychology
+Online
+Assignments due Sundays 11:59 PM
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## same, the due day and hour alone under the word
+PSYC 1101 Psychology
+Online
+Assignments due
+Sundays 11:59 PM
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## an online class, then office hours of its teacher
+PSYC 1101 Psychology
+Online, asynchronous
+Dr. Freud's office hours
+Tue 3:00 PM - 4:00 PM
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## same with "Office Hours:" and the time in the next line, a class with a time
+MATH 1300: Calculus I
+Instructor: Dr. Jane Smith
+Office: Hall 610
+Office Hours:
+Mon 1:00 PM - 2:00 PM
+Lecture:
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+=====
+## the help desk's hours at the end of the list
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Registrar help desk, room 101
+Mon-Fri 8:00 AM - 5:00 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## the campus office's hours in the footer
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Office of the Registrar, 105 Main Building
+Hours: Monday - Friday, 8:00 AM - 5:00 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## the hours of the office in the heading
+Office of the Registrar, 105 Main Building
+Hours: Monday - Friday, 8:00 AM - 5:00 PM
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## title in the line under the code, room under the time
+MATH 1300
+Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331
+Intro to Object-Oriented Programming
+TR 11:00 AM - 12:15 PM
+TECH 144
+PSYC 1101
+Introduction to Psychology
+MW 2:00 PM - 3:15 PM
+SCI 205
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+MW 14:00-15:15 PSYC1101 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## title over the code
+Calculus I
+MATH 1300
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+Intro to Object-Oriented Programming
+CS 1331
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## teacher's name under each time, a class that meets twice
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Jane Smith
+Hall 1130
+T 10:00 AM - 10:50 AM
+Jane Smith
+Hall 1130
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Alan Turing
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+T 10:00-10:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## teacher, e-mail and room between class and time
+MATH 1300 Calculus I
+Jane Smith
+jsmith@example.edu
+Hall 1130
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+Alan Turing
+aturing@example.edu
+TECH 144
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## office hours of the teacher before the time of the class
+MATH 1300 Calculus I
+Instructor: Jane Smith
+Office Hours
+MW 11:00 AM - 12:00 PM
+Class Time
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+Instructor: Alan Turing
+Office Hours
+F 1:00 PM - 2:00 PM
+Class Time
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## office hours after the time of the class
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Office hours: MW 11:00 AM - 12:00 PM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Office hours: F 1:00 PM - 2:00 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## office hours as a line of its own after the class has met
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Office Hours
+MW 11:00 AM - 12:00 PM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Office Hours
+F 1:00 PM - 2:00 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## exam dates under each class
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+Midterm: Oct 14
+Final: Dec 11
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+Midterm: Oct 20
+Final: Dec 15
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## final exam with its time under each class
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Final exam: Fri Dec 11, 8:00 AM - 11:00 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Final exam: Tue Dec 15, 2:00 PM - 5:00 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## final exam as a heading, its time under it
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Final Exam
+Fri Dec 11, 8:00 AM - 11:00 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Final Exam
+Tue Dec 15, 2:00 PM - 5:00 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## term dates under each time
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Aug 24, 2026 - Dec 11, 2026
+Hall 1130
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Aug 24, 2026 - Dec 11, 2026
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## term dates over each time
+MATH 1300 Calculus I
+08/24/2026 - 12/11/2026
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Intro to OOP
+08/24/2026 - 12/11/2026
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## two meetings with term dates and rooms under each
+MATH 1300 Calculus I
+MW 9:00 AM - 9:50 AM
+08/24/2026 - 12/11/2026
+Hall 1130
+F 10:00 AM - 10:50 AM
+08/24/2026 - 12/11/2026
+SCI 205
+-----
+MW 9:00-9:50 MATH1300 @ Hall 1130
+F 10:00-10:50 MATH1300 @ SCI 205
+=====
+## "starts" date under a class of one day
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+Tue 11:00 AM - 12:15 PM
+Starts Sep 15
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300
+T 11:00-12:15 CS1331 @ TECH 144
+=====
+## credits and CRN under the class
+MATH 1300 Calculus I
+CRN 12345, 4 credits
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Intro to OOP
+CRN 12346, 3 credits
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## building and room in two lines
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Science Hall
+Room 205
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Technology Building
+Room 144
+-----
+MWF 9:00-9:50 MATH1300 @ Room 205
+TR 11:00-12:15 CS1331 @ Room 144
+=====
+## zoom link under the time
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+https://example.zoom.us/j/91234567890
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Zoom: https://example.zoom.us/j/99887766554
+PSYC 1101 Psychology
+MW 2:00 PM - 3:15 PM
+SCI 205
+-----
+MWF 9:00-9:50 MATH1300
+MW 14:00-15:15 PSYC1101 @ SCI 205
+TR 11:00-12:15 CS1331
+=====
+## the same class twice, lecture and second lecture as two entries
+MATH 1300 Calculus I
+MW 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+MATH 1300 Calculus I
+F 10:00 AM - 10:50 AM
+SCI 205
+-----
+MW 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+F 10:00-10:50 MATH1300 @ SCI 205
+=====
+## lecture and lab named in the line of the time
+MATH 1300 Calculus I
+Lecture: MWF 9:00 AM - 9:50 AM, Hall 1130
+CHEM 1211 Chemistry I
+Lecture: TR 9:30 AM - 10:45 AM, SCI 205
+Lab: Tue 2:00 PM - 4:50 PM, SCI 120
+CS 1331 Intro to OOP
+Lecture: TR 11:00 AM - 12:15 PM, TECH 144
+Lab: Fri 1:00 PM - 2:50 PM, TECH 210
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 9:30-10:45 CHEM1211 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## section lines "LEC 001" over the time
+MATH 1300 Calculus I
+LEC 001
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CHEM 1211 Chemistry I
+LEC 002
+TR 9:30 AM - 10:45 AM
+SCI 205
+LAB 011
+Tue 2:00 PM - 4:50 PM
+SCI 120
+CS 1331 Intro to OOP
+LEC 001
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 9:30-10:45 CHEM1211 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## lecture under its time, one class has only a lecture without the word
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Lecture
+CHEM 1211 Chemistry I
+TR 9:30 AM - 10:45 AM
+Lecture
+Tue 2:00 PM - 4:50 PM
+Lab
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 9:30-10:45 CHEM1211
+TR 11:00-12:15 CS1331
+=====
+## the time in front of the kind: "MWF 9:00-9:50 (Lecture)"
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM (Lecture)
+CHEM 1211 Chemistry I
+TR 9:30 AM - 10:45 AM (Lecture)
+Tue 2:00 PM - 4:50 PM (Lab)
+-----
+MWF 9:00-9:50 MATH1300
+TR 9:30-10:45 CHEM1211
+=====
+## UofT style codes, sections, French dashes
+BIO120H1 F Adaptation and Biodiversity
+LEC0101
+Monday 10:00 - 11:00 MY 150
+Wednesday 13:00 - 14:00 MY 150
+TUT0102
+Friday 9:00 - 11:00 GB 217
+PHY131H1 F Physics for Life Sciences
+LEC0101
+Tuesday 10:00 - 11:00 MY 150
+PRA0103
+Thursday 9:00 - 12:00 MP 125
+-----
+M 10:00-11:00 BIO120 @ MY 150
+T 10:00-11:00 PHY131 @ MY 150
+W 13:00-14:00 BIO120 @ MY 150
+=====
+## Workday page, every cell on a line of its own
+MATH 1300 - Calculus I
+4
+Graded
+MATH 1300-01 - Calculus I
+Lecture
+In-Person
+MWF | 9:00 AM - 9:50 AM | SCI 205
+Registered
+Jane Smith
+08/24/2026
+12/11/2026
+CS 1331 - Intro to OOP
+3
+Graded
+CS 1331-02 - Intro to OOP
+Lecture
+In-Person
+TR | 11:00 AM - 12:15 PM | TECH 144
+Registered
+Alan Turing
+08/24/2026
+12/11/2026
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## word table: Class / Days / Time / Room / Instructor, one cell a line
+Class
+Days
+Time
+Room
+Instructor
+MATH 1300
+MWF
+9:00-9:50 AM
+Hall 1130
+Smith
+CS 1331
+TR
+11:00 AM-12:15 PM
+TECH 144
+Turing
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## word table: Class / Time / Days / Room, one cell a line
+Class
+Time
+Days
+Room
+MATH 1300
+9:00-9:50 AM
+MWF
+Hall 1130
+CS 1331
+11:00 AM-12:15 PM
+TR
+TECH 144
+ENGL 1101
+2:00-3:15 PM
+MW
+SCI 205
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+MW 14:00-15:15 ENGL1101 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## events copied out of Mac Calendar
+MATH 1300 Lecture
+Scheduled: Sep 14, 2026 at 9:00 AM to 9:50 AM
+Location: Hall 1130
+
+CS 1331 Lecture
+Scheduled: Sep 15, 2026 at 11:00 AM to 12:15 PM
+Location: TECH 144
+
+PSYC 1101 Lecture
+Scheduled: Sep 16, 2026 at 2:00 PM to 3:15 PM
+Location: SCI 205
+-----
+M 9:00-9:50 MATH1300 @ Hall 1130
+T 11:00-12:15 CS1331 @ TECH 144
+W 14:00-15:15 PSYC1101 @ SCI 205
+=====
+## the same with the place first
+MATH 1300 Lecture
+Location: Hall 1130
+Scheduled: Sep 14, 2026 at 9:00 AM to 9:50 AM
+
+CS 1331 Lecture
+Location: TECH 144
+Scheduled: Sep 15, 2026 at 11:00 AM to 12:15 PM
+-----
+M 9:00-9:50 MATH1300 @ Hall 1130
+T 11:00-12:15 CS1331 @ TECH 144
+=====
+## invitations: Subject / When / Where
+Subject: MATH 1300 Lecture
+When: Monday, September 14, 2026 9:00 AM-9:50 AM
+Where: SCI 205
+
+Subject: CS 1331 Lecture
+When: Tuesday, September 15, 2026 11:00 AM-12:15 PM
+Where: TECH 144
+-----
+M 9:00-9:50 MATH1300 @ SCI 205
+T 11:00-12:15 CS1331 @ TECH 144
+=====
+## invitations: Subject / Where / When
+Subject: MATH 1300 Lecture
+Where: SCI 205
+When: Monday, September 14, 2026 9:00 AM-9:50 AM
+
+Subject: CS 1331 Lecture
+Where: TECH 144
+When: Tuesday, September 15, 2026 11:00 AM-12:15 PM
+-----
+M 9:00-9:50 MATH1300 @ SCI 205
+T 11:00-12:15 CS1331 @ TECH 144
+=====
+## Colleague Self-Service
+Fall 2026
+MATH-1300-01: Calculus I
+Registered, but not started
+Credits: 4 Credits
+Grading: Graded
+Instructor: Smith, J
+8/24/2026 to 12/11/2026
+Meeting Information
+M/W/F 9:00 AM - 9:50 AM
+8/24/2026 - 12/11/2026
+Main Campus, Science Hall 205 (Lecture)
+CS-1331-02: Intro to OOP
+Registered, but not started
+Credits: 3 Credits
+Grading: Graded
+Instructor: Turing, A
+8/24/2026 to 12/11/2026
+Meeting Information
+T/Th 11:00 AM - 12:15 PM
+8/24/2026 - 12/11/2026
+Main Campus, Technology Hall 144 (Lecture)
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 205
+TR 11:00-12:15 CS1331 @ Hall 144
+=====
+## Colleague, a class with a lab
+BIOL-1406-01: Biology I
+Registered, but not started
+Credits: 4 Credits
+Meeting Information
+T/Th 9:30 AM - 10:45 AM
+8/24/2026 - 12/11/2026
+Main Campus, Science Hall 205 (Lecture)
+W 1:00 PM - 3:50 PM
+8/24/2026 - 12/11/2026
+Main Campus, Science Hall 120 (Lab)
+MATH-1300-01: Calculus I
+Registered, but not started
+Credits: 4 Credits
+Meeting Information
+M/W/F 9:00 AM - 9:50 AM
+8/24/2026 - 12/11/2026
+Main Campus, Science Hall 206 (Lecture)
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 206
+TR 9:30-10:45 BIOL1406 @ Hall 205
+=====
+## Visual Schedule Builder
+MATH 133 Linear Algebra and Geometry
+Lec 001 - 12345
+Mon: 10:35 AM to 11:25 AM
+Wed: 10:35 AM to 11:25 AM
+Fri: 10:35 AM to 11:25 AM
+Tut 003 - 12347
+Tue: 4:35 PM to 5:25 PM
+PHYS 131 Mechanics and Waves
+Lec 001 - 22345
+Tue: 10:05 AM to 11:25 AM
+Thu: 10:05 AM to 11:25 AM
+Lab 004 - 22350
+Fri: 2:35 PM to 5:25 PM
+-----
+MWF 10:35-11:25 MATH133
+TR 10:05-11:25 PHYS131
+=====
+## MyTimetable list view (UK)
+Mon 14 Sep 2026
+09:00 - 10:00
+COMP1000 Programming
+Lecture
+Building 32 / 1015
+Dr A Turing
+11:00 - 13:00
+MATH1001 Calculus
+Lecture
+Building 02 / 1089
+Dr J Smith
+Tue 15 Sep 2026
+10:00 - 12:00
+COMP1000 Programming
+Computer Lab
+Building 32 / 2020
+Dr A Turing
+14:00 - 15:00
+MATH1002 Linear Algebra
+Lecture
+Building 02 / 1089
+Dr E Noether
+-----
+M 9:00-10:00 COMP1000 @ ?
+M 11:00-13:00 MATH1001 @ ?
+T 14:00-15:00 MATH1002 @ ?
+=====
+## Coursicle list
+MATH 1300
+Calculus I
+4 credits
+MWF 9:00-9:50am
+Jane Smith
+CS 1331
+Intro to OOP
+3 credits
+TuTh 11:00am-12:15pm
+Alan Turing
+ENGL 1101
+Composition
+3 credits
+MW 2:00-3:15pm
+Mary Shelley
+-----
+MWF 9:00-9:50 MATH1300
+MW 14:00-15:15 ENGL1101
+TR 11:00-12:15 CS1331
+=====
+## Jenzabar: two meetings, building and room in one line, teacher
+MATH 1300 01 Calculus I
+Smith, Jane
+MWF 9:00 AM - 9:50 AM
+Science Hall Room 205
+CHEM 1211 02 Chemistry I
+Curie, Marie
+TR 9:30 AM - 10:45 AM
+Science Hall Room 210
+CHEM 1211 L02 Chemistry I Lab
+Curie, Marie
+T 2:00 PM - 4:50 PM
+Science Hall Room 120
+-----
+MWF 9:00-9:50 MATH1300 @ Room 205
+TR 9:30-10:45 CHEM1211 @ Room 210
+=====
+## a syllabus's head
+MATH 1300 - Calculus I
+Fall 2026 Syllabus
+Instructor: Jane Smith, PhD
+Office: PGH 610
+Phone: 713-555-0100
+Email: jsmith@example.edu
+Class meets: MWF 9:00 AM - 9:50 AM in SEC 100
+Office hours: MW 10:00 AM - 11:00 AM and by appointment
+Textbook: Calculus, 8th edition, James Stewart
+Midterm 1: Thursday, October 1, 7:00 PM - 9:00 PM
+Final exam: Friday, December 11, 8:00 AM - 11:00 AM
+-----
+MWF 9:00-9:50 MATH1300 @ ?
+=====
+## a syllabus's head as a table, label and value in lines
+MATH 1300 - Calculus I
+Instructor
+Jane Smith, PhD
+Office
+PGH 610
+Office Hours
+MW 10:00 AM - 11:00 AM
+Lectures
+MWF 9:00 AM - 9:50 AM
+Room
+SEC 100
+-----
+MWF 9:00-9:50 MATH1300 @ ?
+=====
+## a mail of the department about a room change
+Dear students,
+please note that MATH 1300 moves to a new room.
+From Monday, September 21, we meet in SEC 100.
+The times stay the same:
+MWF 9:00 AM - 9:50 AM.
+See you there,
+Jane Smith
+-----
+MWF 9:00-9:50 MATH1300 @ ?
+=====
+## a mail that names two courses and an office's hours
+Dear students,
+MATH 1300 and MATH 1301 have a common help room.
+It is open
+Monday - Thursday 10:00 AM - 4:00 PM
+in PGH 646.
+-----
+-
+=====
+## a lab partner's note under the class
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+Study with Sam
+Tue 5:00 PM - 6:00 PM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## TA's hours under the class with the TA's room
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+TA: Sam Lee, PGH 212
+Tue 5:00 PM - 6:00 PM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## two pages out of Chrome, class over times (header stands after each page's text)
+My Class Schedule
+Fall 2026
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+8/12/26, 5:56 PM My Class Schedule
+https://my.example.edu/schedule 1/2
+PSYC 1101 Psychology
+MW 2:00 PM - 3:15 PM
+SCI 205
+8/12/26, 5:56 PM My Class Schedule
+https://my.example.edu/schedule 2/2
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+MW 14:00-15:15 PSYC1101 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## the same printed today
+My Class Schedule
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+9/14/26, 5:56 PM My Class Schedule
+https://my.example.edu/schedule 1/1
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## an agenda of two pages out of Chrome, page two begins with a day
+Monday
+9:00 AM - 9:50 AM
+MATH 1300 Lecture
+Hall 1130
+8/12/26, 5:56 PM Calendar
+https://calendar.example.com/agenda 1/2
+Tuesday
+11:00 AM - 12:15 PM
+CS 1331 Lecture
+TECH 144
+Wednesday
+9:00 AM - 9:50 AM
+MATH 1300 Lecture
+Hall 1130
+8/12/26, 5:56 PM Calendar
+https://calendar.example.com/agenda 2/2
+-----
+MW 9:00-9:50 MATH1300 @ Hall 1130
+T 11:00-12:15 CS1331 @ TECH 144
+=====
+## Mail's header over a registrar's mail
+From: Registrar <registrar@example.edu>
+Subject: Your classes for Fall 2026
+Date: August 21, 2026 at 10:32:15 AM EDT
+To: Jane Doe <jane@example.edu>
+
+Hello Jane,
+you are registered for:
+
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+
+PSYC 1101 Psychology
+MW 2:00 PM - 3:15 PM
+SCI 205
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+MW 14:00-15:15 PSYC1101 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## a Slack message
+Jane Doe
+10:32 AM
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## term dates and the first day's hour on top
+Fall 2026: August 24 - December 11
+Mon Aug 24, 8:00 AM: first day of classes
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## the list of a print with "Printed on ... at ..." 
+Printed on 8/21/2026 at 10:32 AM
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## report head: date and time alone, as many reports have them
+Student Schedule
+8/21/2026 10:32:15 AM
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## report head: "Date: ... Time: ..."
+Student Schedule
+Date: 8/21/2026  Time: 10:32 AM
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## Banner 8 Week at a Glance, copied out of the browser
+	Monday	Tuesday	Wednesday	Thursday	Friday	Saturday	Sunday
+9am	MATH 1300-001
+12345 Class
+9:00 am-9:50 am
+SCI 205	 	MATH 1300-001
+12345 Class
+9:00 am-9:50 am
+SCI 205	 	MATH 1300-001
+12345 Class
+9:00 am-9:50 am
+SCI 205	 	 
+10am	 	 	 	 	 	 	 
+11am	 	CS 1331-002
+12346 Class
+11:00 am-12:15 pm
+TECH 144	 	CS 1331-002
+12346 Class
+11:00 am-12:15 pm
+TECH 144	 	 	 
+-----
+-
+=====
+## list out of ChatGPT: bold name, Days, Time, Location
+**CS 1331 – Introduction to Object-Oriented Programming**
+- **Days:** Tuesday, Thursday
+- **Time:** 11:00 AM – 12:15 PM
+- **Location:** TECH 144
+
+**MATH 1300 – Calculus I**
+- **Days:** Monday, Wednesday, Friday
+- **Time:** 9:00 AM – 9:50 AM
+- **Location:** SCI 205
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## the same with ### headings
+### CS 1331 – Introduction to Object-Oriented Programming
+- **Days:** Tue/Thu
+- **Time:** 11:00 AM – 12:15 PM
+- **Location:** TECH 144
+
+### MATH 1300 – Calculus I
+- **Days:** Mon/Wed/Fri
+- **Time:** 9:00 AM – 9:50 AM
+- **Location:** Hall 1130
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## the same with Location before Time
+**CS 1331 – Introduction to Object-Oriented Programming**
+- **Location:** TECH 144
+- **Days:** Tuesday, Thursday
+- **Time:** 11:00 AM – 12:15 PM
+
+**MATH 1300 – Calculus I**
+- **Location:** SCI 205
+- **Days:** Monday, Wednesday, Friday
+- **Time:** 9:00 AM – 9:50 AM
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## the same with an emoji for each
+📘 CS 1331 – Intro to OOP
+📅 Tuesday, Thursday
+🕚 11:00 AM – 12:15 PM
+📍 TECH 144
+
+📗 MATH 1300 – Calculus I
+📅 Monday, Wednesday, Friday
+🕘 9:00 AM – 9:50 AM
+📍 SCI 205
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## the same, place in the middle
+📘 CS 1331 – Intro to OOP
+📍 TECH 144
+🕚 Tue/Thu 11:00 AM – 12:15 PM
+
+📗 MATH 1300 – Calculus I
+📍 SCI 205
+🕘 Mon/Wed/Fri 9:00 AM – 9:50 AM
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## EAB Navigate schedule
+MATH-1300-001 CALCULUS I
+Mon, Wed, Fri
+9:00am - 9:50am CT
+Science Hall 205
+CS-1331-002 INTRO TO OOP
+Tue, Thu
+11:00am - 12:15pm CT
+Technology 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 205
+TR 11:00-12:15 CS1331 @ Technology 144
+=====
+## Banner 9 schedule details, days as letters
+Class Schedule for Fall 2026
+Calculus I | Mathematics MATH 1300 Section 001 | Class Begins: 08/24/2026 | Class Ends: 12/11/2026
+Registered
+S
+M
+T
+W
+T
+F
+S
+09:00 AM - 09:50 AM Type: Class Location: Main Campus Building: Science Hall Room: 205
+Instructor: Smith, Jane (Primary)
+CRN: 12345
+-----
+-
+=====
+## Banner 9 printed: days in words
+Calculus I
+MATH 1300 Section 001
+Class Begins: 08/24/2026 Class Ends: 12/11/2026
+Monday,Wednesday,Friday
+09:00 AM - 09:50 AM
+Main Campus, Science Hall, Room 205
+Instructor: Smith, Jane (Primary)
+CRN: 12345
+Intro to OOP
+CS 1331 Section 002
+Class Begins: 08/24/2026 Class Ends: 12/11/2026
+Tuesday,Thursday
+11:00 AM - 12:15 PM
+Main Campus, Technology Building, Room 144
+Instructor: Turing, Alan (Primary)
+CRN: 12346
+-----
+MWF 9:00-9:50 MATH1300 @ Room 205
+TR 11:00-12:15 CS1331 @ Room 144
+=====
+## Canvas agenda
+Mon, Sep 14
+9:00am
+MATH 1300 Lecture
+Calculus I
+Hall 1130
+2:00pm
+CS 1331 Lecture
+Intro to OOP
+TECH 144
+Tue, Sep 15
+9:30am
+CHEM 1211 Lecture
+Chemistry I
+SCI 205
+-----
+M 9:00 MATH1300 @ Hall 1130
+M 14:00 CS1331 @ TECH 144
+T 9:30 CHEM1211 @ SCI 205
+=====
+## class cards of a planner app: name, room, day, hours
+MATH 1300
+Calculus I
+Hall 1130
+Mon, Wed, Fri
+9:00 AM - 9:50 AM
+CS 1331
+Intro to OOP
+TECH 144
+Tue, Thu
+11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## Coursicle/Reddit: code: days hours, room
+CS 1331:
+TTh 11-12:15pm
+TECH 144
+MATH 1300:
+MWF 9-9:50am
+SCI 205
+PSYC 1101:
+online
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## registrar's confirmation mail
+Dear Jane,
+
+You have been registered for the following course(s):
+
+Course: MATH 1300 - Calculus I
+Section: 001
+CRN: 12345
+Days/Times: MWF 9:00 AM - 9:50 AM
+Location: Science Hall 205
+
+Course: CS 1331 - Intro to OOP
+Section: 002
+CRN: 12346
+Days/Times: TR 11:00 AM - 12:15 PM
+Location: TECH 144
+
+If you have questions, call the Registrar at 555-0100, Mon-Fri 8:00 AM - 5:00 PM.
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## final exam table under the classes
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+Final exams
+MATH 1300
+Mon Dec 14
+8:00 AM - 10:00 AM
+CS 1331
+Wed Dec 16
+10:30 AM - 12:30 PM
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## two terms in one list
+Fall 2026
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Spring 2027
+MATH 1310 Calculus II
+MWF 10:00 AM - 10:50 AM
+CS 1332 Data Structures
+TR 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+MWF 10:00-10:50 MATH1310
+TR 11:00-12:15 CS1331
+TR 14:00-15:15 CS1332
+=====
+## name of the class over its code, times under both
+Calculus I
+MATH 1300
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+Intro to OOP
+CS 1331
+TR 11:00 AM - 12:15 PM
+TECH 144
+Psychology
+PSYC 1101
+MW 2:00 PM - 3:15 PM
+SCI 205
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+MW 14:00-15:15 PSYC1101 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## same, one class online
+Calculus I
+MATH 1300
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+Psychology
+PSYC 1101
+Online
+Intro to OOP
+CS 1331
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## name over code, two meetings of one
+Calculus I
+MATH 1300
+MW 9:00 AM - 9:50 AM
+Hall 1130
+F 10:00 AM - 10:50 AM
+Hall 1140
+Intro to OOP
+CS 1331
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MW 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+F 10:00-10:50 MATH1300 @ Hall 1140
+=====
+## AY header (Philippines, Hong Kong, Singapore)
+First Semester, AY 2026-2027
+MWF 9:00-10:00 GE 101
+TTh 10:30-12:00 IT 102
+TTh 1:00-2:30 PM NSTP 101
+-----
+MWF 9:00-10:00 GE101
+TR 10:30-12:00 IT102
+TR 13:00-14:30 NSTP101
+=====
+## SY header
+SY 2026-2027
+MWF 9:00-10:00 GE 101
+TTh 10:30-12:00 IT 102
+TTh 1:00-2:30 PM NSTP 101
+-----
+MWF 9:00-10:00 GE101
+TR 10:30-12:00 IT102
+TR 13:00-14:30 NSTP101
+=====
+## WS 2026/27
+Stundenplan WS 2026/27
+Mon 10:00-11:30 BWL 101
+Tue 14:00-15:30 VWL 102
+-----
+M 10:00-11:30 BWL101
+T 14:00-15:30 VWL102
+=====
+## phone number
+Advisor: Kim Lee, EXT 4521
+MWF 9:00-9:50 ENG 101
+TTh 11:00-12:15 HIS 105
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 HIS105
+=====
+## tel
+TEL 416-555-0199
+MWF 9:00-9:50 ENG 101
+TTh 11:00-12:15 HIS 105
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 HIS105
+=====
+## apt
+456 College Ave APT 204
+MWF 9:00-9:50 ENG 101
+TTh 11:00-12:15 HIS 105
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 HIS105
+=====
+## homework
+MWF 9:00-9:50 ENG 101
+TTh 11:00-12:15 HIS 105
+HW 10 due Friday
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 HIS105
+=====
+## total
+MWF 9:00-9:50 ENG 101
+TTh 11:00-12:15 HIS 105
+TOTAL 15 credits
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 HIS105
+=====
+## UNITS
+MWF 9:00-9:50 ENG 101
+TTh 11:00-12:15 HIS 105
+UNITS 16
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 HIS105
+=====
+## online on top
+PSY 101 online
+MWF 9:00-9:50 ENG 101
+TTh 11:00-12:15 HIS 105
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 HIS105
+=====
+## one class
+MWF 9:00-9:50 ENG 101
+PSY 101 online
+-----
+MWF 9:00-9:50 ENG101
+=====
+## same subject
+MWF 9:00-9:50 ENG 101
+TTh 11:00-12:15 ENG 210
+PSY 101 online
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 ENG210
+=====
+## waitlist
+MWF 9:00-9:50 ENG 101
+TTh 11:00-12:15 HIS 105
+Waitlisted for BIO 110
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 HIS105
+=====
+## room of office hours
+MWF 9:00-9:50 ENG 101
+TTh 11:00-12:15 HIS 105
+Advisor's office: LIB 210
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 HIS105
+=====
+## AY at the end of day headings
+AY 2026-2027
+Monday
+9:00-10:00 GE 101
+10:30-12:00 IT 102
+Tuesday
+1:00-2:30 PM NSTP 101
+-----
+M 9:00-10:00 GE101
+M 10:30-12:00 IT102
+T 13:00-14:30 NSTP101
+=====
+## MBA class of
+MBA 2027
+Mon 9:00-10:20 OPS 601
+Tue 9:00-10:20 LDR 602
+Wed 13:00-14:20 MKT 603
+-----
+M 9:00-10:20 OPS601
+T 9:00-10:20 LDR602
+W 13:00-14:20 MKT603
+=====
+## MT 2026
+MT 2026
+Mon 9:00-10:00 PPE 101
+Tue 11:00-12:00 LAW 102
+-----
+M 9:00-10:00 PPE101
+T 11:00-12:00 LAW102
+=====
+## the dates of the term under each time, room and kind under them (Colleague), a lecture and a lab
+BIOL-1406-01: Biology I
+T/Th 9:30 AM - 10:45 AM
+8/24/2026 - 12/11/2026
+Main Campus, Science Hall 205 (Lecture)
+W 1:00 PM - 3:50 PM
+8/24/2026 - 12/11/2026
+Main Campus, Science Hall 120 (Lab)
+-----
+TR 9:30-10:45 BIOL1406 @ Hall 205
+=====
+## the same without the dates
+BIOL-1406-01: Biology I
+T/Th 9:30 AM - 10:45 AM
+Main Campus, Science Hall 205 (Lecture)
+W 1:00 PM - 3:50 PM
+Main Campus, Science Hall 120 (Lab)
+-----
+TR 9:30-10:45 BIOL1406 @ Hall 205
+=====
+## dates under each time, "Lab" under them
+CHEM 1211 Chemistry I
+TR 9:30 AM - 10:45 AM
+Aug 24, 2026 - Dec 11, 2026
+Lecture
+W 1:00 PM - 3:50 PM
+Aug 24, 2026 - Dec 11, 2026
+Lab
+-----
+TR 9:30-10:45 CHEM1211
+=====
+## dates under each time, the room under them, one meeting a class
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+08/24/2026 - 12/11/2026
+Hall 1130
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+08/24/2026 - 12/11/2026
+Hall 1140
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1140
+TR 11:00-12:15 CS1331 @ Hall 1130
+=====
+## the same, a class that meets twice in two rooms
+MATH 1300 Calculus I
+MW 9:00 AM - 9:50 AM
+08/24/2026 - 12/11/2026
+Hall 1140
+F 10:00 AM - 10:50 AM
+08/24/2026 - 12/11/2026
+Hall 1150
+-----
+MW 9:00-9:50 MATH1300 @ Hall 1140
+F 10:00-10:50 MATH1300 @ Hall 1150
+=====
+## an online class, then one that has only a name
+PSYC 1101 Psychology
+Online
+World History
+TR 11:00 AM - 12:15 PM
+-----
+-
+=====
+## the same with "(online)" in the line of the class
+PSYC 1101 Psychology (online)
+World History
+TR 11:00 AM - 12:15 PM
+CS 1331 Intro to OOP
+MW 2:00 PM - 3:15 PM
+-----
+MW 14:00-15:15 CS1331
+=====
+## a class to be announced, then one that has only a name
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+CHEM 1211 Chemistry I
+TBA
+Creative Writing
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+=====
+## kind over each class, times under it
+Monday
+Lecture
+COMP1000 Programming
+09:00 - 10:00
+Lecture
+MATH1001 Calculus
+11:00 - 13:00
+Tuesday
+Practical
+COMP1000 Programming
+10:00 - 12:00
+Lecture
+MATH1002 Linear Algebra
+14:00 - 15:00
+-----
+M 9:00-10:00 COMP1000
+M 11:00-13:00 MATH1001
+T 14:00-15:00 MATH1002
+=====
+## kind over each class, times and rooms under it
+Monday
+Lecture
+COMP1000 Programming
+09:00 - 10:00
+Room 1015
+Lab
+COMP1000 Programming
+10:00 - 12:00
+Room 2020
+Lecture
+MATH1001 Calculus
+13:00 - 14:00
+Room 1089
+-----
+M 9:00-10:00 COMP1000 @ Room 1015
+M 13:00-14:00 MATH1001 @ Room 1089
+=====
+## kind over each class, days in the line of the time
+Lecture
+COMP1000 Programming
+Mon 09:00 - 10:00
+Lab
+COMP1000 Programming
+Tue 10:00 - 12:00
+Lecture
+MATH1001 Calculus
+Wed 13:00 - 14:00
+-----
+M 9:00-10:00 COMP1000
+W 13:00-14:00 MATH1001
+=====
+## kind over each class, the lab last
+Lecture
+CHEM 1211 Chemistry I
+TR 9:30 AM - 10:45 AM
+Lab
+CHEM 1211 Chemistry I
+W 1:00 PM - 3:50 PM
+-----
+TR 9:30-10:45 CHEM1211
+=====
+## "Lecture - SCI 205" between class and time
+CHEM 1211 Chemistry I
+Lecture - SCI 205
+TR 9:30 AM - 10:45 AM
+-----
+TR 9:30-10:45 CHEM1211 @ SCI 205
+=====
+## dates under the time, then the next class with days over its hours
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+08/24/2026 - 12/11/2026
+MATH 1300 Calculus I
+MWF
+9:00 AM - 9:50 AM
+08/24/2026 - 12/11/2026
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## the dates over the times
+CS 1331 Intro to OOP
+08/24/2026 - 12/11/2026
+TR 11:00 AM - 12:15 PM
+Hall 1130
+MATH 1300 Calculus I
+08/24/2026 - 12/11/2026
+MWF 9:00 AM - 9:50 AM
+Hall 1140
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1140
+TR 11:00-12:15 CS1331 @ Hall 1130
+=====
+## AY over an agenda
+AY 2026-2027
+Monday
+9:00 - 9:50 AM
+MATH 1300
+2:00 - 3:15 PM
+CS 1331
+-----
+M 9:00-9:50 MATH1300
+M 14:00-15:15 CS1331
+=====
+## FA 2026 over an agenda
+FA 2026
+Monday
+9:00 - 9:50 AM
+MATH 1300
+2:00 - 3:15 PM
+CS 1331
+-----
+M 9:00-9:50 MATH1300
+M 14:00-15:15 CS1331
+=====
+## programme and year over an agenda
+BSCS 2 - Section A
+Monday
+9:00 - 9:50 AM
+MATH 1300
+2:00 - 3:15 PM
+CS 1331
+-----
+M 9:00-9:50 MATH1300
+M 14:00-15:15 CS1331
+=====
+## the room of the group over an agenda
+Homeroom: SCI 205
+Monday
+9:00 - 9:50 AM
+MATH 1300
+2:00 - 3:15 PM
+CS 1331
+-----
+M 9:00-9:50 MATH1300
+M 14:00-15:15 CS1331
+=====
+## SY over classes with their times under them
+2nd Semester, SY 2026-2027
+MATH 1300
+MWF 9:00 - 9:50 AM
+CS 1331
+TTh 2:00 - 3:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 14:00-15:15 CS1331
+=====
+## SY over days, class over time
+SY 2026-2027
+Monday
+MATH 1300
+9:00 - 9:50 AM
+CS 1331
+2:00 - 3:15 PM
+Tuesday
+PHYS 110
+11:00 AM - 12:15 PM
+-----
+M 9:00-9:50 MATH1300
+M 14:00-15:15 CS1331
+T 11:00-12:15 PHYS110
+=====
+## class of 2030 in capitals
+CLASS OF 2030
+Monday
+9:00 - 9:50 AM
+MATH 1300
+2:00 - 3:15 PM
+CS 1331
+-----
+M 9:00-9:50 MATH1300
+M 14:00-15:15 CS1331
+=====
+## student number on top
+STUDENT NO 1234567
+Monday
+9:00 - 9:50 AM
+MATH 1300
+2:00 - 3:15 PM
+CS 1331
+-----
+M 9:00-9:50 MATH1300
+M 14:00-15:15 CS1331
+=====
+## school year in title over class-over-times, second header at the end of the page
+MATH 1300
+MWF 9:00 - 9:50 AM
+CS 1331
+TTh 2:00 - 3:15 PM
+SY 2026-2027
+Office hours of the registrar
+Mon - Fri 8:00 AM - 5:00 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 14:00-15:15 CS1331
+=====
+## advisor's extension on top
+Advisor Jane Doe, EXT 412
+Monday
+9:00 - 9:50 AM
+MATH 1300
+2:00 - 3:15 PM
+CS 1331
+-----
+M 9:00-9:50 MATH1300
+M 14:00-15:15 CS1331
+=====
+## week as headings, times over classes, kinds under the class
+Monday
+9:00 AM - 9:50 AM
+MATH 1300
+Lecture
+Hall 1130
+2:00 PM - 4:50 PM
+CHEM 1211
+Lab
+SCI 120
+Tuesday
+9:30 AM - 10:45 AM
+CHEM 1211
+Lecture
+SCI 205
+-----
+M 9:00-9:50 MATH1300 @ Hall 1130
+T 9:30-10:45 CHEM1211 @ SCI 205
+=====
+## kind over its time in a list with times over classes
+Monday
+Lecture
+9:00 AM - 9:50 AM
+MATH 1300
+Hall 1130
+Lab
+2:00 PM - 4:50 PM
+CHEM 1211
+SCI 120
+Tuesday
+Lecture
+9:30 AM - 10:45 AM
+CHEM 1211
+SCI 205
+-----
+M 9:00-9:50 MATH1300 @ Hall 1130
+T 9:30-10:45 CHEM1211 @ SCI 205
+=====
+## kind between time and class
+Monday
+9:00 AM - 9:50 AM
+Lecture
+MATH 1300
+Hall 1130
+2:00 PM - 4:50 PM
+Lab
+CHEM 1211
+SCI 120
+Tuesday
+9:30 AM - 10:45 AM
+Lecture
+CHEM 1211
+SCI 205
+-----
+M 9:00-9:50 MATH1300 @ Hall 1130
+T 9:30-10:45 CHEM1211 @ SCI 205
+=====
+## start and end in two lines over the class
+Monday
+9:00 AM
+9:50 AM
+MATH 1300
+Hall 1130
+2:00 PM
+3:15 PM
+MATH 2210
+SCI 205
+Tuesday
+11:00 AM
+12:15 PM
+CS 1331
+TECH 144
+-----
+M 9:00-9:50 MATH1300 @ Hall 1130
+M 14:00-15:15 MATH2210 @ SCI 205
+T 11:00-12:15 CS1331 @ TECH 144
+=====
+## other appointments between
+Monday
+8:00 AM - 8:45 AM
+Gym
+9:00 AM - 9:50 AM
+MATH 1300
+12:00 PM - 1:00 PM
+Lunch with Sam
+2:00 PM - 3:15 PM
+MATH 2210
+5:00 PM - 6:00 PM
+Work
+Tuesday
+11:00 AM - 12:15 PM
+CS 1331
+3:00 PM - 4:00 PM
+Dentist
+-----
+M 9:00-9:50 MATH1300
+M 14:00-15:15 MATH2210
+T 11:00-12:15 CS1331
+=====
+## times with days over the class
+MWF 9:00 AM - 9:50 AM
+MATH 1300 Calculus I
+Hall 1130
+
+TR 11:00 AM - 12:15 PM
+CS 1331 Intro to OOP
+TECH 144
+
+MW 2:00 PM - 3:15 PM
+PSYC 1101 Psychology
+SCI 205
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+MW 14:00-15:15 PSYC1101 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## same with an online class at the end
+MWF 9:00 AM - 9:50 AM
+MATH 1300 Calculus I
+TR 11:00 AM - 12:15 PM
+CS 1331 Intro to OOP
+Online
+PSYC 1101 Psychology
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## same with an online class in the middle
+MWF 9:00 AM - 9:50 AM
+MATH 1300 Calculus I
+TBA
+PSYC 1101 Psychology
+TR 11:00 AM - 12:15 PM
+CS 1331 Intro to OOP
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## same with an online class on top
+TBA
+PSYC 1101 Psychology
+MWF 9:00 AM - 9:50 AM
+MATH 1300 Calculus I
+TR 11:00 AM - 12:15 PM
+CS 1331 Intro to OOP
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## room between time and class
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+MATH 1300 Calculus I
+TR 11:00 AM - 12:15 PM
+TECH 144
+CS 1331 Intro to OOP
+MW 2:00 PM - 3:15 PM
+SCI 205
+PSYC 1101 Psychology
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+MW 14:00-15:15 PSYC1101 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## title over the code under the time
+9:00 AM - 9:50 AM MWF
+Calculus I
+MATH 1300
+Hall 1130
+11:00 AM - 12:15 PM TR
+Intro to OOP
+CS 1331
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## title under the code under the time
+9:00 AM - 9:50 AM MWF
+MATH 1300
+Calculus I
+Hall 1130
+11:00 AM - 12:15 PM TR
+CS 1331
+Intro to OOP
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## weekday and time over the class, day by day
+Monday 9:00 AM
+MATH 1300
+Monday 2:00 PM
+MATH 2210
+Tuesday 11:00 AM
+CS 1331
+Wednesday 9:00 AM
+MATH 1300
+-----
+MW 9:00 MATH1300
+M 14:00 MATH2210
+T 11:00 CS1331
+=====
+## bare unknown codes under their times, by day
+Monday
+9:00 AM
+ENG 101
+10:00 AM
+BIO 110
+Tuesday
+11:00 AM
+HIS 105
+1:00 PM
+ART 120
+-----
+M 9:00 ENG101
+M 10:00 BIO110
+T 11:00 HIS105
+T 13:00 ART120
+=====
+## bare unknown codes under their times with rooms written like codes under them
+Monday
+9:00 AM
+ENG 101
+HUM 110
+10:00 AM
+BIO 110
+SCI 205
+Tuesday
+11:00 AM
+HIS 105
+HUM 112
+-----
+M 9:00 ENG101 @ HUM 110
+M 10:00 BIO110 @ SCI 205
+T 11:00 HIS105 @ HUM 112
+=====
+## a grid read hour by hour, empty hours stay
+Monday
+8:00
+9:00
+MATH 1300
+10:00
+11:00
+CS 1331
+12:00
+Tuesday
+8:00
+9:00
+10:00
+PSYC 1101
+-----
+M 9:00 MATH1300
+M 11:00 CS1331
+T 10:00 PSYC1101
+=====
+## a class the reader does not know (no code) between
+Monday
+9:00 AM - 9:50 AM
+MATH 1300
+Hall 1130
+10:00 AM - 10:50 AM
+World History
+Hall 1140
+11:00 AM - 11:50 AM
+CS 1331
+TECH 144
+-----
+M 9:00-9:50 MATH1300 @ Hall 1130
+M 11:00-11:50 CS1331 @ TECH 144
+=====
+## Outlook agenda with "to" and location
+Mon 9/14
+9:00 AM to 9:50 AM MATH 1300 Lecture; Hall 1130
+2:00 PM to 3:15 PM MATH 2210 Lecture; SCI 205
+Tue 9/15
+11:00 AM to 12:15 PM CS 1331 Lecture; TECH 144
+-----
+M 9:00-9:50 MATH1300 @ Hall 1130
+M 14:00-15:15 MATH2210 @ SCI 205
+T 11:00-12:15 CS1331 @ TECH 144
+=====
+## times over classes, a deadline line with its hour between
+Monday
+9:00 AM - 9:50 AM
+MATH 1300
+Homework due 11:59 PM
+2:00 PM - 3:15 PM
+MATH 2210
+Tuesday
+11:00 AM - 12:15 PM
+CS 1331
+-----
+M 9:00-9:50 MATH1300
+M 14:00-15:15 MATH2210
+T 11:00-12:15 CS1331
+=====
+## all day entries between the times
+Monday
+All day
+Labor Day sale
+9:00 AM - 9:50 AM
+MATH 1300
+Tuesday
+All day
+Sam's birthday
+11:00 AM - 12:15 PM
+CS 1331
+-----
+M 9:00-9:50 MATH1300
+T 11:00-12:15 CS1331
+=====
+## iPhone calendar list: start hour, class, room, end hour
+Monday
+9:00 AM
+MATH 1300
+Hall 1130
+9:50 AM
+2:00 PM
+MATH 2210
+SCI 205
+3:15 PM
+Tuesday
+11:00 AM
+CS 1331
+TECH 144
+12:15 PM
+-----
+M 9:00-9:50 MATH1300 @ Hall 1130
+M 14:00-15:15 MATH2210 @ SCI 205
+T 11:00-12:15 CS1331 @ TECH 144
+=====
+## class, start hour, end hour, room (Mac Calendar's day list)
+Monday
+MATH 1300
+9:00 AM
+9:50 AM
+Hall 1130
+MATH 2210
+2:00 PM
+3:15 PM
+SCI 205
+Tuesday
+CS 1331
+11:00 AM
+12:15 PM
+TECH 144
+-----
+M 9:00-9:50 MATH1300 @ Hall 1130
+M 14:00-15:15 MATH2210 @ SCI 205
+T 11:00-12:15 CS1331 @ TECH 144
+=====
+## Berkeley: DATA C8 and COLWRIT R1A between
+COMPSCI 61A
+MWF 2:00PM - 2:59PM
+Wheeler 150
+DATA C8
+MWF 10:00AM - 10:59AM
+Wheeler 150
+COLWRIT R1A
+TuTh 9:30AM - 10:59AM
+Dwinelle 215
+MATH 53
+TuTh 3:30PM - 4:59PM
+Hearst Field Annex A1
+-----
+MWF 14:00-14:59 COMPSCI61A @ Wheeler 150
+TR 15:30-16:59 MATH53
+=====
+## UT Austin: one-letter subjects and "C S"
+CH 301 PRINCIPLES OF CHEMISTRY I
+MWF 10:00am-11:00am
+WEL 2.224
+M 408C DIFFERENTIAL AND INTEGRAL CALCULUS
+TTH 9:30am-11:00am
+PMA 4.102
+E 316L BRITISH LITERATURE
+MWF 1:00pm-2:00pm
+PAR 201
+GOV 310L AMERICAN GOVERNMENT
+TTH 12:30pm-2:00pm
+JES A121A
+-----
+MWF 10:00-11:00 CH301
+TR 12:30-14:00 GOV310L
+=====
+## classes with a name only between classes with a code
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+World History
+TR 11:00 AM - 12:15 PM
+Hall 1140
+CS 1331 Intro to OOP
+MW 2:00 PM - 3:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+MW 14:00-15:15 CS1331 @ TECH 144
+=====
+## a class with a name only after an online class
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+PSYC 1101 Psychology
+Online
+World History
+TR 11:00 AM - 12:15 PM
+Hall 1140
+CS 1331 Intro to OOP
+MW 2:00 PM - 3:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+MW 14:00-15:15 CS1331 @ TECH 144
+=====
+## York University: "LE/EECS 1012 3.00" and a course the reader can't read
+LE/EECS 1012 3.00 A
+Tue 10:00 - 11:30
+CLH A
+SC/MATH 1013 3.00 B
+MWF 9:30 - 10:20
+CLH B
+HH/PSYC 1010 6.00 C
+Wed 14:30 - 17:20
+VH A
+-----
+MWF 9:30-10:20 MATH1013
+T 10:00-11:30 EECS1012
+W 14:30-17:20 PSYC1010
+=====
+## CSC108H1F as many write it, between codes that are read
+MAT137Y1 Calculus
+MWF 10:00-11:00
+MS 2158
+CSC108H1F Introduction to Programming
+TR 13:00-14:00
+BA 1130
+PHY131H1 Physics
+MW 14:00-15:00
+MP 102
+-----
+MWF 10:00-11:00 MAT137 @ MS 2158
+MW 14:00-15:00 PHY131 @ MP 102
+=====
+## high-school: names with numbers, one code
+Block A
+MATH 101 Calculus
+Mon/Wed 8:30-9:50
+Block B
+English 12
+Tue/Thu 8:30-9:50
+Block C
+Spanish 3 Honors
+Mon/Wed 10:00-11:20
+-----
+MW 8:30-9:50 MATH101
+=====
+## Stanford: one-digit numbers between
+CS 106A
+MWF 1:30 PM - 2:20 PM
+NVIDIA Auditorium
+PWR 1
+TTh 9:00 AM - 10:20 AM
+Bldg 250-201
+MATH 51
+MWF 10:30 AM - 11:20 AM
+Bldg 380-380C
+-----
+MWF 10:30-11:20 MATH51 @ ?
+MWF 13:30-14:20 CS106A
+=====
+## CMU: numbers with a dash, and one code
+MATH 120 Differential Calculus
+MWF 9:00AM - 9:50AM
+15-122 Principles of Imperative Computation
+TR 9:30AM - 10:50AM
+DH 2210
+79-101 Interpretation and Argument
+MWF 1:00PM - 1:50PM
+BH 235B
+-----
+MWF 9:00-9:50 MATH120
+=====
+## lecture list with a lab in a course the reader can't read
+BIOL 1106
+MWF 8:00 AM - 8:50 AM
+BIOL 1106L-02 lab section
+Tue 2:00 PM - 4:50 PM
+CHEM 1211
+TR 9:30 AM - 10:45 AM
+-----
+MWF 8:00-8:50 BIOL1106
+TR 9:30-10:45 CHEM1211
+=====
+## Indiana: "ENG-W 131", "MATH-M 211"
+CHEM-C 117 Principles of Chemistry
+MWF 9:10 AM - 10:00 AM
+CH 122
+CSCI 201
+TR 11:15 AM - 12:30 PM
+LH 102
+ENG-W 131 Reading, Writing
+MW 2:30 PM - 3:45 PM
+BH 105
+-----
+TR 11:15-12:30 CSCI201 @ LH 102
+=====
+## Ohio State: decimal numbers
+MATH 1151 Calculus I
+MWF 9:10 AM - 10:05 AM
+Hitchcock 131
+ENGLISH 1110.01 First-Year English
+TR 11:10 AM - 12:30 PM
+Denney 214
+CSE 2221 Software I
+MWF 1:50 PM - 2:45 PM
+Dreese 266
+-----
+MWF 9:10-10:05 MATH1151 @ Hitchcock 131
+MWF 13:50-14:45 CSE2221 @ Dreese 266
+TR 11:10-12:30 ENGLISH1110 @ Denney 214
+=====
+## a PE class and an orchestra between
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Varsity Swimming 2
+TR 6:00 AM - 7:30 AM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Orchestra (Hall B)
+Wed 7:00 PM - 9:00 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## a club and a job with a place between
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Work (library)
+TR 6:00 PM - 9:00 PM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Gym
+MWF 6:00 PM - 7:00 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## study group and meeting between
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Study group
+Sun 6:00 PM - 8:00 PM
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+Meeting with advisor
+Fri 3:00 PM - 3:30 PM
+Meetings
+Thu 5:00 PM - 6:00 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## waitlisted / dropped class with its time
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+Dropped:
+PSYC 1101 Psychology
+MW 2:00 PM - 3:15 PM
+SCI 205
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+MW 14:00-15:15 PSYC1101 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## University of Washington: "E E 215" and "T WRT"
+CSE 142 Computer Programming I
+MWF 9:30-10:20
+KNE 120
+E E 215 Fundamentals of Electrical Engineering
+MWF 12:30-1:20
+EEB 105
+MATH 124 Calculus
+MWF 10:30-11:20
+SMI 120
+-----
+MWF 9:30-10:20 CSE142 @ KNE 120
+MWF 10:30-11:20 MATH124 @ SMI 120
+=====
+## MIT numbers with one other code
+18.01 Calculus
+TR 1:00 PM - 2:30 PM
+54-100
+6.1010 Fundamentals of Programming
+MW 2:30 PM - 4:00 PM
+26-100
+CMS 100 Introduction to Media Studies
+TR 3:30 PM - 5:00 PM
+66-168
+21M.301 Harmony and Counterpoint
+MW 11:00 AM - 12:30 PM
+4-158
+-----
+TR 15:30-17:00 CMS100

@@ -2,7 +2,7 @@
 
 This folder holds sample schedules and the classes Lectern should keep from each one.
 
-`catalog.json` lists every case: the source file, the date to parse from, the vocab set, and the expected class keys. `sources/` holds the schedules. `vocab/` holds the class lists those cases need.
+`catalog.json` lists every case: the source file, the date to parse from, the vocab set, and the expected class keys. `sources/` holds the schedules. `vocab/` holds the class lists those cases need. `lists/` holds about a thousand small timetables, see below.
 
 Run it after building the app:
 
@@ -12,4 +12,66 @@ python3 app/testdata/parser-db/run.py
 
 The runner writes each parser result under `results/` and prints pass, fail, gap, or record. A case marked record has no expected list yet; its parser output is still saved. A known gap is a real timetable the parser does not yet read; it is reported and does not fail the suite. The full suite, including lecture recordings, is `python3 app/testdata/run.py`.
 
-Rules used for the expected lists: keep lectures, keep tutorials only when that class asks for them, and leave out labs, practicals, workshops, seminars, exams, and office hours.
+Rules used for the expected lists: keep lectures, keep tutorials only when that class asks for them, and leave out labs, practicals, workshops, seminars, exams, and office hours. A class that is left out is less bad than a class with another one's time.
+
+## Small timetables
+
+`lists/` holds timetables of one line up to a page, as people copy them from a portal, a calendar, a mail or a chat, and what a person reads in each. The people, rooms and section numbers in them are made up. All are read as if on Monday, 14 September 2026. `app/testbed.sh 'parser-lists*'` reads every file in one run:
+
+| File | Holds |
+|---|---|
+| `lines.txt` | One class in one line, then ` => ` and what a person reads in it. `<tab>` is a tab. |
+| `lists.txt` | A timetable, a line of `-----` and what a person reads in it. Lines of `=====` stand between two of them. |
+| `names.txt` | The same, where a class is called by a name from the word lists in `vocab/names`. |
+| `open.txt` | The same, for timetables that are **not read right yet**. Once one is, its case fails until the timetable is moved to `lists.txt`. |
+
+A class is written as `MWF 9:00-9:50 MATH101 tutorial [Calculus] @ Hall 1130`: the days (`R` is Thursday, `S` Saturday, `U` Sunday), the hours, the code, the kind if it is no lecture, the word list if it has another name, and the room. `@ ?` is a room that isn't compared, because the parser shortens it or because it can be read in two ways. `-` stands for no class.
+
+## Formats that are still open
+
+What a later version could learn. Those marked `open.txt` have a sample there.
+
+**Course codes**
+
+- Codes with a space or a letter in the subject are shortened: `COMP SCI 300` gives SCI300, `MATH UN1201` UN1201, `CSCI-UA 101` UA101.
+- Codes that are left out: `MATH-M 211`, `C S 312`, `COMS W1004`, `18.06`, `15-112`, `21M.301`, `4CCS1PRP`, `CSSE1001_S2_2026`, `FIT1045_CL_S2_DAY`, `159.101`, `252-0027-00L`, `CS-A1110`, `2IP90`, `1803ICT`, `CSE1OOF`, Ontario's codes with the letter O (`GLC2O1`), and one-digit numbers (`MATH 1A`).
+- An unknown four-digit subject in brackets behind its title, in a list with several lines per class.
+- An unusual subject over a room that is named like a subject, each on a line of its own (`QRS 205`, then `MATH 120`): the room is taken for the class.
+- Two-letter building codes that look like subjects (`MS 205`, `BA 101`), and `LT 20`, can be read as a class.
+
+**Days and times**
+
+- `09h00`, `Mon 9-10`, `Mon 14-15`, and `9.30` alone.
+- Dates with dots, and names of days in other languages. `M-TH` is read as Monday to Thursday.
+- `Days: Mo We Fr` over `Times: 9:00AM to 9:50AM`; with the full names of the days it is read (`open.txt`).
+- One letter as a heading for each day, or two days over one class (`open.txt`).
+- The agenda of Google Calendar when the day is written as `14` and `SEP, MON` (`open.txt`).
+- `Mon Tue Wed Thu Fri` over `MATH101 9:00-9:50` gives nothing.
+
+**The order of a page**
+
+- Columns that were torn apart, such as all classes, then all days, then all hours, with only two classes or with the classes last (`open.txt`).
+- Two entries side by side that were copied across, so that a line of the one follows a line of the other (`open.txt`).
+- A week as columns that were copied one after the other (`open.txt`).
+- A list that mixes classes in one line with classes in two gives only those in one line.
+- A weekly grid that was copied as text: hours that stand alone, one class per line under the names of all days, cells of several lines, and cells over several rows. This is also how Banner's week at a glance is copied.
+- Banner 9's detailed view, where the days are drawings and not text.
+- Rooms in front of the class: `SCI 205`, then `ENG 101` (`open.txt`), and `SCI 205 (Mon, Wed)`.
+- Classes by name only, with a room and a teacher behind each time.
+- `.xlsx` files.
+
+**What is a class, and what isn't**
+
+- A class without a title among classes that have one, such as `ENG 101`, is taken for a room (`open.txt`).
+- A kind over its class (`Computer Practical` over `COMP1000`), `Computer Lab 2` as a room under a class, and a code with only an L or a C for a lab or a clinical (`open.txt`).
+- A kind in brackets between a class's name and its room: `Algorithms (Lecture) Room 012`.
+- Recitations and discussions count as lectures.
+- A heading that names another class, and a list of the codes over the timetable itself (`open.txt`).
+- Sentences, chats and pages of opening hours that name a class can give a class that nobody has (`open.txt`).
+- A one-time event with a spaced code and other words is left out.
+- A class whose word list has another name and no code gets a second word list.
+
+**Calendar files**
+
+- A lecture that was moved (`RECURRENCE-ID`) also stays at its old time, and extra days (`RDATE`) are not read.
+- A weekly class without an end is followed for 500 days.
