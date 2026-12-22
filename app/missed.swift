@@ -214,7 +214,9 @@ func parseFlexibleDate(_ text: String) -> Date? {
 func recordingStart(fromName name: String) -> Date? {
     let stem = (name as NSString).deletingPathExtension
     guard stem.count >= 16 else { return nil }
-    return parseFlexibleDate(String(stem.prefix(16)))
+    let text = String(stem.prefix(16))
+    // Lectern's own names are in the last format parseFlexibleDate would try.
+    return localDateFormatters.last?.date(from: text) ?? parseFlexibleDate(text)
 }
 
 func slotSidecar(beside audio: URL) -> URL {

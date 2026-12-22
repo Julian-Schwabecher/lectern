@@ -157,6 +157,9 @@ class Parser:
     def __init__(self, toks: list[Tok]):
         self.toks = toks
         self.n = len(toks)
+        # What parse_factor found at each word. A minus is tried before it is read, so
+        # without this every one inside another doubles the work.
+        self.factors: dict[int, tuple[str, int] | None] = {}
 
     def peek(self, i: int) -> Tok | None:
         return self.toks[i] if 0 <= i < self.n else None
@@ -422,27 +425,27 @@ class Parser:
     def parse_factor(self, i: int) -> tuple[str, int] | None:
         if i >= self.n:
             return None
+        if i in self.factors:
+            return self.factors[i]
         sign = ""
         j = i
         if self.word(j) in {"minus", "negative"} and self.parse_factor(j + 1):
             # unary minus, but not a binary minus after a completed term (caller handles that)
             sign = "-"
             j += 1
-        for trial in (self.parse_deriv, self.parse_abs, self.parse_sqrt, self.parse_func):
+        got = None
+        for trial in (self.parse_deriv, self.parse_abs, self.parse_sqrt, self.parse_func, self.parse_atom):
             got = trial(j)
             if got:
-                latex, k = self._apply_powers(got[0], got[1])
-                return (sign + latex if sign else latex), k
-        atom = self.parse_atom(j)
-        if atom:
-            latex, k = self._apply_powers(atom[0], atom[1])
-            return (sign + latex if sign else latex), k
-        if self.word(j) == "quantity":
+                break
+        if not got and self.word(j) == "quantity":
             inner = self.parse_relation(j + 1)
-            if inner:
-                latex, k = self._apply_powers(rf"({inner[0]})", inner[1])
-                return (sign + latex if sign else latex), k
-        return None
+            got = inner and (rf"({inner[0]})", inner[1])
+        if got:
+            latex, k = self._apply_powers(got[0], got[1])
+            got = sign + latex, k
+        self.factors[i] = got or None
+        return self.factors[i]
 
     def parse_term(self, i: int) -> tuple[str, int] | None:
         first = self.parse_factor(i)

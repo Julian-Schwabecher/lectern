@@ -84,11 +84,16 @@ func runTransferPython(_ args: [String]) -> (ok: Bool, output: String, error: St
     p.standardOutput = out
     p.standardError = err
     do { try p.run() } catch { return (false, "", error.localizedDescription) }
+    // Both are read before the wait. The plan of a big export is more than a pipe holds (64 KB), and Python
+    // cannot finish until someone takes it.
+    var errData = Data()
+    let errRead = DispatchGroup()
+    DispatchQueue.global().async(group: errRead) { errData = err.fileHandleForReading.readDataToEndOfFile() }
+    let outData = out.fileHandleForReading.readDataToEndOfFile()
+    errRead.wait()
     p.waitUntilExit()
-    let output = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
-        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    let errText = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
-        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let output = String(data: outData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let errText = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     if p.terminationStatus != 0 {
         return (false, output, errText.isEmpty ? "import exited \(p.terminationStatus)" : errText)
     }

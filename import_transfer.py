@@ -134,14 +134,28 @@ def is_companion(path: Path) -> bool:
     return path.suffix.lower() in COMPANION_EXTS
 
 
+# Converted documents. One import reads each of them more than once, and a conversion takes about 70 ms.
+_converted: dict[tuple[str, int, int], str] = {}
+
+
 def doc_text(path: Path) -> str:
     """Plain text of a transcript sidecar."""
     suf = path.suffix.lower()
     if suf in (".docx", ".doc", ".rtf"):
-        return subprocess.run(
+        try:
+            st = path.stat()
+            key = (str(path), st.st_mtime_ns, st.st_size)
+        except OSError:
+            key = None
+        if key in _converted:
+            return _converted[key]
+        done = subprocess.run(
             ["textutil", "-convert", "txt", "-stdout", str(path)],
             capture_output=True, text=True,
-        ).stdout
+        )
+        if key and done.returncode == 0 and done.stdout.strip():  # a failed one is tried again
+            _converted[key] = done.stdout
+        return done.stdout
     raw = path.read_text(errors="replace")
     if suf in (".srt", ".vtt", ".sbv"):
         return subtitle_text(raw, suf)
@@ -391,6 +405,7 @@ def collect_files(paths: list[Path], work: Path | None = None) -> tuple[list[Pat
     files: list[Path] = []
     temps: list[Path] = []
     seen: set[Path] = set()
+    scanned: set[Path] = set()  # folders already looked through for companions
 
     def add_file(p: Path) -> None:
         try:
@@ -428,7 +443,8 @@ def collect_files(paths: list[Path], work: Path | None = None) -> tuple[list[Pat
         elif p.is_file():
             add_file(p)
             # A lone audio file still looks for companions beside it.
-            if is_audio(p) or is_companion(p):
+            if (is_audio(p) or is_companion(p)) and p.parent not in scanned:
+                scanned.add(p.parent)
                 for sib in p.parent.iterdir():
                     if sib.is_file() and (is_audio(sib) or is_companion(sib)):
                         add_file(sib)
