@@ -438,6 +438,29 @@ out(did)""", "--nightly", env=NIGHT)
     same(did, ["First", "Late", "Bad", "notes", "Last", "notes"], "what was done, in this order")
 
 
+@case("nightly", "unplugged-for-a-moment")
+def unplugged_for_a_moment(box: Box):
+    "A lecture that was not begun because the Mac was off power just then is done when the same run starts over."
+    first, _, last = [draft(box, f"2026-11-0{n} 09.00 {name}") for n, name in ((3, "First"), (4, "Second"), (5, "Last"))]
+    last.rename(last.with_suffix(".later"))
+    did = box.python(f"""import transcribe_meetings as t
+real, did, off, last = t.upgrade, [], [True], Path({str(last)!r})
+def upgrade(j, audio):
+    did.append(j.stem.split()[-1])
+    return real(j, audio)
+def notes(limit=None):
+    did.append("notes")
+    if not last.exists() and did.count("notes") == 1:
+        last.with_suffix(".later").rename(last)
+        t.kick_accurate_pass()
+    return 0
+t.upgrade, t.notes_pass, t.on_ac_power = upgrade, notes, lambda: not (did == ["First"] and off and off.pop())
+sys.argv[0] = "transcribe_meetings.py"
+t.main()
+out(did)""", "--nightly", env=NIGHT)
+    same(did, ["First", "notes", "Second", "Last", "notes"], "what was done, in this order")
+
+
 @case("nightly", "model-that-hangs")
 def hangs(box: Box):
     "A model that never comes to an end is stopped, the log says how far it was, and the draft stays."
@@ -599,15 +622,17 @@ def back_by_command(box: Box):
 
 @case("nightly", "lost-lecture-whole-in-course-folder")
 def whole_in_course(box: Box):
-    "A finished lecture whose JSON was cut off gets it back from its course folder. Nothing is transcribed again, and the notes stay."
+    "A finished lecture whose JSON was cut off gets it back from its course folder. Nothing is transcribed again, and the notes stay as they are."
     course(box)
-    j = accurate(box, was=[turn(0, 4, "The draft said this.")])
+    box.plan("claude", {"answers": [ANSWER]})
+    j = accurate(box, was=[turn(0, 4, "The draft said this.")], duration=900.0)
     box.write(f"meetings/Transcripts/Calculus/{STEM}.notes.md", "notes, and a line of my own\n")
     box.pipeline("--publish-all")
     want = {f: j.with_name(f).read_bytes() for f in box.files(j.parent)}
     j.write_bytes(want[j.name][:200])
-    night(box, env={"LOST_AFTER": "0"})
+    night(box, env={"LOST_AFTER": "0", **NOTES_ON})
     same({f: j.with_name(f).read_bytes() for f in box.files(j.parent)}, want, "the lecture's files")
+    same(box.calls("claude"), [], "asked of Claude")
     same((box.calls("venv-python"), box.files(box.meetings / "Replaced")), ([], []), "work for the model, and replaced files")
 
 

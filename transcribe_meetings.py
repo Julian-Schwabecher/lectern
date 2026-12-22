@@ -584,20 +584,21 @@ def notes_until_asked(limit: int | None) -> None:
             return
 
 
-_begun: set[Path] = set()   # the drafts this run has begun with
+_failed: set[Path] = set()   # the drafts this run could not do
 
 
 def each_draft(new: list[Path], order=lambda j: 0):
     """These drafts, and the ones the draft pass finishes meanwhile. Otherwise they would wait a night: launchd does
     not start a pass that is running, and starts nothing while this Mac sleeps. They come before the lectures an
-    earlier run failed on. None comes twice in one run, also when main() starts over: it would only fail again."""
-    new = [j for j in new if j not in _begun]
+    earlier run failed on. One that failed does not come again in this run, also when main() starts over."""
+    seen: set[Path] = set(_failed)
+    new = [j for j in new if j not in seen]
     while new:
         j = new.pop(0)
-        _begun.add(j)
+        seen.add(j)
         yield j
         if asked_again():
-            new = sorted((j for j in drafts() if j not in _begun), key=order)
+            new = sorted((j for j in drafts() if j not in seen), key=order)
 
 
 # ---------------------------------------------------------------- steps
@@ -1225,7 +1226,7 @@ def clear_live_publish(path: Path | None = None, recording: Path | None = None) 
         try:
             live = json.loads(target.read_text())
             of_live, of_this = _start_minute(live.get("started_at")), recording.stem[:len("2026-11-04 14.10")]
-            older = live.get("complete") and (not of_live or of_live < of_this)
+            older = live.get("complete") and (not of_live or stem_start(recording.stem) and of_live < of_this)
             if of_live != of_this and not older:
                 return
         except (OSError, ValueError, AttributeError):
@@ -3783,12 +3784,14 @@ def set_aside(src: Path) -> None:
 
 
 def take_back(src: Path) -> None:
-    """Of a recording somebody moved from Failed back to the Inbox: its marks, class, slides and so on, which
-    are still in Failed."""
-    failed = FAILED / src.name
-    if INBOX in src.parents and not failed.exists():
-        for new, old in recording_moves(failed, src)[:-1]:
-            with contextlib.suppress(OSError):
+    """Of a recording somebody moved from Failed or Processed back to the Inbox: its marks, class, slides and
+    so on, which are still there."""
+    if INBOX not in src.parents:
+        return
+    for folder in (FAILED, PROCESSED, *(PROCESSED.glob("*/") if PROCESSED.is_dir() else [])):
+        with contextlib.suppress(OSError):
+            was = folder / src.name
+            for new, old in [] if was.exists() else recording_moves(was, src)[:-1]:
                 if not new.exists():
                     move(old, new)
 
@@ -5569,6 +5572,7 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None, force: bool = False
             log(f"accurate pass: {label} can't be used now, the rest waits for the next run: {e}")
             break
         except Exception as e:
+            _failed.add(j)
             log(f"accurate pass FAILED on {label} for {j.stem}: {e}")
     awake.release()
     if done:
@@ -6019,7 +6023,8 @@ def bring_back(everything: bool = False, dry_run: bool = False, only: list[str] 
             if course and not whole:
                 save_corrected(j.stem, j.parent, course, REPLACED / "stopped" / name.parent)
             save(*steps)
-            os.utime(j)  # a draft from now on: the watchdog counts the days
+            if not (whole and is_accurate(copy)):   # or its study notes would look older, and be written again
+                os.utime(j)  # a draft from now on: the watchdog counts the days
         except Exception as e:  # keep going with the other lectures
             log(f"could not bring back {name}: {e}")
     if everything:
@@ -6176,6 +6181,7 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
             note_try(j, done=True)
             done += 1
         except Exception as e:
+            _failed.add(j)
             log(f"accurate pass FAILED {j.stem}: {e}")
     awake.release()
     if done:

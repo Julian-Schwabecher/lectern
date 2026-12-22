@@ -457,6 +457,25 @@ def live_draft_of_another(box: Box):
     drop(box)
     go(box)
     expect(live.exists(), "live-draft.json of the Physics lecture is gone")
+    box.json("meetings/live-draft.json", {**load_json(live), "complete": True, "started_at": "2026-11-05T09:00:00"})   # just stopped
+    drop(box, "Talk.m4a")
+    go(box)
+    expect(live.exists(), "live-draft.json of the Physics lecture is gone after a recording without a date in its name")
+
+
+@case("fastpass", "back-from-processed")
+def back_from_processed(box: Box):
+    "A recording that is moved from Processed back to the Inbox gets its marks and room again."
+    drop(box, marks=SIDES["marks"], slot=SIDES["slot"])
+    go(box)
+    for f in (box.transcripts / "Calculus").iterdir():
+        f.unlink()
+    want = [f"Processed/Calculus/{REC}.{e}" for e in ("m4a", "marks.json", "slot.json")]
+    same([f for f in tree(box) if f.startswith("Processed/")], want, "what is in Processed")
+    (box.meetings / want[0]).rename(box.inbox / f"{REC}.m4a")
+    go(box)
+    data = lecture(box, f"Calculus/{REC}")
+    same((data["marks"][0]["label"], data["room"], [f for f in tree(box) if f.startswith(("Processed/", "Inbox/"))]), ("deadline", "BA 1130", want), "the transcript, and the files")
 
 
 def being_recorded(seconds: range) -> bytes:
