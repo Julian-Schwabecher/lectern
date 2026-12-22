@@ -1248,7 +1248,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
         for name in names {
             let times = classTimes(name, in: upcoming)
-            let words = [label(name, weight: .medium)] + (times.isEmpty ? [] : [wrappingLabel(times, size: 11, color: .secondaryLabelColor)])
+            let title = label(name, weight: .medium)
+            title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)   // a long name shortens and the page keeps its width
+            let words = [title] + (times.isEmpty ? [] : [wrappingLabel(times, size: 11, color: .secondaryLabelColor)])
             let row = hstack([ClassBar(name, height: 26), textColumn(words)], spacing: 12)
             row.distribution = .fill
             classes.add(row, separatorInset: 30)

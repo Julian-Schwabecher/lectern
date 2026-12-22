@@ -60,11 +60,14 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     }
 
     func show(_ page: Page?) {
+        // Someone typing in a field keeps it. A window that opens gives the keyboard to its first field on its own, and
+        // Integrations is not redrawn while one has it, so a dropped export would not show up.
+        let typing = window.isVisible && window.firstResponder is NSText && (page == nil || page == current)
         if let page, page != current { select(page) } else { onSelect(current) }
         UserDefaults.standard.set(current.title, forKey: Self.paneKey)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
-        if !(window.firstResponder is NSText) { window.makeFirstResponder(nil) }
+        if !typing { window.makeFirstResponder(nil) }
     }
 
     // The shortcut box listens while it has the keyboard, and the global shortcut is off until it stops.

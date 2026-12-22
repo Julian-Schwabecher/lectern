@@ -543,7 +543,8 @@ final class TodayPage: NSObject {
         let card = CardView()
         for (slot, state) in zip(slots, states) { card.add(slotRow(slot, state), separatorInset: 82, vertical: 9, minHeight: 50) }
         if slots.isEmpty {
-            if owner.classNames().isEmpty, next == nil {
+            // A timetable whose last day has passed is still there, without a class to come.
+            if owner.classNames().isEmpty, next == nil, !owner.hasUpload() {
                 card.add(formRow("No timetable yet", subtitle: "With one, recordings are named after your classes, and Lectern asks to record when a class starts.",
                                  icon: IconTile("calendar.badge.plus", color: .systemBlue),
                                  accessory: glassButton("Add timetable…", target: owner, action: #selector(StatusWindow.openSchedule))), separatorInset: 48, minHeight: 52)
