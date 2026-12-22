@@ -110,7 +110,7 @@ PAGES = [
         "title": "Settings",
         "group": "Reference",
         "kind": "Reference",
-        "blurb": "Every choice in Set up…, More settings…, and Advanced settings….",
+        "blurb": "Every setting: where it is in the app, what it does, and its default.",
     },
     {
         "slug": "json",
@@ -261,12 +261,20 @@ def parse_table(lines: list[str], i: int, anchors: dict[str, str], local: set[st
 
     head = cells(rows[0])
     body = [cells(r) for r in rows[2:]]
-    out = ["<table><thead><tr>"]
+    # Too wide for a phone: three or more columns with sentences in one, or a long path. There
+    # docs.css puts a row's cells under each other, with the column's name in front.
+    shown = [LINK.sub(r"\1", c) for row in body for c in row]
+    stack = (len(head) > 2 and any(len(c) > 60 for c in shown)) or any(len(w) > 40 for c in shown for w in c.split())
+    out = [f'<div class="table"><table{' class="stack"' if stack else ""}><thead><tr>']
     out += [f"<th>{render_inline(c, anchors, local)}</th>" for c in head]
     out.append("</tr></thead><tbody>")
     for row in body:
-        out.append("<tr>" + "".join(f"<td>{render_inline(c, anchors, local)}</td>" for c in row) + "</tr>")
-    out.append("</tbody></table>")
+        out.append("<tr>")
+        for n, c in enumerate(row):
+            name = f' data-column="{html.escape(head[n])}"' if stack and 0 < n < len(head) else ""
+            out.append(f"<td{name}>{render_inline(c, anchors, local)}</td>")
+        out.append("</tr>")
+    out.append("</tbody></table></div>")
     return "".join(out), i
 
 
@@ -471,7 +479,8 @@ def toc_links(toc: list[tuple[int, str, str]]) -> str:
     links = []
     for level, hid, text in items:
         cls = ' class="sub"' if level == 3 else ""
-        links.append(f'<a{cls} href="#{html.escape(hid)}">{html.escape(text)}</a>')
+        name = re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text))
+        links.append(f'<a{cls} href="#{html.escape(hid)}">{name}</a>')
     return "\n".join(links)
 
 
@@ -605,9 +614,12 @@ def home_body() -> tuple[str, list[tuple[int, str, str]]]:
 
 
 def plain_text(md: str) -> str:
+    """The words on the page, for the search. Commands and names (`MEETINGS_DIR`, `<name>.json`)
+    stay as they are written, because that is how people type them."""
     text = re.sub(r"<!--.*?-->", " ", md, flags=re.S)
-    text = re.sub(r"```.*?```", " ", text, flags=re.S)
-    text = re.sub(r"[#>*`|_\[\]()]", " ", text)
+    text = re.sub(r"^\s*(?:```.*|</?(?:p|img|div)\b.*)$", " ", text, flags=re.M)
+    text = LINK.sub(r"\1", text)
+    text = re.sub(r"^\s*(?:#{1,4}|>|[-*]|\d+\.)\s|\*\*|[`|]", " ", text, flags=re.M)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -645,8 +657,9 @@ def page_article(page: dict, md: str, anchors: dict[str, str]) -> tuple[str, lis
             )
         else:
             article = inline + "\n" + article
+    kicker = " · ".join(dict.fromkeys([page["group"], page["kind"]]))  # not "Reference · Reference"
     body = (
-        f'<p class="kicker">{html.escape(page["group"])} · {html.escape(page["kind"])}</p>\n'
+        f'<p class="kicker">{html.escape(kicker)}</p>\n'
         f'<div class="article">\n{article}\n</div>'
     )
     return body, toc
@@ -680,6 +693,7 @@ def main() -> None:
         "title": "Documentation",
         "href": "index.html",
         "blurb": "Install, record, transcripts, models, and settings.",
+        "h": "",
         "q": "documentation overview start use understand reference install record transcripts models settings lectern",
     }]
 
@@ -696,6 +710,7 @@ def main() -> None:
             "title": page["title"],
             "href": f"{page['slug']}.html",
             "blurb": page["blurb"],
+            "h": plain_text(headings).lower(),
             "q": (page["title"] + " " + page["group"] + " " + page["blurb"] + " " + headings + " " + plain_text(md)).lower(),
         })
 

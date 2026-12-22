@@ -1,6 +1,6 @@
 # Settings
 
-Every choice in Set up…, More settings…, and Advanced settings….
+Every setting: where it is in the app, what it does, and its default.
 
 Every setting is in the app. `install.sh` takes none. **Lectern → Settings…** (⌘,) opens a window with five panes:
 
