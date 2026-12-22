@@ -171,6 +171,33 @@ sys.exit(t.main())""", "--nightly", *args, env=QUICK)
         same(kept(run), 2 if step == "notes_pass" and then == "accurate" else 1, "times this Mac was kept awake")
 
 
+for name, env, args, order in (
+        ("by-night", QUICK, (), "draft note note draft note note note note"),
+        ("by-day", {**QUICK, **DAY}, (), "note note note note"),
+        ("with-a-limit", QUICK, ("--limit", "1"), "draft note note note note")):
+    @case("awake", f"late-draft-before-more-notes-{name}", args=(env, args, order))
+    def before_more_notes(box: Box, env, args, order):
+        "A draft that is finished while study notes are written comes before the next note, and never waits for four of them. By day it waits for the night, and does not bring more notes. A run with a limit does not start over, so it writes all its notes."
+        first, late = draft(box, "2026-11-03 09.00 First"), draft(box, "2026-11-04 09.00 Second")
+        late.rename(late.with_suffix(".later"))
+        did = box.python(f"""import transcribe_meetings as t
+real, late, did = t.upgrade, Path({str(late)!r}), []
+def upgrade(*a):
+    did.append("draft")
+    return real(*a)
+def note(limit):
+    did.append("note")
+    if did.count("note") == 2:
+        late.with_suffix(".later").rename(late)
+        t.kick_accurate_pass()
+    return 1
+t.upgrade, t.notes_pass = upgrade, note
+sys.argv[0] = "transcribe_meetings.py"
+t.main()
+out(" ".join(did))""", "--nightly", *args, env=env)
+        same(did, order, "what was done, in this order")
+
+
 for name, env, ac, args, holds in (
         ("by-hand-by-day", DAY, True, ("--force",), True),
         ("by-hand-on-battery", DAY, False, ("--force",), False),
@@ -226,6 +253,15 @@ def overnight_draft(box: Box):
     first, then = box.calls("caffeinate")
     same((first["argv"][:3], then["argv"]), (["-i", "-s", "-w"], ["-i", "-s", "-t", "180"]), "how caffeinate was started")
     expect(first["group"] != then["group"], "launchd would end the handover with the draft: both are in one process group")
+
+
+@case("awake", "overnight-draft-with-fast-drafts-only")
+def fast_drafts_only(box: Box):
+    "With Fast drafts only the accurate pass has no hours, which only its own agent says. Nothing comes next, so this Mac may sleep right after the draft."
+    for agent, hours in (("", AT_NIGHT), (".nightly", DAY)):
+        (box.agents / f"com.{os.environ['USER']}.meeting-transcriber{agent}.plist").write_bytes(plistlib.dumps({"EnvironmentVariables": hours}))
+    run = inbox(box, "cohere2", TRANSCRIBE_WHEN="overnight", **AT_NIGHT)
+    expect("this Mac may sleep again: the pass is done\n" in run.stdout, f"a handover to nothing: {run.stdout[-300:]}")
 
 
 @case("awake", "overnight-draft-then-cloud")

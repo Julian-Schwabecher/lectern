@@ -53,6 +53,7 @@ from pathlib import Path
 import import_transfer
 from runtime import ffmpeg_bin, ffprobe_bin
 
+NEVER_AT_NIGHT = False   # the accurate pass has no hours: "Fast drafts only". An overnight draft keeps its own
 HERE = Path(__file__).resolve().parent
 
 
@@ -81,6 +82,8 @@ def take_the_apps_settings() -> None:
             continue
         for name in settings.keys() - leave:
             os.environ.setdefault(name, str(settings[name]))
+        global NEVER_AT_NIGHT
+        NEVER_AT_NIGHT = str(settings.get("NIGHT_START", 1)) == str(settings.get("NIGHT_END", 7))
         return
     if damaged and not {"CLASSIFIER", "NOTES"} <= os.environ.keys():
         # Not on stdout: what an import prints there is read by the app.
@@ -360,15 +363,34 @@ awake = StayAwake()
 _asked = 0   # when the draft pass last asked for the accurate one, as far as this run knows
 
 
+def asked_at() -> int:
+    try:
+        return ASKED_PATH.stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
 def asked_again() -> bool:
     """Whether the draft pass has finished new drafts since the last look (kick_accurate_pass)."""
     global _asked
-    try:
-        at = ASKED_PATH.stat().st_mtime_ns
-    except OSError:
-        at = 0
-    before, _asked = _asked, at
-    return at != before
+    before, _asked = _asked, asked_at()
+    return before != _asked
+
+
+def can_go_on() -> bool:
+    """Whether this run of the accurate pass could do one more draft now. With a GPU host the next run sends it."""
+    import cloud_clients
+    import models
+    return bool(cloud_clients.active("accurate")) or (
+        not ACCURATE_HOST and models.accurate_id != "off" and in_night_window() and on_ac_power())
+
+
+def notes_until_asked(limit: int | None) -> None:
+    """Study notes, one after the other. A new draft comes before the next one: main() then starts over, but not a run
+    with a limit."""
+    for _ in range(NOTES_PER_RUN):
+        if limit is None and asked_at() != _asked and can_go_on() or not notes_pass(1):
+            return
 
 
 def each_draft(new: list[Path]):
@@ -5576,7 +5598,7 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
         status = nightly_cloud(audio_dirs, limit, force)
         if force:
             accurate_pass_ran()
-        notes_pass()
+        notes_until_asked(limit)
         return status
     if ACCURATE_HOST:
         status = nightly_remote(audio_dirs, limit)
@@ -5607,7 +5629,7 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
         log(f"accurate pass: upgraded {done} transcript(s), {len(drafts())} draft(s) left")
     if done or force:
         accurate_pass_ran()
-    notes_pass()
+    notes_until_asked(limit)
     return 0
 
 
@@ -7797,7 +7819,7 @@ def main() -> int:
         asked_again()  # what was asked for up to here is this run
         status = nightly(force, audio_dirs, limit)
         write_index()
-        while limit is None and asked_again() and drafts():  # asked for after the last draft, for example during the notes
+        while limit is None and asked_again() and can_go_on():  # asked for after the last draft: during the notes
             status = nightly(False, audio_dirs, None)
             write_index()
         return status
@@ -7882,7 +7904,7 @@ def main() -> int:
         if not targets and (wait <= 0 or time.time() + wait > deadline):
             if made:  # this agent has no ACCURATE_HOST; locally the nightly run waits for night
                 kick_accurate_pass()
-            next_pass = made and (models.accurate_id != "off" or cloud_clients.active("accurate"))
+            next_pass = made and (cloud_clients.active("accurate") or models.accurate_id != "off" and not NEVER_AT_NIGHT)
             awake.release(AWAKE_HANDOVER if next_pass else 0)
             made.clear()
             if not pending_import_jobs():  # one that fails stays there, and is tried again
