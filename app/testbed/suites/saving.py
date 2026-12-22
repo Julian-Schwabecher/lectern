@@ -92,7 +92,7 @@ def unlike(now, want):
 
 def tree():
     return {str(p.relative_to(f.parent)): tell(p) for f in folders for p in sorted(f.rglob("*"))
-            if p.is_file() and not re.search(r"\.(lock|status|ready|ran|job)$|^\.DS_Store$|notes\.failed$|^index\.json$|^\.(index\.json|meeting-transcriber[a-z.-]*)\.\d+$", p.name)}
+            if p.is_file() and not re.search(r"\.(lock|status|ready|ran|job)$|^\.DS_Store$|notes\.failed$|-tries\.json$|^index\.json$|^\.(index\.json|meeting-transcriber[a-z.-]*)\.\d+$", p.name)}
 
 def lectures():
     return sorted(str(j.relative_to(tm.TRANSCRIPTS)) for j, _ in tm.all_lectures())

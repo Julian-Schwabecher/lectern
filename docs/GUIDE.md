@@ -125,8 +125,8 @@ notification when:
   start the program at all, as in the 2026-10-13 outage;
 - the fast pass hasn't finished a run for an hour (`STALE_MINUTES`) while the Mac has been
   awake;
-- the fast pass or the accurate pass is running but has got nowhere for 6 hours. Nothing else is
-  transcribed until that run ends, and restarting the Mac ends it;
+- the fast pass or the accurate pass is running but has got nowhere for 6 hours, counted while
+  the Mac is awake. Nothing else is transcribed until that run ends, and restarting the Mac ends it;
 - a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`);
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave
   the Mac open and plugged in overnight, or run the accurate pass by hand (below). When a
@@ -421,6 +421,10 @@ the sound up to that moment is still there, and you can record other lectures be
 5. When the transcript is there, delete what is left of that recording. Lectern mentions it
    each time it opens until it is gone.
 
+If the disk is full when you stop a system-audio recording, Lectern saves the `.live.caf` by itself,
+up to the moment the disk was full. The `.m4a` stays in the folder, because it can hold a little
+more. When you don't need that, delete it.
+
 If only the `.m4a` is left: it has all the sound but no index, so players and `ffmpeg` refuse
 it ("moov atom not found"). `tools/recover_aac.c` can rebuild it. Put the file in Downloads as
 `broken.m4a`, then paste this into Terminal. If macOS offers to install its command line tools,
@@ -450,7 +454,7 @@ app, and uses the `ffmpeg` that Lectern installed, or one from Homebrew. In the 
 ./record-meeting "Game night (5 people)"
 ```
 
-Press **Ctrl-C** or **q** to stop and save. `./record-meeting --list` lists the microphones, and
+Press **Ctrl-C** or **q** to stop and save, or close the window. `./record-meeting --list` lists the microphones, and
 `MIC=2 ./record-meeting "Game night"` records with number 2. The file goes to the Inbox of the
 folder you chose in Lectern, unless `MEETINGS_DIR` names another one. If it can't be saved there,
 the last line says where the recording is.
@@ -716,7 +720,7 @@ take their places. Until then the draft is the lecture.
 - **One lecture can't be done**, because its files are damaged, say, or because the model hears next to
   nothing in it or doesn't finish. The log names it, its draft stays, and the others go on. The accurate
   pass on this Mac tries it again after the others, three times in all. Then it waits until the next
-  night, and longer after each further try. **Run now** on **Activity** tries it at once.
+  night, and after that it tries every second night. **Run now** on **Activity** tries it at once.
 - **The course folder is away**, on a disk that is not connected, say. The lecture is saved in
   `Meetings/Transcripts/`, and each later run tries to make the copy.
 
@@ -725,8 +729,9 @@ take their places. Until then the draft is the lecture.
 Up to 0.0.18, a stop or a full disk at the wrong moment could take a lecture out of the list. Its
 recording and its draft (`<name>.fast.md`, `.fast.json` and `.fast.srt`) stayed on the disk. The accurate pass now
 puts such a lecture back in the list by itself, when part of the finished version is there too: then it was
-certainly being saved. It is transcribed again from its recording, and what was there of the
-finished version is kept in `Meetings/Replaced/stopped/`.
+certainly being saved. If the copy in your course folder is whole, that is taken. Otherwise the draft
+comes back and the lecture is transcribed again from its recording. What was there of the finished
+version, its notes, and what you corrected in the course folder are kept in `Meetings/Replaced/stopped/`.
 
 If only the draft and the recording are left, you may have deleted the lecture yourself, and Lectern leaves it alone.
 This lists those lectures:
@@ -738,6 +743,9 @@ This lists those lectures:
 `./transcribe_meetings.py --bring-back` puts all of them back, and with a name in quotes only that one:
 `./transcribe_meetings.py --bring-back "2026-11-04 14.10 Calculus"`. To delete a lecture for
 good, delete its `.fast` files too.
+
+A draft can have been cut off as well, and then there is nothing to put back. `--bring-back` names such
+a lecture. Move its recording from `Meetings/Processed/` into `Meetings/Inbox/`, and it is transcribed again.
 
 ## The transcript JSON
 

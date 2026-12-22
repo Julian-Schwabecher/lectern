@@ -6,6 +6,7 @@ import os
 import plistlib
 import re
 import shutil
+import stat
 import struct
 import threading
 import time
@@ -861,13 +862,25 @@ def unreadable(box: Box):
 def disk_full(box: Box):
     "When the transcript does not fit on the disk no part of it is left, and once there is room the recording is done under its own name."
     cohere_ready(box)
-    box.plan("fluidaudiocli", {"words": say("word " * 1500)})
+    box.plan("fluidaudiocli", {"words": say(" ".join(f"word{i}" for i in range(1500)))})   # one word 1500 times would be a loop, which goes
     drop(box)
     go(box, fast="cohere-nano", under=("/bin/zsh", "-fc", 'ulimit -f 200; exec "$@"', "zsh"))   # no file over 100 KB
     same([f for f in tree(box) if f.startswith("Failed/")], [f"Failed/{REC}.m4a"], "in Failed")
     (box.meetings / f"Failed/{REC}.m4a").rename(box.inbox / f"{REC}.m4a")
     go(box, fast="cohere-nano")
     same(tree(box), sorted([f"Processed/Calculus/{REC}.m4a", *made(f"Calculus/{REC}")]), "the Meetings folder after the second try")
+
+
+@case("fastpass", "locked-in-finder")
+def locked(box: Box):
+    "A recording and a text file beside it that are locked in Finder become a lecture like any other."
+    drop(box)
+    text = box.write(f"meetings/Inbox/{REC}.txt", "Speaker 1  00:00\nToday we begin.\n")
+    for f in (box.inbox / f"{REC}.m4a", text):
+        os.chflags(f, stat.UF_IMMUTABLE)
+    go(box)
+    same([f for f in tree(box) if f.startswith(("Inbox/", "Failed/"))], [], "left in the Inbox, or failed")
+    expect(f"Processed/Calculus/{REC}.m4a" in tree(box) and f"Transcripts/Calculus/{REC}.json" in tree(box), tree(box))
 
 
 @case("fastpass", "not-recordings")

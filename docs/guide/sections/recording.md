@@ -128,7 +128,7 @@ To transcribe a file without moving it, see [Running a script by hand](settings.
 ./record-meeting "Game night (5 people)"
 ```
 
-Press **Ctrl-C** or **q** to stop and save. If the recording can't be saved in the Inbox, the last line says where it is.
+Press **Ctrl-C** or **q** to stop and save. Closing the window does the same. If the recording can't be saved in the Inbox, the last line says where it is.
 
 `./record-meeting --list` lists the microphones, and `MIC=2 ./record-meeting "Game night"` records with number 2. The file goes to the Inbox of the folder you chose in Lectern, unless `MEETINGS_DIR` names another one.
 

@@ -21,10 +21,16 @@ name="${name//\//-}"
 tmp="$(mktemp -d)/$name.m4a"
 echo "Recording \"$name\" — press Ctrl-C to stop."
 # Ctrl-C reaches ffmpeg and this script alike. ffmpeg ends the file on it; the script waits for that and then saves it.
-trap : INT TERM HUP
+# When the window is closed ffmpeg would break off, so it does not hear of that, and gets a Ctrl-C from here.
+setopt traps_async
+trap : INT
+trap 'pkill -INT -P $$ || true' TERM HUP
 # Record to a temp file first so the transcriber never sees a half-written file.
-ffmpeg -hide_banner -loglevel error -f avfoundation -i ":${MIC:-0}" \
-  -ac 1 -ar 48000 -c:a aac -b:a 96k "$tmp" || true
+(
+  trap '' HUP
+  exec ffmpeg -hide_banner -loglevel error -f avfoundation -i ":${MIC:-0}" \
+    -ac 1 -ar 48000 -c:a aac -b:a 96k "$tmp"
+) || true
 if [[ ! -s "$tmp" ]]; then
   echo "Nothing was recorded." >&2
   exit 1

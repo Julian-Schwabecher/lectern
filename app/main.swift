@@ -3392,6 +3392,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         removeLiveSidecars(of: saved)
         if FileManager.default.fileExists(atPath: liveCopy(of: saved).path) { problems.append("the live copy of a saved recording stays") }
         if unsavedRecordings() != ["meeting-crashed"] { problems.append("unsaved after a save: \(unsavedRecordings())") }
+        if readableRecording(tone) != tone { problems.append("a whole recording is not what gets saved") }
+        try? Data(count: 5000).write(to: crashed)   // no index
+        if readableRecording(crashed) != liveCopy(of: crashed) { problems.append("a recording that can't be read is saved, and not its live copy") }
+        try? FileManager.default.removeItem(at: crashed)
         removeLiveSidecars(of: crashed)
         // This Mac may have hidden the item; the self-test checks the menu as the app ships, without saving that.
         var menuArgs = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
@@ -4666,7 +4670,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     try FileManager.default.moveItem(at: tmp, to: dest)
                 }
             } else {
-                try FileManager.default.moveItem(at: tmp, to: dest)
+                // When that is the live copy, tmp stays as an unsaved recording: its last minutes can still be rebuilt.
+                let sound = readableRecording(tmp)
+                if sound != tmp { dest = dest.deletingPathExtension().appendingPathExtension("caf") }
+                try FileManager.default.moveItem(at: sound, to: dest)
             }
             if FileManager.default.fileExists(atPath: liveCopy(of: tmp).path) {
                 FileManager.default.createFile(atPath: savedMark(for: tmp).path, contents: Data())

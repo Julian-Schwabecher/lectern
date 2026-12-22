@@ -40,6 +40,14 @@ func liveCopy(of recording: URL) -> URL {
     recording.deletingPathExtension().appendingPathExtension("live.caf")
 }
 
+/// What to save of a recording: the file itself, or its live copy when only that can be read. A disk that is full at
+/// the end leaves a system-audio recording without its index.
+func readableRecording(_ recording: URL) -> URL {
+    func reads(_ url: URL) -> Bool { ((try? AVAudioFile(forReading: url))?.length ?? 0) > 0 }
+    let live = liveCopy(of: recording)
+    return !reads(recording) && reads(live) ? live : recording
+}
+
 /// Says that the recording is in the Inbox, while its live copy is still being read for the draft.
 func savedMark(for recording: URL) -> URL {
     recording.deletingPathExtension().appendingPathExtension("live.saved")

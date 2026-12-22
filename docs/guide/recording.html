@@ -124,7 +124,7 @@
 <h3 id="recording-from-terminal">Recording from Terminal</h3>
 <p><code>record-meeting</code> is a small recorder for Terminal. It is in Lectern&#x27;s source code, not in the app, and uses the <code>ffmpeg</code> that Lectern installed, or one from Homebrew. In the source folder:</p>
 <pre><code class="language-sh">./record-meeting &quot;Game night (5 people)&quot;</code></pre>
-<p>Press <strong>Ctrl-C</strong> or <strong>q</strong> to stop and save. If the recording can&#x27;t be saved in the Inbox, the last line says where it is.</p>
+<p>Press <strong>Ctrl-C</strong> or <strong>q</strong> to stop and save. Closing the window does the same. If the recording can&#x27;t be saved in the Inbox, the last line says where it is.</p>
 <p><code>./record-meeting --list</code> lists the microphones, and <code>MIC=2 ./record-meeting &quot;Game night&quot;</code> records with number 2. The file goes to the Inbox of the folder you chose in Lectern, unless <code>MEETINGS_DIR</code> names another one.</p>
 <h2 id="after-you-stop">After you stop</h2>
 <p><strong>Stop &amp; save</strong> writes an <code>.m4a</code> named with the date, the start time, and the class or recording name, such as <code>2026-11-04 14.10 Calculus.m4a</code>. The transcriber picks it up within minutes and writes the draft. After processing, the original moves to <code>Processed/</code>. A file that fails moves to <code>Failed/</code>, and you get a macOS notification either way.</p>

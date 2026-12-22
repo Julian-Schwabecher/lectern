@@ -22,7 +22,7 @@ Record-reminder lines start with `record-reminder:`. Watchdog findings are `watc
 
 - an agent of the pipeline (`meeting-transcriber`, `.nightly`, and on older installs `voicememo-import` and `voicememo-sync`) isn't loaded or its last run failed. Exit 78 means launchd could not start the program at all, as in the 2026-10-13 outage;
 - the fast pass hasn't finished a run for an hour (`STALE_MINUTES`) while the Mac has been awake;
-- the fast pass or the accurate pass is running but has got nowhere for 6 hours. Nothing else is transcribed until that run ends, and restarting the Mac ends it;
+- the fast pass or the accurate pass is running but has got nowhere for 6 hours, counted while the Mac is awake. Nothing else is transcribed until that run ends, and restarting the Mac ends it;
 - a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`);
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave the Mac open and plugged in overnight, or run the accurate pass by hand with `./transcribe_meetings.py --nightly --force [--limit N]`. When a cloud client does that pass, the message names it.
 
@@ -59,6 +59,8 @@ If Lectern or the Mac crashes during a recording, the sound up to that moment is
 4. Move it into `Meetings/Inbox/`. It is transcribed like any other recording.
 5. When the transcript is there, delete what is left of that recording. Lectern mentions it each time it opens until it is gone.
 
+If the disk is full when you stop a system-audio recording, Lectern saves the `.live.caf` by itself, up to the moment the disk was full. The `.m4a` stays in the folder, because it can hold a little more. When you don't need that, delete it.
+
 ### If only the `.m4a` is left
 
 A system-audio `.m4a` that was cut off has all the sound but no index, so players and `ffmpeg` refuse it ("moov atom not found"). A small tool in Lectern's source code can rebuild it. Put the file in Downloads as `broken.m4a`, then paste this into Terminal. If macOS offers to install its command line tools, accept, and paste it again when they are installed.
@@ -83,12 +85,12 @@ A lecture is saved in one go: the new files are written in full beside the old o
 
 - **The disk is full.** Nothing changes. A draft stays a draft, and a later accurate pass does the lecture again. A new recording that can't be saved moves to `Failed/` and you get a notification. Make room, and move it back into `Inbox/`.
 - **Lectern, or the Mac, is stopped in the middle.** The next run finishes what was being saved, or starts that lecture again. You don't have to do anything.
-- **One lecture can't be done**, because its files are damaged, say, or because the model hears next to nothing in it or doesn't finish. The log names it, its draft stays, and the others go on. The accurate pass on this Mac tries it again after the others, three times in all. Then it waits until the next night, and longer after each further try. **Run now** on **Activity** tries it at once.
+- **One lecture can't be done**, because its files are damaged, say, or because the model hears next to nothing in it or doesn't finish. The log names it, its draft stays, and the others go on. The accurate pass on this Mac tries it again after the others, three times in all. Then it waits until the next night, and after that it tries every second night. **Run now** on **Activity** tries it at once.
 - **The course folder is away**, on a disk that is not connected, say. The lecture is saved in `Meetings/Transcripts/`, and each later run tries to make the copy.
 
 ### Lectures that 0.0.18 and older lost
 
-Up to 0.0.18, a stop or a full disk at the wrong moment could take a lecture out of the list. Its recording and its draft (`<name>.fast.md`, `.fast.json` and `.fast.srt`) stayed on the disk. The accurate pass now puts such a lecture back in the list by itself, when part of the finished version is there too: then it was certainly being saved. It is transcribed again from its recording, and what was there of the finished version is kept in `Meetings/Replaced/stopped/`.
+Up to 0.0.18, a stop or a full disk at the wrong moment could take a lecture out of the list. Its recording and its draft (`<name>.fast.md`, `.fast.json` and `.fast.srt`) stayed on the disk. The accurate pass now puts such a lecture back in the list by itself, when part of the finished version is there too: then it was certainly being saved. If the copy in your course folder is whole, that is taken. Otherwise the draft comes back and the lecture is transcribed again from its recording. What was there of the finished version, its notes, and what you corrected in the course folder are kept in `Meetings/Replaced/stopped/`.
 
 If only the draft and the recording are left, you may have deleted the lecture yourself, and Lectern leaves it alone. This lists those lectures ([Running a script by hand](settings.html#running-a-script-by-hand) says where to type it):
 
@@ -97,6 +99,8 @@ If only the draft and the recording are left, you may have deleted the lecture y
 ```
 
 `./transcribe_meetings.py --bring-back` puts all of them back, and with a name in quotes only that one: `./transcribe_meetings.py --bring-back "2026-11-04 14.10 Calculus"`. To delete a lecture for good, delete its `.fast` files too.
+
+A draft can have been cut off as well, and then there is nothing to put back. `--bring-back` names such a lecture. Move its recording from `Meetings/Processed/` into `Meetings/Inbox/`, and it is transcribed again.
 
 ## Silent or broken recordings
 

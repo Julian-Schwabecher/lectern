@@ -473,6 +473,20 @@ def result_breaks_quietly(box: Box):
     same(len(lines), 1, "log lines")
 
 
+@case("remote", "no-room-for-the-result")
+def no_room_for_result(box: Box):
+    "When this Mac's disk is full while a result is fetched, the result stays on the host, and the next run fetches it."
+    draft(box)
+    night(box)
+    gpu(box)
+    box.plan("scp", {"fail": {"acc.json": [1, 'scp: write local "acc.json": No space left on device']}})
+    night(box)
+    same(state(box), SENT, "after the full disk")
+    box.plan("scp", {})
+    night(box)
+    same(state(box), DONE, "after the next run")
+
+
 @case("remote", "useless-result")
 def useless_result(box: Box):
     "A result without a word in it leaves that lecture a draft and does not keep the other lectures from finishing."

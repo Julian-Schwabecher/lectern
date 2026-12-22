@@ -57,6 +57,8 @@ MAX_NAME = 255  # as many letters as a file name can have on a Mac. An emoji cou
 
 def fit_name(stem: str, longest: int) -> str:
     """A name, cut where it has more letters than there is room for."""
+    if len(stem.encode("utf-16-le")) <= 2 * longest:
+        return stem
     return stem.encode("utf-16-le")[:2 * longest].decode("utf-16-le", errors="ignore").rstrip()
 
 

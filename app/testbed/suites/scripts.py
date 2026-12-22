@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import base64
+import fcntl
 import json
 import os
 import plistlib
@@ -63,7 +64,7 @@ WATCHDOG = REPO / "watchdog.sh"
 AGENT = "com.student.meeting-transcriber"
 STATUS = "home/Library/Caches/meeting-transcriber.status"
 STATE = "home/Library/Caches/meeting-transcriber-watchdog.state"
-DRAFT_NOTE = "after 3 days: the accurate pass needs the Mac awake on power 01:00-07:00."
+DRAFT_NOTE = "after 3 days: the accurate pass needs the Mac awake on power 01:00-07:00. If it had that, the log says what went wrong."
 HOUR = 3600
 
 
@@ -110,6 +111,12 @@ def notifications(box: Box) -> list[str]:
     calls = [c["argv"] for c in box.calls("osascript")]
     same([c[-2] for c in calls], ["Lectern needs a look"] * len(calls), "titles")
     return [c[-1] for c in calls]
+
+
+def checks(box: Box, n: int) -> None:
+    """The next n checks, as launchd starts them."""
+    for _ in range(n):
+        watch(box)
 
 
 def later(box: Box, hours: float) -> None:
@@ -384,14 +391,28 @@ def waiting_for_night(box: Box):
 def hung_pass(box: Box):
     "A fast pass that has been running since yesterday and finished nothing is reported."
     now = time.time()
-    mac(box, age=30 * 60, awake=40 * 60, jobs={"": (4242, 0)}, now=now)
-    same(health(box), [f"The transcriber is stuck: it has done nothing since {clock(ago(30 * 60, now))}. Restart the Mac to end that run."], "what is wrong")
+    stuck = f"The transcriber is stuck: it has done nothing since {clock(ago(30 * 60, now))}. Restart the Mac to end that run."
+    mac(box, age=30 * 60, awake=10, jobs={"": (4242, 0)}, now=now)
+    checks(box, 20)
+    same(health(box), ["All good."], "after a night in which the Mac woke up for minutes at a time")
+    mac(box, age=30 * 60, awake=30, jobs={"": (4242, 0)}, now=now)   # half an hour at a time counts
+    checks(box, 11)
+    same(health(box), ["All good."], "after five and a half hours awake")
+    checks(box, 1)
+    same(health(box), [stuck], "after six hours")
+    checks(box, 2)
+    same(notifications(box), [stuck], "notifications")
     job = box.write("home/Library/Caches/meeting-transcriber.job", "{}")
-    same(health(box), ["All good."], "while it still gets from one recording to the next")
-    os.utime(job, (ago(7 * 60),) * 2)
-    expect(health(box) != ["All good."], "All good, 7 hours after the last step")
-    mac(box, age=30 * 60, awake=3 * 60, jobs={"": (4242, 0)})
-    same(health(box), ["All good."], "three hours after the Mac woke up")
+    same(health(box), ["All good."], "when it has got to the next step")
+    checks(box, 13)
+    expect(health(box) != ["All good."], "All good, six hours after that step")
+    job.unlink()
+    mac(box, status=None, awake=40 * 60, jobs={"": (4242, 0)})
+    (box.root / STATUS).unlink()
+    checks(box, 13)
+    same(health(box), ["The transcriber is stuck: it has done nothing for 6 hours. Restart the Mac to end that run."], "a first run that never ended")
+    mac(box)
+    same(health(box), ["All good."], "when the run has ended")
 
 
 @case("watchdog", "hung-accurate-pass")
@@ -405,9 +426,18 @@ def hung_night(box: Box):
     job = box.write("home/Library/Caches/meeting-transcriber-nightly.job", "{}")
     same(health(box), ["All good."], "at work")
     os.utime(job, (ago(7 * 60, now),) * 2)
-    same(health(box), [f"The accurate pass is stuck: it has done nothing since {clock(ago(7 * 60, now))}. Restart the Mac to end that run."], "what is wrong")
+    stuck = f"The accurate pass is stuck: it has done nothing since {clock(ago(7 * 60, now))}. Restart the Mac to end that run."
+    checks(box, 13)
+    same(health(box), [stuck], "what is wrong")
     mac(box, awake=40 * 60)
+    checks(box, 1)
     same(health(box), ["All good."], "when the run has ended")
+    with open(box.write("home/Library/Caches/meeting-transcriber-nightly.lock", ""), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)   # as Run now has it, which launchd knows nothing of
+        checks(box, 13)
+        same(health(box), [stuck], "what is wrong with one that the app started")
+    checks(box, 1)
+    same(health(box), ["All good."], "when that one has ended")
 
 
 @case("watchdog", "unreachable-gpu-host")
@@ -878,6 +908,18 @@ def record_meeting(box: Box):
     expect(abs((datetime.now() - datetime.strptime(at, "%Y-%m-%d %H.%M")).total_seconds()) < 180, f"the name says {at}")
     same(snapshot(box.inbox), {f"{at} Game night (5 people).m4a": b"sound\n"}, "in the Inbox")
     expect(any(c.startswith("ffmpeg ") and " -f avfoundation -i :2 " in c for c in stub_calls(box)), f"another microphone: {stub_calls(box)}")
+
+
+for how, whom in (("window-closed", os.killpg), ("window-closed-on-the-script", os.kill)):
+    @case("install", f"record-meeting-{how}", args=(whom,))
+    def record_window_closed(box: Box, whom):
+        "Closing the Terminal window ends the recording and saves it whole, and nothing goes on recording unseen."
+        microphone(box)
+        job = box.start([*HEARS_CTRL_C, "/bin/zsh", REPO / "record-meeting", "Calculus"])
+        box.until("ffmpeg was not started", lambda: (box.calls_dir / "recording").exists())
+        whom(job.pid, signal.SIGHUP)
+        job.wait(10)
+        same([(name[17:], sound) for name, sound in snapshot(box.inbox).items()], [("Calculus.m4a", b"sound\n")], "in the Inbox")
 
 
 @case("install", "record-meeting-no-place")

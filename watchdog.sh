@@ -121,19 +121,42 @@ if [[ -z $fast_pid ]] && (( EPOCHSECONDS - woke > limit && EPOCHSECONDS - writte
   fi
 fi
 
-# A pass at work is not late: a week of recordings takes hours. But each of its steps is written down, and
-# one that has taken HUNG_HOURS won't end. launchd starts no other run meanwhile, so nothing is transcribed.
+# A pass at work is not late: a week of recordings takes hours. But each of its steps is written down, and one that
+# stands still for HUNG_HOURS won't end. launchd starts no other run meanwhile, so nothing is transcribed. The hours are
+# counted in checks, two an hour while the Mac is awake: on the clock a night with the lid shut would count too.
 newest() { local t=0 f; for f; do [[ -e $f ]] && zstat -A s +mtime -- $f && (( s > t )) && t=$s; done; print $t }
 CACHES=${STATUS:h}/meeting-transcriber
-hung() { (( $1 && EPOCHSECONDS - $1 > HUNG_HOURS * 3600 && EPOCHSECONDS - woke > HUNG_HOURS * 3600 )) }
-moved=$(newest $STATUS $CACHES.job $CACHES.ready)
-[[ -n $fast_pid ]] && hung $moved &&
-  found[hung:fast]="The transcriber is stuck: it has done nothing since $(when $moved). Restart the Mac to end that run."
+typeset -A at still  # pass -> when it last got somewhere, and how many checks have found it there
+if [[ -r $STATE ]]; then
+  while IFS=$'\t' read -r k f l; do [[ $k == at:* ]] && at[${k#at:}]=$f still[${k#at:}]=$l; done < $STATE
+fi
+hung() {  # pass, when it last got somewhere
+  [[ ${at[$1]} == $2 ]] || at[$1]=$2 still[$1]=0
+  (( EPOCHSECONDS - woke > 1500 )) && (( still[$1] += 1 ))
+  (( still[$1] > HUNG_HOURS * 2 ))
+}
+# Run now starts the accurate pass from the app, and launchd knows nothing of it. Its lock tells.
+night_runs() {
+  [[ -n $night_pid ]] && return 0
+  [[ -e $CACHES-nightly.lock ]] || return 1
+  lockf -s -k -t 0 $CACHES-nightly.lock true
+  (( $? == 75 ))
+}
+moved=$(newest $STATUS $CACHES.job)
+if [[ -z $fast_pid ]]; then
+  unset 'at[fast]'
+elif hung fast $moved; then
+  (( moved )) && since="since $(when $moved)" || since="for $HUNG_HOURS hours"
+  found[hung:fast]="The transcriber is stuck: it has done nothing $since. Restart the Mac to end that run."
+fi
 moved=$(newest $CACHES-nightly.job)
-if [[ -n $night_pid ]] && hung $moved; then
-  found[hung:nightly]="The accurate pass is stuck: it has done nothing since $(when $moved). Restart the Mac to end that run."
-elif [[ -n $night_pid && $moved == 0 && $(ps -o etime= -p $night_pid) == *-* ]]; then  # "1-02:14:09": between two lectures for a day
-  found[hung:nightly]="The accurate pass is stuck: it has been running for more than a day. Restart the Mac to end that run."
+if (( moved )) && night_runs; then
+  hung nightly $moved &&
+    found[hung:nightly]="The accurate pass is stuck: it has done nothing since $(when $moved). Restart the Mac to end that run."
+else
+  unset 'at[nightly]'
+  [[ -n $night_pid && $(ps -o etime= -p $night_pid) == *-* ]] &&  # "1-02:14:09": between two lectures for a day
+    found[hung:nightly]="The accurate pass is stuck: it has been running for more than a day. Restart the Mac to end that run."
 fi
 
 # 3. and 4. From the status file: recordings the last run left in the Inbox that had already
@@ -157,7 +180,7 @@ fi
 (( accurate_off )) && old_drafts=0
 (( stuck == 1 )) && found[inbox]="1 recording has waited in Meetings/Inbox since $(when $oldest)."
 (( stuck > 1 )) && found[inbox]="$stuck recordings have waited in Meetings/Inbox since $(when $oldest)."
-wait_note="after $DRAFT_DAYS days: the accurate pass needs the Mac awake on power 01:00-07:00."
+wait_note="after $DRAFT_DAYS days: the accurate pass needs the Mac awake on power 01:00-07:00. If it had that, the log says what went wrong."
 [[ -n $client ]] && wait_note="after $DRAFT_DAYS days: $client has not done the accurate pass. Run it by hand in Lectern to see why."
 (( old_drafts == 1 )) && found[drafts]="1 lecture is still a fast draft $wait_note"
 (( old_drafts > 1 )) && found[drafts]="$old_drafts lectures are still fast drafts $wait_note"
@@ -173,7 +196,7 @@ fi
 # Two checks in a row, then at most every REPEAT_HOURS. State: key, first seen, last notified.
 typeset -A first last
 if [[ -r $STATE ]]; then
-  while IFS=$'\t' read -r k f l; do first[$k]=$f last[$k]=$l; done < $STATE
+  while IFS=$'\t' read -r k f l; do [[ $k == at:* ]] || first[$k]=$f last[$k]=$l; done < $STATE
 fi
 due=()
 for k in $order; do
@@ -195,7 +218,10 @@ for k in ${(k)first}; do
   unset "first[$k]" "last[$k]"
 done
 mkdir -p "${STATE:h}"
-for k in ${(k)first}; do print -r -- "$k"$'\t'"${first[$k]}"$'\t'"${last[$k]}"; done > $STATE
+{
+  for k in ${(k)first}; do print -r -- "$k"$'\t'"${first[$k]}"$'\t'"${last[$k]}"; done
+  for k in ${(k)at}; do print -r -- "at:$k"$'\t'"${at[$k]}"$'\t'"${still[$k]}"; done
+} > $STATE
 
 if (( $#due )); then
   log "notify: ${(j: :)due}"

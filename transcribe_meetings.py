@@ -39,6 +39,7 @@ import re
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -2310,14 +2311,15 @@ def owe_copy(j: Path, cls: str | None, *old_names: str) -> list[tuple]:
 
 def copy_owed(j: Path, cls: str | None) -> None:
     """Copy a lecture to its course folder, and take away the copies that still have an old name."""
+    folder = class_folder(cls)
+    if not folder:
+        return
     publish(cls, j.stem, j.parent)
     try:
         old_names = json.loads(owed_copy(j).read_text())["old_names"]
     except (OSError, ValueError, KeyError, TypeError):
         return
-    folder = class_folder(cls)
-    if folder:
-        save(*((folder / f"{old}{ext}", None) for old in old_names if old != j.stem for ext in PUBLISH_EXTS))
+    save(*((folder / f"{old}{ext}", None) for old in old_names if old != j.stem for ext in PUBLISH_EXTS))
 
 
 def share(j: Path, cls: str | None, keep_note: bool = False) -> bool:
@@ -3585,8 +3587,18 @@ def move_slides(src: Path, dest: Path) -> None:
         log(f"could not move attached slides beside {src.name}: {e}")
 
 
+def unlock(*files: Path) -> None:
+    """Take Finder's lock off files that are about to be moved. A copy of a locked file is locked too."""
+    for f in files:
+        with contextlib.suppress(OSError):
+            flags = f.stat().st_flags
+            if flags & stat.UF_IMMUTABLE:
+                os.chflags(f, flags & ~stat.UF_IMMUTABLE)
+
+
 def recording_moves(src: Path, dest: Path) -> list[tuple]:
     """The steps for save() that move a recording, with what the recorder and the app wrote beside it."""
+    unlock(src)
     moves = [(marks_sidecar(dest), marks_sidecar(src)), (slot_sidecar(dest), slot_sidecar(src)),
              (capture_sidecar(dest), capture_sidecar(src))]
     import slides
@@ -3816,7 +3828,7 @@ def unique_stem(folder: Path, stem: str) -> str:
     """This name, or one with a number where a lecture in the folder has it."""
     stem = fit_name(stem, LONGEST_STEM)
     out, n = stem, 2
-    while any((folder / f"{out}{ext}").exists() for ext in (".md", ".json")):
+    while any((folder / f"{out}{ext}").exists() for ext in (".md", ".json", ".fast.json")):
         out, n = f"{stem} ({n})", n + 1
     return out
 
@@ -4167,7 +4179,8 @@ def rename_lecture(j: Path, new: str) -> Path:
         names = {rel_old: rel_new}
     steps.append((RENAMES, json.dumps(names, indent=2, ensure_ascii=False)))
     course = class_folder(cls)
-    copied = owed_copy(j).exists() or bool(course) and any((course / f"{old}{ext}").exists() for ext in PUBLISH_EXTS)
+    copied = owed_copy(j).exists() or bool(course) and not d.get("alternate_of") and (
+        not course.is_dir() or any((course / f"{old}{ext}").exists() for ext in PUBLISH_EXTS))
     if copied:  # not alternates
         known = owed_copy(j)
         try:
@@ -4309,6 +4322,7 @@ def _process_file(src: Path) -> Path:
             homes: list[Path] = [audio_home]
             for f in companions:
                 homes.append(unique_dest(done_dir, f.name, homes))
+            unlock(*companions)
             also += [*zip(homes[1:], companions), *recording_moves(src, audio_home)]
         md = write_outputs(stem, src, shown, duration, out_dir, also, engine=draft_engine(),
                            audio=audio_home, cls=cls, marks=marks, acoustics=acoustics,
@@ -4375,17 +4389,20 @@ def note_try(j: Path, done: bool = False) -> None:
 
 def rests(j: Path) -> bool:
     """Whether a lecture has failed three times or more, and is not to be tried again yet: once the
-    next night, then after two nights, four, and so on."""
+    next night, then every second night. No longer than that, because it may not be the lecture's fault."""
     failed = failed_tries().get(str(j))
-    return bool(failed) and failed["times"] >= 3 and time.time() - failed["last"] < 20 * 3600 * 2 ** min(failed["times"] - 3, 10)
+    return bool(failed) and failed["times"] >= 3 and time.time() - failed["last"] < 20 * 3600 * min(failed["times"] - 2, 2)
 
 
-def check_heard(turns: list[dict]) -> None:
+def check_heard(turns: list[dict], duration: float) -> None:
     """A model that wrote nothing, or went round in circles, on most of a lecture has not transcribed it. The
-    turns are the draft's then, and as a finished transcript nothing would ever do them again."""
+    turns are the draft's then, and as a finished transcript nothing would ever do them again. In a recording
+    of a silent room, though, there is nothing to hear: the draft's few words are made up. And what the draft
+    has after the end of a recording that was cut off later can't be heard any more."""
+    turns = [t for t in turns if t["start"] < duration]
     said = sum(len(t["text"].split()) for t in turns)
     kept = sum(len(t["text"].split()) for t in turns if t.get("kept_draft"))
-    if kept >= 36 and 2 * kept > said:  # with fewer words it can be one mumbled sentence
+    if kept >= max(36, 10 * duration / 60) and 2 * kept > said:  # with fewer words it can be one mumbled sentence
         raise RuntimeError(f"the accurate model heard next to nothing: {kept} of {said} words would be the draft's")
 
 
@@ -4633,8 +4650,8 @@ def class_lectures(cls: str | None, but: Path) -> list[str]:
     for o in sorted(folder.glob("*.json")) if folder and folder.is_dir() else []:
         if o.name.endswith(".fast.json") or o.stem == but.stem:
             continue
-        with contextlib.suppress(KeyError, TypeError):  # not written by Lectern
-            out.append(" ".join(t["text"] for t in (read_lecture(o) or {}).get("turns", [])))
+        with contextlib.suppress(KeyError, TypeError):  # None: no transcript, such as <stem>.slides.json
+            out.append(" ".join(t["text"] for t in read_lecture(o)["turns"]))
     return out
 
 
@@ -5013,8 +5030,8 @@ def pick_alternates(j: Path) -> bool:
     if d is None:
         return False
     span, cls = recorded_span(j, d), draft_class(j, d)
-    if not span or not class_folder(cls) or "quality" not in d:
-        return False
+    if not span or not class_folder(cls) or not class_folder(cls).is_dir() or "quality" not in d:
+        return False  # without the disk the folder is on, nobody can see what was corrected there
     for o in sorted(j.parent.glob("*.json")):
         od = None if o == j or o.name.endswith(".fast.json") else read_lecture(o)
         if od is None:
@@ -5195,7 +5212,7 @@ def upgrade(j: Path, audio: Path) -> Path:
             if told:
                 log(f"accurate pass: {j.stem}: {', '.join(told)}")
             payload = json.loads((tmp / "acc.json").read_text())
-        check_heard(payload["turns"])
+        check_heard(payload["turns"], duration)
         job_stage("writing")
         md = finish(j, audio, payload["turns"], duration, f"{time.time() - t0:.0f}s", payload.get("model"))
         named = apply_local_name(md.with_suffix(".json"))
@@ -5423,7 +5440,8 @@ def scp(*args: str | Path) -> None:
     if p.returncode == 255 or p.returncode and re.search("lost connection|connection closed", said, re.I):
         raise RemoteUnavailable(said[-200:] or "the connection was lost while a file was copied")
     if p.returncode != 0:
-        raise RuntimeError(f"scp failed: {said[-300:]}")
+        # "write local …: No space left on device" is about this Mac, "remote open …" about the host
+        raise (OSError if re.search(r"\blocal\b|No space left", said) else RuntimeError)(f"scp failed: {said[-300:]}")
 
 
 def on_host(path: str) -> str:
@@ -5502,7 +5520,11 @@ def collect(skip: set[str] | None = None) -> int:
         except Exception as e:
             log(f"accurate pass: the result for {name} from {ACCURATE_HOST} can't be used, "
                 f"trying again in {RETRY_HOURS} h: {type(e).__name__}: {e}")
-            put_off(f, job)
+            try:
+                put_off(f, job)
+            except OSError as e:
+                log(f"could not note that down: {e}")
+                skip.add(job["draft"])
     return done
 
 
@@ -5546,7 +5568,7 @@ def collect_job(f: Path, job: dict) -> bool:
     with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
         scp(f"{ACCURATE_HOST}:{rdir}/acc.json", Path(tmp) / "acc.json")
         payload = json.loads((Path(tmp) / "acc.json").read_text())
-    check_heard(payload["turns"])
+    check_heard(payload["turns"], job["duration"])
     md = finish(j, Path(job["audio"]), payload["turns"], job["duration"],
                 f"on {ACCURATE_HOST}, sent {datetime.fromtimestamp(job['sent']):%m-%d %H:%M}",
                 payload.get("model"))
@@ -5604,7 +5626,8 @@ def nightly_remote(audio_dirs: list[Path], limit: int | None) -> int:
         ours = "".join(f" ! -name {on_host(job['job'])}" for _, job in remote_jobs())
         ssh(f"find {on_host(REMOTE_DIR)}/jobs -mindepth 1 -maxdepth 1 -type d -mtime +2{ours} -exec rm -rf {{}} +",
             check=False)
-        down.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            down.unlink()
         accurate_pass_ran()  # the host answered, so the pass ran
         if got or sent:
             log(f"accurate pass on {ACCURATE_HOST}: {got} finished, {sent} sent, "
@@ -5614,8 +5637,9 @@ def nightly_remote(audio_dirs: list[Path], limit: int | None) -> int:
             accurate_pass_ran()
         if not down.exists():  # say it once per outage
             log(f"accurate pass: {ACCURATE_HOST} unreachable, drafts wait for it: {e}")
-            REMOTE_JOBS.mkdir(parents=True, exist_ok=True)
-            down.touch()
+            with contextlib.suppress(OSError):
+                REMOTE_JOBS.mkdir(parents=True, exist_ok=True)
+                down.touch()
     return 0
 
 
@@ -5741,57 +5765,75 @@ def cut_off(j: Path) -> bool:
 LOST_AFTER = int(os.environ.get("LOST_AFTER", "3600"))  # seconds without a change, so that iCloud is not still bringing the rest
 
 
-def lost_lectures() -> Iterator[tuple[Path, dict, bool]]:
-    """Lectures of which only the draft kept as .fast.json is whole, with that draft. Up to 0.0.18 a
-    run that was stopped, or found the disk full, while it saved the accurate version left them so,
-    and they are in no list. The last value is whether that is certain: part of the finished version
-    is there. Where nothing but .fast.* is, someone may as well have deleted the lecture."""
-    for fj in sorted(TRANSCRIPTS.rglob("*.fast.json")) if TRANSCRIPTS.is_dir() else []:
-        stem = fj.name[:-len(".fast.json")]
-        j = fj.with_name(f"{stem}.json")
-        if fj.with_name(f".{stem}.json.icloud").exists() or j.exists() and not cut_off(j):
+def lost_lectures() -> Iterator[tuple[Path, dict | None, bool]]:
+    """Lectures that are in no list although part of them is there: where the .json belongs, the draft kept
+    as .fast.json, and whether it is certain that they were lost. Up to 0.0.18 a run that was stopped, or
+    found the disk full, while it saved left them so. Certain is a .json that is cut off, or a finished
+    version without one. Where nothing but .fast.* is, someone may as well have deleted the lecture."""
+    listed = dict(all_lectures())
+    ids = {d.get("id") for d in listed.values()} - {None}
+    sounds = {resolve_audio_path(d["audio"]) for d in listed.values() if isinstance(d.get("audio"), str)}
+    every = TRANSCRIPTS.rglob("[!.]*.json") if TRANSCRIPTS.is_dir() else ()
+    for j in sorted({p.with_name(p.name.replace(".fast.json", ".json")) for p in every}):
+        fj, md, srt = (j.with_name(j.stem + ext) for ext in (".fast.json", ".md", ".srt"))
+        if j in listed or j.with_name(f".{j.name}.icloud").exists() or j.exists() and not cut_off(j) or not (fj.exists() or md.exists()):
             continue
         fast = read_lecture(fj)
-        family = [p for ext in (".json", ".md", ".srt") if (p := fj.with_name(f"{stem}{ext}")).exists()]
+        if fast and (not is_draft(fast) or fast.get("id") in ids or resolve_audio_path(fast.get("audio")) in sounds):
+            continue  # it is in the list, under another name or in another folder
         try:
-            changed = max(p.stat().st_ctime for p in (fj, *family))
+            if time.time() - max(p.stat().st_ctime for p in (j, fj, md, srt) if p.exists()) < LOST_AFTER:
+                continue
         except OSError:
             continue
-        if fast is None or not is_draft(fast) or time.time() - changed < LOST_AFTER:
-            continue
-        yield fj, fast, bool(family)
+        # The .srt goes last, both when the draft is moved aside and when the finished version is written
+        yield j, fast, j.exists() or md.exists() or srt.exists() and not j.with_name(f"{j.stem}.fast.srt").exists()
 
 
 def bring_back(everything: bool = False, dry_run: bool = False, only: list[str] = ()) -> int:
-    """Put lost lectures back in the list, with their draft, so that the accurate pass does them again.
-    By itself this takes the certain ones that still have their recording. `--bring-back` takes the
-    others too, or those named."""
+    """Put lost lectures back in the list: finished, where the copy in the course folder is whole, else with
+    their draft, so that the accurate pass does them again. By itself this takes the certain ones.
+    `--bring-back` takes the others too, or those named."""
     n = 0
-    for fj, fast, certain in lost_lectures():
-        stem = fj.name[:-len(".fast.json")]
-        name = fj.parent.relative_to(TRANSCRIPTS) / stem
+    for j, fast, certain in lost_lectures():
+        name = j.parent.relative_to(TRANSCRIPTS) / j.stem
+        if not (certain or everything) or only and j.stem not in only:
+            continue
         try:
-            audio = find_audio(fast, [])
-            if not everything and not (certain and audio) or only and stem not in only:
+            course = class_folder(draft_class(j, fast or {}))
+            copy = read_lecture(course / j.name) if course else None
+            whole = bool(copy) and (is_accurate(copy) or not fast)
+            if whole:
+                why = "its copy in the course folder is whole"
+            elif fast and find_audio(fast, []):
+                why = "its finished version was not saved to the end" if certain else "only its kept draft is there"
+            else:  # nothing could finish it, and the watchdog would report it for good
+                if everything:
+                    log(f"{name} stays as it is: " + (f"its recording is gone too. Its text is in {j.stem}.fast.md" if fast else
+                        "its transcript was cut off, and no draft was kept. Move its recording from Processed to the Inbox to have it done again"))
                 continue
-            if not audio:  # nothing could finish it, and the watchdog would report it for good
-                log(f"{name} stays as it is: its recording is gone too. Its text is in {stem}.fast.md")
-                continue
-            why = "its finished version was not saved to the end" if certain else "only its kept draft is there"
             log(f"{'would bring' if dry_run else 'bringing'} back {name}: {why}")
             n += 1
             if dry_run:
                 continue
             steps = []
-            for ext in (".md", ".srt", ".json"):  # the JSON last: with it the lecture is back
-                now, kept = fj.with_name(f"{stem}{ext}"), fj.with_name(f"{stem}.fast{ext}")
-                if not kept.exists():
+            if course and not whole:
+                course.mkdir(parents=True, exist_ok=True)  # fails while its disk is not connected, and nobody knows what was corrected there
+            for ext in (".notes.md", ".md", ".srt", ".json"):  # the JSON last: with it the lecture is back
+                now, kept, copied = j.with_name(j.stem + ext), j.with_name(f"{j.stem}.fast{ext}"), course and course / (j.stem + ext)
+                there = now.exists() and now.stat().st_size > 0
+                if whole:
+                    if copied.exists() and (ext == ".json" or not there):
+                        steps.append((now, copied.read_bytes(), copied))
                     continue
-                if now.exists() and now.stat().st_size:  # whole or not, someone may have written in it
-                    steps.append((unique_dest(REPLACED / "stopped" / fj.parent.relative_to(TRANSCRIPTS), now.name), now.read_bytes(), now))
-                steps.append((now, kept))
+                if there:  # whole or not, someone may have written in it
+                    steps.append((unique_dest(REPLACED / "stopped" / name.parent, now.name), now.read_bytes(), now))
+                if kept.exists():
+                    steps.append((now, kept))
+            if course and not whole:
+                save_corrected(j.stem, j.parent, course, REPLACED / "stopped" / name.parent)
             save(*steps)
-            os.utime(fj.with_name(f"{stem}.json"))  # a draft from now on: the watchdog counts the days
+            os.utime(j)  # a draft from now on: the watchdog counts the days
         except Exception as e:  # keep going with the other lectures
             log(f"could not bring back {name}: {e}")
     if everything:

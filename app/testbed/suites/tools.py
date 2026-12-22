@@ -915,6 +915,13 @@ def slides_other(box: Box):
         same(mark(box, with_decks(box, pptx(box.root / "week 7.pptx", deck)))[0], [], f"markers with {len(deck)} slides")
 
 
+@case("tools", "slides-name-that-ends-in-a-space")
+def slides_space(box: Box):
+    "The deck of a recording whose name ends in a space is looked for where the app puts it."
+    same(box.python("import slides\nout([slides.sidecar_path(Path(n + '.m4a')).name for n in ('a ', 'b' * 251)])"),
+         ["a .slides.json", "b" * 243 + ".slides.json"], "the names")
+
+
 @case("tools", "slides-one-unreadable")
 def slides_unreadable(box: Box):
     "Decks that are missing, empty, no PowerPoint file at all or in another format do not keep a good one from being used."
