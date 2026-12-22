@@ -1533,19 +1533,28 @@ def detect_class(src: Path) -> str | None:
     """Class = Inbox subfolder name, or a Vocab/<Class>.txt whose name (or one of its
     @match names) starts a word in the file name. An `@noclass` folder is matched the
     same way, after the courses, so a career fair named in the file stays in its folder
-    and is never auto-sorted into a class."""
+    and is never auto-sorted into a class. A class of the timetable that has no word list
+    is known from the slot the recorder saved beside the recording."""
     if src.parent.parent == INBOX:
         return src.parent.name
     # "2026-09-10 14.01 Meeting" starts with a timestamp. A course code like 14.01
     # must not match that clock time.
-    stem = src.stem
+    stem = import_transfer.tidy_stem(src.stem)
     timed = re.match(r"^\d{4}-\d{2}-\d{2} \d{2}\.\d{2}\s*", stem)
     if timed:
         stem = stem[timed.end():]
     candidates = [(pat, f.stem) for f in class_files() for pat in class_patterns(f)]
+    slot, slot_class = load_slot(src), None
+    if slot.get("kind") in ("lecture", "tutorial") and str(slot.get("class") or "").strip():
+        name = str(slot["class"]).strip()
+        slot_class = next((cls for pat, cls in candidates if pat.lower() == name.lower()),
+                          name.replace("/", "-").replace(":", ".").lstrip(".")) or None
+        candidates.append((name, slot_class))
     for pat, cls in sorted(candidates, key=lambda c: -len(c[0])):  # most specific first
         if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", stem, re.I):
             return cls
+    if slot_class:
+        return slot_class
     events = [(pat, f.stem) for f in noclass_files() for pat in class_patterns(f)]
     for pat, name in sorted(events, key=lambda c: -len(c[0])):
         if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", stem, re.I):

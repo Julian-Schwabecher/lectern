@@ -387,6 +387,9 @@ def record_class_with_folder(box: Box):
     names = [re.sub(r"\d{4}-\d\d-\d\d \d\d\.\d\d ", "", f) for f in box.files(box.inbox) if f.endswith((".m4a", ".caf", ".slot.json"))]
     same(names, ["CHEM5.m4a", "CHEM5.slot.json"], "the recording, and the class beside it")
     same((box.meetings / "Vocab/CHEM5.txt").exists(), False, "a word list that makes it an event")
+    box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    box.pipeline(env={"SETTLE_SECONDS": "0", "CLASSIFIER": "rules", "NOTES": "0"})
+    same(sorted({p.parent.name for p in box.transcripts.rglob("*.md")}), ["CHEM5"], "where its transcript is")
 
 
 @case("windows", "schedule-in-a-break")

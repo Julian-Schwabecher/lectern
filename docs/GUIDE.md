@@ -1604,9 +1604,10 @@ OpenAI, Groq, and custom servers get them up to 800 characters in all, and Deepg
 about 1,000. Deepgram's older models take only the ones that are a single word, and AssemblyAI none
 of more than six words.
 
-A recording belongs to a class if either of these holds:
+A recording belongs to a class if one of these holds:
 1. it's dropped into `Inbox/<Class>/`;
-2. its file name contains the class name or an `@match` name (`Calc_otter_ai.mp3`, `MATH101 week 3.m4a`).
+2. its file name contains the class name or an `@match` name (`Calc_otter_ai.mp3`, `MATH101 week 3.m4a`);
+3. Lectern recorded it for a class of your timetable, also when that class has no word list yet.
 
 Otherwise the class is worked out after the fast pass, by Claude Haiku when it
 can be reached and by the rules below when it can't.

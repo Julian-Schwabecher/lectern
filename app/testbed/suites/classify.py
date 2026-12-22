@@ -71,6 +71,8 @@ def sort(box: Box, *names: str, text: str = CHATTER, **env) -> dict:
         same((catalog[name]["class"], catalog[name]["unsorted"], said["kind"] == "unsorted"), (cls, not cls, not cls),
              "the catalog's class, whether it is unsorted there, and in the transcript")
         files |= {f"Processed/{at}{said['source']}", *(f"Transcripts/{at}{path.stem}{e}" for e in (".json", ".md", ".srt"))}
+        slot = f"{Path(said['source']).stem}.slot.json"   # what the recorder noted goes along with the recording
+        files |= {f"Processed/{at}{slot}"} if f"Inbox/{slot}" in before else set()
         found[said["source"]] = (cls, why[said["source"]])
     same(sorted(set(box.files(box.meetings)) - before), sorted(files), "new files in Meetings")
     return found
@@ -122,6 +124,22 @@ def shared_nickname(box: Box):
     lists(box, {"Physics": PHYSICS + "@match: Sci\n", "Calculus": CALCULUS + "@match: Sci\n"})
     same([sort(box, name, text=text)[name][0] for name, text in (("Sci 1.m4a", CALC_TALK), ("Sci 2.m4a", PHYS_TALK))],
          ["Calculus", "Physics"], "classes")
+
+
+for name, files, want in (
+        ("a-class", {"CHEM5": {"class": "CHEM5", "kind": "lecture"}, "Lab 2": {"class": "Lab 2", "kind": "tutorial"}}, ["CHEM5", "Lab 2"]),
+        ("a-longer-name", {"Physics for Poets": {"class": "Physics for Poets", "kind": "lecture"}}, ["Physics for Poets"]),
+        ("a-renamed-recording", {"Guest talk": {"class": "CHEM5", "kind": "lecture"}, "Second talk": {"class": "math101", "kind": "lecture"}}, ["CHEM5", "Calculus"]),
+        ("an-event", {"Career Fair": {"class": "Career Fair", "kind": "event"}, "Meeting": {"kind": "none"}}, [None, None]),
+        ("a-path", {"Talk": {"class": "../CHEM/5: A", "kind": "lecture"}}, ["-CHEM-5. A"])):
+    @case("classify", f"timetable-says-{name}", args=(files, want))
+    def by_the_timetable(box: Box, files, want):
+        "The recorder saves which class of the timetable a recording is for. One without a word list is filed under it all the same; an event stays out of the classes."
+        lists(box)
+        for name, slot in files.items():
+            box.json(f"meetings/Inbox/{WED} {name}.slot.json", {"course": "", "room": "", "scheduled_start": "2026-11-04T14:10:00-05:00", **slot})
+        got = sort(box, *(f"{WED} {name}.m4a" for name in files))
+        same([cls for cls, _ in got.values()], want, "the classes")
 
 
 @case("classify", "event-from-the-app")
