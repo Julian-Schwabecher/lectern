@@ -11,12 +11,14 @@
 
   // ---------------------------------------------------------------- ranking
 
-  var STOP = {
+  // Without a prototype, so that a search for "constructor" finds no built-in function here.
+  function table(words) { return Object.assign(Object.create(null), words); }
+  var STOP = table({
     a: 1, an: 1, the: 1, to: 1, of: 1, in: 1, on: 1, for: 1, and: 1, or: 1, is: 1, are: 1,
     do: 1, does: 1, how: 1, i: 1, my: 1, can: 1, it: 1, with: 1, what: 1
-  };
+  });
   // Used for a word only when no page uses the word itself.
-  var SYNONYMS = {
+  var SYNONYMS = table({
     storage: ["disk", "space"],
     disk: ["storage"],
     shortcut: ["hotkey"],
@@ -38,12 +40,16 @@
     wont: ["cannot", "blocks"],
     cant: ["cannot"],
     blocked: ["blocks"],
-    sparkle: ["updates"]
-  };
+    sparkle: ["updates"],
+    flashcard: ["anki"],
+    flashcards: ["anki"],
+    timetables: ["timetable"]
+  });
 
+  // "8GB" and "8 GB" are the same two words.
   function words(text) {
     return String(text).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-      .replace(/['\u2019]/g, "").match(/[a-z0-9]+/g) || [];
+      .replace(/['\u2019]/g, "").replace(/(\d)([a-z])/g, "$1 $2").match(/[a-z0-9]+/g) || [];
   }
   // A word matches when it starts with the term, so "lid" finds "lid" and not "slide".
   function hit(word, term) {
@@ -230,6 +236,8 @@
     side.classList.toggle("open", open);
     document.body.classList.toggle("menu-open", open);
     menu.setAttribute("aria-expanded", open ? "true" : "false");
+    // The open menu covers the page, so the Tab key stays out of what is behind it.
+    Array.prototype.forEach.call(document.querySelectorAll(".main, .toc, .foot"), function (el) { el.inert = open; });
     if (open) revealCurrent();
     else if (returnFocus) menu.focus();
   }
@@ -256,6 +264,12 @@
     headings.forEach(function (heading) {
       if (heading.getBoundingClientRect().top <= 110) current = heading;
     });
+    // The last sections can't scroll to the top. At the end of the page the one that was asked for counts, if it is in view.
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
+      var asked = headings.filter(function (heading) { return location.hash === "#" + heading.id; })[0];
+      var top = asked ? asked.getBoundingClientRect().top : -1;
+      current = top >= 0 && top < window.innerHeight ? asked : headings[headings.length - 1];
+    }
     tocLinks.forEach(function (link) {
       var on = current && link.getAttribute("href") === "#" + current.id;
       if (on) link.setAttribute("aria-current", "true");
@@ -265,6 +279,7 @@
   if (headings.length) {
     markToc();
     document.addEventListener("scroll", markToc, { passive: true });
+    window.addEventListener("hashchange", markToc);
   }
 
   // ---------------------------------------------------------------- search box
@@ -288,7 +303,7 @@
     script.onload = function () {
       data = window.LECTERN_DOCS_SEARCH;
       loading = false;
-      if (input.value.trim()) render(input.value, false);
+      if (document.activeElement === input && input.value.trim()) render(input.value, false);
     };
     script.onerror = function () { loading = false; };
     document.head.appendChild(script);

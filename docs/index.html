@@ -169,9 +169,9 @@
   .mstat.on { color: #ff8f86; }
   .dot { width: 11px; height: 11px; border-radius: 50%; background: #ff5148; }
 
-  .win { display: grid; grid-template-columns: 184px minmax(0, 1fr); height: 640px; margin: 20px 22px 24px; border-radius: 14px; overflow: hidden;
+  .win { display: grid; grid-template: minmax(0, 1fr) / 11.5rem minmax(0, 1fr); height: 40rem; margin: 20px 22px 24px; border-radius: 14px; overflow: hidden;
          background: var(--w-pane); color: var(--w-fg); box-shadow: 0 0 0 1px rgba(0, 0, 0, .22), 0 22px 50px -18px rgba(0, 0, 0, .6); }
-  .side { padding: 0 9px; background: var(--w-side); border-right: 1px solid var(--w-line); }
+  .side { padding: 0 9px; overflow-y: auto; scrollbar-width: none; background: var(--w-side); border-right: 1px solid var(--w-line); }
   .lights { display: flex; align-items: center; gap: 8px; height: 50px; padding-left: 6px; }
   .lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
   .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
@@ -186,7 +186,7 @@
   .cd { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
   .nav-i .cd { margin: 0 3.5px; }
 
-  .main { position: relative; display: grid; grid-template-rows: 52px auto minmax(0, 1fr); min-width: 0; }
+  .main { position: relative; display: grid; grid-template-rows: 3.25rem auto minmax(0, 1fr); min-width: 0; min-height: 0; }
   .tbar { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 18px; }
   .tbar div { flex: 1; min-width: 0; }
   .tbar b { display: block; font-weight: 700; }
@@ -207,7 +207,8 @@
   .lk { padding: 0; border: 0; background: none; color: var(--blue); font-size: .8125rem; font-weight: 500; cursor: pointer; }
   .lk:hover { text-decoration: underline; }
 
-  .pg { grid-row: 3; min-height: 0; overflow: hidden; padding: 4px 20px 0; }
+  .pg { grid-row: 3; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 4px 20px 16px; }
+  .pg:focus-visible, .tns:focus-visible { outline-offset: -3px; }
   .hd { display: flex; align-items: baseline; justify-content: space-between; margin: 16px 4px 6px; font-weight: 600; }
   .wc { border-radius: 12px; border: 1px solid var(--w-line); background: var(--w-card); }
   .wc + .wc { margin-top: 12px; }
@@ -221,7 +222,7 @@
   .fr .v { color: var(--w-2); text-align: right; font-size: .75rem; font-variant-numeric: tabular-nums; }
   .fr .live { color: var(--red-t); font-weight: 500; } .fr .on { color: var(--blue); font-weight: 500; }
   .fr > .i { font-size: .75rem; color: var(--w-3); }
-  .fr .tm { flex: none; width: 38px; font-size: .8125rem; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+  .fr .tm { flex: none; width: 2.375rem; font-size: .8125rem; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
   .bar { flex: none; width: 4px; height: 28px; border-radius: 2px; background: var(--c); }
   .was .tm { color: var(--w-2); } .was .bar { opacity: .55; }
   .note { margin: 14px 4px 0; color: var(--w-2); font-size: .75rem; } .note b { margin-left: 4px; color: var(--blue); font-weight: 500; }
@@ -241,6 +242,7 @@
   .con-r { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 16px; padding: 10px 0; border-top: 1px solid var(--w-line); font-size: .75rem; }
   .con-r > .i { font-size: .875rem; color: var(--w-2); } .con-r .t { flex: 1; min-width: 0; color: var(--w-2); } .con-r b { color: var(--blue); font-weight: 500; }
   .con-r .wb { min-height: 27px; font-size: .75rem; }
+  .made { display: flex; flex-wrap: wrap; gap: 5px; } .made:empty { display: none; }
   .con-r .txt { flex: 1 0 100%; font-size: .8125rem; line-height: 1.45; } .con-r small { flex: 1 0 100%; font-size: .6875rem; font-weight: 600; }
   .chip { padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--w-fg) 8%, transparent); font-size: .6875rem; font-variant-numeric: tabular-nums; }
   .lvl { display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 26px; margin: 0 16px 11px; overflow: hidden; }
@@ -267,8 +269,8 @@
   .toast div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
   .toast .wb { min-height: 26px; font-size: .75rem; }
 
-  .lec { display: grid; grid-template-columns: 236px minmax(0, 1fr); padding: 0; }
-  .l-list { min-width: 0; padding: 0 7px; border-right: 1px solid var(--w-line); }
+  .lec { display: grid; grid-template: minmax(0, 1fr) / 14.75rem minmax(0, 1fr); padding: 0; overflow: hidden; }
+  .l-list { min-width: 0; overflow-y: auto; scrollbar-width: thin; padding: 0 7px 8px; border-right: 1px solid var(--w-line); }
   .l-list ul { display: grid; gap: 1px; }
   .lh { margin: 12px 9px 4px; color: var(--w-2); font-size: .6875rem; font-weight: 600; } .lh:first-child { margin-top: 4px; }
   .li { display: block; width: 100%; min-height: 46px; padding: 6px 9px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
@@ -280,7 +282,7 @@
   .bdg { flex: none; padding: 2px 7px; border-radius: 999px; font-size: .625rem; font-weight: 650; line-height: 1.3; }
   .bdg.dr { color: var(--orange); background: color-mix(in srgb, var(--orange) 15%, transparent); }
   .bdg.fi { color: var(--green); background: color-mix(in srgb, var(--green) 15%, transparent); }
-  .rd { min-width: 0; overflow: hidden; }
+  .rd { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
   .rd-h { padding: 4px 18px 9px; border-bottom: 1px solid var(--w-line); }
   .ttl { font-size: 1.25rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; }
   .rd .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; margin-top: 3px; color: var(--w-2); font-size: .75rem; }
@@ -297,8 +299,8 @@
   .line b { left: var(--p, 0%); top: -4px; width: 3px; height: 13px; border-radius: 2px; background: var(--w-tint); }
   .line s { width: 3px; height: 5px; background: var(--w-tint); }
   .line u { top: -9px; width: 5px; height: 5px; border-radius: 50%; background: var(--purple); }
-  .tns { padding: 10px 12px 0; }
-  .tn { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 1px 12px; padding: 5px 8px; border-radius: 8px; font-size: .875rem; line-height: 1.5; }
+  .tns { overflow-y: auto; scrollbar-width: thin; padding: 10px 12px 14px; }
+  .tn { display: grid; grid-template-columns: 2.375rem minmax(0, 1fr); gap: 1px 12px; padding: 5px 8px; border-radius: 8px; font-size: .875rem; line-height: 1.5; }
   .tn b { grid-column: 2; color: var(--w-2); font-size: .75rem; font-weight: 600; }
   .tn small, .mk small { grid-column: 1; color: var(--w-2); font-size: .6875rem; line-height: 1.9; font-variant-numeric: tabular-nums; }
   .tn.q { margin: 4px 0; background: color-mix(in srgb, var(--w-tint) 9%, transparent); } .tn.q b { color: var(--blue); }
@@ -306,9 +308,9 @@
   .tn .w { border-radius: 4px; }
   .js .tn .w { cursor: pointer; }
   .js .tn .w:hover { background: var(--w-sel); }
-  .mk { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 0 12px; align-items: center; margin: 5px 0; padding: 5px 8px; border-radius: 8px; background: color-mix(in srgb, var(--purple) 11%, transparent); color: var(--purple); }
+  .mk { display: grid; grid-template-columns: 2.375rem minmax(0, 1fr); gap: 0 12px; align-items: center; margin: 5px 0; padding: 5px 8px; border-radius: 8px; background: color-mix(in srgb, var(--purple) 11%, transparent); color: var(--purple); }
   .mk b { display: flex; align-items: center; gap: 6px; font-weight: 650; }
-  .sl { padding: 4px 8px 4px 58px; color: var(--w-2); font-size: .75rem; }
+  .sl { padding: 4px 8px 4px calc(2.375rem + 20px); color: var(--w-2); font-size: .75rem; }
 
   .wk-h { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; font-size: 1.0625rem; font-weight: 600; } .wk-h span:first-child { flex: 1; }
   .wk-h .i { font-size: .875rem; color: var(--w-2); }
@@ -369,16 +371,18 @@
   .seg input:checked + label { border-color: var(--line-strong); background: var(--raise); color: var(--fg); font-weight: 700; }
   .seg input:focus-visible + label { outline: 2px solid var(--ring); outline-offset: 2px; }
   .tx:has(#pass-draft:checked) .a, .tx:has(#pass-final:checked) .d { display: none; }
+  .ver { display: grid; } .ver > span { grid-area: 1 / 1; }
+  .tx:has(#pass-draft:checked) .ver .a, .tx:has(#pass-final:checked) .ver .d { display: block; visibility: hidden; }
   .tx-body { display: grid; padding: 4px 20px 10px; }
-  .turn { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 2px 14px; padding: 13px 0; }
+  .turn { display: grid; grid-template-columns: 5.75rem minmax(0, 1fr); gap: 2px 14px; padding: 13px 0; }
   .turn + .turn, .turn + .slide { border-top: 1px solid var(--line); }
   .who { font-size: .875rem; font-weight: 650; }
   .ts { display: block; color: var(--dim); font-size: .8125rem; font-weight: 400; font-variant-numeric: tabular-nums; }
   .turn p { font-size: 1rem; line-height: 1.55; }
-  .slide { padding: 12px 0 0 106px; color: var(--muted); font-size: .875rem; }
-  .slide + .turn { border-top: 0; padding-top: 6px; }
-  .fix .d { text-decoration: underline wavy var(--bad); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
-  .fix .a { text-decoration: underline 2px var(--ok); text-underline-offset: 4px; border-radius: 4px; background: color-mix(in srgb, var(--ok) 20%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 20%, transparent); }
+  .slide { padding: 12px 0 0 calc(5.75rem + 14px); color: var(--muted); font-size: .875rem; }
+  .tx:has(#pass-final:checked) .slide + .turn { border-top: 0; padding-top: 6px; }
+  .fix .d { text-decoration-line: underline; text-decoration-style: wavy; text-decoration-color: var(--bad); text-decoration-thickness: 1.5px; text-underline-offset: 4px; border-radius: 4px; background: color-mix(in srgb, var(--bad) 12%, transparent); }
+  .fix .a { text-decoration-line: underline; text-decoration-color: var(--ok); text-decoration-thickness: 2px; text-underline-offset: 4px; border-radius: 4px; background: color-mix(in srgb, var(--ok) 20%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 20%, transparent); }
   .unclear { margin-right: 5px; padding: 0 5px; border-radius: 4px; color: var(--accent); background: color-mix(in srgb, var(--amber) 20%, transparent); font-weight: 600; }
   .cap { margin-top: 12px; color: var(--dim); font-size: .875rem; line-height: 1.5; }
 
@@ -386,23 +390,23 @@
   .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; margin-top: clamp(32px, 4vw, 48px); }
   .card { display: flex; flex-direction: column; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
   .c7 { grid-column: span 7; } .c5 { grid-column: span 5; }
-  .art { position: relative; display: grid; place-items: center; height: 252px; padding: 24px 26px 0; overflow: hidden; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+  .art { position: relative; display: grid; place-items: center; height: 15.75rem; padding: 24px 26px 0; overflow: hidden; background: var(--surface-2); border-bottom: 1px solid var(--line); }
   .card-body { padding: 20px 26px 26px; }
   .card-body p { margin-top: 7px; color: var(--muted); font-size: 1rem; line-height: 1.55; text-wrap: pretty; }
 
   .art-menu { place-items: start stretch; padding: 0; }
-  .m-bar { display: flex; align-items: center; justify-content: flex-end; gap: 16px; height: 30px; padding: 0 16px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--muted); font-size: .8125rem; font-weight: 500; }
+  .m-bar { display: flex; align-items: center; justify-content: flex-end; gap: 16px; height: 1.875rem; padding: 0 16px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--muted); font-size: .8125rem; font-weight: 500; }
   .m-bar .i { font-size: .9375rem; }
   .m-bar .me { display: grid; place-items: center; width: 30px; height: 22px; border-radius: 6px; color: var(--fg); background: color-mix(in srgb, var(--fg) 15%, transparent); }
-  .pad { position: absolute; left: 26px; top: 56px; bottom: -1px; width: min(290px, 44%); border-radius: 12px 12px 0 0; border: 1px solid var(--line); border-bottom: 0; background: var(--surface); overflow: hidden; }
+  .pad { position: absolute; left: 26px; top: 3.5rem; bottom: -1px; width: min(290px, 44%); border-radius: 12px 12px 0 0; border: 1px solid var(--line); border-bottom: 0; background: var(--surface); overflow: hidden; }
   .pad-top { display: flex; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
   .pad-top i { width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, var(--fg) 17%, transparent); }
   .pad-lines { display: grid; gap: 11px; padding: 15px 16px 0; }
   .pad-lines b { color: var(--muted); font-size: .8125rem; font-weight: 650; }
   .pad-lines i { height: 7px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 11%, transparent); }
-  .menus { position: absolute; top: 35px; right: 58px; display: flex; align-items: flex-start; gap: 4px; }
+  .menus { position: absolute; top: 2.1875rem; right: 58px; display: flex; align-items: flex-start; gap: 4px; }
   .menu { min-width: 208px; padding: 5px; border-radius: 11px; border: 1px solid var(--line-strong); background: var(--surface); box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .5); font-size: .84375rem; line-height: 1.2; }
-  .menu.cls { min-width: 116px; margin-top: 56px; }
+  .menu.cls { min-width: 116px; margin-top: 3.5rem; }
   .menu span { display: flex; justify-content: space-between; gap: 18px; padding: 6px 10px; border-radius: 6px; white-space: nowrap; }
   .menu span.on { background: var(--amber); color: #1b1305; font-weight: 500; }
   .menu span small { font-size: .75rem; color: var(--dim); } .menu span.on small { color: inherit; }
@@ -410,7 +414,7 @@
 
   .art-ask { place-items: start end; padding: 0; }
   .art-ask .m-bar { width: 100%; }
-  .ask { position: absolute; top: 42px; right: 14px; width: min(340px, 100% - 28px); padding: 13px 15px 12px; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--surface); box-shadow: 0 22px 44px -20px rgba(0, 0, 0, .5); }
+  .ask { position: absolute; top: 2.625rem; right: 14px; width: min(340px, 100% - 28px); padding: 13px 15px 12px; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--surface); box-shadow: 0 22px 44px -20px rgba(0, 0, 0, .5); }
   .ask b { display: block; font-size: .875rem; }
   .ask span { display: block; margin-top: 2px; color: var(--muted); font-size: .8125rem; line-height: 1.4; }
   .ask div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
@@ -432,7 +436,7 @@
   .file pre { margin: 0; padding: 12px 16px 14px; font-size: .84375rem; line-height: 1.75; overflow: hidden; }
   .file .at, .file .al { color: var(--dim); } .file .hit { color: var(--accent); font-weight: 600; }
   .heard { position: absolute; right: 20px; top: 14px; display: inline-flex; align-items: center; gap: 9px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); box-shadow: var(--shadow); font-size: .9375rem; }
-  .heard s { text-decoration: underline wavy var(--bad); text-decoration-thickness: 1.5px; text-underline-offset: 4px; } .heard .i { font-size: .875rem; color: var(--dim); } .heard b { color: var(--accent); font-weight: 650; }
+  .heard s { text-decoration-line: underline; text-decoration-style: wavy; text-decoration-color: var(--bad); text-decoration-thickness: 1.5px; text-underline-offset: 4px; } .heard .i { font-size: .875rem; color: var(--dim); } .heard b { color: var(--accent); font-weight: 650; }
 
   .art-math { place-items: center stretch; align-content: center; gap: 0; padding: 14px 32px; }
   .art-math p { display: grid; grid-template-columns: minmax(0, 1.1fr) 20px minmax(0, .9fr); align-items: center; gap: 14px; padding: 13px 0; }
@@ -558,7 +562,7 @@
   @media (max-width: 760px) {
     .stage { padding-inline: 12px; }
     .mbar .app { display: none; }
-    .win { display: flex; flex-direction: column; height: 560px; margin: 10px 8px 12px; }
+    .win { display: flex; flex-direction: column; height: 35rem; margin: 10px 8px 12px; }
     .side { padding: 6px; border: 0; border-bottom: 1px solid var(--w-line); }
     .lights, .side-h, .nav-i.cls, .nav-i .n, .find, .dup, .rd .opt, .ics, .ttl, .rd .meta { display: none; }
     .side [role="tablist"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -570,11 +574,11 @@
     .con-t { gap: 10px; padding: 11px 12px 10px; } .con-r, .lvl { margin-inline: 12px; } .con .xl { padding-inline: 13px; }
     .fr { padding-inline: 12px; } .fr .v { max-width: 42%; }
     .steps-w { padding-left: 14px; }
-    .lec { display: block; padding: 0; }
-    .l-list { display: flex; gap: 6px; padding: 8px 6px; border: 0; border-bottom: 1px solid var(--w-line); overflow-x: auto; scrollbar-width: none; } .l-list::-webkit-scrollbar { display: none; }
+    .lec { display: flex; flex-direction: column; padding: 0; }
+    .l-list { display: flex; flex: none; gap: 6px; padding: 8px 6px; border: 0; border-bottom: 1px solid var(--w-line); overflow-x: auto; scrollbar-width: none; } .l-list::-webkit-scrollbar { display: none; }
     .grp, .l-list ul { display: contents; } .lh { display: none; }
     .l-list li { flex: 0 0 82%; }
-    .rd-h { padding: 8px 12px 9px; } .ply { margin: 0; } .tns { padding: 8px 4px 0; }
+    .rd { flex: 1; } .rd-h { padding: 8px 12px 9px; } .ply { margin: 0; } .tns { padding: 8px 4px 12px; }
     .wk-w { overflow-x: auto; } .wk { min-width: 500px; }
     .toast { justify-self: stretch; width: auto; margin-inline: 12px; }
     .under { flex-direction: column; align-items: center; text-align: center; } .under span { text-wrap: balance; }
@@ -593,7 +597,7 @@
     .tx-top { flex-direction: column; align-items: stretch; padding: 12px; } .tx-file { padding-left: 4px; }
     .seg label { flex: 1; text-align: center; }
     .tx-body { padding: 2px 16px 8px; } .turn { grid-template-columns: minmax(0, 1fr); } .who { display: flex; align-items: baseline; gap: 10px; } .slide { padding-left: 0; }
-    .art { height: 236px; padding: 20px 18px 0; } .art-ask { height: 190px; } .art-menu, .art-ask { padding: 0; } .art-sort, .art-math { padding: 14px 20px; }
+    .art { height: 14.75rem; padding: 20px 18px 0; } .art-ask { height: 11.875rem; } .art-menu, .art-ask { padding: 0; } .art-sort, .art-math { padding: 14px 20px; }
     .menus { right: 14px; } .menu { min-width: 188px; } .menu.cls { min-width: 96px; } .pad { display: none; }
     .art-math q { font-size: .9375rem; } .art-math em { font-size: 1.1875rem; } .art-math p { gap: 10px; }
     .file pre { font-size: .78125rem; } .heard { right: 12px; font-size: .875rem; }
@@ -607,7 +611,8 @@
   /* ---------- paper ---------- */
   @media print {
     :root, .night { color-scheme: light; --page: #fff; --surface: #fff; --surface-2: #fff; --raise: #fff; --fg: #111; --muted: #444; --dim: #555; --accent: #8f4f00; --ok: #0b7656;
-                    --line: rgba(0, 0, 0, .15); --line-strong: rgba(0, 0, 0, .3); --shadow: none; }
+                    --line: rgba(0, 0, 0, .15); --line-strong: rgba(0, 0, 0, .3); --shadow: none; --switch-off: rgba(22, 27, 41, .5); --switch-on: #b06a00; }
+    .under { color: var(--muted); }
     .nav, .skip, .sky, canvas, .stage::after, .end::after, .under button, .copy { display: none; }
     .dark-band { background: none; }
     .hero, .end { padding-block: 24px; } .stage { padding-bottom: 0; } section, section.follow { padding: 24px 0; }
@@ -694,7 +699,7 @@
         <b>Lectern</b><span class="app">File</span><span class="app">Edit</span><span class="app">View</span><span class="app">Lecture</span><span class="app">Window</span><span class="app">Help</span><span class="sp"></span>
         <span class="mstat on" data-when="rec"><i class="dot"></i><span data-clock>49:08</span></span>
         <span class="mstat" data-when="job ready"><svg aria-hidden="true" class="i"><use href="#i-mic"/></svg></span>
-        <span>Wed Nov 4&nbsp; 15:00</span>
+        <span>Wed Nov 4&nbsp; 14:59</span>
       </div>
       <div class="win">
         <div class="side">
@@ -727,10 +732,10 @@
           <div class="pg p-today" role="tabpanel" id="p-today" aria-labelledby="t-today">
             <div class="wc con">
               <div class="con-t" data-when="rec"><div><small class="live">● Recording<span class="dup"> from MacBook Air Microphone</span></small><strong>Calculus</strong></div><span class="clk" data-clock>49:08</span><button disabled class="wb red xl" type="button" data-act="stop" id="demo-stop"><svg aria-hidden="true" class="i"><use href="#i-stop"/></svg>Stop &amp; save</button></div>
-              <div class="con-t" data-when="job ready"><div><small>Next: Fri 14:00</small><strong>Calculus<svg aria-hidden="true" class="i"><use href="#i-updown"/></svg></strong><small>MATH101 lecture · Hall 1130</small></div><button disabled class="wb red xl" type="button" data-act="rec"><svg aria-hidden="true" class="i"><use href="#i-rec"/></svg>Record</button></div>
+              <div class="con-t" data-when="job ready"><div><small>On now, since 14:00</small><strong>Calculus<svg aria-hidden="true" class="i"><use href="#i-updown"/></svg></strong><small>MATH101 lecture · Hall 1130</small></div><button disabled class="wb red xl" type="button" data-act="rec"><svg aria-hidden="true" class="i"><use href="#i-rec"/></svg>Record</button></div>
               <div class="lvl" data-when="rec" aria-hidden="true"></div>
-              <div class="con-r" data-when="rec"><span class="wb">Didn't follow</span><span class="wb">This matters</span><span class="wb">Deadline</span><span class="chip" id="demo-mark">08:00&nbsp; This matters</span></div>
-              <div class="con-r" data-when="rec"><small id="demo-upto">Live transcript, up to 48:00</small><span class="txt" id="demo-live">Yes, and I will ask you to use it, not to recite it. For next time, read the section on one-sided limits.</span></div>
+              <div class="con-r" data-when="rec"><button disabled class="wb" type="button" data-mark>Didn't follow</button><button disabled class="wb" type="button" data-mark>This matters</button><button disabled class="wb" type="button" data-mark>Deadline</button><span class="made" id="demo-marks"></span></div>
+              <div class="con-r" data-when="rec"><small id="demo-upto">Live transcript, up to 48:00</small><span class="txt" id="demo-live">For next time, read the section on one-sided limits. We will start with those on Friday.</span></div>
               <div class="con-r dup" data-when="rec"><svg aria-hidden="true" class="i"><use href="#i-slides"/></svg><span class="t">No slides added. A PDF or PowerPoint helps with names and formulas.</span><b>Add slides…</b></div>
               <div class="con-r" data-when="job"><i class="spin"></i><span class="t">2026-11-04 14.10 Calculus<br>Step <span data-count>1 of 5</span> · <span data-stage>Preparing audio</span></span></div>
               <div class="con-r" data-when="job ready"><svg aria-hidden="true" class="i"><use href="#i-mic"/></svg><span>Automatic (MacBook Air Microphone)</span><svg aria-hidden="true" class="i"><use href="#i-updown"/></svg></div>
@@ -747,7 +752,8 @@
             <div class="wc">
               <button disabled class="fr" type="button" data-show="r-calc" data-when="ready"><i class="cd k-calc"></i><span class="t">Limits and continuity<small>Calculus · Today 14:10 · 49 min</small></span><b class="bdg dr">Draft</b><svg aria-hidden="true" class="i"><use href="#i-right"/></svg></button>
               <button disabled class="fr" type="button" data-show="r-phys"><i class="cd k-phys"></i><span class="t">Rotational kinematics<small>Physics · Yesterday 15:10 · 48 min</small></span><svg aria-hidden="true" class="i"><use href="#i-right"/></svg></button>
-              <button disabled class="fr" type="button" data-show="r-loop"><i class="cd k-prog"></i><span class="t">Loops and invariants<small>Programming · Mon 16:10 · 49 min</small></span><svg aria-hidden="true" class="i"><use href="#i-right"/></svg></button>
+              <button disabled class="fr" type="button" data-show="r-loop"><i class="cd k-prog"></i><span class="t">Loops and invariants<small>Programming · Mon Nov 2 · 49 min</small></span><svg aria-hidden="true" class="i"><use href="#i-right"/></svg></button>
+              <button disabled class="fr" type="button" data-show="r-sqz" data-when="ready"><i class="cd k-calc"></i><span class="t">The squeeze theorem<small>Calculus · Mon Nov 2 · 51 min</small></span><svg aria-hidden="true" class="i"><use href="#i-right"/></svg></button>
             </div>
             <p class="note">Drop a recording or a timetable anywhere on this window to add it. <b>Choose a file…</b></p>
           </div>
@@ -758,7 +764,7 @@
               <div class="hs" aria-hidden="true"><i style="--s: 0">10:00</i><i style="--s: 1">11:00</i><i style="--s: 2">12:00</i><i style="--s: 3">13:00</i><i style="--s: 4">14:00</i><i style="--s: 5">15:00</i><i style="--s: 6">16:00</i><i style="--s: 7">17:00</i></div>
               <div><p>Mon <b>2</b></p><button disabled class="bl k-dsgn" type="button" data-show="r-evid" style="--s: 0"><b>Design</b><small>10:00–11:00</small><small>Hall 1040</small><svg aria-hidden="true" class="i"><use href="#i-text"/></svg></button><button disabled class="bl k-calc" type="button" data-show="r-sqz" style="--s: 4"><b>Calculus</b><small>14:00–15:00</small><small>Hall 1130</small><svg aria-hidden="true" class="i"><use href="#i-text"/></svg></button><button disabled class="bl k-prog" type="button" data-show="r-loop" style="--s: 6"><b>Programming</b><small>16:00–17:00</small><small>Hall 2118</small><svg aria-hidden="true" class="i"><use href="#i-text"/></svg></button></div>
               <div><p>Tue <b>3</b></p><button disabled class="bl k-phys" type="button" data-show="r-phys" style="--s: 5"><b>Physics</b><small>15:00–16:00</small><small>Hall 1200</small><svg aria-hidden="true" class="i"><use href="#i-text"/></svg></button></div>
-              <div class="td"><p>Wed <b>4</b></p><div class="bl no k-dsgn" style="--s: 0"><b>Design</b><small>No recording</small><small>10:00–11:00</small></div><div class="bl k-calc on" data-when="rec" style="--s: 4"><b>Calculus</b><small>14:00–15:00</small><small>Hall 1130</small></div><div class="bl k-calc" data-when="job" style="--s: 4"><b>Calculus</b><small>14:00–15:00</small><small>Hall 1130</small></div><button disabled class="bl k-calc" type="button" data-show="r-calc" data-when="ready" style="--s: 4"><b>Calculus</b><small>14:00–15:00</small><small>Hall 1130</small><svg aria-hidden="true" class="i"><use href="#i-text"/></svg></button><div class="bl k-prog" style="--s: 6"><b>Programming</b><small>16:00–17:00</small><small>Hall 2118</small></div><i class="nowl" style="--s: 5"></i></div>
+              <div class="td"><p>Wed <b>4</b></p><div class="bl no k-dsgn" style="--s: 0"><b>Design</b><small>No recording</small><small>10:00–11:00</small></div><div class="bl k-calc on" data-when="rec" style="--s: 4"><b>Calculus</b><small>14:00–15:00</small><small>Hall 1130</small></div><div class="bl k-calc" data-when="job" style="--s: 4"><b>Calculus</b><small>14:00–15:00</small><small>Hall 1130</small></div><button disabled class="bl k-calc" type="button" data-show="r-calc" data-when="ready" style="--s: 4"><b>Calculus</b><small>14:00–15:00</small><small>Hall 1130</small><svg aria-hidden="true" class="i"><use href="#i-text"/></svg></button><div class="bl k-prog" style="--s: 6"><b>Programming</b><small>16:00–17:00</small><small>Hall 2118</small></div><i class="nowl" style="--s: 4.98"></i></div>
               <div><p>Thu <b>5</b></p><div class="bl k-phys" style="--s: 0"><b>Physics</b><small>10:00–11:00</small><small>Hall 1200</small></div></div>
               <div><p>Fri <b>6</b></p><div class="bl k-dsgn" style="--s: 0"><b>Design</b><small>10:00–11:00</small><small>Hall 1040</small></div><div class="bl k-calc" style="--s: 4"><b>Calculus</b><small>14:00–15:00</small><small>Hall 1130</small></div></div>
             </div></div>
@@ -766,7 +772,7 @@
             <div class="wc"><p class="ms-h"><span>November 2026</span>1 missed<svg aria-hidden="true" class="i"><use href="#i-left"/></svg><svg aria-hidden="true" class="i"><use href="#i-right"/></svg></p><div class="grid7"><b>S</b><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b><span>1</span><span>2</span><span>3</span><span class="ms">4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span><span>22</span><span>23</span><span>24</span><span>25</span><span>26</span><span>27</span><span>28</span><span>29</span><span>30</span></div></div>
           </div>
 
-          <div class="pg p-activity" role="tabpanel" id="p-activity" aria-labelledby="t-activity">
+          <div class="pg p-activity" role="tabpanel" id="p-activity" aria-labelledby="t-activity" tabindex="0">
             <p class="hd">Now</p>
             <div class="wc" data-when="rec">
               <div class="fr"><span class="tile" style="--t: #23889c"><svg aria-hidden="true" class="i"><use href="#i-wave"/></svg></span><span class="t">Live draft<small data-drafted="Transcribing finished stretches while the class is going.">Drafted 48:00 of this lecture</small></span><span class="v" data-clock>49:08</span></div>
@@ -812,9 +818,9 @@
                 <p class="ttl">Limits and continuity</p>
                 <p class="meta"><i class="cd k-calc"></i>Calculus · Wed Nov 4, 14:10 · 49 min <b class="bdg dr">Draft</b></p>
                 <p class="ics" aria-hidden="true"><svg aria-hidden="true" class="i"><use href="#i-slides"/></svg><svg aria-hidden="true" class="i"><use href="#i-copy"/></svg><svg aria-hidden="true" class="i"><use href="#i-up"/></svg><svg aria-hidden="true" class="i"><use href="#i-folder"/></svg><svg aria-hidden="true" class="i"><use href="#i-lines"/></svg></p>
-                <div class="ply"><button disabled type="button" data-skip="-15" aria-label="Back 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-back"/></svg><b>15</b></button><button disabled type="button" data-play aria-label="Play"><svg aria-hidden="true" class="i f"><use href="#i-play"/></svg></button><button disabled type="button" data-skip="15" aria-label="Forward 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-fwd"/></svg><b>15</b></button><span class="tc">00:00</span><span class="line" aria-hidden="true"><i style="flex: 470"></i><i style="flex: 560"></i><i style="flex: 610"></i><i style="flex: 480"></i><i style="flex: 520"></i><i style="flex: 312"></i><s style="--x: 8.5%"></s><s style="--x: 19.6%"></s><u style="--x: 16.3%"></u><b></b></span><span>49:12</span><span class="opt">1×</span></div>
+                <div class="ply"><button disabled type="button" data-skip="-15" aria-label="Back 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-back"/></svg><b>15</b></button><button disabled type="button" data-play aria-label="Play"><svg aria-hidden="true" class="i f"><use href="#i-play"/></svg></button><button disabled type="button" data-skip="15" aria-label="Forward 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-fwd"/></svg><b>15</b></button><span class="tc">00:00</span><span class="line" aria-hidden="true"><i style="flex: 1"></i><u style="--x: 16.3%"></u><b></b></span><span>49:12</span><span class="opt">1×</span></div>
               </div>
-              <div class="tns">
+              <div class="tns" tabindex="0" role="group" aria-label="Transcript">
                 <div class="tn" data-t="0"><b>Speaker 1</b><small>00:00</small><p>Okay, last time we used the squeeze theorem to find limits. Today we use limits to say what it means for a function to be continuous.</p></div>
                 <div class="tn" data-t="252"><b>Speaker 2</b><small>04:12</small><p>Does the squeeze theorem need both bounds to be continuous?</p></div>
                 <div class="tn" data-t="258"><b>Speaker 1</b><small>04:18</small><p>Good question. No, they only need the same limit at that point. Now, continuous. Take <em>f(x) = x²</em>. As x gets close to 2, the function gets close to 4, and 4 is also its value there.</p></div>
@@ -829,9 +835,9 @@
                 <p class="ttl">Rotational kinematics</p>
                 <p class="meta"><i class="cd k-phys"></i>Physics · Tue Nov 3, 15:10 · 48 min · Audio good <b class="bdg fi">Final</b></p>
                 <p class="ics" aria-hidden="true"><svg aria-hidden="true" class="i"><use href="#i-slides"/></svg><svg aria-hidden="true" class="i"><use href="#i-copy"/></svg><svg aria-hidden="true" class="i"><use href="#i-up"/></svg><svg aria-hidden="true" class="i"><use href="#i-folder"/></svg><svg aria-hidden="true" class="i"><use href="#i-lines"/></svg></p>
-                <div class="ply"><button disabled type="button" data-skip="-15" aria-label="Back 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-back"/></svg><b>15</b></button><button disabled type="button" data-play aria-label="Play"><svg aria-hidden="true" class="i f"><use href="#i-play"/></svg></button><button disabled type="button" data-skip="15" aria-label="Forward 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-fwd"/></svg><b>15</b></button><span class="tc">00:00</span><span class="line" aria-hidden="true"><i style="flex: 380"></i><i style="flex: 520"></i><i style="flex: 610"></i><i style="flex: 560"></i><i style="flex: 470"></i><i style="flex: 345"></i><s style="--x: 13.2%"></s><s style="--x: 51.6%"></s><b></b></span><span>48:05</span><span class="opt">1×</span></div>
+                <div class="ply"><button disabled type="button" data-skip="-15" aria-label="Back 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-back"/></svg><b>15</b></button><button disabled type="button" data-play aria-label="Play"><svg aria-hidden="true" class="i f"><use href="#i-play"/></svg></button><button disabled type="button" data-skip="15" aria-label="Forward 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-fwd"/></svg><b>15</b></button><span class="tc">00:00</span><span class="line" aria-hidden="true"><i style="flex: 470"></i><i style="flex: 430"></i><i style="flex: 610"></i><i style="flex: 560"></i><i style="flex: 470"></i><i style="flex: 345"></i><s style="--x: 13.2%"></s><s style="--x: 51.6%"></s><b></b></span><span>48:05</span><span class="opt">1×</span></div>
               </div>
-              <div class="tns">
+              <div class="tns" tabindex="0" role="group" aria-label="Transcript">
                 <div class="tn" data-t="0"><b>Instructor</b><small>00:00</small><p>Today is rotation. Everything you did with position, velocity and acceleration has a version for things that turn.</p></div>
                 <div class="tn q" data-t="380"><b>Student 1</b><small>06:20</small><p>Is the angle always in radians?</p></div>
                 <p class="sl">▸ Slides: class17.pdf p. 9 · Rotational Kinematics</p>
@@ -846,7 +852,7 @@
                 <p class="ics" aria-hidden="true"><svg aria-hidden="true" class="i"><use href="#i-slides"/></svg><svg aria-hidden="true" class="i"><use href="#i-copy"/></svg><svg aria-hidden="true" class="i"><use href="#i-up"/></svg><svg aria-hidden="true" class="i"><use href="#i-folder"/></svg><svg aria-hidden="true" class="i"><use href="#i-lines"/></svg></p>
                 <div class="ply"><button disabled type="button" data-skip="-15" aria-label="Back 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-back"/></svg><b>15</b></button><button disabled type="button" data-play aria-label="Play"><svg aria-hidden="true" class="i f"><use href="#i-play"/></svg></button><button disabled type="button" data-skip="15" aria-label="Forward 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-fwd"/></svg><b>15</b></button><span class="tc">00:00</span><span class="line" aria-hidden="true"><i style="flex: 520"></i><i style="flex: 540"></i><i style="flex: 480"></i><i style="flex: 610"></i><i style="flex: 420"></i><i style="flex: 391"></i><s style="--x: 25.1%"></s><b></b></span><span>49:21</span><span class="opt">1×</span></div>
               </div>
-              <div class="tns">
+              <div class="tns" tabindex="0" role="group" aria-label="Transcript">
                 <div class="tn" data-t="0"><b>Instructor</b><small>00:00</small><p>A loop is easy to write and easy to get wrong. Today we look for one sentence that stays true every time around.</p></div>
                 <div class="tn q" data-t="742"><b>Student 1</b><small>12:22</small><p>Does it have to be true in the middle of the loop, too?</p></div>
                 <div class="tn" data-t="747"><b>Instructor</b><small>12:27</small><p>No. Only when you are about to test the condition. In between you are allowed to break it, as long as you put it back.</p></div>
@@ -858,9 +864,9 @@
                 <p class="ttl">The squeeze theorem</p>
                 <p class="meta"><i class="cd k-calc"></i>Calculus · Mon Nov 2, 14:10 · 51 min · Audio fair <b class="bdg fi">Final</b></p>
                 <p class="ics" aria-hidden="true"><svg aria-hidden="true" class="i"><use href="#i-slides"/></svg><svg aria-hidden="true" class="i"><use href="#i-copy"/></svg><svg aria-hidden="true" class="i"><use href="#i-up"/></svg><svg aria-hidden="true" class="i"><use href="#i-folder"/></svg><svg aria-hidden="true" class="i"><use href="#i-lines"/></svg></p>
-                <div class="ply"><button disabled type="button" data-skip="-15" aria-label="Back 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-back"/></svg><b>15</b></button><button disabled type="button" data-play aria-label="Play"><svg aria-hidden="true" class="i f"><use href="#i-play"/></svg></button><button disabled type="button" data-skip="15" aria-label="Forward 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-fwd"/></svg><b>15</b></button><span class="tc">00:00</span><span class="line" aria-hidden="true"><i style="flex: 665"></i><i style="flex: 480"></i><i style="flex: 520"></i><i style="flex: 460"></i><i style="flex: 540"></i><i style="flex: 366"></i><s style="--x: 21.9%"></s><b></b></span><span>50:31</span><span class="opt">1×</span></div>
+                <div class="ply"><button disabled type="button" data-skip="-15" aria-label="Back 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-back"/></svg><b>15</b></button><button disabled type="button" data-play aria-label="Play"><svg aria-hidden="true" class="i f"><use href="#i-play"/></svg></button><button disabled type="button" data-skip="15" aria-label="Forward 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-fwd"/></svg><b>15</b></button><span class="tc">00:00</span><span class="line" aria-hidden="true"><i style="flex: 455"></i><i style="flex: 690"></i><i style="flex: 520"></i><i style="flex: 460"></i><i style="flex: 540"></i><i style="flex: 366"></i><s style="--x: 21.9%"></s><b></b></span><span>50:31</span><span class="opt">1×</span></div>
               </div>
-              <div class="tns">
+              <div class="tns" tabindex="0" role="group" aria-label="Transcript">
                 <div class="tn" data-t="0"><b>Instructor</b><small>00:00</small><p>If two functions trap a third one, and they meet at a point, the one in the middle has to go there too. That is the squeeze theorem.</p></div>
                 <div class="tn q" data-t="665"><b>Student 1</b><small>11:05</small><p>[unclear] What if they only meet from one side?</p></div>
                 <div class="tn" data-t="669"><b>Instructor</b><small>11:09</small><p>Then you get a one-sided limit. The picture is the same. You just read half of it.</p></div>
@@ -872,9 +878,9 @@
                 <p class="ttl">Primary and secondary research</p>
                 <p class="meta"><i class="cd k-dsgn"></i>Design · Mon Nov 2, 10:10 · 50 min · Audio good <b class="bdg fi">Final</b></p>
                 <p class="ics" aria-hidden="true"><svg aria-hidden="true" class="i"><use href="#i-slides"/></svg><svg aria-hidden="true" class="i"><use href="#i-copy"/></svg><svg aria-hidden="true" class="i"><use href="#i-up"/></svg><svg aria-hidden="true" class="i"><use href="#i-folder"/></svg><svg aria-hidden="true" class="i"><use href="#i-lines"/></svg></p>
-                <div class="ply"><button disabled type="button" data-skip="-15" aria-label="Back 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-back"/></svg><b>15</b></button><button disabled type="button" data-play aria-label="Play"><svg aria-hidden="true" class="i f"><use href="#i-play"/></svg></button><button disabled type="button" data-skip="15" aria-label="Forward 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-fwd"/></svg><b>15</b></button><span class="tc">00:00</span><span class="line" aria-hidden="true"><i style="flex: 401"></i><i style="flex: 560"></i><i style="flex: 520"></i><i style="flex: 480"></i><i style="flex: 610"></i><i style="flex: 431"></i><s style="--x: 13.4%"></s><s style="--x: 14.1%"></s><b></b></span><span>50:02</span><span class="opt">1×</span></div>
+                <div class="ply"><button disabled type="button" data-skip="-15" aria-label="Back 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-back"/></svg><b>15</b></button><button disabled type="button" data-play aria-label="Play"><svg aria-hidden="true" class="i f"><use href="#i-play"/></svg></button><button disabled type="button" data-skip="15" aria-label="Forward 15 seconds"><svg aria-hidden="true" class="i"><use href="#i-fwd"/></svg><b>15</b></button><span class="tc">00:00</span><span class="line" aria-hidden="true"><i style="flex: 470"></i><i style="flex: 491"></i><i style="flex: 520"></i><i style="flex: 480"></i><i style="flex: 610"></i><i style="flex: 431"></i><s style="--x: 13.4%"></s><s style="--x: 14.1%"></s><b></b></span><span>50:02</span><span class="opt">1×</span></div>
               </div>
-              <div class="tns">
+              <div class="tns" tabindex="0" role="group" aria-label="Transcript">
                 <div class="tn" data-t="0"><b>Instructor</b><small>00:00</small><p>Okay, so last week we looked at how design decisions get justified. Today is about where the evidence comes from.</p></div>
                 <div class="tn q" data-t="401"><b>Student 1</b><small>06:41</small><p>Does a survey we run ourselves count?</p></div>
                 <p class="sl">▸ Slides: Week 9 Evidence.pdf p. 4 · Primary and secondary research</p>
@@ -887,7 +893,7 @@
         </div>
       </div>
     </div>
-    <div class="under"><span>A working preview of Lectern, redrawn for this page. The lectures are made up.</span>
+    <div class="under"><span>A preview of Lectern, redrawn for this page. You can record, set marks, look around and play. The lectures are made up, and there is no sound.</span>
       <button type="button" id="demo-ctl" hidden><svg aria-hidden="true" class="i f"><use href="#i-pause"/></svg><span>Pause</span></button></div>
   </div>
 </div>
@@ -921,7 +927,7 @@
       <div>
         <div class="tx">
           <div class="tx-top">
-            <p class="tx-file"><b>Design – Primary and secondary research</b><span class="d">Transcribed at 11:03 a.m., right after class</span><span class="a">Transcribed again at 1:38 a.m.</span></p>
+            <p class="tx-file"><b>Design – Primary and secondary research</b><span class="ver"><span class="d">Transcribed at 11:03 a.m., right after class</span><span class="a">Transcribed again at 1:38 a.m.</span></span></p>
             <div class="seg" role="radiogroup" aria-label="Which version to show">
               <input class="vh" type="radio" name="pass" id="pass-draft"><label for="pass-draft">Draft</label>
               <input class="vh" type="radio" name="pass" id="pass-final" checked><label for="pass-final">Final</label>
@@ -1058,7 +1064,7 @@ civility</pre></div>
     <div>
       <h2 id="privacy-h">Nothing goes to an AI service unless you turn it on</h2>
       <p class="sub">By default, recording, both passes, speaker labels and sorting all run on your Mac. Lectern has no server and no accounts.</p>
-      <p class="sub">Your lecture folder starts out in your own iCloud Drive, so Apple syncs it. To keep it off iCloud, pick This Mac only in Set up… That puts it in Documents, so check that iCloud isn't syncing Documents too.</p>
+      <p class="sub">Your lecture folder starts out in your own iCloud Drive, so Apple syncs it. To keep it off iCloud, choose This Mac only when you set Lectern up. Your lectures then go in Documents, so check that iCloud isn't syncing Documents too. If you change this later, only new recordings go there. The ones you have stay in iCloud Drive until you move or delete them.</p>
       <p class="rules"><b>Ask before you record.</b> Many schools require the instructor's permission to record a class, and some courses forbid giving course material to AI services. Check the rules first, and check again before you turn on Claude or an online transcription service.</p>
     </div>
     <div class="pv">
@@ -1073,15 +1079,15 @@ civility</pre></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="pv-0" aria-describedby="pd-0" data-to="your own iCloud"></button>
       </div>
       <div class="pv-row">
-        <div><b id="pv-1">Run the second pass on another computer you own</b><p id="pd-1">The recording and its draft go to that computer over an encrypted connection (SSH), with words from the class's word list and slides.</p></div>
+        <div><b id="pv-1">Run the second pass on another computer you own</b><p id="pd-1">It has to run Linux and have an NVIDIA graphics card. The recording and its draft go to it over an encrypted connection (SSH), with terms from the class's word list and slides.</p></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-1" aria-describedby="pd-1" data-to="your other computer" data-moves></button>
       </div>
       <div class="pv-row">
-        <div><b id="pv-2">Use an online transcription service</b><p id="pd-2">Audio goes to the service you pick, with up to 40 words from the class's word list and slides. You need an account there, and you pay it yourself.</p></div>
+        <div><b id="pv-2">Use an online transcription service</b><p id="pd-2">Audio goes to the service you pick, with up to 40 names and terms from the class's word list and slides. You need an account there, and you pay it yourself.</p></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-2" aria-describedby="pd-2" data-to="a transcription service" data-moves></button>
       </div>
       <div class="pv-row">
-        <div><b id="pv-3">Let Claude pick the class</b><p id="pd-3">If a recording's name doesn't say its class, about 1,000 words of its transcript go to Claude, with its name and time, your timetable's classes for that hour, and your class names and terms.</p></div>
+        <div><b id="pv-3">Let Claude pick the class</b><p id="pd-3">If a recording's name doesn't say its class, about 1,000 words of its transcript go to Claude, with its name, time and length, which classes you recorded at that hour before, and each class's name, description and terms.</p></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-3" aria-describedby="pd-3" data-to="Claude" data-moves></button>
       </div>
       <div class="pv-row">
@@ -1092,6 +1098,10 @@ civility</pre></div>
         <div><b id="pv-5">Start word lists from Canvas</b><p id="pd-5">Your access token goes to your school's Canvas. Its documents are read on your Mac.</p></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-5" aria-describedby="pd-5" data-to="your school's Canvas"></button>
       </div>
+      <div class="pv-row">
+        <div><b id="pv-6">Read your timetable from Google Calendar</b><p id="pd-6">Lectern signs in to your Google account and asks for your events. It can read them, not change them.</p></div>
+        <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-6" aria-describedby="pd-6" data-to="Google"></button>
+      </div>
       </div>
       <p class="pv-note" id="pv-note">These switches only show what each choice sends. Lectern also checks for updates about once an hour and downloads its models once. Neither sends a recording. <a href="guide/privacy.html">Privacy in full</a></p>
     </div>
@@ -1101,8 +1111,9 @@ civility</pre></div>
 <section id="accuracy" aria-labelledby="accuracy-h">
   <div class="wrap">
     <h2 id="accuracy-h">How accurate is it?</h2>
-    <p class="sub">It depends mostly on the room and the microphone. On 17 real lectures, recorded from a student's seat, the draft got about 12 words in a hundred wrong. The second pass got about 9 wrong on a Mac with 16 GB of memory, and as many as the draft on one with 8 GB.</p>
-    <p class="after">Those are Lectern's own measurements, on 11 hours of recordings from two courses and a few minutes of a third. The closest thing to a correct text was what most of five speech models heard on the room's own microphone. Nobody has checked it by ear, so take the numbers as a rough guide. Three of the lectures were recorded with Lectern on a MacBook. There the draft got 7.4% of the words wrong and the second pass 5.8%.</p>
+    <p class="sub">It depends mostly on the room and the microphone. On 17 real lectures, recorded from a student's seat, the draft got about 12 words in a hundred wrong. The second pass got about 9 wrong with the model for a Mac with 16 GB of memory, and as many as the draft with the one for 8 GB.</p>
+    <p class="after">Those are Lectern's own measurements, on 11 hours of recordings from two courses and a few minutes of a third. The closest thing to a correct text was what most of five speech models heard on the room's own microphone. Nobody has checked it by ear, so take the numbers as a rough guide. Three of the lectures were recorded with Lectern on a MacBook. There the draft got 7.4% of the words wrong and the second pass, with the 16 GB model, 5.8%.</p>
+    <p class="after">The drafts were made on a Mac and the second pass was scored on a GPU machine. Four of the lectures were also run on a Mac and came out about the same (5.0% against 5.1%). All of this is for versions after 0.0.18. In 0.0.18 the second pass did worse than the draft: about 15 words in a hundred wrong against 14.</p>
     <p class="after">The models' makers and others have tested the same two models on public recordings:</p>
     <table class="acc">
       <thead><tr><th scope="col">Recording</th><th scope="col">Second pass, 16 GB of memory<small>Cohere Transcribe 2.0</small></th><th scope="col">Every draft, and second pass on 8 GB<small>Cohere Transcribe 2.0 Nano</small></th></tr></thead>
@@ -1140,7 +1151,7 @@ civility</pre></div>
         <div><dt>Language</dt><dd>Lectures in English.</dd></div>
         <div><dt>In class</dt><dd>Keep the lid open. A closed MacBook switches its microphone off.</dd></div>
         <div><dt>At night</dt><dd>The second pass needs the Mac plugged in, and awake or set to wake at 1:30 a.m.</dd></div>
-        <div><dt>Updates</dt><dd>Lectern installs them itself, and never in the middle of a recording.</dd></div>
+        <div><dt>Updates</dt><dd>Lectern downloads them by itself and installs them when you quit it. If you don't quit for about a week, a window offers the update.</dd></div>
       </dl>
       <details class="src">
         <summary>Build it from source instead</summary>
@@ -1266,7 +1277,10 @@ cd lectern
   var each = function (list, fn) { Array.prototype.forEach.call(list, fn); };
   var all = function (sel, el) { return (el || d).querySelectorAll(sel); };
   var stamp = function (s) { var m = Math.floor(s / 60), r = Math.floor(s % 60); return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r; };
-  var say = function (text) { d.getElementById('say').textContent = text; };
+  var said = 0, say = function (text) {   // read out by screen readers, then gone, so nobody meets it later in the page
+    clearTimeout(said); d.getElementById('say').textContent = text;
+    if (text) said = setTimeout(say, 4000, '');
+  };
   root.classList.add('js');
   each(all('button[disabled]'), function (b) { b.disabled = false; });   // without this script they would do nothing
 
@@ -1327,6 +1341,7 @@ cd lectern
     var TITLE = { today: 'Today', schedule: 'Schedule', activity: 'Activity', lectures: 'All Lectures' };
     var END = 2952, LATE = d.getElementById('demo-live').textContent;
     var secs = END - 4, step = 0, wait = 0, auto = false, played = false, paused = false, seen = false, player = null, pick = '';
+    var made = d.getElementById('demo-marks');
 
     var put = function (sel, text) { each(all(sel, desk), function (el) { el.textContent = text; }); };
     var at = function (what) { return desk.getAttribute('data-' + what); };
@@ -1336,12 +1351,16 @@ cd lectern
       each(all('[data-drafted]', desk), function (el) { el.textContent = upto ? 'Drafted ' + upto + ' of this lecture' : el.getAttribute('data-drafted'); });
       put('#demo-upto', 'Live transcript' + (upto && ', up to ' + upto));
       put('#demo-live', !upto ? 'The first words show up here after about two minutes.' : secs > 600 ? LATE : 'Okay, last time we used the squeeze theorem to find limits.');
-      d.getElementById('demo-mark').hidden = secs < 480;
       if (still && level.firstChild) return;
       for (var i = 0; i < 150; i++) {
         var x = secs * 10 + i, bar = level.children[i] || level.appendChild(d.createElement('i'));
         bar.style.setProperty('--h', (.12 + .88 * Math.abs(Math.sin(x * .63) * Math.sin(x * .27 + 1.3)) * (.55 + .45 * Math.sin(x * .071))).toFixed(2));
       }
+    };
+    var mark = function (s, name) {
+      var c = made.appendChild(d.createElement('span'));
+      c.className = 'chip'; c.textContent = stamp(s) + '\u00a0 ' + name;
+      if (made.children.length > 4) made.removeChild(made.firstChild);
     };
     // On a phone the lectures and the week scroll sideways. Keep the open lecture, or today, in view.
     var align = function () {
@@ -1381,13 +1400,14 @@ cd lectern
         if (on) d.getElementById('p-' + name).setAttribute('aria-labelledby', t.id);
       });
       list();
+      d.getElementById('p-' + name).scrollTop = 0;
       var cur = desk.querySelector('.li[aria-pressed="true"]');
       if (!shown(cur.parentNode)) open(Array.prototype.filter.call(rows, shown)[0].querySelector('.li').getAttribute('data-open'));
       align();
     };
-    var phase = function (name) { desk.setAttribute('data-phase', name); list(); };
+    var phase = function (name) { desk.setAttribute('data-phase', name); list(); label(); };
     var open = function (id) {
-      each(all('.rd', desk), function (r) { r.hidden = r.id !== id; });
+      each(all('.rd', desk), function (r) { r.hidden = r.id !== id; r.querySelector('.tns').scrollTop = 0; });
       each(all('.li', desk), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-open') === id ? 'true' : 'false'); });
       align();
       halt();
@@ -1401,7 +1421,7 @@ cd lectern
         li.innerHTML = NAMES[i] + (i === 1 && step === 1 ? ' <small>Using the live draft</small>' : '');
       });
     };
-    var record = function (from) { secs = from; clock(); toast.hidden = true; phase('rec'); go('today'); };
+    var record = function (from) { secs = from; made.textContent = ''; if (from > 480) mark(480, 'This matters'); clock(); toast.hidden = true; phase('rec'); go('today'); };
     var stop = function () { step = 0; stage(); phase('job'); go('activity'); };
     var ready = function () {
       phase('ready'); toast.hidden = false;
@@ -1412,13 +1432,16 @@ cd lectern
       var b = desk.querySelector(sel); b.classList.add('pressed');
       setTimeout(function () { b.classList.remove('pressed'); if (auto) then(); }, 320);
     };
+    // The button under the window. While anything in it moves, it can be held still.
+    var moves = function () { return auto || !!player || at('phase') !== 'ready'; };
     var label = function () {
-      var run = auto && !paused;
-      ctl.querySelector('use').setAttribute('href', run ? '#i-pause' : auto || !played ? '#i-play' : '#i-again');
-      ctl.querySelector('.i').classList.toggle('f', auto || !played);
-      ctl.querySelector('span').textContent = run ? 'Pause' : auto ? 'Continue' : played ? 'Play it again' : 'Play the demo';
+      var on = moves();
+      if (!on) paused = false;
+      ctl.querySelector('use').setAttribute('href', on && !paused ? '#i-pause' : on || !played ? '#i-play' : '#i-again');
+      ctl.querySelector('.i').classList.toggle('f', on || !played);
+      ctl.querySelector('span').textContent = !on ? (played ? 'Play it again' : 'Play the demo') : paused ? 'Continue' : 'Pause';
     };
-    var hand = function () { if (auto) { auto = false; paused = false; label(); } };
+    var hand = function () { if (auto) { auto = false; label(); } };
 
     // Playing a transcript moves its clock. There is no sound here.
     var size = function (r) { return +r.getAttribute('data-len'); };
@@ -1428,8 +1451,8 @@ cd lectern
       r.querySelector('.line').style.setProperty('--p', r.pos / size(r) * 100 + '%');
     };
     var face = function (b, on) { b.querySelector('use').setAttribute('href', on ? '#i-pause' : '#i-play'); b.setAttribute('aria-label', on ? 'Pause' : 'Play'); };
-    var halt = function () { if (player) face(player.querySelector('[data-play]'), false); player = null; };
-    var start = function (r, s) { halt(); player = r; place(r, s); face(r.querySelector('[data-play]'), true); };
+    var halt = function () { if (player) face(player.querySelector('[data-play]'), false); player = null; label(); };
+    var start = function (r, s) { halt(); player = r; paused = false; place(r, s); face(r.querySelector('[data-play]'), true); label(); };
 
     var beat = function () {
       if (paused || (hasIO && !seen) || d.hidden) return;
@@ -1467,13 +1490,15 @@ cd lectern
       else if (has('show')) { show(has('show')); focus(desk.querySelector('.li[aria-pressed="true"]')); }
       else if (has('skip')) place(r, (r.pos || 0) + +has('skip'));
       else if (b.hasAttribute('data-play')) { if (player === r) halt(); else start(r, r.pos < size(r) ? r.pos : 0); }
-      else if (has('act') === 'rec') { record(0); focus(d.getElementById('demo-stop')); }
-      else if (has('act') === 'stop') { stop(); focus(d.getElementById('t-activity')); }
+      else if (b.hasAttribute('data-mark')) { mark(secs, b.textContent); say('Marked at ' + stamp(secs)); }
+      else if (has('act') === 'rec') { paused = false; record(0); focus(d.getElementById('demo-stop')); }
+      else if (has('act') === 'stop') { paused = false; stop(); focus(d.getElementById('t-activity')); }
       else if (has('act') === 'open') { show('r-calc'); focus(d.getElementById('t-lectures')); }
       else if (has('act') === 'close') { toast.hidden = true; focus(desk.querySelector('[aria-selected="true"]')); }
     });
     desk.querySelector('[role="tablist"]').addEventListener('keydown', function (e) {
       var seenTabs = Array.prototype.filter.call(tabs, function (t) { return t.offsetWidth; });   // a phone shows four of them
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;   // those belong to the browser
       var k = e.key, i = seenTabs.indexOf(d.activeElement), n = seenTabs.length;
       var to = k === 'ArrowDown' || k === 'ArrowRight' ? (i + 1) % n : k === 'ArrowUp' || k === 'ArrowLeft' ? (i + n - 1) % n : k === 'Home' ? 0 : k === 'End' ? n - 1 : -1;
       if (i < 0 || to < 0) return;
@@ -1481,14 +1506,20 @@ cd lectern
     });
     desk.addEventListener('focusin', function (e) { if (e.target.matches(':focus-visible')) hand(); });
     ctl.addEventListener('click', function () {
-      if (auto) paused = !paused; else { auto = played = true; paused = false; halt(); record(END - 4); }
+      if (moves()) paused = !paused; else { auto = played = true; paused = false; record(END - 4); }
       label();
     });
+
+    // The classes are not in the list on a narrow window. When it gets that narrow, by turning a phone or zooming in, all lectures show.
+    var narrow = window.matchMedia ? matchMedia('(max-width: 760px)') : {};
+    if (narrow.addEventListener) narrow.addEventListener('change', function () { if (narrow.matches && pick) go('lectures'); else align(); });
 
     clock();
     if (hasIO && !still) { auto = played = true; record(END - 4); }
     ctl.hidden = false; label();
-    if (hasIO) new IntersectionObserver(function (es) { es.forEach(function (e) { seen = e.isIntersecting; }); }, { threshold: .3 }).observe(desk);
+    if (hasIO) new IntersectionObserver(function (es) {   // in view: a third of it, or, zoomed in, most of the screen
+      es.forEach(function (e) { seen = e.intersectionRatio >= .3 || !!e.rootBounds && e.intersectionRect.height > e.rootBounds.height / 2; });
+    }, { threshold: [.05, .1, .2, .3] }).observe(desk);
     setInterval(beat, 1000);
   })();
 
@@ -1527,6 +1558,24 @@ cd lectern
     }).observe(c);
   });
 
+  // Draft and Final differ in height. The column keeps the taller one's, so the page below stays where it is.
+  (function () {
+    var col = d.querySelector('.tx').parentNode, draft = d.getElementById('pass-draft'), fin = d.getElementById('pass-final'), wide = -1, late = 0;
+    var hold = function () {
+      if (col.clientWidth === wide) return;
+      wide = col.clientWidth; col.style.minHeight = '';
+      var was = draft.checked ? draft : fin, h = 0;
+      each([draft, fin], function (r) { r.checked = true; h = Math.max(h, col.offsetHeight); });
+      was.checked = true; col.style.minHeight = h + 1 + 'px';
+    };
+    hold(); window.addEventListener('resize', function () { clearTimeout(late); late = setTimeout(hold, 150); });
+  })();
+
+  // Safari before 18.4 can't print closed answers from CSS alone.
+  var opened = [];
+  window.addEventListener('beforeprint', function () { each(all('details:not([open])'), function (x) { x.open = true; opened.push(x); }); });
+  window.addEventListener('afterprint', function () { opened.splice(0).forEach(function (x) { x.open = false; }); });
+
   // Privacy switches: who would get something with each choice. data-moves marks work that leaves the Mac.
   var sw = all('.switch'), out = d.getElementById('pv-out'), stay = d.getElementById('pv-stay');
   each(sw, function (b) {
@@ -1549,7 +1598,7 @@ cd lectern
 
   // Copy, then say so on the button for a moment.
   function copyText(text, lab, done, was) {
-    var tell = function (msg) { lab.textContent = msg; say(msg); setTimeout(function () { lab.textContent = was; say(''); }, 2000); };
+    var tell = function (msg) { lab.textContent = msg; say(msg); setTimeout(function () { lab.textContent = was; }, 2000); };
     var old = function () {
       var ta = d.createElement('textarea'), at = d.activeElement, ok = false;
       ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';

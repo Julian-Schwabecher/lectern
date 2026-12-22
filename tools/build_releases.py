@@ -3,7 +3,9 @@
 
 Sources are docs/releases/<version>.md, one per version, and the pubDate of
 each item in docs/appcast.xml. This script writes docs/releases/<version>.html
-for every version and docs/releases/index.html, the changelog.
+for every version in the feed and docs/releases/index.html, the changelog.
+Notes for a version that is not in the feed yet are left alone, so they can be
+written and committed before the release.
 
 app/release.sh runs it after it has added the new version to the appcast, so
 the new version's date is there. It can also run alone, for example after a
@@ -68,16 +70,15 @@ def find_versions():
 
 
 def read_dates():
-    """Map version -> (iso date, display date) from the pubDate of each appcast item.
+    """Map every version in the appcast -> (iso date, display date), or None if its pubDate can't be read.
 
     The date is the one written in pubDate, in the zone written there (UTC for
-    items release.sh adds). A version that is not in the appcast has no date.
+    items release.sh adds).
     """
-    if not APPCAST.exists():
-        print(f"warning: {APPCAST} not found; the pages show no dates", file=sys.stderr)
-        return {}
     try:
         channel = ET.parse(str(APPCAST)).getroot().find("channel")
+    except OSError as err:
+        raise SystemExit(f"cannot read {APPCAST}: {err}")
     except ET.ParseError as err:
         raise SystemExit(f"{APPCAST} is not valid XML: {err}")
     dates = {}
@@ -86,14 +87,14 @@ def read_dates():
         if not version:
             title = (item.findtext("title") or "").strip()
             version = title.replace("Lectern", "", 1).strip()
+        if not version or dates.get(version):
+            continue
+        dates[version] = None
         stamp = parsedate_tz((item.findtext("pubDate") or "").strip())
-        if not version or stamp is None or version in dates:
-            continue
-        year, month, day = stamp[0], stamp[1], stamp[2]
-        if not 1 <= month <= 12:
-            continue
-        dates[version] = ("%04d-%02d-%02d" % (year, month, day),
-                          "%s %d, %d" % (MONTHS[month - 1], day, year))
+        if stamp and 1 <= stamp[1] <= 12:
+            year, month, day = stamp[:3]
+            dates[version] = ("%04d-%02d-%02d" % (year, month, day),
+                              "%s %d, %d" % (MONTHS[month - 1], day, year))
     return dates
 
 
@@ -101,15 +102,16 @@ def read_dates():
 
 HEADING_RE = re.compile(r"^(#{1,3}) +(\S.*)$")
 BULLET_RE = re.compile(r"^\s*[-*+] +(\S.*)$")
-NUMBER_RE = re.compile(r"^\s*\d+[.)] +(\S.*)$")
+NUMBER_RE = re.compile(r"^\s*(\d+)[.)] +(\S.*)$")
 
 
 def parse_notes(text):
-    """Notes -> blocks: ("h", level, text), ("p", text), ("ul", [text, ...]) or ("ol", [text, ...])."""
+    """Notes -> blocks: ("h", level, text), ("p", text), or ("ul" or "ol", [text, ...], first number)."""
     blocks = []
     para = []
     items = []
     kind = None
+    first = 1
 
     def end_para():
         if para:
@@ -118,7 +120,7 @@ def parse_notes(text):
 
     def end_list():
         if items:
-            blocks.append((kind, list(items)))
+            blocks.append((kind, list(items), first))
             del items[:]
 
     for raw in text.splitlines():
@@ -136,7 +138,9 @@ def parse_notes(text):
             if now != kind:
                 end_list()
                 kind = now
-            items.append((bullet or number).group(1).strip())
+            if number and not items:
+                first = int(number.group(1))
+            items.append((bullet or number).groups()[-1].strip())
         elif not line.strip():
             end_para()
             end_list()
@@ -170,7 +174,9 @@ def render_blocks(blocks, heading_offset=0):
         elif block[0] == "p":
             out.append("<p>%s</p>" % inline(block[1]))
         else:
-            out.append("<%s>\n%s\n</%s>" % (block[0], "\n".join("<li>%s</li>" % inline(i) for i in block[1]), block[0]))
+            start = ' start="%d"' % block[2] if block[0] == "ol" and block[2] != 1 else ""
+            items = "\n".join("<li>%s</li>" % inline(i) for i in block[1])
+            out.append("<%s%s>\n%s\n</%s>" % (block[0], start, items, block[0]))
     return "\n".join(out)
 
 
@@ -479,14 +485,21 @@ def main():
     if not versions:
         raise SystemExit("no release notes found in %s" % RELEASES)
     dates = read_dates()
+    waiting = [v for v in versions if v not in dates]
+    if waiting:
+        print("not in the appcast yet, so no page: " + ", ".join(waiting))
     entries = []
     for version in versions:
+        if version in waiting:
+            continue
         notes = (RELEASES / (version + ".md")).read_text(encoding="utf-8").strip()
         if not notes:
             # release.sh has checked the notes of the version it releases. Another version must not stop it.
             print("warning: skipped docs/releases/%s.md, it is empty" % version, file=sys.stderr)
             continue
-        entries.append((version, parse_notes(notes), dates.get(version)))
+        entries.append((version, parse_notes(notes), dates[version]))
+    if not entries:
+        raise SystemExit("no version in %s has notes in %s" % (APPCAST, RELEASES))
     changed = 0
     for version, blocks, date in entries:
         changed += write_if_changed(RELEASES / (version + ".html"), version_page(version, blocks, date))
@@ -494,7 +507,7 @@ def main():
     undated = [v for v, _, d in entries if d is None]
     print("release pages built: the index and %d versions, %d files changed" % (len(entries), changed))
     if undated:
-        print("no date in the appcast for: " + ", ".join(undated))
+        print("warning: the appcast has no readable pubDate for " + ", ".join(undated), file=sys.stderr)
 
 
 if __name__ == "__main__":

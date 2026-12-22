@@ -907,6 +907,22 @@ def sitemap_xml() -> str:
 # ---------------------------------------------------------------- pages
 
 
+def without_comments(md: str) -> str:
+    """The Markdown without its comments, from a line that starts with <!-- to the line with -->. One in a code block stays."""
+    out: list[str] = []
+    fence = comment = False
+    for line in md.split("\n"):
+        if not comment and line.strip().startswith("```"):
+            fence = not fence
+        if not fence and line.strip().startswith("<!--"):
+            comment = True
+        if not comment:
+            out.append(line)
+        if "-->" in line:
+            comment = False
+    return "\n".join(out)
+
+
 def read_section(page: dict) -> str:
     path = SECTIONS / f"{page['slug']}.md"
     if not path.is_file():
@@ -914,7 +930,7 @@ def read_section(page: dict) -> str:
     md = path.read_text(encoding="utf-8")
     if not re.search(rf"^# {re.escape(page['title'])}\s*$", md, re.M):
         raise SystemExit(f"{path.relative_to(ROOT)} must start with '# {page['title']}'")
-    return md
+    return without_comments(md)
 
 
 def page_article(page: dict, md: str, anchors: dict[str, str]) -> tuple[str, list[tuple[int, str, str]]]:

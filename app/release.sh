@@ -1,13 +1,10 @@
 #!/bin/zsh
 # Build a Lectern release zip and DMG, sign the zip with the Sparkle key in the login keychain,
-# and add it to docs/appcast.xml:
-#   app/release.sh 0.0.12 11
-# Publish both files with:
+# and add it to docs/appcast.xml. Publish both files with:
 #   gh release create "v$VERSION" "app/build/Lectern-$VERSION.zip" "app/build/Lectern-$VERSION.dmg" "app/build/Lectern.dmg" --title "Lectern $VERSION" --notes-file "docs/releases/$VERSION.md"
 # then commit docs/appcast.xml and docs/releases and push main so GitHub Pages serves the new feed.
-# Write the notes first in docs/releases/<version>.md. The script adds the appcast item, then
-# tools/build_releases.py writes docs/releases/<version>.html and the index from the notes and the
-# appcast dates. Run python3 tools/build_releases.py alone to rebuild every page.
+# Write the notes first in docs/releases/<version>.md.
+#   app/release.sh 0.0.12 11
 # GitHub lists same-day releases by version, so each new short version must be
 # greater than the last published one.
 set -euo pipefail
@@ -50,6 +47,7 @@ URL="https://github.com/Julian-Schwabecher/lectern/releases/download/v$VERSION/L
 NOTES_URL="https://julian-schwabecher.github.io/lectern/releases/$VERSION.html"
 FULL_NOTES_URL="https://julian-schwabecher.github.io/lectern/releases/"
 
+cp "$ROOT/docs/appcast.xml" "$HERE/build/appcast.before.xml"
 python3 - "$ROOT/docs/appcast.xml" "$VERSION" "$BUILD" "$DATE" "$URL" "$SIGNATURE" "$LENGTH" \
   "$NOTES_MD" "$NOTES_URL" "$FULL_NOTES_URL" << 'PY'
 import sys
@@ -58,7 +56,7 @@ from pathlib import Path
 (path, version, build, date, url, signature, length,
  notes_md, notes_url, full_notes_url) = sys.argv[1:]
 
-notes = Path(notes_md).read_text(encoding="utf-8").strip()
+notes = Path(notes_md).read_text().strip()
 if not notes:
     raise SystemExit(f"{notes_md} is empty")
 safe_notes = notes.replace("]]>", "]]]]><![CDATA[>")
@@ -88,5 +86,10 @@ print(f"appcast updated for {version} ({build})")
 print(f"release notes {notes_url}")
 PY
 
-# The version page and the index need the date the appcast item just got.
-python3 "$ROOT/tools/build_releases.py"
+# docs/releases/<version>.html and the list of releases, from the notes and the dates in the feed. To build them
+# all again, run python3 tools/build_releases.py alone. The feed must not name a page that is not there.
+if ! python3 "$ROOT/tools/build_releases.py" || [[ ! -f "$ROOT/docs/releases/$VERSION.html" ]]; then
+  cp "$HERE/build/appcast.before.xml" "$ROOT/docs/appcast.xml"
+  echo "The page docs/releases/$VERSION.html could not be built, so docs/appcast.xml is as it was. Repair that and run this again." >&2
+  exit 1
+fi

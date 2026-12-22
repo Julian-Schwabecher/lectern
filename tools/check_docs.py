@@ -10,6 +10,7 @@ It does not need a browser. Page widths on a phone are a browser check; see docs
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -46,6 +47,9 @@ SEARCH_FIRST = {
     "shortcut": "recording.html",
     "crash": "troubleshooting.html",
     "uninstall": "uninstall.html",
+    "8gb": "models.html",
+    "flashcards": "transcripts.html",
+    "timetables": "schedule.html",
 }
 # Words that only occur inside link targets or file names must not match anything.
 SEARCH_EMPTY = ["html", "arxiv"]
@@ -112,6 +116,11 @@ def local_target(source: Path, url: str) -> Path | None:
     return target
 
 
+def is_there(target: Path) -> bool:
+    """Whether the file exists under exactly this name. A Mac's disk ignores upper and lower case, GitHub Pages does not."""
+    return target.exists() and all(t.name in os.listdir(t.parent) for t in (target, *target.parents) if ROOT in t.parents)
+
+
 def check_pages(problems: list[str]) -> dict[Path, Page]:
     pages: dict[Path, Page] = {}
     files = [DOCS / "index.html", DOCS / "404.html"] + sorted(GUIDE.glob("*.html")) + sorted((DOCS / "releases").glob("*.html"))
@@ -143,7 +152,7 @@ def check_pages(problems: list[str]) -> dict[Path, Page]:
             if target is None:
                 continue
             frag = unquote(urldefrag(url)[1])
-            if not target.exists():
+            if not is_there(target):
                 problems.append(f"{rel}: {attr} {url} points to a missing file")
                 continue
             if frag:
@@ -167,7 +176,7 @@ def check_outside(problems: list[str], pages: dict[Path, Page]) -> int:
                 continue
             checked += 1
             rel = source.relative_to(ROOT)
-            if not target.exists():
+            if not is_there(target):
                 problems.append(f"{rel}: {url} points to a missing file")
                 continue
             frag = unquote(urldefrag(url)[1])
@@ -184,7 +193,7 @@ def check_sitemap(problems: list[str]) -> None:
     urls = re.findall(r"<loc>([^<]+)</loc>", path.read_text(encoding="utf-8"))
     for u in urls:
         t = local_target(path, u)
-        if t is None or not t.exists():
+        if t is None or not is_there(t):
             problems.append(f"sitemap.xml: {u} is not a file in docs/")
     want = [SITE, SITE + "guide/", SITE + "releases/"] + [SITE + "guide/" + f.name for f in GUIDE.glob("*.html") if f.name != "index.html"]
     for u in want:
@@ -213,18 +222,19 @@ console.log(JSON.stringify(out));
 """
 
 
-def check_search(problems: list[str], pages: dict[Path, Page]) -> None:
+def check_search(problems: list[str], pages: dict[Path, Page]) -> str:
+    """Adds to the problems, and gives what the last line says about the search."""
     node = shutil.which("node")
     if not node:
         print("warning: node not found, search ranking not checked", file=sys.stderr)
-        return
+        return "search not checked"
     queries = list(SEARCH_FIRST) + SEARCH_EMPTY
     run = subprocess.run(
         [node, "-e", SEARCH_JS, str(GUIDE), json.dumps(queries)], capture_output=True, text=True, timeout=60
     )
     if run.returncode != 0:
         problems.append("search check failed to run: " + run.stderr.strip()[:300])
-        return
+        return "search not checked"
     out = json.loads(run.stdout)
     for q, want in SEARCH_FIRST.items():
         hits = out[q]
@@ -242,6 +252,7 @@ def check_search(problems: list[str], pages: dict[Path, Page]) -> None:
         ids = pages.get((GUIDE / file).resolve())
         if ids is not None and anchor not in ids.ids:
             problems.append(f"search index: {file}#{anchor} is not an id on that page")
+    return f"{len(SEARCH_FIRST)} searches ranked first and {len(SEARCH_EMPTY)} empty"
 
 
 def main() -> int:
@@ -249,14 +260,14 @@ def main() -> int:
     pages = check_pages(problems)
     outside = check_outside(problems, pages)
     check_sitemap(problems)
-    check_search(problems, pages)
+    search = check_search(problems, pages)
     if problems:
-        print(f"{len(problems)} problem(s):")
+        print(f"{len(problems)} problem(s):", file=sys.stderr)
         for p in problems:
-            print("  " + p)
+            print("  " + p, file=sys.stderr)
         return 1
     n = sum(len(p.links) for p in pages.values())
-    print(f"ok: {len(pages)} pages, {n} links, {outside} links into the guide from the README and GUIDE.md, sitemap, {len(SEARCH_FIRST)} searches ranked first and {len(SEARCH_EMPTY)} empty")
+    print(f"ok: {len(pages)} pages, {n} links, {outside} links into the guide from the README and GUIDE.md, sitemap, {search}")
     return 0
 
 

@@ -55,7 +55,8 @@ Lectern is for students who bring a MacBook to class. The same Mac records the l
 
 ### When you study
 
-- Click a word to hear it. Search every lecture by what was said. Jump to the questions students asked.
+- Click a word to hear it. Search every lecture by what was said.
+- See who is the instructor and jump to the questions students asked, once the class's word list names a [course folder](https://julian-schwabecher.github.io/lectern/guide/classes.html#copies-in-course-folders). Until then the voices are Speaker 1, Speaker 2 and so on.
 - Spoken maths is shown as notation: "x squared" becomes x².
 - Attach the slides to see which page each part was about. (PDFs need `brew install poppler`.)
 - Add recordings you already have, or [import](https://julian-schwabecher.github.io/lectern/guide/import.html) from Otter, Zoom, Teams and other apps.
@@ -82,19 +83,19 @@ You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models a
 
 - Keep the lid open. Closing it cuts the microphone, so Lectern stops and saves.
 - Plug the Mac in at night. The second pass runs between 1:00 and 7:00 while the Mac is awake, and setup can wake it at 1:30.
-- Give each class a word list. It tells Lectern which class it is hearing and fixes mishearings, such as `Toolman` → `Toulmin`. Lectern can [make the lists from Canvas](https://julian-schwabecher.github.io/lectern/guide/classes.html#canvas), or you can start from an [example](examples/vocab/).
+- Give each class a word list. It tells Lectern which class it is hearing and fixes mishearings, such as `Toolman` → `Toulmin`. Lectern can [start the lists from Canvas](https://julian-schwabecher.github.io/lectern/guide/classes.html#canvas) (you add the misheard versions), or you can start from an [example](examples/vocab/).
 
 ## Privacy
 
-Recording, transcription, speaker labels and sorting all happen on your Mac. The files go in the folder you chose, in your own iCloud Drive or only on this Mac. By default, Lectern goes online only to download models and tools and to check for updates.
+Recording, transcription, speaker labels and sorting all happen on your Mac. The files go in the folder you chose. Unless you change it, that is your own iCloud Drive, so Apple syncs them. **This Mac only** means `Documents/Lectern`, which iCloud copies too if it syncs your Documents. By default, Lectern itself goes online only to download models and tools and to check for updates.
 
 These features do send something. Each is off until you set it up:
 
 | Feature | What leaves your Mac | Where to set it up |
 |---|---|---|
-| Your own GPU machine | The audio, over SSH, to a computer you run | More settings… |
-| Cloud transcription | The audio, to the service you pick | Settings → Models |
-| Sorting with Claude | About 1,000 words of each lecture whose name doesn't already give its class | More settings… |
+| Your own GPU machine | The audio and its draft, with terms from the class's word list and slides, over SSH, to a computer you run | More settings… |
+| Cloud transcription | The audio, with up to 40 terms from the class's word list and slides, to the service you pick | Settings → Models |
+| Sorting with Claude | About 1,000 words of each lecture whose name doesn't already give its class, with its name, time and length, and a short description of your classes | More settings… |
 | Study notes from Claude | The transcript's text, never the audio | More settings… |
 | Canvas | Your access token, to your school's Canvas | Settings → Integrations |
 | Google Calendar | A read-only request for your events | Schedule |
@@ -124,7 +125,7 @@ Below are their published word error rates: the share of words a transcript gets
 
 A lecture is like the TED talks in content and like the far-field test in sound, and it can be harder than both. The far-field score averages four conditions, from close up (3.6%, Nano 4.0%) to the noisiest rooms (16.3%, Nano 27.6%).
 
-These are the models’ published GPU scores, not a run of Lectern’s pipeline. On 17 real lectures (11.4 hours, recorded from a student’s seat) the draft gets 12.3% of the words wrong and the accurate pass with Cohere 2.0 gets 9.2%. In version 0.0.18 that was 13.5% and 15.2%. This is measured against what most of five speech models heard on the room’s own microphone, which nobody has checked by ear. The [accuracy notes](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) say how that was measured, what was tried on the sound, and how to score a model on your clips.
+These are the models’ published GPU scores, not a run of Lectern’s pipeline. On 17 real lectures (11.4 hours, recorded from a student’s seat) the draft gets 12.3% of the words wrong and the accurate pass with Cohere 2.0 gets 9.2%. In version 0.0.18 that was 13.5% and 15.2%. This is measured against what most of five speech models heard on the room’s own microphone, which nobody has checked by ear. The accurate pass was scored on a GPU machine; four of the lectures were also run on a Mac and came out about the same (5.0% against 5.1%). The [accuracy notes](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) say how that was measured, what was tried on the sound, and how to score a model on your clips.
 
 [^wer]: Capitals, punctuation and fillers such as "um" don't count. Rules: Srivastav et al., [Open ASR Leaderboard](https://arxiv.org/abs/2510.06961), 2026, and Mack et al., [cohere-transcribe-2.0](https://arxiv.org/abs/2612.19230), 2026.
 [^ted]: Hernandez et al., [TED-LIUM 3](https://doi.org/10.1007/978-3-319-99579-3_21), 2018. Scores: [Mack et al., 2026](https://arxiv.org/abs/2612.19230), Table 14.

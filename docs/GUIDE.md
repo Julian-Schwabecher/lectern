@@ -13,8 +13,11 @@ or the terminal, or drop in an audio file. The same Mac transcribes it with
 speaker labels whenever it's awake.
 Recording, transcription and speaker labelling all run on the Mac. By default the Meetings
 folder is in your own iCloud Drive, so iCloud syncs the audio and the transcripts to your other
-devices; **This Mac only** in Set up… keeps them off iCloud. The audio goes anywhere else only if
-you name a GPU machine in More settings… (`ACCURATE_HOST`):
+devices. **This Mac only** in Set up… puts them in `~/Documents/Lectern` instead, which stays off
+iCloud unless iCloud syncs your Documents folder. With **Another folder**, they are wherever that
+folder is: in a Dropbox or Google Drive folder, that service gets a copy. A change of folder counts
+for new recordings; the ones you have stay where they are. Apart from that folder, the
+audio leaves the Mac only if you name a GPU machine in More settings… (`ACCURATE_HOST`):
 then the accurate pass runs there, and the audio goes there over SSH. A cloud client
 in **Settings → Models** is the other way audio can leave: the pass you assign it to is
 sent to that API, and speaker labels still run on this Mac.
@@ -523,7 +526,10 @@ labs, office hours and the like are left out.
     **Connect** checks the token and lists your active classes. **Make word lists** then
     pulls each class's syllabus, files and pages onto this Mac and writes
     `Vocab/<course code>.txt` with `@match` names and the terms that appear in only that class.
-    **Settings → Dictionary** lists those terms.
+    **Settings → Dictionary** lists those terms. Canvas writes terms only, with no misheard versions,
+    so with the default Cohere models these lists help Lectern sort recordings but don't change the
+    words of a transcript. Add the misheard versions you see after a colon. Canvas doesn't write an
+    `@folder:` line either: add one if you want Instructor and Student labels.
     The documents themselves stay in `Meetings/Canvas/<class>/` (PDFs in `Slides/`, the rest in
     `Resources/`). The token is kept in
     `~/Library/Application Support/Lectern/canvas-token.json` (readable only by you), and only

@@ -50,7 +50,7 @@ The window tags an accurate model **tight** when less than 6 GB would be left af
 
 The memory of the two Cohere rows is the most the whole pass took on an M3 Mac, on a lecture of 26 minutes for Nano and one of 40 for 2.0. The figures for Qwen3-ASR come from short clips, and a whole lecture takes more: the 0.6B 4-bit build took 2.8 GB.
 
-The languages in these rows are what each model can read. Lectern asks them for English; see [Languages](#languages).
+The languages in these rows are what each model can read. Which of them Lectern asks for English is under [Languages](#languages).
 
 Sources for the rows that are not this pipeline's own table: FluidAudio's Parakeet Ultra and Redux notes and the 110M model card; mlx-qwen3-asr's 100-clip LibriSpeech sample (September 2026); an M5 MLX memory benchmark for the 1.7B peaks (4-bit 2.5 GB, 8-bit 3.3 GB, bf16 4.8 GB). Published GPU scores and Lectern's own measurements are on [Accuracy](accuracy.html). A published GPU score is not a Lectern Mac-pipeline run unless the source says so.
 
@@ -101,7 +101,9 @@ The audio leaves the Mac for the assigned pass. Check your school's rules before
 
 Once Lectern.app is built, Set up… downloads the models the current choice needs, and waits until they are ready. A later change on this page downloads the new choice. No Hugging Face token is needed.
 
-Models are the biggest use of storage Lectern makes: about 5.4 GB on a 16 GB Mac and about 2 GB on an 8 GB Mac, with the Python tools. To free storage, remove the downloads the current choice does not need. The memory figures in the tables above are not download sizes: Cohere Transcribe 2.0 downloads 4.3 GB and Nano 0.9 GB.
+The models take storage: about 5.4 GB on a 16 GB Mac and about 2 GB on an 8 GB Mac, with the Python tools. Your recordings come on top, about 45 MB an hour, kept in `Meetings/Processed/` until you delete them. To free storage, remove model downloads the current choice does not need, or recordings you no longer want to play. Keep the recording of a lecture that is still a draft: the accurate pass needs it.
+
+Download sizes differ from the memory figures in the accurate-pass table. Cohere Transcribe 2.0 downloads 4.3 GB. Nano downloads 0.6 GB for the draft and another 0.9 GB for the accurate pass.
 
 **On this Mac** lists what is already downloaded: the draft, the accurate pass, speaker labels, lecture naming, and leftovers from older models. Each row shows the size and whether the current choice still needs it. **Remove** deletes one unused download. **Remove unused** deletes every download the current choice does not need. Models in use stay, except lecture naming, which can be removed. A removed model downloads again the next time it is needed.
 

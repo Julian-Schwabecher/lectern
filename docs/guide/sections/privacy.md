@@ -4,11 +4,13 @@ See what stays on the Mac, and which optional extras send data elsewhere.
 
 By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files. There is no subscription and no Lectern account.
 
-## Default: everything runs on this Mac {#default-everything-stays-on-this-mac}
+<span id="default-everything-stays-on-this-mac"></span>
+
+## Default: everything runs on this Mac
 
 With the defaults, every step from the microphone to the transcript runs on this Mac:
 
-- Recording writes the audio into Lectern's folder. If that folder is in iCloud Drive, as it is by default, your iCloud holds a copy of everything in it: recordings, transcripts, word lists, Canvas documents, and slide decks.
+- Recording writes the audio into Lectern's folder. If that folder is in iCloud Drive, as it is by default, your iCloud holds a copy of everything in it: recordings, transcripts, word lists, Canvas documents, and slide decks. The same goes for a Dropbox or Google Drive folder you chose with **Another folder**: that service gets a copy. If you change the folder later, only new recordings go to the new one. The ones you have stay where they are until you move or delete them.
 - The live draft, the fast draft, and the overnight accurate pass all run here. See [How transcription works](pipeline.html).
 - Speaker labels run here, including when a cloud client writes the words.
 - Lecture naming uses Qwen3-0.6B on this Mac. Nothing leaves the Mac for that topic line.

@@ -57,7 +57,7 @@ By default, audio and transcripts stay on this Mac, or in your own iCloud Drive 
 
 A released Lectern checks for a newer GitHub release about once an hour and installs it by itself. If a recording is in progress, the relaunch waits until that recording has been saved.
 
-To check now, open **Settings → General → Check for Updates…** (⌘,), or use **Check for Updates…** in the Lectern menu. The prompt shows that version's [release notes](../releases/index.html).
+To check now, open **Settings → General → Check for Updates…** (⌘,), or use **Check for Updates…** in the Lectern menu. The prompt shows that version's release notes.
 
 ## If install stops
 

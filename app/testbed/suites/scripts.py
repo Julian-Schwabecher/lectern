@@ -1210,7 +1210,8 @@ def broken(page: Path, link: str, ids: dict[Path, set]) -> str:
     target = ((base or page.parent) / unquote(parts.path)).resolve() if parts.path or base else page
     if target.is_dir() and DOCS in [target, *target.parents]:
         target /= "index.html"
-    if not target.exists():
+    # A Mac's disk ignores upper and lower case in a name, GitHub Pages does not.
+    if not target.exists() or not all(t.name in os.listdir(t.parent) for t in (target, *target.parents) if REPO in t.parents):
         return f"{page.relative_to(REPO)}: {link} is not there"
     if parts.fragment and target in ids and unquote(parts.fragment) not in ids[target]:
         return f"{page.relative_to(REPO)}: {link} has no such heading"
@@ -1271,12 +1272,29 @@ def docs_check(box: Box):
 
 @case("package", "release-pages-are-rendered")
 def release_pages(box: Box):
-    "Every release notes page and the list of releases are what tools/build_releases.py makes of the Markdown notes and the dates in the update feed."
+    "Every release notes page and the list of releases are what tools/build_releases.py makes of the Markdown notes and the dates in the update feed. Notes for a version that is not out yet make no page."
     pages = shutil.copytree(DOCS / "releases", box.root / "repo/docs/releases")
+    box.write("repo/docs/releases/0.0.100.md", "# Lectern 0.0.100\n\nTODO\n")
     shutil.copy(DOCS / "appcast.xml", box.root / "repo/docs")
     for page in pages.glob("*.html"):
         page.unlink()
     box.run([RUN.python, copy_script(box, "tools/build_releases.py")])
+    (pages / "0.0.100.md").unlink()
     got, want = snapshot(pages), snapshot(DOCS / "releases")
     same(sorted(got), sorted(want), "files in docs/releases")
     same([n for n in got if got[n] != want[n]], [], "pages that are not what their Markdown gives")
+
+
+@case("package", "release-without-its-page")
+def release_without_page(box: Box):
+    "When the notes page can't be built, the feed stays as it was, so it names no page that is not there. The next try works."
+    command, repo = [*release(box), "0.0.100", "99"], box.root / "repo"
+    old = repo / "docs/releases/0.0.5.md"
+    notes = old.read_bytes()
+    old.write_bytes("# Lectern 0.0.5\n\nCafé\n".encode("latin-1"))
+    expect("could not be built" in box.run(command, ok=False).stderr, "it does not say what went wrong")
+    same((repo / "docs/appcast.xml").read_bytes(), (DOCS / "appcast.xml").read_bytes(), "the feed")
+    old.write_bytes(notes)
+    box.run(command)
+    same(feed(repo / "docs/appcast.xml")[-1]["version"], "0.0.100", "the newest version in the feed")
+    expect((repo / "docs/releases/0.0.100.html").exists(), "there is no page")
