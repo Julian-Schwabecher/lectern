@@ -719,7 +719,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                 NSBezierPath(ovalIn: rect).fill()
                 return true
             }
-            if #available(macOS 27, *) { entry.preferredImageVisibility = .visible }
+            entry.keepImage()
             entry.state = ClassColours.index(cls) == i ? .on : .off
         }
         let holder = NSMenuItem(title: "Colour", action: nil, keyEquivalent: "")
@@ -862,7 +862,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             i.representedObject = value
             if let value, action == #selector(recordNamed(_:)) {
                 i.image = classDot(value)
-                if #available(macOS 27, *) { i.preferredImageVisibility = .visible }
+                i.keepImage()
             }
         }
         if !live().recording.isEmpty {

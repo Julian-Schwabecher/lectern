@@ -209,7 +209,7 @@ final class RecordConsole: NSObject {
             for name in names {
                 classes.addItem(withTitle: name)
                 classes.lastItem?.image = classDot(name)
-                if #available(macOS 27, *) { classes.lastItem?.preferredImageVisibility = .visible }
+                classes.lastItem?.keepImage()
             }
             classes.menu?.addItem(.separator())
             classes.addItem(withTitle: Self.oneOff)

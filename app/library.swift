@@ -164,7 +164,9 @@ final class ReaderHeader: NSView {
         title.isSelectable = true
         tabs.controlSize = .small
         tabs.selectedSegment = 0
+        #if compiler(>=6.4)   // comes with the SDK of macOS 27, and app/build.sh also works with that of 26
         if #available(macOS 27, *) { tabs.role = .tabs }
+        #endif
         play.image = Self.playSymbol(false)
         for l in [time, total] { l.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .regular) }
         total.alignment = .right

@@ -64,6 +64,15 @@ func classDot(_ cls: String, size: CGFloat = 9) -> NSImage {
     }
 }
 
+extension NSMenuItem {
+    /// macOS 27 leaves the pictures of a menu out, unless an item says that its own means something, as a class's dot does.
+    func keepImage() {
+        #if compiler(>=6.4)   // comes with the SDK of macOS 27, and app/build.sh also works with that of 26
+        if #available(macOS 27, *) { preferredImageVisibility = .visible }
+        #endif
+    }
+}
+
 /// The dot of a selected row, where the colour itself would be hard to see on the accent colour.
 func whiteDot(size: CGFloat) -> NSImage {
     NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
