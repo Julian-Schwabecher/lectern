@@ -37,7 +37,8 @@ func factoryResetSetup() -> Setup {
     else { s.save = "folder" }
     s.meetingsDir = current
     if let catalog = loadModelCatalog() {
-        let rec = recommendedPair(catalog)
+        // The home machine is being cleared, so the pick is for this Mac: the saved agents still name the old one.
+        let rec = recommendedPair(catalog, host: "")
         s.fastModel = rec.fast
         s.accurateModel = rec.accurate
         s.modelLevel = rec.level

@@ -1,0 +1,89 @@
+# Builds Lectern and runs its tests on GitHub's Macs (free for a public repository), so they don't have to run
+# on the Mac being worked on. Every push to any branch starts it; a newer push to the same branch replaces it.
+#   gh run watch                         follow the run
+#   gh run download <run-id>             the logs, reports and window pictures
+#   gh workflow run mac-tests.yml --ref <branch>     start one by hand
+# Not here: anything that needs the speech models, a microphone, or the lecture clips.
+name: Mac tests
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore: ["README.md", "docs/GUIDE.md", "docs/guide/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test
+    # Not xcode-27: on GitHub's macOS 27 image Apple's accurate text recognition fails on every picture
+    # (checked 2026-12-21), and the timetable photo tests need it.
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      REPORTS: ${{ github.workspace }}/ci-reports
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare the Mac
+        run: |
+          mkdir -p "$REPORTS"
+          # The test timetables are in Toronto time.
+          sudo systemsetup -settimezone America/Toronto >/dev/null 2>&1 || true
+          date; sw_vers; swiftc --version; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          brew install --quiet ffmpeg poppler
+
+      - name: Build
+        id: build
+        run: app/build.sh --build-only
+
+      # Each group runs even when an earlier one failed, so one run shows everything that is broken.
+      - name: Self-test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: app/selftest.sh 2>&1 | tee "$REPORTS/selftest.log"
+
+      - name: Schedules and pipeline
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: app/testbed.sh --suite parser --suite pipeline 2>&1 | tee "$REPORTS/testbed.log"
+
+      - name: Recording a file through the mic recorder
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: UITEST_OUT="$REPORTS/flow" app/uitest.sh flow --fast --no-transcribe 2>&1 | tee "$REPORTS/flow.log"
+
+      - name: Clicking through the window
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: UITEST_OUT="$REPORTS/ui" app/uitest.sh ui 2>&1 | tee "$REPORTS/ui.log"
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "### Failed checks"
+            echo '```'
+            grep -hE '^(FAIL|FAILED)|FAILED$|^testbed:' "$REPORTS"/*.log || echo "none"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports
+          path: |
+            ci-reports
+            app/testbed/results/summary.json
+          retention-days: 7
+          if-no-files-found: ignore
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}
