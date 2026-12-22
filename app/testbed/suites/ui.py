@@ -4,6 +4,7 @@ A case is a script. Cases in one group share a process, so the window opens once
 restarts the app or changes settings gets a process of its own.
 """
 import json
+import platform
 import shutil
 import time
 from functools import partial
@@ -103,6 +104,8 @@ def tidy(report: dict) -> None:
 CAPTION = "the caption under Naming scheme on Models is one line tall and needs two, so its last words are cut off"
 CUT = {("models", "default"): CAPTION, ("models", "large"): CAPTION, ("models", "small"): CAPTION,
        ("overview", "small"): "the last line under Record now is cut off"}
+if int(platform.mac_ver()[0].split(".")[0]) < 27:
+    CUT = {("models", "large"): CAPTION}   # macOS 26 breaks these lines elsewhere, and the others fit
 for page in PAGES:
     for size, wh in (("default", "900x640"), ("small", "720x480"), ("large", "1500x950")):
         ui(f"layout-{page.lower()}-{size}", [f"resize {wh}", f"page {page}", "audit", "resize 900x640"],

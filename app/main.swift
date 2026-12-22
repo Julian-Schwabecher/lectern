@@ -3367,6 +3367,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let s = text.lowercased()
             return s.contains("no display") || s.contains("no window") || s.contains("not allowed")
                 || s.contains("permission") || s.contains("no app available")
+                || s.contains("connection being interrupted")   // macOS dropped the capture itself, as on a busy cloud Mac
         }
 
         guard SystemAudioCapture.allowed else {

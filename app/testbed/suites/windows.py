@@ -1049,7 +1049,8 @@ def lecture_seek(box: Box):
     limits(box)
     drive(box, "page Lectures", "open-lecture 0", "enabled Play", "seek-word", "click Pause", "enabled Play")
     steps = load_json(next(box.out.glob("window-*/go/steps.json")))["steps"]
-    same(steps[-3]["note"], "seek 1.50 player 1.50", "the word's time and the player's")
+    # `seek-word` itself fails when the player is more than 0.3 s away. It may be a moment past the word already.
+    expect(steps[-3]["note"].startswith("seek 1.50 player 1.5"), f"the word's time and the player's: {steps[-3]['note']}")
 
 
 @case("windows", "lecture-notes", known="the Notes button does nothing visible: the page keeps showing the transcript (and Copy then takes the notes)")
