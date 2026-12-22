@@ -370,6 +370,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var micInputUIDs: [String] = []
     private let micVolumeSlider = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
     private let micVolumeLabel = valueLabel("—")
+    private let micModeLabel = valueLabel(MicMode.standard.title)
     private let audioQualityPopup = NSPopUpButton()
     private let hotkeyButton = HotkeyRecorderButton()
     private let hotkeyClearButton = glassButton("Clear", target: nil, action: nil)
@@ -407,6 +408,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     /// What only the app knows: the recording in progress, its last message, the next class.
     var live: () -> (recording: String, message: String, next: String) = { ("", "", "") }
+    /// What the app last said about the accurate pass, for Activity: that it runs, how it ended, or why it did not
+    /// start. Today can have something more urgent to say.
+    var passMessage: () -> String = { "" }
     var liveClass: () -> LiveClass = { LiveClass() }
     /// dB of the sound arriving now.
     var liveLevel: () -> Float = { -160 }
@@ -2425,6 +2429,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                           accessory: hstack([micVolumeSlider, micVolumeLabel], spacing: 8)), separatorInset: 48)
         audio.add(formRow("Quality", subtitle: "The Inbox recording. Standard is 96 kbps, enough for a lecture.",
                           icon: IconTile("waveform", color: .systemPurple), accessory: audioQualityPopup), separatorInset: 48)
+        audio.add(formRow("Microphone mode", subtitle: "Voice Isolation can filter out a lecturer across the room. macOS has the choice in Control Center.",
+                          icon: IconTile("person.wave.2.fill", color: .systemTeal),
+                          accessory: hstack([micModeLabel, glassButton("Change…", target: self, action: #selector(chooseMicMode))], spacing: 8)), separatorInset: 48)
         page.section("Audio", audio)
         let hotkeys = CardView()
         hotkeys.add(formRow("Start recording",
@@ -2532,6 +2539,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         menuBarEditorWindow?.sync()
         syncMicInputPopup()
         syncMicVolume()
+        micModeLabel.stringValue = MicMode.current.title
         if let i = AudioPref.qualities.firstIndex(where: { $0.id == AudioPref.quality }) {
             audioQualityPopup.selectItem(at: i)
         }
@@ -2992,6 +3000,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         MicInput.setInputVolume(micVolumeSlider.floatValue)
         micVolumeLabel.stringValue = "\(Int((micVolumeSlider.floatValue * 100).rounded()))%"
     }
+
+    @objc private func chooseMicMode() { MicMode.choose() }
 
     @objc private func pickAudioQuality() {
         let id = audioQualityPopup.selectedItem?.representedObject as? String ?? "standard"

@@ -33,7 +33,7 @@ Under the card are today's classes in order. A class that was recorded opens its
 
 While either mode is recording, the menu bar icon turns into a red dot with the elapsed time. System audio also shows `Mac` beside the time, and the menu names the mode. Click the icon, then **Stop & save**. The file lands in `Inbox/`.
 
-The menu has no status line. A message that needs seeing, such as an unsaved recording, no microphone access, no permission to record system audio, a failed save, or a recording cut short by the lid, appears as a ⚠ item that opens the app.
+The menu has no status line. A message that needs seeing, such as an unsaved recording, no microphone access, no permission to record system audio, a failed save, Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item that opens the app.
 
 **Settings → General → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open **Customize menu…** to edit which commands the menu offers. **Stop & save** stays on the recording menu even if every other item is off. If **Open Lectern** is off the menu, the Dock icon and the app window still open Lectern. The rest of those choices are on [Settings](settings.html).
 
@@ -45,7 +45,7 @@ Lectern never starts a recording on its own. The Mac will not idle-sleep while a
 
 The first **Record** asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. If access was denied, Lectern opens System Settings → Privacy & Security → Microphone and does not start.
 
-The menu under the class on **Today** names the microphone Lectern will use, and changes it. Input volume and quality are in **Settings → Recording**. Quality is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). Standard is enough for a lecture.
+The menu under the class on **Today** names the microphone Lectern will use, and changes it. Input volume, quality and the [microphone mode](#microphone-mode) are in **Settings → Recording**. Quality is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). Standard is enough for a lecture.
 
 A microphone recording is written as a `.caf` while the class is going, so the live draft can read it. **Stop & save** converts it to `.m4a` and moves it into the Inbox.
 
@@ -95,6 +95,12 @@ Two further guards apply to either mode:
 
 - If the Mac goes to sleep for any other reason, the recording is stopped and saved first.
 - After 10 seconds of absolute silence (muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. For a microphone recording the status text says `No audio is reaching the mic: is the lid closed or the input muted?`. Silent spans are still written into the capture sidecar. There is no alert sound.
+
+### Microphone mode
+
+macOS has a microphone mode for each app: Standard, Wide Spectrum, or Voice Isolation. Voice Isolation is made for calls: it keeps the voice nearest to the Mac and filters out everything else. In a class that can remove the lecturer, who is across the room.
+
+When Voice Isolation is on while the microphone records, **Today** and the menu bar say so. Click **Microphone mode…** on **Today**, then pick Standard or Wide Spectrum. **Settings → Recording → Microphone mode** shows the mode and opens the same choice. Lectern cannot pick it for you, and on some versions of macOS the choice is only there while something records.
 
 ## Shortcuts
 

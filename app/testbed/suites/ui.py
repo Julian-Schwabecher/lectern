@@ -7,11 +7,12 @@ import json
 import os
 import re
 import shutil
+import threading
 import time
 from functools import partial
 from pathlib import Path
 
-from bed import CASES, RESULTS, RUN, Box, Case, Skip, Stuck, case, expect, ffmpeg, judge, load_json, same
+from bed import CASES, RESULTS, RUN, Box, Case, Skip, Stuck, case, expect, ffmpeg, judge, load_json, same, tone
 from suites.lectures import LECTURES, seed
 
 SET = ["-reminderOn", "YES", "-reminderMinutes", "10"]
@@ -24,7 +25,7 @@ PAGES = {
 }
 PANES = {   # of the Settings window
     "General": ["Show Lectern in the menu bar", "Advanced settings…", "Factory reset…", "Folders"],
-    "Recording": ["Input volume", "Quality", "Record reminder", "Edit naming scheme…"],
+    "Recording": ["Input volume", "Quality", "Microphone mode", "Record reminder", "Edit naming scheme…"],
     "Models": ["Recommended for this Mac", "Cohere Transcribe 2.0 Nano", "Cloud clients", "Draft marketplace"],
     "Dictionary": ["Calculus", "derivative", "Refresh from documents"],
     "Integrations": ["Drop an export here", "Canvas URL", "Access token"],
@@ -247,7 +248,6 @@ def reset_cancelled(box: Box):
 
 @alone("record-and-stop", "Record on Today makes a recording in the Inbox, and Stop saves it.")
 def record_and_stop(box: Box):
-    from bed import tone
     sound = tone(box.root / "tone.wav", 20)
     report = click_through(box, {"rec": ["page Today", "record", "until 5 Stop & save", "wait 1500", "mark deadline", "stop",
                                          "until 5 Automatic", "enabled Record"]},
@@ -257,6 +257,38 @@ def record_and_stop(box: Box):
     same(len(saved), 1, "recordings in the Inbox")
     marks = [f for f in box.files(box.inbox) if f.endswith(".marks.json")]
     same([m["label"] for m in load_json(box.inbox / marks[0])["marks"]] if marks else [], ["deadline"], "marks")
+
+
+@alone("voice-isolation", "A lecture recorded with Voice Isolation on says so, opens the choice, and stops saying it once it is off.")
+def voice_isolation(box: Box):
+    mode = box.write("mic-mode", "voice_isolation")
+    asked = mode.with_name("mic-mode.asked")
+
+    def user():
+        "Picks Standard once Control Center would be open."
+        while not asked.exists():
+            time.sleep(0.05)
+        mode.write_text("standard")
+
+    threading.Thread(target=user, daemon=True).start()
+    report = click_through(box, {"rec": [
+        "open-window", "page Today", "refute Voice Isolation is on", "record", "until 5 Voice Isolation is on", "menu",
+        "audit", "click Microphone mode…", "wait 2500", "refute Voice Isolation is on", "refute Microphone mode…", "stop"]},
+        env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30), "LECTERN_TEST_MIC_MODE": mode})["rec"]
+    passed(report)
+    expect(re.search(r"Voice Isolation is on(?! *\.)", note(report, "menu")), f"the menu does not say it: {note(report, 'menu')}")
+    same(faults(next(report["folder"].glob("*.audit.json"))), {}, "layout faults")
+
+
+@alone("microphone-mode", "Settings names the microphone mode and opens the choice. Another mode than Voice Isolation is no warning.")
+def microphone_mode(box: Box):
+    mode = box.write("mic-mode", "wide_spectrum")
+    report = click_through(box, {"mode": [
+        "open-window", "page Recording", "sees Wide Spectrum", "click Change…", "close",
+        "page Today", "record", "until 5 Stop & save", "wait 1500", "refute Voice Isolation is on", "stop"]},
+        env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30), "LECTERN_TEST_MIC_MODE": mode})["mode"]
+    passed(report)
+    expect(mode.with_name("mic-mode.asked").exists(), "Change… did not open the choice")
 
 
 @alone("many-lectures", "With 400 lectures the list still opens and searches without a long wait.", timeout=120)

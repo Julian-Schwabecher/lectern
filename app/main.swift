@@ -1696,8 +1696,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let next = slots.filter { $0.start > now }.min { $0.start < $1.start }
             let asks = UserDefaults.standard.bool(forKey: "reminderOn") && next != nil
                 ? ", asks at \(stamp(next!.start.addingTimeInterval(reminderFrom), "HH:mm"))" : ""
-            return (isRecording ? recordingCaption() : "", status, next.map { $0.label + asks } ?? "")
+            return (isRecording ? recordingCaption() : "", message, next.map { $0.label + asks } ?? "")
         }
+        w.passMessage = { [unowned self] in self.status.localizedCaseInsensitiveContains("accurate pass") ? self.status : "" }
         w.upcomingSlots = { [unowned self] in
             let now = Date()
             // A class that is over has nothing left to record. It is missed or it is in Lectures.
@@ -3785,7 +3786,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case MenuBarPref.problemID:
                 let problem = m.addItem(withTitle: "⚠  " + problemMenuTitle(),
                                         action: #selector(showStatus), keyEquivalent: "")
-                problem.toolTip = status
+                problem.toolTip = message
             case MenuBarPref.openID:
                 m.addItem(withTitle: "Open Lectern", action: #selector(showStatus), keyEquivalent: "")
             case MenuBarPref.quitID:
@@ -4388,6 +4389,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refresh()
     }
 
+    /// What Today and the menu bar say: `status`, or that Voice Isolation is on while a microphone records. That is
+    /// not put into `status`, where it would keep out worse news.
+    private var message: String { MicMode.shown(status, isolated: recorder != nil && MicMode.current == .voiceIsolation) }
+
     /// Sidecar beside the audio: `lecture.m4a` → `lecture.marks.json`.
     private func marksURL(for audio: URL) -> URL {
         audio.deletingPathExtension().appendingPathExtension("marks.json")
@@ -4724,7 +4729,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// mic, a failed save and a recording cut short by the lid would otherwise go unnoticed. A running accurate pass
     /// is progress, not a warning.
     private var statusIsProblem: Bool {
-        let s = status
+        let s = message
         guard !s.isEmpty else { return false }
         if s.contains("stopped because") { return true }
         if s.hasPrefix("Saved") { return false }
@@ -4739,7 +4744,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let needles = [
             "unsaved recording", "access denied", "needs permission", "No microphone",
             "Microphone stopped", "Could not", "No app is open", "Pick an app to record",
-            "No audio is reaching", "No audio is playing", "FAILED", "failed",
+            "No audio is reaching", "No audio is playing", "Voice Isolation is on", "FAILED", "failed",
             "did not install", "Python is missing", "transcriber is missing",
             "no app available", "System audio stopped",
         ]
@@ -4748,12 +4753,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Short status-menu title. The full sentence stays in the window.
     private func problemMenuTitle() -> String {
-        let s = status
+        let s = message
         if s.contains("unsaved recording") { return "Unsaved recordings…" }
         if s.hasPrefix("Microphone access denied") { return "Microphone access needed" }
         if s.hasPrefix("System audio needs permission") { return "System audio access needed" }
         if s == "No microphone found" { return "No microphone found" }
         if s.hasPrefix("Microphone stopped") { return "Microphone stopped" }
+        if s == MicMode.warning { return "Voice Isolation is on" }
         if s.hasPrefix("Could not start recording") { return "Could not start recording" }
         if s.hasPrefix("Could not list apps") { return "Could not list apps" }
         if s.hasPrefix("No app is open") { return "No app to record" }

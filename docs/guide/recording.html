@@ -61,6 +61,7 @@
 <a href="#one-off-recordings">One-off recordings</a>
 <a href="#marks">Marks</a>
 <a href="#audio-input-and-the-lid">Audio input and the lid</a>
+<a class="sub" href="#microphone-mode">Microphone mode</a>
 <a href="#shortcuts">Shortcuts</a>
 <a href="#dropped-files">Dropped files</a>
 <a class="sub" href="#recording-from-terminal">Recording from Terminal</a>
@@ -79,13 +80,13 @@
 <p>While a lecture records, that card shows the running time, the sound arriving, the three marks, and the words as they are transcribed. The sound is a row of moving bars: tall while someone speaks, flat when nothing reaches the microphone. <strong>Add slides…</strong> attaches a PDF or PowerPoint deck to that recording. Attach lecture slides there, not by dropping the deck: a PDF dropped on the window is read as a timetable. <strong>Stop &amp; save</strong> ends it.</p>
 <p>Under the card are today&#x27;s classes in order. A class that was recorded opens its transcript. A class that ended with no recording offers <strong>Add recording…</strong>, for a classmate&#x27;s file. Lectern does not start that recording on its own. See <a href="schedule.html">Schedule and reminders</a>.</p>
 <p>While either mode is recording, the menu bar icon turns into a red dot with the elapsed time. System audio also shows <code>Mac</code> beside the time, and the menu names the mode. Click the icon, then <strong>Stop &amp; save</strong>. The file lands in <code>Inbox/</code>.</p>
-<p>The menu has no status line. A message that needs seeing, such as an unsaved recording, no microphone access, no permission to record system audio, a failed save, or a recording cut short by the lid, appears as a ⚠ item that opens the app.</p>
+<p>The menu has no status line. A message that needs seeing, such as an unsaved recording, no microphone access, no permission to record system audio, a failed save, Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item that opens the app.</p>
 <p><strong>Settings → General → Menu bar</strong> can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open <strong>Customize menu…</strong> to edit which commands the menu offers. <strong>Stop &amp; save</strong> stays on the recording menu even if every other item is off. If <strong>Open Lectern</strong> is off the menu, the Dock icon and the app window still open Lectern. The rest of those choices are on <a href="settings.html">Settings</a>.</p>
 <p>Lectern never starts a recording on its own. The Mac will not idle-sleep while a recording is running.</p>
 <h2 id="microphone-recording">Microphone recording</h2>
 <p><strong>Record</strong> on the menu bar, <strong>Record</strong> in the window, and the global shortcut all start a microphone recording. Use this for a class in the room.</p>
 <p>The first <strong>Record</strong> asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. If access was denied, Lectern opens System Settings → Privacy &amp; Security → Microphone and does not start.</p>
-<p>The menu under the class on <strong>Today</strong> names the microphone Lectern will use, and changes it. Input volume and quality are in <strong>Settings → Recording</strong>. Quality is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). Standard is enough for a lecture.</p>
+<p>The menu under the class on <strong>Today</strong> names the microphone Lectern will use, and changes it. Input volume, quality and the <a href="#microphone-mode">microphone mode</a> are in <strong>Settings → Recording</strong>. Quality is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). Standard is enough for a lecture.</p>
 <p>A microphone recording is written as a <code>.caf</code> while the class is going, so the live draft can read it. <strong>Stop &amp; save</strong> converts it to <code>.m4a</code> and moves it into the Inbox.</p>
 <p>Keep the lid open for a microphone recording of a class in the room. Closing the lid ends that recording; see <a href="#audio-input-and-the-lid">Audio input and the lid</a>.</p>
 <h2 id="system-audio">System audio</h2>
@@ -109,6 +110,9 @@
 <p>Closing the lid always ends a microphone recording. A MacBook disconnects its built-in mic in hardware when the lid closes, so anything recorded after that would be digital silence. Lectern checks the lid once a second while the microphone is recording and, when it closes, stops and saves to the Inbox exactly as <strong>Stop &amp; save</strong> would.</p>
 <p>Two further guards apply to either mode:</p>
 <ul><li>If the Mac goes to sleep for any other reason, the recording is stopped and saved first.</li><li>After 10 seconds of absolute silence (muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. For a microphone recording the status text says <code>No audio is reaching the mic: is the lid closed or the input muted?</code>. Silent spans are still written into the capture sidecar. There is no alert sound.</li></ul>
+<h3 id="microphone-mode">Microphone mode</h3>
+<p>macOS has a microphone mode for each app: Standard, Wide Spectrum, or Voice Isolation. Voice Isolation is made for calls: it keeps the voice nearest to the Mac and filters out everything else. In a class that can remove the lecturer, who is across the room.</p>
+<p>When Voice Isolation is on while the microphone records, <strong>Today</strong> and the menu bar say so. Click <strong>Microphone mode…</strong> on <strong>Today</strong>, then pick Standard or Wide Spectrum. <strong>Settings → Recording → Microphone mode</strong> shows the mode and opens the same choice. Lectern cannot pick it for you, and on some versions of macOS the choice is only there while something records.</p>
 <h2 id="shortcuts">Shortcuts</h2>
 <p><strong>Settings → Recording → Hotkeys</strong> can set a global shortcut that starts a microphone recording while another app is in front. There is no global shortcut by default. Click the control, press a shortcut that includes Control, Option, or Command, and it is saved. <strong>Clear</strong> removes it.</p>
 <p>The same shortcut stops and saves if a recording is already running. A shortcut that is only a modifier, or a key with no Control, Option, or Command, is refused. If another app already holds the shortcut, Settings says so and keeps the previous one. Lectern registers it with Carbon, so Accessibility permission is not needed.</p>
@@ -144,6 +148,7 @@
 <a href="#one-off-recordings">One-off recordings</a>
 <a href="#marks">Marks</a>
 <a href="#audio-input-and-the-lid">Audio input and the lid</a>
+<a class="sub" href="#microphone-mode">Microphone mode</a>
 <a href="#shortcuts">Shortcuts</a>
 <a href="#dropped-files">Dropped files</a>
 <a class="sub" href="#recording-from-terminal">Recording from Terminal</a>

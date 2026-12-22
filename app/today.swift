@@ -120,6 +120,7 @@ final class RecordConsole: NSObject {
     private let detail = wrappingLabel("", size: 12, color: .secondaryLabelColor)
     private let source = NSPopUpButton()
     private let message = wrappingLabel("", size: 12, color: .secondaryLabelColor)
+    private lazy var micMode = linkButton("Microphone mode…", target: self, action: #selector(micModeClicked))
 
     private let name = label("", size: 22, weight: .semibold)
     private let clock = label("", size: 22, weight: .medium)
@@ -333,7 +334,8 @@ final class RecordConsole: NSObject {
         let top = hstack([words, clock, stop], spacing: 16)
         top.distribution = .fill
         level.setContentHuggingPriority(.init(1), for: .horizontal)
-        let head = vstack([top, level, message], spacing: 12)
+        let head = vstack([top, level, message, micMode], spacing: 12)
+        head.setCustomSpacing(4, after: message)
         for v in [top, level, message] as [NSView] { v.widthAnchor.constraint(equalTo: head.widthAnchor).isActive = true }
         card.add(head, vertical: 16, horizontal: 18)
 
@@ -377,6 +379,7 @@ final class RecordConsole: NSObject {
         clock.setAccessibilityLabel("Recorded so far")
         message.stringValue = l.message
         message.isHidden = l.message.isEmpty
+        micMode.isHidden = l.message != MicMode.warning
         message.textColor = textShade(light: 0xB45309, dark: 0xFFB45C)
         if now.marks.count != madeCount {
             madeCount = now.marks.count
@@ -398,6 +401,7 @@ final class RecordConsole: NSObject {
         owner.onMark(label)
         syncRecording()
     }
+    @objc private func micModeClicked() { MicMode.choose() }
     @objc private func addSlidesClicked() { owner.onAddSlides(); syncRecording() }
     @objc func stopClicked() {
         guard !owner.justPressedRecord else { return }

@@ -301,7 +301,7 @@ In **Settings**:
   New Access Token), lists the classes that token can see, and writes a word list per class
   from the syllabus, files and pages. A word two classes share is left out.
   The class list can collapse. **Remove** drops a Canvas course that is not a class.
-- **Recording:** the audio input, its volume, recording quality, a global shortcut that starts a
+- **Recording:** the audio input, its volume, recording quality, the microphone mode, a global shortcut that starts a
   recording, whether this Mac asks to record when a class starts,
   how long after the start it asks (10 minutes by default), and **Naming scheme**
   for lecture names. **Edit naming scheme…** opens an editor where the name is a string: type static text and drag in blocks such as Date or Content. **Automatic** uses this
@@ -317,8 +317,8 @@ In **Settings**:
   downloaded models, and the recordings folder stay.
 
 The menu has no status line. A message that needs seeing, such as unsaved recordings, no
-microphone access, no permission to record system audio, a failed save or a recording
-cut short by the lid, appears as a ⚠ item that opens the app.
+microphone access, no permission to record system audio, a failed save, Voice Isolation, or a
+recording cut short by the lid, appears as a ⚠ item that opens the app.
 
 `app/build.sh` builds the app, installs it to `~/Applications` and opens it. Options:
 
@@ -372,6 +372,14 @@ mode and is not stopped by the lid. Two further guards:
   `⚠ no audio`. Silent spans are still written into the capture sidecar. There
   is no alert sound.
 
+**Voice Isolation can lose the lecturer.** macOS has a microphone mode for each app: Standard,
+Wide Spectrum or Voice Isolation. Voice Isolation is made for calls: it keeps the voice nearest to
+the Mac and filters out everything else. In a class that can remove the lecturer, who is across the
+room. When it is on while the microphone records, **Today** and the menu bar say so, and **Microphone mode…** on **Today** opens
+the choice. **Settings → Recording → Microphone mode** shows the mode and opens the same choice.
+Pick Standard or Wide Spectrum. Lectern cannot pick it for you, and on some versions of macOS the
+choice is only there while something records.
+
 Keep the lid open for a microphone recording of a class in the room.
 
 Self-tests (not run by `app/build.sh`; run them after changing the app): Lectern
@@ -395,7 +403,8 @@ started without one of them.
   stops; `<name>.slot.json` beside the saved audio must hold that class slot.
 - `Lectern --selftest-mic-input <folder>` checks which microphone a lecture
   would use: Automatic prefers the built-in mic over AirPods, a USB desk mic
-  wins, and a Settings choice of AirPods is kept. Nothing is recorded.
+  wins, and a Settings choice of AirPods is kept. It also checks how the microphone
+  modes of macOS are read. Nothing is recorded.
 - `Lectern --selftest-menubar <folder>` writes what the menu bar shows idle
   and while a recording is drawn, including with the recording display off, the
   status item hidden, another icon, commands left off the menu, or a saved order.
