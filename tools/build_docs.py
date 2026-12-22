@@ -33,7 +33,7 @@ PAGES = [
         "title": "Install",
         "group": "Start",
         "kind": "Tutorial",
-        "blurb": "Download Lectern on an Apple Silicon Mac and finish Set up….",
+        "blurb": "Download Lectern on an Apple Silicon Mac, answer two questions, and record.",
     },
     {
         "slug": "first-recording",

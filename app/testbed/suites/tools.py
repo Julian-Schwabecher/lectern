@@ -7,6 +7,7 @@ import subprocess
 import threading
 import wave
 import zipfile
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -237,38 +238,49 @@ WEIGHT = "cohere_encoder_v3.mlmodelc/weights/weight.bin"
 
 
 class Hub(Server):
-    """huggingface.co with the draft model. `broken` answers for a file by name until it is emptied."""
+    """huggingface.co with the draft model: a list with the size of every file, and files that can be asked for from some byte on.
+    `broken` answers for a file by name, or for "list", until it is emptied."""
 
     def __init__(self, box: Box):
-        self.broken, others = {}, {"README.md": 40, "cohere_decoder_old.mlmodelc/model.mil": 300}
+        self.broken = {}
         speaker_labels(box)
+        files = {**Q8, "README.md": 40, "cohere_decoder_old.mlmodelc/model.mil": 300}
+        inside = {name: bytes(i % 251 for i in range(size)) for name, size in files.items()}
 
         def answer(path, _):
-            if path.startswith("/api/"):
-                return 200, [{"type": "directory", "path": "q8/cohere_cross_kv.mlmodelc"},
-                             *({"type": "file", "path": f"q8/{f}"} for f in sorted({**Q8, **others}))]
-            name = path.split("/resolve/main/q8/")[1]
-            return self.broken.get(name) or (200, b"w" * {**Q8, **others}[name])
+            if not path.startswith("/api/"):
+                name = path.split("/resolve/main/q8/")[1]
+                start = int(self.seen[-1][2].get("Range", "bytes=0-")[6:-1])
+                return self.broken.get(name) or (206 if start else 200, inside[name][start:])
+            if "/tree/" not in path:   # asked after a failure: does the server answer at all?
+                return self.broken.get("list") or (200, {"id": "a model"})
+            return self.broken.get("list") or (200, [{"type": "directory", "path": "q8/cohere_cross_kv.mlmodelc", "size": 0}, *(
+                {"type": "file", "path": f"q8/{f}", "size": files[f], **({"lfs": {"oid": sha256(inside[f]).hexdigest()}} if f == WEIGHT else {})}
+                for f in sorted(files))])
         super().__init__(answer)
         self.box = box
-        self.script = box.write("download.py", f"import os, resource, sys, urllib.request as web\nsys.path.insert(0, {str(REPO)!r})\n" + """
+        self.script = box.write("models-here.py", f"import collections, os, shutil, sys, urllib.request as web\nsys.path.insert(0, {str(REPO)!r})\n" + """
 real = web.urlopen
 def here(request, **more):
     request.full_url = request.full_url.replace("https://huggingface.co", os.environ["HUB"])
     return real(request, **more)
 web.urlopen = here
 if os.environ.get("ROOM"):
-    resource.setrlimit(resource.RLIMIT_FSIZE, (int(os.environ["ROOM"]),) * 2)
+    Usage = collections.namedtuple("Usage", "total used free")
+    shutil.disk_usage = lambda _: Usage(10 ** 12, 10 ** 12, int(os.environ["ROOM"]))
 import models
-sys.exit(models.main(["download", "--draft"]))
+sys.exit(models.main(sys.argv[1:]))
 """)
+
+    def run(self, *args, **env):
+        return self.box.run([RUN.python, self.script, *args], ok=None, env={"HUB": self.url, **env})
 
     def fetch(self, **env):
         """Run the download; what it asked for and what is on disk with its size."""
         self.seen.clear()
-        done = self.box.run([RUN.python, self.script], ok=None, env={"HUB": self.url, **env})
+        done = self.run("download", "--draft", **env)
         root = self.box.root / NANO_DIR
-        return done, [p.rpartition("/q8/")[2] if "/resolve/" in p else "list" for _, p, *_ in self.seen], \
+        return done, [p.rpartition("/q8/")[2] if "/resolve/" in p else "list" for _, p, *_ in self.seen if "/resolve/" in p or "/tree/" in p], \
             {f: (root / f).stat().st_size for f in self.box.files(root)}
 
 
@@ -282,44 +294,70 @@ def download_draft(box: Box):
         same((done.stdout, asked, there), ("draft cohere-nano already downloaded\nspeaker labels pyannote already downloaded\n", [], Q8), "the second run")
 
 
-for name, broken, env in (("missing", (404, ""), {}), ("server-error", (503, "busy"), {}), ("disk-full", None, {"ROOM": 100_000})):
-    @case("tools", f"download-{name}", args=(broken, env))
-    def download_fails(box: Box, broken, env):
-        "A download that fails says so, leaves no half file, and the next run fetches only what is missing."
+BEFORE = sorted(f for f in Q8 if f not in (WEIGHT, "vocab.json"))   # the files that come before the weights
+for name, broken, env, code, there in (
+        ("missing", {WEIGHT: (404, "")}, {}, 1, BEFORE), ("server-error", {WEIGHT: (503, "busy")}, {}, 1, BEFORE),
+        ("offline", {}, {"HUB": "http://127.0.0.1:9"}, 75, []), ("sign-in-page", {"list": (200, "<html>Welcome to Campus Wi-Fi</html>")}, {}, 75, []),
+        ("disk-full", {}, {"ROOM": 400_000_000}, 28, [])):
+    @case("tools", f"download-{name}", args=(broken, env, code, there))
+    def download_fails(box: Box, broken, env, code, there):
+        "A download that fails exits with the reason, leaves nothing that passes for the model, and the next run fetches only what is missing."
         with Hub(box) as hub:
-            hub.broken = {WEIGHT: broken} if broken else {}
-            done, _, there = hub.fetch(**env)
-            same((done.returncode, sorted(there)), (1, sorted(f for f in Q8 if f not in (WEIGHT, "vocab.json"))), "exit and files after the failure")
+            hub.broken = broken
+            done, _, left = hub.fetch(**env)
+            same((done.returncode, sorted(left)), (code, [".downloading", *there]), "exit and files after the failure")
             expect(done.stderr.strip(), "nothing was said about the failure")
+            same(tool(box, "models.py", "download", "--draft", "--dry-run").stdout, "missing draft:cohere-nano\n", "what the app is told")
             hub.broken = {}
-            done, asked, there = hub.fetch()
-            same((done.returncode, asked, there), (0, ["list", WEIGHT, "vocab.json"], Q8), "the next run")
+            done, asked, left = hub.fetch()
+            same((done.returncode, asked, left), (0, ["list", *sorted(set(Q8) - set(there))], Q8), "the next run")
 
 
-@case("tools", "download-connection-lost", known="a model file whose server closes the connection early without an error is kept as if it were whole (1000 of 300,000 bytes), and later runs say already downloaded; a reset is handled")
+def goes_on(hub: Hub, start: int) -> None:
+    """The next run asks for the rest of the weights, and the file is the one the server has."""
+    hub.broken, hub.hold = {}, None
+    done, asked, there = hub.fetch()
+    same((done.returncode, asked, there), (0, ["list", WEIGHT, "vocab.json"], Q8), "the next run")
+    same([h.get("Range") for _, path, h, _ in hub.seen if WEIGHT in path], [f"bytes={start}-"], "what it asked for of the weights")
+    same((hub.box.root / NANO_DIR / WEIGHT).read_bytes(), bytes(i % 251 for i in range(Q8[WEIGHT])), "the weights")
+
+
+@case("tools", "download-connection-lost")
 def download_cut(box: Box):
-    "A file that arrives with fewer bytes than the server announced is not taken for the model."
+    "A file that arrives with fewer bytes than the server announced is not taken for the model, and the next run fetches the rest."
     with Hub(box) as hub:
-        hub.broken = {WEIGHT: (200, b"w" * 1000, 300_000)}
-        hub.fetch()
+        hub.broken = {WEIGHT: (200, bytes(i % 251 for i in range(1000)), 300_000)}
+        done, _, there = hub.fetch()
+        same((done.returncode, there[f"{WEIGHT}.part"]), (1, 1000), "exit, and the size of what is there of the weights")
+        goes_on(hub, 1000)
+
+
+@case("tools", "download-damaged")
+def download_damaged(box: Box):
+    "Weights that arrive with other bytes than the server says they have are thrown away, not used and not continued."
+    with Hub(box) as hub:
+        hub.broken = {WEIGHT: (200, b"w" * Q8[WEIGHT])}
+        done, _, there = hub.fetch()
+        same((done.returncode, sorted(there)), (1, [".downloading", *BEFORE]), "exit and files")
         hub.broken = {}
-        same(hub.fetch()[2], Q8, "the files after a second run")
+        same(hub.fetch()[2], Q8, "the files after the next run")
 
 
-@case("tools", "download-killed", known="the half file of a download that was cut off by a restart or a crash stays on the disk (name.PID.part) until the model's folder is removed")
+@case("tools", "download-killed")
 def download_killed(box: Box):
-    "After a restart in the middle of a download the next run completes the model and tidies up the half file."
+    "After a restart in the middle of a download the next run fetches the rest of the model and leaves no half file."
     with Hub(box) as hub:
-        for f in sorted(Q8)[:4]:
+        for f in BEFORE:
             put(box.root / NANO_DIR / f, Q8[f])
-        hub.broken, hub.hold = {WEIGHT: (200, b"w" * 100_000, 300_000)}, threading.Event()
-        proc = box.start([RUN.python, hub.script], env={"HUB": hub.url})
-        box.until("the weights never started to arrive", lambda: list((box.root / NANO_DIR).rglob("weight.bin.*.part")))
+        half = box.root / NANO_DIR / f"{WEIGHT}.part"
+        hub.broken, hub.hold = {WEIGHT: (200, bytes(i % 251 for i in range(100_000)), 300_000)}, threading.Event()
+        proc = box.start([RUN.python, hub.script, "download", "--draft"], env={"HUB": hub.url})
+        box.until("the weights never started to arrive", lambda: half.exists())
         box.stop(proc)
         hub.hold.set()
-        hub.broken, hub.hold = {}, None
-        done, _, there = hub.fetch()
-        same((done.returncode, there), (0, Q8), "the next run")
+        if not half.stat().st_size:   # stopped before the first bytes were on the disk: then there is nothing to go on from
+            half.write_bytes(bytes(i % 251 for i in range(70_000)))
+        goes_on(hub, half.stat().st_size)
 
 
 FETCHES = '#!/bin/sh\necho "$@" >> "$HOME/asked"\nmkdir -p "$(dirname "$GETS")"\necho weights > "$GETS"\n: > "$(dirname "$GETS")/config.json"\n'
@@ -328,21 +366,21 @@ FETCHES = '#!/bin/sh\necho "$@" >> "$HOME/asked"\nmkdir -p "$(dirname "$GETS")"\
 @case("tools", "download-through-tools")
 def download_tools(box: Box):
     "The other models come through FluidAudio and the venv; a tool that fails, or claims success and leaves nothing, is an error."
-    speaker_labels(box)
     good, quiet, none = script(box, "bin/fetch", FETCHES), script(box, "bin/quiet", "#!/bin/sh\n"), box.root / "none"
     draft, there = "downloading draft model v3\n", "draft v3 already downloaded\nspeaker labels pyannote already downloaded\n"
-    for accurate, env, code, said, error in (
-            ("off", {"FLUIDAUDIO_BIN": none}, 1, draft, f"FluidAudio CLI not found at {none}"), ("off", {"FLUIDAUDIO_BIN": quiet}, 1, draft, "draft model v3 did not download"),
-            ("off", {"FLUIDAUDIO_BIN": good, "GETS": box.root / "fluid-models/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/coremldata.bin"}, 0,
-             draft + "speaker labels pyannote already downloaded\naccurate pass model skipped\n", ""),
-            ("qwen06", {"VENV_PYTHON": none}, 0, there + "accurate model qwen06 waits for the accurate pass tools\n", ""),
-            ("qwen06", {"VENV_PYTHON": quiet}, 1, there + "downloading accurate model qwen06\n", "accurate model qwen06 did not download"),
-            ("qwen06", {"VENV_PYTHON": "/usr/bin/false"}, 1, there + "downloading accurate model qwen06\n", "returned non-zero exit status 1."),
-            ("qwen06", {"VENV_PYTHON": good, "GETS": box.root / f"hf-hub/{QWEN}/snapshots/rev/model.safetensors"}, 0, there + "downloading accurate model qwen06\n", ""),
-            ("qwen06", {}, 0, there + "accurate model qwen06 already downloaded\n", "")):
-        done = tool(box, "models.py", "download", "--fast", "v3", "--accurate", accurate, ok=None, env=env)
-        same((done.returncode, done.stdout), (code, said), f"exit and output with {accurate} and {env}")
-        expect(done.stderr.strip().endswith(error) and bool(done.stderr) == bool(error), f"{accurate} {env}: {done.stderr!r}")
+    with Hub(box) as hub:
+        for accurate, env, code, said, error in (
+                ("off", {"FLUIDAUDIO_BIN": none}, 1, draft, f"FluidAudio CLI not found at {none}"), ("off", {"FLUIDAUDIO_BIN": quiet}, 1, draft, "draft model v3 did not download"),
+                ("off", {"FLUIDAUDIO_BIN": good, "GETS": box.root / "fluid-models/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/coremldata.bin"}, 0,
+                 draft + "speaker labels pyannote already downloaded\naccurate pass model skipped\n", ""),
+                ("qwen06", {"VENV_PYTHON": none}, 0, there + "accurate model qwen06 waits for the accurate pass tools\n", ""),
+                ("qwen06", {"VENV_PYTHON": quiet}, 1, there + "downloading accurate model qwen06\n", "accurate model qwen06 did not download"),
+                ("qwen06", {"VENV_PYTHON": "/usr/bin/false"}, 1, there + "downloading accurate model qwen06\n", "accurate model qwen06 did not download"),
+                ("qwen06", {"VENV_PYTHON": good, "GETS": box.root / f"hf-hub/{QWEN}/snapshots/rev/model.safetensors"}, 0, there + "downloading accurate model qwen06\n", ""),
+                ("qwen06", {}, 0, there + "accurate model qwen06 already downloaded\n", "")):
+            done = hub.run("download", "--fast", "v3", "--accurate", accurate, **env)
+            same((done.returncode, done.stdout), (code, said), f"exit and output with {accurate} and {env}")
+            expect(done.stderr.strip().endswith(error) and bool(done.stderr) == bool(error), f"{accurate} {env}: {done.stderr!r}")
     asked = (box.home / "asked").read_text()
     expect("--model-version v3" in asked and "snapshot_download('mlx-community/Qwen3-ASR-0.6B-8bit')" in asked, asked)
 

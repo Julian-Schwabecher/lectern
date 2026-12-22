@@ -123,9 +123,15 @@ func draftPendingSidecar(for audio: URL) -> URL {
     audio.deletingPathExtension().appendingPathExtension("draft-pending")
 }
 
+/// The file with the words so far, which other tools can read. The transcriber takes it away, but only in the folder it works in.
+func removeLiveWords(_ file: URL) {
+    for url in [file, file.appendingPathExtension("tmp")] { try? FileManager.default.removeItem(at: url) }
+}
+
 func kickDraftAgent() {
-    // A UI or flow test writes into a temp Meetings folder. Do not wake the installed agent.
-    if CommandLine.arguments.contains(where: { $0.hasPrefix("--uitest") }) { return }
+    // A UI or flow test writes into a temp Meetings folder, and a test copy has background jobs of its own or none.
+    // Do not wake the installed agent.
+    if CommandLine.arguments.contains(where: { $0.hasPrefix("--uitest") }) || env["LAUNCH_AGENTS_DIR"] != nil { return }
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
     p.arguments = ["kickstart", "gui/\(getuid())/com.\(NSUserName()).meeting-transcriber"]

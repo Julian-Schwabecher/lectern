@@ -215,6 +215,7 @@ final class IconTile: NSView {
         image.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: side * 0.5, weight: .semibold))
         image.contentTintColor = .white
+        image.cell?.setAccessibilityElement(false)   // the words beside it say it; VoiceOver would read the symbol's name
         image.translatesAutoresizingMaskIntoConstraints = false
         addSubview(image)
         NSLayoutConstraint.activate([image.centerXAnchor.constraint(equalTo: centerXAnchor),
@@ -567,6 +568,7 @@ final class ClickRow: NSView {
     override func isAccessibilityElement() -> Bool { onClick != nil }
     override func accessibilityRole() -> NSAccessibility.Role? { chosen == nil ? .button : .radioButton }
     override func accessibilityValue() -> Any? { chosen.map { $0 ? 1 : 0 } }
+    override func accessibilityChildren() -> [Any]? { chosen == nil ? super.accessibilityChildren() : [] }   // the label has it all
     override func accessibilityLabel() -> String? {
         var words: [String] = []
         func walk(_ v: NSView) {
@@ -635,13 +637,15 @@ func styleDialogWindow(_ window: NSWindow) {
 /// accent colour. Radio buttons, checkboxes and borderless buttons stay as they are. For windows built before glass.swift.
 func glassify(_ view: NSView, primary: NSButton? = nil) {
     guard #available(macOS 26, *) else { return }
+    // What a button starts with: .push, and .automatic when the app is built with the macOS 27 SDK.
+    let plain: [NSButton.BezelStyle] = [.push, .automatic]
     func walk(_ v: NSView) {
         if let p = v as? NSPopUpButton {
-            if p.isBordered && p.bezelStyle == .push { p.bezelStyle = .glass; p.borderShape = .capsule }
+            if p.isBordered && plain.contains(p.bezelStyle) { p.bezelStyle = .glass; p.borderShape = .capsule }
             return
         }
         if let b = v as? NSButton {
-            if b.isBordered && b.bezelStyle == .push { b.bezelStyle = .glass; b.borderShape = .capsule }
+            if b.isBordered && plain.contains(b.bezelStyle) { b.bezelStyle = .glass; b.borderShape = .capsule }
             if b === primary { b.tintProminence = .primary }
             return
         }

@@ -14,7 +14,7 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 
 ## Set up…
 
-**Set up…** (Settings → General) asks one question per page: where recordings go, which model, and, when the accurate pass is on, whether to wake this Mac at 1:30. The last page downloads Python, ffmpeg, and the models, and **Start** waits until those files are ready. That pass runs only while the Mac is plugged in. Everything else starts at its default.
+**Set up…** (the Lectern menu, or Settings → General) has the two questions of the [first launch](install.html): where recordings go, and which model, with the 1:30 wake on the same page. **Save** applies them, and what a new choice needs downloads in the background. Everything else starts at its default.
 
 | In the app | Variable | Default |
 |---|---|---|
@@ -22,17 +22,17 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 | Which model? (and Settings → Models) | `models.json` choice; `ASR_MODEL` / `ACCURATE_MODEL` only without one | the pair recommended for this Mac |
 | Cloud clients (Settings → Models) | `cloud-clients.json` | none: both passes stay on this Mac |
 
-**Where should recordings go?** offers **iCloud Drive**, **This Mac only** (`Documents/Lectern`), or **Another folder**. Transcripts go in the same folder as the recordings.
+**Where should recordings go?** offers **iCloud Drive**, **This Mac only** (`Documents/Lectern`), or **Another folder**. Transcripts go in the same folder as the recordings. After a change, what is transcribed already stays where it is, and a draft there stays a draft. New recordings, and any still waiting, go in the new folder. A folder without word lists gets copies of yours.
 
-**Which model?** lists the models by name. The one recommended for this Mac is highlighted. Parakeet, Qwen3-ASR, and the other models are on [Models](models.html). The choice is saved to `~/Library/Application Support/Lectern/models.json`.
+**Which model?** offers the pair recommended for this Mac, the other pair, and **Draft only**, each with the size of its download. A pair picked in **Settings → Models** has a row here too. Parakeet, Qwen3-ASR, and the other models are on [Models](models.html). The choice is saved to `~/Library/Application Support/Lectern/models.json`.
 
-**Would you like this Mac to wake at 1:30?** is **Wake it at 1:30** or **Don't wake this Mac**. The accurate pass runs overnight, only while this Mac is plugged in. Wake replaces any other scheduled wake and asks for your password. The same wake is also in More settings….
+**Would you like this Mac to wake at 1:30 am?** is a switch, off until you turn it on. The accurate pass runs overnight, only while this Mac is awake and plugged in. When you click **Save**, macOS asks for your password, and the wake replaces any other scheduled wake. Switching it off asks for your password too, and removes the wake. With **Draft only** nothing runs at night, so the switch is there only while the wake is still set. The same wake is also in More settings….
 
-**Downloading what Lectern needs** fetches Python, ffmpeg, the chosen models, and the accurate-pass tools. These files stay on this Mac. **Start** waits until they are ready. **Try again** retries a failed download.
+Python and ffmpeg, the draft model, and speaker labels download first, then the accurate pass's tools and model. These files stay on this Mac. A download that fails is tried again by itself and goes on where it stopped. When Lectern quits, downloads stop until the next launch.
 
 ## More settings…
 
-**More settings…** (Settings → General) holds a class schedule, word lists from course files, when to transcribe, a GPU machine, the overnight wake, and Claude. Set up… downloads Python, ffmpeg, and the models on its last page. Finishing More settings… installs anything those choices still need.
+**More settings…** (Settings → General) holds a class schedule, word lists from course files, when to transcribe, a GPU machine, the overnight wake, and Claude. Finishing it downloads anything those choices still need.
 
 | In the app | Variable | Default |
 |---|---|---|
@@ -52,7 +52,7 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 
 **When this Mac is asleep** offers **I'll leave it awake**, **Wake it at 1:30**, and, when the accurate pass is on and this Mac runs it, **Fast drafts only** (`NIGHT_START` / `NIGHT_END` of `0` / `0`).
 
-**Class schedule** is **Use my calendar**, **Not yet**, or **No classes**. Reminders are covered on [Schedule and reminders](schedule.html). **Word lists from course files** can start a class list from a syllabus, slides, or notes; the files themselves are on [Classes and word lists](classes.html).
+**Class schedule** is **Use my calendar**, **Not yet**, or **No classes**. A new Mac starts at **Not yet**, until a timetable or a calendar is there. Reminders are covered on [Schedule and reminders](schedule.html). **Word lists from course files** can start a class list from a syllabus, slides, or notes; the files themselves are on [Classes and word lists](classes.html).
 
 Both Claude boxes are off until you tick them, and both need the Claude Code CLI (`claude`) on this Mac. Sorting sends about 1,000 words of an unsorted transcript, and a short description of each of your classes, to Claude Haiku. Study notes send the whole transcript to Claude Sonnet. [Privacy](privacy.html) lists everything that goes with them. Check your school's rules before turning either on.
 
@@ -72,9 +72,9 @@ These choices are kept with the app's own preferences, not in the agents or `set
 
 **App icon** is kept as `appIconColour` and `appIconLook`: Amber, and Automatic on macOS 26 and later. The nine colours are Amber, Coral, Red, Plum, Indigo, Teal, Green, Navy and Graphite. Each comes on a light tile and on a dark one. **Appearance** under the colours is Light, Dark, or on macOS 26 and later Automatic.
 
-**Rerun onboarding…** plays the first-launch walkthrough again. **Check for Updates…** checks immediately; a released Lectern also checks about once an hour. See [Install](install.html).
+**Rerun onboarding…** plays the first-launch walkthrough again, like **Help → How Lectern works…**. It changes nothing. **Check for Updates…** checks immediately; a released Lectern also checks about once an hour. See [Install](install.html).
 
-**Factory reset…** asks first, then puts every setting back to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming scheme, Set up…, More settings…, Advanced settings…, the app icon, the recommended models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime, and the recordings folder stay.
+**Factory reset…** asks first, then puts every setting back to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming scheme, Set up…, More settings…, Advanced settings…, the app icon, the recommended models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime, and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**.
 
 ## Advanced settings…
 

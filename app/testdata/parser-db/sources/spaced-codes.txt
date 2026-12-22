@@ -1,0 +1,13 @@
+# Course codes with a space and four digits, as many US and Canadian schools write them, days in capitals, and
+# start and end in columns of their own. The room is written like a code.
+MWF 9:00 AM 9:50 AM MATH 1300 LEC 001 SCI 205
+TUE 11:00-12:15 CS 1331 A CULC 144
+THU 11:00-12:15 CS 1331 A CULC 1443
+MON 13:00-13:50 PSYC 1101 LEC ENG 110
+WED 2 PM - 3:15 PM COMP-1405-01 HALL 1130
+FRI 10:00 AM 10:50 AM MATH 1300 TUT 001 SCI 205
+FRI 1:00 PM 3:50 PM CHEM 1211K LAB 001 SCI 120
+TUE 3:00 PM 3:50 PM Math 2210 Lecture Sci 102
+THU 16:00-16:50 LEC 001 SCI 2050
+SAT 9:00 AM 205 Reading group
+SUN CHESS 10 AM

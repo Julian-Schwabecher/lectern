@@ -732,8 +732,11 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         uitestAnswer = arg
         return ("", nil)
     case "dialog":
-        let said = uitestDialogs.dropFirst(uitestDialogsBefore).last ?? ""
-        return (said, said.localizedCaseInsensitiveContains(arg) ? nil : "no dialog said \(arg)")
+        // One about a file comes when that has been read.
+        let end = Date().addingTimeInterval(5)
+        func said() -> String { uitestDialogs.dropFirst(uitestDialogsBefore).last ?? "" }
+        while !said().localizedCaseInsensitiveContains(arg), Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        return (said(), said().localizedCaseInsensitiveContains(arg) ? nil : "no dialog said \(arg)")
     case "sees", "refute":
         // What should not be there is looked for in every window.
         let said = cmd == "sees" ? text() : uitestRoots(window).flatMap { uitestTexts($0, without: sidebar) }.joined(separator: "\n")

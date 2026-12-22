@@ -1,0 +1,8 @@
+My Enrolled Courses,,,,,,,,,
+"",Course Listing,Credit Hours,Section,Registration Status,Instructional Format,Meeting Patterns,Instructor,Start Date,End Date
+"Example Student (100200) - 08/21/2025 - Active - MATH 1300 - Calculus I - Fall 2026",MATH 1300 - Calculus I,4,MATH 1300-01 - Calculus I,Registered,Lecture,"Mon/Wed/Fri | 9:00 AM - 9:50 AM | SCIENCE, Room 00102",Staff,8/24/2026,12/11/2026
+"Example Student (100200) - 08/21/2025 - Active - CS 1331 - Intro to OOP - Fall 2026",CS 1331 - Intro to OOP,3,CS 1331-02 - Intro to OOP,Registered,Lecture,"Tue/Thu | 11:00 AM - 12:15 PM | TECH, Room 00144","Staff
+
+Staff",8/24/2026,12/11/2026
+"Example Student (100200) - 08/21/2025 - Active - CS 1331 - Intro to OOP - Fall 2026",CS 1331 - Intro to OOP,0,CS 1331-L1 - Intro to OOP,Registered,Laboratory,"Fri | 2:00 PM - 3:50 PM | TECH, Room 00020",Staff,8/24/2026,12/11/2026
+"Example Student (100200) - 08/21/2025 - Active - PHYS 2211 - Physics I - Fall 2026",PHYS 2211 - Physics I,4,PHYS 2211-01 - Physics I,Registered,Lecture,"Mon/Wed | 1:00 PM - 2:20 PM | SCIENCE, Room 00205",Staff,10/19/2026,12/11/2026

@@ -4,7 +4,11 @@ Remove the app and what it left on this Mac. Recordings stay where you put them.
 
 Quit Lectern, unload the launchd agents, and delete the apps. Recordings, transcripts, and word lists stay in the folder Set up… chose.
 
+If this Mac wakes at 1:30 for Lectern, turn that switch off in **Set up…** first. Without Lectern, open Terminal and run `sudo pmset repeat cancel`. It asks for your login password and removes every repeating wake.
+
 ## Stop and remove the app
+
+Open Terminal, paste this, and press Return:
 
 ```sh
 for p in $(find ~/Library/LaunchAgents -name 'com.*.meeting-recorder.plist' -o -name "com.$USER.meeting-transcriber*.plist" -o -name "com.$USER.voicememo-*.plist"); do

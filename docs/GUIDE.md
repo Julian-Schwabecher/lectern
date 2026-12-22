@@ -26,7 +26,7 @@ the timetable and word lists alone and nothing leaves the Mac.
 
 **Settings → Integrations → Canvas** is another optional call: the access token goes to your school's
 Canvas, and Lectern reads your classes and their documents to write the word lists.
-The documents stay in Lectern's folder.
+The documents stay beside your recordings, in the folder you chose.
 
 A PDF or PowerPoint deck you attach to a recording stays beside that recording. Lectern
 reads it as extra context for that lecture. The files are not sent to Claude.
@@ -57,7 +57,14 @@ iPhone and iPad aren't supported at the moment: see
 
 ## Install (once, on the Mac)
 
-Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**. Open that copy. The first launch puts a private Python and ffmpeg in Lectern's folder. Set up… downloads those tools and the models before it finishes.
+Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**. Open that copy.
+
+Lectern is not notarized by Apple, so macOS may refuse to open it the first time. Click **Done**, open **System
+Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** (the button is there for about
+an hour after you tried). On macOS 14, Control-click Lectern and choose **Open** instead.
+
+The first launch asks two questions: where recordings go, and which model. A short walkthrough then shows how
+Lectern works, while its private Python and ffmpeg and the models download. You can record meanwhile.
 
 To build from source:
 
@@ -71,15 +78,16 @@ cd lectern
 - checks for the Command Line Tools
 - builds the FluidAudio CLI (the draft and speaker labels) into the app
 - builds **Lectern.app** and installs it to `~/Applications`. It is the Dock app and the menu bar,
-  and the transcriber is inside it. The app loads two launchd agents, `com.$USER.meeting-transcriber`
-  (the draft) and `.nightly` (the accurate pass), pointed at that copy, with the defaults:
-  recordings in `iCloud Drive/Meetings` (`~/Documents/Lectern` without iCloud Drive), nothing sent
-  to Claude. After the app is built, it puts a private Python 3.12 and static `ffmpeg`/`ffprobe` in
-  `~/Library/Application Support/Lectern/runtime`, and the agents run that Python
-  (`~/Library/Application Support/Lectern/runtime/python/bin/python3`), never the `python3` on PATH.
-  Homebrew and the system Python are left alone. Set up… downloads the models the current choice needs.
-- loads the watchdog, `com.$USER.meeting-transcriber.watchdog` (see below), from the same app
-- starts Lectern at every login. Its first launch walks through recording, the draft, sorting and the overnight pass, then opens **Set up…**.
+  and the transcriber is inside it
+- starts Lectern, now and at every login. Its first launch asks the two questions, then walks through the timetable, a recording, the draft, sorting and the overnight pass.
+
+The app does the rest. It puts a private Python 3.12 and static `ffmpeg`/`ffprobe` in
+`~/Library/Application Support/Lectern/runtime`; Homebrew and the system Python are left alone. Once those are
+there and you have said where recordings go (or clicked **Not now**), it loads two launchd agents,
+`com.$USER.meeting-transcriber` (the draft) and `.nightly` (the accurate pass), for that folder. They run the private Python
+(`~/Library/Application Support/Lectern/runtime/python/bin/python3`), never the `python3` on PATH, and send nothing
+to Claude unless you turn that on. The watchdog, `com.$USER.meeting-transcriber.watchdog` (see below), comes with them.
+After the second question the app downloads the models you chose.
 
 A released Lectern checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once
 an hour and installs a newer GitHub release by itself. The relaunch waits until the current
@@ -91,29 +99,40 @@ keychain, and adds that version and its notes to `docs/appcast.xml`. Publish the
 `v0.0.12`, then push `main` so Pages serves the new feed and `docs/releases/`. The private key stays in the keychain;
 the public key is `SUPublicEDKey` in the app.
 
-`install-agents.sh` only builds FluidAudio. Lectern.app writes the agents
-on launch and points them at the pipeline in its own bundle. After the app is built, it installs
-its private Python and ffmpeg. Set up… downloads the models. An agent that already exists keeps
-its settings. A folder already chosen in Set up… is the folder those agents use.
+`install-agents.sh` only builds FluidAudio. Lectern.app points the agents at the pipeline in its own bundle, and
+does so again at every launch. An agent that already exists keeps its settings.
 
 Everything else is a choice in the app (the **Lectern** menu, or **Settings → General**):
-- **Set up…**: where recordings go, which models, and whether to wake this Mac at 1:30 for the
-  more accurate pass. That pass runs only while the Mac is plugged in. The first time, the page
-  follows a short tour of how a timetable gets in and how a recording becomes a transcript.
-  The last page downloads Python, ffmpeg, the models, and the accurate pass's tools
-  (`install-accurate.sh`: mlx-audio in `~/Library/Application Support/Lectern/venv`, only when that
-  pass runs on this Mac). These files stay on this Mac. **Start** waits until they are ready. Everything else starts at its default.
+- **Set up…**: the first launch's two questions again. Where recordings go, and which model, with a
+  switch on the same page that wakes this Mac at 1:30 for the more accurate pass. The switch is off
+  until you turn it on, and that pass runs only while the Mac is awake and plugged in. After a change of folder,
+  what is transcribed already stays where it is, and a draft there stays a draft. New recordings go in the new folder.
+  Recordings still waiting move there with their slides, and the word lists are copied if that folder has none. If something
+  can't be moved, the window says how many recordings stayed, and where. Everything else starts at its default.
+- **Downloads** run in the background, at the first launch and whenever a choice needs something new:
+  Python and ffmpeg (80 MB), the draft model and speaker labels (about 550 MB), then the accurate pass's tools
+  (`install-accurate.sh`: mlx-audio in `~/Library/Application Support/Lectern/venv`), the model that names
+  lectures, and the accurate model, only when that pass runs on this Mac. Until the first two are here, recordings wait in the
+  Inbox. A download that fails is tried again by itself and goes on where it stopped. Downloads stop when
+  Lectern quits, and go on at the next launch. On a hotspot or in Low Data Mode the overnight model waits for
+  another network. **Download now**, under the walkthrough and beside that line on **Today**, fetches it at once, and so
+  does choosing another model in **Set up…** or another accurate model in **Settings → Models**. The overnight pass
+  itself waits the same way and never starts that download on a hotspot. **Today** says what is missing. After **Not now**
+  only Lectern's own tools come, and the draft model once something is recorded; there is no accurate pass until the
+  questions are answered or a model is picked in **Settings → Models**.
+- **Help → How Lectern works…** plays the walkthrough again. It changes nothing.
 - **More settings…**: a class schedule, word lists from course files, when to
-  transcribe, a GPU machine, the same wake, and Claude. Finishing More settings… still
-  installs anything those choices need that is missing, and retries at each launch until it works.
+  transcribe, a GPU machine, the same wake, and Claude. Finishing it downloads anything those
+  choices still need.
 - **Advanced settings…**: speaker labels, sorting thresholds, Claude's models and timeouts, the
   GPU machine's folder, the watchdog's thresholds. See [Settings](#settings).
 
 Re-running `install.sh` is safe: an agent that exists keeps its settings, and only its program
 paths are refreshed. Choices saved in Set up… or More settings… before the agents existed are applied to them.
 
-The log is in `~/Library/Logs/meeting-transcriber.log`. No `processing` lines while
-recordings sit in `Meetings/Inbox` means the agent isn't starting: check
+The log is in `~/Library/Logs/meeting-transcriber.log`. On a new Mac nothing is
+processed until Lectern's tools have arrived; **Today** says what is still downloading. After that, no `processing` lines
+while recordings sit in `Meetings/Inbox` means the agent isn't starting: check
 `launchctl list | grep meeting-transcriber`.
 
 ### If something stops: the watchdog
@@ -128,7 +147,10 @@ notification when:
 - a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`);
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave
   the Mac open and plugged in overnight, or run the accurate pass by hand (below). When a
-  cloud client does that pass, the message names it.
+  cloud client does that pass, the message names it. If the overnight model isn't on this Mac
+  yet, the message says that instead;
+- the transcriber says what stops it: macOS doesn't let it open the recordings folder, or its
+  speech model isn't on this Mac yet.
 
 A problem has to turn up on two checks in a row before it notifies, so the first check
 after a wake doesn't fire before the transcriber has caught up. After that it repeats at
@@ -144,9 +166,11 @@ The file going stale is itself a warning.
 - `./watchdog.sh --dry-run` prints what is wrong right now, without notifying.
 - `./watchdog.sh --install` (re)loads only the watchdog, without re-running `install.sh`.
 
-If the log shows `Operation not permitted` on the iCloud folder, open System
-Settings → Privacy & Security → Full Disk Access and add the agent's Python
-(`~/Library/Application Support/Lectern/runtime/python/bin/python3`).
+The app and its transcriber are two programs, and macOS can ask about the recordings folder for each:
+once for Lectern, once for python3. Click **Allow** for both. If **Today** says `macOS does not let the
+transcriber open …`, or the log shows `Operation not permitted` on that folder, open System
+Settings → Privacy & Security → Full Disk Access, click **+**, press Command-Shift-G, paste
+`~/Library/Application Support/Lectern/runtime/python/bin/python3`, press Return, and click **Open**.
 
 ## Recording
 
@@ -228,15 +252,15 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
   calendar file on the window, upload or paste one, or go back to the calendar.
   **Clear schedule** forgets the upload and the class times: no reminders until you upload
   or paste a schedule, or choose **Use calendar** (the calendar isn't read in the meantime).
-  A successful import shows the lecture schedule and the classes it detected. The start of classes and the end of classes can be set there. Click a cell to correct a lecture the photo got wrong, or to add one it missed. After that window closes, **Show** on the **Lecture schedule** row opens it again.
+  A successful import shows the lecture schedule and the classes it detected. The start of classes and the end of classes can be set there. Click a cell to correct a lecture the photo got wrong, or to add one it missed; **Add a lecture…** takes any other day and time. Corrections are kept beside the upload, so a calendar keeps its breaks and later classes. After that window closes, **Show** on the **Lecture schedule** row opens it again.
   **Google Calendar…** connects Google Calendar and can add a repeating event as a lecture of one class, even when the event title is not one of that class's `@match:` names.
 - **Activity:** what is processing now (the live draft, the fast draft, the accurate pass,
   and jobs on a GPU host), what is waiting in the Inbox or for the accurate pass, and
   what failed. A running draft or accurate pass lists its steps, such as transcribing,
   labeling speakers, and writing the transcript. The accurate pass's row says where and when it
-  runs, and **Run now** starts it by hand; with a GPU host set, that starts the nightly agent,
+  runs, or that it is off, and **Run now** starts it by hand; with a GPU host set, that starts the nightly agent,
   which knows the host. After **Run now**, a line on the page says that the pass is running and,
-  when it is done, how it ended: how many drafts it replaced, or that it had no recording for a draft.
+  when it is done, how it ended: how many drafts it replaced, that it had no recording for a draft, or why it did not start.
   **Last run** is when the accurate pass last ran. While a draft is running, a card at the
   top right of the window names the current step; when the draft transcript is ready,
   that card offers **Open**.
@@ -306,7 +330,7 @@ In **Settings**:
   display, and **Customize menu…** for the idle and recording menus), **App icon** (the
   colour in use, which opens to the nine colours, light or dark), **Rerun onboarding…**, **Set up…**, **More settings…**,
   **Advanced settings…**, **Check for Updates…**, **Factory reset…**, and the folders. **Rerun onboarding…**
-  plays the first-launch walkthrough again. **Factory reset…** asks first, then puts
+  plays the first-launch walkthrough again, like **Help → How Lectern works…**. **Factory reset…** asks first, then puts
   every setting back to how Lectern shipped. Recordings, transcripts, word lists,
   downloaded models, and the recordings folder stay.
 
@@ -467,11 +491,12 @@ Ten minutes after a lecture is due to start (10 past the hour), your Mac asks
 whether to record it. Tutorials count only for classes that ask for them;
 labs, office hours and the like are left out.
 
-- **Schedule: your calendar, or a file you upload.** At launch and every 6 hours, Lectern reads the next
-  14 days of the calendars in the macOS Calendar app (iCloud, Google, Exchange:
-  whatever you've added there; it asks for access once), so a class you move or
-  cancel is followed. An event counts when its title is a vocab class's `@match:`
-  name, like `Calc` or `MATH101` (a lecture; `Calc Lecture` too), or that plus
+- **Schedule: your calendar, or a file you upload.** A new Lectern has no class times. After **Use calendar**
+  on the Schedule page, it reads the next 14 days of the calendars in the macOS Calendar app (iCloud, Google, Exchange:
+  whatever you've added there; macOS asks for access the first time) at launch and every 6 hours, so a class you move or
+  cancel is followed. An event counts only for a class that has a word list. A new Lectern has none, so upload
+  a timetable or write the list first; a class you have recorded once has one. The event's title is one of its `@match:`
+  names, like `Calc` or `MATH101` (a lecture; `Calc Lecture` too), or that plus
   `Tut`/`Tutorial` (a tutorial, kept only when the class's vocab file has
   `@remind: lectures, tutorials`). `Calc Lab`, `Physics Practical`,
   `Calc Office hours`, all-day and cancelled events don't. The recording is named
@@ -496,21 +521,33 @@ labs, office hours and the like are left out.
     the Calendar app: put their title on the class's `@match:` line instead.
     `CANVAS_MCP_URL` can name an MCP server with a
     `class_schedule` tool, used only when there's no schedule at all yet.
-  - **Or upload one.** **Open Lectern** takes a
-    photo or screenshot, a PDF, an `.ics`, a `.csv`, a `.json`, or plain text. Lectern reads the
-    courses it knows (a code like `MATH101`, or a name from that class's `@match:` list) and a
-    start time. Labs, practicals, studios and tutorials you didn't ask for are left out, same as
-    the calendar. The next 14 days are kept, and the file is read again every 6 hours, so a
-    weekly timetable moves forward and later dates in a term list come up on their own. The
-    lecture schedule opens as soon as the file is read. On that window you can set the start
+  - **Or upload one.** **Open Lectern**, and the first picture of the first launch's walkthrough, take a
+    photo or screenshot, a PDF, an `.ics`, a `.csv`, a `.json`, or plain text. Lectern looks for a
+    class next to a start time: a course code (`MATH101`, `MATH 1300`, `MATH-1300-01` or `Math 101`),
+    or a name from a class's `@match:` list, before its room. Labs, practicals, studios, seminars, workshops
+    and tutorials you didn't ask for are left out. A code that is also a building (`BA 101`, `MS 205`) is read as a room
+    in a picture or in text; an `.ics` with the room in a field of its own keeps them apart, when the title starts with the code.
+    Days can be written `Monday`, `Mon`, `MWF`, `MoWeFr` or `T/Th`, and hours `14:00`, `2-3 pm`, `9:00-9:50` or `1100-1215`;
+    a first and a last day beside them (`08/24/2026 - 12/11/2026`) are when the class begins and ends. A Workday export saved as `.csv`
+    and the class list copied from a PeopleSoft site work too, and so do lists with the class on one line and its days, hours and
+    room below it, or each time above its class. Or type a line for each class (`Mon 10:00 MATH101`),
+    copy the lines, and click **Paste schedule**. The next 14 days are kept, or the first two weeks of a term that is still ahead,
+    and the file is read again every 6 hours, so a
+    weekly timetable moves forward and later dates in a term list come up on their own. A class
+    without a word list gets one with its first recording (`Vocab/MATH101.txt`), so its lectures have a folder of their own. The
+    lecture schedule opens as soon as the file is read; in the walkthrough, **Check the week…** opens it. On that window you can set the start
     of classes and the end of classes. Reminders wait until the start, and the uploaded schedule
-    stops after the end. Click a cell to correct a lecture the photo got wrong, or to add one it missed.
+    stops after the end; the next term's timetable starts without those dates. Click a cell to correct a lecture the photo got wrong, or to add one it missed;
+    **Add a lecture…** takes any other day and time, and a course that is not in the list is typed. Corrections are kept beside
+    the upload, which stays as it was: a calendar keeps its breaks, its classes of every second week and those that start later,
+    and a lecture you add ends with the timetable's own. The next import starts without them.
     After that window closes, **Show** on the **Lecture schedule** row under **Timetable** opens it
     again. If the timetable itself changes, upload it again: Lectern keeps going through the copy it
-    saved. While an upload is loaded it replaces the calendar; **Use calendar** goes back.
+    saved. While an upload is loaded it replaces the calendar; **Use calendar** forgets it and goes
+    back.
     **Clear schedule** forgets the upload and the class times until then.
-    Dropping a file on the window does the same thing. A banner asks you to record when
-    each class starts (macOS won't post a system notification for this app).
+    Dropping a file on the window does the same thing. Ten minutes into each
+    class, a banner asks you to record it (macOS won't post a system notification for this app).
   - **Canvas.** Paste the school's Canvas address and an access token in **Settings → Integrations**.
     **Connect** checks the token and lists your active classes. **Make word lists** then
     pulls each class's syllabus, files and pages onto this Mac and writes
@@ -699,7 +736,8 @@ and the `.srt` (`Mark: didn't follow`, in time order with the speech cues),
 and a `marks` entry in the `.json` (`t` in seconds, `label`, and `turn`).
 
 After processing, originals move to `Processed/`. Files that fail move to
-`Failed/`, and you get a macOS notification either way.
+`Failed/`, and you get a macOS notification either way. A recording that only misses its speech
+model waits in the Inbox until the model has arrived.
 
 ## The transcript JSON
 
@@ -1162,9 +1200,9 @@ Every recording is transcribed twice:
    It stops at 07:00, or when you unplug, and picks up where it left off the
    next night.
 
-The Mac has to be awake for the accurate pass. To wake it every night, choose **Wake it at
-1:30** in More settings… (it runs `pmset repeat wakeorpoweron MTWRFSU 01:30:00` and asks for your
-password). One night awake and plugged in
+The Mac has to be awake for the accurate pass. To wake it every night, turn on the switch
+in Set up…, or choose **Wake it at 1:30** in More settings… (it runs `pmset repeat wakeorpoweron MTWRFSU 01:30:00`
+and asks for your password). One night awake and plugged in
 clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog
 says so.
 
@@ -1301,8 +1339,11 @@ it. The app downloads that model. Transcripts already finished are left as they 
 
 **Lecture naming** is Qwen3-0.6B, a text model, not Qwen3-ASR. **Download** fetches the
 4-bit MLX build (`mlx-community/Qwen3-0.6B-4bit`, about 335 MB) and mlx-lm if needed.
-The first lecture that needs a name may also download it. After a transcript exists, the
-model reads the lecture on this Mac, with thinking off, and writes a 2–6 word topic.
+On a new Mac with an accurate pass, Lectern downloads it before the accurate model, and
+the first lecture that needs a name may also download it. With **Draft only**, or when a
+cloud client or a GPU machine does the accurate pass, lectures get no topic until you click
+**Download**. After a transcript exists, the model reads the lecture on this Mac, with
+thinking off, and writes a 2–6 word topic.
 That topic is appended only when the current name is generic. Nothing leaves the Mac.
 
 **On this Mac** lists what is already downloaded: the draft, the accurate pass, speaker
@@ -1427,7 +1468,7 @@ to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the n
 scheme, Set up…, More settings…, Advanced settings…, the app icon, the recommended
 models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar
 sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime,
-and the recordings folder stay.
+and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**.
 
 **Hotkeys** (Settings → Recording) is the same kind of preference. There is no
 global shortcut by default (`recordHotKeyCode` is `-1`). Click the control, press a
@@ -1529,12 +1570,17 @@ To transcribe a file by hand, without moving it anywhere:
 
 ## Uninstall
 
+If this Mac wakes at 1:30 for Lectern, turn that switch off in **Set up…** first. Without Lectern,
+open Terminal and run `sudo pmset repeat cancel`. It asks for your login password and removes every repeating wake.
+
+Open Terminal, paste this, and press Return:
+
 ```sh
 for p in $(find ~/Library/LaunchAgents -name 'com.*.meeting-recorder.plist' -o -name "com.$USER.meeting-transcriber*.plist" -o -name "com.$USER.voicememo-*.plist"); do
   launchctl bootout gui/$(id -u) "$p"; rm "$p"
 done
 osascript -e 'quit app "Lectern"' -e 'quit app "MeetingRecorder"'
-rm -rf ~/Applications/Lectern.app ~/Applications/MeetingRecorder.app ~/Applications/VoiceMemoImporter.app
+rm -rf /Applications/Lectern.app ~/Applications/Lectern.app ~/Applications/MeetingRecorder.app ~/Applications/VoiceMemoImporter.app
 ```
 Your recordings and transcripts stay where Set up… put them. These stay too; delete them if you
 want nothing left:
@@ -1554,7 +1600,10 @@ want nothing left:
 
 A class is simply a word list at `iCloud Drive/Meetings/Vocab/<Class>.txt`: the file name is the
 class's name, used for its `Transcripts/` and `Processed/` folders, the recorder's menu and
-transcript names. Start from the examples in [`examples/vocab/`](../examples/vocab/) (copy one,
+transcript names. A class on your timetable gets one with its first recording: `MATH101.txt`, with
+`@match: MATH101`. Rename the file to call the class something else, and keep that line; lectures already
+filed stay in the old folder. If you wrote a list for that class yourself, put `MATH101` on its `@match:` line,
+or Lectern starts a second class (unless `MATH101` recordings are already filed under yours). To write one yourself, start from the examples in [`examples/vocab/`](../examples/vocab/) (copy one,
 rename it, edit its `@` lines). There is also an optional
 `Vocab/_common.txt`, which applies to every recording.
 
@@ -1595,8 +1644,9 @@ A recording belongs to a class if either of these holds:
 1. it's dropped into `Inbox/<Class>/`;
 2. its file name contains the class name or an `@match` name (`Calc_otter_ai.mp3`, `MATH101 week 3.m4a`).
 
-Otherwise the class is worked out after the fast pass, by Claude Haiku when it
-can be reached and by the rules below when it can't.
+Otherwise the class is worked out after the fast pass, by the rules below. They use the timetable and the word
+lists only, and nothing leaves the Mac. With Claude Haiku turned on, it decides when it can be reached, and the
+rules when it can't.
 
 #### Haiku (opt-in: More settings… → Claude, `CLASSIFIER=haiku`)
 

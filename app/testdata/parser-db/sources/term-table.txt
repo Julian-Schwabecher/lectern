@@ -1,0 +1,6 @@
+CRN	Course	Title	Campus	Credits	Level	Start Date	End Date	Days	Time	Location	Instructor
+12345	MATH 1300 001	Calculus I	Main	4.000	01	Aug 24, 2026	Dec 11, 2026	MWF	9:00 am - 9:50 am	SCI 205	Staff
+12346	CS 1331 A	Intro to OOP	Main	3.000	01	Aug 24, 2026	Dec 11, 2026	TR	11:00 am - 12:15 pm	TECH 144	Staff
+12347	MTH 1321 002	Calculus II	Main	3.000	01	Aug 24, 2026	Dec 11, 2026	W	6:00 pm - 8:45 pm	SCI 120	Staff
+12348	CHEM 1211 L1	Chemistry Laboratory	Main	1.000	01	Aug 24, 2026	Dec 11, 2026	T	2:00 pm - 4:50 pm	SCI 010	Staff
+12349	ENGL 1101 B2	Composition	Main	3.000	01	Aug 24, 2026	Dec 11, 2026	TBA	TBA	Online	Staff

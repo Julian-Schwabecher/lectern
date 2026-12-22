@@ -26,7 +26,7 @@ Cohere Transcribe 2.0 Nano runs on the Neural Engine. It hears at most 35 second
 
 Now and then the model gets stuck in a window and writes one phrase over and over. It then hears the two halves of that window on their own. If a half gets stuck as well, one copy of the phrase stays. (A phrase someone really says at least four times in a row can be cut to one copy too.) And sometimes the model writes nothing although someone speaks, mostly in a very noisy recording. So a stretch of more than 10 seconds without a word is heard once more, with 10 seconds before and after it.
 
-The same pass labels who spoke when, with pyannote community-1 by default, or NVIDIA Nemotron 3 if you pick that in Advanced settings…. A headcount in the file name, such as `Game night (5 people)`, helps those labels. Then Qwen3-0.6B, a small model that also runs on this Mac, reads the transcript and writes a short topic for the file name. If that model is missing, Lectern downloads it the first time a lecture needs a name, which can hold up that one draft for up to 10 minutes. If that fails, the lecture is finished without a topic.
+The same pass labels who spoke when, with pyannote community-1 by default, or NVIDIA Nemotron 3 if you pick that in Advanced settings…. A headcount in the file name, such as `Game night (5 people)`, helps those labels. Then Qwen3-0.6B, a small model that also runs on this Mac, reads the transcript and writes a short topic for the file name. On a Mac that does its own accurate pass, Lectern downloads that model by itself, at the latest when the first lecture needs a name, which can hold up that one draft for up to 10 minutes. On any other Mac, click **Download** under **Lecture naming** in **Settings → Models**. Without the model, a lecture is finished without a topic.
 
 The header of the Markdown file says **Fast draft**. You also get `.srt` subtitles and `.json`. On a lecture, the draft keeps only those sentences of a student that ask something. The accurate pass still rereads every speaker. A recording Lectern itself saved skips the 60-second Inbox settle wait. Dropped files still wait until they have been unchanged that long.
 
@@ -38,7 +38,7 @@ The fast pass starts soon after a recording lands, on battery too, unless you ch
 
 The draft is meant to be useful the same day. The accurate pass is a second, heavier reread. On this Mac it runs between 01:00 and 07:00, while the Mac is awake and on AC power. A second launchd job, `com.$USER.meeting-transcriber.nightly`, checks every 30 minutes.
 
-The Mac has to be awake for that pass. **Wake it at 1:30** in More settings… asks macOS to wake this Mac for it. One night awake and plugged in clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog says so. The pass stops at 07:00, or when you unplug, and picks up where it left off the next night.
+The Mac has to be awake for that pass. The switch in Set up…, or **Wake it at 1:30** in More settings…, asks macOS to wake this Mac for it. One night awake and plugged in clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog says so. The pass stops at 07:00, or when you unplug, and picks up where it left off the next night.
 
 On this Mac the default accurate model is Cohere Transcribe 2.0, through mlx-audio. An 8 GB Mac uses Cohere Transcribe 2.0 Nano for that pass instead. The pass works in this order:
 

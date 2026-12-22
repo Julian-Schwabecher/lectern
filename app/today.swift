@@ -504,16 +504,14 @@ final class TodayPage: NSObject {
         } else if s.fastRunning {
             card.add(clickableRow(statusRow("Drafting transcript", "The draft pass is running.", busy: true), click: open), separatorInset: 44, minHeight: 46)
         } else if s.accurateRunning || owner.accurateRunning() {
-            card.add(clickableRow(statusRow("Accurate pass", "Going over the drafts with the bigger model.", busy: true), click: open), separatorInset: 44, minHeight: 46)
+            card.add(clickableRow(statusRow("Accurate pass", "Listening to the recordings again.", busy: true), click: open), separatorInset: 44, minHeight: 46)
         }
         if !s.failed.isEmpty {
             card.add(clickableRow(statusRow(s.failed.count == 1 ? "1 recording failed" : "\(s.failed.count) recordings failed",
                                             s.failed.prefix(2).joined(separator: ", "), busy: false), click: open), separatorInset: 44, minHeight: 46)
         }
         let message = owner.live().message
-        if owner.live().recording.isEmpty, !message.isEmpty {
-            card.add(wrappingLabel(message, size: 12, color: .secondaryLabelColor), separatorInset: 14, minHeight: 36)
-        }
+        if owner.live().recording.isEmpty, !message.isEmpty { card.add(owner.messageLine(message), separatorInset: 14, minHeight: 36) }
         return card.isEmpty ? nil : card
     }
 
@@ -546,8 +544,11 @@ final class TodayPage: NSObject {
         for (slot, state) in zip(slots, states) { card.add(slotRow(slot, state), separatorInset: 82, vertical: 9, minHeight: 50) }
         if slots.isEmpty {
             // A timetable without a class to come is still one: its last day has passed, or it is winter break.
-            if owner.classNames().isEmpty, next == nil, !owner.hasUpload(), owner.timetable().isEmpty {
-                card.add(formRow("No timetable yet", subtitle: "With one, recordings are named after your classes, and Lectern asks to record when a class starts.",
+            let refused = next == nil && owner.calendarRefused()
+            if refused || (owner.classNames().isEmpty && next == nil && !owner.hasUpload() && owner.timetable().isEmpty) {
+                card.add(formRow(refused ? StatusWindow.calendarClosed.title : "No timetable yet",
+                                 subtitle: refused ? StatusWindow.calendarClosed.about
+                                     : "With one, recordings are named after your classes, and Lectern asks to record \(StatusWindow.reminderTime()).",
                                  icon: IconTile("calendar.badge.plus", color: .systemBlue),
                                  accessory: glassButton("Add timetable…", target: owner, action: #selector(StatusWindow.openSchedule))), separatorInset: 48, minHeight: 52)
             } else {

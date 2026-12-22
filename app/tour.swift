@@ -1,87 +1,177 @@
-// The first launch, before Set up…. Short scenes of how a timetable gets in and how a recording
-// becomes a transcript: the screenshot or .ics, the menu-bar reminder, the draft, sorting into a
-// class, the overnight pass. The picture is drawn, not a stack of fading icons, so a frame can be
-// seeked for the self-test. Colours are the icon's, not the system appearance, so the stage reads
-// the same in light and dark mode.
+// The walkthrough: five short scenes that follow one lecture, MATH101 on Thursday at 14:00. Its timetable, the
+// recording, the draft, the class's folder, and the overnight version. On a new Mac it plays after the two
+// questions of Set up…, while the files download. Help → How Lectern works… plays it again.
+// The pictures are drawn, so the self-test can draw any moment of them. Their colours are the icon's, not the
+// system appearance's, so they look the same in light and dark mode.
 import Cocoa
 
 enum TourScene {
     static let schedule = 0, record = 1, draft = 2, filed = 3, overnight = 4
     static let count = 5
+    /// How long each one plays, in seconds.
+    static let seconds: [Double] = [6, 7, 2.9, 2.9, 3.5]
+    /// The one moment that says the most, for Reduce Motion.
+    static let still: [CGFloat] = [0.33, 0.33, 1, 1, 1]
+    /// Moments that have gone by when a scene ends, for the self-test.
+    static let moments: [(name: String, scene: Int, at: CGFloat)] = [
+        ("schedule-fall", schedule, 0.13), ("schedule-still", schedule, still[schedule]), ("schedule-week", schedule, 0.64),
+        ("record-menu", record, still[record]), ("record-allow", record, 0.55),
+        ("draft-recording", draft, 0.30), ("draft-mid", draft, 0.68), ("filed-mid", filed, 0.56), ("overnight-mid", overnight, 0.50),
+    ]
+}
+
+/// What the words depend on. A scene only says what is true on this Mac.
+struct TourFacts {
+    var minutes = 10            // how far into a class the reminder comes
+    var hasClasses = false      // a replay, and Lectern has class times already
+    var soon = true             // drafts are written right after class, not at night or once plugged in
+    var draftHere = true        // no cloud service writes the draft
+    var nightHere = true        // this Mac makes the overnight version
+    var better = true           // with another model than the draft's. The same one gets no more of the words right
+    var classes: [String] = []  // from a timetable that was dropped on the first scene
+    var hasDates = true         // and that file says when classes start
 }
 
 struct TourCopy {
     var title: String
     var detail: String
-    var picture: String
+    var picture: String         // what VoiceOver says for it
 }
 
-func tourCopy(_ scene: Int) -> TourCopy {
+func tourCopy(_ scene: Int, _ facts: TourFacts = TourFacts()) -> TourCopy {
+    let into = facts.minutes == 0 ? "when one starts" : "\(facts.minutes) minutes into one"
     switch scene {
+    case TourScene.schedule where !facts.classes.isEmpty:
+        let some = facts.classes.count > 4 ? facts.classes.prefix(3) + ["\(facts.classes.count - 3) more"] : facts.classes[...]
+        return TourCopy(
+            title: "Your classes are in",
+            detail: "\(englishList(Array(some))). If you are using this Mac "
+                + (facts.minutes == 0 ? "when a lecture starts" : "\(facts.minutes) minutes into a lecture")
+                + " and not recording, Lectern asks. Labs, tutorials and seminars are left out."
+                + (facts.hasDates ? "" : " Check the week, and set the first day if classes haven't started yet."),
+            picture: "Classes Lectern found: \(englishList(facts.classes)).")
     case TourScene.schedule:
         return TourCopy(
             title: "Add your timetable",
-            detail: "Drop a screenshot of the course timetable, or an .ics download. Lectern reads the classes it knows. Click a cell to correct it.",
-            picture: "A timetable screenshot and an .ics file dropping in, then the week of classes.")
+            detail: facts.hasClasses
+                ? "A screenshot of your timetable, or its .ics file, gives Lectern your lectures. \(into.prefix(1).uppercased() + into.dropFirst()), it can ask to record it, if you haven't started. Change yours on the Schedule page."
+                : "Drop a screenshot of your timetable here, or its .ics file. Lectern finds your lectures, and \(into) it can ask to record it, if you haven't started. You can also add it later, on the Schedule page.",
+            picture: "A timetable screenshot or an .ics file becomes a week of classes. "
+                + (facts.minutes == 0 ? "When MATH101 starts" : "\(facts.minutes) minutes into MATH101") + ", Lectern asks to record it.")
     case TourScene.draft:
         return TourCopy(
-            title: "A draft, in about a minute",
-            detail: "An hour of lecture comes back in about a minute and a half, with who spoke. It runs on this Mac. The audio is not uploaded.",
-            picture: "A transcript draft. The instructor and a student each have a line.")
+            title: facts.soon ? "A draft a few minutes after class" : "First a draft",
+            detail: "After class, click the red dot and choose Stop & save. "
+                + (facts.draftHere ? "Lectern writes out the lecture on this Mac and marks who spoke. No transcription service gets the audio."
+                                   : "The service you chose writes out the lecture and marks who spoke.")
+                + " The draft is in Lectern, under Lectures.",
+            picture: "A recording becomes a draft\(facts.draftHere ? " on this Mac" : ""). Speaker 1 and Speaker 2 each have a line.")
     case TourScene.filed:
         return TourCopy(
-            title: "Sorted into the class",
-            detail: "Lectern files it under the course, using your calendar and each class's word list. A lecture it isn't sure of stays unsorted.",
-            picture: "The transcript filed in Calculus, beside Physics and Praxis.")
+            title: "Filed under its class",
+            detail: "With your timetable, Lectern knows which class is on. The lecture is named after it and goes into that class's folder. A recording it can't place stays unsorted.",
+            picture: "Thursday at 14:00 is MATH101 in the timetable, so the draft goes into the MATH101 folder.")
     case TourScene.overnight:
         return TourCopy(
-            title: "A second pass overnight",
-            detail: "Overnight, while plugged in, the accurate pass rereads the draft. Unsure stretches keep the draft wording and are marked unclear.",
-            picture: "The same transcript after the overnight pass. Toolman has been corrected to Toulmin.")
+            title: facts.nightHere ? (facts.better ? "A more accurate version overnight" : "A second look overnight")
+                                   : (facts.better ? "Then a more accurate version" : "Then a second look"),
+            detail: (facts.nightHere
+                        ? "At night, while this Mac is awake and plugged in, Lectern listens to the recording again" + (facts.better ? " and corrects the draft." : ".")
+                        : "The recording is listened to again on the machine or service you chose" + (facts.better ? ", and the draft is corrected." : "."))
+                + " Where it can't make out a sentence, it keeps the draft's words and marks them [unclear].",
+            picture: "\(facts.nightHere ? "At night, dozen" : "The word dozen") is corrected to doesn't, and one sentence is marked unclear.")
     default:
         return TourCopy(
-            title: "Record from the menu bar",
-            detail: "When a class on your calendar starts, Lectern can ask you to record it. Record for class names the file. Leave the lid open: closing it turns the microphone off.",
-            picture: "Recording Calculus from the menu bar. The waveform is moving.")
+            title: "Click the microphone to record",
+            detail: "Click the microphone at the top right of your screen, then Record. Try it there once before your first class: macOS asks to use the microphone the first time. Keep the lid open while you record, and check that your instructor allows recording.",
+            picture: "Click the microphone in the menu bar, then Record. macOS asks to use the microphone. A red dot and the time show that MATH101 is being recorded.")
     }
 }
 
 // MARK: - stage
 
+/// What was dropped on the first scene: a file as it is, a picture dragged out of a browser, or the thumbnail of a
+/// new screenshot, which only becomes a file when it is asked for.
+enum DroppedTimetable {
+    case file(URL), picture(String, Data), promise(NSFilePromiseReceiver)
+
+    init?(_ board: NSPasteboard) {
+        self.init(file: (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.first,
+                  promise: (board.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil) as? [NSFilePromiseReceiver])?.first,
+                  data: board.data(forType:))
+    }
+
+    /// The same without a pasteboard, for the self-test.
+    init?(file: URL?, promise: NSFilePromiseReceiver?, data: (NSPasteboard.PasteboardType) -> Data?) {
+        if let file {
+            self = .file(file)
+            return
+        }
+        if let promise {
+            self = .promise(promise)
+            return
+        }
+        for (type, name) in [(NSPasteboard.PasteboardType.pdf, "timetable.pdf"), (.png, "timetable.png"), (.tiff, "timetable.tiff")] {
+            if let data = data(type) {
+                self = .picture(name, data)
+                return
+            }
+        }
+        return nil
+    }
+}
+
 final class TourStage: NSView {
+    static let height: CGFloat = 252
+
     private(set) var scene = TourScene.schedule
-    private var progress: CGFloat = 0
-    private var clock: CGFloat = 0
-    private var started: CFTimeInterval = 0
-    private var timer: Timer?
+    var facts = TourFacts() { didSet { needsDisplay = true } }
     var picture = ""
+    /// The first scene takes a real timetable: a file, a picture, or the thumbnail of a new screenshot. nil: it only shows how.
+    var onFile: ((URL) -> Void)? {
+        didSet {
+            if onFile == nil { unregisterDraggedTypes(); return }
+            registerForDraggedTypes([.fileURL, .png, .tiff, .pdf] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
+        }
+    }
+    /// The file being read.
+    var reading: String? { didSet { needsDisplay = true; run() } }
+    /// What a click does. nil plays the scene again.
+    var onClick: (() -> Void)? { didSet { window?.invalidateCursorRects(for: self) } }
+
+    private var progress: CGFloat = 0
+    private var clock: CGFloat = 0          // seconds, also after the end
+    private var playing = false
+    private var ticked: CFTimeInterval = 0
+    private var timer: Timer?
+    private var seen: NSObjectProtocol?
+    private var over = false { didSet { if over != oldValue { needsDisplay = true } } }     // a file hovers here
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
-    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 252) }
+    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: Self.height) }
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .image }
     override func accessibilityLabel() -> String? { picture }
 
+    // MARK: time
+
     func play(scene: Int) {
+        stop()
         self.scene = scene
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            seek(scene: scene, to: 1)
+            seek(scene: scene, to: TourScene.still[scene])
             return
         }
-        stop()
         progress = 0
         clock = 0
-        started = CACurrentMediaTime()
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
-        timer.tolerance = 1.0 / 120.0
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        playing = true
         needsDisplay = true
+        run()
     }
 
-    /// A still, for the self-test and for reduced motion. `clock` is a waveform phase that looks occupied.
+    /// A still, for the self-test and for Reduce Motion. `clock` is a moment at which the waveform looks busy.
     func seek(scene: Int, to progress: CGFloat, clock: CGFloat = 0.15) {
         stop()
         self.scene = scene
@@ -91,6 +181,7 @@ final class TourStage: NSView {
     }
 
     func stop() {
+        playing = false
         timer?.invalidate()
         timer = nil
     }
@@ -100,19 +191,111 @@ final class TourStage: NSView {
         super.removeFromSuperview()
     }
 
-    private func tick() {
-        let elapsed = CACurrentMediaTime() - started
-        clock = CGFloat(elapsed)
-        let length: Double = scene == TourScene.record ? 3.6 : (scene == TourScene.overnight || scene == TourScene.schedule ? 3.5 : 2.9)
-        progress = min(1, CGFloat(elapsed / length))
-        needsDisplay = true
-        // Recording keeps the waveform moving while the caption is read. The other scenes finish and hold.
-        if progress >= 1 && scene != TourScene.record { stop() }
+    /// Time runs only while someone can see it: a scene waits behind another window and goes on when it is back.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let seen { NotificationCenter.default.removeObserver(seen) }
+        seen = window.map { window in
+            NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in self?.run() }
+        }
+        run()
     }
+
+    deinit { if let seen { NotificationCenter.default.removeObserver(seen) } }
+
+    private func run() {
+        guard playing || reading != nil, window?.occlusionState.contains(.visible) == true else {
+            timer?.invalidate()
+            timer = nil
+            return
+        }
+        guard timer == nil else { return }
+        ticked = CACurrentMediaTime()
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
+        timer.tolerance = 1.0 / 120.0
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func tick() {
+        let now = CACurrentMediaTime()
+        clock += CGFloat(min(0.1, now - ticked))
+        ticked = now
+        needsDisplay = true
+        guard playing else { return }
+        progress = min(1, clock / CGFloat(TourScene.seconds[scene]))
+        // Recording goes on while its text is read. The other scenes end and hold.
+        if progress >= 1, scene != TourScene.record {
+            playing = false
+            run()
+        }
+    }
+
+    // MARK: a timetable from outside
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        // One timetable: of several files all but the first would be left out without a word.
+        guard onFile != nil, reading == nil, (sender.draggingPasteboard.pasteboardItems?.count ?? 1) == 1 else { return [] }
+        over = true
+        return .copy
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { over = false }
+    override func draggingEnded(_ sender: NSDraggingInfo) { over = false }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        over = false
+        return take(DroppedTimetable(sender.draggingPasteboard))
+    }
+
+    /// What is no file yet gets one, in a folder of its own.
+    func take(_ dropped: DroppedTimetable?) -> Bool {
+        guard let onFile, reading == nil, let dropped else { return false }
+        if case .file(let url) = dropped {
+            onFile(url)
+            return true
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(Self.received + UUID().uuidString)
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return false }
+        switch dropped {
+        case .file: break
+        case .picture(let name, let data):
+            let url = folder.appendingPathComponent(name)
+            try? data.write(to: url)
+            onFile(url)
+        case .promise(let promise):
+            reading = promise.fileNames.first ?? "the picture"
+            // One that never arrives is reported by whoever reads it, like any other file that can't be read.
+            promise.receivePromisedFiles(atDestination: folder, options: [:], operationQueue: .main) { url, _ in onFile(url) }
+        }
+        return true
+    }
+
+    private static let received = "lectern-timetable-"
+    /// Whoever read a file calls this. It removes one that `take` made, and leaves everyone else's alone.
+    static func discard(_ url: URL) {
+        let folder = url.deletingLastPathComponent()
+        guard folder.lastPathComponent.hasPrefix(received),
+              sameFolder(folder.deletingLastPathComponent().resolvingSymlinksInPath(), FileManager.default.temporaryDirectory.resolvingSymlinksInPath()) else { return }
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    override func mouseDown(with event: NSEvent) {}
+
+    override func mouseUp(with event: NSEvent) {
+        guard bounds.contains(convert(event.locationInWindow, from: nil)), reading == nil else { return }
+        if let onClick { onClick() } else if scene != TourScene.schedule || facts.classes.isEmpty { play(scene: scene) }
+    }
+
+    override func resetCursorRects() {
+        if onClick != nil { addCursorRect(bounds, cursor: .pointingHand) }
+    }
+
+    // MARK: drawing
 
     override func draw(_ dirtyRect: NSRect) {
         guard bounds.width > 2, bounds.height > 2 else { return }
-        let night: CGFloat = scene == TourScene.overnight ? easeOut(span(progress, 0, 0.30)) : 0
+        let night: CGFloat = scene == TourScene.overnight && facts.nightHere ? easeOut(span(progress, 0, 0.30)) : 0
         NSGraphicsContext.saveGraphicsState()
         let clip = NSBezierPath(roundedRect: bounds, xRadius: 16, yRadius: 16)
         let top = Palette.top.mix(Palette.topNight, night).color
@@ -134,188 +317,334 @@ final class TourStage: NSView {
 
     // MARK: schedule
 
-    /// A screenshot and an .ics fall into the drop area, then the week they describe appears.
+    /// The area is there from the first frame to the last, because it takes a file at any moment.
     private func drawSchedule(_ t: CGFloat) {
-        let zone = NSRect(x: 36, y: 28, width: bounds.width - 72, height: bounds.height - 48)
-        let files = 1 - easeInOut(span(t, 0.52, 0.66))
-        let grid = easeOut(span(t, 0.66, 0.80))
+        let zone = bounds.insetBy(dx: 16, dy: 14)
+        if let reading { drawReading(reading, zone); return }
+        if over { drawOpen(zone); return }
+        if !facts.classes.isEmpty { drawFound(zone); return }
+        let files = 1 - easeInOut(span(t, 0.36, 0.44))
+        drawZone(zone, hot: easeOut(span(t, 0.22, 0.30)) * files)
         if files > 0.02 {
-            let hot = easeOut(span(t, 0.40, 0.52))
+            // One from the left and one from the right, so they read as either, not as both.
+            let shot = easeOut(span(t, 0.03, 0.17)), ics = easeOut(span(t, 0.10, 0.24))
             withAlpha(files) {
-                let border = NSBezierPath(roundedRect: zone, xRadius: 14, yRadius: 14)
-                border.setLineDash([5, 4], count: 2, phase: 0)
-                border.lineWidth = 1.5
-                (hot > 0.4 ? Palette.amber.color : Palette.cream.alpha(0.35).color).setStroke()
-                border.stroke()
-                let label = "Drop a timetable here"
-                let font = NSFont.systemFont(ofSize: 12, weight: .medium)
-                let size = measure(label, font)
-                drawText(label, font, Palette.cream.color, x: zone.midX - size.width / 2, y: zone.maxY - 28, alpha: 0.7)
-            }
-            let shotFall = easeInOut(span(t, 0.02, 0.36))
-            let icsFall = easeInOut(span(t, 0.10, 0.44))
-            let shot = NSRect(x: zone.midX - 168, y: lerp(-120, zone.minY + 42, shotFall), width: 156, height: 118)
-            let ics = NSRect(x: zone.midX + 28, y: lerp(-130, zone.minY + 50, icsFall), width: 72, height: 92)
-            withAlpha(files) {
-                self.drawTimetableShot(shot)
-                self.drawICS(ics)
+                let a = NSPoint(x: lerp(-90, 200, shot), y: lerp(-60, 112, shot))
+                withRotation(a, lerp(-26, -3, shot)) { self.drawTimetableShot(NSRect(x: a.x - 80, y: a.y - 60, width: 160, height: 120)) }
+                let b = NSPoint(x: lerp(self.bounds.width + 60, 352, ics), y: lerp(-60, 114, ics))
+                withRotation(b, lerp(24, 4, ics)) { self.drawICS(NSRect(x: b.x - 38, y: b.y - 49, width: 76, height: 98)) }
             }
         }
-        if grid > 0.02 {
-            withAlpha(grid) { self.drawWeek(t) }
+        let week = easeOut(span(t, 0.42, 0.50))
+        if week > 0.02 {
+            withAlpha(week) { self.drawWeek(zone, t) }
+        }
+        let ask = easeOut(span(t, 0.74, 0.86))
+        if ask > 0.01 {
+            let size = NSSize(width: 344, height: 88)
+            drawNotice(NSRect(x: lerp(bounds.width + 20, bounds.width - size.width - 10, ask), y: 10, width: size.width, height: size.height))
+        }
+    }
+
+    /// The edge of the area, and what it is for. `hot`: something is over it.
+    private func drawZone(_ zone: NSRect, hot: CGFloat, words: String? = nil) {
+        let border = NSBezierPath(roundedRect: zone, xRadius: 14, yRadius: 14)
+        Palette.amber.alpha(0.08 * hot).color.setFill()
+        border.fill()
+        border.setLineDash([6, 5], count: 2, phase: 0)
+        border.lineWidth = 1.5
+        Palette.cream.alpha(0.38).mix(Palette.amber, hot).color.setStroke()
+        border.stroke()
+        guard words == nil else { return }
+        let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        drawCentered(facts.hasClasses ? "Your timetable" : "Drop your timetable here", font, Palette.cream.color,
+                     NSRect(x: zone.minX, y: zone.maxY - 27, width: zone.width, height: 20), alpha: 0.75)
+    }
+
+    /// Someone holds a file over the area.
+    private func drawOpen(_ zone: NSRect) {
+        drawZone(zone, hot: 1, words: "")
+        drawSymbol("square.and.arrow.down", Palette.amber.color, size: 30, at: NSPoint(x: zone.midX, y: zone.midY - 18))
+        drawCentered("Drop your timetable here", NSFont.systemFont(ofSize: 15, weight: .semibold), Palette.cream.color,
+                     NSRect(x: zone.minX, y: zone.midY + 12, width: zone.width, height: 24))
+    }
+
+    private func drawReading(_ name: String, _ zone: NSRect) {
+        drawZone(zone, hot: 1, words: "")
+        let ring = NSBezierPath()
+        let from = clock * 300
+        ring.appendArc(withCenter: NSPoint(x: zone.midX, y: zone.midY - 16), radius: 11, startAngle: from, endAngle: from + 260)
+        ring.lineWidth = 2.5
+        ring.lineCapStyle = .round
+        Palette.amber.color.setStroke()
+        ring.stroke()
+        let font = NSFont.systemFont(ofSize: 14, weight: .medium)
+        let words = "Reading \(name)…"
+        drawText(words, font, Palette.cream.color, x: max(zone.minX + 16, zone.midX - measure(words, font).width / 2), y: zone.midY + 12, width: zone.width - 32)
+    }
+
+    /// The classes a file had. No second animation: the news is the names.
+    private func drawFound(_ zone: NSRect) {
+        let border = NSBezierPath(roundedRect: zone, xRadius: 14, yRadius: 14)
+        Palette.amber.alpha(0.08).color.setFill()
+        border.fill()
+        border.lineWidth = 2
+        Palette.amber.color.setStroke()
+        border.stroke()
+        let font = NSFont.systemFont(ofSize: 13, weight: .semibold), gap: CGFloat = 8
+        func chip(_ name: String) -> CGFloat { min(150, ceil(measure(name, font).width)) + 24 }
+        var rows: [[String]] = [[]], used: CGFloat = 0
+        for (i, name) in facts.classes.enumerated() {
+            // The third row is the last, and keeps room to say how many are left.
+            if used + chip(name) > zone.width - 40 - (rows.count == 3 ? 90 : 0) {
+                if rows.count == 3 { rows[2].append("\(facts.classes.count - i) more"); break }
+                rows.append([])
+                used = 0
+            }
+            rows[rows.count - 1].append(name)
+            used += chip(name) + gap
+        }
+        let height = 38 + 18 + CGFloat(rows.count) * 28 + CGFloat(rows.count - 1) * gap
+        var y = zone.midY - height / 2
+        drawCheck(NSRect(x: zone.midX - 19, y: y, width: 38, height: 38), amount: 1)
+        y += 38 + 18
+        for row in rows {
+            var x = zone.midX - (row.map(chip).reduce(0, +) + gap * CGFloat(row.count - 1)) / 2
+            for name in row {
+                let rect = NSRect(x: x, y: y, width: chip(name), height: 28)
+                Palette.amber.color.setFill()
+                NSBezierPath(roundedRect: rect, xRadius: 14, yRadius: 14).fill()
+                drawText(name, font, Palette.nightInk.color, x: rect.minX + 12, y: rect.minY + 6, width: rect.width - 23)
+                x += rect.width + gap
+            }
+            y += 28 + gap
         }
     }
 
     private func drawTimetableShot(_ rect: NSRect) {
-        drawCard(rect, fill: Palette.cream.color, radius: 10)
-        drawText("Screenshot", NSFont.systemFont(ofSize: 10, weight: .semibold), Palette.muted.color, x: rect.minX + 10, y: rect.minY + 8)
-        let days = ["M", "T", "W", "T", "F"]
-        let left = rect.minX + 10
-        let top = rect.minY + 26
-        let col = (rect.width - 20) / 5
+        drawCard(rect, fill: Palette.cream.color, radius: 9)
+        let days = ["M", "T", "W", "T", "F"], font = NSFont.systemFont(ofSize: 9, weight: .semibold)
+        let left = rect.minX + 10, col = (rect.width - 20) / 5
         for (i, day) in days.enumerated() {
-            drawText(day, NSFont.systemFont(ofSize: 9, weight: .semibold), Palette.muted.color, x: left + CGFloat(i) * col + 8, y: top)
+            drawCentered(day, font, Palette.muted.color, NSRect(x: left + CGFloat(i) * col, y: rect.minY + 9, width: col, height: 12))
         }
-        let marks: [(Int, Int)] = [(0, 1), (1, 0), (2, 1), (3, 2), (4, 1)]
-        for (day, row) in marks {
-            let chip = NSRect(x: left + CGFloat(day) * col + 2, y: top + 18 + CGFloat(row) * 20, width: col - 4, height: 14)
-            Palette.amber.alpha(0.85).color.setFill()
-            NSBezierPath(roundedRect: chip, xRadius: 3, yRadius: 3).fill()
+        for r in 0..<4 {
+            Palette.ink.alpha(0.10).color.setFill()
+            NSRect(x: left, y: rect.minY + 26 + CGFloat(r) * 27, width: rect.width - 20, height: 1).fill()
+        }
+        for lecture in Self.week {
+            Palette.amber.alpha(0.9).color.setFill()
+            NSBezierPath(roundedRect: NSRect(x: left + CGFloat(lecture.day) * col + 2, y: rect.minY + 31 + CGFloat(lecture.row) * 27, width: col - 4, height: 18),
+                         xRadius: 3, yRadius: 3).fill()
         }
     }
 
     private func drawICS(_ rect: NSRect) {
         drawDoc(rect)
-        drawCentered("ics", NSFont.systemFont(ofSize: 13, weight: .semibold), Palette.ink.color,
-                     NSRect(x: rect.minX, y: rect.midY + 6, width: rect.width, height: 18))
+        drawCentered(".ics", NSFont.systemFont(ofSize: 16, weight: .semibold), Palette.ink.color,
+                     NSRect(x: rect.minX, y: rect.midY + 4, width: rect.width, height: 22))
     }
 
-    private func drawWeek(_ t: CGFloat) {
-        let days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
-        let times = ["10:00", "12:00", "14:00"]
-        let left: CGFloat = 58
-        let top: CGFloat = 28
-        let col = (bounds.width - left - 18) / 5
-        let rowH: CGFloat = 58
-        for (i, day) in days.enumerated() {
-            let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
-            let size = measure(day, font)
-            drawText(day, font, Palette.cream.color, x: left + CGFloat(i) * col + (col - size.width) / 2, y: top, alpha: 0.8)
+    private static let week: [(day: Int, row: Int, code: String, room: String)] = [
+        (0, 1, "CS110", "Bell 114"), (1, 0, "PHYS110", "Sci 102"), (2, 1, "CS110", "Bell 114"),
+        (3, 2, "MATH101", "Hall 1130"), (4, 1, "CS110", "Bell 114"),
+    ]
+
+    private func drawWeek(_ zone: NSRect, _ t: CGFloat) {
+        let left = zone.minX + 52, top = zone.minY + 9, col = (zone.maxX - 10 - left) / 5, rowH: CGFloat = 55
+        // Once Lectern asks, only the class it asks about stays bright.
+        let rest = 1 - 0.62 * easeOut(span(t, 0.74, 0.84))
+        let dayFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
+        for (i, day) in ["Mon", "Tue", "Wed", "Thu", "Fri"].enumerated() {
+            drawCentered(day, dayFont, Palette.cream.color, NSRect(x: left + CGFloat(i) * col, y: top, width: col, height: 16), alpha: 0.8 * rest)
         }
-        for (r, time) in times.enumerated() {
-            let y = top + 22 + CGFloat(r) * rowH
-            drawText(time, NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium), Palette.cream.color, x: 16, y: y + 16, alpha: 0.55)
-            Palette.cream.alpha(0.08).color.setFill()
-            NSRect(x: left, y: y + rowH - 1, width: col * 5, height: 1).fill()
+        for (r, time) in ["10:00", "12:00", "14:00"].enumerated() {
+            let y = top + 20 + CGFloat(r) * rowH
+            Palette.cream.alpha(0.10).color.setFill()
+            NSRect(x: left, y: y, width: col * 5, height: 1).fill()
+            drawText(time, NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium), Palette.cream.color, x: zone.minX + 12, y: y + 20, alpha: 0.6 * rest)
         }
-        let chips: [(Int, Int, String, String, CGFloat)] = [
-            (1, 0, "MATH101", "tutorial", 0.78),
-            (0, 1, "CS110", "lecture", 0.82),
-            (2, 1, "CS110", "lecture", 0.86),
-            (4, 1, "CS110", "lecture", 0.90),
-            (3, 2, "MATH101", "lecture", 0.94),
-        ]
-        for (day, row, code, kind, start) in chips {
-            let a = easeOutBack(span(t, start, start + 0.12))
+        for (i, lecture) in Self.week.enumerated() {
+            let start = 0.46 + CGFloat(i) * 0.04
+            let a = easeOutBack(span(t, start, start + 0.08))
             if a < 0.02 { continue }
-            let y = top + 22 + CGFloat(row) * rowH
-            let rect = NSRect(x: left + CGFloat(day) * col + 4, y: y + 6, width: col - 8, height: 40)
-            withAlpha(min(1, a)) {
+            let asked = lecture.code == "MATH101"
+            let rect = NSRect(x: left + CGFloat(lecture.day) * col + 4, y: top + 20 + CGFloat(lecture.row) * rowH + 7, width: col - 8, height: 42)
+            withAlpha(min(1, max(0, a)) * (asked ? 1 : rest)) {
                 withScale(NSPoint(x: rect.midX, y: rect.midY), min(1.06, max(0.7, a))) {
-                    Palette.amber.alpha(0.92).color.setFill()
-                    NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7).fill()
-                    drawText(code, NSFont.systemFont(ofSize: 11, weight: .semibold), Palette.nightInk.color, x: rect.minX + 8, y: rect.minY + 6)
-                    drawText(kind, NSFont.systemFont(ofSize: 10, weight: .medium), Palette.nightInk.color, x: rect.minX + 8, y: rect.minY + 21, alpha: 0.75)
+                    Palette.amber.alpha(0.94).color.setFill()
+                    let shape = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
+                    shape.fill()
+                    drawText(lecture.code, NSFont.systemFont(ofSize: 12, weight: .semibold), Palette.nightInk.color, x: rect.minX + 8, y: rect.minY + 5)
+                    drawText(lecture.room, NSFont.systemFont(ofSize: 10.5, weight: .medium), Palette.nightInk.color, x: rect.minX + 8, y: rect.minY + 22, alpha: 0.75)
+                    let ring = asked ? easeOut(span(t, 0.68, 0.76)) : 0
+                    if ring > 0.01 {
+                        Palette.cream.alpha(ring).color.setStroke()
+                        shape.lineWidth = 2.5
+                        shape.stroke()
+                    }
                 }
             }
         }
     }
 
+    /// The reminder, with the app's own words.
+    private func drawNotice(_ rect: NSRect) {
+        drawCard(rect, fill: Palette.notice.color, radius: 14)
+        drawText("Record the MATH101 lecture?", NSFont.systemFont(ofSize: 13, weight: .bold), Palette.ink.color, x: rect.minX + 16, y: rect.minY + 11)
+        drawText("Started 14:00 in Hall 1130 · saved as “MATH101”", NSFont.systemFont(ofSize: 12), Palette.muted.color, x: rect.minX + 16, y: rect.minY + 30)
+        let record = NSRect(x: rect.maxX - 14 - 92, y: rect.maxY - 10 - 26, width: 92, height: 26)
+        drawButton("Not now", record.offsetBy(dx: -100, dy: 0), fill: Palette.ink.alpha(0.08), ink: Palette.ink)
+        drawButton("Record", record, fill: Palette.red, ink: Palette.white)
+    }
+
+    private func drawButton(_ title: String, _ rect: NSRect, fill: RGB, ink: RGB) {
+        fill.color.setFill()
+        NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7).fill()
+        drawCentered(title, NSFont.systemFont(ofSize: 12.5, weight: .medium), ink.color, rect)
+    }
+
     // MARK: record
 
+    /// The clicks a first recording takes, in the real menu and with the real question, then the recording itself.
     private func drawRecord(_ t: CGFloat) {
-        drawMenuBar(t)
-        drawBanner(t)
-        let wave = easeOut(span(t, 0.64, 0.84))
-        if wave > 0.01 { drawWave(alpha: wave, grow: span(t, 0.62, 1)) }
-        let name = easeOut(span(t, 0.84, 0.98))
+        let mic = NSPoint(x: bounds.width - 176, y: 14)
+        let menu = NSRect(x: bounds.width - 8 - 216, y: 31, width: 216, height: 160)
+        let item = NSRect(x: menu.minX + 5, y: menu.minY + 5, width: menu.width - 10, height: 22)
+        let ask = NSRect(x: (bounds.width - 276) / 2, y: 56, width: 276, height: 160)
+        let allow = NSRect(x: ask.midX + 4, y: ask.maxY - 14 - 28, width: ask.width / 2 - 18, height: 28)
+
+        let open = easeOut(span(t, 0.16, 0.19)) * (1 - span(t, 0.36, 0.39))
+        let asking = easeOut(span(t, 0.38, 0.44)) * (1 - span(t, 0.58, 0.61))
+        let going = easeOut(span(t, 0.60, 0.66))
+        drawMenuBar(mic, open: open, going: going)
+
+        let wave = easeOut(span(t, 0.62, 0.74))
+        if wave > 0.01 { drawWave(alpha: wave, grow: span(t, 0.62, 0.92)) }
+        let name = easeOut(span(t, 0.84, 0.94))
         if name > 0.01 {
-            let font = NSFont.systemFont(ofSize: 15, weight: .medium)
-            let size = measure("Calculus", font)
-            drawText("Calculus", font, Palette.cream.color, x: (bounds.width - size.width) / 2, y: bounds.height * 0.52 + 50, alpha: name)
+            drawCentered("MATH101", NSFont.systemFont(ofSize: 15, weight: .medium), Palette.cream.color,
+                         NSRect(x: 0, y: bounds.height * 0.52 + 50, width: bounds.width, height: 20), alpha: name)
         }
-    }
-
-    private func drawMenuBar(_ t: CGFloat) {
-        Palette.menu.color.setFill()
-        NSBezierPath(rect: NSRect(x: 0, y: 0, width: bounds.width, height: 38)).fill()
-        NSColor.white.withAlphaComponent(0.08).setFill()
-        NSRect(x: 0, y: 37, width: bounds.width, height: 1).fill()
-
-        let record = easeOut(span(t, 0.62, 0.78))
-        let seconds = Int((span(t, 0.64, 1) * 42).rounded())
-        let timeFont = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
-        let time = String(format: "0:%02d", seconds)
-        let timeW = measure(time, timeFont).width
-        let timeX = bounds.width - 16 - timeW
-        if record > 0.01 {
-            drawText(time, timeFont, Palette.red.color, x: timeX, y: 11, alpha: record)
-            let dot = NSRect(x: timeX - 22, y: 12, width: 14, height: 14)
-            drawRecordDot(dot, alpha: record)
-            if record > 0.85 { drawPulse(around: dot) }
-        }
-        let idle = 1 - span(t, 0.58, 0.74)
-        if idle > 0.01 {
-            drawMic(NSRect(x: bounds.width - 34, y: 10, width: 16, height: 18), Palette.cream.alpha(0.85 * idle).color)
-        }
-    }
-
-    /// The real reminder, then it shrinks into the menu-bar dot as recording starts.
-    private func drawBanner(_ t: CGFloat) {
-        let bw: CGFloat = min(340, bounds.width - 48)
-        let bh: CGFloat = 92
-        let rest = NSRect(x: (bounds.width - bw) / 2, y: 54, width: bw, height: bh)
-        let drop = easeOutBack(span(t, 0.06, 0.30))
-        var center = NSPoint(x: rest.midX, y: rest.midY + lerp(-32, 0, drop))
-        var alpha = easeOut(span(t, 0.06, 0.20))
-        var scale: CGFloat = 1
-        if span(t, 0.50, 0.76) > 0 {
-            let leave = easeInOut(span(t, 0.50, 0.76))
-            let dot = menuDotCenter()
-            center = lerpPt(NSPoint(x: rest.midX, y: rest.midY), dot, leave)
-            scale = lerp(1, 0.12, leave)
-            alpha *= 1 - span(t, 0.60, 0.76)
-        }
-        if alpha <= 0.02 { return }
-        let press = sin(span(t, 0.38, 0.50) * .pi)
-        withAlpha(alpha) {
-            withScale(center, scale) {
-                self.drawNotice(rest, press: press)
+        if open > 0.01 { withAlpha(open) { self.drawMenu(menu, on: span(t, 0.29, 0.30) > 0 ? item : nil) } }
+        if asking > 0.01 {
+            withAlpha(asking) {
+                withScale(NSPoint(x: ask.midX, y: ask.midY), lerp(0.94, 1, asking)) { self.drawQuestion(ask, allow: allow, pressed: t > 0.555) }
             }
         }
-    }
 
-    private func menuDotCenter() -> NSPoint {
-        let timeW = measure("0:42", NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)).width
-        let timeX = bounds.width - 16 - timeW
-        return NSPoint(x: timeX - 22 + 7, y: 19)
-    }
-
-    private func drawNotice(_ rect: NSRect, press: CGFloat) {
-        drawCard(rect, fill: Palette.notice.color, radius: 14)
-        drawText("Record the MATH101 lecture?", NSFont.systemFont(ofSize: 13, weight: .semibold), Palette.ink.color, x: rect.minX + 16, y: rect.minY + 12)
-        drawText("Saved as “Calculus”", NSFont.systemFont(ofSize: 12, weight: .regular), Palette.muted.color, x: rect.minX + 16, y: rect.minY + 32)
-        let record = NSRect(x: rect.maxX - 16 - 88, y: rect.maxY - 14 - 26, width: 88, height: 26)
-        let skip = NSRect(x: record.minX - 8 - 88, y: record.minY, width: 88, height: 26)
-        Palette.ink.alpha(0.06).color.setFill()
-        NSBezierPath(roundedRect: skip, xRadius: 6, yRadius: 6).fill()
-        drawCentered("Not now", NSFont.systemFont(ofSize: 12, weight: .medium), Palette.ink.color, skip)
-        let buttonScale = 1 - 0.07 * press
-        withScale(NSPoint(x: record.midX, y: record.midY), buttonScale) {
-            Palette.red.color.setFill()
-            NSBezierPath(roundedRect: record, xRadius: 6, yRadius: 6).fill()
-            drawCentered("Record", NSFont.systemFont(ofSize: 12, weight: .semibold), .white, record)
+        // The pointer rests on what it clicked, then goes on to the next thing.
+        let stops = [NSPoint(x: bounds.midX - 60, y: 205), NSPoint(x: mic.x, y: mic.y + 2),
+                     NSPoint(x: item.minX + 74, y: item.midY + 1), NSPoint(x: allow.midX + 6, y: allow.midY + 2)]
+        var at = lerpPt(stops[0], stops[1], easeInOut(span(t, 0.02, 0.14)))
+        at = lerpPt(at, stops[2], easeInOut(span(t, 0.22, 0.31)))
+        at = lerpPt(at, stops[3], easeInOut(span(t, 0.46, 0.54)))
+        let shown = easeOut(span(t, 0, 0.03)) * (1 - span(t, 0.63, 0.69))
+        guard shown > 0.01 else { return }
+        var press: CGFloat = 0
+        for (moment, spot) in [(0.15, stops[1]), (0.34, stops[2]), (0.555, stops[3])] as [(CGFloat, NSPoint)] {
+            let u = span(t, moment, moment + 0.07)
+            if u > 0, u < 1 { drawClick(at: spot, u) }
+            press = max(press, sin(span(t, moment - 0.012, moment + 0.02) * .pi))
         }
+        withAlpha(shown) { self.drawPointer(at: at, press: press) }
+    }
+
+    /// The right end of the menu bar. Lectern's item grows to the left when it shows the time.
+    private func drawMenuBar(_ mic: NSPoint, open: CGFloat, going: CGFloat) {
+        let bar = NSRect(x: 0, y: 0, width: bounds.width, height: 28)
+        Palette.menu.color.setFill()
+        bar.fill()
+        NSColor.white.withAlphaComponent(0.08).setFill()
+        NSRect(x: 0, y: bar.maxY - 1, width: bar.width, height: 1).fill()
+        let font = NSFont.systemFont(ofSize: 12.5, weight: .medium), quiet: CGFloat = 0.55
+        let clockText = "Thu 14:00"
+        drawText(clockText, font, Palette.cream.color, x: bar.maxX - 14 - measure(clockText, font).width, y: 6, alpha: quiet)
+        for (symbol, x) in [("switch.2", 96), ("wifi", 121), ("battery.75percent", 149)] as [(String, CGFloat)] {
+            drawSymbol(symbol, Palette.cream.color, size: 13, at: NSPoint(x: bar.maxX - x, y: 14), alpha: quiet)
+        }
+        if open > 0.01 {
+            NSColor.white.withAlphaComponent(0.20 * open).setFill()
+            NSBezierPath(roundedRect: NSRect(x: mic.x - 14, y: 3, width: 28, height: 21), xRadius: 5, yRadius: 5).fill()
+        }
+        if going < 0.99 { drawSymbol("mic", Palette.cream.color, size: 15, at: mic, weight: .medium, alpha: 1 - going) }
+        guard going > 0.01 else { return }
+        let since = max(progress * CGFloat(TourScene.seconds[TourScene.record]), clock) - 0.60 * CGFloat(TourScene.seconds[TourScene.record])
+        let seconds = max(0, Int(since))
+        let timeFont = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+        let time = String(format: "%02d:%02d", seconds / 60, seconds % 60)
+        let x = mic.x + 9 - measure(time, timeFont).width
+        drawText(time, timeFont, Palette.live.color, x: x, y: 6, alpha: going)
+        let dot = NSRect(x: x - 20, y: 7, width: 14, height: 14)
+        drawSymbol("record.circle.fill", Palette.live.color, size: 14, at: NSPoint(x: dot.midX, y: dot.midY), alpha: going)
+        if going > 0.9 { drawPulse(around: dot) }
+    }
+
+    /// Lectern's menu as a Mac with a timetable has it. `on` is the item under the pointer.
+    private func drawMenu(_ menu: NSRect, on: NSRect?) {
+        drawCard(menu, fill: Palette.notice.color, radius: 8)
+        let font = NSFont.systemFont(ofSize: 13), items: [(String, String)] = [
+            ("●  Record", "⌘R"), ("Record system audio", ""), ("Record for class", "›"), ("One-off recording", ""), ("", ""),
+            ("Open Lectern", ""), ("", ""), ("Quit", "⌘Q"),
+        ]
+        var y = menu.minY + 5
+        for (title, key) in items {
+            if title.isEmpty {
+                Palette.ink.alpha(0.12).color.setFill()
+                NSRect(x: menu.minX + 12, y: y + 4, width: menu.width - 24, height: 1).fill()
+                y += 9
+                continue
+            }
+            let row = NSRect(x: menu.minX + 5, y: y, width: menu.width - 10, height: 22)
+            let lit = on == row
+            if lit {
+                Palette.blue.color.setFill()
+                NSBezierPath(roundedRect: row, xRadius: 5, yRadius: 5).fill()
+            }
+            drawText(title, font, (lit ? Palette.white : Palette.ink).color, x: row.minX + 9, y: row.minY + 3)
+            drawText(key, font, (lit ? Palette.white : Palette.muted).color, x: row.maxX - 9 - measure(key, font).width, y: row.minY + 3)
+            y += 22
+        }
+    }
+
+    /// The question macOS asks at the first recording.
+    private func drawQuestion(_ rect: NSRect, allow: NSRect, pressed: Bool) {
+        drawCard(rect, fill: Palette.notice.color, radius: 14)
+        let tile = NSRect(x: rect.midX - 18, y: rect.minY + 16, width: 36, height: 36)
+        Palette.bot.color.setFill()
+        NSBezierPath(roundedRect: tile, xRadius: 9, yRadius: 9).fill()
+        drawSymbol("mic.fill", Palette.amber.color, size: 18, at: NSPoint(x: tile.midX, y: tile.midY))
+        let font = NSFont.systemFont(ofSize: 13, weight: .bold)
+        for (i, line) in ["“Lectern” would like to access", "the microphone."].enumerated() {
+            drawCentered(line, font, Palette.ink.color, NSRect(x: rect.minX, y: tile.maxY + 9 + CGFloat(i) * 17, width: rect.width, height: 17))
+        }
+        drawButton("Don't Allow", NSRect(x: rect.minX + 14, y: allow.minY, width: allow.width, height: allow.height), fill: Palette.ink.alpha(0.10), ink: Palette.ink)
+        drawButton("Allow", allow, fill: Palette.ink.alpha(pressed ? 0.28 : 0.10), ink: Palette.ink)
+    }
+
+    private func drawPointer(at tip: NSPoint, press: CGFloat) {
+        withScale(tip, 1.3 - 0.12 * press) {
+            let p = NSBezierPath()
+            p.move(to: tip)
+            for (x, y) in [(0, 16.2), (3.7, 12.7), (6.1, 18.4), (8.6, 17.3), (6.2, 11.8), (11.3, 11.8)] as [(CGFloat, CGFloat)] {
+                p.line(to: NSPoint(x: tip.x + x, y: tip.y + y))
+            }
+            p.close()
+            p.lineJoinStyle = .round
+            p.lineWidth = 2
+            NSColor.white.setStroke()
+            p.stroke()
+            NSColor.black.setFill()
+            p.fill()
+        }
+    }
+
+    private func drawClick(at spot: NSPoint, _ u: CGFloat) {
+        let r = 5 + 15 * easeOut(u)
+        let ring = NSBezierPath(ovalIn: NSRect(x: spot.x - r, y: spot.y - r, width: 2 * r, height: 2 * r))
+        ring.lineWidth = 2.5
+        Palette.amber.alpha(1 - u).color.setStroke()
+        ring.stroke()
     }
 
     private func drawWave(alpha: CGFloat, grow: CGFloat) {
@@ -372,218 +701,177 @@ final class TourStage: NSView {
     // MARK: draft
 
     private func drawDraft(_ t: CGFloat) {
-        let pill = NSRect(x: (bounds.width - 96) / 2, y: 16, width: 96, height: 28)
-        Palette.cream.alpha(0.10).color.setFill()
+        let font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        let place = facts.draftHere ? "On this Mac" : "Transcribing"
+        let width = ceil(measure(place, font).width) + 32
+        let pill = NSRect(x: (bounds.width - width) / 2, y: 14, width: width, height: 28)
+        Palette.cream.alpha(0.12).color.setFill()
         NSBezierPath(roundedRect: pill, xRadius: 14, yRadius: 14).fill()
-        drawCentered("Inbox", NSFont.systemFont(ofSize: 12, weight: .medium), Palette.cream.alpha(0.85).color, pill)
+        drawCentered(place, font, Palette.cream.alpha(0.9).color, pill)
 
-        let drop = easeOutBack(span(t, 0, 0.36))
-        let fileAlpha = 1 - span(t, 0.30, 0.44)
-        if fileAlpha > 0.02 && drop > 0 {
-            let file = NSRect(x: pill.midX - 10, y: lerp(-28, pill.midY - 13, drop), width: 20, height: 26)
-            withAlpha(fileAlpha) { self.drawDoc(file) }
-        }
+        // The recording lands where its transcript will be, and opens into it.
+        let page = NSRect(x: (bounds.width - 440) / 2, y: 54, width: 440, height: 176)
+        let drop = easeOutBack(span(t, 0, 0.26)), appear = easeOut(span(t, 0.34, 0.50))
+        let file = NSRect(x: page.midX - 31, y: lerp(bounds.height + 10, page.midY - 40, drop), width: 62, height: 80)
+        if appear < 0.99 { withAlpha(1 - appear) { self.drawRecording(file) } }
 
-        let appear = easeOut(span(t, 0.32, 0.50))
         if appear < 0.01 { return }
-        let card = NSRect(x: (bounds.width - min(420, bounds.width - 48)) / 2, y: lerp(64, 54, appear), width: min(420, bounds.width - 48), height: 176)
+        let card = NSRect(x: lerp(file.minX, page.minX, appear), y: lerp(file.minY, page.minY, appear),
+                          width: lerp(file.width, page.width, appear), height: lerp(file.height, page.height, appear))
         withAlpha(appear) {
             self.drawCard(card, fill: Palette.cream.color, radius: 12)
-            self.drawTranscript(card, t, correct: false)
-            let badge = easeOut(span(t, 0.84, 0.98))
-            if badge > 0.01 { self.drawPill("draft", card, alpha: badge) }
+            let x = card.minX + 18, width = card.width - 36
+            let next = self.drawTurn(card, x: x, y: card.minY + 16, width: width, speaker: "Speaker 1", time: "0:00",
+                                     line: "Okay, last time we finished the epsilon-delta definition.",
+                                     spoken: easeOut(span(t, 0.48, 0.66)))
+            self.drawTurn(card, x: x, y: next + 14, width: width, speaker: "Speaker 2", time: "4:12",
+                          line: "Does the squeeze theorem need both bounds?", spoken: easeOut(span(t, 0.66, 0.84)))
+            self.drawPill("Draft", card, alpha: easeOut(span(t, 0.84, 0.98)))
         }
     }
 
-    /// The two turns from a real transcript. `correct` swaps Toolman for Toulmin on the overnight scene.
-    private func drawTranscript(_ card: NSRect, _ t: CGFloat, correct: Bool) {
-        let x = card.minX + 16
-        let width = card.width - 32
-        var y = card.minY + 14
-        y = drawTurn(card, x: x, y: y, width: width, speaker: "Instructor", time: "0:00",
-                     line: "Okay, last time we finished the epsilon-delta definition.",
-                     spoken: correct ? 1 : easeOut(span(t, 0.48, 0.66)))
-        if correct {
-            y += 8
-            drawCorrection(x: x, y: y, t: t)
-        } else {
-            _ = drawTurn(card, x: x, y: y + 10, width: width, speaker: "Student 1", time: "4:12",
-                         line: "Does the squeeze theorem need both bounds?",
-                         spoken: easeOut(span(t, 0.66, 0.84)))
-        }
-    }
-
+    /// Who spoke, when, and what. Returns the bottom of it.
     @discardableResult
     private func drawTurn(_ card: NSRect, x: CGFloat, y: CGFloat, width: CGFloat, speaker: String, time: String, line: String, spoken: CGFloat) -> CGFloat {
-        if spoken <= 0 { return y + 36 }
-        let speakerFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        let lineY = y + 19
+        guard spoken > 0 else { return lineY + 20 }
         let timeFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-        let bodyFont = NSFont.systemFont(ofSize: 13, weight: .regular)
         withAlpha(min(1, spoken * 2.2)) {
-            drawText(speaker, speakerFont, Palette.ink.color, x: x, y: y)
-            let timeW = measure(time, timeFont).width
-            drawText(time, timeFont, Palette.muted.color, x: card.maxX - 16 - timeW, y: y + 1)
+            drawText(speaker, NSFont.systemFont(ofSize: 12, weight: .semibold), Palette.ink.color, x: x, y: y)
+            drawText(time, timeFont, Palette.muted.color, x: x + width - measure(time, timeFont).width, y: y + 1)
         }
-        let lineY = y + 18
-        drawTyped(line, bodyFont, Palette.ink.color, x: x, y: lineY, width: width, amount: spoken)
+        if !line.isEmpty { drawTyped(line, NSFont.systemFont(ofSize: 14), Palette.ink.color, x: x, y: lineY, width: width, amount: spoken) }
         return lineY + 20
     }
 
     // MARK: filed
 
+    /// The timetable's class at that time lights up, and the draft goes into the folder with the same name.
     private func drawFiled(_ t: CGFloat) {
-        let labelA = easeOut(span(t, 0.02, 0.18))
-        if labelA > 0.01 {
-            let font = NSFont.systemFont(ofSize: 11, weight: .medium)
-            let s = measure("word list", font)
-            drawText("word list", font, Palette.cream.color, x: (bounds.width - s.width) / 2, y: 14, alpha: 0.55 * labelA)
-        }
-        let words = ["epsilon-delta", "squeeze theorem", "limit"]
-        let chipFont = NSFont.systemFont(ofSize: 11, weight: .medium)
-        var widths: [CGFloat] = []
-        for w in words { widths.append(measure(w, chipFont).width + 16) }
-        let gap: CGFloat = 8
-        let total = widths.reduce(0, +) + gap * 2
-        var x = (bounds.width - total) / 2
-        for (i, w) in words.enumerated() {
-            let a = easeOut(span(t, 0.06 + CGFloat(i) * 0.05, 0.24 + CGFloat(i) * 0.05))
-            let rect = NSRect(x: x, y: lerp(28, 34, a), width: widths[i], height: 22)
-            if a > 0.01 {
-                withAlpha(a) {
-                    Palette.cream.alpha(0.10).color.setFill()
-                    NSBezierPath(roundedRect: rect, xRadius: 11, yRadius: 11).fill()
-                    drawCentered(w, chipFont, Palette.cream.color, rect)
-                }
+        let classes = [("PHYS110", "Tue 10:00"), ("MATH101", "Thu 14:00"), ("CS110", "Fri 12:00")]
+        let width: CGFloat = 124, gap: CGFloat = 18, folderH: CGFloat = 84
+        let x0 = (bounds.width - width * 3 - gap * 2) / 2, folderY = bounds.height - 18 - folderH
+        let match = easeOut(span(t, 0.26, 0.40))
+        for (i, (code, when)) in classes.enumerated() {
+            let x = x0 + CGFloat(i) * (width + gap), a = easeOut(span(t, 0.02 + CGFloat(i) * 0.04, 0.18 + CGFloat(i) * 0.04))
+            let cell = NSRect(x: x, y: 14, width: width, height: 38), lit = i == 1 ? match : 0
+            withAlpha(a) {
+                Palette.cream.alpha(0.12).mix(Palette.amber, lit).color.setFill()
+                NSBezierPath(roundedRect: cell, xRadius: 8, yRadius: 8).fill()
+                let ink = Palette.cream.alpha(i == 1 ? 1 : 0.6).mix(Palette.nightInk, lit).color
+                drawText(when, NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium), ink, x: cell.minX + 11, y: cell.minY + 4, alpha: 0.85)
+                drawText(code, NSFont.systemFont(ofSize: 12, weight: .semibold), ink, x: cell.minX + 11, y: cell.minY + 18)
             }
-            x += widths[i] + gap
+            let rise = easeOutBack(span(t, 0.08 + CGFloat(i) * 0.05, 0.36 + CGFloat(i) * 0.05))
+            let folder = NSRect(x: x, y: lerp(folderY + 20, folderY, max(0, min(1.15, rise))), width: width, height: folderH)
+            let hot: CGFloat = i == 1 ? easeOut(span(t, 0.58, 0.82)) : 0
+            drawFolder(folder, fill: Palette.folder.mix(Palette.folderOn, hot).color,
+                       stroke: hot > 0.05 ? Palette.amber.alpha(hot).color : nil, alpha: min(1, max(0, rise)))
+            drawCentered(code, NSFont.systemFont(ofSize: 12, weight: .semibold), Palette.cream.alpha(i == 1 ? 1 : 0.6).color,
+                         NSRect(x: folder.minX, y: folder.maxY - 25, width: width, height: 18), alpha: min(1, max(0, rise)))
         }
 
-        let names = ["Physics", "Calculus", "Praxis"]
-        let folderW: CGFloat = 116
-        let folderH: CGFloat = 96
-        let folderGap: CGFloat = 16
-        let row = folderW * 3 + folderGap * 2
-        let x0 = (bounds.width - row) / 2
-        let yRest = bounds.height - 24 - folderH
-        var folders: [NSRect] = []
-        for i in 0..<3 {
-            let a = easeOutBack(span(t, 0.08 + CGFloat(i) * 0.05, 0.36 + CGFloat(i) * 0.05))
-            let rect = NSRect(x: x0 + CGFloat(i) * (folderW + folderGap), y: lerp(yRest + 20, yRest, max(0, min(1.15, a))), width: folderW, height: folderH)
-            folders.append(NSRect(x: rect.minX, y: yRest, width: folderW, height: folderH))
-            let hot: CGFloat = i == 1 ? easeOut(span(t, 0.55, 0.82)) : 0
-            let fill = Palette.folder.mix(Palette.folderOn, hot)
-            drawFolder(rect, fill: fill.color, stroke: hot > 0.05 ? Palette.amber.alpha(hot).color : nil, alpha: min(1, max(0, a)))
-            let nameFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
-            let nameW = measure(names[i], nameFont).width
-            let nameColor = Palette.cream.alpha(i == 1 ? 0.95 : 0.45).color
-            drawText(names[i], nameFont, nameColor, x: rect.midX - nameW / 2, y: rect.maxY - 22, alpha: min(1, max(0, a)))
-        }
-
-        guard folders.count == 3 else { return }
-        let calculus = folders[1]
-        let flight = easeInOut(span(t, 0.32, 0.76))
-        let cardAlpha = (1 - span(t, 0.60, 0.80)) * easeOut(span(t, 0.22, 0.36))
-        if cardAlpha > 0.02 {
-            let start = NSPoint(x: bounds.midX, y: 118)
-            let end = NSPoint(x: calculus.midX, y: calculus.minY + 46)
-            let center = lerpPt(start, end, flight)
-            let scale = lerp(1, 0.36, flight)
-            withAlpha(cardAlpha) {
-                withScale(center, scale) {
-                    let card = NSRect(x: center.x - 132, y: center.y - 40, width: 264, height: 80)
+        let target = NSRect(x: x0 + width + gap, y: folderY, width: width, height: folderH)
+        let flight = easeInOut(span(t, 0.42, 0.78))
+        let shown = (1 - span(t, 0.64, 0.80)) * easeOut(span(t, 0.14, 0.26))
+        if shown > 0.02 {
+            let center = lerpPt(NSPoint(x: bounds.midX, y: 108), NSPoint(x: target.midX, y: target.minY + 38), flight)
+            withAlpha(shown) {
+                withScale(center, lerp(1, 0.34, flight)) {
+                    let card = NSRect(x: center.x - 140, y: center.y - 44, width: 280, height: 88)
                     self.drawCard(card, fill: Palette.cream.color, radius: 10)
-                    drawText("Instructor", NSFont.systemFont(ofSize: 11, weight: .semibold), Palette.ink.color, x: card.minX + 12, y: card.minY + 10)
-                    drawText("epsilon-delta definition…", NSFont.systemFont(ofSize: 12, weight: .regular), Palette.ink.color, x: card.minX + 12, y: card.minY + 28)
-                    drawText("Student 1", NSFont.systemFont(ofSize: 11, weight: .semibold), Palette.ink.color, x: card.minX + 12, y: card.minY + 48)
+                    let bold = NSFont.systemFont(ofSize: 12, weight: .semibold), time = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+                    drawText("Speaker 1", bold, Palette.ink.color, x: card.minX + 14, y: card.minY + 11)
+                    drawText("Thu 14:00", time, Palette.muted.color, x: card.maxX - 14 - measure("Thu 14:00", time).width, y: card.minY + 12)
+                    drawText("…the epsilon-delta definition.", NSFont.systemFont(ofSize: 13), Palette.ink.color, x: card.minX + 14, y: card.minY + 29)
+                    drawText("Speaker 2", bold, Palette.ink.color, x: card.minX + 14, y: card.minY + 58)
                 }
             }
         }
-        let docA = easeOut(span(t, 0.68, 0.88))
-        if docA > 0.01 {
-            let doc = NSRect(x: calculus.midX - 16, y: calculus.minY + 22, width: 32, height: 42)
-            withAlpha(docA) { self.drawDoc(doc) }
+        let doc = easeOut(span(t, 0.70, 0.88))
+        if doc > 0.01 {
+            withAlpha(doc) { self.drawDoc(NSRect(x: target.midX - 14, y: target.minY + 18, width: 28, height: 37)) }
         }
-        let check = easeOutBack(span(t, 0.78, 1))
-        if check > 0.02 {
-            let mark = NSRect(x: calculus.maxX - 16, y: calculus.minY + 8, width: 26, height: 26)
-            drawCheck(mark, amount: check)
-        }
+        let check = easeOutBack(span(t, 0.80, 1))
+        if check > 0.02 { drawCheck(NSRect(x: target.maxX - 16, y: target.minY + 2, width: 26, height: 26), amount: check) }
     }
 
     // MARK: overnight
 
     private func drawOvernight(_ t: CGFloat) {
-        let chrome = easeOut(span(t, 0.06, 0.26))
+        let chrome = facts.nightHere ? easeOut(span(t, 0.06, 0.26)) : 0
         if chrome > 0.01 {
-            drawText("Overnight", NSFont.systemFont(ofSize: 12, weight: .medium), Palette.cream.color, x: 18, y: 16, alpha: 0.55 * chrome)
-            let plug = NSRect(x: bounds.width - 34, y: 14, width: 16, height: 18)
+            let font = NSFont.systemFont(ofSize: 12, weight: .medium), plugged = "Plugged in"
+            drawSymbol("moon.fill", Palette.cream.color, size: 12, at: NSPoint(x: 44, y: 25), alpha: 0.8 * chrome)
+            drawText("Overnight", font, Palette.cream.color, x: 56, y: 17, alpha: 0.8 * chrome)
+            let plug = NSRect(x: bounds.width - 50, y: 16, width: 14, height: 17)
             drawPlug(plug, Palette.amber.alpha(chrome).color)
-            let caption = "Plugged in"
-            let font = NSFont.systemFont(ofSize: 12, weight: .medium)
-            let w = measure(caption, font).width
-            drawText(caption, font, Palette.cream.color, x: plug.minX - 8 - w, y: 16, alpha: 0.8 * chrome)
+            drawText(plugged, font, Palette.cream.color, x: plug.minX - 8 - measure(plugged, font).width, y: 17, alpha: 0.8 * chrome)
         }
         let cardIn = easeOut(span(t, 0, 0.18))
-        let card = NSRect(x: (bounds.width - min(420, bounds.width - 48)) / 2, y: lerp(56, 48, cardIn), width: min(420, bounds.width - 48), height: 168)
         if cardIn < 0.01 { return }
+        let card = NSRect(x: (bounds.width - 440) / 2, y: lerp(56, 48, cardIn), width: 440, height: 176)
         withAlpha(cardIn) {
             self.drawCard(card, fill: Palette.cream.color, radius: 12)
-            self.drawTranscript(card, t, correct: true)
-            let badge = easeOut(span(t, 0.76, 0.94))
-            if badge > 0.01 { self.drawPill("Accurate", card, alpha: badge) }
+            let x = card.minX + 18, width = card.width - 36
+            let next = self.drawTurn(card, x: x, y: card.minY + 16, width: width, speaker: "Speaker 1", time: "9:41", line: "", spoken: 1)
+            self.drawCorrection(x: x, y: next - 20, t: t)
+            let second = self.drawTurn(card, x: x, y: next + 14, width: width, speaker: "Speaker 2", time: "9:58", line: "", spoken: 1)
+            // Kept from the draft, and marked.
+            let font = NSFont.systemFont(ofSize: 14), kept = easeInOut(span(t, 0.58, 0.76)), mark = "[unclear] "
+            drawText(mark, font, Palette.muted.color, x: x, y: second - 20, alpha: span(kept, 0.5, 1))
+            drawText("Does this hold for both sides?", font, Palette.ink.mix(Palette.muted, kept).color, x: x + measure(mark, font).width * kept, y: second - 20)
+            self.drawPill("Final", card, Palette.green.color, alpha: easeOut(span(t, 0.80, 0.96)))
         }
     }
 
+    /// The draft misheard one word.
     private func drawCorrection(x: CGFloat, y: CGFloat, t: CGFloat) {
-        let font = NSFont.systemFont(ofSize: 13, weight: .regular)
-        let prefix = "We use the "
-        let suffix = " model here."
-        drawText(prefix, font, Palette.ink.color, x: x, y: y)
-        let prefixW = measure(prefix, font).width
-        let toolW = measure("Toolman", font).width
-        let toulW = measure("Toulmin", font).width
-        let wordW = max(toolW, toulW)
-        let swap = easeInOut(span(t, 0.46, 0.72))
-        let strike = easeOut(span(t, 0.34, 0.50))
-        let wordX = x + prefixW
+        let font = NSFont.systemFont(ofSize: 14), before = "The limit ", heard = "dozen", said = "doesn't"
+        let swap = easeInOut(span(t, 0.40, 0.58)), strike = easeOut(span(t, 0.28, 0.42))
+        drawText(before, font, Palette.ink.color, x: x, y: y)
+        let wordX = x + measure(before, font).width, heardW = measure(heard, font).width, saidW = measure(said, font).width
+        let height = measure(heard, font).height
         if swap < 0.98 {
-            let wordY = y + lerp(0, -3, swap)
-            drawText("Toolman", font, Palette.ink.color, x: wordX, y: wordY, alpha: 1 - swap)
+            let wordY = y - 3 * swap
+            drawText(heard, font, Palette.ink.color, x: wordX, y: wordY, alpha: 1 - swap)
             if strike > 0.01 {
-                Palette.red.alpha((1 - swap) * strike).color.setStroke()
                 let line = NSBezierPath()
-                let h = measure("Toolman", font).height
-                line.move(to: NSPoint(x: wordX - 1, y: wordY + h * 0.55))
-                line.line(to: NSPoint(x: wordX - 1 + toolW * strike, y: wordY + h * 0.55))
-                line.lineWidth = 1.4
+                line.move(to: NSPoint(x: wordX - 1, y: wordY + height * 0.56))
+                line.line(to: NSPoint(x: wordX - 1 + (heardW + 2) * strike, y: wordY + height * 0.56))
+                line.lineWidth = 1.6
+                Palette.red.alpha(1 - swap).color.setStroke()
                 line.stroke()
             }
         }
         if swap > 0.02 {
             let wordY = y + lerp(4, 0, swap)
-            let h = measure("Toulmin", font).height
-            Palette.amber.alpha(0.28 * swap).color.setFill()
-            NSBezierPath(roundedRect: NSRect(x: wordX - 3, y: wordY - 1, width: toulW + 6, height: h + 2), xRadius: 3, yRadius: 3).fill()
-            drawText("Toulmin", font, Palette.ink.color, x: wordX, y: wordY, alpha: swap)
+            Palette.amber.alpha(0.42 * swap).color.setFill()
+            NSBezierPath(roundedRect: NSRect(x: wordX - 3, y: wordY - 1, width: saidW + 6, height: height + 2), xRadius: 4, yRadius: 4).fill()
+            drawText(said, font, Palette.ink.color, x: wordX, y: wordY, alpha: swap)
         }
-        drawText(suffix, font, Palette.ink.color, x: wordX + wordW, y: y)
+        drawText(" exist at zero.", font, Palette.ink.color, x: wordX + lerp(heardW, saidW, swap), y: y)
     }
 
     // MARK: pieces
 
-    private func drawPill(_ title: String, _ card: NSRect, alpha: CGFloat) {
-        let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
-        let s = measure(title, font)
-        let rect = NSRect(x: card.maxX - 16 - s.width - 16, y: card.maxY - 14 - s.height - 6, width: s.width + 16, height: s.height + 6)
-        Palette.amber.alpha(0.18 * alpha).color.setFill()
-        NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
-        drawCentered(title, font, Palette.amber.color, rect, alpha: alpha)
+    private func drawPill(_ title: String, _ card: NSRect, _ color: NSColor = Palette.amber.color, alpha: CGFloat) {
+        guard alpha > 0.01 else { return }
+        let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        let width = ceil(measure(title, font).width) + 20
+        let rect = NSRect(x: card.maxX - 14 - width, y: card.maxY - 12 - 22, width: width, height: 22)
+        withAlpha(alpha) {
+            color.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 11, yRadius: 11).fill()
+            drawCentered(title, font, Palette.nightInk.color, rect)
+        }
     }
 
     private func drawCard(_ rect: NSRect, fill: NSColor, radius: CGFloat) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: 8), blur: 16, color: NSColor.black.withAlphaComponent(0.28).cgColor)
+        ctx.setShadow(offset: CGSize(width: 0, height: -6), blur: 16,   // down: a shadow doesn't follow the flipped view
+                      color: NSColor.black.withAlphaComponent(0.28).cgColor)
         fill.setFill()
         NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
         ctx.restoreGState()
@@ -593,7 +881,17 @@ final class TourStage: NSView {
         edge.stroke()
     }
 
-    private func drawDoc(_ rect: NSRect) {
+    /// A sound file: the page of `drawDoc` with a piece of the lecture's trace on it.
+    private func drawRecording(_ rect: NSRect) {
+        drawDoc(rect, lines: false)
+        Palette.amber.color.setFill()
+        for i in 0..<7 {
+            let half = max(2, rect.height * 0.27 * lectureLevel(CGFloat(i) * 0.92 + 11 + clock * 1.3))
+            NSBezierPath(roundedRect: NSRect(x: rect.midX - 20 + CGFloat(i) * 6, y: rect.midY + 3 - half, width: 4, height: half * 2), xRadius: 2, yRadius: 2).fill()
+        }
+    }
+
+    private func drawDoc(_ rect: NSRect, lines: Bool = true) {
         let fold = min(8, rect.width * 0.32)
         let p = NSBezierPath()
         p.move(to: NSPoint(x: rect.minX, y: rect.minY))
@@ -608,7 +906,7 @@ final class TourStage: NSView {
         NSBezierPath(rect: NSRect(x: rect.maxX - fold, y: rect.minY, width: fold, height: fold)).fill()
         Palette.ink.alpha(0.35).color.setFill()
         let lineY = rect.minY + fold + 6
-        if rect.height > 24 {
+        if lines, rect.height > 24 {
             for i in 0..<3 {
                 let y = lineY + CGFloat(i) * 6
                 if y > rect.maxY - 4 { break }
@@ -652,36 +950,6 @@ final class TourStage: NSView {
         }
     }
 
-    private func drawMic(_ rect: NSRect, _ color: NSColor) {
-        color.setFill()
-        let head = NSRect(x: rect.midX - 3.2, y: rect.minY + 1, width: 6.4, height: 9)
-        NSBezierPath(roundedRect: head, xRadius: 3.2, yRadius: 3.2).fill()
-        color.setStroke()
-        let cradle = NSBezierPath(roundedRect: NSRect(x: rect.midX - 5.5, y: rect.minY + 4, width: 11, height: 11), xRadius: 5.5, yRadius: 5.5)
-        cradle.lineWidth = 1.4
-        NSGraphicsContext.saveGraphicsState()
-        NSBezierPath(rect: NSRect(x: rect.minX - 2, y: rect.minY + 8, width: rect.width + 4, height: 12)).addClip()
-        cradle.stroke()
-        NSGraphicsContext.restoreGraphicsState()
-        let stem = NSBezierPath()
-        stem.move(to: NSPoint(x: rect.midX, y: rect.minY + 14))
-        stem.line(to: NSPoint(x: rect.midX, y: rect.maxY - 2.5))
-        stem.move(to: NSPoint(x: rect.midX - 3.2, y: rect.maxY - 2.5))
-        stem.line(to: NSPoint(x: rect.midX + 3.2, y: rect.maxY - 2.5))
-        stem.lineWidth = 1.4
-        stem.lineCapStyle = .round
-        stem.stroke()
-    }
-
-    private func drawRecordDot(_ rect: NSRect, alpha: CGFloat) {
-        Palette.red.alpha(alpha).color.setStroke()
-        let ring = NSBezierPath(ovalIn: rect.insetBy(dx: 0.6, dy: 0.6))
-        ring.lineWidth = 1.3
-        ring.stroke()
-        Palette.red.alpha(alpha).color.setFill()
-        NSBezierPath(ovalIn: rect.insetBy(dx: 3.4, dy: 3.4)).fill()
-    }
-
     private func drawPulse(around rect: NSRect) {
         let frac = clock - floor(clock)
         let grow = 3 + frac * 9
@@ -722,14 +990,21 @@ final class TourStage: NSView {
 // MARK: - dots
 
 final class TourDots: NSView {
-    var count = TourScene.count
+    var count = TourScene.count {
+        didSet { if count != oldValue { invalidateIntrinsicContentSize(); needsDisplay = true } }
+    }
     var index = 0 { didSet { needsDisplay = true } }
     var onPick: (Int) -> Void = { _ in }
     /// Setup uses the same dots as a stepper. The tour keeps them clickable.
-    var interactive = true
+    var interactive = true {
+        didSet { if interactive != oldValue { window?.invalidateCursorRects(for: self) } }
+    }
     private let gap: CGFloat = 8
 
-    override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 28) }
+    /// Room for the wide dot, and a margin to click in.
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: 18 + CGFloat(max(0, count - 1)) * (6 + gap) + 16, height: 28)
+    }
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .group }
     override func accessibilityLabel() -> String? { "Step \(index + 1) of \(count)" }
@@ -791,7 +1066,11 @@ private enum Palette {
     static let ink = RGB(0.145, 0.145, 0.165)
     static let nightInk = RGB(0.110, 0.125, 0.165)
     static let muted = RGB(0.42, 0.40, 0.38)
+    static let white = RGB(1, 1, 1)
     static let red = RGB(0.855, 0.220, 0.200)
+    static let green = RGB(0.420, 0.780, 0.490)
+    static let live = RGB(1, 0.271, 0.227)      // systemRed as a dark menu bar shows it
+    static let blue = RGB(0.110, 0.440, 0.930)  // a menu's highlight
     static let folder = RGB(0.20, 0.26, 0.36)
     static let folderOn = RGB(0.29, 0.37, 0.52)
     static let menu = RGB(0, 0, 0, 0.28)
@@ -861,6 +1140,24 @@ private func withAlpha(_ alpha: CGFloat, _ draw: () -> Void) {
     ctx.setAlpha(alpha)
     draw()
     ctx.restoreGState()
+}
+
+private func withRotation(_ center: NSPoint, _ degrees: CGFloat, _ draw: () -> Void) {
+    guard let ctx = NSGraphicsContext.current?.cgContext else { draw(); return }
+    ctx.saveGState()
+    ctx.translateBy(x: center.x, y: center.y)
+    ctx.rotate(by: degrees * .pi / 180)
+    ctx.translateBy(x: -center.x, y: -center.y)
+    draw()
+    ctx.restoreGState()
+}
+
+/// An SF Symbol in one colour, around a point.
+private func drawSymbol(_ name: String, _ color: NSColor, size: CGFloat, at center: NSPoint, weight: NSFont.Weight = .regular, alpha: CGFloat = 1) {
+    let look = NSImage.SymbolConfiguration(pointSize: size, weight: weight).applying(.init(paletteColors: [color]))
+    guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(look) else { return }
+    let at = NSRect(x: center.x - image.size.width / 2, y: center.y - image.size.height / 2, width: image.size.width, height: image.size.height)
+    image.draw(in: at, from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)
 }
 
 private func withScale(_ center: NSPoint, _ scale: CGFloat, _ draw: () -> Void) {

@@ -496,6 +496,59 @@ def no_venv(box: Box):
     same(changed(before, disk(box.meetings)), [], "changed files")
 
 
+@case("nightly", "waits-for-another-network")
+def on_a_hotspot(box: Box):
+    "On a phone's hotspot or in Low Data Mode a missing overnight model or its tools are not fetched, the draft stays, and that is no failure."
+    draft(box, turns=[turn(0, 4, "Today we define the derivative of a function at a point.")])
+    before, box.overnight_model = disk(box.meetings), False
+    why = "for another network, because this Mac is on a hotspot or in Low Data Mode"
+    for marks in ("EXPENSIVE", "CONSTRAINED", "EXPENSIVE,ULTRA_CONSTRAINED"):
+        box.plan("ifconfig", {"marks": marks})
+        expect(f"accurate pass skipped: its model waits {why}" in night(box).stdout, f"{marks}: it does not say why")
+    box.json("home/Library/Application Support/Lectern/setup.json", {"completed": True})
+    os.utime(box.home / "Library/Application Support/Lectern/setup.json", (1_700_000_000,) * 2)   # finished long ago
+    done = night(box, env={"VENV_PYTHON": box.root / "gone/python"})
+    expect(f"accurate pass skipped: its tools wait {why}" in done.stdout, done.stdout)
+    same((box.calls("venv-python"), changed(before, disk(box.meetings)), {c["argv"][-1] for c in box.calls("ifconfig")}), ([], [], {"en0"}),
+         "calls of the model, changed files, and the connection that was looked at")
+    # A model that is here needs no network, so the pass runs there too. The one that names lectures is only fetched elsewhere.
+    box.overnight_model = True
+    night(box, env={"NAMER": "1"})
+    same([load_json(j)["status"] for j in box.transcripts.glob("Calculus/*.json") if ".fast." not in j.name], ["accurate"], "the lecture")
+    named = [c["argv"][1:] for c in box.calls("venv-python") if c["argv"][0].endswith("namer.py")]
+    box.plan("ifconfig", {})
+    draft(box, "2026-11-05 14.10 Calculus", turns=[turn(0, 4, "Today we integrate the function over a closed interval.")])
+    night(box, env={"NAMER": "1"})
+    same((named, [c["argv"][1:] for c in box.calls("venv-python") if c["argv"][0].endswith("namer.py")][len(named):]),
+         ([["--topic"]], [["--topic", "--download-if-missing"]]), "how the namer was asked, there and elsewhere")
+
+
+@case("nightly", "model-does-not-come")
+def no_model(box: Box):
+    "When the overnight model can't be fetched the pass is not started, the drafts stay, and the last line says why."
+    for stem in (STEM, "2026-11-05 14.10 Calculus"):
+        draft(box, stem)
+    before, box.overnight_model = disk(box.meetings), False
+    done = night(box, "--force")
+    expect("accurate pass skipped: its model is not on this Mac yet, and nothing answers" in done.stdout, done.stdout)
+    same((box.calls("venv-python"), changed(before, disk(box.meetings))), ([], []), "calls of the model and changed files")
+
+
+@case("nightly", "model-of-ones-own")
+def own_model(box: Box):
+    "A model set by hand in ACCURATE_MODEL is the worker's to find, so the pass runs without Lectern's own model, also on a hotspot."
+    j = draft(box, turns=[turn(0, 4, "Today we define the derivative of a function at a point.")])
+    (box.work / "models.json").unlink()   # an install on which nobody has chosen a model in the window
+    box.overnight_model = False
+    box.plan("ifconfig", {"marks": "EXPENSIVE"})
+    own = {"ACCURATE_MODEL": "someone/whisper-of-their-own"}
+    done = night(box, env=own)
+    same(load_json(j)["status"], "accurate", f"the lecture, after {done.stdout[-400:]}")
+    box.pipeline(env=own)
+    status = (box.caches / "meeting-transcriber.status").read_text()
+    expect("accurate waits" not in status, f"the watchdog is told that the model is missing: {status}")
+
+
 @case("nightly", "second-run-changes-nothing")
 def second_run(box: Box):
     "Run again with nothing new, it starts no model and rewrites no file."
@@ -784,6 +837,22 @@ def redo_all(box: Box):
     same([load_json(made[v])["pipeline"] for v in made], [NEWEST] * len(made), "after the next night")
     same([f for f in changed(newest, disk(box.transcripts / "Calculus")) if f.startswith(stems[NEWEST])], [], "changed files of the newest version")
     expect("0 accurate transcript(s) went back" in box.pipeline("--redo-all").stdout, "it does the same lectures once more")
+
+
+for name, setup, model, host, does in (("not-now", {"completed": False, "notNow": True}, "", "", False), ("off", {"completed": True}, "off", "", False),
+                                       ("host", {"completed": False, "notNow": True}, "", "me@gpu", True)):
+    @case("nightly", f"redo-all-{name}", args=(setup, model, host, does))
+    def redo_all_unwanted(box: Box, setup: dict, model: str, host: str, does: bool):
+        "Where nothing would do them again, accurate transcripts stay as they are. A machine that does them is an answer, whatever setup says."
+        old = accurate(box, "2026-10-01 09.00 Calculus", version=1, was=[turn(0, 4, "The draft said this.")])
+        tone(box.meetings / "Processed/Calculus/2026-10-01 09.00 Calculus.m4a", 6)
+        box.json("work/setup.json", setup)
+        (box.work / "models.json").unlink(missing_ok=True)
+        if model:
+            box.json("work/models.json", {"fast": "cohere-nano", "accurate": model})
+        done = box.pipeline("--redo-all", env={"VENV_PYTHON": str(box.root / "gone/python"), "ACCURATE_HOST": host}, ok=None)
+        same((done.returncode, heard(old)), (0, "The draft said this.") if does else (1, "Today we define the derivative."), "the exit code, and the lecture")
+        same("nothing would redo them" in done.stdout, not does, f"whether it says so: {done.stdout}")
 
 
 @case("nightly", "what-counts-as-damaged")

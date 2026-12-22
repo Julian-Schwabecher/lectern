@@ -8,7 +8,7 @@ Start with the log and the watchdog. **Today** shows the same problems `watchdog
 
 The log is in `~/Library/Logs/meeting-transcriber.log`. **Log** at the bottom of **Activity** opens it.
 
-No `processing` lines while recordings sit in `Meetings/Inbox` means the agent isn't starting: check
+On a new Mac nothing is processed until Lectern's tools have arrived. **Today** says what is still downloading. After that, no `processing` lines while recordings sit in `Meetings/Inbox` means the agent isn't starting: check
 
 ```sh
 launchctl list | grep meeting-transcriber
@@ -22,8 +22,9 @@ Record-reminder lines start with `record-reminder:`. Watchdog findings are `watc
 
 - an agent of the pipeline (`meeting-transcriber`, `.nightly`, and on older installs `voicememo-import` and `voicememo-sync`) isn't loaded or its last run failed. Exit 78 means launchd could not start the program at all, as in the 2026-10-13 outage;
 - the fast pass hasn't finished a run for an hour (`STALE_MINUTES`) while the Mac has been awake;
+- the transcriber says what stops it: macOS doesn't let it open the recordings folder, or its speech model is not on this Mac yet;
 - a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`);
-- a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave the Mac open and plugged in overnight, or run the accurate pass by hand with `./transcribe_meetings.py --nightly --force [--limit N]`. When a cloud client does that pass, the message names it.
+- a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave the Mac open and plugged in overnight, or run the accurate pass by hand with `./transcribe_meetings.py --nightly --force [--limit N]`. When a cloud client does that pass, the message names it. If the overnight model is not on this Mac yet, the message says that instead.
 
 For a late draft, **Run now** on **Activity** starts the accurate pass at once, with no command.
 
@@ -36,17 +37,28 @@ Two commands are for a closer look. [Running a script by hand](settings.html#run
 - `./watchdog.sh --dry-run` prints what is wrong right now, without notifying.
 - `./watchdog.sh --install` (re)loads only the watchdog, without re-running `install.sh`.
 
-When the accurate pass is **Off**, the draft stands and the watchdog does not call a draft late. While a GPU host is unreachable or a cloud client can't be used, drafts wait; the log says why, and the watchdog speaks up after 3 days.
+When the accurate pass is **Off**, or the first launch's questions are not answered yet, the draft stands and the watchdog does not call a draft late. While a GPU host is unreachable or a cloud client can't be used, drafts wait; the log says why, and the watchdog speaks up after 3 days.
+
+## Drafts that stay drafts
+
+The accurate pass runs between 1:00 and 7:00 at night, while the Mac is awake and plugged in. If it does not start, the log says why on a line with `accurate pass skipped:`, and so does **Activity** after **Run now**:
+
+- `no model is chosen yet`: choose **Finish setting up Lectern…** in the menu bar, or pick a model in **Settings → Models**.
+- `its model waits for another network` or `its tools wait for another network`: this Mac is on a hotspot or in Low Data Mode. **Download now** on **Today** fetches the model anyway.
+- `this Mac's disk is too full for its model`: free some space, or choose a smaller model in **Set up…**.
+- `its model is not on this Mac yet, and nothing answers`: Lectern needs the internet once to download it.
+
+It tries again by itself, and the drafts wait for it.
 
 ## Permissions
 
-If the log shows `Operation not permitted` on the iCloud folder, open System Settings → Privacy & Security → Full Disk Access and add the agent's Python (`~/Library/Application Support/Lectern/runtime/python/bin/python3`).
+The app and its transcriber are two programs, and macOS can ask about the recordings folder for each: once for Lectern, once for python3. Click **Allow** for both. If **Today** says `macOS does not let the transcriber open …`, or the log shows `Operation not permitted` on that folder, open System Settings → Privacy & Security → Full Disk Access, click **+**, press Command-Shift-G, paste `~/Library/Application Support/Lectern/runtime/python/bin/python3`, press Return, and click **Open**.
 
 The first **Record** asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. **Record system audio** asks for Screen & System Audio Recording (macOS uses that setting for system audio; Lectern saves only the audio, not the screen). If permission was denied, Lectern opens that Settings pane and does not start.
 
 A message that needs seeing, such as unsaved recordings, no microphone access, no permission to record system audio, a failed save or a recording cut short by the lid, appears as a ⚠ item on the menu bar that opens the app.
 
-Calendar access is asked once, so Lectern can read class times. See [Schedule and reminders](schedule.html).
+macOS asks about the calendar when you choose **Use calendar**, so Lectern can read class times. See [Schedule and reminders](schedule.html).
 
 ## Recovering an unsaved recording
 
@@ -86,4 +98,4 @@ After 10 s of absolute silence (`averagePower` below `-100`: muted or wrong micr
 
 A lecture is recorded from this Mac's microphone, or a USB desk mic, even when AirPods are connected. **Today** names the input, and **Settings → Recording** has the rest of the audio choices. See [Recording](recording.html).
 
-If a file lands in `Failed/`, the log names the error. A dropped or synced file waits `SETTLE_SECONDS` (60 by default) until it is unchanged; a recording Lectern itself saved skips that wait.
+If a file lands in `Failed/`, the log names the error. A recording that only misses its speech model does not go there. It waits in the Inbox, and is transcribed when the model has arrived. A dropped or synced file waits `SETTLE_SECONDS` (60 by default) until it is unchanged; a recording Lectern itself saved skips that wait.

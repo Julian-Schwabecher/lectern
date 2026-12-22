@@ -63,7 +63,7 @@ Everything runs in the time zone of Toronto, wherever the Mac is. `TZ=Asia/Tokyo
 - It gets a folder with its own home, Meetings folder, support folder, caches and launch agents.
 - The app runs as a copy with its own bundle ID, so its settings are not the installed app's. Cases that run at the same time use different copies.
 - `sandbox-exec` refuses writes to the real home folder, connections to anything but this Mac, the clipboard, opening other apps, and the real `launchctl` and `osascript`. `guard-real-files` fails when anything tried to write to Lectern's own files on this Mac.
-- `fakes/bin` stands in for the programs around Lectern: the speech and speaker models (`fluidaudiocli`), the accurate and naming models (`venv-python`), `claude`, `ssh` and `scp` to a GPU host that is a folder in the sandbox, `launchctl`, `osascript`, `brctl` and `pmset`. A case says what they answer with `box.plan(tool, …)` and reads how they were called with `box.calls(tool)`.
+- `fakes/bin` stands in for the programs around Lectern: the speech and speaker models (`fluidaudiocli`), the accurate and naming models (`venv-python`, with `fakes/lib` for the tools the night job looks for beside it), `claude`, `ssh` and `scp` to a GPU host that is a folder in the sandbox, `launchctl`, `osascript`, `brctl`, `pmset`, and `scutil` with `ifconfig` for the network. A case says what they answer with `box.plan(tool, …)` and reads how they were called with `box.calls(tool)`.
 
 ## Adding a case
 
@@ -100,7 +100,7 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `page Today`, `page Models` | Opens a page of the sidebar (Today, Schedule, Activity, Lectures) and closes Settings, or opens a pane of Settings (General, Recording, Models, Dictionary, Integrations) in front of it. |
 | `click Upload schedule…`, `enabled Record`, `disabled Record` | Presses a button, or checks that it can be pressed. `Use #3` is the third one with that name. |
 | `click Calculus, Monday 11:00`, `click Notes`, `picked Notes` | Clicks a class in the week, or a tab, or checks which tab shows. |
-| `click Don't wake this Mac`, `picked Don't wake this Mac` | Clicks a choice in Set up…, or checks that it is the one picked. |
+| `click Draft only`, `picked Draft only` | Clicks a choice in Set up…, or checks that it is the one picked. |
 | `drop Calculus · No recording = /path` | Drops a file on the area whose text has all these words. |
 | `switch Row title = off`, `switched Row title = off` | Sets a switch, or checks it. |
 | `choose Quality = Standard (96 kbps)`, `chosen …` | Picks from a menu, or checks what is picked. |

@@ -137,13 +137,20 @@ func canvasSafeName(_ raw: String) -> String? {
     return sanitizedClassName(s)
 }
 
+/// The code of a course, as a timetable names it: "MATH101-01", "Math 101" and "F26 MATH-101-01" are MATH101. A term ("FA26",
+/// "Fall 2026"), a section and a year at school ("Grade 11") are none.
 func canvasCourseCode(_ raw: String) -> String {
-    for tok in raw.split(whereSeparator: { $0.isWhitespace || $0 == "/" }) {
-        let t = String(tok).trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
-        if isCourseCode(t) { return t }
-        if isCourseCode(t.uppercased()) { return t.uppercased() }
-    }
-    return ""
+    // "MATH_V 100" is MATH100, taught in Vancouver.
+    let parts = raw.replacingOccurrences(of: #"_[A-Z](?=[ -]?\d)"#, with: "", options: .regularExpression).split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    let none = #"^(?:(?:FA|FALL|AU|AUT|WI|WN|WIN|SP|SPR|SU|SUM|FS|SS|WS|US|FW|AY|CLASS|JAN|FEB|MAR|APR|MAY|JUN|JUNE|JUL|JULY|AUG|SEP|SEPT|OCT|NOV|DEC)(?:\d{2}|20[2-9]\d)"#
+        + #"|SEC(?:\d{2}|0\d+)|(?:TERM|LEC|TUT|LAB|PRA|SEM|ROOM|GRADE|YEAR|GROUP|LEVEL|UNIT|WEEK|BLOCK|OF|FOR|IN|IX)\d+)$"#
+    func usable(_ code: String) -> Bool { (isCourseCode(code) || isLongCourseCode(code)) && code.range(of: none, options: .regularExpression) == nil }
+    // Two parts can be a code when none is one by itself. A word in small letters needs a number that is one of a course: "Math 101", not "Year 10" or "Psych 2026".
+    let pairs = zip(parts, parts.dropFirst()).filter { word, number in
+        word.count > 1 && word.allSatisfy(\.isLetter) && number.first?.isNumber == true
+            && (word == word.uppercased() || number.range(of: #"^(?!20[2-9]\d$)[1-9]\d{2,3}[A-Za-z]?$"#, options: .regularExpression) != nil)
+    }.map { $0 + $1 }
+    return (parts + pairs).map { $0.uppercased() }.first(where: usable).map(plainCourseCode) ?? ""
 }
 
 func canvasClassName(code: String, name: String, id: Int, taken: Set<String>) -> String {
@@ -359,10 +366,12 @@ func canvasUser(origin: URL, token: String) throws -> String {
     return name.trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
-func canvasCourses(origin: URL, token: String, ignoring: Set<Int> = []) throws -> [CanvasCourse] {
+/// The courses the token can see. One that is known already keeps its class, so nothing is filed under a second name.
+func canvasCourses(origin: URL, token: String, ignoring: Set<Int> = [], known: [CanvasCourse] = []) throws -> [CanvasCourse] {
     let rows = try canvasList(origin, path: "courses", token: token,
                               query: "enrollment_state=active&include[]=term&per_page=50")
-    var taken = Set<String>()
+    let before = Dictionary(known.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    var taken = Set(rows.compactMap { ($0["id"] as? Int).flatMap { before[$0]?.className } })
     var out: [CanvasCourse] = []
     for row in rows {
         if (row["access_restricted_by_date"] as? Bool) == true { continue }
@@ -371,9 +380,9 @@ func canvasCourses(origin: URL, token: String, ignoring: Set<Int> = []) throws -
         guard let id = row["id"] as? Int else { continue }
         if ignoring.contains(id) { continue }
         let name = ((row["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let code = canvasCourseCode((row["course_code"] as? String) ?? "")
+        let code = before[id]?.code ?? canvasCourseCode((row["course_code"] as? String) ?? "")
         if name.isEmpty && code.isEmpty { continue }
-        let className = canvasClassName(code: code, name: name, id: id, taken: taken)
+        let className = before[id]?.className ?? canvasClassName(code: code, name: name, id: id, taken: taken)
         taken.insert(className)
         out.append(CanvasCourse(id: id, name: name.isEmpty ? className : name, code: code, className: className))
         if out.count >= 24 { break }
@@ -389,8 +398,9 @@ func connectCanvas(url rawURL: String, token rawToken: String) throws -> CanvasA
     if token.isEmpty { throw CanvasError.message("Paste the access token from Canvas.") }
     let user = try canvasUser(origin: origin, token: token)
     let previous = loadCanvasAccount()
-    let ignored = previous?.url == origin.absoluteString ? (previous?.ignored ?? []) : []
-    let courses = try canvasCourses(origin: origin, token: token, ignoring: Set(ignored))
+    let same = previous?.url == origin.absoluteString ? previous : nil
+    let ignored = same?.ignored ?? []
+    let courses = try canvasCourses(origin: origin, token: token, ignoring: Set(ignored), known: same?.courses ?? [])
     let account = CanvasAccount(url: origin.absoluteString, user: user, courses: courses, ignored: ignored)
     saveCanvasToken(token)
     saveCanvasAccount(account)
@@ -404,7 +414,7 @@ func refreshCanvasCourses() throws -> CanvasAccount {
     let token = loadCanvasToken()
     if token.isEmpty { throw CanvasError.message("Connect Canvas first.") }
     account.user = try canvasUser(origin: origin, token: token)
-    account.courses = try canvasCourses(origin: origin, token: token, ignoring: Set(account.ignored))
+    account.courses = try canvasCourses(origin: origin, token: token, ignoring: Set(account.ignored), known: account.courses)
     saveCanvasAccount(account)
     return account
 }
@@ -586,6 +596,9 @@ func selftestCanvas(base: String, token: String, folder: URL) {
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try? FileManager.default.createDirectory(at: vocabDir, withIntermediateDirectories: true)
     var lines: [String] = []
+    let written = ["MATH 101", "MATH101-01", "Math-101", "F26 MATH-101-01", "FA26 MATH 101", "Fall 2026 MATH 101", "MATH.1300.201", "CS 61A", "MAT186H1 F LEC0101", "FS2026-CS-1570-101",
+                   "COMPSCI 1026A 001 FW26", "MATH 1ZA3 C01", "MATH_V 100 2026W1", "LEC 001", "Calculus I", "Grade 11 Physics", "Class of 2030"]
+    lines.append("codes: \(written.map { canvasCourseCode($0).isEmpty ? "-" : canvasCourseCode($0) }.joined(separator: " "))")
     do {
         let account = try connectCanvas(url: base, token: token)
         lines.append("user: \(account.user)")
@@ -600,6 +613,12 @@ func selftestCanvas(base: String, token: String, folder: URL) {
         lines.append(contentsOf: notes)
         let refreshed = try refreshCanvasCourses()
         lines.append("refreshed: \(refreshed.courses.count)")
+        var older = refreshed   // connected by a Lectern that did not know this code
+        older.courses[0].code = ""
+        older.courses[0].className = "General Chemistry"
+        saveCanvasAccount(older)
+        lines.append("known: \(try refreshCanvasCourses().courses.map(\.className).joined(separator: ", "))")
+        saveCanvasAccount(refreshed)
     } catch {
         lines.append("error: \(error.localizedDescription)")
     }

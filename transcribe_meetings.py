@@ -24,6 +24,7 @@ import array
 import contextlib
 import ctypes
 import difflib
+import errno
 import fcntl
 import filecmp
 import glob
@@ -220,6 +221,18 @@ class RemoteUnavailable(Exception):
     pass
 
 
+class ModelUnavailable(Exception):
+    """A speech model is not on this Mac yet and could not be fetched. The recording is fine, so it
+    stays in the Inbox for the next run instead of going to Failed."""
+
+
+# How the bundled speech tool prints a model it could not download (DownloadError, URLError, a full disk).
+_DISK_FULL = re.compile(r"NSPOSIXErrorDomain Code=28\b|No space left on device|NSCocoaErrorDomain Code=640\b")
+_DOWNLOAD_ERROR = re.compile(
+    r"NSURLErrorDomain|downloadFailed|rateLimited|stalled\(|invalidResponse|htmlErrorResponse|"
+    r"invalidArtifact|modelNotFound|modelMissing|networkDisabled|" + _DISK_FULL.pattern)
+
+
 def log(msg: str) -> None:
     print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}", flush=True)
 
@@ -233,14 +246,36 @@ def run(cmd: list[str | Path]) -> subprocess.CompletedProcess:
     cmd = [str(c) for c in cmd]
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
-        tail = (proc.stderr or proc.stdout).strip().splitlines()[-15:]
-        raise RuntimeError(f"{Path(cmd[0]).name} {cmd[1]} failed:\n" + "\n".join(tail))
+        raise command_failed(cmd, proc)
     return proc
+
+
+def command_failed(cmd: list[str], proc: subprocess.CompletedProcess) -> Exception:
+    tail = "\n".join((proc.stderr or proc.stdout or "").strip().splitlines()[-15:])
+    kind = ModelUnavailable if cmd[0] == str(FLUIDAUDIO) and _DOWNLOAD_ERROR.search(tail) else RuntimeError
+    error = kind(f"{Path(cmd[0]).name} {cmd[1]} failed:\n{tail}")
+    if kind is ModelUnavailable and _DISK_FULL.search(tail):
+        error.__cause__ = OSError(errno.ENOSPC, "No space left on device")
+    return error
 
 
 def on_ac_power() -> bool:
     out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout
     return "AC Power" in out
+
+
+def on_limited_network() -> bool:
+    """A phone's hotspot, or Low Data Mode. macOS marks the connection, and ifconfig shows the mark. What the overnight
+    pass needs is gigabytes, so the night job waits for another network, as the app does."""
+    def says(*cmd: str) -> str:
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    used = re.search(r"^Network interfaces: (.+)$", says("scutil", "--nwi"), re.M)
+    real = [name for name in used[1].split() if not name.startswith(("utun", "ipsec"))] if used else []  # not the VPN
+    return bool(real) and re.search(r"[<,](?:EXPENSIVE|(?:ULTRA_)?CONSTRAINED)\b", says("ifconfig", "-v", real[0])) is not None
 
 
 # ---------------------------------------------------------------- data
@@ -402,20 +437,43 @@ def _hf_json(url: str):
         return json.loads(resp.read().decode())
 
 
-def _hf_download(url: str, dest: Path) -> None:
+def _hf_download(url: str, dest: Path, size: int, sha256: str | None = None) -> None:
+    """One model file. A try that was cut off is continued, not started again, and the finished file
+    is checked: a dropped connection can end a read early without an error. A lecture that is being
+    recorded needs the disk too, so this never fills it."""
     import urllib.request
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.exists():
+    if dest.exists() and dest.stat().st_size == size:
         return
-    tmp = dest.with_name(f"{dest.name}.{os.getpid()}.part")
-    req = urllib.request.Request(url, headers={"User-Agent": "Lectern"})
-    try:
-        with urllib.request.urlopen(req, timeout=300) as resp, tmp.open("wb") as out:
-            shutil.copyfileobj(resp, out)
-        tmp.replace(dest)
-    finally:
-        if tmp.exists() and not dest.exists():
-            tmp.unlink()
+    part = dest.with_name(f"{dest.name}.part")
+    have = part.stat().st_size if part.exists() else 0
+    if have > size:
+        have = 0
+    if have < size or not part.exists():
+        # The app has looked before it starts a download, and it also counts what macOS can clear.
+        if not os.environ.get("ROOM_CHECKED") and shutil.disk_usage(dest.parent).free < size - have + 500_000_000:
+            raise OSError(errno.ENOSPC, f"no room for {dest.name}")
+        headers = {"User-Agent": "Lectern"} | ({"Range": f"bytes={have}-"} if have else {})
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as resp:
+                with part.open("ab" if have and resp.status == 206 else "wb") as out:
+                    shutil.copyfileobj(resp, out, 1 << 20)
+        except OSError as e:
+            if e.errno == errno.ENOSPC:  # full after all: give the room back
+                part.unlink(missing_ok=True)
+            raise
+    got = part.stat().st_size
+    if got != size:
+        raise ModelUnavailable(f"{dest.name} stopped at {got} of {size} bytes")
+    if sha256:
+        digest = hashlib.sha256()
+        with part.open("rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                digest.update(block)
+        if digest.hexdigest() != sha256:
+            part.unlink()
+            raise ModelUnavailable(f"{dest.name} arrived damaged")
+    part.replace(dest)
 
 
 def cohere_model_dir(kind: str) -> Path:
@@ -435,22 +493,54 @@ def cohere_model_dir(kind: str) -> Path:
         "cohere_encoder_v3.mlmodelc", decoder, "cohere_cross_kv.mlmodelc",
         "vocab.json", "cohere_alignment_head.mlmodelc", "alignment_tokenizer.json",
     ]
-    if all((dest / name).exists() for name in needed):
+    import http.client
+    import models
+    if models.cohere_complete(dest, needed):
         return dest
-    log(f"downloading Cohere Transcribe {kind} Core ML weights")
-    dest.mkdir(parents=True, exist_ok=True)
-    tree = _hf_json(f"https://huggingface.co/api/models/{repo}/tree/main/{sub}?recursive=1")
-    for item in tree:
-        if item.get("type") != "file":
-            continue
-        rel = item["path"][len(sub) + 1:] if item["path"].startswith(sub + "/") else item["path"]
-        if not any(rel == name or rel.startswith(name + "/") for name in needed):
-            continue
-        _hf_download(f"https://huggingface.co/{repo}/resolve/main/{item['path']}", dest / rel)
-    missing = [name for name in needed if not (dest / name).exists()]
-    if missing:
-        raise RuntimeError(f"Cohere {kind} download incomplete: missing {', '.join(missing)}")
+    with models.download_lock():
+        if models.cohere_complete(dest, needed):  # Set up… finished it while this waited
+            return dest
+        log(f"downloading Cohere Transcribe {kind} Core ML weights")
+        try:
+            dest.mkdir(parents=True, exist_ok=True)
+            (dest / models.DOWNLOADING).touch()
+            tree = _hf_json(f"https://huggingface.co/api/models/{repo}/tree/main/{sub}?recursive=1")
+            for item in tree:
+                if item.get("type") != "file":
+                    continue
+                rel = item["path"][len(sub) + 1:] if item["path"].startswith(sub + "/") else item["path"]
+                if not any(rel == name or rel.startswith(name + "/") for name in needed):
+                    continue
+                _hf_download(f"https://huggingface.co/{repo}/resolve/main/{item['path']}", dest / rel,
+                             item["size"], (item.get("lfs") or {}).get("oid"))
+            missing = [name for name in needed if not (dest / name).exists()]
+            if missing:
+                raise ModelUnavailable(f"missing {', '.join(missing)}")
+            (dest / models.DOWNLOADING).unlink(missing_ok=True)
+        except (OSError, ValueError, http.client.HTTPException, ModelUnavailable) as e:
+            raise ModelUnavailable(f"could not download Cohere Transcribe {kind}: {e}") from e
     return dest
+
+
+@contextlib.contextmanager
+def with_model(ready, megabytes: int):
+    """The speech tool fetches a missing model itself. While Set up… is at the same files that would spoil both, so
+    until the model is here this holds the lock that every download takes. A full disk is not filled to the end.
+    When the tool fails and its model is still missing, that is the reason, whatever the tool printed."""
+    import models
+    with contextlib.ExitStack() as held:
+        if not ready(models):
+            held.enter_context(models.download_lock())
+            if ready(models):  # it came while this waited
+                held.close()
+            elif shutil.disk_usage(models.fluidaudio_models_dir()).free < (megabytes + 500) * 1_000_000:
+                raise ModelUnavailable("no room for a speech model") from OSError(errno.ENOSPC, "No space left on device")
+        try:
+            yield
+        except RuntimeError as error:
+            if ready(models):
+                raise
+            raise ModelUnavailable(str(error)) from error.__cause__
 
 
 _COHERE_WORD = re.compile(r"^\[\s*([0-9.]+)\s*-\s*([0-9.]+)\]\s+(.*\S)\s*$")
@@ -651,7 +741,11 @@ def transcribe(wav: Path, out_json: Path, vocab: Path | None = None, here: bool 
            "--word-timestamps", "--output-json", out_json]
     if vocab:
         cmd += ["--custom-vocab", vocab, "--vocab-min-similarity", VOCAB_MIN_SIM]
-    run(cmd)
+    import models
+    with with_model(lambda m: m.fast_ready(ASR_MODEL), models.fast_megabytes(ASR_MODEL)):
+        proc = run(cmd)
+        if not out_json.exists():  # without its model this tool prints an error and still ends with 0
+            raise command_failed([str(c) for c in cmd], proc)
     data = json.loads(out_json.read_text())
     words = [
         Word(w["word"].strip(), float(w["startTime"]), float(w["endTime"]),
@@ -766,7 +860,7 @@ class AsrSession:
                 text=True, errors="replace")
             if not any(line.strip() == "READY" for line in self.proc.stdout):
                 self.close()
-        except OSError:
+        except (OSError, ModelUnavailable):
             self.close()
 
     def transcribe(self, wav: Path, out_json: Path) -> list[Word]:
@@ -2180,17 +2274,20 @@ def realign(words: list[Word], text: str) -> list[Word]:
 
 
 def diarize(wav: Path, workdir: Path, num_speakers: int | None) -> list[Segment]:
+    here = with_model(lambda m: m.diarizer_ready(DIARIZER), 40)
     if DIARIZER == "nemotron":
         rttm = workdir / "diar.rttm"
-        run([FLUIDAUDIO, "nemotron3-diarize", wav, "--variant", "offline",
-             "--output", rttm])
+        with here:
+            run([FLUIDAUDIO, "nemotron3-diarize", wav, "--variant", "offline",
+                 "--output", rttm])
         return parse_rttm(rttm)
 
     out = workdir / "diar.json"
     cmd = [FLUIDAUDIO, "process", wav, "--mode", "offline", "--output", out]
     if num_speakers:
         cmd += ["--num-speakers", num_speakers]
-    run(cmd)
+    with here:
+        run(cmd)
     segs = [
         Segment(s["speakerId"], float(s["startTimeSeconds"]), float(s["endTimeSeconds"]))
         for s in json.loads(out.read_text())["segments"]
@@ -3135,6 +3232,8 @@ def transcript_note(engine: str) -> str:
             "Cohere Transcribe 2.0 Nano" if engine == "cohere" else "Parakeet")
         if models.accurate_id == "off" and not cloud_clients.active("accurate"):
             return f"Fast draft ({name or fallback}); the accurate pass is off, so this is the transcript"
+        if setup_unanswered() and not ACCURATE_HOST and not cloud_clients.active("accurate"):
+            return f"Fast draft ({name or fallback}); finish setting up Lectern in the menu bar for an accurate version overnight"
         if not name:
             return ENGINE_NOTES[engine]
         if cloud_clients.active("accurate"):
@@ -3714,6 +3813,16 @@ def wants_topic(stem: str, cls: str | None) -> bool:
     return auto_name(stem, cls, "", None) != stem
 
 
+def venv_ready() -> bool:
+    """The venv is there, and install-accurate.sh is done with it."""
+    return VENV_PYTHON.exists() and not (VENV_PYTHON.parent.parent / ".installing").exists()
+
+
+def overnight_tools_ready() -> bool:
+    """The venv has the overnight pass's tools too. Download beside Lecture naming makes one without them."""
+    return venv_ready() and any(VENV_PYTHON.parent.parent.glob("lib/python*/site-packages/mlx_audio"))
+
+
 def local_topic(text: str) -> str | None:
     """A 2-6 word topic from Qwen3-0.6B, or None when the model is missing or fails.
     First use may download the weights. Transcription never waits on a failed namer."""
@@ -3724,12 +3833,12 @@ def local_topic(text: str) -> str | None:
         return None
     script = HERE / "namer.py"
     py = VENV_PYTHON
-    if not script.is_file() or not py.exists():
+    if not script.is_file() or not venv_ready():
         return None
     timeout = int(os.environ.get("NAMER_TIMEOUT", "600"))
     try:
         proc = subprocess.run(
-            [str(py), str(script), "--topic", "--download-if-missing"],
+            [str(py), str(script), "--topic"] + ([] if on_limited_network() else ["--download-if-missing"]),
             input=spoken, capture_output=True, text=True, timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
@@ -3965,6 +4074,10 @@ def _process_file(src: Path) -> Path:
         duration = wav.stat().st_size / (16000 * 2)
         acoustics = acoustics_of_wav(wav)
         vocab = build_vocab(cls, tmp / "vocab.txt", otter.keywords or [])
+        import models
+        # Speaker labels that are not on this Mac are fetched before the words are written. If they can't
+        # be, the recording waits, and the next run in 10 minutes has not transcribed it for nothing.
+        segs = None if models.diarizer_ready(DIARIZER) else diarize(wav, tmp, hint)
         job_stage("transcribing")
         wait_for_draft_cache(src)
         import cloud_clients
@@ -4006,7 +4119,8 @@ def _process_file(src: Path) -> Path:
         topic = local_topic(text_for_name) if wants_topic(stem, cls) else None
         stem = unique_stem(out_dir, auto_name(stem, cls, text_for_name, topic))  # "2026-10-19 15.28 Physics"
         job_stage("labeling")
-        segs = diarize(wav, tmp, hint)
+        if segs is None:
+            segs = diarize(wav, tmp, hint)
         labels = assign_speakers(words, segs)
         turns = shape_turns(build_turns(words, labels))
         slot = load_slot(src)
@@ -4051,7 +4165,11 @@ def _process_file(src: Path) -> Path:
 
 
 def in_night_window() -> bool:
-    return NIGHT_START <= datetime.now().hour < NIGHT_END
+    """From NIGHT_START to NIGHT_END o'clock, also over midnight (22 to 5). From an hour to the same hour is never."""
+    hour = datetime.now().hour
+    if NIGHT_START > NIGHT_END:
+        return hour >= NIGHT_START or hour < NIGHT_END
+    return NIGHT_START <= hour < NIGHT_END
 
 
 def fast_pass_allowed() -> bool:
@@ -4309,9 +4427,14 @@ def pending_import_jobs() -> list[Path]:
 
 def process_import_job(job: Path) -> Path:
     data = json.loads(job.read_text())
-    transcript = Path(data["transcript"])
-    summary = Path(data["summary"]) if data.get("summary") else None
-    extras = [Path(p) for p in data.get("extras") or []]
+
+    def landed(p: str) -> Path:
+        """The job names its files where they landed. After the recordings folder changed they are beside it."""
+        return Path(p) if os.path.exists(p) else job.with_name(Path(p).name)   # Path.exists fails on a folder it may not look into
+
+    transcript = landed(data["transcript"])
+    summary = landed(data["summary"]) if data.get("summary") else None
+    extras = [landed(p) for p in data.get("extras") or []]
     md = process_text_import(transcript, summary, data.get("title"), data.get("source") or "auto", extras)
     job.unlink(missing_ok=True)
     return md
@@ -5302,7 +5425,7 @@ def redo_damaged(dry_run: bool, older: bool = False, audio_dirs: list[Path] | No
     import cloud_clients
     client = cloud_clients.active("accurate")
     if older:
-        if models.accurate_id == "off" and not client:
+        if (models.accurate_id == "off" or (setup_unanswered() and not ACCURATE_HOST)) and not client:
             log("the accurate pass is off, so nothing would redo them: choose an accurate model in Lectern first")
             return 1
         for folder in audio_dirs or []:
@@ -5343,7 +5466,7 @@ def redo_damaged(dry_run: bool, older: bool = False, audio_dirs: list[Path] | No
     said = f"{n} accurate transcript(s) {'would go' if dry_run else 'went'} back to the draft"
     if not n:
         said += f"; looked in {TRANSCRIPTS}"
-    elif not (client or ACCURATE_HOST or NIGHT_START < NIGHT_END):
+    elif not (client or ACCURATE_HOST or NIGHT_START != NIGHT_END):
         said += "; with Fast drafts only they stay drafts until you press Run now on Activity"
     elif not dry_run:
         said += "; the accurate pass redoes them"
@@ -5434,6 +5557,57 @@ def accurate_pass_ran() -> None:
         log(f"could not write {NIGHT_RAN_PATH.name}: {e}")
 
 
+def saved_setup() -> tuple[dict, float]:
+    """What Set up… saved, and when. Nothing at all where it never did."""
+    import runtime
+    path = Path(os.environ.get("SETUP_FILE") or runtime.app_support() / "setup.json")
+    try:
+        setup = json.loads(path.read_text())
+        return (setup, path.stat().st_mtime) if isinstance(setup, dict) else ({}, 0)
+    except (OSError, ValueError):
+        return {}, 0
+
+
+def setup_is_new() -> bool:
+    """Set up… is still open, or was finished in the last day: the overnight tools may still be on their
+    way, and that is not a failure for the watchdog to report."""
+    setup, at = saved_setup()
+    return bool(setup) and (setup.get("completed") is not True or time.time() - at < 86400)
+
+
+def setup_unanswered() -> bool:
+    """Someone clicked Not now. Lectern fetches the overnight pass's tools once a model is chosen, so until
+    then drafts stand, and a Mac that stays awake at night changes nothing."""
+    import models
+    setup, _at = saved_setup()
+    return (bool(setup) and setup.get("completed") is not True and not setup.get("host")
+            and not models.accurate_id and not overnight_tools_ready())
+
+
+HOTSPOT = "for another network, because this Mac is on a hotspot or in Low Data Mode"
+
+
+def fetch_accurate_model() -> bool:
+    """The overnight model, if it isn't here yet. The worker would fetch it too, but from the start each night, beside
+    Set up…, and to the last byte of the disk. So without the model there is no pass, and this says why."""
+    import models
+    try:
+        if models.accurate_here():
+            return True
+        if not on_limited_network():
+            log("the accurate model is not on this Mac yet; downloading it")
+            models.download_models(overnight_only=True)
+            return True
+        why = f"its model waits {HOTSPOT}"
+    except Exception as e:
+        log(f"accurate model not downloaded: {e}")
+        why = {models.NO_SPACE: "this Mac's disk is too full for its model",
+               models.NO_ANSWER: "its model is not on this Mac yet, and nothing answers"}.get(
+                   models._failure_code(e), "its model could not be downloaded. Details are in the log")
+    log(f"accurate pass skipped: {why}")
+    return False
+
+
 def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
     import models
     import cloud_clients
@@ -5455,10 +5629,18 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
         status = nightly_remote(audio_dirs, limit)
         notes_pass()
         return status
-    if not VENV_PYTHON.exists():
-        log(f"accurate pass skipped: {VENV_PYTHON} missing (open Lectern, which installs it, or run install-accurate.sh)")
-        return 1
-    done = 0
+    if setup_unanswered():
+        log("accurate pass skipped: no model is chosen yet. Choose Finish setting up Lectern… in the menu bar.")
+        notes_pass()
+        return 0
+    if not overnight_tools_ready() and on_limited_network():
+        log(f"accurate pass skipped: its tools wait {HOTSPOT}")
+        return 0
+    if not overnight_tools_ready():
+        what = "is not complete" if VENV_PYTHON.exists() else "missing"
+        log(f"accurate pass skipped: {VENV_PYTHON} {what} (open Lectern, which installs it, or run install-accurate.sh)")
+        return 0 if setup_is_new() else 1
+    done, checked = 0, False
     for j in drafts():
         if limit is not None and done >= limit:
             break
@@ -5469,6 +5651,10 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
         if not audio:
             log(f"accurate pass: no audio for {j.stem} ({d.get('source')}), skipping")
             continue
+        if not checked:
+            checked = True
+            if not fetch_accurate_model():
+                break
         try:
             upgrade(j, audio)
             done += 1
@@ -5815,6 +6001,303 @@ def backfill_selftest() -> int:
 
     globals()["log"] = real_log
     shutil.rmtree(root, ignore_errors=True)
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
+def downloads_selftest() -> int:
+    """Model downloads against a local server that cuts connections, and what the Inbox does without a model."""
+    import http.server
+    import io
+    import threading
+    import urllib.request
+    import models
+    problems: list[str] = []
+
+    def check(name: str, got, want) -> None:
+        if got != want:
+            problems.append(f"{name}: expected {want!r}, got {got!r}")
+
+    body, asked, cut, damaged, refused = os.urandom(300_000), [], [], [], []
+    names = ("cohere_encoder_v3.mlmodelc/coremldata.bin", "cohere_encoder_v3.mlmodelc/weights/weight.bin",
+             "cohere_decoder_cache_external_v5_int8.mlmodelc/coremldata.bin", "cohere_cross_kv.mlmodelc/coremldata.bin",
+             "vocab.json", "cohere_alignment_head.mlmodelc/coremldata.bin", "alignment_tokenizer.json")
+
+    class Server(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_args) -> None:
+            pass
+
+        def do_GET(self) -> None:
+            start = int((self.headers.get("Range") or "bytes=0-").split("=")[1].split("-")[0])
+            data = body[start:]
+            if refused:
+                return self.send_error(403)
+            if "/tree/" in self.path:
+                lfs = {"oid": hashlib.sha256(body).hexdigest()}
+                data = json.dumps([{"type": "file", "path": f"q8/{n}", "size": len(body), "lfs": lfs} for n in names]).encode()
+            else:
+                asked.append(start)
+            self.send_response(206 if start else 200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data[:cut.pop()] if cut and "/tree/" not in self.path
+                             else bytes(len(data)) if damaged and "/tree/" not in self.path else data)
+
+    def attempt() -> str:
+        try:
+            cohere_model_dir("2.0-nano")
+            return ""
+        except ModelUnavailable as e:
+            return str(e)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    real_open, real_log = urllib.request.urlopen, log
+    saved = {k: os.environ.get(k) for k in ("FLUIDAUDIO_MODELS", "HUGGINGFACE_HUB_CACHE", "VENV_PYTHON")}
+    big_file, models.BIG_FILE = models.BIG_FILE, 1000
+    globals()["log"] = lambda _msg: None
+    urllib.request.urlopen = lambda req, timeout=None: real_open(urllib.request.Request(
+        req.full_url.replace("https://huggingface.co", f"http://127.0.0.1:{server.server_port}"),
+        headers=dict(req.headers)), timeout=timeout)
+    with tempfile.TemporaryDirectory(prefix="downloads-") as tmp:
+        root = Path(tmp)
+        os.environ.update(FLUIDAUDIO_MODELS=str(root / "fluid"), HUGGINGFACE_HUB_CACHE=str(root / "hub"))
+        folder = root / "fluid/cohere-transcribe-2.0-nano/q8"
+        weights = folder / names[1]
+        try:
+            cut.append(100_000)
+            check("a cut download is noticed", "100000 of 300000" in attempt(), True)
+            check("half a model is not ready", models.fast_ready("cohere-nano"), False)
+            asked.clear()
+            check("the next try works", attempt(), "")
+            check("and continues where it stopped", asked[0], 100_000)
+            check("then the model is ready", models.fast_ready("cohere-nano"), True)
+            check("with whole files", {(folder / n).read_bytes() == body for n in names}, {True})
+            asked.clear()
+            attempt()
+            check("a finished model asks for nothing", asked, [])
+            (folder / models.DOWNLOADING).touch()
+            weights.unlink()
+            check("stopped between two files is not ready", models.fast_ready("cohere-nano"), False)
+            damaged.append(True)
+            check("damaged bytes are refused", ("damaged" in attempt(), weights.exists()), (True, False))
+            damaged.clear()
+            real_usage, real_copy = shutil.disk_usage, shutil.copyfileobj
+            half = weights.with_name("weight.bin.part")
+
+            def fills_up(source, target, *_size) -> None:
+                target.write(source.read(1000))
+                raise OSError(errno.ENOSPC, "No space left on device")
+
+            try:
+                asked.clear()
+                shutil.disk_usage = lambda _path: real_usage("/")._replace(free=400_000_000)
+                check("without room nothing is fetched", ("no room" in attempt(), asked), (True, []))
+                os.environ["ROOM_CHECKED"] = "1"
+                shutil.copyfileobj = fills_up
+                check("a disk that fills up gets its room back", ("No space left" in attempt(), asked, half.exists()), (True, [0], False))
+            finally:
+                shutil.disk_usage, shutil.copyfileobj = real_usage, real_copy
+                os.environ.pop("ROOM_CHECKED", None)
+            with models.download_lock():
+                second = threading.Thread(target=attempt)
+                second.start()
+                second.join(0.3)
+                check("a second download waits", (second.is_alive(), weights.exists()), (True, False))
+            second.join(20)
+            check("and then finishes", models.fast_ready("cohere-nano"), True)
+            blobs = [models.hf_repo_dir(f"CohereLabs/cohere-transcribe-2.0{x}") / "blobs" for x in ("", "-nano")]
+            for b in blobs:
+                b.mkdir(parents=True)
+                (b / "w.part").touch()
+            models._drop_unfinished("CohereLabs/cohere-transcribe-2.0-nano")
+            check("only the other model's leftovers go", [(b / "w.part").exists() for b in blobs], [False, True])
+            # The overnight model. The stand-in for huggingface_hub links the weights it finds.
+            home = models.hf_repo_dir("CohereLabs/cohere-transcribe-2.0-nano")
+            (root / "python").write_text(f"#!/bin/zsh -f\nmkdir -p '{home}/snapshots/a' && cd '{home}/snapshots/a' && "
+                                         f"print '{{}}' > config.json && ln -sf ../../blobs/{hashlib.sha256(body).hexdigest()} "
+                                         "model.safetensors\n")
+            (root / "python").chmod(0o755)
+            os.environ["VENV_PYTHON"] = str(root / "python")
+
+            def overnight(namer: bool = False) -> dict:
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    return models.download_models("cohere-nano", "cohere-nano", overnight_only=True, namer=namer)
+
+            weights.unlink()
+            (folder / models.DOWNLOADING).touch()
+            asked.clear()
+            cut.append(100_000)
+            try:
+                overnight()
+                stopped = ""
+            except Exception as e:  # models.py raises the class of its own copy of this module
+                stopped = type(e).__name__
+            check("cut overnight weights are noticed", stopped, "ModelUnavailable")
+            check("the overnight weights are continued", (overnight()["accurate_ready"], asked), (True, [0, 100_000]))
+            check("and the draft model is left alone", weights.exists(), False)
+            asked.clear()
+            cut.append(100_000)
+            check("a cut naming model stops nothing", (overnight(namer=True)["accurate_ready"], asked), (True, [0]))
+            asked.clear()
+            overnight()
+            check("and goes on at the next launch", asked, [100_000])
+            import namer
+            named = models.hf_repo_dir(namer.REPO)
+            (named / "snapshots/a").mkdir(parents=True)
+            (named / "snapshots/a/model.safetensors").write_bytes(bytes(1_000_001))
+            (named / "blobs/old.part").touch()
+            overnight()
+            check("or is dropped when a lecture was faster", (named / "blobs/old.part").exists(), False)
+            stale = home / "blobs/replaced.part"
+            stale.touch()
+            overnight()
+            check("nothing unfinished stays beside a finished model", stale.exists(), False)
+            stale.touch()
+            (home / "snapshots/a/model.safetensors").unlink()
+            overnight()
+            check("nor what the server has replaced", stale.exists(), False)
+            real_models = models.accurate_here, models.download_models, on_limited_network
+            said: list[str] = []
+
+            def night(error: Exception | None, limited: bool = False) -> tuple[bool, str]:
+                def fetch(**_kw):
+                    if error:
+                        raise error
+                models.accurate_here, models.download_models = lambda: False, fetch
+                globals()["on_limited_network"], globals()["log"] = lambda: limited, said.append
+                try:
+                    return fetch_accurate_model(), said[-1]
+                finally:
+                    models.accurate_here, models.download_models, globals()["on_limited_network"] = real_models
+                    globals()["log"] = lambda _msg: None
+
+            check("a night without room for the model", night(OSError(errno.ENOSPC, "no room")),
+                  (False, "accurate pass skipped: this Mac's disk is too full for its model"))
+            check("a night without the model for another reason", night(ModelUnavailable("offline"))[0], False)
+            check("a night on a hotspot", night(None, limited=True), (False, f"accurate pass skipped: its model waits {HOTSPOT}"))
+            check("a night with the model", night(None)[0], True)
+            full = ModelUnavailable("full")
+            full.__cause__ = OSError(errno.ENOSPC, "No space left on device")
+            check("a full disk is named", models._failure_code(full), models.NO_SPACE)
+            refused.append(True)
+            check("a server that refuses is not a missing network", models._failure_code(ModelUnavailable("refused")), 1)
+            refused.clear()
+
+            # While the speech tool fetches a model by itself, no other download runs.
+            def alone(*ready: bool) -> bool:
+                """Whether another download would have to wait. `ready`: what each look at the model finds."""
+                answers = list(ready)
+                with with_model(lambda _models: answers.pop(0), 0):
+                    with (models.fluidaudio_models_dir() / ".lectern-download.lock").open("w") as other:
+                        try:
+                            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        except BlockingIOError:
+                            return True
+                        return False
+
+            check("a missing model is fetched alone", (alone(False, False), alone(True), alone(False, True)), (True, False, False))
+            tried: list[str] = []
+            try:
+                with with_model(lambda _models: False, 10**12):
+                    tried.append("started")
+            except ModelUnavailable as e:
+                tried.append(models._failure_code(e))
+            check("a model the disk has no room for is not fetched at all", tried, [models.NO_SPACE])
+            server.shutdown()
+            server.server_close()
+            check("no network is noticed", bool(attempt()), True)
+            check("and named", models._failure_code(ModelUnavailable("offline")), models.NO_ANSWER)
+        finally:
+            urllib.request.urlopen, globals()["log"], models.BIG_FILE = real_open, real_log, big_file
+            for k, v in saved.items():
+                os.environ.pop(k, None) if v is None else os.environ.update({k: v})
+
+        # A whole run: no model leaves the lecture in the Inbox, anything else goes to Failed.
+        fakes, inbox = root / "bin", root / "Library/Mobile Documents/com~apple~CloudDocs/Meetings/Inbox"
+        fakes.mkdir()
+        inbox.mkdir(parents=True)
+        with wave.open(str(root / "quiet.wav"), "wb") as wav:
+            wav.setparams((1, 2, 16000, 0, "NONE", ""))
+            wav.writeframes(bytes(32000))
+        # Without its model the speech tool ends with 0 after `transcribe`, and with 1 after `process`.
+        for name, line in (("ffmpeg", f"cp '{root}/quiet.wav' \"${{@[-1]}}\""), ("ffprobe", "print 1"),
+                           ("osascript", ":"), ("launchctl", ":"),
+                           ("speech", f"print $1 >> '{root}/calls'; grep -c '^blocked' '{root}/caches/meeting-transcriber.status' "
+                                      f"> '{root}/blocked'; cat '{root}/says' >&2; [[ $1 == transcribe ]]")):
+            (fakes / name).write_text(f"#!/bin/zsh -f\n{line}\n")
+            (fakes / name).chmod(0o755)
+        env = os.environ | {
+            "HOME": str(root), "SETUP_FILE": str(root / "setup.json"), "CLOUD_CLIENTS": str(root / "clients.json"),
+            "VENV_PYTHON": str(root / "no-venv/bin/python"), "https_proxy": "http://127.0.0.1:9",  # no network
+            "PATH": f"{fakes}:/usr/bin:/bin", "MEETINGS_DIR": str(inbox.parent), "CACHES_DIR": str(root / "caches"),
+            "FFMPEG": str(fakes / "ffmpeg"), "FFPROBE": str(fakes / "ffprobe"), "FLUIDAUDIO_BIN": str(fakes / "speech"),
+            "FLUIDAUDIO_MODELS": str(root / "none"), "MODEL_CONFIG": str(root / "choice.json"), "MODEL_FAST": "v2",
+            "LECTERN_SUPPORT": str(root / "support"), "SETTLE_SECONDS": "0", "TRANSCRIBE_WHEN": "soon", "ONLY_ON_AC": "0"}
+        offline = "ERROR: Error Domain=NSURLErrorDomain Code=-1009 \"offline\""
+        waits = ("The speech model is not on this Mac yet, so recordings wait in the Inbox. "
+                 "Lectern needs the internet once to download it.")
+        full = "Error Domain=NSPOSIXErrorDomain Code=28 \"No space left on device\""
+        no_list = "Error Domain=NSCocoaErrorDomain Code=3840 \"JSON text did not start with array or object\""
+        labels = root / "none/speaker-diarization"
+        model = root / "none" / models.FAST_DIRS["v2"] / "Encoder.mlmodelc/coremldata.bin"
+
+        def put(path: Path) -> None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+
+        def whole_run(*args: str) -> tuple[str, list[str]]:
+            """What the run printed, and the lines of the status file."""
+            (root / "calls").write_text("")
+            done = subprocess.run([sys.executable, __file__, *args], env=env, capture_output=True, text=True, timeout=60)
+            status = root / "caches/meeting-transcriber.status"
+            return done.stdout + done.stderr, status.read_text().splitlines() if status.exists() else []
+
+        for name, says, tool, left, failed, note in (
+                ("no speaker labels", offline, ["process"], ["a.m4a"], [], [f"blocked {waits}"]),
+                ("no speech model", offline, ["transcribe"], ["a.m4a"], [], [f"blocked {waits}"]),
+                ("an answer that is no file list", no_list, ["transcribe"], ["a.m4a"], [], [f"blocked {waits}"]),
+                ("no room for it", full, ["transcribe"], ["a.m4a"], [],
+                 [f"blocked {waits.split('. ')[0]}. This Mac's disk is too full to download it."]),
+                ("a model with a damaged file", no_list, ["transcribe"], [], ["a.m4a"], []),
+                ("nobody spoke", "ERROR: noSpeechDetected", ["transcribe"], [], ["a.m4a"], [])):
+            if tool == ["transcribe"]:
+                for part in models.PYANNOTE_NEEDED:
+                    put(labels / part / "coremldata.bin" if part.endswith(".mlmodelc") else labels / part)
+            if failed:
+                put(model)
+                shutil.rmtree(inbox.parent / "Failed", ignore_errors=True)
+            (inbox / "a.m4a").write_bytes(b"x")
+            (root / "says").write_text(says)
+            said, status = whole_run()
+            check(f"{name}: where the recording is", ([p.name for p in inbox.iterdir()], [p.name for p in (inbox.parent / "Failed").glob("*")]),
+                  (left, failed))
+            check(f"{name}: what ran", (root / "calls").read_text().split(), tool)
+            check(f"{name}: what the status says", [ln for ln in status if ln.startswith("blocked ")], note)
+            check(f"{name}: no word about the night", "accurate off" in status, False)
+        # The model arrives after a run that had to wait for it.
+        shutil.rmtree(model.parents[1])
+        (inbox / "a.m4a").write_bytes(b"x")
+        (root / "says").write_text(offline)
+        whole_run()
+        put(model)
+        (root / "says").write_text("ERROR: noSpeechDetected")
+        whole_run()
+        check("the reason is gone before the first lecture is through", (root / "blocked").read_text().strip(), "0")
+        check("a disk that is full with every model here", str(command_failed([str(FLUIDAUDIO), "process"], subprocess.CompletedProcess(
+            [], 1, "", full)).__cause__), "[Errno 28] No space left on device")
+        (root / "setup.json").write_text('{"completed": false}')
+        check("after Not now, drafts are not late", "accurate off" in whole_run()[1], True)
+        check("and the overnight pass says what is missing", "no model is chosen yet" in whole_run("--nightly", "--force")[0], True)
+        (root / "setup.json").write_text('{"completed": true}')
+        check("with a model chosen they are, and wait for it", [ln for ln in whole_run()[1] if ln.startswith("accurate")], ["accurate waits"])
+        inbox.chmod(0)
+        blocked = [ln for ln in whole_run()[1] if ln.startswith("blocked ")]
+        inbox.chmod(0o755)
+        check("a folder macOS keeps closed is named", (len(blocked), "transcriber open iCloud Drive/Meetings. In" in "".join(blocked)), (1, True))
     if problems:
         print("FAILED: " + "; ".join(problems))
         return 1
@@ -6796,15 +7279,41 @@ def write_index() -> None:
         log(f"could not write {TRANSCRIPTS / 'index.json'}: {e}")
 
 
-def write_status() -> None:
+def reason_so_far() -> str:
+    """Why the last run left recordings in the Inbox. A run that may not transcribe now, on battery or by day, tries
+    nothing, so the reason stays as long as recordings wait and the model has not come."""
+    import models
+    try:
+        said = next((ln[len("blocked "):] for ln in STATUS_PATH.read_text().splitlines() if ln.startswith("blocked ")), "")
+    except OSError:
+        return ""
+    if said.startswith("The speech model is not on this Mac yet"):
+        holds = bool(models.download_status(draft_only=True)["missing"])
+    else:   # write_status finds out for itself what macOS keeps closed
+        holds = said.startswith("This Mac's disk is too full")
+    return said if holds and any(p.suffix.lower() in AUDIO_EXTS for p in inbox_entries()) else ""
+
+
+def write_status(blocked: str = "") -> None:
     """Snapshot for watchdog.sh (plain zsh under launchd, which macOS doesn't let into iCloud
     Drive): what still sits in the Inbox and which transcripts are still drafts. Lines are
     "inbox <arrived> <name>" and "draft <written> <seconds of audio> <name>", times in epoch
-    seconds. The importer keeps each memo's own dates, so arrival is the inode change time."""
+    seconds. The importer keeps each memo's own dates, so arrival is the inode change time.
+    "blocked <sentence>" says why nothing can be transcribed right now."""
     try:
         lines = [f"# {datetime.now():%Y-%m-%d %H:%M:%S} transcribe_meetings.py, read by watchdog.sh"]
-        candidates = sorted(INBOX.iterdir())
-        candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
+        try:
+            candidates = sorted(INBOX.iterdir())
+            candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
+        except PermissionError:
+            candidates = []
+            cloud = Path.home() / "Library/Mobile Documents/com~apple~CloudDocs"
+            folder, python = (str(p).replace(str(cloud), "iCloud Drive").replace(str(Path.home()), "~")
+                              for p in (MEETINGS_DIR, sys.executable))
+            blocked = (f"macOS does not let the transcriber open {folder}. In System Settings → Privacy & Security → "
+                       f"Full Disk Access, click +, press Command-Shift-G, paste {python}, press Return and click Open.")
+        if blocked:
+            lines.append(f"blocked {blocked}")
         for p in candidates:
             name = p.name[1:-len(".icloud")] if p.name.startswith(".") and p.name.endswith(".icloud") \
                 else p.name
@@ -6819,8 +7328,10 @@ def write_status() -> None:
         client = cloud_clients.active("accurate")
         if client:
             lines.append(f"accurate on {cloud_clients.client_label(client)}")
-        elif models.accurate_id == "off":
+        elif models.accurate_id == "off" or (setup_unanswered() and not ACCURATE_HOST):
             lines.append("accurate off")
+        elif not (overnight_tools_ready() and models.accurate_here()):
+            lines.append("accurate waits")  # for its tools or its model, unless another machine does it
         tmp = STATUS_PATH.with_name(f".{STATUS_PATH.name}.{os.getpid()}")
         tmp.write_text("\n".join(lines) + "\n")
         tmp.replace(STATUS_PATH)
@@ -7489,6 +8000,8 @@ def main() -> int:
         return questions_selftest()
     if "--selftest-backfill-words" in sys.argv:
         return backfill_selftest()
+    if "--selftest-downloads" in sys.argv:
+        return downloads_selftest()
     if "--selftest-capture" in sys.argv:
         return capture_selftest()
     if "--selftest-slides" in sys.argv:
@@ -7660,6 +8173,7 @@ def main() -> int:
         return backfill_questions(dry_run)
 
     made: list[Path] = []
+    no_model: list[Exception] = []
 
     def handle(src: Path) -> None:
         try:
@@ -7669,6 +8183,10 @@ def main() -> int:
             if not quiet:
                 notify("Meeting transcribed", md.stem)
         except Exception as e:  # keep going with the other files
+            if isinstance(e, ModelUnavailable) and INBOX in src.parents:
+                log(f"{src.name} stays in the Inbox: {e}")
+                no_model.append(e)
+                return
             log(f"FAILED {src.name}: {e}")
             if INBOX in src.parents and src.exists():
                 dest = unique_dest(FAILED, src.name)
@@ -7703,9 +8221,16 @@ def main() -> int:
         return 0
 
     if not fast_pass_allowed():
-        write_status()
+        write_status(reason_so_far())
         write_index()
         return 0
+
+    # The last run could not get a model. If it is here now, the reason goes before the first lecture is through.
+    try:
+        if "\nblocked " in STATUS_PATH.read_text() and not models.download_status(draft_only=True)["missing"]:
+            write_status()
+    except OSError:
+        pass
 
     # Inbox mode. launchd starts us the moment a file appears, which is before it has
     # settled; if we just exited, nothing would start us again until the 10-minute
@@ -7726,6 +8251,17 @@ def main() -> int:
         targets, wait = pending_files()
         for src in targets:
             handle(src)
+            if no_model:  # the next run tries again: every 10 minutes, and when the app has the model
+                code = models._failure_code(no_model[0])
+                why = {models.NO_SPACE: "This Mac's disk is too full to download it.",
+                       models.NO_ANSWER: "Lectern needs the internet once to download it."}
+                if code == models.NO_SPACE and not models.download_status(draft_only=True)["missing"]:
+                    write_status("This Mac's disk is too full to transcribe, so recordings wait in the Inbox.")
+                else:
+                    write_status("The speech model is not on this Mac yet, so recordings wait in the Inbox. "
+                                 + why.get(code, "It could not be downloaded. Details are in the log."))
+                write_index()
+                return 0
         if not targets and not pending_import_jobs() and (wait <= 0 or time.time() + wait > deadline):
             if made:  # this agent has no ACCURATE_HOST; locally the nightly run waits for night
                 kick_accurate_pass()

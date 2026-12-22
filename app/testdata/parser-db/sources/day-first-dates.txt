@@ -1,0 +1,31 @@
+CO 487 - Applied Cryptography
+Status	Units	Grading	Deadlines
+Enrolled
+0.50
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+8052
+001
+LEC
+MWF 10:30AM - 11:20AM
+RCH 101
+Staff
+08/09/2026 - 04/12/2026
+CS 350 - Operating Systems
+Status	Units	Grading	Deadlines
+Enrolled
+0.50
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+8103
+002
+LEC
+TTh 1:00PM - 2:20PM
+AL 124
+Staff
+08/09/2026 - 04/12/2026
+8110
+101
+TUT
+W 2:30PM - 3:20PM
+AL 105
+Staff
+08/09/2026 - 04/12/2026

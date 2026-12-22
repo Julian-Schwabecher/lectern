@@ -407,6 +407,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     /// What only the app knows: the recording in progress, its last message, the next class.
     var live: () -> (recording: String, message: String, next: String) = { ("", "", "") }
+    /// The overnight model waits for another network than this hotspot, unless someone wants it now.
+    var downloadWaits: () -> Bool = { false }
+    var onDownloadNow: () -> Void = {}
+    /// Something was recorded while nobody has said where recordings go. It waits for that.
+    var folderWaits: () -> Bool = { false }
     var liveClass: () -> LiveClass = { LiveClass() }
     /// dB of the sound arriving now.
     var liveLevel: () -> Float = { -160 }
@@ -445,6 +450,12 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onShowSchedule: () -> Void = {}
     var onGoogleCalendar: () -> Void = {}
     var scheduleCleared: () -> Bool = { false }
+    /// There are no class times because nobody has given any yet.
+    var scheduleIsNew: () -> Bool = { false }
+    /// macOS was told not to let Lectern read the calendar, and class times come from there.
+    var calendarRefused: () -> Bool = { false }
+    static let calendarClosed = (title: "Lectern can't read your calendar",
+                                 about: "macOS doesn't allow it. Change that in System Settings → Privacy & Security → Calendars, or add a timetable.")
     var onClear: () -> Void = {}
     var onFile: (URL) -> Void = { _ in }
     // What the window's buttons do: the app's own menu actions.
@@ -500,7 +511,15 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         holder.onDrop = { [weak self] url in self?.onFile(url) }
         detail.view = holder
         let side = NSViewController()
-        side.view = sidebarScroll()
+        let sideDrop = DropView(), list = sidebarScroll()
+        sideDrop.onDrop = { [weak self] url in self?.onFile(url) }
+        list.translatesAutoresizingMaskIntoConstraints = false
+        sideDrop.addSubview(list)
+        NSLayoutConstraint.activate([
+            list.topAnchor.constraint(equalTo: sideDrop.topAnchor), list.bottomAnchor.constraint(equalTo: sideDrop.bottomAnchor),
+            list.leadingAnchor.constraint(equalTo: sideDrop.leadingAnchor), list.trailingAnchor.constraint(equalTo: sideDrop.trailingAnchor),
+        ])
+        side.view = sideDrop
         let sideItem = NSSplitViewItem(sidebarWithViewController: side)
         sideItem.minimumThickness = 190
         sideItem.maximumThickness = 280
@@ -533,6 +552,30 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private static let frameName = "LecternWindow"
     /// A test or the demo sizes the window for its pictures, and must not leave that size to the user.
     private static let keepsFrame = !CommandLine.arguments.contains { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") || $0 == "--record-demo" }
+
+    /// What the app said last, on a page. With Download now while the overnight model waits for another network, and Choose…
+    /// while a recording waits for the first question.
+    func messageLine(_ message: String) -> NSView {
+        var row = [wrappingLabel(message, size: 12, color: .secondaryLabelColor) as NSView]
+        if downloadWaits() || folderWaits() {
+            let now = downloadWaits() ? linkButton("Download now", target: self, action: #selector(downloadNowClicked))
+                : linkButton("Choose…", target: self, action: #selector(setupClicked))
+            now.setContentHuggingPriority(.required, for: .horizontal)
+            now.setContentCompressionResistancePriority(.required, for: .horizontal)
+            row.append(now)
+        }
+        let line = hstack(row, spacing: 12)
+        line.distribution = .fill
+        return line
+    }
+
+    @objc private func downloadNowClicked() { onDownloadNow() }
+
+    /// When the reminder comes, for a sentence about it.
+    static func reminderTime() -> String {
+        let minutes = UserDefaults.standard.integer(forKey: "reminderMinutes")
+        return minutes == 0 ? "when a class starts" : "\(minutes) minutes into a class"
+    }
 
     // MARK: sidebar
 
@@ -1167,16 +1210,19 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if all.isEmpty, !hasUpload(), missedList.isEmpty {
             // Nothing to show, so only how to add one.
             let empty = CardView()
-            let cleared = scheduleCleared()
-            empty.add(formRow(cleared ? "The timetable is cleared" : names.isEmpty ? "No timetable yet" : "No classes in the next 14 days",
+            let none = scheduleCleared(), cleared = none && !scheduleIsNew(), refused = calendarRefused()
+            empty.add(formRow(cleared ? "The timetable is cleared" : refused ? Self.calendarClosed.title : none || names.isEmpty ? "No timetable yet" : "No classes in the next 14 days",
                               subtitle: cleared ? "Lectern does not read the calendar until you turn it back on, or add a timetable."
-                                  : "With a timetable, recordings are named after your classes, and Lectern asks to record when a class starts.",
+                                  : refused ? Self.calendarClosed.about
+                                  : none ? "With a timetable, recordings are named after your classes, and Lectern asks to record \(StatusWindow.reminderTime())."
+                                  : "Lectern reads the calendar. An event counts when its title is a class with a word list, like Calc or MATH101.",
                               icon: IconTile("calendar.badge.plus", color: .systemBlue),
-                              accessory: cleared ? glassButton("Use calendar", target: self, action: #selector(calendarClicked)) : nil),
+                              accessory: none ? glassButton("Use calendar", target: self, action: #selector(calendarClicked))
+                                  : refused ? glassButton("Open System Settings", target: self, action: #selector(calendarSettingsClicked)) : nil),
                       separatorInset: 48, minHeight: 52)
             empty.add(importButtons(), separatorInset: 48, vertical: 10)
             page.add(empty, after: 6)
-            page.note("Or drop a photo, PDF, or calendar file on this window. Labs and practicals are left out.")
+            page.note("Or drop a photo, PDF, or calendar file on this window. Labs, tutorials and seminars are left out.")
             if !names.isEmpty { addClassList(to: page, names, upcoming) }
             return
         }
@@ -1199,6 +1245,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         var sourceButtons: [NSView] = []
         if hasUpload() || scheduleCleared() {
             sourceButtons.append(glassButton("Use calendar", target: self, action: #selector(calendarClicked)))
+        } else if calendarRefused() {
+            sourceButtons.append(glassButton("Open System Settings", target: self, action: #selector(calendarSettingsClicked)))
         }
         if !scheduleCleared() {
             sourceButtons.append(glassButton("Clear schedule", role: .remove, target: self, action: #selector(clearClicked)))
@@ -1214,7 +1262,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
         card.add(importButtons(), separatorInset: 14, vertical: 10)
         page.section("Timetable", card, footnote: wrappingLabel(
-            "Or drop a photo, PDF, or calendar file on this window. Labs and practicals are left out. You can set the start and end of classes when you import.",
+            "Or drop a photo, PDF, or calendar file on this window. Labs, tutorials and seminars are left out. You can set the start and end of classes when you import.",
             size: 11, color: .secondaryLabelColor))
     }
 
@@ -1395,6 +1443,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func uploadClicked() { onUpload() }
     @objc private func pasteClicked() { onPaste() }
     @objc private func calendarClicked() { onUseCalendar() }
+    @objc private func calendarSettingsClicked() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!)
+    }
     @objc private func googleClicked() { onGoogleCalendar() }
     @objc private func showScheduleClicked() { onShowSchedule() }
     @objc private func clearClicked() { onClear() }
@@ -1655,6 +1706,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     @objc private func transferImportClicked() {
         guard let plan = transferPlan, !transferPaths.isEmpty else { return }
+        let folder = meetingsDir
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)   // a new Mac has none before the first answer
         writeTransferPairings(plan.lectures, to: transferPairingsFile())
         transferBusy = true
         transferNote = "Importing…"
@@ -1669,6 +1722,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                 if error.isEmpty {
                     self.transferReport = report
                     self.transferNote = "Import finished."
+                    (NSApp.delegate as? App)?.imported(into: folder)
                     kickDraftAgent()
                 } else {
                     self.transferNote = error
@@ -2187,6 +2241,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
     }
 
+    /// Why there is no accurate pass while nobody has chosen a model for it. None is in use then.
+    private func accurateWaits() -> String? {
+        savedModelChoice() == nil && loadCloudStore().accurate == nil ? noAccuratePass(host: accurateHost())?.title : nil
+    }
+
     /// Put the marketplace rows on the Models page when the window is created. Later refreshes reuse them.
     private func buildMarketRows() {
         guard let catalog else { return }
@@ -2196,7 +2255,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         syncMarketList(draftMarket, rows: &draftMarketRows, key: &draftMarketKey, options: catalog.fast,
                        accurate: false, inUseId: ids.fast, cloudOn: cloud.draft != nil, recommendedId: rec.fast)
         syncMarketList(accurateMarket, rows: &accurateMarketRows, key: &accurateMarketKey, options: catalog.accurate,
-                       accurate: true, inUseId: ids.accurate, cloudOn: cloud.accurate != nil, recommendedId: rec.accurate)
+                       accurate: true, inUseId: accurateWaits() == nil ? ids.accurate : "", cloudOn: cloud.accurate != nil, recommendedId: rec.accurate)
     }
 
     private func refreshMarket() {
@@ -2214,8 +2273,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         recommendCard.removeAllRows()
         let fastName = catalog.fast.first { $0.id == rec.fast }?.name ?? rec.fast
         let accName = catalog.accurate.first { $0.id == rec.accurate }?.name ?? rec.accurate
-        let usingRec = ids.fast == rec.fast && ids.accurate == rec.accurate && cloud.draft == nil && cloud.accurate == nil
+        let waits = accurateWaits()
+        let usingRec = waits == nil && ids.fast == rec.fast && ids.accurate == rec.accurate && cloud.draft == nil && cloud.accurate == nil
         let accurateWhere: String = {
+            if let waits { return "\(waits)." }
             if let client = cloudClient(id: cloud.accurate) { return "On \(client.name)." }
             return host.isEmpty ? "Overnight on this Mac." : "On the GPU host."
         }()
@@ -2234,7 +2295,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         syncMarketList(draftMarket, rows: &draftMarketRows, key: &draftMarketKey, options: catalog.fast,
                        accurate: false, inUseId: ids.fast, cloudOn: cloud.draft != nil, recommendedId: rec.fast)
         syncMarketList(accurateMarket, rows: &accurateMarketRows, key: &accurateMarketKey, options: catalog.accurate,
-                       accurate: true, inUseId: ids.accurate, cloudOn: cloud.accurate != nil, recommendedId: rec.accurate)
+                       accurate: true, inUseId: accurateWaits() == nil ? ids.accurate : "", cloudOn: cloud.accurate != nil, recommendedId: rec.accurate)
         modelNote.stringValue = "Pick a draft for the fast pass and a model for the accurate pass. Lectern downloads the models you pick. Next run uses them. Transcripts already finished are left alone."
     }
 
@@ -2259,7 +2320,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         writeModelChoice(fast: rec.fast, accurate: rec.accurate, level: rec.level)
         assignCloudClient(role: "draft", id: nil)
         assignCloudClient(role: "accurate", id: nil)
-        (NSApp.delegate as? App)?.downloadChosenModels(includeAccurate: true)
+        (NSApp.delegate as? App)?.downloadChosenModels(overnight: true)
         syncSettings()
     }
 
@@ -2267,6 +2328,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         guard let raw = sender.identifier?.rawValue else { return }
         let ids = currentModelIds()
         var fast = ids.fast, accurate = ids.accurate
+        // With the first questions unanswered nobody has chosen that one, so it is one that fits this Mac.
+        if let catalog, savedModelChoice() == nil, loadSetup()?.completed == false { accurate = recommendedPair(catalog).accurate }
         if raw.hasPrefix("fast:") {
             fast = String(raw.dropFirst(5))
             assignCloudClient(role: "draft", id: nil)
@@ -2277,7 +2340,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
         let keep = catalog?.levels.first { $0.fast == fast && $0.accurate == accurate }?.id
         writeModelChoice(fast: fast, accurate: accurate, level: keep)
-        (NSApp.delegate as? App)?.downloadChosenModels(includeAccurate: true)
+        (NSApp.delegate as? App)?.downloadChosenModels(overnight: raw.hasPrefix("accurate:"))
         syncSettings()
     }
 
@@ -2495,7 +2558,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         general.section("Folders", folders)
     }
 
-    @objc private func setupClicked() { onSetup() }
+    @objc func setupClicked() { onSetup() }
     @objc private func replayOnboardingClicked() { onReplayOnboarding() }
     @objc private func moreClicked() { onMore() }
     @objc private func advancedClicked() { onAdvanced() }
@@ -2652,7 +2715,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                           separatorInset: 48)
             return
         }
-        namerNote.stringValue = "Optional. The first lecture name may download it. If it is missing or fails, Lectern keeps the current naming and still finishes the transcript."
+        // What runs it comes with the accurate pass, or with Download.
+        let byItself = FileManager.default.fileExists(atPath: venvPython()) ? "The first lecture name may download it. " : ""
+        namerNote.stringValue = "Optional. \(byItself)If it is missing or fails, Lectern keeps the current naming and still finishes the transcript."
         let download = glassButton("Download", role: .primary, size: .small, target: self, action: #selector(downloadNamer))
         download.isEnabled = env["LAUNCH_AGENTS_DIR"] == nil
         namerCard.add(formRow(name, subtitle: blurb,

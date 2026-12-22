@@ -500,16 +500,16 @@ func matchClasses(timetable: [ClassSlot], recordings: [LibraryRecording],
 /// Reconstruct this calendar month and the previous one from an uploaded timetable.
 /// `parseUploadedSchedule` keeps 14 days from its start, so the range is read in 14-day steps.
 func uploadedPastSlots(_ text: String, now: Date, nicknames: [Nickname], classes: [String: String],
-                       until lastDay: Date? = nil, since firstDay: Date? = nil) -> [ClassSlot] {
+                       until lastDay: Date? = nil, since firstDay: Date? = nil, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
     let cal = Calendar.current
     var cursor = missedLookbackStart(now)
     var all: [ClassSlot] = []
     while cursor < now {
-        all += parseUploadedSchedule(text, from: cursor, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay)
+        all += parseUploadedSchedule(text, from: cursor, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
         guard let next = cal.date(byAdding: .day, value: 14, to: cursor) else { break }
         cursor = next
     }
-    all += parseUploadedSchedule(text, from: now, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay)
+    all += parseUploadedSchedule(text, from: now, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
     return mergedSlots(all).filter { slotEnded($0, now: now) && inMissedLookback($0, now: now) }
 }
 

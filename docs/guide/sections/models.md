@@ -26,7 +26,7 @@ The draft marketplace is the fast pass, minutes after a recording. Nano is the d
 
 **Lectures that are not in English.** Lectern asks Cohere, Qwen3-ASR, and cloud clients for English, whatever languages they know. For another language, choose one of the 25-language Parakeet drafts (Ultra, v3, or Redux) and set the accurate pass to **Off**. The choice is for all your lectures, not per class.
 
-The accurate marketplace is the overnight pass, including **Off**. Off keeps the draft as the transcript, and the watchdog does not call a draft late. Each row says whether the model fits this machine. **Use** picks that model for its task.
+The accurate marketplace is the overnight pass, including **Off**. Off keeps the draft as the transcript, and the watchdog does not call a draft late. Each row says whether the model fits this machine. **Use** picks that model for its task. After **Not now** at the first launch no accurate model is in use yet, and picking a draft model also picks the accurate model recommended for this Mac.
 
 The window tags an accurate model **tight** when less than 6 GB would be left after it loads, and **too big** under 4 GB. The tag uses this Mac's memory. Draft models all sit under 1 GB on the Neural Engine, so the tag is about the accurate pass.
 
@@ -60,7 +60,7 @@ Speaker labels are chosen in Advanced settings…: pyannote community-1 by defau
 
 ## Lecture naming
 
-**Lecture naming** is Qwen3-0.6B. That is a text model. Qwen3-ASR is a speech model on the accurate marketplace. **Download** fetches the 4-bit MLX build (`mlx-community/Qwen3-0.6B-4bit`, about 335 MB) and mlx-lm if needed. The first lecture that needs a name may also download it.
+**Lecture naming** is Qwen3-0.6B. That is a text model. Qwen3-ASR is a speech model on the accurate marketplace. On a new Mac with an accurate pass, Lectern downloads it before the accurate model. **Download** fetches the 4-bit MLX build (`mlx-community/Qwen3-0.6B-4bit`, about 335 MB) and mlx-lm if needed. The first lecture that needs a name may also download it, but only on a Mac that does its own accurate pass. With **Draft only**, or when a cloud client or a GPU machine does the accurate pass, lectures get no topic until you click **Download**.
 
 After a transcript exists, the model reads the lecture on this Mac, with thinking off, and writes a 2–6 word topic. That topic is appended only when the current name is generic. Nothing leaves the Mac. If the model is missing or fails, the lecture is transcribed all the same, without a topic.
 
@@ -84,7 +84,7 @@ The audio leaves the Mac for the assigned pass. Check your school's rules before
 
 ## Downloading and removing models
 
-Once Lectern.app is built, Set up… downloads the models the current choice needs, and waits until they are ready. A later change on this page downloads the new choice. No Hugging Face token is needed.
+Lectern downloads the models the current choice needs in the background, after the first launch's two questions and after a later change on this page. You can record meanwhile. Without its draft model a recording waits in the Inbox, and without the accurate model the draft stays until that model is here. A download that stops goes on where it stopped. No Hugging Face token is needed.
 
 **On this Mac** lists what is already downloaded: the draft, the accurate pass, speaker labels, lecture naming, and leftovers from older models. Each row shows the size and whether the current choice still needs it. **Remove** deletes one unused download. **Remove unused** deletes every download the current choice does not need. Models in use stay, except lecture naming, which can be removed. A removed model downloads again the next time it is needed.
 

@@ -625,7 +625,7 @@
       <span class="rec-label">Recording “Calculus”</span>
     </p>
     <h1>Your lectures, transcribed.<br><em>On your own Mac.</em></h1>
-    <p class="lede">Press record in the menu bar. Lectern gives you a speaker-labelled draft in minutes and a more accurate transcript overnight, filed under the right course, without uploading a second of audio.</p>
+    <p class="lede">Press record in the menu bar. Lectern gives you a speaker-labelled draft in minutes and a more accurate transcript overnight, filed under the right course. No transcription service hears a second of it.</p>
     <div class="cta-row">
       <a class="btn btn-primary" href="https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg"><svg class="i"><use href="#i-down"/></svg>Download for Mac</a>
       <a class="btn btn-ghost" href="https://github.com/Julian-Schwabecher/lectern"><svg class="i f"><use href="#i-github"/></svg>View on GitHub</a>
@@ -633,7 +633,7 @@
     <ul class="facts">
       <li><svg class="i"><use href="#i-code"/></svg>Free and open source (MIT)</li>
       <li><svg class="i"><use href="#i-chip"/></svg>Apple Silicon, macOS 14+</li>
-      <li><svg class="i"><use href="#i-shield"/></svg>Nothing uploaded</li>
+      <li><svg class="i"><use href="#i-shield"/></svg>Transcribed on your Mac</li>
       <li><svg class="i"><use href="#i-laptop"/></svg>Mac only for now</li>
     </ul>
   </div>
@@ -662,7 +662,7 @@
         <li style="--c: var(--accent-text)"><span class="ic"><svg class="i"><use href="#i-bolt"/></svg></span>
           <div><h3>Fast draft</h3><p>It starts while you record: about every 90 seconds Lectern drafts the stretch that just finished. Press Stop and only the tail and the speaker labels are left.</p></div></li>
         <li style="--c: var(--indigo)"><span class="ic"><svg class="i"><use href="#i-moon"/></svg></span>
-          <div><h3>Accurate pass</h3><p>Between 1 and 7 at night, while the Mac is plugged in, a second model re-transcribes every draft and names the Instructor and Students.</p></div></li>
+          <div><h3>Accurate pass</h3><p>Between 1 and 7 at night, while the Mac is plugged in, a second model re-transcribes every draft. For a class with a course folder, it also names the Instructor and Students.</p></div></li>
         <li style="--c: var(--ok)"><span class="ic"><svg class="i"><use href="#i-shield"/></svg></span>
           <div><h3>Marked when unclear</h3><p>Where the second model can't hear clearly, the draft's words stay, marked <code>[unclear]</code>.</p></div></li>
       </ul>
@@ -758,7 +758,7 @@
         <div class="card-body">
           <p class="k"><svg class="i"><use href="#i-bell"/></svg>Remind</p>
           <h3>Reminds you to record</h3>
-          <p>Ten minutes into a class on your calendar, a quiet banner asks whether to record it. <b>No sound, and it never takes the keyboard from your notes.</b></p>
+          <p>Ten minutes into a class on your timetable, a quiet banner asks whether to record it. <b>No sound, and it never takes the keyboard from your notes.</b></p>
         </div>
       </article>
 
@@ -879,15 +879,19 @@ civility</pre>
   <div class="wrap split">
     <div class="reveal">
       <p class="eyebrow" style="--c: var(--ok)">Private by default</p>
-      <h2><span class="lo">Nothing leaves your Mac</span> unless you switch it on.</h2>
-      <p class="sub">Recording, transcription, speaker labels and sorting all run on your Mac. Lectern's folder lives in your own iCloud Drive. A few optional extras send data elsewhere, and each one is off until you turn it on.</p>
+      <h2>Every lecture is transcribed <span class="lo">on your Mac.</span></h2>
+      <p class="sub">Recording, transcription, speaker labels and sorting all run on your Mac. The files stay on it, or in your own iCloud Drive if you keep them there. A few optional extras send data elsewhere, and each one is off until you turn it on.</p>
       <p class="note"><b>Record responsibly.</b> Many schools require the instructor's permission to record a class, and some courses forbid uploading course material to AI services. Check the rules before recording, and before turning on a cloud client, Canvas, or the Claude features.</p>
     </div>
     <div class="pv reveal" style="--d: .12s">
-      <div class="pv-top"><span id="pv-h">What leaves your Mac</span><output class="pv-out" id="pv-out" aria-labelledby="pv-h">Nothing</output></div>
+      <div class="pv-top"><span id="pv-h">What the optional extras send</span><output class="pv-out" id="pv-out" aria-labelledby="pv-h">Nothing</output></div>
       <div class="pv-row">
         <div><b>Recording, draft, accurate pass, speaker labels, sorting</b><span>On this Mac, unless you assign a cloud client.</span></div>
-        <span class="tag"><svg class="i"><use href="#i-lock"/></svg>Stays on your Mac</span>
+        <span class="tag"><svg class="i"><use href="#i-lock"/></svg>Runs on your Mac</span>
+      </div>
+      <div class="pv-row">
+        <div><b>Recordings and transcripts</b><span>In your own iCloud Drive, or only on this Mac. The first launch asks.</span></div>
+        <span class="tag"><svg class="i"><use href="#i-folder"/></svg>You choose</span>
       </div>
       <div class="pv-row">
         <div><b id="pv-1">Accurate pass on your own GPU machine</b><span>Audio goes over SSH to a machine you own.</span></div>
@@ -952,8 +956,8 @@ civility</pre>
       <h2>Install <span class="lo">in a few minutes.</span></h2>
       <ol class="steps">
         <li>You need an Apple Silicon Mac on macOS 14 or later. Download Lectern, open the disk image, and drag the app into Applications.</li>
-        <li>Open Lectern from Applications. The first launch keeps Python and ffmpeg in its own folder and downloads the models. <b>Set up…</b> asks where recordings go, which models, and the overnight pass, one question per page.</li>
-        <li>Copy an example word list for each class into <code>iCloud Drive/Meetings/Vocab/</code>, then start recording.</li>
+        <li>Open Lectern from Applications and answer two questions: where recordings go, and which model. If macOS won't open it, click <b>Open Anyway</b> in System Settings, under Privacy &amp; Security.</li>
+        <li>Drop a screenshot of your timetable on Lectern, then start recording. The models download in the background.</li>
       </ol>
       <div class="needs">
         <span class="chip"><svg class="i"><use href="#i-chip"/></svg>M1 or later</span>
@@ -981,7 +985,7 @@ civility</pre>
     <div class="qa reveal" style="--d: .12s">
       <details open>
         <summary>Does my audio ever leave my Mac?</summary>
-        <p>Not unless you turn something on. Recording, transcription, speaker labels and sorting all run on your Mac, and Lectern's folder lives in your own iCloud Drive. Optional features that send data elsewhere: an accurate pass on your own GPU machine, a cloud transcription client, Canvas word lists, sorting with Claude Haiku, and study notes. Each one is off by default.</p>
+        <p>Only to your own iCloud Drive, if you keep your recordings there: the first launch asks where they go. Recording, transcription, speaker labels and sorting all run on your Mac. Optional features that send data elsewhere: an accurate pass on your own GPU machine, a cloud transcription client, Canvas word lists, sorting with Claude Haiku, and study notes. Each one is off by default.</p>
       </details>
       <details>
         <summary>Which Macs does it run on?</summary>

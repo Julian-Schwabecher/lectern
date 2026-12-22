@@ -3,10 +3,12 @@
 #   - the pipeline's launchd agents: not loaded, or the last run failed
 #     (exit 78 = launchd could not start the program at all),
 #   - that the fast pass still finishes runs (it rewrites a status file each time),
+#   - what the transcriber says stops it: macOS keeps it out of the folder, or its model is missing,
 #   - recordings that sat in Meetings/Inbox for over STUCK_MINUTES (default 120),
 #   - lectures (2 min or longer) still a fast draft after DRAFT_DAYS (default 3) days.
 #     A status line "accurate off" means that pass was turned off, so a draft is not late.
 #     "accurate on NAME" is the cloud client it runs on, which needs no night and no power.
+#     "accurate waits" means its model is not on this Mac yet, which counts unless a GPU machine has it.
 # A problem must turn up on two checks in a row before it notifies (the first check after a wake
 # can run before the transcriber has caught up), then again at most every REPEAT_HOURS (6; 24
 # for drafts). Plain zsh and system tools only, so it keeps working when Homebrew's Python
@@ -105,22 +107,23 @@ done
 # 2. The fast pass rewrites the status file after every run (every 10 min while awake). Judge
 #    that only once the Mac has been awake longer than STALE_MINUTES: during sleep it wakes for
 #    seconds at a time, too short for the transcriber to get its turn.
-written=0
+written=0 installed=0
 [[ -e $STATUS ]] && { zstat -A s +mtime -- $STATUS; written=$s }
+[[ -e $HOME/Library/LaunchAgents/$FAST.plist ]] && { zstat -A s +mtime -- $HOME/Library/LaunchAgents/$FAST.plist; installed=$s }
 woke=$(sysctl -n kern.waketime 2>/dev/null); woke=${${woke#*sec = }%%,*}  # "{ sec = 1792602528, usec = …"
 if (( ! woke )); then woke=$(sysctl -n kern.boottime); woke=${${woke#*sec = }%%,*}; fi
 limit=$(( STALE_MINUTES * 60 ))
 if [[ -z $fast_pid ]] && (( EPOCHSECONDS - woke > limit && EPOCHSECONDS - written > limit )); then
   if (( written )); then
     found[stale]="The transcriber hasn't finished a run since $(when $written)."
-  else
+  elif (( installed && EPOCHSECONDS - installed > limit )); then   # on a new Mac its first run is still to come
     found[stale]="The transcriber has never written ${STATUS/#$HOME/~}."
   fi
 fi
 
 # 3. and 4. From the status file: recordings the last run left in the Inbox that had already
 #    waited STUCK_MINUTES by then, and drafts the accurate pass hasn't replaced in DRAFT_DAYS.
-stuck=0 oldest=0 old_drafts=0 accurate_off=0 client=
+stuck=0 oldest=0 old_drafts=0 accurate= client=
 if (( written )); then
   while read -r kind t rest; do
     case $kind in
@@ -131,16 +134,22 @@ if (( written )); then
       draft)
         (( ${rest%% *} >= 120 && EPOCHSECONDS - t > DRAFT_DAYS * 86400 )) && (( old_drafts += 1 )) ;;
       accurate)
-        [[ $t == off ]] && accurate_off=1
+        accurate=$t
         [[ $t == on ]] && client=$rest ;;
+      blocked)
+        found[blocked]="$t $rest" ;;
     esac
   done < $STATUS
 fi
-(( accurate_off )) && old_drafts=0
+[[ $accurate == off ]] && old_drafts=0
 (( stuck == 1 )) && found[inbox]="1 recording has waited in Meetings/Inbox since $(when $oldest)."
 (( stuck > 1 )) && found[inbox]="$stuck recordings have waited in Meetings/Inbox since $(when $oldest)."
 wait_note="after $DRAFT_DAYS days: the accurate pass needs the Mac awake on power 01:00-07:00."
 [[ -n $client ]] && wait_note="after $DRAFT_DAYS days: $client has not done the accurate pass. Run it by hand in Lectern to see why."
+if [[ $accurate == waits ]] && ! plutil -extract EnvironmentVariables.ACCURATE_HOST raw -o - \
+    "$HOME/Library/LaunchAgents/$FAST.nightly.plist" 2>/dev/null | grep -q .; then
+  wait_note="after $DRAFT_DAYS days: the overnight model is not on this Mac yet. Open Lectern to see why."
+fi
 (( old_drafts == 1 )) && found[drafts]="1 lecture is still a fast draft $wait_note"
 (( old_drafts > 1 )) && found[drafts]="$old_drafts lectures are still fast drafts $wait_note"
 

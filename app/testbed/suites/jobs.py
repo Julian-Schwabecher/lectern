@@ -7,7 +7,7 @@ import re
 import time
 
 from bed import PIPELINE, RUN, Box, case, expect, load_json, same, tone
-from suites.fastpass import CALC, REC, drop, go, notices
+from suites.fastpass import CALC, REC, drop, go, models_here, notices
 from suites.ui import faults
 from suites.windows import (REMOVE_LECTURE, TIMETABLE, behind, card, controls, drive, page, reader, reading, shelf, transcript, uploaded,
                             window_title)
@@ -20,6 +20,7 @@ def running(box: Box, name: str = f"{REC}.m4a", **plan):
     box.write("meetings/Vocab/Calculus.txt", CALC)
     box.json("work/models.json", {"fast": "v2", "accurate": "off"})
     box.plan("fluidaudiocli", plan)
+    models_here(box)   # what is missing is fetched first, before the words are written
     drop(box, name)
     # The app writes this folder in the agents without /private, and finds a lecture by its whole path.
     return box.start([RUN.python, PIPELINE], env={"CLASSIFIER": "rules", "NOTES": "0", "EMBED_BIN": "/usr/bin/false",
@@ -90,6 +91,7 @@ def after_a_kill(box: Box):
 def failed_draft(box: Box):
     "When a recording cannot be transcribed, the announcement says so and why, and Activity lists it under Failed."
     box.plan("fluidaudiocli", {"fail": {"transcribe": "the model is broken"}})
+    models_here(box)
     drop(box)
     go(box, ok=None)
     told = load_json(box.caches / "meeting-transcriber.ready")

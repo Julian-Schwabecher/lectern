@@ -23,9 +23,22 @@ if [[ ! -x "$PY" ]]; then
   echo "install-accurate: Lectern's private Python is missing ($PY)" >&2
   exit 1
 fi
+# One install at a time. A second one waits, then has little left to do.
+zmodload zsh/system
+: >> "$SUPPORT/runtime/cache/.install-accurate.lock"
+zsystem flock -t 3600 "$SUPPORT/runtime/cache/.install-accurate.lock"
 echo "install-accurate: $(date '+%Y-%m-%d %H:%M:%S') installing mlx-audio into $VENV"
-# Keep an existing venv, including one created before the private runtime.
-[[ -x "$VENV/bin/python" ]] || "$PY" -m venv "$VENV"
-"$VENV/bin/pip" install -q -U 'mlx-audio>=0.6.11' soundfile sentencepiece mlx-lm
+# Keep an existing venv, including one created before the private runtime. One without pip was cut off.
+[[ -x "$VENV/bin/python" && -x "$VENV/bin/pip" ]] || "$PY" -m venv "$VENV"
+works() { [[ ! -e "$VENV/.installing" ]] && "$VENV/bin/python" -c 'import mlx_audio' 2>/dev/null }
+works && worked=1 || worked=
+touch "$VENV/.installing"  # until the last line: quitting halfway leaves tools that look complete
+"$VENV/bin/pip" install -q -U 'mlx-audio>=0.6.11' soundfile sentencepiece mlx-lm || {
+  # An upgrade that failed. The older tools stay in use until the next try, if they still work.
+  if [[ -n "$worked" ]]; then rm -f "$VENV/.installing"; works || touch "$VENV/.installing"; fi
+  curl -fsS -m 15 -o /dev/null https://pypi.org/simple/pip/ && exit 1
+  exit 75  # no answer
+}
 "$VENV/bin/python" -c 'from pathlib import Path; import mlx_audio; p=Path(mlx_audio.__file__).parent/"stt/models/cohere_asr_v2"; assert p.is_dir(), "mlx-audio is too old for Cohere Transcribe 2"'
+rm -f "$VENV/.installing"
 echo "install-accurate: $(date '+%Y-%m-%d %H:%M:%S') done"

@@ -19,6 +19,10 @@ Start from the examples in [`examples/vocab/`](https://github.com/Julian-Schwabe
 | `@remind: lectures, tutorials` | Which calendar events get a record reminder (default: lectures) |
 | `@noclass` | Vocabulary for a folder that is not a class. **One-off recording** writes this. |
 
+A class on your timetable gets its file by itself. The first recording of `MATH101` writes `Vocab/MATH101.txt` with `@match: MATH101`, and the lecture is filed in `Transcripts/MATH101/`. To call the class something else, rename the file, for example to `Calculus.txt`, and leave its `@match:` line. New lectures then go in `Transcripts/Calculus/`, and the ones already filed stay where they are.
+
+If you wrote a `Calculus.txt` yourself, put `MATH101` on its `@match:` line before you record. Otherwise Lectern starts a second class, unless `MATH101` recordings are already filed under Calculus.
+
 To add a class by hand, create `Vocab/<ClassName>.txt`. **Settings → Integrations → Canvas** can write one per class from that class's Canvas documents.
 
 The Schedule page's **Class list** names the courses from the calendar or an uploaded schedule. Canvas courses stay on the Canvas card. **Record for class** reads the schedule list, not the word lists alone.
@@ -74,7 +78,7 @@ Content matching works better the more distinctive terms each vocab file has, so
 
 A word two classes share is left out. **Settings → Dictionary** lists the terms. The documents themselves stay in `Meetings/Canvas/<class>/` (PDFs in `Slides/`, the rest in `Resources/`).
 
-The token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac. The token is kept in `~/Library/Application Support/Lectern/canvas-token.json` (readable only by you), and only after Canvas accepts it. A failed Connect leaves the URL and token in the fields.
+The token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists beside your recordings. The token is kept in `~/Library/Application Support/Lectern/canvas-token.json` (readable only by you), and only after Canvas accepts it. A failed Connect leaves the URL and token in the fields.
 
 **Check classes** reads the courses this token can see again. **Disconnect** asks first, then forgets the token. Word lists already written stay.
 
