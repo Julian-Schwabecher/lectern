@@ -33,6 +33,9 @@ func uitestStayOutOfTheWay() -> Bool {
     return true
 }
 
+/// Set at launch, before anything can open: true in a test run.
+var stayingOutOfTheWay = false
+
 private extension NSWindow {
     func hideFromTheScreen() {
         animationBehavior = .none

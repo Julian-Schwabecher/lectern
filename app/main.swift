@@ -5020,6 +5020,6 @@ extension App {
     }
 }
 
-_ = uitestStayOutOfTheWay()         // only in a test run
+stayingOutOfTheWay = uitestStayOutOfTheWay()         // only in a test run
 app.setActivationPolicy(.regular)   // Dock app; the mic stays in the menu bar
 app.run()
