@@ -335,6 +335,12 @@ final class HotkeyRecorderButton: NSButton {
         return super.resignFirstResponder()
     }
 
+    /// A view taken out of its window is not asked to resign, and would keep the global shortcut off.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        cancelRecording()
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     private func beginRecording() {
         recording = true
         title = "Type shortcut"
@@ -411,6 +417,18 @@ func selftestHotKey(_ folder: URL) {
     let registered = RecordHotKeyCenter.shared.apply(sample)
     check(registered, "Carbon could not register Control-Option-Command-R: \(RecordHotKeyCenter.shared.lastError ?? "unknown")")
     check(RecordHotKeyCenter.shared.registered == sample, "registered shortcut is not the one that was saved")
+
+    let pane = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
+    let box = HotkeyRecorderButton()
+    var listening = false
+    box.onBegin = { listening = true }
+    box.onEnd = { listening = false }
+    pane.contentView?.addSubview(box)
+    if let click = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                                      context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { box.mouseDown(with: click) }
+    check(listening, "a click on the shortcut box did not start listening")
+    box.removeFromSuperview()
+    check(!listening, "the shortcut box still listens after its pane was replaced")
 
     let window = StatusWindow()
     window.fill(PipelineStatus(health: ["Checking…"]))

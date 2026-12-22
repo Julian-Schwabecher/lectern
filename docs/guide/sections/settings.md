@@ -2,19 +2,25 @@
 
 Every choice in Set up…, More settings…, and Advanced settings….
 
-Every setting is in the app. `install.sh` takes none. Open Lectern → Settings holds **Set up…**, **More settings…**, and **Advanced settings…**, plus the audio, hotkey, menu bar, reminder, naming, and app-icon choices on that page.
+Every setting is in the app. `install.sh` takes none. **Lectern → Settings…** (⌘,) opens a window with five panes:
+
+- **General**: the menu bar, the app icon, **Set up…**, **More settings…**, **Advanced settings…**, updates, factory reset, and the folders
+- **Recording**: the microphone, the shortcut, the record reminder, and how lectures are named
+- **Models**: which model writes the draft and which one the accurate pass. See [Models](models.html)
+- **Dictionary**: each class's word list. See [Classes and word lists](classes.html)
+- **Integrations**: Canvas, and lectures from other transcription apps. See [Import recordings](import.html)
 
 The app writes pipeline choices into the launchd agents' environment (`~/Library/LaunchAgents/com.$USER.meeting-transcriber*.plist`) and keeps a copy in `~/Library/Application Support/Lectern/setup.json`, which a re-install applies again.
 
 ## Set up…
 
-**Set up…** (Open Lectern → Settings) asks one question per page: where recordings go, which model, and, when the accurate pass is on, whether to wake this Mac at 1:30. The last page downloads Python, ffmpeg, and the models, and **Start** waits until those files are ready. That pass runs only while the Mac is plugged in. Everything else starts at its default.
+**Set up…** (Settings → General) asks one question per page: where recordings go, which model, and, when the accurate pass is on, whether to wake this Mac at 1:30. The last page downloads Python, ffmpeg, and the models, and **Start** waits until those files are ready. That pass runs only while the Mac is plugged in. Everything else starts at its default.
 
 | In the app | Variable | Default |
 |---|---|---|
 | Where should recordings go? | `MEETINGS_DIR` | iCloud Drive/Meetings, or any folder you choose in iCloud Drive. Any synced folder works, e.g. Dropbox, Google Drive or Syncthing (use this for Android) |
-| Which model? (and Open Lectern → Models) | `models.json` choice; `ASR_MODEL` / `ACCURATE_MODEL` only without one | the pair recommended for this Mac |
-| Cloud clients (Open Lectern → Models) | `cloud-clients.json` | none: both passes stay on this Mac |
+| Which model? (and Settings → Models) | `models.json` choice; `ASR_MODEL` / `ACCURATE_MODEL` only without one | the pair recommended for this Mac |
+| Cloud clients (Settings → Models) | `cloud-clients.json` | none: both passes stay on this Mac |
 
 **Where should recordings go?** offers **iCloud Drive**, **This Mac only** (`Documents/Lectern`), or **Another folder**. Transcripts go in the same folder as the recordings.
 
@@ -26,7 +32,7 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 
 ## More settings…
 
-**More settings…** (Open Lectern) holds a class schedule, word lists from course files, when to transcribe, a GPU machine, the overnight wake, and Claude. Set up… downloads Python, ffmpeg, and the models on its last page. Finishing More settings… installs anything those choices still need.
+**More settings…** (Settings → General) holds a class schedule, word lists from course files, when to transcribe, a GPU machine, the overnight wake, and Claude. Set up… downloads Python, ffmpeg, and the models on its last page. Finishing More settings… installs anything those choices still need.
 
 | In the app | Variable | Default |
 |---|---|---|
@@ -50,9 +56,9 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 
 Both Claude boxes are off until you tick them. Sorting sends about 1,000 words of an unsorted transcript to Claude Haiku through the Claude Code CLI. Study notes send the transcript's text. Check your school's rules before turning either on.
 
-## Settings page
+## General and Recording
 
-These choices live on Open Lectern → Settings. They are kept with the app's own preferences, not in the agents or `setup.json`.
+These choices are kept with the app's own preferences, not in the agents or `setup.json`.
 
 **Audio.** **Input** is Automatic (this Mac's microphone, or a desk mic, while AirPods are connected) or a named input until it is unplugged. **Input volume** is the level of the microphone a recording will use. **Quality** is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). See [Recording](recording.html).
 
@@ -72,7 +78,7 @@ These choices live on Open Lectern → Settings. They are kept with the app's ow
 
 ## Advanced settings…
 
-**Advanced settings…** (Open Lectern). An empty field is the default. Most people never need these.
+**Advanced settings…** (Settings → General). An empty field is the default. Most people never need these.
 
 | Variable | Default | Meaning |
 |---|---|---|

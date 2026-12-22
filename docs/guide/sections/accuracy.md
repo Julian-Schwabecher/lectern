@@ -26,7 +26,7 @@ TED-LIUM is the closest of these to a lecture in content, and the easiest in rec
 
 These are the models' published GPU scores. They are not a run of Lectern's Mac pipeline unless the source says so. Lectern's own measurements are in the next section.
 
-The Models page also lists scores from other sources, with the same kind of caveat. Parakeet v2 is listed at LibriSpeech test-clean about 2.0% (Core ML int8, not this pipeline's lectures). Parakeet 110M is listed at test-clean about 3.0%. Those LibriSpeech numbers describe clean read English. They are not a Lectern lecture run.
+The [Models](models.html) page of this guide also lists scores from other sources, with the same kind of caveat. Parakeet v2 is listed at LibriSpeech test-clean about 2.0% (Core ML int8, not this pipeline's lectures). Parakeet 110M is listed at test-clean about 3.0%. Those LibriSpeech numbers describe clean read English. They are not a Lectern lecture run.
 
 ## Lectern's own measurements
 
@@ -56,7 +56,7 @@ A three-model majority vote never beat the best single model on either set, so t
 
 Lectern has no Mac-pipeline WER yet for the default Cohere models. The published Cohere GPU scores above stay labelled as published GPU scores.
 
-Qwen3-ASR 1.7B 8-bit is the build measured on this pipeline: TED-LIUM 2.06%, AMI distant mic 19.86% on the Mac. The 4-bit 1.7B build is faster and is not the build measured on TED and AMI. The 0.6B rows on the Models page cite a 100-clip clean-English sample, and they say they were not scored on these lectures.
+Qwen3-ASR 1.7B 8-bit is the build measured on this pipeline: TED-LIUM 2.06%, AMI distant mic 19.86% on the Mac. The 4-bit 1.7B build is faster and is not the build measured on TED and AMI. The 0.6B rows on the [Models](models.html) page cite a 100-clip clean-English sample, and they say they were not scored on these lectures.
 
 In a test on a design-course excerpt, Qwen3-ASR fixed errors like "design conditions" → "design decisions", "vector research" → "secondary research", and "getting more fake news" → "that they were fake news". The Granite and Cohere MLX versions available in September 2026 produced empty or garbled output. That excerpt is an illustration of the accurate pass, not a WER.
 

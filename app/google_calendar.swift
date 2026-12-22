@@ -377,8 +377,9 @@ private func waitForOAuthCode(client: [String: Any], clientId: String, verifier:
 /// Pick repeating Google Calendar events and add each one as a lecture of a class.
 final class GoogleLecturesWindow: NSObject {
     let window: NSWindow
-    private let stack = NSStackView()
-    private let width: CGFloat = 640
+    private let page = PageView()
+    /// The class menu of each event row, in the order of `events`.
+    private var classPopups: [NSPopUpButton] = []
     private var workDir: URL
     private var classes: [String]
     private var events: [RepeatingEvent] = []
@@ -387,31 +388,19 @@ final class GoogleLecturesWindow: NSObject {
     init(workDir: URL, classes: [String]) {
         self.workDir = workDir
         self.classes = classes
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 480),
-                          styleMask: [.titled, .closable, .miniaturizable],
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 520),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         super.init()
         window.title = "Google Calendar"
         window.isReleasedWhenClosed = false
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 18, left: 20, bottom: 18, right: 20)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        let holder = NSView()
-        holder.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: holder.topAnchor),
-            stack.leadingAnchor.constraint(equalTo: holder.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: holder.trailingAnchor),
-            stack.bottomAnchor.constraint(equalTo: holder.bottomAnchor),
-            stack.widthAnchor.constraint(equalToConstant: width),
-        ])
-        window.contentView = holder
+        window.minSize = NSSize(width: 560, height: 360)
+        styleDialogWindow(window)
+        window.contentView = page.scroll
     }
 
     func present() {
-        reload(message: googleCalendarConnected(workDir: workDir) ? "Google Calendar is connected." : "Connect Google Calendar to choose repeating events.")
+        reload(message: googleCalendarConnected(workDir: workDir) ? "Reading your repeating events…" : "Connect Google Calendar to choose repeating events.")
         window.center()
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
@@ -422,7 +411,7 @@ final class GoogleLecturesWindow: NSObject {
     func fill(events: [RepeatingEvent], picks: [LecturePick]) {
         self.events = events
         saveLecturePicks(picks, workDir: workDir)
-        reload(message: "Google Calendar is connected.")
+        reload(message: "Choose a repeating event and the class it belongs to.")
     }
 
     func dump(to text: URL) {
@@ -433,7 +422,7 @@ final class GoogleLecturesWindow: NSObject {
             if let p = v as? NSPopUpButton { lines.append(p.titleOfSelectedItem ?? ""); return }
             v.subviews.forEach(walk)
         }
-        walk(stack)
+        walk(page.column)
         try? lines.joined(separator: "\n").write(to: text, atomically: true, encoding: .utf8)
     }
 
@@ -457,76 +446,55 @@ final class GoogleLecturesWindow: NSObject {
     }
 
     private func reload(message: String) {
-        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        let title = NSTextField(labelWithString: "Google Calendar")
-        title.font = .systemFont(ofSize: 15, weight: .semibold)
-        stack.addArrangedSubview(title)
-        let note = NSTextField(wrappingLabelWithString: message)
-        note.font = .systemFont(ofSize: 13)
-        note.textColor = .secondaryLabelColor
-        note.preferredMaxLayoutWidth = width - 40
-        stack.addArrangedSubview(note)
-        let connect = NSButton(title: googleCalendarConnected(workDir: workDir) ? "Refresh events" : "Connect Google Calendar",
-                               target: self, action: #selector(connectClicked))
-        stack.addArrangedSubview(connect)
+        page.clear()
+        classPopups = []
+        let connected = googleCalendarConnected(workDir: workDir)
+        let account = CardView()
+        // Without a Google sign-in, events can still come from a Google account in the Mac's own Calendar.
+        let fromMac = !connected && !events.isEmpty
+        let refreshes = connected || (fromMac && !googleClientReady())
+        account.add(formRow(connected ? "Connected" : fromMac ? "From the Calendar app" : "Not connected", subtitle: message,
+                            icon: IconTile("calendar", color: connected || fromMac ? .systemGreen : .systemGray),
+                            accessory: glassButton(refreshes ? "Refresh events" : "Connect Google Calendar",
+                                                   role: refreshes ? .normal : .primary, target: self, action: #selector(connectClicked))),
+                    separatorInset: 48, minHeight: 48)
+        page.section(nil, account)
 
-        addHeading("REPEATING EVENTS")
+        let repeating = CardView()
         if events.isEmpty {
-            stack.addArrangedSubview(NSTextField(labelWithString: "None loaded yet"))
+            repeating.add(formRow("None loaded yet", icon: IconTile("repeat", color: .systemGray)), separatorInset: 48)
         }
-        for (i, event) in events.enumerated() {
-            stack.addArrangedSubview(eventRow(event, index: i))
-        }
+        for (i, event) in events.enumerated() { repeating.add(eventRow(event, index: i), separatorInset: 48, minHeight: 48) }
+        page.section("Repeating events", repeating, footnote: wrappingLabel(
+            "An event's title does not have to match the class's name.",
+            size: 11, color: .secondaryLabelColor))
 
-        addHeading("LECTURES")
+        let lectures = CardView()
         let picks = loadLecturePicks(workDir)
         if picks.isEmpty {
-            stack.addArrangedSubview(NSTextField(labelWithString: "None added yet"))
+            lectures.add(formRow("None added yet", icon: IconTile("book.closed.fill", color: .systemGray)), separatorInset: 48)
         }
         for (i, pick) in picks.enumerated() {
-            stack.addArrangedSubview(pickRow(pick, index: i))
+            let remove = glassButton("Remove", role: .remove, size: .small, target: self, action: #selector(removeClicked(_:)))
+            remove.tag = i
+            lectures.add(formRow(pick.className, subtitle: pick.title, icon: IconTile("book.closed.fill", color: .systemBlue),
+                                 accessory: remove, truncatesTitle: true), separatorInset: 48)
         }
-        window.layoutIfNeeded()
-        window.setContentSize(NSSize(width: width, height: max(stack.fittingSize.height, 240)))
-    }
-
-    private func addHeading(_ text: String) {
-        let h = NSTextField(labelWithString: text)
-        h.font = .systemFont(ofSize: 11, weight: .semibold)
-        h.textColor = .secondaryLabelColor
-        if let prev = stack.arrangedSubviews.last { stack.setCustomSpacing(14, after: prev) }
-        stack.addArrangedSubview(h)
+        page.section("Lectures", lectures)
     }
 
     private func eventRow(_ event: RepeatingEvent, index: Int) -> NSView {
-        let name = NSTextField(labelWithString: event.title)
-        name.lineBreakMode = .byTruncatingTail
-        let when = NSTextField(labelWithString: event.room.isEmpty ? event.when : "\(event.when) · \(event.room)")
-        when.textColor = .secondaryLabelColor
         let popup = NSPopUpButton()
         popup.addItems(withTitles: classes.isEmpty ? ["No classes"] : classes)
         popup.isEnabled = !classes.isEmpty
-        popup.identifier = .init("class-\(index)")
-        let add = NSButton(title: "Add as lecture", target: self, action: #selector(addClicked(_:)))
+        popup.widthAnchor.constraint(lessThanOrEqualToConstant: 170).isActive = true
+        glassify(popup)
+        classPopups.append(popup)
+        let add = glassButton("Add as lecture", target: self, action: #selector(addClicked(_:)))
         add.tag = index
         add.isEnabled = !classes.isEmpty
-        let row = NSStackView(views: [name, when, popup, add])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 8
-        name.widthAnchor.constraint(equalToConstant: 180).isActive = true
-        when.widthAnchor.constraint(equalToConstant: 150).isActive = true
-        return row
-    }
-
-    private func pickRow(_ pick: LecturePick, index: Int) -> NSView {
-        let label = NSTextField(labelWithString: "\(pick.className) · \(pick.title)")
-        let remove = NSButton(title: "Remove", target: self, action: #selector(removeClicked(_:)))
-        remove.tag = index
-        let row = NSStackView(views: [label, remove])
-        row.orientation = .horizontal
-        row.spacing = 8
-        return row
+        return formRow(event.title, subtitle: event.room.isEmpty ? event.when : "\(event.when) · \(event.room)",
+                       icon: IconTile("repeat", color: .systemRed), accessory: hstack([popup, add], spacing: 8), truncatesTitle: true)
     }
 
     @objc private func connectClicked() {
@@ -550,14 +518,9 @@ final class GoogleLecturesWindow: NSObject {
     }
 
     @objc private func addClicked(_ sender: NSButton) {
-        guard events.indices.contains(sender.tag) else { return }
+        guard events.indices.contains(sender.tag), classPopups.indices.contains(sender.tag) else { return }
         let event = events[sender.tag]
-        let popup = stack.arrangedSubviews
-            .compactMap { $0 as? NSStackView }
-            .flatMap(\.views)
-            .compactMap { $0 as? NSPopUpButton }
-            .first { $0.identifier?.rawValue == "class-\(sender.tag)" }
-        guard let className = popup?.titleOfSelectedItem, classes.contains(className) else { return }
+        guard let className = classPopups[sender.tag].titleOfSelectedItem, classes.contains(className) else { return }
         var picks = loadLecturePicks(workDir)
         picks.removeAll { $0.eventId == event.eventId && $0.source == event.source }
         picks.append(LecturePick(eventId: event.eventId, calendarId: event.calendarId, title: event.title,

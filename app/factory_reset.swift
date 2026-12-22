@@ -16,6 +16,7 @@ func resetLecternPreferences() {
     if let domain = Bundle.main.bundleIdentifier, !domain.isEmpty {
         UserDefaults.standard.removePersistentDomain(forName: domain)
     }
+    ClassColours.reset()
     registerLecternDefaults()
     UserDefaults.standard.synchronize()
 }
@@ -114,6 +115,7 @@ func runFactoryResetSelftest(_ out: URL) {
     HotkeyPref.save(RecordHotKey(keyCode: 15, modifiers: [.control, .option, .command]))
     defaults.set(true, forKey: "scheduleCleared")
     defaults.set("com.apple.Safari", forKey: SystemAudioApps.lastKey)
+    ClassColours.set("Calculus", 3)
 
     var seeded = Setup()
     seeded.completed = true
@@ -192,6 +194,7 @@ func runFactoryResetSelftest(_ out: URL) {
     flag("menu bar mic", MenuBarPref.iconID == "mic")
     flag("hotkey none", HotkeyPref.stored == nil)
     flag("system audio last gone", SystemAudioApps.lastBundleID == nil)
+    flag("class colours gone", ClassColours.index("Calculus") == 0)
     flag("schedule not cleared", !defaults.bool(forKey: "scheduleCleared"))
     flag("transcript stays", fm.fileExists(atPath: transcript.path))
     flag("word list stays", fm.fileExists(atPath: vocab.path))

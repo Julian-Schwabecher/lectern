@@ -2,11 +2,11 @@
 
 What to check when recording, transcription, or sorting stops.
 
-Start with the log and the watchdog. Overview shows the same problems `watchdog.sh --dry-run` finds. **Jobs** lists what is processing now and what is waiting. Thresholds for those checks are in [Settings](settings.html).
+Start with the log and the watchdog. **Today** shows the same problems `watchdog.sh --dry-run` finds. **Activity** lists what is processing now and what is waiting. Thresholds for those checks are in [Settings](settings.html).
 
 ## The log
 
-The log is in `~/Library/Logs/meeting-transcriber.log`. Open Lectern → Settings → Folders → **Log** opens it.
+The log is in `~/Library/Logs/meeting-transcriber.log`. **Log** at the bottom of **Activity** opens it.
 
 No `processing` lines while recordings sit in `Meetings/Inbox` means the agent isn't starting: check
 
@@ -65,6 +65,6 @@ If the Mac goes to sleep for any other reason, either recording is stopped and s
 
 After 10 s of absolute silence (`averagePower` below `-100`: muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. The status text says `No audio is reaching the mic: is the lid closed or the input muted?` for a microphone recording, or `No audio is playing in …` for system audio. When the recording display is on, the menu bar shows `⚠ no audio`. Silent spans are still written into the capture sidecar. There is no alert sound.
 
-A lecture is recorded from this Mac's microphone, or a USB desk mic, even when AirPods are connected. **Settings → Audio** names the input. See [Recording](recording.html).
+A lecture is recorded from this Mac's microphone, or a USB desk mic, even when AirPods are connected. **Today** names the input, and **Settings → Recording** has the rest of the audio choices. See [Recording](recording.html).
 
 If a file lands in `Failed/`, the log names the error. A dropped or synced file waits `SETTLE_SECONDS` (60 by default) until it is unchanged; a recording Lectern itself saved skips that wait.

@@ -59,10 +59,10 @@
 <a href="#lecture-naming">Lecture naming</a>
 <a href="#cloud-clients">Cloud clients</a>
 <a href="#downloading-and-removing-models">Downloading and removing models</a></details>
-<p>Lectern picks a draft model and an accurate model for this Mac&#x27;s memory, macOS, and whether a GPU host is named. You can keep that pair, or choose another row on the Models page. Cloud clients are optional, and they send audio off the Mac.</p>
+<p>Lectern picks a draft model and an accurate model for this Mac&#x27;s memory, macOS, and whether a GPU host is named. You can keep that pair, or choose another row in <strong>Settings → Models</strong>. Cloud clients are optional, and they send audio off the Mac.</p>
 <h2 id="recommended-pair">Recommended pair</h2>
 <p>The default is Cohere Transcribe 2.0 Nano for the draft and Cohere Transcribe 2.0 for the accurate pass. Parakeet and Qwen3-ASR stay in the marketplace. Lectern needs macOS 14 or later, which is also what the Nano draft needs.</p>
-<p>Open Lectern → <strong>Models</strong>. The page shows this Mac&#x27;s chip, memory, and macOS, then the pair recommended for those specs:</p>
+<p>Open <strong>Settings → Models</strong> (⌘,). The page shows this Mac&#x27;s chip, memory, and macOS, then the pair recommended for those specs:</p>
 <ul><li><strong>8 GB</strong> uses Cohere Nano for both passes.</li><li><strong>16 GB</strong> and <strong>24 GB</strong> use Nano for the draft and Cohere 2.0 overnight.</li><li>A GPU host uses 2.0 when the GPU has 8 GB, and Nano when it has 4 GB.</li></ul>
 <p><strong>Use recommended</strong> applies that pair. An 8 GB Mac can run the Nano draft and the Nano accurate pass. 16 GB fits Cohere Transcribe 2.0 overnight.</p>
 <p>The choice is saved to <code>~/Library/Application Support/Lectern/models.json</code>. The next pipeline run reads it. The app downloads that model. Transcripts already finished stay as they are.</p>
@@ -79,9 +79,9 @@
 <h2 id="lecture-naming">Lecture naming</h2>
 <p><strong>Lecture naming</strong> is Qwen3-0.6B. That is a text model. Qwen3-ASR is a speech model on the accurate marketplace. <strong>Download</strong> fetches the 4-bit MLX build (<code>mlx-community/Qwen3-0.6B-4bit</code>, about 335 MB) and mlx-lm if needed. The first lecture that needs a name may also download it.</p>
 <p>After a transcript exists, the model reads the lecture on this Mac, with thinking off, and writes a 2–6 word topic. That topic is appended only when the current name is generic. Nothing leaves the Mac. If the model is missing or fails, the current naming stays, and transcription is not blocked.</p>
-<p><strong>Naming scheme</strong> on the same page picks Current, a strict default, or a custom name. Settings → Naming scheme is the same choice. See <a href="transcripts.html">Transcripts</a>.</p>
+<p><strong>Naming scheme</strong> on the same page picks Current, a strict default, or a custom name. <strong>Settings → Recording → Naming scheme</strong> opens the editor for the same choice. See <a href="transcripts.html">Transcripts</a>.</p>
 <h2 id="cloud-clients">Cloud clients</h2>
-<p><strong>Open Lectern → Models → Cloud clients</strong> can add a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a custom OpenAI-compatible <code>/audio/transcriptions</code> server.</p>
+<p><strong>Settings → Models → Cloud clients</strong> can add a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a custom OpenAI-compatible <code>/audio/transcriptions</code> server.</p>
 <p>Setup is two steps. First pick the provider. Lectern fills in that service&#x27;s usual address and model, and says that audio for an assigned pass will leave this Mac. Then a known provider asks only for the API key. Custom asks for a name, the base URL, the model, and the key. Lectern checks the key without sending a lecture. A working key marks the client <strong>Ready</strong>. A refused key is not saved, and the dialog says the server refused it.</p>
 <p>The list is <code>~/Library/Application Support/Lectern/cloud-clients.json</code>. The keys sit beside it in <code>cloud-keys.json</code> (mode 0600).</p>
 <p>The draft and the accurate pass each stay <strong>On this Mac</strong> until you assign a client. An assigned draft sends the recording to that client and still labels speakers here. An assigned accurate pass re-transcribes each draft turn on that client whenever a draft is waiting, the same way a GPU host does. Picking a local model for that pass puts it back on this Mac. A long recording is sent in ten-minute pieces.</p>

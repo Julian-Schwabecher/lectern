@@ -642,7 +642,7 @@
     <figure class="screen" id="demo">
       <video id="demo-video" src="images/demo.mp4" poster="images/demo-poster.png" width="1280" height="1020" autoplay muted loop playsinline
              aria-label="Lectern recording a Calculus lecture, then showing recent transcripts and the class schedule"></video>
-      <img class="poster" src="images/demo-poster.png" width="1280" height="1020" alt="Lectern recording a Calculus lecture from the Overview page">
+      <img class="poster" src="images/demo-poster.png" width="1280" height="1020" alt="Lectern recording a Calculus lecture">
       <button class="vid-toggle" id="demo-toggle" type="button" aria-label="Pause the demo" hidden>
         <svg class="i f pause"><use href="#i-pause"/></svg><svg class="i f play"><use href="#i-play"/></svg>
       </button>
@@ -736,7 +736,7 @@
             <div class="pad-lines"><b>Limits and continuity</b><i style="width: 82%"></i><i style="width: 64%"></i><i style="width: 90%"></i><i style="width: 46%"></i><i class="caret" style="width: 28%"></i></div></div>
           <div class="menus">
             <div class="menu sub"><span class="on">Calculus</span><span>Physics</span><span>Design</span></div>
-            <div class="menu"><span>● Record <small>⌘R</small></span><span>Record system audio</span><span class="on">Record for class <small>▸</small></span><span>More <small>▸</small></span><hr><span>Open Lectern <small>⌘,</small></span><hr><span>Quit <small>⌘Q</small></span></div>
+            <div class="menu"><span>● Record <small>⌘R</small></span><span>Record system audio</span><span class="on">Record for class <small>▸</small></span><span>One-off recording</span><hr><span>Open Lectern</span><hr><span>Quit <small>⌘Q</small></span></div>
           </div>
         </div>
         <div class="card-body">
@@ -800,13 +800,13 @@ civility</pre>
         <div class="art art-read" aria-hidden="true">
           <div class="reader">
             <div class="r-list">
-              <span class="r-search"><svg class="i"><use href="#i-search"/></svg>Search recordings</span>
+              <span class="r-search"><svg class="i"><use href="#i-search"/></svg>Search lectures</span>
               <span class="r-item"><b>Design – Primary and secondary research</b><small>Thu 5 Nov · 10:10</small></span>
               <span class="r-item on"><b>Calculus – Limits and continuity</b><small>Wed 4 Nov · 14:10</small></span>
               <span class="r-item"><b>Physics – Rotational kinematics and rolling</b><small>Mon 19 Oct · 15:28</small></span>
             </div>
             <div class="r-pane">
-              <div class="r-bar"><span class="r-play"><svg class="i f"><use href="#i-play"/></svg>Play</span><span>Notes</span><span>Show file</span></div>
+              <div class="r-bar"><span class="r-play"><svg class="i f"><use href="#i-play"/></svg>Play</span><span>Transcript</span><span>Notes</span></div>
               <p><b>Instructor</b> <time>00:00</time> Okay, last time we finished the epsilon-delta definition of a limit…</p>
               <p class="now"><b>Student 1</b> <time>04:12</time> Does the <mark>squeeze</mark> theorem need both bounds to be continuous?</p>
               <p><b>Instructor</b> <time>04:18</time> Good question. No, only that they have the same limit at that point…</p>
@@ -816,7 +816,7 @@ civility</pre>
         <div class="card-body">
           <p class="k"><svg class="i"><use href="#i-doc"/></svg>Read</p>
           <h3>Read it in the app</h3>
-          <p>Lectures lists every recording. Pick one to read the transcript in the window, search by class, and play the audio. <b>Click any word and playback starts from it.</b></p>
+          <p>All Lectures lists every recording, and each class has its own list. Pick one to read the transcript in the window, search the words that were said, and play the audio. <b>Click any word and playback starts from it.</b></p>
         </div>
       </article>
 
@@ -832,7 +832,7 @@ civility</pre>
         <div class="card-body">
           <p class="k"><svg class="i"><use href="#i-sparkle"/></svg>Models</p>
           <h3>Models that fit your Mac</h3>
-          <p>The Models page reads this Mac's chip, memory and macOS, then recommends a draft model and an accurate one. <b>An 8 GB Mac gets a smaller pair. A cloud client is optional.</b></p>
+          <p>Settings → Models reads this Mac's chip, memory and macOS, then recommends a draft model and an accurate one. <b>An 8 GB Mac gets a smaller pair. A cloud client is optional.</b></p>
         </div>
       </article>
     </div>
@@ -985,11 +985,11 @@ civility</pre>
       </details>
       <details>
         <summary>Which Macs does it run on?</summary>
-        <p>Any Mac with Apple Silicon (M1 or later) on macOS 14 or later. The Models page recommends a draft model and an accurate model for your Mac's memory: with 8 GB, Cohere Transcribe 2.0 Nano runs both passes. On a 16 GB Mac the draft is Nano and the overnight pass is Cohere Transcribe 2.0.</p>
+        <p>Any Mac with Apple Silicon (M1 or later) on macOS 14 or later. Settings → Models recommends a draft model and an accurate model for your Mac's memory: with 8 GB, Cohere Transcribe 2.0 Nano runs both passes. On a 16 GB Mac the draft is Nano and the overnight pass is Cohere Transcribe 2.0.</p>
       </details>
       <details>
         <summary>Which languages does it transcribe?</summary>
-        <p>The default models, Cohere Transcribe 2.0 Nano and 2.0, cover 14 languages. The Models page also lists English-only draft models and draft models for 25 European languages.</p>
+        <p>The default models, Cohere Transcribe 2.0 Nano and 2.0, cover 14 languages. Settings → Models also lists English-only draft models and draft models for 25 European languages.</p>
       </details>
       <details>
         <summary>When does the accurate pass run?</summary>

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import wave
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -120,9 +121,9 @@ def catalog() -> list[dict]:
 
     # Each page has to show words from one of its own cards, so a blank page fails.
     pages = {
-        "Overview": ["In flight", "Last run"], "Jobs": ["Nothing is processing"], "Lectures": ["Calculus"],
-        "Schedule": ["Upload"], "Dictionary": ["Dictionary"], "Models": ["Draft marketplace", "Naming scheme"],
-        "Integrations": ["Transfer", "Canvas"], "Settings": ["Record reminder", "Factory reset"],
+        "Today": ["Record", "Classes", "Latest lectures"], "Activity": ["Nothing is processing", "Last run"], "Lectures": ["Calculus"],
+        "Schedule": ["Upload"], "Dictionary": ["Refresh from documents"], "Models": ["Draft marketplace", "Naming scheme"],
+        "Integrations": ["Transfer", "Canvas"], "Recording": ["Record reminder", "Input volume"], "General": ["Menu bar", "Factory reset"],
     }
     for page, words in pages.items():
         cases.append({
@@ -138,9 +139,34 @@ def catalog() -> list[dict]:
         "kind": "ui",
         "steps": [
             "page Lectures", "open-lecture 0", "expect Calculus",
-            "search derivative", "expect derivative", "search ",
+            "search derivative", "expect derivative", "expect-not No matches", "search ",
             "seek-word", "snapshot lectures",
         ],
+    })
+    cases.append({
+        "id": "ui-lectures-divider",
+        "suite": "ui",
+        "kind": "ui",
+        "steps": ["page Lectures", "sweep-list", "snapshot lectures-divider"],
+    })
+    # Typing in the toolbar's search field on another page has to end up on Lectures, with the match in its row.
+    cases.append({
+        "id": "ui-search-from-today",
+        "suite": "ui",
+        "kind": "ui",
+        "steps": ["page Today", "find derivative", "expect Calculus", "expect derivative", "expect-not Physics", "page Today", "expect Latest lectures"],
+    })
+    cases.append({
+        "id": "ui-lectures-one-class",
+        "suite": "ui",
+        "kind": "ui",
+        "steps": ["class Calculus", "expect derivative", "expect-not Physics", "snapshot class", "class "],
+    })
+    cases.append({
+        "id": "ui-record-menu",
+        "suite": "ui",
+        "kind": "ui",
+        "steps": ["page Activity", "expect-menu Calculus", "expect-menu Physics", "expect-menu One-off Recording"],
     })
     for query in ("derivative", "Limits", "Calculus", "no-such-phrase-xyz"):
         cases.append({
@@ -236,6 +262,13 @@ def seed_lecture_fixture(meetings: Path, case: dict) -> Path:
             ],
         }],
     }
+    if case.get("audio"):   # four silent seconds, so a click on a word has something to play
+        sound = meetings / "Processed" / cls / f"{stem}.wav"
+        sound.parent.mkdir(parents=True, exist_ok=True)
+        with wave.open(str(sound), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000)
+            w.writeframes(bytes(8000 * 2 * 4))
+        payload["audio"] = f"Processed/{cls}/{stem}.wav"
     json_path = folder / f"{stem}.json"
     json_path.write_text(json.dumps(payload))
     (folder / f"{stem}.md").write_text(f"# {cls}\n")
@@ -423,12 +456,11 @@ def score_ui_case(case: dict, out: Path, proc: subprocess.CompletedProcess, star
         dump = out / "search.txt"
         if dump.exists():
             text = dump.read_text()
+        lines = text.splitlines()
         if query == "no-such-phrase-xyz":
-            ok = "No recordings match" in text or "derivative" not in text.lower() or "Calculus" not in text
-            # A miss should not keep the lecture title as a match. The dump still has page chrome.
-            ok = "no-such-phrase-xyz" not in text or "No recordings match" in text or "None yet" in text or "Calculus –" not in text
-        elif query != "Calculus":
-            ok = query.lower() in text.lower() or "Calculus" in text
+            ok = "No matches" in lines and "Final" not in lines
+        else:
+            ok = "No matches" not in lines and "1 lecture" in lines and "Physics" not in lines
         if not ok:
             detail = "search dump did not match"
     pngs = list(out.glob("*.png"))
@@ -452,9 +484,17 @@ def run_ui_cases(cases: list[dict]) -> list[dict]:
         (meetings / "Vocab" / "Calculus.txt").write_text("@match: Calc, MATH101, Calculus\nderivative\n")
         seed_lecture_fixture(meetings, {
             "className": "Calculus",
-            "recording": "2026-11-04 14.10 Calculus.m4a",
-            "keywords": ["derivative"],
+            "recording": "2026-11-04 14.10 Calculus – Limits.m4a",
+            "keywords": ["the", "chain", "rule", "for", "a", "derivative"],
+            "audio": True,
         })
+        # A second class, so a list that is not filtered shows. Its lecture is older: row 0 stays the Calculus one.
+        seed_lecture_fixture(meetings, {
+            "className": "Physics",
+            "recording": "2026-11-03 10.10 Physics.m4a",
+            "keywords": ["momentum"],
+        })
+        (root / "work" / "class-list.json").write_text('["Calculus", "Physics"]')
         out = root / "out"
         script = out / "script.txt"
         script.write_text(ui_script(cases))

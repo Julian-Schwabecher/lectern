@@ -132,6 +132,7 @@ STATUS_PATH = CACHES / "meeting-transcriber.status"
 # The lecture the fast or accurate pass is on right now, and the last draft that finished.
 JOB_PATH = CACHES / "meeting-transcriber.job"  # the draft pass
 NIGHT_JOB_PATH = CACHES / "meeting-transcriber-nightly.job"  # the accurate pass
+NIGHT_RAN_PATH = CACHES / "meeting-transcriber-nightly.ran"  # touched when it did something; Activity shows the time
 READY_PATH = CACHES / "meeting-transcriber.ready"
 
 # Nightly accurate pass (Cohere Transcribe 2.0, or Qwen3-ASR, via mlx-audio): only runs
@@ -3432,7 +3433,9 @@ def _process_file(src: Path) -> Path:
             job_stage("sorting")
             text = " ".join(w.text for w in words) + " " + " ".join(otter.keywords or [])
             when = stem_start(src.stem)
-            if not when and otter.date and (otter.date.hour or otter.date.minute):
+            if load_slot(src).get("kind") == "none":
+                when = None  # recorded as New recording while a class was on, so the weekly slot says nothing
+            elif not when and otter.date and (otter.date.hour or otter.date.minute):
                 when = otter.date
             title = _STEM_TIME.sub("", split_title(src.stem)[0]).strip()
             cls, why = classify(text, when, duration / 60, title)
@@ -4350,6 +4353,7 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None) -> int:
         except Exception as e:
             log(f"accurate pass FAILED on {label} for {j.stem}: {e}")
     if done:
+        accurate_pass_ran()
         log(f"accurate pass on {label}: upgraded {done} transcript(s), {len(drafts())} draft(s) left")
     return 0
 
@@ -4528,10 +4532,13 @@ def nightly_remote(audio_dirs: list[Path], limit: int | None) -> int:
         ssh(f"find {REMOTE_DIR}/jobs -mindepth 1 -maxdepth 1 -type d -mtime +2 -exec rm -rf {{}} +",
             check=False)  # jobs a sleeping Mac left half-sent
         down.unlink(missing_ok=True)
+        accurate_pass_ran()  # the host answered, so the pass ran
         if got or sent:
             log(f"accurate pass on {ACCURATE_HOST}: {got} finished, {sent} sent, "
                 f"{waiting_jobs()} waiting there, {len(drafts())} draft(s) left")
     except RemoteUnavailable as e:
+        if got or sent:
+            accurate_pass_ran()
         if not down.exists():  # say it once per outage
             log(f"accurate pass: {ACCURATE_HOST} unreachable, drafts wait for it: {e}")
             REMOTE_JOBS.mkdir(parents=True, exist_ok=True)
@@ -4669,6 +4676,14 @@ def notes_pass(limit: int = NOTES_PER_RUN) -> int:
     return done
 
 
+def accurate_pass_ran() -> None:
+    try:
+        NIGHT_RAN_PATH.parent.mkdir(parents=True, exist_ok=True)
+        NIGHT_RAN_PATH.touch()
+    except OSError as e:
+        log(f"could not write {NIGHT_RAN_PATH.name}: {e}")
+
+
 def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
     import models
     import cloud_clients
@@ -4680,6 +4695,8 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
         return 0
     if cloud_clients.active("accurate"):
         status = nightly_cloud(audio_dirs, limit)
+        if force:
+            accurate_pass_ran()
         notes_pass()
         return status
     if ACCURATE_HOST:
@@ -4707,6 +4724,8 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
             log(f"accurate pass FAILED {j.stem}: {e}")
     if done:
         log(f"accurate pass: upgraded {done} transcript(s), {len(drafts())} draft(s) left")
+    if done or force:
+        accurate_pass_ran()
     notes_pass()
     return 0
 

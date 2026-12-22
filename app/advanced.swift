@@ -59,7 +59,7 @@ let advancedSections: [AdvancedSection] = [
     ]),
     AdvancedSection(title: "Claude", knobs: [
         AdvancedKnob(key: "CLASSIFIER_MODEL", fallback: "haiku", label: "Sorting model",
-                     help: "The model `claude -p` uses to sort (Set up… turns sorting on).",
+                     help: "The model `claude -p` uses to sort (More settings… turns sorting on).",
                      kind: .text),
         AdvancedKnob(key: "CLASSIFIER_MIN_CONFIDENCE", fallback: "0.7", label: "Least confidence (0–1)",
                      help: "Below this, Claude's answer counts as \"don't know\" and the recording stays unsorted.",
@@ -68,7 +68,7 @@ let advancedSections: [AdvancedSection] = [
                      help: "How long to wait for Claude before sorting with the timetable and word lists.",
                      kind: .int),
         AdvancedKnob(key: "NOTES_MODEL", fallback: "sonnet", label: "Notes model",
-                     help: "The model that writes study notes (Set up… turns notes on).",
+                     help: "The model that writes study notes (More settings… turns notes on).",
                      kind: .text),
         AdvancedKnob(key: "NOTES_PER_RUN", fallback: "4", label: "Notes per run",
                      help: "How many lectures get notes in one run.",

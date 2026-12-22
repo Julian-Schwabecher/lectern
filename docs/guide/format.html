@@ -76,7 +76,7 @@
 <h2 id="spoken-maths">Spoken maths</h2>
 <p><code>turns[].text</code> is always what was said. After a lecture is written, Lectern may add:</p>
 <ul><li><code>math</code>: the same turn with formulas as LaTeX in <code>$...$</code></li><li><code>math_spans</code>: <code>{from, to, latex}</code> — <code>from</code>/<code>to</code> are whitespace-token indexes into <code>text</code></li><li><code>math_version</code>: converter version</li></ul>
-<p>The Markdown and SRT stay spoken. Lectures renders <code>math</code> as notation. Tools that want the spoken words keep reading <code>text</code>.</p>
+<p>The Markdown and SRT stay spoken. Lectern shows <code>math</code> as notation. Tools that want the spoken words keep reading <code>text</code>.</p>
 </div>
     <nav class="pager" aria-label="Previous and next"><a href="json.html"><span>Previous</span>Transcript JSON</a><a class="next" href="troubleshooting.html"><span>Next</span>Troubleshooting</a></nav>
   </main>

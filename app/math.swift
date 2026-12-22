@@ -611,27 +611,56 @@ func loadMathSpans(_ raw: Any?) -> [MathSpan] {
 
 // MARK: render LaTeX as readable notation
 
-private let mathSuperscripts: [Character: Character] = [
-    "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
-    "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
-    "+": "⁺", "-": "⁻", "n": "ⁿ", "i": "ⁱ",
-]
-private let mathSubscripts: [Character: Character] = [
-    "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄",
-    "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉",
-    "+": "₊", "-": "₋", "n": "ₙ", "i": "ᵢ", "x": "ₓ",
-]
+private func mathTable(_ from: String, _ to: String) -> [Character: Character] {
+    Dictionary(zip(from, to), uniquingKeysWith: { a, _ in a })
+}
+/// The scripts the system font has a character for. Any other one is written `^(k)` or `_(eq)`, and `mathNotation` raises or lowers it.
+private let mathSuperscripts = mathTable("0123456789+-=()ni", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ")
+private let mathSubscripts = mathTable("0123456789+-=()", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎")
+/// A space between two names, sin x or L dI/dt, which `settleMath` drops beside a sign. The second one also stays before a bracket.
+private let softSpace = "\u{E000}", fractionSpace = "\u{E001}"
+/// A hyphen in words, which is no minus.
+private let wordHyphen = "\u{2011}"
 private let mathSymbols: [String: String] = [
-    "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "epsilon": "ε",
-    "theta": "θ", "lambda": "λ", "mu": "μ", "pi": "π", "sigma": "σ",
-    "phi": "φ", "psi": "ψ", "omega": "ω", "rho": "ρ", "tau": "τ",
-    "eta": "η", "kappa": "κ", "nu": "ν", "Delta": "Δ", "Sigma": "Σ",
-    "Omega": "Ω", "infty": "∞", "cdot": "·", "times": "×", "pm": "±",
-    "to": "→", "rightarrow": "→", "leftarrow": "←", "leq": "≤", "geq": "≥",
-    "neq": "≠", "approx": "≈", "partial": "∂", "nabla": "∇",
-    "sin": "sin", "cos": "cos", "tan": "tan", "sec": "sec", "csc": "csc",
-    "cot": "cot", "arcsin": "arcsin", "arccos": "arccos", "arctan": "arctan",
-    "log": "log", "ln": "ln", "exp": "exp", "lim": "lim", "max": "max", "min": "min",
+    "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "epsilon": "ε", "varepsilon": "ε", "zeta": "ζ",
+    "theta": "θ", "vartheta": "θ", "iota": "ι", "lambda": "λ", "mu": "μ", "xi": "ξ", "pi": "π", "sigma": "σ",
+    "phi": "φ", "varphi": "φ", "chi": "χ", "psi": "ψ", "omega": "ω", "rho": "ρ", "tau": "τ", "upsilon": "υ",
+    "eta": "η", "kappa": "κ", "nu": "ν", "Gamma": "Γ", "Delta": "Δ", "Theta": "Θ", "Lambda": "Λ", "Xi": "Ξ",
+    "Pi": "Π", "Sigma": "Σ", "Phi": "Φ", "Psi": "Ψ", "Omega": "Ω", "ell": "ℓ", "hbar": "ℏ", "infty": "∞",
+    "pm": "±", "mp": "∓", "ast": "*", "partial": "∂", "nabla": "∇",
+    "circ": "∘", "degree": "°", "prime": "′", "emptyset": "∅", "varnothing": "∅", "forall": "∀", "exists": "∃", "neg": "¬", "lnot": "¬",
+    "dots": "…", "ldots": "…", "cdots": "⋯", "vdots": "⋮", "ddots": "⋱", "dagger": "†", "angle": "∠",
+    "langle": "⟨", "rangle": "⟩", "lfloor": "⌊", "rfloor": "⌋", "lceil": "⌈", "rceil": "⌉", "vert": "|", "lvert": "|",
+    "rvert": "|", "mid": "|", "Vert": "‖", "lVert": "‖", "rVert": "‖", "lbrace": "{", "rbrace": "}", "backslash": "\\",
+    "quad": "\u{2003}", "qquad": "\u{2003}", "Re": "Re", "Im": "Im", "bot": "⊥", "top": "⊤", "therefore": "∴", "because": "∵",
+]
+private let mathSums: [String: String] = ["sum": "∑", "prod": "∏", "int": "∫", "iint": "∬", "iiint": "∭", "oint": "∮"]
+/// Written with a space on both sides, however the LaTeX was spaced.
+private let mathRelations: [String: String] = [
+    "cdot": "·", "times": "×", "div": "÷",
+    "to": "→", "rightarrow": "→", "longrightarrow": "→", "leftarrow": "←", "gets": "←", "leftrightarrow": "↔", "mapsto": "↦",
+    "Rightarrow": "⇒", "Longrightarrow": "⇒", "implies": "⇒", "Leftarrow": "⇐", "impliedby": "⇐",
+    "Leftrightarrow": "⇔", "Longleftrightarrow": "⇔", "iff": "⇔", "uparrow": "↑", "downarrow": "↓",
+    "le": "≤", "leq": "≤", "leqslant": "≤", "ge": "≥", "geq": "≥", "geqslant": "≥", "ne": "≠", "neq": "≠",
+    "approx": "≈", "equiv": "≡", "sim": "∼", "simeq": "≃", "cong": "≅", "propto": "∝", "ll": "≪", "gg": "≫",
+    "perp": "⊥", "parallel": "∥", "in": "∈", "notin": "∉", "ni": "∋", "subset": "⊂", "subseteq": "⊆",
+    "supset": "⊃", "supseteq": "⊇", "cup": "∪", "cap": "∩", "setminus": "∖", "land": "∧", "wedge": "∧", "lor": "∨",
+    "vee": "∨", "oplus": "⊕", "otimes": "⊗", "bmod": "mod", "mod": "mod", "colon": ":",
+]
+private let mathNegated: [String: String] = ["∈": "∉", "=": "≠", "⊂": "⊄", "⊆": "⊈", "≡": "≢", "∼": "≁", "≤": "≰", "≥": "≱", "∥": "∦", "∃": "∄"]
+private let mathFunctions: Set<String> = [
+    "sin", "cos", "tan", "sec", "csc", "cot", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "coth",
+    "log", "ln", "lg", "exp", "lim", "limsup", "liminf", "max", "min", "sup", "inf", "arg", "det", "dim", "ker", "deg", "gcd", "Pr",
+]
+/// One mark over a letter, as in a vector or a mean.
+private let mathAccents: [String: String] = [
+    "vec": "\u{20D7}", "overrightarrow": "\u{20D7}", "hat": "\u{0302}", "widehat": "\u{0302}", "bar": "\u{0304}", "overline": "\u{0304}",
+    "tilde": "\u{0303}", "widetilde": "\u{0303}", "dot": "\u{0307}", "ddot": "\u{0308}",
+]
+/// Commands that only change how the formula is set.
+private let mathSilent: Set<String> = [
+    "displaystyle", "textstyle", "scriptstyle", "limits", "nolimits", "big", "Big", "bigg", "Bigg", "bigl", "bigr", "Bigl", "Bigr",
+    "biggl", "biggr", "Biggl", "Biggr", "middle", "nonumber", "hline", "strut", "rm", "bf", "it", "cal",
 ]
 
 private struct LatexCursor {
@@ -648,44 +677,111 @@ private struct LatexCursor {
     mutating func skipSpaces() {
         while let c = peek(), c.isWhitespace { i += 1 }
     }
+    /// `{…}` as it was written, without its braces.
+    mutating func rawGroup() -> String? {
+        skipSpaces()
+        guard peek() == "{" else { return nil }
+        _ = next()
+        var depth = 1, inner = ""
+        while let n = next() {
+            if n == "\\", let after = next() { inner.append(n); inner.append(after); continue }
+            if n == "{" { depth += 1 } else if n == "}" { depth -= 1; if depth == 0 { break } }
+            inner.append(n)
+        }
+        return inner
+    }
+    /// The LaTeX up to `\end{name}`, which is taken too.
+    mutating func body(of name: String) -> String {
+        let end = Array("\\end{\(name)}")
+        var inner: [Character] = []
+        while !done {
+            if chars[i...].starts(with: end) { i += end.count; break }
+            inner.append(chars[i]); i += 1
+        }
+        return String(inner)
+    }
 }
 
 private func latexGroup(_ c: inout LatexCursor) -> String {
-    c.skipSpaces()
+    if let inner = c.rawGroup() { return latexNotation(inner) }
     guard let ch = c.peek() else { return "" }
-    if ch == "{" {
-        _ = c.next()
-        var depth = 1
-        var inner = ""
-        while let n = c.next() {
-            if n == "{" { depth += 1; inner.append(n) }
-            else if n == "}" {
-                depth -= 1
-                if depth == 0 { break }
-                inner.append(n)
-            } else { inner.append(n) }
-        }
-        return renderLatex(inner)
-    }
-    if ch == "\\" {
-        return latexCommand(&c)
-    }
+    if ch == "\\" { return settleMath(latexCommand(&c)) }
     _ = c.next()
     return String(ch)
 }
 
+/// A matrix, a vector in columns, or cases: `[1, 2; 3, 4]`, `(1, 2, 3)`.
+private func latexTable(_ name: String, _ body: String) -> String {
+    var rows: [[String]] = [[]], cell = "", depth = 0
+    var c = LatexCursor(body)
+    if name == "array" { _ = c.rawGroup() }
+    while let ch = c.next() {
+        if ch == "\\", let after = c.next() {
+            if after == "\\", depth == 0 { rows[rows.count - 1].append(cell); cell = ""; rows.append([]) } else { cell.append(ch); cell.append(after) }
+            continue
+        }
+        if ch == "{" { depth += 1 } else if ch == "}" { depth -= 1 }
+        if ch == "&", depth == 0 { rows[rows.count - 1].append(cell); cell = ""; continue }
+        cell.append(ch)
+    }
+    rows[rows.count - 1].append(cell)
+    let shown = rows.map { $0.map(latexNotation).filter { !$0.isEmpty } }.filter { !$0.isEmpty }
+    let matrix = name.hasSuffix("matrix") || name == "array"
+    let wide = shown.contains { $0.count > 1 }
+    let text = shown.map { $0.joined(separator: matrix ? ", " : " ") }.joined(separator: matrix && !wide ? ", " : "; ")
+    switch name {
+    case "pmatrix": return "(\(text))"
+    case "bmatrix", "array": return "[\(text)]"
+    case "vmatrix": return "|\(text)|"
+    case "cases": return "{ \(text)"
+    default: return text
+    }
+}
+
+private func isMathOperator(_ c: Character) -> Bool { "+-±∓·×÷*/=<>→⇒⇔≤≥≠≈∈,; \u{2003}".contains(c) }
+private func isMathScript(_ c: Character) -> Bool { "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎".contains(c) }
+
+/// The part of a fraction, in brackets when it would read as something else without them.
+private func fractionPart(_ s: String, under: Bool) -> String {
+    var depth = 0, open = false
+    for (i, ch) in s.enumerated() {
+        if ch == "(" { depth += 1 } else if ch == ")" { depth -= 1 } else if depth == 0, isMathOperator(ch), !(i == 0 && ch == "-") { open = true }
+    }
+    if open { return "(\(s))" }
+    guard under else { return s }
+    // Below the line, 2a and xy need brackets. A number, one letter, dx, F_y and sin(x) don't.
+    var bare = s.replacingOccurrences(of: #"[\^_]\([^()]*\)|[\^_]\w|\([^()]*\)$"#, with: "", options: .regularExpression)
+    bare.removeAll { isMathScript($0) || $0 == "'" || $0 == "′" }
+    let plain = bare.count <= 1 || bare.allSatisfy { $0.isNumber || $0 == "." } || mathFunctions.contains(bare)
+        || (bare.count == 2 && "d∂Δδ√".contains(bare.first!))
+    return plain ? s : "(\(s))"
+}
+
+/// What a command stands for, with the spaces it asks for around it.
 private func latexCommand(_ c: inout LatexCursor) -> String {
     guard c.peek() == "\\" else { return "" }
     _ = c.next()
     var name = ""
-    while let ch = c.peek(), ch.isLetter { name.append(ch); _ = c.next() }
-    if name.isEmpty, let ch = c.next() { return String(ch) }
-    if name == "frac" {
-        let a = latexGroup(&c)
-        let b = latexGroup(&c)
-        let simple = { (s: String) in s.count <= 3 && !s.contains("/") && !s.contains(" ") }
-        if simple(a) && simple(b) { return "\(a)/\(b)" }
-        return "(\(a))/(\(b))"
+    while let ch = c.peek(), ch.isASCII, ch.isLetter { name.append(ch); _ = c.next() }
+    if name.isEmpty {
+        guard let ch = c.next() else { return "" }
+        switch ch {
+        case ",", ":", ";", ">", " ", "\n": return " "
+        case "!", "(", ")", "[", "]": return ""
+        case "|": return "‖"
+        case "\\": return "; "
+        default: return String(ch)
+        }
+    }
+    if ["frac", "tfrac", "dfrac", "cfrac"].contains(name) {
+        let a = latexGroup(&c), b = latexGroup(&c)
+        let text = "\(fractionPart(a, under: false))/\(fractionPart(b, under: true))"
+        let derivative = ["d", "∂"].contains(a.filter { !isMathScript($0) })   // d/dx(3x²), but 3/5 (800)
+        return fractionSpace + text + (derivative ? softSpace : fractionSpace)
+    }
+    if ["binom", "tbinom", "dbinom"].contains(name) {
+        let a = latexGroup(&c), b = latexGroup(&c)
+        return "(\(a) choose \(b))"
     }
     if name == "sqrt" {
         c.skipSpaces()
@@ -693,51 +789,127 @@ private func latexCommand(_ c: inout LatexCursor) -> String {
         if c.peek() == "[" {
             _ = c.next()
             while let ch = c.next(), ch != "]" { root.append(ch) }
+            root = latexNotation(root)
         }
         let body = latexGroup(&c)
-        if root == "3" { return body.count <= 2 ? "∛\(body)" : "∛(\(body))" }
-        return body.count <= 2 ? "√\(body)" : "√(\(body))"
+        let shown = body.count <= 2 && !body.contains(where: isMathOperator) ? body : "(\(body))"
+        let index = ["", "2"].contains(root) ? "" : root.allSatisfy { mathSuperscripts[$0] != nil } ? String(root.map { mathSuperscripts[$0]! }) : "^(\(root))"
+        return index + "√\(shown)" + fractionSpace
     }
     if name == "left" || name == "right" {
         c.skipSpaces()
+        if c.peek() == "\\" { return latexCommand(&c) }
         if let ch = c.next() { return ch == "." ? "" : String(ch) }
         return ""
     }
-    if ["mathrm", "mathbf", "mathit", "text", "operatorname"].contains(name) {
-        return latexGroup(&c)
+    if name == "begin" {
+        let env = c.rawGroup() ?? ""
+        return latexTable(env.replacingOccurrences(of: "*", with: ""), c.body(of: env))
     }
-    if let sym = mathSymbols[name] {
-        if ["sin", "cos", "tan", "sec", "csc", "cot", "arcsin", "arccos", "arctan",
-            "log", "ln", "exp", "lim", "max", "min"].contains(name) {
-            c.skipSpaces()
-            if c.peek() == "(" || c.peek() == "{" || c.peek() == "\\" {
-                return sym
-            }
-            return sym
-        }
-        return sym
+    if name == "end" { _ = c.rawGroup(); return "" }
+    if ["text", "textbf", "textit", "textrm", "mbox"].contains(name) {
+        // Words keep the spaces they were written with.
+        return (c.rawGroup() ?? "").replacingOccurrences(of: "$", with: "").replacingOccurrences(of: "-", with: wordHyphen)
     }
-    return name
+    if name == "operatorname" { return softSpace + latexGroup(&c) + softSpace }
+    if name == "mathbb" {
+        let set = latexGroup(&c)
+        return ["R": "ℝ", "N": "ℕ", "Z": "ℤ", "Q": "ℚ", "C": "ℂ", "P": "ℙ", "E": "𝔼", "F": "𝔽"][set] ?? set
+    }
+    if ["mathrm", "mathbf", "mathit", "mathcal", "mathscr", "mathsf", "boldsymbol", "bm", "underbrace", "overbrace", "underline",
+        "boxed", "cancel", "ensuremath"].contains(name) { return latexGroup(&c) }
+    if ["overset", "underset", "stackrel"].contains(name) { _ = latexGroup(&c); return latexGroup(&c) }
+    if ["phantom", "hspace", "vspace", "label", "tag"].contains(name) { _ = c.rawGroup(); return "" }
+    if name == "pmod" { return " (mod \(latexGroup(&c)))" }
+    if name == "not" {
+        c.skipSpaces()
+        let next = c.peek() == "\\" ? latexCommand(&c) : c.next().map(String.init) ?? ""
+        let sign = next.trimmingCharacters(in: .whitespaces)
+        return " \(mathNegated[sign] ?? sign + "\u{0338}") "
+    }
+    if let accent = mathAccents[name] {
+        let body = latexGroup(&c)
+        // Over several letters the mark goes on each: AB with an arrow is A⃗B⃗.
+        guard body.count <= 3, body.allSatisfy({ $0.isLetter || $0.isNumber }) else { return name.hasPrefix("over") || name == "bar" ? "(\(body))\(accent)" : body }
+        return body.map { $0.isNumber ? String($0) : "\($0)\(accent)" }.joined()
+    }
+    if mathSilent.contains(name) { return "" }
+    if mathFunctions.contains(name) { return softSpace + (["limsup": "lim sup", "liminf": "lim inf"][name] ?? name) + softSpace }
+    if let sign = mathSums[name] { return fractionSpace + sign + fractionSpace }
+    if let sign = mathRelations[name] { return " \(sign) " }
+    return mathSymbols[name] ?? name
 }
 
 private func applyScript(_ body: String, _ script: String, superscript: Bool) -> String {
+    guard !script.isEmpty else { return body }
+    if superscript, script == "∘" || script == "°" { return body + "°" }
+    if superscript, script.allSatisfy({ $0 == "′" || $0 == "'" }) { return body + script }
+    // A script is short, so only the space between two names stays.
+    let tight = script.replacingOccurrences(of: #"(?<![\p{L}\p{N}]) | (?![\p{L}\p{N}])"#, with: "", options: .regularExpression)
     let table = superscript ? mathSuperscripts : mathSubscripts
-    if script.allSatisfy({ table[$0] != nil }) {
-        return body + String(script.map { table[$0]! })
-    }
-    if !superscript, body == "lim" { return "lim \(script)" }
-    return superscript ? "\(body)^(\(script))" : "\(body)_(\(script))"
+    if tight.allSatisfy({ table[$0] != nil }) { return body + String(tight.map { table[$0]! }) }
+    let mark = superscript ? "^" : "_"
+    return (tight.count == 1 ? "\(body)\(mark)\(tight)" : "\(body)\(mark)(\(tight))") + softSpace
 }
 
-/// One LaTeX formula, without dollar signs, as readable notation.
-func renderLatex(_ latex: String) -> String {
+/// The spacing of a printed formula: a space around = and a minus between two things, none after the sign of -3.
+private func settleMath(_ raw: String) -> String {
+    var out = "", bars = 0
+    let chars = Array(raw)
+    func spaced(_ c: Character) -> Bool { c == " " || c == "\u{2003}" || String(c) == softSpace || String(c) == fractionSpace }
+    /// Something ends here, so a letter after it is a new name and a minus after it is a subtraction.
+    func ends(_ c: Character?) -> Bool {
+        guard let c else { return false }
+        return c.isLetter || c.isNumber || ")]}'′°!∞…%".contains(c) || isMathScript(c) || (c == "|" && bars % 2 == 0)
+    }
+    func starts(_ c: Character) -> Bool { c.isLetter || c.isNumber || "√∂∇∫∑∏∬∭∮∞⟨∀∃".contains(c) || isMathScript(c) }
+    var i = 0
+    while i < chars.count {
+        let c = chars[i]
+        if spaced(c) {
+            var j = i
+            while j < chars.count, spaced(chars[j]) { j += 1 }
+            let gap = chars[i..<j]
+            i = j
+            guard j < chars.count, !out.isEmpty, !out.hasSuffix(" ") else { continue }
+            if gap.contains("\u{2003}") { out.append("\u{2003}") } else if gap.contains(" ") { out.append(" ") } else if ends(out.last), starts(chars[j]) || (chars[j] == "(" && gap.contains(Character(fractionSpace))) { out.append(" ") }
+            continue
+        }
+        if c == "^" || c == "_", i + 1 < chars.count, chars[i + 1] == "(" {
+            // A script is settled already, and stays without spaces.
+            var depth = 0
+            repeat {
+                out.append(chars[i])
+                if chars[i] == "(" { depth += 1 } else if chars[i] == ")" { depth -= 1 }
+                i += 1
+            } while i < chars.count && (depth > 0 || chars[i - 1] == c)
+            continue
+        }
+        if c == "|" { bars += 1 }
+        let before = out.last { $0 != " " }
+        if "=<>".contains(c) || ("+-±∓".contains(c) && ends(before)) {
+            while out.hasSuffix(" ") { out.removeLast() }
+            if !out.isEmpty, out.last != ":" { out.append(" ") }
+            out.append(c)
+            i += 1
+            while i < chars.count, spaced(chars[i]) { i += 1 }
+            if i < chars.count { out.append(" ") }
+            continue
+        }
+        out.append(c)
+        i += 1
+    }
+    // "Δ x" is one thing. "θ cos" is two.
+    return out.replacingOccurrences(of: #"([α-ωΑ-ΩΔ∂∇]) ([A-Za-z])(?![A-Za-z])"#, with: "$1$2", options: .regularExpression)
+}
+
+private func latexNotation(_ latex: String) -> String {
     var c = LatexCursor(latex)
     var out = ""
-    while !c.done {
-        guard let ch = c.peek() else { break }
-        if ch.isWhitespace {
+    while let ch = c.peek() {
+        if ch.isWhitespace || ch == "~" {
             _ = c.next()
-            if !out.hasSuffix(" ") { out.append(" ") }
+            out.append(" ")
             continue
         }
         if ch == "\\" {
@@ -748,25 +920,72 @@ func renderLatex(_ latex: String) -> String {
             _ = c.next()
             let script = latexGroup(&c)
             // attach to the last atom
+            while let last = out.last, String(last) == softSpace || String(last) == fractionSpace { out.removeLast() }
             var atom = ""
-            while let last = out.last, last.isLetter || last.isNumber || "αβγδεθλμπσφψωΔ√)".contains(last) {
+            while let last = out.last, last.isLetter || last.isNumber || "√)".contains(last) {
                 atom.insert(last, at: atom.startIndex)
                 out.removeLast()
             }
-            if atom.isEmpty { atom = "" }
-            out += applyScript(atom, script, superscript: ch == "^")
+            out += applyScript(atom, script, superscript: ch == "^") + (mathFunctions.contains(atom) ? softSpace : "")
+            // ∫₀¹ x: a sum keeps its distance from what is summed.
+            if out.range(of: #"[∑∏∫∬∭∮][⁰¹²³⁴-₎ⁿⁱ]*([\^_](\([^()]*\)|.))*$"#, options: .regularExpression) != nil { out += fractionSpace }
             continue
         }
-        if ch == "{" || ch == "}" {
-            _ = c.next()
+        if ch == "{", let inner = c.rawGroup() {
+            // An Anki card in the formula keeps its marks.
+            if let card = inner.range(of: #"^\{c\d+::"#, options: .regularExpression), inner.hasSuffix("}") {
+                out += "{" + inner[card] + latexNotation(String(inner[card.upperBound...].dropLast())) + "}}"
+            } else { out += latexNotation(inner) }
             continue
         }
         _ = c.next()
-        out.append(ch)
+        if ch != "}", ch != "&" { out.append(ch) }
     }
-    var cleaned = out.replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces)
-    cleaned = cleaned.replacingOccurrences(of: #"([α-ωΑ-ΩΔ]) ([A-Za-z])"#, with: "$1$2", options: .regularExpression)
-    return cleaned
+    return settleMath(out)
+}
+
+/// One LaTeX formula, without dollar signs, as readable notation.
+func renderLatex(_ latex: String) -> String {
+    latexNotation(latex).replacingOccurrences(of: wordHyphen, with: "-")
+}
+
+/// The LaTeX of a formula, on the whole of its notation.
+let mathNotationKey = NSAttributedString.Key("lecternMath")
+
+/// The same notation to look at: `_y` and `^(k+1)` as small letters below and above the line. The text itself keeps
+/// its marks, too small to see, so a copied formula still says which letters are the script.
+func mathNotation(_ latex: String, _ attrs: [NSAttributedString.Key: Any]) -> NSAttributedString {
+    let out = NSMutableAttributedString(string: renderLatex(latex), attributes: attrs)
+    out.addAttribute(mathNotationKey, value: latex, range: NSRange(location: 0, length: out.length))
+    guard let font = attrs[.font] as? NSFont, out.string.contains(where: { $0 == "^" || $0 == "_" }) else { return out }
+    let text = out.string as NSString
+    func at(_ i: Int) -> String { text.substring(with: NSRange(location: i, length: 1)) }
+    func hide(_ i: Int) { out.addAttributes([.font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear], range: NSRange(location: i, length: 1)) }
+    func set(_ range: NSRange, size: CGFloat, base: CGFloat) {
+        var i = range.location
+        while i < NSMaxRange(range) {
+            guard at(i) == "^" || at(i) == "_", i + 1 < NSMaxRange(range) else { i += 1; continue }
+            var inner = text.rangeOfComposedCharacterSequence(at: i + 1), after = NSMaxRange(inner)
+            if at(i + 1) == "(" {
+                var depth = 0, close = i + 1
+                while close < NSMaxRange(range) {
+                    if at(close) == "(" { depth += 1 } else if at(close) == ")" { depth -= 1; if depth == 0 { break } }
+                    close += 1
+                }
+                guard depth == 0, close < NSMaxRange(range) else { return }
+                hide(i + 1); hide(close)
+                inner = NSRange(location: i + 2, length: close - i - 2)
+                after = close + 1
+            }
+            let small = size * 0.72, line = base + size * (at(i) == "^" ? 0.34 : -0.16)
+            hide(i)
+            out.addAttributes([.font: NSFont(descriptor: font.fontDescriptor, size: small) ?? font, .baselineOffset: line], range: inner)
+            set(inner, size: small, base: line)
+            i = after
+        }
+    }
+    set(NSRange(location: 0, length: text.length), size: font.pointSize, base: 0)
+    return out
 }
 
 /// Replace `$...$` with readable notation. Dollar signs never remain.
@@ -807,7 +1026,7 @@ func appendRenderedMath(_ out: NSMutableAttributedString, _ text: String,
             if after < text.endIndex, let close = text[after...].firstIndex(of: "$") {
                 flushPlain()
                 let latex = String(text[after..<close])
-                out.append(NSAttributedString(string: renderLatex(latex), attributes: math))
+                out.append(mathNotation(latex, math))
                 i = text.index(after: close)
                 continue
             }

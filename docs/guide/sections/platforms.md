@@ -19,7 +19,7 @@ An older install keeps working until you remove it: the importer's agents (`com.
 
 ## Copying a file from another device
 
-To transcribe a recording made on another device, copy the file into `Meetings/Inbox`. Any common audio or video format works: m4a, mp3, wav, mp4, mov, and so on. You can also drop the file on Overview, or save a QuickTime or Voice Memos recording into the Inbox folder.
+To transcribe a recording made on another device, copy the file into `Meetings/Inbox`. Any common audio or video format works: m4a, mp3, wav, mp4, mov, and so on. You can also drop the file on the Lectern window, or save a QuickTime or Voice Memos recording into the Inbox folder.
 
 A dropped or synced file must sit unchanged for `SETTLE_SECONDS` (60 by default) before it is processed. See [Settings](settings.html).
 

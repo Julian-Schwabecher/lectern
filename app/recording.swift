@@ -1,9 +1,7 @@
-// The Lectures page: every recording on the left, the transcript on the right, so a lecture
-// can be read in the window. Times in the transcript jump the player when the audio file is still there.
-// Hover a word and click it to start playback from that word. Copying a selection keeps the
-// speaker and timestamp. Show file lists the lecture's files on this Mac and reveals the one you pick in Finder.
-// Copy puts the transcript's Markdown on the clipboard, Share hands the file to the share menu, and a row dragged out of the list is the .md file.
-// Each recording carries a Draft or Final badge: Final once the accurate pass wrote it.
+// What a lecture is made of: its files, its words and marks, and its transcript as text to read (library.swift shows it).
+// The transcript has the times in a margin, so a turn reads as a paragraph. Student questions and the marks made in class
+// sit on a tint. A word carries its time: hover and click it to play from there. Copying a selection keeps the speaker and time.
+// Each lecture carries a Draft or Final badge: Final once the accurate pass wrote it.
 import Cocoa
 import AVFoundation
 
@@ -27,6 +25,10 @@ let transcriptTimeKey = NSAttributedString.Key("lecternTime")
 let transcriptSpeakerKey = NSAttributedString.Key("lecternSpeaker")
 let transcriptTurnKey = NSAttributedString.Key("lecternTurn")
 let transcriptKindKey = NSAttributedString.Key("lecternKind")
+/// The tint behind a student's turn or a mark, drawn by TranscriptTextView.
+let transcriptBlockKey = NSAttributedString.Key("lecternBlock")
+/// What Copy writes instead of the text on screen: a mark reads "This matters" and is saved as "this matters".
+let transcriptRawKey = NSAttributedString.Key("lecternRaw")
 
 func jsonSeconds(_ any: Any?) -> Double? {
     if let d = any as? Double { return d }
@@ -128,6 +130,11 @@ func lectureDetail(_ d: [String: Any]) -> (detail: String, rating: String?) {
     return (transcriptIsFinal(d) ? "Accurate" : "Fast draft", nil)
 }
 
+/// A lecture's detail without what its Draft or Final badge already says, so it keeps the audio's quality.
+func beyondBadge(_ detail: String) -> String {
+    ["Fast draft", "Accurate"].contains(detail) ? "" : detail
+}
+
 func resolvedAudioURL(_ path: String) -> URL {
     path.hasPrefix("/") ? URL(fileURLWithPath: path) : meetingsDir.appendingPathComponent(path)
 }
@@ -207,6 +214,14 @@ func lectureFileURL(_ path: String) -> URL {
     path.hasPrefix("/") ? URL(fileURLWithPath: path) : transcripts.appendingPathComponent(path)
 }
 
+/// From the file name. A name with only the day takes the time from the transcript.
+private func lectureStart(_ stem: String, _ d: [String: Any]) -> Date? {
+    if let named = recordingStart(fromName: stem) { return named }
+    return ["scheduled_start", "started_at"].compactMap { (d[$0] as? String).flatMap(parseFlexibleDate) }.first {
+        stem.hasPrefix(stamp($0, "yyyy-MM-dd")) && $0 != Calendar.current.startOfDay(for: $0)
+    }
+}
+
 func lecture(fromJSON file: URL, cls: String) -> PipelineStatus.Lecture {
     let fm = FileManager.default
     let stem = file.deletingPathExtension().lastPathComponent
@@ -220,7 +235,24 @@ func lecture(fromJSON file: URL, cls: String) -> PipelineStatus.Lecture {
                  transcript: markdown,
                  notes: fm.fileExists(atPath: notes.path) ? notes : nil,
                  json: file, cls: cls, audio: audioURL(from: d),
-                 spoken: "", isFinal: transcriptIsFinal(d))
+                 spoken: "", isFinal: transcriptIsFinal(d),
+                 start: lectureStart(stem, d), seconds: jsonSeconds(d["duration"]))
+}
+
+extension PipelineStatus.Lecture {
+    /// The title without the class in front of it, for lists that show the class on its own.
+    var topic: String {
+        title.hasPrefix(cls + " – ") ? String(title.dropFirst(cls.count + 3)) : title
+    }
+    /// "48 min", or "1 h 50 min". Empty when the length is not known.
+    var length: String { seconds.map(lengthLabel) ?? "" }
+}
+
+func lengthLabel(_ seconds: Double) -> String {
+    let minutes = Int((seconds / 60).rounded())
+    if minutes < 1 { return "\(max(1, Int(seconds.rounded()))) s" }
+    if minutes < 60 { return "\(minutes) min" }
+    return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
 }
 
 /// Spoken search text is built only when Lectures search needs it, then kept until the JSON changes.
@@ -331,21 +363,24 @@ func allRecordings() -> [PipelineStatus.Lecture] {
     return lectures
 }
 
+/// Between the spoken words and their maths, as notation and as LaTeX, so the snippet in a row stays in one of the three.
+let spokenTextBreak: Character = "\u{1E}"
+
 /// What was said in a lecture, for search: JSON turns when they exist, otherwise the Markdown body.
 func lectureSpokenText(_ d: [String: Any], markdown: URL) -> String {
-    var bits: [String] = []
+    var bits: [String] = [], notation: [String] = [], latex: [String] = []
     for raw in d["turns"] as? [[String: Any]] ?? [] {
         let text = (raw["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty { bits.append(text) }
         let math = (raw["math"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !math.isEmpty {
-            bits.append(math)
-            bits.append(renderMathInText(math))
+            latex.append(math)
+            notation.append(renderMathInText(math))
         } else if !text.isEmpty {
             let converted = convertSpokenMath(text)
             if !converted.spans.isEmpty {
-                bits.append(converted.text)
-                bits.append(renderMathInText(converted.text))
+                latex.append(converted.text)
+                notation.append(renderMathInText(converted.text))
             }
         }
     }
@@ -356,14 +391,14 @@ func lectureSpokenText(_ d: [String: Any], markdown: URL) -> String {
             bits.append(md.trimmingCharacters(in: .whitespacesAndNewlines))
         }
     }
-    return bits.joined(separator: " ")
+    return [bits, notation, latex].filter { !$0.isEmpty }.map { $0.joined(separator: " ") }.joined(separator: String(spokenTextBreak))
 }
 
-/// Lectures search: title, date, class, quality line, and the words that were spoken.
+/// Lectures search: title, date, class, and the words that were spoken. Only what a row shows: it leaves out "Audio good".
 func lectureMatchesSearch(_ lecture: PipelineStatus.Lecture, query: String) -> Bool {
     let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     if q.isEmpty { return true }
-    return [lecture.title, lecture.when, lecture.cls, lecture.detail, cachedLectureSpokenText(lecture)]
+    return [lecture.title, lecture.when, lecture.cls, lecture.detail == "Second recording" ? lecture.detail : "", cachedLectureSpokenText(lecture)]
         .joined(separator: " ").lowercased().contains(q)
 }
 
@@ -420,11 +455,77 @@ func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
                          slides: slides, chapters: chapters, body: body)
 }
 
+/// The instructor is the page's normal voice, so only a student's name has a colour.
 func speakerColor(_ name: String) -> NSColor {
-    if name == "Instructor" { return .systemBlue }
-    if name.hasPrefix("Student") { return .systemOrange }
-    if name == "Mark" { return .systemPurple }
-    return .labelColor
+    isStudent(name) ? studentColor : .secondaryLabelColor
+}
+
+func isStudent(_ name: String) -> Bool { name.hasPrefix("Student") }
+let studentColor = textShade(light: 0x1F63C7, dark: 0x7DB2FF)
+
+private let askWords: Set<Substring> = ["who", "whom", "whose", "which", "what", "when", "where", "why", "how"]
+private let askVerbs: Set<Substring> = ["is", "are", "was", "were", "am", "do", "does", "did", "can", "could",
+                                        "would", "will", "shall", "should", "may", "might", "have", "has", "had"]
+private let askNots: Set<Substring> = ["isn't", "aren't", "wasn't", "weren't", "don't", "doesn't", "didn't", "can't", "couldn't",
+                                       "won't", "wouldn't", "shouldn't", "haven't", "hasn't", "hadn't"]
+private let askSubjects: Set<Substring> = ["i", "you", "we", "they", "he", "she", "it", "that", "this", "there", "the", "these", "those"]
+private let askFillers: Set<Substring> = ["so", "um", "uh", "er", "erm", "hmm", "sorry", "wait", "and", "but", "or", "okay", "ok", "oh", "yeah", "yes",
+                                          "no", "well", "like", "then", "also", "actually", "professor", "sir", "miss", "hi", "hey", "unclear"]
+private let askPhrases = ["i was wondering", "i'm wondering", "i am wondering", "question about", "have a question", "confused",
+                          "i don't understand", "i do not understand", "i didn't understand", "i did not understand", "i don't get",
+                          "could you", "can you", "would you", "will you", "can we", "could we", "should we", "does that mean",
+                          "do you know", "does anyone know", "what if", "what about", "how about", "how come", "you mean"]
+
+/// The rule of is_question_text in transcribe_meetings.py. Recognition often drops the question mark, so a sentence can also start like a question.
+func asksSomething(_ text: String) -> Bool {
+    if text.contains("?") { return true }
+    var sentence: [Substring] = []
+    for word in text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'").split(whereSeparator: \.isWhitespace) {
+        sentence += word.split { !$0.isLetter && $0 != "'" }
+        guard word.last == "." || word.last == "!" else { continue }
+        if sentenceAsks(sentence) { return true }
+        sentence = []
+    }
+    return sentenceAsks(sentence)
+}
+
+private func sentenceAsks(_ sentence: [Substring]) -> Bool {
+    let words = Array(sentence.drop { askFillers.contains($0) })
+    guard let first = words.first else { return false }
+    let second = words.count > 1 ? words[1] : ""
+    let short = first.hasSuffix("'s")   // what's, who's
+    let stem = short ? first.dropLast(2) : first
+    if askWords.contains(stem) {
+        if short || askVerbs.contains(second) || askNots.contains(second) || second.hasSuffix("'s") { return true }
+        switch stem {
+        case "when", "where": return false   // "When we did it last time" is not a question
+        case "what", "which": return !second.isEmpty && !askSubjects.contains(second) && second != "a" && second != "an"
+        default: return true
+        }
+    }
+    if askVerbs.contains(first) { return !(first == "have" && ["a", "an", "the", "fun"].contains(second)) }
+    if askNots.contains(first) { return askSubjects.contains(second) }
+    let all = words.joined(separator: " ")
+    if askPhrases.contains(where: { all.contains($0) }) { return true }
+    return words.count >= 4 && all.hasSuffix(" right") && !["all right", "that's right", "that is right"].contains { all.hasSuffix($0) }
+}
+
+/// How a mark made in class looks: its symbol and its colour.
+func markLook(_ label: String) -> (symbol: String, color: NSColor) {
+    switch label.lowercased() {
+    case "didn't follow": return ("questionmark.circle.fill", textShade(light: 0xB45309, dark: 0xFFB45C))
+    case "this matters": return ("star.fill", textShade(light: 0x7C3AED, dark: 0xBF9BFF))
+    case "deadline": return ("clock.fill", textShade(light: 0xC5221F, dark: 0xFF7B72))
+    default: return ("bookmark.fill", textShade(light: 0x7C3AED, dark: 0xBF9BFF))
+    }
+}
+
+func markTitle(_ label: String) -> String { label.prefix(1).uppercased() + label.dropFirst() }
+
+/// One tint in the transcript. Each is its own object, so two next to each other stay two.
+final class TranscriptBlock: NSObject {
+    let color: NSColor
+    init(_ color: NSColor) { self.color = color }
 }
 
 func turnAttributes(_ turn: TranscriptTurn, kind: String, time: Double? = nil) -> [NSAttributedString.Key: Any] {
@@ -490,16 +591,14 @@ func addTurnMathSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
         }
         if si < spans.count, spans[si].from == i, spans[si].to <= tokens.count {
             let sp = spans[si]
-            var shown = renderLatex(sp.latex)
-            let last = tokens[sp.to - 1]
-            if let punct = last.last, ".,;:!?".contains(punct) { shown.append(punct) }
             var attrs = math
             if timed, i < times.count {
                 attrs[transcriptTimeKey] = NSNumber(value: times[i].start)
             } else if timed {
                 attrs[transcriptTimeKey] = NSNumber(value: turn.start)
             }
-            out.append(NSAttributedString(string: shown, attributes: attrs))
+            out.append(mathNotation(sp.latex, attrs))
+            if let punct = tokens[sp.to - 1].last, ".,;:!?".contains(punct) { out.append(NSAttributedString(string: String(punct), attributes: attrs)) }
             i = sp.to
             si += 1
             continue
@@ -555,7 +654,7 @@ func copiedTranscript(_ attr: NSAttributedString, range: NSRange) -> String? {
         if thisKind == "header" { return }
         if speech.isEmpty, let t = (attrs[transcriptTimeKey] as? NSNumber)?.doubleValue { stamp = t }
         if thisKind == "mark" { kind = "mark" }
-        speech += text
+        speech += attrs[transcriptRawKey] as? String ?? text
     }
     flushTurn()
     flushPlain()
@@ -563,83 +662,251 @@ func copiedTranscript(_ attr: NSAttributedString, range: NSRange) -> String? {
     return lines.joined(separator: "\n")
 }
 
+/// The pipeline's headings are only times, which Contents already shows. Then a chapter is called by its first words.
+func chapterTitle(_ heading: String, _ turn: TranscriptTurn) -> String {
+    guard heading.allSatisfy({ $0.isNumber || $0 == ":" }) else { return heading }
+    let words = turn.text.split(whereSeparator: \.isWhitespace).filter { $0 != "[unclear]" }
+    return words.isEmpty ? heading : words.prefix(8).joined(separator: " ") + (words.count > 8 ? "…" : "")
+}
+
+/// A place in a lecture worth jumping to: a chapter, a mark made in class, or a student's question.
+struct TranscriptAnchor {
+    enum Kind { case chapter, mark, question }
+    let kind: Kind
+    let title: String
+    let time: Double
+    let location: Int
+}
+
+/// A lecture ready to show: the text, the places to jump to, and when each word was said.
+struct RenderedTranscript {
+    var text = NSAttributedString()
+    var anchors: [TranscriptAnchor] = []
+    var words: [(start: Double, range: NSRange)] = []
+
+    /// The word being said at a time: the last one that has started.
+    func word(at t: Double) -> NSRange? {
+        var lo = 0, hi = words.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if words[mid].start <= t { lo = mid + 1 } else { hi = mid }
+        }
+        return lo == 0 ? nil : words[lo - 1].range
+    }
+}
+
 /// The transcript as selectable text: speakers, times, slide lines, marks and chapters.
 func transcriptAttributed(_ doc: TranscriptDoc, showingNotes: Bool) -> NSAttributedString {
+    renderTranscript(doc, showingNotes: showingNotes).text
+}
+
+/// Times stand in a margin and the words beside them, so the text has one straight edge to read down.
+func renderTranscript(_ doc: TranscriptDoc, showingNotes: Bool, size: CGFloat = 15) -> RenderedTranscript {
     let out = NSMutableAttributedString()
-    let para = NSMutableParagraphStyle()
-    para.lineSpacing = 3
-    para.paragraphSpacing = 12
-    let bodyFont = NSFont.systemFont(ofSize: 14)
-    let body: [NSAttributedString.Key: Any] = [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: para]
+    var anchors: [TranscriptAnchor] = []
+    let bodyFont = NSFont.systemFont(ofSize: size)
+    let italic = NSFontManager.shared.convert(bodyFont, toHaveTrait: .italicFontMask)
+    let stampFont = NSFont.monospacedDigitSystemFont(ofSize: max(10, size - 4), weight: .regular)
+    let longest = max(doc.duration ?? 0, doc.turns.last?.end ?? 0, doc.marks.map(\.t).max() ?? 0)
+    let gutter = ceil(NSAttributedString(string: clockStamp(longest), attributes: [.font: stampFont]).size().width) + 18
+
+    func paragraph(first: CGFloat, before: CGFloat = 0, after: CGFloat) -> NSParagraphStyle {
+        let p = NSMutableParagraphStyle()
+        p.lineSpacing = (size * 0.3).rounded()
+        p.firstLineHeadIndent = first
+        p.headIndent = gutter
+        p.tabStops = [NSTextTab(textAlignment: .left, location: gutter)]
+        p.paragraphSpacingBefore = before
+        p.paragraphSpacing = after
+        return p
+    }
+    let spoken = paragraph(first: 0, after: (size * 0.95).rounded())
+    let speakerLine = paragraph(first: gutter, after: 1)
+    let chapterLine = paragraph(first: gutter, before: (size * 1.2).rounded(), after: (size * 0.7).rounded())
+    let body: [NSAttributedString.Key: Any] = [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: spoken]
     func add(_ text: String, _ attrs: [NSAttributedString.Key: Any]) {
         out.append(NSAttributedString(string: text, attributes: attrs))
     }
+    func done() -> RenderedTranscript {
+        var words: [(start: Double, range: NSRange)] = []
+        out.enumerateAttribute(transcriptTimeKey, in: NSRange(location: 0, length: out.length)) { value, range, _ in
+            if let t = (value as? NSNumber)?.doubleValue { words.append((t, range)) }
+        }
+        return RenderedTranscript(text: out, anchors: anchors, words: words.sorted { $0.start < $1.start })
+    }
+
     if showingNotes, let notes = doc.notes, let text = try? String(contentsOf: notes, encoding: .utf8) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
-        let italic = NSFontManager.shared.convert(bodyFont, toHaveTrait: .italicFontMask)
-        var math = body
-        math[.font] = italic
-        appendRenderedMath(out, trimmed, body: body, math: math)
-        return out
+        appendNotes(out, text.trimmingCharacters(in: .whitespacesAndNewlines), size: size)
+        return done()
     }
     if doc.turns.isEmpty {
+        let plain = NSMutableParagraphStyle()
+        plain.lineSpacing = (size * 0.3).rounded()
+        plain.paragraphSpacing = (size * 0.8).rounded()
+        var text = body
+        text[.paragraphStyle] = plain
         if doc.body.isEmpty {
-            add("This recording has no transcript text yet.\n",
-                [.font: bodyFont, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: para])
+            text[.foregroundColor] = NSColor.secondaryLabelColor
+            add("This recording has no transcript text yet.\n", text)
         } else {
             let converted = convertSpokenMath(doc.body)
-            let shown = converted.spans.isEmpty ? doc.body : converted.text
-            let italic = NSFontManager.shared.convert(bodyFont, toHaveTrait: .italicFontMask)
-            var math = body
+            var math = text
             math[.font] = italic
-            appendRenderedMath(out, shown + "\n", body: body, math: math)
+            appendRenderedMath(out, (converted.spans.isEmpty ? doc.body : converted.text) + "\n", body: text, math: math)
         }
-        return out
+        return done()
+    }
+
+    func stampText(_ t: Double, _ style: NSParagraphStyle, color: NSColor = .tertiaryLabelColor) -> [NSAttributedString.Key: Any] {
+        [.font: stampFont, .foregroundColor: color, .paragraphStyle: style, .link: URL(string: "lectern://t/\(t)")!]
     }
     var markIndex = 0
     let marks = doc.marks.sorted { $0.t < $1.t }
     func flushMarks(before t: Double) {
         while markIndex < marks.count && marks[markIndex].t < t {
             let m = marks[markIndex]
-            let mark = TranscriptTurn(speaker: "Mark", start: m.t, end: m.t, text: m.label, words: [], math: "", mathSpans: [])
-            add("Mark  ", [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.systemPurple, .paragraphStyle: para]
-                .merging(turnAttributes(mark, kind: "header")) { _, new in new })
-            add(clockStamp(m.t) + "  ", [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular),
-                                         .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: para,
-                                         .link: URL(string: "lectern://t/\(m.t)")!]
-                .merging(turnAttributes(mark, kind: "header")) { _, new in new })
-            add(m.label + "\n", [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: para]
-                .merging(turnAttributes(mark, kind: "mark")) { _, new in new })
             markIndex += 1
+            let look = markLook(m.label)
+            let mark = TranscriptTurn(speaker: "Mark", start: m.t, end: m.t, text: m.label, words: [], math: "", mathSpans: [])
+            let start = out.length
+            let header = turnAttributes(mark, kind: "header")
+            add(clockStamp(m.t), stampText(m.t, spoken).merging(header) { _, new in new })
+            add("\t", body.merging(header) { _, new in new })
+            let icon = NSTextAttachment()
+            icon.image = NSImage(systemSymbolName: look.symbol, accessibilityDescription: "Mark")?
+                .withSymbolConfiguration(.init(pointSize: size - 2, weight: .semibold).applying(.init(paletteColors: symbolPalette(look.symbol, look.color))))
+            let glyph = NSMutableAttributedString(attachment: icon)
+            glyph.append(NSAttributedString(string: "  "))
+            glyph.addAttributes(body.merging(header) { _, new in new }, range: NSRange(location: 0, length: glyph.length))
+            out.append(glyph)
+            var label = body.merging(turnAttributes(mark, kind: "mark")) { _, new in new }
+            label[.font] = NSFont.systemFont(ofSize: size - 1, weight: .semibold)
+            label[.foregroundColor] = look.color
+            label[transcriptRawKey] = m.label
+            add(markTitle(m.label), label)
+            out.addAttribute(transcriptBlockKey, value: TranscriptBlock(look.color.withAlphaComponent(0.10)),
+                             range: NSRange(location: start, length: out.length - start))
+            add("\n", body.merging(turnAttributes(mark, kind: "header")) { _, new in new })
+            anchors.append(.init(kind: .mark, title: markTitle(m.label), time: m.t, location: start))
         }
     }
+    var speaking = ""
     for (i, turn) in doc.turns.enumerated() {
         if let chapter = doc.chapters.first(where: { $0.turn == i }) {
-            add(chapter.heading + "\n", [.font: NSFont.systemFont(ofSize: 16, weight: .semibold),
-                                         .foregroundColor: NSColor.labelColor, .paragraphStyle: para])
+            anchors.append(.init(kind: .chapter, title: chapterTitle(chapter.heading, turn), time: turn.start, location: out.length))
+            add(chapter.heading + "\n", [.font: NSFont.systemFont(ofSize: size + 3, weight: .bold),
+                                         .foregroundColor: NSColor.labelColor, .paragraphStyle: chapterLine])
+            speaking = ""
         }
         for slide in doc.slides where slide.turn == i {
-            add(slide.marker + "\n", [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: para])
+            add(slide.marker + "\n", [.font: NSFont.systemFont(ofSize: size - 3), .foregroundColor: NSColor.secondaryLabelColor,
+                                      .paragraphStyle: paragraph(first: gutter, after: (size * 0.7).rounded())])
         }
         flushMarks(before: turn.start)
-        add(turn.speaker + "  ", [.font: NSFont.systemFont(ofSize: 13, weight: .semibold),
-                                  .foregroundColor: speakerColor(turn.speaker), .paragraphStyle: para]
-            .merging(turnAttributes(turn, kind: "header")) { _, new in new })
-        add(clockStamp(turn.start) + "\n", [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular),
-                                            .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: para,
-                                            .link: URL(string: "lectern://t/\(turn.start)")!]
-            .merging(turnAttributes(turn, kind: "header")) { _, new in new })
+        let start = out.length
+        let header = turnAttributes(turn, kind: "header")
+        // The name is written once, until someone else speaks.
+        if turn.speaker != speaking {
+            speaking = turn.speaker
+            add(turn.speaker + "\n", [.font: NSFont.systemFont(ofSize: size - 3, weight: .semibold),
+                                      .foregroundColor: speakerColor(turn.speaker), .paragraphStyle: speakerLine]
+                .merging(header) { _, new in new })
+        }
+        add(clockStamp(turn.start), stampText(turn.start, spoken).merging(header) { _, new in new })
+        add("\t", body.merging(header) { _, new in new })
         addTurnSpeech(out, turn, body: body, timed: doc.audio != nil)
+        if isStudent(turn.speaker) {
+            out.addAttribute(transcriptBlockKey, value: TranscriptBlock(studentColor.withAlphaComponent(0.09)),
+                             range: NSRange(location: start, length: out.length - start))
+            if asksSomething(turn.text) { anchors.append(.init(kind: .question, title: turn.text, time: turn.start, location: start)) }
+        }
         add("\n", body.merging(turnAttributes(turn, kind: "speech")) { _, new in new })
     }
     flushMarks(before: .greatestFiniteMagnitude)
-    return out
+    return done()
+}
+
+/// Study notes, written by the pipeline as Markdown: headings, bullets, **bold**, `code`, $maths$, and [12:34] as a time to play from.
+/// The file starts with the lecture's name and its own file name. The page has both above the text already, so they are left out.
+func appendNotes(_ out: NSMutableAttributedString, _ markdown: String, size: CGFloat) {
+    let bodyFont = NSFont.systemFont(ofSize: size)
+    func style(indent: CGFloat, before: CGFloat = 0, after: CGFloat) -> NSParagraphStyle {
+        let p = NSMutableParagraphStyle()
+        p.lineSpacing = (size * 0.3).rounded()
+        p.headIndent = indent
+        p.tabStops = [NSTextTab(textAlignment: .left, location: max(indent, 1))]
+        p.paragraphSpacingBefore = before
+        p.paragraphSpacing = after
+        return p
+    }
+    func inline(_ text: String, _ attrs: [NSAttributedString.Key: Any]) {
+        var rest = text[...]
+        var bold = false
+        func plain(_ part: Substring) {
+            guard !part.isEmpty else { return }
+            var a = attrs
+            if bold { a[.font] = NSFont.systemFont(ofSize: size, weight: .semibold) }
+            var math = a
+            math[.font] = NSFontManager.shared.convert(a[.font] as? NSFont ?? bodyFont, toHaveTrait: .italicFontMask)
+            var left = part
+            while let stamp = left.range(of: #"\[\d{1,2}:\d{2}(:\d{2})?\]"#, options: .regularExpression) {
+                appendRenderedMath(out, String(left[..<stamp.lowerBound]), body: a, math: math)
+                let time = left[stamp].dropFirst().dropLast()
+                let seconds = time.split(separator: ":").reduce(0.0) { $0 * 60 + (Double($1) ?? 0) }
+                var link = a
+                link[.font] = NSFont.monospacedDigitSystemFont(ofSize: size - 2, weight: .regular)
+                link[.link] = URL(string: "lectern://t/\(seconds)")!
+                out.append(NSAttributedString(string: String(time), attributes: link))
+                left = left[stamp.upperBound...]
+            }
+            appendRenderedMath(out, String(left), body: a, math: math)
+        }
+        while let mark = rest.range(of: #"\*\*|`[^`]+`"#, options: .regularExpression) {
+            plain(rest[..<mark.lowerBound])
+            if rest[mark] == "**" { bold.toggle() } else {
+                var code = attrs
+                code[.font] = NSFont.monospacedSystemFont(ofSize: size - 1.5, weight: .regular)
+                out.append(NSAttributedString(string: String(rest[mark].dropFirst().dropLast()), attributes: code))
+            }
+            rest = rest[mark.upperBound...]
+        }
+        plain(rest)
+    }
+    let start = out.length
+    for raw in markdown.components(separatedBy: "\n") {
+        let line = raw.trimmingCharacters(in: .whitespaces)
+        if line.isEmpty || (out.length == start && line.hasPrefix("# Notes")) { continue }
+        if line.hasPrefix("Written by Claude from `"), let name = line.range(of: "`[^`]+`", options: .regularExpression) {
+            inline(line.replacingCharacters(in: name, with: "the transcript"),
+                   [.font: NSFont.systemFont(ofSize: size - 2), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: style(indent: 0, after: size * 0.6)])
+            out.append(NSAttributedString(string: "\n", attributes: [.font: bodyFont]))
+            continue
+        }
+        let level = line.prefix { $0 == "#" }.count
+        if level > 0, line.dropFirst(level).first == " " {
+            let font = NSFont.systemFont(ofSize: size + (level == 1 ? 5 : 3), weight: .bold)
+            inline(String(line.dropFirst(level + 1)), [.font: font, .foregroundColor: NSColor.labelColor,
+                                                       .paragraphStyle: style(indent: 0, before: out.length == 0 ? 0 : size, after: size * 0.5)])
+        } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
+            let attrs: [NSAttributedString.Key: Any] = [.font: bodyFont, .foregroundColor: NSColor.labelColor,
+                                                        .paragraphStyle: style(indent: 16, after: size * 0.4)]
+            var dot = attrs
+            dot[.foregroundColor] = NSColor.tertiaryLabelColor
+            out.append(NSAttributedString(string: "•\t", attributes: dot))
+            inline(String(line.dropFirst(2)), attrs)
+        } else {
+            inline(line, [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: style(indent: 0, after: size * 0.6)])
+        }
+        out.append(NSAttributedString(string: "\n", attributes: [.font: bodyFont]))
+    }
 }
 
 /// Draft or Final, in a small tinted capsule: whether the transcript can still be replaced by the accurate pass.
 final class TranscriptBadge: NSView {
     private let text = NSTextField(labelWithString: "")
     private var tint = NSColor.systemOrange
+    private static let finalText = textShade(light: 0x14692C, dark: 0x4CD964)
+    private static let draftText = textShade(light: 0x8A4500, dark: 0xFFAC40)
     private(set) var isFinal = false
 
     init(final: Bool = false) {
@@ -667,7 +934,7 @@ final class TranscriptBadge: NSView {
         isFinal = final
         text.stringValue = final ? "Final" : "Draft"
         tint = final ? .systemGreen : .systemOrange
-        text.textColor = tint
+        text.textColor = final ? Self.finalText : Self.draftText
         toolTip = final ? "Final: the accurate pass wrote this transcript, so it won't change."
                         : "Draft: the fast pass's text. The accurate pass replaces it when it runs."
         setAccessibilityElement(true)
@@ -692,24 +959,17 @@ final class RecordingRow: NSTableRowView {
     }
 }
 
-/// A Lectures list row. The title wraps once it has a width, so a long name is not cut after a few words.
-final class LectureRowCell: NSTableCellView {
-    weak var titleField: NSTextField?
-
-    override func layout() {
-        super.layout()
-        guard let titleField, titleField.bounds.width > 1 else { return }
-        if abs(titleField.preferredMaxLayoutWidth - titleField.bounds.width) > 0.5 {
-            titleField.preferredMaxLayoutWidth = titleField.bounds.width
-            titleField.invalidateIntrinsicContentSize()
-        }
-    }
-}
-
 /// Transcript text that highlights the word under the pointer and starts playback from that word.
 final class TranscriptTextView: NSTextView {
     var seekEnabled = false
     var onSeek: ((Double) -> Void)?
+    /// The space bar, as in every player.
+    var onSpace: (() -> Void)?
+    /// A key or a match of Find moved the page.
+    var onScroll: () -> Void = {}
+    /// What the search found, and the word being said. Drawn under the text like the tints.
+    var foundRanges: [NSRange] = [] { didSet { needsDisplay = true } }
+    var nowRange: NSRange? { didSet { if nowRange != oldValue { needsDisplay = true } } }
     private var hoverRange: NSRange?
     private var tracking: NSTrackingArea?
 
@@ -725,6 +985,58 @@ final class TranscriptTextView: NSTextView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         window?.acceptsMouseMovedEvents = true
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.charactersIgnoringModifiers == " ", event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+           let onSpace { onSpace(); return }
+        if let key = event.specialKey, [.upArrow, .downArrow, .pageUp, .pageDown, .home, .end].contains(key) { onScroll() }
+        super.keyDown(with: event)
+    }
+
+    override func scrollRangeToVisible(_ range: NSRange) {
+        onScroll()
+        super.scrollRangeToVisible(range)
+    }
+
+    /// Where a stretch of text sits in this view, as one box.
+    func box(_ range: NSRange) -> NSRect {
+        guard let layoutManager, let textContainer, range.location != NSNotFound,
+              NSMaxRange(range) <= (textStorage?.length ?? 0) else { return .zero }
+        let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        return layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
+            .offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+    }
+
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return }
+        let origin = textContainerOrigin
+        let all = NSRange(location: 0, length: textStorage.length)
+        let glyphs = layoutManager.glyphRange(forBoundingRect: rect.offsetBy(dx: -origin.x, dy: -origin.y), in: textContainer)
+        let visible = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        textStorage.enumerateAttribute(transcriptBlockKey, in: visible) { value, range, _ in
+            guard let block = value as? TranscriptBlock else { return }
+            var whole = range
+            _ = textStorage.attribute(transcriptBlockKey, at: range.location, longestEffectiveRange: &whole, in: all)
+            var r = box(whole)
+            r.origin.x = origin.x - 10
+            r.size.width = textContainer.size.width + 20
+            block.color.setFill()
+            NSBezierPath(roundedRect: r.insetBy(dx: 0, dy: -4), xRadius: 8, yRadius: 8).fill()
+        }
+        func mark(_ range: NSRange, _ color: NSColor) {
+            guard NSIntersectionRange(range, visible).length > 0 else { return }
+            color.setFill()
+            let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            layoutManager.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                                                  in: textContainer) { r, _ in
+                let line = r.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -2, dy: 0)
+                NSBezierPath(roundedRect: line, xRadius: 4, yRadius: 4).fill()
+            }
+        }
+        for range in foundRanges { mark(range, NSColor.systemYellow.withAlphaComponent(0.42)) }
+        if let nowRange { mark(nowRange, NSColor.controlAccentColor.withAlphaComponent(0.26)) }
     }
 
     override func cursorUpdate(with event: NSEvent) {
@@ -744,9 +1056,10 @@ final class TranscriptTextView: NSTextView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
+        // Read before the click is handled: a time in the notes puts another text on the page.
+        let t = seekEnabled ? time(at: convert(event.locationInWindow, from: nil)) : nil
         super.mouseDown(with: event)
-        guard seekEnabled, selectedRange().length == 0, let t = time(at: point) else { return }
+        guard let t, selectedRange().length == 0 else { return }
         onSeek?(t)
     }
 
@@ -813,693 +1126,6 @@ final class TranscriptTextView: NSTextView {
     }
 }
 
-/// Lectures: a list of recordings and the transcript of the one that is selected.
-final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate,
-                              NSTextViewDelegate, AVAudioPlayerDelegate {
-    private var lectures: [PipelineStatus.Lecture] = []
-    private var shown: [PipelineStatus.Lecture] = []
-    private var selectedJSON: URL?
-    private var showingNotes = false
-    private var player: AVAudioPlayer?
-    private var playerURL: URL?
-    private var tick: Timer?
-    private let search = NSSearchField()
-    private let classPopup = NSPopUpButton()
-    private let table = NSTableView()
-    private let titleLabel = label("", size: 20, weight: .semibold)
-    private let metaLabel = wrappingLabel("", size: 12, color: .secondaryLabelColor)
-    private let playButton = glassButton("Play", symbol: "play.fill", target: nil, action: nil)
-    private let timeLabel = label("", size: 12, color: .secondaryLabelColor)
-    private let notesButton = glassButton("Notes", target: nil, action: nil)
-    private let slidesButton = glassButton("Add slides…", target: nil, action: nil)
-    private let fileButton = glassButton("Show file", symbol: "folder", target: nil, action: nil)
-    private let copyButton = glassButton("", symbol: "doc.on.doc", target: nil, action: nil)
-    private let shareButton = glassButton("", symbol: "square.and.arrow.up", target: nil, action: nil)
-    private let headerBadge = TranscriptBadge()
-    /// Where Copy writes: the clipboard, or a private pasteboard in the self-test.
-    var pasteboard = NSPasteboard.general
-    private let emptyLabel = wrappingLabel("Pick a recording to read its transcript.", size: 13, color: .secondaryLabelColor)
-    private let textView = TranscriptTextView()
-    private let textScroll = NSScrollView()
-    private let playRow = NSStackView()
-    var onOpenTranscripts: () -> Void = {}
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        translatesAutoresizingMaskIntoConstraints = false
-        search.placeholderString = "Search recordings"
-        search.delegate = self
-        search.sendsSearchStringImmediately = true
-        classPopup.target = self
-        classPopup.action = #selector(filterChanged)
-        if #available(macOS 26, *) {
-            search.controlSize = .regular
-            classPopup.bezelStyle = .glass
-            classPopup.borderShape = .capsule
-        }
-        let col = NSTableColumn(identifier: .init("recording"))
-        table.addTableColumn(col)
-        table.headerView = nil
-        table.rowHeight = 52
-        table.style = .plain
-        table.backgroundColor = .clear
-        table.dataSource = self
-        table.delegate = self
-        table.allowsEmptySelection = false
-        table.focusRingType = .none
-        table.selectionHighlightStyle = .regular
-        table.usesAlternatingRowBackgroundColors = false
-        // A row dragged to Finder, a chat or an editor is the transcript file.
-        table.setDraggingSourceOperationMask(.copy, forLocal: false)
-        let listScroll = NSScrollView()
-        listScroll.documentView = table
-        listScroll.hasVerticalScroller = true
-        listScroll.autohidesScrollers = true
-        listScroll.drawsBackground = false
-        listScroll.borderType = .noBorder
-
-        titleLabel.lineBreakMode = .byTruncatingTail
-        titleLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        playButton.target = self
-        playButton.action = #selector(togglePlay)
-        notesButton.target = self
-        notesButton.action = #selector(toggleNotes)
-        slidesButton.target = self
-        slidesButton.action = #selector(slidesClicked(_:))
-        slidesButton.toolTip = "PDF or PowerPoint for this recording"
-        fileButton.target = self
-        fileButton.action = #selector(showFile(_:))
-        fileButton.toolTip = "Show this lecture's files in Finder"
-        copyButton.target = self
-        copyButton.action = #selector(copyShown)
-        copyButton.toolTip = "Copy transcript"
-        copyButton.setAccessibilityLabel("Copy transcript")
-        shareButton.target = self
-        shareButton.action = #selector(shareShown(_:))
-        shareButton.toolTip = "Share…"
-        shareButton.setAccessibilityLabel("Share")
-        timeLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
-        playRow.orientation = .horizontal
-        playRow.alignment = .centerY
-        playRow.spacing = 8
-        playRow.addArrangedSubview(playButton)
-        playRow.addArrangedSubview(timeLabel)
-        playRow.addArrangedSubview(spacer())
-        playRow.addArrangedSubview(notesButton)
-        playRow.addArrangedSubview(slidesButton)
-        playRow.addArrangedSubview(copyButton)
-        playRow.addArrangedSubview(shareButton)
-        playRow.addArrangedSubview(fileButton)
-
-        textView.isEditable = false
-        textView.isSelectable = true
-        textView.drawsBackground = false
-        textView.isRichText = true
-        textView.delegate = self
-        textView.onSeek = { [weak self] t in self?.seek(t) }
-        textView.textContainerInset = NSSize(width: 8, height: 8)
-        textView.isAutomaticLinkDetectionEnabled = false
-        textView.linkTextAttributes = [
-            .foregroundColor: NSColor.secondaryLabelColor,
-            .underlineStyle: 0,
-            .cursor: NSCursor.pointingHand,
-        ]
-        textScroll.documentView = textView
-        textScroll.hasVerticalScroller = true
-        textScroll.autohidesScrollers = true
-        textScroll.drawsBackground = false
-        textScroll.borderType = .noBorder
-        textView.minSize = NSSize(width: 0, height: 0)
-        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        textView.isVerticallyResizable = true
-        textView.isHorizontallyResizable = false
-        textView.autoresizingMask = [.width]
-        textView.textContainer?.widthTracksTextView = true
-
-        let left = NSView()
-        let right = NSView()
-        let split = NSSplitView()
-        split.isVertical = true
-        split.dividerStyle = .thin
-        split.translatesAutoresizingMaskIntoConstraints = false
-        for v in [search, classPopup, listScroll, left, right, titleLabel, metaLabel, playRow, emptyLabel, textScroll, headerBadge] {
-            v.translatesAutoresizingMaskIntoConstraints = false
-        }
-        left.addSubview(search)
-        left.addSubview(classPopup)
-        left.addSubview(listScroll)
-        right.addSubview(titleLabel)
-        right.addSubview(headerBadge)
-        right.addSubview(metaLabel)
-        right.addSubview(playRow)
-        right.addSubview(emptyLabel)
-        right.addSubview(textScroll)
-        split.addArrangedSubview(left)
-        split.addArrangedSubview(right)
-        addSubview(split)
-        NSLayoutConstraint.activate([
-            split.topAnchor.constraint(equalTo: topAnchor),
-            split.leadingAnchor.constraint(equalTo: leadingAnchor),
-            split.trailingAnchor.constraint(equalTo: trailingAnchor),
-            split.bottomAnchor.constraint(equalTo: bottomAnchor),
-            left.widthAnchor.constraint(greaterThanOrEqualToConstant: 250),
-            left.widthAnchor.constraint(lessThanOrEqualToConstant: 340),
-            search.topAnchor.constraint(equalTo: left.topAnchor, constant: 14),
-            search.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 12),
-            search.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -12),
-            classPopup.topAnchor.constraint(equalTo: search.bottomAnchor, constant: 8),
-            classPopup.leadingAnchor.constraint(equalTo: search.leadingAnchor),
-            classPopup.trailingAnchor.constraint(equalTo: search.trailingAnchor),
-            listScroll.topAnchor.constraint(equalTo: classPopup.bottomAnchor, constant: 8),
-            listScroll.leadingAnchor.constraint(equalTo: left.leadingAnchor),
-            listScroll.trailingAnchor.constraint(equalTo: left.trailingAnchor),
-            listScroll.bottomAnchor.constraint(equalTo: left.bottomAnchor),
-            titleLabel.topAnchor.constraint(equalTo: right.topAnchor, constant: 18),
-            titleLabel.leadingAnchor.constraint(equalTo: right.leadingAnchor, constant: 22),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: headerBadge.leadingAnchor, constant: -8),
-            headerBadge.leadingAnchor.constraint(equalTo: titleLabel.trailingAnchor, constant: 8),
-            headerBadge.trailingAnchor.constraint(lessThanOrEqualTo: right.trailingAnchor, constant: -22),
-            headerBadge.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
-            metaLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
-            metaLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            metaLabel.trailingAnchor.constraint(equalTo: right.trailingAnchor, constant: -22),
-            playRow.topAnchor.constraint(equalTo: metaLabel.bottomAnchor, constant: 10),
-            playRow.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            playRow.trailingAnchor.constraint(equalTo: right.trailingAnchor, constant: -22),
-            textScroll.topAnchor.constraint(equalTo: playRow.bottomAnchor, constant: 8),
-            textScroll.leadingAnchor.constraint(equalTo: right.leadingAnchor, constant: 14),
-            textScroll.trailingAnchor.constraint(equalTo: right.trailingAnchor, constant: -10),
-            textScroll.bottomAnchor.constraint(equalTo: right.bottomAnchor, constant: -10),
-            emptyLabel.centerXAnchor.constraint(equalTo: right.centerXAnchor),
-            emptyLabel.centerYAnchor.constraint(equalTo: right.centerYAnchor),
-            emptyLabel.widthAnchor.constraint(lessThanOrEqualTo: right.widthAnchor, constant: -48),
-        ])
-        split.setHoldingPriority(.defaultLow + 1, forSubviewAt: 0)
-        left.setContentHuggingPriority(.defaultHigh, for: .horizontal)
-        showEmpty("Transcripts show up here once a recording has been through the fast pass.")
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    func reload(_ next: [PipelineStatus.Lecture]) {
-        let same = next.count == lectures.count && zip(next, lectures).allSatisfy { a, b in
-            a.json == b.json && a.title == b.title && a.detail == b.detail && a.cls == b.cls && a.isFinal == b.isFinal
-        }
-        lectures = next
-        if same { return }
-        refillClasses()
-        applyFilter(keepSelection: true)
-    }
-
-    /// Overview: open this transcript, clearing search so the row is in the list.
-    func openLecture(_ json: URL) {
-        search.stringValue = ""
-        classPopup.selectItem(at: 0)
-        selectedJSON = json
-        applyFilter(keepSelection: true)
-    }
-
-    func uitestSearch(_ query: String) {
-        search.stringValue = query
-        applyFilter(keepSelection: false)
-    }
-
-    func uitestOpenRow(_ row: Int) {
-        guard row >= 0, row < shown.count else { return }
-        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-        table.scrollRowToVisible(row)
-        open(shown[row], resetNotes: shown[row].json != selectedJSON)
-    }
-
-    func uitestSeekFirstWord() -> Double? {
-        guard let storage = textView.textStorage, storage.length > 0 else { return nil }
-        var found: Double?
-        storage.enumerateAttribute(transcriptTimeKey, in: NSRange(location: 0, length: storage.length)) { value, _, stop in
-            if let n = value as? NSNumber {
-                found = n.doubleValue
-                stop.pointee = true
-            }
-        }
-        guard let t = found else { return nil }
-        textView.seekEnabled = player != nil
-        seek(t)
-        return t
-    }
-
-    func uitestPlayerTime() -> Double {
-        player?.currentTime ?? -1
-    }
-
-    /// The strings the self-test reads: the list, then the open transcript.
-    func dumpLines() -> [String] {
-        var lines = ["Lectures", "Search recordings"]
-        if let cls = classPopup.titleOfSelectedItem { lines.append(cls) }
-        if shown.isEmpty { lines.append("None yet") }
-        for x in shown {
-            if !x.when.isEmpty { lines.append(x.when) }
-            lines.append(x.title)
-            lines.append(x.isFinal ? "Final" : "Draft")
-            lines.append(x.detail)
-            if x.notes != nil { lines.append("Notes") }
-        }
-        lines.append(titleLabel.stringValue)
-        if !headerBadge.isHidden { lines.append(headerBadge.title) }
-        lines.append(metaLabel.stringValue)
-        if !playButton.isHidden { lines.append(playButton.title) }
-        if !notesButton.isHidden { lines.append(notesButton.title) }
-        if !slidesButton.isHidden { lines.append(slidesButton.title) }
-        for b in [copyButton, shareButton] where !b.isHidden { lines.append(b.toolTip ?? "") }
-        if !fileButton.isHidden {
-            lines.append(fileButton.title)
-            if let json = selectedJSON, let lecture = lectures.first(where: { $0.json == json }) {
-                for file in lectureFiles(lecture) {
-                    lines.append(file.title)
-                    lines.append(displayPath(file.url))
-                }
-            }
-        }
-        if !emptyLabel.isHidden { lines.append(emptyLabel.stringValue) }
-        if !textView.string.isEmpty { lines.append(textView.string) }
-        return lines.filter { !$0.isEmpty }
-    }
-
-    // MARK: list
-
-    func numberOfRows(in tableView: NSTableView) -> Int { shown.count }
-
-    /// Dragging a row out hands over the transcript's Markdown file (the JSON when there is no .md).
-    func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        guard row >= 0, row < shown.count, let url = dragFile(shown[row]) else { return nil }
-        return url as NSURL
-    }
-
-    private func dragFile(_ lecture: PipelineStatus.Lecture) -> URL? {
-        [lecture.transcript, lecture.json].first { FileManager.default.fileExists(atPath: $0.path) }
-    }
-
-    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        RecordingRow()
-    }
-
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let x = shown[row]
-        let cell = LectureRowCell()
-        let title = wrappingLabel(x.title, weight: .medium)
-        title.maximumNumberOfLines = 2
-        title.lineBreakMode = .byWordWrapping
-        title.cell?.truncatesLastVisibleLine = true
-        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        title.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let badge = TranscriptBadge(final: x.isFinal)
-        let listWidth = max(table.bounds.width, table.enclosingScrollView?.contentView.bounds.width ?? 0, 250)
-        let badgeWidth = max(badge.fittingSize.width, badge.intrinsicContentSize.width, 44)
-        title.preferredMaxLayoutWidth = max(80, listWidth - 18 - 6 - badgeWidth)
-        title.invalidateIntrinsicContentSize()
-        let top = NSView()
-        top.translatesAutoresizingMaskIntoConstraints = false
-        title.translatesAutoresizingMaskIntoConstraints = false
-        top.addSubview(title)
-        top.addSubview(badge)
-        NSLayoutConstraint.activate([
-            title.leadingAnchor.constraint(equalTo: top.leadingAnchor),
-            title.topAnchor.constraint(equalTo: top.topAnchor),
-            title.bottomAnchor.constraint(equalTo: top.bottomAnchor),
-            title.trailingAnchor.constraint(equalTo: badge.leadingAnchor, constant: -6),
-            badge.trailingAnchor.constraint(equalTo: top.trailingAnchor),
-            badge.topAnchor.constraint(equalTo: top.topAnchor),
-            badge.bottomAnchor.constraint(lessThanOrEqualTo: top.bottomAnchor),
-        ])
-        let named = !x.cls.isEmpty && (x.title == x.cls || x.title.hasPrefix(x.cls + " –"))
-        let bits = [x.when, x.cls.isEmpty ? "Unsorted" : (named ? "" : x.cls), x.detail].filter { !$0.isEmpty }
-        let sub = label(bits.joined(separator: " · "), size: 11, color: .secondaryLabelColor)
-        sub.lineBreakMode = .byTruncatingTail
-        sub.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let text = vstack([top, sub], spacing: 2)
-        text.translatesAutoresizingMaskIntoConstraints = false
-        cell.addSubview(text)
-        NSLayoutConstraint.activate([
-            top.widthAnchor.constraint(equalTo: text.widthAnchor),
-            sub.widthAnchor.constraint(equalTo: text.widthAnchor),
-            text.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 10),
-            text.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
-            text.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-        ])
-        cell.titleField = title
-        return cell
-    }
-
-    func tableViewSelectionDidChange(_ notification: Notification) {
-        let row = table.selectedRow
-        guard row >= 0, row < shown.count else { return }
-        open(shown[row], resetNotes: shown[row].json != selectedJSON)
-    }
-
-    func controlTextDidChange(_ obj: Notification) { applyFilter(keepSelection: true) }
-
-    @objc private func filterChanged() { applyFilter(keepSelection: true) }
-
-    private func refillClasses() {
-        let picked = classPopup.titleOfSelectedItem
-        classPopup.removeAllItems()
-        classPopup.addItem(withTitle: "All classes")
-        let names = Array(Set(lectures.map { $0.cls.isEmpty ? "Unsorted" : $0.cls })).sorted()
-        for n in names { classPopup.addItem(withTitle: n) }
-        if let picked, classPopup.indexOfItem(withTitle: picked) >= 0 { classPopup.selectItem(withTitle: picked) }
-    }
-
-    private func applyFilter(keepSelection: Bool) {
-        let cls = classPopup.titleOfSelectedItem ?? "All classes"
-        shown = lectures.filter { x in
-            if cls != "All classes" {
-                let name = x.cls.isEmpty ? "Unsorted" : x.cls
-                if name != cls { return false }
-            }
-            return lectureMatchesSearch(x, query: search.stringValue)
-        }
-        table.reloadData()
-        if shown.isEmpty {
-            selectedJSON = nil
-            stopPlayback()
-            showEmpty(lectures.isEmpty
-                      ? "Transcripts show up here once a recording has been through the fast pass."
-                      : "No recordings match that search.")
-            return
-        }
-        let keep = keepSelection ? shown.firstIndex(where: { $0.json == selectedJSON }) : nil
-        let row = keep ?? 0
-        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-        table.scrollRowToVisible(row)
-        open(shown[row], resetNotes: shown[row].json != selectedJSON)
-    }
-
-    // MARK: reader
-
-    private var openedMtime: Date?
-
-    private func open(_ lecture: PipelineStatus.Lecture, resetNotes: Bool) {
-        if resetNotes { showingNotes = false }
-        let switching = lecture.json != selectedJSON
-        let mtime = (try? FileManager.default.attributesOfItem(atPath: lecture.json.path)[.modificationDate] as? Date) ?? .distantPast
-        if !resetNotes, !switching, openedMtime == mtime {
-            headerBadge.set(final: lecture.isFinal)
-            return
-        }
-        selectedJSON = lecture.json
-        openedMtime = mtime
-        let doc = loadTranscript(lecture)
-        titleLabel.stringValue = doc.title
-        headerBadge.set(final: lecture.isFinal)
-        headerBadge.isHidden = false
-        var meta = [doc.when, lecture.cls.isEmpty ? "Unsorted" : lecture.cls, doc.detail]
-        if let d = doc.duration { meta.append(clockStamp(d)) }
-        let deck = attachedSlideNames(beside: lectureSlideAnchor(lecture))
-        if !deck.isEmpty { meta.append("Slides: " + deck.joined(separator: ", ")) }
-        metaLabel.stringValue = meta.filter { !$0.isEmpty }.joined(separator: " · ")
-        notesButton.isHidden = doc.notes == nil
-        slidesButton.isHidden = false
-        slidesButton.title = deck.isEmpty ? "Add slides…" : "Slides…"
-        notesButton.title = showingNotes ? "Transcript" : "Notes"
-        copyButton.toolTip = showingNotes ? "Copy notes" : "Copy transcript"
-        copyButton.setAccessibilityLabel(copyButton.toolTip)
-        copyButton.isHidden = false
-        shareButton.isHidden = false
-        fileButton.isHidden = false
-        emptyLabel.isHidden = true
-        textScroll.isHidden = false
-        titleLabel.isHidden = false
-        metaLabel.isHidden = false
-        playRow.isHidden = false
-        let kept = textScroll.contentView.bounds.origin
-        textView.clearHover()
-        textView.textStorage?.setAttributedString(transcriptAttributed(doc, showingNotes: showingNotes))
-        if switching { textView.scrollToBeginningOfDocument(nil) }
-        else { textScroll.contentView.scroll(to: kept); textScroll.reflectScrolledClipView(textScroll.contentView) }
-        preparePlayer(doc.audio, duration: doc.duration, keep: !switching)
-        textView.seekEnabled = player != nil && !showingNotes
-    }
-
-    private func showEmpty(_ message: String) {
-        titleLabel.isHidden = true
-        metaLabel.isHidden = true
-        playRow.isHidden = true
-        textScroll.isHidden = true
-        emptyLabel.isHidden = false
-        emptyLabel.stringValue = message
-        textView.clearHover()
-        textView.seekEnabled = false
-        textView.string = ""
-        notesButton.isHidden = true
-        slidesButton.isHidden = true
-        copyButton.isHidden = true
-        shareButton.isHidden = true
-        headerBadge.isHidden = true
-        fileButton.isHidden = true
-        playButton.isHidden = true
-        playerURL = nil
-    }
-
-    private func preparePlayer(_ url: URL?, duration: Double?, keep: Bool) {
-        if keep, url == playerURL, player != nil { return }
-        stopPlayback()
-        playerURL = url
-        guard let url, let p = try? AVAudioPlayer(contentsOf: url) else {
-            playButton.isHidden = true
-            timeLabel.stringValue = ""
-            player = nil
-            return
-        }
-        p.delegate = self
-        p.prepareToPlay()
-        player = p
-        playButton.isHidden = false
-        playButton.title = "Play"
-        playButton.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: "Play")
-        let total = duration ?? p.duration
-        timeLabel.stringValue = "\(clockStamp(0)) / \(clockStamp(total))"
-    }
-
-    private func stopPlayback() {
-        tick?.invalidate(); tick = nil
-        player?.stop()
-        player = nil
-    }
-
-    @objc private func togglePlay() {
-        guard let player else { return }
-        if player.isPlaying {
-            player.pause()
-            tick?.invalidate(); tick = nil
-            playButton.title = "Play"
-            playButton.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: "Play")
-        } else {
-            player.play()
-            playButton.title = "Pause"
-            playButton.image = NSImage(systemSymbolName: "pause.fill", accessibilityDescription: "Pause")
-            tick?.invalidate()
-            tick = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.updateTime() }
-        }
-    }
-
-    private func updateTime() {
-        guard let player else { return }
-        timeLabel.stringValue = "\(clockStamp(player.currentTime)) / \(clockStamp(player.duration))"
-        if !player.isPlaying && player.currentTime >= player.duration - 0.05 {
-            playButton.title = "Play"
-            playButton.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: "Play")
-            tick?.invalidate(); tick = nil
-        }
-    }
-
-    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        playButton.title = "Play"
-        playButton.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: "Play")
-        tick?.invalidate(); tick = nil
-        updateTime()
-    }
-
-    private func seek(_ t: Double) {
-        guard let player else { return }
-        player.currentTime = min(max(0, t), player.duration)
-        if !player.isPlaying { togglePlay() }
-        updateTime()
-    }
-
-    func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-        let raw = (link as? URL)?.absoluteString ?? (link as? String) ?? ""
-        guard raw.hasPrefix("lectern://t/"), let t = Double(raw.dropFirst("lectern://t/".count)) else { return false }
-        seek(t)
-        return true
-    }
-
-    @objc private func slidesClicked(_ sender: NSButton) {
-        guard let lecture = selectedLecture else { return }
-        let anchor = lectureSlideAnchor(lecture)
-        let names = attachedSlideNames(beside: anchor)
-        if names.isEmpty {
-            addSlides(to: lecture)
-            return
-        }
-        let menu = NSMenu()
-        let add = NSMenuItem(title: "Add slides…", action: #selector(addSlidesFromMenu), keyEquivalent: "")
-        add.target = self
-        menu.addItem(add)
-        let remove = NSMenuItem(title: "Remove slides", action: #selector(removeSlidesFromMenu), keyEquivalent: "")
-        remove.target = self
-        menu.addItem(remove)
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
-    }
-
-    @objc private func addSlidesFromMenu() {
-        guard let lecture = selectedLecture else { return }
-        addSlides(to: lecture)
-    }
-
-    @objc private func removeSlidesFromMenu() {
-        guard let lecture = selectedLecture else { return }
-        removeSlideDecks(beside: lectureSlideAnchor(lecture))
-        finishSlideChange(lecture)
-    }
-
-    private func addSlides(to lecture: PipelineStatus.Lecture) {
-        let urls = chooseSlideDecks()
-        guard !urls.isEmpty else { return }
-        if let error = attachSlideDecks(urls, beside: lectureSlideAnchor(lecture)) {
-            let alert = NSAlert()
-            alert.messageText = "Couldn't add slides"
-            alert.informativeText = error
-            alert.runModal()
-            return
-        }
-        if urls.contains(where: { $0.pathExtension.lowercased() == "pdf" }) && !pdftotextInstalled() {
-            let alert = NSAlert()
-            alert.messageText = "Slides added"
-            alert.informativeText = "PDF pages need pdftotext (brew install poppler) before Lectern can read them. PowerPoint decks work without it."
-            alert.runModal()
-        }
-        finishSlideChange(lecture)
-    }
-
-    private func finishSlideChange(_ lecture: PipelineStatus.Lecture) {
-        slidesButton.isEnabled = false
-        slidesButton.title = "Updating…"
-        DispatchQueue.global(qos: .userInitiated).async {
-            let result = refreshLectureSlides(lecture.json)
-            DispatchQueue.main.async {
-                self.slidesButton.isEnabled = true
-                let deck = attachedSlideNames(beside: lectureSlideAnchor(lecture))
-                self.slidesButton.title = deck.isEmpty ? "Add slides…" : "Slides…"
-                if !result.ok {
-                    let alert = NSAlert()
-                    alert.messageText = "Slides saved"
-                    alert.informativeText = result.error
-                    alert.runModal()
-                }
-                self.openedMtime = nil
-                self.open(lecture, resetNotes: false)
-            }
-        }
-    }
-
-    @objc private func toggleNotes() {
-        showingNotes.toggle()
-        if let json = selectedJSON, let lecture = lectures.first(where: { $0.json == json }) {
-            open(lecture, resetNotes: false)
-        }
-    }
-
-    @objc private func showFile(_ sender: NSButton) {
-        guard let json = selectedJSON, let lecture = lectures.first(where: { $0.json == json }) else { return }
-        let files = lectureFiles(lecture)
-        if files.isEmpty {
-            NSWorkspace.shared.activateFileViewerSelecting([lecture.transcript])
-            return
-        }
-        if files.count == 1 {
-            NSWorkspace.shared.activateFileViewerSelecting([files[0].url])
-            return
-        }
-        let menu = NSMenu()
-        for file in files {
-            let item = NSMenuItem(title: file.title, action: #selector(revealLectureFile(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = file.url
-            item.toolTip = displayPath(file.url)
-            if #available(macOS 14.4, *) { item.subtitle = displayPath(file.url) }
-            menu.addItem(item)
-        }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
-    }
-
-    private var selectedLecture: PipelineStatus.Lecture? {
-        guard let json = selectedJSON else { return nil }
-        return lectures.first { $0.json == json }
-    }
-
-    /// The Markdown file behind what the reader shows: the notes while they are open, else the transcript.
-    private func shownFile(_ lecture: PipelineStatus.Lecture) -> URL? {
-        let url = showingNotes ? lecture.notes : lecture.transcript
-        guard let url, FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return url
-    }
-
-    /// What Copy puts on the clipboard: the file's Markdown, or the text on screen when there is no file.
-    private func copyText(_ lecture: PipelineStatus.Lecture) -> String {
-        if let url = shownFile(lecture), let text = try? String(contentsOf: url, encoding: .utf8), !text.isEmpty { return text }
-        return textView.string
-    }
-
-    /// What Share hands over: the file, so the receiving app gets a .md; the text when there is no file.
-    private func shareItems(_ lecture: PipelineStatus.Lecture) -> [Any] {
-        if let url = shownFile(lecture) { return [url] }
-        return textView.string.isEmpty ? [] : [textView.string]
-    }
-
-    @objc private func copyShown() {
-        guard let lecture = selectedLecture else { return }
-        let text = copyText(lecture)
-        guard !text.isEmpty else { return }
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
-        copyButton.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: "Copied")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-            self?.copyButton.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
-        }
-    }
-
-    @objc private func shareShown(_ sender: NSButton) {
-        guard let lecture = selectedLecture else { return }
-        let items = shareItems(lecture)
-        guard !items.isEmpty else { return }
-        NSSharingServicePicker(items: items).show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
-    }
-
-    /// Self-test: Copy into a private pasteboard (never the user's clipboard), what each row drags out,
-    /// each row's badge, and what Share would hand over.
-    func selftestActions() -> [String] {
-        let board = NSPasteboard(name: NSPasteboard.Name("lectern-selftest-\(getpid())"))
-        pasteboard = board
-        defer { board.releaseGlobally(); pasteboard = .general }
-        var lines: [String] = []
-        copyShown()
-        lines.append("copy: " + (board.string(forType: .string) ?? "(nothing)"))
-        if let lecture = selectedLecture {
-            lines.append("share: " + shareItems(lecture).map { ($0 as? URL)?.path ?? "text" }.joined(separator: ", "))
-            lines.append("header badge: " + headerBadge.title)
-        }
-        for (i, x) in shown.enumerated() {
-            let dragged = (tableView(table, pasteboardWriterForRow: i) as? NSURL)?.path ?? "(nothing)"
-            lines.append("row \(x.title): \(x.isFinal ? "Final" : "Draft"), drags \(dragged)")
-        }
-        return lines
-    }
-
-    @objc private func revealLectureFile(_ sender: NSMenuItem) {
-        guard let url = sender.representedObject as? URL else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([url])
-    }
-}
-
 /// `--selftest-lecture-search <query> <out>`: titles of lectures whose title, class, or spoken text match.
 func selftestLectureSearch(_ query: String, _ out: URL) {
     let titles = allRecordings().filter { lectureMatchesSearch($0, query: query) }.map(\.title)
@@ -1533,7 +1159,7 @@ func selftestTranscript(_ json: URL, _ out: URL) {
     }
     lines.append("copy-partial\t\(copyOf("limit of a function"))")
     lines.append("copy-later\t\(copyOf("value"))")
-    lines.append("copy-mark\t\(copyOf("this matters"))")
+    lines.append("copy-mark\t\(copyOf("This matters"))")
     lines.append("copy-all\t\((copiedTranscript(attr, range: NSRange(location: 0, length: attr.length)) ?? "plain all").replacingOccurrences(of: "\n", with: " | "))")
     let whole = ns.range(of: "Instructor")
     if whole.location != NSNotFound {
@@ -1546,6 +1172,8 @@ func selftestTranscript(_ json: URL, _ out: URL) {
     if let first = doc.turns.first {
         lines.append("copy-first\t\(copyOf(first.text))")
     }
+    lines.append("contents\t" + renderTranscript(doc, showingNotes: false).anchors.map { "\($0.kind) \(clockStamp($0.time)) \($0.title)" }.joined(separator: " | "))
+    lines.append("searched\t" + (cachedLectureSpokenText(lecture).split(separator: spokenTextBreak).first ?? ""))
     try? (lines.joined(separator: "\n") + "\n").write(to: out, atomically: true, encoding: .utf8)
 }
 
@@ -1572,5 +1200,16 @@ func selftestMath(_ out: URL) {
         lines.append("shown\t\(shown)")
         if shown.contains("$") { lines.append("dollars\t\(p)") }
     }
+    // Notes are written in the LaTeX Claude chooses, so they have more commands than spoken maths does.
+    for latex in [#"g\le f \le h"#, #"\lim_{x\to0}\frac{\sin x}{x}=1"#, #"\int_0^1 x^2\,dx=\tfrac13"#, #"\vec F = m\vec{a}"#, #"\frac{d}{dx}x^n=nx^{n-1}"#,
+                  #"C_y=2A_y-3B_y"#, #"\begin{pmatrix}1&2\\3&4\end{pmatrix}"#, #"x\in\mathbb{R},\ x\not\in A"#, #"30\sqrt{2}\approx42.4\text{ kN}"#, #"e^{x\ln b}"#,
+                  #"\frac{1}{2\pi}\sqrt{k/m}"#, #"90^\circ"#, #"-3+x"#, #"|\sin\theta|\le1"#] {
+        lines.append("command\t\(renderLatex(latex))")
+    }
+    let notes = NSMutableAttributedString()
+    appendNotes(notes, "# Notes: Calculus, 2026-12-20\n\nWritten by Claude from `2026-12-20 Calculus.md` (speech recognition).\n\n## Key terms\n\n- **Speed**: $v_y$ in `m/s` · [01:05] “fast”", size: 15)
+    lines.append("notes\t\(notes.string.replacingOccurrences(of: "\n", with: " / ").replacingOccurrences(of: "\t", with: " "))")
+    let low = (notes.string as NSString).range(of: "v_y"), at = { (i: Int, key: NSAttributedString.Key) in notes.attribute(key, at: low.location + i, effectiveRange: nil) }
+    lines.append("script\t\((at(1, .font) as? NSFont)?.pointSize ?? 0 < 0.1 && (at(2, .baselineOffset) as? CGFloat ?? 0) < 0 ? "small and low" : "plain")")
     try? (lines.joined(separator: "\n") + "\n").write(to: out, atomically: true, encoding: .utf8)
 }

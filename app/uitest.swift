@@ -5,6 +5,78 @@ import Cocoa
 import AVFoundation
 import Darwin
 
+// MARK: staying out of the way
+
+/// A test run must not disturb whoever is using the Mac: no window or menu bar icon to see, no Dock icon, no focus
+/// taken and no sound. The windows still open, so what is in them can be checked. True when this is a test run.
+func uitestStayOutOfTheWay() -> Bool {
+    guard CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) else { return false }
+    func swap(_ type: AnyClass, _ real: Selector, _ quiet: Selector) {
+        guard let a = class_getInstanceMethod(type, real), let b = class_getInstanceMethod(type, quiet) else { return }
+        method_exchangeImplementations(a, b)
+    }
+    // Each of the names below then runs instead of the real one, and calls the real one by its own name.
+    swap(NSWindow.self, #selector(NSWindow.makeKeyAndOrderFront(_:)), #selector(NSWindow.quietMakeKeyAndOrderFront(_:)))
+    swap(NSWindow.self, #selector(NSWindow.orderFront(_:)), #selector(NSWindow.quietOrderFront(_:)))
+    swap(NSWindow.self, #selector(NSWindow.orderFrontRegardless), #selector(NSWindow.quietOrderFrontRegardless))
+    swap(NSWindow.self, #selector(NSWindow.order(_:relativeTo:)), #selector(NSWindow.quietOrder(_:relativeTo:)))
+    swap(NSWindow.self, #selector(NSWindow.beginSheet(_:completionHandler:)), #selector(NSWindow.quietBeginSheet(_:completionHandler:)))
+    swap(NSApplication.self, #selector(NSApplication.runModal(for:)), #selector(NSApplication.quietRunModal(for:)))
+    swap(NSApplication.self, #selector(NSApplication.activate(ignoringOtherApps:)), #selector(NSApplication.quietActivate(ignoringOtherApps:)))
+    swap(NSApplication.self, #selector(NSApplication.setActivationPolicy(_:)), #selector(NSApplication.quietSetActivationPolicy(_:)))
+    swap(NSStatusItem.self, #selector(setter: NSStatusItem.isVisible), #selector(NSStatusItem.quietSetVisible(_:)))
+    swap(NSStatusItem.self, #selector(getter: NSStatusItem.isVisible), #selector(NSStatusItem.quietIsVisible))
+    swap(AVAudioPlayer.self, #selector(AVAudioPlayer.play as (AVAudioPlayer) -> () -> Bool), #selector(AVAudioPlayer.quietPlay))
+    return true
+}
+
+private extension NSWindow {
+    func hideFromTheScreen() {
+        animationBehavior = .none
+        alphaValue = 0
+        ignoresMouseEvents = true
+    }
+    @objc func quietMakeKeyAndOrderFront(_ sender: Any?) { hideFromTheScreen(); quietMakeKeyAndOrderFront(sender) }
+    @objc func quietOrderFront(_ sender: Any?) { hideFromTheScreen(); quietOrderFront(sender) }
+    @objc func quietOrderFrontRegardless() { hideFromTheScreen(); quietOrderFrontRegardless() }
+    @objc func quietOrder(_ place: NSWindow.OrderingMode, relativeTo other: Int) {
+        if place != .out { hideFromTheScreen() }
+        quietOrder(place, relativeTo: other)
+    }
+    @objc func quietBeginSheet(_ sheet: NSWindow, completionHandler done: ((NSApplication.ModalResponse) -> Void)?) {
+        sheet.hideFromTheScreen()
+        quietBeginSheet(sheet, completionHandler: done)
+    }
+}
+
+private extension NSApplication {
+    @objc func quietRunModal(for window: NSWindow) -> NSApplication.ModalResponse {
+        window.hideFromTheScreen()
+        return quietRunModal(for: window)
+    }
+    @objc func quietActivate(ignoringOtherApps _: Bool) {}
+    // Not .accessory: macOS can still bring such an app to the front, and one test copy took the focus that way.
+    @objc func quietSetActivationPolicy(_: NSApplication.ActivationPolicy) -> Bool { quietSetActivationPolicy(.prohibited) }
+}
+
+/// What the app asked for. A test reads this, and the icon stays out of the menu bar.
+private var uitestIconShown = true
+
+private extension NSStatusItem {
+    @objc func quietSetVisible(_ shown: Bool) {
+        uitestIconShown = shown
+        quietSetVisible(false)
+    }
+    @objc func quietIsVisible() -> Bool { uitestIconShown }
+}
+
+private extension AVAudioPlayer {
+    @objc func quietPlay() -> Bool {
+        volume = 0
+        return quietPlay()
+    }
+}
+
 /// Set by `--uitest-flow` so the recorder sees the file even though `env` was snapshotted at launch.
 var uitestFileMic: URL?
 
@@ -163,9 +235,9 @@ extension App {
 
     /// `--uitest-ui <folder>`: click through the window off screen.
     /// `--script` may be a flat step list, or named cases:
-    ///   case ui-page-overview
-    ///   page Overview
-    ///   expect Overview
+    ///   case ui-page-today
+    ///   page Today
+    ///   expect Record
     /// Each named case writes `<folder>/<id>/steps.json` with its own pass/fail and timings.
     func uitestUI(out: URL, script: URL?, repeats: Int) {
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -234,11 +306,18 @@ extension App {
 
     private func defaultUItestScript() -> [String] {
         [
-            "page Overview",
-            "expect In flight",
-            "snapshot overview",
-            "page Jobs",
+            "page Today",
+            "expect Latest lectures",
+            "snapshot today",
+            "page Activity",
             "expect Nothing is processing",
+            "find derivative",
+            "expect Calculus",
+            "class Calculus",
+            "expect Limits and continuity",
+            "class Physics",
+            "expect-not Limits and continuity",
+            "class ",
             "page Lectures",
             "expect Calculus",
             "open-lecture 0",
@@ -247,16 +326,20 @@ extension App {
             "snapshot search",
             "search ",
             "seek-word",
+            "sweep-list",
             "page Schedule",
             "snapshot schedule",
             "page Dictionary",
             "page Models",
             "page Integrations",
-            "page Settings",
+            "page Recording",
             "expect Record reminder",
-            "snapshot settings",
-            "page Overview",
-            "snapshot overview-end",
+            "snapshot recording",
+            "page General",
+            "expect Factory reset",
+            "snapshot general",
+            "page Today",
+            "snapshot today-end",
         ]
     }
 
@@ -280,17 +363,27 @@ extension App {
                 window.uitestSelect(.lectures)
                 window.uitestSearch(arg)
                 note = window.uitestLectureText()
+            case "find":
+                window.uitestFind(arg)
+                note = window.uitestPageText()
+            case "class":
+                window.uitestClass(arg)
+                note = window.uitestLectureText()
             case "open-lecture":
                 window.uitestSelect(.lectures)
                 window.uitestOpenLecture(row: Int(arg) ?? 0)
                 note = window.uitestLectureText()
             case "seek-word":
                 window.uitestSelect(.lectures)
-                if let t = window.uitestSeekFirstWord() {
-                    note = String(format: "seek %.2f player %.2f", t, window.uitestPlayerTime())
-                } else {
-                    note = "no timed word"
-                }
+                if let t = window.uitestSeekWord() {
+                    let at = window.uitestPlayerTime()
+                    note = String(format: "seek %.2f player %.2f", t, at)
+                    if abs(at - t) > 0.3 { problems.append("a click on the word at \(t) s left the player at \(at) s") }
+                } else { problems.append("no word to click after the first second, or no audio") }
+            case "sweep-list":
+                let found = window.uitestSweepList()
+                problems += found.prefix(5)
+                note = found.isEmpty ? "the list held at every width" : "\(found.count) problems"
             case "record":
                 window.demoRecord()
                 refresh()
@@ -300,17 +393,26 @@ extension App {
                 window.demoStop()
                 refresh()
                 note = isRecording ? "still recording" : status
+                if isRecording { problems.append("Stop did not stop the recording") }   // Stop ignores the first second: wait 1100 after record
             case "mark":
                 mark(arg.isEmpty ? "this matters" : arg)
             case "wait":
                 let ms = Int(arg) ?? 100
                 RunLoop.current.run(until: Date().addingTimeInterval(Double(ms) / 1000))
             case "expect":
-                let text = window.uitestPageText() + "\n" + window.uitestLectureText()
+                let text = window.uitestPageText()
                 if !text.localizedCaseInsensitiveContains(arg) {
                     problems.append("expected \(arg)")
                 }
                 note = text
+            case "expect-not":
+                let text = window.uitestPageText()
+                if text.localizedCaseInsensitiveContains(arg) { problems.append("did not expect \(arg)") }
+                note = text
+            case "expect-menu":
+                let titles = window.toolbarMenu()
+                if !titles.contains(arg) { problems.append("expected \(arg) in the Record menu") }
+                note = titles.joined(separator: ", ")
             case "snapshot":
                 let stem = arg.isEmpty ? String(format: "step-%02d", i + 1) : arg
                 window.uitestSnapshot(image: out.appendingPathComponent("\(stem).png"))

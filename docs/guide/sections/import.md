@@ -10,11 +10,11 @@ Bring lectures over from Otter and the other transcription apps.
 
 Lectern's own transcript stays the source of truth. Imported text is kept beside it for pairing, dates, keywords, and comparison. The export folder is not rewritten. If the export has audio, Lectern re-transcribes it on this Mac.
 
-A plain recording with no companion transcript can still be dropped on Overview. See [Recording](recording.html). How a filed lecture is named is on [Transcripts](transcripts.html).
+A plain recording with no companion transcript can be dropped anywhere on the main window. See [Recording](recording.html). How a filed lecture is named is on [Transcripts](transcripts.html).
 
 ## Transfer / Import
 
-**Open Lectern → Integrations → Transfer / Import**.
+**Settings → Integrations → Transfer / Import**.
 
 1. Leave **Source** on **Automatic**, or pick the app if the guess is wrong. Automatic reads the file names and the transcript.
 2. Drop a folder or zip on **Drop an export here**, or click **Choose…** and pick a folder, zip, or set of files.
@@ -22,7 +22,7 @@ A plain recording with no companion transcript can still be dropped on Overview.
 4. **Skip** a row to leave it out. **Include** puts it back. If a transcript is unmatched, **Pair transcript…** attaches it.
 5. Click **Import**. Lectern copies the files into the Inbox and starts the usual transcription.
 
-The footnote says: Drop a folder or zip here, or choose the export. Lectern still transcribes the audio. The original text is kept beside our transcript.
+Lectern still transcribes the audio. The original text is kept beside our transcript.
 
 If the export has audio, Lectern re-transcribes it. If it only has text, the imported text becomes a lecture you can still file and read, and the assistant says there is no audio to re-transcribe. Audio with no transcript is a normal Inbox recording.
 
@@ -82,4 +82,4 @@ For each recording, the transcriber:
 
 When the class has an `@folder`, Otter's summary is copied to the course folder with the transcript. Lectern does not rewrite the export you dropped or chose.
 
-Read the imported lecture on the Lectures page like any other transcript. See [Transcripts](transcripts.html).
+Read the imported lecture under **All Lectures**, or under its class in the sidebar, like any other transcript. See [Transcripts](transcripts.html).

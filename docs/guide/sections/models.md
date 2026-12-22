@@ -2,13 +2,13 @@
 
 Which models Lectern uses for the draft and the accurate pass, and how to change them.
 
-Lectern picks a draft model and an accurate model for this Mac's memory, macOS, and whether a GPU host is named. You can keep that pair, or choose another row on the Models page. Cloud clients are optional, and they send audio off the Mac.
+Lectern picks a draft model and an accurate model for this Mac's memory, macOS, and whether a GPU host is named. You can keep that pair, or choose another row in **Settings → Models**. Cloud clients are optional, and they send audio off the Mac.
 
 ## Recommended pair
 
 The default is Cohere Transcribe 2.0 Nano for the draft and Cohere Transcribe 2.0 for the accurate pass. Parakeet and Qwen3-ASR stay in the marketplace. Lectern needs macOS 14 or later, which is also what the Nano draft needs.
 
-Open Lectern → **Models**. The page shows this Mac's chip, memory, and macOS, then the pair recommended for those specs:
+Open **Settings → Models** (⌘,). The page shows this Mac's chip, memory, and macOS, then the pair recommended for those specs:
 
 - **8 GB** uses Cohere Nano for both passes.
 - **16 GB** and **24 GB** use Nano for the draft and Cohere 2.0 overnight.
@@ -60,11 +60,11 @@ Speaker labels are chosen in Advanced settings…: pyannote community-1 by defau
 
 After a transcript exists, the model reads the lecture on this Mac, with thinking off, and writes a 2–6 word topic. That topic is appended only when the current name is generic. Nothing leaves the Mac. If the model is missing or fails, the current naming stays, and transcription is not blocked.
 
-**Naming scheme** on the same page picks Current, a strict default, or a custom name. Settings → Naming scheme is the same choice. See [Transcripts](transcripts.html).
+**Naming scheme** on the same page picks Current, a strict default, or a custom name. **Settings → Recording → Naming scheme** opens the editor for the same choice. See [Transcripts](transcripts.html).
 
 ## Cloud clients
 
-**Open Lectern → Models → Cloud clients** can add a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a custom OpenAI-compatible `/audio/transcriptions` server.
+**Settings → Models → Cloud clients** can add a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a custom OpenAI-compatible `/audio/transcriptions` server.
 
 Setup is two steps. First pick the provider. Lectern fills in that service's usual address and model, and says that audio for an assigned pass will leave this Mac. Then a known provider asks only for the API key. Custom asks for a name, the base URL, the model, and the key. Lectern checks the key without sending a lecture. A working key marks the client **Ready**. A refused key is not saved, and the dialog says the server refused it.
 

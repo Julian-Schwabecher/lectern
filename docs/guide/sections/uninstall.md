@@ -24,6 +24,6 @@ The app's choices stay in `~/Library/Application Support/Lectern/`.
 
 ## Models and leftover agents
 
-Downloaded models stay until you remove them on the Models page, or delete `~/Library/Application Support/FluidAudio/Models/` and the Lectern weights in `~/.cache/huggingface/hub/`.
+Downloaded models stay until you remove them in **Settings → Models**, or delete `~/Library/Application Support/FluidAudio/Models/` and the Lectern weights in `~/.cache/huggingface/hub/`.
 
 Older installs may still have `com.$USER.voicememo-import`, `com.$USER.voicememo-sync`, and `VoiceMemoImporter.app`. The commands above unload and delete those as well. See [iPhone and iPad](platforms.html).

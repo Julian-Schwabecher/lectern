@@ -200,7 +200,7 @@ func classDocumentNote(_ className: String) -> String {
         if canvasConnected(), loadCanvasAccount()?.courses.contains(where: { $0.className == className }) == true {
             return "Canvas is connected. Refresh reads this class's documents."
         }
-        return "No documents on this Mac yet. Refresh can read Canvas or a syllabus folder."
+        return "No documents on this Mac yet."
     }
     return "Documents on this Mac: \(bits.joined(separator: " and "))."
 }
@@ -229,9 +229,13 @@ func dictionaryStamp() -> String {
         let mtime = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
         bits.append("\(f):\(mtime)")
     }
+    // The newest date anywhere below: a file added to a class's folder leaves the date of Canvas itself alone.
     let canvas = meetingsDir.appendingPathComponent("Canvas")
-    if let mtime = (try? FileManager.default.attributesOfItem(atPath: canvas.path)[.modificationDate] as? Date)?.timeIntervalSince1970 {
-        bits.append("canvas:\(mtime)")
+    func changed(_ url: URL) -> Date? { (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate }
+    if var newest = changed(canvas) {
+        let below = FileManager.default.enumerator(at: canvas, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])
+        while let url = below?.nextObject() as? URL { newest = max(newest, changed(url) ?? newest) }
+        bits.append("canvas:\(newest.timeIntervalSince1970)")
     }
     return bits.joined(separator: "|")
 }
@@ -350,7 +354,7 @@ func refreshClassDictionary(_ className: String) throws -> String {
     chunks.append(contentsOf: sourcesFolderChunks(className))
     if chunks.isEmpty {
         if canvasConnected() {
-            throw CanvasError.message("\(className): no documents to read. Make word lists on Schedule, or add a syllabus folder.")
+            throw CanvasError.message("\(className): no documents to read. Make word lists on Integrations, or add a syllabus folder.")
         }
         throw CanvasError.message("\(className): no documents on this Mac. Connect Canvas, or put course files in Meetings/Canvas/\(className)/.")
     }

@@ -41,21 +41,14 @@ private struct WeekMeeting: Equatable {
     var course: String
     var kind: String
     var room: String
+    /// Minutes from start to end, when the timetable says so.
+    var length: Int?
 }
 
-/// The same class keeps the same color in the list and on the week. Order follows the class list.
-private let classPalette: [NSColor] = [
-    .systemBlue, .systemOrange, .systemPurple, .systemTeal,
-    .systemPink, .systemIndigo, .systemGreen, .systemBrown,
-]
-
+/// The same class keeps the same color in the list, on the week and in the rest of Lectern.
 private func classColors(_ slots: [ClassSlot]) -> [String: NSColor] {
-    var names: [String] = []
-    for course in detectedCourses(slots) where !names.contains(course.className) {
-        names.append(course.className)
-    }
     var map: [String: NSColor] = [:]
-    for (i, name) in names.enumerated() { map[name] = classPalette[i % classPalette.count] }
+    for course in detectedCourses(slots) { map[course.className] = ClassColours.color(course.className) }
     return map
 }
 
@@ -75,7 +68,7 @@ private func weekLayout(_ slots: [ClassSlot]) -> (days: [Int], times: [String], 
     for s in slots.sorted(by: { $0.start < $1.start }) {
         let day = cal.component(.weekday, from: s.start)
         let time = stamp(s.start, "HH:mm")
-        let meeting = WeekMeeting(className: s.className, course: s.course, kind: s.kind, room: s.room)
+        let meeting = WeekMeeting(className: s.className, course: s.course, kind: s.kind, room: s.room, length: nil)
         var row = at[day] ?? [:]
         var list = row[time] ?? []
         if !list.contains(meeting) { list.append(meeting) }
@@ -400,7 +393,9 @@ final class ScheduleReviewWindow: NSObject {
         picker.isHidden = day == nil
         check.identifier = .init(checkID)
         picker.identifier = .init(pickerID)
-        let row = NSStackView(views: [check, picker])
+        let unset = label("Not set", color: .secondaryLabelColor)
+        unset.isHidden = day != nil
+        let row = NSStackView(views: [check, picker, unset])
         row.orientation = .horizontal
         row.alignment = .centerY
         row.spacing = 8
@@ -413,6 +408,7 @@ final class ScheduleReviewWindow: NSObject {
               let picker = row.views.compactMap({ $0 as? NSDatePicker }).first else { return }
         picker.isEnabled = check.state == .on
         picker.isHidden = check.state != .on
+        row.views.compactMap { $0 as? NSTextField }.first?.isHidden = check.state == .on
         let box = row.superview
         firstDay = chosenDay(in: box, checkID: "startDayCheck", pickerID: "startDayPicker")
         lastDay = chosenDay(in: box, checkID: "endDayCheck", pickerID: "endDayPicker")
@@ -431,15 +427,18 @@ final class ScheduleReviewWindow: NSObject {
     }
 
     /// Correct one cell: a course code and a start time, or nil to clear the cell.
-    /// The saved lines are the weekly pattern, so the next read keeps the correction.
+    /// The saved lines are the weekly pattern, so the next read keeps the correction. What was not corrected stays as it was,
+    /// the end and the room of this class included.
     @discardableResult
     func correct(day: Int, time: String, course: String?, kind: String, newTime: String? = nil) -> [ClassSlot] {
-        var weekly = weeklyMeetings(slots).filter { !($0.day == day && $0.time == time) }
+        let before = weeklyMeetings(slots)
+        let old = before.first { $0.day == day && $0.time == time }?.meeting
+        var weekly = before.filter { !($0.day == day && $0.time == time) }
         if let course, !course.isEmpty, let parsed = startTime(in: newTime ?? time) {
             let code = course.trimmingCharacters(in: .whitespaces).uppercased()
             let name = courseChoices().first(where: { $0.code == code })?.name ?? vocabClasses()[code] ?? code
             let clock = String(format: "%02d:%02d", parsed.h, parsed.m)
-            weekly.append((day, clock, WeekMeeting(className: name, course: code, kind: kind, room: "")))
+            weekly.append((day, clock, WeekMeeting(className: name, course: code, kind: kind, room: old?.room ?? "", length: old?.length)))
         }
         let text = weeklyText(weekly)
         let next = parseUploadedSchedule(text, from: anchor, nicknames: vocabNicknames(), classes: vocabClasses(), until: until, since: firstDay)
@@ -545,7 +544,7 @@ final class ScheduleReviewWindow: NSObject {
     }
 
     private func timetableTime(_ time: String) -> NSView {
-        let cell = TimetableCell(header: false, align: .trailing)
+        let cell = TimetableCell(header: false, align: .centerX)
         cell.add(time, size: 12, weight: .medium, color: .labelColor, mono: true)
         return cell
     }
@@ -571,17 +570,35 @@ final class ScheduleReviewWindow: NSObject {
             let time = stamp(s.start, "HH:mm")
             let key = "\(day) \(time) \(s.course) \(s.kind)"
             guard seen.insert(key).inserted else { continue }
-            out.append((day, time, WeekMeeting(className: s.className, course: s.course, kind: s.kind, room: s.room)))
+            let length = s.end.map { Int($0.timeIntervalSince(s.start) / 60) }
+            out.append((day, time, WeekMeeting(className: s.className, course: s.course, kind: s.kind, room: s.room, length: length)))
         }
         return out
     }
 
     private func weeklyText(_ weekly: [(day: Int, time: String, meeting: WeekMeeting)]) -> String {
         let names = ["", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        let nicknames = vocabNicknames(), classes = vocabClasses()
+        /// The fullest line that reads back as the same class. A room called "Chem Lab" would turn a lecture into a lab, so it is left out then.
+        func line(_ day: Int, _ time: String, _ m: WeekMeeting) -> String {
+            let plain = "\(names[day]) \(time) \(m.course) \(m.kind)"
+            guard let start = startTime(in: time), let length = m.length, length > 0, length < 12 * 60 else {
+                return m.room.isEmpty || !reads("\(plain) \(m.room)", as: m, time) ? plain : "\(plain) \(m.room)"
+            }
+            let end = (start.h * 60 + start.m + length) % (24 * 60)
+            let range = "\(names[day]) \(time)-\(String(format: "%02d:%02d", end / 60, end % 60)) \(m.course) \(m.kind)"
+            return ["\(range) \(m.room)", range, "\(plain) \(m.room)"].first { reads($0, as: m, time) } ?? plain
+        }
+        func reads(_ line: String, as m: WeekMeeting, _ time: String) -> Bool {
+            guard let s = parseUploadedSchedule(line, from: Date(), nicknames: nicknames, classes: classes).first,
+                  s.course == m.course, s.kind == m.kind, stamp(s.start, "HH:mm") == time else { return false }
+            let ranged = line.contains("\(time)-")
+            return (!ranged || s.end.map { Int($0.timeIntervalSince(s.start) / 60) } == m.length) && (m.room.isEmpty || !line.hasSuffix(m.room) || s.room == m.room)
+        }
         return weekly.sorted { a, b in
             if a.day != b.day { return weekOrder.firstIndex(of: a.day)! < weekOrder.firstIndex(of: b.day)! }
             return a.time < b.time
-        }.map { "\(names[$0.day]) \($0.time) \($0.meeting.course) \($0.meeting.kind)" }.joined(separator: "\n")
+        }.map { line($0.day, $0.time, $0.meeting) }.joined(separator: "\n")
     }
 
     private func courseChoices() -> [(code: String, name: String)] {
@@ -657,12 +674,7 @@ final class ScheduleReviewWindow: NSObject {
         return row
     }
 
-    private func heading(_ text: String) -> NSTextField {
-        let l = NSTextField(labelWithString: text)
-        l.font = .systemFont(ofSize: 11, weight: .semibold)
-        l.textColor = .secondaryLabelColor
-        return l
-    }
+    private func heading(_ text: String) -> NSTextField { sectionTitle(text) }
 
     private func addSection(_ title: String) {
         if let prev = stack.arrangedSubviews.last { stack.setCustomSpacing(16, after: prev) }
