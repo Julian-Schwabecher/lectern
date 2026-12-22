@@ -44,7 +44,7 @@ While that pass has a lecture to work on, Lectern keeps this Mac awake, as long 
 
 On a night that matters, leave the lid open. A Mac on power may keep working with the lid shut, but macOS puts it to sleep when it gets too warm.
 
-A plugged-in Mac that sleeps can also start the pass without the 1:30 wake, because macOS wakes it for a moment now and then. To let it sleep through the night, unplug it or choose **Fast drafts only** in More settings….
+A plugged-in Mac that sleeps can also start the pass without the 1:30 wake, because macOS wakes it for a moment now and then. To let it sleep through the night, unplug it or choose **Fast drafts only** in More settings…. A draft that is set to run overnight still keeps it awake for the few minutes it takes.
 
 On this Mac the default accurate model is Cohere Transcribe 2.0, through mlx-audio. An 8 GB Mac uses Cohere Transcribe 2.0 Nano for that pass instead. The pass works in this order:
 

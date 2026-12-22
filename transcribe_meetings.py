@@ -37,7 +37,6 @@ import random
 import re
 import shutil
 import signal
-import struct
 import subprocess
 import sys
 import tempfile
@@ -176,6 +175,7 @@ AUDIO_EXTS = {
 CACHES = Path(os.environ.get("CACHES_DIR") or Path.home() / "Library/Caches").expanduser()
 LOCK_PATH = CACHES / "meeting-transcriber.lock"
 NIGHT_LOCK_PATH = CACHES / "meeting-transcriber-nightly.lock"
+ASKED_PATH = CACHES / "meeting-transcriber-nightly.asked"  # touched when the draft pass wants the accurate one
 # Written after every fast-pass run for watchdog.sh, which macOS keeps out of iCloud Drive.
 STATUS_PATH = CACHES / "meeting-transcriber.status"
 # The lecture the fast or accurate pass is on right now, and the last draft that finished.
@@ -285,9 +285,8 @@ class Turn:
 
 AWAKE_CHECK = float(os.environ.get("AWAKE_CHECK", "20"))  # seconds between two looks at the power and the clock
 AWAKE_HOURS = 4       # more than one lecture takes, so a pass that hangs does not keep the Mac up for good
-AWAKE_HANDOVER = 180  # seconds the draft pass leaves the accurate pass it has just started to get going
-DRAFT_WAIT = 5        # seconds between two looks at whether the draft pass has ended
-DRAFT_PATIENCE = 3600  # and how long the accurate pass waits for that in one night: a draft pass can hang
+# Seconds the draft pass leaves the accurate one to get going. That may have to finish a study note first.
+AWAKE_HANDOVER = 180 + (NOTES_TIMEOUT if NOTES else 0)
 
 
 class StayAwake:
@@ -318,11 +317,11 @@ class StayAwake:
             if not self.tool:
                 return
             if handover:
-                # In a session of its own, or launchd ends it with this run. The first one goes on until this process
-                # ends: without a moment's overlap a Mac with its lid shut would be asleep at once.
+                # In a session of its own, or launchd ends it with this run. Without a moment in which both hold, a
+                # Mac with its lid shut would be asleep at once.
                 self._caffeinate("-t", str(int(handover)), start_new_session=True)
-                return
-            self._let_go("the pass is done")
+                time.sleep(2)
+            self._let_go("the pass is done" + (f", and the next one has {handover:.0f} s to start" if handover else ""))
 
     def _watch(self, over: threading.Event) -> None:
         while not over.wait(AWAKE_CHECK):
@@ -358,33 +357,29 @@ class StayAwake:
 awake = StayAwake()
 
 
-def draft_pass_works() -> bool:
-    """Whether the draft pass is running. This only asks about its lock: taken for a moment, it would turn away a run
-    that starts just then."""
+_asked = 0   # when the draft pass last asked for the accurate one, as far as this run knows
+
+
+def asked_again() -> bool:
+    """Whether the draft pass has finished new drafts since the last look (kick_accurate_pass)."""
+    global _asked
     try:
-        with open(LOCK_PATH) as lock:
-            asked = fcntl.fcntl(lock, fcntl.F_GETLK, struct.pack("qqihh", 0, 0, 0, fcntl.F_WRLCK, 0))
-        return struct.unpack("qqihh", asked)[3] != fcntl.F_UNLCK
+        at = ASKED_PATH.stat().st_mtime_ns
     except OSError:
-        return False
+        at = 0
+    before, _asked = _asked, at
+    return at != before
 
 
 def each_draft(new: list[Path]):
-    """These drafts, then the ones made meanwhile. At night the draft pass can start at the same moment as the accurate
-    one. It can't start that again while it runs, and once both are done this Mac sleeps, so its drafts are waited for.
-    They are looked for after it has ended: until then it may still rename one."""
+    """These drafts, then the ones the draft pass finishes meanwhile. Otherwise they would wait a night: launchd does
+    not start a pass that is running, and starts nothing while this Mac sleeps."""
     seen: set[Path] = set()
-    waited = 0.0
-    while True:
+    while new:
         for j in new:
             seen.add(j)
             yield j
-        while waited < DRAFT_PATIENCE and in_night_window() and on_ac_power() and draft_pass_works():
-            time.sleep(DRAFT_WAIT)
-            waited += DRAFT_WAIT
-        new = [j for j in drafts() if j not in seen]
-        if not new:
-            return
+        new = [j for j in drafts() if j not in seen] if asked_again() else []
 
 
 # ---------------------------------------------------------------- steps
@@ -6868,10 +6863,12 @@ def pending_files() -> tuple[list[Path], float]:
 
 
 def kick_accurate_pass() -> None:
-    """Start the nightly agent now (a no-op while it is running: that run picks the new drafts
-    up), so with ACCURATE_HOST or a cloud client a new draft goes out within a minute, not at
+    """Start the nightly agent now (a no-op while it is running: that run sees ASKED_PATH and picks the
+    new drafts up), so with ACCURATE_HOST or a cloud client a new draft goes out within a minute, not at
     the next 30-minute run. Without either, the nightly run just returns outside its night window."""
     user = os.environ.get("USER") or Path.home().name
+    with contextlib.suppress(OSError):
+        ASKED_PATH.touch()
     subprocess.run(["launchctl", "kickstart", f"gui/{os.getuid()}/com.{user}.meeting-transcriber.nightly"],
                    capture_output=True)
 
@@ -7797,8 +7794,12 @@ def main() -> int:
         write_index()
         return 0
     if is_nightly:
+        asked_again()  # what was asked for up to here is this run
         status = nightly(force, audio_dirs, limit)
         write_index()
+        while limit is None and asked_again() and drafts():  # asked for after the last draft, for example during the notes
+            status = nightly(False, audio_dirs, None)
+            write_index()
         return status
     if do_publish:
         return publish_all()
@@ -7878,16 +7879,17 @@ def main() -> int:
             awake.hold()
         for src in targets:
             handle(src)
-        if not targets and not pending_import_jobs() and (wait <= 0 or time.time() + wait > deadline):
+        if not targets and (wait <= 0 or time.time() + wait > deadline):
             if made:  # this agent has no ACCURATE_HOST; locally the nightly run waits for night
                 kick_accurate_pass()
-                awake.release(AWAKE_HANDOVER if models.accurate_id != "off" or cloud_clients.active("accurate") else 0)
-            write_status()
-            write_index()
-            return 0
+            next_pass = made and (models.accurate_id != "off" or cloud_clients.active("accurate"))
+            awake.release(AWAKE_HANDOVER if next_pass else 0)
+            made.clear()
+            if not pending_import_jobs():  # one that fails stays there, and is tried again
+                write_status()
+                write_index()
+                return 0
         if not targets:
-            if wait <= 0:   # what is left is a text import that fails, and that is no reason to stay awake
-                awake.release()
             time.sleep(wait + 1)
 
 

@@ -1178,7 +1178,8 @@ to sleep when it gets too warm.
 
 A plugged-in Mac that sleeps can also start the pass without the 1:30 wake, because macOS wakes it
 for a moment now and then. To let it sleep through the night, unplug it or choose **Fast drafts
-only** in More settings….
+only** in More settings…. A draft that is set to run overnight still keeps it awake for the few
+minutes it takes.
 
 **Run now** on **Activity** starts it at any hour, plugged in or not. The command below does the
 same; [Running a script by hand](#running-a-script-by-hand) says where to type it.
