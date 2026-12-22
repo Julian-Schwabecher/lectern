@@ -118,7 +118,7 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `open-lecture 0`, `seek-word` | Opens a lecture, and clicks one of its words. |
 | `sweep-list` | Drags the edge of the list over all its widths and checks the rows at each. |
 | `record`, `stop`, `mark deadline`, `wait 500` | A recording from the sound file in `LECTERN_FILE_MIC`. Without that file nothing is recorded: a script never gets to the microphone. |
-| `resize 720x480`, `appearance dark` | The size of the window in front, and the look of every window. It is light until then. |
+| `resize 720x480`, `appearance dark` | The size of the window in front, and the look of every window. It is light until then. A window on screen gets no taller than the screen. The note says the size it took. |
 | `snapshot name`, `picture name`, `dump name` | A picture of the page or of the window in front, always light, or every word and control as JSON: the windows from the front, the sidebar, the draft card, the list with its headings, and the text of the open lecture. |
 | `hidden` | Checks that no window of this was or is on the screen, and that it has no focus and no place in the Dock. |
 | `audit name` | Layout faults of the window in front as JSON: text cut off or too faint, things that overlap or leave the window, buttons without a name. |

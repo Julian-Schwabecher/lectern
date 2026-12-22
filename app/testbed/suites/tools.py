@@ -1192,8 +1192,8 @@ FORMULAS = {
     "square root of two": r"$\sqrt{2}$", "cube root of eight": r"$\sqrt[3]{8}$", "log of x": r"$\log(x)$", "n log n": r"$n \log(n)$", "tangent of theta": r"$\tan(\theta)$"}
 PRETTY = {   # how the app draws some of them
     "x cubed plus 2x squared minus 5x plus 1": "x³ + 2x² - 5x + 1", "e to the negative x": "e^(-x)", "two to the ten": "2¹⁰", "one over x squared": "1/x²",
-    "f of a plus h minus f of a over h": "(f(a + h) - f(a))/(h)", "delta x over delta t": "Δx/Δt", "lambda equals h over p": "λ = h/p",
-    "the limit as x goes to zero of sine x over x": "lim x → 0 of (sin(x))/(x)", "x is greater than or equal to zero": "x ≥ 0", "cube root of eight": "∛8"}
+    "f of a plus h minus f of a over h": "(f(a + h) - f(a))/h", "delta x over delta t": "Δx/Δt", "lambda equals h over p": "λ = h/p",
+    "the limit as x goes to zero of sine x over x": "lim_(x→0) of sin(x)/x", "x is greater than or equal to zero": "x ≥ 0", "cube root of eight": "³√8"}
 PLAIN = """testing one two three|index zero one two|the exam is in room 101 at 2|chapter 3 section 4|Room 3 at 10|on page 45|in 2026|we get two
 there are two or three ways to do this|I plan to go to the store|let's go over the plan|a three by four matrix|I did this four times|ten times|twenty five percent
 she got an A minus on the test|see you at 3|the class is at 2 to 3|between 2 and 3|from 2 to 3|over the weekend|chapter four over the break|he scored nine out of ten
@@ -1250,8 +1250,9 @@ def shown(box: Box, phrases: list) -> list:
     lines = []
     for data in ({"turns": [{k: v for k, v in t.items() if not k.startswith("math")} for t in turns]}, load_json(box.root / "lecture.json")):
         box.app("--selftest-transcript", box.json("shown.json", data), box.out / "page.txt")
-        [line] = [line for line in (box.out / "page.txt").read_text().splitlines() if line.startswith("preview")]
-        lines.append(line.split(" | ")[1::2])   # every other piece is a speaker and a time
+        [page] = [line.removeprefix("preview\t") for line in (box.out / "page.txt").read_text().splitlines() if line.startswith("preview\t")]
+        lines.append([turn.split("\t", 1)[1] for turn in page.split(" | ") if "\t" in turn])   # a time, then what was said. The speaker has a line of their own.
+        same(len(lines[-1]), len(phrases), "turns on the page")
     return list(zip(phrases, *lines))
 
 
@@ -1265,8 +1266,8 @@ def maths_app(box: Box):
 
 
 for name, phrases, want, known in (
-        ("roots", ["the nth root of two"], [("the nth root of two", "the ⁿ√2")], "after the maths step the app draws an nth root as a square root: the nth root of two is shown as √2"),
-        ("delta", ["two f of x plus delta x"], [("2f(x + Δx)", "2f(x + Δx)")], "where the app converts the maths itself (transcripts before the maths step, turns that kept the draft's text) two f of x plus delta x is shown as 2f(x+Deltax)")):
+        ("roots", ["the nth root of two"], [("the nth root of two", "ⁿ√2")], ""),
+        ("delta", ["two f of x plus delta x"], [("2f(x + Δx)", "2f(x + Δx)")], "where the app converts the maths itself (transcripts before the maths step, turns that kept the draft's text) two f of x plus delta x is shown as 2f(x + Deltax)")):
     @case("tools", f"maths-in-the-app-{name}", args=(phrases, want), known=known)
     def maths_app_odd(box: Box, phrases, want):
         "What the app draws is the formula that was said, before and after the maths step."

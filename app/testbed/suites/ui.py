@@ -105,8 +105,8 @@ def tidy(report: dict) -> None:
     path, steps = next(report["folder"].glob("*.audit.json")), [s["step"] for s in report["steps"]]
     audit = load_json(path)
     same(audit["look"], "dark" if "appearance dark" in steps else "light", "the look the page had")
-    asked = [s.split()[1] for s in steps[:steps.index("audit")] if s.startswith("resize ")]
-    same([audit["size"]] if asked else [], asked, "the size the page had")
+    if resized := [s["note"] for s in report["steps"][:steps.index("audit")] if s["step"].startswith("resize ")]:
+        same(audit["size"], resized[-1], "the size the page had")
     same(faults(path), {}, "layout faults")
 
 

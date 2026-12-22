@@ -80,7 +80,7 @@ private extension AVAudioPlayer {
     }
 }
 
-// An open menu would be on the screen, and hold the app until someone picks from it.
+// An open menu holds the app until someone picks from it.
 private extension NSMenu {
     @objc func quietPopUp(positioning _: NSMenuItem?, at _: NSPoint, in _: NSView?) -> Bool { false }
 }
@@ -587,7 +587,7 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
     func settle() {
         RunLoop.current.run(until: Date().addingTimeInterval(0.06))
         uitestHideOthers(window)
-        window.contentView?.layoutSubtreeIfNeeded()
+        uitestRoots(window).forEach { $0.layoutSubtreeIfNeeded() }
     }
     /// What a table says, line by line. A heading starts with "# ".
     func list(_ table: NSTableView?) -> [String] {
@@ -771,10 +771,15 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
     case "resize":
         let size = arg.split(separator: "x").compactMap { Double($0) }
         guard size.count == 2 else { return ("", "resize needs WIDTHxHEIGHT") }
-        // The window in front: Settings has a size of its own.
-        (uitestRoots(window).first?.window ?? window).setContentSize(NSSize(width: size[0], height: size[1]))
+        // The window in front: Settings has a size of its own. A window on screen gets no taller than the screen.
+        // The note is the size it took.
+        let front = uitestRoots(window).first?.window ?? window
+        front.setContentSize(NSSize(width: size[0], height: size[1]))
         settle()
-        return ("", nil)
+        var frame = front.frameRect(forContentRect: NSRect(x: 0, y: 0, width: size[0], height: size[1]))
+        if front.isVisible { frame = front.constrainFrameRect(frame, to: front.screen ?? NSScreen.main) }
+        let want = uitestSize(front.contentRect(forFrameRect: frame)), got = uitestSize(front.contentView?.bounds ?? .zero)
+        return (got, got == want ? nil : "the window is \(got), not \(want)")
     case "appearance":
         // The app's own look, which every window that opens from now on takes over, also from a Mac in dark mode.
         NSApp.appearance = NSAppearance(named: arg == "dark" ? .darkAqua : .aqua)
@@ -794,17 +799,24 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         return ("", nil)
     case "audit":
         guard let content = uitestRoots(window).first else { return ("", "no window") }
-        // Wrapped text settles over a few passes, as it does on screen.
-        for _ in 0..<4 {
+        // Wrapped text settles over a few passes, as it does on screen, and a page may still be filling itself.
+        // So the last two passes have to agree.
+        var report: [String: Any] = [:]
+        for pass in 1...20 {
             uitestViews(content).forEach { $0.needsLayout = true }
             settle()
+            let now = uitestAudit(content)
+            if pass > 4, NSDictionary(dictionary: now).isEqual(to: report) { break }
+            report = now
         }
-        writeJSON(uitestAudit(content), to: out.appendingPathComponent("\(arg.isEmpty ? "page" : arg).audit.json"))
+        writeJSON(report, to: out.appendingPathComponent("\(arg.isEmpty ? "page" : arg).audit.json"))
         return ("", nil)
     default:
         return ("", "unknown step \(cmd)")
     }
 }
+
+private func uitestSize(_ rect: NSRect) -> String { "\(Int(rect.width))x\(Int(rect.height))" }
 
 private func uitestControls(_ views: [NSView]) -> [[String: Any]] {
     views.compactMap { view in
@@ -857,7 +869,7 @@ private func uitestAudit(_ content: NSView) -> [String: Any] {
     }
     let look = content.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light"
     return ["cut": cut, "shortened": shortened, "faint": faint, "outside": outside, "overlapping": overlapping, "unnamed": unnamed,
-            "checked": placed.count, "look": look, "size": "\(Int(content.bounds.width))x\(Int(content.bounds.height))"]
+            "checked": placed.count, "look": look, "size": uitestSize(content.bounds)]
 }
 
 /// Contrast of a label against the window behind it, in the appearance it is drawn in (1 is invisible, 21 black on white).
