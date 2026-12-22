@@ -55,6 +55,7 @@ private extension NSApplication {
         return quietRunModal(for: window)
     }
     @objc func quietActivate(ignoringOtherApps _: Bool) {}
+    // Not .accessory: macOS can still bring such an app to the front, and one test copy took the focus that way.
     @objc func quietSetActivationPolicy(_: NSApplication.ActivationPolicy) -> Bool { quietSetActivationPolicy(.prohibited) }
 }
 
@@ -234,9 +235,9 @@ extension App {
 
     /// `--uitest-ui <folder>`: click through the window off screen.
     /// `--script` may be a flat step list, or named cases:
-    ///   case ui-page-overview
-    ///   page Overview
-    ///   expect Overview
+    ///   case ui-page-today
+    ///   page Today
+    ///   expect Record
     /// Each named case writes `<folder>/<id>/steps.json` with its own pass/fail and timings.
     func uitestUI(out: URL, script: URL?, repeats: Int) {
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -306,11 +307,18 @@ extension App {
 
     private func defaultUItestScript() -> [String] {
         [
-            "page Overview",
-            "expect In flight",
-            "snapshot overview",
-            "page Jobs",
+            "page Today",
+            "expect Latest lectures",
+            "snapshot today",
+            "page Activity",
             "expect Nothing is processing",
+            "find derivative",
+            "expect Calculus",
+            "class Calculus",
+            "expect Limits and continuity",
+            "class Physics",
+            "expect-not Limits and continuity",
+            "class ",
             "page Lectures",
             "expect Calculus",
             "open-lecture 0",
@@ -319,16 +327,20 @@ extension App {
             "snapshot search",
             "search ",
             "seek-word",
+            "sweep-list",
             "page Schedule",
             "snapshot schedule",
             "page Dictionary",
             "page Models",
             "page Integrations",
-            "page Settings",
+            "page Recording",
             "expect Record reminder",
-            "snapshot settings",
-            "page Overview",
-            "snapshot overview-end",
+            "snapshot recording",
+            "page General",
+            "expect Factory reset",
+            "snapshot general",
+            "page Today",
+            "snapshot today-end",
         ]
     }
 
@@ -353,17 +365,27 @@ extension App {
                 window.uitestSelect(.lectures)
                 window.uitestSearch(arg)
                 note = window.uitestLectureText()
+            case "find":
+                window.uitestFind(arg)
+                note = window.uitestPageText()
+            case "class":
+                window.uitestClass(arg)
+                note = window.uitestLectureText()
             case "open-lecture":
                 window.uitestSelect(.lectures)
                 window.uitestOpenLecture(row: Int(arg) ?? 0)
                 note = window.uitestLectureText()
             case "seek-word":
                 window.uitestSelect(.lectures)
-                if let t = window.uitestSeekFirstWord() {
-                    note = String(format: "seek %.2f player %.2f", t, window.uitestPlayerTime())
-                } else {
-                    note = "no timed word"
-                }
+                if let t = window.uitestSeekWord() {
+                    let at = window.uitestPlayerTime()
+                    note = String(format: "seek %.2f player %.2f", t, at)
+                    if abs(at - t) > 0.3 { problems.append("a click on the word at \(t) s left the player at \(at) s") }
+                } else { problems.append("no word to click after the first second, or no audio") }
+            case "sweep-list":
+                let found = window.uitestSweepList()
+                problems += found.prefix(5)
+                note = found.isEmpty ? "the list held at every width" : "\(found.count) problems"
             case "record":
                 window.demoRecord()
                 refresh()
@@ -373,17 +395,26 @@ extension App {
                 window.demoStop()
                 refresh()
                 note = isRecording ? "still recording" : status
+                if isRecording { problems.append("Stop did not stop the recording") }   // Stop ignores the first second: wait 1100 after record
             case "mark":
                 mark(arg.isEmpty ? "this matters" : arg)
             case "wait":
                 let ms = Int(arg) ?? 100
                 RunLoop.current.run(until: Date().addingTimeInterval(Double(ms) / 1000))
             case "expect":
-                let text = window.uitestPageText() + "\n" + window.uitestLectureText()
+                let text = window.uitestPageText()
                 if !text.localizedCaseInsensitiveContains(arg) {
                     problems.append("expected \(arg)")
                 }
                 note = text
+            case "expect-not":
+                let text = window.uitestPageText()
+                if text.localizedCaseInsensitiveContains(arg) { problems.append("did not expect \(arg)") }
+                note = text
+            case "expect-menu":
+                let titles = window.toolbarMenu()
+                if !titles.contains(arg) { problems.append("expected \(arg) in the Record menu") }
+                note = titles.joined(separator: ", ")
             case "snapshot":
                 let stem = arg.isEmpty ? String(format: "step-%02d", i + 1) : arg
                 window.uitestSnapshot(image: out.appendingPathComponent("\(stem).png"))
@@ -519,11 +550,14 @@ private func uitestPair(_ arg: String) -> (String, String) {
     return (String(arg[..<cut.lowerBound]), String(arg[cut.upperBound...]))
 }
 
-/// The front of what the app shows: a sheet or a window it opened, else the main window.
+/// What the app shows, front first: a sheet, a window that was opened, Settings, and the main window behind them.
 private func uitestRoots(_ main: NSWindow) -> [NSView] {
-    let opened = NSApp.windows.filter { $0 !== main && $0.isVisible && $0.styleMask.contains(.titled) }
-    return ([main.attachedSheet] + opened + [main]).compactMap { $0?.contentView }
+    let settings = uitestSettings(main).flatMap { $0.isVisible ? $0 : nil }
+    let opened = NSApp.windows.filter { $0 !== main && $0 !== settings && $0.isVisible && $0.styleMask.contains(.titled) }
+    return ([main.attachedSheet] + opened + [settings, main]).compactMap { $0?.contentView }
 }
+
+private func uitestSettings(_ main: NSWindow) -> NSWindow? { (main.delegate as? StatusWindow)?.uitestSettings }
 
 private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: URL) -> (String, String?) {
     let views = uitestRoots(window).flatMap { uitestViews($0) }
@@ -683,11 +717,12 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
     case "resize":
         let size = arg.split(separator: "x").compactMap { Double($0) }
         guard size.count == 2 else { return ("", "resize needs WIDTHxHEIGHT") }
-        window.setContentSize(NSSize(width: size[0], height: size[1]))
+        // The window in front: Settings has a size of its own.
+        (uitestRoots(window).first?.window ?? window).setContentSize(NSSize(width: size[0], height: size[1]))
         settle()
         return ("", nil)
     case "appearance":
-        window.appearance = NSAppearance(named: arg == "dark" ? .darkAqua : .aqua)
+        for shown in [window, uitestSettings(window)] { shown?.appearance = NSAppearance(named: arg == "dark" ? .darkAqua : .aqua) }
         settle()
         return ("", nil)
     case "dump":

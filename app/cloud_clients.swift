@@ -385,7 +385,7 @@ func saveCloudClient(_ client: CloudClient, key: String?) {
 
 private func showCloudCheckResult(_ client: CloudClient) {
     if client.ready {
-        cloudAlert("\(client.name) is ready", "The key worked. Assign this client to the draft or the accurate pass on the Models page.")
+        cloudAlert("\(client.name) is ready", "The key worked. Assign this client to the draft or the accurate pass in Settings → Models.")
     } else {
         cloudAlert("\(client.name) is not ready", client.checkDetail ?? "Lectern could not confirm the key. The client was saved, but it is not marked ready to assign.")
     }

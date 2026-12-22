@@ -8,9 +8,11 @@
 
 Give Lectern a timetable so it can name lectures and remind you to record.
 
-The timetable names **Record for class**, fills **Today** on Overview, and lets Lectern ask you to record when a class starts. After a class ends, Overview and Schedule show **Missed** as a month calendar of slots that have no recording. Class names on that timetable come from each class's `@match:` list. See [Classes and word lists](classes.html). How to start the recording itself is on [Recording](recording.html).
+The timetable names **Record for class**, fills **Today** with the day's classes, and lets Lectern ask you to record when a class starts. After a class ends without a recording, **Today** and **Schedule** say so. Class names on that timetable come from each class's `@match:` list. See [Classes and word lists](classes.html). How to start the recording itself is on [Recording](recording.html).
 
-**Open Lectern → Schedule** shows where the class times come from and the next class. **Class times from** names the current source. **Next up** is the next class in the next 14 days, or `None in the next 14 days`. If there is no timetable, **Missed** stays empty.
+**Schedule** in the sidebar shows the week, each class in its own colour. Click a class that was recorded to open its transcript. A dashed outline is a class with no recording: click it to add one. The arrows move between last month and the next two weeks, as far as the timetable is known. Below the week are **Missed**, the **Class list**, and **Timetable**, where **Class times from** names the current source.
+
+Every class has one colour, in the sidebar, the lecture list, and the week. To change it, right-click the class in the sidebar and choose **Colour**.
 
 ## Calendar
 
@@ -22,7 +24,7 @@ A title that names a one-off recording already made with **One-off recording** (
 
 The last schedule is cached in `~/Library/Application Support/Lectern/classes.json`. Ended slots from this calendar month and the previous month stay in `past-classes.json`, so a missed class is still listed after the forward cache moves on. If the calendar cannot be read, the cache stays. If Calendar access was refused, allow Lectern in System Settings → Privacy & Security → Calendars.
 
-The **Class list** on the Schedule page names the courses from the calendar or an uploaded schedule. If it is empty: "Classes appear here when the calendar or an uploaded schedule has them."
+The **Class list** on the Schedule page names the courses from the calendar or an uploaded schedule, each with its course code, weekly times, and rooms. If it is empty: "Classes appear here when the calendar or an uploaded schedule has them."
 
 ## Uploaded timetable
 
@@ -30,17 +32,17 @@ If the class times are not on the calendar, upload a timetable. **Open Lectern**
 
 On the Schedule page:
 
-- Drop a file on **Drop a timetable here**.
+- Drop the file anywhere on the window.
 - **Upload schedule…** chooses a file.
 - **Paste schedule** reads a copied image or the text of a timetable.
 
-A drop on Overview works the same way: audio or video goes into the Inbox; a photo, PDF, or calendar file is read as a timetable.
+A drop works the same on every page: audio or video goes into the Inbox; a photo, PDF, or calendar file is read as a timetable.
 
 Lectern reads the courses it knows (a code like `MATH101`, or a name from that class's `@match:` list) and a start time. Labs, practicals, studios, and tutorials you did not ask for are left out, same as the calendar. If nothing is recognised, Lectern says so and looks for a course it knows together with a start time.
 
 The next 14 days are kept, and the file is read again every 6 hours, so a weekly timetable moves forward and later dates in a term list come up on their own.
 
-A successful import opens **Lecture schedule**. That window lists the classes it detected and the week. You can set **Start of classes** and **End of classes**. Reminders wait until the start, and the uploaded schedule stops after the end. Click a cell to correct a lecture the photo got wrong, or to add one it missed. After that window closes, **Show** on the Schedule card's **Lecture schedule** row opens it again.
+A successful import opens **Lecture schedule**. That window lists the classes it detected and the week. You can set **Start of classes** and **End of classes**. Reminders wait until the start, and the uploaded schedule stops after the end. Click a cell to correct a lecture the photo got wrong, or to add one it missed. After that window closes, **Show** on the **Lecture schedule** row under **Timetable** opens it again.
 
 While an upload is loaded it replaces the calendar. **Use calendar** goes back. **Clear schedule** forgets the upload and the class times: no reminders until you upload or paste a schedule, or choose **Use calendar**. The calendar is not read in the meantime.
 
@@ -52,7 +54,7 @@ The banner stays up for 7 minutes after that delay. With the default 10-minute d
 
 The banner makes no sound, does not take the keyboard from your notes, and closes by itself at the end of the window or when a recording starts. Each class is asked about once. It is the app's own banner, not a system notification: macOS refuses notifications to this ad-hoc signed app.
 
-**Settings → Record reminder** can turn **Ask to record on this Mac when a class starts** off. **Ask** can be at the start, or 2, 5, 10, or 15 minutes after it starts. The default is 10 minutes after it starts.
+**Settings → Recording → Record reminder** can turn **Ask to record on this Mac when a class starts** off. **Ask** can be at the start, or 2, 5, 10, or 15 minutes after it starts. The default is 10 minutes after it starts.
 
 Log lines start with `record-reminder:` in `~/Library/Logs/meeting-transcriber.log`.
 
@@ -68,17 +70,17 @@ Its Record button only writes a log line.
 
 A missed class is a timetable slot that has already ended and has no matching lecture recording. Lectern waits until the slot is over. If the calendar or the uploaded timetable has an end time, that is the end. If it does not, the slot stays open for two hours after the start, the same window Lectern already uses for the class on now. A class still in progress, a future class, and a slot whose recording is still running are not listed.
 
-**Missed** is a calendar month. Days with a missed class are marked. Click a day to see those classes. **Previous month** and **Next month** move between this month and last month. Labs, practicals, office hours, cancelled events, and all-day events stay out, same as the rest of the timetable. Tutorials count only when that class's vocab file has `@remind: lectures, tutorials`. Named one-off events that already get a record reminder count too.
+**Missed** is a calendar month. Days with a missed class are marked. Click a day to see those classes. The arrows above the calendar move between this month and last month, and the count beside them is for the month shown. Labs, practicals, office hours, cancelled events, and all-day events stay out, same as the rest of the timetable. Tutorials count only when that class's vocab file has `@remind: lectures, tutorials`. Named one-off events that already get a record reminder count too.
 
-A recording matches when the `lecture.slot.json` sidecar beside it names that slot, or when its start time and class name line up with the slot. The class name can be the vocab name, a `@match:` name, **Record for class**, or the course code. A file still in the Inbox, still being transcribed, failed, or unsorted still counts. A recording saved as **Meeting** at that time counts as well. Two recordings of one lecture still count. The gap is a missing recording, not a missing transcript.
+A recording matches when the `lecture.slot.json` sidecar beside it names that slot, or when its start time and class name line up with the slot. The class name can be the vocab name, a `@match:` name, **Record for class**, or the course code. A file still in the Inbox, still being transcribed, failed, or unsorted still counts. A recording saved as **Meeting** at that time counts as well, unless you picked **New recording** on **Today** while the class was on. Two recordings of one lecture still count. The gap is a missing recording, not a missing transcript.
 
 Classes from before Lectern was first opened on this Mac are not listed, unless you already had recordings from then.
 
-The selected day's rows name the class and when it was. **Add recording…** chooses a file, or drop the file on that row. Overview still accepts a dropped recording into the Inbox. Lectern does not start a recording for a missed class.
+The selected day's rows name the class and when it was. **Add recording…** chooses a file, or drop the file on that row. A class of today is on **Today** as well, with the same button. Lectern does not start a recording for a missed class.
 
 ## Google Calendar and other sources
 
-**Google Calendar…** on the Schedule page connects Google Calendar and can add a repeating event as a lecture of one class, even when the event title is not one of that class's `@match:` names.
+**Google Calendar…** under **Timetable** connects Google Calendar and can add a repeating event as a lecture of one class, even when the event title is not one of that class's `@match:` names.
 
 1. Click **Google Calendar…**.
 2. Click **Connect Google Calendar**. If no Google Calendar client is set up on this Mac, add the Google account in System Settings → Internet Accounts, then connect again.
@@ -89,4 +91,4 @@ If `~/.config/google-calendar-mcp/` holds a [Google Calendar MCP](https://github
 
 `CANVAS_MCP_URL` can name an MCP server with a `class_schedule` tool. That is used only when there is no schedule at all yet.
 
-Canvas word lists are a separate step on **Integrations → Canvas**. They do not replace the timetable. See [Classes and word lists](classes.html).
+Canvas word lists are a separate step in **Settings → Integrations → Canvas**. They do not replace the timetable. See [Classes and word lists](classes.html).

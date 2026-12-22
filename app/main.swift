@@ -68,8 +68,7 @@ struct ClassSlot: Codable, Equatable {
 }
 
 func stamp(_ d: Date, _ format: String) -> String {
-    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = format
-    return f.string(from: d)
+    stampFormatter(format).string(from: d)
 }
 
 /// A course code: letters then digits ("MATH101", "MATH 101", "CS110A").
@@ -425,6 +424,8 @@ struct PipelineStatus {
         let spoken: String      // turn text, for Lectures search
         /// The accurate pass wrote it (Final); otherwise it is the fast pass's draft (Draft).
         var isFinal = false
+        var start: Date?        // from the file's name
+        var seconds: Double?    // how long the recording is
     }
     /// One Inbox recording or one draft still waiting for the accurate pass.
     struct Waiting {
@@ -462,6 +463,7 @@ struct PipelineStatus {
     var failed: [String] = []
     var hostDown = false
     var host = ""               // ACCURATE_HOST of the nightly agent; empty = this Mac overnight
+    /// When the accurate pass last worked on a draft or was run by hand.
     var lastRun: Date?
     var lectures: [Lecture] = []
     /// The draft pass and the accurate pass can run at the same time; the draft comes first.
@@ -993,7 +995,8 @@ func modelMarketSubtitle(_ option: ModelOption, accurate: Bool, recommended: Boo
             parts.append("fits this Mac")
         }
     }
-    return parts.joined(separator: " · ")
+    let line = parts.joined(separator: " · ")
+    return line.prefix(1).uppercased() + line.dropFirst()
 }
 
 func modelMenuTitle(_ option: ModelOption, accurate: Bool, hostIsEmpty: Bool) -> String {
@@ -1125,7 +1128,8 @@ func readPipelineStatus() -> PipelineStatus {
     if let now = inboxRecordings(known: s.inboxItems) { s.inboxItems = now }
     s.inbox = s.inboxItems.count
     s.failed = failedRecordings()
-    s.lastRun = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+    let ran = cachesDir.appendingPathComponent("meeting-transcriber-nightly.ran")
+    s.lastRun = (try? FileManager.default.attributesOfItem(atPath: ran.path))?[.modificationDate] as? Date
     let remote = readRemoteJobs()
     s.remoteJobs = remote.jobs
     s.hostDown = remote.hostDown
@@ -1366,7 +1370,7 @@ func accuratePassLine(_ raw: String) -> String? {
     return rest.prefix(1).uppercased() + rest.dropFirst()
 }
 
-/// What Overview says after a manual accurate pass: skips, upgrades, or the last line it wrote.
+/// What Today says after a manual accurate pass: skips, upgrades, or the last line it wrote.
 func accuratePassSummary(_ output: String, exitCode: Int32) -> String {
     let lines = output.split(whereSeparator: \.isNewline).map(String.init)
     let messages = lines.compactMap(accuratePassLine)
@@ -1607,7 +1611,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var tempURL: URL?
     var name = "Meeting"
     /// The timetable slot this recording matched, if one is on now.
-    var recordingSlot: ClassSlot?
+    var recordingSlot: ClassSlot? { didSet { notThisClass = false } }
+    /// New recording was chosen while a class is on, so this one does not count as that class.
+    private var notThisClass = false
     /// Marks made while this recording is running. Each is a timestamp beside the audio.
     private var marks: [(t: TimeInterval, label: String)] = []
     private var timer: Timer?
@@ -1647,9 +1653,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // In-progress recordings live here (not in the system temp folder, which can be purged).
     private let workDir = lecternSupportDir
     // record reminder: the classes ahead, which ones were already asked about (kept 3 days), and self-test hooks
-    private var slots: [ClassSlot] = []
+    private var slots: [ClassSlot] = [] { didSet { keptTimetable = nil } }
     /// Timetable slots from this calendar month and the previous one that have already ended. Missed classes read this plus `slots`.
-    private var pastSlots: [ClassSlot] = []
+    private var pastSlots: [ClassSlot] = [] { didSet { keptTimetable = nil } }
+    private var keptTimetable: [ClassSlot]?
     private var asked: [String: Date] = (UserDefaults.standard.dictionary(forKey: "reminderAsked") as? [String: Date]) ?? [:]
     private var reminderTimers: [Timer] = []
     private var notifier: ((ClassSlot) -> Void)?   // self-test: stands in for the banner
@@ -1689,22 +1696,29 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         w.upcomingSlots = { [unowned self] in
             let now = Date()
-            return self.slots.filter { slot in
-                slot.start > now || (Calendar.current.isDateInToday(slot.start) && slot.start.addingTimeInterval(2 * 3600) > now)
-            }.sorted { $0.start < $1.start }
+            // A class that is over has nothing left to record. It is missed or it is in Lectures.
+            return self.slots.filter { $0.start > now || !slotEnded($0, now: now) }.sorted { $0.start < $1.start }
         }
-        w.missedWork = { [unowned self] in self.missedWork() }
+        w.classScan = { [unowned self] in self.classScan() }
+        w.timetable = { [unowned self] in self.timetableSlots() }
+        w.recordingSlot = { [unowned self] in self.isRecording ? self.recordingSlot ?? self.recordingEventSlot() : nil }
+        w.liveLevel = { [unowned self] in self.recorder?.averagePower ?? self.systemRecorder?.averagePower ?? -160 }
+        w.liveClass = { [unowned self] in
+            guard self.isRecording else { return LiveClass() }
+            let draft = self.readLiveDraft()
+            let source = self.recordSource == .systemAudio
+                ? (self.systemAudioAppName.isEmpty ? "this Mac" : self.systemAudioAppName) : (self.recorder?.deviceName ?? "")
+            return LiveClass(name: self.name, source: source, seconds: self.recordingElapsed(), marks: self.marks,
+                             drafted: draft.committed, words: draft.words)
+        }
         w.onAddMissedRecording = { [unowned self] slot in self.chooseMissedRecording(slot) }
         w.onMissedFile = { [unowned self] url, slot in
             if isRecordingFile(url) { self.importRecording(from: url, for: slot) }
         }
         w.liveDraftLine = { [unowned self] in
-            guard self.isRecording, let cache = self.liveCache,
-                  let data = try? Data(contentsOf: cache),
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return "" }
-            let committed = (obj["committed"] as? Double) ?? (obj["committed"] as? NSNumber)?.doubleValue ?? 0
-            guard committed > 0 else { return "" }
-            return "Drafted \(clockStamp(committed)) of this lecture"
+            guard self.isRecording else { return "" }
+            let committed = self.readLiveDraft().committed
+            return committed > 0 ? "Drafted \(clockStamp(committed)) of this lecture" : ""
         }
         w.scheduleSummary = { [unowned self] in
             if self.scheduleCleared && self.uploadedName == nil { return "None (cleared)" }
@@ -1733,7 +1747,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onRecord = { [unowned self] cls in
             guard !self.isRecording else { return }
             if let cls {
-                if knownEventNames().contains(where: { $0.compare(cls, options: .caseInsensitive) == .orderedSame }) {
+                if self.namesEvent(cls) {
                     self.startEvent(cls, system: false)
                 } else {
                     self.recordingEvent = nil; self.name = cls
@@ -1745,7 +1759,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onRecordSystem = { [unowned self] cls in
             guard !self.isRecording else { return }
             if let cls {
-                if knownEventNames().contains(where: { $0.compare(cls, options: .caseInsensitive) == .orderedSame }) {
+                if self.namesEvent(cls) {
                     self.startEvent(cls, system: true)
                 } else {
                     self.recordingEvent = nil; self.name = cls
@@ -1754,9 +1768,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             } else { self.startAutomatic(system: true) }
         }
-        w.onRecordEvent = { [unowned self] in
+        w.onRecordNew = { [unowned self] system in
             guard !self.isRecording else { return }
-            self.startOneOff()
+            self.startUnnamed(system: system)
+        }
+        w.onRecordEvent = { [unowned self] system in
+            guard !self.isRecording else { return }
+            self.startOneOff(system: system)
         }
         w.onStop = { [unowned self] in if self.isRecording { self.stop() } }
         w.onMark = { [unowned self] label in self.mark(label) }
@@ -2004,6 +2022,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Thursday 14:00 on the loose fixture is MATH101. A correction has to stick in the window.
             review.correct(day: 5, time: "14:00", course: "PHYS110", kind: "lecture")
             review.dump(toText: out.appendingPathComponent("edit.txt"), image: out.appendingPathComponent("edit.png"))
+            // Two classes with an end and a room, one of them named like a lab. Correcting the first keeps what the lines can hold.
+            let ranged = ScheduleReviewWindow()
+            var saved = ""
+            ranged.onSave = { _, text in saved = text }
+            ranged.fill(slots: [(5, 14, "MATH101", "Hall 1130"), (6, 9, "PHYS110", "Chem Lab")].compactMap { weekday, hour, course, room in
+                guard let start = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: hour, minute: 0, weekday: weekday), matchingPolicy: .nextTime) else { return nil }
+                return ClassSlot(start: start, course: course, kind: "lecture", room: room, className: course, end: start.addingTimeInterval(3000))
+            }, source: "")
+            ranged.correct(day: 5, time: "14:00", course: "PHYS110", kind: "lecture", newTime: "15:00")
+            try? saved.write(to: out.appendingPathComponent("edit-lines.txt"), atomically: true, encoding: .utf8)
             // After the review window closes, Schedule still has to offer Show.
             uploadedName = url.lastPathComponent
             self.slots = slots
@@ -2669,7 +2697,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { statusWindow().show() }
+        if !flag || statusWindowCache?.onlySettingsShown == true { statusWindow().show() }
         return true
     }
 
@@ -2723,19 +2751,39 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         encodeSlots(pastSlots, to: pastSlotsFile)
     }
 
+    /// Merged once per change. The window asks every second.
     private func timetableSlots() -> [ClassSlot] {
-        mergedSlots(slots + pastSlots)
+        if let keptTimetable { return keptTimetable }
+        let merged = mergedSlots(slots + pastSlots)
+        keptTimetable = merged
+        return merged
     }
 
-    /// What the Missed section needs, taken now on the main thread. The closure reads the library and can run anywhere.
-    private func missedWork(now: Date = Date()) -> () -> [ClassSlot] {
+    /// The live draft's cache, read again only when it was written: the window asks every second, and by the end of a
+    /// lecture the file holds thousands of words. A read in the middle of a write keeps what was there.
+    private var liveRead: (file: URL?, modified: Date, committed: Double, words: String) = (nil, .distantPast, 0, "")
+    private func readLiveDraft() -> (committed: Double, words: String) {
+        guard let cache = liveCache else { return (0, "") }
+        if liveRead.file != cache { liveRead = (cache, .distantPast, 0, "") }
+        let modified = (try? FileManager.default.attributesOfItem(atPath: cache.path)[.modificationDate] as? Date) ?? .distantPast
+        if modified != liveRead.modified, let data = try? Data(contentsOf: cache),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            let words = (obj["words"] as? [[String: Any]] ?? []).suffix(60).compactMap { $0["text"] as? String }
+            let text = words.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+            liveRead = (cache, modified, (obj["committed"] as? NSNumber)?.doubleValue ?? 0, (words.count == 60 ? "… " : "") + text)
+        }
+        return (liveRead.committed, liveRead.words)
+    }
+
+    /// What the week, Today and Missed need, taken now on the main thread. The closure reads the library and can run anywhere.
+    private func classScan(now: Date = Date()) -> () -> ClassScan {
         let timetable = timetableSlots()
-        if timetable.isEmpty { return { [] } }
+        if timetable.isEmpty { return { ClassScan() } }
         let first = UserDefaults.standard.object(forKey: "missedSince") == nil ? now
             : Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "missedSince"))
-        let active: ActiveLecture? = isRecording
+        let active: ActiveLecture? = isRecording && !notThisClass   // "New recording" made during a class is not a recording of it
             ? ActiveLecture(slot: recordingSlot, name: name, startedAt: startedAt ?? now) : nil
-        return { missedClasses(timetable: timetable, recordings: libraryRecordings(), now: now, since: first, active: active) }
+        return { scanClasses(timetable: timetable, recordings: libraryRecordings(), now: now, since: first, active: active) }
     }
 
     /// One name per class on the schedule, the name a recording is filed under.
@@ -3069,7 +3117,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showBanner(_ s: ClassSlot, test: Bool = false) {
         closeBanner()
         guard let screen = NSScreen.main else { return }
-        let w: CGFloat = 360, h: CGFloat = 92, vf = screen.visibleFrame
+        let title = label(s.isEvent ? "Record \(s.className)?" : "Record the \(s.course) \(s.kind)?", weight: .semibold)
+        let saved = s.isEvent ? "saved in “\(s.className)”" : "saved as “\(s.className)”"
+        let body = label("Started \(stamp(s.start, "HH:mm"))\(s.room.isEmpty ? "" : " in \(s.room)") · \(saved)",
+                         size: 12, color: .secondaryLabelColor)
+        let buttons = hstack([spacer(), glassButton("Not now", target: self, action: #selector(closeBanner)),
+                              glassButton("Record", symbol: "record.circle", role: .destructive, target: self, action: #selector(bannerRecord))])
+        let content = vstack([title, body, buttons], spacing: 3)
+        content.setCustomSpacing(10, after: body)
+        // A long room or class name shortens instead of widening the banner.
+        for line in [title, body] { line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }
+        for row in content.arrangedSubviews { row.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true }
+        let w: CGFloat = 360, h = ceil(content.fittingSize.height) + 28, vf = screen.visibleFrame
         let p = NSPanel(contentRect: NSRect(x: vf.maxX - w - 12, y: vf.maxY - h - 12, width: w, height: h),
                         styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
         p.level = .statusBar
@@ -3081,20 +3140,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         p.hasShadow = true
         let fx = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: w, height: h))
         fx.material = .popover; fx.state = .active
-        fx.wantsLayer = true; fx.layer?.cornerRadius = 14; fx.layer?.masksToBounds = true
-        let title = NSTextField(labelWithString: s.isEvent ? "Record \(s.className)?" : "Record the \(s.course) \(s.kind)?")
-        title.font = .boldSystemFont(ofSize: 13)
-        title.frame = NSRect(x: 16, y: h - 30, width: w - 32, height: 18)
-        let saved = s.isEvent ? "saved in “\(s.className)”" : "saved as “\(s.className)”"
-        let body = NSTextField(labelWithString: "Started \(stamp(s.start, "HH:mm"))\(s.room.isEmpty ? "" : " in \(s.room)") · \(saved)")
-        body.font = .systemFont(ofSize: 12); body.textColor = .secondaryLabelColor
-        body.frame = NSRect(x: 16, y: h - 50, width: w - 32, height: 16)
-        let rec = NSButton(title: "Record", target: self, action: #selector(bannerRecord))
-        rec.bezelColor = .systemRed
-        rec.frame = NSRect(x: w - 16 - 96, y: 10, width: 96, height: 30)
-        let skip = NSButton(title: "Not now", target: self, action: #selector(closeBanner))
-        skip.frame = NSRect(x: w - 16 - 96 - 8 - 96, y: 10, width: 96, height: 30)
-        for v in [title, body, rec, skip] as [NSView] { fx.addSubview(v) }
+        fx.wantsLayer = true; fx.layer?.cornerRadius = 16; fx.layer?.masksToBounds = true
+        content.translatesAutoresizingMaskIntoConstraints = false
+        fx.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: fx.topAnchor, constant: 14),
+            content.leadingAnchor.constraint(equalTo: fx.leadingAnchor, constant: 16),
+            content.trailingAnchor.constraint(equalTo: fx.trailingAnchor, constant: -14),
+        ])
         p.contentView = fx
         p.orderFrontRegardless()
         banner = p
@@ -3491,6 +3544,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             i.target = target
             return i
         }
+        func find(_ title: String, _ key: String, _ mods: NSEvent.ModifierFlags, _ what: NSTextFinder.Action) -> NSMenuItem {
+            let i = item(title, #selector(findInTranscript(_:)), key, mods, target: self)
+            i.tag = what.rawValue
+            return i
+        }
         menu("Lectern", [
             item("About Lectern", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             .separator(),
@@ -3510,13 +3568,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ])
         menu("File", [
             item("Record", #selector(recordFromMenu), "r", target: self),
-            item("Record system audio", #selector(recordSystemFromMenu), "r", [.command, .shift], target: self),
-            item("One-off recording", #selector(recordEventFromMenu), target: self),
+            item("Record System Audio", #selector(recordSystemFromMenu), "r", [.command, .shift], target: self),
+            item("One-off Recording", #selector(recordEventFromMenu), target: self),
             item("Stop & Save", #selector(stopFromMenu), "s", target: self),
-            item("Didn't follow", #selector(markDidntFollow), target: self),
-            item("This matters", #selector(markThisMatters), target: self),
-            item("Deadline", #selector(markDeadline), target: self),
             .separator(),
+            item("Mark: Didn't Follow", #selector(markDidntFollow), "1", [.command, .option], target: self),
+            item("Mark: This Matters", #selector(markThisMatters), "2", [.command, .option], target: self),
+            item("Mark: Deadline", #selector(markDeadline), "3", [.command, .option], target: self),
+            .separator(),
+            item("Add Recording or Timetable…", #selector(chooseFileFromMenu), "o", target: self),
             item("Upload Schedule…", #selector(chooseSchedule), "u", target: self),
             item("Paste Schedule", #selector(pasteSchedule), target: self),
             item("Clear Schedule…", #selector(clearSchedule), target: self),
@@ -3537,14 +3597,39 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item("Copy", #selector(NSText.copy(_:)), "c"),
             item("Paste", #selector(NSText.paste(_:)), "v"),
             item("Select All", #selector(NSText.selectAll(_:)), "a"),
+            .separator(),
+            item("Search Lectures", #selector(searchFromMenu), "f", [.command, .option], target: self),
+            find("Find in Transcript…", "f", .command, .showFindInterface),
+            find("Find Next", "g", .command, .nextMatch),
+            find("Find Previous", "g", [.command, .shift], .previousMatch),
         ])
-        var view: [NSMenuItem] = Page.allCases.map { p in
-            let i = item(p.title, #selector(showPage(_:)), "\(p.rawValue + 1)", target: self)
+        var view: [NSMenuItem] = Page.main.enumerated().map { n, p in
+            let i = item(p == .lectures ? "All Lectures" : p.title, #selector(showPage(_:)), "\(n + 1)", target: self)
             i.tag = p.rawValue
             return i
         }
-        view += [.separator(), item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control])]
+        view += [.separator(),
+                 item("Bigger Text", #selector(biggerText), "+", target: self),
+                 item("Smaller Text", #selector(smallerText), "-", target: self),
+                 item("Default Text Size", #selector(defaultText), target: self),
+                 .separator(),
+                 item("Contents", #selector(toggleContents), "c", [.command, .control], target: self),
+                 item("Toggle Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control]),
+                 .separator(),
+                 item("Refresh", #selector(refreshWindow), target: self)]
         menu("View", view)
+        let left = String(UnicodeScalar(NSLeftArrowFunctionKey)!), right = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        let up = String(UnicodeScalar(NSUpArrowFunctionKey)!), down = String(UnicodeScalar(NSDownArrowFunctionKey)!)
+        menu("Lecture", [
+            item("Play", #selector(playLecture), "p", [.command, .option], target: self),
+            item("Back 15 Seconds", #selector(skipBack), left, [.command, .option], target: self),
+            item("Forward 15 Seconds", #selector(skipForward), right, [.command, .option], target: self),
+            .separator(),
+            item("Next Mark", #selector(nextMark), down, [.command, .option], target: self),
+            item("Previous Mark", #selector(previousMark), up, [.command, .option], target: self),
+            .separator(),
+            item("Copy Transcript", #selector(copyLecture), "c", [.command, .shift], target: self),
+        ])
         let window = [item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
                       item("Zoom", #selector(NSWindow.performZoom(_:))),
                       .separator(),
@@ -3558,15 +3643,42 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return bar
     }
 
-    @objc private func showSettingsPage() { statusWindow().show(.settings) }
-    @objc private func showPage(_ sender: NSMenuItem) { statusWindow().show(Page(rawValue: sender.tag) ?? .overview) }
+    @objc private func showSettingsPage() { statusWindow().showSettings() }
+    @objc private func showPage(_ sender: NSMenuItem) {
+        let page = Page(rawValue: sender.tag) ?? .today
+        if page == .lectures { statusWindow().show(); statusWindow().showLectures(nil) } else { statusWindow().show(page) }
+    }
+    // The Lecture and View menus act on the transcript that is open.
+    private var reader: RecordingBrowser? {
+        guard let w = statusWindowCache, w.window.isVisible, w.current == .lectures, w.recordings.hasLecture else { return nil }
+        return w.recordings
+    }
+    /// What plays can always be paused, and a minimised window can also start it again.
+    private var playing: RecordingBrowser? {
+        guard let w = statusWindowCache else { return nil }
+        return w.recordings.isPlaying || (w.window.isMiniaturized && w.current == .lectures) ? w.recordings : reader
+    }
+    @objc private func chooseFileFromMenu() { statusWindow().show(); statusWindow().chooseFile() }
+    @objc private func searchFromMenu() { statusWindow().focusSearch() }
+    @objc private func refreshWindow() { statusWindow().refresh() }
+    @objc private func findInTranscript(_ sender: NSMenuItem) { reader?.findInTranscript(sender) }
+    @objc private func biggerText() { reader?.stepTextSize(1) }
+    @objc private func smallerText() { reader?.stepTextSize(-1) }
+    @objc private func defaultText() { reader?.stepTextSize(0) }
+    @objc private func toggleContents() { reader?.toggleContents() }
+    @objc private func playLecture() { playing?.togglePlay() }
+    @objc private func skipBack() { playing?.skipBack() }
+    @objc private func skipForward() { playing?.skipForward() }
+    @objc private func nextMark() { reader?.jumpMark(1) }
+    @objc private func previousMark() { reader?.jumpMark(-1) }
+    @objc private func copyLecture() { reader?.copyShown() }
     @objc private func recordFromMenu() { if !isRecording { startAutomatic(system: false) } }
     /// Global shortcut: start a microphone recording, or stop and save if one is already running.
     private func recordFromHotKey() {
         if isRecording { stop() } else { startAutomatic(system: false) }
     }
     @objc private func recordSystemFromMenu() { if !isRecording { startAutomatic(system: true) } }
-    @objc private func recordEventFromMenu() { if !isRecording { startOneOff() } }
+    @objc private func recordEventFromMenu() { if !isRecording { startOneOff(system: false) } }
     @objc private func stopFromMenu() { if isRecording { stop() } }
     @objc private func markDidntFollow() { mark("didn't follow") }
     @objc private func markThisMatters() { mark("this matters") }
@@ -3599,6 +3711,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case #selector(markDidntFollow), #selector(markThisMatters), #selector(markDeadline):
             return isRecording
         case #selector(runAccurate): return !accuratePassRunning()
+        case #selector(findInTranscript(_:)), #selector(biggerText), #selector(smallerText), #selector(defaultText):
+            return reader != nil
+        case #selector(copyLecture):   // it copies the text that is showing
+            menuItem.title = reader?.showingNotes == true ? "Copy Notes" : "Copy Transcript"
+            return reader != nil
+        case #selector(toggleContents):
+            return reader?.hasContents ?? false
+        case #selector(playLecture):
+            menuItem.title = playing?.isPlaying == true ? "Pause" : "Play"
+            return playing?.hasPlayer ?? false
+        case #selector(skipBack), #selector(skipForward): return playing?.hasPlayer ?? false
+        case #selector(nextMark), #selector(previousMark): return reader?.hasMarks ?? false
         default: return true
         }
     }
@@ -3651,7 +3775,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                         action: #selector(showStatus), keyEquivalent: "")
                 problem.toolTip = status
             case MenuBarPref.openID:
-                m.addItem(withTitle: "Open Lectern", action: #selector(showStatus), keyEquivalent: ",")
+                m.addItem(withTitle: "Open Lectern", action: #selector(showStatus), keyEquivalent: "")
             case MenuBarPref.quitID:
                 m.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "q")
             default: break
@@ -3770,26 +3894,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: recording
 
-    /// The class or known event that has started and is still inside a two-hour window.
-    private func currentSlot(now: Date = Date()) -> ClassSlot? {
-        slots.filter { $0.start <= now && now < $0.start.addingTimeInterval(2 * 3600) }
-            .max { $0.start < $1.start }
-    }
-
-    /// The class on the timetable, when this recording was named for it: from 25 min before
-    /// the start to 2 h after, or the nearest slot of that class on the same day.
+    /// The class on the timetable, when this recording was named for it.
     private func matchedSlot(named className: String, at now: Date = Date()) -> ClassSlot? {
-        if let hit = slots.filter({ slot in
-            let dt = now.timeIntervalSince(slot.start)
-            return (slot.className == className || slot.course == className)
-                && dt >= -25 * 60 && dt < 2 * 3600
-        }).max(by: { $0.start < $1.start }) {
-            return hit
-        }
-        return slots.filter {
-            ($0.className == className || $0.course == className)
-                && Calendar.current.isDate($0.start, inSameDayAs: now)
-        }.min { abs($0.start.timeIntervalSince(now)) < abs($1.start.timeIntervalSince(now)) }
+        slotForRecording(named: className, in: slots, now: now)
     }
 
     /// Sidecar beside the audio: `lecture.m4a` → `lecture.slot.json`.
@@ -3799,7 +3906,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func writeSlot(beside audio: URL) {
         guard let slot = recordingSlot else {
-            try? FileManager.default.removeItem(at: slotURL(for: audio))
+            if notThisClass { try? Data(#"{"kind": "none"}"#.utf8).write(to: slotURL(for: audio), options: .atomic) }
+            else { try? FileManager.default.removeItem(at: slotURL(for: audio)) }
             return
         }
         writeSlot(slot, beside: audio)
@@ -3823,7 +3931,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Start at once. The class or event on now names it; otherwise the transcript does.
     private func startAutomatic(system: Bool) {
-        if let slot = currentSlot() {
+        if let slot = slotOnNow(slots) {
             if slot.isEvent { startEvent(slot.className, system: system); return }
             recordingEvent = nil
             name = slot.className
@@ -3836,11 +3944,41 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if system { startSystemAudio() } else { start() }
     }
 
+    /// New recording, chosen by hand: the transcript names it, also while a class is on.
+    private func startUnnamed(system: Bool) {
+        let now = Date()
+        recordingEvent = nil
+        name = "Meeting"
+        recordingSlot = nil
+        notThisClass = slots.contains { recordingStartLinesUp(now, slot: $0) }
+        if system { startSystemAudio() } else { start() }
+    }
+
     /// A one-off starts at once and stays out of the course folders. A calendar event on now
     /// names it; otherwise the transcript does.
-    private func startOneOff() {
-        if let slot = currentSlot(), slot.isEvent { startEvent(slot.className, system: false); return }
-        startEvent("One-off", system: false)
+    private func startOneOff(system: Bool) {
+        if let slot = slotOnNow(slots), slot.isEvent { startEvent(slot.className, system: system); return }
+        startEvent("One-off", system: system)
+    }
+
+    /// A one-off made before, or an event on the timetable.
+    private func namesEvent(_ name: String) -> Bool {
+        knownEventNames().contains { namesMatch($0, name) }
+            || (slots.contains { $0.isEvent && namesMatch($0.className, name) } && !isClassFolderName(safeEventName(name)))
+    }
+
+    /// An event is not in recordingSlot. Its own folder and name say which one it is.
+    private func recordingEventSlot() -> ClassSlot? {
+        guard recordingEvent != nil else { return nil }
+        let began = startedAt ?? Date()
+        return timetableSlots().first { $0.isEvent && namesMatch($0.className, name) && recordingStartLinesUp(began, slot: $0) }
+    }
+
+    /// A start that was cancelled or failed leaves nothing behind for the next one.
+    private func dropStart() {
+        guard !isRecording else { return }   // another start won while the app picker was open
+        recordingEvent = nil
+        recordingSlot = nil
     }
 
     @objc private func recordClass(_ sender: NSMenuItem) {
@@ -3857,6 +3995,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if isClassFolderName(event) { return }
         ensureEventVocab(event)
         recordingEvent = event
+        recordingSlot = nil
         name = event
         if system { startSystemAudio() } else { start() }
     }
@@ -3874,12 +4013,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func micDenied() {
-        recordingEvent = nil
+        dropStart()
         status = "Microphone access denied: System Settings → Privacy & Security → Microphone"
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
     }
 
     func beginRecording() {
+        guard !isRecording else { return }   // Record pressed twice while macOS asked about the microphone
         // PCM CAF stays readable while the lecture is still being written. Stop converts it to the Inbox m4a.
         // Settings → Audio picks the input. Automatic uses this Mac's mic, or a desk mic, while AirPods are connected.
         // `--file-mic` / LECTERN_FILE_MIC plays a saved file through this same path.
@@ -3919,7 +4059,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 refresh()
             } catch {
                 status = "Could not start recording: \(error.localizedDescription)"
-                recordingEvent = nil
+                dropStart()
                 refresh()
             }
             return
@@ -3927,7 +4067,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let devices = MicInput.rankedCaptureDevices()
         guard !devices.isEmpty else {
             status = "No microphone found"
-            recordingEvent = nil
+            dropStart()
             refresh()
             return
         }
@@ -3961,7 +4101,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard let r = started else {
             status = "Could not start recording" + (lastError.map { ": \($0.localizedDescription)" } ?? "")
-            recordingEvent = nil
+            dropStart()
             refresh()
             return
         }
@@ -4012,7 +4152,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if SystemAudioCapture.isDeclined(error) || !SystemAudioCapture.allowed {
                         self.systemAudioDenied()
                     } else {
-                        self.recordingEvent = nil
+                        self.dropStart()
                         self.status = "Could not list apps to record: \(error.localizedDescription)"
                         self.refresh()
                     }
@@ -4023,7 +4163,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func promptSystemAudioApp(_ apps: [SystemAudioApp]) {
         guard !apps.isEmpty else {
-            recordingEvent = nil
+            dropStart()
             status = "No app is open to record. Open the class in a browser or call app, then try again."
             refresh()
             return
@@ -4047,7 +4187,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn,
               let bundleID = popup.selectedItem?.representedObject as? String else {
-            recordingEvent = nil
+            dropStart()
             return
         }
         systemAudioBundleID = bundleID
@@ -4057,7 +4197,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func systemAudioDenied() {
-        recordingEvent = nil
+        dropStart()
         status = SystemAudioCapture.deniedMessage
         SystemAudioCapture.openSettings()
         refresh()
@@ -4068,7 +4208,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func beginSystemAudioRecording() {
         guard !isRecording else { return }
         guard !systemAudioBundleID.isEmpty else {
-            recordingEvent = nil
+            dropStart()
             status = "Pick an app to record"
             refresh()
             return
@@ -4125,7 +4265,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.systemAudioBundleID = ""
                     self.systemAudioAppName = ""
                     self.tempURL = nil
-                    self.recordingEvent = nil
+                    self.dropStart()
                     self.timer?.invalidate(); self.timer = nil
                     if let a = self.activity { ProcessInfo.processInfo.endActivity(a); self.activity = nil }
                     try? FileManager.default.removeItem(at: url)
@@ -4141,6 +4281,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func startRecordingClock() {
+        statusWindowCache?.recordings.pause()   // the microphone would hear the lecture that is playing
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.tick() }
         // Keep the Mac from idle-sleeping while recording. beginActivity returns a token
@@ -4150,6 +4291,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             activity = ProcessInfo.processInfo.beginActivity(
                 options: [.idleSystemSleepDisabled, .userInitiated], reason: "Recording a meeting")
         }
+        statusWindowCache?.recordingStarted()
     }
 
     private func recordingCaption() -> String {
@@ -4516,6 +4658,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             marks = []
             silentSpans = []
             silentOpen = nil
+            statusWindowCache?.recordingSaved(recordingSlot ?? recordingEventSlot())
             recordingSlot = nil
             tempURL = nil
             finishLiveDraft(beside: dest)
@@ -4525,6 +4668,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         recordingEvent = nil
         refresh()
+        statusWindowCache?.noteChange()
         LecternUpdates.shared.recordingFinished()
     }
 
@@ -4616,6 +4760,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The app's own run, or a nightly run that already holds the lock.
     private func accuratePassRunning() -> Bool {
         if let worker, worker.isRunning { return true }
+        if accurateWatch != nil { return true }   // the agent was just asked to start
         return nightlyLockHeld()
     }
 
@@ -4631,7 +4776,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Latest accurate-pass line, shown on Overview while the job is active.
+    /// Latest accurate-pass line, shown on Today while the job is active.
     private func noteAccurateOutput(_ text: String) {
         accurateOutput += text
         guard worker?.isRunning == true else { return }
@@ -4704,6 +4849,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 watchAccurateAgent(logStart: start)
             } catch {
                 status = "Could not start accurate pass: \(error.localizedDescription)"
+                statusWindowCache?.noteChange()
             }
             return
         }
@@ -4752,6 +4898,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         catch {
             pipe.fileHandleForReading.readabilityHandler = nil
             status = "Could not start accurate pass: \(error.localizedDescription)"
+            statusWindowCache?.noteChange()
         }
     }
 
@@ -4766,8 +4913,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let window = statusWindow()
         NSApp.appearance = NSAppearance(named: .aqua)
         window.window.appearance = NSAppearance(named: .aqua)
-        window.show(.overview)
-        window.window.setContentSize(NSSize(width: 920, height: 680))
+        window.show(.today)
+        window.window.setContentSize(NSSize(width: 1080, height: 720))
         window.window.center()
         window.demoScrollTop()
 
@@ -4778,7 +4925,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         func snap() {
             window.window.displayIfNeeded()
-            guard let image = snapshotDemoFrame(window: window.window, statusButton: item.button, selectedPage: window.current.rawValue) else { return }
+            guard let image = snapshotDemoFrame(window: window.window, statusButton: item.button, sidebar: window.demoSidebar()) else { return }
             let url = folder.appendingPathComponent(String(format: "frame-%04d.png", frame))
             try? image.write(to: url)
             frame += 1
@@ -4787,7 +4934,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         func beginTake() {
             Timer.scheduledTimer(withTimeInterval: 1.0 / fps, repeats: true) { timer in
                 elapsed += 1.0 / fps
-                // 0.0–1.4 overview, 1.4 pick Calculus, 2.2 record, 6.4 stop, 7.4 lectures, 10.0 schedule, 12.4 overview
+                // 0.0–1.4 today, 1.4 pick Calculus, 2.2 record, 6.4 stop, 7.4 lectures, 10.0 schedule, 12.4 today
                 if elapsed >= 1.4 && elapsed < 1.4 + 1.0 / fps { window.demoChooseClass("Calculus") }
                 if elapsed >= 2.2 && !startedMic {
                     startedMic = true
@@ -4796,7 +4943,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if elapsed >= 6.4 && self.isRecording { window.demoStop() }
                 if elapsed >= 7.4 && elapsed < 7.4 + 1.0 / fps { window.show(.lectures); window.demoScrollTop() }
                 if elapsed >= 10.0 && elapsed < 10.0 + 1.0 / fps { window.show(.schedule); window.demoScrollTop() }
-                if elapsed >= 12.4 && elapsed < 12.4 + 1.0 / fps { window.show(.overview); window.demoScrollTop() }
+                if elapsed >= 12.4 && elapsed < 12.4 + 1.0 / fps { window.show(.today); window.demoScrollTop() }
                 snap()
                 if elapsed >= 14.2 {
                     timer.invalidate()

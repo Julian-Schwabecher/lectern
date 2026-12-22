@@ -150,11 +150,12 @@ run_speed() {
   seed_lecture
   MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$ROOT/transcribe_meetings.py" --write-index >/dev/null || true
   local script="$OUT/speed/script.txt"
-  print -l "page Overview" "page Jobs" "page Lectures" "open-lecture 0" "search derivative" "search " \
-    "page Schedule" "page Dictionary" "page Models" "page Integrations" "page Settings" "page Overview" \
+  print -l "page Today" "page Activity" "page Lectures" "open-lecture 0" "search derivative" "search " \
+    "page Schedule" "page Dictionary" "page Models" "page Integrations" "page Recording" "page General" "page Today" \
     > "$script"
-  "$BIN" --uitest-ui "$OUT/speed" --script "$script" --repeats 3 $SET
-  python3 - "$OUT/speed" <<'PY'
+  local code=0
+  "$BIN" --uitest-ui "$OUT/speed" --script "$script" --repeats 3 $SET || code=$?
+  python3 - "$OUT/speed" <<'PY' || code=1
 import json, statistics, sys
 from pathlib import Path
 root = Path(sys.argv[1])
@@ -175,6 +176,8 @@ for step, vals in by.items():
     summary.append({"step": step, "medianMs": med, "runs": vals})
 (root / "speed.json").write_text(json.dumps(summary, indent=2) + "\n")
 PY
+  (( code )) && cat "$OUT/speed/ui.txt" 2>/dev/null
+  return $code
 }
 
 need_build

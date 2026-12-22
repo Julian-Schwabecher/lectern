@@ -289,6 +289,6 @@ enum MenuBarPref {
 
     static var openReachableNote: String? {
         guard on(showKey), !orderedMembers().contains(openID) else { return nil }
-        return "Open Lectern is off the menu. The Dock icon and this window still open the app. Settings stays under Lectern → Settings… while the window is open."
+        return "Open Lectern is off the menu. The Dock icon still opens the app, and Lectern → Settings… still opens Settings."
     }
 }

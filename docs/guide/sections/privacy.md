@@ -16,7 +16,7 @@ With the defaults, a lecture stays on this Mac from the microphone to the transc
 - Canvas documents, once downloaded, stay in `Meetings/Canvas/` on this Mac.
 - A PDF or PowerPoint deck you attach to a recording stays on this Mac. Lectern uses it as extra context for that lecture.
 
-The Models page downloads the weights the current choice needs. That download is the model files, and it needs no Hugging Face token. A released Lectern also checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once an hour for a newer GitHub release. Those checks fetch an update feed. They do not send recordings.
+**Settings → Models** downloads the weights the current choice needs. That download is the model files, and it needs no Hugging Face token. A released Lectern also checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once an hour for a newer GitHub release. Those checks fetch an update feed. They do not send recordings.
 
 Lectern reads the calendars already in the macOS Calendar app, after it asks for access once. If `~/.config/google-calendar-mcp/` holds a Google Calendar MCP sign-in, Lectern reads your primary Google Calendar through Google's API instead. That is a calendar read, used for names and reminders.
 
@@ -27,10 +27,10 @@ Each of these is off until you turn it on.
 | Choice in the app | What leaves the Mac |
 |---|---|
 | More settings… → An always-on machine → Another machine | Audio goes over SSH to your own GPU machine for the accurate pass |
-| Models → Cloud clients | Audio for the assigned pass goes to that transcription API. Speaker labels still run on this Mac |
+| Settings → Models → Cloud clients | Audio for the assigned pass goes to that transcription API. Speaker labels still run on this Mac |
 | More settings… → Claude → Sort recordings with Claude Haiku | About 1,000 words of an unsorted transcript go to Claude Haiku, through the Claude Code CLI, and only when the folder and file name do not already name a class |
 | More settings… → Claude → Write study notes | The transcript's text goes to Claude to write study notes. The audio stays here |
-| Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac |
+| Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac |
 
 A GPU machine is a computer you name. The audio travels over SSH. A VPN such as Tailscale keeps it off the open internet. See [How transcription works](pipeline.html).
 

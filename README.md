@@ -31,7 +31,7 @@ Lectern is for students who bring a MacBook to class. You record from the menu b
 > **Mac only, for now.** Lectern is built around one MacBook that records and transcribes. There is no iPhone or iPad support at the moment.
 
 <p align="center">
-  <img src="docs/images/demo-poster.png" width="560" alt="Lectern recording a Calculus lecture: Overview shows the timer, pipeline health, and the next class">
+  <img src="docs/images/demo-poster.png" width="560" alt="Lectern recording a Calculus lecture: Today shows the running time, the marks, and the live transcript">
 </p>
 
 ## What it does
@@ -39,11 +39,11 @@ Lectern is for students who bring a MacBook to class. You record from the menu b
 - **Record from the menu bar.** One click, a global shortcut, or drop in an audio or video file you already have.
 - **A fast draft in seconds.** Speaker-labelled on this Mac, starting while you record.
 - **An accurate version overnight.** A second pass while the Mac is plugged in. Unclear stretches stay marked `[unclear]`.
-- **Course vocabulary.** Each class has a word list of known mishearings, such as `Toolman` → `Toulmin`. Dictionary lists those terms.
+- **Course vocabulary.** Each class has a word list of known mishearings, such as `Toolman` → `Toulmin`. **Settings → Dictionary** lists those terms.
 - **Sorted into the right class.** Timetable plus vocabulary. Unsure files stay unsorted. In one student's semester it filed 37 of 42 lectures correctly and left the other 5 unsorted.
 - **Reminds you to record.** A quiet banner when a class on your calendar starts.
 - **Read it in the app.** Search, play from a clicked word, copy with speaker and time. Spoken maths is shown as notation.
-- **Also included.** System-audio recording, one-off events, lecture names from Qwen3-0.6B, slide markers, attaching a PDF or PowerPoint deck to a recording, `.srt` subtitles, a transfer assistant for Otter and other transcription apps (**Open Lectern → Integrations**), and a watchdog if something stalls.
+- **Also included.** System-audio recording, one-off events, lecture names from Qwen3-0.6B, slide markers, attaching a PDF or PowerPoint deck to a recording, `.srt` subtitles, a transfer assistant for Otter and other transcription apps (**Settings → Integrations**), and a watchdog if something stalls.
 
 A transcript looks like this:
 
@@ -61,13 +61,13 @@ By default, **audio and transcripts never leave your Mac**. Recording, transcrip
 
 Some optional features send data off the Mac. Each is off until you turn it on:
 
-| Choice in More settings… | What leaves the Mac |
+| Choice in the app | What leaves the Mac |
 |---|---|
-| An always-on machine → Another machine | Audio goes over SSH to your own GPU machine for the accurate pass |
-| Models → Cloud clients | Audio for the assigned pass goes to that transcription API |
-| Claude → Sort recordings with Claude Haiku | ~1,000 words of an unsorted transcript go to Claude Haiku (via the [Claude Code](https://claude.com/claude-code) CLI) to pick its class |
-| Claude → Write study notes | The transcript's text goes to Claude to write study notes: summary, key terms, formulas, logistics, Anki cloze cards |
-| Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac |
+| More settings… → An always-on machine → Another machine | Audio goes over SSH to your own GPU machine for the accurate pass |
+| Settings → Models → Cloud clients | Audio for the assigned pass goes to that transcription API |
+| More settings… → Claude → Sort recordings with Claude Haiku | ~1,000 words of an unsorted transcript go to Claude Haiku (via the [Claude Code](https://claude.com/claude-code) CLI) to pick its class |
+| More settings… → Claude → Write study notes | The transcript's text goes to Claude to write study notes: summary, key terms, formulas, logistics, Anki cloze cards |
+| Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac |
 
 A PDF or PowerPoint deck you attach to a recording stays on this Mac. Lectern uses it as extra context for that lecture.
 
@@ -95,7 +95,7 @@ On first launch, **Set up…** asks where recordings go, which models to use, an
 
 **Keep the lid open while you record the microphone.** A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording. A lecture is recorded from this Mac's microphone, or a USB desk mic, even when AirPods are connected.
 
-Then add your classes. Copy a file from [`examples/vocab/`](examples/vocab/) into `iCloud Drive/Meetings/Vocab/`, rename it to the class (`Calculus.txt`), and edit its `@match:` line to the names you use on your calendar (`Calc, MATH101`). **Integrations → Canvas** can write those word lists from an access token.
+Then add your classes. Copy a file from [`examples/vocab/`](examples/vocab/) into `iCloud Drive/Meetings/Vocab/`, rename it to the class (`Calculus.txt`), and edit its `@match:` line to the names you use on your calendar (`Calc, MATH101`). **Settings → Integrations → Canvas** can write those word lists from an access token.
 
 The [docs](https://julian-schwabecher.github.io/lectern/guide/) cover recording modes, audio input, models, Canvas, importing from other apps, and every setting. The pages are also in [`docs/guide/`](docs/guide/). The full Markdown source is [`docs/GUIDE.md`](docs/GUIDE.md).
 

@@ -8,19 +8,19 @@
 
 Read, search, copy, and find the files Lectern writes for each lecture.
 
-A finished lecture is a Markdown transcript, JSON, and subtitles. The Lectures page in the app is the place to read it. Other tools should read the JSON; see [Transcript JSON](json.html) and [Transcript format](format.html). How the draft and the overnight pass write those files is on [How transcription works](pipeline.html).
+A finished lecture is a Markdown transcript, JSON, and subtitles. The app is the place to read it. Other tools should read the JSON; see [Transcript JSON](json.html) and [Transcript format](format.html). How the draft and the overnight pass write those files is on [How transcription works](pipeline.html).
 
 ## Reading in the app
 
-**Open Lectern → Lectures** lists every recording, newest first, including unsorted ones. Filter with **All classes** or one class, or **Unsorted**. Search by title, class, date, or the words that were spoken. While a draft is still being written, **Jobs** shows it; the top-right card offers **Open** when the transcript is ready.
+The sidebar has **All Lectures**, each class with its number of lectures, and **Unsorted** when something could not be placed. The list is newest first, under Today, Yesterday, Last 7 days, and then by month. Search in the toolbar by title, class, date, or the words that were spoken: the list then shows where in the lecture the words are, and the transcript marks them. While a draft is still being written, **Activity** shows it; the top-right card offers **Open** when the transcript is ready.
 
-Pick a recording to read the transcript in the window: speakers, times, slide lines, and marks. **Add slides…** attaches a PDF or PowerPoint deck to that recording, or **Slides…** adds another file or removes the deck. Spoken maths such as "x squared" or "a plus b all squared" is shown as notation. The Markdown and SRT stay the spoken words.
+Pick a recording to read the transcript in the window: speakers, times, slide lines, and marks. **Contents** on the right lists the chapters, your marks, and the questions students asked; click one to go there. In a narrow window the same list opens from its button. View → Bigger Text and Smaller Text change the size of the text. The buttons above the transcript are icons; hold the pointer over one to see its name. **Add slides…** attaches a PDF or PowerPoint deck to that recording, or **Slides…** adds another file or removes the deck. Spoken maths such as "x squared" or "a plus b all squared" is shown as notation. The Markdown and SRT stay the spoken words.
 
-Each recording has a **Draft** or **Final** badge, in the list and next to the title. Draft is the fast pass's text, which the accurate pass replaces when it runs. Final means the accurate pass wrote it, so it will not change. If the accurate pass is off, the draft is the finished transcript; see [How transcription works](pipeline.html).
+The line under the title ends with a **Draft** or **Final** badge; in the list, only a draft has one. Draft is the fast pass's text, which the accurate pass replaces when it runs. Final means the accurate pass wrote it, so it will not change. If the accurate pass is off, the draft is the finished transcript; see [How transcription works](pipeline.html).
 
-If the audio file is still on this Mac, **Play** plays it. A time in the transcript jumps there. Hover a word, then click it, to start playback from that word.
+If the audio file is still on this Mac, **Play** plays it. The timeline shows the chapters, your marks as dots, and in blue where a student speaks. Click it to go there; the text follows. A time in the transcript jumps there too. Hover a word, then click it, to start playback from that word. The buttons beside **Play** go back or forward 15 seconds, and **1×** changes the speed. The **Lecture** menu has the same with shortcuts, such as ⌥⌘P for play and ⌥⌘↓ for the next mark.
 
-**Notes** shows the study notes when they exist. Study notes are off until you tick **Write study notes** in More settings….
+A lecture with study notes has two tabs, **Transcript** and **Notes**. Study notes are off until you tick **Write study notes** in More settings….
 
 The Markdown looks like this:
 
@@ -45,7 +45,7 @@ Course recordings are named like `2026-10-19 15.28 Physics – Rotational kinema
 - then Lecture, Tutorial, or Practical, where the recording's own name said so (Otter's `LEC0101`, "Calc Tut");
 - then the topic, a 2–6-word title from Qwen3-0.6B when that model is on this Mac, or from the notes pass.
 
-**Settings → Naming scheme** is the editor. **Models → Naming scheme** shows the same choice. It picks how a generic lecture is named.
+**Settings → Recording → Naming scheme** is the editor. **Settings → Models → Naming scheme** shows the same choice. It picks how a generic lecture is named.
 
 - **Current** is the name above.
 - **Course and lecture number** writes names like `2026-10-19 MAT101 04`.
@@ -83,19 +83,19 @@ Lectures already on disk stay as they are. To apply the same cut to them, withou
 
 The first line only lists what would change. The files the second one replaces are kept in `Meetings/Replaced/questions/`, and Markdown you edited is skipped.
 
-Until the accurate pass, speakers stay as the draft labelled them. Draft vs Final is the badge on Lectures.
+Until the accurate pass, speakers stay as the draft labelled them. Draft vs Final is the badge under the title.
 
 ## Slides, marks, and notes
 
 ### Slide markers
 
-If you attached a PDF or PowerPoint deck to that recording (**Add slides…** while it is running, or later on Lectures), Lectern matches the lecture against those pages first. The files sit beside the audio as `<name>.slides/` and `<name>.slides.json`, and move with the recording into `Processed/`. An attached deck is matched on the fast draft as well as the accurate pass.
+If you attached a PDF or PowerPoint deck to that recording (**Add slides…** while it is running, or later on the lecture), Lectern matches the lecture against those pages first. The files sit beside the audio as `<name>.slides/` and `<name>.slides.json`, and move with the recording into `Processed/`. An attached deck is matched on the fast draft as well as the accurate pass.
 
 Otherwise `slides.py` matches the lecture, two minutes at a time, against every page of the course's PDFs in `Slides/`, `Resources/`, and `Other/` (syllabi, schedules, and other admin files are skipped). If that `@folder` has no such PDFs, it uses the PDFs saved from Canvas in `Meetings/Canvas/<class>/Slides/`. Wherever the lecture moves on to another page, it puts a line like `▸ Slides: class17preclass.pdf p. 9 · Rotational Kinematics` above that turn.
 
 Words that every lecture of the class uses ("notes", "example") do not count, and a lecture needs two strong matches before it gets any markers. A lecture whose slides are not in its course folder and has no attached deck gets none, rather than wrong ones.
 
-PDF pages need `pdftotext` (Homebrew `poppler`). PowerPoint decks are read from the slide XML, so they work without poppler. The extracted text is cached in `~/Library/Caches/meeting-transcriber-slides/`. An attached deck also gives the accurate model that deck's distinctive words as hotwords. Attach or remove a deck after the transcript exists and Lectures rewrites the markers from the turns already in the JSON (`./transcribe_meetings.py --slides lecture.json`).
+PDF pages need `pdftotext` (Homebrew `poppler`). PowerPoint decks are read from the slide XML, so they work without poppler. The extracted text is cached in `~/Library/Caches/meeting-transcriber-slides/`. An attached deck also gives the accurate model that deck's distinctive words as hotwords. Attach or remove a deck after the transcript exists and Lectern rewrites the markers from the turns already in the JSON (`./transcribe_meetings.py --slides lecture.json`).
 
 ### Chapter breaks
 
@@ -132,7 +132,7 @@ Unticking the box turns notes off. What leaves the Mac is on [Privacy](privacy.h
 
 Two recordings of one lecture (the menu bar app and a file you dropped in, say) are recognised after the accurate pass: same class, at least 10 minutes each, similar lengths, overlapping by at least half the shorter one.
 
-The clearer one (more words a minute, then fewer failed turns) stays in the course folder. The other is marked an alternate: a line in its header, and no notes. Its copy leaves the course folder, but it stays in iCloud `Transcripts/`. Lectures shows **Second recording** on that row.
+The clearer one (more words a minute, then fewer failed turns) stays in the course folder. The other is marked an alternate: a line in its header, and no notes. Its copy leaves the course folder, but it stays in iCloud `Transcripts/`. The list of lectures shows **Second recording** on that row.
 
 ## Files on disk
 
@@ -148,7 +148,7 @@ Until the accurate pass finishes, `<name>.json` is the fast draft. After that pa
 
 After processing, originals move to `Processed/`. Files that fail move to `Failed/`.
 
-**Show file** on Lectures lists the files that belong to that lecture and are still on this Mac: the transcript, the recording, notes, subtitles, JSON, and the copy in the course folder. Each item shows its path; pick one to reveal it in Finder.
+**Show file** (the folder icon above the transcript) lists the files that belong to that lecture and are still on this Mac: the transcript, the recording, notes, subtitles, JSON, and the copy in the course folder. Each item shows its path; pick one to reveal it in Finder.
 
 Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a rename, a redo, or an upgrade of the pass. Tools should key their own records on `id`, not on the file name. The contract is on [Transcript format](format.html).
 

@@ -671,12 +671,11 @@ final class NamingSchemeEditorWindow: NSObject, NSWindowDelegate {
     }
 
     private func build() {
-        let title = pageTitle("Naming scheme")
         let help = wrappingLabel("Build the lecture name as a string. Type anything that should stay the same, and drag in blocks such as Date or Content.",
                                  size: 12, color: .secondaryLabelColor)
         help.preferredMaxLayoutWidth = width - 48
         note.preferredMaxLayoutWidth = width - 48
-        let list = NSStackView(views: [title, help, editor.view, note])
+        let list = NSStackView(views: [help, editor.view, note])
         list.orientation = .vertical
         list.alignment = .leading
         list.spacing = 12
@@ -745,7 +744,7 @@ final class NamingSchemeEditorWindow: NSObject, NSWindowDelegate {
     /// Self-test: the window's text, and a picture of it.
     func dump(toText text: URL, image: URL) {
         sync()
-        var lines: [String] = []
+        var lines: [String] = [window.title]
         func walk(_ v: NSView) {
             if v.isHidden { return }
             if let t = v as? NSTextField { lines.append(t.stringValue); return }

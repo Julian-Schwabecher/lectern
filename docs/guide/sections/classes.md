@@ -24,7 +24,7 @@ Start from the examples in [`examples/vocab/`](https://github.com/Julian-Schwabe
 | `@remind: lectures, tutorials` | Which calendar events get a record reminder (default: lectures) |
 | `@noclass` | Vocabulary for a folder that is not a class. **One-off recording** writes this. |
 
-To add a class by hand, create `Vocab/<ClassName>.txt`. **Integrations → Canvas** can write one per class from that class's Canvas documents.
+To add a class by hand, create `Vocab/<ClassName>.txt`. **Settings → Integrations → Canvas** can write one per class from that class's Canvas documents.
 
 The Schedule page's **Class list** names the courses from the calendar or an uploaded schedule. Canvas courses stay on the Canvas card. **Record for class** reads the schedule list, not the word lists alone.
 
@@ -59,20 +59,20 @@ Content matching works better the more distinctive terms each vocab file has, so
 
 ### Dictionary
 
-**Open Lectern → Dictionary** shows one dictionary per class. Each class's terms live in `Meetings/Vocab/<Class>.txt`. The tab shows the terms Lectern gathered as wrapping chips grouped by source: Canvas documents, a syllabus, or a hand-edited word list.
+**Settings → Dictionary** (⌘,) shows one dictionary per class. Each class's terms live in `Meetings/Vocab/<Class>.txt`. The pane shows the terms Lectern gathered as wrapping chips grouped by source: Canvas documents, a syllabus, or a hand-edited word list.
 
 **Refresh from documents** reads that class's Canvas files, syllabus, or `@sources:` folder and adds new terms. **Open word list** opens the same file so it can still be edited by hand.
 
 ## Canvas
 
-**Open Lectern → Integrations → Canvas** can write the word lists from an access token.
+**Settings → Integrations → Canvas** can write the word lists from an access token.
 
 1. Paste the school's Canvas address in **Canvas URL**.
 2. In Canvas, go to Account → Settings → New Access Token, then paste the token.
 3. Click **Connect**. Lectern checks the token and lists the classes that token can see.
 4. Click **Make word lists**. Lectern pulls each class's syllabus, files, and pages onto this Mac and writes `Vocab/<course code>.txt` with `@match` names and the terms that appear in only that class.
 
-A word two classes share is left out. The Dictionary tab lists the terms. The documents themselves stay in `Meetings/Canvas/<class>/` (PDFs in `Slides/`, the rest in `Resources/`).
+A word two classes share is left out. **Settings → Dictionary** lists the terms. The documents themselves stay in `Meetings/Canvas/<class>/` (PDFs in `Slides/`, the rest in `Resources/`).
 
 The token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac. The token is kept in `~/Library/Application Support/Lectern/canvas-token.json` (readable only by you), and only after Canvas accepts it. A failed Connect leaves the URL and token in the fields.
 
@@ -99,7 +99,7 @@ The rules look, in order, at:
 2. **Content that matches one class's vocabulary clearly.** After the fast pass, the transcript is scored against every `Vocab/<Class>.txt`. The winner must beat the runner-up by 2× and score at least 0.8 itself. The score is vocabulary hits per 1,000 words, scaled down when fewer than 10 different terms are heard. Real lectures score a median of about 11.
 3. **What was said is semantically close to one class.** When the word list does not decide, the transcript is compared with each class's `@about` line and terms by the Mac's on-device sentence embedding. Nothing is uploaded. The nearest class is used only when it scores at least 0.55, leads the runner-up by 0.05, and is closer than a club meeting, a conference talk, or a deadline announcement.
 
-A recording whose name already contains the class is not re-sorted. **Record** with **Automatic** is the path that uses content matching.
+A recording whose name already contains the class is not re-sorted. **Record** with **New recording** is the path that uses content matching.
 
 If the timetable and the content each name a different class, the file is left unsorted. Unsorted files land in `Transcripts/` directly, and the log says why.
 

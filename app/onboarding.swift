@@ -983,7 +983,6 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private var fastPopup: NSPopUpButton?
     private var accuratePopup: NSPopUpButton?
     private var levelButtons: [NSButton] = []
-    private var modelBlurb: NSTextField?
     private var inTour = false
     private var tourStep = 0
     private var tourStage: TourStage?
@@ -1111,7 +1110,6 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         fastPopup = nil
         accuratePopup = nil
         levelButtons = []
-        modelBlurb = nil
         downloadCard = nil
         downloadCurrent = nil
         downloadSummary = nil
@@ -1695,7 +1693,7 @@ extension OnboardingWindow {
                                accessory: choiceCheck(row.on),
                                titleWeight: .medium)
             if row.enabled {
-                let choice = clickableRow(form, click: row.click)
+                let choice = clickableRow(form, chevron: false, click: row.click)
                 (choice as? ClickRow)?.chosen = row.on
                 card.add(choice, separatorInset: 48, minHeight: 48)
             } else {
@@ -1770,7 +1768,7 @@ extension OnboardingWindow {
         let rec = recommendedPair(catalog, host: setup.host)
         body.addArrangedSubview(wrap("The highlighted model is recommended for this Mac."))
         addChoiceCard(setupModelRows(catalog: catalog, recommended: rec))
-        body.addArrangedSubview(wrap("Parakeet, Qwen3-ASR, and the other models are on the Models page.", size: 12, color: .secondaryLabelColor))
+        body.addArrangedSubview(wrap("Parakeet, Qwen3-ASR, and the other models are in Settings → Models.", size: 12, color: .secondaryLabelColor))
     }
 
     /// Setup shows the model pairs, named by the models. The full catalog stays on Models.
@@ -1823,20 +1821,12 @@ extension OnboardingWindow {
                          click: { [weak self] in self?.applyModelPair(fast: fast, accurate: accurate) })
     }
 
-    private func modelBlurbText() -> String {
-        guard let catalog = loadModelCatalog() else { return "" }
-        let fast = catalog.fast.first { $0.id == setup.fastModel }
-        let acc = catalog.accurate.first { $0.id == setup.accurateModel }
-        let also = "Other pairs, or no accurate pass, are in the status window's menus: Parakeet, Qwen3-ASR, and Off."
-        return ([fast?.blurb, acc?.blurb].compactMap { $0 } + [also]).joined(separator: " ")
-    }
-
     private func fillSchedule() {
         body.addArrangedSubview(heading("Class schedule"))
-        body.addArrangedSubview(wrap("A class is a word list. If a lecture is on a calendar this Mac already has, Lectern can ask whether to record it. A photo, PDF or calendar file can be the schedule instead: upload it from the status window."))
-        choice("Use my calendar", "Ask a few minutes after a lecture starts. The status window sets how long after.",
+        body.addArrangedSubview(wrap("A class is a word list. If a lecture is on a calendar this Mac already has, Lectern can ask whether to record it. A photo, PDF or calendar file can be the schedule instead: upload it on the Schedule page."))
+        choice("Use my calendar", "Ask a few minutes after a lecture starts. Settings → Recording sets how long after.",
                on: setup.schedule == "calendar", action: #selector(pickSchedule(_:)), tag: 0)
-        choice("Not yet", "Add classes when you have them. Reminders can be turned on later in the status window.",
+        choice("Not yet", "Add classes when you have them. Reminders can be turned on later in Settings → Recording.",
                on: setup.schedule == "later", action: #selector(pickSchedule(_:)), tag: 1)
         choice("No classes", "Meetings only. No reminder before a class.",
                on: setup.schedule == "none", action: #selector(pickSchedule(_:)), tag: 2)
@@ -2109,7 +2099,6 @@ extension OnboardingWindow {
         let selected = recommendedLevelId(fast: setup.fastModel, accurate: setup.accurateModel,
                                           saved: setup.modelLevel.isEmpty ? nil : setup.modelLevel)
         for b in levelButtons { b.state = b.identifier?.rawValue == selected ? .on : .off }
-        modelBlurb?.stringValue = modelBlurbText()
         fit()
     }
 
@@ -2196,7 +2185,6 @@ extension OnboardingWindow {
         fastPopup = nil
         accuratePopup = nil
         levelButtons = []
-        modelBlurb = nil
         tourStage?.stop()
         body.arrangedSubviews.forEach { $0.removeFromSuperview() }
 

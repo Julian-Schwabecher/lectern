@@ -1,10 +1,9 @@
 // Missed classes: timetable slots that have already ended and have no matching recording.
 // The lookback is the current calendar month and the month before it, so the month view
-// can page back once. A slot with no end time uses the two-hour recording window Lectern
-// already uses for the class on now.
+// can page back once. A slot with no end time counts as on for two hours.
 import Foundation
 
-/// When the timetable has no end time: the window `currentSlot` already treats as the class.
+/// When the timetable has no end time, a class counts as on this long.
 let defaultLectureLength: TimeInterval = 2 * 3600
 /// A recording may start this long before the slot, matching Record for class.
 let missedMatchLead: TimeInterval = 25 * 60
@@ -21,14 +20,17 @@ struct LibraryRecording {
     let starts: [Date]
     /// The class time its sidecar names.
     let scheduled: Date?
+    /// The transcript made from it, when there is one.
+    let transcript: URL?
 
-    init(url: URL, start: Date?, names: [String], sidecar: [String: String]) {
+    init(url: URL, start: Date?, names: [String], sidecar: [String: String], transcript: URL? = nil) {
         self.url = url
         self.start = start
         self.names = names
         self.sidecar = sidecar
         starts = [start, recordingStart(fromName: url.lastPathComponent)].compactMap { $0 }
         scheduled = sidecar["scheduled_start"].flatMap(parseFlexibleDate)
+        self.transcript = transcript
     }
 
     /// Saved by plain Record outside any class: "2026-11-04 13.57 Meeting". It says nothing about the class.
@@ -79,6 +81,33 @@ func slotClose(_ slot: ClassSlot) -> Date {
 
 func slotEnded(_ slot: ClassSlot, now: Date) -> Bool {
     now >= slotClose(slot)
+}
+
+/// The class or known event on now. With two at once it is the one that started last, so Record, the reminder and
+/// Today all name the same one.
+func slotOnNow(_ slots: [ClassSlot], now: Date = Date()) -> ClassSlot? {
+    slots.filter { $0.start <= now && !slotEnded($0, now: now) }.max { $0.start < $1.start }
+}
+
+/// The slot of a class to record under: on now, else 25 min before its start to 2 h after, else the nearest that day.
+func slotForRecording(named name: String, in slots: [ClassSlot], now: Date = Date()) -> ClassSlot? {
+    let own = slots.filter { $0.className == name || $0.course == name }
+    if let on = slotOnNow(own, now: now) { return on }
+    let close = own.filter {
+        let dt = now.timeIntervalSince($0.start)
+        return dt >= -missedMatchLead && dt < 2 * 3600
+    }
+    return close.max { $0.start < $1.start } ?? own.filter { Calendar.current.isDate($0.start, inSameDayAs: now) }
+        .min { abs($0.start.timeIntervalSince(now)) < abs($1.start.timeIntervalSince(now)) }
+}
+
+/// Whether a choice made by hand on Today still counts. It ends with the day, with its own class, and when another class starts.
+func pickHolds(_ name: String, since picked: Date, slots: [ClassSlot], now: Date = Date()) -> Bool {
+    guard Calendar.current.isDate(picked, inSameDayAs: now) else { return false }
+    return !slots.contains { slot in
+        let turn = slot.className == name ? slotClose(slot) : slot.start
+        return turn > picked && turn <= now
+    }
 }
 
 func inMissedLookback(_ slot: ClassSlot, now: Date) -> Bool {
@@ -157,6 +186,22 @@ private let localDateFormatters: [DateFormatter] =
         return f
     }
 
+private let stampFormattersLock = NSLock()
+private var stampFormatters: [String: DateFormatter] = [:]
+
+/// The formatter `stamp` uses for this format, made once.
+func stampFormatter(_ format: String) -> DateFormatter {
+    stampFormattersLock.lock()
+    defer { stampFormattersLock.unlock() }
+    if let kept = stampFormatters[format] { return kept }
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.timeZone = .autoupdatingCurrent
+    f.dateFormat = format
+    stampFormatters[format] = f
+    return f
+}
+
 func parseFlexibleDate(_ text: String) -> Date? {
     let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !s.isEmpty else { return nil }
@@ -207,15 +252,25 @@ func recordingStartLinesUp(_ start: Date, slot: ClassSlot) -> Bool {
 }
 
 /// Sidecar from the recorder, or start time and class name without one. `wanted` is `slotIdentityNames(slot)`,
-/// read once per class because it opens the word lists. A sidecar for another slot on the timetable is
-/// final (`elsewhere`), so a tutorial does not clear the lecture before it. A sidecar for a slot the
-/// timetable no longer has, such as a corrected start time, falls back to name and time.
-func recordingMatches(_ recording: LibraryRecording, slot: ClassSlot, wanted: [String], elsewhere: Bool = false) -> Bool {
+/// read once per class because it opens the word lists. A sidecar for a slot the timetable no longer has, such as
+/// a corrected start time, falls back to name and time. So does the kind "none", which New recording writes.
+func recordingMatches(_ recording: LibraryRecording, slot: ClassSlot, wanted: [String]) -> Bool {
     if sidecarMatches(recording.sidecar, scheduled: recording.scheduled, slot: slot) { return true }
-    if elsewhere { return false }
-    if let kind = recording.sidecar["kind"], !kind.isEmpty, kind != slot.kind { return false }
+    if let kind = recording.sidecar["kind"], !kind.isEmpty, kind != "none", kind != slot.kind { return false }
     guard recording.starts.contains(where: { recordingStartLinesUp($0, slot: slot) }) else { return false }
     return recording.unnamed || recordingNamesClass(recording, wanted: wanted)
+}
+
+/// How far the recording's start is from the start of the class.
+private func startGap(_ recording: LibraryRecording, _ slot: ClassSlot) -> TimeInterval {
+    recording.starts.map { abs($0.timeIntervalSince(slot.start)) }.min() ?? .infinity
+}
+
+/// The one slot this recording is of: the one its sidecar names, so a tutorial does not clear the lecture before it, else the nearest that fits.
+func slotIndex(of recording: LibraryRecording, slots: [ClassSlot], wanted: [[String]]) -> Int? {
+    slots.firstIndex { sidecarMatches(recording.sidecar, scheduled: recording.scheduled, slot: $0) }
+        ?? slots.indices.filter { recordingMatches(recording, slot: slots[$0], wanted: wanted[$0]) }
+            .min { startGap(recording, slots[$0]) < startGap(recording, slots[$1]) }
 }
 
 func activeRecordingCovers(_ active: ActiveLecture?, slot: ClassSlot, wanted: [String]) -> Bool {
@@ -305,12 +360,20 @@ private func readTranscript(_ url: URL, folder: String) -> ReadTranscript? {
 /// Reads files, so call it off the main thread.
 func libraryRecordings(root: URL = meetingsDir) -> [LibraryRecording] {
     var out: [LibraryRecording] = []
-    var seen = Set<String>()
+    var seen: [String: Int] = [:]
     func add(_ rec: LibraryRecording) {
-        let key = rec.url.path
-        if seen.contains(key) { return }
-        seen.insert(key)
-        out.append(rec)
+        // Listing a folder can put /private in front of the same path.
+        let key = rec.url.path.hasPrefix("/private/") ? String(rec.url.path.dropFirst(8)) : rec.url.path
+        guard let i = seen[key] else {
+            seen[key] = out.count
+            out.append(rec)
+            return
+        }
+        guard rec.transcript != nil else { return }
+        // Its transcript also says which class it was sorted into.
+        let old = out[i]
+        out[i] = LibraryRecording(url: old.url, start: rec.start ?? old.start, names: old.names + rec.names,
+                                  sidecar: rec.sidecar.isEmpty ? old.sidecar : rec.sidecar, transcript: rec.transcript)
     }
     for name in ["Inbox", "Processed", "Failed"] {
         let folder = root.appendingPathComponent(name)
@@ -326,7 +389,7 @@ func libraryRecordings(root: URL = meetingsDir) -> [LibraryRecording] {
             add(LibraryRecording(url: url, start: start, names: names, sidecar: sidecar))
         }
     }
-    let transcripts = root.appendingPathComponent("Transcripts")
+    let transcripts = root.appendingPathComponent("Transcripts"), real = root.resolvingSymlinksInPath()
     for url in walkFiles(transcripts) where url.pathExtension == "json" && !url.lastPathComponent.hasSuffix(".fast.json")
         && url.lastPathComponent != "index.json" && !url.lastPathComponent.hasSuffix(".slot.json") {
         let folder = url.deletingLastPathComponent().lastPathComponent
@@ -335,20 +398,18 @@ func libraryRecordings(root: URL = meetingsDir) -> [LibraryRecording] {
         let audioGuess = url.deletingPathExtension().appendingPathExtension("m4a")
         let beside = loadSlotSidecar(audioGuess)
         if sidecar.isEmpty { sidecar = beside }
+        let audio = read.audio.hasPrefix("/") ? URL(fileURLWithPath: read.audio) : real.appendingPathComponent(read.audio)
+        let side = read.audio.isEmpty ? [:] : loadSlotSidecar(audio)
+        if sidecar.isEmpty { sidecar = side }
         var names = read.names
         names += beside.values
         let start = sidecar["scheduled_start"].flatMap(parseFlexibleDate)
             ?? read.started
             ?? recordingStart(fromName: url.lastPathComponent)
-        add(LibraryRecording(url: url, start: start, names: names, sidecar: sidecar))
-        if !read.audio.isEmpty {
-            let audio = read.audio
-            let audioURL = audio.hasPrefix("/") ? URL(fileURLWithPath: audio) : root.appendingPathComponent(audio)
-            if FileManager.default.fileExists(atPath: audioURL.path) {
-                let side = loadSlotSidecar(audioURL)
-                add(LibraryRecording(url: audioURL, start: start ?? recordingStart(fromName: audioURL.lastPathComponent),
-                                     names: names, sidecar: side.isEmpty ? sidecar : side))
-            }
+        add(LibraryRecording(url: url, start: start, names: names, sidecar: sidecar, transcript: url))
+        if !read.audio.isEmpty, FileManager.default.fileExists(atPath: audio.path) {
+            add(LibraryRecording(url: audio, start: start ?? recordingStart(fromName: audio.lastPathComponent),
+                                 names: names, sidecar: side.isEmpty ? sidecar : side, transcript: url))
         }
     }
     return out
@@ -371,31 +432,66 @@ func mergedSlots(_ slots: [ClassSlot]) -> [ClassSlot] {
 /// Lectern was first opened here: classes before that, and before the first recording, are not missed.
 func missedClasses(timetable: [ClassSlot], recordings: [LibraryRecording], now: Date = Date(),
                    since: Date? = nil, active: ActiveLecture? = nil, dir: URL = vocabDir) -> [ClassSlot] {
+    scanClasses(timetable: timetable, recordings: recordings, now: now, since: since, active: active, dir: dir).missed
+}
+
+/// The classes that ended with no recording, and the keys of those that have one.
+struct ClassScan: Equatable {
+    var missed: [ClassSlot] = []
+    var recorded: Set<String> = []
+    /// The transcript of each class that has one, by the key of its slot.
+    var transcripts: [String: URL] = [:]
+    /// Every class it looked for. Until a class is in here, nothing is known about its recording.
+    var looked: Set<String> = []
+}
+
+func scanClasses(timetable: [ClassSlot], recordings: [LibraryRecording], now: Date = Date(),
+                 since: Date? = nil, active: ActiveLecture? = nil, dir: URL = vocabDir) -> ClassScan {
     let matched = matchClasses(timetable: timetable, recordings: recordings, dir: dir)
     let floor = since.map { first in
         Calendar.current.startOfDay(for: ([first] + recordings.compactMap(\.start)).min() ?? first)
     }
-    return matched.filter { slot, recorded, wanted in
+    let missed = matched.filter { slot, recorded, wanted, _ in
         guard !recorded, slotEnded(slot, now: now), inMissedLookback(slot, now: now) else { return false }
         if let floor, slot.start < floor { return false }
         return !activeRecordingCovers(active, slot: slot, wanted: wanted)
     }.map(\.slot)
+    var scan = ClassScan(missed: missed)
+    for (slot, recorded, _, transcript) in matched {
+        let key = slot.key
+        if recorded || slotEnded(slot, now: now) { scan.looked.insert(key) }   // a class still ahead is looked up once it is over
+        if recorded { scan.recorded.insert(key) }
+        scan.transcripts[key] = transcript
+    }
+    return scan
 }
 
-/// Every slot, whether a recording covers it, and the names that mean its class.
+/// Every slot, whether a recording covers it, the names that mean its class, and the transcript of that recording.
 func matchClasses(timetable: [ClassSlot], recordings: [LibraryRecording],
-                  dir: URL = vocabDir) -> [(slot: ClassSlot, recorded: Bool, wanted: [String])] {
+                  dir: URL = vocabDir) -> [(slot: ClassSlot, recorded: Bool, wanted: [String], transcript: URL?)] {
     let slots = mergedSlots(timetable)
     guard !slots.isEmpty else { return [] }
     var names: [String: [String]] = [:]
-    let placed = recordings.map { rec in
-        (rec, slots.contains { sidecarMatches(rec.sidecar, scheduled: rec.scheduled, slot: $0) })
-    }
-    return slots.map { slot in
+    let wanted = slots.map { slot -> [String] in
         let key = "\(slot.className)|\(slot.course)|\(slot.kind)"
-        let wanted = names[key] ?? slotIdentityNames(slot, dir: dir)
-        names[key] = wanted
-        return (slot, placed.contains { recordingMatches($0.0, slot: slot, wanted: wanted, elsewhere: $0.1) }, wanted)
+        let known = names[key] ?? slotIdentityNames(slot, dir: dir)
+        names[key] = known
+        return known
+    }
+    var found = [[LibraryRecording]](repeating: [], count: slots.count)
+    for rec in recordings {
+        if let i = slotIndex(of: rec, slots: slots, wanted: wanted) { found[i].append(rec) }
+    }
+    return slots.indices.map { i in
+        // Two recordings of one class: the one that started nearest to it, then the first by name.
+        // The time in the name, because a sidecar puts the class's own time in `start`.
+        func gap(_ r: LibraryRecording) -> TimeInterval {
+            recordingStart(fromName: r.url.lastPathComponent).map { abs($0.timeIntervalSince(slots[i].start)) } ?? .infinity
+        }
+        let best = found[i].filter { $0.transcript != nil }.min {
+            (gap($0), $0.url.lastPathComponent) < (gap($1), $1.url.lastPathComponent)
+        }
+        return (slots[i], !found[i].isEmpty, wanted[i], best?.transcript)
     }
 }
 
@@ -467,15 +563,25 @@ func selftestMissed(_ folder: URL, out: URL) {
     let root = folder.appendingPathComponent("meetings")
     let began = ProcessInfo.processInfo.systemUptime
     let recordings = libraryRecordings(root: root)
-    let missed = missedClasses(timetable: slots, recordings: recordings, now: now,
-                               since: (obj["since"] as? String).flatMap(parseFlexibleDate), active: active)
+    let scan = scanClasses(timetable: slots, recordings: recordings, now: now,
+                           since: (obj["since"] as? String).flatMap(parseFlexibleDate), active: active)
+    let picks = (obj["picks"] as? [[String: String]] ?? []).map { pick -> Bool in
+        func date(_ key: String) -> Date? { pick[key].flatMap(parseFlexibleDate) }
+        return pickHolds(pick["name"] ?? "", since: date("at") ?? now, slots: slots, now: date("now") ?? now)
+    }
     let matched = matchClasses(timetable: slots, recordings: recordings).filter(\.recorded).map(\.slot)
     let payload: [String: Any] = [
         "seconds": ProcessInfo.processInfo.systemUptime - began,
         "recordings": recordings.count,
-        "missed": missed.map { ["key": $0.key, "className": $0.className, "label": $0.label] },
+        "missed": scan.missed.map { ["key": $0.key, "className": $0.className, "label": $0.label] },
         "matched": matched.map(\.key),
+        "transcripts": mergedSlots(slots).compactMap { slot in scan.transcripts[slot.key].map { "\(slot.key): \($0.lastPathComponent)" } },
+        "recordFor": (obj["recordNamed"] as? String).flatMap { slotForRecording(named: $0, in: slots, now: now)?.key } ?? "",
+        "picks": picks,
         "forward": forwardSlots(from: slots, now: now).map(\.key),
+        "lines": forwardSlots(from: slots, now: now).map { slotLine($0, now: now) },
+        "onNow": slotOnNow(slots, now: now)?.key ?? "",
+        "todayLines": forwardSlots(from: slots, now: now).map { slotLine($0, now: now, today: true) },
         "lookback": "month",
         "lookbackStart": stamp(missedLookbackStart(now), "yyyy-MM-dd"),
     ]

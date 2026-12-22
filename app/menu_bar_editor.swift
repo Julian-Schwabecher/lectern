@@ -122,8 +122,7 @@ final class MenuBarEditorWindow: NSObject, NSWindowDelegate {
     }
 
     private func build() {
-        let title = pageTitle("Menu bar")
-        let list = NSStackView(views: [title, editor])
+        let list = NSStackView(views: [editor])
         list.orientation = .vertical
         list.alignment = .leading
         list.spacing = 12
@@ -191,7 +190,7 @@ final class MenuBarEditorWindow: NSObject, NSWindowDelegate {
     /// Self-test: the window's text, and a picture of it.
     func dump(toText text: URL, image: URL) {
         sync()
-        var lines: [String] = []
+        var lines: [String] = [window.title]
         func walk(_ v: NSView) {
             if v.isHidden { return }
             if let t = v as? NSTextField { lines.append(t.stringValue); return }

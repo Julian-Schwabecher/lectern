@@ -11,7 +11,7 @@ speaker labels whenever it's awake.
 Recording, transcription and speaker labelling all run on the Mac, and the audio
 never leaves your own iCloud, unless you name a GPU machine in More settings… (`ACCURATE_HOST`):
 then the accurate pass runs there, and the audio goes there over SSH. A cloud client
-on the Models page is the other way audio can leave: the pass you assign it to is
+in **Settings → Models** is the other way audio can leave: the pass you assign it to is
 sent to that API, and speaker labels still run on this Mac.
 
 Two optional steps call out, and both are off unless you tick them on the Claude page of
@@ -21,7 +21,7 @@ only for recordings whose folder and file name don't already name a class), and 
 (`NOTES=1`: the transcript's text goes to Claude). With the defaults, sorting uses
 the timetable and word lists alone and nothing leaves the Mac.
 
-**Integrations → Canvas** is another optional call: the access token goes to your school's
+**Settings → Integrations → Canvas** is another optional call: the access token goes to your school's
 Canvas, and Lectern reads your classes and their documents to write the word lists.
 The documents stay on this Mac.
 
@@ -80,7 +80,7 @@ cd lectern
 
 A released Lectern checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once
 an hour and installs a newer GitHub release by itself. The relaunch waits until the current
-recording has been saved. **Check for Updates…** on the Settings page, and in the Lectern menu, checks immediately.
+recording has been saved. **Check for Updates…** in **Settings → General**, and in the Lectern menu, checks immediately.
 The update prompt shows that version's release notes, and an up-to-date check can open the
 full notes. Write those notes in `docs/releases/<version>.md` first.
 `app/release.sh 0.0.12 11` builds `Lectern-0.0.12.zip` and `Lectern-0.0.12.dmg`, signs the zip with the Sparkle key in the login
@@ -93,7 +93,7 @@ on launch and points them at the pipeline in its own bundle. After the app is bu
 its private Python and ffmpeg. Set up… downloads the models. An agent that already exists keeps
 its settings. A folder already chosen in Set up… is the folder those agents use.
 
-Everything else is a choice in the app (**Open Lectern** in the menu bar):
+Everything else is a choice in the app (the **Lectern** menu, or **Settings → General**):
 - **Set up…**: where recordings go, which models, and whether to wake this Mac at 1:30 for the
   more accurate pass. That pass runs only while the Mac is plugged in. The first time, the page
   follows a short tour of how a timetable gets in and how a recording becomes a transcript.
@@ -152,7 +152,7 @@ Settings → Privacy & Security → Full Disk Access and add the agent's Python
 ### Lectern.app (Dock and menu bar)
 
 The app icon is a glass lectern on a warm tile: a desk, a column and a base plate,
-each white at a different opacity. **Settings → App icon** shows the colour in use; open
+each white at a different opacity. **Settings → General → App icon** shows the colour in use; open
 it for the nine colours: Amber (the one it ships with), Coral, Red, Plum, Indigo, Teal,
 Green, Navy and Graphite. Each comes on a light tile and on a dark one, where the lectern
 takes the colour. **Appearance** under the colours is Light, Dark, or on macOS 26 and
@@ -177,8 +177,8 @@ A mic icon in the menu bar. Click it → **Record** starts at once, or **Record 
 names it after the class. That list is the classes on the calendar, or on an uploaded schedule,
 written to `class-list.json` when the schedule is read. If a class or known event is on now,
 that names the recording. Otherwise the transcript is named from what was said, and a course
-recording is filed by the class. **One-off** on the Record card, and **One-off recording**
-on the status menu, start a career fair, a guest talk, or anything that isn't a class. The file lands in
+recording is filed by the class. **One-off recording**, on the status menu and in the
+class menu on **Today**, starts a career fair, a guest talk, or anything that isn't a class. The file lands in
 `Inbox/One-off/` unless a known event is on now, so the transcript is never sorted into a
 course. The first one-off writes `Vocab/One-off.txt` with `@noclass`. After a named event
 has been recorded, a calendar title that names it gets the same record reminder as a lecture.
@@ -186,81 +186,94 @@ has been recorded, a calendar title that names it gets the same record reminder 
 microphone and not the whole Mac mix, so a class in a browser or a call on
 headphones lands in the same Inbox. Lectern asks which app to capture. While either mode is recording, the icon turns into a red
 dot with the elapsed time; system audio also shows `Mac` beside the time, and the
-menu names the mode. **Settings → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open **Customize menu…** to edit which commands the menu offers. Click → **Stop & save** and the file lands in `Inbox/`, where
+menu names the mode. **Settings → General → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open **Customize menu…** to edit which commands the menu offers. Click → **Stop & save** and the file lands in `Inbox/`, where
 the transcriber picks it up within minutes. While recording, the menu also offers
 three marks: **Didn't follow**, **This matters**, and **Deadline**. Each mark is a
 timestamp written beside the audio as `<name>.marks.json`. The idle menu is
-otherwise Record, **Record system audio**, **One-off recording**, **Open Lectern** and **Quit**.
+otherwise **Record**, **Record system audio**, **Record for class**, **One-off recording**, **Open Lectern** and **Quit**.
 Schedule, settings, folders, the log and running the accurate pass by hand are in the app.
 
-**Open Lectern** (⌘,) opens the app: a sidebar of pages beside grouped settings, with
-**Record** in the toolbar (it turns into **Stop** while recording, and the window's subtitle
-shows the elapsed time). While recording, the Record card also has the three marks. On macOS 26 and later the sidebar, toolbar and buttons are Liquid
-Glass; older macOS gets the same layout in the previous look. The menu bar of the app
-(**File**, **View**, **Lectern → Settings…**) is there while the window is open. **File → Record**
-is ⌘R, and only works while Lectern is the front app. **Settings → Hotkeys** can set a
+**Open Lectern** opens the app. The sidebar has **Today**, **Schedule** and **Activity**, then
+the lectures: **All Lectures**, one row per class with its colour and how many there are, and
+**Unsorted**. Search is in the toolbar, and so is the red **Record** on every page but **Today**,
+which has its own. In the toolbar, Record's arrow lists the classes, and it turns into **Stop**
+while recording. Everything you set once is in **Lectern → Settings…**
+(⌘,), a window with five panes: **General**, **Recording**, **Models**, **Dictionary** and
+**Integrations**. On macOS 26 and later the sidebar, toolbar and buttons are Liquid
+Glass; older macOS gets the same layout in the previous look. **File → Record**
+is ⌘R, and only works while Lectern is the front app. **Settings → Recording → Hotkeys** can set a
 global shortcut that starts a microphone recording while another app is in front; the same
 shortcut stops and saves if a recording is already running. The status
-item stays **Record**, **Record system audio**, **One-off recording**, **Open Lectern** and **Quit**.
+item stays **Record**, **Record system audio**, **Record for class**, **One-off recording**, **Open Lectern** and **Quit**.
 
-- **Overview:** the hub. The top line is **Recording**, the next class, **All good**,
-  or the problems `watchdog.sh --dry-run` finds (the same check that notifies).
-  A **Record** card (leave the class on Automatic, or pick one; **One-off**
-  starts a one-off recording for a career fair or anything that isn't a class; **Record system audio**
-  captures one app playing on this Mac). While a lecture is recording, the card also shows how far
-  the live draft has got, and **Add slides…** attaches a PDF or PowerPoint deck to that
-  recording. **In flight** is a short count of what waits in the Inbox, drafts
-  waiting for the accurate pass, failed recordings, where that pass runs, and when the
-  transcriber last ran. **Today** lists the rest of today's classes, each with **Record**.
-  **Missed** is a month calendar of slots that have ended with no recording.
-  Days with a gap are marked. Click a day, then **Add recording…** to put a classmate's
-  file in the Inbox for that slot. A class still in progress, or one whose recording is
-  still running, is not listed.
-  Drop audio or video on Overview to put it in the Inbox; a photo, PDF, or calendar file is
-  still read as a timetable. Attach lecture slides with **Add slides…**, not by dropping a
-  PDF on Overview. Buttons open the
-  Transcripts and Inbox folders and the log, and run the accurate pass now (with a GPU host
-  set, that starts the nightly agent, which knows the host). While that pass is running,
-  Overview shows **Active job**, and the line at the top follows the lecture it is on.
-  When it finishes, that line says what happened, including a draft skipped because its
-  recording is missing.
-- **Jobs:** what is processing now (the live draft, the fast draft, the accurate pass,
+- **Today:** one card to record with, then the day's classes. The card names the class that is
+  on, or says what is next. The class is a menu (another class, **New recording**, or **One-off
+  recording**), and the menu under it picks the microphone or one app on this Mac. While a
+  lecture records, the card shows the running time, the sound arriving, the three marks
+  (⌥⌘1, ⌥⌘2, ⌥⌘3) and the words as they are transcribed. **Add slides…** attaches a PDF or
+  PowerPoint deck to that recording, and **Stop & save** ends it. Under the card, a class that
+  was recorded opens its transcript, and one that ended with no recording offers **Add
+  recording…**, for a classmate's file. A class still in progress, or one whose recording is
+  still running, is not counted as missed. A problem `watchdog.sh --dry-run` finds (the same
+  check that notifies) is a line at the top of the page.
+- **Schedule:** the week, each class in its own colour. Click a class that was recorded to open
+  its transcript; a dashed outline is a class with no recording, and clicking it adds one. The
+  arrows move between last month and the next two weeks. Below the week are **Missed** (slots
+  that ended with no recording), the **Class list** (each course with its code, weekly times and
+  rooms), and **Timetable**, which says where the class times come from. Drop a photo, PDF or
+  calendar file on the window, upload or paste one, or go back to the calendar.
+  **Clear schedule** forgets the upload and the class times: no reminders until you upload
+  or paste a schedule, or choose **Use calendar** (the calendar isn't read in the meantime).
+  A successful import shows the lecture schedule and the classes it detected. The start of classes and the end of classes can be set there. Click a cell to correct a lecture the photo got wrong, or to add one it missed. After that window closes, **Show** on the **Lecture schedule** row opens it again.
+  **Google Calendar…** connects Google Calendar and can add a repeating event as a lecture of one class, even when the event title is not one of that class's `@match:` names.
+- **Activity:** what is processing now (the live draft, the fast draft, the accurate pass,
   and jobs on a GPU host), what is waiting in the Inbox or for the accurate pass, and
   what failed. A running draft or accurate pass lists its steps, such as transcribing,
-  labeling speakers, and writing the transcript. While a draft is running, a card at the
+  labeling speakers, and writing the transcript. The accurate pass's row says where and when it
+  runs, and **Run now** starts it by hand; with a GPU host set, that starts the nightly agent,
+  which knows the host. After **Run now**, a line on the page says that the pass is running and,
+  when it is done, how it ended: how many drafts it replaced, or that it had no recording for a draft.
+  **Last run** is when the accurate pass last ran. While a draft is running, a card at the
   top right of the window names the current step; when the draft transcript is ready,
   that card offers **Open**.
-- **Lectures:** every recording, newest first, including unsorted ones. Pick one to read
-  the transcript in the window: speakers, times, slide lines and marks. **Add slides…**
+- **All Lectures:** every recording, newest first, under Today, Yesterday, Last 7 days, and then
+  by month, including unsorted ones. A class in the sidebar lists only its own. Pick a lecture to
+  read it in the window: speakers, times, slide lines and marks.
+  **Transcript** and **Notes** take turns in the same place; Notes is there when study
+  notes exist. The buttons beside them are icons; hold the pointer over one to see its name. **Add slides…**
   attaches a PDF or PowerPoint deck to that recording, or **Slides…** adds another file
   or removes the deck. Spoken maths
-  such as “x squared” or “a plus b all squared” is shown as notation. Search by title,
-  class, or the words that were spoken. **Notes** shows the study notes when they exist. If the audio file is still on
-  this Mac, **Play** plays it, a time in the transcript jumps there, and hovering a word
-  then clicking it starts playback from that word. Copying a selection writes the
+  such as “x squared” or “a plus b all squared” is shown as notation. If the audio file is
+  still on this Mac, a player sits above the text: play, 15 seconds back or forward, the speed,
+  and a timeline with the chapters, your marks as dots, and in blue where a student speaks. A time
+  in the transcript jumps there, and clicking a word plays from that word. **Contents** (⌃⌘C)
+  lists the chapters, your marks, and the questions students asked; click one to go there.
+  Copying a selection writes the
   speaker and timestamp with the text, as `**Instructor** [00:00]: …`. **Show file** lists the files that
   belong to that lecture and are still on this Mac: the transcript, the recording, notes,
   subtitles, JSON, and the copy in the course folder. Each item shows its path; pick one
   to reveal it in Finder.
-  Each recording has a **Draft** or **Final** badge, in the list and next to the title.
+  Search (⌥⌘F) looks in titles, classes and the words that were spoken, and shows the sentence
+  it found; **Edit → Find in Transcript…** (⌘F) searches the open one.
+  The line under the title says **Draft** or **Final**.
   Draft is the fast pass's text, which the accurate pass replaces when it runs; Final means
   the accurate pass wrote it, so it won't change. To use a transcript in another app:
-  **Copy** (the page icon) puts its Markdown on the clipboard, or the notes' Markdown while
+  **Copy** (⇧⌘C) puts its Markdown on the clipboard, or the notes' Markdown while
   the notes are showing. **Share** (the arrow icon) hands the `.md` file to the share menu
   (Mail, Messages, AirDrop, Notes and so on). Dragging a row out of the list drops the
   transcript's `.md` file into Finder, an editor or a chat; a recording with no `.md` drags
   its JSON.
-- **Schedule:** where the class times come from and the next class. The class list
-  names the courses from the calendar or an uploaded schedule. **Missed** is the same
-  month calendar as Overview. Drop a photo, PDF or
-  calendar file on the window, upload or paste one, or go back to the calendar.
-  **Clear schedule** forgets the upload and the class times: no reminders until you upload
-  or paste a schedule, or choose **Use calendar** (the calendar isn't read in the meantime).
-  A successful import shows the lecture schedule and the classes it detected. The start of classes and the end of classes can be set there. Click a cell to correct a lecture the photo got wrong, or to add one it missed. After that window closes, **Lecture schedule** on the Schedule card opens it again.
-  **Google Calendar…** connects Google Calendar and can add a repeating event as a lecture of one class, even when the event title is not one of that class's `@match:` names.
+
+Drop audio or video anywhere on the window to put it in the Inbox, or choose it with **File →
+Add Recording or Timetable…** (⌘O); a photo, PDF, or calendar file is read as a timetable.
+Attach lecture slides with **Add slides…**, not by dropping a PDF. The Transcripts and Inbox
+folders and the log open from the **File** menu.
+
+In **Settings**:
+
 - **Dictionary:** one dictionary per class. Each class's terms live in
   `Meetings/Vocab/<Class>.txt`, which is the list a lecture of that class uses
-  when it is parsed. The tab shows the terms Lectern gathered as wrapping chips
+  when it is parsed. The pane shows the terms Lectern gathered as wrapping chips
   grouped by source: Canvas documents, a syllabus, or a hand-edited word list.
   **Refresh from documents** reads that class's Canvas
   files, syllabus, or `@sources:` folder and adds new terms. **Open word list**
@@ -278,16 +291,17 @@ item stays **Record**, **Record system audio**, **One-off recording**, **Open Le
   New Access Token), lists the classes that token can see, and writes a word list per class
   from the syllabus, files and pages. A word two classes share is left out.
   The class list can collapse. **Remove** drops a Canvas course that is not a class.
-- **Settings:** the audio input, its volume, recording quality, a global shortcut that starts a
-  recording, the menu bar (show it, its icon, the recording
-  display, and **Customize menu…** for the idle and recording menus), whether this Mac asks to record when a class starts,
+- **Recording:** the audio input, its volume, recording quality, a global shortcut that starts a
+  recording, whether this Mac asks to record when a class starts,
   how long after the start it asks (10 minutes by default), and **Naming scheme**
   for lecture names. **Edit naming scheme…** opens an editor where the name is a string: type static text and drag in blocks such as Date or Content. **Automatic** uses this
   Mac's microphone, or a desk mic, while AirPods are connected. A named input is used
   until it is unplugged. Quality is Compact (64 kbps), Standard (96 kbps) or High
-  (160 kbps). **Rerun onboarding…**, **Set up…**, **More settings…**,
-  **Advanced settings…**, **Check for Updates…** and **Factory reset…** are here too, and **App icon**: the
-  colour in use, which opens to the nine colours, light or dark. **Rerun onboarding…**
+  (160 kbps).
+- **General:** the menu bar (show it, its icon, the recording
+  display, and **Customize menu…** for the idle and recording menus), **App icon** (the
+  colour in use, which opens to the nine colours, light or dark), **Rerun onboarding…**, **Set up…**, **More settings…**,
+  **Advanced settings…**, **Check for Updates…**, **Factory reset…**, and the folders. **Rerun onboarding…**
   plays the first-launch walkthrough again. **Factory reset…** asks first, then puts
   every setting back to how Lectern shipped. Recordings, transcripts, word lists,
   downloaded models, and the recordings folder stay.
@@ -308,7 +322,7 @@ Installing quits the running app, which would end a recording in progress, so
 Leftover files from a crash do not count as a recording in progress.
 While recording, the menu bar shows a red dot and the elapsed time in red (the
 colour is baked into the symbol; a tinted template image came out black on the
-dark menu bar). **Settings → Menu bar** turns the red dot and the elapsed time
+dark menu bar). **Settings → General → Menu bar** turns the red dot and the elapsed time
 on or off separately. With both off, a recording still shows the red mark, and the menu still has
 **Stop & save**. The same page can hide Lectern from the menu bar, pick another
 idle icon, and edit the menus: drag buttons from **Available buttons** onto the
@@ -325,13 +339,13 @@ was denied, Lectern opens that Settings pane and does not start. The Mac won't
 idle-sleep while recording. Lectern never starts either mode on its own. While
 a recording is running, the menu bar shows the red dot when that display is on.
 
-A microphone recording uses **Settings → Audio**. **Automatic** picks the
-input: this Mac's built-in microphone when AirPods or another headset is
+A microphone recording uses the input chosen on **Today** or in **Settings → Recording**;
+it is the same choice. **Automatic** picks the input: this Mac's built-in microphone when AirPods or another headset is
 connected, so a class in the room is captured, or a USB or Thunderbolt desk
 mic when one is plugged in. A named input is used until it is unplugged.
-AirPods stay the system default for playback and for other apps. The Record
-card names the microphone Lectern will use. Input volume and quality are on
-the same card.
+AirPods stay the system default for playback and for other apps. **Today**
+names the microphone Lectern will use. Input volume and quality are in
+**Settings → Recording** too.
 
 **Closing the lid always ends a microphone recording.** A MacBook disconnects
 its built-in mic in hardware when the lid closes, so anything recorded after
@@ -351,7 +365,10 @@ mode and is not stopped by the lid. Two further guards:
 
 Keep the lid open for a microphone recording of a class in the room.
 
-Self-tests (not run by `app/build.sh`; run them after changing the app):
+Self-tests (not run by `app/build.sh`; run them after changing the app): Lectern
+started with a `--selftest…` or `--uitest…` argument stays out of the way: no visible
+window, no Dock or menu bar icon, no focus taken, no sound. Never test with a copy
+started without one of them.
 - `Lectern --selftest <folder>` records 3 s into that folder and quits:
   record → stop → save works and the menu thread stays free (the first version
   froze its own menu while recording).
@@ -436,7 +453,7 @@ labs, office hours and the like are left out.
   `~/Library/Application Support/Lectern/classes.json`; if the calendar
   can't be read, the cache stays. Ended slots from this calendar month and the previous
   month stay in `past-classes.json`. After a slot ends with no matching recording,
-  Overview and Schedule mark that day on the **Missed** month calendar. A recording
+  Today and Schedule list it as missed. A recording
   matches by its `lecture.slot.json` sidecar, or by start time and class name. Inbox,
   failed, and unsorted files still count. Classes from before Lectern was on this Mac,
   or before its first recording, are not listed.
@@ -454,16 +471,16 @@ labs, office hours and the like are left out.
     lecture schedule opens as soon as the file is read. On that window you can set the start
     of classes and the end of classes. Reminders wait until the start, and the uploaded schedule
     stops after the end. Click a cell to correct a lecture the photo got wrong, or to add one it missed.
-    After that window closes, **Show** on the Schedule card's **Lecture schedule** row opens it
+    After that window closes, **Show** on the **Lecture schedule** row under **Timetable** opens it
     again. While an upload is loaded it replaces the calendar; **Use calendar** goes back.
     **Clear schedule** forgets the upload and the class times until then.
     Dropping a file on the window does the same thing. A banner asks you to record when
     each class starts (macOS won't post a system notification for this app).
-  - **Canvas.** Paste the school's Canvas address and an access token on the Integrations page.
+  - **Canvas.** Paste the school's Canvas address and an access token in **Settings → Integrations**.
     **Connect** checks the token and lists your active classes. **Make word lists** then
     pulls each class's syllabus, files and pages onto this Mac and writes
     `Vocab/<course code>.txt` with `@match` names and the terms that appear in only that class.
-    The Dictionary tab lists those terms.
+    **Settings → Dictionary** lists those terms.
     The documents themselves stay in `Meetings/Canvas/<class>/` (PDFs in `Slides/`, the rest in
     `Resources/`). The token is kept in
     `~/Library/Application Support/Lectern/canvas-token.json` (readable only by you), and only
@@ -473,7 +490,7 @@ labs, office hours and the like are left out.
     drops one that is not a class. Check classes will not bring it back. Its Canvas files, and
     a word list for that course, are deleted. Transcripts stay.
 - **Mac.** From 10 to 17 minutes after a class's start (the 10 is a
-  setting in the app (**Open Lectern**), which can also turn this off), if you've used the Mac
+  setting in **Settings → Recording → Record reminder**, which can also turn this off), if you've used the Mac
   in the last 2 minutes, the lid is open, the screen is unlocked and nothing is
   recording, a banner in the top-right corner asks "Record the MATH101
   lecture?". **Record** starts recording under the class's name; **Not
@@ -524,7 +541,7 @@ labs, office hours and the like are left out.
 - then the topic, a 2–6-word title from Qwen3-0.6B when that model is on this Mac,
   or from the notes pass.
 
-**Naming scheme.** Settings → Naming scheme is the editor. Models → Naming scheme
+**Naming scheme.** **Settings → Recording → Naming scheme** opens the editor, and Settings → Models
 shows the same choice. It picks how a generic lecture is named.
 **Current** is the name above. Two strict defaults are **Course and lecture number**
 (`2026-10-19 MAT101 04`) and **Date, class, and 3-word topic**
@@ -568,7 +585,7 @@ After the accurate pass, two more things change in course recordings:
 
 - **Slide markers.** `slides.py` matches the lecture, two minutes at a time, against slide
   pages. If you attached a PDF or PowerPoint deck to that recording (**Add slides…** while
-  recording, or on Lectures), those files are the pages. They sit beside the audio as
+  recording, or later on the lecture), those files are the pages. They sit beside the audio as
   `<name>.slides/` and `<name>.slides.json`, and move with the recording into `Processed/`.
   Otherwise it uses every page of the course's PDFs in `Slides/`, `Resources/` and `Other/`
   (syllabi, schedules and other admin files are skipped). If that `@folder` has no such PDFs,
@@ -586,11 +603,11 @@ After the accurate pass, two more things change in course recordings:
   - An attached deck also gives the accurate model that deck's distinctive words as
     hotwords. `SLIDE_TERMS=1` does the same for matched course-folder pages. It's off
     until the reference clips show whether course-folder terms help.
-  - Attach or remove a deck after the transcript exists and Lectures rewrites the markers
+  - Attach or remove a deck after the transcript exists and Lectern rewrites the markers
     from the turns already in the JSON (`./transcribe_meetings.py --slides lecture.json`).
     Hotwords cannot change a finished accurate transcript unless that pass is run again.
-  - Dropping a PDF on Overview still reads it as a timetable. Attach lecture slides from
-    the Record card or from Lectures.
+  - Dropping a PDF on the window still reads it as a timetable. Attach lecture slides from
+    **Today** while recording, or from the lecture.
 
 - **Chapter breaks.** After the accurate pass, a heading is cut at a long pause, about every
   few minutes, with no language model. The `.md` gets a line like `## 12:34`, and the `.json`
@@ -814,7 +831,7 @@ Each turn:
 | `words` | The words of the turn, each with `text`, `start`, `end`, and `confidence`. The fast draft uses the draft model's times. `confidence` is the draft model's score from 0 to 1 when Parakeet wrote one, and `null` when the model gave none or the word was rewritten. A word whose time was filled in, not measured, has `guessed: true`. `null` when that turn has no word times |
 | `words_from` | Where those times came from. `draft`: the draft model's own times. `aligned`: those times moved onto the accurate text. `accurate`: the accurate model's own times. Omitted when `words` is `null` |
 
-The Markdown transcript and the SRT keep the spoken words. Lectures reads `math` when it is there and draws the LaTeX as notation.
+The Markdown transcript and the SRT keep the spoken words. Lectern reads `math` when it is there and draws the LaTeX as notation.
 
 The examples below keep one or two turns so the shape is easy to read.
 
@@ -996,7 +1013,7 @@ already on disk. Nothing runs it for you. The files it replaces are kept in
 `./transcribe_meetings.py --math` writes `math` and `math_spans` onto
 transcripts already on disk, and leaves the spoken `text` as it is.
 `./transcribe_meetings.py --backfill-words [--dry-run] [--limit N]` fills
-missing `words` on lectures already on disk, so a click on a word in Lectures
+missing `words` on lectures already on disk, so a click on a word in the app
 can start at that word. It keeps the transcript text, hears the recording again
 for the draft model's times, and aligns those times onto each turn. If the
 `.fast.json` draft already has word times, those are used. `--guess-only`
@@ -1152,7 +1169,7 @@ The default is Cohere Transcribe 2.0 Nano for the draft and Cohere Transcribe 2.
 for the accurate pass. Parakeet and Qwen3-ASR stay in the marketplace. Lectern needs
 macOS 14, which is also what the Nano draft needs.
 
-Switch in the app (**Open Lectern** → Models). The page is a marketplace: this Mac's
+Switch in **Settings → Models**. The page is a marketplace: this Mac's
 chip, memory and macOS at the top, then the pair recommended for those specs.
 **8 GB** uses Cohere Nano for both passes. **16 GB** and **24 GB** use Nano for the
 draft and Cohere 2.0 overnight. A GPU host uses 2.0 when the GPU has 8 GB, Nano when
@@ -1183,7 +1200,7 @@ behaves until the window is used.
 
 ### Cloud clients
 
-**Open Lectern → Models → Cloud clients** can add a transcription API: OpenAI, Groq,
+**Settings → Models → Cloud clients** can add a transcription API: OpenAI, Groq,
 Deepgram, AssemblyAI, or a custom OpenAI-compatible `/audio/transcriptions` server.
 Setup is two steps. First pick the provider; Lectern fills in that service's usual
 address and model, and says that audio for an assigned pass will leave this Mac.
@@ -1243,15 +1260,15 @@ agents' environment (`~/Library/LaunchAgents/com.$USER.meeting-transcriber*.plis
 copy in `~/Library/Application Support/Lectern/setup.json`, which a re-install applies
 again.
 
-**Set up…** (Open Lectern → Settings):
+**Set up…** (Lectern menu, or Settings → General):
 
 | In the app | Variable | Default |
 |---|---|---|
 | Where should recordings go? | `MEETINGS_DIR` | iCloud Drive/Meetings, or any folder you choose in iCloud Drive. Any synced folder works, e.g. Dropbox, Google Drive or Syncthing (use this for Android) |
-| Which model? (and Open Lectern → Models) | `models.json` choice; `ASR_MODEL` / `ACCURATE_MODEL` only without one | the pair recommended for this Mac |
-| Cloud clients (Open Lectern → Models) | `cloud-clients.json` | none: both passes stay on this Mac |
+| Which model? (and Settings → Models) | `models.json` choice; `ASR_MODEL` / `ACCURATE_MODEL` only without one | the pair recommended for this Mac |
+| Cloud clients (Settings → Models) | `cloud-clients.json` | none: both passes stay on this Mac |
 
-**More settings…** (Open Lectern):
+**More settings…** (Lectern menu, or Settings → General):
 
 | In the app | Variable | Default |
 |---|---|---|
@@ -1261,18 +1278,18 @@ again.
 | Claude → Sort recordings with Claude Haiku | `CLASSIFIER` | `rules`: timetable and word lists only, nothing leaves the Mac. Ticked: `haiku`, falling back to the rules |
 | Claude → Write study notes | `NOTES` | `0` |
 
-**App icon** (Open Lectern → Settings) is kept with the app's own preferences
+**App icon** (Settings → General) is kept with the app's own preferences
 (`appIconColour`, `appIconLook`), not in the agents or `setup.json`: Amber, and Automatic on
 macOS 26 and later.
 
-**Factory reset…** (Open Lectern → Settings) asks first, then puts every setting back
+**Factory reset…** (Settings → General) asks first, then puts every setting back
 to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming
 scheme, Set up…, More settings…, Advanced settings…, the app icon, the recommended
 models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar
 sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime,
 and the recordings folder stay.
 
-**Hotkeys** (Open Lectern → Settings) is the same kind of preference. There is no
+**Hotkeys** (Settings → Recording) is the same kind of preference. There is no
 global shortcut by default (`recordHotKeyCode` is `-1`). Click the control, press a
 shortcut that includes Control, Option, or Command, and it is saved as
 `recordHotKeyCode` and `recordHotKeyModifiers` (the Cocoa modifier flags). Clear
@@ -1284,7 +1301,7 @@ Control, Option, or Command, is refused. If another app already holds the
 shortcut, Settings says so and keeps the previous one. Lectern registers it with
 Carbon, so Accessibility permission is not needed.
 
-**Menu bar** (Open Lectern → Settings) is the same kind of preference, all on by
+**Menu bar** (Settings → General) is the same kind of preference, all on by
 default except the icon, which starts as the microphone (`menuBarIcon`):
 `menuBarOn` shows Lectern in the menu bar; `menuBarDotOn` and `menuBarTimeOn` are
 the red dot and the elapsed time while recording; `menuBarItemRecord`,
@@ -1299,7 +1316,8 @@ follows the switches, in that default order. **Customize menu…** opens the
 editor window. Off for the menu bar leaves the Dock app and the window.
 **Stop & save** stays on the menu while a recording is running.
 
-**Advanced settings…** (Open Lectern). An empty field is the default:
+**Advanced settings…** (Lectern menu, or Settings → General). An empty field is the default. `LIVE_DRAFT` and
+`LIVE_CHUNK_S` are not in that window; they are read from Lectern's own environment:
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -1343,8 +1361,8 @@ osascript -e 'quit app "Lectern"' -e 'quit app "MeetingRecorder"'
 rm -rf ~/Applications/Lectern.app ~/Applications/MeetingRecorder.app ~/Applications/VoiceMemoImporter.app
 ```
 Your recordings and transcripts stay where Set up… put them, and the app's choices stay in
-`~/Library/Application Support/Lectern/`. Downloaded models stay until you remove them on
-the Models page, or delete `~/Library/Application Support/FluidAudio/Models/` and the
+`~/Library/Application Support/Lectern/`. Downloaded models stay until you remove them in
+**Settings → Models**, or delete `~/Library/Application Support/FluidAudio/Models/` and the
 Lectern weights in `~/.cache/huggingface/hub/`.
 
 ## Classes and custom vocabulary
@@ -1444,7 +1462,7 @@ existing transcripts again and compare with the folders they are in.
    is used only when it scores at least 0.55 (`SEM_MIN`), leads the runner-up by
    0.05 (`SEM_GAP`), and is closer than a club meeting, a conference talk, or a
    deadline announcement. A recording whose name already contains the class is not
-   re-sorted. **Record** with Automatic is the path that uses this.
+   re-sorted. **Record** with **New recording** is the path that uses this.
 
 If the timetable and the content each name a different class, the file is left
 unsorted. Unsorted files land in `Transcripts/` directly and the log says why
@@ -1491,8 +1509,8 @@ Plain terms (no aliases) are matched by sound. `VOCAB_MIN_SIM` (default 0.85)
 controls how strict that is. Lower values catch more but start swapping in
 ordinary words: at FluidAudio's own default, "two minutes" became "Toulmin".
 
-To add a class, create `Vocab/<ClassName>.txt`. Integrations → Canvas can write one per class
-from that class's Canvas documents. The Dictionary tab shows each class's list, where
+To add a class, create `Vocab/<ClassName>.txt`. Settings → Integrations → Canvas can write one per class
+from that class's Canvas documents. **Settings → Dictionary** shows each class's list, where
 the terms came from, and **Refresh from documents** to gather terms again. A lecture of
 that class is parsed with `Vocab/<Class>.txt`.
 
@@ -1539,10 +1557,10 @@ transcripts, audio and word list, out of `Meetings/` (say to `Meetings/Other/`).
 
 ## Importing old recordings (Otter and other apps)
 
-**Open Lectern → Integrations** and use **Transfer / Import**. Pick the source
+Open **Settings → Integrations** and use **Transfer / Import**. Pick the source
 or leave it on Automatic, drop or choose the export (a folder, zip, or set of
 files), check the preview, then import. A plain recording can still be dropped
-on Overview.
+anywhere on the main window.
 
 The assistant recognises Otter.ai, Descript, Rev, Fireflies.ai, Notta, Trint,
 Sonix, Happy Scribe, Temi, MacWhisper, Word / OneNote / Teams, Zoom,

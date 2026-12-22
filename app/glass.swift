@@ -1,10 +1,13 @@
 // The app's look: Liquid Glass controls on macOS 26 and later, the closest older look before that.
 // Everything else (the windows) builds from these, so a window never styles a control by hand.
-//   glassButton    a capsule glass button; .primary takes the accent colour, .destructive red
+//   glassButton    a capsule glass button; .primary takes the accent colour, .destructive red.
+//                  .record is plain glass with a red symbol and .remove has red text, so a page of rows
+//                  has at most one filled red button
 //   CardView       a grouped box of rows, like System Settings, with hairlines between the rows
 //   formRow        title (and a line under it) on the left, a control or value on the right
 //   IconTile       a small coloured rounded square with a white symbol, as in System Settings' sidebar
-//   glassSurface   a floating glass panel (the record reminder's banner)
+//   textColumn     a title over wrapping text that takes a row's free width
+//   glassSurface   a floating glass panel (the draft card at the top right of the window)
 // Cards and tiles draw themselves in draw(_:) rather than with layers, so the self-tests' off-screen
 // PDF pictures of a window show them too.
 import Cocoa
@@ -14,12 +17,35 @@ var hasLiquidGlass: Bool {
     return false
 }
 
-enum ButtonRole { case normal, primary, destructive }
+enum ButtonRole { case normal, primary, destructive, record, remove }
+
+/// The colours of a symbol drawn in one colour. The question mark is a layer of its own: in the circle's colour it is gone.
+func symbolPalette(_ name: String, _ color: NSColor) -> [NSColor] {
+    name == "questionmark.circle.fill" ? [.textBackgroundColor, color] : [color]
+}
+
+/// A symbol for a button that also has a title. AppKit sets the two almost touching, so the image carries its own gap.
+/// `color` draws the symbol in that colour instead of the title's.
+func buttonSymbol(_ name: String, size: NSControl.ControlSize = .regular, color: NSColor? = nil) -> NSImage? {
+    var config = NSImage.SymbolConfiguration(pointSize: NSFont.systemFontSize(for: size), weight: .medium)
+    if let color { config = config.applying(.init(paletteColors: symbolPalette(name, color))) }
+    guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return nil }
+    // A tall symbol, such as the clipboard, would make its button taller than the ones beside it.
+    let scale = min(1, (NSFont.systemFontSize(for: size) + 3) / symbol.size.height)
+    let drawn = NSSize(width: symbol.size.width * scale, height: symbol.size.height * scale)
+    let image = NSImage(size: NSSize(width: drawn.width + 2, height: drawn.height), flipped: false) { _ in
+        symbol.draw(in: NSRect(origin: .zero, size: drawn))
+        return true
+    }
+    image.isTemplate = color == nil
+    return image
+}
 
 func glassButton(_ title: String, symbol: String? = nil, role: ButtonRole = .normal, size: NSControl.ControlSize = .regular,
                  target: AnyObject?, action: Selector?) -> NSButton {
     let b = NSButton(title: title, target: target, action: action)
-    if let symbol, let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) {
+    if let symbol, let image = title.isEmpty ? NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        : buttonSymbol(symbol, size: size, color: role == .record ? .systemRed : nil) {
         b.image = image
         b.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
         b.imageHugsTitle = true
@@ -29,18 +55,68 @@ func glassButton(_ title: String, symbol: String? = nil, role: ButtonRole = .nor
         b.bezelStyle = .glass
         b.borderShape = .capsule
         switch role {
-        case .normal: break
+        case .normal, .record: break
+        case .remove: b.attributedTitle = removeTitle(title, size: size)
         case .primary: b.tintProminence = .primary
         case .destructive: b.bezelColor = .systemRed; b.tintProminence = .primary
         }
     } else {
         b.bezelStyle = .push
         switch role {
-        case .normal: break
+        case .normal, .record: break
+        case .remove: b.attributedTitle = removeTitle(title, size: size)
         case .primary: b.bezelColor = .controlAccentColor
         case .destructive: b.bezelColor = .systemRed
         }
     }
+    return b
+}
+
+/// Red text. A glass button ignores contentTintColor, so the colour goes on the title itself.
+/// Colour for small text. The system colours are too pale on a light window and too dark on a dark one.
+func textShade(light: UInt32, dark: UInt32) -> NSColor {
+    func rgb(_ hex: UInt32) -> NSColor {
+        NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+    return NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? rgb(dark) : rgb(light) }
+}
+
+private let removeRed = textShade(light: 0xC5221F, dark: 0xFF7B72)
+
+private func removeTitle(_ title: String, size: NSControl.ControlSize) -> NSAttributedString {
+    let center = NSMutableParagraphStyle()
+    center.alignment = .center
+    return NSAttributedString(string: title, attributes: [
+        .foregroundColor: removeRed, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize(for: size)), .paragraphStyle: center,
+    ])
+}
+
+/// A small button with only a symbol. `tip` is its tooltip and its accessibility label.
+func iconButton(_ symbol: String, tip: String, target: AnyObject?, action: Selector?) -> NSButton {
+    let b = glassButton("", symbol: symbol, target: target, action: action)
+    b.toolTip = tip
+    b.setAccessibilityLabel(tip)
+    // An image-only glass button is as small as its symbol, so a row of them would be uneven.
+    b.widthAnchor.constraint(equalToConstant: 34).isActive = true
+    b.heightAnchor.constraint(equalToConstant: 24).isActive = true
+    return b
+}
+
+func quietSymbol(_ name: String, size: CGFloat = 14) -> NSImage? {
+    NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: .regular))
+}
+
+/// A symbol with no shape of its own until the pointer is on it. For actions beside something to read:
+/// glass is for what floats over a page, not for what is on it.
+func quietButton(_ symbol: String, tip: String, size: CGFloat = 14) -> NSButton {
+    let b = NSButton(title: "", target: nil, action: nil)
+    b.bezelStyle = .accessoryBarAction
+    b.showsBorderOnlyWhileMouseInside = true
+    b.image = symbol.isEmpty ? nil : quietSymbol(symbol, size: size)
+    b.imagePosition = symbol.isEmpty ? .noImage : .imageOnly
+    b.contentTintColor = .secondaryLabelColor
+    b.toolTip = tip
+    b.setAccessibilityLabel(tip)
     return b
 }
 
@@ -66,8 +142,10 @@ func label(_ text: String, size: CGFloat = 13, weight: NSFont.Weight = .regular,
 final class WrapLabel: NSTextField {
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        if abs(preferredMaxLayoutWidth - newSize.width) > 0.5 {
-            preferredMaxLayoutWidth = newSize.width
+        // The text has a 2 pt inset on each side. Wrapping at the full frame counts one line too few near the edge.
+        let width = max(0, newSize.width - alignmentRectInsets.left - alignmentRectInsets.right)
+        if abs(preferredMaxLayoutWidth - width) > 0.5 {
+            preferredMaxLayoutWidth = width
             invalidateIntrinsicContentSize()
         }
     }
@@ -84,11 +162,6 @@ func wrappingLabel(_ text: String, size: CGFloat = 13, weight: NSFont.Weight = .
 /// The title above a card.
 func sectionTitle(_ text: String) -> NSTextField {
     label(text, size: 13, weight: .semibold)
-}
-
-/// A page's title, at the top of the scrolling content.
-func pageTitle(_ text: String) -> NSTextField {
-    label(text, size: 26, weight: .bold)
 }
 
 func spacer() -> NSView {
@@ -112,6 +185,20 @@ func vstack(_ views: [NSView], spacing: CGFloat = 8, align: NSLayoutConstraint.A
     s.alignment = align
     s.spacing = spacing
     return s
+}
+
+/// Text stacked in a row, taking whatever width the row has left. The wrapping labels follow the column's width: one
+/// left to choose its own keeps the narrowest width it ever had, and stays wrapped after the window grows.
+func textColumn(_ views: [NSView], spacing: CGFloat = 2) -> NSStackView {
+    let column = vstack(views, spacing: spacing)
+    column.setHuggingPriority(.init(1), for: .horizontal)
+    column.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    for v in views where v is WrapLabel {
+        v.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        // The text takes the spare width. At the default priority it ties with the buttons beside it, and they stretch.
+        v.setContentHuggingPriority(.init(1), for: .horizontal)
+    }
+    return column
 }
 
 /// A small coloured rounded square with a white symbol.
@@ -139,15 +226,16 @@ final class IconTile: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let r = bounds.width * 0.28
         let path = NSBezierPath(roundedRect: bounds, xRadius: r, yRadius: r)
-        color.setFill()
-        path.fill()
-        // A soft top light, as the system's tiles have. A gradient fills opaque white in the
-        // off-screen PDF pictures, so the highlight is a translucent rect instead.
-        NSGraphicsContext.saveGraphicsState()
-        path.addClip()
-        NSColor.white.withAlphaComponent(0.18).setFill()
-        NSRect(x: bounds.minX, y: bounds.midY, width: bounds.width, height: bounds.midY).fill()
-        NSGraphicsContext.restoreGraphicsState()
+        // Lighter at the top, as the system's tiles are. Both ends are opaque: a gradient with
+        // transparency comes out solid white in the off-screen PDF pictures.
+        let base = color.usingColorSpace(.sRGB) ?? color
+        let light = base.blended(withFraction: 0.22, of: .white) ?? base
+        if let gradient = NSGradient(starting: base, ending: light) {
+            gradient.draw(in: path, angle: 90)
+        } else {
+            base.setFill()
+            path.fill()
+        }
     }
 }
 
@@ -223,9 +311,10 @@ final class CardView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius, yRadius: Self.radius)
         let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        (dark ? NSColor.white.withAlphaComponent(0.05) : NSColor.white.withAlphaComponent(0.75)).setFill()
+        // Grey in light mode: the window and the glass buttons are both white, so a white card hides its own edges.
+        (dark ? NSColor.white.withAlphaComponent(0.05) : NSColor.black.withAlphaComponent(0.035)).setFill()
         path.fill()
-        (dark ? NSColor.white.withAlphaComponent(0.08) : NSColor.black.withAlphaComponent(0.07)).setStroke()
+        (dark ? NSColor.white.withAlphaComponent(0.08) : NSColor.black.withAlphaComponent(0.05)).setStroke()
         path.lineWidth = 1
         path.stroke()
     }
@@ -234,40 +323,35 @@ final class CardView: NSView {
 /// The line between two rows of a card.
 final class Hairline: NSView {
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.separatorColor.withAlphaComponent(0.6).setFill()
-        NSRect(x: 0, y: bounds.midY - 0.25, width: bounds.width, height: 0.5).fill()
+        NSColor.separatorColor.setFill()
+        bounds.fill()
     }
 }
 
 /// A card row: [icon] title / subtitle … accessory. The accessory is a value label, a control, or several in a stack.
+/// keepsTitle: the title stays whole beside a control that can get narrower.
 /// truncatesTitle: the title yields first so a short trailing status (Audio good, Fast draft) keeps its width.
 /// A button accessory always keeps its size: a long course name must not squash Remove into a sliver.
 func formRow(_ title: String, subtitle: String? = nil, icon: IconTile? = nil, accessory: NSView? = nil,
-             titleWeight: NSFont.Weight = .regular, truncatesTitle: Bool = false) -> NSView {
+             titleWeight: NSFont.Weight = .regular, truncatesTitle: Bool = false, keepsTitle: Bool = false) -> NSView {
     let keepAccessory = truncatesTitle || accessory is NSControl || accessory is NSStackView
     let t = label(title, weight: titleWeight)
     t.lineBreakMode = .byTruncatingTail
-    t.setContentCompressionResistancePriority(keepAccessory ? .defaultLow : .defaultHigh, for: .horizontal)
-    if keepAccessory { t.setContentHuggingPriority(.defaultLow, for: .horizontal) }
-    var text: NSView = t
-    if let subtitle, !subtitle.isEmpty {
-        let s = wrappingLabel(subtitle, size: 11, color: .secondaryLabelColor)
-        text = vstack([t, s], spacing: 2)
-        if keepAccessory {
-            text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            text.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        }
-    }
+    t.setContentCompressionResistancePriority(keepAccessory && !keepsTitle ? .defaultLow : .defaultHigh, for: .horizontal)
+    let hasSubtitle = !(subtitle ?? "").isEmpty
+    let text = textColumn(hasSubtitle ? [t, wrappingLabel(subtitle!, size: 11, color: .secondaryLabelColor)] : [t])
     var views: [NSView] = []
     if let icon { views.append(icon) }
     views.append(text)
-    views.append(spacer())
     if let accessory { views.append(accessory) }
     let row = hstack(views, spacing: 10)
+    row.distribution = .fill
     // Between the title (kept whole) and the subtitle (wraps first): a long value truncates, a control keeps its size.
     if let accessory {
         accessory.setContentCompressionResistancePriority(keepAccessory ? .required : .init(500), for: .horizontal)
         if keepAccessory { accessory.setContentHuggingPriority(.required, for: .horizontal) }
+        // A stack has its own hugging priority. Without it the stack stretches and its controls stop short of the edge.
+        (accessory as? NSStackView)?.setHuggingPriority(.required, for: .horizontal)
     }
     return row
 }
@@ -278,6 +362,7 @@ final class TermChip: NSView {
 
     init(_ title: String) {
         text = label(title, size: 12)
+        text.alignment = .center
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         text.translatesAutoresizingMaskIntoConstraints = false
@@ -300,25 +385,26 @@ final class TermChip: NSView {
     override var intrinsicContentSize: NSSize { fittingSize }
 
     override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: bounds.height / 2, yRadius: bounds.height / 2)
-        NSColor.labelColor.withAlphaComponent(0.06).setFill()
-        path.fill()
-        NSColor.separatorColor.withAlphaComponent(0.7).setStroke()
-        path.lineWidth = 1
-        path.stroke()
+        NSColor.labelColor.withAlphaComponent(0.07).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
     }
 }
 
-/// Lays chips left to right and wraps onto the next line, so a long word list stays short.
+/// Lays views left to right and wraps onto the next line: the chips of a word list, or a row of buttons too wide
+/// for a narrow window. `justified` puts the last view at the trailing edge while everything fits on one line.
 final class FlowView: NSView {
-    private let spacing: CGFloat = 6
-    private let lineSpacing: CGFloat = 6
+    private let spacing: CGFloat
+    private let lineSpacing: CGFloat
+    private let justified: Bool
     private var lastWidth: CGFloat = 0
 
     override var isFlipped: Bool { true }
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    init(spacing: CGFloat = 6, justified: Bool = false) {
+        self.spacing = spacing
+        self.lineSpacing = spacing
+        self.justified = justified
+        super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         setContentHuggingPriority(.defaultLow, for: .horizontal)
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -333,11 +419,17 @@ final class FlowView: NSView {
         needsLayout = true
     }
 
+    /// Call after a view in here changed its size: a button with a new title, or one that was hidden.
+    func contentChanged() {
+        invalidateIntrinsicContentSize()
+        needsLayout = true
+    }
+
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         if abs(newSize.width - lastWidth) > 0.5 {
             lastWidth = newSize.width
-            invalidateIntrinsicContentSize()
+            contentChanged()
         }
     }
 
@@ -352,39 +444,38 @@ final class FlowView: NSView {
     }
 
     private func height(for width: CGFloat) -> CGFloat {
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var lineH: CGFloat = 0
-        let maxW = max(width, 1)
-        for view in subviews {
-            let size = view.fittingSize
-            if x > 0 && x + size.width > maxW {
-                x = 0
-                y += lineH + lineSpacing
-                lineH = 0
-            }
-            x += size.width + spacing
-            lineH = max(lineH, size.height)
-        }
-        return subviews.isEmpty ? 0 : y + lineH
+        frames(for: width).map(\.maxY).max() ?? 0
     }
 
     private func place(in width: CGFloat) {
+        for (view, frame) in zip(subviews, frames(for: width)) { view.frame = frame }
+    }
+
+    /// Where each view goes at this width. Views on one line are centred on it.
+    private func frames(for width: CGFloat) -> [NSRect] {
+        let maxW = max(width, 1)
+        var out: [NSRect] = []
         var x: CGFloat = 0
         var y: CGFloat = 0
-        var lineH: CGFloat = 0
-        let maxW = max(width, 1)
+        var lineStart = 0
+        func endLine() -> CGFloat {
+            let height = out[lineStart...].map(\.height).max() ?? 0
+            for i in lineStart..<out.count { out[i].origin.y = y + ((height - out[i].height) / 2).rounded() }
+            return height
+        }
         for view in subviews {
             let size = view.fittingSize
             if x > 0 && x + size.width > maxW {
+                y += endLine() + lineSpacing
                 x = 0
-                y += lineH + lineSpacing
-                lineH = 0
+                lineStart = out.count
             }
-            view.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
+            out.append(NSRect(x: x, y: y, width: size.width, height: size.height))
             x += size.width + spacing
-            lineH = max(lineH, size.height)
         }
+        _ = endLine()
+        if justified, lineStart == 0, out.count > 1 { out[out.count - 1].origin.x = maxW - out[out.count - 1].width }
+        return out
     }
 }
 
@@ -435,12 +526,35 @@ final class TopDownView: NSView {
     override var isFlipped: Bool { true }
 }
 
-/// A row that runs `onClick`. Used on Overview so a lecture or a waiting file can be opened.
+/// A row that runs `onClick`. Used where a lecture or a waiting file can be opened.
 final class ClickRow: NSView {
     var onClick: (() -> Void)?
     /// Set on a row that is one of several choices. VoiceOver then reads it as a radio button.
     var chosen: Bool?
+    /// Above 0, the row gets a tint with these corners while the pointer is on it.
+    var hoverRadius: CGFloat = 0 { didSet { updateTrackingAreas() } }
+    /// How far the tint reaches past the row's own edges, so it lines up with the card around it.
+    var hoverOutset = NSSize.zero
+    private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        guard hoverRadius > 0 else { return }
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func draw(_ dirtyRect: NSRect) {
+        guard hovering, hoverRadius > 0 else { return }
+        NSColor.labelColor.withAlphaComponent(0.06).setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: -hoverOutset.width, dy: -hoverOutset.height), xRadius: hoverRadius, yRadius: hoverRadius).fill()
+    }
     override func mouseDown(with event: NSEvent) { onClick?() }
+    // The whole row is one target. A wrapping label in it would keep the click for itself.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit == nil || onClick == nil ? hit : self
+    }
     // Tab reaches the row when keyboard navigation is on, the same as a system button.
     override var acceptsFirstResponder: Bool { onClick != nil && NSApp.isFullKeyboardAccessEnabled }
     override var canBecomeKeyView: Bool { onClick != nil && super.canBecomeKeyView }
@@ -469,15 +583,40 @@ final class ClickRow: NSView {
     }
 }
 
-func clickableRow(_ row: NSView, click: @escaping () -> Void) -> NSView {
+/// The chevron says the row opens something, as in System Settings.
+func clickableRow(_ row: NSView, chevron showsChevron: Bool = true, click: @escaping () -> Void) -> NSView {
     let wrap = ClickRow()
     wrap.onClick = click
-    wrap.translatesAutoresizingMaskIntoConstraints = false
-    row.translatesAutoresizingMaskIntoConstraints = false
+    // Text that can be selected shows the I-beam where the row shows a hand.
+    func plain(_ v: NSView) {
+        (v as? NSTextField)?.isSelectable = false
+        v.subviews.forEach(plain)
+    }
+    plain(row)
+    guard showsChevron else {
+        for v in [wrap, row] { v.translatesAutoresizingMaskIntoConstraints = false }
+        wrap.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: wrap.leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: wrap.trailingAnchor),
+            row.topAnchor.constraint(equalTo: wrap.topAnchor),
+            row.bottomAnchor.constraint(equalTo: wrap.bottomAnchor),
+        ])
+        return wrap
+    }
+    let chevron = NSImageView(image: NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)!
+        .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))!)
+    chevron.contentTintColor = .tertiaryLabelColor
+    chevron.setContentHuggingPriority(.required, for: .horizontal)
+    chevron.setContentCompressionResistancePriority(.required, for: .horizontal)
+    for v in [wrap, row, chevron] { v.translatesAutoresizingMaskIntoConstraints = false }
     wrap.addSubview(row)
+    wrap.addSubview(chevron)
     NSLayoutConstraint.activate([
         row.leadingAnchor.constraint(equalTo: wrap.leadingAnchor),
-        row.trailingAnchor.constraint(equalTo: wrap.trailingAnchor),
+        row.trailingAnchor.constraint(equalTo: chevron.leadingAnchor, constant: -8),
+        chevron.trailingAnchor.constraint(equalTo: wrap.trailingAnchor),
+        chevron.centerYAnchor.constraint(equalTo: wrap.centerYAnchor),
         row.topAnchor.constraint(equalTo: wrap.topAnchor),
         row.bottomAnchor.constraint(equalTo: wrap.bottomAnchor),
     ])

@@ -51,9 +51,7 @@ func regionIsBlank(_ rep: NSBitmapImageRep, _ rect: NSRect) -> Bool {
     return variance < 18
 }
 
-func drawSidebarLabels(on rep: NSBitmapImageRep, selected: Int) {
-    let titles = Page.allCases.map(\.title)
-    let symbols = Page.allCases.map(\.symbol)
+func drawSidebarLabels(on rep: NSBitmapImageRep, rows: [(title: String, image: NSImage?, heading: Bool, selected: Bool, count: Int)]) {
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     NSColor(calibratedWhite: 0.96, alpha: 1).setFill()
@@ -61,21 +59,24 @@ func drawSidebarLabels(on rep: NSBitmapImageRep, selected: Int) {
     NSColor(calibratedWhite: 0.86, alpha: 1).setFill()
     NSRect(x: 229, y: 0, width: 1, height: rep.size.height - 28).fill()
     let top: CGFloat = 56
-    for (i, title) in titles.enumerated() {
+    for (i, row) in rows.enumerated() {
         let y = rep.size.height - top - CGFloat(i) * 28 - 18
-        if i == selected {
+        if row.heading {
+            (row.title as NSString).draw(at: NSPoint(x: 18, y: y), withAttributes: [
+                .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor])
+            continue
+        }
+        if row.selected {
             NSColor.controlAccentColor.setFill()
             NSBezierPath(roundedRect: NSRect(x: 10, y: y - 5, width: 210, height: 26), xRadius: 6, yRadius: 6).fill()
         }
-        if let icon = NSImage(systemSymbolName: symbols[i], accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular)) {
-            (i == selected ? NSColor.white : NSColor.secondaryLabelColor).set()
-            icon.isTemplate = true
-            icon.draw(in: NSRect(x: 18, y: y - 1, width: 16, height: 16))
+        if let icon = row.image {
+            let size = icon.isTemplate ? NSSize(width: 16, height: 16) : icon.size
+            icon.draw(in: NSRect(x: 26 - size.width / 2, y: y + 7 - size.height / 2, width: size.width, height: size.height))
         }
-        (title as NSString).draw(at: NSPoint(x: 40, y: y), withAttributes: [
+        (row.title as NSString).draw(at: NSPoint(x: 40, y: y), withAttributes: [
             .font: NSFont.systemFont(ofSize: 13),
-            .foregroundColor: i == selected ? NSColor.white : NSColor.labelColor,
+            .foregroundColor: row.selected ? NSColor.white : NSColor.labelColor,
         ])
     }
     NSGraphicsContext.restoreGraphicsState()
@@ -139,7 +140,7 @@ func stampControls(from view: NSView, window: NSWindow, onto rep: NSBitmapImageR
     walk(view)
 }
 
-func snapshotWindow(_ window: NSWindow, selectedPage: Int) -> NSBitmapImageRep? {
+func snapshotWindow(_ window: NSWindow, sidebar: [(title: String, image: NSImage?, heading: Bool, selected: Bool, count: Int)]) -> NSBitmapImageRep? {
     let aqua = NSAppearance(named: .aqua)
     window.appearance = aqua
     window.contentView?.appearance = aqua
@@ -147,14 +148,15 @@ func snapshotWindow(_ window: NSWindow, selectedPage: Int) -> NSBitmapImageRep? 
     guard let view = window.contentView?.superview ?? window.contentView else { return nil }
     guard let rep = rasterPDF(view, fill: .windowBackgroundColor) else { return nil }
     drawTrafficLights(on: rep)
-    drawSidebarLabels(on: rep, selected: selectedPage)
+    drawSidebarLabels(on: rep, rows: sidebar)
     if let content = window.contentView { stampControls(from: content, window: window, onto: rep) }
     return rep
 }
 
 /// The Lectern window on a navy canvas, with the menu-bar button above it.
-func snapshotDemoFrame(window: NSWindow, statusButton: NSStatusBarButton?, selectedPage: Int) -> Data? {
-    guard let winRep = snapshotWindow(window, selectedPage: selectedPage), let winImage = winRep.cgImage else { return nil }
+func snapshotDemoFrame(window: NSWindow, statusButton: NSStatusBarButton?,
+                       sidebar: [(title: String, image: NSImage?, heading: Bool, selected: Bool, count: Int)]) -> Data? {
+    guard let winRep = snapshotWindow(window, sidebar: sidebar), let winImage = winRep.cgImage else { return nil }
     let scale: CGFloat = 2
     let pad: CGFloat = 36
     let barH: CGFloat = 28

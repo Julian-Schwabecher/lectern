@@ -55,6 +55,7 @@
 <h1>Recording</h1>
 <p class="lede">Capture a lecture from the menu bar, system audio, a dropped file, or the terminal.</p>
 <details class="toc-inline"><summary>On this page</summary><a href="#menu-bar-and-dock">Menu bar and Dock</a>
+<a class="sub" href="#in-the-window">In the window</a>
 <a href="#microphone-recording">Microphone recording</a>
 <a href="#system-audio">System audio</a>
 <a href="#one-off-recordings">One-off recordings</a>
@@ -71,45 +72,48 @@
 <p>Lectern puts a mic icon in the menu bar and an app in the Dock. Click the menu bar icon for the idle menu:</p>
 <ul><li><strong>Record</strong> starts a microphone recording at once.</li><li><strong>Record for class ▸</strong> names the recording after a class on the calendar or on an uploaded schedule. That list is written to <code>class-list.json</code> when the schedule is read.</li><li><strong>Record system audio</strong> records one app playing on this Mac.</li><li><strong>One-off recording</strong> starts a career fair, a guest talk, or anything that is not a class.</li><li><strong>Open Lectern</strong> opens the app window.</li><li><strong>Quit</strong> leaves Lectern.</li></ul>
 <p>If a class or a known event is on now, <strong>Record</strong> names the file after that class or event. Otherwise the transcript is named from what was said, and a course recording is filed by the class. See <a href="classes.html">Classes and word lists</a> and <a href="schedule.html">Schedule and reminders</a>.</p>
-<p><strong>Open Lectern</strong> (⌘,) opens the app. The toolbar <strong>Record</strong> button turns into <strong>Stop</strong> while a recording is running, and the window subtitle shows the elapsed time. <strong>File → Record</strong> is ⌘R and works while Lectern is the front app.</p>
-<p>On Overview, the <strong>Record</strong> card can leave the class on <strong>Automatic</strong> or pick one. <strong>Today</strong> lists the rest of today&#x27;s classes, each with <strong>Record</strong>. While a lecture is recording, the card also shows how far the live draft has got, and <strong>Add slides…</strong> attaches a PDF or PowerPoint deck to that recording. Dropping a PDF on Overview still reads it as a timetable. Attach lecture slides with <strong>Add slides…</strong>, not by dropping the deck. After a class ends with no recording, <strong>Missed</strong> on Overview and Schedule marks that day on a month calendar so you can add a classmate&#x27;s file. Lectern does not start that recording on its own. See <a href="schedule.html">Schedule and reminders</a>.</p>
+<p><strong>File → Record</strong> is ⌘R and works while Lectern is the front app.</p>
+<h3 id="in-the-window">In the window</h3>
+<p><strong>Today</strong> has one card to record with. It names the class that is on, or says what is next. The class name is a menu: pick another class, <strong>New recording</strong> (named after what is said in it), or <strong>One-off recording</strong>. The menu under it picks the microphone, or one app on this Mac. Then click the red <strong>Record</strong>. On every other page the same button is in the toolbar, and its arrow lists the classes.</p>
+<p>While a lecture records, that card shows the running time, the sound arriving, the three marks, and the words as they are transcribed. <strong>Add slides…</strong> attaches a PDF or PowerPoint deck to that recording. Attach lecture slides there, not by dropping the deck: a PDF dropped on the window is read as a timetable. <strong>Stop &amp; save</strong> ends it.</p>
+<p>Under the card are today&#x27;s classes in order. A class that was recorded opens its transcript. A class that ended with no recording offers <strong>Add recording…</strong>, for a classmate&#x27;s file. Lectern does not start that recording on its own. See <a href="schedule.html">Schedule and reminders</a>.</p>
 <p>While either mode is recording, the menu bar icon turns into a red dot with the elapsed time. System audio also shows <code>Mac</code> beside the time, and the menu names the mode. Click the icon, then <strong>Stop &amp; save</strong>. The file lands in <code>Inbox/</code>.</p>
 <p>The menu has no status line. A message that needs seeing, such as an unsaved recording, no microphone access, no permission to record system audio, a failed save, or a recording cut short by the lid, appears as a ⚠ item that opens the app.</p>
-<p><strong>Settings → Menu bar</strong> can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open <strong>Customize menu…</strong> to edit which commands the menu offers. <strong>Stop &amp; save</strong> stays on the recording menu even if every other item is off. If <strong>Open Lectern</strong> is off the menu, the Dock icon and the app window still open Lectern. The rest of those choices are on <a href="settings.html">Settings</a>.</p>
+<p><strong>Settings → General → Menu bar</strong> can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open <strong>Customize menu…</strong> to edit which commands the menu offers. <strong>Stop &amp; save</strong> stays on the recording menu even if every other item is off. If <strong>Open Lectern</strong> is off the menu, the Dock icon and the app window still open Lectern. The rest of those choices are on <a href="settings.html">Settings</a>.</p>
 <p>Lectern never starts a recording on its own. The Mac will not idle-sleep while a recording is running.</p>
 <h2 id="microphone-recording">Microphone recording</h2>
-<p><strong>Record</strong> on the menu bar, <strong>Record</strong> on the Overview card, and the global shortcut all start a microphone recording. Use this for a class in the room.</p>
+<p><strong>Record</strong> on the menu bar, <strong>Record</strong> in the window, and the global shortcut all start a microphone recording. Use this for a class in the room.</p>
 <p>The first Record after each rebuild asks for microphone permission. If access was denied, Lectern opens System Settings → Privacy &amp; Security → Microphone and does not start.</p>
-<p>The Record card names the microphone Lectern will use. Input volume and quality sit on the same card and on <strong>Settings → Audio</strong>. Quality is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). Standard is enough for a lecture.</p>
+<p>The menu under the class on <strong>Today</strong> names the microphone Lectern will use, and changes it. Input volume and quality are in <strong>Settings → Recording</strong>. Quality is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). Standard is enough for a lecture.</p>
 <p>A microphone recording is written as a <code>.caf</code> while the class is going, so the live draft can read it. <strong>Stop &amp; save</strong> converts it to <code>.m4a</code> and moves it into the Inbox.</p>
 <p>Keep the lid open for a microphone recording of a class in the room. Closing the lid ends that recording; see <a href="#audio-input-and-the-lid">Audio input and the lid</a>.</p>
 <h2 id="system-audio">System audio</h2>
-<p><strong>Record system audio</strong> is a separate mode. It records one app, so a class in a browser or a call on headphones lands in the same Inbox.</p>
+<p><strong>Record system audio</strong> on the menu, or <strong>System audio from one app</strong> in the source menu on <strong>Today</strong>, is a separate mode. It records one app, so a class in a browser or a call on headphones lands in the same Inbox.</p>
 <p>Lectern asks which app to capture:</p>
 <p class="note">Lectern records one app. Pick the browser, player, or call that has the class.</p>
 <p><strong>Record system audio</strong> asks for Screen &amp; System Audio Recording. macOS uses that setting for system audio. Lectern saves only the audio. If permission was denied, Lectern opens that Settings pane and does not start.</p>
 <p>While system audio is recording, the menu bar shows <code>Mac</code> beside the elapsed time. System audio writes <code>.m4a</code> as it goes, plus a <code>.live.caf</code> sidecar for the draft. Closing the lid does not stop this mode.</p>
 <p>If nothing is playing in the chosen app for 10 seconds, Lectern shows <code>No audio is playing in …</code>. When the recording display is on, the menu bar shows <code>⚠ no audio</code>. There is no alert sound.</p>
 <h2 id="one-off-recordings">One-off recordings</h2>
-<p><strong>One-off</strong> on the Record card, and <strong>One-off recording</strong> on the status menu, start a career fair, a guest talk, or anything that is not a class.</p>
+<p><strong>One-off recording</strong>, on the status menu and in the menu of classes on <strong>Today</strong>, starts a career fair, a guest talk, or anything that is not a class.</p>
 <p>The file lands in <code>Inbox/One-off/</code> unless a known event is on now, so the transcript stays out of the course folders. The first one-off writes <code>Vocab/One-off.txt</code> with <code>@noclass</code>. The transcript is named from what was said.</p>
 <p>After a named event has been recorded, a calendar title that names it gets the same record reminder as a lecture. More on <code>@noclass</code> folders is on <a href="classes.html">Classes and word lists</a>.</p>
 <h2 id="marks">Marks</h2>
-<p>While a recording is running, the menu and the Record card offer three marks:</p>
+<p>While a recording is running, the menu and <strong>Today</strong> offer three marks:</p>
 <ul><li><strong>Didn&#x27;t follow</strong></li><li><strong>This matters</strong></li><li><strong>Deadline</strong></li></ul>
-<p>Each mark is a timestamp written beside the audio as <code>&lt;name&gt;.marks.json</code>. In the finished transcript the mark is its own line, such as <code>**Mark** [mm:ss]: didn&#x27;t follow</code>. Marks show in Lectures with the speakers, times, and slide lines. See <a href="transcripts.html">Transcripts</a>.</p>
+<p>In the window, ⌥⌘1, ⌥⌘2 and ⌥⌘3 make the same marks. <strong>Today</strong> lists the ones made so far. Each mark is a timestamp written beside the audio as <code>&lt;name&gt;.marks.json</code>. In the finished transcript the mark is its own line, such as <code>**Mark** [mm:ss]: didn&#x27;t follow</code>. Marks show on the lecture&#x27;s timeline and in its text. See <a href="transcripts.html">Transcripts</a>.</p>
 <h2 id="audio-input-and-the-lid">Audio input and the lid</h2>
-<p>A microphone recording uses <strong>Settings → Audio</strong>.</p>
+<p>A microphone recording uses the input chosen on <strong>Today</strong> or in <strong>Settings → Recording</strong>. It is the same choice.</p>
 <p><strong>Automatic</strong> picks the input: this Mac&#x27;s built-in microphone when AirPods or another headset is connected, so a class in the room is captured, or a USB or Thunderbolt desk mic when one is plugged in. A named input is used until it is unplugged. AirPods stay the system default for playback and for other apps.</p>
 <p>Closing the lid always ends a microphone recording. A MacBook disconnects its built-in mic in hardware when the lid closes, so anything recorded after that would be digital silence. Lectern checks the lid once a second while the microphone is recording and, when it closes, stops and saves to the Inbox exactly as <strong>Stop &amp; save</strong> would.</p>
 <p>Two further guards apply to either mode:</p>
 <ul><li>If the Mac goes to sleep for any other reason, the recording is stopped and saved first.</li><li>After 10 seconds of absolute silence (muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. For a microphone recording the status text says <code>No audio is reaching the mic: is the lid closed or the input muted?</code>. Silent spans are still written into the capture sidecar. There is no alert sound.</li></ul>
 <h2 id="shortcuts">Shortcuts</h2>
-<p><strong>Settings → Hotkeys</strong> can set a global shortcut that starts a microphone recording while another app is in front. There is no global shortcut by default. Click the control, press a shortcut that includes Control, Option, or Command, and it is saved. <strong>Clear</strong> removes it.</p>
+<p><strong>Settings → Recording → Hotkeys</strong> can set a global shortcut that starts a microphone recording while another app is in front. There is no global shortcut by default. Click the control, press a shortcut that includes Control, Option, or Command, and it is saved. <strong>Clear</strong> removes it.</p>
 <p>The same shortcut stops and saves if a recording is already running. A shortcut that is only a modifier, or a key with no Control, Option, or Command, is refused. If another app already holds the shortcut, Settings says so and keeps the previous one. Lectern registers it with Carbon, so Accessibility permission is not needed.</p>
 <p><strong>File → Record</strong> stays ⌘R and still only works while Lectern is the front app.</p>
 <h2 id="dropped-files-and-the-terminal">Dropped files and the terminal</h2>
-<p>Drop audio or video on Overview to put it in the Inbox. A photo, PDF, or calendar file dropped on the window is read as a timetable instead; see <a href="schedule.html">Schedule and reminders</a>.</p>
+<p>Drop audio or video anywhere on the main window to put it in the Inbox, or choose it with <strong>File → Add Recording or Timetable…</strong> (⌘O). A photo, PDF, or calendar file dropped on the window is read as a timetable instead; see <a href="schedule.html">Schedule and reminders</a>.</p>
 <p>You can also save a QuickTime or Voice Memos recording into the Inbox folder. Common audio and video formats work: <code>m4a</code>, <code>mp3</code>, <code>wav</code>, <code>mp4</code>, <code>mov</code>, and so on. A dropped or synced file must sit unchanged for 60 seconds before it is processed. A recording Lectern itself saved skips that wait.</p>
 <p>To transcribe a recording made on another device, copy the file into <code>Meetings/Inbox</code>. iPhone and iPad recording is not supported; see <a href="platforms.html">iPhone and iPad</a>.</p>
 <p>From the terminal, in the Lectern folder:</p>
@@ -117,13 +121,13 @@
 ./record-meeting --list                      # pick another mic with MIC=&lt;n&gt;</code></pre>
 <p>The transcriber reads <code>N people</code>, <code>N speakers</code>, or <code>Np</code> in the name as a headcount hint for speaker labels.</p>
 <p>For a Discord call, record with the <a href="https://craig.chat" rel="noopener noreferrer">Craig bot</a>. It gives one track per person. Drop the mixed file into the Inbox.</p>
-<p>Exports from Otter and the other transcription apps go through <strong>Integrations → Transfer / Import</strong>. See <a href="import.html">Import recordings</a>.</p>
+<p>Exports from Otter and the other transcription apps go through <strong>Settings → Integrations → Transfer / Import</strong>. See <a href="import.html">Import recordings</a>.</p>
 <p>To transcribe a file by hand, without moving it:</p>
 <pre><code class="language-sh">./transcribe_meetings.py ~/Downloads/call.m4a</code></pre>
 <h2 id="after-you-stop">After you stop</h2>
 <p><strong>Stop &amp; save</strong> writes an <code>.m4a</code> named with the date, the start time, and the class or recording name, such as <code>2026-11-04 14.10 Calculus.m4a</code>. The transcriber picks it up within minutes and writes the draft. After processing, the original moves to <code>Processed/</code>. A file that fails moves to <code>Failed/</code>, and you get a macOS notification either way.</p>
-<p><strong>Open Lectern → Jobs</strong> lists what is processing now, what is waiting in the Inbox or for the accurate pass, and what failed. While a draft is running, a small card at the top right of the window says so; when the draft is ready, that card offers <strong>Open</strong>.</p>
-<p>Read the draft on the Lectures page. See <a href="transcripts.html">Transcripts</a>.</p>
+<p><strong>Activity</strong> lists what is processing now, what is waiting in the Inbox or for the accurate pass, and what failed. While a draft is running, a small card at the top right of the window says so; when the draft is ready, that card offers <strong>Open</strong>.</p>
+<p>Read the draft under <strong>All Lectures</strong>, or under its class in the sidebar. See <a href="transcripts.html">Transcripts</a>.</p>
 <h2 id="unsaved-recordings">Unsaved recordings</h2>
 <p>In-progress audio lives in <code>~/Library/Application Support/Lectern/</code> until Stop moves it to the Inbox.</p>
 <p>If the app is killed mid-recording, a system-audio <code>.m4a</code> has the audio but no index (<code>moov atom not found</code>). To rebuild it:</p>
@@ -138,6 +142,7 @@ ffmpeg -i out.aac -c copy fixed.m4a</code></pre>
   </main>
   <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
 <a href="#menu-bar-and-dock">Menu bar and Dock</a>
+<a class="sub" href="#in-the-window">In the window</a>
 <a href="#microphone-recording">Microphone recording</a>
 <a href="#system-audio">System audio</a>
 <a href="#one-off-recordings">One-off recordings</a>

@@ -59,9 +59,9 @@
 <a href="#permissions">Permissions</a>
 <a href="#recovering-an-unsaved-recording">Recovering an unsaved recording</a>
 <a href="#silent-or-broken-recordings">Silent or broken recordings</a></details>
-<p>Start with the log and the watchdog. Overview shows the same problems <code>watchdog.sh --dry-run</code> finds. <strong>Jobs</strong> lists what is processing now and what is waiting. Thresholds for those checks are in <a href="settings.html">Settings</a>.</p>
+<p>Start with the log and the watchdog. <strong>Today</strong> shows the same problems <code>watchdog.sh --dry-run</code> finds. <strong>Activity</strong> lists what is processing now and what is waiting. Thresholds for those checks are in <a href="settings.html">Settings</a>.</p>
 <h2 id="the-log">The log</h2>
-<p>The log is in <code>~/Library/Logs/meeting-transcriber.log</code>. Open Lectern → Settings → Folders → <strong>Log</strong> opens it.</p>
+<p>The log is in <code>~/Library/Logs/meeting-transcriber.log</code>. <strong>Log</strong> at the bottom of <strong>Activity</strong> opens it.</p>
 <p>No <code>processing</code> lines while recordings sit in <code>Meetings/Inbox</code> means the agent isn&#x27;t starting: check</p>
 <pre><code class="language-sh">launchctl list | grep meeting-transcriber</code></pre>
 <p>Record-reminder lines start with <code>record-reminder:</code>. Watchdog findings are <code>watchdog:</code> lines. After processing, originals move to <code>Processed/</code>. Files that fail move to <code>Failed/</code>, and you get a macOS notification either way.</p>
@@ -88,7 +88,7 @@ ffmpeg -i out.aac -c copy fixed.m4a</code></pre>
 <p><strong>Keep the lid open while you record the microphone.</strong> A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording. System audio is a separate mode and is not stopped by the lid.</p>
 <p>If the Mac goes to sleep for any other reason, either recording is stopped and saved first.</p>
 <p>After 10 s of absolute silence (<code>averagePower</code> below <code>-100</code>: muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. The status text says <code>No audio is reaching the mic: is the lid closed or the input muted?</code> for a microphone recording, or <code>No audio is playing in …</code> for system audio. When the recording display is on, the menu bar shows <code>⚠ no audio</code>. Silent spans are still written into the capture sidecar. There is no alert sound.</p>
-<p>A lecture is recorded from this Mac&#x27;s microphone, or a USB desk mic, even when AirPods are connected. <strong>Settings → Audio</strong> names the input. See <a href="recording.html">Recording</a>.</p>
+<p>A lecture is recorded from this Mac&#x27;s microphone, or a USB desk mic, even when AirPods are connected. <strong>Today</strong> names the input, and <strong>Settings → Recording</strong> has the rest of the audio choices. See <a href="recording.html">Recording</a>.</p>
 <p>If a file lands in <code>Failed/</code>, the log names the error. A dropped or synced file waits <code>SETTLE_SECONDS</code> (60 by default) until it is unchanged; a recording Lectern itself saved skips that wait.</p>
 </div>
     <nav class="pager" aria-label="Previous and next"><a href="format.html"><span>Previous</span>Transcript format</a><a class="next" href="uninstall.html"><span>Next</span>Uninstall</a></nav>

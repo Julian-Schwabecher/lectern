@@ -14,7 +14,7 @@ The default models are [Cohere Transcribe 2.0 Nano](https://huggingface.co/Coher
 
 While a lecture is recording, Lectern writes a PCM CAF that can be read before you press Stop. About every 90 seconds it transcribes the finished stretch at full speed, caches the words, and sleeps. It does not slow the model down to realtime: a short burst uses less energy than keeping the Neural Engine busy for the whole class.
 
-Those live words land in `Meetings/live-draft.json` so other tools can follow the class as it happens. Speakers and turns wait for the full recording. After Stop, Lectern finishes the tail of the live draft. You can turn the live draft off in Advanced settings… (`LIVE_DRAFT=0`); the draft then starts after Stop.
+Those live words land in `Meetings/live-draft.json` so other tools can follow the class as it happens. Speakers and turns wait for the full recording. After Stop, Lectern finishes the tail of the live draft. There is no switch for the live draft. It stays off when Lectern itself is started with `LIVE_DRAFT=0` in its environment; the draft then starts after Stop.
 
 Keep the lid open for a microphone recording. A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording. See [Recording](recording.html).
 
@@ -28,7 +28,7 @@ The header of the Markdown file says **Fast draft**. You also get `.srt` subtitl
 
 The fast pass starts soon after a recording lands, on battery too, unless you change when transcription runs in More settings…. Speed on an M3 is about 80 seconds per 47-minute lecture, so 10 hours of audio takes roughly 20 minutes.
 
-**Open Lectern → Jobs** shows the draft while it is being written, and anything still waiting in the Inbox. The running job lists the steps: preparing the audio, transcribing, sorting the class when the name does not already say it, naming the lecture, labeling speakers, matching slides when a deck is attached, and writing the transcript. The accurate pass lists preparing, labeling speakers, rereading the draft, and writing. A card at the top right of the window names the current step, and says when that draft transcript is ready.
+**Activity** in the Lectern window shows the draft while it is being written, and anything still waiting in the Inbox. The running job lists the steps: preparing the audio, transcribing, sorting the class when the name does not already say it, naming the lecture, labeling speakers, matching slides when a deck is attached, and writing the transcript. The accurate pass lists preparing, labeling speakers, rereading the draft, and writing. A card at the top right of the window names the current step, and says when that draft transcript is ready.
 
 ## Overnight accurate pass
 
