@@ -45,7 +45,7 @@ Lectern asks two questions. Everything else starts at its default, and you can c
 
 After the second question the downloads start, and a short walkthrough shows how Lectern works: your timetable, a recording, the draft, the class folders, and the overnight version. Drop a screenshot of your timetable on its first picture, or the `.ics` file from your school, and Lectern knows your classes. You can also do that later on the [Schedule](schedule.html) page.
 
-You don't have to wait for the downloads. You can record at once, and a line under the pictures says how far they are. A recording made before they are done waits in the Inbox and is transcribed as soon as Lectern has what it needs.
+You don't have to wait for the downloads. You can record at once, and a line under the pictures says how far they are. A recording made before they are done waits in the Inbox and is transcribed as soon as Lectern has what it needs. One made before you answer the first question is transcribed once Lectern knows where recordings go.
 
 **Skip tour**, or **Open Lectern** on the last picture, opens Lectern's window. To record, click the microphone in the menu bar, or **Record** in that window.
 

@@ -15,6 +15,7 @@ import tarfile
 import time
 import xml.etree.ElementTree as ET
 import zipfile
+from collections import Counter
 from datetime import datetime
 from email.utils import parsedate_to_datetime
 from hashlib import sha256
@@ -638,9 +639,10 @@ chmod +x "$3/bin/python"
 [[ -e "$BED_CALLS/no-pip" ]] && { print -u2 "Error: ensurepip returned non-zero exit status 1."; exit 1 }
 print -r -- '#!/bin/zsh -f
 print -r -- "pip $*" >> "$BED_CALLS/stubs.log"
+[[ "$2 $3" == "-q -c" && -s "$4" ]] || { print -u2 "ERROR: Could not open requirements file: $4"; exit 1 }
 mkdir -p "${0:A:h:h}/site/mlx_audio/stt/models/$(<$BED_CALLS/mlx)" && touch "${0:A:h:h}/site/mlx_audio/__init__.py"
 [[ -e "$BED_CALLS/full" ]] && { print -u2 "ERROR: Could not install packages due to an OSError: No space left on device"; exit 1 }
-exit 0' > "$3/bin/pip"
+touch "${0:A:h:h}/site/"{mlx_lm,sentencepiece,soundfile}.py' > "$3/bin/pip"
 chmod +x "$3/bin/pip"
 """
 RUNTIME = ["bin/ffmpeg", "bin/ffprobe", "python/bin/python3", "python/lib/python3.12/os.py"]
@@ -672,6 +674,7 @@ cp "web/$name" "$dest\"""")
     box.env["LECTERN_SUPPORT"] = None
     if script != "install-runtime.sh":
         copy_script(box, script)
+        copy_script(box, "accurate-tools.txt")
     return ["/bin/zsh", box.root / "repo" / script]
 
 
@@ -787,19 +790,39 @@ def runtime_intel(box: Box):
 
 
 VENV = "Library/Application Support/Lectern/venv"
-PIP = "pip install -q -U mlx-audio>=0.6.11 soundfile sentencepiece mlx-lm"
+PIP = "pip install -q -c repo/accurate-tools.txt mlx-audio soundfile sentencepiece mlx-lm"
+
+
+def pip_calls(box: Box) -> list[str]:
+    return [re.sub(r"\S*/repo/", "repo/", line) for line in stub_calls(box) if line.startswith("pip ")]
 
 
 @case("install", "accurate")
 def accurate(box: Box):
-    "The accurate pass's tools go into Lectern's venv, made with Lectern's own Python. A second run keeps the venv."
+    "The accurate pass's tools go into Lectern's venv, made with Lectern's own Python. A second run finds them and installs nothing."
     command = runtime(box, "install-accurate.sh")
     box.run(command)
     works(box)
     kept = box.write(f"home/{VENV}/site/downloaded-before", "")
-    same(box.run(command).stdout.splitlines()[-1][-5:], " done", "the last line")
+    expect(" done, " in box.run(command).stdout.splitlines()[-1], "it does not say done")
     expect(kept.exists(), "the venv was made again")
-    same([c for c in stub_calls(box) if c.startswith("pip ")], [PIP] * 2, "pip calls")
+    same(pip_calls(box), [PIP], "pip calls")
+
+
+@case("install", "accurate-exact-versions")
+def accurate_exact(box: Box):
+    "Every package comes in one exact version, on macOS 14 (Darwin 23) and on every later one: mlx has no newer one for macOS 14."
+    lines = [line for line in (REPO / "accurate-tools.txt").read_text().splitlines() if line and not line.startswith("#")]
+    form = re.compile(r'([\w-]+)==(\d+(?:\.\d+)+)(?:; platform_release (<|>=) "24")?')
+    parts = [form.fullmatch(line) for line in lines]
+    same([line for line, part in zip(lines, parts) if not part], [], "lines that are not one exact version")
+    for new in (False, True):
+        here = [(p[1].lower().replace("_", "-"), p[2]) for p in parts if p[3] in (None, ">=" if new else "<")]
+        same([name for name, count in Counter(name for name, _ in here).items() if count > 1], [], "packages with two versions")
+        versions = dict(here)
+        same([versions.get(name) for name in ("mlx", "mlx-metal", "mlx-audio", "mlx-lm", "transformers")],
+             ["0.33.0" if new else "0.32.5"] * 2 + ["0.6.12", "0.32.2", "5.17.0"], "what a new Mac gets")
+        expect({"soundfile", "sentencepiece", "huggingface-hub", "tokenizers", "numpy"} <= set(versions), "a package without a version")
 
 
 @case("install", "accurate-half-installed")
@@ -828,6 +851,18 @@ def accurate_upgrade_fails(box: Box):
     same((box.run(command).stdout.splitlines()[-1][-5:], marker.exists()), (" done", False), "the next try")
 
 
+@case("install", "accurate-part-missing")
+def accurate_part_missing(box: Box):
+    "When something beside mlx-audio is gone, the pass's tools are installed again, not taken for complete."
+    command = runtime(box, "install-accurate.sh")
+    box.run(command)
+    for name in ("mlx_lm", "soundfile", "sentencepiece"):
+        (box.home / VENV / f"site/{name}.py").unlink()
+        same(box.run(command).stdout.splitlines()[-1][-5:], " done", f"the last line without {name}")
+        expect((box.home / VENV / f"site/{name}.py").exists(), f"{name} is still missing")
+    same(pip_calls(box), [PIP] * 4, "pip calls")
+
+
 @case("install", "accurate-venv-half-made")
 def half_venv(box: Box):
     "When making the venv is interrupted before pip is in it, the next launch makes it again."
@@ -852,7 +887,7 @@ def accurate_no_python(box: Box):
     command = runtime(box, "install-accurate.sh")
     shutil.rmtree(box.root / "web")
     box.run(command, ok=False)
-    same(((box.home / VENV).exists(), [c for c in stub_calls(box) if c.startswith("pip ")]), (False, []), "a venv, and pip calls")
+    same(((box.home / VENV).exists(), pip_calls(box)), (False, []), "a venv, and pip calls")
 
 
 # record-meeting, with a stand-in for the microphone

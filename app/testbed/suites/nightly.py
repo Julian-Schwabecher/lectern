@@ -282,7 +282,7 @@ for name, env, ac, args, runs in (
 
 @case("nightly", "night-hours")
 def night_hours(box: Box):
-    "The night is 01:00 to 07:00 unless it is set otherwise."
+    "The night is 01:00 to 07:00 unless it is set otherwise. It can begin before midnight, and from an hour to the same hour is no night."
     hours = ("import transcribe_meetings as tm\n"
              "class Clock(tm.datetime):\n"
              "    now = classmethod(lambda cls, tz=None: cls(2026, 11, 4, cls.hour_, 30))\n"
@@ -291,7 +291,8 @@ def night_hours(box: Box):
              "    if tm.in_night_window(): got.append(Clock.hour_)\n"
              "out(got)")
     same(box.python(hours), [1, 2, 3, 4, 5, 6], "hours by default")
-    same(box.python(hours, env={"NIGHT_START": "0", "NIGHT_END": "4"}), [0, 1, 2, 3], "hours when set to 0 to 4")
+    for start, end, night in (("0", "4", [0, 1, 2, 3]), ("22", "5", [0, 1, 2, 3, 4, 22, 23]), ("22", "0", [22, 23]), ("0", "24", list(range(24))), ("0", "0", []), ("5", "5", [])):
+        same(box.python(hours, env={"NIGHT_START": start, "NIGHT_END": end}), night, f"hours when set to {start} to {end}")
 
 
 @case("nightly", "unplugged-halfway")
@@ -837,6 +838,17 @@ def redo_all(box: Box):
     same([load_json(made[v])["pipeline"] for v in made], [NEWEST] * len(made), "after the next night")
     same([f for f in changed(newest, disk(box.transcripts / "Calculus")) if f.startswith(stems[NEWEST])], [], "changed files of the newest version")
     expect("0 accurate transcript(s) went back" in box.pipeline("--redo-all").stdout, "it does the same lectures once more")
+
+
+for name, hours, says in (("over-midnight", ("22", "5"), "; the accurate pass redoes them"),
+                          ("without-a-night", ("0", "0"), "; with Fast drafts only they stay drafts until you press Run now on Activity")):
+    @case("nightly", f"redo-all-{name}", args=(hours, says))
+    def redo_all_says(box: Box, hours: tuple, says: str):
+        "It says when the lectures are done again: in the night, also one that begins before midnight, or only when someone presses Run now."
+        accurate(box, "2026-10-01 09.00 Calculus", version=1, was=[turn(0, 4, "The draft said this.")])
+        tone(box.meetings / "Processed/Calculus/2026-10-01 09.00 Calculus.m4a", 6)
+        said = box.pipeline("--redo-all", env={"NIGHT_START": hours[0], "NIGHT_END": hours[1]}).stdout
+        expect(f"1 accurate transcript(s) went back to the draft{says}" in said, said)
 
 
 for name, setup, model, host, does in (("not-now", {"completed": False, "notNow": True}, "", "", False), ("off", {"completed": True}, "off", "", False),

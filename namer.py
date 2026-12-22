@@ -123,7 +123,7 @@ def ensure_tools() -> Path:
     if not py.exists():
         subprocess.run([host, "-m", "venv", str(support / "venv")], check=True)
         py = venv_python()
-    subprocess.run([str(py), "-m", "pip", "install", "-q", "-U", "mlx-lm", "huggingface_hub"], check=True)
+    subprocess.run([str(py), "-m", "pip", "install", "-q", "-c", str(HERE / "accurate-tools.txt"), "mlx-lm", "huggingface_hub"], check=True)
     if not mlx_lm_ready(py):
         raise RuntimeError("mlx-lm did not install")
     return py

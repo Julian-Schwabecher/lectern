@@ -636,7 +636,7 @@ def namer_tools(box: Box):
     done = tool(box, "namer.py", "--download", ok=None, env={"VENV_PYTHON": venv, "GETS": box.root / "none"})
     same((done.returncode, done.stdout.strip(), done.stderr), (0, str((box.root / NAMER_WEIGHTS).parents[2]), ""), "exit and output")
     asked = (box.home / "asked").read_text().splitlines()
-    same([line for line in asked if line.startswith("-m pip")], ["-m pip install -q -U mlx-lm huggingface_hub"], "what was installed")
+    same([line for line in asked if line.startswith("-m pip")], [f"-m pip install -q -c {REPO / 'accurate-tools.txt'} mlx-lm huggingface_hub"], "what was installed")
 
 
 # ---------------------------------------------------------------- cloud clients

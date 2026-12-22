@@ -54,7 +54,7 @@ cp "$HERE/icon/Lectern.icns" "$OUT/Contents/Resources/Lectern.icns"
 mkdir -p "$OUT/Contents/Resources/Icons"
 cp -R "$HERE/icon/tiles/11" "$HERE/icon/tiles/26" "$OUT/Contents/Resources/Icons/"
 cp "$HERE/icon/palettes.tsv" "$OUT/Contents/Resources/Icons/palettes.tsv"
-for f in transcribe_meetings.py import_transfer.py accurate_worker.py models.py namer.py naming.py notes.py math_latex.py slides.py cloud_clients.py runtime.py models.json watchdog.sh install-accurate.sh install-runtime.sh; do
+for f in transcribe_meetings.py import_transfer.py accurate_worker.py models.py namer.py naming.py notes.py math_latex.py slides.py cloud_clients.py runtime.py models.json watchdog.sh install-accurate.sh install-runtime.sh accurate-tools.txt; do
   cp "$ROOT/$f" "$OUT/Contents/Resources/Pipeline/$f"
 done
 chmod +x "$OUT/Contents/Resources/Pipeline/watchdog.sh" "$OUT/Contents/Resources/Pipeline/install-accurate.sh" \

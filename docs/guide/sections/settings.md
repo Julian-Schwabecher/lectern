@@ -38,7 +38,7 @@ Python and ffmpeg, the draft model, and speaker labels download first, then the 
 |---|---|---|
 | When should a recording be transcribed? | `ONLY_ON_AC`, `TRANSCRIBE_WHEN` | soon, on battery too |
 | An always-on machine | `ACCURATE_HOST` | empty: this Mac, overnight |
-| When this Mac is asleep | `NIGHT_START` / `NIGHT_END` (`0`/`0` = fast drafts only), the 1:30 wake | `1` / `7`, no wake |
+| When this Mac is asleep | `NIGHT_START` / `NIGHT_END` (`0`/`0` = fast drafts only, `22`/`5` = over midnight), the 1:30 wake | `1` / `7`, no wake |
 | Claude → Sort recordings with Claude Haiku | `CLASSIFIER` | `rules`: timetable and word lists only, nothing leaves the Mac. Ticked: `haiku`, falling back to the rules |
 | Claude → Write study notes | `NOTES` | `0`. Ticked: `1`, for lectures of 10 minutes or longer in a class with an `@folder:` line |
 

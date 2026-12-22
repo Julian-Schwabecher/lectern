@@ -2234,10 +2234,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             func saved(_ week: [(weekday: Int, hour: Int, course: String)], _ change: (ScheduleReviewWindow) -> String?) -> String {
                 let review = ScheduleReviewWindow()
                 var saved = "nothing"
-                review.onCorrect = { saved = "\($0.wrong ?? "-") > \($0.right ?? "-")"; return [] }
+                review.onCorrect = {
+                    saved = "\($0.wrong ?? "-") > \($0.right ?? "-")" + ($0.names?.contains("Choir") == true ? $0.newNames.map { ", now \($0[0])" } ?? ", in Choir" : "")
+                    return []
+                }
                 review.fill(slots: week.compactMap { c in
                     guard let start = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: c.hour, minute: 0, weekday: c.weekday), matchingPolicy: .nextTime) else { return nil }
-                    return ClassSlot(start: start, course: c.course, kind: "lecture", room: "Hall 1130", className: c.course, end: start.addingTimeInterval(3000))
+                    return ClassSlot(start: start, course: c.course, kind: "lecture", room: "Hall 1130", className: c.course == "MUS110" ? "Choir" : c.course, end: start.addingTimeInterval(3000))
                 }, source: "")
                 return change(review) == nil ? saved : "refused, saved \(saved)"
             }
@@ -2246,9 +2249,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 saved(week) { $0.correct(day: 5, time: "14:00", course: course, kind: kind, newTime: newTime) }
             }
             let two = [(5, 14, "MATH101"), (5, 14, "CS110"), (4, 6, "PHYS110")]   // two at the same time, and one before 07:00
+            let choir = [(5, 14, "MUS110")]   // "MUS 110 Concert Choir": its word list, Choir, has no code
             let corrected = [lines(two, "PHYS110", at: "15:00"), lines(two, nil), lines(two, "PHYS110"), lines(two, "MATH101", at: "14:00"),
                              lines(two, "MATH101", at: "14"), lines(two, "PHYS110", "tutorial"), lines(two, "MATH101", at: "6 am"),
-                             lines(two, "MATH-101-01"), lines(two, "MATH 1ZA3"), lines(two, "MATH101", at: " ")]
+                             lines(two, "MATH-101-01"), lines(two, "MATH 1ZA3"), lines(two, "MATH101", at: " "),
+                             lines(choir, "MUS110", at: "15:00"), lines(choir, "PHYS110")]
             try? corrected.joined(separator: "\n").write(to: out.appendingPathComponent("edit-lines.txt"), atomically: true, encoding: .utf8)
             // A class that was missed, on a day and at a time without a cell. Three of them cannot be read, one has no time.
             let missed = [("Saturday", "9 am", "math 1300"), ("Thursday", "14:00", "BA 101"), ("Thursday", "14:00", "MATH101"), ("Monday", "10:00", "MATH101  Calculus"),
@@ -3712,6 +3717,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                          after { $0.correct(day: weekday, time: "23:59", course: nil, kind: "lecture") }]
             check("a correction there is kept beside the calendar, and the walkthrough knows: \(corrected); \(steps.joined(separator: "; "))",
                   corrected == "CHEM110 MATH101, 4" && told && steps == ["MATH101 PHYS110, 4", "CS110 MATH101 PHYS110, 6", "MATH101 PHYS110, 4"])
+            // This calendar has an end, and a class without a code has only the name of its word list.
+            let list = vocabDir.appendingPathComponent("Heat.txt")
+            try? FileManager.default.createDirectory(at: list.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? "@match: Thermo\n".write(to: list, atomically: true, encoding: .utf8)
+            let named = [after { $0.addForTest(weekdayName(weekday), "23:58", "Thermo") }, after { $0.correct(day: weekday, time: "23:58", course: nil, kind: "lecture") }]
+            try? FileManager.default.removeItem(at: list)
+            check("a class without a code can be added to a calendar that has an end: \(named.joined(separator: "; "))", named == ["Heat MATH101 PHYS110, 6", "MATH101 PHYS110, 4"])
             scheduleReview?.window.close()
 
             let started = record()

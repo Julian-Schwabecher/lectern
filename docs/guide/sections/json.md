@@ -36,7 +36,7 @@ Lectern replaces `Transcripts/index.json` atomically whenever it writes or renam
 
 ## Live draft
 
-`Meetings/live-draft.json` is the handoff during class. Lectern rewrites it after each live burst, and once more when recording stops. The file is pretty-printed and replaced atomically, so a reader never sees a half write. It stays until the recording's own `<name>.json` is written after Stop, then Lectern removes it. Speakers and turns are not in this file: those wait for the full recording.
+`Meetings/live-draft.json` is the handoff during class. Lectern rewrites it after each live burst, and once more when recording stops. The file is pretty-printed and replaced atomically, so a reader never sees a half write. It stays until the recording's own `<name>.json` is written after Stop, then Lectern removes it. Before the first launch's question about the folder is answered, the file is in `~/Library/Application Support/Lectern/` instead. Speakers and turns are not in this file: those wait for the full recording.
 
 | Field | Meaning |
 |---|---|

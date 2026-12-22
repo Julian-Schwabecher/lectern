@@ -186,10 +186,14 @@ def event(title, day, start, end, rule, place, without=""):
                       *([f"EXDATE:{without}"] if without else []), f"LOCATION:{place}", "END:VEVENT", ""])
 calendar = "BEGIN:VCALENDAR\n" + event("MATH 1300", "20260908", "1000", "1050", "BYDAY=TU,TH", "SCI 205", "20261110T100000,20261112T100000") \
     + event("BIOL 1107", "20260909", "1500", "1650", "BYDAY=WE;INTERVAL=2", "SCI 100") + event("CHEM 1212", "20261019", "0900", "0950", "BYDAY=MO", "SCI 101") + "END:VCALENDAR\n"
+year = "BEGIN:VCALENDAR\n" + event("PHYS 150 Waves", "20260908", "1500", "1550", "BYDAY=TU,TH", "SCI 205") \
+    + event("PHYS 151 Waves", "20270112", "1500", "1550", "BYDAY=TU,TH", "SCI 205").replace("20261209", "20270409") + event("Thermo Lecture", "20260909", "1300", "1350", "BYDAY=WE", "") + "END:VCALENDAR\n"
 corrections = [{"wrong": "3 10:00 MATH1300 lecture", "right": "Tuesday 11:00 MATH1300 lecture"}, {"wrong": "5 10:00 MATH1300 lecture"},
                {"wrong": "4 15:00 BIOL1107 lecture", "right": "Wednesday 16:00 BIOL1108 lecture"}, {"right": "Friday 09:00 CS1331 lecture 2026-09-08 to 2026-12-12"}]
 weekly = "Monday 10:00-10:50 MATH101 lecture\nThursday 14:00-14:50 MATH101 lecture"
 for name, upload in {"calendar": {"text": calendar}, "corrected": {"text": calendar, "corrections": corrections}, "started": {"text": calendar, "startDate": "2026-08-05"},
+                     "year": {"text": year, "corrections": [{"wrong": "5 15:00 PHYS150 lecture", "right": "Thursday 17:00 PHYS150 lecture", "names": ["PHYS150", "Waves", "PHYS151"]},
+                                                            {"right": "Friday 09:00 THERMO lecture", "newNames": ["Heat", "Thermo"], "first": "2026-09-14", "last": "2026-12-11"}]},
                      "weekly": {"text": weekly, "corrections": [{"wrong": "2 10:00 MATH101 lecture"}, {"right": "Friday 09:00 CS1331 lecture"}]}}.items():
     json.dump({"fileName": "week.ics", **upload}, open(f"{sys.argv[1]}/kept-{name}.json", "w"))
 PY
@@ -200,7 +204,7 @@ kept() {
     past) sed -n '/^past$/,$p' "$OUT/kept.txt" | sed '1d;$d' ;;
     term) tail -1 "$OUT/kept.txt" ;;
     *) sed '/^past$/,$d' "$OUT/kept.txt" ;;
-  esac | sed -E 's/ (lecture|tutorial) 2026-/ /' | paste -sd'|' - | sed 's/|/ | /g'
+  esac | sed -E 's/ (lecture|tutorial) 20[0-9]{2}-/ /' | paste -sd'|' - | sed 's/|/ | /g'
 }
 check "kept timetable: weeks before a term its first two weeks are read, with the classes of every day" "$(kept calendar 2026-08-05)" \
   "MATH1300 09-08 10:00-10:50, SCI 205 | BIOL1107 09-09 15:00-16:50, SCI 100 | MATH1300 09-10 10:00-10:50, SCI 205 | MATH1300 09-15 10:00-10:50, SCI 205 | MATH1300 09-17 10:00-10:50, SCI 205"
@@ -216,6 +220,15 @@ check "kept timetable: a lecture that is added gets the days of the term, those 
   "$(kept calendar 2026-09-21 term); $(kept calendar 2026-12-14 term); $(kept weekly 2026-09-21 term)" "2026-09-08 to 2026-12-12; 2026-12-14 to 2027-12-14; no end"
 check "kept timetable: a weekly timetable is corrected in the same way" "$(kept weekly 2026-09-21)" \
   "MATH101 09-24 14:00-14:50 | CS1331 09-25 09:00 | MATH101 10-01 14:00-14:50 | CS1331 10-02 09:00"
+print "@match: Waves, PHYS150, PHYS151" > "$OUT/meetings/Vocab/Waves.txt"
+print "@match: Thermo" > "$OUT/meetings/Vocab/Heat.txt"
+check "kept timetable: a correction of the autumn course is not one of the winter course that has the same word list" \
+  "$(kept year 2026-11-23 | tr '|' '\n' | grep -c 'PHYS150 .* 17:00-17:50'); $(kept year 2027-01-11 | tr '|' '\n' | grep -o 'PHYS.* 15:00' | paste -sd, -)" \
+  "2; PHYS151 01-12 15:00,PHYS151 01-14 15:00,PHYS151 01-19 15:00,PHYS151 01-21 15:00"
+check "kept timetable: a lecture that is added to a class without a code comes every week, from the first day that is noted to the last" \
+  "$(kept year 2026-09-07 | tr '|' '\n' | grep -o 'Heat.* 09:00' | paste -sd, -); $(kept year 2026-11-30 | tr '|' '\n' | grep -o 'Heat.* 09:00' | paste -sd, -); $(kept year 2026-12-07 | tr '|' '\n' | grep -o 'Heat.* 09:00' | paste -sd, -)" \
+  "Heat 09-18 09:00; Heat 12-04 09:00,Heat 12-11 09:00; Heat 12-11 09:00"
+rm "$OUT/meetings/Vocab/Waves.txt" "$OUT/meetings/Vocab/Heat.txt"
 mkdir -p "$OUT/import-ui-work"
 print "@match: Concert Choir" > "$OUT/meetings/Vocab/Choir.txt"
 WORK_DIR="$OUT/import-ui-work" "$BIN" --selftest-import-ui "$HERE/testdata/schedule-loose.txt" 2026-10-22 "$OUT/import-ui" $SET
@@ -242,6 +255,8 @@ check "import ui: Save with nothing corrected saves nothing, also when the cours
 check "import ui: nor does a time that cannot be read, or none, and a tutorial of a class that keeps none" \
   "$EL[5]; $EL[6]; $EL[10]" "refused, saved nothing; refused, saved nothing; refused, saved nothing"
 check "import ui: a code of another shape is one class" "$EL[9]" '5 14:00 MATH101 lecture > Thursday 14:00 MATH1ZA3 lecture'
+check "import ui: a lecture whose title has a code and the name of a word list stays in that class at another time, and only a lecture of another class leaves it" \
+  "$EL[11]; $EL[12]" "5 14:00 MUS110 lecture > Thursday 15:00 MUS110 lecture, in Choir; 5 14:00 MUS110 lecture > Thursday 14:00 PHYS110 lecture, now PHYS110"
 AL=("${(@f)$(cat "$OUT/import-ui/add-lines.txt" 2>/dev/null)}")
 check "import ui: a class the picture missed can be added on any day, with a code that is new or looks like a building" \
   "$(igot 'Add a lecture…'); $AL[1]; $AL[2]" "yes; - > Saturday 09:00 MATH1300 lecture; - > Thursday 14:00 BA101 lecture"

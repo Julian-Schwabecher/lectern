@@ -111,9 +111,10 @@ Everything else is a choice in the app (the **Lectern** menu, or **Settings → 
   can't be moved, the window says how many recordings stayed, and where. Everything else starts at its default.
 - **Downloads** run in the background, at the first launch and whenever a choice needs something new:
   Python and ffmpeg (80 MB), the draft model and speaker labels (about 550 MB), then the accurate pass's tools
-  (`install-accurate.sh`: mlx-audio in `~/Library/Application Support/Lectern/venv`), the model that names
-  lectures, and the accurate model, only when that pass runs on this Mac. Until the first two are here, recordings wait in the
-  Inbox. A download that fails is tried again by itself and goes on where it stopped. Downloads stop when
+  (`install-accurate.sh`: mlx-audio in `~/Library/Application Support/Lectern/venv`, in the exact versions that
+  `accurate-tools.txt` names; tools that work already stay as they are), the model that names
+  lectures, and the accurate model, only when that pass runs on this Mac. Until the first two are here, and until the
+  question about the folder is answered, recordings wait in the Inbox. A download that fails is tried again by itself and goes on where it stopped. Downloads stop when
   Lectern quits, and go on at the next launch. On a hotspot or in Low Data Mode the overnight model waits for
   another network. **Download now**, under the walkthrough and beside that line on **Today**, fetches it at once, and so
   does choosing another model in **Set up…** or another accurate model in **Settings → Models**. The overnight pass
@@ -504,7 +505,8 @@ labs, office hours and the like are left out.
   counts once it has a word list of its own, `Vocab/<name>.txt` with the line `@noclass`,
   and keeps its own name. The last schedule is cached in
   `~/Library/Application Support/Lectern/classes.json`; if the calendar
-  can't be read, the cache stays. Ended slots from this calendar month and the previous
+  can't be read, the cache stays. If Calendar access was refused, Today and Schedule say so: allow Lectern in
+  System Settings → Privacy & Security → Calendars. Ended slots from this calendar month and the previous
   month stay in `past-classes.json`. After a slot ends with no matching recording,
   Today and Schedule list it as missed. A recording
   matches by the `<name>.slot.json` file beside it, or by start time and class name. Inbox,
@@ -527,9 +529,9 @@ labs, office hours and the like are left out.
     or a name from a class's `@match:` list, before its room. Labs, practicals, studios, seminars, workshops
     and tutorials you didn't ask for are left out. A code that is also a building (`BA 101`, `MS 205`) is read as a room
     in a picture or in text; an `.ics` with the room in a field of its own keeps them apart, when the title starts with the code.
-    Days can be written `Monday`, `Mon`, `MWF`, `MoWeFr` or `T/Th`, and hours `14:00`, `2-3 pm`, `9:00-9:50` or `1100-1215`;
-    a first and a last day beside them (`08/24/2026 - 12/11/2026`) are when the class begins and ends. A Workday export saved as `.csv`
-    and the class list copied from a PeopleSoft site work too, and so do lists with the class on one line and its days, hours and
+    Days can be written `Monday`, `Mon`, `MWF`, `MoWeFr` or `T/Th`, and hours `14:00`, `2-3 pm`, `9-9:50`, `9:00-9:50` or `1100-1215`;
+    a first and a last day beside them (`08/24/2026 - 12/11/2026`) are when the class begins and ends. A Workday export saved as `.csv`,
+    a weekly grid saved as `.csv` or copied from a spreadsheet, and the class list copied from a PeopleSoft site work too, and so do lists with the class on one line and its days, hours and
     room below it, or each time above its class. Or type a line for each class (`Mon 10:00 MATH101`),
     copy the lines, and click **Paste schedule**. The next 14 days are kept, or the first two weeks of a term that is still ahead,
     and the file is read again every 6 hours, so a
@@ -753,7 +755,9 @@ it pretty-printed.
 after each live burst, and once more when recording stops. The file is
 pretty-printed and replaced atomically, so a reader never sees a half write.
 It stays until the recording's own `<name>.json` is written after Stop, then Lectern
-removes it. Speakers and turns are not in this file: those wait for the full recording.
+removes it. Before the first launch's question about the folder is answered, the file is in
+`~/Library/Application Support/Lectern/` instead. Speakers and turns are not in this file:
+those wait for the full recording.
 
 | Field | Meaning |
 |---|---|
@@ -1455,7 +1459,7 @@ again.
 |---|---|---|
 | When should a recording be transcribed? | `ONLY_ON_AC`, `TRANSCRIBE_WHEN` | soon, on battery too |
 | An always-on machine | `ACCURATE_HOST` | empty: this Mac, overnight |
-| When this Mac is asleep | `NIGHT_START` / `NIGHT_END` (`0`/`0` = fast drafts only), the 1:30 wake | `1` / `7`, no wake |
+| When this Mac is asleep | `NIGHT_START` / `NIGHT_END` (`0`/`0` = fast drafts only, `22`/`5` = over midnight), the 1:30 wake | `1` / `7`, no wake |
 | Claude → Sort recordings with Claude Haiku | `CLASSIFIER` | `rules`: timetable and word lists only, nothing leaves the Mac. Ticked: `haiku`, falling back to the rules |
 | Claude → Write study notes | `NOTES` | `0`. Ticked: `1`, for lectures of 10 minutes or longer in a class with an `@folder:` line |
 

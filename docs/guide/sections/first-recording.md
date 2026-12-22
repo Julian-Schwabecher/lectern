@@ -30,7 +30,7 @@ Other ways to capture a lecture, including system audio and a dropped file, are 
 
 ## Read the draft
 
-The fast draft usually appears within minutes. An hour of lecture comes back in about a minute and a half, with who spoke.
+The fast draft usually appears a few minutes after you stop, with who spoke. Most of it is written while you record.
 
 1. Open Lectern. When the top-right card says the draft is ready, choose **Open**, or go to **All Lectures** or the class in the sidebar.
 2. Pick the recording. It has a **Draft** badge until the accurate pass replaces it.

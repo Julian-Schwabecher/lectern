@@ -20,7 +20,7 @@ The event's title is one of the class's `@match:` names, like `Calc` or `MATH101
 
 An event that is not a class counts once it has a word list of its own: `Vocab/<name>.txt` with the line `@noclass`. It keeps its own name. See [One-off recordings](recording.html#one-off-recordings).
 
-The last schedule is cached in `~/Library/Application Support/Lectern/classes.json`. Ended slots from this calendar month and the previous month stay in `past-classes.json`, so a missed class is still listed after the forward cache moves on. If the calendar cannot be read, the cache stays. If Calendar access was refused, allow Lectern in System Settings → Privacy & Security → Calendars.
+The last schedule is cached in `~/Library/Application Support/Lectern/classes.json`. Ended slots from this calendar month and the previous month stay in `past-classes.json`, so a missed class is still listed after the forward cache moves on. If the calendar cannot be read, the cache stays. If Calendar access was refused, **Today** and **Schedule** say so. Allow Lectern in **System Settings → Privacy & Security → Calendars** then.
 
 The **Class list** on the Schedule page names the courses from the calendar or an uploaded schedule, each with its course code, weekly times, and rooms. If it is empty: "Classes appear here when the calendar or an uploaded schedule has them."
 
@@ -38,7 +38,7 @@ A drop works the same on every page: audio or video goes into the Inbox; a photo
 
 Lectern looks for a class next to a start time. A class is a course code, such as `MATH101`, `MATH 1300`, `MATH-1300-01`, or `Math 101`, or a name from a class's `@match:` list. The class comes before its room, as on most timetables. Labs, practicals, studios, seminars, workshops, and tutorials you did not ask for are left out. If nothing is recognised, or the last class is over, Lectern says so. Try your school's `.ics` download, or a sharper screenshot of the whole week.
 
-Days can be written `Monday`, `Mon`, `MWF`, `MoWeFr`, or `T/Th`, and hours `14:00`, `2-3 pm`, `9:00-9:50`, or `1100-1215`. A first and a last day beside them, as in `08/24/2026 - 12/11/2026`, are when the class begins and ends. In a table, each class needs its days and hours on its own row, as in a Workday export saved as `.csv`. The class list of a PeopleSoft site can be selected, copied, and pasted.
+Days can be written `Monday`, `Mon`, `MWF`, `MoWeFr`, or `T/Th`, and hours `14:00`, `2-3 pm`, `9-9:50`, `9:00-9:50`, or `1100-1215`. A first and a last day beside them, as in `08/24/2026 - 12/11/2026`, are when the class begins and ends. In a table, each class needs its days and hours on its own row, as in a Workday export saved as `.csv`. A weekly grid works too, saved as `.csv` or copied from a spreadsheet, with the days along the top and the hours at the side, or the other way round. The class list of a PeopleSoft site can be selected, copied, and pasted.
 
 A class and its times can also stand on different lines: the class with its days, hours, and room below it, as in Banner's schedule details, or each time with its class below it, as in the day view of many calendars. Every class in the list has to be written the same way.
 
