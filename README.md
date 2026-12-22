@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/icon-256.png" width="128" height="128" alt="Lectern icon">
+  <img src="docs/images/icon-256.png" width="96" height="96" alt="Lectern icon">
 </p>
 
 <h1 align="center">Lectern</h1>
@@ -10,7 +10,13 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg"><img src="https://img.shields.io/badge/Download%20for%20Mac-C2410C?style=for-the-badge&logo=apple&logoColor=white" height="36" alt="Download Lectern for Mac"></a>
+</p>
+
+<p align="center">
   <a href="https://julian-schwabecher.github.io/lectern/">Website</a>
+  ·
+  <a href="https://julian-schwabecher.github.io/lectern/#demo">Demo video</a>
   ·
   <a href="https://julian-schwabecher.github.io/lectern/guide/">Docs</a>
   ·
@@ -19,33 +25,41 @@
 
 <p align="center">
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple">
-  <img alt="Apple Silicon" src="https://img.shields.io/badge/Apple%20Silicon-required-black">
+  <img alt="Apple Silicon required" src="https://img.shields.io/badge/Apple%20Silicon-required-black">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
-  <img alt="Runs locally" src="https://img.shields.io/badge/audio-stays%20on%20your%20Mac-2ea44f">
+  <img alt="Transcribed on your Mac" src="https://img.shields.io/badge/transcribed-on%20your%20Mac-2ea44f">
 </p>
-
----
-
-Lectern is for students who bring a MacBook to class. You record from the menu bar, and the same Mac transcribes the lecture, with nothing uploaded and no subscription.
-
-> **Mac only, for now.** Lectern is built around one MacBook that records and transcribes. There is no iPhone or iPad support at the moment.
 
 <p align="center">
-  <img src="docs/images/demo-poster.png" width="560" alt="Lectern 0.0.18 recording a Calculus lecture: the timer, pipeline health, and the next class">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-dark.png">
+    <img src="docs/images/window-light.png" width="900" alt="Lectern's window with a sample calculus lecture: the transcript with a student's question, notation and a mark, and beside it the lecture's chapters, marks and questions">
+  </picture>
 </p>
+
+Lectern is for students who bring a MacBook to class. The same Mac records the lecture and transcribes it, so no transcription service gets your audio. It is free and open source, and you don't need an account. It is [Mac only](https://julian-schwabecher.github.io/lectern/guide/platforms.html) for now.
 
 ## What it does
 
-- **Record from the menu bar.** One click, a global shortcut, or drop in an audio or video file you already have.
-- **A fast draft in seconds.** Speaker-labelled on this Mac, starting while you record.
-- **An accurate version overnight.** A second pass while the Mac is plugged in. Unclear stretches stay marked `[unclear]`.
-- **Course vocabulary.** Each class has a word list of known mishearings, such as `Toolman` → `Toulmin`. **Settings → Dictionary** lists those terms.
-- **Sorted into the right class.** Timetable plus vocabulary. Unsure files stay unsorted. In one student's semester it filed 37 of 42 lectures correctly and left the other 5 unsorted.
-- **Reminds you to record.** A quiet banner when a class on your calendar starts.
-- **Read it in the app.** Search, play from a clicked word, copy with speaker and time. Spoken maths is shown as notation.
-- **Also included.** System-audio recording, one-off events, lecture names from Qwen3-0.6B, slide markers, attaching a PDF or PowerPoint deck to a recording, `.srt` subtitles, a transfer assistant for Otter and other transcription apps (**Settings → Integrations**), and a watchdog if something stalls.
+### In class
 
-A transcript looks like this:
+- Record from the menu bar, the window or a keyboard shortcut you set. For an online class, record one app's sound instead of the microphone.
+- Forgot to start? Ten minutes into a class on your timetable, a silent banner offers to record it.
+- Mark a moment as *Didn't follow*, *This matters* or *Deadline*.
+
+### After class
+
+- The draft is written while you record, so it is ready soon after you stop. It shows who spoke.
+- Each lecture gets a title and is filed under its class, or left unsorted if Lectern can't tell. In one student's semester, 37 of 42 were filed correctly and 5 were left unsorted.
+- Overnight, while the Mac is plugged in, a slower second pass replaces the draft. What it isn't sure of is marked `[unclear]`.
+
+### When you study
+
+- Click a word to hear it. Search every lecture by what was said. Jump to the questions students asked.
+- Spoken maths is shown as notation: "x squared" becomes x².
+- Attach the slides to see which page each part was about. (PDFs need `brew install poppler`.)
+- Add recordings you already have, or [import](https://julian-schwabecher.github.io/lectern/guide/import.html) from Otter, Zoom, Teams and other apps.
+- Everything is saved as plain files in a folder you choose: `.srt` subtitles, JSON, and Markdown like this:
 
 ```markdown
 # 2026-11-04 14.10 Calculus – Limits and continuity
@@ -55,51 +69,38 @@ A transcript looks like this:
 **Instructor** [04:18]: Good question. No, only that they have the same limit at that point…
 ```
 
-## Privacy
-
-By default, **audio and transcripts never leave your Mac**. Recording, transcription, speaker labels and sorting all run on it. Lectern's folder lives in your own iCloud Drive.
-
-Some optional features send data off the Mac. Each is off until you turn it on:
-
-| Choice in the app | What leaves the Mac |
-|---|---|
-| More settings… → An always-on machine → Another machine | Audio goes over SSH to your own GPU machine for the accurate pass |
-| Settings → Models → Cloud clients | Audio for the assigned pass goes to that transcription API |
-| More settings… → Claude → Sort recordings with Claude Haiku | ~1,000 words of an unsorted transcript go to Claude Haiku (via the [Claude Code](https://claude.com/claude-code) CLI) to pick its class |
-| More settings… → Claude → Write study notes | The transcript's text goes to Claude to write study notes: summary, key terms, formulas, logistics, Anki cloze cards |
-| Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac |
-
-A PDF or PowerPoint deck you attach to a recording stays on this Mac. Lectern uses it as extra context for that lecture.
-
-> **Record responsibly.** Many schools require the instructor's permission to record a class, and some courses forbid uploading course material to AI services. Check your school's and your instructors' rules before recording, and before turning on Claude sorting or study notes, or before assigning a cloud client.
-
 ## Install
 
-You need an Apple Silicon Mac (M1 or later) on macOS 14 or later.
+You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models are a one-time download: about 2 GB on a Mac with 8 GB of memory, 5.4 GB with 16 GB or more.
 
-1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg).
-2. Open the disk image and drag **Lectern** into **Applications**.
-3. Open Lectern from Applications. The first launch puts a private Python and ffmpeg in Lectern's own folder. Set up… downloads those tools and the models before it finishes. It does not install Homebrew packages or change the system Python.
+1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**.
+2. Open Lectern. macOS blocks it the first time, because it is not notarized by Apple. Close the message (don't move Lectern to the Trash), open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. See [Apple's instructions](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
+3. Choose where recordings go (iCloud Drive or only this Mac) and which model to use. Lectern downloads everything it needs and leaves Homebrew and the system Python alone. From then on it opens at login.
+4. Drop your timetable on the window: a screenshot, a PDF or an `.ics` file. Lectern can also read your [calendar](https://julian-schwabecher.github.io/lectern/guide/schedule.html#calendar). Recordings are then named after your classes, and you get the reminders.
 
-Lectern is the Dock app, the menu bar, and the transcriber. It starts at login.
+**Before your first class**
 
-To build from source instead, install [Xcode Command Line Tools](https://developer.apple.com/xcode/resources/) (`xcode-select --install`), then:
+- Keep the lid open. Closing it cuts the microphone, so Lectern stops and saves.
+- Plug the Mac in at night. The second pass runs between 1:00 and 7:00 while the Mac is awake, and setup can wake it at 1:30.
+- Give each class a word list. It tells Lectern which class it is hearing and fixes mishearings, such as `Toolman` → `Toulmin`. Lectern can [make the lists from Canvas](https://julian-schwabecher.github.io/lectern/guide/classes.html#canvas), or you can start from an [example](examples/vocab/).
 
-```sh
-git clone https://github.com/Julian-Schwabecher/lectern.git
-cd lectern
-./install.sh
-```
+## Privacy
 
-On first launch, **Set up…** asks where recordings go, which models to use, and whether to wake this Mac at 1:30 for the overnight pass. That pass runs only while the Mac is plugged in. The last page downloads Python, ffmpeg, and the models. These files stay on this Mac, and **Start** waits until they are ready.
+Recording, transcription, speaker labels and sorting all happen on your Mac. The files go in the folder you chose, in your own iCloud Drive or only on this Mac. By default, Lectern goes online only to download models and tools and to check for updates.
 
-**Keep the lid open while you record the microphone.** A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording. A lecture is recorded from this Mac's microphone, or a USB desk mic, even when AirPods are connected.
+These features do send something. Each is off until you set it up:
 
-Then add your classes. Copy a file from [`examples/vocab/`](examples/vocab/) into `iCloud Drive/Meetings/Vocab/`, rename it to the class (`Calculus.txt`), and edit its `@match:` line to the names you use on your calendar (`Calc, MATH101`). **Settings → Integrations → Canvas** can write those word lists from an access token.
+| Feature | What leaves your Mac | Where to set it up |
+|---|---|---|
+| Your own GPU machine | The audio, over SSH, to a computer you run | More settings… |
+| Cloud transcription | The audio, to the service you pick | Settings → Models |
+| Sorting with Claude | About 1,000 words of each lecture whose name doesn't already give its class | More settings… |
+| Study notes from Claude | The transcript's text, never the audio | More settings… |
+| Canvas | Your access token, to your school's Canvas | Settings → Integrations |
+| Google Calendar | A read-only request for your events | Schedule |
 
-The [docs](https://julian-schwabecher.github.io/lectern/guide/) cover recording modes, audio input, models, Canvas, importing from other apps, and every setting. The pages are also in [`docs/guide/`](docs/guide/). The full Markdown source is [`docs/GUIDE.md`](docs/GUIDE.md).
-
-Optional extras: `poppler` for slide markers, the [Claude Code](https://claude.com/claude-code) CLI for Haiku sorting and notes, and a Linux machine with an NVIDIA GPU for a faster accurate pass.
+> [!IMPORTANT]
+> Ask before you record. Many schools require the instructor's permission, and some courses forbid uploading course material to AI services. Check both before you record, and before you turn on cloud transcription or Claude.
 
 ## How it works
 
@@ -107,44 +108,56 @@ Optional extras: `poppler` for slide markers, the [Claude Code](https://claude.c
   <img src="docs/images/pipeline.png" width="980" alt="Pipeline diagram: a Calculus lecture enters as audio, Cohere Nano drafts the words, pyannote adds speaker labels, Qwen names the lecture, then the draft waits overnight. Cohere Transcribe 2.0 rereads it, and the Calculus word list corrects epsilon delta to epsilon-delta.">
 </p>
 
-The accurate pass can also run on your own GPU machine as soon as a draft is ready. Everything is plain files: Markdown transcripts, JSON, and word lists you can edit by hand.
+[How transcription works](https://julian-schwabecher.github.io/lectern/guide/pipeline.html) explains each step. If you have a Linux machine with an NVIDIA GPU, it can run the second pass as soon as the draft is ready.
 
 ## Accuracy
 
-Word error rate (WER) is the share of words a transcript gets wrong: substitutions, deletions and insertions, divided by the words in the human transcript. Lower is better. 2% WER is about two wrong words in a hundred. Before scoring, the usual English normalizer lowercases the text, drops punctuation, and removes fillers such as “um” ([Srivastav et al., 2026](https://arxiv.org/abs/2510.06961); [Mack et al., 2026](https://arxiv.org/abs/2612.19230)).
+Drafts use [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano). The second pass uses the full [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0), or Nano again on an 8 GB Mac. Both are open models, and you can pick [others](https://julian-schwabecher.github.io/lectern/guide/models.html).
 
-The default accurate pass is [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) on a 16 GB Mac or a GPU host, and [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) on an 8 GB Mac. Both are Apache 2.0. Published scores:
+Below are their published word error rates: the share of words a transcript gets wrong, leaves out or adds.[^wer] 2% is about two words in a hundred.
 
-| Set | Recording the score assumes | Cohere 2.0 | Nano |
+| Test | What the recordings are like | Cohere 2.0 | Nano |
 |---|---|---|---|
-| TED-LIUM 3 | Long-form TED talks: one prepared speaker, close microphone, lecture-like content ([Hernandez et al., 2018](https://doi.org/10.1007/978-3-319-99579-3_21); [Mack et al., 2026, Table 14](https://arxiv.org/abs/2612.19230)) | 1.88% WER | 2.00% WER |
-| AMI | Spontaneous meetings on each speaker’s headset microphone, cut into short clips ([Carletta et al., 2006](https://doi.org/10.1007/11677482_3); [Gandhi et al., 2022](https://arxiv.org/abs/2210.13352); [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard)) | 6.52% WER | 7.70% WER |
-| Far-field ASR | Hidden-test far-field speech, scored independently of the model authors ([Saini et al., 2026](https://arxiv.org/abs/2609.38897); [model card](https://huggingface.co/CohereLabs/cohere-transcribe-2.0)) | 8.13% WER | 12.95% WER |
+| TED-LIUM 3[^ted] | TED talks: one prepared speaker, close to the microphone | 1.88% | 2.00% |
+| AMI[^ami] | Meetings: people talking freely, each wearing a headset microphone | 6.52% | 7.70% |
+| Far-field ASR[^far] | Sentences read aloud, with the echo and noise of simulated rooms such as offices and classrooms | 8.13% | 12.95% |
 
-TED-LIUM is the closest of these to a lecture in content, and the easiest in recording: a presenter on a stage microphone. AMI on the leaderboard is meeting speech, but from headset mics, not a laptop across the room. Far-field is the nearer match to a MacBook in a hall. A real lecture can still be harder than all three: room noise, a distant built-in mic, and overlapping student questions.
+A lecture is like the TED talks in content and like the far-field test in sound, and it can be harder than both. The far-field score averages four conditions, from close up (3.6%, Nano 4.0%) to the noisiest rooms (16.3%, Nano 27.6%).
 
 These are the models’ published GPU scores, not a run of Lectern’s Mac pipeline. The [accuracy notes](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) keep Lectern’s own measurements, including AMI from a single distant microphone, and how to score a model on your clips.
 
+[^wer]: Capitals, punctuation and fillers such as "um" don't count. Rules: Srivastav et al., [Open ASR Leaderboard](https://arxiv.org/abs/2510.06961), 2026, and Mack et al., [cohere-transcribe-2.0](https://arxiv.org/abs/2612.19230), 2026.
+[^ted]: Hernandez et al., [TED-LIUM 3](https://doi.org/10.1007/978-3-319-99579-3_21), 2018. Scores: [Mack et al., 2026](https://arxiv.org/abs/2612.19230), Table 14.
+[^ami]: Carletta et al., [The AMI Meeting Corpus](https://doi.org/10.1007/11677482_3), 2006, cut into short clips as in Gandhi et al., [ESB](https://arxiv.org/abs/2210.13352), 2022. Scores: [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard).
+[^far]: Saini et al., [FFASR](https://arxiv.org/abs/2609.38897), 2026. The test audio is kept secret, and the leaderboard scores the models itself. Scores: [Mack et al., 2026](https://arxiv.org/abs/2612.19230), Table 17.
+
 ## Documentation
 
-The docs are at **[julian-schwabecher.github.io/lectern/guide](https://julian-schwabecher.github.io/lectern/guide/)**. The same pages live in [`docs/guide/`](docs/guide/).
+| To | Read |
+|---|---|
+| Get started | [Install](https://julian-schwabecher.github.io/lectern/guide/install.html) · [First recording](https://julian-schwabecher.github.io/lectern/guide/first-recording.html) |
+| Use it every day | [Recording](https://julian-schwabecher.github.io/lectern/guide/recording.html) · [Classes and word lists](https://julian-schwabecher.github.io/lectern/guide/classes.html) · [Schedule and reminders](https://julian-schwabecher.github.io/lectern/guide/schedule.html) · [Import recordings](https://julian-schwabecher.github.io/lectern/guide/import.html) · [Transcripts](https://julian-schwabecher.github.io/lectern/guide/transcripts.html) |
+| Know how it works | [How transcription works](https://julian-schwabecher.github.io/lectern/guide/pipeline.html) · [Models](https://julian-schwabecher.github.io/lectern/guide/models.html) · [Accuracy](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) · [Privacy](https://julian-schwabecher.github.io/lectern/guide/privacy.html) |
+| Look something up | [Settings](https://julian-schwabecher.github.io/lectern/guide/settings.html) · [Troubleshooting](https://julian-schwabecher.github.io/lectern/guide/troubleshooting.html) · [Uninstall](https://julian-schwabecher.github.io/lectern/guide/uninstall.html) |
+| Use transcripts in other tools | [Transcript format](https://julian-schwabecher.github.io/lectern/guide/format.html) · [Transcript JSON](https://julian-schwabecher.github.io/lectern/guide/json.html) · [JSON Schema](docs/schema/transcript-v1.schema.json) |
 
-- **[Website](https://julian-schwabecher.github.io/lectern/)** — overview, demo, and FAQ
-- **Start:** [Install](https://julian-schwabecher.github.io/lectern/guide/install.html), [First recording](https://julian-schwabecher.github.io/lectern/guide/first-recording.html)
-- **Use:** [Recording](https://julian-schwabecher.github.io/lectern/guide/recording.html), [Classes and word lists](https://julian-schwabecher.github.io/lectern/guide/classes.html), [Schedule and reminders](https://julian-schwabecher.github.io/lectern/guide/schedule.html), [Import recordings](https://julian-schwabecher.github.io/lectern/guide/import.html), [Transcripts](https://julian-schwabecher.github.io/lectern/guide/transcripts.html)
-- **Understand:** [How transcription works](https://julian-schwabecher.github.io/lectern/guide/pipeline.html), [Privacy](https://julian-schwabecher.github.io/lectern/guide/privacy.html), [Accuracy](https://julian-schwabecher.github.io/lectern/guide/accuracy.html), [Models](https://julian-schwabecher.github.io/lectern/guide/models.html)
-- **Reference:** [Settings](https://julian-schwabecher.github.io/lectern/guide/settings.html), [Transcript JSON](https://julian-schwabecher.github.io/lectern/guide/json.html), [Transcript format](https://julian-schwabecher.github.io/lectern/guide/format.html), [Troubleshooting](https://julian-schwabecher.github.io/lectern/guide/troubleshooting.html), [Uninstall](https://julian-schwabecher.github.io/lectern/guide/uninstall.html), [iPhone and iPad](https://julian-schwabecher.github.io/lectern/guide/platforms.html)
-- **[Guide source](docs/GUIDE.md)** — the full Markdown the docs are built from
-- **[FORMAT.md](docs/FORMAT.md)** — transcript format for tools that read Lectern's output
-- **[JSON Schema](docs/schema/transcript-v1.schema.json)** — `schema_version` 1
+The whole guide is also [one Markdown file](docs/GUIDE.md). Something broken or missing? [Open an issue](https://github.com/Julian-Schwabecher/lectern/issues).
+
+## Build from source
+
+Install Apple's Command Line Tools with `xcode-select --install`, then:
+
+```sh
+git clone https://github.com/Julian-Schwabecher/lectern.git
+cd lectern
+./install.sh
+```
+
+This puts Lectern in `~/Applications`. The tests run with `app/testbed.sh --build`; [their README](app/testbed/README.md) says what they cover and need.
 
 ## Credits
 
-Lectern is built on
-[FluidAudio](https://github.com/FluidInference/FluidAudio) (Cohere Transcribe, Parakeet and pyannote on Core ML),
-[mlx-audio](https://github.com/Blaizzy/mlx-audio),
-[Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) and
-[Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B), whose licences apply to those components and models.
+Lectern is built on [FluidAudio](https://github.com/FluidInference/FluidAudio), [mlx-audio](https://github.com/Blaizzy/mlx-audio) and [Sparkle](https://sparkle-project.org). It runs [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0), [Qwen3](https://huggingface.co/Qwen/Qwen3-0.6B) and [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) (Apache 2.0), and [pyannote community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) and [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0). Their licences apply to those parts.
 
 ## License
 
