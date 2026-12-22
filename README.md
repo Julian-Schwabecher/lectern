@@ -106,7 +106,7 @@ These features do send something. Each is off until you set it up:
 ## How it works
 
 <p align="center">
-  <img src="docs/images/pipeline.png" width="980" alt="Pipeline diagram: a Calculus lecture enters as audio, Cohere Nano drafts the words, pyannote adds speaker labels, Qwen names the lecture, then the draft waits overnight. Cohere Transcribe 2.0 rereads it, and the Calculus word list corrects epsilon delta to epsilon-delta.">
+  <img src="docs/images/pipeline.png" width="980" alt="Pipeline diagram: a Calculus lecture enters as audio, Cohere Nano drafts the words, Qwen names the lecture, pyannote adds speaker labels, then the draft waits overnight. Cohere Transcribe 2.0 rereads it, and the Calculus word list corrects epsilon delta to epsilon-delta.">
 </p>
 
 [How transcription works](https://julian-schwabecher.github.io/lectern/guide/pipeline.html) explains each step. If you have a Linux machine with an NVIDIA GPU, it can run the second pass as soon as the draft is ready.

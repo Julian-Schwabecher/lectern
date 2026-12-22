@@ -18,8 +18,8 @@ iCloud unless iCloud syncs your Documents folder. With **Another folder**, they 
 folder is: in a Dropbox or Google Drive folder, that service gets a copy. After a change of
 folder, what is already transcribed stays in the old one, and Lectern shows only what is in the new
 one. To see your old lectures in Lectern again, move the files from each old folder (`Transcripts`,
-`Processed` and so on) into the folder of the same name in the new one. If Finder finds a folder
-with the same name there, such as a class's, don't choose **Replace**: that deletes the new one with
+`Processed` and so on, but not `Vocab`) into the folder of the same name in the new one. If Finder
+finds a folder with the same name there, such as a class's, don't choose **Replace**: that deletes the new one with
 everything in it. The lectures can take about ten minutes to show up. Then look at the word lists in
 the new `Vocab` folder: if your own words are missing, copy your old lists over them. Apart from that
 folder, the audio leaves the Mac only if you name a GPU machine in More settings… (`ACCURATE_HOST`):
@@ -45,7 +45,7 @@ A PDF or PowerPoint deck you attach to a recording stays beside that recording. 
 reads it as extra context for that lecture. The files are not sent to Claude.
 
 <p align="center">
-  <img src="images/pipeline-detail.png" width="960" alt="Detailed Lectern pipeline: capture, live Nano draft, fast pass with pyannote and Qwen naming, overnight hold, then the accurate pass.">
+  <img src="images/pipeline-detail.png" width="960" alt="Detailed Lectern pipeline: capture, live Nano draft, fast pass with sorting into a class, Qwen naming and pyannote speaker labels, overnight hold, then the accurate pass.">
 </p>
 
 ```

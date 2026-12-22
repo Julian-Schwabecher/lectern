@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="864" viewBox="0 0 1440 864" role="img" aria-labelledby="title desc">
   <title id="title">Lectern transcription pipeline</title>
-  <desc id="desc">A Calculus lecture is drafted by Cohere Nano, labelled by pyannote and Qwen, then held overnight. Cohere Transcribe 2.0 rereads the audio, and the Calculus word list corrects class terms such as epsilon delta to epsilon-delta.</desc>
+  <desc id="desc">A Calculus lecture is drafted by Cohere Nano, named by Qwen and labelled by pyannote, then held overnight. Cohere Transcribe 2.0 rereads the audio, and the Calculus word list corrects class terms such as epsilon delta to epsilon-delta.</desc>
   <defs>
     <filter id="shadow" x="-8%" y="-8%" width="116%" height="120%">
       <feDropShadow dx="0" dy="1.4" stdDeviation="1.6" flood-color="#000" flood-opacity="0.10"/>
@@ -51,30 +51,30 @@
   <rect x="40" y="270" width="1360" height="220" rx="16" fill="#fbf6e8" stroke="#e4d7b8"/>
 
   <g filter="url(#shadow)">
-    <rect x="60" y="290" width="430" height="180" rx="12" fill="#ffffff" stroke="#222" stroke-width="1.2"/>
+    <rect x="60" y="290" width="280" height="180" rx="12" fill="#ffffff" stroke="#222" stroke-width="1.2"/>
   </g>
-  <text x="80" y="314" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="700" fill="#222">pyannote community-1</text>
-  <text x="80" y="332" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#5c6574">Speaker diarization model</text>
-  <text x="80" y="350" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#5c6574">Adds speaker labels</text>
-  <rect x="80" y="362" width="270" height="24" rx="5" fill="#b7d7a8"/>
-  <rect x="356" y="362" width="110" height="24" rx="5" fill="#9ec0ea"/>
-  <text x="92" y="379" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#1d3b2c">Speaker 1</text>
-  <text x="368" y="379" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#1c3358">Speaker 2</text>
-  <text x="80" y="406" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="13" fill="#333">00:00  long instructor turn</text>
-  <text x="80" y="426" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="13" fill="#333">04:12  student question</text>
-  <text x="80" y="452" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#5c6574">Each stretch of speech is matched to the words.</text>
+  <text x="80" y="314" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="700" fill="#222">Qwen3-0.6B</text>
+  <text x="80" y="332" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#5c6574">Writes a 2–6 word lecture topic</text>
+  <rect x="80" y="348" width="240" height="64" rx="8" fill="#efe6fb" stroke="#222"/>
+  <text x="200" y="374" text-anchor="middle" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="14" fill="#333">Limits and continuity</text>
+  <text x="200" y="394" text-anchor="middle" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#5c6574">from the words of the draft</text>
+  <text x="80" y="452" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#5c6574">Used in the file name only.</text>
 
-  <path d="M490 380H522" fill="none" stroke="#222" stroke-width="1.6"/><path d="M521 375.8 L530 380 L521 384.2" fill="none" stroke="#222" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M340 380H372" fill="none" stroke="#222" stroke-width="1.6"/><path d="M371 375.8 L380 380 L371 384.2" fill="none" stroke="#222" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
 
   <g filter="url(#shadow)">
-    <rect x="530" y="290" width="280" height="180" rx="12" fill="#ffffff" stroke="#222" stroke-width="1.2"/>
+    <rect x="380" y="290" width="430" height="180" rx="12" fill="#ffffff" stroke="#222" stroke-width="1.2"/>
   </g>
-  <text x="550" y="314" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="700" fill="#222">Qwen3-0.6B</text>
-  <text x="550" y="332" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#5c6574">Writes a 2–6 word lecture topic</text>
-  <rect x="550" y="348" width="240" height="64" rx="8" fill="#efe6fb" stroke="#222"/>
-  <text x="670" y="374" text-anchor="middle" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="14" fill="#333">Limits and continuity</text>
-  <text x="670" y="394" text-anchor="middle" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#5c6574">from the draft transcript</text>
-  <text x="550" y="452" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#5c6574">Used in the file name only.</text>
+  <text x="400" y="314" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="700" fill="#222">pyannote community-1</text>
+  <text x="400" y="332" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#5c6574">Speaker diarization model</text>
+  <text x="400" y="350" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#5c6574">Adds speaker labels</text>
+  <rect x="400" y="362" width="270" height="24" rx="5" fill="#b7d7a8"/>
+  <rect x="676" y="362" width="110" height="24" rx="5" fill="#9ec0ea"/>
+  <text x="412" y="379" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#1d3b2c">Speaker 1</text>
+  <text x="688" y="379" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#1c3358">Speaker 2</text>
+  <text x="400" y="406" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="13" fill="#333">00:00  long instructor turn</text>
+  <text x="400" y="426" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="13" fill="#333">04:12  student question</text>
+  <text x="400" y="452" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#5c6574">Each stretch of speech is matched to the words.</text>
 
   <path d="M810 380H842" fill="none" stroke="#222" stroke-width="1.6"/><path d="M841 375.8 L850 380 L841 384.2" fill="none" stroke="#222" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
 
