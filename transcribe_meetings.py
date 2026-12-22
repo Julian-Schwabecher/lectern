@@ -273,7 +273,12 @@ def log(msg: str) -> None:
 
 
 def notify(title: str, body: str) -> None:
-    script = f"display notification {json.dumps(body)} with title {json.dumps(title)}"
+    def said(text: str) -> str:
+        """As AppleScript writes a text. It knows no \\u2013: a dash or an accent stays as it is."""
+        text = re.sub(r"[\x00-\x1f\x7f]+", " ", text).replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{text}"'
+
+    script = f"display notification {said(body)} with title {said(title)}"
     subprocess.run(["osascript", "-e", script], capture_output=True)
 
 

@@ -930,13 +930,22 @@ def no_meetings(box: Box):
     go(box, classes={}, MEETINGS_DIR=box.root / "drive/Meetings", ok=False)
 
 
-@case("fastpass", "notification-in-any-script",
-      known="the notification of a name with an en dash, an accent or any other letter outside ASCII is refused by macOS: it is written as \\u2013, which AppleScript does not know")
+@case("fastpass", "notification-in-any-script")
 def notification_script(box: Box):
     "A lecture named with its topic, which Lectern puts after a dash, is announced like any other."
     drop(box, "2026-11-04 14.10 Calculus – Chain rule.m4a")
     go(box)
     same(notices(box), [notice("Meeting transcribed", "2026-11-04 14.10 Calculus – Chain rule")], "the AppleScript")
+
+
+@case("fastpass", "notification-with-quotes")
+def notification_quotes(box: Box):
+    "Quotes, backslashes and other letters in a name reach AppleScript as they are, and nothing in a name is run as a script."
+    name = '2026-11-04 14.10 Calculus "limit" \\ é \' & (do shell script "touch x") & "'
+    drop(box, f"{name}.m4a")
+    go(box)
+    escaped = name.replace("\\", "\\\\").replace('"', '\\"')   # the two that mean something between AppleScript's quotes
+    same([unicodedata.normalize("NFC", s) for s in notices(box)], [f'display notification "{escaped}" with title "Meeting transcribed"'], "the AppleScript")
 
 
 # ---------------------------------------------------------------- the catalog, the course folder, and files that came along
