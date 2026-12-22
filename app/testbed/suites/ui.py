@@ -4,6 +4,7 @@ A case is a script. Cases in one group share a process, so the window opens once
 restarts the app or changes settings gets a process of its own.
 """
 import json
+import os
 import shutil
 import time
 from functools import partial
@@ -27,6 +28,7 @@ PANES = {   # of the Settings window
     "Dictionary": ["Calculus", "derivative", "Refresh from documents"],
     "Integrations": ["Drop an export here", "Canvas URL", "Access token"],
 }
+TITLES = {"Lectures": "All Lectures"}   # the title of its window, where that is not the name of the page
 SIZES = {"default": "900x640", "small": "720x480", "large": "1500x950"}
 PANE_SIZES = {"default": "700x620", "small": "620x360", "large": "860x800"}   # Settings gets no narrower or wider, and no taller than the screen
 
@@ -108,6 +110,8 @@ def tidy(report: dict) -> None:
     passed(report)
     path, steps = next(report["folder"].glob("*.audit.json")), [s["step"] for s in report["steps"]]
     audit = load_json(path)
+    asked = next(s for s in steps if s.startswith("page ")).removeprefix("page ")
+    same(audit["window"], TITLES.get(asked, asked), "the window it looked at")
     same(audit["look"], "dark" if "appearance dark" in steps else "light", "the look the page had")
     if resized := [s["note"] for s in report["steps"][:steps.index("audit")] if s["step"].startswith("resize ")]:
         same(audit["size"], resized[-1], "the size the page had")
@@ -150,8 +154,9 @@ def untimed() -> None:
 def quick(report: dict) -> None:
     passed(report)
     untimed()
-    slow = {s["step"]: s["cpuMs"] for s in report["steps"][len(PAGES) + len(PANES):] if s["cpuMs"] > 120}
-    same(slow, {}, "pages that took over 120 ms of work to come back to")
+    limit = 300 if os.environ.get("CI") else 120   # a cloud Mac takes about 2.5 times as long for the same work
+    slow = {s["step"]: s["cpuMs"] for s in report["steps"][len(PAGES) + len(PANES):] if s["cpuMs"] > limit}
+    same(slow, {}, f"pages that took over {limit} ms of work to come back to")
 
 
 ui("speed-return", [f"page {p}" for p in [*PAGES, *PANES]] * 2, "Coming back to a page does not build it again.", quick)

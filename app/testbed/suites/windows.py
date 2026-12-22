@@ -19,7 +19,7 @@ from pathlib import Path
 from threading import Thread
 
 from bed import REPO, Box, Stuck, alone, case, expect, load_json, same, tone
-from suites.ui import faults, library
+from suites.ui import faults, library, untimed
 
 PAGES = ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "Models", "Dictionary", "Integrations"]   # from General on in Settings
 CATALOG = load_json(REPO / "models.json")
@@ -1196,6 +1196,47 @@ def lecture_notes(box: Box):
     same(reader(dumps["back"]), reader(dumps["first"]), "the page after Transcript")
 
 
+FORMULAS = {   # and their words on the page, where the signs _ and ^ are there for a copy but not to be seen
+    r"\frac{1}{n(n+1)}": "1/(n(n + 1))",
+    r"\frac{GM}{r(r+h)}": "GM/(r(r + h))",
+    r"\frac{1}{f(x)}": "1/f(x)",
+    r"\frac{1}{2}(x+1)": "1/2 (x + 1)",
+    r"2\sqrt[3]{x}": "2 ³√x",
+    r"\int_{(0,1]}\frac{1}{x}\,dx = \infty": "∫_((0,1]) 1/x dx = ∞",
+    r"X_n \overset{d}{\to} X": "X_n →^d X",
+    r"\underset{\theta}{\arg\max}\, L(\theta)": "arg max_θ L(θ)",
+    r"a \stackrel{?}{=} b": "a =^? b",
+    r"p \not\!\!\Longrightarrow q": "p ⇏ q",
+    r"\text{10\% off}": "10% off",
+    r"i += 1": "i += 1",
+    r"f: A -> B": "f: A -> B",
+    r"f(x) = \begin{cases} x & x > 0 \\ -x & x \le 0 \end{cases}": "f(x) = { x, x > 0; -x, x ≤ 0",
+    "|x| = \\begin{cases} x & \\text{if } x \\ge 0 \\\\\n-x & \\text{otherwise} \\end{cases}": "|x| = { x if x ≥ 0; -x otherwise",   # over two lines
+    r"x_a\not_b": "x_a_b"}   # not LaTeX, and it ended the app once
+
+
+@case("windows", "lecture-notes-maths")
+def notes_maths(box: Box):
+    "A formula in the study notes says what was written, on one line or on two, and one that is broken is no crash."
+    limits(box)
+    box.write(f"{LIMITS}.notes.md", "# Study notes\n\n" + "".join(f"- ${latex}$\n" for latex in FORMULAS))
+    dump = drive(box, "page Lectures", "open-lecture 0", "click Notes", "dump")["dump"]
+    shown = [line.removeprefix("• ") for line in reader(dump)[1:]]
+    same(len(shown), len(FORMULAS), "formulas on the page")
+    same({latex: line for latex, line in zip(FORMULAS, shown) if line != FORMULAS[latex]}, {}, "formulas that say something else")
+
+
+@case("windows", "lecture-notes-long-formula")
+def notes_long_formula(box: Box):
+    "A formula as long as a page does not hold up the window."
+    limits(box)
+    box.write(f"{LIMITS}.notes.md", "# Study notes\n\n$" + "x^2+" * 2000 + "1$\n")
+    drive(box, "page Lectures", "open-lecture 0", "click Notes", "picked Notes")
+    untimed()
+    clicked = next(s for s in load_json(next(box.out.glob("window-*/go/steps.json")))["steps"] if s["step"] == "click Notes")
+    expect(clicked["cpuMs"] < 2000, f"Notes took {clicked['cpuMs']} ms of work")
+
+
 NOTHING = ["This recording has no transcript text yet."]
 DAMAGED = {
     "cut off, with its Markdown": ('{"engine":"cohere-asr","turns":[{"te', ["words from the Markdown"]),
@@ -1229,8 +1270,8 @@ def lecture_list(box: Box):
     "The list is newest first across classes, under the day or month, undated ones last, without kept drafts; a class shows its own, and so do the unsorted."
     turns = {"turns": [{"speaker": "A", "start": 0, "end": 1, "text": "hello"}]}
     for name, engine in {"Physics/2026-09-08 09.00 Physics – units": "qwen3-asr", "Calculus/2026-09-08 10.00 Calculus – chain rule": "",
-                         "Calculus/2025-08-30 10.00 Calculus": "cloud-asr", "voice memo": "import",
-                         "2026-09-09 08.00 Coffee": "cohere-asr"}.items():
+                         "Physics/2026-09-07 Physics – no time": "cloud-asr", "Calculus/2025-08-30 10.00 Calculus": "cloud-asr",
+                         "voice memo": "import", "2026-09-09 08.00 Coffee": "cohere-asr", "Calculus/2026-09-06 10.00 Calculus": "cohere-asr"}.items():
         box.json(f"meetings/Transcripts/{name}.json", {"engine": engine, **turns})
     box.json("meetings/Transcripts/Calculus/2025-08-30 10.00 Calculus.fast.json", turns)
     recent = [dt.datetime.now() - dt.timedelta(days=d) for d in (0, 1, 3)]
@@ -1240,9 +1281,10 @@ def lecture_list(box: Box):
     same(dumps["all"]["list"], ["# Today", "Chess | Chess · 00:00", "# Yesterday", "Chess | Chess · 00:00",
                                 "# Last 7 days", f"Chess | Chess · {recent[2]:%a} 00:00",
                                 SEPTEMBER, "Coffee | Unsorted · Wed Sep 9", "chain rule | Draft | Calculus · Tue Sep 8", "units | Physics · Tue Sep 8",
+                                "no time | Physics · Mon Sep 7", "Calculus | Calculus · Sun Sep 6",
                                 "# August 2025", "Calculus | Calculus · Sat Aug 30", "# No date", "voice memo | Draft | Unsorted"], "every lecture")
     same([dumps[c]["list"] for c in ("Unsorted", "Physics")],
-         [[SEPTEMBER, "Coffee | Wed Sep 9", "# No date", "voice memo | Draft"], [SEPTEMBER, "units | Tue Sep 8"]], "one class at a time")
+         [[SEPTEMBER, "Coffee | Wed Sep 9", "# No date", "voice memo | Draft"], [SEPTEMBER, "units | Tue Sep 8", "no time | Mon Sep 7"]], "one class at a time")
     same([window_title(dumps[c]) for c in ("Unsorted", "Physics")], ["Unsorted", "Physics"], "the title of the window")
 
 
@@ -1276,6 +1318,16 @@ def stays_open_search(box: Box):
     dumps = drive(box, "page Lectures", "open-lecture 2", "dump before", "find 2026-09-06", "dump one", "find ", "dump all")
     same([len(dumps[n]["rows"]) for n in dumps], [4, 1, 4], "lectures in the list")
     same([reading(dumps[n]) for n in dumps], ["the words of 2026-09-06"] * 3, "the open lecture")
+
+
+@case("windows", "lecture-last-of-its-class")
+def last_of_its_class(box: Box):
+    "When the class that is picked loses its last lecture, the window goes back to all lectures."
+    shelf(box)
+    changes(box, {}, gone=box.write("meetings/Transcripts/Chess/2026-09-09 10.00 Chess.json", transcript("an opening")))
+    dumps = drive(box, "page Lectures", "class Chess", "dump before", "refresh", "dump after")
+    same([(window_title(dumps[n]), len(dumps[n]["rows"])) for n in ("before", "after")], [("Chess", 1), ("All Lectures", 4)],
+         "the title of the window and the lectures in it")
 
 
 @case("windows", "lecture-none")
@@ -1461,13 +1513,13 @@ def damaged_files(box: Box):
 
 @case("windows", "every-page-long-names")
 def long_names(box: Box):
-    "With long names for the class, the lecture, the speaker, the cloud client and the problems, no text is cut off or on top of another."
+    "With long names for the class, a missed one too, the lecture, the speaker, the cloud client and the problems, no text is cut off or on top of another."
     long = "Introduction to the Mathematical Foundations of Engineering Thermodynamics and Kinetics"
     clients(box)
     store = load_json(box.work / "cloud-clients.json")
     store["clients"][0].update(name=long, model="whisper-" + "x" * 70)
     box.json("work/cloud-clients.json", store)
-    box.write(f"meetings/Vocab/{long}.txt", "@match: ABC\n" + "\n".join(f"term {i} of the course" for i in range(60)))
+    box.write(f"meetings/Vocab/{long}.txt", "@match: ABC123\n" + "\n".join(f"term {i} of the course" for i in range(60)))
     box.json("work/class-list.json", [long])
     box.json("work/canvas.json", {"url": "https://canvas.long-university-name.example.edu", "user": long, "ignored": [],
                                   "courses": [{"id": 1, "code": "ABC123H1 F LEC0101", "name": long, "className": long}]})
@@ -1478,7 +1530,12 @@ def long_names(box: Box):
     for folder in ("Inbox", "Failed"):
         box.write(f"meetings/{folder}/2026-09-08 10.00 {long}.m4a", "x")
     box.write("watchdog.sh", "#!/bin/zsh -f\n" + f"print {json.dumps(long * 2)}\n" * 3)
-    drive(box, "resize 720x480", *(s for name in PAGES for s in (f"page {name}", f"audit {name}")),
+    week = box.write("week.txt", f"{dt.date.today() - dt.timedelta(days=1):%A}\n08:00 - 09:00 ABC123 lecture\n")   # held yesterday, and missed
+    drive(box, "page Schedule", f"drop {TIMETABLE} = {week}", "until 10 Start of classes", "close", "refresh",
+          "resize 720x480", *(s for name in PAGES for s in (f"page {name}", f"audit {name}")), "page Schedule", f"sees {long}", "sees No recording",
           "page Lectures", "open-lecture 0", "audit the lecture")
-    found = {p.name: faults(p) for p in box.out.glob("window-*/go/*.audit.json")}
+    audits = {p.name.removesuffix(".audit.json"): p for p in box.out.glob("window-*/go/*.audit.json")}
+    same({name: load_json(p)["window"] for name, p in audits.items()},
+         {**{name: name for name in PAGES}, "Lectures": "All Lectures", "the lecture": "All Lectures"}, "the windows it looked at")
+    found = {name: faults(p) for name, p in audits.items()}
     same({name: f for name, f in found.items() if f}, {}, "layout faults")

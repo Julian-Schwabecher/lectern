@@ -260,6 +260,18 @@ def missed_term(box: Box):
     same({name: missed_days(dumps[name]) for name in dumps}, {"its": [held[1].day], "other": []}, "the marked days in its month and in the other one")
 
 
+@case("jobs", "missed-timetable-on-the-row")
+def missed_timetable(box: Box):
+    "A timetable dropped on the row of a missed class is read, as it is when it lands beside the row."
+    held, upload = weekly(box, 1, 2, 3)
+    box.write("meetings/Vocab/Physics.txt", "@match: PHYS110\n")
+    other = box.write("next term.txt", f"{held[0]:%A}\n10:00 - 11:00 PHYS110 lecture\n")
+    dumps = drive(box, *upload, "page Schedule", f"drop Calculus · No recording = {other}", "until 10 PHYS110", "page Schedule", "dump")
+    lines = page(dumps["dump"])
+    same(["PHYS110" in " ".join(lines), "MATH101" in " ".join(lines)], [True, False], "whether the page lists the new class and the old one")
+    same(box.files(box.inbox), [], "the Inbox")
+
+
 @case("jobs", "missed-add-recording")
 def missed_add(box: Box):
     "A friend's file dropped on a missed class goes to the Inbox under that class and time, and the day is no longer marked."

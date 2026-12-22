@@ -717,8 +717,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
             rows.append(.header(shown.count == 1 ? "1 lecture" : "\(shown.count) lectures"))
         }
         for (i, x) in shown.enumerated() {
-            let section = Self.section(x.start, now: now)
-            if query.isEmpty, section != heading {
+            if query.isEmpty, case let section = Self.section(x.day, now: now), section != heading {
                 heading = section
                 rows.append(.header(section))
             }

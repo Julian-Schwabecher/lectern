@@ -1710,6 +1710,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onAddMissedRecording = { [unowned self] slot in self.chooseMissedRecording(slot) }
         w.onMissedFile = { [unowned self] url, slot in
             if isRecordingFile(url) { self.importRecording(from: url, for: slot) }
+            else { self.importSchedule(from: url) }   // the row lies on a window that takes a timetable anywhere
         }
         w.liveDraftLine = { [unowned self] in
             guard self.isRecording else { return "" }
@@ -2020,16 +2021,23 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Thursday 14:00 on the loose fixture is MATH101. A correction has to stick in the window.
             review.correct(day: 5, time: "14:00", course: "PHYS110", kind: "lecture")
             review.dump(toText: out.appendingPathComponent("edit.txt"), image: out.appendingPathComponent("edit.png"))
-            // Two classes with an end and a room, one of them named like a lab. Correcting the first keeps what the lines can hold.
-            let ranged = ScheduleReviewWindow()
-            var saved = ""
-            ranged.onSave = { _, text in saved = text }
-            ranged.fill(slots: [(5, 14, "MATH101", "Hall 1130"), (6, 9, "PHYS110", "Chem Lab")].compactMap { weekday, hour, course, room in
-                guard let start = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: hour, minute: 0, weekday: weekday), matchingPolicy: .nextTime) else { return nil }
-                return ClassSlot(start: start, course: course, kind: "lecture", room: room, className: course, end: start.addingTimeInterval(3000))
-            }, source: "")
-            ranged.correct(day: 5, time: "14:00", course: "PHYS110", kind: "lecture", newTime: "15:00")
-            try? saved.write(to: out.appendingPathComponent("edit-lines.txt"), atomically: true, encoding: .utf8)
+            // What is saved when the class on Thursday at 14:00 is corrected, or taken out with nil.
+            func lines(_ week: [(weekday: Int, hour: Int, course: String, room: String)], _ course: String?, _ kind: String = "lecture", at newTime: String? = nil) -> String {
+                let review = ScheduleReviewWindow()
+                var saved = "nothing"
+                review.onSave = { _, text in saved = text.replacingOccurrences(of: "\n", with: " | ") }
+                review.fill(slots: week.compactMap { c in
+                    guard let start = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: c.hour, minute: 0, weekday: c.weekday), matchingPolicy: .nextTime) else { return nil }
+                    return ClassSlot(start: start, course: c.course, kind: "lecture", room: c.room, className: c.course, end: start.addingTimeInterval(3000))
+                }, source: "")
+                let refused = review.correct(day: 5, time: "14:00", course: course, kind: kind, newTime: newTime) != nil
+                return refused ? "refused, saved \(saved)" : saved
+            }
+            let rooms = [(5, 14, "MATH101", "Hall 1130"), (6, 9, "PHYS110", "Chem Lab")]
+            let two = [(5, 14, "MATH101", ""), (5, 14, "CS110", ""), (4, 6, "PHYS110", "")]   // two at the same time, and one before 07:00
+            let corrected = [lines(rooms, "PHYS110", at: "15:00"), lines(two, nil), lines(two, "PHYS110"), lines(two, "MATH101", at: "14:00"),
+                             lines(two, "MATH101", at: "14"), lines(two, "PHYS110", "tutorial")]
+            try? corrected.joined(separator: "\n").write(to: out.appendingPathComponent("edit-lines.txt"), atomically: true, encoding: .utf8)
             // After the review window closes, Schedule still has to offer Show.
             uploadedName = url.lastPathComponent
             self.slots = slots

@@ -192,8 +192,15 @@ check "import ui: a picture of the window" "$([[ -s "$OUT/import-ui/import.png" 
 E="$(cat "$OUT/import-ui/edit.txt" 2>/dev/null)"
 check "import ui: a correction replaces Thursday's lecture and stays on the week" \
   "$([[ "$E" == *PHYS110* ]] && print yes || print no) $([[ "$E" == *Lecture\ schedule* ]] && print yes || print no)" "yes yes"
+EL=("${(@f)$(cat "$OUT/import-ui/edit-lines.txt" 2>/dev/null)}")
 check "import ui: a correction keeps the end and the room of every class, except a room that reads as a lab" \
-  "$(cat "$OUT/import-ui/edit-lines.txt" 2>/dev/null)" $'Thursday 15:00-15:50 PHYS110 lecture Hall 1130\nFriday 09:00-09:50 PHYS110 lecture'
+  "$EL[1]" 'Thursday 15:00-15:50 PHYS110 lecture Hall 1130 | Friday 09:00-09:50 PHYS110 lecture'
+check "import ui: of two classes at the same time only the one the dialog names is taken out, and a class at 6:00 stays in the morning" \
+  "$EL[2]" 'Wednesday 06:00 am-06:50 am PHYS110 lecture | Thursday 14:00-14:50 CS110 lecture'
+check "import ui: ... or corrected" \
+  "$EL[3]" 'Wednesday 06:00 am-06:50 am PHYS110 lecture | Thursday 14:00-14:50 CS110 lecture | Thursday 14:00-14:50 PHYS110 lecture'
+check "import ui: Save with nothing corrected, a time that cannot be read, and a tutorial of a class that keeps none save nothing" \
+  "$EL[4]; $EL[5]; $EL[6]" "nothing; refused, saved nothing; refused, saved nothing"
 check "import ui: start of classes and end of classes can be set" \
   "$(igot 'Start of classes') $(igot 'End of classes')" "yes yes"
 IS="$(cat "$OUT/import-ui/schedule.txt" 2>/dev/null)"
