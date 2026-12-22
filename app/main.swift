@@ -1814,9 +1814,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         NSApp.mainMenu = mainMenu()
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
-        let leftovers = ((try? FileManager.default.contentsOfDirectory(atPath: workDir.path)) ?? [])
-            .filter { $0.hasSuffix(".m4a") || $0.hasSuffix(".caf") }
-            .filter { leftoverRecordingHasAudio(workDir.appendingPathComponent($0)) }
+        let leftovers = unsavedRecordings()
         if !leftovers.isEmpty {
             status = "\(leftovers.count) unsaved recording(s) in Application Support/Lectern: see “Recovering an unsaved recording” in Help"
         }
@@ -3388,6 +3386,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if SystemAudioApps.preferred(in: listed, frontBundleID: Bundle.main.bundleIdentifier, lastBundleID: nil)?.bundleID != "com.apple.Safari" {
             problems.append("a lecture app should be the default when Lectern itself is front")
         }
+        // Saving a recording deletes its own live copy, and never what a crash left of another one.
+        let saved = workDir.appendingPathComponent("meeting-saved.m4a"), crashed = workDir.appendingPathComponent("meeting-crashed.m4a")
+        for url in [saved, crashed] { try? FileManager.default.copyItem(at: tone, to: liveCopy(of: url)) }
+        removeLiveSidecars(of: saved)
+        if FileManager.default.fileExists(atPath: liveCopy(of: saved).path) { problems.append("the live copy of a saved recording stays") }
+        if unsavedRecordings() != ["meeting-crashed"] { problems.append("unsaved after a save: \(unsavedRecordings())") }
+        removeLiveSidecars(of: crashed)
         // This Mac may have hidden the item; the self-test checks the menu as the app ships, without saving that.
         var menuArgs = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
         menuArgs[MenuBarPref.showKey] = true
@@ -4232,7 +4237,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let url = workDir.appendingPathComponent("meeting-\(UUID().uuidString).m4a")
         let rec = SystemAudioRecorder(url: url)
         rec.bundleID = systemAudioBundleID
-        rec.liveURL = workDir.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".live.caf")
+        rec.liveURL = liveCopy(of: url)
         rec.onStopped = { [weak self] error in
             guard let self, self.systemRecorder === rec, let error else { return }
             self.stop()
@@ -4285,6 +4290,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.timer?.invalidate(); self.timer = nil
                     if let a = self.activity { ProcessInfo.processInfo.endActivity(a); self.activity = nil }
                     try? FileManager.default.removeItem(at: url)
+                    self.removeLiveSidecars(of: url)
                     if SystemAudioCapture.isDeclined(error) || !SystemAudioCapture.allowed {
                         self.systemAudioDenied()
                     } else {
@@ -4575,15 +4581,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         liveWorker = nil
     }
 
-    private func removeLiveSidecars() {
-        if let leftovers = try? FileManager.default.contentsOfDirectory(at: workDir, includingPropertiesForKeys: nil) {
-            for url in leftovers where url.lastPathComponent.hasSuffix(".live.caf") {
-                try? FileManager.default.removeItem(at: url)
-            }
-        }
+    /// The copy the draft read of the recording that was just saved, and nothing else: another `.live.caf` can be all
+    /// that is readable of a recording that ended in a crash.
+    private func removeLiveSidecars(of recording: URL) {
+        try? FileManager.default.removeItem(at: liveCopy(of: recording))
+        try? FileManager.default.removeItem(at: savedMark(for: recording))
     }
 
-    private func finishLiveDraft(beside dest: URL) {
+    private func finishLiveDraft(beside dest: URL, of recording: URL) {
         let cache = liveCache
         let stop = liveStopFile
         let worker = liveWorker
@@ -4594,7 +4599,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let cache, worker != nil else {
             try? Data().write(to: readySidecar(for: dest))
             kickDraftAgent()
-            removeLiveSidecars()
+            removeLiveSidecars(of: recording)
             return
         }
         try? Data().write(to: draftPendingSidecar(for: dest))
@@ -4612,7 +4617,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             try? FileManager.default.removeItem(at: draftPendingSidecar(for: dest))
             if let stop { try? FileManager.default.removeItem(at: stop) }
-            self.removeLiveSidecars()
+            self.removeLiveSidecars(of: recording)
             kickDraftAgent()
         }
     }
@@ -4656,11 +4661,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     try FileManager.default.moveItem(at: m4a, to: dest)
                     try? FileManager.default.removeItem(at: tmp)
                 } catch {
+                    try? FileManager.default.removeItem(at: m4a)   // what a full disk left of it
                     dest = dest.deletingPathExtension().appendingPathExtension("caf")
                     try FileManager.default.moveItem(at: tmp, to: dest)
                 }
             } else {
                 try FileManager.default.moveItem(at: tmp, to: dest)
+            }
+            if FileManager.default.fileExists(atPath: liveCopy(of: tmp).path) {
+                FileManager.default.createFile(atPath: savedMark(for: tmp).path, contents: Data())
             }
             writeMarks(beside: dest)
             writeSlot(beside: dest)
@@ -4677,7 +4686,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusWindowCache?.recordingSaved(recordingSlot ?? recordingEventSlot())
             recordingSlot = nil
             tempURL = nil
-            finishLiveDraft(beside: dest)
+            finishLiveDraft(beside: dest, of: tmp)
             status = "Saved “\(dest.lastPathComponent)”; transcribing in the background"
         } catch {
             status = "Could not save: \(error.localizedDescription)"

@@ -380,11 +380,34 @@ def waiting_for_night(box: Box):
     same(health(box), ["All good."], "what is wrong")
 
 
-@case("watchdog", "hung-fast-pass", known="a fast pass that never ends is not reported: while the agent has a PID, the watchdog does not look at how long ago a run finished, however long that is")
+@case("watchdog", "hung-fast-pass")
 def hung_pass(box: Box):
     "A fast pass that has been running since yesterday and finished nothing is reported."
-    mac(box, age=30 * 60, awake=40 * 60, jobs={"": (1, 0)})
-    expect(health(box) != ["All good."], "All good, 30 hours after the last run finished")
+    now = time.time()
+    mac(box, age=30 * 60, awake=40 * 60, jobs={"": (4242, 0)}, now=now)
+    same(health(box), [f"The transcriber is stuck: it has done nothing since {clock(ago(30 * 60, now))}. Restart the Mac to end that run."], "what is wrong")
+    job = box.write("home/Library/Caches/meeting-transcriber.job", "{}")
+    same(health(box), ["All good."], "while it still gets from one recording to the next")
+    os.utime(job, (ago(7 * 60),) * 2)
+    expect(health(box) != ["All good."], "All good, 7 hours after the last step")
+    mac(box, age=30 * 60, awake=3 * 60, jobs={"": (4242, 0)})
+    same(health(box), ["All good."], "three hours after the Mac woke up")
+
+
+@case("watchdog", "hung-accurate-pass")
+def hung_night(box: Box):
+    "An accurate pass that got nowhere for hours is reported, one that is at work or only started is not."
+    now = time.time()
+    mac(box, awake=40 * 60, jobs={".nightly": (4242, 0)}, now=now)
+    for running, want in (("05:12:09", True), ("1-02:14:09", False)):
+        stub(box, "ps", f"print '{running}'")
+        same(health(box) == ["All good."], want, f"All good after {running}")
+    job = box.write("home/Library/Caches/meeting-transcriber-nightly.job", "{}")
+    same(health(box), ["All good."], "at work")
+    os.utime(job, (ago(7 * 60, now),) * 2)
+    same(health(box), [f"The accurate pass is stuck: it has done nothing since {clock(ago(7 * 60, now))}. Restart the Mac to end that run."], "what is wrong")
+    mac(box, awake=40 * 60)
+    same(health(box), ["All good."], "when the run has ended")
 
 
 @case("watchdog", "unreachable-gpu-host")
@@ -846,8 +869,7 @@ def record(box: Box, *args) -> tuple[str, list[str]]:
     return part.name[:16], inbox
 
 
-@case("install", "record-meeting",
-      known="Ctrl-C ends record-meeting together with ffmpeg, so the finished recording stays in a temporary folder and never reaches the Inbox (pressing q does save it)")
+@case("install", "record-meeting")
 def record_meeting(box: Box):
     "Ctrl-C ends the recording and puts it in the Inbox under the name that was given, from the chosen microphone."
     microphone(box)
@@ -856,6 +878,20 @@ def record_meeting(box: Box):
     expect(abs((datetime.now() - datetime.strptime(at, "%Y-%m-%d %H.%M")).total_seconds()) < 180, f"the name says {at}")
     same(snapshot(box.inbox), {f"{at} Game night (5 people).m4a": b"sound\n"}, "in the Inbox")
     expect(any(c.startswith("ffmpeg ") and " -f avfoundation -i :2 " in c for c in stub_calls(box)), f"another microphone: {stub_calls(box)}")
+
+
+@case("install", "record-meeting-no-place")
+def record_no_place(box: Box):
+    "Two recordings in one minute both stay. When the Inbox cannot be written, the last line says where the recording is."
+    microphone(box, ONE_SOUND)
+    stub(box, "date", "print '2026-11-04 14.10'")
+    for _ in range(2):
+        box.run(["/bin/zsh", REPO / "record-meeting", "Calculus"])
+    same(box.files(box.inbox), ["2026-11-04 14.10 Calculus (2).m4a", "2026-11-04 14.10 Calculus.m4a"], "in the Inbox")
+    box.inbox.chmod(0o555)
+    done = box.run(["/bin/zsh", REPO / "record-meeting", "Physics"], ok=False)
+    path = Path(done.stderr.splitlines()[-1].partition("still in ")[2])
+    expect(path.is_file() and path.read_text() == "sound\n", done.stderr)
 
 
 @case("install", "record-meeting-nothing-half-written")
@@ -900,8 +936,7 @@ def record_list(box: Box):
          ["[AVFoundation indev @ 0x1] AVFoundation audio devices:", "[AVFoundation indev @ 0x1] [0] MacBook Pro Microphone"], "the list")
 
 
-@case("install", "record-meeting-with-lecterns-ffmpeg",
-      known="record-meeting needs an ffmpeg on PATH; the one Lectern installs for itself is not found, so without Homebrew it cannot record")
+@case("install", "record-meeting-with-lecterns-ffmpeg")
 def record_private_ffmpeg(box: Box):
     "It works on a Mac without Homebrew, with the ffmpeg Lectern installed for itself."
     microphone(box, ONE_SOUND, at="home/Library/Application Support/Lectern/runtime/bin")
@@ -909,8 +944,7 @@ def record_private_ffmpeg(box: Box):
     same(([f[17:] for f in box.files(box.inbox)], done.stderr), (["Calculus.m4a"], ""), "in the Inbox, and errors")
 
 
-@case("install", "record-meeting-chosen-folder",
-      known="record-meeting saves to iCloud Drive/Meetings unless MEETINGS_DIR is set by hand, also when Set up… chose another folder, so that recording is never transcribed")
+@case("install", "record-meeting-chosen-folder")
 def record_chosen_folder(box: Box):
     "The recording goes to the folder chosen in Set up…, the one that is being transcribed."
     microphone(box, ONE_SOUND)

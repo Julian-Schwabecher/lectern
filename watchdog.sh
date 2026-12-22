@@ -3,6 +3,7 @@
 #   - the pipeline's launchd agents: not loaded, or the last run failed
 #     (exit 78 = launchd could not start the program at all),
 #   - that the fast pass still finishes runs (it rewrites a status file each time),
+#   - that a pass that is running still gets somewhere (it rewrites a job file at each step),
 #   - recordings that sat in Meetings/Inbox for over STUCK_MINUTES (default 120),
 #   - lectures (2 min or longer) still a fast draft after DRAFT_DAYS (default 3) days.
 #     A status line "accurate off" means that pass was turned off, so a draft is not late.
@@ -38,6 +39,7 @@ STUCK_MINUTES="${STUCK_MINUTES:-120}"
 STALE_MINUTES="${STALE_MINUTES:-60}"
 DRAFT_DAYS="${DRAFT_DAYS:-3}"
 REPEAT_HOURS="${REPEAT_HOURS:-6}"
+HUNG_HOURS=6
 FAST=com.$U.meeting-transcriber
 AGENTS=($FAST $FAST.nightly com.$U.voicememo-import com.$U.voicememo-sync)
 
@@ -85,12 +87,13 @@ typeset -A found  # problem key -> sentence for the notification
 
 # 1. The launchd agents: loaded, and their last run exited 0.
 listing=$(launchctl list)
-fast_pid=
+fast_pid= night_pid=
 for a in $AGENTS; do
   [[ -e $HOME/Library/LaunchAgents/$a.plist ]] || continue  # e.g. no phone importer installed
   line=$(print -r -- $listing | awk -F'\t' -v l=$a '$3 == l')
   row=(${(ps:\t:)line})  # PID, status, label
   [[ $a == $FAST ]] && fast_pid=${row[1]:#-}
+  [[ $a == $FAST.nightly ]] && night_pid=${row[1]:#-}
   name=${a#com.$U.}
   case ${row[2]} in
     0) ;;
@@ -116,6 +119,21 @@ if [[ -z $fast_pid ]] && (( EPOCHSECONDS - woke > limit && EPOCHSECONDS - writte
   else
     found[stale]="The transcriber has never written ${STATUS/#$HOME/~}."
   fi
+fi
+
+# A pass at work is not late: a week of recordings takes hours. But each of its steps is written down, and
+# one that has taken HUNG_HOURS won't end. launchd starts no other run meanwhile, so nothing is transcribed.
+newest() { local t=0 f; for f; do [[ -e $f ]] && zstat -A s +mtime -- $f && (( s > t )) && t=$s; done; print $t }
+CACHES=${STATUS:h}/meeting-transcriber
+hung() { (( $1 && EPOCHSECONDS - $1 > HUNG_HOURS * 3600 && EPOCHSECONDS - woke > HUNG_HOURS * 3600 )) }
+moved=$(newest $STATUS $CACHES.job $CACHES.ready)
+[[ -n $fast_pid ]] && hung $moved &&
+  found[hung:fast]="The transcriber is stuck: it has done nothing since $(when $moved). Restart the Mac to end that run."
+moved=$(newest $CACHES-nightly.job)
+if [[ -n $night_pid ]] && hung $moved; then
+  found[hung:nightly]="The accurate pass is stuck: it has done nothing since $(when $moved). Restart the Mac to end that run."
+elif [[ -n $night_pid && $moved == 0 && $(ps -o etime= -p $night_pid) == *-* ]]; then  # "1-02:14:09": between two lectures for a day
+  found[hung:nightly]="The accurate pass is stuck: it has been running for more than a day. Restart the Mac to end that run."
 fi
 
 # 3. and 4. From the status file: recordings the last run left in the Inbox that had already
