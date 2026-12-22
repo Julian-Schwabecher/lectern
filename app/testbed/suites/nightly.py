@@ -422,7 +422,7 @@ def cramped(box: Box, *args, kb: int):
       known="the draft is moved aside before the finished files are written, so if the Meetings disk runs out while the JSON is written, an empty or cut-off JSON is left and the lecture drops out of the list")
 def disk_full(box: Box):
     "When the finished lecture does not fit on the disk, the draft is still the lecture, and the next run finishes it."
-    j = draft(box, turns=[turn(0, 4, "limit " * 900 + "end.")])
+    j = draft(box, turns=[turn(0, 4, " ".join(f"limit{i}" for i in range(900)))])   # one word 900 times would be a loop, which goes
     done = cramped(box, "--nightly", kb=80)
     expect("File too large" in done.stdout + done.stderr, "the disk was not full: " + done.stdout)
     same([l["stem"] for l in load_json(box.transcripts / "index.json")["lectures"]], [STEM], "lectures in the list")
