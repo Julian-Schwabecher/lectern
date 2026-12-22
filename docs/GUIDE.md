@@ -17,8 +17,11 @@ devices. **This Mac only** in Set up… puts them in `~/Documents/Lectern` inste
 iCloud unless iCloud syncs your Documents folder. With **Another folder**, they are wherever that
 folder is: in a Dropbox or Google Drive folder, that service gets a copy. A change of folder counts
 for new recordings, and Lectern shows only what is in the new folder. To keep your old lectures and
-word lists in Lectern, move everything from the old folder into the new one. Lectern may have made
-new, nearly empty word lists there: replace them with your old ones. Apart from that folder, the
+word lists in Lectern, move the files from each old folder (`Transcripts`, `Processed`, `Vocab` and
+so on) into the folder of the same name in the new one. If Finder finds a folder with the same name
+there, such as a class's, don't choose **Replace**: that deletes the new one with everything in it.
+Lectern may have made new, nearly empty word lists in `Vocab`: replace those files with your old
+ones. Apart from that folder, the
 audio leaves the Mac only if you name a GPU machine in More settings… (`ACCURATE_HOST`):
 then the accurate pass runs there, and the audio goes there over SSH. A cloud client
 in **Settings → Models** is the other way audio can leave: the pass you assign it to is

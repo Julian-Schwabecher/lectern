@@ -293,12 +293,12 @@
   .ply button:hover { color: var(--w-fg); }
   .ply button b { position: absolute; top: 9.5px; font-size: .4375rem; font-weight: 700; line-height: 1; }
   .ply [data-play], .ply [data-play]:hover { background: var(--w-acc); color: #fff; font-size: .9375rem; }
-  .line { position: relative; display: flex; flex: 1; gap: 3px; min-width: 40px; }
+  .line { position: relative; display: flex; flex: 1; gap: 3px; min-width: 16px; }
   .line i { height: 5px; border-radius: 2px; background: color-mix(in srgb, var(--w-fg) 15%, transparent); }
   .line b, .line s, .line u { position: absolute; left: var(--x, 0%); }
   .line b { left: var(--p, 0%); top: -4px; width: 3px; height: 13px; border-radius: 2px; background: var(--w-tint); }
   .line s { width: 3px; height: 5px; background: var(--w-tint); }
-  .line u { top: -9px; width: 5px; height: 5px; border-radius: 50%; background: var(--purple); }
+  .line u { top: -9px; width: 5px; height: 5px; border-radius: 50%; background: var(--m, var(--purple)); }
   .tns { overflow-y: auto; scrollbar-width: thin; padding: 10px 12px 14px; }
   .tn { display: grid; grid-template-columns: 2.375rem minmax(0, 1fr); gap: 1px 12px; padding: 5px 8px; border-radius: 8px; font-size: .875rem; line-height: 1.5; }
   .tn b { grid-column: 2; color: var(--w-2); font-size: .75rem; font-weight: 600; }
@@ -741,7 +741,7 @@
               <div class="con-t" data-when="rec"><div><small class="live">● Recording<span class="dup"> from MacBook Air Microphone</span></small><strong>Calculus</strong></div><span class="clk" data-clock>49:08</span><button disabled class="wb red xl" type="button" data-act="stop" id="demo-stop"><svg aria-hidden="true" class="i"><use href="#i-stop"/></svg>Stop &amp; save</button></div>
               <div class="con-t" data-when="job ready"><div><small>On now, since 14:00</small><strong>Calculus<svg aria-hidden="true" class="i"><use href="#i-updown"/></svg></strong><small>MATH101 lecture · Hall 1130</small></div><button disabled class="wb red xl" type="button" data-act="rec"><svg aria-hidden="true" class="i"><use href="#i-rec"/></svg>Record</button></div>
               <div class="lvl" data-when="rec" aria-hidden="true"></div>
-              <div class="con-r" data-when="rec"><button disabled class="wb" type="button" data-mark>Didn't follow</button><button disabled class="wb" type="button" data-mark>This matters</button><button disabled class="wb" type="button" data-mark>Deadline</button><span class="made" id="demo-marks"></span></div>
+              <div class="con-r" data-when="rec"><button disabled class="wb" type="button" data-mark="Didn't follow">Didn't follow</button><button disabled class="wb" type="button" data-mark="This matters">This matters</button><button disabled class="wb" type="button" data-mark="Deadline">Deadline</button><span class="made" id="demo-marks"></span></div>
               <div class="con-r" data-when="rec"><small id="demo-upto">Live transcript, up to 48:00</small><span class="txt" id="demo-live">For next time, read the section on one-sided limits. We will start with those on Friday.</span></div>
               <div class="con-r dup" data-when="rec"><svg aria-hidden="true" class="i"><use href="#i-slides"/></svg><span class="t">No slides added. A PDF or PowerPoint helps with names and formulas.</span><b>Add slides…</b></div>
               <div class="con-r" data-when="job"><i class="spin"></i><span class="t">2026-11-04 14.10 Calculus<br>Step <span data-count>1 of 5</span> · <span data-stage>Preparing audio</span></span></div>
@@ -1072,7 +1072,7 @@ civility</pre></div>
     <div>
       <h2 id="privacy-h">Nothing goes to an AI service unless you turn it on</h2>
       <p class="sub">By default, recording, both passes, speaker labels and sorting all run on your Mac. Lectern has no server and no accounts.</p>
-      <p class="sub">Your lecture folder starts out in your own iCloud Drive, so Apple syncs it. To keep it off iCloud, choose This Mac only when you set Lectern up. Your lectures then go in Documents, so check that iCloud isn't syncing Documents too. If you change this later, only new recordings go there, and Lectern shows only what is in the new folder. To keep your old lectures and word lists in Lectern, move everything from the old folder into the new one.</p>
+      <p class="sub">Your lecture folder starts out in your own iCloud Drive, so Apple syncs it. To keep it off iCloud, choose This Mac only when you set Lectern up. Your lectures then go in Documents, so check that iCloud isn't syncing Documents too. If you change this later, only new recordings go there, and Lectern shows only what is in the new folder. To keep your old lectures and word lists in Lectern, <a href="guide/privacy.html#default-everything-runs-on-this-mac">move their files over</a>.</p>
       <p class="rules"><b>Ask before you record.</b> Many schools require the instructor's permission to record a class, and some courses forbid giving course material to AI services. Check the rules first, and check again before you turn on Claude or an online transcription service.</p>
     </div>
     <div class="pv">
@@ -1187,7 +1187,7 @@ cd lectern
       </details>
       <details>
         <summary>What if my Mac is asleep at night?</summary>
-        <p>The second pass waits for the next night the Mac is awake and plugged in, and you keep the draft until then. Lectern can wake the Mac at 1:30 a.m. macOS asks for your password to set that up, and that wake replaces any other one you have scheduled. Once the pass has started, Lectern keeps a plugged-in Mac awake until it is done, or until 7 a.m.</p>
+        <p>The second pass usually waits for the next night the Mac is awake and plugged in, and you keep the draft until then. (macOS wakes a plugged-in Mac for a moment now and then, and the pass can start in one of those.) Lectern can wake the Mac at 1:30 a.m. macOS asks for your password to set that up, and that wake replaces any other one you have scheduled. Once the pass has started, Lectern keeps a plugged-in Mac awake until it is done, or until 7 a.m.</p>
       </details>
       <details>
         <summary>Will it use up my battery in class?</summary>
@@ -1378,8 +1378,8 @@ cd lectern
       each(all('.mk, .line u', calc), function (el) { el.parentNode.removeChild(el); });
       marks.forEach(function (m) {
         var p = row.cloneNode(true), dot = d.createElement('u'), look = LOOK[m[1]];
-        p.style.setProperty('--m', 'var(--' + look[1] + ')');
-        p.querySelector('small').textContent = stamp(m[0]);
+        each([p, dot], function (el) { el.style.setProperty('--m', 'var(--' + look[1] + ')'); });
+        p.querySelector('small').textContent = stamp(Math.min(m[0], END));
         p.querySelector('use').setAttribute('href', '#i-' + look[0]); p.querySelector('.i').classList.toggle('f', look[0] === 'star');
         p.querySelector('b').lastChild.nodeValue = m[1];
         calc.querySelector('.tns').insertBefore(p, Array.prototype.filter.call(all('.tn', calc), function (t) { return +t.getAttribute('data-t') > m[0]; })[0] || null);
@@ -1517,7 +1517,7 @@ cd lectern
       else if (has('show')) { show(has('show')); focus(desk.querySelector('.li[aria-pressed="true"]')); }
       else if (has('skip')) place(r, (r.pos || 0) + +has('skip'));
       else if (b.hasAttribute('data-play')) { if (player === r) halt(); else start(r, r.pos < size(r) ? r.pos : 0); }
-      else if (b.hasAttribute('data-mark')) { mark(secs, b.textContent); say('Marked at ' + stamp(secs)); }
+      else if (has('mark')) { mark(secs, has('mark')); say('Marked at ' + stamp(secs)); }
       else if (has('act') === 'rec') { paused = false; record(0); focus(d.getElementById('demo-stop')); }
       else if (has('act') === 'stop') { paused = false; stop(); focus(d.getElementById('t-activity')); }
       else if (has('act') === 'open') { show('r-calc'); focus(d.getElementById('t-lectures')); }
