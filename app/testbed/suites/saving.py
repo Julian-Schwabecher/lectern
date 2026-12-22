@@ -1,0 +1,270 @@
+"""Whatever is being saved when Lectern is stopped, or the disk is full: the lecture stays in the list, and the next run finishes it."""
+import json
+import os
+import shutil
+
+from bed import Box, case, expect, load_json, same, tone
+from suites import questions, remote
+from suites.nightly import ANSWER, LONG, NEWEST, NIGHT, NOTES_ON, STEM, accurate, course, draft, family, long_draft, named, turn
+
+# Runs one command of the pipeline again and again, from the same files each time. The first time it counts the changes the
+# command makes on the disk. Then it is stopped before each of them in turn ("killed"), or finds the disk full for that one
+# ("failed") or from there on ("full"). After each it looks at what is there, runs the command again, and looks again.
+SWEEP = r'''
+import errno, re, shutil, signal, time
+import transcribe_meetings as tm
+how, start, given, command = sys.argv[1], Path(sys.argv[2]), json.loads(sys.argv[3]), sys.argv[4:]
+folders, (part, parts) = [Path(p) for p in given["folders"]], given["part"]
+said, count = start.with_name("said.txt"), start.with_name("count.txt")
+CHANGES = {"os.rename", "os.remove", "os.mkdir", "os.rmdir", "os.utime", "os.truncate"}
+
+def reset():
+    for f in folders:
+        shutil.rmtree(f, ignore_errors=True)
+        shutil.copytree(start / f.name, f, copy_function=shutil.copy2)
+
+def go(args, stop=0):
+    """One run in a process of its own, disturbed at change number `stop`. Returns (exit, signal)."""
+    pid = os.fork()
+    if pid:
+        return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) if hasattr(os, "waitstatus_to_exitcode") else os.waitpid(pid, 0)[1]
+    n = 0
+    def step():
+        nonlocal n
+        n += 1
+        if how == "killed" and n == stop:
+            os.kill(os.getpid(), signal.SIGKILL)
+        if stop and (how == "failed" and n == stop or how == "full" and n >= stop):
+            raise OSError(errno.ENOSPC, "No space left on device")
+    def watch(event, a):
+        if event == "open" and not (isinstance(a[2], int) and a[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT)):
+            return
+        if event != "open" and event not in CHANGES or not isinstance(a[0], (str, bytes, os.PathLike)):
+            return
+        path = os.fsdecode(a[0])
+        if event == "os.mkdir" and os.path.isdir(path):
+            return   # it only asks whether the folder is there
+        if any(path.startswith(f"{f}/") for f in folders) and not path.endswith(".lock"):
+            if how == "full" and event in ("os.remove", "os.rename", "os.utime", "os.rmdir"):
+                return   # these take no room
+            step()
+    code = 70
+    try:
+        with open(said, "a") as log:
+            os.dup2(log.fileno(), 1), os.dup2(log.fileno(), 2)
+        flush = tm.to_disk
+        tm.to_disk = lambda f: (step(), flush(f))   # stopped in the middle of a file
+        sys.addaudithook(watch)
+        sys.argv = ["transcribe_meetings.py", *args]
+        code = tm.main() or 0
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else 1
+    except BaseException:
+        import traceback
+        traceback.print_exc()
+    finally:
+        stop = 0
+        sys.stdout.flush()
+        count.write_text(str(n))
+        os._exit(code)
+
+def tell(path):
+    """What is in a file, without what differs from run to run."""
+    raw = path.read_bytes()
+    if path.suffix not in (".json", ".md"):
+        return len(raw) if path.suffix in (".m4a", ".wav") else raw.decode(errors="replace")
+    text = raw.decode(errors="replace")
+    if path.suffix == ".json":
+        try:
+            text = json.dumps(json.loads(text), indent=1, sort_keys=True, ensure_ascii=False)
+        except ValueError:
+            return "damaged: " + text
+        return re.sub(r'"(id|updated|added|modified|at|finished)": ("[^"]*"|[\d.]+)', r'"\1": "…"', text)
+    return re.sub(r"Transcribed \d{4}-\d\d-\d\d \d\d:\d\d", "Transcribed", text)
+
+def unlike(now, want):
+    """The files that are not as they should be, with the first line in which they differ."""
+    for k in sorted({*now, *want}):
+        a, b = now.get(k), want.get(k)
+        if a != b:
+            lines = [] if None in (a, b) else [(x, y) for x, y in zip(str(a).splitlines(), str(b).splitlines()) if x != y][:1]
+            yield [k, "is missing" if a is None else "is too much" if b is None else lines]
+
+def tree():
+    return {str(p.relative_to(f.parent)): tell(p) for f in folders for p in sorted(f.rglob("*"))
+            if p.is_file() and not re.search(r"\.(lock|status|ready|ran|job)$|^\.DS_Store$|notes\.failed$|^index\.json$|^\.(index\.json|meeting-transcriber[a-z.-]*)\.\d+$", p.name)}
+
+def lectures():
+    return sorted(str(j.relative_to(tm.TRANSCRIPTS)) for j, _ in tm.all_lectures())
+
+def known():
+    return {d.get("id") for _, d in tm.all_lectures()}
+
+def recordings():
+    return sorted(p.name for p in tm.MEETINGS_DIR.rglob("*.m4a"))
+
+reset()
+was, sounds = known(), recordings()
+code = go(command)
+want, steps, first = tree(), int(count.read_text()), lectures()
+wrong = [] if code == 0 else [f"undisturbed it ended with {code}: {said.read_text()[-600:]}"]
+t0, tried = time.time(), 0
+for stop in range(part, steps + 1, parts):
+    reset()
+    said.write_text("")
+    ended = go(command, stop)
+    tried += 1
+    where = f"{how} at {stop} of {steps}"
+    if how == "killed" and ended != -9:
+        wrong.append(f"{where}: it was not stopped but ended with {ended}")
+    if how != "killed" and "Traceback" in said.read_text():
+        wrong.append(f"{where}: the run broke: {said.read_text()[-500:]}")
+    if was - known():
+        wrong.append(f"{where}: in the list are only {lectures()}, without {was - known()}")
+    if sorted(set(recordings())) != sorted(set(sounds)):
+        wrong.append(f"{where}: recordings are {recordings()}")
+    for args in given["again"] or [command]:   # what a user does about it, and the next run
+        failed = tm.MEETINGS_DIR / "Failed"
+        for p in sorted(failed.rglob("*")) if failed.is_dir() else []:
+            if p.is_file():
+                p.rename(tm.INBOX / p.name)
+        after = go(args)
+    now = tree()
+    if after or now != want:
+        wrong.append(f"{where}, then run again (exit {after}): {list(unlike(now, want))[:6]}; said {said.read_text()[-900:]}")
+    if len(wrong) > 4:
+        break
+out({"steps": steps, "tried": tried, "wrong": wrong, "seconds": round(time.time() - t0, 1), "lectures": first, "files": sorted(want)})
+'''
+
+
+def sweep(box: Box, how: str, part: tuple, *command, folders=("meetings", "caches", "school"), again=(), env=None) -> dict:
+    """Disturb this command at each change it makes, or at every third for part (1, 3). Each try starts from the case's files as they are now."""
+    start = box.root / "start"
+    for name in folders:
+        for sub in ("Processed", "Failed", "Replaced") if name == "meetings" else ("",):
+            (box.root / name / sub).mkdir(parents=True, exist_ok=True)
+        shutil.copytree(box.root / name, start / name)
+    given = {"folders": [str(box.root / f) for f in folders], "again": list(again), "part": part}
+    found = box.python(SWEEP, how, start, json.dumps(given), *command, timeout=box.timeout - 5, env={
+        **NIGHT, "CLASSIFIER": "rules", "DIARIZER": "pyannote", "SETTLE_SECONDS": "0", "LOST_AFTER": "0", **(env or {})})
+    if os.environ.get("SWEEP_REPORT"):
+        with open(os.environ["SWEEP_REPORT"], "a") as f:
+            f.write(f"{box.name}: {found['tried']} of {found['steps']} steps, {found['seconds']} s, {len(found['wrong'])} wrong\n" + "".join(f"  - {w}\n" for w in found["wrong"]))
+    same(found["wrong"], [], f"what went wrong, in {found['tried']} of {found['steps']} places")
+    expect(found["steps"] > 5 and found["tried"] == len(range(part[0], found["steps"] + 1, part[1])), f"tried {found['tried']} of {found['steps']}")
+    return found
+
+
+def new_recording(box: Box, *how):
+    "Whatever happens while a recording becomes a draft, the recording is there, and the next run makes the same draft of it."
+    box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    course(box, words="@match: Calc, MATH101\n")
+    box.plan("fluidaudiocli", {"text": "Today we define the derivative."})
+    tone(box.inbox / f"{STEM}.m4a", 2)
+    box.json(f"meetings/Inbox/{STEM}.marks.json", {"marks": [{"t": 1.0, "label": "this matters"}]})
+    box.write(f"meetings/Inbox/{STEM}.ready", "")
+    same(sweep(box, *how)["lectures"], [f"Calculus/{STEM}.json"], "the lecture")
+
+
+def finished_overnight(box: Box, *how):
+    "Whatever happens while a draft becomes the accurate version, one of the two is in the list, and the next run finishes it."
+    course(box)
+    draft(box)
+    same([f for f in sweep(box, *how, "--nightly")["files"] if ".fast." in f],
+         [f"meetings/Transcripts/Calculus/{f}" for f in family(STEM) if ".fast." in f], "the kept draft")
+
+
+def study_notes(box: Box, *how):
+    "Whatever happens while Claude's notes are filed, the lecture is in the list, and its notices and all its files end up under its new name."
+    named(box)
+    accurate(box, was=LONG, turns=LONG, duration=660)
+    os.utime(box.transcripts / f"Calculus/{STEM}.notes.md", (1, 1))   # from before the accurate version
+    box.pipeline("--publish-all")
+    box.plan("claude", {"answers": [ANSWER]})
+    same(sweep(box, *how, "--notes", env=NOTES_ON)["lectures"], [f"Calculus/{STEM} – Chain rule.json"], "the lecture")
+
+
+def renamed(box: Box, *how):
+    "Whatever happens during --rename-all, no lecture leaves the list, and the next one finishes it."
+    course(box, words="@match: Calc\n")
+    was = [turn(0, 4, "The draft said this.")]
+    accurate(box, "2026-10-15 14.10 New Recording 5", duration=3000, was=was)
+    accurate(box, "2026-10-16 14.10 Calc", duration=3000)
+    box.pipeline("--publish-all")
+    same(len(sweep(box, *how, "--rename-all")["lectures"]), 2, "lectures")
+
+
+def second_recording(box: Box, *how):
+    "Whatever happens while the clearer of two recordings is picked, both stay in the list and one is in the course folder."
+    course(box)
+    accurate(box, "2026-11-04 14.12 Calculus", duration=660, quality={"rating": "poor", "words_per_min": 1, "draft_share": 0.0, "why": ""})
+    long_draft(box)
+    box.pipeline("--publish-all")
+    same(len(sweep(box, *how, "--nightly")["lectures"]), 2, "lectures")
+
+
+def maths(box: Box, *how):
+    "Whatever happens while older lectures get their maths, chapters and word times, they stay in the list, and the next run finishes them."
+    course(box)
+    bare = [{**t, "words": None} for t in LONG]
+    accurate(box, math_version=None, duration=660, turns=bare, was=LONG)
+    accurate(box, "2026-11-05 14.10 Calculus", math_version=None, duration=660, turns=bare)
+    box.pipeline("--publish-all")
+    sweep(box, *how, "--nightly")
+
+
+def word_times(box: Box, *how):
+    "Whatever happens while older lectures get their word times, they stay in the list, and the next run finishes them."
+    course(box)
+    accurate(box, turns=[{**turn(0, 4, "So e to the x."), "words": None}], was=[turn(0, 4, "So e to the x.")])
+    sweep(box, *how, "--backfill-words", "--guess-only")
+
+
+def lectures_cut(box: Box, *how):
+    "Whatever happens while students' questions are taken out of older lectures, they stay in the list, and the next run finishes them."
+    questions.talk(box, slot={"class": "Calculus", "kind": "lecture"})
+    questions.go(box, classes={"Calculus": f"@match: Calc, MATH101\n@folder: {box.root}/school\n"})
+    folder = box.transcripts / "Calculus"
+    data = load_json(folder / f"{STEM}.json")
+    data["turns"] = data.pop("all_turns")
+    box.json(folder.relative_to(box.root) / f"{STEM}.json", data)
+    page = folder / f"{STEM}.md"
+    page.write_text(page.read_text().split("\n---\n")[0] + "\n---\n\n" + "".join(
+        f"**{t['speaker']}** [00:{int(t['start']):02}]: {t['text']}\n\n" for t in data["turns"]))
+    box.pipeline("--publish-all")
+    sweep(box, *how, "--questions")
+
+
+def redone(box: Box, *how):
+    "Whatever happens while --redo-all makes a finished lecture a draft again, it is in the list, and the version it had is kept."
+    course(box)
+    j = accurate(box, version=NEWEST - 1, was=[turn(0, 4, "The draft said this.")])
+    tone(box.meetings / load_json(j)["audio"], 6)
+    sweep(box, *how, "--redo-all")
+
+
+def came_back(box: Box, *how):
+    "Whatever happens while a lost lecture is brought back, no part of it goes, and the next run brings it back."
+    course(box)
+    j = accurate(box, was=[turn(0, 4, "The draft said this.")])
+    tone(box.meetings / load_json(j)["audio"], 6)
+    j.write_text(j.read_text()[:200])
+    same(sweep(box, *how, "--bring-back")["lectures"], [f"Calculus/{STEM}.json"], "the lecture")
+
+
+def from_the_gpu(box: Box, *how):
+    "Whatever happens while a GPU host's result is fetched and filed, the draft or the finished lecture is in the list, and the next run finishes it."
+    remote.draft(box)
+    remote.night(box)
+    remote.gpu(box)
+    same(len(sweep(box, *how, "--nightly", folders=("meetings", "caches", "home", "host"), env=remote.ENV)["lectures"]), 1, "lectures")
+
+
+# In how many parts, so that no case takes much longer than the others.
+for change, parts in ((new_recording, 3), (finished_overnight, 3), (study_notes, 3), (renamed, 2), (second_recording, 4),
+                      (maths, 2), (word_times, 1), (lectures_cut, 1), (redone, 1), (came_back, 1), (from_the_gpu, 4)):
+    for how in ("killed", "failed", "full"):
+        for part in range(1, parts + 1):
+            name = f"{change.__name__.replace('_', '-')}-{how}" + (f"-{part}" if parts > 1 else "")
+            case("saving", name, args=(how, (part, parts)), timeout=150)(change)

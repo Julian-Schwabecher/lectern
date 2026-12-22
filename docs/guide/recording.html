@@ -122,16 +122,16 @@
 <p>Exports from Otter and the other transcription apps go through <strong>Settings → Integrations → Transfer / Import</strong>. See <a href="import.html">Import recordings</a>.</p>
 <p>To transcribe a file without moving it, see <a href="settings.html#running-a-script-by-hand">Running a script by hand</a>.</p>
 <h3 id="recording-from-terminal">Recording from Terminal</h3>
-<p><code>record-meeting</code> is a small recorder for Terminal. It is in Lectern&#x27;s source code, not in the app, and needs <code>ffmpeg</code> from Homebrew. In the source folder:</p>
+<p><code>record-meeting</code> is a small recorder for Terminal. It is in Lectern&#x27;s source code, not in the app, and uses the <code>ffmpeg</code> that Lectern installed, or one from Homebrew. In the source folder:</p>
 <pre><code class="language-sh">./record-meeting &quot;Game night (5 people)&quot;</code></pre>
-<p>Press <strong>q</strong> to stop and save. Ctrl-C leaves the recording in a temporary folder instead of the Inbox.</p>
-<p><code>./record-meeting --list</code> lists the microphones, and <code>MIC=2 ./record-meeting &quot;Game night&quot;</code> records with number 2. The file goes to iCloud Drive/Meetings unless <code>MEETINGS_DIR</code> names another folder.</p>
+<p>Press <strong>Ctrl-C</strong> or <strong>q</strong> to stop and save. If the recording can&#x27;t be saved in the Inbox, the last line says where it is.</p>
+<p><code>./record-meeting --list</code> lists the microphones, and <code>MIC=2 ./record-meeting &quot;Game night&quot;</code> records with number 2. The file goes to the Inbox of the folder you chose in Lectern, unless <code>MEETINGS_DIR</code> names another one.</p>
 <h2 id="after-you-stop">After you stop</h2>
 <p><strong>Stop &amp; save</strong> writes an <code>.m4a</code> named with the date, the start time, and the class or recording name, such as <code>2026-11-04 14.10 Calculus.m4a</code>. The transcriber picks it up within minutes and writes the draft. After processing, the original moves to <code>Processed/</code>. A file that fails moves to <code>Failed/</code>, and you get a macOS notification either way.</p>
 <p><strong>Activity</strong> lists what is processing now, what is waiting in the Inbox or for the accurate pass, and what failed. While a draft is running, a small card at the top right of the window says so; when the draft is ready, that card offers <strong>Open</strong>.</p>
 <p>Read the draft under <strong>All Lectures</strong>, or under its class in the sidebar. See <a href="transcripts.html">Transcripts</a>.</p>
 <h2 id="unsaved-recordings">Unsaved recordings</h2>
-<p>A recording in progress lives in <code>~/Library/Application Support/Lectern/</code> until <strong>Stop &amp; save</strong> moves it to the Inbox. If Lectern or the Mac crashes during a lecture, the sound up to that moment is still there. Get it back before you record again: <a href="troubleshooting.html#recovering-an-unsaved-recording">Recovering an unsaved recording</a> has the steps.</p>
+<p>A recording in progress lives in <code>~/Library/Application Support/Lectern/</code> until <strong>Stop &amp; save</strong> moves it to the Inbox. If Lectern or the Mac crashes during a lecture, the sound up to that moment is still there, also after you have recorded something else. <a href="troubleshooting.html#recovering-an-unsaved-recording">Recovering an unsaved recording</a> has the steps.</p>
 <p>If something else stops, see <a href="troubleshooting.html">Troubleshooting</a>.</p>
 </div>
     <nav class="pager" aria-label="Previous and next"><a href="first-recording.html"><span>Previous</span>First recording</a><a class="next" href="classes.html"><span>Next</span>Classes and word lists</a></nav>

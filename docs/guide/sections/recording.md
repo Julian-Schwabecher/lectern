@@ -122,15 +122,15 @@ To transcribe a file without moving it, see [Running a script by hand](settings.
 
 ### Recording from Terminal
 
-`record-meeting` is a small recorder for Terminal. It is in Lectern's source code, not in the app, and needs `ffmpeg` from Homebrew. In the source folder:
+`record-meeting` is a small recorder for Terminal. It is in Lectern's source code, not in the app, and uses the `ffmpeg` that Lectern installed, or one from Homebrew. In the source folder:
 
 ```sh
 ./record-meeting "Game night (5 people)"
 ```
 
-Press **q** to stop and save. Ctrl-C leaves the recording in a temporary folder instead of the Inbox.
+Press **Ctrl-C** or **q** to stop and save. If the recording can't be saved in the Inbox, the last line says where it is.
 
-`./record-meeting --list` lists the microphones, and `MIC=2 ./record-meeting "Game night"` records with number 2. The file goes to iCloud Drive/Meetings unless `MEETINGS_DIR` names another folder.
+`./record-meeting --list` lists the microphones, and `MIC=2 ./record-meeting "Game night"` records with number 2. The file goes to the Inbox of the folder you chose in Lectern, unless `MEETINGS_DIR` names another one.
 
 ## After you stop
 
@@ -142,6 +142,6 @@ Read the draft under **All Lectures**, or under its class in the sidebar. See [T
 
 ## Unsaved recordings
 
-A recording in progress lives in `~/Library/Application Support/Lectern/` until **Stop & save** moves it to the Inbox. If Lectern or the Mac crashes during a lecture, the sound up to that moment is still there. Get it back before you record again: [Recovering an unsaved recording](troubleshooting.html#recovering-an-unsaved-recording) has the steps.
+A recording in progress lives in `~/Library/Application Support/Lectern/` until **Stop & save** moves it to the Inbox. If Lectern or the Mac crashes during a lecture, the sound up to that moment is still there, also after you have recorded something else. [Recovering an unsaved recording](troubleshooting.html#recovering-an-unsaved-recording) has the steps.
 
 If something else stops, see [Troubleshooting](troubleshooting.html).

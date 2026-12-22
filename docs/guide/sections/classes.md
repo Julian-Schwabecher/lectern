@@ -134,7 +134,7 @@ A class's word list can name the folder where you keep its lectures:
 @folder: ~/School/MATH101/Lectures
 ```
 
-After the fast pass, the transcript `.md`, the current `.json`, the `.srt`, study notes, and the summary of an imported lecture are copied there. The accurate pass overwrites those copies when it upgrades the draft. The draft kept as `.fast.json` stays in `Meetings/Transcripts/` only. `Meetings/Transcripts/` remains the source of truth, so deleting a copy in the course folder loses nothing.
+After the fast pass, the transcript `.md`, the current `.json`, the `.srt`, study notes, and the summary of an imported lecture are copied there. The accurate pass overwrites those copies when it upgrades the draft. The draft kept as `.fast.json` stays in `Meetings/Transcripts/` only. `Meetings/Transcripts/` remains the source of truth, so deleting a copy in the course folder loses nothing. While the folder can't be reached, because its disk is not connected, the lecture is finished without the copy, and each later run tries to make it.
 
 The line does more than copy. Only a class with `@folder` gets:
 

@@ -448,7 +448,7 @@ for name, cache in {"other-model": {**GOOD, "model": "cohere-nano"}, "cut-off": 
         same(tree(box), sorted([f"Processed/Calculus/{REC}.m4a", *made(f"Calculus/{REC}")]), "the Meetings folder")
 
 
-@case("fastpass", "live-draft-of-another", known="finishing one recording deletes live-draft.json of the lecture being recorded at that moment")
+@case("fastpass", "live-draft-of-another")
 def live_draft_of_another(box: Box):
     "The live draft of a lecture that is still being recorded is left alone when an earlier recording is finished."
     live = box.json("meetings/live-draft.json", {"stage": "live", "source": "meeting-7c2e.caf", "title": "Physics", "class": "Physics",
@@ -638,10 +638,8 @@ def accents(box: Box):
     same(unicodedata.normalize("NFC", data["class"] or "unsorted"), "Économie", "class")
 
 
-LIMIT = "a name within 20 letters of the Mac's limit of 255 "
-for length, known in {200: "", 240: LIMIT + "leaves a .md and .srt without a .json, and the recording in Failed",
-                      251: LIMIT + "ends the whole run with an error, after moving the recording to Failed without a word"}.items():
-    @case("fastpass", f"name-of-{length}-letters", known=known, args=(length,))
+for length in (200, 240, 251):
+    @case("fastpass", f"name-of-{length}-letters", args=(length,))
     def long_name(box: Box, length: int):
         "However long its name, a recording is transcribed whole or kept in Failed, you are told, and the next one is still done."
         drop(box, REC.ljust(length, "x") + ".m4a")
@@ -859,7 +857,7 @@ def unreadable(box: Box):
          + [notice("Meeting transcribed", REC)], "notifications")
 
 
-@case("fastpass", "disk-full", known="when the disk fills while a transcript is written, a .md, a .srt and an empty or cut-off .json stay behind, and the retry is filed beside them as (2)")
+@case("fastpass", "disk-full")
 def disk_full(box: Box):
     "When the transcript does not fit on the disk no part of it is left, and once there is room the recording is done under its own name."
     cohere_ready(box)
@@ -983,8 +981,7 @@ def course_folder(box: Box):
     same(tree(box), sorted([f"Processed/Calculus/{REC}.m4a", *made(f"Calculus/{REC}")]), "the Meetings folder")
 
 
-@case("fastpass", "course-folder-refused",
-      known="when a class's course folder cannot be written, the finished recording goes to Failed, its transcript points to sound that is not there so the accurate pass skips it, and a text import of that class writes another numbered copy every second")
+@case("fastpass", "course-folder-refused")
 def course_folder_refused(box: Box):
     "A course folder that cannot be written costs the copies there, and the recording still ends where its transcript says it is."
     (box.root / "school").mkdir(mode=0o555)
@@ -992,6 +989,11 @@ def course_folder_refused(box: Box):
     go(box, classes={"Calculus": CALC + f"@folder: {box.root}/school/MATH101/Lectures\n"})
     data = lecture(box, f"Calculus/{REC}")
     expect((box.meetings / data["audio"]).exists(), f"the transcript says {data['audio']}; the files are {tree(box)}")
+    (box.root / "school").chmod(0o755)   # connected again
+    go(box, classes={"Calculus": CALC + f"@folder: {box.root}/school/MATH101/Lectures\n"})
+    copies = box.root / "school/MATH101/Lectures"
+    same({f: (copies / f).read_bytes() for f in box.files(copies)},
+         {f"{REC}{e}": (box.transcripts / f"Calculus/{REC}{e}").read_bytes() for e in WHOLE}, "the copies, after the next run")
 
 
 OTTER = "{0}\n{1}\n11 mins\n\nSUMMARY KEYWORDS\nchain rule, quotient\n\nSPEAKERS\nSpeaker 1\n\nSpeaker 1: What Otter heard.\n"

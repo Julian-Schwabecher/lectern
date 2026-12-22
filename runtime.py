@@ -1,4 +1,4 @@
-"""Paths to Lectern's private Python, ffmpeg and ffprobe.
+"""Paths to Lectern's private Python, ffmpeg and ffprobe, and names that fit on the disk.
 
 The copies in Application Support/Lectern/runtime are preferred, so a run
 does not depend on Homebrew or on whatever python3 is on PATH. An existing
@@ -50,3 +50,17 @@ def ffmpeg_bin() -> str:
 
 def ffprobe_bin() -> str:
     return tool_bin("ffprobe")
+
+
+MAX_NAME = 255  # as many letters as a file name can have on a Mac. An emoji counts as two
+
+
+def fit_name(stem: str, longest: int) -> str:
+    """A name, cut where it has more letters than there is room for."""
+    return stem.encode("utf-16-le")[:2 * longest].decode("utf-16-le", errors="ignore").rstrip()
+
+
+def beside(file: Path, ending: str) -> Path:
+    """The file next to this one that has its name and another ending. The name is cut where the two
+    together are longer than a name can be: only asking for such a file is an error on some Pythons."""
+    return file.with_name(fit_name(file.stem, MAX_NAME - len(ending)) + ending)

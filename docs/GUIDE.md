@@ -125,6 +125,8 @@ notification when:
   start the program at all, as in the 2026-10-13 outage;
 - the fast pass hasn't finished a run for an hour (`STALE_MINUTES`) while the Mac has been
   awake;
+- the fast pass or the accurate pass is running but has got nowhere for 6 hours. Nothing else is
+  transcribed until that run ends, and restarting the Mac ends it;
 - a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`);
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave
   the Mac open and plugged in overnight, or run the accurate pass by hand (below). When a
@@ -408,8 +410,7 @@ started without one of them.
 A recording in progress lives in `~/Library/Application Support/Lectern/` until Stop moves it
 to the Inbox: a `.caf` for the microphone, which Stop converts to `.m4a`; for system audio an
 `.m4a`, plus a `.live.caf` with the same sound for the draft. If Lectern or the Mac crashes,
-the sound up to that moment is still there. Do this before you record again: saving the next
-recording deletes every `.live.caf` file.
+the sound up to that moment is still there, and you can record other lectures before you get it back.
 
 1. In Finder, choose **Go → Go to Folder…** and paste `~/Library/Application Support/Lectern`.
 2. Find the file that starts with `meeting-` and ends in `.caf`. For system audio that is the
@@ -443,16 +444,16 @@ then prints `frames 1 (0.0 s = 0.0 min)`.
 ### Mac: terminal
 
 `record-meeting` is a small recorder for Terminal. It is in Lectern's source code, not in the
-app, and needs `ffmpeg` from Homebrew. In the source folder:
+app, and uses the `ffmpeg` that Lectern installed, or one from Homebrew. In the source folder:
 
 ```sh
 ./record-meeting "Game night (5 people)"
 ```
 
-Press **q** to stop and save. Ctrl-C leaves the recording in a temporary folder instead of the
-Inbox. `./record-meeting --list` lists the microphones, and `MIC=2 ./record-meeting "Game night"`
-records with number 2. The file goes to iCloud Drive/Meetings unless `MEETINGS_DIR` names
-another folder.
+Press **Ctrl-C** or **q** to stop and save. `./record-meeting --list` lists the microphones, and
+`MIC=2 ./record-meeting "Game night"` records with number 2. The file goes to the Inbox of the
+folder you chose in Lectern, unless `MEETINGS_DIR` names another one. If it can't be saved there,
+the last line says where the recording is.
 
 Or save a QuickTime or Voice Memos recording into the Inbox folder. Any
 common audio or video format works: m4a, mp3, wav, mp4, mov, and so on.
@@ -701,6 +702,42 @@ and a `marks` entry in the `.json` (`t` in seconds, `label`, and `turn`).
 
 After processing, originals move to `Processed/`. Files that fail move to
 `Failed/`, and you get a macOS notification either way.
+
+### If Lectern is stopped, or the disk is full, while it saves
+
+A lecture is saved in one go: the new files are written in full beside the old ones, and only then
+take their places. Until then the draft is the lecture.
+
+- **The disk is full.** Nothing changes. A draft stays a draft, and a later accurate pass does the lecture
+  again. A new recording that can't be saved moves to `Failed/` and you get a notification. Make room,
+  and move it back into `Inbox/`.
+- **Lectern, or the Mac, is stopped in the middle.** The next run finishes what was being saved, or
+  starts that lecture again. You don't have to do anything.
+- **One lecture can't be done**, because its files are damaged, say, or because the model hears next to
+  nothing in it or doesn't finish. The log names it, its draft stays, and the others go on. The accurate
+  pass on this Mac tries it again after the others, three times in all. Then it waits until the next
+  night, and longer after each further try. **Run now** on **Activity** tries it at once.
+- **The course folder is away**, on a disk that is not connected, say. The lecture is saved in
+  `Meetings/Transcripts/`, and each later run tries to make the copy.
+
+#### Lectures that 0.0.18 and older lost
+
+Up to 0.0.18, a stop or a full disk at the wrong moment could take a lecture out of the list. Its
+recording and its draft (`<name>.fast.md`, `.fast.json` and `.fast.srt`) stayed on the disk. The accurate pass now
+puts such a lecture back in the list by itself, when part of the finished version is there too: then it was
+certainly being saved. It is transcribed again from its recording, and what was there of the
+finished version is kept in `Meetings/Replaced/stopped/`.
+
+If only the draft and the recording are left, you may have deleted the lecture yourself, and Lectern leaves it alone.
+This lists those lectures:
+
+```sh
+./transcribe_meetings.py --bring-back --dry-run
+```
+
+`./transcribe_meetings.py --bring-back` puts all of them back, and with a name in quotes only that one:
+`./transcribe_meetings.py --bring-back "2026-11-04 14.10 Calculus"`. To delete a lecture for
+good, delete its `.fast` files too.
 
 ## The transcript JSON
 
@@ -1701,7 +1738,9 @@ After the fast pass, the transcript `.md`, the current `.json`, the `.srt`, stud
 notes, and the summary of an imported lecture are copied there. The accurate pass
 overwrites those copies when it upgrades the draft. The draft kept as `.fast.json`
 stays in `Meetings/Transcripts/` only. `Meetings/Transcripts/` remains the source of
-truth, so deleting a copy in the course folder loses nothing.
+truth, so deleting a copy in the course folder loses nothing. While the folder can't be reached,
+because its disk is not connected, the lecture is finished without the copy, and each later run
+tries to make it.
 
 The line does more than copy. Only a class with `@folder` gets:
 

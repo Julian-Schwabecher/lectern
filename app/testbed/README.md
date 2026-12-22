@@ -32,6 +32,7 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `questions` | What stays in a lecture transcript when students speak, and how loud the models hear a quiet recording. |
 | `classify` | Which class a recording is filed under: name, folder, time slot, content, Claude. |
 | `nightly` | The accurate pass on this Mac: which turns are kept, notes, chapters, maths, names, full disks and stopped runs. |
+| `saving` | Every way a transcript is saved, stopped before each change on the disk, with one failed write, and with a full disk. The next run has to end where an undisturbed one does. |
 | `remote` | The accurate pass on a GPU host: what is sent and fetched, and what happens when the host or the connection goes away. |
 | `pipeline` | The self-tests of the pipeline's own modules. |
 | `tools` | Models and downloads, cloud clients, imports from other apps, naming schemes, maths, slides. |

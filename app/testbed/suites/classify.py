@@ -526,7 +526,7 @@ for name, first, second in (("first", 1500, 1200), ("second", 1200, 1500)):
         same(heads, {best: [], other: [f"- Second recording of this lecture; the clearer one is `{best}.md`"]}, "headers")
 
 
-@case("classify", "alternates-stay-out", known="--publish-all, and the nightly maths backfill after an update, copy the second recording of a lecture back into the course folder, and nothing removes it again")
+@case("classify", "alternates-stay-out")
 def alternates_stay_out(box: Box):
     "Copying every transcript to the course folders again leaves the second recording of a lecture out, as the accurate pass did."
     lists(box, SCHOOL)
@@ -562,14 +562,14 @@ def crlf(box: Box):
     same(with_lists(box), AS_WRITTEN, "classes, words, copies, club")
 
 
-@case("classify", "list-with-a-byte-order-mark", known="in a word list saved with a byte order mark whose first line is an @ line, that line is ignored, and a nickname on it is written as '@match' when spoken")
+@case("classify", "list-with-a-byte-order-mark")
 def bom(box: Box):
     "A word list saved with a byte order mark names, corrects, copies and keeps out just the same."
     lists(box, {n: "\ufeff" + t for n, t in {**SCHOOL, "Chess Club": CHESS}.items()})
     same(with_lists(box), AS_WRITTEN, "classes, words, copies, club")
 
 
-@case("classify", "list-that-cannot-be-read", known="one word list that is not UTF-8 sends every recording that is not in a class folder of the Inbox to Failed, and the message does not say which list")
+@case("classify", "list-that-cannot-be-read")
 def latin1(box: Box):
     "One word list that is not UTF-8 does not stop the recordings of the other classes."
     lists(box, {"Quantum": "@match: PHY250\nSchr\u00f6dinger\n".encode("latin-1")})

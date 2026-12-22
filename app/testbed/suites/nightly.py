@@ -354,6 +354,75 @@ for name, tool, plan, says in (
         same(load_json(j)["status"], "accurate", "after the next run")
 
 
+KEPT = [{**turn(3 * i, 3 * i + 3, " ".join(f"word{i}-{n}" for n in range(15))), "kept_draft": True} for i in range(3)]
+
+
+@case("nightly", "nothing-heard-stays-a-draft")
+def nothing_heard(box: Box):
+    "When the model can use next to nothing of a lecture, the draft stays the draft and is not passed off as an accurate transcript."
+    j = draft(box, turns=[{k: v for k, v in t.items() if k != "kept_draft"} for t in KEPT], duration=9.0)
+    before = disk(box.meetings)
+    box.plan("venv-python", {"turns": KEPT})
+    done = night(box)
+    expect("the accurate model heard next to nothing: 45 of 45 words would be the draft's" in done.stdout, done.stdout)
+    same(changed(before, disk(box.meetings)), [], "changed files")
+    box.plan("venv-python", {"turns": [{**KEPT[0]}, *({**t, "kept_draft": False} for t in KEPT[1:])]})
+    night(box)
+    same(load_json(j)["status"], "accurate", "when it heard two of three sentences")
+
+
+@case("nightly", "failed-ones-wait")
+def failed_wait(box: Box):
+    "A lecture the model fails on goes behind the others. After three tries it rests until the next night, unless you press Run now."
+    bad, good = draft(box, "2026-11-03 09.00 Bad", sound=False), draft(box, "2026-11-04 09.00 Good", sound=False)
+    os.utime(bad, (1, 1))
+    for j in (bad, good):
+        box.write(f"meetings/Processed/Calculus/{j.stem}.m4a", "not audio")
+    tried = lambda *args: [line.split("FAILED ")[1][11:21].split(":")[0] for line in night(box, *args).stdout.splitlines() if " FAILED " in line]
+    same(tried(), ["09.00 Bad", "09.00 Good"], "the first run, the oldest first")
+    new = draft(box, "2026-11-05 09.00 New", sound=False)
+    box.write(f"meetings/Processed/Calculus/{new.stem}.m4a", "not audio")
+    same([tried() for _ in range(4)], [["09.00 New", "09.00 Bad", "09.00 Good"], ["09.00 Bad", "09.00 Good", "09.00 New"], ["09.00 New"], []],
+         "the runs after it")
+    same(sorted(tried("--force")), ["09.00 Bad", "09.00 Good", "09.00 New"], "Run now")
+    notes = box.caches / "meeting-transcriber-tries.json"
+    notes.write_text(json.dumps({k: {**t, "last": t["last"] - 41 * 3600} for k, t in load_json(notes).items()}))
+    tone(box.meetings / f"Processed/Calculus/{bad.stem}.m4a", 6)
+    night(box)
+    same((load_json(bad)["status"], str(bad) in load_json(notes)), ("accurate", False), "the lecture with a whole recording, two nights later")
+
+
+@case("nightly", "model-that-hangs")
+def hangs(box: Box):
+    "A model that never comes to an end is stopped, the log says how far it was, and the draft stays."
+    j = draft(box)
+    before = disk(box.meetings)
+    box.plan("venv-python", {"sleep": 60})
+    done = night(box, env={"WORKER_TIMEOUT": "2"})
+    expect(f"accurate pass FAILED {STEM}: venv-python " in done.stdout and "was stopped after" in done.stdout, done.stdout)
+    same(changed(before, disk(box.meetings)), [], "changed files")
+    box.plan("venv-python", {})
+    night(box)
+    same(load_json(j)["status"], "accurate", "after the next run")
+
+
+@case("nightly", "draft-renamed-meanwhile")
+def renamed_meanwhile(box: Box):
+    "A draft that is renamed in Finder while another one is done does not end the run."
+    one, two, three = (draft(box, f"2026-11-0{d} 09.00 Calculus") for d in (3, 4, 5))
+    for i, j in enumerate((one, two, three)):
+        os.utime(j, (i + 1, i + 1))
+    box.plan("venv-python", {"sleep": 3})
+    run = box.start([RUN.python, PIPELINE, "--nightly"], env=NIGHT)
+    box.until("the model was not started", lambda: box.calls("venv-python"))
+    for f in list(two.parent.glob(f"{two.stem}.*")):
+        f.rename(f.with_name(f.name.replace("Calculus", "Renamed")))
+    same((run.wait(30), load_json(one)["status"], load_json(three)["status"]), (0, "accurate", "accurate"), "exit and the other two")
+    box.plan("venv-python", {})
+    night(box)
+    same(load_json(two.with_name(two.name.replace("Calculus", "Renamed")))["status"], "accurate", "the renamed one after the next run")
+
+
 @case("nightly", "one-bad-recording")
 def one_bad(box: Box):
     "A recording that cannot be read does not hold up the others, and does not use up --limit."
@@ -364,7 +433,7 @@ def one_bad(box: Box):
     same((load_json(bad)["status"], load_json(good)["status"]), ("draft", "accurate"), "lectures")
 
 
-@case("nightly", "stray-json", known="a JSON file in Transcripts that holds a list ends the run before any draft is taken")
+@case("nightly", "stray-json")
 def stray(box: Box):
     "Files in Transcripts that are not transcripts do not stop the pass."
     j = draft(box)
@@ -374,7 +443,7 @@ def stray(box: Box):
     same((done.returncode, load_json(j)["status"]), (0, "accurate"), "exit and lecture")
 
 
-@case("nightly", "course-folder-away", known="while a finished lecture of a class still needs its maths or chapters written, a course folder that cannot be made ends the run before any draft is taken, once per such lecture")
+@case("nightly", "course-folder-away")
 def folder_away(box: Box):
     "When one class's course folder cannot be reached, lectures of the other classes still get their accurate version."
     box.write("meetings/Vocab/Physics.txt", f"@folder: {box.write('unplugged', '')}/PHY180/Lectures\n")
@@ -382,6 +451,25 @@ def folder_away(box: Box):
     j = draft(box)
     done = night(box, ok=None)
     same((done.returncode, load_json(j)["status"]), (0, "accurate"), "exit and lecture")
+
+
+@case("nightly", "course-folder-comes-back")
+def folder_back(box: Box):
+    "A lecture finished while its course folder was away is copied there by a later run, in place of the draft that was there."
+    school = course(box)
+    box.pipeline("--publish-all")
+    j = draft(box)
+    box.pipeline("--publish-all")
+    school.parent.parent.rename(box.root / "unplugged")
+    box.write("school", "")
+    done = night(box)
+    same((load_json(j)["status"], "no copy of" in done.stdout), ("accurate", True), "the lecture, and whether the log says so")
+    (box.root / "school").unlink()
+    (box.root / "unplugged").rename(box.root / "school")
+    same(load_json(school / j.name)["status"], "draft", "the copy until then")
+    box.pipeline()
+    same({f: (school / f).read_bytes() for f in box.files(school)}, {f: j.with_name(f).read_bytes() for f in family(STEM, ".md", ".json", ".srt")},
+         "the course folder after the next draft run")
 
 
 @case("nightly", "killed-in-the-model")
@@ -400,8 +488,7 @@ def killed(box: Box):
     same((load_json(j)["status"], box.files(j.parent)), ("accurate", family(STEM)), "after the next run")
 
 
-@case("nightly", "killed-while-saving",
-      known="the draft is moved aside before the finished files are written, so a run stopped in between drops the lecture from the list and no later run brings it back (recording and .fast.* stay on disk)")
+@case("nightly", "killed-while-saving")
 def killed_saving(box: Box):
     "Killed while it writes the finished lecture, the lecture is still in the list, and the next run finishes it."
     j = draft(box)
@@ -413,13 +500,63 @@ def killed_saving(box: Box):
          ("accurate", [STEM]), "after the next run")
 
 
+def lost(box: Box, stem: str, left: str) -> dict:
+    """A lecture as a stopped 0.0.18 left it, or as someone deleted it: the kept draft, and of the finished version what `left` says."""
+    j = accurate(box, stem, was=[turn(0, 4, f"The draft of {stem}.")])
+    tone(box.meetings / load_json(j)["audio"], 6)
+    if left == "half the JSON":
+        j.write_text(j.read_text()[:200])
+    else:
+        j.unlink()
+    for ext in (".md", ".srt") if left == "nothing" else ():
+        j.with_suffix(ext).unlink()
+    return j
+
+
+@case("nightly", "lost-lecture-comes-back")
+def comes_back(box: Box):
+    "A lecture that 0.0.18 lost while it saved is brought back and finished by the next run. One that may have been deleted is not."
+    school = course(box)
+    half, page = lost(box, "2026-11-03 09.00 Calculus", "half the JSON"), lost(box, "2026-11-04 09.00 Calculus", "the page")
+    deleted = lost(box, "2026-11-05 09.00 Calculus", "nothing")
+    gone = lost(box, "2026-11-06 09.00 Calculus", "the page")
+    (box.meetings / f"Processed/Calculus/{gone.stem}.m4a").unlink()
+    was = {f: half.with_name(f).read_bytes() for f in family(half.stem, ".md", ".json", ".srt")}
+    before = disk(box.meetings)
+    night(box)
+    same(changed(before, disk(box.meetings)), [], "changed while iCloud may still be bringing the rest")
+    night(box, env={"LOST_AFTER": "0"})
+    same([load_json(j)["status"] for j in (half, page)], ["accurate"] * 2, "the lost lectures")
+    same(heard(half), f"The draft of {half.stem}.", "what the first one says")
+    same({f: (box.meetings / "Replaced/stopped/Calculus" / f).read_bytes() for f in was}, was, "what was there of its finished version")
+    same((deleted.exists(), gone.exists()), (False, False), "the deleted one, and the one without a recording")
+    same(sorted({f[:10] for f in box.files(school)}), ["2026-11-03", "2026-11-04"], "lectures in the course folder")
+
+
+@case("nightly", "lost-lecture-by-command")
+def back_by_command(box: Box):
+    "--bring-back also takes a lecture of which only the draft and the recording are left, by name or all, and --dry-run changes nothing."
+    one, two = (lost(box, f"2026-11-0{d} 09.00 Calculus", "nothing") for d in (3, 4))
+    kept = accurate(box, "2026-11-05 09.00 Calculus", was=[turn(0, 4, "The draft said this.")])
+    env, before = {"LOST_AFTER": "0"}, disk(box.meetings)
+    done = box.pipeline("--bring-back", "--dry-run", env=env)
+    same([line[20:] for line in done.stdout.splitlines()], [f"would bring back Calculus/{j.stem}: only its kept draft is there" for j in (one, two)]
+         + ["2 lecture(s) would come back"], "what --dry-run says")
+    same(changed(before, disk(box.meetings)), [], "changed by --dry-run")
+    expect("nothing was changed" in box.pipeline("--bring-back", "--dryrun", env=env, ok=False).stdout, "a mistyped option")
+    box.pipeline("--bring-back", two.stem, env=env)
+    same((one.exists(), load_json(two)["status"], heard(two)), (False, "draft", f"The draft of {two.stem}."), "the named one")
+    box.pipeline("--bring-back", env=env)
+    same((load_json(one)["status"], load_json(kept)["status"]), ("draft", "accurate"), "all, and a lecture that was never lost")
+    same([l["stem"] for l in load_json(box.transcripts / "index.json")["lectures"]], [kept.stem, two.stem, one.stem], "the list")
+
+
 def cramped(box: Box, *args, kb: int):
     """The pipeline on a disk where no file can grow past `kb`."""
     return box.run(["/bin/zsh", "-fc", f'ulimit -f {kb * 2}; exec "$@"', "zsh", RUN.python, PIPELINE, *args], env=NIGHT, ok=None)
 
 
-@case("nightly", "disk-full-while-saving",
-      known="the draft is moved aside before the finished files are written, so if the Meetings disk runs out while the JSON is written, an empty or cut-off JSON is left and the lecture drops out of the list")
+@case("nightly", "disk-full-while-saving")
 def disk_full(box: Box):
     "When the finished lecture does not fit on the disk, the draft is still the lecture, and the next run finishes it."
     # One word 900 times would be a loop, which goes, and the sound of a longer lecture would fill the disk first.
@@ -431,7 +568,7 @@ def disk_full(box: Box):
     same(load_json(j)["status"], "accurate", "after the next run")
 
 
-@case("nightly", "disk-full-maths", known="a transcript is written over in place, so when the disk has less room than the file needs it ends up empty or cut off")
+@case("nightly", "disk-full-maths")
 def disk_full_maths(box: Box):
     "When a transcript cannot be written again with its maths, the old one is still there."
     j = accurate(box, math_version=None, turns=[turn(0, 4, "limit " * 900 + "end.")])
@@ -636,8 +773,7 @@ def word_times_dry_run(box: Box):
     same(box.calls("fluidaudiocli"), [], "models used")
 
 
-@case("nightly", "word-times-cost-no-notes",
-      known="filling in word times gives every old lecture a new date, so its study notes count as out of date and Claude writes them all again")
+@case("nightly", "word-times-cost-no-notes")
 def word_times_no_notes(box: Box):
     "Notes are not written again because a lecture got its word times, as they are not for chapters or maths."
     course(box)
@@ -857,8 +993,7 @@ def named_by_topic(box: Box):
     same([l["stem"] for l in load_json(box.transcripts / "index.json")["lectures"]], [new], "the catalogue")
 
 
-@case("nightly", "renamed-page-names-its-recording",
-      known="the rename also changes the sound file's name on the page, to a file that does not exist")
+@case("nightly", "renamed-page-names-its-recording")
 def recorded_file(box: Box):
     "After a rename the page still names the sound file that exists."
     _, j = named(box)
@@ -869,8 +1004,7 @@ def recorded_file(box: Box):
     same(line, f"- Recorded file: `{STEM}.m4a`", "the page's line")
 
 
-@case("nightly", "renamed-alternate-link",
-      known="the other recording's page keeps the name from before the topic was added, a file that does not exist")
+@case("nightly", "renamed-alternate-link")
 def alternate_link(box: Box):
     "After the clearer recording gets its topic, the other one's JSON and page both point to a file that exists."
     course(box)
@@ -1055,12 +1189,11 @@ def old_notices(box: Box):
     same((len(load_json(box.meetings / "notices.json")), box.calls("osascript")), (1, []), "notices and notifications")
 
 
-for name, plan, env, bug in (
-        ("usage-limit", {"error": "You've hit your limit"}, {}, ""), ("not-json", {"raw": "Error: not logged in", "exit": 1}, {}, ""),
-        ("empty-answer", {"answers": [{}]}, {}, ""), ("no-answer-in-time", {"sleep": 20, "answers": [ANSWER]}, {"NOTES_TIMEOUT": "2"}, ""),
-        ("half-an-answer", {"raw": json.dumps({"is_error": False, "result": '{"title": "Chain rule"}'})}, {},
-         "if claude ever returned JSON without all its parts, which --json-schema should prevent, the lecture would be renamed and the run would end with a traceback")):
-    @case("nightly", f"notes-fail-{name}", args=(plan, env), known=bug)
+for name, plan, env in (
+        ("usage-limit", {"error": "You've hit your limit"}, {}), ("not-json", {"raw": "Error: not logged in", "exit": 1}, {}),
+        ("empty-answer", {"answers": [{}]}, {}), ("no-answer-in-time", {"sleep": 20, "answers": [ANSWER]}, {"NOTES_TIMEOUT": "2"}),
+        ("half-an-answer", {"raw": json.dumps({"is_error": False, "result": '{"title": "Chain rule"}'})}, {})):
+    @case("nightly", f"notes-fail-{name}", args=(plan, env))
     def notes_fail(box: Box, plan, env):
         "When Claude does not answer properly nothing is written or renamed, the night still ends well, and the next run tries again."
         course(box)

@@ -461,8 +461,7 @@ def result_breaks(box: Box):
     same(state(box), DONE, "after the next run")
 
 
-@case("remote", "result-copy-breaks-off-quietly",
-      known="a connection lost while a result is fetched ends the nightly run with a traceback and exit 1")
+@case("remote", "result-copy-breaks-off-quietly")
 def result_breaks_quietly(box: Box):
     "Losing the connection while a result is fetched is an outage like any other: a log line, not a crashed run."
     draft(box)
@@ -474,8 +473,7 @@ def result_breaks_quietly(box: Box):
     same(len(lines), 1, "log lines")
 
 
-@case("remote", "useless-result",
-      known="one result that cannot be used ends every nightly run there, so the lectures behind it never finish or go out")
+@case("remote", "useless-result")
 def useless_result(box: Box):
     "A result without a word in it leaves that lecture a draft and does not keep the other lectures from finishing."
     draft(box, f"{ONE}.m4a", f"{TWO}.m4a")
@@ -486,8 +484,24 @@ def useless_result(box: Box):
     same(state(box)[0], {ONE: "draft", TWO: "accurate", f"{TWO}.fast": "draft"}, "the lectures")
 
 
-@case("remote", "damaged-job-file",
-      known="one unreadable job file ends every nightly run before anything is collected or sent")
+@case("remote", "nothing-heard")
+def nothing_heard(box: Box):
+    "A result that is nearly all the draft's own words is no transcript: the draft stays, and goes out again a day later."
+    draft(box)
+    night(box)
+    gpu(box, turns=[{"speaker": "Speaker 1", "start": 0, "end": 3, "text": "word " * 40, "kept_draft": True}])
+    done = box.pipeline("--nightly", env=ENV)
+    expect("heard next to nothing: 40 of 40 words" in done.stdout, done.stdout)
+    same(state(box)[:2], ({ONE: "draft"}, [f"{ONE} failed"]), "the lecture and its job")
+    later(box, 25)
+    box.pipeline("--nightly", env=ENV)
+    box.pipeline("--nightly", env=ENV)
+    gpu(box)
+    box.pipeline("--nightly", env=ENV)
+    same(state(box)[0], DONE[0], "after the next try")
+
+
+@case("remote", "damaged-job-file")
 def damaged_job(box: Box):
     "An empty job file, left by a full disk or a power cut, does not stop the pass for the other lectures."
     draft(box)
@@ -538,8 +552,7 @@ def leftovers(box: Box):
     same(box.files(host), ["bench-venv/input.m4a", "jobs/gpu.lock", "jobs/new-job/input.m4a", "models.txt", "venv/bin/python"], "what the host still has")
 
 
-@case("remote", "long-queue",
-      known="the clean-up of old job folders also deletes the files of a job that is still waiting for the GPU")
+@case("remote", "long-queue")
 def long_queue(box: Box):
     "A job that has waited days for the GPU is still queued on the host, so its files stay until its turn comes."
     draft(box)
@@ -564,8 +577,7 @@ def other_folder(box: Box, folder: str):
 
 
 case("remote", "folder-below-another", args=("gpu/asr",))(other_folder)
-case("remote", "folder-with-a-space", args=("gpu asr",),
-     known="with a space in ACCURATE_REMOTE_DIR the host is told to delete the folder named by its first word")(other_folder)
+case("remote", "folder-with-a-space", args=("gpu asr",))(other_folder)
 
 
 @case("remote", "job-script")

@@ -340,13 +340,16 @@ def run_checks(t, root: Path, choice: Path) -> list[str]:
           (None, None, "unsorted"))
 
     # 5. A rewrite, a rename, and a status stamp all set the current schema_version.
+    def rename(path: Path, stem: str) -> None:
+        path.write_text(json.dumps(t.renamed(json.loads(path.read_text()), path.parent, stem)))
+
     stale = out / "2026-11-06 10.00 Calc.json"
     stale.write_text(json.dumps({"schema_version": 99, "id": "kept-id", "engine": "cohere", "turns": []}))
     quiet(t.write_outputs, stale.stem, Path(f"{stale.stem}.m4a"), spoken, 16.0, out, engine="cohere", cls="Calc")
     rewritten = take("rewrite over another version", stale)
     check("a rewrite sets the current number and keeps the id",
           (rewritten["schema_version"], rewritten["id"]), (version, "kept-id"))
-    quiet(t.refresh_identity, stale, stale.stem)
+    rename(stale, stale.stem)
     take("after a rename", stale)
     for label, text in (("a file from before versioning", {"id": "old", "engine": "cohere", "turns": []}),
                         ("a file with another number", {"schema_version": 99, "id": "x", "engine": "cohere", "turns": []})):
@@ -356,7 +359,7 @@ def run_checks(t, root: Path, choice: Path) -> list[str]:
             if step == "status stamp":
                 quiet(t.stamp_transcript_json, path, "draft")
             else:
-                quiet(t.refresh_identity, path, "2026-10-01 09.00 Calc")
+                rename(path, "2026-10-01 09.00 Calc")
             check(f"{label} gets the current schema_version through a {step}",
                   json.loads(path.read_text()).get("schema_version"), version)
 
