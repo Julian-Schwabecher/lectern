@@ -149,6 +149,27 @@ for name, ready, args in (("notes", lambda box: [lecture(box, d) for d in (4, 5,
         same((run.returncode, len(box.calls("claude"))), (0, 1), "exit code, questions to Claude")
 
 
+for name, night, day, saved, args, starter, asks in (
+        ("launchd-kept-the-old-settings", OFF, OFF, None, [], "", 0), ("launchd-kept-the-old-settings-overnight", OFF, OFF, None, ["--nightly"], ".nightly", 0),
+        ("an-agent-refused-the-change", BOTH, BOTH, False, [], "", 0), ("an-agent-refused-the-change-overnight", BOTH, BOTH, False, ["--nightly"], ".nightly", 0),
+        ("run-now-after-a-refused-change", BOTH, BOTH, False, ["--nightly", "--force"], None, 0),
+        ("ticked-and-saved", BOTH, BOTH, True, [], "", 1), ("ticked-and-saved-overnight", BOTH, BOTH, True, ["--nightly"], ".nightly", 1),
+        ("typed-for-one-run", OFF, OFF, False, ["--notes"], None, 1)):
+    @case("privacy", f"claude-{name}", args=(night, day, saved, args, starter, asks))
+    def the_box_wins(box: Box, night, day, saved, args, starter, asks):
+        "An empty box holds when launchd still has the old settings, or when an agent's file could not be written. Only a setting typed for one run goes over it."
+        lists(box, {"Calculus": CALCULUS + "@folder: ~/School/MATH101/Lectures\n"})
+        box.plan("fluidaudiocli", {"text": CHATTER})
+        box.plan("claude", {"answers": [{**SURE, **ANSWER}]})
+        agents(box, night, day)
+        if saved is not None:
+            box.json("home/Library/Application Support/Lectern/setup.json", {"claudeSort": saved, "claudeNotes": saved})
+        lecture(box, 5) if args else sound(box, 4)
+        started = {} if starter is None else {"XPC_SERVICE_NAME": f"com.{os.environ['USER']}.meeting-transcriber{starter}"}
+        box.pipeline(*args, env={**BARE, **BOTH, **started})
+        same(len(box.calls("claude")), asks, "questions to Claude")
+
+
 @case("privacy", "notes-by-hand-say-that-they-are-off")
 def notes_say(box: Box):
     "Asked for study notes while they are off, Lectern says so and where to turn them on."

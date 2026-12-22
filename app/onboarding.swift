@@ -30,7 +30,7 @@ struct Setup: Codable, Equatable {
     var overnight = "leave"     // leave | wake | skip
     var host = ""
     /// Claude through the Claude Code CLI: CLASSIFIER=haiku and NOTES=1. nil = never chosen here,
-    /// so the agents keep whatever they have (an install from before these keys: the script's own defaults).
+    /// so the agents keep whatever they have (an install from before these keys: off).
     var claudeSort: Bool? = nil
     var claudeNotes: Bool? = nil
     /// Advanced settings…: environment variables set on top of the defaults (see advancedKnobs).
@@ -547,10 +547,13 @@ func claudeCLIPath() -> String? {
     return paths.first { FileManager.default.isExecutableFile(atPath: $0) }
 }
 
-/// What the installed agents do now. Only these exact values send anything to Claude (CLAUDE_ON in
-/// transcribe_meetings.py): no agent, no key and any other value mean off.
+/// What the installed agents do now, true when either one says so. Only these exact values send anything
+/// to Claude (CLAUDE_ON in transcribe_meetings.py): no agent, no key and any other value mean off.
 func agentClaudeState() -> (sort: Bool, notes: Bool) {
-    (launchAgentEnv("meeting-transcriber", "CLASSIFIER") == "haiku", launchAgentEnv("meeting-transcriber", "NOTES") == "1")
+    func says(_ name: String, _ on: String) -> Bool {
+        ["meeting-transcriber", "meeting-transcriber.nightly"].contains { launchAgentEnv($0, name) == on }
+    }
+    return (says("CLASSIFIER", "haiku"), says("NOTES", "1"))
 }
 
 func sanitizedClassName(_ raw: String) -> String? {

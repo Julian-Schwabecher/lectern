@@ -123,9 +123,20 @@ if __name__ == "__main__" and not any(arg.startswith("--selftest") for arg in sy
 
 def claude_allowed(setting: str) -> bool:
     """Whether a lecture's words may go to Claude for this now: "CLASSIFIER" or "NOTES". A run can take
-    hours, so a box that was unticked since it began counts too."""
-    on = {"CLASSIFIER": CLASSIFIER == CLAUDE_ON["CLASSIFIER"], "NOTES": NOTES}[setting]
-    return on and set(SAID_YES[setting]) <= set(agents_that_say_yes()[setting])
+    hours, so a box that was unticked since it began counts too. launchd can hold on to an agent's old
+    settings, and an agent's file can refuse to be written, so an agent's own run needs its yes on disk,
+    and a box that More settings… saved as empty wins. Only what was typed for one run stands by itself."""
+    if not {"CLASSIFIER": CLASSIFIER == CLAUDE_ON["CLASSIFIER"], "NOTES": NOTES}[setting]:
+        return False
+    user = os.environ.get("USER") or Path.home().name
+    said_yes = set(SAID_YES[setting]) | {agent for agent in AGENTS if os.environ.get("XPC_SERVICE_NAME") == f"com.{user}.{agent}"}
+    if not said_yes <= set(agents_that_say_yes()[setting]):
+        return False
+    try:
+        box = json.loads((app_support() / "setup.json").read_text()).get({"CLASSIFIER": "claudeSort", "NOTES": "claudeNotes"}[setting])
+    except (OSError, ValueError, AttributeError):
+        box = None
+    return not (said_yes and box is False)
 
 
 def app_support() -> Path:

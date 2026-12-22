@@ -792,6 +792,18 @@ def setup_claude(box: Box):
     same([{k: agent(box, name).get(k) for k in ("CLASSIFIER", "NOTES")} for name in ("", ".nightly")], [{"CLASSIFIER": "rules", "NOTES": "0"}] * 2, "the agents")
 
 
+@case("windows", "setup-claude-in-one-agent")
+def setup_claude_one_agent(box: Box):
+    "More settings… says that Claude writes study notes when only the overnight agent has it on: that is the one that sends them."
+    install_agents(box)
+    (box.agents / f"{AGENT}.nightly.plist").write_bytes(
+        plistlib.dumps({"Label": AGENT + ".nightly", "EnvironmentVariables": {"MEETINGS_DIR": str(box.meetings), "NOTES": "1"}}))
+    set_up(box, when="soon", accurateModel="qwen06", schedule="none")
+    pages = int(next(s for s in page(drive(box, "page General", "click More settings…", "dump more")["more"]) if s.startswith("1 of "))[5:])
+    dumps = drive(box, "page General", "click More settings…", *["click Continue"] * (pages - 1), "dump review")
+    expect("Claude writes study notes. Sorting stays on this Mac." in page(dumps["review"]), f"the last page: {page(dumps['review'])}")
+
+
 @case("windows", "setup-outdated",
       known="Set up… switches the class reminders back to what they were when it was last finished, over a later change in Settings")
 def setup_outdated(box: Box):

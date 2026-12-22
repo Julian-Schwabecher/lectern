@@ -1528,6 +1528,10 @@ draft's agent says it. Where neither says that a box is ticked, or there are no 
 to Claude: only `CLASSIFIER=haiku` and `NOTES=1`, written exactly like that, turn it on. Up to 0.0.18
 a missing setting counted as ticked.
 
+The two agents go by the same rule on their own runs, and look again before each lecture they send:
+launchd can hold on to settings from before a change. A box that More settings… saved as empty wins
+over an agent's file that still says yes. Only what you type for one run goes over it.
+
 To transcribe a file by hand, without moving it anywhere:
 `./transcribe_meetings.py ~/Downloads/call.m4a`
 

@@ -40,7 +40,7 @@ Haiku sorting and study notes run on the claude.ai login that Claude Code uses. 
 
 Study notes send only the transcript's text. A 50-minute lecture takes about 25 seconds. Unticking **Write study notes** turns them off.
 
-Both boxes hold for everything Lectern does: recordings, imported transcripts, the accurate pass, and commands you run in Terminal. A setting that is missing or can't be read counts as unticked. When you untick a box while Lectern is working, the lecture Claude is reading at that moment is the last one it gets.
+Both boxes hold for everything Lectern does: recordings, imported transcripts, the accurate pass, and commands you run in Terminal. A setting that is missing or can't be read counts as unticked. When you untick a box while Lectern is working, the lecture Claude is reading at that moment is the last one it gets. An unticked box also holds when macOS still runs one of Lectern's background agents with the settings it had before.
 
 In 0.0.18 two things could still reach Claude with the boxes unticked, on a Mac that has Claude Code installed: an imported transcript whose title named no class (about 1,000 words of it), and commands run in Terminal. Later versions send neither. If you still have 0.0.18, [Running a script by hand](settings.html#running-a-script-by-hand) has the line that keeps Terminal commands on the Mac.
 
