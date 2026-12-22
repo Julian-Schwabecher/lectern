@@ -82,14 +82,16 @@ cd lectern
 - starts Lectern at every login. Its first launch walks through recording, the draft, sorting and the overnight pass, then opens **Set up…**.
 
 A released Lectern checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once
-an hour and installs a newer GitHub release by itself. The relaunch waits until the current
-recording has been saved. **Check for Updates…** in **Settings → General**, and in the Lectern menu, checks immediately.
+an hour and downloads a newer GitHub release by itself. It installs when Lectern quits; after about a week without
+that, a window offers it. **Check for Updates…** in **Settings → General**, and in the Lectern menu, checks immediately
+and can install at once. The relaunch then waits until the current recording has been saved.
 The update prompt shows that version's release notes, and an up-to-date check can open the
 full notes. Write those notes in `docs/releases/<version>.md` first.
 `app/release.sh 0.0.12 11` builds `Lectern-0.0.12.zip` and `Lectern-0.0.12.dmg`, signs the zip with the Sparkle key in the login
-keychain, and adds that version and its notes to `docs/appcast.xml`. Publish the zip and the DMG on the GitHub release
-`v0.0.12`, then push `main` so Pages serves the new feed and `docs/releases/`. The private key stays in the keychain;
-the public key is `SUPublicEDKey` in the app.
+keychain, and adds that version and its notes to `docs/appcast.xml`. Then commit `app/Info.plist`, `docs/appcast.xml` and
+`docs/releases/`, push that commit to a branch and wait for the Mac tests, publish the zip and both DMGs on the GitHub
+release `v0.0.12` with its tag on that commit (`--target`), and push the same commit to `main` last, so Pages serves the
+new feed only once the files are there. The private key stays in the keychain; the public key is `SUPublicEDKey` in the app.
 
 `install-agents.sh` only builds FluidAudio. Lectern.app writes the agents
 on launch and points them at the pipeline in its own bundle. After the app is built, it installs
