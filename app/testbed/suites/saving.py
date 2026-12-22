@@ -197,9 +197,9 @@ def set_aside(box: Box, *how):
 def text_imported(box: Box, *how):
     "Whatever happens while an imported text becomes a lecture, it becomes one, and not two."
     course(box, words="@match: Calc, MATH101\n")
-    text = box.write("meetings/Inbox/2026-11-04 Calculus.txt", "Speaker 1: Today we define the derivative.\n")
+    text = box.write("meetings/Inbox/Calculus week 1.txt", "Speaker 1: Today we define the derivative.\n")
     box.json("meetings/Inbox/Week 1.lectern-import.json", {"title": None, "source": "auto", "transcript": str(text), "summary": None, "extras": []})
-    same(sweep(box, *how, env={"MODEL_FAST": "v2", "MODEL_ACCURATE": "off"})["lectures"], ["Calculus/2026-11-04 Calculus.json"], "the lecture")
+    same(sweep(box, *how, env={"MODEL_FAST": "v2", "MODEL_ACCURATE": "off"})["lectures"], ["Calculus/Calculus week 1.json"], "the lecture")
 
 
 def given_a_topic(box: Box, *how):
@@ -336,7 +336,7 @@ t.main()''', env=env, ok=None)
         said = box.pipeline(env=env).stdout
         expect(f"{stem}.json" in listed(), f"{how}: in the list are {listed()}; said {said}")
         same(box.files(box.caches / "meeting-transcriber-saves"), [], "what is still to be done")
-    same(len(box.calls("fluidaudiocli")), 3, "times the model ran: once more only for the one that could not be finished")
+    same(len([c for c in box.calls("fluidaudiocli") if c["argv"][0] == "transcribe"]), 3, "times the model ran: once more only for the one that could not be finished")
 
 
 # In how many parts, so that no case takes much longer than the others.

@@ -304,21 +304,14 @@ def undo(moves: list) -> None:
             move(target, source)
 
 
-def forget_plan(plan: Path, parts: list) -> None:
-    """Clear away a plan and its hidden files. Those that can't be deleted now stay in it, for the next run."""
-    left = []
-    for path in parts:
-        try:
-            os.unlink(path)
-        except FileNotFoundError:
-            pass
-        except OSError:
-            left.append(path)
+def forget_plan(plan: Path, parts: list, f) -> None:
+    """This plan, open as f, is carried out or given up: clear it away with its hidden files. What can't be
+    deleted now stays, marked as over, and the next run tries again."""
     with contextlib.suppress(OSError):
-        if left:
-            plan.write_text(json.dumps({"parts": left, "moves": []}) + "\n")
-        else:
-            plan.unlink()
+        os.write(f.fileno(), b"over\n")
+        for path in parts:
+            Path(path).unlink(missing_ok=True)
+        plan.unlink()
 
 
 def save(*steps: tuple) -> None:
@@ -365,7 +358,7 @@ def save(*steps: tuple) -> None:
             f.write("ready\n")
             to_disk(f)
         except BaseException:
-            forget_plan(plan, parts)
+            forget_plan(plan, parts, f)
             raise
         try:
             swap(moves)
@@ -375,12 +368,12 @@ def save(*steps: tuple) -> None:
             except OSError:
                 if all_new and all(map(os.path.lexists, doomed)):  # nothing was there before, so nothing is now
                     undo(moves)
-                    forget_plan(plan, parts)
+                    forget_plan(plan, parts, f)
                 raise  # otherwise the plan stays, and the next run finishes it
             if not isinstance(e, OSError):
-                forget_plan(plan, parts)
+                forget_plan(plan, parts, f)
                 raise
-        forget_plan(plan, parts)
+        forget_plan(plan, parts, f)
 
 
 def finish_saves() -> None:
@@ -401,7 +394,7 @@ def finish_saves() -> None:
                 todo = json.loads(todo)
             except ValueError:  # stopped before it had written anything else
                 todo, state = {"parts": [], "moves": []}, ""
-            if state.startswith("ready\n"):
+            if state.startswith("ready\n") and "over" not in state:
                 what = Path(next((target for source, target in reversed(todo["moves"]) if source), "")).name
                 try:
                     for source, target in todo["moves"]:
@@ -419,7 +412,7 @@ def finish_saves() -> None:
                             continue
                         if todo.get("all_new"):
                             undo(todo["moves"])
-            forget_plan(plan, todo["parts"])
+            forget_plan(plan, todo["parts"], f)
 
 
 def write_json(path: Path, data: dict | list, dated: Path | None = None) -> None:
@@ -4213,7 +4206,13 @@ def names_owed() -> None:
 
 def apply_local_name(j: Path) -> Path:
     """After a transcript exists, name a generic lecture from the scheme and local model."""
-    named = _local_name(j)
+    try:
+        named = _local_name(j)
+    except Exception as e:
+        log(f"lecture naming skipped for {j.stem}: {e}")
+        if isinstance(e, OSError) and not isinstance(e, PermissionError):  # no room for it: the next run tries again
+            return j
+        named = j
     with contextlib.suppress(OSError):
         owed_name(j).unlink(missing_ok=True)
     return named
@@ -4233,13 +4232,7 @@ def _local_name(j: Path) -> Path:
     if not topic and not wants_topic(j.stem, cls) and naming.load()["preset"] == "current":
         return j
     new = auto_name(j.stem, cls, spoken, topic)
-    if new == j.stem:
-        return j
-    try:
-        return rename_lecture(j, new)
-    except Exception as e:
-        log(f"lecture naming skipped for {j.stem}: {e}")
-        return j
+    return j if new == j.stem else rename_lecture(j, new)
 
 
 def lecture_kind(cls: str | None) -> str:
