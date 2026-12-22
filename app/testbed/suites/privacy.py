@@ -117,7 +117,7 @@ def agents(box: Box, night, day) -> None:
 
 OFF = {"CLASSIFIER": "rules", "NOTES": "0"}
 for name, night, day, asks in (
-        ("without-the-settings", {}, {}, 0), ("damaged", b"<plist><dict><key>", b"", 0), ("no-dictionary", plistlib.dumps(["x"]), None, 0),
+        ("missing", None, None, 0), ("one-missing", None, {}, 0), ("without-the-settings", {}, {}, 0), ("damaged", b"<plist><dict><key>", b"", 0), ("no-dictionary", plistlib.dumps(["x"]), None, 0),
         ("unticked", OFF, OFF, 0), ("unticked-for-the-night", OFF, BOTH, 0), ("ticked", BOTH, BOTH, 2), ("ticked-one-damaged", b"<plist>", BOTH, 2)):
     @case("privacy", f"claude-and-the-agents-{name}", args=(night, day, asks))
     def by_the_agents(box: Box, night, day, asks):
