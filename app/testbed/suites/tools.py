@@ -646,7 +646,7 @@ def assemblyai(path, body):
 
 for kind, answer, asked in (
         ("openai", openai, [("POST", "/audio/transcriptions", f"Bearer {KEY}")]),
-        ("deepgram", deepgram, [("POST", "/listen?model=m-1&language=en&punctuate=true&smart_format=true&keywords=secant&keywords=line&keywords=Riemann", f"Token {KEY}")]),
+        ("deepgram", deepgram, [("POST", "/listen?model=m-1&language=en&punctuate=true&smart_format=true&keywords=Riemann", f"Token {KEY}")]),
         ("assemblyai", assemblyai, [("POST", "/v2/upload", KEY), ("POST", "/v2/transcript", KEY), ("GET", "/v2/transcript/job-1", KEY)])):
     @case("tools", f"cloud-{kind}", args=(kind, answer, asked))
     def cloud_draft(box: Box, kind, answer, asked):
@@ -662,10 +662,10 @@ for kind, answer, asked in (
         if kind == "openai":
             sent = dict(re.findall(r'name="([^"]+)"\r\n\r\n(.*?)\r\n', service.seen[0][3].decode("latin-1")))
             same({k: sent.get(k) for k in ("model", "language", "response_format", "prompt")},
-                 {"model": "m-1", "language": "en", "response_format": "verbose_json", "prompt": "secant line Riemann"}, "the form")
+                 {"model": "m-1", "language": "en", "response_format": "verbose_json", "prompt": "secant line, Riemann"}, "the form")
         if kind == "assemblyai":
             same(json.loads(service.seen[1][3]), {"audio_url": "http://files/1", "language_code": "en", "speech_model": "m-1", "model": "m-1",
-                                                  "word_boost": ["secant", "line", "Riemann"]}, "the job")
+                                                  "word_boost": ["secant line", "Riemann"]}, "the job")
         same([c["argv"][0] for c in box.calls("fluidaudiocli")], ["process"], "local models that ran (speaker labels only)")
 
 
@@ -700,7 +700,7 @@ def cloud_sentences(box: Box):
 
     def answer(path, body):
         boundary = service.seen[-1][2]["Content-Type"].partition("boundary=")[2].encode()
-        if b"timestamp_granularities" in body or not body.startswith(b"--" + boundary) or b"secant line Riemann" not in body:
+        if b"timestamp_granularities" in body or not body.startswith(b"--" + boundary) or b"secant line, Riemann" not in body:
             return 400, {"error": "cannot read this form"}
         return 200, {"text": HEARD, "segments": said}
     with Server(answer) as service:

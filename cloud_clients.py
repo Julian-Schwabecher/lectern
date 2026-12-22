@@ -439,6 +439,8 @@ def transcribe_deepgram(wav: Path, client: dict, prompt: str | None = None) -> l
     # which are single words.
     terms = prompt.split(", ") if prompt else []
     if model.startswith(("nova-3", "flux")):
+        while len(", ".join(terms).encode()) > 1000:  # with over 500 tokens it refuses the request
+            terms.pop()
         query += "".join(f"&keyterm={quote(term, safe='')}" for term in terms)
     else:
         query += "".join(f"&keywords={quote(term, safe='')}" for term in terms if " " not in term)
@@ -464,8 +466,9 @@ def transcribe_assemblyai(wav: Path, client: dict, prompt: str | None = None) ->
     if model:
         body["speech_model"] = model
         body["model"] = model
-    if prompt:
-        body["word_boost"] = prompt.split(", ")
+    terms = [term for term in (prompt or "").split(", ") if 0 < len(term.split()) <= 6]  # it takes no longer ones
+    if terms:
+        body["word_boost"] = terms
     created = http_json(f"{base}/v2/transcript", method="POST",
                         headers={"authorization": key, "content-type": "application/json"},
                         data=json.dumps(body).encode())
@@ -623,6 +626,7 @@ def selftest() -> int:
     said: bytes | None = None  # in place of the transcript
     timeless = False           # the service has no answers with times
     forms: list[bytes] = []
+    boosted: list[str] = []    # the terms of the last AssemblyAI job
     hang = threading.Event()
 
     class Handler(BaseHTTPRequestHandler):
@@ -669,6 +673,7 @@ def selftest() -> int:
             elif self.path == "/v2/upload":
                 payload = json.dumps({"upload_url": f"http://127.0.0.1:{self.server.server_port}/audio"}).encode()
             elif self.path == "/v2/transcript":
+                boosted[:] = json.loads(body).get("word_boost", [])
                 payload = json.dumps({"id": "job-1", "status": "queued"}).encode()
             else:
                 self.send_response(404)
@@ -826,6 +831,11 @@ def selftest() -> int:
                 outcome(lambda: transcribe_text(wav, {**accurate, "model": model}, "Poincaré map, R&D"))
                 got = parse_qs(urlparse(asked[0]).query)
                 check(f"the class's terms for {model}", (got["model"], got.get(name)), ([model], want))
+            long = [f"Schwarzschild radius of a rotating black hole {i:02}" for i in range(40)]
+            outcome(lambda: transcribe_text(wav, {**accurate, "model": "nova-3"}, ", ".join(long)))
+            check("no more terms than nova-3 takes", parse_qs(urlparse(asked[0]).query)["keyterm"], long[:20])
+            outcome(lambda: transcribe_text(wav, assembly, f"Poincaré map, {long[0]}, R&D"))
+            check("no longer terms than assemblyai takes", boosted, ["Poincaré map", "R&D"])
 
             def proxy(req: Request, timeout: float):
                 """What urllib does to a request on its way through a proxy, and a service that is busy."""
