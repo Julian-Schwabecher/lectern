@@ -21,12 +21,14 @@ Hint the number of speakers in the file name for better labels, e.g.
 from __future__ import annotations
 
 import array
+import contextlib
 import ctypes
 import difflib
 import fcntl
 import filecmp
 import glob
 import hashlib
+import io
 import json
 import math
 import os
@@ -55,18 +57,34 @@ HERE = Path(__file__).resolve().parent
 
 def take_the_apps_settings() -> None:
     """A run by hand goes by what Lectern wrote into its nightly agent, such as the meetings folder
-    and whether a lecture may go to Claude. The defaults below are not what was chosen in the app.
-    What is set in the environment stands, and each copy of this script finds its own programs."""
+    and whether a lecture may go to Claude, or into the draft's if that one can't be read. The
+    defaults below are not what was chosen in the app. What is set in the environment stands, and
+    each copy of this script finds its own programs."""
     agents = Path(os.environ.get("LAUNCH_AGENTS_DIR") or Path.home() / "Library/LaunchAgents")
     user = os.environ.get("USER") or Path.home().name
-    try:
-        plist = plistlib.loads((agents / f"com.{user}.meeting-transcriber.nightly.plist").read_bytes())
-        settings = dict(plist.get("EnvironmentVariables") or {})
-    except Exception:  # no agent, or none that can be read
+    # When a draft is made is up to the draft's agent. By hand it is made now.
+    leave = {"FLUIDAUDIO_BIN", "VENV_PYTHON", "FFMPEG", "FFPROBE", "TRANSCRIBE_WHEN", "ONLY_ON_AC"}
+    if "TRANSCRIBE_WHEN" in os.environ:
+        # That agent's own run, or a live draft with its settings. The nightly agent's hours are the
+        # accurate pass's, 0 to 0 for never, and a draft made overnight would wait for good.
+        leave |= {"NIGHT_START", "NIGHT_END"}
+    damaged = False
+    for agent in ("meeting-transcriber.nightly", "meeting-transcriber"):
+        try:
+            plist = plistlib.loads((agents / f"com.{user}.{agent}.plist").read_bytes())
+            settings = dict(plist.get("EnvironmentVariables") or {})
+        except FileNotFoundError:
+            continue
+        except Exception:
+            damaged = True
+            continue
+        for name in settings.keys() - leave:
+            os.environ.setdefault(name, str(settings[name]))
         return
-    for name, value in settings.items():
-        if name not in ("FLUIDAUDIO_BIN", "VENV_PYTHON", "FFMPEG", "FFPROBE"):
-            os.environ.setdefault(name, str(value))
+    if damaged and not {"CLASSIFIER", "NOTES"} <= os.environ.keys():
+        print("Lectern's settings can't be read, so this run sends nothing to Claude", flush=True)
+        os.environ.setdefault("CLASSIFIER", "rules")
+        os.environ.setdefault("NOTES", "0")
 
 
 if __name__ == "__main__" and not any(arg.startswith("--selftest") for arg in sys.argv):
@@ -6035,13 +6053,16 @@ def redo_selftest() -> int:
         places = {"MEETINGS_DIR": root, "INBOX": root / "Inbox", "TRANSCRIPTS": root / "Transcripts",
                   "PROCESSED": root / "Processed", "VOCAB": root / "Vocab", "REPLACED": root / "Replaced",
                   "NIGHT_LOCK_PATH": root / "night.lock", "NIGHT_JOB_PATH": root / "night.job",
-                  "FLUIDAUDIO": root, "publish": lambda _class, stem, _folder: published.append(stem), "log": lambda *_: None}
+                  "ACCURATE_HOST": "", "NIGHT_START": 1, "NIGHT_END": 7,
+                  "FLUIDAUDIO": root, "publish": lambda _class, stem, _folder: published.append(stem), "log": lambda line: said.append(line)}
         published: list[str] = []
+        said: list[str] = []
         real = {name: globals()[name] for name in (*places, "ASR_MODEL", "_job_file")}
         globals().update(places)
         argv, before = sys.argv, ACCURATE_VERSION - 1
         env = {name: os.environ.get(name) for name in ("CLOUD_CLIENTS", "MODEL_ACCURATE", "MEETINGS_DIR", "NOTES", "FFMPEG",
-                                                       "LAUNCH_AGENTS_DIR", "CACHES_DIR")}
+                                                       "LAUNCH_AGENTS_DIR", "CACHES_DIR", "CLASSIFIER", "NIGHT_START",
+                                                       "NIGHT_END", "TRANSCRIBE_WHEN", "ONLY_ON_AC")}
         try:
             calc, extra = TRANSCRIPTS / "Calc", root / "Voice memos"
             for folder in (calc, PROCESSED / "Calc", extra):
@@ -6166,6 +6187,31 @@ def redo_selftest() -> int:
             take_the_apps_settings()
             if [os.environ.get(name) for name in ("NOTES", "FFMPEG")] != ["0", None]:
                 problems.append("by hand, lectures would go to Claude although the app says no")
+
+            # The app's choices "Overnight" for the draft and "Fast drafts only" after it.
+            night, day = (agents / f"com.{user}.meeting-transcriber{name}.plist" for name in (".nightly", ""))
+            off = {"NOTES": "0", "CLASSIFIER": "rules"}
+            both = {night: {**off, "NIGHT_START": "0", "NIGHT_END": "0"}, day: {**off, "TRANSCRIBE_WHEN": "overnight", "ONLY_ON_AC": "1"}}
+            damaged = b"<plist><dict><key>"
+            for what, files, given, want in (
+                    ("by hand", both, {}, (*off.values(), "0", None)),
+                    ("the draft's own run", both, both[day], (*off.values(), None, "overnight")),
+                    ("by hand, without the nightly agent", {day: both[day]}, {}, (*off.values(), None, None)),
+                    ("by hand, with a damaged one", {**both, night: damaged}, {}, (*off.values(), None, None)),
+                    ("by hand, with both damaged", {night: damaged, day: damaged}, {}, (*off.values(), None, None)),
+                    ("by hand, without agents", {}, {}, (None,) * 4)):
+                for path in (night, day):
+                    path.unlink(missing_ok=True)
+                for path, settings in files.items():
+                    path.write_bytes(settings if settings is damaged else plistlib.dumps({"EnvironmentVariables": settings}))
+                for name in ("NOTES", "CLASSIFIER", "NIGHT_START", "NIGHT_END", "TRANSCRIBE_WHEN", "ONLY_ON_AC"):
+                    os.environ.pop(name, None)
+                os.environ.update(given)
+                with contextlib.redirect_stdout(io.StringIO()) as told:
+                    take_the_apps_settings()
+                got = tuple(os.environ.get(name) for name in ("NOTES", "CLASSIFIER", "NIGHT_END", "TRANSCRIBE_WHEN"))
+                if got != want or bool(told.getvalue()) != (list(files.values()) == [damaged] * 2):
+                    problems.append(f"{what}: {got}, not {want}; it said {told.getvalue()!r}")
         finally:
             sys.argv = argv
             globals().update(real)

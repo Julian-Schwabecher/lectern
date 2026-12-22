@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import array
 import os
+import plistlib
 import re
 import shutil
 import struct
@@ -11,6 +12,7 @@ import time
 import unicodedata
 import wave
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 from bed import PIPELINE, RUN, Box, case, checked, expect, load_json, same, tone
@@ -734,6 +736,24 @@ for name, runs, ac, env in (("soon-on-battery", True, False, {"TRANSCRIBE_WHEN":
             same(tree(box), [f"Inbox/{REC}.m4a", "Transcripts/index.json"], "the Meetings folder")
             same(status(box), [f"inbox {(box.inbox / f'{REC}.m4a').stat().st_ctime:.0f} {REC}.m4a", "accurate off"], "what the watchdog reads")
         same((len(box.calls("fluidaudiocli")) > 0, len(notices(box))), (runs, int(runs)), "models used, notifications")
+
+
+for name, runs, hour in (("night", True, 3), ("day", False, 14)):
+    @case("fastpass", f"drafts-only-overnight-by-{name}", args=(runs, hour))
+    def drafts_only_overnight(box: Box, runs: bool, hour: int):
+        "With Overnight for the draft and Fast drafts only after it, a recording is transcribed the next night and not by day."
+        ahead = (hour - datetime.now(timezone.utc).hour + 12) % 24 - 12
+        off = {"CLASSIFIER": "rules", "NOTES": "0"}
+        drafts = {**off, "TRANSCRIBE_WHEN": "overnight", "ONLY_ON_AC": "1"}
+        # The two agents as Lectern writes them for these choices.
+        for agent, settings in (("", drafts), (".nightly", {**off, **NEVER})):
+            path = box.agents / f"com.{os.environ['USER']}.meeting-transcriber{agent}.plist"
+            path.write_bytes(plistlib.dumps({"EnvironmentVariables": settings}))
+        box.plan("pmset", {"ac": True})
+        drop(box)
+        go(box, **drafts, TZ=f"Etc/GMT{-ahead:+d}" if ahead else "UTC")
+        same(tree(box), sorted([f"Processed/Calculus/{REC}.m4a", *made(f"Calculus/{REC}")]) if runs
+             else [f"Inbox/{REC}.m4a", "Transcripts/index.json"], "the Meetings folder")
 
 
 def status(box: Box) -> list[str]:
