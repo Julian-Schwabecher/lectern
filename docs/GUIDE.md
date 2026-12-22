@@ -213,7 +213,7 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
 - **Today:** one card to record with, then the day's classes. The card names the class that is
   on, or says what is next. The class is a menu (another class, **New recording**, or **One-off
   recording**), and the menu under it picks the microphone or one app on this Mac. While a
-  lecture records, the card shows the running time, the sound arriving, the three marks
+  lecture records, the card shows the running time, the sound arriving as moving bars, the three marks
   (⌥⌘1, ⌥⌘2, ⌥⌘3) and the words as they are transcribed. **Add slides…** attaches a PDF or
   PowerPoint deck to that recording, and **Stop & save** ends it. Under the card, a class that
   was recorded opens its transcript, and one that ended with no recording offers **Add

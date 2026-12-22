@@ -155,10 +155,31 @@ enum MicInput {
     }
 }
 
+/// How loud the sound is, in dB: the last buffer, and the loudest one since somebody last looked. A microphone hands over
+/// a hundred buffers a second and Today draws ten bars, so without the second a syllable between two bars would not show.
+/// Kept under the lock of its recorder.
+struct SoundLevel {
+    private(set) var now: Float = -160
+    private var loudest: Float?
+
+    mutating func heard(_ db: Float) {
+        now = db
+        loudest = max(loudest ?? db, db)
+    }
+
+    /// The loudest buffer since the last call. The last one again when none came in between.
+    mutating func take() -> Float {
+        defer { loudest = nil }
+        return loudest ?? now
+    }
+}
+
 /// The microphone recorder, or a file standing in for it. Both write the same 48 kHz CAF.
 protocol LectureRecorder: AnyObject {
     var deviceName: String { get }
     var averagePower: Float { get }
+    /// The loudest sound since the last call, for the bars on Today.
+    func takeLevel() -> Float
     var currentTime: TimeInterval { get }
     var writeError: String? { get }
     var onStopped: ((Error?) -> Void)? { get set }
@@ -179,7 +200,7 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
     private var file: AVAudioFile?
     private var converter: AVAudioConverter?
     private var accepting = false
-    private var peakDB: Float = -160
+    private var level = SoundLevel()
     private var framesWritten: Int64 = 0
     private var lastWriteError: String?
     private var processingFormat: AVAudioFormat
@@ -236,7 +257,12 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
 
     var averagePower: Float {
         lock.lock(); defer { lock.unlock() }
-        return peakDB
+        return level.now
+    }
+
+    func takeLevel() -> Float {
+        lock.lock(); defer { lock.unlock() }
+        return level.take()
     }
 
     var currentTime: TimeInterval {
@@ -251,7 +277,7 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
 
     func start() throws {
         try sessionQueue.sync {
-            lock.lock(); accepting = true; peakDB = -160; lastWriteError = nil; framesWritten = 0; lock.unlock()
+            lock.lock(); accepting = true; level = SoundLevel(); lastWriteError = nil; framesWritten = 0; lock.unlock()
             session.startRunning()
             if !session.isRunning {
                 lock.lock(); accepting = false; lock.unlock()
@@ -282,7 +308,7 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
             try file.write(from: converted)
             let db = Self.powerDB(converted)
             lock.lock()
-            peakDB = db
+            level.heard(db)
             framesWritten += Int64(converted.frameLength)
             lock.unlock()
         } catch {
@@ -427,7 +453,7 @@ final class FileMicRecorder: NSObject, LectureRecorder {
     private var file: AVAudioFile?
     private var converter: AVAudioConverter?
     private var accepting = false
-    private var peakDB: Float = -160
+    private var level = SoundLevel()
     private var framesWritten: Int64 = 0
     private var lastWriteError: String?
     private var processingFormat: AVAudioFormat
@@ -466,7 +492,12 @@ final class FileMicRecorder: NSObject, LectureRecorder {
 
     var averagePower: Float {
         lock.lock(); defer { lock.unlock() }
-        return peakDB
+        return level.now
+    }
+
+    func takeLevel() -> Float {
+        lock.lock(); defer { lock.unlock() }
+        return level.take()
     }
 
     var currentTime: TimeInterval {
@@ -487,7 +518,7 @@ final class FileMicRecorder: NSObject, LectureRecorder {
     func start() throws {
         lock.lock()
         accepting = true
-        peakDB = -160
+        level = SoundLevel()
         lastWriteError = nil
         framesWritten = 0
         finishedFile = false
@@ -582,7 +613,7 @@ final class FileMicRecorder: NSObject, LectureRecorder {
         try file.write(from: converted)
         let db = lectureMicPowerDB(converted)
         lock.lock()
-        peakDB = db
+        level.heard(db)
         framesWritten += Int64(converted.frameLength)
         lock.unlock()
     }
@@ -648,6 +679,10 @@ func micInputSelftestProblems() -> [String] {
         let got = preferredMicInput(devices)?.name ?? "none"
         if got != name { problems.append("\(label): expected \(name), got \(got)") }
     }
+    var level = SoundLevel()
+    for db in [-60, -12, -58] as [Float] { level.heard(db) }
+    let read = [level.now, level.take(), level.take()]
+    if read != [-58, -12, -58] { problems.append("a loud moment between two looks at the level: got \(read)") }
     expect([airpods, builtIn], builtIn.name, "AirPods connected")
     expect([airpods], airpods.name, "AirPods only")
     expect([builtIn], builtIn.name, "built-in only")

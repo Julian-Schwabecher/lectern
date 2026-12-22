@@ -27,7 +27,7 @@ If a class or a known event is on now, **Record** names the file after that clas
 
 **Today** has one card to record with. It names the class that is on, or says what is next. The class name is a menu: pick another class, **New recording** (named after what is said in it), or **One-off recording**. The menu under it picks the microphone, or one app on this Mac. Then click the red **Record**. On every other page the same button is in the toolbar, and its arrow lists the classes.
 
-While a lecture records, that card shows the running time, the sound arriving, the three marks, and the words as they are transcribed. **Add slides…** attaches a PDF or PowerPoint deck to that recording. Attach lecture slides there, not by dropping the deck: a PDF dropped on the window is read as a timetable. **Stop & save** ends it.
+While a lecture records, that card shows the running time, the sound arriving, the three marks, and the words as they are transcribed. The sound is a row of moving bars: tall while someone speaks, flat when nothing reaches the microphone. **Add slides…** attaches a PDF or PowerPoint deck to that recording. Attach lecture slides there, not by dropping the deck: a PDF dropped on the window is read as a timetable. **Stop & save** ends it.
 
 Under the card are today's classes in order. A class that was recorded opens its transcript. A class that ended with no recording offers **Add recording…**, for a classmate's file. Lectern does not start that recording on its own. See [Schedule and reminders](schedule.html).
 

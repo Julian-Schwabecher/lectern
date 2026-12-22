@@ -418,6 +418,11 @@ extension App {
                 if isRecording { problems.append("Stop did not stop the recording") }   // Stop ignores the first second: wait 1100 after record
             case "mark":
                 mark(arg.isEmpty ? "this matters" : arg)
+            case "level":
+                // The bars of the sound on Today. The note is how many there are and how many are loud.
+                let level = window.uitestLevels()
+                note = "\(level.bars.count) bars, \(level.bars.filter { $0 > 0.7 }.count) loud"
+                if (arg == "moving") != level.moving { problems.append("the sound level is \(level.moving ? "moving" : "still")") }
             case "wait":
                 let ms = Int(arg) ?? 100
                 RunLoop.current.run(until: Date().addingTimeInterval(Double(ms) / 1000))

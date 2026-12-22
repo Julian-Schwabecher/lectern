@@ -1698,7 +1698,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.classScan = { [unowned self] in self.classScan() }
         w.timetable = { [unowned self] in self.timetableSlots() }
         w.recordingSlot = { [unowned self] in self.isRecording ? self.recordingSlot ?? self.recordingEventSlot() : nil }
-        w.liveLevel = { [unowned self] in self.recorder?.averagePower ?? self.systemRecorder?.averagePower ?? -160 }
+        w.liveLevel = { [unowned self] in self.recorder?.takeLevel() ?? self.systemRecorder?.takeLevel() ?? -160 }
         w.liveClass = { [unowned self] in
             guard self.isRecording else { return LiveClass() }
             let draft = self.readLiveDraft()

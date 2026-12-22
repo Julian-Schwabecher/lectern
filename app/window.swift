@@ -3306,6 +3306,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     func demoChooseClass(_ name: String) { today.console.choose(name) }
     func demoRecord() { today.console.recordClicked() }
     func demoStop() { today.console.stopClicked() }
+    func uitestLevels() -> (bars: [CGFloat], moving: Bool) { today.console.levels }
     /// The sidebar's rows for the lander's frames, which draw them by hand.
     func demoSidebar() -> [(title: String, image: NSImage?, heading: Bool, selected: Bool, count: Int)] {
         side.enumerated().map { i, row in
