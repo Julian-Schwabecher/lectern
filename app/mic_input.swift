@@ -512,6 +512,16 @@ final class FileMicRecorder: NSObject, LectureRecorder {
             return
         }
         let chunk: AVAudioFrameCount = 4096
+        let begun = ProcessInfo.processInfo.systemUptime
+        var played = 0.0
+        /// Wait until the next piece is due. A pause as long as each piece would add up, because on a busy Mac every
+        /// pause lasts longer than asked, and a lecture would take twice its time.
+        func keepPace(_ seconds: Double) {
+            guard realtime else { return }
+            played += seconds
+            let wait = played - (ProcessInfo.processInfo.systemUptime - begun)
+            if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+        }
         while true {
             lock.lock(); let go = accepting; lock.unlock()
             guard go else { return }
@@ -539,7 +549,7 @@ final class FileMicRecorder: NSObject, LectureRecorder {
                 if firstEnd { DispatchQueue.main.async { self.onFinished?() } }
                 if !keepGoing { return }
                 writeSilence(frames: 4800)
-                if realtime { Thread.sleep(forTimeInterval: 0.1) }
+                keepPace(0.1)
                 continue
             }
             do {
@@ -547,10 +557,7 @@ final class FileMicRecorder: NSObject, LectureRecorder {
             } catch {
                 lock.lock(); lastWriteError = error.localizedDescription; lock.unlock()
             }
-            if realtime {
-                let seconds = Double(input.frameLength) / max(reader.processingFormat.sampleRate, 1)
-                if seconds > 0 { Thread.sleep(forTimeInterval: seconds) }
-            }
+            keepPace(Double(input.frameLength) / max(reader.processingFormat.sampleRate, 1))
         }
     }
 
