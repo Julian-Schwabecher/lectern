@@ -34,7 +34,7 @@ Each of these is off until you turn it on.
 
 A GPU machine is a computer you name. The audio travels over SSH. A VPN such as Tailscale keeps it off the open internet. See [How transcription works](pipeline.html).
 
-A cloud client is a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a custom OpenAI-compatible server. The draft and the accurate pass each stay **On this Mac** until you assign a client. The draft of a long recording is sent in ten-minute pieces, the accurate pass in pieces of up to 30 seconds. What the client has read of a lecture is kept on this Mac, in `~/Library/Caches/meeting-transcriber-cloud/`, until that lecture is done. See [Models](models.html).
+A cloud client is a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a custom OpenAI-compatible server. The draft and the accurate pass each stay **On this Mac** until you assign a client. The draft of a long recording is sent in ten-minute pieces, the accurate pass in pieces of up to 30 seconds. What the client has read of a lecture is kept on this Mac, in `~/Library/Caches/meeting-transcriber-cloud/`, until that lecture is done, or until no cloud client does the accurate pass any more. See [Models](models.html).
 
 Haiku sorting and study notes run on the claude.ai login that Claude Code uses. Any `ANTHROPIC_API_KEY` in the environment is removed for the call, so it cannot bill per token. If Claude cannot be reached, the rules sort instead, and nothing leaves the Mac.
 

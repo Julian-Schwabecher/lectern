@@ -48,8 +48,8 @@ Lectern replaces `Transcripts/index.json` atomically whenever it writes or renam
 | `duration` | Seconds of audio written so far |
 | `committed` | Seconds of audio already drafted |
 | `complete` | `false` while recording, `true` after Stop finishes the tail |
-| `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model runs, or `cloud` when a cloud client writes the draft |
-| `asr_model` | Draft model id that runs. With `cloud`, the draft model chosen for this Mac, not the client's |
+| `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model runs. This Mac makes the live draft, also when a cloud client writes the one after Stop |
+| `asr_model` | Draft model id that runs |
 | `class` | Class or recording name passed at start. `null` when none was given |
 | `words` | Words drafted so far, each with `text`, `start`, `end`, `guessed` (`true` when the time was filled in, not measured), and `confidence` (`null` when the model gave none) |
 

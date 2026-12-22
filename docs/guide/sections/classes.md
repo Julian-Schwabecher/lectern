@@ -43,7 +43,7 @@ A term with nothing after it, such as `civility`, helps Lectern tell which class
 - **Cohere**, the default for both passes, takes no hints. If it keeps getting a name wrong, add the wrong spelling after a colon.
 - **Parakeet** drafts match terms by sound. `VOCAB_MIN_SIM` (default 0.85) sets how strict that is. Lower values catch more but start swapping in ordinary words: at FluidAudio's own default, "two minutes" became "Toulmin".
 - **Qwen3-ASR** gets up to 120 of the terms as hints.
-- **Cloud clients** get the first 40.
+- **Cloud clients** get the first 40. Deepgram's models before Nova-3 take only the ones that are a single word.
 
 ### What to put on a list
 

@@ -726,8 +726,8 @@ removes it. Speakers and turns are not in this file: those wait for the full rec
 | `duration` | Seconds of audio written so far |
 | `committed` | Seconds of audio already drafted |
 | `complete` | `false` while recording, `true` after Stop finishes the tail |
-| `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model runs, or `cloud` when a cloud client writes the draft |
-| `asr_model` | Draft model id that runs. With `cloud`, the draft model chosen for this Mac, not the client's |
+| `engine` | `cohere` for the default draft, `parakeet` when a Parakeet model runs. This Mac makes the live draft, also when a cloud client writes the one after Stop |
+| `asr_model` | Draft model id that runs |
 | `class` | Class or recording name passed at start. `null` when none was given |
 | `words` | Words drafted so far, each with `text`, `start`, `end`, `guessed` (`true` when the time was filled in, not measured), and `confidence` (`null` when the model gave none) |
 
@@ -1151,8 +1151,11 @@ Every recording is transcribed twice:
    the course folder (`<name> (course folder).md`) and a copy of the study notes. With study notes
    turned on, new ones are written, 4 lectures per run. The command can be stopped and started again.
    `--dry-run` lists the lectures first, and `--audio-dir DIR` also looks for recordings in another
-   folder. A transcript stays as it is when its recording is gone, or when the file with that name
-   is not as long as the transcript. While the accurate pass is Off, the command changes nothing.
+   folder. It is for all lectures at once: with a lecture's name or `--limit` it changes nothing.
+   A transcript stays as it is when its recording is gone, when the file with that name is not as
+   long as the transcript, or when its course folder is on a disk that is not connected. While the
+   accurate pass is Off, the command changes nothing. With **Fast drafts only**, the lectures stay
+   drafts until you press **Run now** on **Activity**.
    A 50-minute lecture takes about two and a half minutes on an M3 Mac, and less on a GPU host.
 
    It stops at 07:00, or when you unplug, and picks up where it left off the
@@ -1326,7 +1329,8 @@ says the server refused it. The list is
 `cloud-keys.json` (mode 0600).
 
 The draft and the accurate pass each stay **On this Mac** until you assign a client.
-An assigned draft sends the recording to that client and still labels speakers here.
+An assigned draft sends the recording to that client after Stop and still labels speakers here. The
+words that appear while you record come from the draft model on this Mac.
 An assigned accurate pass sends the recording to that client in pieces of up to 30
 seconds whenever a draft is waiting, the same way a GPU host does. Picking a local model for
 that pass puts it back on this Mac. A draft of a long recording is sent in ten-minute pieces.
@@ -1338,8 +1342,13 @@ Lectern asks again for one to four minutes. When that doesn't help, or the servi
 has no credit left or does not know the model, the drafts stay. So they do when it leaves ten pieces
 in a row or more than half of a lecture without a text. The log says why. The next run is at most 30
 minutes later and asks only for what is missing: the answers so far are kept in
-`~/Library/Caches/meeting-transcriber-cloud/` until the lecture is done. Lectures take turns, so one
-the client can't do does not hold up the others.
+`~/Library/Caches/meeting-transcriber-cloud/` until the lecture is done, or until no cloud client
+does the accurate pass any more. Lectures take turns, so one the client can't do does not hold up
+the others.
+
+Next to nothing of what the draft heard counts as no text. The service charges for those answers
+too, so Lectern asks it about that lecture again only after a day, then after two, four, and so on.
+**Run now** on **Activity** asks at once.
 
 For OpenAI, Lectern fills in `whisper-1`, which OpenAI plans to shut down on February 26, 2027.
 Its newer models `gpt-transcribe` and `gpt-4o-transcribe` don't say when each word was spoken.
@@ -1508,8 +1517,9 @@ For one run by hand, the scripts still read environment variables: `MODEL_FAST` 
 `MODEL_ACCURATE` override the saved model choice (a menu id such as `cohere-nano`, `cohere2`,
 `v2`, `qwen17-8bit`, `off`), and any variable above works the same way. What you don't set is
 taken from the overnight agent Lectern installed, so a run by hand uses your meetings folder and
-follows the two Claude boxes. Up to 0.0.18 it did not. On a Mac without Lectern's agents the
-script's own defaults hold, and with those both Claude boxes count as ticked: put
+follows the two Claude boxes. Up to 0.0.18 it did not. When that agent's file can't be read, the
+draft's agent says it, and when neither can, nothing goes to Claude. On a Mac without Lectern's
+agents the script's own defaults hold, and with those both Claude boxes count as ticked: put
 `CLASSIFIER=rules NOTES=0` in front of the command to keep everything on the Mac.
 
 To transcribe a file by hand, without moving it anywhere:
@@ -1577,6 +1587,7 @@ hints: if it keeps getting a name wrong, add the wrong spelling after a colon. P
 match terms by sound. `VOCAB_MIN_SIM` (default 0.85) sets how strict that is; lower values catch
 more but start swapping in ordinary words: at FluidAudio's own default, "two minutes" became
 "Toulmin". Qwen3-ASR gets up to 120 of the terms as hints, and a cloud client the first 40.
+Deepgram's models before Nova-3 take only the ones that are a single word.
 
 A recording belongs to a class if either of these holds:
 1. it's dropped into `Inbox/<Class>/`;

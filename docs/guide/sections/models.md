@@ -74,7 +74,7 @@ Setup is two steps. First pick the provider. Lectern fills in that service's usu
 
 The list is `~/Library/Application Support/Lectern/cloud-clients.json`. The keys sit beside it in `cloud-keys.json` (mode 0600).
 
-The draft and the accurate pass each stay **On this Mac** until you assign a client. An assigned draft sends the recording to that client, a long one in ten-minute pieces, and still labels speakers here. An assigned accurate pass sends the recording in pieces of up to 30 seconds whenever a draft is waiting, the same way a GPU host does. [How transcription works](pipeline.html) says what happens when the service is busy or refuses. Picking a local model for that pass puts it back on this Mac.
+The draft and the accurate pass each stay **On this Mac** until you assign a client. An assigned draft sends the recording to that client, a long one in ten-minute pieces, and still labels speakers here. It goes there after **Stop**: the words that appear while you record come from the draft model on this Mac. An assigned accurate pass sends the recording in pieces of up to 30 seconds whenever a draft is waiting, the same way a GPU host does. [How transcription works](pipeline.html) says what happens when the service is busy or refuses. Picking a local model for that pass puts it back on this Mac.
 
 Words from the class's word list go along with each request, so that the service can spell them.
 

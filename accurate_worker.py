@@ -550,6 +550,10 @@ def read_recording(read, loudness, length, segments, hotwords, everything=False)
             if hole not in holes:
                 holes.append(hole)
         todo = [(*hole, expected(*hole)) for hole in holes]
+    # Was the recording cut off after its draft was made? Then what was said after that stays. One
+    # sentence that only ends a little after it is no sign of that: such times are not exact.
+    if any(row[0] >= length for row in draft):
+        todo.append((length, float("inf"), inside(draft, length, float("inf"))))
     for *_, rows in todo:  # speech the draft missed and the model can't read either is left out
         turns += [{"speaker": speaker, "start": s, "end": e, "text": text, "kept_draft": True}
                   for s, e, speaker, text in rows if text]
@@ -625,6 +629,13 @@ def selftest():
     check("in a meeting it was the nearest speaker", with_unheard([a, b, [14.0, 16.0, "C", None]], 19.0)[4:],
           [[11.5, 11.75, "B", None], [11.75, 12.0, "C", None], [14.0, 16.0, "C", None], [18.0, 18.5, "C", None], [18.5, 19.0, "C", None]])
     check("a turn lasts as long as its words", (turns[1]["start"], turns[1]["end"]), (4.35, 6.3))
+    for length, end in ((8.0, ["Because it", "[converges.]", "[See you Monday.]"]), (42.0, ["Even for x?", "[See you Monday.]"])):
+        turns = read_recording(timed, hush(lecture), length, lecture, None)
+        check(f"what the draft has after {length} s, where the recording was cut off, stays",
+              [f"[{t['text']}]" if t["kept_draft"] else t["text"] for t in turns][-len(end):], end)
+    turns = read_recording(timed, hush(lecture), 96.3, lecture, None)
+    check("a last sentence that is said to end after the recording does not stand there twice", lines(turns)[-2:],
+          [("Speaker 2", "Even for x?"), ("Speaker 1", "See you Monday.")])
 
     # A model without word times: the draft's words say where the new ones belong.
     texts = {True: "We take a limit here. Why is it that? Because it converges.", False: "See you Monday."}

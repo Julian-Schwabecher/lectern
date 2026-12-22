@@ -40,8 +40,8 @@ def draft(box: Box, stem=STEM, cls="Calculus", sound=True, turns=None, **data):
     data = {"engine": "cohere", "asr_model": "cohere-nano", "status": "draft", "ready": False,
             "turns": turns or [turn(0, 4, "Today we define the derivative.")], **data}
     j = put(box, stem, cls, data)
-    if sound:
-        tone(box.meetings / load_json(j)["audio"], 2)
+    if sound:   # as long as the lecture, or what was said later counts as cut off
+        tone(box.meetings / load_json(j)["audio"], load_json(j)["duration"])
     return j
 
 
@@ -672,6 +672,22 @@ for name, other, minutes, wpm, dropped in (
         same(len(box.calls("osascript")), int(drop != new), "notifications about poor audio")
 
 
+@case("nightly", "two-recordings-and-a-correction")
+def two_recordings_corrected(box: Box):
+    "When a clearer recording takes a lecture's place in the course folder, what you corrected in the copy there is in Replaced."
+    school = course(box)
+    old = accurate(box, "2026-11-04 14.12 Calculus", duration=660, quality={"rating": "good", "words_per_min": 1, "draft_share": 0.0, "why": ""})
+    box.pipeline("--publish-all")
+    mine = school / f"{old.stem}.md"
+    mine.write_text(mine.read_text() + "The exam is on Monday.\n")
+    corrected = mine.read_text()
+    long_draft(box)
+    night(box)
+    same(box.files(school), family(STEM, ".md", ".json", ".srt"), "the course folder")
+    replaced = box.meetings / "Replaced/Calculus"
+    same({f: (replaced / f).read_text() for f in box.files(replaced)}, {f"{old.stem} (course folder).md": corrected}, "Replaced")
+
+
 for name, minutes, words, kept, rating in (
         ("clear", 10, 1100, 6, "good"), ("slow", 10, 1094, 0, "fair"), ("some-failed", 10, 1100, 7, "fair"),
         ("hardly-heard", 10, 844, 0, "poor"), ("many-failed", 10, 1500, 13, "poor"), ("a-few-seconds", 0.1, 110, 0, "good")):
@@ -1045,7 +1061,7 @@ class Cloud:
                 cloud.asked.append((self.path, self.headers["Authorization"]))
                 said = answers[min(len(cloud.asked), len(answers)) - 1]
                 words = [{"punctuated_word": w, "start": i / 9, "end": (i + 1) / 9} for i, w in enumerate(said.split() if isinstance(said, str) else [])]
-                self.send_response(500 if said is None else 200 if words else said)
+                self.send_response(500 if said is None else said if isinstance(said, int) else 200)
                 self.send_header("Retry-After", "0")
                 self.end_headers()
                 self.wfile.write(json.dumps({"results": {"channels": [{"alternatives": [{"words": words}]}]}}).encode())
@@ -1141,7 +1157,41 @@ def cloud_resumes(box: Box):
         same((load_json(j)["status"], len(cloud.asked)), ("draft", 6), "the lecture, and the requests")
         night(box)
     same((heard(j), len(cloud.asked)), ("First. Second. Third. Fourth.", 9), "the lecture, and the requests after the next run")
-    same(box.files(box.root / "home/Library/Caches/meeting-transcriber-cloud"), [], "answers kept when they are not needed any more")
+    same(box.files(box.caches / "meeting-transcriber-cloud"), [], "answers kept when they are not needed any more")
+
+
+@case("nightly", "cloud-service-taken-away")
+def cloud_taken_away(box: Box):
+    "What a cloud service read of a lecture before it stopped is not kept when it no longer does the accurate pass."
+    j = draft(box, turns=[turn(a, a + 22, "We define limits.") for a in (0, 24, 48)])
+    tone(box.meetings / load_json(j)["audio"], 70)
+    kept = box.caches / "meeting-transcriber-cloud"
+    with Cloud(box, ["First.", 429]):
+        hasty_night(box)
+    same(len(box.files(kept)), 1, "lectures with answers for the next run")
+    box.json("work/cloud-clients.json", {**load_json(box.work / "cloud-clients.json"), "accurate": None})
+    box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    night(box)
+    same((load_json(j)["status"], box.files(kept)), ("draft", []), "the lecture, and the answers kept")
+
+
+@case("nightly", "cloud-hears-nothing")
+def cloud_hears_nothing(box: Box):
+    "A cloud service that answers without a word leaves the lecture a draft. As that costs money too, it is asked again only after a day, or with Run now."
+    said = "We take the limit of the sum here, and it is the sum of the limits. " * 2
+    j = draft(box, duration=300.0, turns=[turn(a, a + 22, said) for a in range(0, 300, 24)])
+    before = disk(box.meetings)
+    with Cloud(box, [""]) as cloud:
+        first = night(box).stdout
+        n = len(cloud.asked)
+        expect(5 <= n <= 10 and f"it heard nothing of what was said in {n} of {n} pieces" in first, first)
+        night(box)
+        same(len(cloud.asked), n, "requests after the next run")
+        night(box, "--force")
+        same((len(cloud.asked), changed(before, disk(box.meetings))), (2 * n, []), "requests after Run now, and changed files")
+    with Cloud(box, [said]):
+        night(box, "--force")
+    same(load_json(j)["status"], "accurate", "the lecture once the service hears it")
 
 
 @case("nightly", "cloud-accented-term")

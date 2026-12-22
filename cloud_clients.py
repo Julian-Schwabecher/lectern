@@ -31,8 +31,8 @@ import wave
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.parse import quote
-from urllib.request import Request, urlopen
+from urllib.parse import quote, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from runtime import ffmpeg_bin
 
@@ -190,12 +190,24 @@ def _headers(extra: dict[str, str] | None = None) -> dict[str, str]:
     return h
 
 
+class SameServer(HTTPRedirectHandler):
+    """Doesn't follow a redirect to another server: the API key would go there as well."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urlsplit(newurl)[:2] != urlsplit(req.full_url)[:2]:
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+urlopen = build_opener(SameServer).open
+
+
 def _read_error(err: HTTPError) -> str:
     try:
         body = err.read().decode("utf-8", "replace").strip()
     except Exception:
         body = ""
-    return (body or err.reason or str(err))[:300]
+    return body or err.reason or str(err)
 
 
 class Unavailable(RuntimeError):
@@ -220,9 +232,11 @@ def http_bytes(url: str, *, method: str = "POST", headers: dict[str, str] | None
             with urlopen(req, timeout=timeout) as resp:
                 return resp.read()
         except HTTPError as e:
-            kind = (Unavailable if e.code in (401, 402, 403, 404, 429)
+            said = _read_error(e)
+            broke = e.code == 400 and re.search("blocked_api_access|account balance", said)  # Groq, AssemblyAI
+            kind = (Unavailable if broke or e.code in (401, 402, 403, 404, 429)
                     else NoReply if e.code in (502, 503, 504, *range(520, 531)) else RuntimeError)
-            error, again = kind(f"{what} ({e.code}): {_read_error(e)}"), e.code == 429 or kind is NoReply
+            error, again = kind(f"{what} ({e.code}): {said[:300]}"), e.code == 429 or kind is NoReply
             try:  # most services say how long to wait
                 asked = float(e.headers.get("Retry-After"))
             except (TypeError, ValueError):
@@ -358,15 +372,16 @@ def offset_words(words: list[tuple[str, float, float]], offset: float) -> list[t
 
 
 def merge_chunk_words(chunks: list[tuple[float, float, list[tuple[str, float, float]]]]) -> list[tuple[str, float, float]]:
-    """Keep each chunk's words, dropping the overlap already covered by the previous chunk."""
+    """Keep each chunk's words, dropping the overlap already covered by the previous chunk. A word
+    can be said to end long after its chunk does, which covers nothing of the next one."""
     out: list[tuple[str, float, float]] = []
     covered = -1.0
-    for start, _end, words in chunks:
+    for start, end, words in chunks:
         for text, s, e in words:
             if s + 0.02 < covered:
                 continue
             out.append((text, s, e))
-            covered = max(covered, e)
+            covered = max(covered, min(e, end))
         covered = max(covered, start)
     return out
 
@@ -420,9 +435,13 @@ def transcribe_deepgram(wav: Path, client: dict, prompt: str | None = None) -> l
     model = (client.get("model") or "nova-3").strip() or "nova-3"
     language = (client.get("language") or "en").strip() or "en"
     query = f"model={quote(model)}&language={quote(language)}&punctuate=true&smart_format=true"
-    # Nova-3 and Flux take "keyterm", the models before them "keywords": once for every word.
-    name = "keyterm" if model.startswith(("nova-3", "flux")) else "keywords"
-    query += "".join(f"&{name}={quote(word, safe='')}" for word in (prompt or "").split()[:20])
+    # Nova-3 and Flux take "keyterm", one for every term. The models before them take "keywords",
+    # which are single words.
+    terms = prompt.split(", ") if prompt else []
+    if model.startswith(("nova-3", "flux")):
+        query += "".join(f"&keyterm={quote(term, safe='')}" for term in terms)
+    else:
+        query += "".join(f"&keywords={quote(term, safe='')}" for term in terms if " " not in term)
     url = f"{base}/listen?{query}"
     headers = {"Authorization": f"Token {client['api_key']}", "Content-Type": "audio/wav"}
     payload = http_json(url, method="POST", headers=headers, data=wav.read_bytes())
@@ -446,7 +465,7 @@ def transcribe_assemblyai(wav: Path, client: dict, prompt: str | None = None) ->
         body["speech_model"] = model
         body["model"] = model
     if prompt:
-        body["word_boost"] = prompt.split()[:50]
+        body["word_boost"] = prompt.split(", ")
     created = http_json(f"{base}/v2/transcript", method="POST",
                         headers={"authorization": key, "content-type": "application/json"},
                         data=json.dumps(body).encode())
@@ -533,8 +552,8 @@ def check_key(client: dict, key: str) -> dict:
         with urlopen(Request(url, headers=_headers(headers), method="GET"), timeout=20) as resp:
             status = resp.status
     except HTTPError as e:
-        if e.code in (401, 403):
-            return {"status": "refused", "detail": f"The server refused the key ({e.code}). {_read_error(e)}"}
+        if e.code == 401:  # with 403 the key may still transcribe, and only not list what there is
+            return {"status": "refused", "detail": f"The server refused the key ({e.code}). {_read_error(e)[:300]}"}
         if e.code == 404 and not any((client.get("base_url") or "").startswith(p["base_url"])
                                      for p in PRESETS.values() if p.get("base_url")):
             return {"status": "unchecked",
@@ -595,9 +614,12 @@ def selftest() -> int:
         (1.0, 3.0, [("two", 1.6, 1.9), ("three", 2.1, 2.5)]),
     ])
     check("chunk overlap drops the repeated word", [w[0] for w in merged], ["one", "two", "three"])
+    late = merge_chunk_words([(0.0, 600.0, [("one", 598.0, 629.5)]), (599.0, 1199.0, [("two", 600.5, 601.0)])])
+    check("a word that ends long after its chunk costs none of the next", [w[0] for w in late], ["one", "two"])
 
-    trouble: list[tuple[int, str | None]] = []  # answers for the next requests: a status and Retry-After
+    trouble: list[tuple] = []  # answers for the next requests: a status, Retry-After and maybe a text
     asked: list[str] = []
+    elsewhere: list[str] = []  # keys that came to the other server, which has another name here
     said: bytes | None = None  # in place of the transcript
     timeless = False           # the service has no answers with times
     forms: list[bytes] = []
@@ -612,11 +634,12 @@ def selftest() -> int:
             body = self.rfile.read(length)
             asked.append(self.path)
             if trouble:
-                status, wait = trouble.pop(0)
+                status, wait, *body = trouble.pop(0)
                 self.send_response(status)
                 if wait is not None:
-                    self.send_header("Retry-After", wait)
+                    self.send_header("Location" if status in range(301, 309) else "Retry-After", wait)
                 self.end_headers()
+                self.wfile.write(b"".join(body))
                 return
             if self.path == "/slow":
                 hang.wait(5)
@@ -659,6 +682,15 @@ def selftest() -> int:
 
         def do_GET(self) -> None:  # noqa: N802
             auth = self.headers.get("Authorization") or ""
+            if self.headers.get("Host", "").startswith("localhost"):
+                elsewhere.append(auth)
+            if trouble:
+                status, where = trouble.pop(0)
+                self.send_response(status)
+                if where:
+                    self.send_header("Location", where)
+                self.end_headers()
+                return
             if self.path.startswith("/v1/models") or self.path.startswith("/v1/projects") or self.path.startswith("/v2/transcript?"):
                 good = auth in ("Bearer k-oa", "Token k-dg", "k-aa", "Bearer good-key")
                 if not good:
@@ -755,6 +787,21 @@ def selftest() -> int:
                                         (404, "Unavailable", 1), (400, "RuntimeError", 2), (500, "RuntimeError", 2)):
                 trouble[:] = [(status, None)] * 99
                 check(f"openai answers {status}", outcome(lambda: transcribe_text(wav, draft)), (kind, tries, []))
+            for spent in (b'{"error": {"message": "' + b"Spend limit. " * 40 + b'", "code": "blocked_api_access"}}',
+                          b'{"error": "Your current account balance is negative."}'):
+                trouble[:] = [(400, None, spent)] * 99
+                check(f"no credit left, as {spent[-30:]}", outcome(lambda: transcribe_text(wav, accurate)), ("Unavailable", 1, []))
+            other = root.replace("127.0.0.1", "localhost") + "/v1/models"
+            for status in (301, 302, 303, 307, 308):
+                trouble[:] = [(status, other)]
+                outcome(lambda: transcribe_text(wav, accurate))
+                trouble[:] = [(status, other)]
+                check(f"a key check sent elsewhere with {status}", check_key(draft, "k-oa")["status"], "unchecked")
+            check("no key goes to another server", elsewhere, [])
+            trouble[:] = [(302, root + "/v1/projects")]
+            check("the same server may send it on", check_key(draft, "k-oa")["status"], "ok")
+            trouble[:] = [(403, None)]
+            check("a key that may not list the models", check_key(draft, "k-oa")["status"], "unchecked")
             trouble.clear()
             check("a time-out is not tried again", outcome(lambda: http_bytes(root + "/slow", data=b"", timeout=0.2)), ("NoReply", 1, []))
             off = {**draft, "base_url": "http://127.0.0.1:1/v1"}
@@ -775,10 +822,10 @@ def selftest() -> int:
             check("a model without times has the text", outcome(lambda: transcribe_text(wav, draft))[0], "Cloud lecture")
             check("and no draft", outcome(lambda: transcribe_words(wav, draft))[:2], ("RuntimeError", 2))
             timeless = False
-            for model, name in (("nova-3", "keyterm"), ("nova-2-general", "keywords")):
-                outcome(lambda: transcribe_text(wav, {**accurate, "model": model}, "Poincaré R&D"))
+            for model, name, want in (("nova-3", "keyterm", ["Poincaré map", "R&D"]), ("nova-2-general", "keywords", ["R&D"])):
+                outcome(lambda: transcribe_text(wav, {**accurate, "model": model}, "Poincaré map, R&D"))
                 got = parse_qs(urlparse(asked[0]).query)
-                check(f"the class's words for {model}", (got["model"], got.get(name)), ([model], ["Poincaré", "R&D"]))
+                check(f"the class's terms for {model}", (got["model"], got.get(name)), ([model], want))
 
             def proxy(req: Request, timeout: float):
                 """What urllib does to a request on its way through a proxy, and a service that is busy."""

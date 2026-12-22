@@ -18,7 +18,7 @@ from bed import FAKES, PIPELINE, RUN, Box, at_work, case, expect, ffmpeg, load_j
 
 EAR = r'''#!/usr/bin/python3
 """Hears beeps: a beep at 300 + 100 k Hz is the word "w<k>"."""
-import array, json, os, sys, wave
+import array, json, os, sys, time, wave
 from pathlib import Path
 
 
@@ -51,6 +51,8 @@ with open(home / "ear.log", "a") as f:
     f.write(" ".join(args[:2]) + "\n")
 if (home / "deaf").exists():
     sys.exit("the model cannot be loaded")
+if (home / "slow").exists():
+    time.sleep(60)
 if args[0] == "cohere-transcribe" and "--serve" in args:
     print("READY", flush=True)
     for n, line in enumerate(sys.stdin):
@@ -238,6 +240,22 @@ def no_model(box: Box):
     expect("live draft FAILED" in lecture.worker.said.read_text(), lecture.worker.said.read_text())
     same(load_json(lecture.publish)["complete"], False, "live-draft.json says it is complete")
     expect(not lecture.cache.exists(), "a draft was left for the fast pass")
+
+
+@case("live", "takes-too-long-after-stop")
+def too_long(box: Box):
+    "When the worker takes too long after Stop, Lectern ends it. The recording's second name goes then too, or the deleted sound would stay on the disk."
+    lecture, log = Lecture(box, 12), box.plans / "ear.log"
+    lecture.drafted(7.6, 4.5)
+    names = lambda: [p.name for p in (box.root / "temp").glob("meeting-live-*/*")]
+    expect("meeting-7c2e.caf" in names(), f"no second name to look for: {names()}")
+    (box.plans / "slow").touch()
+    before = log.read_text()
+    lecture.grow(12)
+    lecture.stop.touch()
+    box.until("the model was not asked for the rest", lambda: log.read_text() != before)
+    lecture.worker.terminate()
+    same((lecture.worker.wait(10), names()), (1, []), "the worker's exit, and what it leaves in the temporary folder")
 
 
 @case("live", "waits-for-power")
