@@ -707,10 +707,9 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     }
 
     private func applyFilter(keepSelection: Bool) {
-        shown = lectures.filter { x in
-            if let classFilter, x.cls != classFilter { return false }
-            return lectureMatchesSearch(x, query: query)
-        }
+        let inClass = lectures.filter { classFilter == nil || $0.cls == classFilter }
+        if !query.isEmpty { prepareLectureSearch(inClass) }
+        shown = inClass.filter { lectureMatchesSearch($0, query: query) }
         rows = []
         let now = Date()
         var heading = ""
@@ -1003,7 +1002,13 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         textView.nowRange = nil
         textView.foundRanges = []
         rendered = renderTranscript(doc, showingNotes: showingNotes, size: ReaderPref.size)
-        textView.textStorage?.setAttributedString(rendered.text)
+        if let storage = textView.textStorage {
+            // Replacing one long transcript with another moves every old run once per new one. Emptied first, none move.
+            storage.beginEditing()
+            storage.deleteCharacters(in: NSRange(location: 0, length: storage.length))
+            storage.setAttributedString(rendered.text)
+            storage.endEditing()
+        }
         if !showingNotes {
             pane.contents.fill(rendered.anchors)
             anchors = rendered.anchors

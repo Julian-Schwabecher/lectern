@@ -309,23 +309,40 @@ func lengthLabel(_ seconds: Double) -> String {
 
 /// Spoken search text is built only when Lectures search needs it, then kept until the JSON changes.
 private let spokenCacheLock = NSLock()
-private var spokenCache: [String: (mtime: Date, text: String)] = [:]
+private var spokenCache: [String: (stamp: FileStamp?, text: String, lowered: String)] = [:]
 
-func cachedLectureSpokenText(_ lecture: PipelineStatus.Lecture) -> String {
-    if !lecture.spoken.isEmpty { return lecture.spoken }
-    let mtime = (try? FileManager.default.attributesOfItem(atPath: lecture.json.path)[.modificationDate] as? Date) ?? .distantPast
+private func spokenText(_ lecture: PipelineStatus.Lecture) -> (text: String, lowered: String) {
+    if !lecture.spoken.isEmpty { return (lecture.spoken, lecture.spoken.lowercased()) }
+    let stamp = FileStamp(lecture.json)
     spokenCacheLock.lock()
-    if let hit = spokenCache[lecture.json.path], hit.mtime == mtime {
-        spokenCacheLock.unlock()
-        return hit.text
-    }
+    let hit = spokenCache[lecture.json.path]
     spokenCacheLock.unlock()
+    if let hit, hit.stamp == stamp { return (hit.text, hit.lowered) }
     let d = (try? JSONSerialization.jsonObject(with: Data(contentsOf: lecture.json))) as? [String: Any] ?? [:]
     let text = lectureSpokenText(d, markdown: lecture.transcript)
+    let lowered = text.lowercased()
     spokenCacheLock.lock()
-    spokenCache[lecture.json.path] = (mtime, text)
+    spokenCache[lecture.json.path] = (stamp, text, lowered)
     spokenCacheLock.unlock()
-    return text
+    return (text, lowered)
+}
+
+func cachedLectureSpokenText(_ lecture: PipelineStatus.Lecture) -> String { spokenText(lecture).text }
+
+/// Reads what a search needs of every lecture on all cores, so the first key press is not one long wait.
+func prepareLectureSearch(_ lectures: [PipelineStatus.Lecture]) {
+    let cores = ProcessInfo.processInfo.activeProcessorCount, done = DispatchGroup()
+    for core in 0..<min(cores, lectures.count) {
+        done.enter()
+        let t = Thread {
+            for i in stride(from: core, to: lectures.count, by: cores) { _ = spokenText(lectures[i]) }
+            done.leave()
+        }
+        t.stackSize = 8 << 20   // as on the main thread, because a long formula nests deep
+        t.qualityOfService = .userInitiated
+        t.start()
+    }
+    done.wait()
 }
 
 /// The catalog at Transcripts/index.json, when the pipeline has written one.
@@ -449,8 +466,8 @@ func lectureSpokenText(_ d: [String: Any], markdown: URL) -> String {
 func lectureMatchesSearch(_ lecture: PipelineStatus.Lecture, query: String) -> Bool {
     let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     if q.isEmpty { return true }
-    return [lecture.title, lecture.when, lecture.cls, lecture.detail == "Second recording" ? lecture.detail : "", cachedLectureSpokenText(lecture)]
-        .joined(separator: " ").lowercased().contains(q)
+    let heading = [lecture.title, lecture.when, lecture.cls, lecture.detail == "Second recording" ? lecture.detail : ""].joined(separator: " ")
+    return holds(heading.lowercased() + " " + spokenText(lecture).lowered, q)
 }
 
 func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
