@@ -37,6 +37,7 @@ import random
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -244,6 +245,37 @@ def on_ac_power() -> bool:
     return "AC Power" in out
 
 
+# ---------------------------------------------------------------- data
+
+
+@dataclass
+class Word:
+    text: str
+    start: float
+    end: float
+    guessed: bool = False  # True when the time was filled in, not measured by a model
+    confidence: float | None = None  # draft model's score, 0-1; null when the text was rewritten
+
+
+@dataclass
+class Segment:
+    speaker: str
+    start: float
+    end: float
+
+
+@dataclass
+class Turn:
+    speaker: str
+    start: float
+    end: float
+    text: str
+    words: list[Word] | None = None  # None: this turn has no word times
+    kept_draft: bool = False  # accurate pass failed; draft text kept, marked [unclear]
+    alias: bool = False       # vocab alias rewrote this turn's text
+    words_from: str | None = None  # draft, aligned, or accurate
+
+
 # ---------------------------------------------------------------- staying awake
 #
 # A Mac nobody uses goes to sleep after a minute or so, in the middle of a lecture, and the rest waits for another
@@ -254,6 +286,8 @@ def on_ac_power() -> bool:
 AWAKE_CHECK = float(os.environ.get("AWAKE_CHECK", "20"))  # seconds between two looks at the power and the clock
 AWAKE_HOURS = 4       # more than one lecture takes, so a pass that hangs does not keep the Mac up for good
 AWAKE_HANDOVER = 180  # seconds the draft pass leaves the accurate pass it has just started to get going
+DRAFT_WAIT = 5        # seconds between two looks at whether the draft pass has ended
+DRAFT_PATIENCE = 3600  # and how long the accurate pass waits for that in one night: a draft pass can hang
 
 
 class StayAwake:
@@ -268,7 +302,7 @@ class StayAwake:
     def hold(self, force: bool = False) -> None:
         """Before each lecture. The first call starts holding, the next ones only move the limit for a pass that hangs."""
         with self.lock:
-            self.force, self.until = force, time.time() + AWAKE_HOURS * 3600
+            self.force, self.until = force, time.monotonic() + AWAKE_HOURS * 3600   # stands still during sleep
             if self.over:
                 return
             self.over = threading.Event()
@@ -299,7 +333,7 @@ class StayAwake:
     def _look(self) -> None:
         try:
             why = ("the night window is over" if not (self.force or in_night_window()) else
-                   "one lecture is taking too long" if time.time() > self.until else
+                   "one lecture is taking too long" if time.monotonic() > self.until else
                    "" if on_ac_power() else "it is not on power")
             if why:
                 self._let_go(why)
@@ -324,35 +358,33 @@ class StayAwake:
 awake = StayAwake()
 
 
-# ---------------------------------------------------------------- data
+def draft_pass_works() -> bool:
+    """Whether the draft pass is running. This only asks about its lock: taken for a moment, it would turn away a run
+    that starts just then."""
+    try:
+        with open(LOCK_PATH) as lock:
+            asked = fcntl.fcntl(lock, fcntl.F_GETLK, struct.pack("qqihh", 0, 0, 0, fcntl.F_WRLCK, 0))
+        return struct.unpack("qqihh", asked)[3] != fcntl.F_UNLCK
+    except OSError:
+        return False
 
 
-@dataclass
-class Word:
-    text: str
-    start: float
-    end: float
-    guessed: bool = False  # True when the time was filled in, not measured by a model
-    confidence: float | None = None  # draft model's score, 0-1; null when the text was rewritten
-
-
-@dataclass
-class Segment:
-    speaker: str
-    start: float
-    end: float
-
-
-@dataclass
-class Turn:
-    speaker: str
-    start: float
-    end: float
-    text: str
-    words: list[Word] | None = None  # None: this turn has no word times
-    kept_draft: bool = False  # accurate pass failed; draft text kept, marked [unclear]
-    alias: bool = False       # vocab alias rewrote this turn's text
-    words_from: str | None = None  # draft, aligned, or accurate
+def each_draft(new: list[Path]):
+    """These drafts, then the ones made meanwhile. At night the draft pass can start at the same moment as the accurate
+    one. It can't start that again while it runs, and once both are done this Mac sleeps, so its drafts are waited for.
+    They are looked for after it has ended: until then it may still rename one."""
+    seen: set[Path] = set()
+    waited = 0.0
+    while True:
+        for j in new:
+            seen.add(j)
+            yield j
+        while waited < DRAFT_PATIENCE and in_night_window() and on_ac_power() and draft_pass_works():
+            time.sleep(DRAFT_WAIT)
+            waited += DRAFT_WAIT
+        new = [j for j in drafts() if j not in seen]
+        if not new:
+            return
 
 
 # ---------------------------------------------------------------- steps
@@ -5128,9 +5160,11 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None, force: bool = False
             log(f"accurate pass: {label} can't be used now, every draft waits: {check['detail']}")
             return 0
     done = 0
-    for j in waiting:
+    for j in each_draft(waiting):
         if limit is not None and done >= limit:
             break
+        if not force and client_rests(j, client):  # left out above
+            continue
         try:
             d = json.loads(j.read_text())
             audio = find_audio(d, audio_dirs)
@@ -5557,7 +5591,7 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
         log(f"accurate pass skipped: {VENV_PYTHON} missing (open Lectern, which installs it, or run install-accurate.sh)")
         return 1
     done = 0
-    for j in drafts():
+    for j in each_draft(drafts()):
         if limit is not None and done >= limit:
             break
         if not force and not (in_night_window() and on_ac_power()):
@@ -7646,6 +7680,7 @@ def main() -> int:
     #   transcribe_meetings.py --math [--dry-run]           spoken maths → LaTeX on transcripts already on disk
     #   transcribe_meetings.py --questions [--dry-run]      lecture transcripts keep other speakers only for questions
     #   transcribe_meetings.py --write-index                 rewrite Transcripts/index.json
+    import cloud_clients
     import models
     global ASR_MODEL
     models.activate()
@@ -7846,11 +7881,13 @@ def main() -> int:
         if not targets and not pending_import_jobs() and (wait <= 0 or time.time() + wait > deadline):
             if made:  # this agent has no ACCURATE_HOST; locally the nightly run waits for night
                 kick_accurate_pass()
-                awake.release(0 if models.accurate_id == "off" else AWAKE_HANDOVER)
+                awake.release(AWAKE_HANDOVER if models.accurate_id != "off" or cloud_clients.active("accurate") else 0)
             write_status()
             write_index()
             return 0
         if not targets:
+            if wait <= 0:   # what is left is a text import that fails, and that is no reason to stay awake
+                awake.release()
             time.sleep(wait + 1)
 
 

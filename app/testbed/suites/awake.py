@@ -1,4 +1,5 @@
 """Whether this Mac stays awake while a pass works at night, and only then. `held` asks macOS itself."""
+import fcntl
 import os
 import plistlib
 import re
@@ -12,6 +13,7 @@ from suites import remote
 
 DAY = {"NIGHT_START": "0", "NIGHT_END": "0"}
 QUICK = {**NIGHT, "AWAKE_CHECK": "0.1"}   # looks at the power and the clock all the time
+AT_NIGHT = {k: NIGHT[k] for k in ("NIGHT_START", "NIGHT_END")}
 KEEPS = ["PreventSystemSleep", "PreventUserIdleSystemSleep"]   # also with the lid shut; from dozing off with it open
 
 
@@ -20,6 +22,11 @@ def held(pid: int) -> list[str]:
     said = subprocess.run(["/usr/bin/pmset", "-g", "assertions"], capture_output=True, text=True).stdout
     found = re.findall(r"^ +pid \d+\(\w+\): \[\w+\] \S+ (\w+) named:.*\n(?:(?! +pid ).*\n)*?.*on behalf of Process ID (\d+)", said, re.M)
     return sorted(kind for kind, owner in found if int(owner) == pid)
+
+
+def kept(run) -> int:
+    """How often a finished run kept this Mac awake. The stand-in may be ended before it has noted its call."""
+    return run.stdout.count("keeping this Mac awake")
 
 
 def start(box: Box, *args, env=None, code: str = "", sleep: float = 60):
@@ -108,10 +115,88 @@ def night_over(box: Box):
 def hangs(box: Box):
     "A run by hand has no morning to end it, so a lecture that never finishes stops keeping this Mac awake."
     draft(box)
-    run = start(box, "--force", env=DAY, code="import time\nt.AWAKE_HOURS = 3 / 3600")
+    hours_later = box.root / "hours later"
+    run = start(box, "--force", env=DAY, code=f"""from pathlib import Path
+import time
+clock, later = time.monotonic, Path({str(hours_later)!r})
+time.monotonic = lambda: clock() + 5 * 3600 * later.exists()""")
     awake(box, run, "at first")
+    hours_later.touch()
     asleep(box, run, "after the limit")
     same(run.poll(), None, "exit code: the lecture goes on")
+
+
+@case("awake", "slept-through")
+def slept_through(box: Box):
+    "A lecture that was interrupted by a day's sleep keeps this Mac awake again the next night: the limit counts only the time it was up."
+    draft(box)
+    next_night = box.root / "next night"
+    run = start(box, code=f"""from pathlib import Path
+import time
+clock, later = time.time, Path({str(next_night)!r})
+time.time = lambda: clock() + 23 * 3600 * later.exists()""")
+    awake(box, run, "the first night")
+    box.plan("pmset", {"ac": False})
+    asleep(box, run, "unplugged")
+    next_night.touch()
+    box.plan("pmset", {"ac": True})
+    awake(box, run, "the next night")
+
+
+@case("awake", "waits-for-the-draft-pass")
+def waits_for_drafts(box: Box):
+    "Both passes start at 1:30. The accurate one does last night's draft, waits for the draft pass, and does what that made too, all in one go."
+    last_night, today = draft(box, "2026-11-03 09.00 First"), "2026-11-04 09.00 Second"
+    lock = open(box.caches / "meeting-transcriber.lock", "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)   # as the draft pass does from its start to its end
+    run = start(box, sleep=0, code="t.DRAFT_WAIT = 0.1")
+    box.until("last night's draft was not done", lambda: load_json(last_night)["status"] == "accurate")
+    new = draft(box, today)
+    time.sleep(1)
+    same((load_json(new)["status"], held(run.pid)), ("draft", KEEPS), "while the draft pass works: its new draft, and what macOS holds")
+    lock.close()
+    same((run.wait(30), load_json(new)["status"]), (0, "accurate"), "exit code and the new draft")
+    asleep(box, run, "after the run")
+
+
+@case("awake", "draft-pass-hangs")
+def draft_pass_hangs(box: Box):
+    "A draft pass that never ends does not keep the accurate one waiting all night: it does what is there, and lets go of this Mac."
+    draft(box)
+    with open(box.caches / "meeting-transcriber.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        run = start(box, sleep=0, code="t.DRAFT_WAIT, t.DRAFT_PATIENCE = 0.1, 1")
+        same(run.wait(30), 0, "exit code")
+        asleep(box, run, "after the run")
+
+
+@case("awake", "cloud-looks-again")
+def cloud_looks_again(box: Box):
+    "A draft that is made while a cloud client works on another one is sent in the same run."
+    said = [turn(0, 2, "We define limits.")]
+    draft(box, "2026-11-03 09.00 First", turns=said)
+    j = draft(box, "2026-11-04 09.00 Second", turns=said)
+    j.rename(j.with_suffix(".later"))
+    with Cloud(box, ["We defined limits."]):
+        box.python(f"""import transcribe_meetings as t
+real, second = t.upgrade_cloud, Path({str(j)!r})
+def send(j, audio):
+    if not second.exists():
+        second.with_suffix(".later").rename(second)
+    return real(j, audio)
+t.upgrade_cloud = send
+sys.argv[0] = "transcribe_meetings.py"
+sys.exit(t.main())""", "--nightly", env=QUICK)
+    same(load_json(j)["status"], "accurate", "the lecture that came later")
+
+
+@case("awake", "draft-pass-by-day")
+def not_by_day(box: Box):
+    "A run by hand by day does not wait for the draft pass."
+    draft(box)
+    with open(box.caches / "meeting-transcriber.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        night(box, "--force", env=DAY, timeout=30)
 
 
 for name, env, ac, args, holds in (
@@ -124,8 +209,7 @@ for name, env, ac, args, holds in (
         "This Mac is kept awake on power only, and by day only for a run that was asked for."
         draft(box)
         box.plan("pmset", {"ac": ac})
-        night(box, *args, env=env)
-        same(len(box.calls("caffeinate")), int(holds), "times it was kept awake")
+        same(kept(night(box, *args, env=env)), int(holds), "times it was kept awake")
 
 
 @case("awake", "nothing-to-do")
@@ -150,37 +234,61 @@ for name, env, holds in (("by-night", {}, True), ("by-day", DAY, False)):
         "For a cloud client this Mac prepares and sends the sound itself. At night it is kept awake for that, by day it is left alone."
         j = draft(box, turns=[turn(0, 2, "We define limits.")])
         with Cloud(box, ["We defined limits."]):
-            night(box, env=env)
-        same((load_json(j)["status"], len(box.calls("caffeinate"))), ("accurate", int(holds)), "the lecture, and times it was kept awake")
+            run = night(box, env=env)
+        same((load_json(j)["status"], kept(run)), ("accurate", int(holds)), "the lecture, and times it was kept awake")
 
 
-def inbox(box: Box, accurate: str, **env) -> list[list[str]]:
-    """One run of the draft pass over a new recording. Returns how caffeinate was called, without the process number."""
+def inbox(box: Box, accurate: str, **env):
+    """One run of the draft pass over a new recording."""
     tone(box.inbox / "2026-11-04 14.10 Calculus.m4a", 2)
-    box.pipeline(env={"MODEL_FAST": "v2", "MODEL_ACCURATE": accurate, "SETTLE_SECONDS": "0", "CLASSIFIER": "off", "NOTES": "0", **env})
+    run = box.pipeline(env={"MODEL_FAST": "v2", "MODEL_ACCURATE": accurate, "SETTLE_SECONDS": "0", "CLASSIFIER": "off", "NOTES": "0", **env})
     same(box.files(box.inbox), [], "still in the Inbox")
-    return [c["argv"][:3] + c["argv"][3:] * (c["argv"][2] == "-t") for c in box.calls("caffeinate")]
+    return run
 
 
 @case("awake", "overnight-draft")
 def overnight_draft(box: Box):
     "An overnight draft keeps this Mac awake too, and three minutes longer when the accurate pass comes next."
-    calls = inbox(box, "cohere2", TRANSCRIBE_WHEN="overnight", **{k: NIGHT[k] for k in ("NIGHT_START", "NIGHT_END")})
+    inbox(box, "cohere2", TRANSCRIBE_WHEN="overnight", **AT_NIGHT)
     box.until("the handover was not noted", lambda: len(box.calls("caffeinate")) == 2)
-    same(sorted(c["argv"][2:3] for c in box.calls("caffeinate")), [["-t"], ["-w"]], "how caffeinate was started")
-    expect(["-i", "-s", "-t", "180"] in [c["argv"] for c in box.calls("caffeinate")], f"no handover of 180 s: {calls}")
+    first, then = sorted(box.calls("caffeinate"), key=lambda c: c["argv"][2] == "-t")
+    same((first["argv"][:3], then["argv"]), (["-i", "-s", "-w"], ["-i", "-s", "-t", "180"]), "how caffeinate was started")
+    expect(first["group"] != then["group"], "launchd would end the handover with the draft: both are in one process group")
+
+
+@case("awake", "overnight-draft-then-cloud")
+def overnight_draft_then_cloud(box: Box):
+    "The accurate model is off, but a cloud client does the accurate pass: this Mac stays awake for it as well."
+    with Cloud(box, []):
+        inbox(box, "off", TRANSCRIBE_WHEN="overnight", **AT_NIGHT)
+    box.until("no handover", lambda: ["-i", "-s", "-t", "180"] in [c["argv"] for c in box.calls("caffeinate")])
+
+
+@case("awake", "overnight-draft-beside-a-broken-import")
+def beside_a_broken_import(box: Box):
+    "A text import that keeps failing does not keep this Mac awake once the recordings are done."
+    box.plan("caffeinate", {"real": True})
+    text = box.write("meetings/Inbox/Week 1.txt", "")
+    box.json("meetings/Inbox/Week 1.lectern-import.json", {"title": "Week 1", "source": "auto", "transcript": str(text), "summary": None, "extras": []})
+    tone(box.inbox / "2026-11-04 14.10 Calculus.m4a", 2)
+    run = box.start([RUN.python, PIPELINE], env={**QUICK, "TRANSCRIBE_WHEN": "overnight", "MODEL_FAST": "v2", "SETTLE_SECONDS": "0"})
+    box.until("the recording was not done", lambda: "Calculus" in "".join(box.files(box.transcripts)), 30)
+    asleep(box, run, "after the last recording")
+    expect("keeping this Mac awake" in run.said.read_text(), "it was never held")
 
 
 @case("awake", "overnight-draft-only")
 def overnight_draft_only(box: Box):
     "With the accurate pass off nothing comes next, so this Mac may sleep right after the draft."
-    same(inbox(box, "off", TRANSCRIBE_WHEN="overnight", **{k: NIGHT[k] for k in ("NIGHT_START", "NIGHT_END")}), [["-i", "-s", "-w"]], "how caffeinate was started")
+    run = inbox(box, "off", TRANSCRIBE_WHEN="overnight", **AT_NIGHT)
+    same((kept(run), "this Mac may sleep again: the pass is done" in run.stdout), (1, True), "times it was kept awake, and whether it was let go")
+    expect("-t" not in [a for c in box.calls("caffeinate") for a in c["argv"]], "a handover, though nothing comes next")
 
 
 @case("awake", "draft-by-day")
 def draft_by_day(box: Box):
     "A draft that is made soon after the class takes a minute, and leaves the Mac's sleep alone."
-    same(inbox(box, "cohere2", TRANSCRIBE_WHEN="soon"), [], "how caffeinate was started")
+    same((kept(inbox(box, "cohere2", TRANSCRIBE_WHEN="soon")), box.calls("caffeinate")), (0, []), "times it was kept awake")
 
 
 @case("awake", "starts-at-the-wake")

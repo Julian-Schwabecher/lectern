@@ -18,7 +18,7 @@ def called(tool: str, stdin=None) -> int:
         fcntl.flock(f, fcntl.LOCK_EX)
         f.seek(0)
         before = sum(1 for _ in f)
-        f.write(json.dumps({"argv": sys.argv[1:], "stdin": stdin, "env": keep, "cwd": os.getcwd()}) + "\n")
+        f.write(json.dumps({"argv": sys.argv[1:], "stdin": stdin, "env": keep, "cwd": os.getcwd(), "group": os.getpgrp()}) + "\n")
     return before
 
 
