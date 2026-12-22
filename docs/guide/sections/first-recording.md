@@ -1,9 +1,3 @@
-<!--
-  Writer: this file is the source for first-recording.html.
-  Fill the headings, remove the waiting note, then run:
-    python3 tools/build_docs.py
--->
-
 # First recording
 
 Record one short lecture from the menu bar and read the draft.

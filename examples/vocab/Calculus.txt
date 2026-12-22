@@ -4,14 +4,14 @@
 # Format: one term per line.
 #   Term
 #   Term: misheard version, another misheard version
-# The term alone boosts recognition of that word. Anything after the ":" is a known
-# mis-hearing that is ALWAYS replaced with the term, so only list aliases that would
-# never be a correct word in this class.
+# A term alone helps Lectern tell this class from the others. Anything after the ":" is
+# a known mis-hearing that is ALWAYS replaced with the term, so only list versions that
+# would never be a correct word in this class. A comment needs a line of its own.
 #
 # @match:  other names in recording titles and calendar events that mean this class
 #          (a nickname, the course code). The first course code is shown in reminders.
 # @about:  one line on the course, for telling classes apart.
-# @folder: where a copy of each transcript goes (optional).
+# @folder: the class's folder for lectures (optional). Transcripts are copied there.
 # @remind: lectures, or lectures, tutorials: which calendar events get a record reminder.
 
 @match: Calc, MATH101, Calculus

@@ -15,8 +15,9 @@ Each lecture has `<name>.json` beside `<name>.md` and `<name>.srt`, in `Meetings
 
 - Read `<name>.json`. It is always the newest version of the lecture.
 - Skip `<name>.fast.json`. It is the draft, kept for comparison after the accurate pass replaced it.
-- Other `.json` files in those folders (`<name>.marks.json`, `notices.json`, …) are not transcripts.
-  A transcript is the file that has `schema_version` (or, before version 1, `turns`).
+- Other `.json` files are not transcripts, such as `<name>.marks.json` beside the recording and
+  `notices.json` in `Meetings/`. A transcript is a file that has `schema_version` (or, before
+  version 1, `turns`).
 - `Transcripts/index.json` lists the current lectures. Other tools can read it instead of walking folders.
 - While a lecture is still recording, `Meetings/live-draft.json` is the live handoff.
 
@@ -27,6 +28,8 @@ on `id`, not on the file name.
 
 ## Fields every version-1 transcript has
 
+The last three, `all_turns`, `math_version` and `deck`, are there only when they apply.
+
 | Field | Type | Meaning |
 |---|---|---|
 | `schema_version` | integer | `1`. See [Versioning](#versioning) |
@@ -34,7 +37,7 @@ on `id`, not on the file name.
 | `ready` | boolean | `true` when this file is the finished transcript |
 | `id` | string (UUID) | Stable lecture id. The same through the draft, the accurate pass, renames and redos |
 | `title` | string | The file name without its date and start time |
-| `started_at` | string or `null` | The date and time in the file name, local, no offset (`2026-11-04T14:10:00`). `null` when the name has no date |
+| `started_at` | string or `null` | The date and time in the file name, local, no offset (`2026-11-04T14:10:00`). Midnight when the name has a date but no time, `null` when it has no date |
 | `kind` | `"class"`, `"one-off"` or `"unsorted"` | What `class` is: a course, a one-off folder (`@noclass`), or none |
 | `class` | string or `null` | The class it was filed under (a vocab file's name). `null` when it stayed unsorted |
 | `source` | string | File name of the recording that was transcribed |
@@ -43,10 +46,11 @@ on `id`, not on the file name.
 | `asr_model` | string | Draft model that ran |
 | `accurate_model` | string | Accurate-pass choice, or `off` |
 | `audio` | string or `null` | Meetings-relative path after processing (`Processed/…`), or an absolute path outside Meetings |
-| `speakers` | array of strings | Speaker labels, in the order the transcript introduces them |
+| `speakers` | array of strings | The labels used in `turns`: `Instructor` first when there is one, then the others by number |
 | `turns` | array | The transcript Lectern shows. Each turn has `speaker`, `start`, `end`, `text`, and `words`. Spoken maths may also carry `math` and `math_spans`. On a lecture, what students say is left out unless it is a question |
 | `all_turns` | array | Everything that was said, in the same shape as `turns` but without `math`. Present only when `turns` leaves speech out |
 | `math_version` | integer | Present after the maths pass. `turns[].text` stays the spoken words |
+| `deck` | array of strings | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
 
 Read `status` and `ready` rather than inferring them from `engine` or from a `.fast.json` beside the file.
 
@@ -54,8 +58,8 @@ Read `status` and `ready` rather than inferring them from `engine` or from a `.f
 
 | `status` | `ready` | Meaning |
 |---|---|---|
-| `draft` | `false` | Fast draft. The accurate pass is still due. `.fast.json` stays `draft` |
-| `draft-only` | `true` | The accurate pass is off, so the draft is the finished transcript |
+| `draft` | `false` | Fast draft. The accurate pass is still due. `.fast.json` stays `draft`, and so does a draft written before the accurate pass was turned off |
+| `draft-only` | `true` | The accurate pass is off, so the draft is the finished transcript. Imported text without a recording always says this |
 | `accurate` | `true` | The accurate pass wrote this file |
 
 ## Versioning
@@ -64,7 +68,7 @@ Read `status` and `ready` rather than inferring them from `engine` or from a `.f
 - A new field does not raise the number. Read the fields you know and ignore the rest.
 - Lectern 0.0.18 left the number at `1`. `turns` is still the transcript Lectern shows, and a file whose `turns` leaves speech out carries `all_turns`. A tool that needs every word reads `all_turns` when it is there, and `turns` when it is not.
 - If the number is higher than the one your tool was written for, stop or warn rather than guess.
-- A file with no `schema_version` was written before the format was versioned.
+- A file with no `schema_version` was written before the format was versioned. Lectern also writes the number into such a file when it renames the lecture or keeps it as `.fast.json`, without adding the fields it lacks. So check that a field is there before you use it.
 
 `pipeline` is the accurate-pass version, not the format version.
 
@@ -80,4 +84,4 @@ The Markdown and SRT stay spoken. Lectern shows `math` as notation. Tools that w
 
 ## Attached slides
 
-When a PDF or PowerPoint deck is attached to the recording, the transcript JSON may carry `deck`: the original file names. `slides` still holds the marker lines. Both keys are omitted when they do not apply.
+When a PDF or PowerPoint deck is attached to the recording, `deck` has the original file names. `slides` has the marker lines, from an attached deck or, after the accurate pass, from the course's PDFs. Both keys are omitted when they do not apply.

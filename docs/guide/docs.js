@@ -57,9 +57,17 @@
   function hitsFor(q) {
     var terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!terms.length) return [];
-    return index.filter(function (item) {
-      return terms.every(function (term) { return item.q.indexOf(term) !== -1; });
-    }).slice(0, 8);
+    function has(text) {
+      return terms.every(function (term) { return text.indexOf(term) !== -1; });
+    }
+    // The page with this title comes first, then the words in a title, in a heading, in the text.
+    function rank(item) {
+      var title = item.title.toLowerCase();
+      return title === terms.join(" ") ? 0 : has(title) ? 1 : has(item.h) ? 2 : 3;
+    }
+    return index.filter(function (item) { return has(item.q); })
+      .sort(function (a, b) { return rank(a) - rank(b); })
+      .slice(0, 8);
   }
   function render(q) {
     q = q.trim();

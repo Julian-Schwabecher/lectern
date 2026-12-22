@@ -56,13 +56,15 @@
 <p class="lede">Bring lectures over from Otter and the other transcription apps.</p>
 <details class="toc-inline"><summary>On this page</summary><a href="#transfer-import">Transfer / Import</a>
 <a href="#supported-exports">Supported exports</a>
+<a class="sub" href="#zoom">Zoom</a>
 <a href="#dropping-files-into-the-inbox">Dropping files into the Inbox</a>
 <a href="#what-lectern-keeps">What Lectern keeps</a></details>
 <p>Lectern&#x27;s own transcript stays the source of truth. Imported text is kept beside it for pairing, dates, keywords, and comparison. The export folder is not rewritten. If the export has audio, Lectern re-transcribes it on this Mac.</p>
 <p>A plain recording with no companion transcript can be dropped anywhere on the main window. See <a href="recording.html">Recording</a>. How a filed lecture is named is on <a href="transcripts.html">Transcripts</a>.</p>
 <h2 id="transfer-import">Transfer / Import</h2>
 <p><strong>Settings → Integrations → Transfer / Import</strong>.</p>
-<ol><li>Leave <strong>Source</strong> on <strong>Automatic</strong>, or pick the app if the guess is wrong. Automatic reads the file names and the transcript.</li><li>Drop a folder or zip on <strong>Drop an export here</strong>, or click <strong>Choose…</strong> and pick a folder, zip, or set of files.</li><li>Check the preview: detected source, each lecture&#x27;s date, audio, and transcript, and any unmatched files.</li><li><strong>Skip</strong> a row to leave it out. <strong>Include</strong> puts it back. If a transcript is unmatched, <strong>Pair transcript…</strong> attaches it.</li><li>Click <strong>Import</strong>. Lectern copies the files into the Inbox and starts the usual transcription.</li></ol>
+<ol><li>Leave <strong>Source</strong> on <strong>Automatic</strong>, or pick the app if the guess is wrong. Automatic reads the file names and the transcript.</li><li>Drop a folder or zip on <strong>Drop an export here</strong>, or click <strong>Choose…</strong> and pick a folder, zip, or set of files.</li><li>Check the preview: detected source, each lecture&#x27;s date, audio, and transcript, and any unmatched files.</li><li><strong>Skip</strong> a row to leave it out. <strong>Include</strong> puts it back.</li><li>Click <strong>Import</strong>. Lectern copies the files into the Inbox and starts the usual transcription.</li></ol>
+<p>The transcriber matches a transcript to its recording by file name, such as <code>Calc.m4a</code> and <code>Calc_transcript.docx</code>. If the preview shows a transcript as unmatched, rename it that way and drop the export again. <strong>Pair transcript…</strong> joins the two in the preview only: under another name, the text stays in the Inbox unused.</p>
 <p>Lectern still transcribes the audio. The original text is kept beside our transcript.</p>
 <p>If the export has audio, Lectern re-transcribes it. If it only has text, the imported text becomes a lecture you can still file and read, and the assistant says there is no audio to re-transcribe. Audio with no transcript is a normal Inbox recording.</p>
 <p>Speed is about 80 s per 47-minute lecture on an M3, so 10 hours of audio takes roughly 20 minutes.</p>
@@ -72,9 +74,11 @@
 <p>Otter exports look like this. Other apps pair the same way, including repeats with <code> (1)</code>:</p>
 <pre><code>Calc_otter_ai.mp3        Calc_transcript.docx        Calc_summary.txt
 Calc_otter_ai (1).mp3    Calc_transcript (1).docx    Calc_summary (1).txt</code></pre>
+<h3 id="zoom">Zoom</h3>
+<p>Zoom gives the files of every meeting the same names, such as <code>audio_only.m4a</code> and <code>meeting_saved_closed_caption.txt</code>, and those two do not pair. Rename both after the lecture first, for example <code>2026-09-25 14.00 Calculus.m4a</code> and <code>2026-09-25 14.00 Calculus_transcript.txt</code>. Import one meeting at a time.</p>
 <h2 id="dropping-files-into-the-inbox">Dropping files into the Inbox</h2>
 <p>You can still drop files straight into <code>Meetings/Inbox</code> (the default is <code>iCloud Drive/Meetings/Inbox</code>). The transcriber pairs companion files by name, the same way Transfer / Import does.</p>
-<p>If the files are already on the Mac, you can skip the iCloud upload:</p>
+<p>If the files are already on the Mac, you can skip the iCloud upload and <a href="settings.html#running-a-script-by-hand">run the script by hand</a>:</p>
 <pre><code class="language-sh">./transcribe_meetings.py ~/Downloads/otter/
 ./transcribe_meetings.py --from zoom ~/Downloads/zoom-export
 ./transcribe_meetings.py --preview-import ~/Downloads/otter/</code></pre>
@@ -91,6 +95,7 @@ Calc_otter_ai (1).mp3    Calc_transcript (1).docx    Calc_summary (1).txt</code>
   <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
 <a href="#transfer-import">Transfer / Import</a>
 <a href="#supported-exports">Supported exports</a>
+<a class="sub" href="#zoom">Zoom</a>
 <a href="#dropping-files-into-the-inbox">Dropping files into the Inbox</a>
 <a href="#what-lectern-keeps">What Lectern keeps</a></aside>
 </div>

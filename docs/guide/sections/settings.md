@@ -1,8 +1,8 @@
 # Settings
 
-Every choice in Set up…, More settings…, and Advanced settings….
+Every setting: where it is in the app, what it does, and its default.
 
-Every setting is in the app. `install.sh` takes none. **Lectern → Settings…** (⌘,) opens a window with five panes:
+Every setting is in the app, except three that Lectern reads only when it starts; those are under [Advanced settings…](#advanced-settings). `install.sh` takes none. **Lectern → Settings…** (⌘,) opens a window with five panes:
 
 - **General**: the menu bar, the app icon, **Set up…**, **More settings…**, **Advanced settings…**, updates, factory reset, and the folders
 - **Recording**: the microphone, the shortcut, the record reminder, and how lectures are named
@@ -18,7 +18,7 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 
 | In the app | Variable | Default |
 |---|---|---|
-| Where should recordings go? | `MEETINGS_DIR` | iCloud Drive/Meetings, or any folder you choose in iCloud Drive. Any synced folder works, e.g. Dropbox, Google Drive or Syncthing (use this for Android) |
+| Where should recordings go? | `MEETINGS_DIR` | iCloud Drive/Meetings. Any other folder works too, such as one that Dropbox, Google Drive or Syncthing keeps in sync |
 | Which model? (and Settings → Models) | `models.json` choice; `ASR_MODEL` / `ACCURATE_MODEL` only without one | the pair recommended for this Mac |
 | Cloud clients (Settings → Models) | `cloud-clients.json` | none: both passes stay on this Mac |
 
@@ -40,7 +40,7 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 | An always-on machine | `ACCURATE_HOST` | empty: this Mac, overnight |
 | When this Mac is asleep | `NIGHT_START` / `NIGHT_END` (`0`/`0` = fast drafts only), the 1:30 wake | `1` / `7`, no wake |
 | Claude → Sort recordings with Claude Haiku | `CLASSIFIER` | `rules`: timetable and word lists only, nothing leaves the Mac. Ticked: `haiku`, falling back to the rules |
-| Claude → Write study notes | `NOTES` | `0` |
+| Claude → Write study notes | `NOTES` | `0`. Ticked: `1`, for lectures of 10 minutes or longer in a class with an `@folder:` line |
 
 **When should a recording be transcribed?** is the fast draft:
 
@@ -54,7 +54,7 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 
 **Class schedule** is **Use my calendar**, **Not yet**, or **No classes**. Reminders are covered on [Schedule and reminders](schedule.html). **Word lists from course files** can start a class list from a syllabus, slides, or notes; the files themselves are on [Classes and word lists](classes.html).
 
-Both Claude boxes are off until you tick them. Sorting sends about 1,000 words of an unsorted transcript to Claude Haiku through the Claude Code CLI. Study notes send the transcript's text. Check your school's rules before turning either on.
+Both Claude boxes are off until you tick them, and both need the Claude Code CLI (`claude`) on this Mac. Sorting sends about 1,000 words of an unsorted transcript, and a short description of each of your classes, to Claude Haiku. Study notes send the whole transcript to Claude Sonnet. [Privacy](privacy.html) lists everything that goes with them. Check your school's rules before turning either on.
 
 ## General and Recording
 
@@ -87,7 +87,7 @@ These choices are kept with the app's own preferences, not in the agents or `set
 | `LIVE_DRAFT` | `1` | `0` = do not draft while recording. The draft then starts after Stop, as before |
 | `LIVE_CHUNK_S` | `90` | Seconds of new audio before the live draft bursts through the next stretch. A value over 30 is rounded up to the next multiple of 30. Below 30 the words come sooner, from shorter windows, and more of them are wrong |
 | `VOCAB_MIN_SIM` | `0.85` | How closely a heard word must match a vocab term before it's swapped |
-| `SLIDE_TERMS` | `0` | `1` = add the matched slides' distinctive words to the accurate model's hotwords |
+| `SLIDE_TERMS` | `0` | `1` = give the accurate model the distinctive words of the course slides that match a lecture. Only Qwen3-ASR and cloud clients take such hints. A deck you attached always adds its words |
 | `CLASSIFY_MARGIN` | `2.0` | (Rules) How clearly the best class must beat the runner-up before a file is auto-sorted by content |
 | `CLASSIFY_MIN_SCORE` | `0.8` | The least a class must score at all before a file is auto-sorted into it |
 | `CLASSIFY_BREADTH` | `10` | Different class terms that must be heard for a full score |
@@ -105,7 +105,35 @@ These choices are kept with the app's own preferences, not in the agents or `set
 | `DRAFT_DAYS` | `3` | (Watchdog) Days a lecture may stay a fast draft |
 | `REPEAT_HOURS` | `6` | (Watchdog) Hours between repeat notifications for the same problem (drafts: 24) |
 
-The Advanced settings… window groups the knobs as Transcription, Sorting into classes, Claude, GPU machine, and Watchdog. `LIVE_DRAFT` and `LIVE_CHUNK_S` are in the table above and still work as environment variables. Watchdog thresholds are also on [Troubleshooting](troubleshooting.html).
+The window groups these as Transcription, Sorting into classes, Claude, GPU machine, and Watchdog. `VOCAB_MIN_SIM` only changes drafts written by Parakeet. What each watchdog threshold is for is on [Troubleshooting](troubleshooting.html).
+
+`LIVE_DRAFT`, `LIVE_CHUNK_S`, and `CANVAS_MCP_URL` (see [Schedule and reminders](schedule.html)) are not in the window. Lectern reads them when it starts. Quit Lectern, then open it from Terminal with the one you want:
+
+```sh
+open --env LIVE_DRAFT=0 -a Lectern
+```
+
+It applies until you quit Lectern again.
+
+## Running a script by hand
+
+You rarely need this. A file dropped on the window is transcribed by itself, and **Run now** on **Activity** starts the accurate pass.
+
+The scripts are inside the app. Paste these lines into a new Terminal window. After that, every `./transcribe_meetings.py` and `./watchdog.sh` command in these docs works in that window as printed.
+
+```sh
+cd /Applications/Lectern.app/Contents/Resources/Pipeline
+export PATH="$HOME/Library/Application Support/Lectern/runtime/python/bin:$PATH"
+export MEETINGS_DIR="$HOME/Library/Mobile Documents/com~apple~CloudDocs/Meetings"
+export CLASSIFIER=rules NOTES=0
+```
+
+- The first line goes to the scripts. A Lectern you built yourself is in `~/Applications/Lectern.app`.
+- The second puts Lectern's own Python first.
+- The third is the folder you chose in **Set up…**. This is the default one.
+- The last keeps Claude off in this window. In 0.0.18 a script run by hand does not know which Claude boxes you ticked: without this line it sorts and writes study notes with Claude whenever the `claude` command is installed.
+
+The models, the cloud clients, and the naming scheme need no line. The scripts read those choices themselves.
 
 For one run by hand, the scripts still read environment variables: `MODEL_FAST` / `MODEL_ACCURATE` override the saved model choice (a menu id such as `cohere-nano`, `cohere2`, `v2`, `qwen17-8bit`, `off`), and any variable above works the same way. What you don't set is taken from the overnight agent Lectern installed, so a run by hand uses your meetings folder and follows the two Claude boxes. Up to 0.0.18 it did not. On a Mac without Lectern's agents the script's own defaults hold, and with those both Claude boxes count as ticked: put `CLASSIFIER=rules NOTES=0` in front of the command to keep everything on the Mac.
 
@@ -123,7 +151,8 @@ To transcribe a file by hand, without moving it anywhere:
 | Model pair | `~/Library/Application Support/Lectern/models.json` |
 | Cloud clients | `~/Library/Application Support/Lectern/cloud-clients.json`; keys in `cloud-keys.json` (mode 0600) |
 | Naming scheme | `~/Library/Application Support/Lectern/naming.json` |
-| App icon, hotkeys, menu bar, reminder, audio | the app's own preferences |
+| App icon, hotkeys, menu bar, reminder, audio, class colours | the app's own preferences |
 | Canvas token | `~/Library/Application Support/Lectern/canvas-token.json` (readable only by you) |
+| Google Calendar sign-in | `~/Library/Application Support/Lectern/google-calendar-tokens.json` (readable only by you) |
 
 A re-install keeps an existing agent's settings and refreshes only its program paths. Choices saved in Set up… or More settings… before the agents existed are applied to them.

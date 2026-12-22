@@ -12,7 +12,7 @@ Open **Settings → Models** (⌘,). The page shows this Mac's chip, memory, and
 
 - **8 GB** uses Cohere Nano for both passes. The second pass then gets about as many words wrong as the draft: 12.5% against 12.3% on 17 real lectures ([Accuracy](accuracy.html)).
 - **16 GB** and **24 GB** use Nano for the draft and Cohere 2.0 overnight.
-- A GPU host uses 2.0 when the GPU has 8 GB, and Nano when it has 4 GB.
+- With a GPU host, Lectern recommends Cohere 2.0, which needs about 8 GB of GPU memory. It does not check the GPU: for one with 4 GB, choose Cohere Nano yourself.
 
 **Use recommended** applies that pair. An 8 GB Mac can run the Nano draft and the Nano accurate pass. 16 GB fits Cohere Transcribe 2.0 overnight.
 
@@ -22,7 +22,9 @@ The choice is saved to `~/Library/Application Support/Lectern/models.json`. The 
 
 ## Draft and accurate marketplaces
 
-The draft marketplace is the fast pass, minutes after a recording. Nano covers 14 languages. Parakeet v2 is for clean English. Ultra is for when the lecture is not English. 110M or Redux is for a Mac that is short on memory or disk.
+The draft marketplace is the fast pass, minutes after a recording. Nano is the default. Parakeet v2 is for clean English. Ultra is for when the lecture is not English. 110M or Redux is for a Mac that is short on memory or disk.
+
+**Lectures that are not in English.** Lectern asks Cohere, Qwen3-ASR, and cloud clients for English, whatever languages they know. For another language, choose one of the 25-language Parakeet drafts (Ultra, v3, or Redux) and set the accurate pass to **Off**. The choice is for all your lectures, not per class.
 
 The accurate marketplace is the overnight pass, including **Off**. Off keeps the draft as the transcript, and the watchdog does not call a draft late. Each row says whether the model fits this machine. **Use** picks that model for its task.
 
@@ -60,7 +62,7 @@ Speaker labels are chosen in Advanced settings…: pyannote community-1 by defau
 
 **Lecture naming** is Qwen3-0.6B. That is a text model. Qwen3-ASR is a speech model on the accurate marketplace. **Download** fetches the 4-bit MLX build (`mlx-community/Qwen3-0.6B-4bit`, about 335 MB) and mlx-lm if needed. The first lecture that needs a name may also download it.
 
-After a transcript exists, the model reads the lecture on this Mac, with thinking off, and writes a 2–6 word topic. That topic is appended only when the current name is generic. Nothing leaves the Mac. If the model is missing or fails, the current naming stays, and transcription is not blocked.
+After a transcript exists, the model reads the lecture on this Mac, with thinking off, and writes a 2–6 word topic. That topic is appended only when the current name is generic. Nothing leaves the Mac. If the model is missing or fails, the lecture is transcribed all the same, without a topic.
 
 **Naming scheme** on the same page picks Current, a strict default, or a custom name. **Settings → Recording → Naming scheme** opens the editor for the same choice. See [Transcripts](transcripts.html).
 

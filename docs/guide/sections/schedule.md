@@ -1,9 +1,3 @@
-<!--
-  Writer: this file is the source for schedule.html.
-  Fill the headings, remove the waiting note, then run:
-    python3 tools/build_docs.py
--->
-
 # Schedule and reminders
 
 Give Lectern a timetable so it can name lectures and remind you to record.
@@ -18,9 +12,9 @@ Every class has one colour, in the sidebar, the lecture list, and the week. To c
 
 At launch and every 6 hours, Lectern reads the next 14 days of the calendars in the macOS Calendar app (iCloud, Google, Exchange: whatever you have added there). It asks for access once. A class you move or cancel is followed.
 
-An event counts when its title is a vocab class's `@match:` name, like `Calc` or `MATH101` (a lecture; `Calc Lecture` too), or that plus `Tut`/`Tutorial` (a tutorial, kept only when the class's vocab file has `@remind: lectures, tutorials`). `Calc Lab`, `Physics Practical`, `Calc Office hours`, all-day events, and cancelled events are left out.
+An event counts when its title is a vocab class's `@match:` name, like `Calc` or `MATH101` (a lecture; `Calc Lecture` too), or that plus `Tut`/`Tutorial` (a tutorial, kept only when the class's vocab file has `@remind: lectures, tutorials`). `Calc Lab`, `Physics Practical`, `Calc Office hours`, all-day events, and cancelled events are left out. The recording is named after the class, not after the event (`Calc` → `Calculus`).
 
-A title that names a one-off recording already made with **One-off recording** (a `Vocab/<name>.txt` with `@noclass`) is kept as that event. The recording is named after that vocab class (`Calc` → `Calculus`).
+An event that is not a class counts once it has a word list of its own: `Vocab/<name>.txt` with the line `@noclass`. It keeps its own name. See [One-off recordings](recording.html#one-off-recordings).
 
 The last schedule is cached in `~/Library/Application Support/Lectern/classes.json`. Ended slots from this calendar month and the previous month stay in `past-classes.json`, so a missed class is still listed after the forward cache moves on. If the calendar cannot be read, the cache stays. If Calendar access was refused, allow Lectern in System Settings → Privacy & Security → Calendars.
 
@@ -40,7 +34,7 @@ A drop works the same on every page: audio or video goes into the Inbox; a photo
 
 Lectern reads the courses it knows (a code like `MATH101`, or a name from that class's `@match:` list) and a start time. Labs, practicals, studios, and tutorials you did not ask for are left out, same as the calendar. If nothing is recognised, Lectern says so and looks for a course it knows together with a start time.
 
-The next 14 days are kept, and the file is read again every 6 hours, so a weekly timetable moves forward and later dates in a term list come up on their own.
+The next 14 days are kept. Lectern saves a copy of what it read and goes through it again every 6 hours, so a weekly timetable moves forward and later dates in a term list come up on their own. If the timetable itself changes, upload it again.
 
 A successful import opens **Lecture schedule**. That window lists the classes it detected and the week. You can set **Start of classes** and **End of classes**. Reminders wait until the start, and the uploaded schedule stops after the end. Click a cell to correct a lecture the photo got wrong, or to add one it missed. After that window closes, **Show** on the **Lecture schedule** row under **Timetable** opens it again.
 
@@ -58,7 +52,7 @@ The banner makes no sound, does not take the keyboard from your notes, and close
 
 Log lines start with `record-reminder:` in `~/Library/Logs/meeting-transcriber.log`.
 
-To show a sample banner for 20 seconds:
+To show a sample banner for 20 seconds, quit Lectern, then run this in Terminal:
 
 ```sh
 open -a Lectern --args --test-reminder
@@ -72,7 +66,7 @@ A missed class is a timetable slot that has already ended and has no matching le
 
 **Missed** is a calendar month. Days with a missed class are marked. Click a day to see those classes. The arrows above the calendar move between this month and last month, and the count beside them is for the month shown. Labs, practicals, office hours, cancelled events, and all-day events stay out, same as the rest of the timetable. Tutorials count only when that class's vocab file has `@remind: lectures, tutorials`. Named one-off events that already get a record reminder count too.
 
-A recording matches when the `lecture.slot.json` sidecar beside it names that slot, or when its start time and class name line up with the slot. The class name can be the vocab name, a `@match:` name, **Record for class**, or the course code. A file still in the Inbox, still being transcribed, failed, or unsorted still counts. A recording saved as **Meeting** at that time counts as well, unless you picked **New recording** on **Today** while the class was on. Two recordings of one lecture still count. The gap is a missing recording, not a missing transcript.
+A recording matches when the `<name>.slot.json` file beside it names that slot, or when its start time and class name line up with the slot. The class name can be the vocab name, a `@match:` name, **Record for class**, or the course code. A file still in the Inbox, still being transcribed, failed, or unsorted still counts. A recording saved as **Meeting** at that time counts as well, unless you picked **New recording** on **Today** while the class was on. Two recordings of one lecture still count. The gap is a missing recording, not a missing transcript.
 
 Classes from before Lectern was first opened on this Mac are not listed, unless you already had recordings from then.
 
@@ -80,15 +74,17 @@ The selected day's rows name the class and when it was. **Add recording…** cho
 
 ## Google Calendar and other sources
 
-**Google Calendar…** under **Timetable** connects Google Calendar and can add a repeating event as a lecture of one class, even when the event title is not one of that class's `@match:` names.
+For a Google calendar, add the Google account in **System Settings → Internet Accounts**. Its events then come through the Calendar app like any others, and you need nothing on this page.
 
-1. Click **Google Calendar…**.
-2. Click **Connect Google Calendar**. If no Google Calendar client is set up on this Mac, add the Google account in System Settings → Internet Accounts, then connect again.
-3. Choose a repeating event and the class it belongs to, then **Add as lecture**.
-4. **Remove** takes a lecture off that list. **Refresh events** reloads the repeating events.
+**Google Calendar…** under **Timetable** can sign in to Google directly instead. That needs a Google client on this Mac: the one of a [Google Calendar MCP](https://github.com/nspady/google-calendar-mcp) in `~/.config/google-calendar-mcp/`, or your own as `google-oauth.keys.json` in `~/Library/Application Support/Lectern/`. Once you are signed in there, or in that MCP, Lectern reads only that Google account and no longer the Calendar app. Class names are matched on the account's primary calendar.
 
-If `~/.config/google-calendar-mcp/` holds a [Google Calendar MCP](https://github.com/nspady/google-calendar-mcp) sign-in, Lectern reads your primary Google Calendar through Google's API instead of the Calendar app's calendars.
+With a Google sign-in, the same window can make a repeating event a lecture of one class, even when its title is not one of that class's `@match:` names:
 
-`CANVAS_MCP_URL` can name an MCP server with a `class_schedule` tool. That is used only when there is no schedule at all yet.
+1. Choose the event, from any calendar of the account, and the class it belongs to. The menu lists the classes already on the timetable.
+2. Click **Add as lecture**. **Remove** takes it off the list, and **Refresh events** reads the repeating events again.
+
+Without a Google sign-in the window shows the repeating events of the Calendar app, but **Add as lecture** has no effect on them. Put the event's title on the class's `@match:` line instead.
+
+`CANVAS_MCP_URL` can name an MCP server with a `class_schedule` tool. It is used only when there is no schedule yet and the calendar cannot be read. [Advanced settings…](settings.html#advanced-settings) says how to set it.
 
 Canvas word lists are a separate step in **Settings → Integrations → Canvas**. They do not replace the timetable. See [Classes and word lists](classes.html).

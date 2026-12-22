@@ -1,9 +1,3 @@
-<!--
-  Writer: this file is the source for import.html.
-  Fill the headings, remove the waiting note, then run:
-    python3 tools/build_docs.py
--->
-
 # Import recordings
 
 Bring lectures over from Otter and the other transcription apps.
@@ -19,8 +13,10 @@ A plain recording with no companion transcript can be dropped anywhere on the ma
 1. Leave **Source** on **Automatic**, or pick the app if the guess is wrong. Automatic reads the file names and the transcript.
 2. Drop a folder or zip on **Drop an export here**, or click **Choose…** and pick a folder, zip, or set of files.
 3. Check the preview: detected source, each lecture's date, audio, and transcript, and any unmatched files.
-4. **Skip** a row to leave it out. **Include** puts it back. If a transcript is unmatched, **Pair transcript…** attaches it.
+4. **Skip** a row to leave it out. **Include** puts it back.
 5. Click **Import**. Lectern copies the files into the Inbox and starts the usual transcription.
+
+The transcriber matches a transcript to its recording by file name, such as `Calc.m4a` and `Calc_transcript.docx`. If the preview shows a transcript as unmatched, rename it that way and drop the export again. **Pair transcript…** joins the two in the preview only: under another name, the text stays in the Inbox unused.
 
 Lectern still transcribes the audio. The original text is kept beside our transcript.
 
@@ -54,11 +50,15 @@ Calc_otter_ai.mp3        Calc_transcript.docx        Calc_summary.txt
 Calc_otter_ai (1).mp3    Calc_transcript (1).docx    Calc_summary (1).txt
 ```
 
+### Zoom
+
+Zoom gives the files of every meeting the same names, such as `audio_only.m4a` and `meeting_saved_closed_caption.txt`, and those two do not pair. Rename both after the lecture first, for example `2026-09-25 14.00 Calculus.m4a` and `2026-09-25 14.00 Calculus_transcript.txt`. Import one meeting at a time.
+
 ## Dropping files into the Inbox
 
 You can still drop files straight into `Meetings/Inbox` (the default is `iCloud Drive/Meetings/Inbox`). The transcriber pairs companion files by name, the same way Transfer / Import does.
 
-If the files are already on the Mac, you can skip the iCloud upload:
+If the files are already on the Mac, you can skip the iCloud upload and [run the script by hand](settings.html#running-a-script-by-hand):
 
 ```sh
 ./transcribe_meetings.py ~/Downloads/otter/

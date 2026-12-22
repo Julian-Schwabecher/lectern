@@ -128,16 +128,19 @@ h1 { margin: 0 0 14px; font-size: clamp(32px, 4vw, 44px); line-height: 1.08; let
   padding: 1px 6px; border-radius: 6px;
   background: color-mix(in srgb, var(--fg) 8%, transparent);
   font-size: .88em;
+  overflow-wrap: anywhere;  /* a long path wraps instead of making the page wider than a phone */
 }
 .article pre {
   overflow: auto; padding: 16px 18px; border-radius: 14px;
   border: 1px solid var(--line); background: #0b0e17; color: #f4f1ea;
 }
-.article pre code { padding: 0; background: none; color: inherit; font-size: 13.5px; }
-.article table {
-  width: 100%; border-collapse: collapse; overflow: hidden;
+.article pre code { padding: 0; background: none; color: inherit; font-size: 13.5px; overflow-wrap: normal; }
+.article .table {
+  margin: 0 0 1em; overflow-x: auto;
   border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
 }
+.article .table table { width: 100%; margin: 0; border-collapse: collapse; }
+.article td code { overflow-wrap: break-word; }
 .article th, .article td {
   padding: 10px 12px; border-bottom: 1px solid var(--line);
   text-align: left; vertical-align: top; font-size: 14.5px;
@@ -230,4 +233,15 @@ h1 { margin: 0 0 14px; font-size: clamp(32px, 4vw, 44px); line-height: 1.08; let
   .cards { grid-template-columns: minmax(0, 1fr); }
   .search { min-width: 0; flex: 1; }
   .foot { width: min(1280px, calc(100% - 28px)); flex-direction: column; }
+}
+@media (max-width: 620px) {
+  .article .stack, .article .stack tbody, .article .stack tr, .article .stack td { display: block; }
+  .article .stack thead { display: none; }
+  .article .stack tr { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .article .stack tr:last-child { border-bottom: 0; }
+  .article .stack td { padding: 0; border: 0; }
+  .article .stack td + td { margin-top: 4px; }
+  .article .stack td:first-child { font-weight: 650; }
+  .article .stack td:empty { display: none; }
+  .article .stack td[data-column]::before { content: attr(data-column) ": "; color: var(--dim); }
 }

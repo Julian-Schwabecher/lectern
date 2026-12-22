@@ -1,12 +1,6 @@
-<!--
-  Writer: this file is the source for recording.html.
-  Fill the headings, remove the waiting note, then run:
-    python3 tools/build_docs.py
--->
-
 # Recording
 
-Capture a lecture from the menu bar, system audio, a dropped file, or the terminal.
+Capture a lecture from the microphone, from one app's sound, or from a file you already have.
 
 > Many schools require the instructor's permission to record a class. Check the rules before you record.
 
@@ -49,7 +43,7 @@ Lectern never starts a recording on its own. The Mac will not idle-sleep while a
 
 **Record** on the menu bar, **Record** in the window, and the global shortcut all start a microphone recording. Use this for a class in the room.
 
-The first Record after each rebuild asks for microphone permission. If access was denied, Lectern opens System Settings → Privacy & Security → Microphone and does not start.
+The first **Record** asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. If access was denied, Lectern opens System Settings → Privacy & Security → Microphone and does not start.
 
 The menu under the class on **Today** names the microphone Lectern will use, and changes it. Input volume and quality are in **Settings → Recording**. Quality is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). Standard is enough for a lecture.
 
@@ -63,7 +57,7 @@ Keep the lid open for a microphone recording of a class in the room. Closing the
 
 Lectern asks which app to capture:
 
-> Lectern records one app. Pick the browser, player, or call that has the class.
+> Lectern records one app, not everything this Mac is playing. Pick the browser, player, or call that has the class.
 
 **Record system audio** asks for Screen & System Audio Recording. macOS uses that setting for system audio. Lectern saves only the audio. If permission was denied, Lectern opens that Settings pane and does not start.
 
@@ -75,9 +69,9 @@ If nothing is playing in the chosen app for 10 seconds, Lectern shows `No audio 
 
 **One-off recording**, on the status menu and in the menu of classes on **Today**, starts a career fair, a guest talk, or anything that is not a class.
 
-The file lands in `Inbox/One-off/` unless a known event is on now, so the transcript stays out of the course folders. The first one-off writes `Vocab/One-off.txt` with `@noclass`. The transcript is named from what was said.
+The recording starts at once, without asking for a name. The file lands in `Inbox/One-off/`, the transcript stays out of the course folders, and it is named from what was said. The first one-off writes `Vocab/One-off.txt` with `@noclass`.
 
-After a named event has been recorded, a calendar title that names it gets the same record reminder as a lecture. More on `@noclass` folders is on [Classes and word lists](classes.html).
+An event on your calendar can have its own name and folder, and the same record reminder as a lecture. Create `Vocab/Career fair.txt` with the single line `@noclass`, and name the file as the event is named on the calendar. An event whose title only starts with that name counts too. While such an event is on, **One-off recording** goes under its name. More on `@noclass` is on [Classes and word lists](classes.html).
 
 ## Marks
 
@@ -87,7 +81,7 @@ While a recording is running, the menu and **Today** offer three marks:
 - **This matters**
 - **Deadline**
 
-In the window, ⌥⌘1, ⌥⌘2 and ⌥⌘3 make the same marks. **Today** lists the ones made so far. Each mark is a timestamp written beside the audio as `<name>.marks.json`. In the finished transcript the mark is its own line, such as `**Mark** [mm:ss]: didn't follow`. Marks show on the lecture's timeline and in its text. See [Transcripts](transcripts.html).
+In the window, ⌥⌘1, ⌥⌘2 and ⌥⌘3 make the same marks. **Today** lists the last eight. Each mark is a timestamp written beside the audio as `<name>.marks.json`. In the finished transcript the mark is its own line, such as `**Mark** [mm:ss]: didn't follow`. Marks show on the lecture's timeline and in its text. See [Transcripts](transcripts.html).
 
 ## Audio input and the lid
 
@@ -110,7 +104,7 @@ The same shortcut stops and saves if a recording is already running. A shortcut 
 
 **File → Record** stays ⌘R and still only works while Lectern is the front app.
 
-## Dropped files and the terminal
+## Dropped files
 
 Drop audio or video anywhere on the main window to put it in the Inbox, or choose it with **File → Add Recording or Timetable…** (⌘O). A photo, PDF, or calendar file dropped on the window is read as a timetable instead; see [Schedule and reminders](schedule.html).
 
@@ -118,24 +112,25 @@ You can also save a QuickTime or Voice Memos recording into the Inbox folder. Co
 
 To transcribe a recording made on another device, copy the file into `Meetings/Inbox`. iPhone and iPad recording is not supported; see [iPhone and iPad](platforms.html).
 
-From the terminal, in the Lectern folder:
-
-```sh
-./record-meeting "Game night (5 people)"     # Ctrl-C to stop
-./record-meeting --list                      # pick another mic with MIC=<n>
-```
-
-The transcriber reads `N people`, `N speakers`, or `Np` in the name as a headcount hint for speaker labels.
+`5 people`, `5 speakers`, or `5p` in a recording's name tells the speaker labels how many voices to expect.
 
 For a Discord call, record with the [Craig bot](https://craig.chat). It gives one track per person. Drop the mixed file into the Inbox.
 
 Exports from Otter and the other transcription apps go through **Settings → Integrations → Transfer / Import**. See [Import recordings](import.html).
 
-To transcribe a file by hand, without moving it:
+To transcribe a file without moving it, see [Running a script by hand](settings.html#running-a-script-by-hand).
+
+### Recording from Terminal
+
+`record-meeting` is a small recorder for Terminal. It is in Lectern's source code, not in the app, and needs `ffmpeg` from Homebrew. In the source folder:
 
 ```sh
-./transcribe_meetings.py ~/Downloads/call.m4a
+./record-meeting "Game night (5 people)"
 ```
+
+Press **q** to stop and save. Ctrl-C leaves the recording in a temporary folder instead of the Inbox.
+
+`./record-meeting --list` lists the microphones, and `MIC=2 ./record-meeting "Game night"` records with number 2. The file goes to iCloud Drive/Meetings unless `MEETINGS_DIR` names another folder.
 
 ## After you stop
 
@@ -147,17 +142,6 @@ Read the draft under **All Lectures**, or under its class in the sidebar. See [T
 
 ## Unsaved recordings
 
-In-progress audio lives in `~/Library/Application Support/Lectern/` until Stop moves it to the Inbox.
-
-If the app is killed mid-recording, a system-audio `.m4a` has the audio but no index (`moov atom not found`). To rebuild it:
-
-```sh
-brew install faad2
-cc -O2 -I/opt/homebrew/include -L/opt/homebrew/lib -o tools/recover_aac tools/recover_aac.c -lfaad
-tools/recover_aac broken.m4a 61440 out.aac     # 61440 = where the audio starts
-ffmpeg -i out.aac -c copy fixed.m4a
-```
-
-It walks the raw AAC frames with a decoder and should report `errors 0` and an end position equal to the file size.
+A recording in progress lives in `~/Library/Application Support/Lectern/` until **Stop & save** moves it to the Inbox. If Lectern or the Mac crashes during a lecture, the sound up to that moment is still there. Get it back before you record again: [Recovering an unsaved recording](troubleshooting.html#recovering-an-unsaved-recording) has the steps.
 
 If something else stops, see [Troubleshooting](troubleshooting.html).

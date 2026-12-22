@@ -14,7 +14,7 @@ The default models are [Cohere Transcribe 2.0 Nano](https://huggingface.co/Coher
 
 While a lecture is recording, Lectern writes a PCM CAF that can be read before you press Stop. About every 90 seconds it transcribes what is new at full speed, caches the words, and sleeps. It hears the lecture in the same windows as a draft made after Stop. It does not slow the model down to realtime: a short burst uses less energy than keeping the Neural Engine busy for the whole class.
 
-Those live words land in `Meetings/live-draft.json` so other tools can follow the class as it happens. Speakers and turns wait for the full recording. After Stop, Lectern finishes the tail of the live draft. There is no switch for the live draft. It stays off when Lectern itself is started with `LIVE_DRAFT=0` in its environment; the draft then starts after Stop.
+Those live words land in `Meetings/live-draft.json` so other tools can follow the class as it happens. Speakers and turns wait for the full recording. After Stop, Lectern finishes the tail of the live draft. There is no switch for the live draft. [Advanced settings…](settings.html#advanced-settings) says how to start Lectern without it; the draft then starts after Stop.
 
 Keep the lid open for a microphone recording. A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording. See [Recording](recording.html).
 
@@ -26,9 +26,9 @@ Cohere Transcribe 2.0 Nano runs on the Neural Engine. It hears at most 35 second
 
 Now and then the model gets stuck in a window and writes one phrase over and over. It then hears the two halves of that window on their own. If a half gets stuck as well, one copy of the phrase stays. (A phrase someone really says at least four times in a row can be cut to one copy too.) And sometimes the model writes nothing although someone speaks, mostly in a very noisy recording. So a stretch of more than 10 seconds without a word is heard once more, with 10 seconds before and after it.
 
-The same pass labels who spoke when, with pyannote community-1 by default, or NVIDIA Nemotron 3 if you pick that in Advanced settings…. A headcount in the file name, such as `Game night (5 people)`, helps those labels. If Qwen3-0.6B is on this Mac, it reads the transcript and writes a short topic for the file name. Transcription is not blocked if that naming model is missing.
+The same pass labels who spoke when, with pyannote community-1 by default, or NVIDIA Nemotron 3 if you pick that in Advanced settings…. A headcount in the file name, such as `Game night (5 people)`, helps those labels. Then Qwen3-0.6B, a small model that also runs on this Mac, reads the transcript and writes a short topic for the file name. If that model is missing, Lectern downloads it the first time a lecture needs a name, which can hold up that one draft for up to 10 minutes. If that fails, the lecture is finished without a topic.
 
-The header of the Markdown file says **Fast draft**. You also get `.srt` subtitles and `.json`. On a lecture, the draft keeps a student only when they ask a question. The accurate pass still rereads every speaker. A recording Lectern itself saved skips the 60-second Inbox settle wait. Dropped files still wait until they have been unchanged that long.
+The header of the Markdown file says **Fast draft**. You also get `.srt` subtitles and `.json`. On a lecture, the draft keeps only those sentences of a student that ask something. The accurate pass still rereads every speaker. A recording Lectern itself saved skips the 60-second Inbox settle wait. Dropped files still wait until they have been unchanged that long.
 
 The fast pass starts soon after a recording lands, on battery too, unless you change when transcription runs in More settings…. Speed on an M3 is about 80 seconds per 47-minute lecture, so 10 hours of audio takes roughly 20 minutes.
 
@@ -53,12 +53,16 @@ Two earlier versions lost accuracy by choosing what the model hears:
 - Until 2026-10-21 it transcribed only what pyannote called speech, which on some lectures was 6–45% of the audio, and it let the model's loops through. 19 of the first 62 accurate transcripts came out worse than their drafts.
 - From 0.0.10 to 0.0.18 it sent every draft sentence as a clip of its own, half of them under 3 seconds long. Without the words around it the model made about 55% more errors on the same sound, and 66% more than now with the loudness step 0.0.18 added. In a lecture hall those accurate transcripts are mostly worse than their drafts (13 of the 17 measured with 0.0.18). On clear recordings it is even ([Accuracy](accuracy.html)).
 
-A transcript's `.json` says which version of the pass made it (`pipeline`: 4 in 0.0.18, 5 after it). An update of Lectern does not redo finished transcripts. To redo the ones made by older versions, while their recordings are still in `Processed/`:
+A transcript's `.json` says which version of the pass made it (`pipeline`: 4 in 0.0.18, 5 after it). An update of Lectern does not redo finished transcripts. While their recordings are still in `Processed/`, you can redo the ones made by older versions [by hand](settings.html#running-a-script-by-hand). This lists them:
 
 ```sh
-cd /Applications/Lectern.app/Contents/Resources/Pipeline   # or ~/Applications/…, where your Lectern is
-./transcribe_meetings.py --redo-all --dry-run   # list them
-./transcribe_meetings.py --redo-all             # turn them back into drafts for the next accurate pass
+./transcribe_meetings.py --redo-all --dry-run
+```
+
+This turns them back into drafts for the next accurate pass:
+
+```sh
+./transcribe_meetings.py --redo-all
 ```
 
 Until the next accurate pass those lectures show their draft again. The old versions go to `Meetings/Replaced/v<N>/`, with any names or corrections you typed into them: those are not carried over. A copy in the course folder that you changed goes there too, as `<name> (course folder).md`, and so does a copy of the study notes. With study notes turned on, new ones are written after the accurate pass, 4 lectures per run. You can stop the command and start it again.
@@ -67,21 +71,21 @@ Add `--audio-dir DIR` when the recordings are somewhere else, such as a voice-me
 
 A 50-minute lecture takes about two and a half minutes on an M3 Mac, and less on a GPU host. With Cohere 2.0 the pass uses about 5 GB of memory while it runs, with Nano about 1.7 GB.
 
-To run the accurate pass right now, regardless of time or power:
+To run the accurate pass right now, regardless of time or power, press **Run now** on **Activity**. The same [by hand](settings.html#running-a-script-by-hand), here for at most 4 lectures:
 
 ```sh
-./transcribe_meetings.py --nightly --force [--limit N]
+./transcribe_meetings.py --nightly --force --limit 4
 ```
 
-Commands like these go by your choices in Lectern, such as the meetings folder and whether a lecture may go to Claude ([Settings](settings.html)).
+After 0.0.18, commands like these go by your choices in Lectern, such as the meetings folder and whether a lecture may go to Claude. In 0.0.18 they don't: [Running a script by hand](settings.html#running-a-script-by-hand) has the lines that set both.
 
 ## After the accurate pass
 
-On a course recording where one voice has at least 60% of the talking time, that voice is labelled **Instructor**, and the others **Student 1**, **Student 2**, and so on, in the order they first speak. Other recordings keep `Speaker N`. On a lecture, a student is then kept only when they ask a question, and a co-lecturer or guest who speaks at length is kept in full. Tutorials, practicals, events, and meetings keep every speaker.
+In a class with an `@folder:` line ([Classes and word lists](classes.html#copies-in-course-folders)), a voice with at least 60% of the talking time is labelled **Instructor**, and the others **Student 1**, **Student 2**, and so on, in the order they first speak. All other recordings keep `Speaker N`. On a lecture, only the sentences in which a student asks something are kept, and a co-lecturer or guest who speaks at length is kept in full. Tutorials, practicals, events, and meetings keep every speaker.
 
-The header also gets an audio-quality line: `good`, `fair`, or `poor`, with the words per minute and how many turns the accurate model failed on. Clear lectures run 100–190 words a minute; very noisy ones come out near 70. *Poor* (under 85 words a minute, or more than 12% of turns failed) also sends a notification.
+The header also gets an audio-quality line: `good`, `fair`, or `poor`, with the words per minute and how many turns the accurate model failed on. Clear lectures run 100–190 words a minute; very noisy ones come out near 70. *Poor* is under 85 words a minute, or more than 12% of turns failed. In a class with an `@folder:` line, a poor lecture of 10 minutes or longer also sends a notification.
 
-If you attached a PDF or PowerPoint deck to that recording, Lectern matches the lecture against those pages first. Otherwise, if `pdftotext` from Homebrew `poppler` is installed, it can match the lecture against course PDFs and put slide markers in the transcript. Chapter breaks are cut at a long pause, about every few minutes, with no language model. Study notes stay off unless you turn them on; that extra sends the transcript text to Claude. See [Privacy](privacy.html) and [Transcripts](transcripts.html).
+If you attached a PDF or PowerPoint deck to that recording, Lectern matches the lecture against those pages first. Otherwise it can match the lecture against the course's PDFs. Either way it puts slide markers in the transcript. PDFs need `pdftotext` from Homebrew's `poppler`; PowerPoint decks do not. Chapter breaks are cut at a long pause, about every few minutes, with no language model. Study notes stay off unless you turn them on; that extra sends the transcript to Claude, and the class needs an `@folder:` line. See [Privacy](privacy.html) and [Transcripts](transcripts.html).
 
 ## A GPU machine
 

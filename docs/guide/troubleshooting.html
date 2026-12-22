@@ -58,6 +58,7 @@
 <a href="#watchdog">Watchdog</a>
 <a href="#permissions">Permissions</a>
 <a href="#recovering-an-unsaved-recording">Recovering an unsaved recording</a>
+<a class="sub" href="#if-only-the-m4a-is-left">If only the <code>.m4a</code> is left</a>
 <a href="#silent-or-broken-recordings">Silent or broken recordings</a></details>
 <p>Start with the log and the watchdog. <strong>Today</strong> shows the same problems <code>watchdog.sh --dry-run</code> finds. <strong>Activity</strong> lists what is processing now and what is waiting. Thresholds for those checks are in <a href="settings.html">Settings</a>.</p>
 <h2 id="the-log">The log</h2>
@@ -68,22 +69,31 @@
 <h2 id="watchdog">Watchdog</h2>
 <p><code>watchdog.sh</code> runs every 30 minutes and posts a &quot;Lectern needs a look&quot; notification when:</p>
 <ul><li>an agent of the pipeline (<code>meeting-transcriber</code>, <code>.nightly</code>, and on older installs <code>voicememo-import</code> and <code>voicememo-sync</code>) isn&#x27;t loaded or its last run failed. Exit 78 means launchd could not start the program at all, as in the 2026-10-13 outage;</li><li>the fast pass hasn&#x27;t finished a run for an hour (<code>STALE_MINUTES</code>) while the Mac has been awake;</li><li>a recording has sat in <code>Meetings/Inbox</code> for over 2 hours (<code>STUCK_MINUTES</code>);</li><li>a lecture (2 minutes or longer) is still a fast draft after 3 days (<code>DRAFT_DAYS</code>): leave the Mac open and plugged in overnight, or run the accurate pass by hand with <code>./transcribe_meetings.py --nightly --force [--limit N]</code>. When a cloud client does that pass, the message names it.</li></ul>
+<p>For a late draft, <strong>Run now</strong> on <strong>Activity</strong> starts the accurate pass at once, with no command.</p>
 <p>A problem has to turn up on two checks in a row before it notifies, so the first check after a wake doesn&#x27;t fire before the transcriber has caught up. After that it repeats at most every 6 hours (<code>REPEAT_HOURS</code>), drafts once a day. Every finding is also a <code>watchdog:</code> line in the log.</p>
 <p>The watchdog uses only zsh and system tools, so it keeps running when Lectern&#x27;s Python is missing. macOS doesn&#x27;t let zsh under launchd into iCloud Drive (<code>Operation not permitted</code>), so the transcriber writes what&#x27;s in the Inbox and which transcripts are drafts to <code>~/Library/Caches/meeting-transcriber.status</code> after every run, and the watchdog reads that. The file going stale is itself a warning.</p>
+<p>Two commands are for a closer look. <a href="settings.html#running-a-script-by-hand">Running a script by hand</a> says where to run them:</p>
 <ul><li><code>./watchdog.sh --dry-run</code> prints what is wrong right now, without notifying.</li><li><code>./watchdog.sh --install</code> (re)loads only the watchdog, without re-running <code>install.sh</code>.</li></ul>
 <p>When the accurate pass is <strong>Off</strong>, the draft stands and the watchdog does not call a draft late. While a GPU host is unreachable or a cloud client can&#x27;t be used, drafts wait; the log says why, and the watchdog speaks up after 3 days.</p>
 <h2 id="permissions">Permissions</h2>
 <p>If the log shows <code>Operation not permitted</code> on the iCloud folder, open System Settings → Privacy &amp; Security → Full Disk Access and add the agent&#x27;s Python (<code>~/Library/Application Support/Lectern/runtime/python/bin/python3</code>).</p>
-<p>The first Record after each rebuild asks for microphone permission. <strong>Record system audio</strong> asks for Screen &amp; System Audio Recording (macOS uses that setting for system audio; Lectern saves only the audio, not the screen). If permission was denied, Lectern opens that Settings pane and does not start.</p>
+<p>The first <strong>Record</strong> asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. <strong>Record system audio</strong> asks for Screen &amp; System Audio Recording (macOS uses that setting for system audio; Lectern saves only the audio, not the screen). If permission was denied, Lectern opens that Settings pane and does not start.</p>
 <p>A message that needs seeing, such as unsaved recordings, no microphone access, no permission to record system audio, a failed save or a recording cut short by the lid, appears as a ⚠ item on the menu bar that opens the app.</p>
 <p>Calendar access is asked once, so Lectern can read class times. See <a href="schedule.html">Schedule and reminders</a>.</p>
 <h2 id="recovering-an-unsaved-recording">Recovering an unsaved recording</h2>
-<p>In-progress audio lives in <code>~/Library/Application Support/Lectern/</code> until Stop moves it to the Inbox. A microphone recording is a <code>.caf</code> until Stop converts it to <code>.m4a</code>. System audio still writes <code>.m4a</code> as it goes, plus a <code>.live.caf</code> sidecar for the draft. If the app is killed mid-recording, a system-audio <code>.m4a</code> has all the audio but no index (&quot;moov atom not found&quot;). To rebuild it:</p>
-<pre><code class="language-sh">brew install faad2
-cc -O2 -I/opt/homebrew/include -L/opt/homebrew/lib -o tools/recover_aac tools/recover_aac.c -lfaad
-tools/recover_aac broken.m4a 61440 out.aac     # 61440 = where the audio starts
-ffmpeg -i out.aac -c copy fixed.m4a</code></pre>
-<p>It walks the raw AAC frames with a decoder and should report <code>errors 0</code> and an end position equal to the file size.</p>
+<p>If Lectern or the Mac crashes during a recording, the sound up to that moment is still in <code>~/Library/Application Support/Lectern/</code>. Do this before you record again: saving the next recording deletes every <code>.live.caf</code> file.</p>
+<ol><li>In Finder, choose <strong>Go → Go to Folder…</strong> and paste <code>~/Library/Application Support/Lectern</code>.</li><li>Find the file that starts with <code>meeting-</code> and ends in <code>.caf</code>. A microphone recording leaves one. System audio leaves an <code>.m4a</code> that will not open and a <code>.live.caf</code> with the same sound: take the <code>.live.caf</code>.</li><li>Rename it like Lectern&#x27;s own recordings, for example <code>2026-11-04 14.10 Calculus.caf</code>. The name gives the transcript its date, time and class.</li><li>Move it into <code>Meetings/Inbox/</code>. It is transcribed like any other recording.</li><li>When the transcript is there, delete what is left of that recording. Lectern mentions it each time it opens until it is gone.</li></ol>
+<h3 id="if-only-the-m4a-is-left">If only the <code>.m4a</code> is left</h3>
+<p>A system-audio <code>.m4a</code> that was cut off has all the sound but no index, so players and <code>ffmpeg</code> refuse it (&quot;moov atom not found&quot;). A small tool in Lectern&#x27;s source code can rebuild it. Put the file in Downloads as <code>broken.m4a</code>, then paste this into Terminal. If macOS offers to install its command line tools, accept, and paste it again when they are installed.</p>
+<pre><code class="language-sh">cd ~/Downloads
+curl -LO https://raw.githubusercontent.com/Julian-Schwabecher/lectern/main/tools/recover_aac.c
+curl -LO https://github.com/FreewareAdvancedAudio/faad2/archive/refs/tags/2.11.4.tar.gz
+tar xf 2.11.4.tar.gz
+cc -O2 -w -DHAVE_STDINT_H -DPACKAGE_VERSION=&#x27;&quot;2.11.4&quot;&#x27; -Ifaad2-2.11.4/include -Ifaad2-2.11.4/libfaad -o recover_aac recover_aac.c faad2-2.11.4/libfaad/*.c
+./recover_aac broken.m4a 61440 fixed.aac
+&quot;$HOME/Library/Application Support/Lectern/runtime/bin/ffmpeg&quot; -i fixed.aac -c copy fixed.m4a</code></pre>
+<p><code>61440</code> is where the sound starts in the file. The tool should print <code>errors 0</code> and about the length of the lecture in minutes. Then rename <code>fixed.m4a</code> and move it into the Inbox as above.</p>
+<p>Use faad2 2.11.4, as here, and not the one from Homebrew: since version 2.12 it cannot do this, and the tool then prints <code>frames 1 (0.0 s = 0.0 min)</code>.</p>
 <h2 id="silent-or-broken-recordings">Silent or broken recordings</h2>
 <p><strong>Keep the lid open while you record the microphone.</strong> A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording. System audio is a separate mode and is not stopped by the lid.</p>
 <p>If the Mac goes to sleep for any other reason, either recording is stopped and saved first.</p>
@@ -98,6 +108,7 @@ ffmpeg -i out.aac -c copy fixed.m4a</code></pre>
 <a href="#watchdog">Watchdog</a>
 <a href="#permissions">Permissions</a>
 <a href="#recovering-an-unsaved-recording">Recovering an unsaved recording</a>
+<a class="sub" href="#if-only-the-m4a-is-left">If only the <code>.m4a</code> is left</a>
 <a href="#silent-or-broken-recordings">Silent or broken recordings</a></aside>
 </div>
 <footer class="foot">
