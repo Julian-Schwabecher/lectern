@@ -158,6 +158,9 @@ LATE = {
                    [f"2 lectures are still fast drafts {DRAFT_NOTE}"]),
     "draft-too-short-to-matter": ({"status": ["draft {5760} 119 Voice memo 3000.json"]}, ["All good."]),
     "draft-with-the-accurate-pass-off": ({"status": ["draft {5760} 3000 a.json", "accurate off"]}, ["All good."]),
+    "draft-with-a-cloud-client": ({"status": ["draft {5760} 3000 a.json", "accurate on Deepgram (nova-3)"]},
+                                  ["1 lecture is still a fast draft after 3 days: Deepgram (nova-3) has not done the accurate pass. "
+                                   "Run it by hand in Lectern to see why."]),
     "stale": ({"age": 65}, ["The transcriber hasn't finished a run since {65}."]),
     "stale-just-under": ({"age": 55}, ["All good."]),
     "stale-while-asleep": ({"age": 700, "awake": 50}, ["All good."]),

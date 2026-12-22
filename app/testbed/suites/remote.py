@@ -443,8 +443,7 @@ def moved_recording(box: Box, name: str):
 
 
 case("remote", "recording-moved", args=(f"{ONE}.m4a",))(moved_recording)
-case("remote", "recording-moved-brackets", args=("2026-11-04 14.10 Quiz review [2].m4a",),
-     known="a moved recording with [ ] in its name is not found, because the name is used as a search pattern")(moved_recording)
+case("remote", "recording-moved-brackets", args=("2026-11-04 14.10 Quiz review [2].m4a",))(moved_recording)
 
 
 @case("remote", "result-copy-breaks-off")
@@ -644,7 +643,7 @@ def stays_here(box: Box, setup):
     "With the accurate pass off or given to a cloud client, nothing leaves over SSH, whatever host is still named."
     draft(box)
     setup(box)
-    night(box)
+    nightly_on_a_fast_clock(box)   # the client is not there, and is asked again for a minute
     same((box.calls("ssh"), box.calls("scp")), ([], []), "calls over SSH")
 
 

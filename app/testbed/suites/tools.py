@@ -618,9 +618,11 @@ def assign(box: Box, kind: str, url: str) -> None:
     tone(box.inbox / f"{REC}.wav", 4)
 
 
-def draft(box: Box, **more):
-    """One fast pass: what it said, the drafted transcript, and where everything ended up."""
-    done = box.pipeline(env=SETTINGS, **more)
+def draft(box: Box, hasty=False, **more):
+    """One fast pass: what it said, the drafted transcript, and where everything ended up. A `hasty` one asks a service
+    that does not answer again at once, and not for a minute."""
+    done = box.python("import cloud_clients as c, transcribe_meetings as t\nc.BUSY_WAITS = (0,) * len(c.BUSY_WAITS)\n"
+                      "sys.argv = ['transcribe_meetings.py']\nsys.exit(t.main())", env=SETTINGS, **more) if hasty else box.pipeline(env=SETTINGS, **more)
     made = box.transcripts / f"Calculus/{REC}.json"
     return done.stdout + done.stderr, load_json(made) if made.exists() else None, [f for f in box.files(box.meetings) if not f.startswith("Vocab/")]
 
@@ -644,7 +646,7 @@ def assemblyai(path, body):
 
 for kind, answer, asked in (
         ("openai", openai, [("POST", "/audio/transcriptions", f"Bearer {KEY}")]),
-        ("deepgram", deepgram, [("POST", "/listen?model=m-1&language=en&punctuate=true&smart_format=true&keywords=secant,line,Riemann", f"Token {KEY}")]),
+        ("deepgram", deepgram, [("POST", "/listen?model=m-1&language=en&punctuate=true&smart_format=true&keywords=secant&keywords=line&keywords=Riemann", f"Token {KEY}")]),
         ("assemblyai", assemblyai, [("POST", "/v2/upload", KEY), ("POST", "/v2/transcript", KEY), ("GET", "/v2/transcript/job-1", KEY)])):
     @case("tools", f"cloud-{kind}", args=(kind, answer, asked))
     def cloud_draft(box: Box, kind, answer, asked):
@@ -681,8 +683,7 @@ def cloud_waits(box: Box):
     same(" ".join(t["text"] for t in made["turns"]), HEARD, "the transcript")
 
 
-@case("tools", "cloud-deepgram-odd-words", known="a word list with an accented letter, an & or a # breaks the request to Deepgram: the words go into the address as they are, "
-      "and with Poincaré in the list every recording of the class goes to Failed")
+@case("tools", "cloud-deepgram-odd-words")
 def cloud_odd_words(box: Box):
     "The words of a class reach Deepgram letter by letter, also Poincaré and R&D."
     with Server(deepgram) as service:
@@ -726,7 +727,7 @@ for name, kind, answer, says in (
             if not answer:
                 service.http.server_close()
             assign(box, kind, service.url)
-            said, _, files = draft(box, ok=None)
+            said, _, files = draft(box, ok=None, hasty=not answer)
         same(files, FAILED, "the Meetings folder")
         expect(f"{REC}.wav: {says.format(url=service.url)}" in said, said)
         logs = said + (box.root / "commands.log").read_text() + "".join(p.read_text(errors="replace") for p in box.home.rglob("*") if p.is_file())
@@ -750,7 +751,7 @@ def cloud_no_answer(box: Box):
     same(box.files(box.meetings), [*FAILED, "Vocab/Calculus.txt"], "the Meetings folder")
 
 
-@case("tools", "cloud-busy-once", known="one 429 (too many requests) from Deepgram or AssemblyAI sends the recording to Failed: only the OpenAI-compatible clients happen to ask a second time")
+@case("tools", "cloud-busy-once")
 def cloud_busy(box: Box):
     "A service that says it is busy is asked again a moment later."
     with Server(lambda path, body: deepgram(path, body) if len(service.seen) > 1 else (429, "slow down")) as service:
@@ -758,7 +759,7 @@ def cloud_busy(box: Box):
         same(draft(box)[2], DONE, "the Meetings folder")
 
 
-@case("tools", "cloud-answer-without-text", known="from an OpenAI-compatible server, an answer that is JSON but not an object is taken for the lecture: the transcript reads [1] or None, and the recording counts as done")
+@case("tools", "cloud-answer-without-text")
 def cloud_odd_answer(box: Box):
     "An answer without a transcript in it is a failure, not a transcript."
     with Server(lambda path, body: (200, "[1]")) as service:

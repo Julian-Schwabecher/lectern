@@ -6,6 +6,7 @@
 #   - recordings that sat in Meetings/Inbox for over STUCK_MINUTES (default 120),
 #   - lectures (2 min or longer) still a fast draft after DRAFT_DAYS (default 3) days.
 #     A status line "accurate off" means that pass was turned off, so a draft is not late.
+#     "accurate on NAME" is the cloud client it runs on, which needs no night and no power.
 # A problem must turn up on two checks in a row before it notifies (the first check after a wake
 # can run before the transcriber has caught up), then again at most every REPEAT_HOURS (6; 24
 # for drafts). Plain zsh and system tools only, so it keeps working when Homebrew's Python
@@ -119,7 +120,7 @@ fi
 
 # 3. and 4. From the status file: recordings the last run left in the Inbox that had already
 #    waited STUCK_MINUTES by then, and drafts the accurate pass hasn't replaced in DRAFT_DAYS.
-stuck=0 oldest=0 old_drafts=0 accurate_off=0
+stuck=0 oldest=0 old_drafts=0 accurate_off=0 client=
 if (( written )); then
   while read -r kind t rest; do
     case $kind in
@@ -130,7 +131,8 @@ if (( written )); then
       draft)
         (( ${rest%% *} >= 120 && EPOCHSECONDS - t > DRAFT_DAYS * 86400 )) && (( old_drafts += 1 )) ;;
       accurate)
-        [[ $t == off ]] && accurate_off=1 ;;
+        [[ $t == off ]] && accurate_off=1
+        [[ $t == on ]] && client=$rest ;;
     esac
   done < $STATUS
 fi
@@ -138,6 +140,7 @@ fi
 (( stuck == 1 )) && found[inbox]="1 recording has waited in Meetings/Inbox since $(when $oldest)."
 (( stuck > 1 )) && found[inbox]="$stuck recordings have waited in Meetings/Inbox since $(when $oldest)."
 wait_note="after $DRAFT_DAYS days: the accurate pass needs the Mac awake on power 01:00-07:00."
+[[ -n $client ]] && wait_note="after $DRAFT_DAYS days: $client has not done the accurate pass. Run it by hand in Lectern to see why."
 (( old_drafts == 1 )) && found[drafts]="1 lecture is still a fast draft $wait_note"
 (( old_drafts > 1 )) && found[drafts]="$old_drafts lectures are still fast drafts $wait_note"
 

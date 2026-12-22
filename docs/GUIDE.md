@@ -124,7 +124,8 @@ notification when:
   awake;
 - a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`);
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave
-  the Mac open and plugged in overnight, or run the accurate pass by hand (below).
+  the Mac open and plugged in overnight, or run the accurate pass by hand (below). When a
+  cloud client does that pass, the message names it.
 
 A problem has to turn up on two checks in a row before it notifies, so the first check
 after a wake doesn't fire before the transcriber has caught up. After that it repeats at
@@ -699,8 +700,8 @@ Speakers and turns are not in this file: those wait for the full recording.
   "source": "meeting-7c2e1a90.caf",
   "title": "Calculus",
   "started_at": "2026-12-19T16:00:00Z",
-  "duration": 182.4,
-  "committed": 180.0,
+  "duration": 188.1,
+  "committed": 182.5,
   "complete": false,
   "engine": "cohere",
   "asr_model": "cohere-nano",
@@ -791,10 +792,10 @@ fields:
 | `deck` | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
 | `slides` | Slide markers, when an attached deck or course PDFs matched the draft. Omitted when there are none |
 
-`acoustics` is measured on a 16 kHz mono copy at the level that was recorded,
-before the loudness normalization the models get. It does not change the audio or
-the words. `quality` is still the transcript rating (words a minute, and how
-often the accurate model kept the draft).
+`acoustics` is measured on the 16 kHz mono copy made for the models, at the level that was
+recorded. It does not change the audio or the words. On this Mac and on a GPU machine, the accurate
+pass raises a recording whose `loudness_dbfs` is under −40 before the model hears it. `quality` is still the transcript rating
+(words a minute, and how often the accurate model kept the draft).
 
 | Field | Meaning |
 |---|---|
@@ -897,7 +898,7 @@ is kept in full.
 | `accurate_model` | Catalogue id of the accurate model that ran, such as `cohere2`, or a cloud client's name and model |
 | `model` | Accurate-pass model repo, for example `CohereLabs/cohere-transcribe-2.0`. A cloud client writes its name and model |
 | `draft_turns_kept` | How many sentences kept the draft's text because the accurate model failed. Those turns' `text` starts with `[unclear] ` |
-| `pipeline` | Version of the accurate pass that wrote the file. This version writes `4` |
+| `pipeline` | Version of the accurate pass that wrote the file. 0.0.18 writes `4`, later versions `5` |
 | `quality` | How readable the recording was. See below |
 | `slides` | Slide markers, when the lecture matched an attached deck or course PDFs. The key is omitted when there are none |
 | `deck` | File names of the PDF or PowerPoint decks attached to this recording. The key is omitted when none were attached |
@@ -959,7 +960,7 @@ Each `slides` entry:
   },
   "model": "CohereLabs/cohere-transcribe-2.0",
   "draft_turns_kept": 1,
-  "pipeline": 4,
+  "pipeline": 5,
   "quality": {
     "rating": "good",
     "words_per_min": 160,
@@ -1028,12 +1029,17 @@ be heard. `--dry-run` lists the lectures it would fill.
 
 Every recording is transcribed twice:
 
-1. **Fast draft (minutes).** ffmpeg first writes a 16 kHz mono WAV and normalizes
-   loudness to −16 LUFS. The stored recording is unchanged. Cohere Transcribe 2.0
-   Nano then runs on the Neural Engine.
+1. **Fast draft (minutes).** ffmpeg first writes a 16 kHz mono WAV, at the level that
+   was recorded. Cohere Transcribe 2.0 Nano then runs on the Neural Engine. It hears at
+   most 35 seconds at once, so it hears the recording in 35-second windows, one every
+   30 seconds, and Lectern joins them by the time each word was said. When the model
+   gets stuck repeating a phrase, it hears the two halves of that window on their own, and if
+   that fails too, one copy stays. A stretch of more than 10 seconds without a word is heard
+   once more, with 10 seconds before and after it.
    The header says "Fast draft". While Lectern is recording, it writes a PCM CAF
-   that can be read before Stop. About every 90 seconds it transcribes the finished
-   stretch at full speed, caches the words, and sleeps. It does not slow the model
+   that can be read before Stop. About every 90 seconds it transcribes what is new at
+   full speed, caches the words, and sleeps. It hears the lecture in the same windows as
+   a draft made after Stop. It does not slow the model
    down to realtime: a short burst uses less energy than keeping the Neural Engine
    busy for the whole class. After Stop it finishes the tail, then labels speakers
    on the whole file. A recording Lectern itself saved skips the 60-second Inbox
@@ -1043,15 +1049,26 @@ Every recording is transcribed twice:
    01:00 and 07:00, while on AC power, it re-transcribes every draft with
    **Cohere Transcribe 2.0** (mlx-audio, in Application Support/Lectern/venv).
    It works in this order:
-   - takes each sentence of the fast draft's turns (who spoke when), plus any speech pyannote hears that the
-     draft has no words for;
-   - transcribes them in pieces of at most 30 s, cut at the quietest moment;
-   - applies the class aliases. Qwen3-ASR, if you pick it instead, also gets the class vocab as hotwords;
-   - checks each sentence against the draft. When the model loops ("wait wait wait …") or
-     returns far fewer or far more words than the draft for the same stretch, it redoes the
-     sentence in 15 s pieces. If that fails too, it keeps the draft's text for that sentence, marked
-     `[unclear]` (that stretch was hard to hear), and the header says how many turns did.
-     The `.json` marks that sentence `kept_draft`, and marks a turn an alias rewrote `alias`;
+   - raises a recording that is very quiet as a whole (`loudness_dbfs` under −40) to −26 dBFS by one
+     constant gain, at most 30 dB, because the model takes faint sound for silence. Any other stays as
+     it was recorded, and a cloud client always gets the sound as it was recorded;
+   - reads the whole recording, start to end, in pieces of up to 30 s, each cut at the quietest
+     moment, also where neither the draft nor pyannote heard anyone. Qwen3-ASR and cloud clients
+     leave out a piece in which nobody was heard at all, because a model can make up words in silence;
+   - checks each piece against the draft's words there (a draft from an older version has no word
+     times: its words get them from where the model reads the same ones). When the model loops
+     ("wait wait wait …"), returns less than half the draft's words where the draft has 12 or more, or
+     returns more words than anyone can say in that time, it redoes the piece in 15 s pieces, and
+     after that sentence by sentence (in 7.5 s pieces if the draft has no word times). A sentence that still fails keeps the draft's text, marked `[unclear]` (that stretch
+     was hard to hear), and the header says how many turns did. The `.json` marks that sentence
+     `kept_draft`. If the model leaves out a single sentence and the rest of the piece matches,
+     nothing marks the gap: about two sentences of four words or more per lecture, more than half of
+     them words the draft had made up;
+   - gives each word to the draft sentence it was said in, or the nearest one, which says who spoke.
+     Speech that neither the draft nor pyannote had heard goes to the lecturer when one voice has at
+     least 60% of the talking time, and to the nearest speaker in any other recording;
+   - applies the class aliases, and marks a turn an alias rewrote `alias` in the `.json`.
+     Qwen3-ASR, if you pick it instead, also gets the class vocab as hotwords;
    - keeps the draft as `<name>.fast.md` / `.fast.json` / `.fast.srt`.
 
    Before 2026-10-21 it transcribed only what pyannote called speech, which on some lectures
@@ -1060,10 +1077,21 @@ Every recording is transcribed twice:
    --redo-damaged` turns those back into drafts, so the accurate pass redoes them, and moves
    the bad versions to `Meetings/Replaced/`. `--dry-run` lists them first.
 
+   From 0.0.10 to 0.0.18 it sent every draft sentence to the model as a clip of its own, half
+   of them under 3 s long. Without the words around it the model made about 55% more errors on the
+   same sound, and 66% more than now with 0.0.18's loudness step (measured in
+   [Accuracy](guide/sections/accuracy.md)).
+
    Each accurate transcript records the version of the pass that made it (`pipeline` in the
    JSON). When the pass improves, `./transcribe_meetings.py --redo-all` turns every transcript
-   from an older version back into a draft, so all of them get the improvement, and keeps the
-   old versions in `Meetings/Replaced/v<N>/`. On a GPU host that costs about 80 s per lecture.
+   from an older version back into a draft, so all of them get the improvement. The old
+   versions go to `Meetings/Replaced/v<N>/`, with what you typed into them, a changed copy from
+   the course folder (`<name> (course folder).md`) and a copy of the study notes. With study notes
+   turned on, new ones are written, 4 lectures per run. The command can be stopped and started again.
+   `--dry-run` lists the lectures first, and `--audio-dir DIR` also looks for recordings in another
+   folder. A transcript stays as it is when its recording is gone, or when the file with that name
+   is not as long as the transcript. While the accurate pass is Off, the command changes nothing.
+   A 50-minute lecture takes about two and a half minutes on an M3 Mac, and less on a GPU host.
 
    It stops at 07:00, or when you unplug, and picks up where it left off the
    next night.
@@ -1075,7 +1103,8 @@ clears more than a week of lectures. If drafts are still waiting after 3 days, t
 says so.
 
 To run it right now, regardless of time or power:
-`./transcribe_meetings.py --nightly --force [--limit N]`
+`./transcribe_meetings.py --nightly --force [--limit N]`. Commands like these go by your choices in
+Lectern, such as the meetings folder and whether a lecture may go to Claude.
 
 ### On a GPU machine instead (`ACCURATE_HOST`)
 
@@ -1097,6 +1126,7 @@ whenever a draft is waiting, not only at night:
   interrupted if a large job starts after it.
 - **Failures and outages.** A failed job is tried again after 24 hours, and a job with no
   result after 6 hours is sent again, unless it is still queued or waiting on the host.
+  A job sent before Lectern was updated to a new version of the pass is sent again as well.
   While the host is unreachable, drafts wait. That's one
   log line per outage, and the watchdog speaks up after 3 days.
 - **The audio leaves the Mac** for that machine, over SSH (a VPN such as Tailscale keeps it off the open internet).
@@ -1115,10 +1145,8 @@ the nightly agent and reloads it.
 Jobs in progress are listed in `~/Library/Caches/meeting-transcriber-remote/`, and on the
 host in `~/meeting-asr/jobs/`.
 
-In a test on a design-course excerpt, Qwen3-ASR fixed errors like
-"design conditions" → "design decisions", "vector research" → "secondary research"
-and "getting more fake news" → "that they were fake news". The Granite and
-Cohere MLX versions available in Sept 2026 produced empty or garbled output.
+The Granite and Cohere versions for the Mac that were available in September 2026 produced empty
+or garbled output. The Cohere 2.0 version Lectern uses now does not.
 
 ## Measuring accuracy
 
@@ -1134,7 +1162,7 @@ scoring runs in the bench venv on the GPU host (`~/meeting-asr/bench-venv`: `dat
   from clear to very noisy audio. Each `.md` holds the current transcript of its clip:
   - fix it by ear and set `status: done`;
   - `bench/reference.py` then writes `Reference/audio16k/refs.jsonl`, plus what the
-    pipeline and the draft said over the same turns.
+    pipeline and the draft said there.
 - **Run and score.**
   - `bench/run.py <mlx|cuda> <worker dir> <set dir> <out.jsonl>` transcribes a set with the
     worker's model class.
@@ -1156,7 +1184,7 @@ Other models on the same sets (RTX 3090, 2026-10-22):
 
 | Model | TED | AMI distant mic | Notes |
 |---|---|---|---|
-| Qwen3-ASR 1.7B (in use) | 2.04% | 19.48% | |
+| Qwen3-ASR 1.7B | 2.04% | 19.48% | |
 | IBM Granite Speech 5.0 2B | 3.17% | 14.13% | AMI is in its training data, so that number flatters it; on TED it drops small words ("the", "and") |
 | IBM Granite Speech 4.1 2B | 3.23% | 14.42% | the same pattern |
 | NVIDIA Canary-Qwen 2.5B | 2.45% | 22.01% | |
@@ -1164,8 +1192,19 @@ Other models on the same sets (RTX 3090, 2026-10-22):
 | Mistral Voxtral Small 24B, 4-bit | 2.95% | 25.12% | bigger is not better |
 
 A three-model majority vote never beat the best single model on either set, so the pipeline
-doesn't vote. Granite 5.0 is the only candidate left, and only the corrected lecture clips
-can say whether it helps on real lectures.
+doesn't vote.
+
+On 17 real lectures (11.4 h, recorded from a student's seat), against what most of five speech
+models heard on the room's own microphone (2026-12-21):
+
+| | 0.0.18 | After 0.0.18 | Difference in points (95% interval) |
+|---|---|---|---|
+| Fast draft, Cohere Nano | 13.5% | 12.3% | −1.2 (−2.0 to −0.6) |
+| Accurate pass, Cohere 2.0 | 15.2% | 9.2% | −6.0 (−8.5 to −4.4) |
+| Accurate pass, Cohere Nano (on 8 GB Macs) | 18.8% | 12.5% | −6.4 (−7.5 to −5.2) |
+
+[Accuracy](guide/sections/accuracy.md) says how that was measured, what cleaning the sound does
+(nothing good), and what the distance to the lecturer costs.
 
 ## Models
 
@@ -1175,9 +1214,10 @@ macOS 14, which is also what the Nano draft needs.
 
 Switch in **Settings → Models**. The page is a marketplace: this Mac's
 chip, memory and macOS at the top, then the pair recommended for those specs.
-**8 GB** uses Cohere Nano for both passes. **16 GB** and **24 GB** use Nano for the
-draft and Cohere 2.0 overnight. A GPU host uses 2.0 when the GPU has 8 GB, Nano when
-it has 4 GB. **Use recommended** applies that pair. The draft marketplace is the fast
+**8 GB** uses Cohere Nano for both passes; the second pass then gets about as many words
+wrong as the draft. **16 GB** and **24 GB** use Nano for the draft and Cohere 2.0 overnight.
+A GPU host uses 2.0 when the GPU has 8 GB, Nano when it has 4 GB. **Use recommended**
+applies that pair. The draft marketplace is the fast
 pass, minutes after a recording: Nano for 14 languages, Parakeet v2 for clean English,
 Ultra when it isn't English, 110M or Redux when memory or disk is tight. The accurate
 marketplace is the overnight pass, including Off. Each row says whether the model fits
@@ -1217,9 +1257,23 @@ says the server refused it. The list is
 
 The draft and the accurate pass each stay **On this Mac** until you assign a client.
 An assigned draft sends the recording to that client and still labels speakers here.
-An assigned accurate pass re-transcribes each draft turn on that client whenever a
-draft is waiting, the same way a GPU host does. Picking a local model for that pass
-puts it back on this Mac. A long recording is sent in ten-minute pieces.
+An assigned accurate pass sends the recording to that client in pieces of up to 30
+seconds whenever a draft is waiting, the same way a GPU host does. Picking a local model for
+that pass puts it back on this Mac. A draft of a long recording is sent in ten-minute pieces.
+Words from the class's word list go along with each request, so that the service can spell them.
+
+When a few pieces of a lecture come back without a text, those sentences keep the draft's words,
+marked `[unclear]`. When the service is overloaded, gets too many requests or can't be reached,
+Lectern asks again for one to four minutes. When that doesn't help, or the service refuses the key,
+has no credit left or does not know the model, the drafts stay. So they do when it leaves ten pieces
+in a row or more than half of a lecture without a text. The log says why. The next run is at most 30
+minutes later and asks only for what is missing: the answers so far are kept in
+`~/Library/Caches/meeting-transcriber-cloud/` until the lecture is done. Lectures take turns, so one
+the client can't do does not hold up the others.
+
+For OpenAI, Lectern fills in `whisper-1`, which OpenAI plans to shut down on February 26, 2027.
+Its newer models `gpt-transcribe` and `gpt-4o-transcribe` don't say when each word was spoken.
+They can do the accurate pass, but not the draft.
 
 The audio leaves the Mac for the assigned pass. Check your school's rules before
 turning a client on.
@@ -1243,7 +1297,7 @@ on the Neural Engine, so the tag is about the accurate pass.
 | Accurate pass | On this Mac | On a GPU host | What it is |
 |---|---|---|---|
 | Off | — | — | The draft stands. The watchdog does not call a draft late |
-| Light, Cohere Nano | ~1.1 GB | Nano bf16, ~4 GB | Same 14 languages as 2.0, smaller. Fits an 8 GB Mac |
+| Light, Cohere Nano | ~1.7 GB | Nano bf16, ~4 GB | Same 14 languages as 2.0, smaller. Fits an 8 GB Mac |
 | Standard, Cohere 2.0 | ~5 GB | 2.0 bf16, ~8 GB | Default on a 16 GB Mac and on a GPU host |
 | Smallest, 0.6B 4-bit | ~0.5 GB | 0.6B bf16, ~4 GB | Clean-English sample 2.37% vs 2.33% for 8-bit 0.6B. Not scored here |
 | Light, 0.6B | ~1 GB | 0.6B bf16, ~4 GB | Same sample 2.33%, against 1.94% for 1.7B. Fits an 8 GB Mac |
@@ -1328,7 +1382,7 @@ editor window. Off for the menu bar leaves the Dock app and the window.
 | `DIARIZER` | `pyannote` | `pyannote` = community-1: any number of speakers, uses the headcount hint. `nemotron` = NVIDIA Nemotron 3: at most 8 speakers, ignores the hint |
 | `SETTLE_SECONDS` | `60` | A dropped or synced file must be unchanged this long before it's processed. A recording Lectern itself saved writes a `.ready` marker and skips this wait. The job waits out any remaining settle time in the same run rather than leaving the file for the 10-minute fallback |
 | `LIVE_DRAFT` | `1` | `0` = do not draft while recording. The draft then starts after Stop, as before |
-| `LIVE_CHUNK_S` | `90` | Seconds of new audio before the live draft bursts through the next stretch |
+| `LIVE_CHUNK_S` | `90` | Seconds of new audio before the live draft bursts through the next stretch. A value over 30 is rounded up to the next multiple of 30. Below 30 the words come sooner, from shorter windows, and more of them are wrong |
 | `VOCAB_MIN_SIM` | `0.85` | How closely a heard word must match a vocab term before it's swapped |
 | `SLIDE_TERMS` | `0` | `1` = add the matched course-folder slides' distinctive words to the accurate model's hotwords. An attached deck always contributes its terms |
 | `CLASSIFY_MARGIN` | `2.0` | (Rules) How clearly the best class must beat the runner-up before a file is auto-sorted by content |
@@ -1350,7 +1404,11 @@ editor window. Off for the menu bar leaves the Dock app and the window.
 
 For one run by hand, the scripts still read environment variables: `MODEL_FAST` /
 `MODEL_ACCURATE` override the saved model choice (a menu id such as `cohere-nano`, `cohere2`,
-`v2`, `qwen17-8bit`, `off`), and any variable above works the same way.
+`v2`, `qwen17-8bit`, `off`), and any variable above works the same way. What you don't set is
+taken from the overnight agent Lectern installed, so a run by hand uses your meetings folder and
+follows the two Claude boxes. Up to 0.0.18 it did not. On a Mac without Lectern's agents the
+script's own defaults hold, and with those both Claude boxes count as ticked: put
+`CLASSIFIER=rules NOTES=0` in front of the command to keep everything on the Mac.
 
 To transcribe a file by hand, without moving it anywhere:
 `./transcribe_meetings.py ~/Downloads/call.m4a`

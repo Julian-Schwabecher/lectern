@@ -1054,6 +1054,16 @@ check "index: Transcripts/index.json lists current lectures and follows a rename
   "$(MEETINGS_DIR="$OUT/index" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-index | tail -1)" "OK"
 check "confidence: draft scores survive, and a rewritten word loses them" \
   "$(/usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-confidence)" "OK"
+check "accurate pass: an older transcript is redone only while its recording exists" \
+  "$(MEETINGS_DIR="$OUT/redo" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-redo)" "OK"
+check "accurate pass: reads long stretches, gives each word to its speaker, and keeps the draft only where it fails" \
+  "$(MEETINGS_DIR="$OUT/accurate" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-accurate 2>/dev/null)" "OK"
+# The system Python has no numpy, so only the worker's own one checks the cuts in real audio arrays.
+WORKER_PY="$HOME/Library/Application Support/Lectern/venv/bin/python"
+[[ -x "$WORKER_PY" ]] && check "accurate pass: cuts the recording at its pauses" \
+  "$("$WORKER_PY" -B "$HERE/../accurate_worker.py" --selftest 2>/dev/null)" "OK"
+check "split: sentences, paragraphs and subtitles, and new words where the draft had none" \
+  "$(/usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-split)" "OK"
 check "chapters: backfill writes breaks onto accurate transcripts only" \
   "$(MEETINGS_DIR="$OUT/chapters" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-chapters | tail -1)" "OK"
 check "questions: lecture transcripts keep other speakers only when they ask a question" \

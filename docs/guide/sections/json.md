@@ -16,7 +16,7 @@ Each lecture has `<name>.json` beside `<name>.md` and `<name>.srt`, in `Meetings
 - `Transcripts/index.json` is the catalog of those current lectures. After a draft or accurate transcript is written or renamed, Lectern rewrites it atomically. Each entry has the stem, class, `json` / `md` / `srt` paths relative to `Transcripts/`, whether the lecture is still a draft or already accurate, the audio-quality rating, whether it stayed unsorted, `alternate_of` when it is the second recording, and when the JSON was last written. Other tools can read this file instead of walking folders. `.fast.json` is not listed.
 - While a lecture is still recording, `Meetings/live-draft.json` is the live handoff.
 
-Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a rename (`--rename-all`), a redo (`--redo-damaged`, `--redo-all`) or an upgrade of the pass. Key your own records on `id`, not on the file name.
+Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a rename (`--rename-all`) or a redo (`--redo-damaged`, `--redo-all`). An update of Lectern does not rewrite finished text; the nightly run only adds missing chapters and formulas. Key your own records on `id`, not on the file name.
 
 ## Live draft
 
@@ -44,8 +44,8 @@ Lectern rewrites a transcript in place: once when the accurate pass finishes, an
   "source": "meeting-7c2e1a90.caf",
   "title": "Calculus",
   "started_at": "2026-12-19T16:00:00Z",
-  "duration": 182.4,
-  "committed": 180.0,
+  "duration": 188.1,
+  "committed": 182.5,
   "complete": false,
   "engine": "cohere",
   "asr_model": "cohere-nano",
@@ -108,7 +108,7 @@ The draft JSON, and the `.fast.json` kept after the accurate pass, have these fi
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
 
-`acoustics` is measured on a 16 kHz mono copy at the level that was recorded, before the loudness normalization the models get. It does not change the audio or the words. `quality` is still the transcript rating (words a minute, and how often the accurate model kept the draft).
+`acoustics` is measured on the 16 kHz mono copy made for the models, at the level that was recorded. It does not change the audio or the words. On this Mac and on a GPU machine, the accurate pass raises a recording whose `loudness_dbfs` is under −40 before the model hears it. `quality` is still the transcript rating (words a minute, and how often the accurate model kept the draft).
 
 | Field | Meaning |
 |---|---|
@@ -201,7 +201,7 @@ The examples below keep one or two turns so the shape is easy to read.
 | `accurate_model` | Catalogue id of the accurate model that ran, such as `cohere2`, or a cloud client's name and model |
 | `model` | Accurate-pass model repo, for example `CohereLabs/cohere-transcribe-2.0`. A cloud client writes its name and model |
 | `draft_turns_kept` | How many sentences kept the draft's text because the accurate model failed. Those turns' `text` starts with `[unclear] ` |
-| `pipeline` | Version of the accurate pass that wrote the file. This version writes `4` |
+| `pipeline` | Version of the accurate pass that wrote the file. 0.0.18 writes `4`, later versions `5` |
 | `quality` | How readable the recording was. See below |
 | `slides` | Slide markers, when the lecture matched an attached deck or course PDFs. The key is omitted when there are none |
 | `deck` | File names of the PDF or PowerPoint decks attached to this recording. The key is omitted when none were attached |
@@ -263,7 +263,7 @@ Each `slides` entry:
   },
   "model": "CohereLabs/cohere-transcribe-2.0",
   "draft_turns_kept": 1,
-  "pipeline": 4,
+  "pipeline": 5,
   "quality": {
     "rating": "good",
     "words_per_min": 160,

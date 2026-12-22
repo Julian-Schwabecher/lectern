@@ -471,7 +471,8 @@ def toc_links(toc: list[tuple[int, str, str]]) -> str:
     links = []
     for level, hid, text in items:
         cls = ' class="sub"' if level == 3 else ""
-        links.append(f'<a{cls} href="#{html.escape(hid)}">{html.escape(text)}</a>')
+        name = re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text))
+        links.append(f'<a{cls} href="#{html.escape(hid)}">{name}</a>')
     return "\n".join(links)
 
 

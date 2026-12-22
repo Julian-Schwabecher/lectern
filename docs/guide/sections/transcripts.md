@@ -150,7 +150,7 @@ After processing, originals move to `Processed/`. Files that fail move to `Faile
 
 **Show file** (the folder icon above the transcript) lists the files that belong to that lecture and are still on this Mac: the transcript, the recording, notes, subtitles, JSON, and the copy in the course folder. Each item shows its path; pick one to reveal it in Finder.
 
-Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a rename, a redo, or an upgrade of the pass. Tools should key their own records on `id`, not on the file name. The contract is on [Transcript format](format.html).
+Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a rename or a redo. An update of Lectern does not rewrite finished text; the nightly run only adds missing chapters and formulas. Tools should key their own records on `id`, not on the file name. The contract is on [Transcript format](format.html).
 
 ## Copy, share, and subtitles
 

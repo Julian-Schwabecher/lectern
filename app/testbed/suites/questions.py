@@ -121,14 +121,14 @@ def level(path) -> float:
 
 @case("questions", "quiet-recording")
 def quiet_recording(box: Box):
-    "A quiet recording reaches the speech model at a normal level. The file you keep, and what the transcript says about it, stay as recorded."
+    "The draft model hears a quiet recording at the level it was recorded, because evening it out did not help. The file you keep, and what the transcript says about it, stay as recorded."
     quiet = box.inbox / f"{REC}.wav"
     ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=6:sample_rate=16000", "-af", "volume=-24dB", "-ac", "1", quiet)
     os.utime(quiet, (time.time() - 600,) * 2)
     was, sound = level(quiet), quiet.read_bytes()
     go(box, FLUIDAUDIO_BIN=fluid(box, '[[ $1 == transcribe ]] && cp "$2" $HOME/heard.wav'))
     now = level(box.home / "heard.wav")
-    expect(was < -40 and -20 < now < -12, f"recorded at {was:.1f} dB, heard at {now:.1f} dB")
+    expect(was < -40 and abs(now - was) < 0.5, f"recorded at {was:.1f} dB, heard at {now:.1f} dB")
     same((box.meetings / f"Processed/Calculus/{REC}.wav").read_bytes(), sound, "the recording that is kept")
     measured = lecture(box, f"Calculus/{REC}")["acoustics"]["loudness_dbfs"]
     expect(abs(measured - was) < 1, f"the transcript says {measured} dB, it was recorded at {was:.1f} dB")

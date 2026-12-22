@@ -95,7 +95,7 @@
     <text x="48" y="388" font-size="13" fill="#1c2230">Cohere Transcribe 2.0 Nano</text>
     <text x="48" y="408" font-size="13" fill="#1c2230">Reuse live word cache</text>
     <text x="48" y="428" font-size="13" fill="#1c2230">else transcribe the file</text>
-    <text x="48" y="448" font-size="13" fill="#1c2230">Word timestamps</text>
+    <text x="48" y="448" font-size="13" fill="#1c2230">35 s windows, joined by time</text>
     <text x="48" y="472" font-size="12" fill="#5c6573">Needs macOS 14</text>
 
     <path d="M288 424h24" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
@@ -176,11 +176,11 @@
 
   <g font-family="Liberation Sans, DejaVu Sans, sans-serif">
     <rect x="36" y="708" width="248" height="140" fill="#fff" stroke="#1c2230"/>
-    <text x="48" y="728" font-size="11" font-weight="700" fill="#5c6573">P7  Segment</text>
-    <text x="48" y="750" font-size="13" fill="#1c2230">One unit per draft sentence</text>
-    <text x="48" y="770" font-size="13" fill="#1c2230">Plus speech the draft missed</text>
+    <text x="48" y="728" font-size="11" font-weight="700" fill="#5c6573">P7  Cut</text>
+    <text x="48" y="750" font-size="13" fill="#1c2230">Whole recording, start to end</text>
+    <text x="48" y="770" font-size="13" fill="#1c2230">Also what the draft missed</text>
     <text x="48" y="790" font-size="13" fill="#1c2230">Pieces ≤ 30 s, cut at pauses</text>
-    <text x="48" y="814" font-size="12" fill="#5c6573">Speaker times kept from P4</text>
+    <text x="48" y="814" font-size="12" fill="#5c6573">Speakers from the draft</text>
     <text x="48" y="830" font-size="12" fill="#5c6573">Retry length 15 s</text>
 
     <path d="M288 778h24" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
@@ -199,9 +199,9 @@
     <text x="616" y="728" font-size="11" font-weight="700" fill="#5c6573">P9  Check against draft</text>
     <text x="616" y="750" font-size="13" fill="#1c2230">Reject decoding loops</text>
     <text x="616" y="770" font-size="13" fill="#1c2230">Reject length mismatch</text>
-    <text x="616" y="790" font-size="13" fill="#1c2230">Retry failed sentences</text>
-    <text x="616" y="814" font-size="12" fill="#5c6573">Else keep draft text</text>
-    <text x="616" y="830" font-size="12" fill="#5c6573">marked [unclear]</text>
+    <text x="616" y="790" font-size="13" fill="#1c2230">Retry failed pieces</text>
+    <text x="616" y="814" font-size="12" fill="#5c6573">Last, sentence by sentence:</text>
+    <text x="616" y="830" font-size="12" fill="#5c6573">else draft text, [unclear]</text>
 
     <path d="M856 778h24" stroke="#1c2230" stroke-width="1.2" marker-end="url(#arr)"/>
 

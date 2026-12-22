@@ -15,9 +15,9 @@ with open(out, "w") as f:
     for r in refs:
         a, _ = sf.read(set_dir / f"{r['id']}.wav", dtype="float32")
         audio_s += len(a) / w.SR
-        spans = w.pieces(a, 0.0, len(a) / w.SR, w.PIECE)
-        texts = model.transcribe([w.clip(a, s, e) for s, e in spans], None)
-        f.write(json.dumps({"id": r["id"], "hyp": " ".join(t for t in texts if t)}) + "\n")
+        spans = w.pieces(w.array_loudness(a), 0.0, len(a) / w.SR, w.PIECE)
+        read = model.transcribe([w.clip(a, s, e) for s, e in spans], None)
+        f.write(json.dumps({"id": r["id"], "hyp": " ".join(text for text, _ in read if text)}) + "\n")
         f.flush()
 print(f"{backend} {set_dir.name}: {len(refs)} items, {audio_s / 60:.1f} min audio in {time.time() - t0:.0f} s",
       file=sys.stderr)

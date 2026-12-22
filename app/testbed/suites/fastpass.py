@@ -457,8 +457,7 @@ def live_draft_of_another(box: Box):
 
 
 def being_recorded(seconds: range) -> bytes:
-    """Sound as Lectern writes it during class, 48 kHz and 16 bit. How high it is tells which second it is; how loud would not
-    do, because the pipeline evens that out."""
+    """Sound as Lectern writes it during class, 48 kHz and 16 bit. How high it is tells which second it is."""
     wave_of = lambda hz: array.array("h", [8000 if (i * hz // 24000) % 2 else -8000 for i in range(48000)]).tobytes()
     return b"".join(wave_of(100 * (n + 1)) for n in seconds)
 
@@ -469,12 +468,13 @@ def second_heard(sound: array.array) -> int:
 
 
 def live(box: Box, stretches: list, *, fast: str = "v2", first: str = ":") -> tuple[list, dict]:
-    """A class of 11 s, drafted while it is recorded: 5 s, 5 s, and the last second after Stop. `stretches` are the words the model
-    hears in each, and `first` is a line of zsh before each start of the model. Returns what live-draft.json said on the way, and the file at the end."""
+    """A class of 17 s, drafted while it is recorded in windows of 10 s, one every 5 s: 0 to 10 s, 5 to 15 s, and after Stop from 10 s on. The 2.5 s at the
+    end of a window are heard again in the next one, and count there. `stretches` are the words the model hears in each, timed from its start, and `first`
+    is a line of zsh before each start of the model. Returns what live-draft.json said on the way, and the file at the end."""
     caf, stop, published = box.work / "meeting-7c2e.caf", box.work / "meeting-7c2e.stop", box.meetings / "live-draft.json"
     chunk = lambda name, data, size=None: name + struct.pack(">q", len(data) if size is None else size) + data
     head = b"caff\0\1\0\0" + chunk(b"desc", struct.pack(">d4sIIIII", 48000, b"lpcm", 2, 2, 1, 1, 16))
-    caf.write_bytes(head + chunk(b"free", bytes(4096 - len(head) - 28)) + chunk(b"data", bytes(4), -1) + being_recorded(range(6)))
+    caf.write_bytes(head + chunk(b"free", bytes(4096 - len(head) - 28)) + chunk(b"data", bytes(4), -1) + being_recorded(range(11)))
     box.write("meetings/Vocab/Calculus.txt", CALC)
     box.json("work/models.json", {"fast": fast, "accurate": "off"})
     box.plan("fluidaudiocli", {"words": stretches[0]})
@@ -482,18 +482,20 @@ def live(box: Box, stretches: list, *, fast: str = "v2", first: str = ":") -> tu
                      "--title", "Calculus", "--started-at", "2026-11-04T14:10:00-05:00", "--class", "Calculus"],
                     env={"LIVE_CHUNK_S": "5", "LIVE_HOLD_S": "1", "LIVE_POLL_S": "0.1", "TRANSCRIBE_WHEN": "soon", "FLUIDAUDIO_BIN": fluid(box, first)})
 
-    def at(seconds: int):
+    def at(seconds: float):
         box.until(f"the first {seconds} s were not drafted", lambda: run.poll() is not None or (
             published.exists() and load_json(published)["committed"] == seconds))
         expect(run.poll() is None, f"it ended before {seconds} s were drafted: {run.said.read_text()[-400:]}")
-    at(5)
+    at(7.5)
     seen = [load_json(published)]
     box.plan("fluidaudiocli", {"words": stretches[1]})
     with open(caf, "ab") as f:
-        f.write(being_recorded(range(6, 11)))
-    at(10)
+        f.write(being_recorded(range(11, 16)))
+    at(12.5)
     seen.append(load_json(published))
     box.plan("fluidaudiocli", {"words": stretches[2]})
+    with open(caf, "ab") as f:
+        f.write(being_recorded(range(16, 17)))
     stop.touch()
     same(run.wait(20), 0, f"exit code ({run.said.read_text()[-400:]})")
     return seen, load_json(published)
@@ -501,39 +503,38 @@ def live(box: Box, stretches: list, *, fast: str = "v2", first: str = ":") -> tu
 
 @case("fastpass", "live-draft-grows")
 def live_draft_grows(box: Box):
-    "During class each new stretch is heard once with 2 s before it, no word is doubled where two meet, and after Stop the rest follows; the finished draft then needs no second hearing."
-    seen, last = live(box, [[["Limits", 0.5, 0.9], ["come", 2.0, 2.4], ["first.", 4.2, 4.6]],
-                            [["first.", 1.2, 1.6], ["Then", 2.1, 2.5], ["the", 4.0, 4.2], ["rules.", 6.5, 6.9]],
-                            [["rules.", 1.5, 1.9], ["Goodbye.", 2.2, 2.8]]], first="[[ $1 == transcribe ]] && cp $2 $HOME/$$.wav")
-    said = [("Limits", 0.5), ("come", 2.0), ("first.", 4.2), ("Then", 5.1), ("the", 7.0), ("rules.", 9.5), ("Goodbye.", 10.2)]
-    same([[(w["text"], round(w["start"], 2)) for w in d["words"]] for d in (*seen, last)], [said[:3], said[:6], said], "the words on the way, and after Stop")
+    "During class each window starts before the last one ended, no word is doubled, lost or cut where two meet, and after Stop the rest follows; the finished draft then needs no second hearing."
+    seen, last = live(box, [[["Limits", 0.5, 0.9], ["come", 2.0, 2.4], ["first.", 6.7, 7.1], ["Th", 9.7, 10.0]],
+                            [["first.", 1.7, 2.1], ["Then", 4.7, 5.1], ["the", 6.5, 6.7], ["rules.", 9.0, 9.4]],
+                            [["the", 1.5, 1.7], ["rules.", 4.0, 4.4], ["Goodbye.", 6.2, 6.8]]], first="[[ $1 == transcribe ]] && cp $2 $HOME/$$.wav")
+    said = [("Limits", 0.5), ("come", 2.0), ("first.", 6.7), ("Then", 9.7), ("the", 11.5), ("rules.", 14.0), ("Goodbye.", 16.2)]
+    same([[(w["text"], round(w["start"], 2)) for w in d["words"]] for d in (*seen, last)], [said[:3], said[:5], said], "the words on the way, and after Stop")
     stretches = []
     for f in sorted(box.home.glob("*.wav"), key=lambda f: f.stat().st_mtime_ns):
         with wave.open(str(f)) as w:
             sound = array.array("h", w.readframes(w.getnframes()))
         stretches.append((second_heard(sound[800:2400]) - 1, second_heard(sound[-2400:-800])))
-    same(stretches, [(0, 5), (3, 10), (8, 11)], "from where to where the model heard the recording, in seconds")
+    same(stretches, [(0, 10), (5, 15), (10, 17)], "from where to where the model heard the recording, in seconds")
     same({k: v for k, v in last.items() if k != "words"}, {
-        "schema": 1, "stage": "live", "source": "meeting-7c2e.caf", "title": "Calculus", "started_at": "2026-11-04T14:10:00-05:00", "duration": 11.0,
-        "committed": 11.0, "complete": True, "engine": "parakeet", "asr_model": "v2", "class": "Calculus"}, "live-draft.json after Stop")
-    same([(d["complete"], d["committed"]) for d in seen], [(False, 5.0), (False, 10.0)], "live-draft.json during class")
-    drop(box, seconds=11)
+        "schema": 1, "stage": "live", "source": "meeting-7c2e.caf", "title": "Calculus", "started_at": "2026-11-04T14:10:00-05:00", "duration": 17.0,
+        "committed": 17.0, "complete": True, "engine": "parakeet", "asr_model": "v2", "class": "Calculus"}, "live-draft.json after Stop")
+    same([(d["complete"], d["committed"]) for d in seen], [(False, 7.5), (False, 12.5)], "live-draft.json during class")
+    drop(box, seconds=17)
     (box.work / "meeting-7c2e.draft.json").rename(box.inbox / f"{REC}.draft.json")   # what the app does after Stop
     go(box)
     same((spoken(lecture(box, f"Calculus/{REC}")), len(heard(box, "transcribe"))), (" ".join(w for w, _ in said), 3), "the transcript, and how often the model ran")
 
 
 ONCE = "[[ $2 == --serve ]] && { print READY; read; print '[0.5 - 0.9]  Limits\\n[2.5 - 2.9]  rule.\\n---END---'; exit }"
-for name, first, servers, others, known in (
-        ("stays-open", ":", 1, 0, ""), ("dies", "[[ $2 == --serve ]] && { print READY; read; exit 1 }", 0, 3, ""),
-        ("does-not-start", "[[ $2 == --serve ]] && exit 1", 0, 3, ""),
-        ("dies-between", ONCE, 0, 2, "when the model process ends between two stretches the live draft stops for the rest of the class (broken pipe)")):
-    @case("fastpass", f"live-draft-model-{name}", args=(first, servers, others), known=known)
+for name, first, servers, others in (
+        ("stays-open", ":", 1, 0), ("dies", "[[ $2 == --serve ]] && { print READY; read; exit 1 }", 0, 3),
+        ("does-not-start", "[[ $2 == --serve ]] && exit 1", 0, 3), ("dies-between", ONCE, 0, 2)):
+    @case("fastpass", f"live-draft-model-{name}", args=(first, servers, others))
     def live_draft_model(box: Box, first: str, servers: int, others: int):
         "The default model is loaded once for a whole class, and when it stops in the middle each stretch is heard by a new one, with nothing lost."
         cohere_ready(box)
         _, last = live(box, [[["Limits", 0.5, 0.9], ["rule.", 2.5, 2.9]]] * 3, fast="cohere-nano", first=first)
-        same([(w["text"], w["start"]) for w in last["words"]], [("Limits", 0.5), ("rule.", 2.5), ("rule.", 5.5), ("rule.", 10.5)], "the words")
+        same([(w["text"], w["start"]) for w in last["words"]], [("Limits", 0.5), ("rule.", 2.5), ("rule.", 7.5), ("rule.", 12.5)], "the words")
         same((last["complete"], last["engine"], last["asr_model"]), (True, "cohere", "cohere-nano"), "live-draft.json")
         ran = ["--serve" in args for args in heard(box, "cohere-transcribe")]
         same((sum(ran), len(ran) - sum(ran)), (servers, others), "models that stayed open, models for one stretch")

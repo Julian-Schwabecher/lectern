@@ -23,7 +23,7 @@ Record-reminder lines start with `record-reminder:`. Watchdog findings are `watc
 - an agent of the pipeline (`meeting-transcriber`, `.nightly`, and on older installs `voicememo-import` and `voicememo-sync`) isn't loaded or its last run failed. Exit 78 means launchd could not start the program at all, as in the 2026-10-13 outage;
 - the fast pass hasn't finished a run for an hour (`STALE_MINUTES`) while the Mac has been awake;
 - a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`);
-- a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave the Mac open and plugged in overnight, or run the accurate pass by hand with `./transcribe_meetings.py --nightly --force [--limit N]`.
+- a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave the Mac open and plugged in overnight, or run the accurate pass by hand with `./transcribe_meetings.py --nightly --force [--limit N]`. When a cloud client does that pass, the message names it.
 
 A problem has to turn up on two checks in a row before it notifies, so the first check after a wake doesn't fire before the transcriber has caught up. After that it repeats at most every 6 hours (`REPEAT_HOURS`), drafts once a day. Every finding is also a `watchdog:` line in the log.
 
@@ -32,7 +32,7 @@ The watchdog uses only zsh and system tools, so it keeps running when Lectern's 
 - `./watchdog.sh --dry-run` prints what is wrong right now, without notifying.
 - `./watchdog.sh --install` (re)loads only the watchdog, without re-running `install.sh`.
 
-When the accurate pass is **Off**, the draft stands and the watchdog does not call a draft late. While a GPU host is unreachable, drafts wait; the watchdog speaks up after 3 days.
+When the accurate pass is **Off**, the draft stands and the watchdog does not call a draft late. While a GPU host is unreachable or a cloud client can't be used, drafts wait; the log says why, and the watchdog speaks up after 3 days.
 
 ## Permissions
 

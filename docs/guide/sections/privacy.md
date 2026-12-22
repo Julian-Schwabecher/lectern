@@ -34,11 +34,11 @@ Each of these is off until you turn it on.
 
 A GPU machine is a computer you name. The audio travels over SSH. A VPN such as Tailscale keeps it off the open internet. See [How transcription works](pipeline.html).
 
-A cloud client is a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a custom OpenAI-compatible server. The draft and the accurate pass each stay **On this Mac** until you assign a client. A long recording is sent in ten-minute pieces. See [Models](models.html).
+A cloud client is a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a custom OpenAI-compatible server. The draft and the accurate pass each stay **On this Mac** until you assign a client. The draft of a long recording is sent in ten-minute pieces, the accurate pass in pieces of up to 30 seconds. What the client has read of a lecture is kept on this Mac, in `~/Library/Caches/meeting-transcriber-cloud/`, until that lecture is done. See [Models](models.html).
 
 Haiku sorting runs on the claude.ai login that Claude Code uses. Any `ANTHROPIC_API_KEY` in the environment is removed for the call, so it cannot bill per token. If Claude cannot be reached, the rules decide instead, and nothing leaves the Mac.
 
-Study notes send only the transcript's text. A 50-minute lecture takes about 25 seconds. Unticking **Write study notes** turns them off.
+Study notes send only the transcript's text. A 50-minute lecture takes about 25 seconds. Unticking **Write study notes** turns them off. Commands you run in Terminal follow the same two boxes ([Settings](settings.html)).
 
 Canvas keeps the access token in `~/Library/Application Support/Lectern/canvas-token.json`, readable only by you, and only after Canvas accepts it. Disconnect forgets the token. Word lists already written stay.
 

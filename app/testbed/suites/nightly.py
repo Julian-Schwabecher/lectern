@@ -12,6 +12,7 @@ from bed import PIPELINE, REAL_SUPPORT, REPO, RUN, Box, Skip, case, expect, ffmp
 
 STEM = "2026-11-04 14.10 Calculus"
 COHERE = "CohereLabs/cohere-transcribe-2.0"
+NEWEST = 5   # the version of the accurate pass (ACCURATE_VERSION in transcribe_meetings.py)
 NIGHT = {"NIGHT_START": "0", "NIGHT_END": "24", "NOTES": "0"}   # always night, so the clock decides nothing
 
 
@@ -44,7 +45,7 @@ def draft(box: Box, stem=STEM, cls="Calculus", sound=True, turns=None, **data):
     return j
 
 
-def accurate(box: Box, stem=STEM, cls="Calculus", was=None, turns=None, version=4, **data):
+def accurate(box: Box, stem=STEM, cls="Calculus", was=None, turns=None, version=NEWEST, **data):
     """A lecture the accurate pass has finished, by an older version of the pass if asked, with its draft beside it."""
     turns = turns or [turn(0, 4, "Today we define the derivative.", "Instructor")]
     marks = {1: {}, 2: {"draft_turns_kept": 0}}.get(version, {"draft_turns_kept": 0, "pipeline": version})
@@ -56,6 +57,12 @@ def accurate(box: Box, stem=STEM, cls="Calculus", was=None, turns=None, version=
 
 def night(box: Box, *args, env=None, **kw):
     return box.pipeline("--nightly", *args, env={**NIGHT, **(env or {})}, **kw)
+
+
+def hasty_night(box: Box, *args):
+    """The same run, but a cloud service that is busy is asked again at once, and not for a minute."""
+    return box.python("import cloud_clients as c, transcribe_meetings as t\nc.BUSY_WAITS = (0,) * len(c.BUSY_WAITS)\n"
+                      "sys.argv[0] = 'transcribe_meetings.py'\nsys.exit(t.main())", "--nightly", *args, env=NIGHT)
 
 
 def heard(j) -> str:
@@ -106,7 +113,7 @@ def becomes_accurate(box: Box):
     same({k: new[k] for k in stays}, {k: old[k] for k in stays}, "what the accurate pass keeps")
     same({k: new.get(k) for k in ("status", "ready", "engine", "accurate_model", "model", "pipeline", "draft_turns_kept")},
          {"status": "accurate", "ready": True, "engine": "cohere-asr", "accurate_model": "cohere2", "model": COHERE,
-          "pipeline": 4, "draft_turns_kept": 0}, "how it was made")
+          "pipeline": NEWEST, "draft_turns_kept": 0}, "how it was made")
     same([(t["speaker"], t["text"]) for t in new["turns"]],
          [("Instructor", "Today we define the derivative of a function.")], "turns")
     body = (folder / f"{STEM}.md").read_text()
@@ -311,13 +318,15 @@ def accurate_off(box: Box):
 
 @case("nightly", "recording-moved")
 def moved(box: Box):
-    "A recording that was filed elsewhere is found by its name, or in --audio-dir; one that is gone leaves its draft waiting."
-    near, far, gone = (draft(box, f"2026-11-04 {h}.00 {n}", sound=False) for h, n in (("09", "Near"), ("10", "Far"), ("11", "Gone")))
+    "A recording that was filed elsewhere is found by its name and length, or in --audio-dir; one that is gone leaves its draft waiting."
+    near, far, gone, namesake = (draft(box, f"2026-11-04 {h}.00 {n}", sound=False) for h, n in (
+        ("09", "Near"), ("10", "Far"), ("11", "Gone"), ("13", "Namesake")))
     never_moved = draft(box, "2026-11-04 12.00 Desktop", sound=False, audio=str(tone(box.root / "desktop/talk.m4a")))
-    tone(box.meetings / "Processed/Physics/2026-11-04 09.00 Near.m4a")
-    tone(box.root / "usb/2026-11-04 10.00 Far.m4a")
+    tone(box.meetings / "Processed/Physics/2026-11-04 09.00 Near.m4a", 6)
+    tone(box.root / "usb/2026-11-04 10.00 Far.m4a", 6)
+    tone(box.meetings / "Processed/Physics/2026-11-04 13.00 Namesake.m4a", 20)   # another recording that has the same name
     done = night(box, "--audio-dir", box.root / "usb")
-    same([load_json(j)["status"] for j in (near, far, never_moved, gone)], ["accurate"] * 3 + ["draft"], "lectures")
+    same([load_json(j)["status"] for j in (near, far, never_moved, gone, namesake)], ["accurate"] * 3 + ["draft"] * 2, "lectures")
     expect("no audio for 2026-11-04 11.00 Gone (2026-11-04 11.00 Gone.m4a), skipping" in done.stdout, done.stdout)
 
 
@@ -712,20 +721,21 @@ def redo_damaged(box: Box):
 def redo_all(box: Box):
     "Every lecture an older pass made is done again, the old version is kept by its number, and nothing kept earlier is written over."
     was = [turn(0, 4, "The draft said this.")]
-    stems = {v: f"2026-10-0{v} 09.00 Calculus" for v in (1, 2, 3, 4)}
+    older = range(1, NEWEST)
+    stems = {v: f"2026-10-0{v} 09.00 Calculus" for v in (*older, NEWEST)}
     made = {v: accurate(box, stem, version=v, was=was) for v, stem in stems.items()}
     for stem in stems.values():
-        tone(box.meetings / f"Processed/Calculus/{stem}.m4a")
+        tone(box.meetings / f"Processed/Calculus/{stem}.m4a", 6)   # as long as the transcript says
     box.write(f"meetings/Replaced/v1/Calculus/{stems[1]}.md", "from the last time")
     newest = disk(box.transcripts / "Calculus")
     box.pipeline("--redo-all")
     same(box.files(box.meetings / "Replaced"), sorted([f"v1/Calculus/{stems[1]} (2).md"] + [
-        f"v{v}/Calculus/{f}" for v in (1, 2, 3) for f in family(stems[v], ".md", ".json", ".srt")]), "Replaced")
+        f"v{v}/Calculus/{f}" for v in older for f in family(stems[v], ".md", ".json", ".srt")]), "Replaced")
     same((box.meetings / f"Replaced/v1/Calculus/{stems[1]}.md").read_text(), "from the last time", "the file kept earlier")
-    same([heard(made[v]) for v in made], ["The draft said this."] * 3 + ["Today we define the derivative."], "lectures")
+    same([heard(made[v]) for v in made], ["The draft said this."] * len(older) + ["Today we define the derivative."], "lectures")
     night(box)
-    same([load_json(made[v])["pipeline"] for v in made], [4] * 4, "after the next night")
-    same([f for f in changed(newest, disk(box.transcripts / "Calculus")) if f.startswith(stems[4])], [], "changed files of the newest version")
+    same([load_json(made[v])["pipeline"] for v in made], [NEWEST] * len(made), "after the next night")
+    same([f for f in changed(newest, disk(box.transcripts / "Calculus")) if f.startswith(stems[NEWEST])], [], "changed files of the newest version")
     expect("0 accurate transcript(s) went back" in box.pipeline("--redo-all").stdout, "it does the same lectures once more")
 
 
@@ -1021,7 +1031,7 @@ def notes_off(box: Box):
 
 
 class Cloud:
-    """A speech service on this Mac. It gives the answers in turn; None is a server error."""
+    """A speech service on this Mac. It gives the answers in turn; None is a server error, 429 too many requests."""
 
     def __init__(self, box: Box, answers: list):
         self.asked, cloud = [], self
@@ -1034,8 +1044,9 @@ class Cloud:
                 self.rfile.read(int(self.headers["Content-Length"]))
                 cloud.asked.append((self.path, self.headers["Authorization"]))
                 said = answers[min(len(cloud.asked), len(answers)) - 1]
-                words = [{"punctuated_word": w, "start": i / 9, "end": (i + 1) / 9} for i, w in enumerate((said or "").split())]
-                self.send_response(500 if said is None else 200)
+                words = [{"punctuated_word": w, "start": i / 9, "end": (i + 1) / 9} for i, w in enumerate(said.split() if isinstance(said, str) else [])]
+                self.send_response(500 if said is None else 200 if words else said)
+                self.send_header("Retry-After", "0")
                 self.end_headers()
                 self.wfile.write(json.dumps({"results": {"channels": [{"alternatives": [{"words": words}]}]}}).encode())
 
@@ -1060,18 +1071,21 @@ RUSHED = "Then the limit of the sum is the sum of the limits here."
 
 @case("nightly", "cloud-pass")
 def cloud_pass(box: Box):
-    "On a cloud client the pass runs by day and on battery, and a sentence the service could not do keeps the draft's words."
+    "On a cloud client the pass runs by day and on battery. A stretch it could not do is sent again sentence by sentence, and a sentence it could not do keeps the draft's words."
     box.write("meetings/Vocab/Calculus.txt", "Riemann\n")
     box.plan("pmset", {"ac": False})
     j, later = draft(box, turns=[*SPOKEN, turn(6, 12, RUSHED)]), draft(box, "2026-11-05 14.10 Calculus")
+    tone(box.meetings / load_json(j)["audio"], 12)
     os.utime(j, (1, 1))
-    with Cloud(box, ["We defined limits.", None, "Then."]) as cloud:
+    # Too few words for the whole recording, which is not asked about twice. Then each sentence: heard, a server error, too few words.
+    with Cloud(box, ["We defined limits.", "We defined limits.", None, "Then."]) as cloud:
         night(box, "--limit", "1", env={"NIGHT_END": "0"})
-    same(cloud.asked, [("/v1/listen?model=nova-3&language=en&punctuate=true&smart_format=true&keywords=Riemann", "Token k-dg")] * 3, "requests")
+    same(cloud.asked, [("/v1/listen?model=nova-3&language=en&punctuate=true&smart_format=true&keyterm=Riemann", "Token k-dg")] * 4, "requests")
     data = load_json(j)
     same([data[k] for k in ("status", "engine", "accurate_model", "model")],
          ["accurate", "cloud-asr", "Deepgram (nova-3)", "Deepgram (nova-3)"], "how it was made")
-    same([t["text"] for t in data["turns"]], ["We defined limits.", "[unclear] Any questions so far?", f"[unclear] {RUSHED}"], "turns")
+    same([t["text"] for t in data["turns"]], ["We defined limits.", "[unclear] Any questions so far?", "[unclear] Um.", f"[unclear] {RUSHED}"],
+         "turns (a word of a fifth of a second is too short to be sent)")
     same((box.calls("venv-python"), load_json(later)["status"]), ([], "draft"), "local model runs, the lecture past --limit")
 
 
@@ -1085,8 +1099,7 @@ def cloud_no_key(box: Box):
     same((cloud.asked, load_json(j)["engine"]), ([], "cohere-asr"), "requests, model that ran")
 
 
-@case("nightly", "cloud-down",
-      known="a lecture the service did nothing of counts as finished, with every sentence [unclear], and is not sent again")
+@case("nightly", "cloud-down")
 def cloud_down(box: Box):
     "When the cloud service cannot be reached at all, the draft stays a draft and is sent again next time."
     j = draft(box, turns=SPOKEN)
@@ -1094,18 +1107,49 @@ def cloud_down(box: Box):
     with Cloud(box, [None]):
         night(box)
     same(changed(before, disk(box.meetings)), [], "changed files")
-    with Cloud(box, ["We defined limits.", "Any questions so far?"]):
+    with Cloud(box, ["We defined limits. Any questions so far?"]):
         night(box)
     same(heard(j), "We defined limits. Any questions so far?", "after the next run")
 
 
-@case("nightly", "cloud-accented-term",
-      known="Deepgram's address is made from the word list unescaped, so an accented word among its first 20 makes every request fail (with Deepgram as the draft client the recording goes to Failed)")
+@case("nightly", "cloud-too-many-requests")
+def cloud_too_many(box: Box):
+    """A cloud service that has had too many requests is asked again. When it keeps refusing, the lecture stays a draft and
+    the later ones wait too. The next run begins with those."""
+    j, later = draft(box, turns=SPOKEN), draft(box, "2026-11-05 14.10 Calculus", turns=SPOKEN)
+    before = disk(box.meetings)
+    with Cloud(box, [429]) as cloud:
+        hasty_night(box)
+    same((changed(before, disk(box.meetings)), len(cloud.asked)), ([], 5), "changed files, and requests for the two lectures")
+    with Cloud(box, ["We defined limits. Any questions so far?"]):
+        night(box, "--limit", "1")
+    same([load_json(x)["status"] for x in (j, later)], ["draft", "accurate"], "whose turn it was")
+    later.write_text(json.dumps({**load_json(j), "title": "again"}))
+    with Cloud(box, [429, 429, "We defined limits. Any questions so far?"]) as cloud:
+        hasty_night(box)
+    same([load_json(x)["status"] for x in (j, later)] + [heard(j), len(cloud.asked)], ["accurate", "accurate", "We defined limits. Any questions so far?", 4],
+         "after the next run")
+
+
+@case("nightly", "cloud-goes-on-where-it-stopped")
+def cloud_resumes(box: Box):
+    "What a cloud service read of a lecture before it refused more is kept, and the next run asks only for the rest."
+    j = draft(box, turns=[turn(a, a + 22, "We define limits.") for a in (0, 24, 48)])
+    tone(box.meetings / load_json(j)["audio"], 70)
+    with Cloud(box, ["First.", *[429] * 5, "Second.", "Third.", "Fourth."]) as cloud:
+        hasty_night(box)
+        same((load_json(j)["status"], len(cloud.asked)), ("draft", 6), "the lecture, and the requests")
+        night(box)
+    same((heard(j), len(cloud.asked)), ("First. Second. Third. Fourth.", 9), "the lecture, and the requests after the next run")
+    same(box.files(box.root / "home/Library/Caches/meeting-transcriber-cloud"), [], "answers kept when they are not needed any more")
+
+
+@case("nightly", "cloud-accented-term")
 def cloud_accents(box: Box):
     "A word list with an accent in it does not break the cloud pass."
     box.write("meetings/Vocab/Calculus.txt", "l'Hôpital's rule\n")
     j = draft(box, turns=SPOKEN)
-    with Cloud(box, ["We defined limits.", "Any questions so far?"]):
+    with Cloud(box, ["We defined limits. Any questions so far?"]):
         night(box)
     same(heard(j), "We defined limits. Any questions so far?", "the lecture")
 
@@ -1130,58 +1174,85 @@ def worker(box: Box, sound, segments: list, answers: list, hotwords=()) -> dict:
                       "out({**json.load(open('acc.json')), 'asked': asked})", python=venv)
 
 
-@case("nightly", "worker-long-turn")
-def worker_long(box: Box):
-    "A long turn is cut at the pauses into pieces of at most 30 s, its words keep the recording's clock, and scraps are left out."
+@case("nightly", "worker-whole-recording")
+def worker_whole(box: Box):
+    "The recording is read from start to end in pieces of at most 30 s cut at its pauses, and each word goes to who spoke then, on the recording's clock."
     sound = box.root / "lecture.wav"
     ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=90:sample_rate=16000",
-           "-af", "volume='if(between(t,30,30.4)+between(t,55,55.4),0,1)':eval=frame", "-ac", "1", sound)
-    at = lambda text: [text, [{"text": w, "start": i + 1.0, "end": i + 1.5} for i, w in enumerate(text.split())]]
-    got = worker(box, sound, [[80, 84, "Speaker 1", None], [5, 75, "Speaker 2", "one two three four five six"], [2, 2.5, "Speaker 1", "Hello."],
-                              [3, 3.2, "Speaker 1", "Um."]], [[at("Hello!"), at("one two"), at("three four"), at("five six"), at("more")]])
-    same([[t["speaker"], t["start"], t["end"], t["text"], t["kept_draft"]] for t in got["turns"]], [
-        ["Speaker 1", 2, 2.5, "Hello!", False], ["Speaker 2", 5, 75, "one two three four five six", False],
-        ["Speaker 1", 80, 84, "more", False]], "turns")
+           "-af", "volume='if(between(t,25,25.4)+between(t,50,50.4)+between(t,75,75.4),0,1)':eval=frame", "-ac", "1", sound)
+    at = lambda *timed: [" ".join(w for w, _ in timed), [{"text": w, "start": s, "end": s + 0.4} for w, s in timed]]
+    got = worker(box, sound, [[80, 84, "Speaker 1", None], [5, 72, "Speaker 2", "one two three four five six"], [2, 2.5, "Speaker 1", "Hello."]],
+                 [[at(("Hello!", 2), ("one", 6), ("two", 7)), at(("three", 2), ("four", 3)), at(("five", 2), ("six.", 3)), at(("More?", 7))]])
     [(lengths, hotwords, penalty)] = got["asked"]
-    same((lengths[0], len(lengths), lengths[-1], hotwords, penalty), (1.0, 5, 4.0, None, None), "what the model is asked")
-    starts = [w["start"] for w in got["turns"][1]["words"][::2]]
-    expect(starts[0] == 6 and 31 < starts[1] < 31.4 and 56 < starts[2] < 56.4, f"the pieces were not cut in the pauses: {starts}")
+    same(([round(n) for n in lengths], hotwords, penalty), ([25, 25, 25, 15], None, None), "what the model is asked")
+    said = [(t["speaker"], w["text"], w["start"]) for t in got["turns"] for w in t["words"]]
+    same([(who, word, round(start)) for who, word, start in said], [
+        ("Speaker 1", "Hello!", 2), ("Speaker 2", "one", 6), ("Speaker 2", "two", 7), ("Speaker 2", "three", 27), ("Speaker 2", "four", 28),
+        ("Speaker 2", "five", 52), ("Speaker 2", "six.", 53), ("Speaker 1", "More?", 82)], "the words")
+    late = {word: start for _, word, start in said if not 0 <= start % 25 - {"three": 2, "five": 2, "More?": 7}.get(word, start % 25) < 0.4}
+    same(late, {}, "words of pieces that were not cut in the pauses")
+    same([t["kept_draft"] for t in got["turns"] if t["kept_draft"]], [], "turns kept from the draft")
 
 
 DRAFTED = "one two three four five six seven eight nine ten eleven twelve"
+FIRST, REST = "one two three four five", "six seven eight nine ten eleven twelve"   # what the draft has before and after 9 s, where the tone is cut
 GOOD, STUCK, ECHO = f"{DRAFTED} thirteen", "wait " * 8, "Riemann, epsilon-delta, Toronto, Bunyakovsky"
 TERMS = ["Riemann", "epsilon-delta", "Toronto", "Bunyakovsky", "limit"]
-ONCE, AGAIN = [[20.0], TERMS, None], [[20.0], None, 1.15]
+ONCE, AGAIN = [[21.0], TERMS, None], [[21.0], None, 1.15]
 
-for name, answers, text, kept, asked in (
-        ("right-away", [[GOOD]], GOOD, False, [ONCE]),
-        ("after-a-loop", [[STUCK], [GOOD]], GOOD, False, [ONCE, AGAIN]),
-        ("after-an-echo", [[ECHO], [GOOD]], GOOD, False, [ONCE, AGAIN]),
-        ("in-shorter-pieces", [["one two"], [DRAFTED, "thirteen"]], GOOD, False, [ONCE, "pieces"]),
-        ("never", [[STUCK], [STUCK], [DRAFTED, STUCK], [STUCK]], DRAFTED, True, [ONCE, AGAIN, "pieces", "pieces"]),
-        ("silence", [[""], ["", ""]], DRAFTED, True, [ONCE, "pieces"])):
-    @case("nightly", f"worker-{name}", args=(answers, text, kept, asked))
-    def worker_tries(box: Box, answers, text, kept, asked):
-        "A turn that loops, echoes the word list or loses its words is tried again, then in 15 s pieces, and then keeps the draft's words."
+for name, answers, turns, asked in (
+        ("right-away", [[GOOD]], [(GOOD, False)], [ONCE]),
+        ("after-a-loop", [[STUCK], [GOOD]], [(GOOD, False)], [ONCE, AGAIN]),
+        ("after-an-echo", [[ECHO], [GOOD]], [(GOOD, False)], [ONCE, AGAIN]),
+        ("in-shorter-pieces", [["one two"], [FIRST, f"{REST} thirteen"]], [(FIRST, False), (f"{REST} thirteen", False)], [ONCE, "pieces"]),
+        ("never", [[STUCK], [STUCK], [FIRST, STUCK], [STUCK], [STUCK], [STUCK]], [(FIRST, False), (REST, True)], [ONCE, AGAIN] + ["pieces"] * 4),
+        ("silence", [[""], ["", ""], ["", ""]], [(FIRST, True), (REST, True)], [ONCE] + ["pieces"] * 2)):
+    @case("nightly", f"worker-{name}", args=(answers, turns, asked))
+    def worker_tries(box: Box, answers, turns, asked):
+        "A piece that loops, echoes the word list or loses its words is tried again, then in 15 s pieces, then sentence by sentence, and then keeps the draft's words."
         got = worker(box, tone(box.root / "talk.wav", 21), [[0, 20, "Speaker 1", DRAFTED]], [[[t, None] for t in r] for r in answers], TERMS)
-        same(got["turns"], [{"speaker": "Speaker 1", "start": 0, "end": 20, "text": text, "kept_draft": kept}], "the turn")
+        same([(t["text"], t["kept_draft"]) for t in got["turns"]], turns, "the turns")
+        same((got["turns"][0]["start"], got["turns"][-1]["end"]), (0, 20), "from when to when")
         same([a if a in (ONCE, AGAIN) else "pieces" if max(a[0]) <= 15 else a for a in got["asked"]], asked, "what the model was asked")
 
 
 @case("nightly", "worker-unreadable-speech")
 def worker_unreadable(box: Box):
     "Speech the draft had no words for and the model cannot read either is left out."
-    loop = [[STUCK, None]]
-    got = worker(box, tone(box.root / "talk.wav", 21), [[0, 10, "Speaker 1", None], [12, 13, "Speaker 1", None]],
-                 [loop * 2, loop * 2, loop * 2, loop * 2])
+    loops = lambda n: [[STUCK, None]] * n
+    got = worker(box, tone(box.root / "talk.wav", 14), [[0, 10, "Speaker 1", None], [12, 13, "Speaker 1", None]],
+                 [loops(1), loops(1), loops(1), loops(1), loops(2), loops(2)])
     same(got["turns"], [], "turns")
 
 
-for repo, extra in ((COHERE, {"language": "en", "transcript_mode": "verbatim", "sample_rate": 16000}),
-                    ("mlx-community/Qwen3-ASR-1.7B-8bit", {"language": "English", "hotwords": TERMS, "repetition_penalty": 1.15})):
-    @case("nightly", f"worker-runs-{'cohere' if repo == COHERE else 'qwen'}", args=(repo, extra))
-    def worker_model(box: Box, repo, extra):
-        "The worker loads the chosen model; Qwen also gets the word list, and a Cohere build that cannot time words still gives the text."
+@case("nightly", "worker-quiet-recording")
+def worker_quiet(box: Box):
+    "A recording that is very quiet as a whole is raised by one gain before the model hears it, and any other is left as it was recorded."
+    venv = REAL_SUPPORT / "venv/bin/python"
+    if not venv.exists():
+        raise Skip("Lectern's venv is not installed, and the worker reads sound with it")
+    faint, normal = tone(box.root / "faint.wav", 3, volume=0.005), tone(box.root / "normal.wav", 3, volume=0.1)
+    levels = {}
+    for sound in (faint, normal):
+        box.json("segments.json", {"segments": [[0, 3, "Speaker 1", "Hello."]], "hotwords": []})
+        levels[sound.stem] = box.python(
+            "import accurate_worker as w, soundfile as sf\nheard = []\nlevel = lambda a: round(float(10 * w.math.log10((a ** 2).mean())), 1)\n"
+            "import math; w.math = math\n"
+            "class Model:\n    def transcribe(self, clips, hotwords, penalty=None):\n        heard.append(level(clips[0]))\n        return [['Hello.', None]]\n"
+            f"w.load_accurate_model = Model\nsys.argv = ['accurate_worker.py', {str(sound)!r}, 'segments.json', 'acc.json']\nw.main()\n"
+            f"out([level(sf.read({str(sound)!r})[0]), *heard])", python=venv)
+    (was, quiet), (loud, same_as) = levels["faint"], levels["normal"]
+    expect(was < -40 and abs(quiet + 26) < 0.2, f"a recording at {was} dBFS was heard at {quiet} dBFS")
+    expect(loud > -40 and abs(same_as - loud) < 0.2, f"a recording at {loud} dBFS was heard at {same_as} dBFS")
+
+
+COHERE_ASKS = {"language": "en", "transcript_mode": "verbatim", "sample_rate": 16000}
+QWEN_ASKS = {"language": "English", "hotwords": TERMS, "repetition_penalty": None}
+for repo, asks, again in ((COHERE, [COHERE_ASKS], None),   # it has no repetition penalty, so the same call would only loop again
+                          ("mlx-community/Qwen3-ASR-1.7B-8bit", [QWEN_ASKS, {**QWEN_ASKS, "repetition_penalty": 1.15}], "Hello.")):
+    @case("nightly", f"worker-runs-{'cohere' if repo == COHERE else 'qwen'}", args=(repo, asks, again))
+    def worker_model(box: Box, repo, asks, again):
+        "The worker loads the chosen model and limits the memory MLX keeps; Qwen also gets the word list, and a Cohere build that cannot time words still gives the text."
         got = box.python("import types, accurate_worker as w\nseen = []\n"
                          "class Model:\n"
                          "    def generate(self, clip, **kw):\n"
@@ -1189,20 +1260,25 @@ for repo, extra in ((COHERE, {"language": "en", "transcript_mode": "verbatim", "
                          "        seen.append(kw)\n"
                          "        return types.SimpleNamespace(text=' Hello. ')\n"
                          "utils = types.ModuleType('utils')\nutils.load_model = lambda repo: seen.append(repo) or Model()\n"
-                         "sys.modules.update({'mlx_audio': utils, 'mlx_audio.stt': utils, 'mlx_audio.stt.utils': utils})\n"
-                         f"out([w.load_accurate_model().transcribe([b''], {TERMS!r}, 1.15), seen])", env={"ACCURATE_MODEL": repo})
-        same(got, [[["Hello.", None]], [repo, extra]], "the answer, and what the model was given")
+                         "mlx = types.ModuleType('mlx')\nmlx.core = types.ModuleType('mlx.core')\nmlx.core.set_cache_limit = seen.append\n"
+                         "sys.modules.update({'mlx': mlx, 'mlx.core': mlx.core, 'mlx_audio': utils, 'mlx_audio.stt': utils, 'mlx_audio.stt.utils': utils})\n"
+                         "model = w.load_accurate_model()\n"
+                         f"out([model.transcribe([b''], {TERMS!r}, None), model.transcribe([b''], {TERMS!r}, 1.15), seen])", env={"ACCURATE_MODEL": repo})
+        same(got, [[["Hello.", None]], [[again, None]], [256 << 20, repo, *asks]], "the answers, and what the model was given")
 
 
 @case("nightly", "worker-checks")
 def worker_checks(box: Box):
     "Loops, echoed word lists and implausible lengths are told from ordinary speech, and word times are read from both model libraries."
+    many = lambda n: " ".join(f"w{i}" for i in range(n))
     table = {
         "longest_run": [("", 1), ("so we go on", 1), ("wait wait wait", 3), ("a b a b a b c", 3), ("a b c d a b c d", 2), ("x a a b b b", 3)],
         "leaked": [("Riemann, epsilon-delta, Toronto, Bunyakovsky", True), ("Riemann, epsilon-delta, Toronto", False), ("", False),
                    ("Riemann and epsilon-delta met Bunyakovsky in Toronto, " + "which is a long way from home " * 2, False)],
-        "plausible": [("a b", None, True), ("", "a", False), ("", "", True), ("a " * 6, "b " * 12, True), ("a " * 5, "b " * 12, False),
-                      ("a " * 31, "b " * 12, True), ("a " * 32, "b " * 12, False), ("a", "b " * 11, True)]}
+        # a text, the draft's, and in how many seconds it was said
+        "plausible": [("a b", None, 2, True), ("", "a", 2, False), ("", "", 2, True), (many(6), DRAFTED, 2, True), (many(5), DRAFTED, 2, False),
+                      (many(31), DRAFTED, 2, True), (many(32), DRAFTED, 2, False), (many(32), DRAFTED, 10, True), ("a", many(11), 2, True),
+                      ("so we go on", "so we " + "wait " * 40, 20, True)]}
     got = box.python("import types, accurate_worker as w\n"
                      f"table = {table!r}\n"
                      "ns = types.SimpleNamespace\n"
@@ -1211,10 +1287,10 @@ def worker_checks(box: Box):
                      "chunks = [{'chunks': [{'text': ' Hi', 'timestamp': (0, 1)}, {'text': 'x', 'timestamp': (1, None)}, {'text': ' '}]}]\n"
                      "out({'longest_run': [w.longest_run(w.words(t)) for t, _ in table['longest_run']],\n"
                      f"     'leaked': [w.leaked_hotwords(t, {TERMS!r}) for t, _ in table['leaked']],\n"
-                     "     'plausible': [w.plausible(t, d) for t, d, _ in table['plausible']],\n"
-                     "     'mlx': [w.shift_words(w.mlx_words(timed), 10), w.mlx_words(ns(segments=None)), w.mlx_words(ns(text='a'))],\n"
+                     "     'plausible': [w.plausible(t, d, s) for t, d, s, _ in table['plausible']],\n"
+                     "     'mlx': [w.mlx_words(timed), w.mlx_words(ns(segments=None)), w.mlx_words(ns(text='a'))],\n"
                      "     'cuda': [w.cuda_words(chunks), w.cuda_words([]), w.cuda_words([['a']])]})")
     hi = {"text": "Hi", "start": 0, "end": 1}
     same(got, {**{k: [row[-1] for row in rows] for k, rows in table.items()},
-               "mlx": [[{"text": "Hi", "start": 10, "end": 11}, {"text": "there", "start": 11, "end": 12}], None, None],
+               "mlx": [[hi, {"text": "there", "start": 1, "end": 2}], None, None],
                "cuda": [[hi], None, None]}, "answers")

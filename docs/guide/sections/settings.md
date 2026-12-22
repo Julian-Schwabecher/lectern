@@ -85,7 +85,7 @@ These choices are kept with the app's own preferences, not in the agents or `set
 | `DIARIZER` | `pyannote` | `pyannote` = community-1: any number of speakers, uses the headcount hint. `nemotron` = NVIDIA Nemotron 3: at most 8 speakers, ignores the hint |
 | `SETTLE_SECONDS` | `60` | A dropped or synced file must be unchanged this long before it's processed. A recording Lectern itself saved writes a `.ready` marker and skips this wait. The job waits out any remaining settle time in the same run rather than leaving the file for the 10-minute fallback |
 | `LIVE_DRAFT` | `1` | `0` = do not draft while recording. The draft then starts after Stop, as before |
-| `LIVE_CHUNK_S` | `90` | Seconds of new audio before the live draft bursts through the next stretch |
+| `LIVE_CHUNK_S` | `90` | Seconds of new audio before the live draft bursts through the next stretch. A value over 30 is rounded up to the next multiple of 30. Below 30 the words come sooner, from shorter windows, and more of them are wrong |
 | `VOCAB_MIN_SIM` | `0.85` | How closely a heard word must match a vocab term before it's swapped |
 | `SLIDE_TERMS` | `0` | `1` = add the matched slides' distinctive words to the accurate model's hotwords |
 | `CLASSIFY_MARGIN` | `2.0` | (Rules) How clearly the best class must beat the runner-up before a file is auto-sorted by content |
@@ -107,7 +107,7 @@ These choices are kept with the app's own preferences, not in the agents or `set
 
 The Advanced settings… window groups the knobs as Transcription, Sorting into classes, Claude, GPU machine, and Watchdog. `LIVE_DRAFT` and `LIVE_CHUNK_S` are in the table above and still work as environment variables. Watchdog thresholds are also on [Troubleshooting](troubleshooting.html).
 
-For one run by hand, the scripts still read environment variables: `MODEL_FAST` / `MODEL_ACCURATE` override the saved model choice (a menu id such as `cohere-nano`, `cohere2`, `v2`, `qwen17-8bit`, `off`), and any variable above works the same way.
+For one run by hand, the scripts still read environment variables: `MODEL_FAST` / `MODEL_ACCURATE` override the saved model choice (a menu id such as `cohere-nano`, `cohere2`, `v2`, `qwen17-8bit`, `off`), and any variable above works the same way. What you don't set is taken from the overnight agent Lectern installed, so a run by hand uses your meetings folder and follows the two Claude boxes. Up to 0.0.18 it did not. On a Mac without Lectern's agents the script's own defaults hold, and with those both Claude boxes count as ticked: put `CLASSIFIER=rules NOTES=0` in front of the command to keep everything on the Mac.
 
 To transcribe a file by hand, without moving it anywhere:
 

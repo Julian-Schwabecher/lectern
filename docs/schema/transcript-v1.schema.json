@@ -314,7 +314,7 @@
       }
     },
     "acoustics": {
-      "description": "Peak, loudness, clipping, and rumble of the recording as a 16 kHz WAV, at the level it was recorded, before the loudness normalization the models get. Omitted when the measurement failed.",
+      "description": "Peak, loudness, clipping, and rumble of the recording as the 16 kHz WAV the models hear, at the level it was recorded. Omitted when the measurement failed.",
       "type": "object",
       "required": ["peak_dbfs", "loudness_dbfs", "clip_share", "rumble_share"],
       "properties": {

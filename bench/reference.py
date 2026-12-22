@@ -7,9 +7,8 @@ itself produced for the same stretches, ready for score.py.
 Reads iCloud Meetings/Reference/clips.json and every "<n> <Class> <date>.md" marked
 `status: done`. Writes into Reference/audio16k/ (next to the 16 kHz clips):
   refs.jsonl          the corrected text ([mm:ss] markers and speaker names removed)
-  hyp_pipeline.jsonl  the current accurate transcript over the same turns
-  hyp_draft.jsonl     the fast draft over the same turns
-The clips were cut at turn boundaries, so whole turns line up with them.
+  hyp_pipeline.jsonl  what the current accurate transcript says there
+  hyp_draft.jsonl     what the fast draft says there
 """
 
 import json
@@ -24,8 +23,15 @@ LINE = re.compile(r"^\[\d{1,2}:\d{2}(?::\d{2})?\]\s*[^:]{1,40}:\s*")
 
 
 def window_text(transcript: pathlib.Path, start: float, end: float) -> str:
-    turns = json.loads(transcript.read_text())["turns"]
-    return " ".join(t["text"] for t in turns if t["end"] > start + 0.5 and t["start"] < end - 0.5)
+    """What a transcript says between two moments: the words said there, or whole turns where it
+    has no word times. Side comments a lecture's transcript leaves out were said too."""
+    d, said = json.loads(transcript.read_text()), []
+    for t in d.get("all_turns") or d["turns"]:
+        if t.get("words"):
+            said += [w["text"] for w in t["words"] if start <= (w["start"] + w["end"]) / 2 < end]
+        elif t["end"] > start + 0.5 and t["start"] < end - 0.5:
+            said.append(t["text"])
+    return " ".join(said)
 
 
 def main():
@@ -41,7 +47,7 @@ def main():
         ref = " ".join(LINE.sub("", l).strip() for l in body.splitlines() if l.strip())
         base = M / "Transcripts" / c["lecture"]
         rows["refs"].append({"id": c["id"], "ref": ref, "seconds": c["seconds"], "lecture": c["lecture"]})
-        rows["hyp_pipeline"].append({"id": c["id"], "hyp": window_text(base.with_suffix(".json"), c["start"], c["end"])})
+        rows["hyp_pipeline"].append({"id": c["id"], "hyp": window_text(base.with_name(base.name + ".json"), c["start"], c["end"])})
         fast = base.with_name(base.name + ".fast.json")
         rows["hyp_draft"].append({"id": c["id"], "hyp": window_text(fast, c["start"], c["end"]) if fast.exists() else ""})
     for name, items in rows.items():

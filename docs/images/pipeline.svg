@@ -112,7 +112,7 @@
   </g>
   <text x="374" y="692" text-anchor="middle" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="14" font-weight="700" fill="#222">Cohere</text>
   <text x="374" y="712" text-anchor="middle" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="14" font-weight="700" fill="#222">Transcribe 2.0</text>
-  <text x="374" y="740" text-anchor="middle" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#2a4a3a">Rereads each sentence</text>
+  <text x="374" y="740" text-anchor="middle" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#2a4a3a">Rereads the recording</text>
   <text x="374" y="758" text-anchor="middle" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="12" fill="#2a4a3a">More accurate model</text>
 
   <path d="M456 711H484" fill="none" stroke="#222" stroke-width="1.6"/><path d="M483 706.8 L492 711 L483 715.2" fill="none" stroke="#222" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>

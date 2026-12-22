@@ -73,25 +73,27 @@
     },
     {
       "id": "cohere-nano",
-      "menu": "Light, Cohere Nano (~1 GB)",
+      "menu": "Light, Cohere Nano (~2 GB)",
       "name": "Cohere Transcribe 2.0 Nano",
-      "ram_gb": 1.1,
+      "ram_gb": 1.7,
+      "disk_mb": 933,
       "vram_gb": 4,
       "for": "8 GB",
       "mlx": "CohereLabs/cohere-transcribe-2.0-nano",
       "cuda": "CohereLabs/cohere-transcribe-2.0-nano",
-      "blurb": "Accurate pass is Cohere Transcribe 2.0 Nano, about 1 GB. Same 14 languages as the 2.0 model, a little less exact. Fits an 8 GB Mac."
+      "blurb": "Accurate pass is Cohere Transcribe 2.0 Nano, about 1.7 GB while it runs. Same 14 languages as the 2.0 model, less exact: on 17 real lectures it got 12.5% of the words wrong, 2.0 got 9.2%. Fits an 8 GB Mac."
     },
     {
       "id": "cohere2",
       "menu": "Standard, Cohere 2.0 (~5 GB)",
       "name": "Cohere Transcribe 2.0",
-      "ram_gb": 5.0,
+      "ram_gb": 5.2,
+      "disk_mb": 4316,
       "vram_gb": 8,
       "for": "16 GB and up",
       "mlx": "CohereLabs/cohere-transcribe-2.0",
       "cuda": "CohereLabs/cohere-transcribe-2.0",
-      "blurb": "Accurate pass is Cohere Transcribe 2.0, about 5 GB. 14 languages, word timestamps. Default on a 16 GB Mac and on a GPU host."
+      "blurb": "Accurate pass is Cohere Transcribe 2.0, about 5 GB while it runs. 14 languages, word timestamps. On 17 real lectures it got 9.2% of the words wrong. Default on a 16 GB Mac and on a GPU host."
     },
     {
       "id": "qwen06-4bit",
@@ -135,7 +137,7 @@
       "for": "16 GB and up",
       "mlx": "mlx-community/Qwen3-ASR-1.7B-8bit",
       "cuda": "Qwen/Qwen3-ASR-1.7B",
-      "blurb": "Accurate pass is Qwen3-ASR 1.7B 8-bit, about 3.3 GB. The measured model on this pipeline: TED-LIUM 2.06%, AMI distant mic 19.86%."
+      "blurb": "Accurate pass is Qwen3-ASR 1.7B 8-bit, about 3.3 GB. Measured here: TED-LIUM 2.06%, AMI distant mic 19.86%. On 17 real lectures Qwen3-ASR 1.7B got 18.3% of the words wrong, Cohere 2.0 9.2%."
     },
     {
       "id": "qwen17",

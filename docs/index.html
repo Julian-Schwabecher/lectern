@@ -664,7 +664,7 @@
         <li style="--c: var(--indigo)"><span class="ic"><svg class="i"><use href="#i-moon"/></svg></span>
           <div><h3>Accurate pass</h3><p>Between 1 and 7 at night, while the Mac is plugged in, a second model re-transcribes every draft and names the Instructor and Students.</p></div></li>
         <li style="--c: var(--ok)"><span class="ic"><svg class="i"><use href="#i-shield"/></svg></span>
-          <div><h3>Never made up</h3><p>Where the second model can't hear clearly, the draft's words stay, marked <code>[unclear]</code>.</p></div></li>
+          <div><h3>Marked when unclear</h3><p>Where the second model can't hear clearly, the draft's words stay, marked <code>[unclear]</code>.</p></div></li>
       </ul>
     </div>
 
@@ -941,7 +941,7 @@ civility</pre>
         <p class="stat-x">Far-field speech, scored independently of the model authors</p>
       </div>
     </div>
-    <p class="after reveal">TED-LIUM is the closest of these to a lecture in content, and the easiest in recording. AMI on the leaderboard is meeting speech from headset mics, not a laptop across the room. Far-field is the nearer match to a MacBook in a hall. A real lecture can still be harder than all three. These are the models' published GPU scores, not a run of Lectern's Mac pipeline. The <a href="guide/accuracy.html">docs</a> keep Lectern's own measurements, including AMI from a single distant microphone.</p>
+    <p class="after reveal">TED-LIUM is the closest of these to a lecture in content, and the easiest in recording. AMI on the leaderboard is meeting speech from headset mics, not a laptop across the room. Far-field is the nearer match to a MacBook in a hall. A real lecture can still be harder than all three. These are the models' published GPU scores. On 17 real lectures recorded from a student's seat, Lectern's draft got 12.3% of the words wrong and its accurate pass with Cohere 2.0 got 9.2% (in version 0.0.18: 13.5% and 15.2%). This is measured against what most of five speech models heard on the room's own microphone, which nobody has checked by ear. The <a href="guide/accuracy.html">docs</a> say how.</p>
   </div>
 </section>
 

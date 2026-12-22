@@ -16,7 +16,7 @@ Each lecture has `<name>.json` beside `<name>.md` and `<name>.srt`, in `Meetings
 - `Transcripts/index.json` lists the current lectures. Other tools can read it instead of walking folders.
 - While a lecture is still recording, `Meetings/live-draft.json` is the live handoff. See [Transcript JSON](json.html).
 
-Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a rename (`--rename-all`), a redo (`--redo-damaged`, `--redo-all`) or an upgrade of the pass. Key your own records on `id`, not on the file name.
+Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a rename (`--rename-all`) or a redo (`--redo-damaged`, `--redo-all`). An update of Lectern does not rewrite finished text; the nightly run only adds missing chapters and formulas. Key your own records on `id`, not on the file name.
 
 ## Fields every version-1 transcript has
 

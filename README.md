@@ -124,7 +124,7 @@ Below are their published word error rates: the share of words a transcript gets
 
 A lecture is like the TED talks in content and like the far-field test in sound, and it can be harder than both. The far-field score averages four conditions, from close up (3.6%, Nano 4.0%) to the noisiest rooms (16.3%, Nano 27.6%).
 
-These are the models’ published GPU scores, not a run of Lectern’s Mac pipeline. The [accuracy notes](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) keep Lectern’s own measurements, including AMI from a single distant microphone, and how to score a model on your clips.
+These are the models’ published GPU scores, not a run of Lectern’s pipeline. On 17 real lectures (11.4 hours, recorded from a student’s seat) the draft gets 12.3% of the words wrong and the accurate pass with Cohere 2.0 gets 9.2%. In version 0.0.18 that was 13.5% and 15.2%. This is measured against what most of five speech models heard on the room’s own microphone, which nobody has checked by ear. The [accuracy notes](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) say how that was measured, what was tried on the sound, and how to score a model on your clips.
 
 [^wer]: Capitals, punctuation and fillers such as "um" don't count. Rules: Srivastav et al., [Open ASR Leaderboard](https://arxiv.org/abs/2510.06961), 2026, and Mack et al., [cohere-transcribe-2.0](https://arxiv.org/abs/2612.19230), 2026.
 [^ted]: Hernandez et al., [TED-LIUM 3](https://doi.org/10.1007/978-3-319-99579-3_21), 2018. Scores: [Mack et al., 2026](https://arxiv.org/abs/2612.19230), Table 14.

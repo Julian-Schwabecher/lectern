@@ -10,7 +10,7 @@ The default is Cohere Transcribe 2.0 Nano for the draft and Cohere Transcribe 2.
 
 Open **Settings → Models** (⌘,). The page shows this Mac's chip, memory, and macOS, then the pair recommended for those specs:
 
-- **8 GB** uses Cohere Nano for both passes.
+- **8 GB** uses Cohere Nano for both passes. The second pass then gets about as many words wrong as the draft: 12.5% against 12.3% on 17 real lectures ([Accuracy](accuracy.html)).
 - **16 GB** and **24 GB** use Nano for the draft and Cohere 2.0 overnight.
 - A GPU host uses 2.0 when the GPU has 8 GB, and Nano when it has 4 GB.
 
@@ -40,13 +40,15 @@ The window tags an accurate model **tight** when less than 6 GB would be left af
 | Accurate pass | On this Mac | On a GPU host | What it is |
 |---|---|---|---|
 | Off | — | — | The draft stands. The watchdog does not call a draft late |
-| Light, Cohere Nano | ~1.1 GB | Nano bf16, ~4 GB | Same 14 languages as 2.0, smaller. Fits an 8 GB Mac |
-| Standard, Cohere 2.0 | ~5 GB | 2.0 bf16, ~8 GB | Default on a 16 GB Mac and on a GPU host |
+| Light, Cohere Nano | ~1.7 GB | Nano bf16, ~4 GB | Same 14 languages as 2.0, smaller. Fits an 8 GB Mac. 12.5% of the words wrong on 17 real lectures |
+| Standard, Cohere 2.0 | ~5 GB | 2.0 bf16, ~8 GB | Default on a 16 GB Mac and on a GPU host. 9.2% of the words wrong on 17 real lectures |
 | Smallest, 0.6B 4-bit | ~0.5 GB | 0.6B bf16, ~4 GB | Clean-English sample 2.37% vs 2.33% for 8-bit 0.6B. Not scored here |
 | Light, 0.6B | ~1 GB | 0.6B bf16, ~4 GB | Same sample 2.33%, against 1.94% for 1.7B. Fits an 8 GB Mac |
 | Compact, 1.7B 4-bit | ~2.5 GB | 1.7B bf16, ~8 GB | Faster than 8-bit. Not the build measured on TED and AMI |
-| Standard, 1.7B 8-bit | ~3.3 GB | 1.7B bf16, ~8 GB | Measured here: TED-LIUM 2.06%, AMI distant mic 19.86% |
+| Standard, 1.7B 8-bit | ~3.3 GB | 1.7B bf16, ~8 GB | Measured here: TED-LIUM 2.06%, AMI distant mic 19.86%. 1.7B got 18.3% of the words wrong on 17 real lectures |
 | Full, 1.7B | ~5 GB | 1.7B bf16, ~8 GB | Same weights as the host. TED 2.04% there, against 2.06% for 8-bit |
+
+The memory of the two Cohere rows is the most the whole pass took on an M3 Mac, on a lecture of 26 minutes for Nano and one of 40 for 2.0. The figures for Qwen3-ASR come from short clips, and a whole lecture takes more: the 0.6B 4-bit build took 2.8 GB.
 
 Sources for the rows that are not this pipeline's own table: FluidAudio's Parakeet Ultra and Redux notes and the 110M model card; mlx-qwen3-asr's 100-clip LibriSpeech sample (September 2026); an M5 MLX memory benchmark for the 1.7B peaks (4-bit 2.5 GB, 8-bit 3.3 GB, bf16 4.8 GB). Published GPU scores and Lectern's own measurements are on [Accuracy](accuracy.html). A published GPU score is not a Lectern Mac-pipeline run unless the source says so.
 
@@ -70,7 +72,11 @@ Setup is two steps. First pick the provider. Lectern fills in that service's usu
 
 The list is `~/Library/Application Support/Lectern/cloud-clients.json`. The keys sit beside it in `cloud-keys.json` (mode 0600).
 
-The draft and the accurate pass each stay **On this Mac** until you assign a client. An assigned draft sends the recording to that client and still labels speakers here. An assigned accurate pass re-transcribes each draft turn on that client whenever a draft is waiting, the same way a GPU host does. Picking a local model for that pass puts it back on this Mac. A long recording is sent in ten-minute pieces.
+The draft and the accurate pass each stay **On this Mac** until you assign a client. An assigned draft sends the recording to that client, a long one in ten-minute pieces, and still labels speakers here. An assigned accurate pass sends the recording in pieces of up to 30 seconds whenever a draft is waiting, the same way a GPU host does. [How transcription works](pipeline.html) says what happens when the service is busy or refuses. Picking a local model for that pass puts it back on this Mac.
+
+Words from the class's word list go along with each request, so that the service can spell them.
+
+For OpenAI, Lectern fills in `whisper-1`, which OpenAI plans to shut down on February 26, 2027. Its newer models `gpt-transcribe` and `gpt-4o-transcribe` don't say when each word was spoken. They can do the accurate pass, but not the draft.
 
 The audio leaves the Mac for the assigned pass. Check your school's rules before turning a client on. See [Privacy](privacy.html).
 

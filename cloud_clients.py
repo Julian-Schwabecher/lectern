@@ -18,15 +18,20 @@ launchd already runs can reach a client without the accurate-pass venv.
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
+import re
+import socket
 import subprocess
 import tempfile
 import time
 import uuid
 import wave
+from http.client import HTTPException
 from pathlib import Path
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from runtime import ffmpeg_bin
@@ -38,6 +43,9 @@ CHUNK_OVERLAP_S = 1.0
 HTTP_TIMEOUT = 300
 POLL_S = 2.0
 POLL_LIMIT_S = 900.0
+BUSY_WAITS = (2, 8, 20, 35)  # s between tries while a service is overloaded or can't be reached;
+                             # together more than the minute most limits count in
+LONGEST_WAIT_S = 60.0        # one wait, when the service asks for more
 
 PRESETS = {
     "openai": {
@@ -144,13 +152,19 @@ def client_by_id(store: dict, client_id: str | None) -> dict | None:
     return next((c for c in store["clients"] if c.get("id") == client_id), None)
 
 
+def clean_key(key: str | None) -> str:
+    """An API key without what was pasted along with it: spaces, line breaks, invisible characters.
+    A header can't hold them, and the error for that quotes the header, which would be in the log."""
+    return "".join(c for c in key or "" if "!" <= c <= "~")
+
+
 def active(role: str) -> dict | None:
     """The client assigned to 'draft' or 'accurate', if it has a key."""
     store = load_store()
     client = client_by_id(store, store.get(role))
     if not client:
         return None
-    key = load_keys().get(client["id"], "").strip()
+    key = clean_key(load_keys().get(client["id"]))
     if not key:
         return None
     out = dict(client)
@@ -184,34 +198,54 @@ def _read_error(err: HTTPError) -> str:
     return (body or err.reason or str(err))[:300]
 
 
+class Unavailable(RuntimeError):
+    """The service takes no request of ours now, whatever is in it: too many of them (429, also
+    after BUSY_WAITS), a wrong key, no credit, no rights, an unknown model or address."""
+
+
+class NoReply(Unavailable):
+    """No connection or an overloaded server, also after BUSY_WAITS, or a time-out. That can be
+    this one request's fault, so the next may still work."""
+
+
+def http_bytes(url: str, *, method: str = "POST", headers: dict[str, str] | None = None,
+               data: bytes | None = None, timeout: float = HTTP_TIMEOUT) -> bytes:
+    what = f"{method} {url.split('?')[0]} failed"
+    for pause in (*BUSY_WAITS, None):
+        # A new Request for every try. On its way through a proxy urllib rewrites the one it gets,
+        # and the third try with the same one would send the key and the sound unencrypted.
+        req = Request(url, data=data, headers=_headers(headers), method=method)
+        began, asked = time.monotonic(), 0.0
+        try:
+            with urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except HTTPError as e:
+            kind = (Unavailable if e.code in (401, 402, 403, 404, 429)
+                    else NoReply if e.code in (502, 503, 504, *range(520, 531)) else RuntimeError)
+            error, again = kind(f"{what} ({e.code}): {_read_error(e)}"), e.code == 429 or kind is NoReply
+            try:  # most services say how long to wait
+                asked = float(e.headers.get("Retry-After"))
+            except (TypeError, ValueError):
+                pass
+        except (OSError, HTTPException) as e:
+            reason = getattr(e, "reason", e)
+            error, again = NoReply(f"{what}: {reason}"), not isinstance(reason, (TimeoutError, socket.timeout))
+        if (pause is None or not again or asked > len(BUSY_WAITS) * LONGEST_WAIT_S
+                or time.monotonic() - began > LONGEST_WAIT_S):
+            raise error
+        time.sleep(max(pause, min(asked, LONGEST_WAIT_S)))
+    raise AssertionError("not reached")
+
+
 def http_json(url: str, *, method: str = "GET", headers: dict[str, str] | None = None,
               data: bytes | None = None, timeout: float = HTTP_TIMEOUT):
-    req = Request(url, data=data, headers=_headers(headers), method=method)
-    try:
-        with urlopen(req, timeout=timeout) as resp:
-            raw = resp.read()
-    except HTTPError as e:
-        raise RuntimeError(f"{method} {url.split('?')[0]} failed ({e.code}): {_read_error(e)}") from e
-    except URLError as e:
-        raise RuntimeError(f"{method} {url.split('?')[0]} failed: {e.reason}") from e
+    raw = http_bytes(url, method=method, headers=headers, data=data, timeout=timeout)
     if not raw:
         return {}
     try:
         return json.loads(raw.decode())
     except ValueError as e:
         raise RuntimeError(f"{method} {url.split('?')[0]} returned non-JSON") from e
-
-
-def http_bytes(url: str, *, method: str = "POST", headers: dict[str, str] | None = None,
-               data: bytes | None = None, timeout: float = HTTP_TIMEOUT) -> bytes:
-    req = Request(url, data=data, headers=_headers(headers), method=method)
-    try:
-        with urlopen(req, timeout=timeout) as resp:
-            return resp.read()
-    except HTTPError as e:
-        raise RuntimeError(f"{method} {url.split('?')[0]} failed ({e.code}): {_read_error(e)}") from e
-    except URLError as e:
-        raise RuntimeError(f"{method} {url.split('?')[0]} failed: {e.reason}") from e
 
 
 def multipart(fields: list[tuple[str, str]], files: list[tuple[str, str, bytes, str]]) -> tuple[bytes, str]:
@@ -244,7 +278,6 @@ def wav_duration(path: Path) -> float:
 
 
 def extract_wav(src: Path, dest: Path, start: float, end: float) -> None:
-    """Slice a WAV the pipeline already converted and loudness-normalized."""
     subprocess.run(
         [ffmpeg_bin(), "-nostdin", "-y", "-i", str(src), "-ss", f"{start:.3f}", "-to", f"{end:.3f}",
          "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(dest)],
@@ -261,6 +294,20 @@ def spread_words(text: str, start: float, end: float) -> list[tuple[str, float, 
     return [(tok, start + i * step, start + (i + 1) * step) for i, tok in enumerate(tokens)]
 
 
+def punctuated(words: list[tuple[str, float, float]], text: str) -> list[tuple[str, float, float]]:
+    """OpenAI's list of timed words leaves the punctuation out and its text has it, so each word is
+    written as in the text. Without a full stop nothing downstream can tell where a sentence ends."""
+    def plain(token: str) -> str:
+        return re.sub(r"\W", "", token).lower()
+
+    written, out = text.split(), list(words)
+    match = difflib.SequenceMatcher(None, [plain(w[0]) for w in words], [plain(t) for t in written], autojunk=False)
+    for i, j, n in match.get_matching_blocks():
+        for k in range(n):
+            out[i + k] = (written[j + k], *words[i + k][1:])
+    return out
+
+
 def words_from_openai(payload: dict, duration: float) -> list[tuple[str, float, float]]:
     words = []
     for item in payload.get("words") or []:
@@ -269,7 +316,7 @@ def words_from_openai(payload: dict, duration: float) -> list[tuple[str, float, 
             continue
         words.append((text, float(item.get("start") or 0), float(item.get("end") or 0)))
     if words:
-        return words
+        return punctuated(words, str(payload.get("text") or ""))
     for seg in payload.get("segments") or []:
         text = (seg.get("text") or "").strip()
         if not text:
@@ -334,44 +381,53 @@ def _openai_url(client: dict) -> str:
     return base + "/audio/transcriptions"
 
 
-def transcribe_openai(wav: Path, client: dict, prompt: str | None = None) -> list[tuple[str, float, float]]:
+def transcribe_openai(wav: Path, client: dict, prompt: str | None = None,
+                      timed: bool = True) -> list[tuple[str, float, float]]:
     audio = wav.read_bytes()
     language = (client.get("language") or "en").strip() or "en"
     model = (client.get("model") or "whisper-1").strip() or "whisper-1"
-    fields = [("model", model), ("language", language), ("response_format", "verbose_json"),
-              ("timestamp_granularities[]", "word"), ("timestamp_granularities[]", "segment")]
-    if prompt:
-        fields.append(("prompt", prompt[:800]))
-    body, ctype = multipart(fields, [("file", wav.name, audio, "audio/wav")])
-    headers = {"Authorization": f"Bearer {client['api_key']}", "Content-Type": ctype}
-    try:
-        payload = http_json(_openai_url(client), method="POST", headers=headers, data=body)
-    except RuntimeError as first:
-        # Some compatible servers reject timestamp_granularities.
-        fields = [("model", model), ("language", language), ("response_format", "verbose_json")]
+
+    def ask(form: str, *units: str) -> list[tuple[str, float, float]]:
+        fields = [("model", model), ("language", language), ("response_format", form),
+                  *(("timestamp_granularities[]", unit) for unit in units)]
         if prompt:
             fields.append(("prompt", prompt[:800]))
         body, ctype = multipart(fields, [("file", wav.name, audio, "audio/wav")])
-        headers["Content-Type"] = ctype
+        headers = {"Authorization": f"Bearer {client['api_key']}", "Content-Type": ctype}
+        payload = http_json(_openai_url(client), method="POST", headers=headers, data=body)
+        if isinstance(payload, str):
+            payload = {"text": payload}
+        if not isinstance(payload, dict) or not payload.keys() & {"text", "words", "segments"}:
+            raise RuntimeError(f"POST {_openai_url(client)} returned no transcript: {str(payload)[:200]}")
+        return words_from_openai(payload, wav_duration(wav))
+
+    # "json" is the form every model has, but it comes without times: OpenAI's models after
+    # whisper-1 have no other. Some compatible servers reject timestamp_granularities.
+    tries = (("verbose_json", "word", "segment") if timed else ("json",)), ("verbose_json",)
+    errors = []
+    for form in tries:
         try:
-            payload = http_json(_openai_url(client), method="POST", headers=headers, data=body)
-        except RuntimeError:
-            raise first
-    if isinstance(payload, str):
-        payload = {"text": payload}
-    return words_from_openai(payload if isinstance(payload, dict) else {"text": str(payload)}, wav_duration(wav))
+            return ask(*form)
+        except Unavailable:
+            raise
+        except RuntimeError as e:
+            errors.append(e)
+    raise errors[0]
 
 
 def transcribe_deepgram(wav: Path, client: dict, prompt: str | None = None) -> list[tuple[str, float, float]]:
     base = (client.get("base_url") or PRESETS["deepgram"]["base_url"]).rstrip("/")
     model = (client.get("model") or "nova-3").strip() or "nova-3"
     language = (client.get("language") or "en").strip() or "en"
-    query = f"model={model}&language={language}&punctuate=true&smart_format=true"
-    if prompt:
-        query += "&keywords=" + ",".join(prompt.split()[:20])
+    query = f"model={quote(model)}&language={quote(language)}&punctuate=true&smart_format=true"
+    # Nova-3 and Flux take "keyterm", the models before them "keywords": once for every word.
+    name = "keyterm" if model.startswith(("nova-3", "flux")) else "keywords"
+    query += "".join(f"&{name}={quote(word, safe='')}" for word in (prompt or "").split()[:20])
     url = f"{base}/listen?{query}"
     headers = {"Authorization": f"Token {client['api_key']}", "Content-Type": "audio/wav"}
     payload = http_json(url, method="POST", headers=headers, data=wav.read_bytes())
+    if not isinstance(payload, dict) or "results" not in payload:
+        raise RuntimeError(f"POST {base}/listen returned no transcript: {str(payload)[:200]}")
     return words_from_deepgram(payload, wav_duration(wav))
 
 
@@ -406,7 +462,7 @@ def transcribe_assemblyai(wav: Path, client: dict, prompt: str | None = None) ->
         if status == "error":
             raise RuntimeError(f"AssemblyAI failed: {payload.get('error') or 'unknown error'}")
         time.sleep(POLL_S)
-    raise RuntimeError("AssemblyAI transcript timed out")
+    raise NoReply("AssemblyAI transcript timed out")
 
 
 def transcribe_wav(wav: Path, client: dict, prompt: str | None = None) -> list[tuple[str, float, float]]:
@@ -442,7 +498,12 @@ def transcribe_words(wav: Path, client: dict, prompt: str | None = None) -> list
 
 
 def transcribe_text(wav: Path, client: dict, prompt: str | None = None) -> str:
-    return " ".join(t for t, _s, _e in transcribe_words(wav, client, prompt)).strip()
+    """What is said in a short clip. Nobody asks for times here, so any model will do."""
+    if (client.get("kind") or "openai") == "openai":
+        words = transcribe_openai(wav, client, prompt, timed=False)
+    else:
+        words = transcribe_words(wav, client, prompt)
+    return " ".join(t for t, _s, _e in words).strip()
 
 
 def check_url(client: dict) -> str:
@@ -457,7 +518,7 @@ def check_url(client: dict) -> str:
 
 def check_key(client: dict, key: str) -> dict:
     """Ask the provider whether the key works, without sending lecture audio."""
-    trimmed = (key or "").strip()
+    trimmed = clean_key(key)
     if not trimmed:
         return {"status": "refused", "detail": "No API key was entered."}
     kind = client.get("kind") or "openai"
@@ -468,9 +529,8 @@ def check_key(client: dict, key: str) -> dict:
     else:
         headers = {"Authorization": f"Bearer {trimmed}"}
     url = check_url(client)
-    req = Request(url, headers=_headers(headers), method="GET")
     try:
-        with urlopen(req, timeout=20) as resp:
+        with urlopen(Request(url, headers=_headers(headers), method="GET"), timeout=20) as resp:
             status = resp.status
     except HTTPError as e:
         if e.code in (401, 403):
@@ -480,8 +540,8 @@ def check_key(client: dict, key: str) -> dict:
             return {"status": "unchecked",
                     "detail": "The server has no key-check page. The client was saved, but Lectern could not confirm the key."}
         return {"status": "unchecked", "detail": f"The key check returned {e.code}."}
-    except URLError as e:
-        return {"status": "unchecked", "detail": str(e.reason)}
+    except (OSError, HTTPException, ValueError) as e:  # ValueError: not an address
+        return {"status": "unchecked", "detail": str(getattr(e, "reason", e))}
     if 200 <= status < 300:
         return {"status": "ok", "detail": "The key worked."}
     return {"status": "unchecked", "detail": f"The key check returned {status}."}
@@ -502,7 +562,9 @@ def _write_silence(path: Path, seconds: float = 1.0) -> None:
 def selftest() -> int:
     """Parsers, store round-trip, and a mock OpenAI-compatible server. Prints OK or what failed."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from urllib.parse import parse_qs, urlparse
     import threading
+    global urlopen
 
     problems: list[str] = []
 
@@ -514,6 +576,10 @@ def selftest() -> int:
           words_from_openai({"words": [{"word": "Hello", "start": 0.1, "end": 0.4},
                                        {"word": "there", "start": 0.4, "end": 0.8}]}, 1.0),
           [("Hello", 0.1, 0.4), ("there", 0.4, 0.8)])
+    check("openai's word list has no punctuation, its text has",
+          words_from_openai({"text": "Hello. Is x2 there?", "words": [
+              {"word": w, "start": i, "end": i + 1} for i, w in enumerate(("Hello", "is", "x", "two", "there"))]}, 5.0),
+          [("Hello.", 0, 1), ("Is", 1, 2), ("x", 2, 3), ("two", 3, 4), ("there?", 4, 5)])
     check("openai segments fallback",
           [w[0] for w in words_from_openai({"segments": [{"text": "Hello there", "start": 0, "end": 1}]}, 1.0)],
           ["Hello", "there"])
@@ -530,6 +596,13 @@ def selftest() -> int:
     ])
     check("chunk overlap drops the repeated word", [w[0] for w in merged], ["one", "two", "three"])
 
+    trouble: list[tuple[int, str | None]] = []  # answers for the next requests: a status and Retry-After
+    asked: list[str] = []
+    said: bytes | None = None  # in place of the transcript
+    timeless = False           # the service has no answers with times
+    forms: list[bytes] = []
+    hang = threading.Event()
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_args) -> None:
             return
@@ -537,7 +610,25 @@ def selftest() -> int:
         def do_POST(self) -> None:  # noqa: N802
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(length)
-            if self.path.startswith("/v1/audio/transcriptions"):
+            asked.append(self.path)
+            if trouble:
+                status, wait = trouble.pop(0)
+                self.send_response(status)
+                if wait is not None:
+                    self.send_header("Retry-After", wait)
+                self.end_headers()
+                return
+            if self.path == "/slow":
+                hang.wait(5)
+                return
+            forms.extend(re.findall(rb'name="(?:response_format|timestamp_granularities\[\])"\s+(\w+)', body))
+            if timeless and b"verbose_json" in body:
+                self.send_response(400)
+                self.end_headers()
+                return
+            if said is not None:
+                payload = said
+            elif self.path.startswith("/v1/audio/transcriptions"):
                 if b"whisper-1" not in body or b"RIFF" not in body:
                     self.send_response(400)
                     self.end_headers()
@@ -602,6 +693,19 @@ def selftest() -> int:
     thread.start()
     root = f"http://127.0.0.1:{server.server_port}"
     saved = {k: os.environ.get(k) for k in ("CLOUD_CLIENTS",)}
+    pauses: list[float] = []
+    real_sleep, time.sleep = time.sleep, pauses.append
+    real_open = urlopen
+
+    def outcome(ask) -> tuple:
+        """What a call ended with, after how many requests and which waits."""
+        asked.clear(), pauses.clear(), forms.clear()
+        try:
+            end = ask()
+        except Exception as e:
+            end = type(e).__name__
+        return end, len(asked), list(pauses)
+
     try:
         with tempfile.TemporaryDirectory(prefix="lectern-cloud-test-") as tmp:
             tmp = Path(tmp)
@@ -621,7 +725,7 @@ def selftest() -> int:
                 ],
             }
             save_store(store)
-            save_keys({"oa": "k-oa", "dg": "k-dg", "aa": "k-aa"})
+            save_keys({"oa": " k-\n\u200boa ", "dg": "k-dg", "aa": "k-aa"})  # pasted with a line break and more
             loaded = load_store()
             check("store keeps the draft client", loaded["draft"], "oa")
             check("keys stay out of the clients file", "k-oa" in clients_path().read_text(), False)
@@ -634,14 +738,68 @@ def selftest() -> int:
             assembly = dict(loaded["clients"][2])
             assembly["api_key"] = "k-aa"
             check("assemblyai mock text", transcribe_text(wav, assembly), "Assembled")
+            waits = list(BUSY_WAITS)
+            clients = (draft, accurate, assembly)
+            for status in (429, 503):
+                trouble[:] = [(status, None)] * len(waits)
+                check(f"after {status} it is asked again", outcome(lambda: transcribe_text(wav, accurate)),
+                      ("Deep gram", len(waits) + 1, waits))
+                for client in clients:
+                    trouble[:] = [(status, None)] * 99
+                    check(f"{client['kind']} answers {status} for good", outcome(lambda: transcribe_text(wav, client)),
+                          ("Unavailable" if status == 429 else "NoReply", len(waits) + 1, waits))
+            for wait, want in (("1", waits), ("30", [30, 30, 30, 35]), ("100", [60] * 4), ("999", []), ("nan", waits), ("soon", waits)):
+                trouble[:] = [(429, wait)] * 99
+                check(f"Retry-After {wait}", outcome(lambda: transcribe_text(wav, accurate)), ("Unavailable", len(want) + 1, want))
+            for status, kind, tries in ((401, "Unavailable", 1), (402, "Unavailable", 1), (403, "Unavailable", 1),
+                                        (404, "Unavailable", 1), (400, "RuntimeError", 2), (500, "RuntimeError", 2)):
+                trouble[:] = [(status, None)] * 99
+                check(f"openai answers {status}", outcome(lambda: transcribe_text(wav, draft)), (kind, tries, []))
+            trouble.clear()
+            check("a time-out is not tried again", outcome(lambda: http_bytes(root + "/slow", data=b"", timeout=0.2)), ("NoReply", 1, []))
+            off = {**draft, "base_url": "http://127.0.0.1:1/v1"}
+            check("no connection", outcome(lambda: transcribe_text(wav, off)), ("NoReply", 0, waits))
+            check("no connection for the key check", check_key(off, "k")["status"], "unchecked")
+            check("no address for the key check", check_key({**draft, "base_url": "my server"}, "k")["status"], "unchecked")
+            for said in (b"[1]", b"null", b"{}", b"", b'{"error": "no such voice"}', b"<html>Sign in</html>"):
+                for client in (draft, accurate):
+                    check(f"{client['kind']} answers {said}", outcome(lambda: transcribe_text(wav, client))[0], "RuntimeError")
+            said = b'{"text": ""}'
+            check("nobody spoke", outcome(lambda: transcribe_text(wav, draft))[0], "")
+            said = None
+            check("a clip's text is asked for in the form every model has",
+                  outcome(lambda: transcribe_text(wav, draft)) + (forms[:],), ("Cloud lecture", 1, [], [b"json"]))
+            outcome(lambda: transcribe_words(wav, draft))
+            check("the draft is asked for with times", forms, [b"verbose_json", b"word", b"segment"])
+            timeless = True
+            check("a model without times has the text", outcome(lambda: transcribe_text(wav, draft))[0], "Cloud lecture")
+            check("and no draft", outcome(lambda: transcribe_words(wav, draft))[:2], ("RuntimeError", 2))
+            timeless = False
+            for model, name in (("nova-3", "keyterm"), ("nova-2-general", "keywords")):
+                outcome(lambda: transcribe_text(wav, {**accurate, "model": model}, "Poincaré R&D"))
+                got = parse_qs(urlparse(asked[0]).query)
+                check(f"the class's words for {model}", (got["model"], got.get(name)), ([model], ["Poincaré", "R&D"]))
+
+            def proxy(req: Request, timeout: float):
+                """What urllib does to a request on its way through a proxy, and a service that is busy."""
+                asked.append(f"{req.type}://{req.host} {'again' if req.has_proxy() else 'new'}")
+                req.set_proxy("proxy.test:3128", "http")
+                raise HTTPError(req.full_url, 429, "busy", {}, None)
+
+            urlopen = proxy
+            outcome(lambda: http_bytes("https://service.test/v1/listen", data=b"sound"))
+            urlopen = real_open
+            check("every try is encrypted", set(asked), {"https://service.test new"})
             check("missing key is inactive", active("accurate")["id"], "dg")
-            check("good openai key", check_key(draft, "k-oa")["status"], "ok")
+            check("good openai key", check_key(draft, "k-\r\noa")["status"], "ok")
             check("bad openai key", check_key(draft, "wrong")["status"], "refused")
             check("good deepgram key", check_key(accurate, "k-dg")["status"], "ok")
             check("good assemblyai key", check_key(assembly, "k-aa")["status"], "ok")
             save_keys({"oa": "k-oa"})
             check("no key means the pass stays local", active("accurate"), None)
     finally:
+        time.sleep, urlopen = real_sleep, real_open
+        hang.set()
         server.shutdown()
         for k, v in saved.items():
             if v is None:
