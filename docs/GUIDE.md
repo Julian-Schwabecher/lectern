@@ -770,8 +770,11 @@ does not change drafts that are already written: they keep `draft`, and `ready` 
 
 Text you import without a recording has `engine` set to `import`, and it is finished as it
 is: `status` is `draft-only`, `ready` is `true`, and `accurate_model` is `off`. `source` is
-the name of the text file, `audio` and every turn's `words` are `null`, and there is no
-`acoustics`. The times in it, `duration` included, are estimated from the number of words.
+the name of the text file, `audio` is `null`, and there is no `acoustics`. When the text says
+when each part was said, as subtitles do, `duration` and the turns have those times, and every
+word in `words` has `guessed` set to `true`: the words of a part are spread over its time. When
+it does not, all times are estimated from the number of words, and `words` is `null` except in a
+paragraph that was too long and was split.
 
 ### Format version and schema
 
@@ -1779,13 +1782,33 @@ or leave it on Automatic, drop or choose the export (a folder, zip, or set of
 files), check the preview, then import. A plain recording can still be dropped
 anywhere on the main window.
 
-The transcriber matches a transcript to its recording by file name, such as `Calc.m4a` and
-`Calc_transcript.docx`. If the preview shows a transcript as unmatched, rename it that way and
-drop the export again. **Pair transcript…** joins the two in the preview only: under another name,
-the text stays in the Inbox unused. Zoom gives the files of every meeting the same names, such as
-`audio_only.m4a` and `meeting_saved_closed_caption.txt`, and those two do not pair. Rename both
-after the lecture first (`2026-09-25 14.00 Calculus.m4a`,
-`2026-09-25 14.00 Calculus_transcript.txt`), and import one meeting at a time.
+Lectern puts a transcript and a recording together when their names say so, such as `Calc.m4a` and
+`Calc_transcript.docx`, or when a folder you import has one recording and one transcript. If it
+can't tell, it does not guess: the transcript is shown as a lecture of its own, marked **no audio**, or as
+unmatched. To join the two, pick the transcript with **Pair transcript…** in the recording's row.
+**No transcript** in the same menu takes one away again. What is left out is listed under the
+lectures with the reason: a summary, a chat, a file that can't be read, or a recording Zoom has not
+finished.
+
+You don't have to rename the files of Zoom, Teams, or Google Meet, and you can import many meetings
+at once. Zoom on your computer gives the files of every meeting the same names, so each lecture is
+named after its folder: `2026-09-25 14.10.33 Statics` becomes `2026-09-25 14.10 Statics`. Zoom's
+cloud recordings have Greenwich time (GMT) in their names, and Lectern turns it into this Mac's:
+`GMT20260925-181000_Recording.m4a` becomes `2026-09-25 14.10` in Toronto. Teams and Google Meet put
+the date and time into the name of the recording. When a meeting has several transcripts, Lectern
+takes the one with speakers and times.
+
+Speaker names and times come from the transcript. When it has none, Lectern does not guess: all of
+it is `Speaker 1`, or `Unknown Speaker` where only some of it has a name, and the times of a lecture
+that is only text are estimated from the number of words. A name before a colon counts as a speaker
+when it comes back later in the text, or when the name of the file says that it is a transcript, so
+`Newton: F = ma` in your own notes stays a line of text.
+
+If something can't be imported, the rest of the export is imported all the same. The report under
+the preview names each file that failed and the reason, such as `no words in Week 1.vtt`, and a
+transcript that failed is moved to `Meetings/Failed`, where **Activity** lists it. Text without a
+recording that waits in the Inbox and fails later gives a notification with the reason. When a
+recording fails, its transcript goes to `Meetings/Failed` with it.
 
 The assistant recognises Otter.ai, Descript, Rev, Fireflies.ai, Notta, Trint,
 Sonix, Happy Scribe, Temi, MacWhisper, Word / OneNote / Teams, Zoom,
@@ -1810,7 +1833,7 @@ Calc_otter_ai (1).mp3    Calc_transcript (1).docx    Calc_summary (1).txt
 
 For each recording, the transcriber does the following:
 - **pairs it with its companion files** by name (`Calc…` ↔ `Calc…`, `(1)` ↔ `(1)`)
-- **names the output by the export's date** when it finds one, e.g. `Transcripts/Calculus/2026-09-25 Calculus.md`
+- **names the output by the date and time** in the file's name, or else by the date in the transcript, e.g. `Transcripts/Calculus/2026-09-25 Calculus.md`
 - **saves the original text next to ours**, as `….otter.txt` and `….otter-summary.txt` for Otter, or `….import.txt` for the other apps
 - **adds Otter's "SUMMARY KEYWORDS"** for that lecture to the vocabulary for that run
 - moves the recording and its companion files to `Processed/<Class>/`
@@ -1820,7 +1843,8 @@ If the files are already on the Mac, you can skip the iCloud upload,
 `./transcribe_meetings.py ~/Downloads/otter/` or
 `./transcribe_meetings.py --from zoom ~/Downloads/zoom-export`.
 Automatic is the default. Transcripts still land in `Meetings/Transcripts`,
-and the originals aren't moved. `--preview-import` prints what would be paired.
+and the originals aren't moved. What is in a zip, or in a Zoom folder, is copied into the Inbox
+first and ends up in `Processed`. `--preview-import` prints what would be paired.
 
 Speed is about 80 s per 47-minute lecture on an M3, so 10 hours of audio takes
 roughly 20 minutes.

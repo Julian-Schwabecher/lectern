@@ -993,7 +993,7 @@ def course_folder(box: Box):
 
 
 @case("fastpass", "course-folder-refused",
-      known="when a class's course folder cannot be written, the finished recording goes to Failed, its transcript points to sound that is not there so the accurate pass skips it, and a text import of that class writes another numbered copy every second")
+      known="when a class's course folder cannot be written, the finished recording goes to Failed, its transcript points to sound that is not there so the accurate pass skips it")
 def course_folder_refused(box: Box):
     "A course folder that cannot be written costs the copies there, and the recording still ends where its transcript says it is."
     (box.root / "school").mkdir(mode=0o555)
@@ -1037,7 +1037,7 @@ def same_names(box: Box):
     same([(done / f"Calc_transcript{e}.txt").read_text() for e in ("", " (2)")], [week[1], week[2]], "the texts there")
 
 
-@case("fastpass", "came-with-a-transcript-dated", known="with a text file of the same name beside it, a recording whose name starts with a date gets the date twice and loses its start time")
+@case("fastpass", "came-with-a-transcript-dated")
 def companion_dated(box: Box):
     "A recording that already has its date and time in its name keeps them when a text file comes with it."
     drop(box)
@@ -1047,7 +1047,7 @@ def companion_dated(box: Box):
                             f"Transcripts/Calculus/{REC}.import.txt"]), "the Meetings folder")
 
 
-@case("fastpass", "empty-import", known="a text import that fails for any reason (for example a .vtt with no words) stays in the Inbox and keeps the fast pass running for ever, with a log line every second, no status file and no wake-up of the accurate pass")
+@case("fastpass", "empty-import")
 def empty_import(box: Box):
     "A text import that fails does not keep the run from ending, or the recordings from being done."
     text = box.write("meetings/Inbox/Week 1.txt", "")

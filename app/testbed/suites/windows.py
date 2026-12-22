@@ -1525,6 +1525,34 @@ def transfer_skip(box: Box):
     same(sorted({name for f in box.files(box.inbox) for name in ("Calc", "Physics") if name in f}), ["Physics"], "lectures in the Inbox")
 
 
+@case("windows", "transfer-failed")
+def transfer_failed(box: Box):
+    "An import that fails is named with the reason, what else was in the export is imported, and the failed file is listed under Activity."
+    box.write("export/Empty.vtt", "WEBVTT\n")
+    box.write("export/Good.vtt", "WEBVTT\n\n00:01.000 --> 00:03.000\nWelcome.\n")
+    box.write("export/meeting_saved_chat.txt", "14:02:11\t From Jane Doe : Here is the link\n")
+    dumps = drive(box, "page Integrations", f"drop Drop an export here = {box.root / 'export'}", "until 20 2 lectures recognised", "sees Left out: a chat, not what was said",
+                  "click Import", "until 30 Import finished.", "sees Imported 1 lecture.",
+                  "sees Could not import Empty: no words in Empty.vtt. Its file is in the Failed folder.", "page Activity", "dump")
+    expect("Empty" in page(dumps["dump"]) and "Moved to Failed" in page(dumps["dump"]), page(dumps["dump"]))
+    same(sorted(p.name for p in box.transcripts.glob("*.md")), ["Good.md"], "the lectures")
+
+
+@case("windows", "transfer-pair")
+def transfer_pair(box: Box):
+    "A transcript that no name joins to a recording can be given to it in the preview, and taken away again. It is then no lecture of its own."
+    say = "WEBVTT\n\n00:01.000 --> 00:03.000\n{}\n".format
+    for name in ("Monday", "Tuesday"):
+        tone(box.root / f"export/{name}.m4a", 2)
+    box.write("export/Tuesday.vtt", say("Tuesday's words."))
+    box.write("export/first talk.vtt", say("The first talk."))
+    box.write("export/notes.txt", "Bring the model.")
+    dumps = drive(box, "page Integrations", f"drop Drop an export here = {box.root / 'export'}", "until 20 3 lectures recognised", "dump before",
+                  "choose Monday = first talk.vtt", "choose Tuesday = No transcript", "dump after", "click Import", "until 20 Import finished.")
+    same([sum("first talk" in line for line in page(dumps[when])) for when in ("before", "after")], [2, 1], "rows of the first talk")
+    same([f for f in box.files(box.inbox) if not f.endswith(".ready")], ["Monday.m4a", "Monday_transcript.vtt", "Tuesday.m4a"], "the Inbox")
+
+
 # ---------------------------------------------------------------- every page at once
 
 

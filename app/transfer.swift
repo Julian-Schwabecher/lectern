@@ -39,18 +39,21 @@ struct TransferLecture {
     var audioPath: String
     var transcript: String
     var transcriptPath: String
+    var plannedPath: String  // the transcript that was found for it, before one was picked by hand
     var summary: String
     var summaryPath: String
     var note: String
     var skip: Bool
     var textOnly: Bool
     var audioOnly: Bool
+    var picked: Bool { transcriptPath != plannedPath }
 }
 
 struct TransferUnmatched {
     var name: String
     var kind: String
     var path: String
+    var why: String
 }
 
 struct TransferPlan {
@@ -58,6 +61,25 @@ struct TransferPlan {
     var sourceLabel: String
     var lectures: [TransferLecture]
     var unmatched: [TransferUnmatched]
+
+    /// The transcripts picked for a recording. They are shown there and nowhere else.
+    var given: Set<String> { Set(lectures.filter { $0.picked && !$0.transcriptPath.isEmpty }.map { transferFile($0.transcriptPath) }) }
+
+    /// The transcripts a recording can be given: those that fit nowhere, those that would be a lecture without
+    /// sound, and the one found for it.
+    func choices(for lec: TransferLecture) -> [(name: String, path: String)] {
+        var all = unmatched.filter { $0.kind == "transcript" }.map { (name: $0.name, path: $0.path) }
+        all += lectures.filter(\.textOnly).map { (name: $0.transcript, path: $0.transcriptPath) }
+        if lec.picked, !lec.plannedPath.isEmpty { all.append((URL(fileURLWithPath: lec.plannedPath).lastPathComponent, lec.plannedPath)) }
+        let taken = given
+        return all.filter { !taken.contains(transferFile($0.path)) }
+    }
+}
+
+/// Which file of an export a path means. What is in a zip lies in another temporary folder after each look at it.
+func transferFile(_ path: String) -> String {
+    guard let folder = path.range(of: #"/lectern-import-\d+-[^/]*/"#, options: .regularExpression) else { return path }
+    return String(path[folder.upperBound...])
 }
 
 func transferPython() -> String {
@@ -114,6 +136,7 @@ func parseTransferPlan(_ raw: String) -> TransferPlan? {
             audioPath: row["audio"] as? String ?? "",
             transcript: (row["transcript"] as? String).map { URL(fileURLWithPath: $0).lastPathComponent } ?? "",
             transcriptPath: row["transcript"] as? String ?? "",
+            plannedPath: row["transcript"] as? String ?? "",
             summary: (row["summary"] as? String).map { URL(fileURLWithPath: $0).lastPathComponent } ?? "",
             summaryPath: row["summary"] as? String ?? "",
             note: row["note"] as? String ?? "",
@@ -125,7 +148,8 @@ func parseTransferPlan(_ raw: String) -> TransferPlan? {
     let unmatched = (obj["unmatched"] as? [[String: Any]] ?? []).map { row in
         TransferUnmatched(name: row["name"] as? String ?? "",
                           kind: row["kind"] as? String ?? "other",
-                          path: row["path"] as? String ?? "")
+                          path: row["path"] as? String ?? "",
+                          why: row["why"] as? String ?? "")
     }
     return TransferPlan(
         source: obj["source"] as? String ?? "auto",
@@ -159,6 +183,7 @@ func importTransfer(paths: [URL], source: String, pairings: URL?) -> (String, St
     }
     let landed = obj["landed"] as? [[String: Any]] ?? []
     let skipped = obj["skipped"] as? [[String: Any]] ?? []
+    let failed = obj["failed"] as? [[String: Any]] ?? []
     var lines: [String] = []
     if landed.isEmpty {
         lines.append("Nothing landed in the Inbox.")
@@ -175,6 +200,11 @@ func importTransfer(paths: [URL], source: String, pairings: URL?) -> (String, St
             }
         }
     }
+    for row in failed {
+        let title = row["title"] as? String ?? "Lecture"
+        let moved = row["moved"] as? Bool == true ? " Its file is in the Failed folder." : ""
+        lines.append("Could not import \(title): \(row["why"] as? String ?? "no reason was given").\(moved)")
+    }
     for row in skipped {
         let title = row["title"] as? String ?? "File"
         let why = row["why"] as? String ?? "skipped"
@@ -186,9 +216,7 @@ func importTransfer(paths: [URL], source: String, pairings: URL?) -> (String, St
 func writeTransferPairings(_ lectures: [TransferLecture], to url: URL) {
     let rows: [[String: Any]] = lectures.map { lec in
         var row: [String: Any] = ["id": lec.id, "skip": lec.skip, "title": lec.title]
-        row["audio"] = lec.audioPath.isEmpty ? NSNull() : lec.audioPath
-        row["transcript"] = lec.transcriptPath.isEmpty ? NSNull() : lec.transcriptPath
-        row["summary"] = lec.summaryPath.isEmpty ? NSNull() : lec.summaryPath
+        if lec.picked { row["transcript"] = lec.transcriptPath.isEmpty ? NSNull() : lec.transcriptPath }
         return row
     }
     let data = try? JSONSerialization.data(withJSONObject: ["lectures": rows], options: [.prettyPrinted])

@@ -1492,7 +1492,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                                     icon: IconTile("questionmark.folder", color: .systemGray)),
                             separatorInset: 48)
             }
-            for (i, lec) in plan.lectures.enumerated() {
+            let given = plan.given
+            for (i, lec) in plan.lectures.enumerated() where !lec.textOnly || !given.contains(transferFile(lec.transcriptPath)) {
                 var bits: [String] = []
                 if !lec.date.isEmpty { bits.append(lec.date) }
                 bits.append(lec.sourceLabel)
@@ -1504,11 +1505,15 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                 skip.identifier = NSUserInterfaceItemIdentifier(String(i))
                 skip.isEnabled = !transferBusy
                 var accessory: NSView = skip
-                let choices = plan.unmatched.filter { $0.kind == "transcript" }
-                if !choices.isEmpty {
+                let choices = plan.choices(for: lec)
+                if !lec.textOnly, !choices.isEmpty || !lec.transcript.isEmpty {
                     let pair = NSPopUpButton()
                     pair.addItem(withTitle: lec.transcript.isEmpty ? "Pair transcript…" : lec.transcript)
-                    for item in choices { pair.addItem(withTitle: item.name) }
+                    for item in choices + (lec.transcript.isEmpty ? [] : [(name: "No transcript", path: "")]) {
+                        let entry = NSMenuItem(title: item.name, action: nil, keyEquivalent: "")
+                        entry.representedObject = item.path
+                        pair.menu?.addItem(entry)
+                    }
                     pair.identifier = NSUserInterfaceItemIdentifier(String(i))
                     pair.target = self
                     pair.action = #selector(transferPairClicked(_:))
@@ -1521,8 +1526,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                                     accessory: accessory),
                             separatorInset: 48)
             }
-            for item in plan.unmatched {
-                preview.add(formRow(item.name, subtitle: "Unmatched \(item.kind)",
+            for item in plan.unmatched where !given.contains(transferFile(item.path)) {
+                preview.add(formRow(item.name, subtitle: item.why.isEmpty ? "Unmatched \(item.kind)" : "Left out: \(item.why)",
                                     icon: IconTile("exclamationmark.triangle", color: .systemOrange)),
                             separatorInset: 48)
             }
@@ -1588,11 +1593,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                         for lec in old.lectures { paired[lec.id] = lec }
                         for i in next.lectures.indices {
                             if skipped.contains(next.lectures[i].id) { next.lectures[i].skip = true }
-                            if let prev = paired[next.lectures[i].id], !prev.transcriptPath.isEmpty,
-                               prev.transcriptPath != next.lectures[i].transcriptPath {
+                            if let prev = paired[next.lectures[i].id], prev.picked {
                                 next.lectures[i].transcript = prev.transcript
                                 next.lectures[i].transcriptPath = prev.transcriptPath
-                                next.lectures[i].textOnly = next.lectures[i].audioPath.isEmpty
                             }
                         }
                     }
@@ -1632,17 +1635,12 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func transferPairClicked(_ sender: NSPopUpButton) {
         guard var plan = transferPlan, let raw = sender.identifier?.rawValue, let i = Int(raw),
               plan.lectures.indices.contains(i) else { return }
-        let title = sender.titleOfSelectedItem ?? ""
-        if title == "Pair transcript…" || title == plan.lectures[i].transcript { return }
-        if let item = plan.unmatched.first(where: { $0.name == title }) {
-            plan.lectures[i].transcript = item.name
-            plan.lectures[i].transcriptPath = item.path
-            plan.lectures[i].textOnly = plan.lectures[i].audioPath.isEmpty
-            plan.lectures[i].audioOnly = false
-            plan.unmatched.removeAll { $0.path == item.path }
-            transferPlan = plan
-            fillIntegrations()
-        }
+        guard let path = sender.selectedItem?.representedObject as? String else { return }  // the row's first entry is what it has
+        plan.lectures[i].transcript = path.isEmpty ? "" : URL(fileURLWithPath: path).lastPathComponent
+        plan.lectures[i].transcriptPath = path
+        plan.lectures[i].audioOnly = path.isEmpty
+        transferPlan = plan
+        fillIntegrations()
     }
 
     @objc private func transferSkipClicked(_ sender: NSButton) {

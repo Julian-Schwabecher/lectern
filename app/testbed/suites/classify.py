@@ -428,7 +428,7 @@ def import_content(box: Box):
     same(box.files(export), ["Week 8_otter_ai.txt"], "the export")
 
 
-@case("classify", "import-answer", known="every text-only import prints log lines in front of its report, so the app shows raw log and JSON instead of 'Imported 1 lecture.'")
+@case("classify", "import-answer")
 def import_answer(box: Box):
     "What an import prints is the report the app reads, and nothing else."
     lists(box)
@@ -438,7 +438,7 @@ def import_answer(box: Box):
     same([(row["title"], row["text_only"]) for row in json.loads(done.stdout)["landed"]], [("Week 8", True)], "the report")
 
 
-@case("classify", "import-without-a-time", known="a text import with a date but no time counts as recorded at midnight, so after two such imports of one class a later one from that weekday is filed there unless its words clearly fit another class")
+@case("classify", "import-without-a-time")
 def import_midnight(box: Box):
     "An imported text that gives a date and no time has no weekly slot: only what was said can sort it."
     lists(box)
