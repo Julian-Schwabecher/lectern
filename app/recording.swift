@@ -648,17 +648,19 @@ func addTurnMathSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
     var i = 0
     var si = 0
     let spans = turn.mathSpans
-    // The words between two formulas are added together.
-    var said = "", starts: [(at: NSRange, time: Double)] = []
+    // The words between two formulas are added together. Their length is counted along: asking a long text
+    // with one accent in it for its length reads it from the start.
+    var said = "", length = 0, starts: [(at: NSRange, time: Double)] = []
     func addWords() {
         let words = NSMutableAttributedString(string: said, attributes: speech)
         for s in starts { words.addAttribute(transcriptTimeKey, value: NSNumber(value: s.time), range: s.at) }
         out.append(words)
         said = ""
+        length = 0
         starts = []
     }
     while i < tokens.count {
-        if i > 0 { said += " " }
+        if i > 0 { said += " "; length += 1 }
         if si < spans.count, spans[si].from == i, spans[si].to <= tokens.count {
             addWords()
             let sp = spans[si]
@@ -674,10 +676,10 @@ func addTurnMathSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
             si += 1
             continue
         }
-        if timed, i < times.count {
-            starts.append((NSRange(location: said.utf16.count, length: tokens[i].utf16.count), times[i].start))
-        }
+        let token = tokens[i].utf16.count
+        if timed, i < times.count { starts.append((NSRange(location: length, length: token), times[i].start)) }
         said += tokens[i]
+        length += token
         i += 1
     }
     addWords()
