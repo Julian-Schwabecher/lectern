@@ -240,6 +240,8 @@ func lecture(fromJSON file: URL, cls: String) -> PipelineStatus.Lecture {
 }
 
 extension PipelineStatus.Lecture {
+    /// The day it belongs to. A file name with only a date gives no time to start at.
+    var day: Date? { start ?? scheduleDay(String(json.lastPathComponent.prefix(10))) }
     /// The title without the class in front of it, for lists that show the class on its own.
     var topic: String {
         title.hasPrefix(cls + " – ") ? String(title.dropFirst(cls.count + 3)) : title
@@ -826,6 +828,23 @@ func renderTranscript(_ doc: TranscriptDoc, showingNotes: Bool, size: CGFloat = 
     return done()
 }
 
+/// The notes line by line. A formula that runs over several lines is put on one.
+private func noteLines(_ markdown: String) -> [String] {
+    var lines: [String] = [], open = false   // a $ that has no partner yet
+    for raw in markdown.components(separatedBy: "\n") {
+        let line = raw.trimmingCharacters(in: .whitespaces)
+        let odd = line.filter { $0 == "$" }.count % 2 == 1
+        if open, !line.isEmpty, line.range(of: #"^([-*]|#+) "#, options: .regularExpression) == nil {
+            lines[lines.count - 1] += " " + line
+            if odd { open = false }
+        } else {
+            lines.append(line)
+            open = odd
+        }
+    }
+    return lines
+}
+
 /// Study notes, written by the pipeline as Markdown: headings, bullets, **bold**, `code`, $maths$, and [12:34] as a time to play from.
 /// The file starts with the lecture's name and its own file name. The page has both above the text already, so they are left out.
 func appendNotes(_ out: NSMutableAttributedString, _ markdown: String, size: CGFloat) {
@@ -873,8 +892,7 @@ func appendNotes(_ out: NSMutableAttributedString, _ markdown: String, size: CGF
         plain(rest)
     }
     let start = out.length
-    for raw in markdown.components(separatedBy: "\n") {
-        let line = raw.trimmingCharacters(in: .whitespaces)
+    for line in noteLines(markdown) {
         if line.isEmpty || (out.length == start && line.hasPrefix("# Notes")) { continue }
         if line.hasPrefix("Written by Claude from `"), let name = line.range(of: "`[^`]+`", options: .regularExpression) {
             inline(line.replacingCharacters(in: name, with: "the transcript"),

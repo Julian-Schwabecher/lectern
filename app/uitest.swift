@@ -768,6 +768,12 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
     case "row":
         let all = rows()
         return (all.joined(separator: "\n"), all.contains { $0.localizedCaseInsensitiveContains(arg) } ? nil : "no row says \(arg)")
+    case "close":
+        // The red button of the window in front. The main window stays: every script needs it.
+        guard let front = uitestRoots(window).first?.window, front !== window else { return ("", "no other window is open") }
+        front.performClose(nil)
+        settle()
+        return (uitestWindowName(front), front.isVisible ? "\(uitestWindowName(front)) did not close" : nil)
     case "resize":
         let size = arg.split(separator: "x").compactMap { Double($0) }
         guard size.count == 2 else { return ("", "resize needs WIDTHxHEIGHT") }
@@ -857,7 +863,9 @@ private func uitestAudit(_ content: NSView) -> [String: Any] {
         }
         if frame.minX < -1 || frame.maxX > content.bounds.width + 1 { outside.append(short) }
         if !isText, !(view is NSPopUpButton), !(view is NSSwitch), name.isEmpty { unnamed.append(String(describing: type(of: view))) }
-        placed.append((short.isEmpty ? String(describing: type(of: view)) : short, frame, view))
+        // A label's frame has a margin around its words, and two labels side by side share it. That is not one on top of the other.
+        let drawn = view.superview.map { content.convert(view.alignmentRect(forFrame: view.frame), from: $0) } ?? frame
+        placed.append((short.isEmpty ? String(describing: type(of: view)) : short, drawn, view))
     }
     for (i, a) in placed.enumerated() {
         for b in placed[(i + 1)...] where !b.view.isDescendant(of: a.view) && !a.view.isDescendant(of: b.view) {
@@ -869,7 +877,7 @@ private func uitestAudit(_ content: NSView) -> [String: Any] {
     }
     let look = content.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? "dark" : "light"
     return ["cut": cut, "shortened": shortened, "faint": faint, "outside": outside, "overlapping": overlapping, "unnamed": unnamed,
-            "checked": placed.count, "look": look, "size": uitestSize(content.bounds)]
+            "checked": placed.count, "look": look, "size": uitestSize(content.bounds), "window": content.window?.title ?? ""]
 }
 
 /// Contrast of a label against the window behind it, in the appearance it is drawn in (1 is invisible, 21 black on white).

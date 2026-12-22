@@ -1117,8 +1117,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private func missedRow(_ slot: ClassSlot) -> NSView {
         let add = glassButton("Add recording…", target: self, action: #selector(addMissedClicked(_:)))
         add.identifier = .init(slot.key)
-        let words = textColumn([label(slotName(slot), weight: .medium),
-                                wrappingLabel("\(slotLine(slot)) · No recording", size: 11, color: .secondaryLabelColor)])
+        let title = label(slotName(slot), weight: .medium)
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)   // a long name shortens and the page keeps its width
+        let words = textColumn([title, wrappingLabel("\(slotLine(slot)) · No recording", size: 11, color: .secondaryLabelColor)])
         add.setContentHuggingPriority(.required, for: .horizontal)
         add.setContentCompressionResistancePriority(.required, for: .horizontal)
         let row = hstack([ClassBar(slot.className.isEmpty ? slot.course : slot.className), words, add], spacing: 12)
@@ -3035,6 +3036,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     func fill(_ s: PipelineStatus) {
         lastStatus = s
         syncSidebar()
+        if let cls = recordings.classFilter, !side.contains(where: { if case .lectures(cls, _) = $0 { return true } else { return false } }) {
+            recordings.setClass(nil)   // the last lecture of the class is gone, and its row with it
+            markSidebar()
+        }
         fillVisiblePage()
         syncTitle()
         if let settingsMade, settingsMade.window.isVisible { fillPage(settingsMade.current) }

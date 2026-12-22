@@ -426,26 +426,33 @@ final class ScheduleReviewWindow: NSObject {
         return Calendar.current.startOfDay(for: picker.dateValue)
     }
 
-    /// Correct one cell: a course code and a start time, or nil to clear the cell.
-    /// The saved lines are the weekly pattern, so the next read keeps the correction. What was not corrected stays as it was,
-    /// the end and the room of this class included.
+    /// Correct one class: a course code and a start time, or nil to take it out. Of two classes in a cell it is the first, which the dialog names.
+    /// The saved lines are the weekly pattern, so the next read keeps the correction. The other classes stay, with their ends, and with the
+    /// rooms a line can hold. When the correction cannot be read, nothing is saved and this says why.
     @discardableResult
-    func correct(day: Int, time: String, course: String?, kind: String, newTime: String? = nil) -> [ClassSlot] {
-        let before = weeklyMeetings(slots)
-        let old = before.first { $0.day == day && $0.time == time }?.meeting
-        var weekly = before.filter { !($0.day == day && $0.time == time) }
-        if let course, !course.isEmpty, let parsed = startTime(in: newTime ?? time) {
-            let code = course.trimmingCharacters(in: .whitespaces).uppercased()
+    func correct(day: Int, time: String, course: String?, kind: String, newTime: String? = nil) -> String? {
+        var weekly = weeklyMeetings(slots)
+        let old = weekly.firstIndex { $0.day == day && $0.time == time }.map { weekly.remove(at: $0).meeting }
+        let code = course?.trimmingCharacters(in: .whitespaces).uppercased() ?? ""
+        var clock = time
+        if !code.isEmpty {
+            if let newTime, newTime != time {
+                guard let read = startTime(in: newTime) else { return "Lectern can't read the time “\(newTime)”. Write it like 14:00 or 2 pm." }
+                clock = String(format: "%02d:%02d", read.h, read.m)
+            }
+            if let old, old.course.uppercased() == code, old.kind == kind, clock == time { return nil }
             let name = courseChoices().first(where: { $0.code == code })?.name ?? vocabClasses()[code] ?? code
-            let clock = String(format: "%02d:%02d", parsed.h, parsed.m)
             weekly.append((day, clock, WeekMeeting(className: name, course: code, kind: kind, room: old?.room ?? "", length: old?.length)))
         }
         let text = weeklyText(weekly)
         let next = parseUploadedSchedule(text, from: anchor, nicknames: vocabNicknames(), classes: vocabClasses(), until: until, since: firstDay)
+        if kind == "tutorial", !code.isEmpty, !weeklyMeetings(next).contains(where: { $0.day == day && $0.time == clock && $0.meeting.kind == kind }) {
+            return "Lectern leaves out the tutorials of this class. To keep them, add the line “@remind: lectures, tutorials” to its vocab file."
+        }
         slots = next
         fill(slots: next, source: "", through: nil)
         onSave(next, text)
-        return next
+        return nil
     }
 
     /// The inset width of the timetable, so a row stretches across the window instead of hugging its text.
@@ -565,7 +572,7 @@ final class ScheduleReviewWindow: NSObject {
         let cal = Calendar.current
         var seen: Set<String> = []
         var out: [(day: Int, time: String, meeting: WeekMeeting)] = []
-        for s in slots {
+        for s in slots.sorted(by: { $0.start < $1.start }) {   // as weekLayout, so that both have the same class first
             let day = cal.component(.weekday, from: s.start)
             let time = stamp(s.start, "HH:mm")
             let key = "\(day) \(time) \(s.course) \(s.kind)"
@@ -579,20 +586,22 @@ final class ScheduleReviewWindow: NSObject {
     private func weeklyText(_ weekly: [(day: Int, time: String, meeting: WeekMeeting)]) -> String {
         let names = ["", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
         let nicknames = vocabNicknames(), classes = vocabClasses()
+        /// Without am, a line's 1:00 to 6:59 are read as the afternoon.
+        func written(_ time: String) -> String { time >= "01:00" && time < "07:00" ? "\(time) am" : time }
         /// The fullest line that reads back as the same class. A room called "Chem Lab" would turn a lecture into a lab, so it is left out then.
         func line(_ day: Int, _ time: String, _ m: WeekMeeting) -> String {
-            let plain = "\(names[day]) \(time) \(m.course) \(m.kind)"
-            guard let start = startTime(in: time), let length = m.length, length > 0, length < 12 * 60 else {
-                return m.room.isEmpty || !reads("\(plain) \(m.room)", as: m, time) ? plain : "\(plain) \(m.room)"
+            let plain = "\(names[day]) \(written(time)) \(m.course) \(m.kind)", room = m.room.isEmpty ? "" : " \(m.room)"
+            guard let start = startTime(in: written(time)), let length = m.length, length > 0, length < 12 * 60 else {
+                return reads(plain + room, as: m, time) ? plain + room : plain
             }
             let end = (start.h * 60 + start.m + length) % (24 * 60)
-            let range = "\(names[day]) \(time)-\(String(format: "%02d:%02d", end / 60, end % 60)) \(m.course) \(m.kind)"
-            return ["\(range) \(m.room)", range, "\(plain) \(m.room)"].first { reads($0, as: m, time) } ?? plain
+            let range = "\(names[day]) \(written(time))-\(written(String(format: "%02d:%02d", end / 60, end % 60))) \(m.course) \(m.kind)"
+            return [range + room, range, plain + room].first { reads($0, as: m, time) } ?? plain
         }
         func reads(_ line: String, as m: WeekMeeting, _ time: String) -> Bool {
             guard let s = parseUploadedSchedule(line, from: Date(), nicknames: nicknames, classes: classes).first,
                   s.course == m.course, s.kind == m.kind, stamp(s.start, "HH:mm") == time else { return false }
-            let ranged = line.contains("\(time)-")
+            let ranged = line.contains("\(written(time))-")
             return (!ranged || s.end.map { Int($0.timeIntervalSince(s.start) / 60) } == m.length) && (m.room.isEmpty || !line.hasSuffix(m.room) || s.room == m.room)
         }
         return weekly.sorted { a, b in
@@ -655,8 +664,13 @@ final class ScheduleReviewWindow: NSObject {
         NSApp.activate(ignoringOtherApps: true)
         let answer = alert.runModal()
         if answer == .alertFirstButtonReturn {
-            guard let code = coursePopup.selectedItem?.representedObject as? String else { return }
-            correct(day: day, time: time, course: code, kind: kindPopup.titleOfSelectedItem ?? "lecture", newTime: timeField.stringValue)
+            guard let code = coursePopup.selectedItem?.representedObject as? String,
+                  let problem = correct(day: day, time: time, course: code, kind: kindPopup.titleOfSelectedItem ?? "lecture", newTime: timeField.stringValue)
+            else { return }
+            let sorry = NSAlert()
+            sorry.messageText = "The timetable did not change"
+            sorry.informativeText = problem
+            sorry.runModal()
         } else if meeting != nil && answer == .alertSecondButtonReturn {
             correct(day: day, time: time, course: nil, kind: "lecture")
         }
