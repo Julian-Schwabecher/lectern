@@ -1099,7 +1099,7 @@ def odd_title(box: Box):
     raw = sound.read_bytes()
     expect(raw.count(b"TITLE") == 1, "the title is not in the file")
     sound.write_bytes(raw.replace(b"TITLE", b"\xfcber "))
-    done = box.pipeline()
+    done = go(box, SETTLE_SECONDS="0")
     same((box.files(box.meetings / "Failed"), [p.name for p in box.transcripts.rglob("*.md")]), ([], ["Lecture.md"]), done.stdout)
 
 

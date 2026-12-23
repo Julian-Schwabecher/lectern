@@ -371,10 +371,9 @@ t.main()''', env=env, ok=None)
 @case("saving", "two-runs-and-one-name")
 def two_runs(box: Box):
     "The app imports while the agent works, and all the transcripts have one name. Each becomes a lecture."
-    course(box, words="@match: Calc, MATH101\n")
     for week in range(1, 9):
-        box.write(f"meetings/Inbox/{week}/Calculus.txt", f"Speaker 1: Week {week} begins.\n")
-        box.json(f"meetings/Inbox/{week}.lectern-import.json", {"title": None, "source": "auto", "transcript": str(box.inbox / f"{week}/Calculus.txt"), "summary": None})
+        text = box.write(f"meetings/Inbox/{week}.txt", f"Speaker 1: Week {week} begins.\n")
+        box.json(f"meetings/Inbox/{week}.lectern-import.json", {"title": "Calculus", "source": "auto", "transcript": str(text), "summary": None})
     run = f"""import json, os, sys, time
 sys.path.insert(0, {str(REPO)!r})
 import transcribe_meetings as t
@@ -388,7 +387,7 @@ sys.exit(t.main())"""
     env = {**NIGHT, "CLASSIFIER": "rules", "SETTLE_SECONDS": "0", "MODEL_FAST": "v2", "MODEL_ACCURATE": "off"}
     runs = [box.start([RUN.python, "-c", run, *args], env=env) for args in ((), ("--import-inbox", box.write("export/none.csv", "")))]
     said = [(r.wait(50), r.said.read_text()) for r in runs]
-    same(sorted(re.search(r"Week \d", p.read_text())[0] for p in (box.transcripts / "Calculus").glob("*.md")), [f"Week {n}" for n in range(1, 9)], f"the lectures; {said}")
+    same(sorted(re.search(r"Week \d", p.read_text())[0] for p in box.transcripts.rglob("*.md")), [f"Week {n}" for n in range(1, 9)], f"the lectures; {said}")
     expect(all("imported text" in text for _, text in said), f"only one of the runs had work, so this shows nothing: {said}")
 
 
