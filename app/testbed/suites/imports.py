@@ -186,10 +186,16 @@ FORMATS = {
         # "Option A:" comes twice around a question, and is nobody.
         "two options.srt": (cues(*((n, n + 1, {1: "PROFESSOR: Welcome.", 12: "Option A: it falls.", 40: "AUDIENCE: Why?", 41: "PROFESSOR: Look.", 60: "Option A: who is for it?"}.get(n, "Limits.")) for n in range(1, 80)), head="", comma=",", ids=number),
                             [f"{n} {'AUDIENCE' if n == 40 else 'PROFESSOR'}: { {1: 'Welcome.', 12: 'Option A: it falls.', 40: 'Why?', 41: 'Look.', 60: 'Option A: who is for it?'}.get(n, 'Limits.')}" for n in range(1, 80)]),
+        # A guest who comes back after the questions.
+        "a guest.vtt": (cues(*((n, n + 1, {1: "HOST: Welcome.", 5: "RUTH VOSS: Thank you.", 60: "AUDIENCE: Does it scale?", 62: "RUTH VOSS: It does."}.get(n, "Limits.")) for n in range(1, 80))),
+                        [f"{n} {'HOST' if n < 5 else 'AUDIENCE' if n in (60, 61) else 'RUTH VOSS'}: { {1: 'Welcome.', 5: 'Thank you.', 60: 'Does it scale?', 62: 'It does.'}.get(n, 'Limits.')}" for n in range(1, 80)]),
         "a new voice.srt": (cues((1, 3, ">> PROFESSOR: Trees."), (4, 6, "They branch."), (7, 9, ">> Is that on the test?"), (10, 12, ">> PROFESSOR: Yes."), head="", comma=",", ids=number),
                             ["1 PROFESSOR: Trees.", "4 PROFESSOR: They branch.", "7 Unknown Speaker: >> Is that on the test?", "10 PROFESSOR: Yes."]),
         "one sentence.srt": (cues((1, 3, "Know them."), (4, 6, "Audience: who are you writing for?"), (7, 9, "Decide first."), head="", comma=",", ids=number),
                              ["1 ?: Know them.", "4 ?: Audience: who are you writing for?", "7 ?: Decide first."]),
+        # A colon in a sentence under a time names nobody.
+        "times above.txt": ("Statics week 3\n\n[00:00:00]\nWelcome back to statics everyone.\n\n[00:00:20]\nwhat we want to know is this: does the beam hold?\n\n[00:00:40]\nand the answer is easy: it does.\n",
+                            ["0 ?: Welcome back to statics everyone.", "20 ?: what we want to know is this: does the beam hold?", "40 ?: and the answer is easy: it does."]),
         "own lines.txt": ("Speaker 1:\nGood morning.\n\nSpeaker 2:\nOne question: is this on the exam?\n\nSpeaker 1:\nThe first thing to know is: yes, it is.\n",
                           ["- Speaker 1: Good morning.", "- Speaker 2: One question: is this on the exam?", "- Speaker 1: The first thing to know is: yes, it is."]),
         "Talk_transcript.txt": ("Jane Doe: Welcome.\nBen Li: Hello.\n", ["- Jane Doe: Welcome.", "- Ben Li: Hello."]),
@@ -347,6 +353,17 @@ PAIRS = {   # files -> (title, start or date, recording, transcript), and what i
     # Another course's notes are no summary of the only recording in Downloads.
     "notes-of-other-courses": ({"Week 3 Statics.m4a": None, "Week 3 Statics.srt": SAY("One."), "Bio notes.txt": "October 3, 2026\nCells divide.", "Chem notes.txt": "Acids."},
                                [("Chem", None, None, "Chem notes.txt"), ("Week 3 Statics", None, "Week 3 Statics.m4a", "Week 3 Statics.srt"), ("Bio", "2026-10-03", None, "Bio notes.txt")], []),
+    # Notes without another course's name are this lecture's, and never a second transcript that keeps the first away.
+    "just-notes": ({"Statics Week 3/New Recording 5.m4a": None, "Statics Week 3/transcript.txt": TALK("One"), "Statics Week 3/my notes.txt": "Bring the model."},
+                   [("New Recording 5", None, "New Recording 5.m4a", "transcript.txt")], []),
+    "tutorial-notes": ({"Statics/New Recording 5.m4a": None, "Statics/transcript.txt": TALK("One"), "Statics/Tutorial notes.docx": "Bring the model."},
+                       [("New Recording 5", None, "New Recording 5.m4a", "transcript.txt"), ("Tutorial", None, None, "Tutorial notes.docx")], []),
+    # A recording cut in two, beside the whole one. The Finder's "Recording 2" alone is a copy.
+    "zoom-in-two-parts": ({f"Statics/GMT20260925-181000_Recording{end}": t for end, t in ((".m4a", None), (" 1.m4a", None), (" 2.m4a", None), (".transcript.vtt", SAY("One.")), (" 2_otter_ai.txt", TALK("Two")))},
+                          [("1", "2026-09-25 14.10", "GMT20260925-181000_Recording 1.m4a", None), ("2", "2026-09-25 14.10", "GMT20260925-181000_Recording 2.m4a", "GMT20260925-181000_Recording 2_otter_ai.txt"),
+                           ("Statics", "2026-09-25 14.10", "GMT20260925-181000_Recording.m4a", "GMT20260925-181000_Recording.transcript.vtt")], []),
+    "zoom-and-a-copy": ({f"Statics/GMT20260925-181000_Recording{end}": t for end, t in ((".m4a", None), (" 2.m4a", None), (".transcript.vtt", SAY("One.")))},
+                        [("Statics", "2026-09-25 14.10", "GMT20260925-181000_Recording 2.m4a", "GMT20260925-181000_Recording.transcript.vtt")], ["GMT20260925-181000_Recording.m4a"]),
     # Whatever other apps put behind Zoom's name, it is the same meeting.
     **{f"zoom-and-{app}": ({f"Statics/GMT20260925-181000_Recording{end}": t for end, t in ends.items()},
                            [("Statics", "2026-09-25 14.10", f"GMT20260925-181000_Recording{list(ends)[0]}", f"GMT20260925-181000_Recording{list(ends)[1]}")], [])
@@ -406,6 +423,12 @@ def found_again(box: Box):
     # Again, while the first is still there: each copy keeps its own.
     files(box, {"Calc GMT20260925-181000_Recording.m4a": None, "Calc GMT20260925-181000_Recording.transcript.vtt": SAY("One.")}, "Four")
     same([len(bring(box, box.root / "Four")["landed"]) for _ in range(2)], [1, 1], "imported twice")
+    # The transcript was downloaded twice, and all of it is imported again.
+    files(box, {"Statics GMT20261030-181000_Recording.m4a": None, "Statics GMT20261030-181000_Recording.transcript (1).vtt": SAY("One.")}, "Five")
+    same([len(bring(box, box.root / "Five")["landed"]) for _ in range(2)], [1, 1], "imported twice, with another number on the transcript")
+    # The same for a copy of Panopto's two files.
+    files(box, {f"Statics L05_default{n}{e}": t for n in ("", " (1)") for e, t in ((".mp4", b"x"),)} | {f"Statics L05_default_Captions_English (United States){n}.txt": "Welcome." for n in ("", " (1)")}, "Six")
+    same([len(bring(box, box.root / "Six")["landed"]) for _ in range(2)], [2, 2], "imported twice, with a copy")
     # Zoom's recording was downloaded twice and its transcript once.
     for name in ("Statics GMT20261002-181000_Recording", "GMT20261009-181000_Joints"):
         files(box, {f"{name} (1).m4a": None, f"{name}.transcript.vtt": SAY("One.")}, name)
