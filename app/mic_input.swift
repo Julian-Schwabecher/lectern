@@ -155,10 +155,31 @@ enum MicInput {
     }
 }
 
+/// How loud the sound is, in dB: the last buffer, and the loudest one since somebody last looked. A microphone hands over
+/// a hundred buffers a second and Today draws ten bars, so without the second a syllable between two bars would not show.
+/// Kept under the lock of its recorder.
+struct SoundLevel {
+    private(set) var now: Float = -160
+    private var loudest: Float?
+
+    mutating func heard(_ db: Float) {
+        now = db
+        loudest = max(loudest ?? db, db)
+    }
+
+    /// The loudest buffer since the last call. The last one again when none came in between.
+    mutating func take() -> Float {
+        defer { loudest = nil }
+        return loudest ?? now
+    }
+}
+
 /// The microphone recorder, or a file standing in for it. Both write the same 48 kHz CAF.
 protocol LectureRecorder: AnyObject {
     var deviceName: String { get }
     var averagePower: Float { get }
+    /// The loudest sound since the last call, for the bars on Today.
+    func takeLevel() -> Float
     var currentTime: TimeInterval { get }
     var writeError: String? { get }
     var onStopped: ((Error?) -> Void)? { get set }
@@ -179,7 +200,7 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
     private var file: AVAudioFile?
     private var converter: AVAudioConverter?
     private var accepting = false
-    private var peakDB: Float = -160
+    private var level = SoundLevel()
     private var framesWritten: Int64 = 0
     private var lastWriteError: String?
     private var processingFormat: AVAudioFormat
@@ -236,7 +257,12 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
 
     var averagePower: Float {
         lock.lock(); defer { lock.unlock() }
-        return peakDB
+        return level.now
+    }
+
+    func takeLevel() -> Float {
+        lock.lock(); defer { lock.unlock() }
+        return level.take()
     }
 
     var currentTime: TimeInterval {
@@ -251,7 +277,7 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
 
     func start() throws {
         try sessionQueue.sync {
-            lock.lock(); accepting = true; peakDB = -160; lastWriteError = nil; framesWritten = 0; lock.unlock()
+            lock.lock(); accepting = true; level = SoundLevel(); lastWriteError = nil; framesWritten = 0; lock.unlock()
             session.startRunning()
             if !session.isRunning {
                 lock.lock(); accepting = false; lock.unlock()
@@ -282,7 +308,7 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
             try file.write(from: converted)
             let db = Self.powerDB(converted)
             lock.lock()
-            peakDB = db
+            level.heard(db)
             framesWritten += Int64(converted.frameLength)
             lock.unlock()
         } catch {
@@ -427,7 +453,7 @@ final class FileMicRecorder: NSObject, LectureRecorder {
     private var file: AVAudioFile?
     private var converter: AVAudioConverter?
     private var accepting = false
-    private var peakDB: Float = -160
+    private var level = SoundLevel()
     private var framesWritten: Int64 = 0
     private var lastWriteError: String?
     private var processingFormat: AVAudioFormat
@@ -466,7 +492,12 @@ final class FileMicRecorder: NSObject, LectureRecorder {
 
     var averagePower: Float {
         lock.lock(); defer { lock.unlock() }
-        return peakDB
+        return level.now
+    }
+
+    func takeLevel() -> Float {
+        lock.lock(); defer { lock.unlock() }
+        return level.take()
     }
 
     var currentTime: TimeInterval {
@@ -487,7 +518,7 @@ final class FileMicRecorder: NSObject, LectureRecorder {
     func start() throws {
         lock.lock()
         accepting = true
-        peakDB = -160
+        level = SoundLevel()
         lastWriteError = nil
         framesWritten = 0
         finishedFile = false
@@ -579,10 +610,13 @@ final class FileMicRecorder: NSObject, LectureRecorder {
 
     private func writeConverted(_ converted: AVAudioPCMBuffer) throws {
         guard let file, converted.frameLength > 0 else { return }
+        if let fault = env["LECTERN_TEST_MIC_ERROR"], !fault.isEmpty, currentTime > 3 {   // a disk that fills up, for the test bed
+            throw NSError(domain: "lectern", code: 34, userInfo: [NSLocalizedDescriptionKey: fault])
+        }
         try file.write(from: converted)
         let db = lectureMicPowerDB(converted)
         lock.lock()
-        peakDB = db
+        level.heard(db)
         framesWritten += Int64(converted.frameLength)
         lock.unlock()
     }
@@ -631,6 +665,59 @@ final class FileMicRecorder: NSObject, LectureRecorder {
     }
 }
 
+/// The microphone mode of macOS. Only the user can change it, in Control Center or the menu bar, and macOS keeps one
+/// choice for each app. Voice Isolation is made for a call: it keeps the voice nearest to the Mac and filters out the rest,
+/// which in a class is the lecturer. macOS applies it to plain recordings too, not only to calls.
+enum MicMode: String {
+    case standard, wideSpectrum = "wide_spectrum", voiceIsolation = "voice_isolation"
+
+    static let warning = "Voice Isolation is on. It can filter out a lecturer across the room. Switch to Standard or Wide Spectrum."
+
+    var title: String {
+        switch self {
+        case .standard: return "Standard"
+        case .wideSpectrum: return "Wide Spectrum"
+        case .voiceIsolation: return "Voice Isolation"
+        }
+    }
+
+    /// The mode to show and to warn about. What is in use can differ from what was chosen when the microphone does not
+    /// support it. Voice Isolation counts as on when either says so: a warning too many costs less than a lost lecture.
+    static func deciding(chosen: MicMode, inUse: MicMode) -> MicMode {
+        chosen == .voiceIsolation || inUse == .voiceIsolation ? .voiceIsolation : chosen
+    }
+
+    static var current: MicMode {
+        if let test = testFile { return MicMode(rawValue: (try? String(contentsOf: test, encoding: .utf8)) ?? "") ?? .standard }
+        return deciding(chosen: MicMode(AVCaptureDevice.preferredMicrophoneMode), inUse: MicMode(AVCaptureDevice.activeMicrophoneMode))
+    }
+
+    /// What Today and the menu bar say during a microphone recording. The warning goes before a message that something
+    /// was saved or about the accurate pass, which Activity shows as well. It stays behind any other: a disk that is
+    /// full is worse news.
+    static func shown(_ message: String, isolated: Bool) -> String {
+        isolated && (message.isEmpty || message.hasPrefix("Saved ") || message.hasPrefix("Accurate pass")) ? warning : message
+    }
+
+    /// Opens the choice in Control Center. An app cannot make it itself.
+    static func choose() {
+        if let test = testFile { try? Data().write(to: test.appendingPathExtension("asked")) }
+        guard !stayingOutOfTheWay else { return }
+        AVCaptureDevice.showSystemUserInterface(.microphoneModes)
+    }
+
+    /// LECTERN_TEST_MIC_MODE names a file with the mode in it, so that a test can change it.
+    private static var testFile: URL? { env["LECTERN_TEST_MIC_MODE"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) } }
+
+    init(_ mode: AVCaptureDevice.MicrophoneMode) {
+        switch mode {
+        case .wideSpectrum: self = .wideSpectrum
+        case .voiceIsolation: self = .voiceIsolation
+        default: self = .standard
+        }
+    }
+}
+
 /// Ranking cases that need no hardware. Used by `--selftest-mic-input`.
 func micInputSelftestProblems() -> [String] {
     func d(_ uid: String, _ name: String, _ transport: String) -> MicInputDevice {
@@ -648,6 +735,10 @@ func micInputSelftestProblems() -> [String] {
         let got = preferredMicInput(devices)?.name ?? "none"
         if got != name { problems.append("\(label): expected \(name), got \(got)") }
     }
+    var level = SoundLevel()
+    for db in [-60, -12, -58] as [Float] { level.heard(db) }
+    let read = [level.now, level.take(), level.take()]
+    if read != [-58, -12, -58] { problems.append("a loud moment between two looks at the level: got \(read)") }
     expect([airpods, builtIn], builtIn.name, "AirPods connected")
     expect([airpods], airpods.name, "AirPods only")
     expect([builtIn], builtIn.name, "built-in only")
@@ -669,6 +760,25 @@ func micInputSelftestProblems() -> [String] {
     let automatic = chosenMicInput([airpods, builtIn], uid: "")?.name ?? "none"
     if automatic != builtIn.name {
         problems.append("Automatic with AirPods connected: expected \(builtIn.name), got \(automatic)")
+    }
+    let modes: [(chosen: MicMode, inUse: MicMode, want: MicMode)] = [
+        (.standard, .standard, .standard), (.wideSpectrum, .wideSpectrum, .wideSpectrum),
+        (.wideSpectrum, .standard, .wideSpectrum), (.voiceIsolation, .voiceIsolation, .voiceIsolation),
+        (.voiceIsolation, .standard, .voiceIsolation), (.standard, .voiceIsolation, .voiceIsolation),
+    ]
+    for m in modes where MicMode.deciding(chosen: m.chosen, inUse: m.inUse) != m.want {
+        problems.append("microphone mode \(m.chosen.title), in use \(m.inUse.title): expected \(m.want.title)")
+    }
+    let failed = "Could not write the microphone: disk full"
+    for (message, isolated, want) in [
+        ("", true, MicMode.warning), ("", false, ""), (failed, true, failed), ("Accurate pass running", true, MicMode.warning),
+        ("Accurate pass failed: see the log", true, MicMode.warning), ("Accurate pass finished", false, "Accurate pass finished"),
+        ("Saved a.m4a into the Inbox", true, MicMode.warning), ("Saved a.m4a into the Inbox", false, "Saved a.m4a into the Inbox"),
+    ] where MicMode.shown(message, isolated: isolated) != want {
+        problems.append("microphone mode: with \(isolated ? "Voice Isolation" : "Standard") and “\(message)” Today says “\(MicMode.shown(message, isolated: isolated))”")
+    }
+    if MicMode(.voiceIsolation) != .voiceIsolation || MicMode(.wideSpectrum) != .wideSpectrum || MicMode(.standard) != .standard {
+        problems.append("a microphone mode of macOS is read as another one")
     }
     return problems
 }

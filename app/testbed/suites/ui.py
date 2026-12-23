@@ -5,12 +5,14 @@ restarts the app or changes settings gets a process of its own.
 """
 import json
 import os
+import re
 import shutil
+import threading
 import time
 from functools import partial
 from pathlib import Path
 
-from bed import CASES, RESULTS, RUN, Box, Case, Skip, Stuck, case, expect, judge, load_json, same
+from bed import CASES, RESULTS, RUN, Box, Case, Skip, Stuck, case, expect, ffmpeg, judge, load_json, same, tone
 from suites.lectures import LECTURES, seed
 
 SET = ["-reminderOn", "YES", "-reminderMinutes", "10"]
@@ -23,7 +25,7 @@ PAGES = {
 }
 PANES = {   # of the Settings window
     "General": ["Show Lectern in the menu bar", "Advanced settings…", "Factory reset…", "Folders"],
-    "Recording": ["Input volume", "Quality", "Record reminder", "Edit naming scheme…"],
+    "Recording": ["Input volume", "Quality", "Microphone mode", "Record reminder", "Edit naming scheme…"],
     "Models": ["Recommended for this Mac", "Cohere Transcribe 2.0 Nano", "Cloud clients", "Draft marketplace"],
     "Dictionary": ["Calculus", "derivative", "Refresh from documents"],
     "Integrations": ["Drop an export here", "Canvas URL", "Access token"],
@@ -175,6 +177,29 @@ def alone(name: str, about: str, known: str = "", **kw):
     return add
 
 
+@alone("no-python-yet", "Until Lectern's own Python is installed, what needs it says so. Apple's Python is not started in its place.")
+def no_python_yet(box: Box):
+    library(box)
+    none, missing = {"LECTERN_TEST_PYTHON": ""}, "Lectern's Python is missing"
+    report = click_through(box, {"none": [
+        "open-window", "page Models", f"until 5 {missing}", "sees Could not read downloaded models", "close",
+        "page Activity", "click Run now", "page Today", f"until 5 {missing}", "menu"]}, env=none)["none"]
+    passed(report)
+    expect("Python needed" in note(report, "menu"), f"the menu does not say it: {note(report, 'menu')}")
+    box.write("export/Calc_otter_ai.txt", "Limits first.")
+    box.app("--selftest-transfer", box.root / "export", box.out / "import", env=none)
+    expect(missing in (box.out / "import/integrations.txt").read_text(), "the import does not say it")
+
+
+@alone("run-now-without-the-disk", "Run now says why the accurate pass did not run when the disk with the Meetings folder is not connected.")
+def run_now_without_disk(box: Box):
+    disk = box.root / "disk"
+    disk.mkdir(0o555)   # nothing can be made here, as in /Volumes
+    report = click_through(box, {"run": ["open-window", "page Activity", "click Run now",
+                                         f"until 20 Accurate pass skipped: cannot make {disk}"]}, env={"MEETINGS_DIR": disk / "Meetings"})["run"]
+    passed(report)
+
+
 @alone("settings-survive", "What is changed in Settings is still so after the app restarts.")
 def settings_survive(box: Box):
     changes = ["Show the red dot while recording = off", "Show the elapsed time while recording = off"]
@@ -184,6 +209,21 @@ def settings_survive(box: Box):
     again = click_through(box, {"again": ["page General", *(f"switched {c}" for c in changes), "page Recording",
                                           "chosen Quality = High (160 kbps)"]})["again"]
     passed(again)
+
+
+@alone("sound-level", "Every syllable shows in the sound level on Today, and nothing is drawn while the page is not on screen.")
+def sound_level(box: Box):
+    # 5 ms of sound every 330 ms. At this rate the recorder gets a buffer every 21 ms, and Today looks ten times a second:
+    # each click falls at another point between two looks.
+    sound = box.root / "clicks.wav"
+    ffmpeg("-f", "lavfi", "-i", "aevalsrc='if(lt(mod(t,0.33),0.005),0.9*sin(2*PI*1000*t),0)':s=192000:d=40", "-ac", "1", sound)
+    report = click_through(box, {"level": [
+        "open-window", "page Today", "level still", "record", "wait 3000", "level moving", "page Lectures", "wait 400", "level still",
+        "page Today", "wait 1300", "level moving", "stop", "wait 200", "level still"]}, env={"LECTERN_FILE_MIC": sound})["level"]
+    passed(report)
+    bars, loud = (int(n) for n in re.findall(r"\d+", note(report, "level moving")))
+    expect(bars >= 15, f"{bars} bars in 3 seconds")
+    expect(loud >= 6, f"{loud} of about 9 clicks show in {bars} bars")
 
 
 @alone("model-choice", "Choosing a model on Models writes it where the pipeline reads it, and the page agrees after a restart.")
@@ -208,7 +248,6 @@ def reset_cancelled(box: Box):
 
 @alone("record-and-stop", "Record on Today makes a recording in the Inbox, and Stop saves it.")
 def record_and_stop(box: Box):
-    from bed import tone
     sound = tone(box.root / "tone.wav", 20)
     report = click_through(box, {"rec": ["page Today", "record", "until 5 Stop & save", "wait 1500", "mark deadline", "stop",
                                          "until 5 Automatic", "enabled Record"]},
@@ -218,6 +257,59 @@ def record_and_stop(box: Box):
     same(len(saved), 1, "recordings in the Inbox")
     marks = [f for f in box.files(box.inbox) if f.endswith(".marks.json")]
     same([m["label"] for m in load_json(box.inbox / marks[0])["marks"]] if marks else [], ["deadline"], "marks")
+
+
+@alone("voice-isolation", "A lecture recorded with Voice Isolation on says so, opens the choice, and stops saying it once it is off.")
+def voice_isolation(box: Box):
+    mode = box.write("mic-mode", "voice_isolation")
+    asked = mode.with_name("mic-mode.asked")
+
+    def user():
+        "Picks Standard once Control Center would be open."
+        while not asked.exists():
+            time.sleep(0.05)
+        mode.write_text("standard")
+
+    threading.Thread(target=user, daemon=True).start()
+    report = click_through(box, {"rec": [
+        "open-window", "page Today", "refute Voice Isolation is on", "record", "until 5 Voice Isolation is on", "menu",
+        "audit", "click Microphone mode…", "wait 2500", "refute Voice Isolation is on", "refute Microphone mode…", "stop"]},
+        env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30), "LECTERN_TEST_MIC_MODE": mode})["rec"]
+    passed(report)
+    expect(re.search(r"Voice Isolation is on(?! *\.)", note(report, "menu")), f"the menu does not say it: {note(report, 'menu')}")
+    same(faults(next(report["folder"].glob("*.audit.json"))), {}, "layout faults")
+
+
+@alone("disk-full-while-recording", "That a recording can't be written any more stays on Today and in the menu, whatever else is said meanwhile.")
+def disk_full_while_recording(box: Box):
+    mode, lost = box.write("mic-mode", "standard"), "Could not write the microphone: No space left"
+
+    def user():
+        "Turns Voice Isolation on once the other recording is in the Inbox."
+        while not (box.inbox / "Talk.m4a").exists():
+            time.sleep(0.05)
+        time.sleep(1)
+        mode.write_text("voice_isolation")
+
+    threading.Thread(target=user, daemon=True).start()
+    report = click_through(box, {"rec": [
+        "open-window", "page Today", "record", f"drop Drop a recording = {tone(box.root / 'Talk.m4a', 1)}", "sees Saved Talk.m4a into the Inbox",
+        f"until 15 {lost}", "wait 2500", f"sees {lost}", "refute Voice Isolation is on", "menu",
+        "page Activity", "click Run now", "page Today", "wait 4000", f"sees {lost}", "stop"]},
+        env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30), "LECTERN_TEST_MIC_ERROR": "No space left", "LECTERN_TEST_MIC_MODE": mode})["rec"]
+    passed(report)
+    expect("Could not write recording" in note(report, "menu"), f"the menu does not say it: {note(report, 'menu')}")
+
+
+@alone("microphone-mode", "Settings names the microphone mode and opens the choice. Another mode than Voice Isolation is no warning.")
+def microphone_mode(box: Box):
+    mode = box.write("mic-mode", "wide_spectrum")
+    report = click_through(box, {"mode": [
+        "open-window", "page Recording", "sees Wide Spectrum", "click Change…", "close",
+        "page Today", "record", "until 5 Stop & save", "wait 1500", "refute Voice Isolation is on", "stop"]},
+        env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30), "LECTERN_TEST_MIC_MODE": mode})["mode"]
+    passed(report)
+    expect(mode.with_name("mic-mode.asked").exists(), "Change… did not open the choice")
 
 
 @alone("many-lectures", "With 400 lectures the list still opens and searches without a long wait, and a refresh does not read them all again.", timeout=120)

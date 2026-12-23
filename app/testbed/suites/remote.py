@@ -7,6 +7,7 @@ import wave
 from pathlib import Path
 
 from bed import FAKES, PIPELINE, REPO, RUN, Box, case, checked, expect, ffmpeg, load_json, same, tone
+from suites.nightly import disk_gone
 
 ONE, TWO, THREE = (f"2026-11-0{day} 14.10 Calculus" for day in (4, 5, 6))
 SAID = "Today we continue with the derivative. It is the limit of a quotient."
@@ -103,6 +104,40 @@ def what_is_sent(box: Box):
          [["Speaker 1", "Today we continue with the derivative."], ["Speaker 1", "It is the limit of a quotient."]], "segments")
     same(spec["hotwords"], ["derivative"], "hotwords")
     same((box.root / "host/processes").read_text().split(), ["sh", f"meeting-asr/jobs/{job.name}/run.sh", "meeting-asr"], "the job started")
+
+
+@case("remote", "closed-folder")
+def closed_folder(box: Box):
+    "When macOS does not let the nightly run read Transcripts, a job the host has finished is kept, and so is what a cloud client has read."
+    draft(box)
+    night(box)
+    gpu(box)
+    kept = box.json("caches/meeting-transcriber-cloud/a.json", {})
+    before = jobs(box), folders(box), (box.transcripts / "index.json").read_text()
+    box.transcripts.chmod(0o300)
+    try:
+        done = box.pipeline("--nightly", env=ENV, ok=False)
+    finally:
+        box.transcripts.chmod(0o755)
+    same((jobs(box), folders(box), (box.transcripts / "index.json").read_text()), before, "the jobs and the catalog")
+    expect(kept.exists(), "the cloud client's answers are gone")
+    expect("accurate pass skipped: cannot read" in done.stdout, done.stdout)
+    night(box)
+    same(state(box), DONE, "when the folder is open again")
+
+
+@case("remote", "disk-gone-for-a-moment")
+def gone_for_a_moment(box: Box):
+    "Unplugged when the run asks the host, the disk's drafts are not taken for deleted: the result waits there for the next run."
+    draft(box)
+    night(box)
+    gpu(box)
+    before = jobs(box), folders(box)
+    disk_gone(box, env=ENV)
+    same((jobs(box), folders(box)), before, "the job, and its folder on the host")
+    night(box)
+    same(state(box), DONE, "with the disk back")
+    same(len(box.calls("venv-python")), 1, "times the host did it")
 
 
 @case("remote", "handoff")

@@ -144,6 +144,11 @@ so the transcriber writes what's in the Inbox and which transcripts are drafts t
 `~/Library/Caches/meeting-transcriber.status` after every run, and the watchdog reads that.
 The file going stale is itself a warning.
 
+When the transcriber can't open the recordings folder, it leaves `Transcripts/index.json`, the list of
+lectures, as it was, and skips the accurate pass, so that finished work waiting on a GPU host or from a
+cloud client is not taken for that of deleted drafts. When it can't make the folder, the log says
+`cannot make …` and why: macOS keeps it closed (Full Disk Access, below), or its disk is not connected.
+
 - `./watchdog.sh --dry-run` prints what is wrong right now, without notifying.
 - `./watchdog.sh --install` (re)loads only the watchdog, without re-running `install.sh`.
 
@@ -216,7 +221,7 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
 - **Today:** one card to record with, then the day's classes. The card names the class that is
   on, or says what is next. The class is a menu (another class, **New recording**, or **One-off
   recording**), and the menu under it picks the microphone or one app on this Mac. While a
-  lecture records, the card shows the running time, the sound arriving, the three marks
+  lecture records, the card shows the running time, the sound arriving as moving bars, the three marks
   (⌥⌘1, ⌥⌘2, ⌥⌘3) and the words as they are transcribed. **Add slides…** attaches a PDF or
   PowerPoint deck to that recording, and **Stop & save** ends it. Under the card, a class that
   was recorded opens its transcript, and one that ended with no recording offers **Add
@@ -299,7 +304,7 @@ In **Settings**:
   New Access Token), lists the classes that token can see, and writes a word list per class
   from the syllabus, files and pages. A word two classes share is left out.
   The class list can collapse. **Remove** drops a Canvas course that is not a class.
-- **Recording:** the audio input, its volume, recording quality, a global shortcut that starts a
+- **Recording:** the audio input, its volume, recording quality, the microphone mode, a global shortcut that starts a
   recording, whether this Mac asks to record when a class starts,
   how long after the start it asks (10 minutes by default), and **Naming scheme**
   for lecture names. **Edit naming scheme…** opens an editor where the name is a string: type static text and drag in blocks such as Date or Content. **Automatic** uses this
@@ -315,8 +320,8 @@ In **Settings**:
   downloaded models, and the recordings folder stay.
 
 The menu has no status line. A message that needs seeing, such as unsaved recordings, no
-microphone access, no permission to record system audio, a failed save or a recording
-cut short by the lid, appears as a ⚠ item that opens the app.
+microphone access, no permission to record system audio, a failed save, Voice Isolation, or a
+recording cut short by the lid, appears as a ⚠ item that opens the app.
 
 `app/build.sh` builds the app, installs it to `~/Applications` and opens it. Options:
 
@@ -370,6 +375,14 @@ mode and is not stopped by the lid. Two further guards:
   `⚠ no audio`. Silent spans are still written into the capture sidecar. There
   is no alert sound.
 
+**Voice Isolation can lose the lecturer.** macOS has a microphone mode for each app: Standard,
+Wide Spectrum or Voice Isolation. Voice Isolation is made for calls: it keeps the voice nearest to
+the Mac and filters out everything else. In a class that can remove the lecturer, who is across the
+room. When it is on while the microphone records, **Today** and the menu bar say so, and **Microphone mode…** on **Today** opens
+the choice. **Settings → Recording → Microphone mode** shows the mode and opens the same choice.
+Pick Standard or Wide Spectrum. Lectern cannot pick it for you, and on some versions of macOS the
+choice is only there while something records.
+
 Keep the lid open for a microphone recording of a class in the room.
 
 Self-tests (not run by `app/build.sh`; run them after changing the app): Lectern
@@ -393,7 +406,8 @@ started without one of them.
   stops; `<name>.slot.json` beside the saved audio must hold that class slot.
 - `Lectern --selftest-mic-input <folder>` checks which microphone a lecture
   would use: Automatic prefers the built-in mic over AirPods, a USB desk mic
-  wins, and a Settings choice of AirPods is kept. Nothing is recorded.
+  wins, and a Settings choice of AirPods is kept. It also checks how the microphone
+  modes of macOS are read. Nothing is recorded.
 - `Lectern --selftest-menubar <folder>` writes what the menu bar shows idle
   and while a recording is drawn, including with the recording display off, the
   status item hidden, another icon, commands left off the menu, or a saved order.
@@ -748,7 +762,8 @@ recording, and it leaves alone what was changed in the last hour. To delete a le
 its `.fast` files too.
 
 A draft can have been cut off as well, and then there is nothing to put back. `--bring-back` names such
-a lecture. Move its recording from `Meetings/Processed/` into `Meetings/Inbox/`, and it is transcribed again.
+a lecture. Move its recording from `Meetings/Processed/` or `Meetings/Failed/` into `Meetings/Inbox/`, and it
+is transcribed again.
 
 ## The transcript JSON
 

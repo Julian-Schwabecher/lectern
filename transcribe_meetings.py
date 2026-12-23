@@ -301,6 +301,7 @@ def undo(moves: list) -> None:
     """Take back what was done of a plan that only made new files."""
     for source, target in reversed(moves):
         if source and os.path.lexists(target) and not os.path.lexists(source):
+            Path(source).parent.mkdir(parents=True, exist_ok=True)  # an empty folder in the Inbox may be gone by now
             move(target, source)
 
 
@@ -326,7 +327,10 @@ def save(*steps: tuple) -> None:
     named = [str(p) for target, new, *_ in steps for p in (target, new) if isinstance(p, Path)]
     if len(set(named)) < len(named):
         raise ValueError(f"a file is in two steps of one save: {named}")
-    name = uuid.uuid4().hex[:12]
+    for p in named:  # said before anything has changed: it would be refused halfway, now and in every later run
+        if os.path.lexists(p) and os.lstat(p).st_flags & stat.UF_IMMUTABLE:
+            raise PermissionError(f"{Path(p).name} is locked in Finder")
+    name = f"{time.time_ns():x}{uuid.uuid4().hex[:4]}"  # so finish_saves() takes them in the order they were made
     parts, moves = [], []
     for n, (target, new, *_dated) in enumerate(steps):
         if isinstance(new, (str, bytes)):
@@ -404,7 +408,7 @@ def finish_saves() -> None:
                     log(f"finished saving {what}: an earlier run was stopped while it did that")
                 except OSError as e:
                     log(f"could not finish saving {what}: {e}")
-                    with contextlib.suppress(OSError):
+                    try:
                         if "tried" not in state:   # the day begins now
                             os.write(f.fileno(), b"tried\n")
                             continue
@@ -412,6 +416,8 @@ def finish_saves() -> None:
                             continue
                         if todo.get("all_new"):
                             undo(todo["moves"])
+                    except OSError:  # no room for that either, or no way back to the Inbox: not given up yet
+                        continue
             forget_plan(plan, todo["parts"], f)
 
 
@@ -2497,13 +2503,23 @@ def share(j: Path, cls: str | None, keep_note: bool = False) -> bool:
         return False
 
 
+def away() -> bool:
+    """Whether the transcripts can't be read just now: their disk is not connected, or macOS does not allow it.
+    Every lecture looks deleted then."""
+    try:
+        os.scandir(TRANSCRIPTS).close()
+        return False
+    except OSError:
+        return True
+
+
 def share_owed() -> None:
     """Make the copies that earlier runs could not, or were stopped before."""
     for note in sorted(OWED_COPIES.glob("*.json")) if OWED_COPIES.is_dir() else []:
         try:
             j = Path(json.loads(note.read_text())["lecture"])
             d = read_lecture(j)
-            if d is None and j.exists():  # iCloud is still fetching it
+            if d is None and (j.exists() or away()):  # iCloud is still fetching it, say
                 continue
             if d is None or d.get("alternate_of"):  # deleted, or it has no copy there any more
                 note.unlink()
@@ -4203,7 +4219,10 @@ def names_owed() -> None:
     """Name the lectures an earlier run had finished when it was stopped."""
     for note in sorted(OWED_NAMES.glob("*.json")) if OWED_NAMES.is_dir() else []:
         with contextlib.suppress(OSError, ValueError):
-            apply_local_name(Path(json.loads(note.read_text())))
+            j = Path(json.loads(note.read_text()))
+            if read_lecture(j) is None and (j.exists() or away()):
+                continue
+            apply_local_name(j)
             note.unlink(missing_ok=True)
 
 
@@ -4317,8 +4336,6 @@ def rename_lecture(j: Path, new: str) -> Path:
     cls = draft_class(j, d)
     steps, last, gone = [], [], []
     for p in [p for p in folder.iterdir() if p.name.startswith(f"{old}.")]:
-        if p.stat().st_flags & stat.UF_IMMUTABLE:
-            raise PermissionError(f"{p.name} is locked in Finder")
         target = folder / f"{new}{p.name[len(old):]}"
         fast = read_lecture(p) if p.name == f"{old}.fast.json" else None
         if p == j:
@@ -4792,6 +4809,12 @@ def _process_text_import(transcript: Path, summary: Path | None = None, title: s
     share(md.with_suffix(".json"), cls)
     log(f"imported text {transcript.name}: no audio to re-transcribe -> {md}")
     return md
+
+
+def closed_by_macos(e: OSError) -> str:
+    """What to do when macOS privacy keeps a folder closed. Any other fault is one Full Disk Access does not help."""
+    return (" Give Full Disk Access to Lectern's Python in System Settings → Privacy & Security."
+            if e.errno == errno.EPERM else "")
 
 
 def inbox_entries() -> list[Path]:
@@ -5545,7 +5568,8 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None, force: bool = False
     tried = {f: f.stat().st_mtime for f in CLOUD_ANSWERS.glob("*.json")}
     order = lambda j: tried.get(answers_file(j), 0.0)
     waiting = sorted(drafts(), key=order)
-    for old in tried.keys() - {answers_file(j) for j in waiting}:  # finished some other way, renamed or deleted
+    gone = tried.keys() - {answers_file(j) for j in waiting}  # finished some other way, renamed or deleted
+    for old in gone if not away() else ():
         old.unlink(missing_ok=True)
     waiting = [j for j in waiting if force or not client_rests(j, client)]
     if waiting:  # a refused key is worth knowing before a recording is decoded and its speakers labeled
@@ -5732,7 +5756,7 @@ def collect_job(f: Path, job: dict) -> bool:
             f.unlink()  # send it again
         return False
     d = read_lecture(j)
-    if d is None and j.exists():  # iCloud is still fetching it
+    if d is None and (j.exists() or away()):  # iCloud is still fetching it, or its disk was just unplugged
         return False
     if d is None or not is_draft(d) or job.get("version") != ACCURATE_VERSION:
         ssh("rm", "-rf", on_host(rdir), check=False)
@@ -5984,11 +6008,12 @@ def bring_back(everything: bool = False, dry_run: bool = False, only: list[str] 
     """Put lost lectures back in the list: finished, where the copy in the course folder is whole, else with
     their draft, so that the accurate pass does them again. By itself this takes the certain ones.
     `--bring-back` takes the others too, or those named."""
-    n = 0
+    n, found = 0, False
     for j, fast, certain in lost_lectures():
         name = j.parent.relative_to(TRANSCRIPTS) / j.stem
         if not (certain or everything) or only and j.stem not in only:
             continue
+        found = True
         try:
             course = class_folder(draft_class(j, fast or {}))
             copy = read_lecture(course / j.name) if course else None
@@ -6000,11 +6025,11 @@ def bring_back(everything: bool = False, dry_run: bool = False, only: list[str] 
             else:  # nothing could finish it, and the watchdog would report it for good
                 if everything:
                     log(f"{name} stays as it is: " + (f"its recording is gone too. Its text is in {j.stem}.fast.md" if fast else
-                        "its transcript was cut off, and no draft was kept. Move its recording from Processed to the Inbox to have it done again"))
+                        "its transcript was cut off, and no draft was kept. Move its recording from Processed or Failed to the Inbox to have it done again"))
                 continue
             log(f"{'would bring' if dry_run else 'bringing'} back {name}: {why}")
-            n += 1
             if dry_run:
+                n += 1
                 continue
             steps = []
             if course and not whole:
@@ -6023,12 +6048,13 @@ def bring_back(everything: bool = False, dry_run: bool = False, only: list[str] 
             if course and not whole:
                 save_corrected(j.stem, j.parent, course, REPLACED / "stopped" / name.parent)
             save(*steps)
+            n += 1
             if not (whole and is_accurate(copy)):   # or its study notes would look older, and be written again
                 os.utime(j)  # a draft from now on: the watchdog counts the days
         except Exception as e:  # keep going with the other lectures
             log(f"could not bring back {name}: {e}")
     if everything:
-        if only and not n:
+        if only and not found:
             log(f"no lecture of that name is lost: {', '.join(only)}")
         log(f"{n} lecture(s) {'would come' if dry_run else 'came'} back" + (f"; looked in {TRANSCRIPTS}" if not n else ""))
         if not dry_run:
@@ -6768,6 +6794,10 @@ def accurate_selftest() -> int:
             files[-1].write_text(json.dumps({"model": "m", "turns": [
                 {"speaker": "Speaker 1", "start": 2.0, "end": 3.5, "text": "Take both limits.", "kept_draft": False}]}))
 
+    def next_run(force: bool = False) -> None:
+        _failed.clear()
+        nightly_cloud([], None, force)
+
     with tempfile.TemporaryDirectory(prefix="lectern-accurate-") as tmp:
         root = Path(tmp)
         real_client = {name: getattr(cloud_clients, name) for name in ("active", "transcribe_text", "check_key")}
@@ -6898,7 +6928,7 @@ def accurate_selftest() -> int:
                     ("nothing only there", [talk] * 12 + ["Okay."] * 18, lambda start: talk if start < 360 else "", (None, "accurate"))):
                 lecture(*draft)
                 asked.clear()
-                nightly_cloud([], None)
+                next_run()
                 check(f"a client that hears {what}", (want[0] and len(asked), json.loads(j.read_text())["status"]), want)
             lecture(talk)
             hears = silent
@@ -6909,13 +6939,13 @@ def accurate_selftest() -> int:
                     late["rest"]["until"] -= days * 86400
                     kept.write_text(json.dumps(late))
                 asked.clear()
-                nightly_cloud([], None, force)
+                next_run(force)
                 again.append(len(asked))
             check("it is asked again when told to, or after a day, then two", again, [10, 0, 10, 0, 10])
             check("and its answers are not kept", len(json.loads(kept.read_text())), 1)
             client = {**client, "model": "another"}
             asked.clear()
-            nightly_cloud([], None)
+            next_run()
             check("another model is asked at once", len(asked), 10)
             # Requests that fail in between: no answer is paid for twice, and only useless ones make it rest.
             paid, runs = [], []
@@ -6923,17 +6953,17 @@ def accurate_selftest() -> int:
             lecture(talk)
             for _ in range(4):
                 asked.clear()
-                nightly_cloud([], None)
+                next_run()
                 runs.append(len(asked) > 0)
             check("answers that say nothing, between errors: paid twice, and the runs that ask", (len(paid) - len(set(paid)), runs),
                   (0, [True, True, False, False]))
             lecture(talk)
             fails = lambda _start: len(asked) > 1
             asked.clear()
-            nightly_cloud([], None)
+            next_run()
             check("one such answer, and then only errors", (len(asked), len(json.loads(kept.read_text()))), (11, 1))
             hears, fails = (lambda _start: talk), (lambda _start: False)
-            nightly_cloud([], None)
+            next_run()
             check("is no reason to rest", json.loads(j.read_text())["status"], "accurate")
             # Neither is most of the lecture, but together they are. It rests if it is more for the answers.
             for error_in, good_in, rests in ((2, 10, False), (4, 5, True)):
@@ -6941,12 +6971,12 @@ def accurate_selftest() -> int:
                 asked.clear()
                 fails = lambda _start: len(asked) % error_in == 1
                 hears = lambda _start: "" if len(asked) % good_in else talk
-                nightly_cloud([], None)
+                next_run()
                 check(f"an error in one of {error_in} requests and what was said in one of {good_in}: requests, status, rests",
                       (len(asked) < 45, json.loads(j.read_text())["status"], "rest" in json.loads(kept.read_text())), (True, "draft", rests))
             fails, hears = (lambda _start: False), lambda start: f"{start:.0f} is where we take both limits, and so the answer is five, as you see here."
             lecture(talk)
-            nightly_cloud([], None)
+            next_run()
             at = [int(n) for t in json.loads(j.read_text())["turns"] for n in re.findall(r"(\d+) is where", t["text"])]
             check("what it heard is where it was said", (len(at) > 20, at), (True, sorted(at)))
             check("two classes can have a lecture of one name", len({answers_file(TRANSCRIPTS / cls / "Lecture 5.json") for cls in ("Calc", "Physics")}), 2)
@@ -6964,13 +6994,13 @@ def accurate_selftest() -> int:
             CLOUD_ANSWERS.mkdir(exist_ok=True)
             (CLOUD_ANSWERS / "deleted.json").write_text("{}")
             spans.clear(), asked.clear()
-            nightly_cloud([], None)
+            next_run()
             check("nothing is decoded for a refused key", (spans, asked), ([], []))
             check("a deleted lecture's answers are forgotten", list(CLOUD_ANSWERS.iterdir()), [])
             fails, error, status, runs = lambda _start: len(asked) > 2, cloud_clients.Unavailable, "ok", []
             for _ in range(3):
                 asked.clear()
-                nightly_cloud([], None)
+                next_run()
                 runs.append(("".join("D" if is_draft(json.loads(x.read_text())) else "A" for x in (j, later)), asked[:2]))
                 for kept in CLOUD_ANSWERS.glob("*.json"):  # the clock of a file system can be coarse
                     os.utime(kept, (len(runs) * (1 if kept == answers_file(j) else 2),) * 2)
@@ -7475,6 +7505,9 @@ def write_index() -> None:
     Other tools read this instead of walking folders. Extra keys already in the file stay."""
     try:
         TRANSCRIPTS.mkdir(parents=True, exist_ok=True)
+        # macOS can refuse to list the folder and still let us write into it. rglob() in index_lectures() keeps
+        # quiet about that, and the catalog would lose every lecture. This raises, and the old catalog stays.
+        os.scandir(TRANSCRIPTS).close()
         path = TRANSCRIPTS / "index.json"
         try:
             previous = json.loads(path.read_text()) if path.is_file() else {}
@@ -8204,8 +8237,13 @@ def main() -> int:
         return 0
     if "--preview-import" in sys.argv or "--import-inbox" in sys.argv:
         return transfer_cli(sys.argv[1:])
-    for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
-        d.mkdir(parents=True, exist_ok=True)
+    try:
+        for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
+            d.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        log(("accurate pass skipped: " if "--nightly" in sys.argv else "") + f"cannot make {e.filename}: {e.strerror}."
+            + (closed_by_macos(e) or " Is its disk connected, and may you write to it?"))
+        return 1
     if not FLUIDAUDIO.exists():
         log(f"FluidAudio CLI not found at {FLUIDAUDIO}; run install.sh")
         return 1
@@ -8358,6 +8396,13 @@ def main() -> int:
         write_index()
         return 0
     if is_nightly:
+        try:
+            os.scandir(TRANSCRIPTS).close()
+        except OSError as e:
+            # Closed looks like empty from here. The pass would throw away what a GPU host or a cloud client has
+            # finished, as if somebody had deleted those drafts.
+            log(f"accurate pass skipped: cannot read {TRANSCRIPTS}: {e.strerror}.{closed_by_macos(e)}")
+            return 1
         asked_again()  # what was asked for up to here is this run
         status = nightly(force, audio_dirs, limit)
         write_index()

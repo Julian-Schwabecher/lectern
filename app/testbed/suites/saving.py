@@ -129,7 +129,7 @@ for stop in range(part, steps + 1, parts):
     if sorted(set(recordings())) != sorted(set(sounds)):
         wrong.append(f"{where}: recordings are {recordings()}")
     if how == "killed":
-        go(command, 1 + tried % 3)   # and once more, while the next run finishes what this one was saving
+        go(command, 3 + tried % 6)   # and once more, while the next run finishes what this one was saving: its third change is the first move
     for args in given["again"] or [command]:   # what a user does about it, and the next run
         failed = tm.MEETINGS_DIR / "Failed"
         for p in sorted(failed.rglob("*")) if failed.is_dir() else []:
@@ -306,7 +306,7 @@ def from_the_gpu(box: Box, *how):
 
 @case("saving", "class-folder-gone-after-a-stop")
 def folder_gone(box: Box):
-    "Stopped after the recording had moved, and then the class's folder is renamed or can't be reached: the next runs try again, and after a day the recording is done once more."
+    "Stopped after the recording had moved, and then the class's folder is renamed or can't be reached: the next runs try again, and after a day the recording is done once more, also when its folder in the Inbox is gone."
     box.json("work/models.json", {"fast": "v2", "accurate": "off"})
     course(box, words="@match: Calc, MATH101\n")
     box.plan("fluidaudiocli", {"text": "Today we define the derivative."})
@@ -315,7 +315,7 @@ def folder_gone(box: Box):
     env = {**NIGHT, "CLASSIFIER": "rules", "DIARIZER": "pyannote", "SETTLE_SECONDS": "0"}
     for how in ("put-back", "a-day-later"):
         stem = f"2026-11-0{4 + (how == 'a-day-later')} 14.10 Calculus"
-        tone(box.inbox / f"{stem}.m4a", 2)
+        tone(box.inbox / "Calculus" / f"{stem}.m4a", 2)
         stopped = box.python('''import os, signal, transcribe_meetings as t
 real = t.move
 def move(source, target):
@@ -326,7 +326,8 @@ sys.argv[0] = "transcribe_meetings.py"
 t.main()''', env=env, ok=None)
         same(stopped.returncode, -9, "how it ended")
         away = folder.rename(box.transcripts / "Away")
-        same((box.pipeline(env=env).stdout.count(f"could not finish saving {stem}.json"), (box.inbox / f"{stem}.m4a").exists()), (1, False), "the next run")
+        shutil.rmtree(box.inbox / "Calculus")
+        same((box.pipeline(env=env).stdout.count(f"could not finish saving {stem}.json"), box.files(box.inbox)), (1, []), "the next run")
         if how == "put-back":
             shutil.rmtree(folder, ignore_errors=True)
             away.rename(folder)

@@ -43,9 +43,11 @@ When the accurate pass is **Off**, the draft stands and the watchdog does not ca
 
 If the log shows `Operation not permitted` on the iCloud folder, open System Settings → Privacy & Security → Full Disk Access and add the agent's Python (`~/Library/Application Support/Lectern/runtime/python/bin/python3`).
 
+If the log shows `cannot read …` or `cannot make …` with the name of a folder, Lectern could not open or make your recordings folder. The rest of the line says why: macOS keeps the folder closed, or the disk it is on is not connected. Until that is put right, new recordings wait, the accurate pass is skipped, and the list of your lectures stays as it was.
+
 The first **Record** asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. **Record system audio** asks for Screen & System Audio Recording (macOS uses that setting for system audio; Lectern saves only the audio, not the screen). If permission was denied, Lectern opens that Settings pane and does not start.
 
-A message that needs seeing, such as unsaved recordings, no microphone access, no permission to record system audio, a failed save or a recording cut short by the lid, appears as a ⚠ item on the menu bar that opens the app.
+A message that needs seeing, such as unsaved recordings, no microphone access, no permission to record system audio, a failed save, Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item on the menu bar that opens the app.
 
 Calendar access is asked once, so Lectern can read class times. See [Schedule and reminders](schedule.html).
 
@@ -100,7 +102,7 @@ If only the draft and the recording are left, you may have deleted the lecture y
 
 `./transcribe_meetings.py --bring-back` puts all of them back, and with a name in quotes only that one: `./transcribe_meetings.py --bring-back "2026-11-04 14.10 Calculus"`. It needs the lecture's recording, and it leaves alone what was changed in the last hour. To delete a lecture for good, delete its `.fast` files too.
 
-A draft can have been cut off as well, and then there is nothing to put back. `--bring-back` names such a lecture. Move its recording from `Meetings/Processed/` into `Meetings/Inbox/`, and it is transcribed again.
+A draft can have been cut off as well, and then there is nothing to put back. `--bring-back` names such a lecture. Move its recording from `Meetings/Processed/` or `Meetings/Failed/` into `Meetings/Inbox/`, and it is transcribed again.
 
 ## Silent or broken recordings
 
@@ -111,5 +113,7 @@ If the Mac goes to sleep for any other reason, either recording is stopped and s
 After 10 s of absolute silence (`averagePower` below `-100`: muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. The status text says `No audio is reaching the mic: is the lid closed or the input muted?` for a microphone recording, or `No audio is playing in …` for system audio. When the recording display is on, the menu bar shows `⚠ no audio`. Silent spans are still written into the capture sidecar. There is no alert sound.
 
 A lecture is recorded from this Mac's microphone, or a USB desk mic, even when AirPods are connected. **Today** names the input, and **Settings → Recording** has the rest of the audio choices. See [Recording](recording.html).
+
+If the lecturer is faint or cut off while people near the Mac are clear, look at **Settings → Recording → Microphone mode**. Voice Isolation keeps the voice nearest to the Mac and filters out the rest. Standard and Wide Spectrum keep the room.
 
 If a file lands in `Failed/`, the log names the error. A dropped or synced file waits `SETTLE_SECONDS` (60 by default) until it is unchanged; a recording Lectern itself saved skips that wait.

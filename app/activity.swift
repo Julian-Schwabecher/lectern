@@ -113,7 +113,7 @@ final class ActivityPage: NSObject {
         run.isEnabled = !accurateOn
         pass.add(formRow(about, icon: IconTile("sparkles", color: s.hostDown && cloud == nil ? .systemRed : .systemPurple), accessory: run),
                  separatorInset: 48, minHeight: 48)
-        let message = passMessage()
+        let message = owner.passMessage()
         if !message.isEmpty { pass.add(wrappingLabel(message, size: 12, color: .secondaryLabelColor), separatorInset: 48, minHeight: 36) }
         // A pass from before Lectern kept this time leaves its transcripts, but not when it ran.
         let never = s.lectures.contains(where: \.isFinal) ? "Not known" : "Never"
@@ -127,12 +127,7 @@ final class ActivityPage: NSObject {
                          spacer()], spacing: 8))
     }
 
-    /// What the app last said about the accurate pass: that it runs, how it ended, or why it did not start.
-    private func passMessage() -> String {
-        let message = owner.live().message
-        return message.localizedCaseInsensitiveContains("accurate pass") ? message : ""
-    }
-    private func passState() -> String { "\(owner.accurateRunning())\n\(passMessage())" }
+    private func passState() -> String { "\(owner.accurateRunning())\n\(owner.passMessage())" }
 
     /// Once a second while the window is open.
     func tick(_ s: PipelineStatus) {

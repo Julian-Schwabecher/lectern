@@ -541,6 +541,57 @@ def folder_back(box: Box):
          "the course folder after the next draft run")
 
 
+def disk_gone(box: Box, *args, env=NIGHT) -> None:
+    "A nightly run that finds the disk with the lectures unplugged as soon as it has begun. After it the disk is back."
+    box.python("""import transcribe_meetings as t
+here, elsewhere = t.MEETINGS_DIR, t.MEETINGS_DIR.with_name("unplugged")
+def without_disk(step):
+    def run(*args):
+        here.rename(elsewhere)
+        try:
+            return step(*args)
+        finally:
+            elsewhere.rename(here)
+    return run
+t.share_owed, t.nightly = without_disk(t.share_owed), without_disk(t.nightly)
+sys.argv[0] = "transcribe_meetings.py"
+t.main()""", "--nightly", *args, env=env)
+
+
+@case("nightly", "disk-gone-for-a-moment")
+def gone_for_a_moment(box: Box):
+    "Unplugged during a run, the disk's lectures are not taken for deleted: what still waits for one stays, and so does what a cloud client has read."
+    school = course(box)
+    named, waiting = accurate(box), draft(box, "2026-11-05 14.10 Calculus")
+    kept = [Path(p) for p in box.python(f"""import transcribe_meetings as t
+j, waiting = Path({str(named)!r}), Path({str(waiting)!r})
+notes = [t.owed_copy(j), t.owed_name(j), t.answers_file(waiting)]
+t.save(*t.owe_copy(j, "Calculus"), (notes[1], json.dumps(str(j))), (notes[2], "{{}}"))
+out(notes)""")]
+    with Cloud(box, ["Today we define the derivative."]) as cloud:
+        disk_gone(box)
+        same(([f.exists() for f in kept], cloud.asked), ([True] * 3, []), "copy owed, topic owed, answers kept; and requests")
+        night(box)
+    same(([f.exists() for f in kept], len(cloud.asked) > 0, load_json(waiting)["status"]), ([False] * 3, True, "accurate"), "the same with the disk back")
+    same(box.files(school), sorted(family(named.stem, ".md", ".json", ".srt") + family(waiting.stem, ".md", ".json", ".srt")), "the course folder")
+
+
+@case("nightly", "course-copy-locked")
+def copy_locked(box: Box):
+    "A copy in the course folder that is locked in Finder is left alone, the runs until then leave nothing behind there, and once it is unlocked the next one replaces it."
+    school = course(box)
+    j = draft(box)
+    box.pipeline("--publish-all")
+    os.chflags(school / f"{STEM}.md", stat.UF_IMMUTABLE)
+    said = night(box).stdout + box.pipeline().stdout + box.pipeline().stdout
+    left = sorted(os.listdir(school)), box.files(box.caches / "meeting-transcriber-saves"), load_json(school / j.name)["status"]
+    os.chflags(school / f"{STEM}.md", 0)
+    same(left, (family(STEM, ".md", ".json", ".srt"), [], "draft"), "the course folder, what is still to be saved, and the copy")
+    expect(f"{STEM}.md is locked in Finder" in said, said)
+    box.pipeline()
+    same([load_json(f)["status"] for f in (j, school / j.name)], ["accurate"] * 2, "the lecture and its copy")
+
+
 @case("nightly", "killed-in-the-model")
 def killed(box: Box):
     "Killed while the model runs, the draft is as it was, and the next run finishes it."
@@ -618,6 +669,20 @@ def back_by_command(box: Box):
     box.pipeline("--bring-back", env=env)
     same((load_json(one)["status"], load_json(kept)["status"]), ("draft", "accurate"), "all, and a lecture that was never lost")
     same([l["stem"] for l in load_json(box.transcripts / "index.json")["lectures"]], [kept.stem, two.stem, one.stem], "the list")
+
+
+@case("nightly", "lost-lecture-stays-lost")
+def stays_lost(box: Box):
+    "What --bring-back can't bring back it does not count, and says why."
+    one, two = lost(box, "2026-11-03 09.00 Calculus", "nothing"), draft(box, "2026-11-04 09.00 Calculus")
+    two.write_bytes(two.read_bytes()[:200])
+    os.chflags(one.with_suffix(".fast.md"), stat.UF_IMMUTABLE)
+    said = [[line[20:].split("; looked in")[0] for line in box.pipeline("--bring-back", j.stem, env={"LOST_AFTER": "0"}).stdout.splitlines()]
+            for j in (one, two)]
+    os.chflags(one.with_suffix(".fast.md"), 0)
+    same(said[0], [f"bringing back Calculus/{one.stem}: only its kept draft is there",
+                   f"could not bring back Calculus/{one.stem}: {one.stem}.fast.md is locked in Finder", "0 lecture(s) came back"], "a locked file")
+    same((len(said[1]), "no draft was kept" in said[1][0], said[1][-1]), (2, True, "0 lecture(s) came back"), f"one that was cut off: {said[1]}")
 
 
 @case("nightly", "lost-lecture-whole-in-course-folder")
