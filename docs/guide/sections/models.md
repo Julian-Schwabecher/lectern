@@ -60,7 +60,7 @@ Speaker labels are chosen in Advanced settings…: pyannote community-1 by defau
 
 ## Lecture naming
 
-**Lecture naming** is Qwen3-0.6B. That is a text model. Qwen3-ASR is a speech model on the accurate marketplace. On a new Mac with an accurate pass, Lectern downloads it before the accurate model. **Download** fetches the 4-bit MLX build (`mlx-community/Qwen3-0.6B-4bit`, about 335 MB) and mlx-lm if needed. The first lecture that needs a name may also download it, but only on a Mac that does its own accurate pass. With **Draft only**, or when a cloud client or a GPU machine does the accurate pass, lectures get no topic until you click **Download**.
+**Lecture naming** is Qwen3-0.6B. That is a text model. Qwen3-ASR is a speech model on the accurate marketplace. On a new Mac with an accurate pass, Lectern downloads it before the accurate model. **Download** fetches the 4-bit MLX build (`mlx-community/Qwen3-0.6B-4bit`, about 335 MB) and mlx-lm if needed. The first lecture that needs a name may also download it, but only on a Mac that has the tools of the accurate pass. With **Draft only**, or when a GPU machine does the accurate pass, those don't come, and lectures get no topic until you click **Download**.
 
 After a transcript exists, the model reads the lecture on this Mac, with thinking off, and writes a 2–6 word topic. That topic is appended only when the current name is generic. Nothing leaves the Mac. If the model is missing or fails, the lecture is transcribed all the same, without a topic.
 
@@ -84,8 +84,8 @@ The audio leaves the Mac for the assigned pass. Check your school's rules before
 
 ## Downloading and removing models
 
-Lectern downloads the models the current choice needs in the background, after the first launch's two questions and after a later change on this page. You can record meanwhile. Without its draft model a recording waits in the Inbox, and without the accurate model the draft stays until that model is here. A download that stops goes on where it stopped. No Hugging Face token is needed.
+Lectern downloads the models the current choice needs in the background, after the first launch's two questions and after a later change on this page. With a cloud client on the accurate pass it keeps the accurate model here too, so this Mac can take that pass over. You can record meanwhile. Without its draft model a recording waits in the Inbox, and without the accurate model the draft stays until that model is here. A download that stops goes on where it stopped. No Hugging Face token is needed.
 
-**On this Mac** lists what is already downloaded: the draft, the accurate pass, speaker labels, lecture naming, and leftovers from older models. Each row shows the size and whether the current choice still needs it. The naming model says **Not complete** when its download was cut off, and **Download** under **Lecture naming** goes on with it. **Remove** deletes one unused download. **Remove unused** deletes every download the current choice does not need. Models in use stay, except lecture naming, which can be removed. A removed model downloads again the next time it is needed.
+**On this Mac** lists what is already downloaded: the draft, the accurate pass, speaker labels, lecture naming, and leftovers from older models. Each row shows the size and whether the current choice still needs it. The naming model says **Not complete** when its download was cut off. **Download** under **Lecture naming** then fetches it again. **Remove** deletes one unused download. **Remove unused** deletes every download the current choice does not need. Models in use stay, except lecture naming, which can be removed. A removed model downloads again the next time it is needed.
 
 Draft and speaker-label files live in `~/Library/Application Support/FluidAudio/Models/`. Accurate-pass and lecture-naming weights live in the Hugging Face cache (`~/.cache/huggingface/hub/`).

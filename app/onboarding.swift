@@ -741,7 +741,7 @@ func setupWarnings(_ s: Setup) -> [String] {
     return lines
 }
 
-func reviewText(_ raw: Setup) -> String {
+func reviewText(_ raw: Setup, cloud: CloudStore = .empty) -> String {
     let s = normalizedSetup(raw)
     var lines: [String] = []
     switch s.save {
@@ -779,7 +779,9 @@ func reviewText(_ raw: Setup) -> String {
     case "overnight": lines.append("Transcribes overnight, between 1:00 and 7:00, on power.")
     default: lines.append("Transcribes soon after a recording lands, while this Mac is awake.")
     }
-    if !s.host.isEmpty {
+    if let client = cloud.name(cloud.accurate) {
+        lines.append("\(client) makes the accurate version as soon as a draft is ready.")
+    } else if !s.host.isEmpty {
         lines.append("The accurate pass runs on \(s.host). This Mac can sleep once the file has been sent.")
     } else if s.accurateModel == "off" {
         lines.append("No accurate pass. The draft is the transcript.")
@@ -1744,7 +1746,7 @@ extension OnboardingWindow {
         addChoiceCard(modelRows(catalog, recommended: recommendedPair(catalog, host: setup.host, gb: memoryGB())))
         // The choice is for this Mac. A cloud client keeps the pass it was given.
         let cloud = cloudClients()
-        func client(_ id: String?, _ does: String) -> String? { id.map { id in "\(cloud.clients.first { $0.id == id }?.name ?? "A cloud client") \(does)" } }
+        func client(_ id: String?, _ does: String) -> String? { cloud.name(id).map { "\($0) \(does)" } }
         if case let sent = [client(cloud.draft, "writes the draft"), client(cloud.accurate, "makes the accurate version")].compactMap({ $0 }), !sent.isEmpty {
             body.addArrangedSubview(wrap("\(sent.joined(separator: " and ")), so the sound of every lecture goes there, whatever you pick here. Change that in Settings → Models, under Cloud clients."))
         }
@@ -1778,8 +1780,8 @@ extension OnboardingWindow {
 
     /// Fast drafts only, from More settings…: this Mac makes no overnight version, whichever model is saved for it.
     private var skipsNight: Bool { setup.overnight == "skip" && setup.host.isEmpty }
-    /// The overnight version is made on this Mac, or the draft waits for the night.
-    private var wakeHelps: Bool { (setup.accurateModel != "off" && setup.host.isEmpty && !skipsNight) || setup.when == "overnight" }
+    /// The overnight version is made on this Mac, or the draft waits for the night. A cloud client makes the accurate one at any hour.
+    private var wakeHelps: Bool { (setup.accurateModel != "off" && setup.host.isEmpty && cloudClients().accurate == nil && !skipsNight) || setup.when == "overnight" }
 
     private func missingSpace() -> String? {
         let need = roomFor(setup.fastModel, setup.accurateModel), free = freeBytes()
@@ -1966,7 +1968,11 @@ extension OnboardingWindow {
     private func fillOvernight() {
         body.addArrangedSubview(heading("When this Mac is asleep"))
         let host = validHost(setup.host) ? setup.host.trimmingCharacters(in: .whitespacesAndNewlines) : ""
-        let accurateOff = setup.accurateModel == "off"
+        let accurateOff = setup.accurateModel == "off", cloud = cloudClients(), client = cloud.name(cloud.accurate)
+        if let client, setup.when != "overnight" {
+            body.addArrangedSubview(wrap("\(client) makes the accurate version as soon as a draft is ready, by day too. The draft runs while this Mac is awake\(setup.when == "plugged" ? " and plugged in" : ""). Nothing has to run overnight."))
+            return
+        }
         if accurateOff && setup.when != "overnight" {
             body.addArrangedSubview(wrap("There is no accurate pass, and the draft runs while this Mac is awake\(setup.when == "plugged" ? " and plugged in" : ""). Nothing has to run overnight."))
             return
@@ -1976,8 +1982,9 @@ extension OnboardingWindow {
             body.addArrangedSubview(wrap("\(host) runs the accurate pass whenever a draft is ready. This Mac can sleep once the recording has been sent. The draft still needs this Mac awake\(plugged)."))
             return
         }
-        if !host.isEmpty {
-            body.addArrangedSubview(wrap("\(host) runs the accurate pass, so this Mac can sleep after it sends the file. The draft still waits for 1:00–7:00 on this Mac."))
+        if client != nil || !host.isEmpty {
+            body.addArrangedSubview(wrap(client.map { "\($0) makes the accurate version once there is a draft, and the draft waits for 1:00–7:00 on this Mac." }
+                ?? "\(host) runs the accurate pass, so this Mac can sleep after it sends the file. The draft still waits for 1:00–7:00 on this Mac."))
             choice("Don't wake this Mac", "Lectern sets no wake. The draft runs on a night this Mac is left awake and plugged in.",
                    on: setup.overnight != "wake", action: #selector(pickOvernight(_:)), tag: 0)
             choice("Wake it at 1:30", "Lectern then keeps this Mac awake until the work is done, if it is plugged in. Leave the lid open to be sure. This replaces any other scheduled wake, and macOS asks for your password.",
@@ -2036,7 +2043,7 @@ extension OnboardingWindow {
 
     private func fillReview() {
         body.addArrangedSubview(heading(didFinish ? "Done" : "Ready"))
-        let text = didFinish ? "" : reviewText(setup)
+        let text = didFinish ? "" : reviewText(setup, cloud: cloudClients())
         if !text.isEmpty {
             for line in text.split(separator: "\n") {
                 body.addArrangedSubview(wrap(String(line)))
@@ -2724,6 +2731,16 @@ func runOnboardingSelftest(_ out: URL) {
     window.pick("Draft only")
     check("a cloud client keeps its pass whatever is picked, and the page says so",
           shows("Groq makes the accurate version, so the sound of every lecture goes there, whatever you pick here.") && shows("nothing overnight on this Mac"))
+    window.pick("Cohere Transcribe 2.0")
+    let noWake = window.isPicked("Cohere Transcribe 2.0") && window.stateOfSwitch == nil
+    window.begin(setup { $0.completed = true }, .more)
+    window.showPage(OnboardPage.overnight)
+    let byDay = shows("Groq makes the accurate version as soon as a draft is ready, by day too.") && !window.press("Wake it at 1:30")
+    window.showPage(OnboardPage.review)
+    check("it works by day, so nothing asks to wake this Mac for it", noWake && byDay && shows("Groq makes the accurate version as soon as a draft is ready."))
+    window.begin(setup { $0.completed = true; $0.when = "overnight" }, .more)
+    window.showPage(OnboardPage.overnight)
+    check("except for a draft that waits for the night", shows("the draft waits for 1:00–7:00 on this Mac") && window.press("Wake it at 1:30"))
     window.cloudClients = { .empty }
     // A Mac that still wakes: the password was refused in More settings…, or an older Lectern left the wake on.
     window.wakesNow = { true }

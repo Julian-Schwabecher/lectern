@@ -300,11 +300,13 @@ def model_cohere(box: Box):
 
 @case("fastpass", "draft-before-the-questions")
 def before_the_questions(box: Box):
-    "After Not now nothing comes overnight, so the draft says what brings the accurate version. With a model picked, or the questions answered, it says when."
+    """After Not now, and with Fast drafts only, nothing comes overnight, so the draft says what brings the accurate version.
+    With a model picked, or the questions answered, it says when."""
     coming = "- Fast draft (Parakeet v2); an accurate version replaces it overnight while plugged in"
     for day, chosen, setup, says in (
             (4, "", {"completed": False, "notNow": True}, "- Fast draft (Parakeet v2); finish setting up Lectern in the menu bar for an accurate version overnight"),
-            (5, "cohere2", {"completed": False, "notNow": True}, coming), (6, "", {"completed": True}, coming)):
+            (5, "cohere2", {"completed": False, "notNow": True}, coming), (6, "", {"completed": True}, coming),
+            (7, "cohere2", {"completed": True, "overnight": "skip"}, "- Fast draft (Parakeet v2); Run now on Lectern's Activity page makes an accurate version")):
         box.json("work/setup.json", setup)
         drop(box, f"2026-11-0{day} 14.10 Calculus.m4a")
         go(box, accurate=chosen, VENV_PYTHON=box.root / "gone/python")

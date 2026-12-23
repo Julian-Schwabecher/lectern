@@ -108,13 +108,14 @@ Everything else is a choice in the app (the **Lectern** menu, or **Settings → 
   until you turn it on, and that pass runs only while the Mac is awake and plugged in. After a change of folder,
   what is transcribed already stays where it is, and a draft there stays a draft. New recordings go in the new folder.
   Recordings that still wait, and those that failed, move there with their slides, and the word lists are copied if that folder has none. If something
-  can't be moved, the window says how many recordings stayed, and where. Classes from before the change don't become missed ones because the new
-  folder has no recordings. A pass that a cloud client does stays with it, and the page names that client. Everything else starts at its default.
+  can't be moved, the window says how many recordings stayed, and where. For a folder on a disk that isn't connected, the page asks you to connect it. Classes from before the change are no longer
+  listed as missed, because their recordings are in the old folder. A pass that a cloud client does stays with it, and the page names that client. Everything else starts at its default.
 - **Downloads** run in the background, at the first launch and whenever a choice needs something new:
   Python and ffmpeg (80 MB), the draft model and speaker labels (about 550 MB), then the accurate pass's tools
   (`install-accurate.sh`: mlx-audio in `~/Library/Application Support/Lectern/venv`, in the exact versions that
   `accurate-tools.txt` names; tools that work already stay as they are), the model that names
-  lectures, and the accurate model, only when that pass runs on this Mac. Until the first two are here, and until the
+  lectures, and the accurate model. Those three don't come with **Draft only**, nor when a GPU machine does the accurate
+  pass. With a cloud client they do, so this Mac can take that pass over. Until the first two are here, and until the
   question about the folder is answered, recordings and imported files wait in the Inbox. A download that fails is tried again by itself and goes on where it stopped. Downloads stop when
   Lectern quits, and go on at the next launch. On a hotspot or in Low Data Mode the overnight model waits for
   another network. **Download now**, under the walkthrough and beside that line on **Today**, fetches it at once, and so
@@ -150,7 +151,8 @@ notification when:
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave
   the Mac open and plugged in overnight, or run the accurate pass by hand (below). When a
   cloud client does that pass, the message names it. If the overnight model isn't on this Mac
-  yet, the message says that instead;
+  yet, the message says that instead. With the accurate pass off, or **Fast drafts only** in
+  More settings…, no draft is late;
 - the transcriber says what stops it: macOS doesn't let it open the recordings folder, or its
   speech model isn't on this Mac yet.
 
@@ -1347,14 +1349,14 @@ it. The app downloads that model. Transcripts already finished are left as they 
 4-bit MLX build (`mlx-community/Qwen3-0.6B-4bit`, about 335 MB) and mlx-lm if needed.
 On a new Mac with an accurate pass, Lectern downloads it before the accurate model, and
 the first lecture that needs a name may also download it. With **Draft only**, or when a
-cloud client or a GPU machine does the accurate pass, lectures get no topic until you click
+GPU machine does the accurate pass, lectures get no topic until you click
 **Download**. After a transcript exists, the model reads the lecture on this Mac, with
 thinking off, and writes a 2–6 word topic.
 That topic is appended only when the current name is generic. Nothing leaves the Mac.
 
 **On this Mac** lists what is already downloaded: the draft, the accurate pass, speaker
 labels, lecture naming, and leftovers from older models. Each row shows the size and whether the current
-choice still needs it. The naming model says **Not complete** when its download was cut off, and **Download** goes on with it. **Remove** deletes one unused download; **Remove unused** deletes
+choice still needs it. The naming model says **Not complete** when its download was cut off. **Download** then fetches it again. **Remove** deletes one unused download; **Remove unused** deletes
 every download the current choice does not need. Models in use stay, except lecture naming,
 which can be removed. A removed model downloads again the next time it is needed. Draft and speaker-label files live in
 `~/Library/Application Support/FluidAudio/Models/`. Accurate-pass and lecture-naming weights live in the

@@ -432,6 +432,7 @@ func mergedSlots(_ slots: [ClassSlot]) -> [ClassSlot] {
 
 /// Past timetable slots with no matching recording. Empty when there is no timetable. `since` is when
 /// Lectern was first opened here: classes before that, and before the first recording, are not missed.
+/// `folderSince` is when the recordings folder last changed: what was recorded before that is in the old one.
 func missedClasses(timetable: [ClassSlot], recordings: [LibraryRecording], now: Date = Date(),
                    since: Date? = nil, active: ActiveLecture? = nil, dir: URL = vocabDir) -> [ClassSlot] {
     scanClasses(timetable: timetable, recordings: recordings, now: now, since: since, active: active, dir: dir).missed
@@ -448,7 +449,7 @@ struct ClassScan: Equatable {
 }
 
 func scanClasses(timetable: [ClassSlot], recordings: [LibraryRecording], now: Date = Date(),
-                 since: Date? = nil, active: ActiveLecture? = nil, dir: URL = vocabDir) -> ClassScan {
+                 since: Date? = nil, folderSince: Date? = nil, active: ActiveLecture? = nil, dir: URL = vocabDir) -> ClassScan {
     let matched = matchClasses(timetable: timetable, recordings: recordings, dir: dir)
     let floor = since.map { first in
         Calendar.current.startOfDay(for: ([first] + recordings.compactMap(\.start)).min() ?? first)
@@ -456,6 +457,7 @@ func scanClasses(timetable: [ClassSlot], recordings: [LibraryRecording], now: Da
     let missed = matched.filter { slot, recorded, wanted, _ in
         guard !recorded, slotEnded(slot, now: now), inMissedLookback(slot, now: now) else { return false }
         if let floor, slot.start < floor { return false }
+        if let folderSince, slot.start < folderSince { return false }
         return !activeRecordingCovers(active, slot: slot, wanted: wanted)
     }.map(\.slot)
     var scan = ClassScan(missed: missed)

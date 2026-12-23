@@ -50,7 +50,7 @@ Python and ffmpeg, the draft model, and speaker labels download first, then the 
 
 **An always-on machine** is **This Mac**, or **Another machine** with an SSH login such as `me@gpu-box`. That writes `ACCURATE_HOST`. The accurate pass then runs on that machine whenever a draft is waiting. Setup for the GPU host is in [How transcription works](pipeline.html). Audio leaves the Mac for that host; see [Privacy](privacy.html).
 
-**When this Mac is asleep** offers **I'll leave it awake**, **Wake it at 1:30**, and, when the accurate pass is on and this Mac runs it, **Fast drafts only** (`NIGHT_START` / `NIGHT_END` of `0` / `0`).
+**When this Mac is asleep** offers **I'll leave it awake**, **Wake it at 1:30**, and, when the accurate pass is on and this Mac runs it, **Fast drafts only** (`NIGHT_START` / `NIGHT_END` of `0` / `0`). That leaves every lecture a draft until you press **Run now** on **Activity**. A GPU host or a cloud client doesn't need this Mac at night, so there is a choice here only when the draft waits for the night.
 
 **Class schedule** is **Use my calendar**, **Not yet**, or **No classes**. A new Mac starts at **Not yet**, until a timetable or a calendar is there. Reminders are covered on [Schedule and reminders](schedule.html). **Word lists from course files** can start a class list from a syllabus, slides, or notes; the files themselves are on [Classes and word lists](classes.html).
 

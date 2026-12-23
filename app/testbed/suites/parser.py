@@ -125,7 +125,7 @@ def lists_on_a_page(box: Box):
 
 @case("parser", "big-and-odd-files", timeout=120)
 def big_and_odd_files(box: Box):
-    "A long timetable, empty rows, and a file that is one long line are read in seconds: the app reads its timetable again at each launch, and waits for it."
+    "A long timetable, empty rows, a line of dots, and a file that is one long line are read in seconds: the app reads its timetable again at each launch, and waits for it."
     classes = "Course,Title,Days,Start Time,End Time,Room\n" + "".join(f"MATH{100 + i},Calculus,MWF,{8 + i}:00,{8 + i}:50,Hall 1{i}0\n" for i in range(6))
     odd = {
         "a thousand empty rows": classes + ",,,,,\n" * 1000,
@@ -134,6 +134,9 @@ def big_and_odd_files(box: Box):
         "an unknown kind in one line": json.dumps([{"name": f"MATH{100 + i % 6} Lecture", "from": f"{8 + i % 10}:00", "to": f"{8 + i % 10}:50", "on": "Mon"} for i in range(1000)]),
         "times in one line": " ".join(f"{8 + i % 10}:{i % 60:02}" for i in range(650)),
         "times in one longer line": " ".join(f"{8 + i % 10}:{i % 60:02}" for i in range(5000)),
+        # "Total ........ 100 points": a pattern that can take such a line apart in many ways tries them all.
+        "lines of dots": "MATH 101 MWF 9:00-9:50\n" + "\n".join(f"{word} {sign * 60} 100 points" for word in ("Total", "Credits: 3", "Fall 2026", "Page")
+                                                                 for sign in (".", ". ", "-", "_", "*", "/", ",", "1.", "1 ", "2026-", "2026 ", "Fall ", "a ", "A1 ", "Mon ")),
     }
     slow = {}
     for what, text in odd.items():

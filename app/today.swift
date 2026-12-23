@@ -598,7 +598,7 @@ final class TodayPage: NSObject {
             let add = glassButton("Add recording…", target: owner, action: #selector(StatusWindow.addMissedClicked(_:)))
             add.identifier = .init(slot.key)
             trailing = add
-        case .past: trailing = label("No recording", size: 12, color: .secondaryLabelColor)
+        case .past: trailing = label("Over", size: 12, color: .secondaryLabelColor)
         case .unknown: break
         }
         let words = textColumn([title, wrappingLabel(about, size: 11, color: .secondaryLabelColor)].filter { !($0.stringValue.isEmpty) })

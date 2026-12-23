@@ -29,7 +29,7 @@ A class is written as `MWF 9:00-9:50 MATH101 tutorial [Calculus] @ Hall 1130`: t
 
 `parser-lists-on-a-page` reads those of `lists.txt` four more times: with a term over them, a total and a copyright line under them, a margin of spaces, and a page that ends in the middle. None of that may change what is read.
 
-`parser-big-and-odd-files` reads tables with a thousand empty rows, six hundred classes, and files of an unknown kind that are one long line. The app reads its timetable again at each launch and waits for it, so none of them may take longer than 15 seconds. A line of 4,000 characters or more is not looked at, unless it is a row of a table with commas.
+`parser-big-and-odd-files` reads tables with a thousand empty rows, six hundred classes, lines of dots, and files of an unknown kind that are one long line. The app reads its timetable again at each launch and waits for it, so none of them may take longer than 15 seconds. A line of 4,000 characters or more is not looked at, unless it is a row of a table with commas.
 
 ## Formats that are still open
 
@@ -52,6 +52,8 @@ What a later version could learn. Those marked `open.txt` have a sample there.
 - Dates with dots, and names of days in other languages. `M-TH` is read as Monday to Thursday.
 - Days in short behind the time and before the class: `9:00am-9:50am We, Fr MATH 101` keeps only the first, and `9:00am-9:50am Fr MATH 101` gives nothing.
 - Days with dots between them: `M . W . F` is read as Friday.
+- A day's letter at the end of the line, behind the title, under the date the page was printed: `3:30-4:50 ENGL3255 Writing about Literature F` under `9/14/2026` is read as Monday, the day of that date.
+- `U` for Sunday alone, or as `SU`: `U 2:00PM-2:50PM` gives nothing. In `MTWRFSU` Saturday is lost.
 - `Days: Mo We Fr` over `Times: 9:00AM to 9:50AM`; with the full names of the days it is read (`open.txt`).
 - One letter as a heading for each day, or two days over one class (`open.txt`).
 - The agenda of Google Calendar when the day is written as `14` and `SEP, MON` (`open.txt`).
@@ -75,10 +77,12 @@ What a later version could learn. Those marked `open.txt` have a sample there.
 
 - A class without a title among classes that have one, such as `ENG 101`, is taken for a room (`open.txt`).
 - A kind over its class (`Computer Practical` over `COMP1000`), `Computer Lab 2` as a room under a class, and a code with only an L or a C for a lab or a clinical (`open.txt`).
-- `Lab 02` behind a class is taken for its room, `LAB 02` in capitals for a lab section. Portals write both for both.
+- `Lab 02` right behind a class, before its days, is taken for a lab section, so the class is left out. Behind its time it is the room. Portals write both for both.
 - A kind in brackets between a class's name and its room: `Algorithms (Lecture) Room 012`.
 - Recitations and discussions count as lectures.
-- A heading that names another class, and a list of the codes over the timetable itself (`open.txt`).
+- A heading that names another class, and a list of the codes over the timetable itself (`open.txt`). `CS 2028`, a programme and the year it ends, is a class where the last class of the list is online.
+- A teacher who is called like a day, where a real day stands beside the name: `MWF, Maria Monday, 4:00-5:15PM` is read as Monday, and `6:10-7:25PM, M, Thu Nguyen` as Monday and Thursday. The same goes for an initial in front of the days: `SOC 379 - Brown M - T/Th` adds Monday.
+- `Fall 2026` or the number of a page in the middle of a class, between two of its lines.
 - Sentences, chats and pages of opening hours that name a class can give a class that nobody has (`open.txt`).
 - A one-time event with a spaced code and other words is left out.
 - A class whose word list has another name and no code gets a second word list.

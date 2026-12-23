@@ -1106,7 +1106,7 @@ def notes_due(box: Box):
 
 @case("nightly", "notes-while-the-tools-wait")
 def notes_on_a_hotspot(box: Box):
-    "On a hotspot, where the accurate pass waits for its tools, lectures that are finished still get their notes."
+    "Without the tools of the accurate pass, which wait on a hotspot, lectures that are finished still get their notes."
     course(box)
     accurate(box, "2026-11-02 09.00 Calculus – Limits", duration=660)
     box.plan("ifconfig", {"marks": "EXPENSIVE"})
@@ -1114,6 +1114,15 @@ def notes_on_a_hotspot(box: Box):
     done = night(box, env={**NOTES_ON, "VENV_PYTHON": box.root / "gone/python"})
     expect("accurate pass skipped: its tools wait" in done.stdout, done.stdout)
     same(asked_about(box), ["2026-11-02 09.00"], "what Claude was asked about")
+    # Their installation was cut off, and this network would let it go on.
+    venv = box.root / "half/bin/python"
+    box.write("half/bin/python", "")
+    box.write("half/.installing", "")
+    accurate(box, "2026-11-03 09.00 Calculus – Series", duration=660)
+    box.plan("ifconfig", {})
+    done = night(box, env={**NOTES_ON, "VENV_PYTHON": venv}, ok=None)
+    expect(f"accurate pass skipped: {venv} is not complete" in done.stdout, done.stdout)
+    same(asked_about(box)[1:], ["2026-11-03 09.00"], "what Claude was asked about without the tools")
 
 
 @case("nightly", "notes-again")

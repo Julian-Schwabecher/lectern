@@ -9,11 +9,15 @@ func accuratePlace(cloud: String?, host: String, hostDown: Bool, out: Int) -> St
     return out > 0 ? "\(place), \(out) out" : place
 }
 
+/// Fast drafts only, from More settings…: the night job of this Mac has no hours. drafts_only() in transcribe_meetings.py says the same.
+func draftsOnly(host: String) -> Bool { host.isEmpty && nightHours() == "0 0" }
+
 /// Why there is no accurate pass, if there is none: it is switched off, or nobody has chosen a model yet, because the
 /// questions of the first launch are still open (setup_unanswered() in transcribe_meetings.py says the same).
 func noAccuratePass(host: String) -> (title: String, detail: String)? {
     let chosen = savedModelChoice()?.accurate
     if chosen == "off" { return ("Off", "The draft is the transcript.") }
+    if draftsOnly(host: host) { return ("Fast drafts only", "The accurate version is made only when you press Run now.") }
     guard chosen == nil, host.isEmpty, let setup = loadSetup(), !setup.completed, setup.host.isEmpty, !accurateToolsReady() else { return nil }
     return ("Waits until setup is finished", "Choose Finish setting up Lectern… in the menu bar.")
 }

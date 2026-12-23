@@ -37,7 +37,7 @@ Two commands are for a closer look. [Running a script by hand](settings.html#run
 - `./watchdog.sh --dry-run` prints what is wrong right now, without notifying.
 - `./watchdog.sh --install` (re)loads only the watchdog, without re-running `install.sh`.
 
-When the accurate pass is **Off**, or the first launch's questions are not answered yet, the draft stands and the watchdog does not call a draft late. While a GPU host is unreachable or a cloud client can't be used, drafts wait; the log says why, and the watchdog speaks up after 3 days.
+When the accurate pass is **Off** or set to **Fast drafts only**, or the first launch's questions are not answered yet, the draft stands and the watchdog does not call a draft late. While a GPU host is unreachable or a cloud client can't be used, drafts wait; the log says why, and the watchdog speaks up after 3 days.
 
 ## Drafts that stay drafts
 

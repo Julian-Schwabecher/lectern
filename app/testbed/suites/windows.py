@@ -1370,7 +1370,7 @@ def accurate_run_client(box: Box):
 
 @case("windows", "accurate-place-off")
 def accurate_place_off(box: Box):
-    "Activity does not promise an overnight pass when the accurate pass is turned off, or before the first questions are answered."
+    "Activity does not promise an overnight pass when the accurate pass is turned off, with Fast drafts only, or before the first questions are answered."
     def where() -> list[str]:
         return page(drive(box, "page Activity", "dump")["dump"], "Accurate pass")[:2]
     same(where()[0], "On this Mac, overnight on power", "with no choice saved")
@@ -1381,6 +1381,10 @@ def accurate_place_off(box: Box):
     same(where()[0], "On this Mac, overnight on power", "with a model picked on the Models page since")
     box.json("work/setup.json", {"completed": True, "fastModel": "cohere-nano", "accurateModel": "cohere2"})
     same(where()[0], "On this Mac, overnight on power", "with the questions answered")
+    install_agents(box, NIGHT_START="0", NIGHT_END="0")
+    dumps = drive(box, "page Activity", "dump activity", "page Models", "dump models")
+    same((page(dumps["activity"], "Accurate pass")[:2], page(dumps["models"], "Accurate pass")[0]),
+         (["Fast drafts only", "The accurate version is made only when you press Run now."], "Only when you press Run now on Activity."), "with Fast drafts only")
     box.json("work/models.json", {"fast": "v2", "accurate": "off"})
     same(where(), ["Off", "The draft is the transcript."], "with the pass switched off")
 

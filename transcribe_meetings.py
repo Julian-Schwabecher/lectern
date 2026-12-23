@@ -3239,6 +3239,8 @@ def transcript_note(engine: str) -> str:
             return f"Fast draft ({name or fallback}); the accurate pass is off, so this is the transcript"
         if setup_unanswered() and not ACCURATE_HOST and not cloud_clients.active("accurate"):
             return f"Fast draft ({name or fallback}); finish setting up Lectern in the menu bar for an accurate version overnight"
+        if drafts_only() and not ACCURATE_HOST and not cloud_clients.active("accurate"):
+            return f"Fast draft ({name or fallback}); Run now on Lectern's Activity page makes an accurate version"
         if not name:
             return ENGINE_NOTES[engine]
         if cloud_clients.active("accurate"):
@@ -5601,6 +5603,13 @@ def setup_unanswered() -> bool:
             and not models.accurate_id and not overnight_tools_ready())
 
 
+def drafts_only() -> bool:
+    """Fast drafts only, from More settings…: this Mac's night job has no hours, and only that job knows them. The answer is
+    in setup.json, and a GPU host makes it void."""
+    setup, _at = saved_setup()
+    return setup.get("overnight") == "skip" and not setup.get("host")
+
+
 HOTSPOT = "for another network, because this Mac is on a hotspot or in Low Data Mode"
 
 
@@ -5657,6 +5666,7 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
     if not overnight_tools_ready():
         what = "is not complete" if VENV_PYTHON.exists() else "missing"
         log(f"accurate pass skipped: {VENV_PYTHON} {what} (open Lectern, which installs it, or run install-accurate.sh)")
+        notes_pass()
         return 0 if setup_is_new() else 1
     done, checked = 0, False
     for j in drafts():
@@ -6312,6 +6322,10 @@ def downloads_selftest() -> int:
         check("and the overnight pass says what is missing", "no model is chosen yet" in whole_run("--nightly", "--force")[0], True)
         (root / "setup.json").write_text('{"completed": true}')
         check("with a model chosen they are, and wait for it", [ln for ln in whole_run()[1] if ln.startswith("accurate")], ["accurate waits"])
+        for setup, word in (('"overnight": "skip"', "accurate off"), ('"overnight": "skip", "host": "me@gpu-box"', "accurate waits"),
+                            ('"overnight": "wake"', "accurate waits")):
+            (root / "setup.json").write_text('{"completed": true, ' + setup + "}")
+            check(f"what the night is for with {setup}", [ln for ln in whole_run()[1] if ln.startswith("accurate")], [word])
         inbox.chmod(0)
         blocked = [ln for ln in whole_run()[1] if ln.startswith("blocked ")]
         inbox.chmod(0o755)
@@ -7361,7 +7375,7 @@ def write_status(blocked: str = "") -> None:
         client = cloud_clients.active("accurate")
         if client:
             lines.append(f"accurate on {cloud_clients.client_label(client)}")
-        elif models.accurate_id == "off" or (setup_unanswered() and not ACCURATE_HOST):
+        elif models.accurate_id == "off" or not ACCURATE_HOST and (setup_unanswered() or drafts_only()):
             lines.append("accurate off")
         elif not (overnight_tools_ready() and models.accurate_here()):
             lines.append("accurate waits")  # for its tools or its model, unless another machine does it

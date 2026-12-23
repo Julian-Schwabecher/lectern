@@ -2245,7 +2245,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     /// Why there is no accurate pass while nobody has chosen a model for it. None is in use then.
     private func accurateWaits() -> String? {
-        savedModelChoice() == nil && loadCloudStore().accurate == nil ? noAccuratePass(host: accurateHost())?.title : nil
+        savedModelChoice() == nil && loadCloudStore().accurate == nil && !draftsOnly(host: accurateHost()) ? noAccuratePass(host: accurateHost())?.title : nil
     }
 
     /// Put the marketplace rows on the Models page when the window is created. Later refreshes reuse them.
@@ -2280,6 +2280,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let accurateWhere: String = {
             if let waits { return "\(waits)." }
             if let client = cloudClient(id: cloud.accurate) { return "On \(client.name)." }
+            if draftsOnly(host: host) { return "Only when you press Run now on Activity." }
             return host.isEmpty ? "Overnight on this Mac." : "On the GPU host."
         }()
         recommendCard.add(formRow("Draft", subtitle: cloudClient(id: cloud.draft) == nil ? "Minutes after a recording lands." : "Sent to the cloud client.",

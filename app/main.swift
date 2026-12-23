@@ -1810,6 +1810,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         d.onDone = { [unowned self] step in
             if step == .tools { self.toolsArrived() }
             if step == .draft { self.draftModelArrived() }
+            if !step.forDrafts { self.unsaySkipped() }
             self.statusWindowCache?.noteChange()
         }
         return d
@@ -2623,7 +2624,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         patchLaunchAgent(agent, updates: ["MEETINGS_DIR": dir.path], inbox: inbox)
                     }
                     if runtimeReady() { self.installPipeline() }
-                    self.moveWaiting(from: old, left)
+                    self.folderChanged(from: old, left)
                     self.moveFromBeforeTheQuestion(chosen)
                     self.statusWindowCache?.noteChange()
                 }
@@ -2642,14 +2643,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// One after the other: a folder that is changed twice gets everything the first move is still copying.
     private let moves = DispatchQueue(label: "Lectern.moves", qos: .userInitiated)
 
-    /// The folder has changed, and the jobs with it: what waits in the old one comes along. `made` are folders there that
-    /// this setup made. They go too, once they are empty.
+    /// The folder has changed, and the jobs with it. What was recorded so far stays in the old one, and is not missing because of that.
+    private func folderChanged(from old: URL, _ made: [URL] = []) {
+        if !sameFolder(old, meetingsDir) { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "folderSince") }
+        moveWaiting(from: old, made)
+    }
+
+    /// What waits in `old` comes along to the folder in use. `made` are folders there that this setup made. They go too, once
+    /// they are empty.
     private func moveWaiting(from old: URL, _ made: [URL] = []) {
         let new = meetingsDir
         guard !sameFolder(old, new) else { return }
         moves.async {
-            // What was recorded so far stays in the old folder, and is not missing because of that.
-            if !recordingsOnDisk(new) { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "missedSince") }
             let left = takeAlong(from: old, to: new)
             DispatchQueue.main.async {
                 if !sameFolder(old, meetingsDir) {
@@ -2769,9 +2774,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         else { status = status.replacingOccurrences(of: " " + sentence, with: "") }
     }
 
+    /// Why the accurate pass did not start when someone asked for it, once a model is chosen or what was missing has come.
+    private func unsaySkipped() {
+        if status.hasPrefix("Accurate pass skipped") { status = "" }
+    }
+
     /// Fetch what `plan` needs, in the background. A test copy (LAUNCH_AGENTS_DIR) downloads nothing.
     /// `anyNetwork`: someone picked it just now, so it comes over a hotspot too.
     private func startDownloads(_ plan: DownloadPlan, recheck: Bool = false, anyNetwork: Bool = false) {
+        unsaySkipped()
         guard env["LAUNCH_AGENTS_DIR"] == nil else { return }
         downloads.want(plan, recheck: recheck, anyNetwork: anyNetwork)
     }
@@ -2813,7 +2824,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var notes = runtimeReady() ? refreshPipelineAgents() : []
         takeWordLists(from: folder, to: expandPath(s.meetingsDir))   // before applySetup writes new ones there
         notes += applySetup(s)
-        moveWaiting(from: folder)
+        folderChanged(from: folder)
         if kind == .first { downloads.naming = true }
         // Set up… closes, so nothing there could say that a model waits for another network.
         startDownloads(savedPlan(), anyNetwork: kind == .setup && (pair?.fast != s.fastModel || pair?.accurate != s.accurateModel))
@@ -2938,9 +2949,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if timetable.isEmpty { return { ClassScan() } }
         let first = UserDefaults.standard.object(forKey: "missedSince") == nil ? now
             : Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "missedSince"))
+        let folder = Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "folderSince"))   // long ago where it never changed
         let active: ActiveLecture? = isRecording && !notThisClass   // "New recording" made during a class is not a recording of it
             ? ActiveLecture(slot: recordingSlot, name: name, startedAt: startedAt ?? now) : nil
-        return { scanClasses(timetable: timetable, recordings: libraryRecordings(), now: now, since: first, active: active) }
+        return { scanClasses(timetable: timetable, recordings: libraryRecordings(), now: now, since: first, folderSince: folder, active: active) }
     }
 
     /// One name per class on the schedule, the name a recording is filed under.
@@ -3814,6 +3826,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let failed = "Failed/2026-11-30 09.00 MATH101"
             for ending in ["m4a", "marks.json"] { put("\(local)/\(failed).\(ending)") }
             UserDefaults.standard.set(1.0, forKey: "missedSince")
+            let wereMissed = classScan()().missed.count
             showSetup()
             let quiet = !shows(goesAlong)
             onboarding.pick("iCloud Drive")
@@ -3829,7 +3842,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             check("what is transcribed stays", there("\(local)/\(lecture)") && !there("\(moved)/\(lecture)"))
             check("a recording that failed comes too, for Activity shows only those of the folder in use",
                   ["m4a", "marks.json"].allSatisfy { there("\(moved)/\(failed).\($0)") && !there("\(local)/\(failed).\($0)") })
-            check("the classes until now are not missed, though the new folder has no recording of them", UserDefaults.standard.double(forKey: "missedSince") > 1)
+            check("the classes until now are not missed, though the new folder has no recording of them, and an old one that failed",
+                  wereMissed > 0 && classScan()().missed.isEmpty)
             check("the model changed too, and the reminder stays off",
                   loadSetup()?.accurateModel == "off" && savedModelChoice()?.accurate == "off" && !UserDefaults.standard.bool(forKey: "reminderOn"))
             // Settings → Models takes an overnight model, and Set up… goes back to what setup.json still says.
@@ -3950,8 +3964,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusWindow().select(.activity)
             check("a cloud service that does the pass waits for no model", waits && !accurateModelWaits && !words(statusWindow().window.contentView).contains("The overnight model waits"))
             saveCloudStore(.empty)
+            status = "Accurate pass skipped: its model is not on this Mac"
             statusWindow().onDownloadNow()
             check("a model that waits for another network than a hotspot comes when asked", held && wait { downloads.allReady } && !statusWindow().downloadWaits())
+            check("and that the pass was skipped without it is not said any more: \(status)", status.isEmpty)
             downloads.command = { _, _, _ in shell("sleep 67") }
             downloads.want(DownloadPlan(fast: "v2"))
             let busy = downloads.running == .draft
@@ -4007,7 +4023,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onboarding.press("Continue")
             check("another folder is said to take the recording along, and does",
                   told && wait { shows("Which model?") && recordings(cloud + "/Meetings") == waiting } && recordings(local).isEmpty)
+            status = "Accurate pass skipped: no model is chosen yet. Choose Finish setting up Lectern… in the menu bar."
             onboarding.press("Continue")
+            check("a pass that was skipped because no model was chosen says so no longer", !status.contains("skipped"))
             check("and they can be finished",
                   shows("Add your timetable") && loadSetup()?.completed == true && savesIn(cloud + "/Meetings") && !menuDump().contains("Finish setting up"))
             check("jobs that were changed by hand keep their GPU machine and when they run", accurateHost() == "lab@gpu"

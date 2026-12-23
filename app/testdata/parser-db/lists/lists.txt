@@ -7707,3 +7707,239 @@ Monday
 -----
 MWF 9:00-9:50 MATH101
 MWF 11:00-11:50 CS101
+=====
+## Dates alone over their classes, the day before the month
+14/9
+9:00-9:50
+MATH 101 Calculus I
+11:00-11:50
+CS 101 Intro to Computing
+16/9
+9:00-9:50
+MATH 101 Calculus I
+18/9
+14:00-14:50
+PHYS 120 Mechanics
+-----
+MW 9:00-9:50 MATH101
+M 11:00-11:50 CS101
+F 14:00-14:50 PHYS120
+=====
+## The date of a mail over the first date of the list
+September 14, 2026
+9/14
+MATH 101 Calculus I
+SCI 329
+12:00 PM - 12:50 PM
+
+9/15
+CS 143 Data Structures
+OLIN 185
+12:00 PM - 1:20 PM
+
+9/16
+MATH 101 Calculus I
+SCI 329
+12:00 PM - 12:50 PM
+-----
+MW 12:00-12:50 MATH101 @ SCI 329
+T 12:00-13:20 CS143 @ ?
+=====
+## The day a mail was sent, over classes with days of their own
+Monday, September 14, 2026
+MATH 101 - 9:00-9:50 AM - Tue Thu - Smith Hall 205
+CS 143 - 1:00-2:15 PM - Wed Fri - Olin 185
+PHYS 120 - 6:00-8:45 PM - Thu - Olin 192
+-----
+TR 9:00-9:50 MATH101 @ ?
+WF 13:00-14:15 CS143 @ Olin 185
+R 18:00-20:45 PHYS120 @ Olin 192
+=====
+## One day over classes whose teachers are called like a day
+TUESDAY
+3:00 PM - 4:50 PM BIOL 390 Friday, A.
+5:00 PM - 5:50 PM CS 143 Thu Nguyen
+-----
+T 15:00-16:50 BIOL390
+T 17:00-17:50 CS143
+=====
+## A name and a term over times that stand before their classes
+Jane Doe
+Fall 2026
+MWF 9:00-9:50
+MATH 101 Calculus I
+Hall 120
+TR 11:00-12:15
+CS 143 Data Structures
+Olin 185
+W 14:00-14:50
+PHYS 120 Mechanics
+Olin 192
+-----
+MWF 9:00-9:50 MATH101 @ Hall 120
+TR 11:00-12:15 CS143 @ Olin 185
+W 14:00-14:50 PHYS120 @ Olin 192
+=====
+## Rooms in one piece between a time and its class
+Monday, September 14
+09:00-10:20
+FAB297
+ENG 496 Principles of Management
+15:10-17:55
+HUM485
+ART 250 Human Anatomy
+Tuesday, September 15
+14:00-15:15
+GYM374
+CS 126 Fundamentals of Design
+-----
+M 9:00-10:20 ENG496 @ ?
+M 15:10-17:55 ART250 @ ?
+T 14:00-15:15 CS126 @ ?
+=====
+## Rooms in one piece under their classes, and another line at the end
+ENG 496 Principles of Management
+MW 09:00-10:20
+FAB297
+ART 250 Human Anatomy
+TR 15:10-16:25
+HUM485
+See you there
+-----
+MW 9:00-10:20 ENG496 @ ?
+TR 15:10-16:25 ART250 @ ?
+=====
+## Dots between what counts and its points, as in a syllabus
+Homework ................................ 20 points
+Total .................................. 100 points
+MATH 101 Calculus I MWF 9:00-9:50 Hall 120
+Homework ................................ 20 points
+Total .................................. 100 points
+-----
+MWF 9:00-9:50 MATH101 @ Hall 120
+=====
+## When the page was printed, over a row of hours
+9/14/2026 8:00 9:00 10:00 11:00 12:00 13:00 14:00 15:00 16:00 17:00 18:00 19:00 20:00 21:00 22:00 23:00
+MATH 101 Calculus I MWF 9:00-9:50 Hall 120
+CS 143 Data Structures TR 11:00-12:15 Olin 185
+-----
+MWF 9:00-9:50 MATH101 @ Hall 120
+TR 11:00-12:15 CS143 @ Olin 185
+=====
+## A table with an address of several lines in its cells
+Course,Title,Days,Start Time,End Time,Room
+CS143,Data Structures,TR,11:00,12:15,"Olin Hall
+185
+https://maps.example.edu/olin"
+MATH101,Calculus I,MWF,9:00,9:50,"Smith Hall
+120
+https://maps.example.edu/smith"
+-----
+TR 11:00-12:15 CS143 @ ?
+MWF 9:00-9:50 MATH101 @ ?
+=====
+## A day with nothing on, in a list by date
+9/14/2026
+PHIL 118 Ethics
+8:10 AM - 9:00 AM
+Olin 185
+9/15/2026
+9/16/2026
+PHIL 118 Ethics
+8:10 AM - 9:00 AM
+Olin 185
+9/17/2026
+ENGL 381 Poetry
+9:00 AM - 10:20 AM
+SCI 120
+-----
+MW 8:10-9:00 PHIL118 @ Olin 185
+R 9:00-10:20 ENGL381 @ SCI 120
+=====
+## Buildings called like a day, and some that aren't
+MATH 101 Calculus I MWF 9:00-9:50 Friday Library 132
+CS 143 Data Structures Tuesday and Thursday Library 186 11:00-12:15
+APSC 454 Statics 18:00-19:20 - Tuesday, Thursday - Friday Building 195
+NURS 180 Patient Care 15:10-16:30 Mon Friday Building 105
+HIST 157 World History 13:00-14:15 Tuesday Thursday Hall 137
+CHEM 201 Reactions 8:00-8:50 Monday, Wednesday, and Friday Hall 12
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 CS143 @ ?
+TR 18:00-19:20 APSC454 @ ?
+M 15:10-16:30 NURS180 @ ?
+TR 13:00-14:15 HIST157 @ ?
+MWF 8:00-8:50 CHEM201 @ ?
+=====
+## The day the page was made, over a list with its days under the times
+Monday, September 14, 2026
+MATH 101 Calculus I
+9:00 AM - 9:50 AM
+Mon, Wed, Fri
+Hall 1130
+PHYS 110 Physics
+11:00 AM - 12:15 PM
+Tue, Thu
+Hall 1140
+-----
+MWF 9:00-9:50 MATH101 @ Hall 1130
+TR 11:00-12:15 PHYS110 @ Hall 1140
+=====
+## A campus over a list with its rooms under the times, and none under the last
+Main Campus
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Programming
+TR 11:00 AM - 12:15 PM
+TECH 144
+ENGL 1101 English Composition
+Fri 1:00 PM - 2:30 PM
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+F 13:00-14:30 ENGL1101
+=====
+## A day over classes in a building called like another day
+Monday
+09:00 - 09:50 MATH 101 Friday Building 195
+11:00 - 12:15 PHYS 110 Olin 12
+Tuesday
+09:00 - 09:50 CS 143 Friday Building 12
+-----
+M 9:00-9:50 MATH101 @ ?
+M 11:00-12:15 PHYS110 @ Olin 12
+T 9:00-9:50 CS143 @ ?
+=====
+## What someone studies and the year it ends, over a list whose times come first
+Class of 2028
+CS 2028
+MoWeFr 10:30 AM - 11:45 AM
+PSYC 367
+TuTh 10:30 AM - 11:20 AM
+ECON 353
+MoWeFr 5:10 PM - 6:30 PM
+GEOG 318
+-----
+MWF 10:30-11:45 PSYC367
+TR 10:30-11:20 ECON353
+MWF 17:10-18:30 GEOG318
+=====
+## A section over days whose times come first, with rooms
+BSCS 21
+Monday, September 14
+13:00-14:20
+HOSP 136 Contemporary Issues
+Olin 1819
+Tuesday, September 15
+18:10-19:00
+LIN 253 Global Health
+Jones 762
+Wednesday, September 16
+09:30-10:45
+ESS 358 Writing for Science
+Hall 163
+-----
+M 13:00-14:20 HOSP136 @ Olin 1819
+T 18:10-19:00 LIN253 @ Jones 762
+W 9:30-10:45 ESS358 @ Hall 163
