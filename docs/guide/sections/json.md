@@ -82,7 +82,7 @@ A finished lecture always has `draft_turns_kept`, `pipeline`, and `quality` afte
 
 Other tools should read `status` and `ready` rather than infer them from `engine` or from a `.fast.json` beside the file. `asr_model` is the draft model. After the accurate pass, `accurate_model` and `model` name the model that wrote the current text.
 
-Text you import without a recording has `engine` set to `import`, and it is finished as it is: `status` is `draft-only`, `ready` is `true`, and `accurate_model` is `off`. `source` is the name of the text file, `audio` and every turn's `words` are `null`, and there is no `acoustics`. The times in it, `duration` included, are estimated from the number of words.
+Text you import without a recording has `engine` set to `import`, and it is finished as it is: `status` is `draft-only`, `ready` is `true`, and `accurate_model` is `off`. `source` is the name of the text file, `audio` is `null`, and there is no `acoustics`. When the text says when each part was said, as subtitles do, `duration` and the turns have those times, and every word in `words` has `guessed` set to `true`: the words of a part are spread over its time. When it does not, all times are estimated from the number of words, and `words` is `null` except in a paragraph that was too long and was split.
 
 ## Fields and schema
 

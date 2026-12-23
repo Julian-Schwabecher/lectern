@@ -35,6 +35,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from xml.etree import ElementTree
 
+from runtime import beside
+
 CACHE = Path(os.environ.get("CACHES_DIR") or Path.home() / "Library/Caches").expanduser() / "meeting-transcriber-slides"
 FOLDERS = ("Slides", "Resources", "Other")
 ADMIN = re.compile(r"syllabus|outline|schedule|office|assignment|lists|rubric|demo|basic information", re.I)
@@ -131,12 +133,12 @@ def deck_pages(path: Path) -> list[str]:
 
 def sidecar_path(anchor: Path) -> Path:
     """`lecture.m4a` or `lecture.json` → `lecture.slides.json`."""
-    return anchor.with_name(f"{anchor.stem}.slides.json")
+    return beside(anchor, ".slides.json")
 
 
 def folder_path(anchor: Path) -> Path:
     """`lecture.m4a` or `lecture.json` → `lecture.slides/`."""
-    return anchor.with_name(f"{anchor.stem}.slides")
+    return beside(anchor, ".slides")
 
 
 def load_attached(anchor: Path | None) -> list[tuple[str, Path]]:

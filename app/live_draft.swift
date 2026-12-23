@@ -35,6 +35,39 @@ func leftoverRecordingHasAudio(_ url: URL) -> Bool {
     return size > 4096
 }
 
+/// The readable copy that is written beside a system-audio recording. After a crash the recording itself has no index.
+func liveCopy(of recording: URL) -> URL {
+    recording.deletingPathExtension().appendingPathExtension("live.caf")
+}
+
+/// What to save of a recording: the file itself, or its live copy when only that can be read. A disk that is full at
+/// the end leaves a system-audio recording without its index.
+func readableRecording(_ recording: URL) -> URL {
+    func reads(_ url: URL) -> Bool { ((try? AVAudioFile(forReading: url))?.length ?? 0) > 0 }
+    let live = liveCopy(of: recording)
+    return !reads(recording) && reads(live) ? live : recording
+}
+
+/// Says that the recording is in the Inbox, while its live copy is still being read for the draft.
+func savedMark(for recording: URL) -> URL {
+    recording.deletingPathExtension().appendingPathExtension("live.saved")
+}
+
+/// What a crash left in the work folder, by name. A system-audio recording and its live copy are one recording. A live
+/// copy whose recording was saved before Lectern quit is not one, and goes.
+func unsavedRecordings() -> [String] {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: lecternSupportDir.path)) ?? []
+    let saved = names.filter { $0.hasSuffix(".live.saved") }.map { String($0.dropLast(".live.saved".count)) }
+    for name in saved {
+        try? FileManager.default.removeItem(at: lecternSupportDir.appendingPathComponent(name + ".live.caf"))
+        try? FileManager.default.removeItem(at: lecternSupportDir.appendingPathComponent(name + ".live.saved"))
+    }
+    let left = names.filter { $0.hasSuffix(".m4a") || $0.hasSuffix(".caf") }
+        .filter { leftoverRecordingHasAudio(lecternSupportDir.appendingPathComponent($0)) }
+        .map { ($0.hasSuffix(".live.caf") ? String($0.dropLast(".live.caf".count)) : ($0 as NSString).deletingPathExtension) }
+    return Array(Set(left)).sorted()
+}
+
 /// 48 kHz mono PCM CAF. The header stays readable while samples are still arriving.
 final class LiveCafWriter {
     let url: URL

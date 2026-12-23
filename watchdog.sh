@@ -4,6 +4,7 @@
 #     (exit 78 = launchd could not start the program at all),
 #   - that the fast pass still finishes runs (it rewrites a status file each time),
 #   - what the transcriber says stops it: macOS keeps it out of the folder, or its model is missing,
+#   - that a pass that is running still gets somewhere (it rewrites a job file at each step),
 #   - recordings that sat in Meetings/Inbox for over STUCK_MINUTES (default 120),
 #   - lectures (2 min or longer) still a fast draft after DRAFT_DAYS (default 3) days.
 #     A status line "accurate off" means that pass was turned off, so a draft is not late.
@@ -40,6 +41,7 @@ STUCK_MINUTES="${STUCK_MINUTES:-120}"
 STALE_MINUTES="${STALE_MINUTES:-60}"
 DRAFT_DAYS="${DRAFT_DAYS:-3}"
 REPEAT_HOURS="${REPEAT_HOURS:-6}"
+HUNG_HOURS=6
 FAST=com.$U.meeting-transcriber
 AGENTS=($FAST $FAST.nightly com.$U.voicememo-import com.$U.voicememo-sync)
 
@@ -87,12 +89,13 @@ typeset -A found  # problem key -> sentence for the notification
 
 # 1. The launchd agents: loaded, and their last run exited 0.
 listing=$(launchctl list)
-fast_pid=
+fast_pid= night_pid=
 for a in $AGENTS; do
   [[ -e $HOME/Library/LaunchAgents/$a.plist ]] || continue  # e.g. no phone importer installed
   line=$(print -r -- $listing | awk -F'\t' -v l=$a '$3 == l')
   row=(${(ps:\t:)line})  # PID, status, label
   [[ $a == $FAST ]] && fast_pid=${row[1]:#-}
+  [[ $a == $FAST.nightly ]] && night_pid=${row[1]:#-}
   name=${a#com.$U.}
   case ${row[2]} in
     0) ;;
@@ -121,6 +124,44 @@ if [[ -z $fast_pid ]] && (( EPOCHSECONDS - woke > limit && EPOCHSECONDS - writte
   fi
 fi
 
+# A pass at work is not late: a week of recordings takes hours. But each of its steps is written down, and one that
+# stands still for HUNG_HOURS won't end. launchd starts no other run of that pass meanwhile. The hours are
+# counted in checks, two an hour while the Mac is awake: on the clock a night with the lid shut would count too.
+newest() { local t=0 f; for f; do [[ -e $f ]] && zstat -A s +mtime -- $f && (( s > t )) && t=$s; done; print $t }
+CACHES=${STATUS:h}/meeting-transcriber
+typeset -A at still  # pass -> when it last got somewhere, and how many checks have found it there
+if [[ -r $STATE ]]; then
+  while IFS=$'\t' read -r k f l; do [[ $k == at:* ]] && at[${k#at:}]=$f still[${k#at:}]=$l; done < $STATE
+fi
+hung() {  # pass, when it last got somewhere, and the process of a fast pass: a new one has not had its hours yet
+  [[ ${at[$1]} == $2/$3 ]] || at[$1]=$2/$3 still[$1]=0
+  (( EPOCHSECONDS - woke > 1500 )) && (( still[$1] += 1 ))
+  (( still[$1] > HUNG_HOURS * 2 ))
+}
+# Run now starts the accurate pass from the app, and launchd knows nothing of it. Its lock tells.
+night_runs() {
+  [[ -n $night_pid ]] && return 0
+  [[ -e $CACHES-nightly.lock ]] || return 1
+  lockf -s -k -t 0 $CACHES-nightly.lock true
+  (( $? == 75 ))
+}
+moved=$(newest $STATUS $CACHES.job)
+if [[ -z $fast_pid ]]; then
+  unset 'at[fast]'
+elif hung fast $moved $fast_pid; then
+  (( moved )) && since="since $(when $moved)" || since="for $HUNG_HOURS hours"
+  found[hung:fast]="The transcriber is stuck: it has done nothing $since. Restart the Mac to end that run."
+fi
+moved=$(newest $CACHES-nightly.job)
+if (( moved )) && night_runs; then
+  hung nightly $moved &&
+    found[hung:nightly]="The accurate pass is stuck: it has done nothing since $(when $moved). Restart the Mac to end that run."
+else
+  unset 'at[nightly]'
+  [[ -n $night_pid && $(ps -o etime= -p $night_pid) == *-* ]] &&  # "1-02:14:09": between two lectures for a day
+    found[hung:nightly]="The accurate pass is stuck: it has been running for more than a day. Restart the Mac to end that run."
+fi
+
 # 3. and 4. From the status file: recordings the last run left in the Inbox that had already
 #    waited STUCK_MINUTES by then, and drafts the accurate pass hasn't replaced in DRAFT_DAYS.
 stuck=0 oldest=0 old_drafts=0 accurate= client=
@@ -144,7 +185,7 @@ fi
 [[ $accurate == off ]] && old_drafts=0
 (( stuck == 1 )) && found[inbox]="1 recording has waited in Meetings/Inbox since $(when $oldest)."
 (( stuck > 1 )) && found[inbox]="$stuck recordings have waited in Meetings/Inbox since $(when $oldest)."
-wait_note="after $DRAFT_DAYS days: the accurate pass needs the Mac awake on power 01:00-07:00."
+wait_note="after $DRAFT_DAYS days: the accurate pass needs the Mac awake on power 01:00-07:00. If it had that, the log says what went wrong."
 [[ -n $client ]] && wait_note="after $DRAFT_DAYS days: $client has not done the accurate pass. Run it by hand in Lectern to see why."
 if [[ $accurate == waits ]] && ! plutil -extract EnvironmentVariables.ACCURATE_HOST raw -o - \
     "$HOME/Library/LaunchAgents/$FAST.nightly.plist" 2>/dev/null | grep -q .; then
@@ -164,7 +205,7 @@ fi
 # Two checks in a row, then at most every REPEAT_HOURS. State: key, first seen, last notified.
 typeset -A first last
 if [[ -r $STATE ]]; then
-  while IFS=$'\t' read -r k f l; do first[$k]=$f last[$k]=$l; done < $STATE
+  while IFS=$'\t' read -r k f l; do [[ $k == at:* ]] || first[$k]=$f last[$k]=$l; done < $STATE
 fi
 due=()
 for k in $order; do
@@ -186,7 +227,10 @@ for k in ${(k)first}; do
   unset "first[$k]" "last[$k]"
 done
 mkdir -p "${STATE:h}"
-for k in ${(k)first}; do print -r -- "$k"$'\t'"${first[$k]}"$'\t'"${last[$k]}"; done > $STATE
+{
+  for k in ${(k)first}; do print -r -- "$k"$'\t'"${first[$k]}"$'\t'"${last[$k]}"; done
+  for k in ${(k)at}; do print -r -- "at:$k"$'\t'"${at[$k]}"$'\t'"${still[$k]}"; done
+} > $STATE
 
 if (( $#due )); then
   log "notify: ${(j: :)due}"

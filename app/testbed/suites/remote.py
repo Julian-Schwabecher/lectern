@@ -7,6 +7,7 @@ import wave
 from pathlib import Path
 
 from bed import FAKES, PIPELINE, REPO, RUN, Box, case, checked, expect, ffmpeg, load_json, same, tone
+from suites.nightly import disk_gone
 
 ONE, TWO, THREE = (f"2026-11-0{day} 14.10 Calculus" for day in (4, 5, 6))
 SAID = "Today we continue with the derivative. It is the limit of a quotient."
@@ -103,6 +104,56 @@ def what_is_sent(box: Box):
          [["Speaker 1", "Today we continue with the derivative."], ["Speaker 1", "It is the limit of a quotient."]], "segments")
     same(spec["hotwords"], ["derivative"], "hotwords")
     same((box.root / "host/processes").read_text().split(), ["sh", f"meeting-asr/jobs/{job.name}/run.sh", "meeting-asr"], "the job started")
+
+
+@case("remote", "closed-folder")
+def closed_folder(box: Box):
+    "When macOS does not let the nightly run read Transcripts, a job the host has finished is kept, and so is what a cloud client has read."
+    draft(box)
+    night(box)
+    gpu(box)
+    kept = box.json("caches/meeting-transcriber-cloud/a.json", {})
+    before = jobs(box), folders(box), (box.transcripts / "index.json").read_text()
+    box.transcripts.chmod(0o300)
+    try:
+        done = box.pipeline("--nightly", env=ENV, ok=False)
+    finally:
+        box.transcripts.chmod(0o755)
+    same((jobs(box), folders(box), (box.transcripts / "index.json").read_text()), before, "the jobs and the catalog")
+    expect(kept.exists(), "the cloud client's answers are gone")
+    expect("accurate pass skipped: cannot read" in done.stdout, done.stdout)
+    night(box)
+    same(state(box), DONE, "when the folder is open again")
+
+
+@case("remote", "disk-gone-for-a-moment")
+def gone_for_a_moment(box: Box):
+    "Unplugged when the run asks the host, the disk's drafts are not taken for deleted: the result waits there for the next run."
+    draft(box)
+    night(box)
+    gpu(box)
+    before = sorted(map(str, jobs(box))), folders(box)
+    disk_gone(box, env=ENV)
+    same((sorted(map(str, jobs(box))), folders(box)), before, "the job, and its folder on the host")
+    night(box)
+    same(state(box), DONE, "with the disk back")
+    same(len(box.calls("venv-python")), 1, "times the host did it")
+
+
+@case("remote", "name-used-again")
+def name_used_again(box: Box):
+    "While the host is at work the lecture is deleted, and another recording gets its name. It does not get the first one's words."
+    draft(box)
+    night(box)
+    gpu(box, text={"0": "The words of the first recording."})
+    for f in [*(box.transcripts / "Calculus").iterdir(), *(box.meetings / "Processed/Calculus").iterdir()]:
+        f.unlink()
+    draft(box)
+    night(box)
+    same(state(box), SENT, "the next run sends the new one")
+    gpu(box)
+    night(box)
+    same((state(box), "first recording" in contents(box)[f"{ONE}.md"]), (DONE, False), "and its words")
 
 
 @case("remote", "handoff")
@@ -461,8 +512,7 @@ def result_breaks(box: Box):
     same(state(box), DONE, "after the next run")
 
 
-@case("remote", "result-copy-breaks-off-quietly",
-      known="a connection lost while a result is fetched ends the nightly run with a traceback and exit 1")
+@case("remote", "result-copy-breaks-off-quietly")
 def result_breaks_quietly(box: Box):
     "Losing the connection while a result is fetched is an outage like any other: a log line, not a crashed run."
     draft(box)
@@ -474,8 +524,21 @@ def result_breaks_quietly(box: Box):
     same(len(lines), 1, "log lines")
 
 
-@case("remote", "useless-result",
-      known="one result that cannot be used ends every nightly run there, so the lectures behind it never finish or go out")
+@case("remote", "no-room-for-the-result")
+def no_room_for_result(box: Box):
+    "When this Mac's disk is full while a result is fetched, the result stays on the host, and the next run fetches it."
+    draft(box)
+    night(box)
+    gpu(box)
+    box.plan("scp", {"fail": {"acc.json": [1, 'scp: write local "acc.json": No space left on device']}})
+    night(box)
+    same(state(box), SENT, "after the full disk")
+    box.plan("scp", {})
+    night(box)
+    same(state(box), DONE, "after the next run")
+
+
+@case("remote", "useless-result")
 def useless_result(box: Box):
     "A result without a word in it leaves that lecture a draft and does not keep the other lectures from finishing."
     draft(box, f"{ONE}.m4a", f"{TWO}.m4a")
@@ -486,8 +549,24 @@ def useless_result(box: Box):
     same(state(box)[0], {ONE: "draft", TWO: "accurate", f"{TWO}.fast": "draft"}, "the lectures")
 
 
-@case("remote", "damaged-job-file",
-      known="one unreadable job file ends every nightly run before anything is collected or sent")
+@case("remote", "nothing-heard")
+def nothing_heard(box: Box):
+    "A result that is nearly all the draft's own words is no transcript: the draft stays, and goes out again a day later."
+    draft(box)
+    night(box)
+    gpu(box, turns=[{"speaker": "Speaker 1", "start": 0, "end": 3, "text": "word " * 40, "kept_draft": True}])
+    done = box.pipeline("--nightly", env=ENV)
+    expect("heard next to nothing: 40 of 40 words" in done.stdout, done.stdout)
+    same(state(box)[:2], ({ONE: "draft"}, [f"{ONE} failed"]), "the lecture and its job")
+    later(box, 25)
+    box.pipeline("--nightly", env=ENV)
+    box.pipeline("--nightly", env=ENV)
+    gpu(box)
+    box.pipeline("--nightly", env=ENV)
+    same(state(box)[0], DONE[0], "after the next try")
+
+
+@case("remote", "damaged-job-file")
 def damaged_job(box: Box):
     "An empty job file, left by a full disk or a power cut, does not stop the pass for the other lectures."
     draft(box)
@@ -538,8 +617,7 @@ def leftovers(box: Box):
     same(box.files(host), ["bench-venv/input.m4a", "jobs/gpu.lock", "jobs/new-job/input.m4a", "models.txt", "venv/bin/python"], "what the host still has")
 
 
-@case("remote", "long-queue",
-      known="the clean-up of old job folders also deletes the files of a job that is still waiting for the GPU")
+@case("remote", "long-queue")
 def long_queue(box: Box):
     "A job that has waited days for the GPU is still queued on the host, so its files stay until its turn comes."
     draft(box)
@@ -564,8 +642,7 @@ def other_folder(box: Box, folder: str):
 
 
 case("remote", "folder-below-another", args=("gpu/asr",))(other_folder)
-case("remote", "folder-with-a-space", args=("gpu asr",),
-     known="with a space in ACCURATE_REMOTE_DIR the host is told to delete the folder named by its first word")(other_folder)
+case("remote", "folder-with-a-space", args=("gpu asr",))(other_folder)
 
 
 @case("remote", "job-script")

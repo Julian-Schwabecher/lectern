@@ -36,9 +36,15 @@ The fast pass starts soon after a recording lands, on battery too, unless you ch
 
 ## Overnight accurate pass
 
-The draft is meant to be useful the same day. The accurate pass is a second, heavier reread. On this Mac it runs between 01:00 and 07:00, while the Mac is awake and on AC power. A second launchd job, `com.$USER.meeting-transcriber.nightly`, checks every 30 minutes.
+The draft is meant to be useful the same day. The accurate pass is a second, heavier reread. On this Mac it runs between 01:00 and 07:00, while the Mac is awake and on AC power. A second launchd job, `com.$USER.meeting-transcriber.nightly`, checks every 30 minutes and at 1:30.
 
 The Mac has to be awake for that pass. The switch in Set up…, or **Wake it at 1:30** in More settings…, asks macOS to wake this Mac for it. One night awake and plugged in clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog says so. The pass stops at 07:00, or when you unplug, and picks up where it left off the next night.
+
+While that pass has a lecture to work on, Lectern keeps this Mac awake, as long as it is on power. The display can still sleep. Once the pass is done, the night is over or you unplug the Mac, it sleeps as usual again. **Run now** does the same at any hour, and so does a draft that is set to run overnight. While a GPU machine does the work, this Mac can sleep.
+
+On a night that matters, leave the lid open. A Mac on power may keep working with the lid shut, but macOS puts it to sleep when it gets too warm.
+
+A plugged-in Mac that sleeps can also start the pass without the 1:30 wake, because macOS wakes it for a moment now and then. To let it sleep through the night, unplug it or choose **Fast drafts only** in More settings…. A draft that is set to run overnight still keeps it awake for the few minutes it takes.
 
 On this Mac the default accurate model is Cohere Transcribe 2.0, through mlx-audio. An 8 GB Mac uses Cohere Transcribe 2.0 Nano for that pass instead. The pass works in this order:
 
@@ -46,7 +52,7 @@ On this Mac the default accurate model is Cohere Transcribe 2.0, through mlx-aud
 2. It checks each piece against the draft's words there. A draft made by an older version often has no times for its words, only for whole paragraphs. Its words get their times from where the model reads the same ones. When the model loops, returns less than half the draft's words where the draft has 12 or more, or returns more words than anyone can say in that time, the piece is redone in 15-second pieces, and after that sentence by sentence (in 7.5-second pieces if the draft has no times for its words). A sentence that still fails keeps the draft's text, marked `[unclear]`. The header says how many turns did. The `.json` marks that sentence `kept_draft`. If the model leaves out a single sentence and the rest of the piece matches, nothing marks the gap. In 17 lectures that happened about twice per lecture to a sentence of four words or more, and more than half of those were words the draft had made up.
 3. Each word goes to the draft sentence it was said in, or the nearest one, which gives it its speaker. Speech that neither the draft nor pyannote had heard goes to the lecturer when one voice has at least 60% of the talking time, and to the nearest speaker in any other recording.
 4. It applies the class aliases. Qwen3-ASR, if you pick it instead, also gets the class vocabulary as hotwords.
-5. It keeps the draft as `<name>.fast.md`, `.fast.json`, and `.fast.srt`, and writes the accurate text as the current transcript.
+5. It keeps the draft as `<name>.fast.md`, `.fast.json`, and `.fast.srt`, and writes the accurate text as the current transcript. If it is stopped there, or the disk is full, the draft stays the transcript until a later run has finished it ([Troubleshooting](troubleshooting.html#if-lectern-is-stopped-or-the-disk-is-full-while-it-saves)).
 
 Two earlier versions lost accuracy by choosing what the model hears:
 

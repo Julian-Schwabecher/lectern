@@ -49,11 +49,11 @@ private func inline(_ when: String) -> String {
 
 /// The sound arriving, one bar for each tenth of a second, the newest on the right.
 final class LevelView: NSView {
-    private var levels: [CGFloat] = []
+    private(set) var levels: [CGFloat] = []
     override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: 40) }
 
     func clear() { levels = []; needsDisplay = true }
-    /// dB of the last buffer. A quiet room is about -60, someone talking nearby about -20.
+    /// dB of the loudest moment since the bar before. A quiet room is about -60, someone talking nearby about -20.
     func add(_ db: Float) {
         levels.append(CGFloat(min(max((db + 58) / 50, 0), 1)))
         if levels.count > 600 { levels.removeFirst(levels.count - 600) }
@@ -120,6 +120,7 @@ final class RecordConsole: NSObject {
     private let detail = wrappingLabel("", size: 12, color: .secondaryLabelColor)
     private let source = NSPopUpButton()
     private let message = wrappingLabel("", size: 12, color: .secondaryLabelColor)
+    private lazy var micMode = linkButton("Microphone mode…", target: self, action: #selector(micModeClicked))
 
     private let name = label("", size: 22, weight: .semibold)
     private let clock = label("", size: 22, weight: .medium)
@@ -333,7 +334,8 @@ final class RecordConsole: NSObject {
         let top = hstack([words, clock, stop], spacing: 16)
         top.distribution = .fill
         level.setContentHuggingPriority(.init(1), for: .horizontal)
-        let head = vstack([top, level, message], spacing: 12)
+        let head = vstack([top, level, message, micMode], spacing: 12)
+        head.setCustomSpacing(4, after: message)
         for v in [top, level, message] as [NSView] { v.widthAnchor.constraint(equalTo: head.widthAnchor).isActive = true }
         card.add(head, vertical: 16, horizontal: 18)
 
@@ -377,6 +379,7 @@ final class RecordConsole: NSObject {
         clock.setAccessibilityLabel("Recorded so far")
         message.stringValue = l.message
         message.isHidden = l.message.isEmpty
+        micMode.isHidden = l.message != MicMode.warning
         message.textColor = textShade(light: 0xB45309, dark: 0xFFB45C)
         if now.marks.count != madeCount {
             madeCount = now.marks.count
@@ -398,6 +401,7 @@ final class RecordConsole: NSObject {
         owner.onMark(label)
         syncRecording()
     }
+    @objc private func micModeClicked() { MicMode.choose() }
     @objc private func addSlidesClicked() { owner.onAddSlides(); syncRecording() }
     @objc func stopClicked() {
         guard !owner.justPressedRecord else { return }
@@ -406,20 +410,31 @@ final class RecordConsole: NSObject {
         DispatchQueue.main.async { self.owner.updateLive() }
     }
 
-    /// Ten times a second, only while the card is on screen.
+    /// Ten times a second, only while the card is on screen. `sync` starts it again once the card is back.
     private func runMeter(_ recording: Bool) {
-        let wanted = recording && owner.window.occlusionState.contains(.visible) && card.window != nil
-        if wanted, meter == nil {
-            meter = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-                guard let self, self.card.window != nil else { return }
-                self.level.add(self.owner.liveLevel())
+        guard recording, onScreen else { return stopMeter() }
+        guard meter == nil else { return }
+        _ = owner.liveLevel()   // the loudest moment since it stopped is not the sound of now
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] timer in
+            guard let self, self.onScreen else {
+                self?.stopMeter()
+                timer.invalidate()
+                return
             }
-        } else if !wanted, let meter {
-            meter.invalidate()
-            self.meter = nil
+            self.level.add(self.owner.liveLevel())
         }
+        timer.tolerance = 0.02
+        RunLoop.main.add(timer, forMode: .common)   // also while a menu is open or the page scrolls
+        meter = timer
+    }
+    /// Not on another page, not behind another window, not in the Dock. What covers a test's window, which nobody can
+    /// see, is up to whoever is using the Mac, so there it only has to be open.
+    private var onScreen: Bool {
+        card.window != nil && (stayingOutOfTheWay ? owner.window.isVisible : owner.window.occlusionState.contains(.visible))
     }
     func stopMeter() { meter?.invalidate(); meter = nil }
+    /// For the tests: the bars so far, and whether more are coming.
+    var levels: (bars: [CGFloat], moving: Bool) { (level.levels, meter != nil) }
     /// A class got another colour.
     func recolour() { for item in classes.itemArray where item.image != nil { item.image = classDot(item.title) } }
 }

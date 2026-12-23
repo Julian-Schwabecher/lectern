@@ -79,6 +79,8 @@ To check now, open **Settings → General → Check for Updates…** (⌘,), or 
 
 **A source build stopped.** Read the last lines Terminal printed. If the Command Line Tools are missing, the installer prints `Lectern needs Apple's Command Line Tools (for Swift). Run: xcode-select --install, then this again.` Run that command, finish the dialog, then run `./install.sh` again from the `lectern` folder. If the app was built but not installed, it prints `The app was built but not installed (see above). Run app/build.sh --login when it can be.` A recording in progress also blocks a reinstall, because installing quits Lectern: `A recording is in progress`. Stop and save the recording, then run `./install.sh` again. If `git clone` fails, check the network, and that `git` is available after the Command Line Tools install.
 
+**A message says `Lectern's Python is missing.`** Lectern is still downloading its Python, or the download stopped. You can record meanwhile. The model list, slides, imports and **Run now** for the accurate pass work once the download is done. **Run now** also needs the tools of the overnight pass, which Lectern downloads after the draft model. Lectern does not use the Python that comes with the Mac in its place.
+
 If recording or transcription stops after Lectern is installed, see [Troubleshooting](troubleshooting.html).
 
 Next, make your [first recording](first-recording.html).

@@ -990,6 +990,13 @@ def slides_other(box: Box):
         same(mark(box, with_decks(box, pptx(box.root / "week 7.pptx", deck)))[0], [], f"markers with {len(deck)} slides")
 
 
+@case("tools", "slides-name-that-ends-in-a-space")
+def slides_space(box: Box):
+    "The deck of a recording whose name ends in a space is looked for where the app puts it."
+    same(box.python("import slides\nout([slides.sidecar_path(Path(n + '.m4a')).name for n in ('a ', 'b' * 251)])"),
+         ["a .slides.json", "b" * 243 + ".slides.json"], "the names")
+
+
 @case("tools", "slides-one-unreadable")
 def slides_unreadable(box: Box):
     "Decks that are missing, empty, no PowerPoint file at all or in another format do not keep a good one from being used."
@@ -1088,9 +1095,7 @@ for name, files, want in (
          ("auto", [("Lecture 5", "2026-09-25", "Lecture 5.wav", "what was said.txt", None)], [])),
         ("notes", {"Praxis.wav": None, "Praxis notes.txt": "Bring the model.", "Praxis.txt": "Welcome to Praxis, everyone."},
          ("auto", [("Praxis", None, "Praxis.wav", "Praxis.txt", "Praxis notes.txt")], []))):
-    @case("tools", f"import-pairs-{name}", args=(files, want), known={
-        "only-two": "the one recording and the one transcript of a folder are not paired when their names differ: the code that should do it is never reached",
-        "notes": "the import preview shows 'Praxis notes.txt' as the transcript when it sorts before the real one, 'Praxis.txt'; the imported lecture itself comes out right"}.get(name, ""))
+    @case("tools", f"import-pairs-{name}", args=(files, want))
     def import_pairs(box: Box, files, want):
         "The preview pairs each recording with its own transcript and summary, dates it, names the app it came from, and lists what fits nowhere."
         folder = export(box, files)
@@ -1162,7 +1167,7 @@ def zoom(box: Box) -> Path:
                         "2026-10-02 14.00 Physics/meeting_saved_closed_caption.txt": "Jane Doe: Welcome to physics."}, "zoom")
 
 
-@case("tools", "import-zoom-zip", known="in a zip where two folders hold files of the same name (two Zoom meetings), only one recording and one caption file reach the Inbox, and both lectures are reported as imported with it")
+@case("tools", "import-zoom-zip")
 def zoom_zip(box: Box):
     "Every meeting in a zip arrives with its own sound, also when their files have the same names."
     folder = zoom(box)
@@ -1173,7 +1178,7 @@ def zoom_zip(box: Box):
     same(sorted(p.stat().st_size for p in box.inbox.glob("*.m4a")), sorted(p.stat().st_size for p in folder.rglob("*.m4a")), "sizes of the recordings in the Inbox")
 
 
-@case("tools", "import-zoom-folder", known="Zoom's files lose their folder's name on import: the lecture is called audio_only, without its date or class, and the captions stay in the Inbox for good")
+@case("tools", "import-zoom-folder")
 def zoom_folder(box: Box):
     "An imported Zoom meeting becomes a lecture with the date and class its folder names, and its captions go with it."
     box.json("work/models.json", {"fast": "v2", "accurate": "off"})
@@ -1203,7 +1208,7 @@ def import_text(box: Box):
              "Vtt.vtt": "WEBVTT\nNOTE made by a tool\n\n00:03.000 --> 00:06.000\n<b>Vectors</b> add.\n", "Sbv.sbv": "0:00:01.000,0:00:03.000\nForces balance.\n"}
     same(text_import(box, files), {
         **{kind: [("Ana", "Friction opposes motion."), ("Ben", "Always?")] for kind in ("Docx", "Doc", "Rtf")}, "Json": [("Ana", "Energy is conserved."), ("Ben", "Why?")],
-        "Srt": [("Speaker 1", "Welcome to calculus. Limits next.")], "Plain": [("Ana", "Today: limits. and continuity."), ("Ana", "No name here.")],
+        "Srt": [("Speaker 1", "Welcome to calculus."), ("Speaker 1", "Limits next.")], "Plain": [("Ana", "Today: limits. and continuity."), ("Ana", "No name here.")],
         "Vtt": [("Speaker 1", "Vectors add.")], "Sbv": [("Speaker 1", "Forces balance.")]}, "the lectures")
     same(box.files(box.inbox), [], "the Inbox")
     same(sorted(p.name for p in (box.meetings / "Processed").iterdir()), sorted(files), "the originals")
@@ -1211,24 +1216,22 @@ def import_text(box: Box):
 
 
 CUES = "WEBVTT\n\n{}\n00:00:03.000 --> 00:00:06.000\n{}\n\n{}\n01:00:03.000 --> 01:00:06.000\n{}\n"
-for name, file, content, want, known in (
+for name, file, content, want in (
         ("teams", "Talk.vtt", CUES.format("6f1a2b3c-1111/12-0", "<v Jane Doe>Welcome, everyone.</v>", "6f1a2b3c-1111/13-0", "<v Jane Doe>Today: torque.</v>"),
-         "Welcome, everyone. Today: torque.", "a subtitle line that lies wholly inside tags is dropped: in a Teams transcript every one-line cue is lost, and the lecture is the cue ids or the import fails"),
-        ("cue-numbers", "Talk.vtt", CUES.format(1, "Welcome, everyone.", 2, "Now torque."), "Welcome, everyone. Now torque.",
-         "the cue numbers of a VTT file (Zoom writes them) end up between the sentences"),
-        ("byte-order-mark", "Talk.srt", "\ufeff" + SRT, "Welcome to calculus. Limits next.", "a byte order mark at the start of a subtitle file lets its first cue number (or the word WEBVTT) into the text"),
-        ("a-number-said", "Talk.srt", SRT.replace("<i>Limits</i> next.", "42"), "Welcome to calculus. 42", "a subtitle line that is only a number is dropped as if it were a cue number"),
-        ("otter-times", "Talk_transcript.txt", "Speaker 1  0:01\nOkay, welcome.\n\nSpeaker 2  0:12\nAt 10:30 we meet.\n", "Okay, welcome. At 10:30 we meet.",
-         "Otter's lines 'Speaker 1  0:01' and any time of day are split at the colon: the speaker is 'Speaker 1  0' and the text starts with 01"),
-        ("utf-16", "Talk_transcript.txt", "Limits and continuity".encode("utf-16"), "Limits and continuity", "a transcript saved as UTF-16 is imported as garbage"),
-        ("windows-accents", "Talk_transcript.txt", "Théorème de Bayes".encode("cp1252"), "Théorème de Bayes", "a transcript in the Windows encoding loses its accented letters")):
-    @case("tools", f"import-text-{name}", args=(file, content, want), known=known)
+         "Welcome, everyone. Today: torque."),
+        ("cue-numbers", "Talk.vtt", CUES.format(1, "Welcome, everyone.", 2, "Now torque."), "Welcome, everyone. Now torque."),
+        ("byte-order-mark", "Talk.srt", "\ufeff" + SRT, "Welcome to calculus. Limits next."),
+        ("a-number-said", "Talk.srt", SRT.replace("<i>Limits</i> next.", "42"), "Welcome to calculus. 42"),
+        ("otter-times", "Talk_transcript.txt", "Speaker 1  0:01\nOkay, welcome.\n\nSpeaker 2  0:12\nAt 10:30 we meet.\n", "Okay, welcome. At 10:30 we meet."),
+        ("utf-16", "Talk_transcript.txt", "Limits and continuity".encode("utf-16"), "Limits and continuity"),
+        ("windows-accents", "Talk_transcript.txt", "Théorème de Bayes".encode("cp1252"), "Théorème de Bayes")):
+    @case("tools", f"import-text-{name}", args=(file, content, want))
     def import_text_odd(box: Box, file, content, want):
         "Only what was said becomes the lecture's text, letter by letter."
         same(" ".join(t for _, t in text_import(box, {file: content})["Talk"]), want, "the text")
 
 
-@case("tools", "import-text-times", known="the times in imported subtitles are thrown away: an hour of subtitles without speaker names becomes one turn at 0:00 and a lecture of one minute")
+@case("tools", "import-text-times")
 def import_times(box: Box):
     "Subtitles bring their times along: the lecture is as long as they say, and each line is where it was said."
     text_import(box, {"Talk.srt": SRT})
@@ -1236,14 +1239,14 @@ def import_times(box: Box):
     same((got["duration"], [t["start"] for t in got["turns"]]), (3606, [3, 3603]), "length and starts")
 
 
-@case("tools", "import-report", known="when an import has a transcript without sound, log lines come before the report, so the app cannot read it and shows it raw")
+@case("tools", "import-report")
 def import_report(box: Box):
     "What --import-inbox prints is the report the app reads, and nothing else."
     said = box.pipeline("--import-inbox", export(box, {"Talk.srt": SRT}), env=SETTINGS).stdout
     expect(said.startswith("{"), said)
 
 
-@case("tools", "import-title-endings", known="a title that ends in the letters of an app's name or of 'notes' loses them: Keynotes becomes Key, Dr Trev becomes Dr T")
+@case("tools", "import-title-endings")
 def import_titles(box: Box):
     "Only a separate word at the end of a file name is taken off as the app's own."
     plan = json.loads(box.pipeline("--preview-import", export(box, {"Keynotes.m4a": b"x", "Dr Trev.m4a": b"x", "Limits_audio_only.m4a": b"x"})).stdout)

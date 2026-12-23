@@ -152,11 +152,10 @@ final class ActivityPage: NSObject {
 
     /// What the app last said about the accurate pass: that it runs, how it ended, or why it did not start.
     private func passMessage() -> String {
-        let message = owner.live().message
         if owner.downloadWaits(), cloudClient(id: loadCloudStore().accurate) == nil {
-            return message.components(separatedBy: "\n").last ?? ""   // that its model waits for another network
+            return owner.live().message.components(separatedBy: "\n").last ?? ""   // that its model waits for another network
         }
-        return message.localizedCaseInsensitiveContains("accurate pass") ? message : ""
+        return owner.passMessage()
     }
     private func passState() -> String { "\(owner.accurateRunning())\n\(owner.folderWaits())\n\(passMessage())" }
 

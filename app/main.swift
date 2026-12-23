@@ -299,14 +299,16 @@ private func isFiledElsewhere(_ names: [String], timetable: [String]) -> Bool {
 /// The first recording of a class on the timetable writes `Vocab/<class>.txt`. Without it nothing says that folder
 /// is a course, so the transcript stays unsorted and gets no lecture number. Names to listen for can be added to it.
 /// No comment in it: the pipeline takes the first one as the description of the class.
-func ensureClassVocab(_ name: String, course: String?, timetable: [String]) {
+/// True when there is none, because the lectures of this class are filed under another one.
+func ensureClassVocab(_ name: String, course: String?, timetable: [String]) -> Bool {
     let url = vocabDir.appendingPathComponent("\(name).txt")
-    guard sanitizedClassName(name) == name, !isClassFolderName(name), !FileManager.default.fileExists(atPath: url.path) else { return }
+    guard sanitizedClassName(name) == name, !isClassFolderName(name), !FileManager.default.fileExists(atPath: url.path) else { return false }
     var words = [name]
     if let course, !course.isEmpty, !course.contains(","), course.caseInsensitiveCompare(name) != .orderedSame { words.append(course) }
-    guard !isFiledElsewhere(words, timetable: timetable) else { return }
+    if isFiledElsewhere(words, timetable: timetable) { return true }
     try? FileManager.default.createDirectory(at: vocabDir, withIntermediateDirectories: true)
     try? "@match: \(words.joined(separator: ", "))\n".write(to: url, atomically: true, encoding: .utf8)
+    return false
 }
 
 /// Calendar events (Google's API items, or EventKit's events in the same shape: summary, location, status,
@@ -871,7 +873,7 @@ func namingPreview(_ tokens: [String]) -> String {
 
 /// Download or probe the on-device lecture namer. namer.py finds the Lectern venv.
 func runNamer(_ args: [String]) -> (ok: Bool, output: String, error: String) {
-    let py = pipelinePython()
+    guard let py = pipelinePython() else { return (false, "", noPythonYet) }
     let script = namerScript()
     guard FileManager.default.fileExists(atPath: script.path) else {
         return (false, "", "namer.py is missing (\(script.path))")
@@ -902,7 +904,7 @@ func runNamer(_ args: [String]) -> (ok: Bool, output: String, error: String) {
 
 /// Run models.py (inventory, remove, prune). Cache folders follow FLUIDAUDIO_MODELS and the Hugging Face hub env.
 func runModelsPy(_ args: [String]) -> (ok: Bool, json: [String: Any]?, error: String) {
-    let py = pipelinePython()
+    guard let py = pipelinePython() else { return (false, nil, noPythonYet) }
     let script = modelsScript()
     guard FileManager.default.fileExists(atPath: script.path) else {
         return (false, nil, "models.py is missing (\(script.path))")
@@ -1111,10 +1113,14 @@ func parseStatusWait(_ text: String) -> (inbox: [PipelineStatus.Waiting], drafts
     return (inbox, accurateOff ? [] : drafts)
 }
 
+/// What is in Failed: recordings, and imports of a transcript without sound, which left what Lectern noted for them.
 func failedRecordings() -> [String] {
     let dir = meetingsDir.appendingPathComponent("Failed")
     let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-    return names.filter { !$0.hasPrefix(".") && isRecordingFile(dir.appendingPathComponent($0)) }.sorted()
+    let job = ".lectern-import.json"
+    return names.filter { name in
+        !name.hasPrefix(".") && (recordingFileExts.contains((name as NSString).pathExtension.lowercased()) || name.hasSuffix(job))
+    }.map { $0.hasSuffix(job) ? String($0.dropLast(job.count)) : $0 }.sorted()
 }
 
 /// The recordings in the Inbox right now, or nil when the folder can't be read. The status file is
@@ -1167,7 +1173,7 @@ func takeWordLists(from old: URL, to new: URL) {
 @discardableResult
 func takeAlong(from old: URL, to new: URL) -> Int? {
     let fm = FileManager.default
-    let companions: Set<String> = ["docx", "doc", "rtf", "txt", "md", "srt", "vtt", "sbv", "json"]   // as in import_transfer.py
+    let companions: Set<String> = ["docx", "doc", "rtf", "txt", "md", "srt", "vtt", "sbv", "json", "csv"]   // as in import_transfer.py
     func isFolder(_ url: URL) -> Bool { (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
     func isAudio(_ url: URL) -> Bool { isRecordingFile(url) && !isFolder(url) }
     /// False when it didn't work. A name that is taken there is no failure.
@@ -1356,12 +1362,20 @@ func runtimePython() -> String {
     runtimeDir().appendingPathComponent("python/bin/python3").path
 }
 
-/// Lectern's private Python. The system Python is a last resort for in-app tools only.
-func pipelinePython() -> String {
+/// Lectern's private Python, for the tools the app starts itself. Nil while it is not installed: Apple's
+/// /usr/bin/python3 does not stand in for it, because on a Mac without the Command Line Tools that only opens a dialog
+/// which offers to install them. A test copy has no private Python and uses LECTERN_TEST_PYTHON, or Apple's. Empty
+/// means none.
+func pipelinePython() -> String? {
     let runtime = runtimePython()
     if FileManager.default.isExecutableFile(atPath: runtime) { return runtime }
-    return "/usr/bin/python3"
+    guard env["WORK_DIR"] != nil || env["LAUNCH_AGENTS_DIR"] != nil else { return nil }
+    let forTests = env["LECTERN_TEST_PYTHON"] ?? "/usr/bin/python3"
+    return forTests.isEmpty ? nil : forTests
 }
+
+/// Said by a tool that was asked for before the private Python is here.
+let noPythonYet = "Lectern's Python is missing. Lectern downloads it after it opens, which takes a few minutes and needs the network."
 
 func runtimeReady() -> Bool {
     FileManager.default.isExecutableFile(atPath: runtimePython())
@@ -1532,6 +1546,10 @@ func bootAgent(_ label: String, _ plist: URL) {
     try? boot.run(); boot.waitUntilExit()
 }
 
+/// When Set up… wakes this Mac. launchd's interval stands still while a Mac sleeps, so one that wakes at 1:30 would be
+/// asleep again before the next run was due. A time of day also starts the run at the wake it slept through.
+let nightlyWakeTime = ["Hour": 1, "Minute": 30]
+
 /// Write one transcriber agent. True when a run had the lock, so this launch left that agent as it was.
 func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: Int, watch: Bool, defaults: [String: String]) -> Bool {
     let label = "com.\(NSUserName()).\(suffix)"
@@ -1551,6 +1569,7 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
         "ProgramArguments": args,
         "EnvironmentVariables": envVars,
         "StartInterval": interval,
+        "StartCalendarInterval": nightlyWakeTime,
         "Nice": nice,
         "StandardOutPath": logURL.path,
         "StandardErrorPath": logURL.path,
@@ -1564,7 +1583,8 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
                    "FFPROBE": envVars["FFPROBE"]!, "LECTERN_SUPPORT": envVars["LECTERN_SUPPORT"]!]
     let unchanged: Bool = {
         guard let old = NSDictionary(contentsOf: plist) as? [String: Any],
-              (old["ProgramArguments"] as? [String]) == args else { return false }
+              (old["ProgramArguments"] as? [String]) == args,
+              (old["StartCalendarInterval"] as? [String: Int]) == nightlyWakeTime else { return false }
         let have = stringEnv(old["EnvironmentVariables"])
         if tracked.contains(where: { have[$0.key] != $0.value }) { return false }
         if watch { return (old["WatchPaths"] as? [String]) == [inbox] }
@@ -1702,6 +1722,24 @@ func refreshPipelineAgents() -> [String] {
         return ["The transcriber is missing from the Lectern app."]
     }
     let meetings = initialMeetingsDirectory().path
+    let busy = installPipelineAgents(py, meetings)
+    let root = URL(fileURLWithPath: meetings)
+    for name in ["Inbox", "Transcripts", "Processed", "Vocab"] {
+        try? FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+    }
+    installWatchdog()
+    var notes: [String] = []
+    if !FileManager.default.isExecutableFile(atPath: fluidBinary()) {
+        notes.append("The draft model is missing from the Lectern app.")
+    }
+    if busy {
+        notes.append("A transcript is in progress. Lectern switches that pass to the app when it finishes.")
+    }
+    return notes
+}
+
+/// The draft and the overnight pass. True when one of them was running and stays as it was.
+func installPipelineAgents(_ py: String, _ meetings: String) -> Bool {
     let busy = installPipelineAgent(
         suffix: "meeting-transcriber",
         args: [py, script.path],
@@ -1716,19 +1754,7 @@ func refreshPipelineAgents() -> [String] {
         defaults: ["DIARIZER": "pyannote", "CLASSIFIER": "rules", "NOTES": "0",
                    "NIGHT_START": "1", "NIGHT_END": "7", "ACCURATE_HOST": "",
                    "MEETINGS_DIR": meetings])
-    let root = URL(fileURLWithPath: meetings)
-    for name in ["Inbox", "Transcripts", "Processed", "Vocab"] {
-        try? FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
-    }
-    installWatchdog()
-    var notes: [String] = []
-    if !FileManager.default.isExecutableFile(atPath: fluidBinary()) {
-        notes.append("The draft model is missing from the Lectern app.")
-    }
-    if busy || nightBusy {
-        notes.append("A transcript is in progress. Lectern switches that pass to the app when it finishes.")
-    }
-    return notes
+    return busy || nightBusy
 }
 
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -1872,10 +1898,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 ? ", asks at \(stamp(next!.start.addingTimeInterval(reminderFrom), "HH:mm"))" : ""
             // What is downloading, when there is nothing else to say, and under the name of the last recording. Not while
             // one is running: what the window says then is about the recording.
-            let open = waitsForAnswer && !status.contains(Self.whenAnswered) ? "Recordings are transcribed when you have chosen where they go." : nil
+            let said = self.message
+            let open = waitsForAnswer && !said.contains(Self.whenAnswered) ? "Recordings are transcribed when you have chosen where they go." : nil
             let coming = isRecording ? "" : [open, downloads.line()].compactMap { $0 }.joined(separator: "\n")
-            let both = !coming.isEmpty && ["Saved", "Could not move", "Could not look for waiting"].contains(where: status.hasPrefix)
-            let message = status.isEmpty ? coming : (both ? status + "\n" + coming : status)
+            let both = !coming.isEmpty && ["Saved", "Could not move", "Could not look for waiting", "Accurate pass skipped", noPythonYet].contains(where: said.hasPrefix)
+            let message = said.isEmpty ? coming : (both ? said + "\n" + coming : said)
             return (isRecording ? recordingCaption() : "", message, next.map { $0.label + asks } ?? "")
         }
         w.downloadWaits = { [unowned self, unowned w] in    // while that is what the message says
@@ -1887,6 +1914,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.downloads.askAgain()
             self.statusWindowCache?.noteChange()
         }
+        w.passMessage = { [unowned self] in self.status == noPythonYet || self.status.localizedCaseInsensitiveContains("accurate pass") ? self.status : "" }
         w.upcomingSlots = { [unowned self] in
             let now = Date()
             // A class that is over has nothing left to record. It is missed or it is in Lectures.
@@ -1895,7 +1923,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.classScan = { [unowned self] in self.classScan() }
         w.timetable = { [unowned self] in self.timetableSlots() }
         w.recordingSlot = { [unowned self] in self.isRecording ? self.recordingSlot ?? self.recordingEventSlot() : nil }
-        w.liveLevel = { [unowned self] in self.recorder?.averagePower ?? self.systemRecorder?.averagePower ?? -160 }
+        w.liveLevel = { [unowned self] in self.recorder?.takeLevel() ?? self.systemRecorder?.takeLevel() ?? -160 }
         w.liveClass = { [unowned self] in
             guard self.isRecording else { return LiveClass() }
             let draft = self.readLiveDraft()
@@ -2018,9 +2046,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         NSApp.mainMenu = mainMenu()
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
-        let leftovers = ((try? FileManager.default.contentsOfDirectory(atPath: workDir.path)) ?? [])
-            .filter { $0.hasSuffix(".m4a") || $0.hasSuffix(".caf") }
-            .filter { leftoverRecordingHasAudio(workDir.appendingPathComponent($0)) }
+        let leftovers = unsavedRecordings()
         if !leftovers.isEmpty {
             status = "\(leftovers.count) unsaved recording(s) in Application Support/Lectern: see “Recovering an unsaved recording” in Help"
         }
@@ -2130,6 +2156,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let d = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
                 try? d.write(to: URL(fileURLWithPath: args[i + 2]))
             }
+            exit(0)
+        }
+        // `--selftest-agents`: write the two transcriber agents into LAUNCH_AGENTS_DIR, without launchd. What it says
+        // is whether a running pass kept one of them as it was.
+        if args.contains("--selftest-agents") {
+            guard env["LAUNCH_AGENTS_DIR"] != nil else { exit(1) }
+            print(installPipelineAgents(runtimePython(), initialMeetingsDirectory().path) ? "busy" : "written")
             exit(0)
         }
         if let i = args.firstIndex(of: "--selftest-reminder"), i + 1 < args.count {
@@ -2751,6 +2784,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The agents run on Lectern's Python, so they are written when it is here. Another machine for the overnight pass is
     /// read from its agent, so the plan can be a different one now.
     private func toolsArrived(_ install: () -> [String] = refreshPipelineAgents) {
+        if status == noPythonYet { status = "" }
         installPipeline(install)
         if loadSetup()?.completed == true { startDownloads(savedPlan()) }
     }
@@ -3148,10 +3182,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             dest = inbox.appendingPathComponent(name)
             n += 1
         }
-        if let slot, !slot.isEvent { ensureClassVocab(slot.className, course: slot.course, timetable: classNames()) }
+        let elsewhere = slot.map { !$0.isEvent && ensureClassVocab($0.className, course: $0.course, timetable: classNames()) } ?? false
         do {
             try fm.copyItem(at: url, to: dest)
-            if let slot { writeSlot(slot, beside: dest) }
+            if let slot { writeSlot(slot, beside: dest, elsewhere: elsewhere) }
             status = "Saved \(dest.lastPathComponent) into the Inbox" + (waitsFor.map { ". " + $0 } ?? "")
             appendLog("inbox: dropped \(url.lastPathComponent)")
             savedBeforeSetup()
@@ -3822,7 +3856,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 try? text.write(to: file, atomically: true, encoding: .utf8)
             }
             put("\(local)/\(lecture)")
-            put("\(local)/Inbox/Calc_transcript.docx")
+            for text in ["Calc_transcript.docx", "Lecture 5_transcript.csv"] { put("\(local)/Inbox/\(text)") }
             let failed = "Failed/2026-11-30 09.00 MATH101"
             for ending in ["m4a", "marks.json"] { put("\(local)/\(failed).\(ending)") }
             UserDefaults.standard.set(1.0, forKey: "missedSince")
@@ -3838,7 +3872,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             check("Save moves on to the new folder, and takes along what still waits, with what belongs to it",
                   !open && savesIn(moved) && loadSetup()?.save == "icloud" && wait { recordings(moved) == waiting }
                       && recordings(local).isEmpty && there("\(moved)/\(beside)") && !there("\(local)/\(beside)") && there(moved + "/Vocab/MATH101.txt"))
-            check("the text of an import comes too, whatever its name", there(moved + "/Inbox/Calc_transcript.docx") && !there(local + "/Inbox/Calc_transcript.docx"))
+            check("the text of an import comes too, whatever its name",
+                  ["Calc_transcript.docx", "Lecture 5_transcript.csv"].allSatisfy { there("\(moved)/Inbox/\($0)") && !there("\(local)/Inbox/\($0)") })
             check("what is transcribed stays", there("\(local)/\(lecture)") && !there("\(moved)/\(lecture)"))
             check("a recording that failed comes too, for Activity shows only those of the folder in use",
                   ["m4a", "marks.json"].allSatisfy { there("\(moved)/\(failed).\($0)") && !there("\(local)/\(failed).\($0)") })
@@ -4000,7 +4035,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let started = record()
             check("Record works without an answer: \(started)", started == "Meeting" && recordings(local).count == 1)
             _ = saveAdvanced(["SETTLE_SECONDS": "90"])
+            status = noPythonYet
+            check("Activity says why Run now did nothing", activityPage().contains(noPythonYet))
             toolsArrived(freshJob)
+            check("that Python is missing is not said any more when it is here", status.isEmpty)
             check("Advanced settings… from before there were jobs reach them", launchAgentEnv("meeting-transcriber", "SETTLE_SECONDS") == "90")
             try? fm.removeItem(at: job)
 
@@ -4168,6 +4206,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if SystemAudioApps.preferred(in: listed, frontBundleID: Bundle.main.bundleIdentifier, lastBundleID: nil)?.bundleID != "com.apple.Safari" {
             problems.append("a lecture app should be the default when Lectern itself is front")
         }
+        // Saving a recording deletes its own live copy, and never what a crash left of another one.
+        let saved = workDir.appendingPathComponent("meeting-saved.m4a"), crashed = workDir.appendingPathComponent("meeting-crashed.m4a")
+        for url in [saved, crashed] { try? FileManager.default.copyItem(at: tone, to: liveCopy(of: url)) }
+        removeLiveSidecars(of: saved)
+        if FileManager.default.fileExists(atPath: liveCopy(of: saved).path) { problems.append("the live copy of a saved recording stays") }
+        if unsavedRecordings() != ["meeting-crashed"] { problems.append("unsaved after a save: \(unsavedRecordings())") }
+        if readableRecording(tone) != tone { problems.append("a whole recording is not what gets saved") }
+        try? Data(count: 5000).write(to: crashed)   // no index
+        if readableRecording(crashed) != liveCopy(of: crashed) { problems.append("a recording that can't be read is saved, and not its live copy") }
+        try? FileManager.default.removeItem(at: crashed)
+        removeLiveSidecars(of: crashed)
         // This Mac may have hidden the item; the self-test checks the menu as the app ships, without saving that.
         var menuArgs = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
         menuArgs[MenuBarPref.showKey] = true
@@ -4557,7 +4606,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case MenuBarPref.problemID:
                 let problem = m.addItem(withTitle: "⚠  " + problemMenuTitle(),
                                         action: #selector(showStatus), keyEquivalent: "")
-                problem.toolTip = status
+                problem.toolTip = message
             case MenuBarPref.openID:
                 m.addItem(withTitle: "Open Lectern", action: #selector(showStatus), keyEquivalent: "")
             case MenuBarPref.quitID:
@@ -4693,27 +4742,29 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         audio.deletingPathExtension().appendingPathExtension("slot.json")
     }
 
-    private func writeSlot(beside audio: URL) {
+    private func writeSlot(beside audio: URL, elsewhere: Bool) {
         guard let slot = recordingSlot else {
             if notThisClass { try? Data(#"{"kind": "none"}"#.utf8).write(to: slotURL(for: audio), options: .atomic) }
             else { try? FileManager.default.removeItem(at: slotURL(for: audio)) }
             return
         }
-        writeSlot(slot, beside: audio)
+        writeSlot(slot, beside: audio, elsewhere: elsewhere)
     }
 
-    private func writeSlot(_ slot: ClassSlot, beside audio: URL) {
+    /// `elsewhere`: no word list has its class, and its lectures are filed under another one. The pipeline then sorts this one as it did those.
+    private func writeSlot(_ slot: ClassSlot, beside audio: URL, elsewhere: Bool) {
         let url = slotURL(for: audio)
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime]
         iso.timeZone = .current
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             "class": slot.className,
             "course": slot.course,
             "kind": slot.kind,
             "room": slot.room,
             "scheduled_start": iso.string(from: slot.start),
         ]
+        if elsewhere { payload["filed"] = "elsewhere" }
         guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
         try? data.write(to: url, options: .atomic)
     }
@@ -5018,7 +5069,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let url = workDir.appendingPathComponent("meeting-\(UUID().uuidString).m4a")
         let rec = SystemAudioRecorder(url: url)
         rec.bundleID = systemAudioBundleID
-        rec.liveURL = workDir.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".live.caf")
+        rec.liveURL = liveCopy(of: url)
         rec.onStopped = { [weak self] error in
             guard let self, self.systemRecorder === rec, let error else { return }
             self.stop()
@@ -5071,6 +5122,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.timer?.invalidate(); self.timer = nil
                     if let a = self.activity { ProcessInfo.processInfo.endActivity(a); self.activity = nil }
                     try? FileManager.default.removeItem(at: url)
+                    self.removeLiveSidecars(of: url)
                     if SystemAudioCapture.isDeclined(error) || !SystemAudioCapture.allowed {
                         self.systemAudioDenied()
                     } else {
@@ -5137,6 +5189,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             status += " (stopped because the lid was closed)"
             return
         }
+        // Said again every second, over whatever else was said meanwhile: the rest of the lecture is being lost.
+        var lost = recorder?.writeError.map { "Could not write the microphone: \($0)" }
+        if let s = systemRecorder, !systemAudioStarting { lost = s.writeError.map { "Could not write system audio: \($0)" } }
+        if lost == nil, status.hasPrefix("Could not write") { status = "Recording again. Some of the sound is missing." }
         if let r = recorder {
             let silent = r.averagePower < -100
             silentSeconds = silent ? silentSeconds + 1 : 0
@@ -5157,15 +5213,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } else if silentSeconds == 0, status.hasPrefix("No audio") {
                 status = ""
             }
-            if let err = s.writeError, status.isEmpty {
-                status = "Could not write system audio: \(err)"
-            }
         }
-        if let r = recorder, let err = r.writeError, status.isEmpty {
-            status = "Could not write the microphone: \(err)"
-        }
+        if let lost { status = lost }
         refresh()
     }
+
+    /// What Today and the menu bar say: `status`, or that Voice Isolation is on while a microphone records. That is
+    /// not put into `status`, where it would keep out worse news.
+    private var message: String { MicMode.shown(status, isolated: recorder != nil && MicMode.current == .voiceIsolation) }
 
     /// Sidecar beside the audio: `lecture.m4a` → `lecture.marks.json`.
     private func marksURL(for audio: URL) -> URL {
@@ -5366,15 +5421,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         liveWorker = nil
     }
 
-    private func removeLiveSidecars() {
-        if let leftovers = try? FileManager.default.contentsOfDirectory(at: workDir, includingPropertiesForKeys: nil) {
-            for url in leftovers where url.lastPathComponent.hasSuffix(".live.caf") {
-                try? FileManager.default.removeItem(at: url)
-            }
-        }
+    /// The copy the draft read of the recording that was just saved, and nothing else: another `.live.caf` can be all
+    /// that is readable of a recording that ended in a crash.
+    private func removeLiveSidecars(of recording: URL) {
+        try? FileManager.default.removeItem(at: liveCopy(of: recording))
+        try? FileManager.default.removeItem(at: savedMark(for: recording))
     }
 
-    private func finishLiveDraft(beside dest: URL) {
+    private func finishLiveDraft(beside dest: URL, of recording: URL) {
         let cache = liveCache
         let stop = liveStopFile
         let worker = liveWorker
@@ -5386,7 +5440,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let cache, worker != nil else {
             try? Data().write(to: readySidecar(for: dest))
             kickDraftAgent()
-            removeLiveSidecars()
+            removeLiveSidecars(of: recording)
             return
         }
         try? Data().write(to: draftPendingSidecar(for: dest))
@@ -5414,7 +5468,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     try? fm.removeItem(at: draftPendingSidecar(for: dest))
                     if let stop { try? fm.removeItem(at: stop) }
                     if let published, !again, !sameFolder(published.deletingLastPathComponent(), now) { removeLiveWords(published) }
-                    self.removeLiveSidecars()
+                    self.removeLiveSidecars(of: recording)
                     kickDraftAgent()
                 }
             }
@@ -5449,7 +5503,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var dest = saveDir.appendingPathComponent("\(f.string(from: startedAt ?? Date())) \(safe).m4a")
         let firstEver = !recordingsOnDisk()
         // Before the file lands in the Inbox: the transcriber can start on it at once, and sorts by these lists.
-        if recordingEvent == nil, case let listed = classNames(), listed.contains(name) { ensureClassVocab(name, course: recordingSlot?.course, timetable: listed) }
+        let listed = classNames()
+        let elsewhere = recordingEvent == nil && listed.contains(name) && ensureClassVocab(name, course: recordingSlot?.course, timetable: listed)
         do {
             try FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)
             var n = 2
@@ -5463,14 +5518,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     try FileManager.default.moveItem(at: m4a, to: dest)
                     try? FileManager.default.removeItem(at: tmp)
                 } catch {
+                    try? FileManager.default.removeItem(at: m4a)   // what a full disk left of it
                     dest = dest.deletingPathExtension().appendingPathExtension("caf")
                     try FileManager.default.moveItem(at: tmp, to: dest)
                 }
             } else {
-                try FileManager.default.moveItem(at: tmp, to: dest)
+                // When that is the live copy, tmp stays as an unsaved recording: its last minutes can still be rebuilt.
+                let sound = readableRecording(tmp)
+                if sound != tmp { dest = dest.deletingPathExtension().appendingPathExtension("caf") }
+                try FileManager.default.moveItem(at: sound, to: dest)
+            }
+            if FileManager.default.fileExists(atPath: liveCopy(of: tmp).path) {
+                FileManager.default.createFile(atPath: savedMark(for: tmp).path, contents: Data())
             }
             writeMarks(beside: dest)
-            writeSlot(beside: dest)
+            writeSlot(beside: dest, elsewhere: elsewhere)
             writeCapture(beside: dest)
             moveSlideDecks(from: tmp, to: dest)
             try? FileManager.default.removeItem(at: marksURL(for: tmp))
@@ -5484,7 +5546,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusWindowCache?.recordingSaved(recordingSlot ?? recordingEventSlot())
             recordingSlot = nil
             tempURL = nil
-            finishLiveDraft(beside: dest)
+            finishLiveDraft(beside: dest, of: tmp)
             savedBeforeSetup()
             status = "Saved “\(dest.lastPathComponent)”" + (waitsFor.map { ". " + $0 } ?? "; transcribing in the background")
         } catch {
@@ -5527,7 +5589,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// mic, a failed save and a recording cut short by the lid would otherwise go unnoticed. A running accurate pass
     /// is progress, not a warning.
     private var statusIsProblem: Bool {
-        let s = status
+        let s = message
         guard !s.isEmpty else { return false }
         if s.contains("stopped because") { return true }
         if s.hasPrefix("Saved") { return false }
@@ -5542,7 +5604,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let needles = [
             "unsaved recording", "access denied", "needs permission", "No microphone",
             "Microphone stopped", "Could not", "No app is open", "Pick an app to record",
-            "No audio is reaching", "No audio is playing", "FAILED", "failed",
+            "No audio is reaching", "No audio is playing", "Voice Isolation is on", "FAILED", "failed",
             "did not install", "Python is missing", "transcriber is missing",
             "no app available", "System audio stopped",
         ]
@@ -5551,12 +5613,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Short status-menu title. The full sentence stays in the window.
     private func problemMenuTitle() -> String {
-        let s = status
+        let s = message
         if s.contains("unsaved recording") { return "Unsaved recordings…" }
         if s.hasPrefix("Microphone access denied") { return "Microphone access needed" }
         if s.hasPrefix("System audio needs permission") { return "System audio access needed" }
         if s == "No microphone found" { return "No microphone found" }
         if s.hasPrefix("Microphone stopped") { return "Microphone stopped" }
+        if s == MicMode.warning { return "Voice Isolation is on" }
         if s.hasPrefix("Could not start recording") { return "Could not start recording" }
         if s.hasPrefix("Could not list apps") { return "Could not list apps" }
         if s.hasPrefix("No app is open") { return "No app to record" }
@@ -5692,8 +5755,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             return
         }
+        guard let py = pipelinePython() else {
+            status = noPythonYet
+            statusWindowCache?.noteChange()
+            return
+        }
         let p = Process()
-        let py = pipelinePython()
         p.executableURL = URL(fileURLWithPath: py)
         p.arguments = [script.path, "--nightly", "--force"]
         // The nightly agent's settings (Claude, the folder, advanced values), so a run by hand does what it would.
@@ -5841,6 +5908,6 @@ extension App {
     }
 }
 
-_ = uitestStayOutOfTheWay()         // only in a test run
+stayingOutOfTheWay = uitestStayOutOfTheWay()         // only in a test run
 app.setActivationPolicy(.regular)   // Dock app; the mic stays in the menu bar
 app.run()

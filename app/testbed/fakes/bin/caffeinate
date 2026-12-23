@@ -1,0 +1,20 @@
+#!/usr/bin/python3
+"""What keeps a Mac awake. It holds nothing, and ends when the real one would: with the process after -w, or after -t
+seconds. Plan: {"real": true} is the real one, for a case that asks macOS what is held."""
+import os
+import sys
+import time
+sys.path.insert(0, __file__.rsplit("/", 2)[0])
+from fake import called, plan
+called("caffeinate")
+args = sys.argv[1:]
+if plan("caffeinate", {}).get("real"):
+    os.execv("/usr/bin/caffeinate", ["caffeinate", *args])
+end = time.monotonic() + (float(args[args.index("-t") + 1]) if "-t" in args else 3600)
+while time.monotonic() < end:
+    if "-w" in args:
+        try:
+            os.kill(int(args[args.index("-w") + 1]), 0)
+        except ProcessLookupError:
+            break
+    time.sleep(0.1)

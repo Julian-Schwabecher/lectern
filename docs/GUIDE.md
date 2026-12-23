@@ -22,7 +22,9 @@ More settings…: sorting a recording into its class with Claude Haiku (`CLASSIF
 Claude Code CLI, `claude -p`, and only for recordings whose folder and file name don't already
 name a class), and study notes (`NOTES=1`: the whole transcript goes to Claude). The guide's
 [Privacy page](guide/sections/privacy.md) lists what goes with each. With the defaults, sorting uses
-the timetable and word lists alone and nothing leaves the Mac.
+the timetable and word lists alone and nothing leaves the Mac. That holds for imported transcripts
+too. (In 0.0.18, an imported transcript whose title named no class could go to Claude with the box
+unticked, if Claude Code was installed. That is repaired.)
 
 **Settings → Integrations → Canvas** is another optional call: the access token goes to your school's
 Canvas, and Lectern reads your classes and their documents to write the word lists.
@@ -116,7 +118,9 @@ Everything else is a choice in the app (the **Lectern** menu, or **Settings → 
   `accurate-tools.txt` names; tools that work already stay as they are), the model that names
   lectures, and the accurate model. Those three don't come with **Draft only**, nor when a GPU machine does the accurate
   pass. With a cloud client they do, so this Mac can take that pass over. Until the first two are here, and until the
-  question about the folder is answered, recordings and imported files wait in the Inbox. A download that fails is tried again by itself and goes on where it stopped. Downloads stop when
+  question about the folder is answered, recordings and imported files wait in the Inbox. `Lectern's Python is missing.` means
+  that this Python is still to come: the model list, slides, imports and **Run now** for the accurate pass work once it is here.
+  A download that fails is tried again by itself and goes on where it stopped. Downloads stop when
   Lectern quits, and go on at the next launch. On a hotspot or in Low Data Mode the overnight model waits for
   another network. **Download now**, under the walkthrough and beside that line on **Today**, fetches it at once, and so
   does choosing another model in **Set up…** or another accurate model in **Settings → Models**. The overnight pass
@@ -147,6 +151,9 @@ notification when:
   start the program at all, as in the 2026-10-13 outage;
 - the fast pass hasn't finished a run for an hour (`STALE_MINUTES`) while the Mac has been
   awake;
+- the fast pass or the accurate pass is running but has got nowhere for 6 hours, counted while
+  the Mac is awake. Until that run ends, no new recording gets a draft, or no draft gets its
+  accurate version. Restarting the Mac ends it;
 - a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`);
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave
   the Mac open and plugged in overnight, or run the accurate pass by hand (below). When a
@@ -166,6 +173,11 @@ is missing. macOS doesn't let zsh under launchd into iCloud Drive (`Operation no
 so the transcriber writes what's in the Inbox and which transcripts are drafts to
 `~/Library/Caches/meeting-transcriber.status` after every run, and the watchdog reads that.
 The file going stale is itself a warning.
+
+When the transcriber can't open the recordings folder, it leaves `Transcripts/index.json`, the list of
+lectures, as it was, and skips the accurate pass, so that finished work waiting on a GPU host or from a
+cloud client is not taken for that of deleted drafts. When it can't make the folder, the log says
+`cannot make …` and why: macOS keeps it closed (Full Disk Access, below), or its disk is not connected.
 
 - `./watchdog.sh --dry-run` prints what is wrong right now, without notifying.
 - `./watchdog.sh --install` (re)loads only the watchdog, without re-running `install.sh`.
@@ -241,7 +253,7 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
 - **Today:** one card to record with, then the day's classes. The card names the class that is
   on, or says what is next. The class is a menu (another class, **New recording**, or **One-off
   recording**), and the menu under it picks the microphone or one app on this Mac. While a
-  lecture records, the card shows the running time, the sound arriving, the three marks
+  lecture records, the card shows the running time, the sound arriving as moving bars, the three marks
   (⌥⌘1, ⌥⌘2, ⌥⌘3) and the words as they are transcribed. **Add slides…** attaches a PDF or
   PowerPoint deck to that recording, and **Stop & save** ends it. Under the card, a class that
   was recorded opens its transcript, and one that ended with no recording offers **Add
@@ -324,7 +336,7 @@ In **Settings**:
   New Access Token), lists the classes that token can see, and writes a word list per class
   from the syllabus, files and pages. A word two classes share is left out.
   The class list can collapse. **Remove** drops a Canvas course that is not a class.
-- **Recording:** the audio input, its volume, recording quality, a global shortcut that starts a
+- **Recording:** the audio input, its volume, recording quality, the microphone mode, a global shortcut that starts a
   recording, whether this Mac asks to record when a class starts,
   how long after the start it asks (10 minutes by default), and **Naming scheme**
   for lecture names. **Edit naming scheme…** opens an editor where the name is a string: type static text and drag in blocks such as Date or Content. **Automatic** uses this
@@ -340,8 +352,8 @@ In **Settings**:
   downloaded models, and the recordings folder stay.
 
 The menu has no status line. A message that needs seeing, such as unsaved recordings, no
-microphone access, no permission to record system audio, a failed save or a recording
-cut short by the lid, appears as a ⚠ item that opens the app.
+microphone access, no permission to record system audio, a failed save, Voice Isolation, or a
+recording cut short by the lid, appears as a ⚠ item that opens the app.
 
 `app/build.sh` builds the app, installs it to `~/Applications` and opens it. Options:
 
@@ -395,6 +407,14 @@ mode and is not stopped by the lid. Two further guards:
   `⚠ no audio`. Silent spans are still written into the capture sidecar. There
   is no alert sound.
 
+**Voice Isolation can lose the lecturer.** macOS has a microphone mode for each app: Standard,
+Wide Spectrum or Voice Isolation. Voice Isolation is made for calls: it keeps the voice nearest to
+the Mac and filters out everything else. In a class that can remove the lecturer, who is across the
+room. When it is on while the microphone records, **Today** and the menu bar say so, and **Microphone mode…** on **Today** opens
+the choice. **Settings → Recording → Microphone mode** shows the mode and opens the same choice.
+Pick Standard or Wide Spectrum. Lectern cannot pick it for you, and on some versions of macOS the
+choice is only there while something records.
+
 Keep the lid open for a microphone recording of a class in the room.
 
 Self-tests (not run by `app/build.sh`; run them after changing the app): Lectern
@@ -418,7 +438,8 @@ started without one of them.
   stops; `<name>.slot.json` beside the saved audio must hold that class slot.
 - `Lectern --selftest-mic-input <folder>` checks which microphone a lecture
   would use: Automatic prefers the built-in mic over AirPods, a USB desk mic
-  wins, and a Settings choice of AirPods is kept. Nothing is recorded.
+  wins, and a Settings choice of AirPods is kept. It also checks how the microphone
+  modes of macOS are read. Nothing is recorded.
 - `Lectern --selftest-menubar <folder>` writes what the menu bar shows idle
   and while a recording is drawn, including with the recording display off, the
   status item hidden, another icon, commands left off the menu, or a saved order.
@@ -436,8 +457,7 @@ started without one of them.
 A recording in progress lives in `~/Library/Application Support/Lectern/` until Stop moves it
 to the Inbox: a `.caf` for the microphone, which Stop converts to `.m4a`; for system audio an
 `.m4a`, plus a `.live.caf` with the same sound for the draft. If Lectern or the Mac crashes,
-the sound up to that moment is still there. Do this before you record again: saving the next
-recording deletes every `.live.caf` file.
+the sound up to that moment is still there, and you can record other lectures before you get it back.
 
 1. In Finder, choose **Go → Go to Folder…** and paste `~/Library/Application Support/Lectern`.
 2. Find the file that starts with `meeting-` and ends in `.caf`. For system audio that is the
@@ -447,6 +467,10 @@ recording deletes every `.live.caf` file.
 4. Move it into `Meetings/Inbox/`. It is transcribed like any other recording.
 5. When the transcript is there, delete what is left of that recording. Lectern mentions it
    each time it opens until it is gone.
+
+If the disk is full when you stop a system-audio recording, Lectern saves the `.live.caf` by itself,
+up to the moment the disk was full. The `.m4a` stays in the folder, because it can hold a little
+more. When you don't need that, delete it.
 
 If only the `.m4a` is left: it has all the sound but no index, so players and `ffmpeg` refuse
 it ("moov atom not found"). `tools/recover_aac.c` can rebuild it. Put the file in Downloads as
@@ -471,16 +495,16 @@ then prints `frames 1 (0.0 s = 0.0 min)`.
 ### Mac: terminal
 
 `record-meeting` is a small recorder for Terminal. It is in Lectern's source code, not in the
-app, and needs `ffmpeg` from Homebrew. In the source folder:
+app, and uses the `ffmpeg` that Lectern installed, or one from Homebrew. In the source folder:
 
 ```sh
 ./record-meeting "Game night (5 people)"
 ```
 
-Press **q** to stop and save. Ctrl-C leaves the recording in a temporary folder instead of the
-Inbox. `./record-meeting --list` lists the microphones, and `MIC=2 ./record-meeting "Game night"`
-records with number 2. The file goes to iCloud Drive/Meetings unless `MEETINGS_DIR` names
-another folder.
+Press **Ctrl-C** or **q** to stop and save, or close the window. `./record-meeting --list` lists the microphones, and
+`MIC=2 ./record-meeting "Game night"` records with number 2. The file goes to the Inbox of the
+folder you chose in Lectern, unless `MEETINGS_DIR` names another one. If it can't be saved there,
+the last line says where the recording is.
 
 Or save a QuickTime or Voice Memos recording into the Inbox folder. Any
 common audio or video format works: m4a, mp3, wav, mp4, mov, and so on.
@@ -745,6 +769,51 @@ After processing, originals move to `Processed/`. Files that fail move to
 `Failed/`, and you get a macOS notification either way. A recording that only misses its speech
 model waits in the Inbox until the model has arrived.
 
+### If Lectern is stopped, or the disk is full, while it saves
+
+A lecture is saved in one go: the new files are written in full beside the old ones, and only then
+take their places. Until then the draft is the lecture.
+
+- **The disk is full.** Nothing changes. A draft stays a draft, and a later accurate pass does the lecture
+  again. A new recording waits in the Inbox while there is no room for its speech model or for what the
+  speech tool writes. One whose sound can't be converted, or whose transcript can't be saved, moves to
+  `Failed/` and you get a notification. Make room, and move it back into `Inbox/`. Its marks, class,
+  slides and another app's transcript follow by themselves.
+- **Lectern, or the Mac, is stopped in the middle.** The next run finishes what was being saved, or
+  starts that lecture again. You don't have to do anything. If you renamed the class's folder in the
+  meantime, a new recording can stay out of the list for a day, and is then transcribed again.
+- **One lecture can't be done**, because its files are damaged or locked in Finder, say, or because the model hears next to
+  nothing in it or isn't done after an hour (or three times the lecture's length, if that is longer). The log names it, its draft stays, and the others go on. The accurate
+  pass on this Mac tries it again after the others, three times in all. Then it waits until the next
+  night, and after that it tries every second night. **Run now** on **Activity** tries it at once.
+- **The course folder is away**, on a disk that is not connected, say. The lecture is saved in
+  `Meetings/Transcripts/`, and each later run tries to make the copy.
+
+#### Lectures that 0.0.18 and older lost
+
+Up to 0.0.18, a stop or a full disk at the wrong moment could take a lecture out of the list. Its
+recording and its draft (`<name>.fast.md`, `.fast.json` and `.fast.srt`) stayed on the disk. The accurate pass now
+puts such a lecture back in the list by itself, when part of the finished version is there too: then it was
+certainly being saved. If the copy in your course folder is whole, that is taken. Otherwise the draft
+comes back and the lecture is transcribed again from its recording. What was there of the finished
+version, its notes, and what you corrected in the course folder are kept in `Meetings/Replaced/stopped/`.
+
+If only the draft and the recording are left, you may have deleted the lecture yourself, and Lectern leaves it alone.
+This lists those lectures ([Running a script by hand](#running-a-script-by-hand) says where to type it):
+
+```sh
+./transcribe_meetings.py --bring-back --dry-run
+```
+
+`./transcribe_meetings.py --bring-back` puts all of them back, and with a name in quotes only that one:
+`./transcribe_meetings.py --bring-back "2026-11-04 14.10 Calculus"`. It needs the lecture's
+recording, and it leaves alone what was changed in the last hour. To delete a lecture for good, delete
+its `.fast` files too.
+
+A draft can have been cut off as well, and then there is nothing to put back. `--bring-back` names such
+a lecture. Move its recording from `Meetings/Processed/` or `Meetings/Failed/` into `Meetings/Inbox/`, and it
+is transcribed again.
+
 ## The transcript JSON
 
 `<name>.json` sits next to the Markdown transcript in `Transcripts/` (or
@@ -813,8 +882,11 @@ does not change drafts that are already written: they keep `draft`, and `ready` 
 
 Text you import without a recording has `engine` set to `import`, and it is finished as it
 is: `status` is `draft-only`, `ready` is `true`, and `accurate_model` is `off`. `source` is
-the name of the text file, `audio` and every turn's `words` are `null`, and there is no
-`acoustics`. The times in it, `duration` included, are estimated from the number of words.
+the name of the text file, `audio` is `null`, and there is no `acoustics`. When the text says
+when each part was said, as subtitles do, `duration` and the turns have those times, and every
+word in `words` has `guessed` set to `true`: the words of a part are spread over its time. When
+it does not, all times are estimated from the number of words, and `words` is `null` except in a
+paragraph that was too long and was split.
 
 ### Format version and schema
 
@@ -1154,7 +1226,7 @@ Every recording is transcribed twice:
    on the whole file. A recording Lectern itself saved skips the 60-second Inbox
    settle wait. Dropped files still wait.
 2. **Accurate pass (overnight, plugged in).** A second launchd job,
-   `com.$USER.meeting-transcriber.nightly`, checks every 30 minutes. Between
+   `com.$USER.meeting-transcriber.nightly`, checks every 30 minutes and at 1:30. Between
    01:00 and 07:00, while on AC power, it re-transcribes every draft with
    **Cohere Transcribe 2.0** (mlx-audio, in Application Support/Lectern/venv).
    It works in this order:
@@ -1178,7 +1250,8 @@ Every recording is transcribed twice:
      least 60% of the talking time, and to the nearest speaker in any other recording;
    - applies the class aliases, and marks a turn an alias rewrote `alias` in the `.json`.
      Qwen3-ASR, if you pick it instead, also gets the class vocab as hotwords;
-   - keeps the draft as `<name>.fast.md` / `.fast.json` / `.fast.srt`.
+   - keeps the draft as `<name>.fast.md` / `.fast.json` / `.fast.srt`. If it is stopped there, or the disk
+     is full, the draft stays the transcript until a later run has finished it.
 
    Before 2026-10-21 it transcribed only what pyannote called speech, which on some lectures
    was 6–45% of the audio, and it let the model's loops through. 19 of the first 62 accurate
@@ -1213,6 +1286,18 @@ in Set up…, or choose **Wake it at 1:30** in More settings… (it runs `pmset 
 and asks for your password). One night awake and plugged in
 clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog
 says so.
+
+While the pass has a lecture to work on, Lectern keeps this Mac awake (`caffeinate`), as long as
+it is on power. The display can still sleep. Once the pass is done, the night is over or you unplug
+the Mac, it sleeps as usual again. **Run now** does the same at any hour, and so does a draft that
+is set to run overnight. While a GPU machine does the work, this Mac can sleep. On a night that
+matters, leave the lid open: a Mac on power may keep working with the lid shut, but macOS puts it
+to sleep when it gets too warm.
+
+A plugged-in Mac that sleeps can also start the pass without the 1:30 wake, because macOS wakes it
+for a moment now and then. To let it sleep through the night, unplug it or choose **Fast drafts
+only** in More settings…. A draft that is set to run overnight still keeps it awake for the few
+minutes it takes.
 
 **Run now** on **Activity** starts it at any hour, plugged in or not. The command below does the
 same; [Running a script by hand](#running-a-script-by-hand) says where to type it.
@@ -1570,9 +1655,14 @@ For one run by hand, the scripts still read environment variables: `MODEL_FAST` 
 `v2`, `qwen17-8bit`, `off`), and any variable above works the same way. What you don't set is
 taken from the overnight agent Lectern installed, so a run by hand uses your meetings folder and
 follows the two Claude boxes. Up to 0.0.18 it did not. When that agent's file can't be read, the
-draft's agent says it, and when neither can, nothing goes to Claude. On a Mac without Lectern's
-agents the script's own defaults hold, and with those both Claude boxes count as ticked: put
-`CLASSIFIER=rules NOTES=0` in front of the command to keep everything on the Mac.
+draft's agent says it. Where neither says that a box is ticked, or there are no agents, nothing goes
+to Claude: only `CLASSIFIER=haiku` and `NOTES=1`, written exactly like that, turn it on. Up to 0.0.18
+a missing setting counted as ticked.
+
+The two agents go by the same rule on their own runs, and look again before each lecture they send:
+launchd can hold on to settings from before a change. A box that More settings… saved as empty wins
+over an agent's file that still says yes, and then `NOTES=1` typed for one run is not enough either:
+tick the box first.
 
 To transcribe a file by hand, without moving it anywhere:
 `./transcribe_meetings.py ~/Downloads/call.m4a`
@@ -1651,9 +1741,11 @@ OpenAI, Groq, and custom servers get them up to 800 characters in all, and Deepg
 about 1,000. Deepgram's older models take only the ones that are a single word, and AssemblyAI none
 of more than six words.
 
-A recording belongs to a class if either of these holds:
+A recording belongs to a class if one of these holds:
 1. it's dropped into `Inbox/<Class>/`;
-2. its file name contains the class name or an `@match` name (`Calc_otter_ai.mp3`, `MATH101 week 3.m4a`).
+2. its file name contains the class name or an `@match` name (`Calc_otter_ai.mp3`, `MATH101 week 3.m4a`);
+3. Lectern recorded it for a class of your timetable, also when that class has no word list yet. If the
+   lectures of that class are already filed under another one, the rules below decide, as they did for those.
 
 Otherwise the class is worked out after the fast pass, by the rules below. They use the timetable and the word
 lists only, and nothing leaves the Mac. With Claude Haiku turned on, it decides when it can be reached, and the
@@ -1758,7 +1850,9 @@ After the fast pass, the transcript `.md`, the current `.json`, the `.srt`, stud
 notes, and the summary of an imported lecture are copied there. The accurate pass
 overwrites those copies when it upgrades the draft. The draft kept as `.fast.json`
 stays in `Meetings/Transcripts/` only. `Meetings/Transcripts/` remains the source of
-truth, so deleting a copy in the course folder loses nothing.
+truth, so deleting a copy in the course folder loses nothing. While the folder can't be reached,
+because its disk is not connected, the lecture is finished without the copy, and each later run
+tries to make it.
 
 The line does more than copy. Only a class with `@folder` gets:
 
@@ -1830,13 +1924,38 @@ or leave it on Automatic, drop or choose the export (a folder, zip, or set of
 files), check the preview, then import. A plain recording can still be dropped
 anywhere on the main window.
 
-The transcriber matches a transcript to its recording by file name, such as `Calc.m4a` and
-`Calc_transcript.docx`. If the preview shows a transcript as unmatched, rename it that way and
-drop the export again. **Pair transcript…** joins the two in the preview only: under another name,
-the text stays in the Inbox unused. Zoom gives the files of every meeting the same names, such as
-`audio_only.m4a` and `meeting_saved_closed_caption.txt`, and those two do not pair. Rename both
-after the lecture first (`2026-09-25 14.00 Calculus.m4a`,
-`2026-09-25 14.00 Calculus_transcript.txt`), and import one meeting at a time.
+Lectern puts a transcript and a recording together when their names say so, such as `Calc.m4a` and
+`Calc_transcript.docx`, or when a folder you import has one recording and one transcript. If it
+can't tell, it does not guess: the transcript is shown as a lecture of its own, marked **no audio**, or as
+unmatched. A plain text file without times counts as a transcript only when its name says so: call it
+`Week 1_transcript.txt` and drop it again. To join the two, pick the transcript with
+**Pair transcript…** in the recording's row.
+**No transcript** in the same menu takes one away again, and it can then be given to another recording. What is left out is listed under the
+lectures with the reason: a summary, a chat, a file that can't be read, or a recording Zoom has not
+finished.
+
+You don't have to rename the files of Zoom, Teams, or Google Meet, and you can import many meetings
+at once. Zoom on your computer gives the files of every meeting the same names, so each lecture is
+named after its folder: `2026-09-25 14.10.33 Statics` becomes `2026-09-25 14.10 Statics`. Zoom's
+cloud recordings have Greenwich time (GMT) in their names, and Lectern turns it into this Mac's:
+`GMT20260925-181000_Recording.m4a` becomes `2026-09-25 14.10` in Toronto. Teams and Google Meet put
+the date and time into the name of the recording. When a meeting has several transcripts, Lectern
+takes the one with speakers and times. In a folder of its own, a recording keeps your notes when they
+have its name or none of their own, such as `notes.docx`. Beside a recording that has a transcript,
+`Bio notes.txt` stays a text of its own.
+
+Speaker names and times come from the transcript. When it has none, Lectern does not guess: all of
+it is `Speaker 1`, or `Unknown Speaker` where only some of it has a name, and the times of a lecture
+that is only text are estimated from the number of words. A name before a colon counts as a speaker
+when it comes back later in the text, or when the name of the file says that it is a transcript, so
+`Newton: F = ma` in your own notes stays a line of text.
+
+If something can't be imported, the rest of the export is imported all the same. The report under
+the preview names each file that failed and the reason, such as `no words in Week 1.vtt`, and a
+transcript that failed is moved to `Meetings/Failed`, where **Activity** lists it. Text without a
+recording that waits in the Inbox and fails later gives a notification with the reason. When a
+recording fails, its transcript goes to `Meetings/Failed` with it, and follows when you move the
+recording back into `Inbox/`.
 
 The assistant recognises Otter.ai, Descript, Rev, Fireflies.ai, Notta, Trint,
 Sonix, Happy Scribe, Temi, MacWhisper, Word / OneNote / Teams, Zoom,
@@ -1861,7 +1980,7 @@ Calc_otter_ai (1).mp3    Calc_transcript (1).docx    Calc_summary (1).txt
 
 For each recording, the transcriber does the following:
 - **pairs it with its companion files** by name (`Calc…` ↔ `Calc…`, `(1)` ↔ `(1)`)
-- **names the output by the export's date** when it finds one, e.g. `Transcripts/Calculus/2026-09-25 Calculus.md`
+- **names the output by the date and time** in the file's name, or else by the date in the transcript, e.g. `Transcripts/Calculus/2026-09-25 Calculus.md`
 - **saves the original text next to ours**, as `….otter.txt` and `….otter-summary.txt` for Otter, or `….import.txt` for the other apps
 - **adds Otter's "SUMMARY KEYWORDS"** for that lecture to the vocabulary for that run
 - moves the recording and its companion files to `Processed/<Class>/`
@@ -1871,7 +1990,8 @@ If the files are already on the Mac, you can skip the iCloud upload,
 `./transcribe_meetings.py ~/Downloads/otter/` or
 `./transcribe_meetings.py --from zoom ~/Downloads/zoom-export`.
 Automatic is the default. Transcripts still land in `Meetings/Transcripts`,
-and the originals aren't moved. `--preview-import` prints what would be paired.
+and the originals aren't moved. What is in a zip, or in a Zoom folder, is copied into the Inbox
+first and ends up in `Processed`. `--preview-import` prints what would be paired.
 
 Speed is about 80 s per 47-minute lecture on an M3, so 10 hours of audio takes
 roughly 20 minutes.

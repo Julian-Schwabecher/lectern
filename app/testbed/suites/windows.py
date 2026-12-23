@@ -406,6 +406,9 @@ def record_class_with_folder(box: Box):
     names = [re.sub(r"\d{4}-\d\d-\d\d \d\d\.\d\d ", "", f) for f in box.files(box.inbox) if f.endswith((".m4a", ".caf", ".slot.json"))]
     same(names, ["CHEM5.m4a", "CHEM5.slot.json"], "the recording, and the class beside it")
     same((box.meetings / "Vocab/CHEM5.txt").read_text(), "@match: CHEM5\n", "its word list, which does not make it a one-off")
+    box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    box.pipeline(env={"SETTLE_SECONDS": "0", "CLASSIFIER": "rules", "NOTES": "0"})
+    same(sorted({p.parent.name for p in box.transcripts.rglob("*.md")}), ["CHEM5"], "where its transcript is")
 
 
 for name, earlier, made in (("recording", "Processed/Calculus/2026-09-07 10.00 MATH101.m4a", False),
@@ -421,6 +424,10 @@ for name, earlier, made in (("recording", "Processed/Calculus/2026-09-07 10.00 M
                   env={**env, "LECTERN_FILE_MIC": tone(box.root / "tone.wav", 20)})
         same([f.split(" ", 2)[2] for f in box.files(box.inbox) if f.endswith(".slot.json")], ["MATH101.slot.json"], "the recording's class")
         same(sorted(p.name for p in box.vocab.glob("*.txt")), ["Calculus.txt", *["MATH101.txt"] * made, "Physics.txt"], "the word lists")
+        box.plan("fluidaudiocli", {"text": "Today we use the derivative of a function. The derivative is a limit."})
+        box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+        box.pipeline(env={"SETTLE_SECONDS": "0", "CLASSIFIER": "rules", "NOTES": "0"})
+        same(sorted({p.parent.name for p in box.transcripts.rglob("*.json") if p.parent != box.transcripts}), ["MATH101" if made else "Calculus"], "where its transcript is")
 
 
 @case("windows", "schedule-record-class-misfiled-once")
@@ -927,6 +934,27 @@ def setup_unchanged(box: Box):
     same(configured(box), before, "settings after Set up…")
     drive(box, "page General", "click More settings…", *["click Continue"] * (OPENED["More settings…"] - 1), "click Finish")
     same(configured(box), before, "settings after More settings…")
+
+
+@case("windows", "setup-claude-never-ticked")
+def setup_claude(box: Box):
+    "More settings… shows both Claude boxes empty when Lectern's agents don't mention Claude, and Finish leaves it off."
+    install_agents(box)
+    set_up(box, when="soon", accurateModel="qwen06", schedule="none")
+    dumps = drive(box, "page General", "click More settings…", *["click Continue"] * (OPENED["More settings…"] - 1), "dump review", "click Finish")
+    expect("Nothing goes to Claude." in page(dumps["review"]), f"the last page: {page(dumps['review'])}")
+    same([{k: agent(box, name).get(k) for k in ("CLASSIFIER", "NOTES")} for name in ("", ".nightly")], [{"CLASSIFIER": "rules", "NOTES": "0"}] * 2, "the agents")
+
+
+@case("windows", "setup-claude-in-one-agent")
+def setup_claude_one_agent(box: Box):
+    "More settings… says that Claude writes study notes when only the overnight agent has it on: that is the one that sends them."
+    install_agents(box)
+    (box.agents / f"{AGENT}.nightly.plist").write_bytes(
+        plistlib.dumps({"Label": AGENT + ".nightly", "EnvironmentVariables": {"MEETINGS_DIR": str(box.meetings), "NOTES": "1"}}))
+    set_up(box, when="soon", accurateModel="qwen06", schedule="none")
+    dumps = drive(box, "page General", "click More settings…", *["click Continue"] * (OPENED["More settings…"] - 1), "dump review")
+    expect("Claude writes study notes. Sorting stays on this Mac." in page(dumps["review"]), f"the last page: {page(dumps['review'])}")
 
 
 @case("windows", "setup-outdated")
@@ -1771,6 +1799,37 @@ def transfer_skip(box: Box):
     drive(box, "page Integrations", f"drop Drop an export here = {box.root / 'export'}", "until 20 2 lectures recognised", "click Skip", "sees skipped",
           "click Import", "until 20 Import finished.", "sees Imported 1 lecture.")
     same(sorted({name for f in box.files(box.inbox) for name in ("Calc", "Physics") if name in f}), ["Physics"], "lectures in the Inbox")
+
+
+@case("windows", "transfer-failed")
+def transfer_failed(box: Box):
+    "An import that fails is named with the reason, what else was in the export is imported, and the failed file is listed under Activity."
+    box.write("export/Empty.vtt", "WEBVTT\n")
+    box.write("export/Good.vtt", "WEBVTT\n\n00:01.000 --> 00:03.000\nWelcome.\n")
+    box.write("export/meeting_saved_chat.txt", "14:02:11\t From Jane Doe : Here is the link\n")
+    dumps = drive(box, "page Integrations", f"drop Drop an export here = {box.root / 'export'}", "until 20 2 lectures recognised", "sees Left out: a chat, not what was said",
+                  "click Import", "until 30 Import finished.", "sees Imported 1 lecture.",
+                  "sees Could not import Empty: no words in Empty.vtt. Its file is in the Failed folder.", "page Activity", "until 20 Moved to Failed", "dump")
+    expect("Empty" in page(dumps["dump"]), page(dumps["dump"]))
+    same(sorted(p.name for p in box.transcripts.glob("*.md")), ["Good.md"], "the lectures")
+
+
+@case("windows", "transfer-pair")
+def transfer_pair(box: Box):
+    "A transcript that no name joins to a recording can be given to it in the preview, and taken away again. It is then no lecture of its own."
+    say = "WEBVTT\n\n00:01.000 --> 00:03.000\n{}\n".format
+    for name in ("Monday", "Tuesday"):
+        tone(box.root / f"export/{name}.m4a", 2)
+    box.write("export/Tuesday.vtt", say("Tuesday's words."))
+    box.write("export/first talk.vtt", say("The first talk."))
+    box.write("export/notes.txt", "Bring the model.")
+    dumps = drive(box, "page Integrations", f"drop Drop an export here = {box.root / 'export'}", "until 20 3 lectures recognised", "dump before",
+                  "choose Monday = first talk.vtt", "choose Tuesday = No transcript", "sees Left out: taken away from its recording",
+                  "choose Monday = Tuesday.vtt", "dump swapped", "choose Monday = first talk.vtt", "dump after", "click Import", "until 20 Import finished.")
+    same([{c["row"]: c["value"] for c in dumps[when]["controls"] if c["row"] in ("Monday", "Tuesday", "first talk") and c["kind"] == "NSPopUpButton" or c["row"] == "first talk" and c["name"] == "Skip"}
+          for when in ("before", "swapped", "after")],
+         [{"first talk": "0", "Monday": "Pair transcript…", "Tuesday": "Tuesday.vtt"}, {"first talk": "0", "Monday": "Tuesday.vtt", "Tuesday": "Pair transcript…"}, {"Monday": "first talk.vtt", "Tuesday": "Pair transcript…"}], "the rows")
+    same([f for f in box.files(box.inbox) if not f.endswith(".ready")], ["Monday.m4a", "Monday_transcript.vtt", "Tuesday.m4a"], "the Inbox")
 
 
 # ---------------------------------------------------------------- every page at once

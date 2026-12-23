@@ -60,7 +60,7 @@ Both Claude boxes are off until you tick them, and both need the Claude Code CLI
 
 These choices are kept with the app's own preferences, not in the agents or `setup.json`.
 
-**Audio.** **Input** is Automatic (this Mac's microphone, or a desk mic, while AirPods are connected) or a named input until it is unplugged. **Input volume** is the level of the microphone a recording will use. **Quality** is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). See [Recording](recording.html).
+**Audio.** **Input** is Automatic (this Mac's microphone, or a desk mic, while AirPods are connected) or a named input until it is unplugged. **Input volume** is the level of the microphone a recording will use. **Quality** is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). **Microphone mode** shows what macOS does to the sound of the microphone, and **Change…** opens the choice in Control Center; Voice Isolation can filter out a lecturer across the room. See [Recording](recording.html).
 
 **Hotkeys.** There is no global shortcut by default (`recordHotKeyCode` is `-1`). Click the control, press a shortcut that includes Control, Option, or Command, and it is saved as `recordHotKeyCode` and `recordHotKeyModifiers` (the Cocoa modifier flags). Clear removes it. The shortcut starts a microphone recording, the same as **Record**, and works while another app is in front. If a recording is already running, the same shortcut stops and saves it. **File → Record** stays ⌘R and still only works while Lectern is open. A shortcut that is only a modifier, or a key with no Control, Option, or Command, is refused. If another app already holds the shortcut, Settings says so and keeps the previous one. Lectern registers it with Carbon, so Accessibility permission is not needed.
 
@@ -135,7 +135,7 @@ export CLASSIFIER=rules NOTES=0
 
 The models, the cloud clients, and the naming scheme need no line. The scripts read those choices themselves.
 
-For one run by hand, the scripts still read environment variables: `MODEL_FAST` / `MODEL_ACCURATE` override the saved model choice (a menu id such as `cohere-nano`, `cohere2`, `v2`, `qwen17-8bit`, `off`), and any variable above works the same way. What you don't set is taken from the overnight agent Lectern installed, so a run by hand uses your meetings folder and follows the two Claude boxes. Up to 0.0.18 it did not. When that agent's file can't be read, the draft's agent says it, and when neither can, nothing goes to Claude. On a Mac without Lectern's agents the script's own defaults hold, and with those both Claude boxes count as ticked: put `CLASSIFIER=rules NOTES=0` in front of the command to keep everything on the Mac.
+For one run by hand, the scripts still read environment variables: `MODEL_FAST` / `MODEL_ACCURATE` override the saved model choice (a menu id such as `cohere-nano`, `cohere2`, `v2`, `qwen17-8bit`, `off`), and any variable above works the same way. What you don't set is taken from the overnight agent Lectern installed, so a run by hand uses your meetings folder and follows the two Claude boxes. Up to 0.0.18 it did not. When that agent's file can't be read, the draft's agent says it. Where neither says that a box is ticked, or there are no agents, nothing goes to Claude: only `CLASSIFIER=haiku` and `NOTES=1`, written exactly like that, turn it on. Up to 0.0.18 a missing setting counted as ticked.
 
 To transcribe a file by hand, without moving it anywhere:
 

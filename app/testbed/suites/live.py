@@ -302,8 +302,7 @@ def command_of(pid: int) -> str:
     return subprocess.run(["/bin/ps", "-wwo", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
 
 
-@case("live", "app-dies", timeout=60, known="After a crash in a recording the live draft's process never ends: it waits "
-      "for a stop file that only the app writes, and holds the speech model until the Mac restarts (live_draft in transcribe_meetings.py)")
+@case("live", "app-dies", timeout=60)
 def app_dies(box: Box):
     "When the app dies while recording, the process that writes the live draft ends too, at the latest when the app is opened again."
     from suites.ui import click_through
