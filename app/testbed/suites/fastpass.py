@@ -905,6 +905,16 @@ def locked(box: Box):
     same(len([f for f in tree(box) if re.fullmatch(r"Transcripts/Calculus/[^/]*\.json", f)]), 1, "lectures")
 
 
+@case("fastpass", "locked-in-finder-and-fails")
+def locked_and_fails(box: Box):
+    "A recording and a text file beside it that are locked in Finder go to Failed when the model breaks, and do not come round again."
+    box.plan("fluidaudiocli", {"fail": {"transcribe": "out of memory"}})
+    for f in (drop(box), box.write(f"meetings/Inbox/{REC}.txt", "Speaker 1  00:00\nToday we begin.\n")):
+        os.chflags(f, stat.UF_IMMUTABLE)
+    go(box)
+    same(tree(box), [f"Failed/{REC}.m4a", f"Failed/{REC}.txt", "Transcripts/index.json"], "the Meetings folder")
+
+
 @case("fastpass", "not-recordings")
 def not_recordings(box: Box):
     "Other files in the Inbox are left alone and not reported, and a recording iCloud has not fetched yet is asked for and counted as waiting."

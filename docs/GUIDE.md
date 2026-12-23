@@ -1879,7 +1879,9 @@ named after its folder: `2026-09-25 14.10.33 Statics` becomes `2026-09-25 14.10 
 cloud recordings have Greenwich time (GMT) in their names, and Lectern turns it into this Mac's:
 `GMT20260925-181000_Recording.m4a` becomes `2026-09-25 14.10` in Toronto. Teams and Google Meet put
 the date and time into the name of the recording. When a meeting has several transcripts, Lectern
-takes the one with speakers and times.
+takes the one with speakers and times. Your own notes beside the only recording of a folder stay
+with it when they have its name or none of their own, such as `notes.docx`. `Bio notes.txt` stays a
+text of its own.
 
 Speaker names and times come from the transcript. When it has none, Lectern does not guess: all of
 it is `Speaker 1`, or `Unknown Speaker` where only some of it has a name, and the times of a lecture

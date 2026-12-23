@@ -3892,7 +3892,7 @@ def set_aside(src: Path) -> None:
     Where even that fails it stays in the Inbox."""
     try:
         dest, n = unique_dest(FAILED, src.name), 2
-        while dest.exists() or same_title(dest) or import_transfer.find_companions(dest):  # by the title they are found again
+        while dest.exists() or same_title(dest, texts=True):  # by the title they find each other again
             dest, n = FAILED / f"{fit_name(src.stem, LONGEST_STEM)} ({n}){src.suffix}", n + 1
         number = "" if dest.name == src.name else dest.stem[dest.stem.rindex(" ("):]  # they still belong together then
         texts, homes = [f for f in find_companions(src) if INBOX in f.parents], [dest]
@@ -3927,11 +3927,11 @@ def take_back(src: Path) -> None:
                     move(old, new)
 
 
-def same_title(recording: Path) -> bool:
-    """Whether another recording beside it has its title, by which a transcript is matched to its recording."""
+def same_title(recording: Path, texts: bool = False) -> bool:
+    """Whether another recording beside it, or a transcript too, has its title: by that they are matched."""
     key = import_transfer.pair_key(recording)
-    return any(p != recording and import_transfer.is_audio(p) and import_transfer.pair_key(p) == key
-               for p in recording.parent.glob("*.*"))
+    return any(p != recording and (import_transfer.is_audio(p) or texts and import_transfer.is_companion(p))
+               and key in import_transfer.pair_keys(p) for p in recording.parent.glob("*.*"))
 
 
 def of_failed_import(text: Path, recording: Path) -> bool:

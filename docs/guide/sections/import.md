@@ -66,7 +66,7 @@ You don't have to rename anything, and you can import many meetings at once.
 - **Zoom's cloud recordings** have Greenwich time (GMT) in their names. Lectern turns it into this Mac's: `GMT20260925-181000_Recording.m4a` becomes `2026-09-25 14.10` in Toronto. The title is the name of the folder they are in.
 - **Teams** and **Google Meet** put the date and time into the name of the recording. Lectern uses both. The clock time inside a Teams Word file is Greenwich time too, so Lectern takes only the day from it, as it was on this Mac.
 
-When a meeting has several transcripts, Lectern takes the one with speakers and times.
+When a meeting has several transcripts, Lectern takes the one with speakers and times. Your own notes beside the only recording of a folder stay with it when they have its name or none of their own, such as `notes.docx`. `Bio notes.txt` stays a text of its own.
 
 ### Speakers and times
 
