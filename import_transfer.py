@@ -371,12 +371,10 @@ def _people(found: list[str], of: int, listed: set[str] = frozenset(), sure: boo
     if len(surely) == 1 and not any(n > 1 and _name_like(name) for name, n in Counter(found).items()):
         surely -= {name for name in surely if name.lower() in _ONCE - listed and not name.isupper() and found.count(name) == 1}
     if sure:  # captions that name a speaker only at a change: the lecturer comes back after each question
-        turns, met = 0, {}
-        for name in found:
-            if name in surely:
-                turns += 1
-            elif _name_like(name) and met.setdefault(name, turns) < turns:
-                surely.add(name)
+        first = next(filter(_name_like, found), None)
+        between = {*found[found.index(first):len(found) - found[::-1].index(first)]} if first else set()
+        if between & surely and first.isupper() >= any(name.isupper() for name in between & surely):
+            surely.add(first)  # nobody else: "Option A:" can come twice as well
     count = Counter(name for name in found if name in surely or not _NOT_A_NAME.fullmatch(name) and name.lower() != "unknown")
     labels, of = sum(count.values()), max(of, len(found), 1)
     if sure or sum(n for name, n in count.items() if n > 1 or name in surely) >= labels / 2:
@@ -657,10 +655,10 @@ def _paragraphs(lines: list[str], listed: set[str], sure: bool) -> tuple[list[Sa
         # Word documents and many exports have a paragraph on each line, and nothing between them.
         named = [i for i, (name, _) in labels.items() if _is_person(name) or _name_like(name)]
         of = len(paragraphs) if len(paragraphs) > len(full) / 4 and {*named} <= {*paragraphs} else len(full)
-        if of < len(full):  # a colon inside a paragraph is one in a sentence, unless paragraphs begin with that name too
+        if of < len(full) and not timed:  # a colon inside a paragraph is one in a sentence, unless paragraphs begin with that name too
             heads, often = {labels[i][0] for i in paragraphs if i in labels}, Counter(name for name, _ in labels.values())
             each = len(labels) >= 0.8 * len(full)
-            labels = {i: m for i, m in labels.items() if m[0] in heads or each and often[m[0]] > 1}
+            labels = {i: m for i, m in labels.items() if m[0] in heads or m[0].lower() in listed or each and often[m[0]] > 1}
         people = _people([name for name, _ in labels.values()], of - len([i for i in timed if not timed[i].text]), listed, sure or bool(timed))
         labels = {i: m for i, m in ((i, _label(line, people)) for i, line in said_at.items()) if m and m[0] in people}
         if not labels:
@@ -912,7 +910,7 @@ _DOC_END = re.compile(
 _ZOOM_GMT = re.compile(r"(?<![A-Za-z0-9])GMT(20\d{2})(\d{2})(\d{2})[-_]?(\d{2})(\d{2})(\d{2})(?!\d)", re.I)
 # What Zoom writes after that moment, before and behind the words that someone else added.
 _ZOOM_SAYS = (r"(?:recording(?:newchat)?|as|avo|gvo|gallery|active|speaker|shared|screen|with|view|separate\d*|\d{3,4}x\d{3,4}|transcript|cc|captions?|"
-              r"new_?chat|chat|audio|only|summary)")
+              r"new_?chat|chat|audio|only|summary|cutfile|\d{14,})")
 _ZOOM_SAYS = re.compile(rf"^(?:[_.-]+{_ZOOM_SAYS}(?![^\W_]))+|(?:[_.-]+{_ZOOM_SAYS})+$", re.I)
 _TEAMS_STAMP = re.compile(r"^(.+?)-(20\d{2})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})(UTC)?-\D{3,40}$", re.I)
 _MEET_STAMP = re.compile(r"^(.+?)\s*(?:-|\()\s*(20\d{2})[-_/](\d{2})[-_/](\d{2}) (\d{2})[_:](\d{2})"
@@ -934,11 +932,20 @@ def _own(stem: str) -> str:
     return _DUP.sub(r"\1", unicodedata.normalize("NFC", stem))
 
 
+def _behind_zoom(rest: str) -> str:
+    """The words someone wrote behind Zoom's moment, without what Zoom and other apps put there."""
+    before = None
+    while rest != before:
+        before = rest
+        rest = _ZOOM_SAYS.sub("", _DOC_END.sub("", split_title(f"x{rest}")[0][1:]))
+    return "" if re.fullmatch(r"\W*(?:copy)?\W*\d{0,2}", rest) else rest  # "Recording 2", "Recording copy": the Finder's
+
+
 def _stamp(stem: str) -> tuple[datetime, str] | None:
     """When a recording began, in this Mac's time, and its title, from a name that Zoom, Teams or Google Meet gave it."""
     stem, when, title = _own(stem), None, ""
     if zoom := _ZOOM_GMT.search(stem):
-        when, title = _moment(zoom.groups(), timezone.utc), stem[:zoom.start()].strip(" _-") or _ZOOM_SAYS.sub("", stem[zoom.end():])
+        when, title = _moment(zoom.groups(), timezone.utc), stem[:zoom.start()].strip(" _-") or _behind_zoom(stem[zoom.end():])
     elif teams := _TEAMS_STAMP.match(stem):
         when, title = _moment(teams.groups()[1:7], timezone.utc if teams[8] else None), teams[1]
     elif meet := _MEET_STAMP.match(stem):
@@ -975,8 +982,9 @@ def pair_keys(path: Path) -> list[tuple[str, str]]:
     """What the files of one lecture have in common: a title and the number of a copy, or the moment that Zoom's have
     in their names. A transcript can have two: "jane.de.txt" is that of "jane.de.m4a", or the German one of "jane.m4a"."""
     if zoom := _ZOOM_GMT.search(path.stem):
-        copy, moment = _DUP.match(path.stem), path.stem[:zoom.end()].lower()
-        return [(moment, dup) for dup in dict.fromkeys(["", copy[2]] if copy and is_companion(path) else [copy[2] if copy else ""])]
+        name = _DOC_END.sub("", path.stem) if is_companion(path) else path.stem
+        copy, moment = split_title(name)[1], path.stem[:zoom.end()].lower()
+        return [(moment, dup) for dup in dict.fromkeys(["", copy] if is_companion(path) else [copy])]
     keys, stem, dup = [], path.stem, ""
     while True:
         title, inner = split_title(stem)
@@ -1551,9 +1559,11 @@ def _groups(folder: Path, members: list[Path], beside: set[Path] = frozenset()) 
         for g in near:
             if g not in talks or len(talks) == 1 and silent(alone[0]) and not beside & {*alone[0].audio, *g.docs}:
                 join(alone[0], g)
-    # What someone wrote themselves goes with the only recording of a folder. It is not what was said.
+    # What someone wrote themselves goes with the only recording of a folder that is this lecture's own, or with its
+    # name. It is not what was said. "Bio notes.txt" in Downloads has nothing to do with it.
     for g in [g for g in groups if len(alone) == 1 and g.docs and not g.audio and all(_role(p) in ("notes", "summary") for p in g.docs)]:
-        if _may_belong(alone[0], g) and not beside & {*alone[0].audio, *g.docs}:
+        if ((folder_start or g.title.lower() in {folder_title.lower(), alone[0].title.lower()})
+                and _may_belong(alone[0], g) and not beside & {*alone[0].audio, *g.docs}):
             join(alone[0], g)
     # Teams puts the start into the recording's name and not into the transcript's, and Google Meet's two
     # can be some minutes apart.
@@ -1682,14 +1692,18 @@ def apply_pairings(plan: dict, pairings: dict | None, find=lambda path: path) ->
         over = rows.get(lec["id"], {})
         if lec["id"] in skip_ids or over.get("skip"):
             lec["skip"] = True
+        changed = False
         for key in ("audio", "transcript", "summary"):
             other = str(find(over[key]) or "") if over.get(key) else None
             if key not in over or other in ("", lec[key]):
                 continue
-            lec[key] = other
+            lec[key], changed = other, True
             if key == "transcript":  # the one that was picked, or none. The transcription would take the best of all it finds
                 lec["extras"] = [p for p in lec.get("extras") or [] if _role(Path(p)) != "transcript"]
                 given[other] = lec
+        if changed:  # the day of a transcript that was taken away goes with it
+            when = parse_date(lec.get("start") or "") or next(filter(None, (_day(Path(lec[k])) for k in ("transcript", "summary", "audio") if lec.get(k))), None)
+            lec["date"] = f"{when:%Y-%m-%d}" if when else None
         if over.get("title"):
             lec["title"] = over["title"]
         lec["text_only"] = not lec.get("audio") and bool(lec.get("transcript"))
@@ -1832,16 +1846,24 @@ def find_companions(src: Path, extra_dirs: list[Path] | None = None) -> list[Pat
     """The text files another app made of this recording, beside it or in one of the other folders."""
     key, own = pair_key(src), _own(src.stem).lower()
     anyones = bool(_NO_TITLE.fullmatch(key[0]) or _NO_TITLE.fullmatch(own))
+    zoom = bool(_ZOOM_GMT.search(src.stem))
 
-    def belongs(p: Path) -> bool:
-        """"transcript.txt" can be anyone's beside "recording.m4a", and "recording_transcript.txt" is not."""
-        name = _own(p.stem).lower()
-        return key in pair_keys(p) and (not anyones or name == own or name.startswith(own) and split_title(f"x{name[len(own):]}")[0] == "x")
+    def belongs(p: Path, others: set[tuple[str, str]]) -> bool:
+        """"transcript.txt" can be anyone's beside "recording.m4a", and "recording_transcript.txt" is not. "jane.de.txt"
+        is that of "jane.m4a" unless there is a "jane.de.m4a", and of Zoom's copies each has its own."""
+        name, keys = _own(p.stem).lower(), pair_keys(p)
+        if zoom:
+            return keys[-1][0] == key[0] and (keys[-1] == key or keys[-1] not in others)
+        if key not in keys or any(len(k[0]) > len(key[0]) for k in others & {*keys}):
+            return False
+        return not anyones or name == own or name.startswith(own) and split_title(f"x{name[len(own):]}")[0] == "x"
 
     found: set[Path] = set()
     for folder in [src.parent, *(extra_dirs or [])]:
         if folder.is_dir():
-            found.update(p for p in folder.iterdir() if p.is_file() and is_companion(p) and belongs(p))
+            files = [p for p in folder.iterdir() if p.is_file()]
+            others = {pair_key(p) for p in files if is_audio(p)}
+            found.update(p for p in files if is_companion(p) and belongs(p, others))
     return sorted(found)
 
 
