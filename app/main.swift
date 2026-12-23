@@ -1076,10 +1076,14 @@ func parseStatusWait(_ text: String) -> (inbox: [PipelineStatus.Waiting], drafts
     return (inbox, accurateOff ? [] : drafts)
 }
 
+/// What is in Failed: recordings, and imports of a transcript without sound, which left what Lectern noted for them.
 func failedRecordings() -> [String] {
     let dir = meetingsDir.appendingPathComponent("Failed")
     let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-    return names.filter { !$0.hasPrefix(".") && isRecordingFile(dir.appendingPathComponent($0)) }.sorted()
+    let job = ".lectern-import.json"
+    return names.filter { name in
+        !name.hasPrefix(".") && (recordingFileExts.contains((name as NSString).pathExtension.lowercased()) || name.hasSuffix(job))
+    }.map { $0.hasSuffix(job) ? String($0.dropLast(job.count)) : $0 }.sorted()
 }
 
 /// The recordings in the Inbox right now, or nil when the folder can't be read. The status file is

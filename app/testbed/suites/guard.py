@@ -165,3 +165,17 @@ def hung(box: Box):
     else:
         raise AssertionError("the hung command was not noticed")
     expect(time.monotonic() - started < 8, "it took too long to give up")
+
+
+@case("guard", "nothing-goes-to-claude-unnoticed")
+def claude_unnoticed(box: Box):
+    "A case in which a lecture is sent to Claude fails, unless the case said what Claude answers."
+    import run
+    def asks(planned: bool):
+        def work(inner: Box):
+            if planned:
+                inner.plan("claude", {"answers": [{}]})
+            inner.run(["/bin/zsh", "-fc", "print words | claude -p; true"])
+        return Case("guard", f"guard-sample-claude-{planned}", work)
+    same([run.run_case(asks(planned))[0]["status"] for planned in (True, False)], ["ok", "fail"], "with a plan, and without one")
+    shutil.rmtree(RESULTS / "failures/guard-sample-claude-False", ignore_errors=True)

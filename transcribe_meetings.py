@@ -59,6 +59,22 @@ from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name
 
 NEVER_AT_NIGHT = False   # the accurate pass has no hours: "Fast drafts only". An overnight draft keeps its own
 HERE = Path(__file__).resolve().parent
+AGENTS = ("meeting-transcriber.nightly", "meeting-transcriber")
+# A lecture's words go to Claude only when one of these says exactly this (More settings… → Claude): the first
+# to sort recordings into classes, the second for study notes. Missing, empty and any other value mean off.
+CLAUDE_ON = {"CLASSIFIER": "haiku", "NOTES": "1"}
+
+
+def agent_settings(agent: str) -> dict | None:
+    """What Lectern wrote into one of its launch agents, or None when it has no such agent. Raises when the
+    file can't be read."""
+    agents = Path(os.environ.get("LAUNCH_AGENTS_DIR") or Path.home() / "Library/LaunchAgents")
+    user = os.environ.get("USER") or Path.home().name
+    try:
+        plist = plistlib.loads((agents / f"com.{user}.{agent}.plist").read_bytes())
+    except FileNotFoundError:
+        return None
+    return dict(plist.get("EnvironmentVariables") or {})
 
 
 def take_the_apps_settings() -> None:
@@ -66,8 +82,6 @@ def take_the_apps_settings() -> None:
     and whether a lecture may go to Claude, or into the draft's if that one can't be read. The
     defaults below are not what was chosen in the app. What is set in the environment stands, and
     each copy of this script finds its own programs."""
-    agents = Path(os.environ.get("LAUNCH_AGENTS_DIR") or Path.home() / "Library/LaunchAgents")
-    user = os.environ.get("USER") or Path.home().name
     # When a draft is made is up to the draft's agent. By hand it is made now.
     leave = {"FLUIDAUDIO_BIN", "VENV_PYTHON", "FFMPEG", "FFPROBE", "TRANSCRIBE_WHEN", "ONLY_ON_AC"}
     if "TRANSCRIBE_WHEN" in os.environ:
@@ -75,14 +89,13 @@ def take_the_apps_settings() -> None:
         # accurate pass's, 0 to 0 for never, and a draft made overnight would wait for good.
         leave |= {"NIGHT_START", "NIGHT_END"}
     damaged = False
-    for agent in ("meeting-transcriber.nightly", "meeting-transcriber"):
+    for agent in AGENTS:
         try:
-            plist = plistlib.loads((agents / f"com.{user}.{agent}.plist").read_bytes())
-            settings = dict(plist.get("EnvironmentVariables") or {})
-        except FileNotFoundError:
-            continue
+            settings = agent_settings(agent)
         except Exception:
             damaged = True
+            continue
+        if settings is None:
             continue
         for name in settings.keys() - leave:
             os.environ.setdefault(name, str(settings[name]))
@@ -96,8 +109,43 @@ def take_the_apps_settings() -> None:
         os.environ.setdefault("NOTES", "0")
 
 
+def agents_that_say_yes() -> dict[str, list[str]]:
+    """For each of the two Claude settings, the agents in which it is on now."""
+    yes: dict[str, list[str]] = {name: [] for name in CLAUDE_ON}
+    for agent in AGENTS:
+        try:
+            settings = agent_settings(agent) or {}
+        except Exception:
+            continue
+        for name, on in CLAUDE_ON.items():
+            if str(settings.get(name)) == on:
+                yes[name].append(agent)
+    return yes
+
+
+SAID_YES: dict[str, list[str]] = {name: [] for name in CLAUDE_ON}   # when this run began
 if __name__ == "__main__" and not any(arg.startswith("--selftest") for arg in sys.argv):
     take_the_apps_settings()
+    SAID_YES = agents_that_say_yes()
+
+
+def claude_allowed(setting: str) -> bool:
+    """Whether a lecture's words may go to Claude for this now: "CLASSIFIER" or "NOTES". A run can take
+    hours, so a box that was unticked since it began counts too. launchd can hold on to an agent's old
+    settings, and an agent's file can refuse to be written, so an agent's own run needs its yes on disk,
+    and a box that More settings… saved as empty wins. What was typed for one run stands by itself, unless it is
+    what an agent's file says too: then nothing tells the two apart."""
+    if not {"CLASSIFIER": CLASSIFIER == CLAUDE_ON["CLASSIFIER"], "NOTES": NOTES}[setting]:
+        return False
+    user = os.environ.get("USER") or Path.home().name
+    said_yes = set(SAID_YES[setting]) | {agent for agent in AGENTS if os.environ.get("XPC_SERVICE_NAME") == f"com.{user}.{agent}"}
+    if not said_yes <= set(agents_that_say_yes()[setting]):
+        return False
+    try:
+        box = json.loads((app_support() / "setup.json").read_text()).get({"CLASSIFIER": "claudeSort", "NOTES": "claudeNotes"}[setting])
+    except (OSError, ValueError, AttributeError):
+        box = None
+    return not (said_yes and box is False)
 
 
 def app_support() -> Path:
@@ -223,7 +271,8 @@ SCHEMA_VERSION = 1
 SLIDE_TERMS = os.environ.get("SLIDE_TERMS", "0") == "1"
 # Study notes per course lecture (notes.py) by `claude -p` on the Max login, after the accurate
 # pass: at most NOTES_PER_RUN per nightly run, so a big --redo-all doesn't eat the plan's limits.
-NOTES = os.environ.get("NOTES", "1") == "1"
+# Off unless it is turned on: the whole transcript goes to Anthropic.
+NOTES = os.environ.get("NOTES") == CLAUDE_ON["NOTES"]
 NOTES_MODEL = os.environ.get("NOTES_MODEL", "sonnet")
 NOTES_PER_RUN = int(os.environ.get("NOTES_PER_RUN", "4"))
 NOTES_TIMEOUT = int(os.environ.get("NOTES_TIMEOUT", "420"))
@@ -239,7 +288,12 @@ def log(msg: str) -> None:
 
 
 def notify(title: str, body: str) -> None:
-    script = f"display notification {json.dumps(body)} with title {json.dumps(title)}"
+    def said(text: str) -> str:
+        """As AppleScript writes a text. It knows no \\u2013: a dash or an accent stays as it is."""
+        text = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+        return '"' + re.sub(r"[\x00-\x1f\x7f]+", " ", text) + '"'
+
+    script = f"display notification {said(body)} with title {said(title)}"
     subprocess.run(["osascript", "-e", script], capture_output=True)
 
 
@@ -419,6 +473,16 @@ def finish_saves() -> None:
                     except OSError:  # no room for that either, or no way back to the Inbox: not given up yet
                         continue
             forget_plan(plan, todo["parts"], f)
+
+
+def being_saved(f: Path) -> bool:
+    """Whether a save with this file in it was stopped, and finish_saves() has yet to finish it or give it up."""
+    for plan in SAVES.iterdir() if SAVES.is_dir() else []:
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            todo, _, state = plan.read_text().partition("\n")
+            if state.startswith("ready\n") and "over" not in state and any(str(f) in m for m in json.loads(todo)["moves"]):
+                return True
+    return False
 
 
 def write_json(path: Path, data: dict | list, dated: Path | None = None) -> None:
@@ -1855,19 +1919,28 @@ def detect_class(src: Path) -> str | None:
     """Class = Inbox subfolder name, or a Vocab/<Class>.txt whose name (or one of its
     @match names) starts a word in the file name. An `@noclass` folder is matched the
     same way, after the courses, so a career fair named in the file stays in its folder
-    and is never auto-sorted into a class."""
+    and is never auto-sorted into a class. A class of the timetable that has no word list
+    is known from the slot the recorder saved beside the recording."""
     if src.parent.parent == INBOX:
         return src.parent.name
     # "2026-09-10 14.01 Meeting" starts with a timestamp. A course code like 14.01
     # must not match that clock time.
-    stem = src.stem
+    stem = import_transfer.tidy_stem(src.stem)
     timed = re.match(r"^\d{4}-\d{2}-\d{2} \d{2}\.\d{2}\s*", stem)
     if timed:
         stem = stem[timed.end():]
     candidates = [(pat, f.stem) for f in class_files() for pat in class_patterns(f)]
+    slot, slot_class = load_slot(src), None
+    if slot.get("kind") in ("lecture", "tutorial") and str(slot.get("class") or "").strip():
+        name = str(slot["class"]).strip()
+        slot_class = next((cls for pat, cls in candidates if pat.lower() == name.lower()),
+                          name.replace("/", "-").replace(":", ".").lstrip(".")) or None
+        candidates.append((name, slot_class))
     for pat, cls in sorted(candidates, key=lambda c: -len(c[0])):  # most specific first
         if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", stem, re.I):
             return cls
+    if slot_class:
+        return slot_class
     events = [(pat, f.stem) for f in noclass_files() for pat in class_patterns(f)]
     for pat, name in sorted(events, key=lambda c: -len(c[0])):
         if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", stem, re.I):
@@ -1971,9 +2044,10 @@ _OTTER_TIME = re.compile(r"\b([A-Z][a-z]{2}) (\d{1,2}), (\d{4}) (\d{1,2}:\d{2}[A
 def stem_start(stem: str) -> datetime | None:
     """"2026-10-02 14.11 Anything" -> when the recording started (local time)."""
     m = _STEM_TIME.match(stem)
-    if not m:
+    try:
+        return datetime.strptime(f"{m.group(1)} {m.group(2)}:{m.group(3)}", "%Y-%m-%d %H:%M") if m else None
+    except ValueError:  # "2026-10-05 18.65 Statistics": a course's number, not a time
         return None
-    return datetime.strptime(f"{m.group(1)} {m.group(2)}:{m.group(3)}", "%Y-%m-%d %H:%M")
 
 
 def transcript_start(j: Path) -> datetime | None:
@@ -1985,7 +2059,7 @@ def transcript_start(j: Path) -> datetime | None:
         companion = j.with_name(j.stem + extra)
         if companion.exists():
             when = import_transfer.parse_date(companion.read_text(errors="replace")[:800], companion.name)
-            if when:
+            if import_transfer.has_time(when):
                 return when
     return None
 
@@ -2026,14 +2100,19 @@ def timetable_class(when: datetime) -> tuple[str | None, str]:
 
 # "haiku": ask Claude Haiku through the Claude Code CLI (`claude -p`), which runs on the
 # claude.ai login (no API key, no per-token billing), and fall back to the rules below
-# whenever it can't be reached. "rules": never call out. With "haiku", about 1,000 words
-# of each recording whose folder and file name don't name a class are sent to Anthropic;
-# everything else in this pipeline stays on the Mac.
-CLASSIFIER = os.environ.get("CLASSIFIER", "haiku")
-def claude_json(model: str, system: str, schema: dict, prompt: str, timeout: int, folder: str) -> dict:
-    """One `claude -p` call that must answer with JSON matching schema. Runs on the claude.ai
+# whenever it can't be reached. Anything else, and that is the default: never call out. With
+# "haiku", about 1,000 words of each recording whose folder and file name don't name a class
+# are sent to Anthropic.
+CLASSIFIER = os.environ.get("CLASSIFIER", "rules")
+
+
+def claude_json(setting: str, model: str, system: str, schema: dict, prompt: str, timeout: int, folder: str) -> dict:
+    """One `claude -p` call that must answer with JSON matching schema. Nothing else in Lectern starts
+    Claude, so here is where it is refused unless `setting` allows it. Runs on the claude.ai
     login only, without tools, MCP servers or project settings, in an empty folder of its own;
     raises on any failure."""
+    if not claude_allowed(setting):
+        raise RuntimeError("turned off in More settings…")
     cmd = [CLAUDE_BIN, "-p", "--model", model, "--output-format", "json",
            "--json-schema", json.dumps(schema), "--no-session-persistence",
            "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "project",
@@ -2168,7 +2247,7 @@ def llm_classify(text: str, when: datetime | None, minutes: float | None = None,
                              "confidence": {"type": "number"},
                              "reason": {"type": "string"}}}
     try:
-        ans = claude_json(CLASSIFIER_MODEL, _CLASSIFIER_SYSTEM, schema, prompt, CLASSIFIER_TIMEOUT,
+        ans = claude_json("CLASSIFIER", CLASSIFIER_MODEL, _CLASSIFIER_SYSTEM, schema, prompt, CLASSIFIER_TIMEOUT,
                           "classifier")
         cls, conf = ans["class"], float(ans["confidence"])
         reason = " ".join(str(ans.get("reason", "")).split())[:200]
@@ -2355,12 +2434,12 @@ def classify(text: str, when: datetime | None, minutes: float | None = None,
              title: str | None = None) -> tuple[str | None, str]:
     """Class for a recording whose folder and name say nothing.
 
-    Haiku decides when it can be reached (it is shown the weekly-slot history too).
-    Otherwise the rules: weekly slot first, then what was said (vocabulary, then semantic
+    If sorting with Claude is turned on, Haiku decides when it can be reached (it is shown the
+    weekly-slot history too). Otherwise the rules: weekly slot first, then what was said (vocabulary, then semantic
     similarity), and if the slot and the content disagree the file is left unsorted,
     because a wrong folder is worse than none.
     """
-    if CLASSIFIER == "haiku":
+    if claude_allowed("CLASSIFIER"):
         got = llm_classify(text, when, minutes, title)
         if got is not None:
             return got
@@ -3786,10 +3865,16 @@ def recording_moves(src: Path, dest: Path) -> list[tuple]:
 
 
 def set_aside(src: Path) -> None:
-    """Move a recording that could not be transcribed to Failed. Where even that fails it stays in the Inbox."""
+    """Move a recording that could not be transcribed to Failed, with the transcript another app made of it.
+    Where even that fails it stays in the Inbox."""
     try:
         dest = unique_dest(FAILED, src.name)
-        moves = recording_moves(src, dest)
+        number = "" if dest.name == src.name else dest.stem[dest.stem.rindex(" ("):]  # they still belong together then
+        texts, homes = [f for f in find_companions(src) if INBOX in f.parents], [dest]
+        for f in texts:
+            homes.append(unique_dest(FAILED, f"{fit_name(f.stem, LONGEST_STEM)}{number}{f.suffix}" if number else f.name, homes))
+        unlock(*texts)
+        moves = [*zip(homes[1:], texts), *recording_moves(src, dest)]
         try:
             save(*moves)
         except OSError:  # no room to write down what is about to move. Moving itself takes none
@@ -3800,16 +3885,32 @@ def set_aside(src: Path) -> None:
 
 
 def take_back(src: Path) -> None:
-    """Of a recording somebody moved from Failed or Processed back to the Inbox: its marks, class, slides and
-    so on, which are still there."""
+    """Of a recording somebody moved from Failed or Processed back to the Inbox: its marks, class, slides,
+    another app's transcript and so on, which are still there."""
     if INBOX not in src.parents:
         return
-    for folder in (FAILED, PROCESSED, *(PROCESSED.glob("*/") if PROCESSED.is_dir() else [])):
+    known = [PROCESSED, *PROCESSED.glob("*/")] if PROCESSED.is_dir() and stem_start(src.stem) else []  # a name without a date can come again
+    for folder in (FAILED, *known):
         with contextlib.suppress(OSError):
             was = folder / src.name
-            for new, old in [] if was.exists() else recording_moves(was, src)[:-1]:
+            if was.exists():
+                continue
+            texts = [(src.with_name(f.name), f) for f in import_transfer.find_companions(was) if not of_failed_import(f)]
+            unlock(*(f for _, f in texts))
+            for new, old in [*recording_moves(was, src)[:-1], *texts]:
                 if not new.exists():
                     move(old, new)
+
+
+def of_failed_import(text: Path) -> bool:
+    """Whether this file in Failed belongs to a transcript without sound that could not be imported."""
+    names = {text.name, re.sub(r" \(\d+\)(?=\.[^.]*$)", "", text.name)}
+    for job in text.parent.glob(f"*{import_transfer.IMPORT_JOB_SUFFIX}"):
+        with contextlib.suppress(OSError, ValueError, AttributeError, TypeError):
+            data = json.loads(job.read_text())
+            if names & {Path(p).name for p in (data.get("transcript"), data.get("summary"), *(data.get("extras") or [])) if p}:
+                return True
+    return False
 
 
 def stamped(data: dict, status: str) -> dict:
@@ -4438,6 +4539,7 @@ def _process_file(src: Path) -> Path:
     companions = find_companions(src)
     otter = read_otter(companions)
     marks = load_marks(src)
+    named = import_transfer.tidy_stem(src.stem)  # Zoom, Teams and Google Meet put the start in the name
     import cloud_clients
     draft_name = cloud_clients.client_label(cloud_clients.active("draft")) or ASR_MODEL
     log(f"processing {src.name} (class: {cls or 'to be worked out'}, speaker hint: {hint or 'auto'}, "
@@ -4477,12 +4579,12 @@ def _process_file(src: Path) -> Path:
             # class's alias fixes to the words we already have.
             job_stage("sorting")
             text = " ".join(w.text for w in words) + " " + " ".join(otter.keywords or [])
-            when = stem_start(src.stem)
+            when = stem_start(named)
             if load_slot(src).get("kind") == "none":
                 when = None  # recorded as New recording while a class was on, so the weekly slot says nothing
-            elif not when and otter.date and (otter.date.hour or otter.date.minute):
+            elif not when and import_transfer.has_time(otter.date):
                 when = otter.date
-            title = _STEM_TIME.sub("", split_title(src.stem)[0]).strip()
+            title = _STEM_TIME.sub("", split_title(named)[0]).strip()
             cls, why = classify(text, when, duration / 60, title)
             log(f"class: {cls or 'unsorted'} ({why})")
             if cls:
@@ -4490,7 +4592,9 @@ def _process_file(src: Path) -> Path:
                 if vocab:
                     words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
         out_dir = TRANSCRIPTS / cls if cls else TRANSCRIPTS
-        if otter.date:  # "2026-09-25 Praxis" instead of "Praxis_otter_ai (3)"
+        if re.match(r"\d{4}-\d{2}-\d{2}\b", named):
+            stem = split_title(named)[0] if companions else named
+        elif otter.date:  # "2026-09-25 Praxis" instead of "Praxis_otter_ai (3)"
             stem = f"{otter.date:%Y-%m-%d} {split_title(src.stem)[0]}"
         else:
             stem = src.stem
@@ -4513,6 +4617,7 @@ def _process_file(src: Path) -> Path:
             job_stage("slides")
             markers = slide_markers(shown, cls, out_dir / f"{stem}.json", audio=src)
         job_stage("writing")
+        stem = unique_stem(out_dir, stem)  # an import can have taken the name meanwhile
         text_ext, summary_ext = import_transfer.sidecar_names(
             "otter" if otter.otter or otter.source == "otter" else (otter.source or "auto"))
         # The recording moves together with the saving of its transcript, so that a run stopped in
@@ -4716,39 +4821,19 @@ def draft_otter(j: Path) -> OtterInfo:
     return OtterInfo()
 
 
-def turns_from_import(text: str) -> list[Turn]:
-    """Imported transcript text as readable turns. Times come from the lines when they are there."""
+def turns_from_import(said: list[import_transfer.Said]) -> list[Turn]:
+    """Imported words as readable turns. Without times in the file, they are as long as reading them takes."""
+    nobody = "Unknown Speaker" if any(s.speaker for s in said) else "Speaker 1"
+    timed = import_transfer.with_times(said)
     turns: list[Turn] = []
     t = 0.0
-    speaker = "Speaker 1"
-    buf: list[str] = []
-
-    def flush() -> None:
-        nonlocal t, buf
-        body = " ".join(buf).strip()
-        buf = []
-        if not body:
-            return
-        end = t + max(2.0, min(60.0, len(body.split()) * 0.4))
-        turns.append(Turn(speaker, t, end, body))
+    for s in timed:
+        start, end = (t, t + max(2.0, len(s.text.split()) * 0.4)) if s.start is None else (s.start, s.end)
+        turns.append(Turn(s.speaker or nobody, start, end, s.text))
         t = end
-
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line:
-            flush()
-            continue
-        m = re.match(r"^(?:\*\*)?([^:*]{1,40})(?:\*\*)?\s*(?:\[\d{1,2}:\d{2}(?::\d{2})?\])?\s*:\s*(.+)$", line)
-        if m and not line.lower().startswith("http"):
-            flush()
-            speaker = m.group(1).strip() or speaker
-            buf.append(m.group(2).strip())
-            continue
-        buf.append(line)
-    flush()
-    if not turns and text.strip():
-        turns.append(Turn("Speaker 1", 0.0, 2.0, text.strip()))
-    return turns
+    if any(s.start is not None for s in timed):
+        return shape_turns(turns)  # a caption is a line, not a paragraph
+    return [part for turn in turns for part in (shape_turns([turn]) if turn.end - turn.start > PARA_HARD_S else [turn])]
 
 
 def process_text_import(transcript: Path, summary: Path | None = None, title: str | None = None,
@@ -4764,10 +4849,14 @@ def process_text_import(transcript: Path, summary: Path | None = None, title: st
 def _process_text_import(transcript: Path, summary: Path | None = None, title: str | None = None,
                          source: str = "auto", extras: list[Path] | None = None, job: Path | None = None) -> Path:
     companions = [p for p in [transcript, summary, *(extras or [])] if p and p.exists()]
-    info = import_transfer.read_companions(companions, source)
-    text = info.transcript or doc_text(transcript)
-    if not text.strip():
-        raise RuntimeError(f"no text in {transcript.name}")
+    words = import_transfer.read_words(transcript)
+    if words.problem:
+        raise RuntimeError(f"{transcript.name} cannot be read: {words.problem}")
+    if not words.said:
+        raise RuntimeError(f"no words in {transcript.name}")
+    text = words.text
+    info = import_transfer.read_companions(companions, source, transcript)
+    title = title or split_title(import_transfer.tidy_stem(transcript.stem))[0]
     src = transcript
     cls = detect_class(src)
     stages = ["reading"]
@@ -4775,20 +4864,17 @@ def _process_text_import(transcript: Path, summary: Path | None = None, title: s
         stages.append("sorting")
     stages += ["naming", "writing"]
     job_plan(stages, "reading")
-    turns = turns_from_import(text)
-    duration = turns[-1].end if turns else 0.0
+    turns = turns_from_import(words.said)
+    duration = max(t.end for t in turns)
     if cls is None:
         job_stage("sorting")
-        when = info.date
+        when = stem_start(title) or (info.date if import_transfer.has_time(info.date) else None)
         cls, why = classify(text + " " + " ".join(info.keywords or []), when, duration / 60,
-                            title or split_title(src.stem)[0])
+                            _STEM_TIME.sub("", title).strip())
         log(f"class: {cls or 'unsorted'} ({why})")
     out_dir = TRANSCRIPTS / cls if cls else TRANSCRIPTS
-    stem_title = title or split_title(src.stem)[0]
-    if info.date:
-        stem = f"{info.date:%Y-%m-%d} {stem_title}"
-    else:
-        stem = stem_title
+    dated = info.date and not re.match(r"\d{4}-\d{2}-\d{2}\b", title)
+    stem = f"{info.date:%Y-%m-%d} {title}" if dated else title
     job_stage("naming")
     topic = local_topic(text) if wants_topic(stem, cls) else None
     stem = unique_stem(out_dir, auto_name(stem, cls, text, topic))
@@ -4840,12 +4926,50 @@ def pending_import_jobs() -> list[Path]:
     return jobs
 
 
-def process_import_job(job: Path) -> Path:
-    data = json.loads(job.read_text())
-    transcript = Path(data["transcript"])
-    summary = Path(data["summary"]) if data.get("summary") else None
-    extras = [Path(p) for p in data.get("extras") or []]
-    return process_text_import(transcript, summary, data.get("title"), data.get("source") or "auto", extras, job)
+def process_import_job(job: Path) -> Path | None:
+    """One waiting transcript without sound. When it fails its files go to Failed, as a recording does, so it is
+    not tried for ever, and the job file goes along: by it the app knows that an import failed. None: the app
+    and the agent both look here, and the other one has it."""
+    try:
+        held = open(job)
+    except FileNotFoundError:
+        return None
+    files = [job]
+    with held:
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return None
+        except OSError:
+            pass  # a disk without locks
+        if not job.exists() or being_saved(job):
+            return None
+        try:
+            try:
+                data = json.loads(held.read())
+                transcript, summary, *extras = (Path(p) if p else None for p in (
+                    data["transcript"], data.get("summary"), *(data.get("extras") or [])))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                raise RuntimeError("what Lectern noted for this import cannot be read") from None
+            files = [p for p in (transcript, summary, *extras) if p]
+            if not transcript.is_file():
+                raise RuntimeError(f"{transcript.name} is not there any more")
+            md = process_text_import(transcript, summary, data.get("title"), data.get("source") or "auto", extras, job)
+        except Exception:
+            if being_saved(job):  # the next run finishes it
+                raise
+            try:
+                unlock(*files)
+                for p in files:
+                    if p != job and INBOX in p.parents and p.is_file():
+                        shutil.move(p, unique_dest(FAILED, p.name))
+                name, end = job.name[:-len(import_transfer.IMPORT_JOB_SUFFIX)], import_transfer.IMPORT_JOB_SUFFIX
+                FAILED.mkdir(parents=True, exist_ok=True)
+                job.replace(next(p for p in (FAILED / f"{name}{n}{end}" for n in ("", *(f" ({k})" for k in range(2, 9999)))) if not p.exists()))
+            except OSError as e:
+                log(f"could not move {job.name} to Failed: {e}")
+            raise
+        return md  # the job file went in the same save
 
 
 def class_lectures(cls: str | None, but: Path) -> list[str]:
@@ -6091,7 +6215,7 @@ def set_notices(lecture: str, found: list[dict]) -> tuple[tuple, bool]:
 def notes_pass(limit: int = NOTES_PER_RUN) -> int:
     """Write <stem>.notes.md for up to limit lectures (notes.py), copy them to the course folder,
     record logistics in notices.json and notify about those from the last NOTICE_DAYS days."""
-    if not NOTES or not Path(CLAUDE_BIN).exists():
+    if not claude_allowed("NOTES") or not Path(CLAUDE_BIN).exists():
         return 0
     done, due = 0, notes_due()
     try:
@@ -6121,7 +6245,7 @@ def write_notes(j: Path) -> None:
     when = re.match(r"\d{4}-\d{2}-\d{2}(?: \d{2}\.\d{2})?", j.stem)
     label = when[0] if when else j.stem
     ans = notes.build(d, course, label, lambda system, schema, prompt: claude_json(
-        NOTES_MODEL, system, schema, prompt, NOTES_TIMEOUT, "notes"))
+        "NOTES", NOTES_MODEL, system, schema, prompt, NOTES_TIMEOUT, "notes"))
     try:
         title = clean_topic(ans.get("title") or "")
         notes.render(ans, course, label, j.name)
@@ -8003,50 +8127,71 @@ def transfer_cli(argv: list[str]) -> int:
     if not paths:
         log("preview or import needs a folder, zip, or files")
         return 1
-    if preview_only:
-        plan = import_transfer.preview(paths, source)
-        import_transfer.apply_pairings(plan, pairings)
-        print(json.dumps(plan, indent=2))
-        return 0
-    INBOX.mkdir(parents=True, exist_ok=True)
-    report = import_transfer.import_to_inbox(paths, INBOX, source, pairings)
-    for job in pending_import_jobs():
-        try:
-            process_import_job(job)
-        except Exception as e:
-            log(f"FAILED text import {job.name}: {e}")
+    # The app reads what is printed as one report, so what is logged on the way goes to stderr.
+    sys.stdout.flush()
+    printed = os.dup(1)
+    os.dup2(2, 1)
+    try:
+        if preview_only:
+            report = import_transfer.apply_pairings(import_transfer.preview(paths, source), pairings)
+        else:
+            finish_saves()
+            report = import_transfer.import_to_inbox(paths, INBOX, source, pairings)
+            for job in pending_import_jobs():
+                try:
+                    process_import_job(job)
+                except Exception as e:
+                    log(f"FAILED text import {job.name}: {e}")
+                    row = next((row for row in report["landed"] if row.get("job") == str(job)), None)
+                    if row:
+                        report["landed"].remove(row)
+                    title = row["title"] if row else job.name[:-len(import_transfer.IMPORT_JOB_SUFFIX)]
+                    report["failed"].append({"title": title, "why": str(e), "moved": not job.exists()})
+    finally:
+        sys.stdout.flush()
+        os.dup2(printed, 1)
+        os.close(printed)
     print(json.dumps(report, indent=2))
     return 0
 
 
-def expand_import_paths(files: list[Path], source: str) -> tuple[list[Path], list[dict]]:
-    """Folders and zips become lecture audio files plus text-only rows."""
-    audio, texts = [], []
+def expand_import_paths(files: list[Path], source: str) -> tuple[list[Path], list[dict], list[Path]]:
+    """Folders and zips become lecture audio files, text-only rows, and import jobs in the Inbox. What is only
+    unpacked for the moment, or needs another name to keep its transcript, is copied there first."""
+    audio, texts, jobs = [], [], []
     bundles = [p for p in files if p.is_dir() or p.suffix.lower() == ".zip"]
     plain = [p for p in files if p not in bundles]
-    if bundles:
-        plan = import_transfer.preview(bundles, source)
+    with import_transfer.Export(bundles) as export:
+        plan = import_transfer.make_plan(export, source)
         for lec in plan["lectures"]:
-            if lec.get("skip"):
-                continue
-            if lec.get("audio"):
+            here = INBOX in Path(lec["audio"] or lec["transcript"]).parents
+            if export.unpacked(lec["audio"] or lec["transcript"]) or not here and not import_transfer.keeps_names(lec):
+                try:
+                    row = import_transfer.land(lec, INBOX, source)
+                except OSError as e:  # the others go on
+                    why = f"{lec['title']}: could not be copied into the Inbox: {e.strerror or e}"
+                    log(f"FAILED {why}")
+                    notify("Lecture import failed", why)
+                    continue
+                audio += [Path(row["audio"])] if row["audio"] else []
+                jobs += [Path(row["job"])] if row.get("job") else []
+            elif lec["audio"]:
                 audio.append(Path(lec["audio"]))
-            elif lec.get("transcript"):
-                texts.append(lec)
-        for item in plan.get("unmatched") or []:
-            log(f"unmatched {item['kind']}: {item['name']}")
+            else:
+                texts.append({**lec, "title": import_transfer.dated_title(lec)})
+        for item in plan["unmatched"]:
+            log(f"unmatched {item['kind']}: {item['name']}" + (f" ({item['why']})" if item.get("why") else ""))
+    sounds = [p for p in plain if p.suffix.lower() in AUDIO_EXTS]
+    audio += sounds
+    theirs = {text for p in sounds for text in find_companions(p)}  # comes with its recording
     for p in plain:
-        if p.suffix.lower() in AUDIO_EXTS:
-            audio.append(p)
-        elif import_transfer.is_companion(p) and not any(
-            import_transfer.pair_key(p) == import_transfer.pair_key(a) for a in audio
-        ):
-            texts.append({"title": import_transfer.split_title(p.stem)[0],
-                          "transcript": str(p), "summary": None, "source": source,
-                          "extras": []})
-        elif p.suffix.lower() not in AUDIO_EXTS:
+        if p in sounds or p in theirs:
+            continue
+        if import_transfer.is_companion(p):
+            texts.append({"title": None, "transcript": str(p), "summary": None, "source": source, "extras": []})
+        else:
             audio.append(p)  # keep the old error path for unknown files
-    return audio, texts
+    return audio, texts, jobs
 
 
 def questions_selftest() -> int:
@@ -8392,6 +8537,8 @@ def main() -> int:
         named = [p for p in files if p.suffix == ".json"]
         return refresh_slides(named or None, dry_run)
     if do_notes:
+        if not claude_allowed("NOTES"):
+            log("study notes are off, so nothing goes to Claude (Settings → General → More settings… → Claude turns them on)")
         log(f"notes written for {notes_pass(limit or NOTES_PER_RUN)} lecture(s), {len(notes_due())} still due")
         write_index()
         return 0
@@ -8438,24 +8585,32 @@ def main() -> int:
             write_ready("draft", src.name, failed=str(e)[:120])
             notify("Meeting transcription failed", f"{src.name}: {str(e)[:120]}")
 
+    def imported(name: str, work) -> None:
+        """A transcript without sound: `work` makes the lecture."""
+        try:
+            md = work()
+            if md is None:
+                return
+            made.append(md)
+            write_ready("draft", name, md)
+            if not quiet:
+                notify("Lecture imported", md.stem)
+        except Exception as e:  # keep going with the other files
+            log(f"FAILED text import {name}: {e}")
+            write_ready("draft", name, failed=str(e)[:120])
+            notify("Lecture import failed", f"{name}: {str(e)[:120]}")
+
     if files:
-        audio_files, text_rows = expand_import_paths(files, IMPORT_SOURCE)
+        audio_files, text_rows, jobs = expand_import_paths(files, IMPORT_SOURCE)
         for src in audio_files:
             handle(src)
         for lec in text_rows:
-            try:
-                md = process_text_import(
-                    Path(lec["transcript"]),
-                    Path(lec["summary"]) if lec.get("summary") else None,
-                    lec.get("title"), lec.get("source") or IMPORT_SOURCE,
-                    [Path(p) for p in lec.get("extras") or []])
-                made.append(md)
-                write_ready("draft", Path(lec["transcript"]).name, md)
-                if not quiet:
-                    notify("Lecture imported", md.stem)
-            except Exception as e:
-                log(f"FAILED text import {lec.get('title')}: {e}")
-                write_ready("draft", Path(lec["transcript"]).name, failed=str(e)[:120])
+            text = Path(lec["transcript"])
+            imported(text.name, lambda: process_text_import(
+                text, Path(lec["summary"]) if lec.get("summary") else None, lec["title"],
+                lec.get("source") or IMPORT_SOURCE, [Path(p) for p in lec.get("extras") or []]))
+        for job in jobs:
+            imported(job.name[:-len(import_transfer.IMPORT_JOB_SUFFIX)], lambda: process_import_job(job))
         write_index()
         return 0
 
@@ -8469,33 +8624,25 @@ def main() -> int:
     # fallback. So wait out the settle time here, and keep going while new files keep
     # arriving, up to a few minutes.
     deadline = time.time() + max(300, 3 * SETTLE_SECONDS)
+    tried: set[Path] = set()  # one that cannot even be moved to Failed must not keep us here
     while True:
-        for job in pending_import_jobs():
-            try:
-                md = process_import_job(job)
-                made.append(md)
-                write_ready("draft", job.name, md)
-                if not quiet:
-                    notify("Lecture imported", md.stem)
-            except Exception as e:
-                log(f"FAILED text import {job.name}: {e}")
-                write_ready("draft", job.name, failed=str(e)[:120])
+        for job in [job for job in pending_import_jobs() if job not in tried]:
+            tried.add(job)
+            imported(job.name[:-len(import_transfer.IMPORT_JOB_SUFFIX)], lambda: process_import_job(job))
         targets, wait = pending_files()
         targets = [src for src in targets if src not in stuck]
         if targets and TRANSCRIBE_WHEN == "overnight":
             awake.hold()
         for src in targets:
             handle(src)
-        if not targets and (wait <= 0 or time.time() + wait > deadline):
+        if not targets and tried.issuperset(pending_import_jobs()) and (wait <= 0 or time.time() + wait > deadline):
             if made:  # this agent has no ACCURATE_HOST; locally the nightly run waits for night
                 kick_accurate_pass()
             next_pass = made and (cloud_clients.active("accurate") or models.accurate_id != "off" and not NEVER_AT_NIGHT)
             awake.release(AWAKE_HANDOVER if next_pass else 0)
-            made.clear()
-            if not pending_import_jobs():  # one that fails stays there, and is tried again
-                write_status()
-                write_index()
-                return 0
+            write_status()
+            write_index()
+            return 0
         if not targets:
             time.sleep(wait + 1)
 

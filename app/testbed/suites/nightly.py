@@ -1405,7 +1405,7 @@ def notes_again(box: Box):
          [(f"{stem} – Chain rule", "Quiz four"), ("2026-01-05 09.00 Physics", "Lab 1")], "notices")
     expect("**Quiz four**" in new.with_suffix(".notes.md").read_text(), "the notes were not written again")
     same([c["argv"][1] for c in box.calls("osascript")],
-         ['display notification "Friday \\u00b7 said at 10:12: \\u201cquiz on Friday\\u201d" with title "MAT185 lecture: Quiz 4"'],
+         ['display notification "Friday · said at 10:12: “quiz on Friday”" with title "MAT185 lecture: Quiz 4"'],
          "notifications")
 
 

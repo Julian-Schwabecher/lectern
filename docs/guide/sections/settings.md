@@ -135,7 +135,7 @@ export CLASSIFIER=rules NOTES=0
 
 The models, the cloud clients, and the naming scheme need no line. The scripts read those choices themselves.
 
-For one run by hand, the scripts still read environment variables: `MODEL_FAST` / `MODEL_ACCURATE` override the saved model choice (a menu id such as `cohere-nano`, `cohere2`, `v2`, `qwen17-8bit`, `off`), and any variable above works the same way. What you don't set is taken from the overnight agent Lectern installed, so a run by hand uses your meetings folder and follows the two Claude boxes. Up to 0.0.18 it did not. When that agent's file can't be read, the draft's agent says it, and when neither can, nothing goes to Claude. On a Mac without Lectern's agents the script's own defaults hold, and with those both Claude boxes count as ticked: put `CLASSIFIER=rules NOTES=0` in front of the command to keep everything on the Mac.
+For one run by hand, the scripts still read environment variables: `MODEL_FAST` / `MODEL_ACCURATE` override the saved model choice (a menu id such as `cohere-nano`, `cohere2`, `v2`, `qwen17-8bit`, `off`), and any variable above works the same way. What you don't set is taken from the overnight agent Lectern installed, so a run by hand uses your meetings folder and follows the two Claude boxes. Up to 0.0.18 it did not. When that agent's file can't be read, the draft's agent says it. Where neither says that a box is ticked, or there are no agents, nothing goes to Claude: only `CLASSIFIER=haiku` and `NOTES=1`, written exactly like that, turn it on. Up to 0.0.18 a missing setting counted as ticked.
 
 To transcribe a file by hand, without moving it anywhere:
 

@@ -31,12 +31,14 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `fastpass` | The first draft: turns, subtitles, word lists, import, power settings, and what happens when something breaks. |
 | `questions` | What stays in a lecture transcript when students speak, and how loud the models hear a quiet recording. |
 | `classify` | Which class a recording is filed under: name, folder, time slot, content, Claude. |
+| `privacy` | That nothing is sent to Claude, by any way there is, unless its box is ticked. |
 | `nightly` | The accurate pass on this Mac: which turns are kept, notes, chapters, maths, names, full disks and stopped runs. |
 | `saving` | Every way a transcript is saved, stopped before each change on the disk, with one failed write, with a full disk, and with a file that may not be changed. The next run has to end where an undisturbed one does. Without a sweep of their own: a cloud client's result (saved by the same step as this Mac's), and sending a lecture to a GPU host. |
 | `remote` | The accurate pass on a GPU host: what is sent and fetched, and what happens when the host or the connection goes away. |
 | `awake` | This Mac stays awake while a pass works at night, and only then: at its end, after a crash, on battery and in the morning macOS itself is asked what is still held. |
 | `pipeline` | The self-tests of the pipeline's own modules. |
 | `tools` | Models and downloads, cloud clients, imports from other apps, naming schemes, maths, slides. |
+| `imports` | Transcripts as Zoom, Teams, Otter and other apps write them: the words, names and times read from each, which recording each belongs to, and what happens to one that fails. |
 | `watchdog`, `install`, `package` | The watchdog's reports, the install scripts and `record-meeting`, and what is inside the built app. |
 | `guard` | The bed itself: nothing is written to this Mac, nothing shows on its screen, and no broken case or suite passes unnoticed. |
 | `transcribe`, `accuracy`, `hardware` | Only with `--all` or by name: the real speech models, how many words they get wrong, and the microphone. |
@@ -65,7 +67,7 @@ Everything runs in the time zone of Toronto, wherever the Mac is. `TZ=Asia/Tokyo
 - It gets a folder with its own home, Meetings folder, support folder, caches and launch agents.
 - The app runs as a copy with its own bundle ID, so its settings are not the installed app's. Cases that run at the same time use different copies.
 - `sandbox-exec` refuses writes to the real home folder, connections to anything but this Mac, the clipboard, opening other apps, and the real `launchctl` and `osascript`. `guard-real-files` fails when anything tried to write to Lectern's own files on this Mac.
-- `fakes/bin` stands in for the programs around Lectern: the speech and speaker models (`fluidaudiocli`), the accurate and naming models (`venv-python`), `claude`, `ssh` and `scp` to a GPU host that is a folder in the sandbox, `launchctl`, `osascript`, `brctl`, `pmset` and `caffeinate`. A case says what they answer with `box.plan(tool, …)` and reads how they were called with `box.calls(tool)`.
+- `fakes/bin` stands in for the programs around Lectern: the speech and speaker models (`fluidaudiocli`), the accurate and naming models (`venv-python`), `claude`, `ssh` and `scp` to a GPU host that is a folder in the sandbox, `launchctl`, `osascript`, `brctl`, `pmset` and `caffeinate`. A case says what they answer with `box.plan(tool, …)` and reads how they were called with `box.calls(tool)`. Any case in which something is sent to `claude` without a plan for its answer fails, whatever it checks.
 
 ## Adding a case
 

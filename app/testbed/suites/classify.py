@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shutil
+from pathlib import Path
 
 from bed import PIPELINE, REPO, RUN, Box, case, expect, load_json, same, tone
 
@@ -71,6 +72,8 @@ def sort(box: Box, *names: str, text: str = CHATTER, **env) -> dict:
         same((catalog[name]["class"], catalog[name]["unsorted"], said["kind"] == "unsorted"), (cls, not cls, not cls),
              "the catalog's class, whether it is unsorted there, and in the transcript")
         files |= {f"Processed/{at}{said['source']}", *(f"Transcripts/{at}{path.stem}{e}" for e in (".json", ".md", ".srt"))}
+        slot = f"{Path(said['source']).stem}.slot.json"   # what the recorder noted goes along with the recording
+        files |= {f"Processed/{at}{slot}"} if f"Inbox/{slot}" in before else set()
         found[said["source"]] = (cls, why[said["source"]])
     same(sorted(set(box.files(box.meetings)) - before), sorted(files), "new files in Meetings")
     return found
@@ -122,6 +125,22 @@ def shared_nickname(box: Box):
     lists(box, {"Physics": PHYSICS + "@match: Sci\n", "Calculus": CALCULUS + "@match: Sci\n"})
     same([sort(box, name, text=text)[name][0] for name, text in (("Sci 1.m4a", CALC_TALK), ("Sci 2.m4a", PHYS_TALK))],
          ["Calculus", "Physics"], "classes")
+
+
+for name, files, want in (
+        ("a-class", {"CHEM5": {"class": "CHEM5", "kind": "lecture"}, "Lab 2": {"class": "Lab 2", "kind": "tutorial"}}, ["CHEM5", "Lab 2"]),
+        ("a-longer-name", {"Physics for Poets": {"class": "Physics for Poets", "kind": "lecture"}}, ["Physics for Poets"]),
+        ("a-renamed-recording", {"Guest talk": {"class": "CHEM5", "kind": "lecture"}, "Second talk": {"class": "math101", "kind": "lecture"}}, ["CHEM5", "Calculus"]),
+        ("an-event", {"Career Fair": {"class": "Career Fair", "kind": "event"}, "Meeting": {"kind": "none"}}, [None, None]),
+        ("a-path", {"Talk": {"class": "../CHEM/5: A", "kind": "lecture"}}, ["-CHEM-5. A"])):
+    @case("classify", f"timetable-says-{name}", args=(files, want))
+    def by_the_timetable(box: Box, files, want):
+        "The recorder saves which class of the timetable a recording is for. One without a word list is filed under it all the same; an event stays out of the classes."
+        lists(box)
+        for name, slot in files.items():
+            box.json(f"meetings/Inbox/{WED} {name}.slot.json", {"course": "", "room": "", "scheduled_start": "2026-11-04T14:10:00-05:00", **slot})
+        got = sort(box, *(f"{WED} {name}.m4a" for name in files))
+        same([cls for cls, _ in got.values()], want, "the classes")
 
 
 @case("classify", "event-from-the-app")
@@ -381,9 +400,8 @@ def killed(box: Box):
          "recording and transcripts after the next run")
 
 
-for name, known in (("by-hand", "run by hand without CLASSIFIER, the pipeline sends the transcript to Claude"),
-                    ("import", "importing a text-only export whose title names no class sends about 1,000 words to Claude although sorting with Claude is off, if Claude Code is installed")):
-    @case("classify", f"claude-is-opt-in-{name}", known=known, args=(name,))
+for name in ("by-hand", "import"):   # the other ways to Claude are in the privacy suite
+    @case("classify", f"claude-is-opt-in-{name}", args=(name,))
     def opt_in(box: Box, how: str):
         "Nothing is sent to Claude until sorting with Claude is turned on."
         lists(box)
@@ -429,7 +447,7 @@ def import_content(box: Box):
     same(box.files(export), ["Week 8_otter_ai.txt"], "the export")
 
 
-@case("classify", "import-answer", known="every text-only import prints log lines in front of its report, so the app shows raw log and JSON instead of 'Imported 1 lecture.'")
+@case("classify", "import-answer")
 def import_answer(box: Box):
     "What an import prints is the report the app reads, and nothing else."
     lists(box)
@@ -439,7 +457,7 @@ def import_answer(box: Box):
     same([(row["title"], row["text_only"]) for row in json.loads(done.stdout)["landed"]], [("Week 8", True)], "the report")
 
 
-@case("classify", "import-without-a-time", known="a text import with a date but no time counts as recorded at midnight, so after two such imports of one class a later one from that weekday is filed there unless its words clearly fit another class")
+@case("classify", "import-without-a-time")
 def import_midnight(box: Box):
     "An imported text that gives a date and no time has no weekly slot: only what was said can sort it."
     lists(box)

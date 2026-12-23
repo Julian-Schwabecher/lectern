@@ -22,7 +22,9 @@ More settings…: sorting a recording into its class with Claude Haiku (`CLASSIF
 Claude Code CLI, `claude -p`, and only for recordings whose folder and file name don't already
 name a class), and study notes (`NOTES=1`: the whole transcript goes to Claude). The guide's
 [Privacy page](guide/sections/privacy.md) lists what goes with each. With the defaults, sorting uses
-the timetable and word lists alone and nothing leaves the Mac.
+the timetable and word lists alone and nothing leaves the Mac. That holds for imported transcripts
+too. (In 0.0.18, an imported transcript whose title named no class could go to Claude with the box
+unticked, if Claude Code was installed. That is repaired.)
 
 **Settings → Integrations → Canvas** is another optional call: the access token goes to your school's
 Canvas, and Lectern reads your classes and their documents to write the word lists.
@@ -729,7 +731,8 @@ take their places. Until then the draft is the lecture.
 
 - **The disk is full.** Nothing changes. A draft stays a draft, and a later accurate pass does the lecture
   again. A new recording that can't be saved moves to `Failed/` and you get a notification. Make room,
-  and move it back into `Inbox/`. Its marks, class and slides follow by themselves.
+  and move it back into `Inbox/`. Its marks, class, slides and another app's transcript follow by
+  themselves.
 - **Lectern, or the Mac, is stopped in the middle.** The next run finishes what was being saved, or
   starts that lecture again. You don't have to do anything. If you renamed the class's folder in the
   meantime, a new recording can stay out of the list for a day, and is then transcribed again.
@@ -831,8 +834,11 @@ does not change drafts that are already written: they keep `draft`, and `ready` 
 
 Text you import without a recording has `engine` set to `import`, and it is finished as it
 is: `status` is `draft-only`, `ready` is `true`, and `accurate_model` is `off`. `source` is
-the name of the text file, `audio` and every turn's `words` are `null`, and there is no
-`acoustics`. The times in it, `duration` included, are estimated from the number of words.
+the name of the text file, `audio` is `null`, and there is no `acoustics`. When the text says
+when each part was said, as subtitles do, `duration` and the turns have those times, and every
+word in `words` has `guessed` set to `true`: the words of a part are spread over its time. When
+it does not, all times are estimated from the number of words, and `words` is `null` except in a
+paragraph that was too long and was split.
 
 ### Format version and schema
 
@@ -1598,9 +1604,14 @@ For one run by hand, the scripts still read environment variables: `MODEL_FAST` 
 `v2`, `qwen17-8bit`, `off`), and any variable above works the same way. What you don't set is
 taken from the overnight agent Lectern installed, so a run by hand uses your meetings folder and
 follows the two Claude boxes. Up to 0.0.18 it did not. When that agent's file can't be read, the
-draft's agent says it, and when neither can, nothing goes to Claude. On a Mac without Lectern's
-agents the script's own defaults hold, and with those both Claude boxes count as ticked: put
-`CLASSIFIER=rules NOTES=0` in front of the command to keep everything on the Mac.
+draft's agent says it. Where neither says that a box is ticked, or there are no agents, nothing goes
+to Claude: only `CLASSIFIER=haiku` and `NOTES=1`, written exactly like that, turn it on. Up to 0.0.18
+a missing setting counted as ticked.
+
+The two agents go by the same rule on their own runs, and look again before each lecture they send:
+launchd can hold on to settings from before a change. A box that More settings… saved as empty wins
+over an agent's file that still says yes, and then `NOTES=1` typed for one run is not enough either:
+tick the box first.
 
 To transcribe a file by hand, without moving it anywhere:
 `./transcribe_meetings.py ~/Downloads/call.m4a`
@@ -1671,9 +1682,10 @@ OpenAI, Groq, and custom servers get them up to 800 characters in all, and Deepg
 about 1,000. Deepgram's older models take only the ones that are a single word, and AssemblyAI none
 of more than six words.
 
-A recording belongs to a class if either of these holds:
+A recording belongs to a class if one of these holds:
 1. it's dropped into `Inbox/<Class>/`;
-2. its file name contains the class name or an `@match` name (`Calc_otter_ai.mp3`, `MATH101 week 3.m4a`).
+2. its file name contains the class name or an `@match` name (`Calc_otter_ai.mp3`, `MATH101 week 3.m4a`);
+3. Lectern recorded it for a class of your timetable, also when that class has no word list yet.
 
 Otherwise the class is worked out after the fast pass, by Claude Haiku when it
 can be reached and by the rules below when it can't.
@@ -1851,13 +1863,34 @@ or leave it on Automatic, drop or choose the export (a folder, zip, or set of
 files), check the preview, then import. A plain recording can still be dropped
 anywhere on the main window.
 
-The transcriber matches a transcript to its recording by file name, such as `Calc.m4a` and
-`Calc_transcript.docx`. If the preview shows a transcript as unmatched, rename it that way and
-drop the export again. **Pair transcript…** joins the two in the preview only: under another name,
-the text stays in the Inbox unused. Zoom gives the files of every meeting the same names, such as
-`audio_only.m4a` and `meeting_saved_closed_caption.txt`, and those two do not pair. Rename both
-after the lecture first (`2026-09-25 14.00 Calculus.m4a`,
-`2026-09-25 14.00 Calculus_transcript.txt`), and import one meeting at a time.
+Lectern puts a transcript and a recording together when their names say so, such as `Calc.m4a` and
+`Calc_transcript.docx`, or when a folder you import has one recording and one transcript. If it
+can't tell, it does not guess: the transcript is shown as a lecture of its own, marked **no audio**, or as
+unmatched. To join the two, pick the transcript with **Pair transcript…** in the recording's row.
+**No transcript** in the same menu takes one away again, and it can then be given to another recording. What is left out is listed under the
+lectures with the reason: a summary, a chat, a file that can't be read, or a recording Zoom has not
+finished.
+
+You don't have to rename the files of Zoom, Teams, or Google Meet, and you can import many meetings
+at once. Zoom on your computer gives the files of every meeting the same names, so each lecture is
+named after its folder: `2026-09-25 14.10.33 Statics` becomes `2026-09-25 14.10 Statics`. Zoom's
+cloud recordings have Greenwich time (GMT) in their names, and Lectern turns it into this Mac's:
+`GMT20260925-181000_Recording.m4a` becomes `2026-09-25 14.10` in Toronto. Teams and Google Meet put
+the date and time into the name of the recording. When a meeting has several transcripts, Lectern
+takes the one with speakers and times.
+
+Speaker names and times come from the transcript. When it has none, Lectern does not guess: all of
+it is `Speaker 1`, or `Unknown Speaker` where only some of it has a name, and the times of a lecture
+that is only text are estimated from the number of words. A name before a colon counts as a speaker
+when it comes back later in the text, or when the name of the file says that it is a transcript, so
+`Newton: F = ma` in your own notes stays a line of text.
+
+If something can't be imported, the rest of the export is imported all the same. The report under
+the preview names each file that failed and the reason, such as `no words in Week 1.vtt`, and a
+transcript that failed is moved to `Meetings/Failed`, where **Activity** lists it. Text without a
+recording that waits in the Inbox and fails later gives a notification with the reason. When a
+recording fails, its transcript goes to `Meetings/Failed` with it, and follows when you move the
+recording back into `Inbox/`.
 
 The assistant recognises Otter.ai, Descript, Rev, Fireflies.ai, Notta, Trint,
 Sonix, Happy Scribe, Temi, MacWhisper, Word / OneNote / Teams, Zoom,
@@ -1882,7 +1915,7 @@ Calc_otter_ai (1).mp3    Calc_transcript (1).docx    Calc_summary (1).txt
 
 For each recording, the transcriber does the following:
 - **pairs it with its companion files** by name (`Calc…` ↔ `Calc…`, `(1)` ↔ `(1)`)
-- **names the output by the export's date** when it finds one, e.g. `Transcripts/Calculus/2026-09-25 Calculus.md`
+- **names the output by the date and time** in the file's name, or else by the date in the transcript, e.g. `Transcripts/Calculus/2026-09-25 Calculus.md`
 - **saves the original text next to ours**, as `….otter.txt` and `….otter-summary.txt` for Otter, or `….import.txt` for the other apps
 - **adds Otter's "SUMMARY KEYWORDS"** for that lecture to the vocabulary for that run
 - moves the recording and its companion files to `Processed/<Class>/`
@@ -1892,7 +1925,8 @@ If the files are already on the Mac, you can skip the iCloud upload,
 `./transcribe_meetings.py ~/Downloads/otter/` or
 `./transcribe_meetings.py --from zoom ~/Downloads/zoom-export`.
 Automatic is the default. Transcripts still land in `Meetings/Transcripts`,
-and the originals aren't moved. `--preview-import` prints what would be paired.
+and the originals aren't moved. What is in a zip, or in a Zoom folder, is copied into the Inbox
+first and ends up in `Processed`. `--preview-import` prints what would be paired.
 
 Speed is about 80 s per 47-minute lecture on an M3, so 10 hours of audio takes
 roughly 20 minutes.

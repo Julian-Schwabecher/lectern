@@ -340,6 +340,33 @@ t.main()''', env=env, ok=None)
     same(len([c for c in box.calls("fluidaudiocli") if c["argv"][0] == "transcribe"]), 3, "times the model ran: once more only for the one that could not be finished")
 
 
+@case("saving", "text-import-stopped-and-then-another")
+def import_stopped(box: Box):
+    "An imported text that was being saved when Lectern was stopped is not reported as failed while that save can't be finished, and the next import finishes it."
+    course(box, words="@match: Calc, MATH101\n")
+    text = box.write("meetings/Inbox/Calculus week 1.txt", "Speaker 1: Today we define the derivative.\n")
+    job = box.json("meetings/Inbox/Week 1.lectern-import.json", {"title": None, "source": "auto", "transcript": str(text), "summary": None, "extras": []})
+    env = {**NIGHT, "CLASSIFIER": "rules", "SETTLE_SECONDS": "0", "MODEL_FAST": "v2", "MODEL_ACCURATE": "off"}
+    stopped = box.python('''import os, signal, transcribe_meetings as t
+real = t.move
+def move(source, target):
+    real(source, target)
+    if str(target).endswith(".txt") and "Processed" in str(target): os.kill(os.getpid(), signal.SIGKILL)
+t.move = move
+sys.argv[0] = "transcribe_meetings.py"
+t.main()''', env=env, ok=None)
+    same((stopped.returncode, text.exists(), job.exists()), (-9, False, True), "how it ended, and what is in the Inbox")
+    folder = box.transcripts / "Calculus"
+    away = folder.rename(box.transcripts / "Away")
+    said = box.pipeline(env=env).stdout
+    same(("could not finish saving" in said, "FAILED" in said, job.exists(), box.files(box.meetings / "Failed")), (True, False, True, []), f"while the class's folder is away: {said}")
+    away.rename(folder)
+    other = box.write("export/Physics week 1.txt", "Speaker 1: Today we define force.\n")
+    report = json.loads(box.pipeline("--import-inbox", other, env=env).stdout)
+    same((report["failed"], len(report["landed"]), box.files(box.inbox)), ([], 1, []), "the report of the next import, and the Inbox")
+    same(sorted(p.name for p in box.transcripts.rglob("*.md")), ["Calculus week 1.md", "Physics week 1.md"], "lectures")
+
+
 # In how many parts, so that no case takes much longer than the others.
 for change, parts in ((new_recording, 3), (finished_overnight, 3), (study_notes, 3), (renamed, 2), (second_recording, 4), (given_a_topic, 4),
                       (maths, 2), (word_times, 1), (lectures_cut, 1), (redone, 1), (came_back, 1), (from_the_gpu, 4),
@@ -347,8 +374,6 @@ for change, parts in ((new_recording, 3), (finished_overnight, 3), (study_notes,
     hows = ["killed", "failed", "full"]
     if change in (new_recording, finished_overnight, renamed, set_aside):
         hows.append("refused")
-    if change is text_imported:   # with a full disk it fails, and an import that fails is tried again without end (fastpass-empty-import)
-        hows.remove("full")
     for how in hows:
         for part in range(1, parts + 1):
             name = f"{change.__name__.replace('_', '-')}-{how}" + (f"-{part}" if parts > 1 else "")
