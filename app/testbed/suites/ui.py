@@ -282,7 +282,7 @@ def voice_isolation(box: Box):
 
 @alone("disk-full-while-recording", "That a recording can't be written any more stays on Today and in the menu, whatever else is said meanwhile.")
 def disk_full_while_recording(box: Box):
-    mode, lost = box.write("mic-mode", "standard"), "Could not write the microphone: No space left"
+    mode, full, lost = box.write("mic-mode", "standard"), box.write("full", "No space left"), "Could not write the microphone: No space left"
 
     def user():
         "Turns Voice Isolation on once the other recording is in the Inbox."
@@ -296,9 +296,26 @@ def disk_full_while_recording(box: Box):
         "open-window", "page Today", "record", f"drop Drop a recording = {tone(box.root / 'Talk.m4a', 1)}", "sees Saved Talk.m4a into the Inbox",
         f"until 15 {lost}", "wait 2500", f"sees {lost}", "refute Voice Isolation is on", "menu",
         "page Activity", "click Run now", "page Today", "wait 4000", f"sees {lost}", "stop"]},
-        env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30), "LECTERN_TEST_MIC_ERROR": "No space left", "LECTERN_TEST_MIC_MODE": mode})["rec"]
+        env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30), "LECTERN_TEST_MIC_ERROR": full, "LECTERN_TEST_MIC_MODE": mode})["rec"]
     passed(report)
     expect("Could not write recording" in note(report, "menu"), f"the menu does not say it: {note(report, 'menu')}")
+
+
+@alone("disk-has-room-again", "When there is room again Today says that the recording goes on, and no longer that it can't be written.")
+def disk_has_room_again(box: Box):
+    full, lost = box.write("full", "No space left"), "Could not write the microphone: No space left"
+
+    def user():
+        "Makes room once the other recording is in the Inbox."
+        while not (box.inbox / "Talk.m4a").exists():
+            time.sleep(0.05)
+        full.unlink()
+
+    threading.Thread(target=user, daemon=True).start()
+    passed(click_through(box, {"rec": [
+        "open-window", "page Today", "record", f"until 15 {lost}", f"drop Drop a recording = {tone(box.root / 'Talk.m4a', 1)}",
+        "until 15 Recording again", f"refute {lost}", "stop"]},
+        env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30), "LECTERN_TEST_MIC_ERROR": full})["rec"])
 
 
 @alone("microphone-mode", "Settings names the microphone mode and opens the choice. Another mode than Voice Isolation is no warning.")

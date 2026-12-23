@@ -174,6 +174,17 @@ struct SoundLevel {
     }
 }
 
+/// Sound that could not be written. It counts for five seconds, because the recording goes on once there is room again.
+/// (A write that works is no sign of that: on a full disk the AAC encoder still takes every second one.)
+struct WriteFault {
+    private let text: String
+    private let at = ProcessInfo.processInfo.systemUptime
+
+    init(_ error: Error) { text = error.localizedDescription }
+
+    var current: String? { ProcessInfo.processInfo.systemUptime - at < 5 ? text : nil }
+}
+
 /// The microphone recorder, or a file standing in for it. Both write the same 48 kHz CAF.
 protocol LectureRecorder: AnyObject {
     var deviceName: String { get }
@@ -202,7 +213,7 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
     private var accepting = false
     private var level = SoundLevel()
     private var framesWritten: Int64 = 0
-    private var lastWriteError: String?
+    private var lastWriteError: WriteFault?
     private var processingFormat: AVAudioFormat
 
     init(url: URL, device: AVCaptureDevice) throws {
@@ -272,7 +283,7 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
 
     var writeError: String? {
         lock.lock(); defer { lock.unlock() }
-        return lastWriteError
+        return lastWriteError?.current
     }
 
     func start() throws {
@@ -312,7 +323,7 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
             framesWritten += Int64(converted.frameLength)
             lock.unlock()
         } catch {
-            lock.lock(); lastWriteError = error.localizedDescription; lock.unlock()
+            lock.lock(); lastWriteError = WriteFault(error); lock.unlock()
         }
     }
 
@@ -455,7 +466,7 @@ final class FileMicRecorder: NSObject, LectureRecorder {
     private var accepting = false
     private var level = SoundLevel()
     private var framesWritten: Int64 = 0
-    private var lastWriteError: String?
+    private var lastWriteError: WriteFault?
     private var processingFormat: AVAudioFormat
     private var finishedFile = false
 
@@ -507,7 +518,7 @@ final class FileMicRecorder: NSObject, LectureRecorder {
 
     var writeError: String? {
         lock.lock(); defer { lock.unlock() }
-        return lastWriteError
+        return lastWriteError?.current
     }
 
     var fileDidFinish: Bool {
@@ -586,7 +597,7 @@ final class FileMicRecorder: NSObject, LectureRecorder {
             do {
                 try write(input)
             } catch {
-                lock.lock(); lastWriteError = error.localizedDescription; lock.unlock()
+                lock.lock(); lastWriteError = WriteFault(error); lock.unlock()
             }
             keepPace(Double(input.frameLength) / max(reader.processingFormat.sampleRate, 1))
         }
@@ -599,7 +610,7 @@ final class FileMicRecorder: NSObject, LectureRecorder {
             memset(data[0], 0, Int(frames) * MemoryLayout<Float>.size)
         }
         do { try writeConverted(silent) } catch {
-            lock.lock(); lastWriteError = error.localizedDescription; lock.unlock()
+            lock.lock(); lastWriteError = WriteFault(error); lock.unlock()
         }
     }
 
@@ -610,7 +621,8 @@ final class FileMicRecorder: NSObject, LectureRecorder {
 
     private func writeConverted(_ converted: AVAudioPCMBuffer) throws {
         guard let file, converted.frameLength > 0 else { return }
-        if let fault = env["LECTERN_TEST_MIC_ERROR"], !fault.isEmpty, currentTime > 3 {   // a disk that fills up, for the test bed
+        // A disk that is full for as long as there is such a file, for the test bed.
+        if let full = env["LECTERN_TEST_MIC_ERROR"], currentTime > 3, let fault = try? String(contentsOfFile: full, encoding: .utf8) {
             throw NSError(domain: "lectern", code: 34, userInfo: [NSLocalizedDescriptionKey: fault])
         }
         try file.write(from: converted)
@@ -622,7 +634,7 @@ final class FileMicRecorder: NSObject, LectureRecorder {
     }
 
     private func fail(_ error: Error) {
-        lock.lock(); accepting = false; lastWriteError = error.localizedDescription; lock.unlock()
+        lock.lock(); accepting = false; lastWriteError = WriteFault(error); lock.unlock()
         DispatchQueue.main.async { self.onStopped?(error) }
     }
 

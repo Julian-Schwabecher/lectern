@@ -25,12 +25,14 @@ echo "Recording \"$name\" — press Ctrl-C to stop."
 setopt traps_async
 trap : INT
 trap 'pkill -INT -P $$ || true' TERM HUP
-# Record to a temp file first so the transcriber never sees a half-written file.
+# Record to a temp file first so the transcriber never sees a half-written file. It is written in pieces of five
+# seconds, so that it can be read even when ffmpeg can't end it, because the disk is full.
+code=0
 (
   trap '' HUP
   exec ffmpeg -hide_banner -loglevel error -f avfoundation -i ":${MIC:-0}" \
-    -ac 1 -ar 48000 -c:a aac -b:a 96k "$tmp"
-) || true
+    -ac 1 -ar 48000 -c:a aac -b:a 96k -movflags +empty_moov+default_base_moof -frag_duration 5000000 "$tmp"
+) || code=$?
 if [[ ! -s "$tmp" ]]; then
   echo "Nothing was recorded." >&2
   exit 1
@@ -41,4 +43,5 @@ if ! { mkdir -p "$MEETINGS_DIR/Inbox" && mv "$tmp" "$dest" }; then
   echo "Could not save to the Inbox. The recording is still in $tmp" >&2
   exit 1
 fi
+(( code == 0 || code == 255 )) || echo "The recording broke off by itself: what comes after that is missing." >&2   # 255 is Ctrl-C
 echo "Saved to Inbox: ${dest:t}"

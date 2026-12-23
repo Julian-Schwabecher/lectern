@@ -610,6 +610,46 @@ def put_back_alone(box: Box):
     expect("One." in (box.transcripts / "Monday.import.txt").read_text(), "the lecture came without the other app's words")
 
 
+@case("imports", "failed-recordings-with-one-title")
+def one_title(box: Box):
+    "Two recordings with one title fail, each with its transcript. Put back alone, each gets its own, and another recording with that title gets neither."
+    box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    box.plan("fluidaudiocli", {"fail": {"transcribe": "out of memory"}})
+    for sound, said in (("Monday.wav", "One."), ("Monday.m4a", "Two.")):
+        bring(box, files(box, {sound: None, "Monday.srt": SAY(said)}, folder=said))
+        box.json(f"meetings/Inbox/{Path(sound).stem}.marks.json", {"marks": [{"t": 1, "label": said}]})
+        box.pipeline(env=SETTINGS)
+    failed = box.meetings / "Failed"
+    before = box.files(failed)
+    same([sum(f.endswith(end) for f in before) for end in (".wav", ".m4a", ".srt", ".marks.json")], [1, 1, 2, 2], f"in Failed: {before}")
+    box.plan("fluidaudiocli", {"text": "Limits first."})
+    tone(box.inbox / "Monday.mp3", 3)
+    box.pipeline(env=SETTINGS)
+    same((catalog(box), box.files(box.transcripts, )), (["Monday.md"], ["Monday.json", "Monday.md", "Monday.srt", "index.json"]), "a third recording with that title")
+    same(box.files(failed), before, "Failed after it")
+    for end, said in ((".m4a", "Two."), (".wav", "One.")):
+        sound, = failed.glob(f"*{end}")
+        sound.rename(box.inbox / sound.name)
+        old = set(box.transcripts.glob("*.import.txt"))
+        box.pipeline(env=SETTINGS)
+        new, = set(box.transcripts.glob("*.import.txt")) - old
+        expect(said in new.read_text(), f"{sound.name} came back with {new.read_text()}")
+    same(box.files(failed), [], "Failed at the end")
+
+
+@case("imports", "app-quit-meanwhile")
+def app_quit(box: Box):
+    "Lectern is quit while an import runs, so that nobody reads what it says any more. The import goes on, and nothing fails."
+    export = files(box, {f"Talk {n}.srt": SAY(f"Talk {n}.") for n in (1, 2, 3)})
+    box.python("""import transcribe_meetings as t
+unread, said = os.pipe()
+os.close(unread)
+os.dup2(said, 1), os.dup2(said, 2)
+sys.argv[0] = "transcribe_meetings.py"
+t.main()""", "--import-inbox", export, env=SETTINGS, ok=None)
+    same((catalog(box), box.files(box.inbox), box.files(box.meetings / "Failed")), (["Talk 1.md", "Talk 2.md", "Talk 3.md"], [], []), "lectures, the Inbox, and Failed")
+
+
 @case("imports", "one-name-in-two-folders")
 def one_name(box: Box):
     "Transcripts with one name and different endings, each in its folder, are all made into lectures."

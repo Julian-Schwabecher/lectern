@@ -8,6 +8,7 @@ import time
 import zipfile
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from bed import PIPELINE, REAL_SUPPORT, REPO, RUN, Box, Skip, case, expect, ffmpeg, load_json, same, tone
 
@@ -571,9 +572,54 @@ out(notes)""")]
     with Cloud(box, ["Today we define the derivative."]) as cloud:
         disk_gone(box)
         same(([f.exists() for f in kept], cloud.asked), ([True] * 3, []), "copy owed, topic owed, answers kept; and requests")
+        waiting.chmod(0)
+        night(box, ok=None)
+        waiting.chmod(0o644)
+        same((kept[2].exists(), cloud.asked), (True, []), "answers kept while only the draft can't be read; and requests")
         night(box)
     same(([f.exists() for f in kept], len(cloud.asked) > 0, load_json(waiting)["status"]), ([False] * 3, True, "accurate"), "the same with the disk back")
     same(box.files(school), sorted(family(named.stem, ".md", ".json", ".srt") + family(waiting.stem, ".md", ".json", ".srt")), "the course folder")
+
+
+@case("nightly", "word-list-closed-for-one-run")
+def list_closed(box: Box):
+    "The class's word list, which names its course folder, can't be read during one run. The lecture finished then is copied there by the next one."
+    school = course(box)
+    j = draft(box)
+    box.pipeline("--publish-all")
+    words = box.meetings / "Vocab/Calculus.txt"
+    words.chmod(0)
+    said = [night(box).stdout, box.pipeline().stdout]
+    words.chmod(0o644)
+    same([load_json(f)["status"] for f in (j, school / j.name)], ["accurate", "draft"], f"the lecture and its copy until then; {said}")
+    box.pipeline()
+    same([load_json(f)["status"] for f in (j, school / j.name)], ["accurate"] * 2, "the lecture and its copy")
+
+
+@case("nightly", "very-long-name")
+def very_long_name(box: Box):
+    "A file of another program with a name as long as a disk allows does not stop the run."
+    j = draft(box)
+    (box.transcripts / f"{'x' * 245}.json").write_text("[]")
+    night(box)
+    same(load_json(j)["status"], "accurate", "the lecture")
+
+
+@case("nightly", "app-quit-meanwhile")
+def app_quit(box: Box):
+    "Lectern is quit during Run now, so that nobody reads what the pass says any more. It finishes both lectures."
+    lectures = [draft(box), draft(box, "2026-11-05 14.10 Calculus")]
+    box.python("""import transcribe_meetings as t
+real = t.upgrade
+def upgrade(*args, **more):
+    unread, said = os.pipe()
+    os.close(unread)
+    os.dup2(said, 1), os.dup2(said, 2)
+    return real(*args, **more)
+t.upgrade = upgrade
+sys.argv[0] = "transcribe_meetings.py"
+t.main()""", "--nightly", "--force", env=NIGHT, ok=None)
+    same([load_json(j)["status"] for j in lectures], ["accurate"] * 2, "the lectures")
 
 
 @case("nightly", "course-copy-locked")

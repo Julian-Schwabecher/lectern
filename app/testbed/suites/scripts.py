@@ -23,7 +23,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from bed import APP, BUILT_APP, REAL_HOME, REPO, RUN, Box, Skip, case, checked, expect, load_json, same, tone
+from bed import APP, BUILT_APP, REAL_HOME, REPO, RUN, Box, Skip, case, checked, expect, ffmpeg, load_json, same, tone
 
 DOCS = REPO / "docs"
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
@@ -407,6 +407,8 @@ def hung_pass(box: Box):
     checks(box, 13)
     expect(health(box) != ["All good."], "All good, six hours after that step")
     job.unlink()
+    mac(box, age=30 * 60, awake=1, jobs={"": (611, 0)}, now=now)
+    same(health(box), ["All good."], "a new run after the restart that was asked for")
     mac(box, status=None, awake=40 * 60, jobs={"": (4242, 0)})
     (box.root / STATUS).unlink()
     checks(box, 13)
@@ -934,6 +936,21 @@ def record_no_place(box: Box):
     done = box.run(["/bin/zsh", REPO / "record-meeting", "Physics"], ok=False)
     path = Path(done.stderr.splitlines()[-1].partition("still in ")[2])
     expect(path.is_file() and path.read_text() == "sound\n", done.stderr)
+
+
+@case("install", "record-meeting-disk-full")
+def record_disk_full(box: Box):
+    "When the disk fills up, what was recorded until then can be read, and the last lines say that the rest is missing."
+    # The real ffmpeg with a sound in place of the microphone, and a limit on the size of a file in place of the disk's.
+    microphone(box, f"""args=("$@"); args[1,${{args[(i)-i]}}+1]=()
+trap '' XFSZ; ulimit -f 1000
+exec {ffmpeg.exe} -hide_banner -loglevel error -f lavfi -i "sine=440:duration=600" $args""")
+    done = box.run(["/bin/zsh", REPO / "record-meeting", "Calculus"])
+    saved, = [box.inbox / f for f in box.files(box.inbox)]
+    expect("broke off by itself" in done.stderr and "Saved to Inbox: " in done.stdout, done.stdout + done.stderr)
+    ffmpeg("-i", saved, "-ar", "16000", box.root / "read.wav")
+    seconds = (box.root / "read.wav").stat().st_size / 32000
+    expect(saved.stat().st_size > 400_000 and seconds > 25, f"{seconds:.0f} s can be read of {saved.stat().st_size} bytes")
 
 
 @case("install", "record-meeting-nothing-half-written")

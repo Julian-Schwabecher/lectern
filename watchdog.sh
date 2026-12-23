@@ -130,8 +130,8 @@ typeset -A at still  # pass -> when it last got somewhere, and how many checks h
 if [[ -r $STATE ]]; then
   while IFS=$'\t' read -r k f l; do [[ $k == at:* ]] && at[${k#at:}]=$f still[${k#at:}]=$l; done < $STATE
 fi
-hung() {  # pass, when it last got somewhere
-  [[ ${at[$1]} == $2 ]] || at[$1]=$2 still[$1]=0
+hung() {  # pass, when it last got somewhere, and its process: a new one has not had its hours yet
+  [[ ${at[$1]} == $2/$3 ]] || at[$1]=$2/$3 still[$1]=0
   (( EPOCHSECONDS - woke > 1500 )) && (( still[$1] += 1 ))
   (( still[$1] > HUNG_HOURS * 2 ))
 }
@@ -145,13 +145,13 @@ night_runs() {
 moved=$(newest $STATUS $CACHES.job)
 if [[ -z $fast_pid ]]; then
   unset 'at[fast]'
-elif hung fast $moved; then
+elif hung fast $moved $fast_pid; then
   (( moved )) && since="since $(when $moved)" || since="for $HUNG_HOURS hours"
   found[hung:fast]="The transcriber is stuck: it has done nothing $since. Restart the Mac to end that run."
 fi
 moved=$(newest $CACHES-nightly.job)
 if (( moved )) && night_runs; then
-  hung nightly $moved &&
+  hung nightly $moved ${night_pid:-app} &&
     found[hung:nightly]="The accurate pass is stuck: it has done nothing since $(when $moved). Restart the Mac to end that run."
 else
   unset 'at[nightly]'

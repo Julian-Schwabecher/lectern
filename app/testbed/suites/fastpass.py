@@ -16,7 +16,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from bed import PIPELINE, RUN, Box, case, checked, expect, load_json, same, tone
+from bed import PIPELINE, RUN, Box, case, checked, expect, ffmpeg, load_json, same, tone
 
 REC = "2026-11-04 14.10 Calculus"
 TALK = "Today we continue with the derivative."
@@ -1079,6 +1079,18 @@ def course_folder_refused(box: Box):
 
 
 OTTER = "{0}\n{1}\n11 mins\n\nSUMMARY KEYWORDS\nchain rule, quotient\n\nSPEAKERS\nSpeaker 1\n\nSpeaker 1: What Otter heard.\n"
+
+
+@case("fastpass", "title-not-in-utf-8")
+def odd_title(box: Box):
+    "A recorder wrote the title into the file as Windows does. ffmpeg repeats it, and the recording is transcribed all the same."
+    sound = box.inbox / "Lecture.wav"
+    ffmpeg("-i", tone(box.root / "tone.wav", 3), "-metadata", "title=TITLE", sound)
+    raw = sound.read_bytes()
+    expect(raw.count(b"TITLE") == 1, "the title is not in the file")
+    sound.write_bytes(raw.replace(b"TITLE", b"\xfcber "))
+    done = box.pipeline()
+    same((box.files(box.meetings / "Failed"), [p.name for p in box.transcripts.rglob("*.md")]), ([], ["Lecture.md"]), done.stdout)
 
 
 @case("fastpass", "came-with-a-transcript")

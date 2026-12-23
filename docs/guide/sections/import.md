@@ -16,7 +16,7 @@ A plain recording with no companion transcript can be dropped anywhere on the ma
 4. **Skip** a row to leave it out. **Include** puts it back.
 5. Click **Import**. Lectern copies the files into the Inbox and starts the usual transcription.
 
-Lectern puts a transcript and a recording together when their names say so, such as `Calc.m4a` and `Calc_transcript.docx`, or when a folder you import has one recording and one transcript. If it can't tell, it does not guess: the transcript is shown as a lecture of its own, marked **no audio**, or as unmatched. To join the two, pick the transcript with **Pair transcript…** in the recording's row. **No transcript** in the same menu takes one away again, and it can then be given to another recording.
+Lectern puts a transcript and a recording together when their names say so, such as `Calc.m4a` and `Calc_transcript.docx`, or when a folder you import has one recording and one transcript. If it can't tell, it does not guess: the transcript is shown as a lecture of its own, marked **no audio**, or as unmatched. A plain text file without times counts as a transcript only when its name says so: call it `Week 1_transcript.txt` and drop it again. To join the two, pick the transcript with **Pair transcript…** in the recording's row. **No transcript** in the same menu takes one away again, and it can then be given to another recording.
 
 What is left out is listed under the lectures with the reason: a summary, a chat, a file that can't be read, or a recording Zoom has not finished.
 

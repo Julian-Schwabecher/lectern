@@ -228,7 +228,7 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     private let lock = NSLock()
     private var accepting = false
     private var level = SoundLevel()
-    private var lastWriteError: String?
+    private var lastWriteError: WriteFault?
 
     init(url: URL) {
         self.url = url
@@ -249,7 +249,7 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
 
     var writeError: String? {
         lock.lock(); defer { lock.unlock() }
-        return lastWriteError
+        return lastWriteError?.current
     }
 
     func start() async throws {
@@ -328,7 +328,7 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
             let db = Self.powerDB(converted)
             lock.lock(); level.heard(db); lock.unlock()
         } catch {
-            lock.lock(); lastWriteError = error.localizedDescription; lock.unlock()
+            lock.lock(); lastWriteError = WriteFault(error); lock.unlock()
         }
     }
 

@@ -736,7 +736,7 @@ take their places. Until then the draft is the lecture.
 - **Lectern, or the Mac, is stopped in the middle.** The next run finishes what was being saved, or
   starts that lecture again. You don't have to do anything. If you renamed the class's folder in the
   meantime, a new recording can stay out of the list for a day, and is then transcribed again.
-- **One lecture can't be done**, because its files are damaged, say, or because the model hears next to
+- **One lecture can't be done**, because its files are damaged or locked in Finder, say, or because the model hears next to
   nothing in it or isn't done after an hour (or three times the lecture's length, if that is longer). The log names it, its draft stays, and the others go on. The accurate
   pass on this Mac tries it again after the others, three times in all. Then it waits until the next
   night, and after that it tries every second night. **Run now** on **Activity** tries it at once.
@@ -1866,7 +1866,9 @@ anywhere on the main window.
 Lectern puts a transcript and a recording together when their names say so, such as `Calc.m4a` and
 `Calc_transcript.docx`, or when a folder you import has one recording and one transcript. If it
 can't tell, it does not guess: the transcript is shown as a lecture of its own, marked **no audio**, or as
-unmatched. To join the two, pick the transcript with **Pair transcript…** in the recording's row.
+unmatched. A plain text file without times counts as a transcript only when its name says so: call it
+`Week 1_transcript.txt` and drop it again. To join the two, pick the transcript with
+**Pair transcript…** in the recording's row.
 **No transcript** in the same menu takes one away again, and it can then be given to another recording. What is left out is listed under the
 lectures with the reason: a summary, a chat, a file that can't be read, or a recording Zoom has not
 finished.

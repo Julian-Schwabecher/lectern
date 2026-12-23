@@ -4392,6 +4392,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             status += " (stopped because the lid was closed)"
             return
         }
+        // Said again every second, over whatever else was said meanwhile: the rest of the lecture is being lost.
+        var lost = recorder?.writeError.map { "Could not write the microphone: \($0)" }
+        if let s = systemRecorder, !systemAudioStarting { lost = s.writeError.map { "Could not write system audio: \($0)" } }
+        if lost == nil, status.hasPrefix("Could not write") { status = "Recording again. Some of the sound is missing." }
         if let r = recorder {
             let silent = r.averagePower < -100
             silentSeconds = silent ? silentSeconds + 1 : 0
@@ -4412,10 +4416,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } else if silentSeconds == 0, status.hasPrefix("No audio") {
                 status = ""
             }
-            if let err = s.writeError { status = "Could not write system audio: \(err)" }
         }
-        // Said again every second, over whatever else was said meanwhile: the rest of the lecture is being lost.
-        if let r = recorder, let err = r.writeError { status = "Could not write the microphone: \(err)" }
+        if let lost { status = lost }
         refresh()
     }
 

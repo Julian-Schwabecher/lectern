@@ -284,7 +284,8 @@ class RemoteUnavailable(Exception):
 
 
 def log(msg: str) -> None:
-    print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}", flush=True)
+    with contextlib.suppress(OSError):  # the app that started this run was quit, or the disk is full: the work goes on
+        print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}", flush=True)
 
 
 def notify(title: str, body: str) -> None:
@@ -300,7 +301,8 @@ def notify(title: str, body: str) -> None:
 def run(cmd: list[str | Path], timeout: float | None = None) -> subprocess.CompletedProcess:
     cmd = [str(c) for c in cmd]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        # ffmpeg prints a recording's title as it stands in the file, and not every program wrote UTF-8.
+        proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired as e:
         said = e.stderr.decode(errors="replace") if isinstance(e.stderr, bytes) else e.stderr or ""
         raise RuntimeError(f"{Path(cmd[0]).name} {cmd[1]} was stopped after {e.timeout / 60:.0f} minutes:\n"
@@ -342,12 +344,23 @@ def move(source: Path | str, target: Path | str) -> None:
         shutil.move(source, target)  # to another disk
 
 
-def swap(moves: list) -> None:
-    """Carry out the moves of a plan, [from, to], or [None, path] to delete. What is done is skipped."""
+def swap(moves: list, parts: list = ()) -> None:
+    """Carry out the moves of a plan, [from, to], or [None, path] to delete. What is done is skipped. A hidden
+    file, one of parts, that is neither here nor in its place is not done: its folder was renamed, say."""
+    def waits(source: str, target: str) -> bool:
+        if os.path.lexists(source):
+            return True
+        if source in parts and not os.path.lexists(target):
+            raise FileNotFoundError(f"{Path(target).parent} was renamed or can't be reached")
+        return False
+
+    for source, target in moves:  # all of them before the first one moves
+        if source:
+            waits(source, target)
     for source, target in moves:
         if source is None:
             Path(target).unlink(missing_ok=True)
-        elif os.path.lexists(source):
+        elif waits(source, target):
             move(source, target)
 
 
@@ -419,10 +432,10 @@ def save(*steps: tuple) -> None:
             forget_plan(plan, parts, f)
             raise
         try:
-            swap(moves)
+            swap(moves, parts)
         except BaseException as e:
             try:
-                swap(moves)  # once more, because it may have been for a moment
+                swap(moves, parts)  # once more, because it may have been for a moment
             except OSError:
                 if all_new and all(map(os.path.lexists, doomed)):  # nothing was there before, so nothing is now
                     undo(moves)
@@ -455,10 +468,7 @@ def finish_saves() -> None:
             if state.startswith("ready\n") and "over" not in state:
                 what = Path(next((target for source, target in reversed(todo["moves"]) if source), "")).name
                 try:
-                    for source, target in todo["moves"]:
-                        if source in todo["parts"] and not os.path.lexists(source) and not os.path.lexists(target):
-                            raise FileNotFoundError(f"{Path(target).parent} was renamed or can't be reached")
-                    swap(todo["moves"])
+                    swap(todo["moves"], todo["parts"])
                     log(f"finished saving {what}: an earlier run was stopped while it did that")
                 except OSError as e:
                     log(f"could not finish saving {what}: {e}")
@@ -2535,6 +2545,16 @@ def copied_for(j: Path, d: dict) -> str | None:
     return None if d.get("alternate_of") else draft_class(j, d)
 
 
+def list_closed(cls: str | None) -> bool:
+    """Whether the class has a word list that can't be read just now, so nobody knows its course folder."""
+    try:
+        if cls:
+            (VOCAB / f"{cls}.txt").read_bytes()
+        return False
+    except OSError as e:
+        return not isinstance(e, FileNotFoundError)
+
+
 def owed_copy(j: Path) -> Path:
     """The note that this lecture's course folder has not got its copy yet."""
     return OWED_COPIES / f"{hashlib.sha1(str(j).encode()).hexdigest()}.json"
@@ -2543,7 +2563,7 @@ def owed_copy(j: Path) -> Path:
 def owe_copy(j: Path, cls: str | None, *old_names: str) -> list[tuple]:
     """The step for save() that writes that note, together with the change that has to be copied.
     old_names are what the copies in the course folder are called until then."""
-    if not class_folder(cls):
+    if not class_folder(cls) and not list_closed(cls):
         return []
     try:
         old_names = (*json.loads(owed_copy(j).read_text())["old_names"], *old_names)
@@ -2556,6 +2576,8 @@ def copy_owed(j: Path, cls: str | None) -> None:
     """Copy a lecture to its course folder, and take away the copies that still have an old name."""
     folder = class_folder(cls)
     if not folder:
+        if list_closed(cls):
+            raise OSError(f"the word list of {cls} can't be read")
         return
     publish(cls, j.stem, j.parent)
     try:
@@ -2607,7 +2629,8 @@ def share_owed() -> None:
             if is_accurate(d):  # stopped before it had looked for a second recording, perhaps
                 pick_alternates(j)
             note.unlink(missing_ok=True)
-            log(f"copied {j.stem} to its course folder, which it was still waiting for")
+            if class_folder(draft_class(j, d)):
+                log(f"copied {j.stem} to its course folder, which it was still waiting for")
         except (OSError, ValueError, KeyError, TypeError):  # still not there
             continue
 
@@ -3868,7 +3891,9 @@ def set_aside(src: Path) -> None:
     """Move a recording that could not be transcribed to Failed, with the transcript another app made of it.
     Where even that fails it stays in the Inbox."""
     try:
-        dest = unique_dest(FAILED, src.name)
+        dest, n = unique_dest(FAILED, src.name), 2
+        while dest.exists() or same_title(dest) or import_transfer.find_companions(dest):  # by the title they are found again
+            dest, n = FAILED / f"{fit_name(src.stem, LONGEST_STEM)} ({n}){src.suffix}", n + 1
         number = "" if dest.name == src.name else dest.stem[dest.stem.rindex(" ("):]  # they still belong together then
         texts, homes = [f for f in find_companions(src) if INBOX in f.parents], [dest]
         for f in texts:
@@ -3893,18 +3918,28 @@ def take_back(src: Path) -> None:
     for folder in (FAILED, *known):
         with contextlib.suppress(OSError):
             was = folder / src.name
-            if was.exists():
+            if was.exists() or folder == FAILED and same_title(was):  # another recording's
                 continue
-            texts = [(src.with_name(f.name), f) for f in import_transfer.find_companions(was) if not of_failed_import(f)]
+            texts = [(src.with_name(f.name), f) for f in import_transfer.find_companions(was) if not of_failed_import(f, was)]
             unlock(*(f for _, f in texts))
             for new, old in [*recording_moves(was, src)[:-1], *texts]:
                 if not new.exists():
                     move(old, new)
 
 
-def of_failed_import(text: Path) -> bool:
-    """Whether this file in Failed belongs to a transcript without sound that could not be imported."""
-    names = {text.name, re.sub(r" \(\d+\)(?=\.[^.]*$)", "", text.name)}
+def same_title(recording: Path) -> bool:
+    """Whether another recording beside it has its title, by which a transcript is matched to its recording."""
+    key = import_transfer.pair_key(recording)
+    return any(p != recording and import_transfer.is_audio(p) and import_transfer.pair_key(p) == key
+               for p in recording.parent.glob("*.*"))
+
+
+def of_failed_import(text: Path, recording: Path) -> bool:
+    """Whether this file in Failed belongs to a transcript without sound that could not be imported, and not to
+    the recording. A number behind both names is the recording's: set_aside() gave it to them."""
+    names = {text.name}
+    if not re.search(r" \(\d+\)$", recording.stem):
+        names.add(re.sub(r" \(\d+\)(?=\.[^.]*$)", "", text.name))
     for job in text.parent.glob(f"*{import_transfer.IMPORT_JOB_SUFFIX}"):
         with contextlib.suppress(OSError, ValueError, AttributeError, TypeError):
             data = json.loads(job.read_text())
@@ -4099,6 +4134,21 @@ def unique_dest(folder: Path, name: str, taken: list[Path] = ()) -> Path:
         dest = folder / f"{fit_name(Path(name).stem, LONGEST_STEM)} ({n}){Path(name).suffix}"
         n += 1
     return dest
+
+
+@contextlib.contextmanager
+def naming() -> Iterator[None]:
+    """From looking for a free name until the lecture with that name is saved, no other run does the same: the app
+    imports while the agent works. Not to be used inside itself. One that never ends holds up the others for a minute."""
+    CACHES.mkdir(parents=True, exist_ok=True)
+    with open(CACHES / "meeting-transcriber-names.lock", "a") as f:
+        for _ in range(600):
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                time.sleep(0.1)
+        yield
 
 
 def unique_stem(folder: Path, stem: str) -> str:
@@ -4423,6 +4473,7 @@ def renamed(data: dict, folder: Path, stem: str) -> dict:
     return data
 
 
+@naming()
 def rename_lecture(j: Path, new: str) -> Path:
     """Rename a transcript and everything that refers to it: its files in Transcripts/ (draft,
     notes, Otter files; the old name inside the .md headers too), the copies in the course
@@ -4479,8 +4530,8 @@ def rename_lecture(j: Path, new: str) -> Path:
         names = {rel_old: rel_new}
     steps.append((RENAMES, json.dumps(names, indent=2, ensure_ascii=False)))
     course = class_folder(cls)
-    copied = owed_copy(j).exists() or bool(course) and not d.get("alternate_of") and (
-        not course.is_dir() or any((course / f"{old}{ext}").exists() for ext in PUBLISH_EXTS))
+    copied = owed_copy(j).exists() or not d.get("alternate_of") and (list_closed(cls) or bool(course) and (
+        not course.is_dir() or any((course / f"{old}{ext}").exists() for ext in PUBLISH_EXTS)))
     if copied:  # not alternates
         known = owed_copy(j)
         try:
@@ -4617,22 +4668,23 @@ def _process_file(src: Path) -> Path:
             job_stage("slides")
             markers = slide_markers(shown, cls, out_dir / f"{stem}.json", audio=src)
         job_stage("writing")
-        stem = unique_stem(out_dir, stem)  # an import can have taken the name meanwhile
-        text_ext, summary_ext = import_transfer.sidecar_names(
-            "otter" if otter.otter or otter.source == "otter" else (otter.source or "auto"))
-        # The recording moves together with the saving of its transcript, so that a run stopped in
-        # between can't leave it in the Inbox to be transcribed a second time.
-        also = [(out_dir / f"{stem}{ext}", text) for ext, text in ((text_ext, otter.transcript), (summary_ext, otter.summary)) if text]
-        if INBOX in src.parents:
-            homes: list[Path] = [audio_home]
-            for f in companions:
-                homes.append(unique_dest(done_dir, f.name, homes))
-            unlock(*companions)
-            also += [*zip(homes[1:], companions), *recording_moves(src, audio_home)]
-        md = write_outputs(stem, src, shown, duration, out_dir, also, engine=draft_engine(),
-                           audio=audio_home, cls=cls, marks=marks, acoustics=acoustics,
-                           slot=slot, capture=load_capture(src), markers=markers,
-                           all_turns=full)
+        with naming():
+            stem = unique_stem(out_dir, stem)  # an import can have taken the name meanwhile
+            text_ext, summary_ext = import_transfer.sidecar_names(
+                "otter" if otter.otter or otter.source == "otter" else (otter.source or "auto"))
+            # The recording moves together with the saving of its transcript, so that a run stopped in
+            # between can't leave it in the Inbox to be transcribed a second time.
+            also = [(out_dir / f"{stem}{ext}", text) for ext, text in ((text_ext, otter.transcript), (summary_ext, otter.summary)) if text]
+            if INBOX in src.parents:
+                homes: list[Path] = [audio_home]
+                for f in companions:
+                    homes.append(unique_dest(done_dir, f.name, homes))
+                unlock(*companions)
+                also += [*zip(homes[1:], companions), *recording_moves(src, audio_home)]
+            md = write_outputs(stem, src, shown, duration, out_dir, also, engine=draft_engine(),
+                               audio=audio_home, cls=cls, marks=marks, acoustics=acoustics,
+                               slot=slot, capture=load_capture(src), markers=markers,
+                               all_turns=full)
     if INBOX in src.parents:
         move_slides(src, audio_home)
     share(md.with_suffix(".json"), cls)
@@ -4877,21 +4929,22 @@ def _process_text_import(transcript: Path, summary: Path | None = None, title: s
     stem = f"{info.date:%Y-%m-%d} {title}" if dated else title
     job_stage("naming")
     topic = local_topic(text) if wants_topic(stem, cls) else None
-    stem = unique_stem(out_dir, auto_name(stem, cls, text, topic))
-    job_stage("writing")
-    # Imported text keeps every line: its speaker names are guesses ("Theorem 3:" reads as one).
-    text_ext, summary_ext = import_transfer.sidecar_names(
-        "otter" if info.otter or info.source == "otter" else (info.source or source or "auto"))
-    also = [(out_dir / f"{stem}{ext}", said) for ext, said in ((text_ext, text), (summary_ext, info.summary)) if said]
-    done_dir = PROCESSED / cls if cls else PROCESSED
-    if INBOX in transcript.parents:  # together with the saving, or a stopped run's text is imported twice, or never
-        homes: list[Path] = []
-        for f in dict.fromkeys(companions):
-            homes.append(unique_dest(done_dir, f.name, homes))
-            also.append((homes[-1], f))
-        unlock(*companions)
-    md = write_outputs(stem, src, turns, duration, out_dir, [*also, *([(job, None)] if job else [])], engine="import",
-                       audio=None, cls=cls)
+    with naming():
+        stem = unique_stem(out_dir, auto_name(stem, cls, text, topic))
+        job_stage("writing")
+        # Imported text keeps every line: its speaker names are guesses ("Theorem 3:" reads as one).
+        text_ext, summary_ext = import_transfer.sidecar_names(
+            "otter" if info.otter or info.source == "otter" else (info.source or source or "auto"))
+        also = [(out_dir / f"{stem}{ext}", said) for ext, said in ((text_ext, text), (summary_ext, info.summary)) if said]
+        done_dir = PROCESSED / cls if cls else PROCESSED
+        if INBOX in transcript.parents:  # together with the saving, or a stopped run's text is imported twice, or never
+            homes: list[Path] = []
+            for f in dict.fromkeys(companions):
+                homes.append(unique_dest(done_dir, f.name, homes))
+                also.append((homes[-1], f))
+            unlock(*companions)
+        md = write_outputs(stem, src, turns, duration, out_dir, [*also, *([(job, None)] if job else [])], engine="import",
+                           audio=None, cls=cls)
     share(md.with_suffix(".json"), cls)
     log(f"imported text {transcript.name}: no audio to re-transcribe -> {md}")
     return md
@@ -5692,7 +5745,8 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None, force: bool = False
     tried = {f: f.stat().st_mtime for f in CLOUD_ANSWERS.glob("*.json")}
     order = lambda j: tried.get(answers_file(j), 0.0)
     waiting = sorted(drafts(), key=order)
-    gone = tried.keys() - {answers_file(j) for j in waiting}  # finished some other way, renamed or deleted
+    unread = [j for j in TRANSCRIPTS.rglob("*.json") if read_lecture(j) is None] if tried else []  # iCloud is fetching it, say
+    gone = tried.keys() - {answers_file(j) for j in [*waiting, *unread]}  # finished some other way, renamed or deleted
     for old in gone if not away() else ():
         old.unlink(missing_ok=True)
     waiting = [j for j in waiting if force or not client_rests(j, client)]
@@ -5813,7 +5867,7 @@ def submit(j: Path, audio: Path) -> None:
             raise
     write_json(REMOTE_JOBS / f"{job}.json",
                {"job": job, "draft": str(j), "audio": str(audio), "duration": duration, "sent": time.time(),
-                "version": ACCURATE_VERSION})
+                "version": ACCURATE_VERSION, "id": (read_lecture(j) or {}).get("id")})
     log(f"accurate pass: sent {j.stem} to {ACCURATE_HOST} "
         f"({models.accurate_repo('cuda') or 'CohereLabs/cohere-transcribe-2.0'}, {hms(duration)} audio, job {job})")
 
@@ -5882,7 +5936,8 @@ def collect_job(f: Path, job: dict) -> bool:
     d = read_lecture(j)
     if d is None and (j.exists() or away()):  # iCloud is still fetching it, or its disk was just unplugged
         return False
-    if d is None or not is_draft(d) or job.get("version") != ACCURATE_VERSION:
+    if d is None or not is_draft(d) or job.get("version") != ACCURATE_VERSION or job.get("id", d.get("id")) != d.get("id"):
+        # Finished some other way, deleted, or another lecture has its name now
         ssh("rm", "-rf", on_host(rdir), check=False)
         f.unlink()
         return False
@@ -6114,7 +6169,10 @@ def lost_lectures() -> Iterator[tuple[Path, dict | None, bool]]:
     every = TRANSCRIPTS.rglob("[!.]*.json") if TRANSCRIPTS.is_dir() else ()
     for j in sorted({p.with_name(p.name.replace(".fast.json", ".json")) for p in every}):
         fj, md, srt = (j.with_name(j.stem + ext) for ext in (".fast.json", ".md", ".srt"))
-        if j in listed or j.with_name(f".{j.name}.icloud").exists() or j.exists() and not cut_off(j) or not (fj.exists() or md.exists()):
+        try:
+            if j in listed or j.with_name(f".{j.name}.icloud").exists() or j.exists() and not cut_off(j) or not (fj.exists() or md.exists()):
+                continue
+        except OSError:  # a name too long for that, for example
             continue
         fast = read_lecture(fj)
         if fast and (not is_draft(fast) or fast.get("id") in ids or resolve_audio_path(fast.get("audio")) in sounds):

@@ -132,12 +132,28 @@ def gone_for_a_moment(box: Box):
     draft(box)
     night(box)
     gpu(box)
-    before = jobs(box), folders(box)
+    before = sorted(map(str, jobs(box))), folders(box)
     disk_gone(box, env=ENV)
-    same((jobs(box), folders(box)), before, "the job, and its folder on the host")
+    same((sorted(map(str, jobs(box))), folders(box)), before, "the job, and its folder on the host")
     night(box)
     same(state(box), DONE, "with the disk back")
     same(len(box.calls("venv-python")), 1, "times the host did it")
+
+
+@case("remote", "name-used-again")
+def name_used_again(box: Box):
+    "While the host is at work the lecture is deleted, and another recording gets its name. It does not get the first one's words."
+    draft(box)
+    night(box)
+    gpu(box, text={"0": "The words of the first recording."})
+    for f in [*(box.transcripts / "Calculus").iterdir(), *(box.meetings / "Processed/Calculus").iterdir()]:
+        f.unlink()
+    draft(box)
+    night(box)
+    same(state(box), SENT, "the next run sends the new one")
+    gpu(box)
+    night(box)
+    same((state(box), "first recording" in contents(box)[f"{ONE}.md"]), (DONE, False), "and its words")
 
 
 @case("remote", "handoff")

@@ -1,9 +1,10 @@
 """Whatever is being saved when Lectern is stopped, or the disk is full: the lecture stays in the list, and the next run finishes it."""
 import json
 import os
+import re
 import shutil
 
-from bed import Box, case, expect, load_json, same, tone
+from bed import REPO, RUN, Box, case, expect, load_json, same, tone
 from suites import questions, remote, tools
 from suites.nightly import ANSWER, LONG, NEWEST, NIGHT, NOTES_ON, STEM, accurate, course, draft, family, long_draft, named, turn
 
@@ -361,10 +362,55 @@ t.main()''', env=env, ok=None)
     said = box.pipeline(env=env).stdout
     same(("could not finish saving" in said, "FAILED" in said, job.exists(), box.files(box.meetings / "Failed")), (True, False, True, []), f"while the class's folder is away: {said}")
     away.rename(folder)
-    other = box.write("export/Physics week 1.txt", "Speaker 1: Today we define force.\n")
-    report = json.loads(box.pipeline("--import-inbox", other, env=env).stdout)
+    box.write("export/Physics week 1_otter_ai.txt", "Speaker 1  0:03\nToday we define force.\n")
+    report = json.loads(box.pipeline("--import-inbox", "--from", "otter", box.root / "export", env=env).stdout)
     same((report["failed"], len(report["landed"]), box.files(box.inbox)), ([], 1, []), "the report of the next import, and the Inbox")
     same(sorted(p.name for p in box.transcripts.rglob("*.md")), ["Calculus week 1.md", "Physics week 1.md"], "lectures")
+
+
+@case("saving", "two-runs-and-one-name")
+def two_runs(box: Box):
+    "The app imports while the agent works, and all the transcripts have one name. Each becomes a lecture."
+    course(box, words="@match: Calc, MATH101\n")
+    for week in range(1, 9):
+        box.write(f"meetings/Inbox/{week}/Calculus.txt", f"Speaker 1: Week {week} begins.\n")
+        box.json(f"meetings/Inbox/{week}.lectern-import.json", {"title": None, "source": "auto", "transcript": str(box.inbox / f"{week}/Calculus.txt"), "summary": None})
+    run = f"""import json, os, sys, time
+sys.path.insert(0, {str(REPO)!r})
+import transcribe_meetings as t
+real = t.to_disk
+def slow(f):
+    time.sleep(0.05)
+    real(f)
+t.to_disk = slow   # as long as a real lecture takes
+sys.argv[0] = "transcribe_meetings.py"
+sys.exit(t.main())"""
+    env = {**NIGHT, "CLASSIFIER": "rules", "SETTLE_SECONDS": "0", "MODEL_FAST": "v2", "MODEL_ACCURATE": "off"}
+    runs = [box.start([RUN.python, "-c", run, *args], env=env) for args in ((), ("--import-inbox", box.write("export/none.csv", "")))]
+    said = [(r.wait(50), r.said.read_text()) for r in runs]
+    same(sorted(re.search(r"Week \d", p.read_text())[0] for p in (box.transcripts / "Calculus").glob("*.md")), [f"Week {n}" for n in range(1, 9)], f"the lectures; {said}")
+    expect(all("imported text" in text for _, text in said), f"only one of the runs had work, so this shows nothing: {said}")
+
+
+@case("saving", "class-folder-renamed-while-saving")
+def folder_renamed(box: Box):
+    "The class's folder is renamed at the moment a new recording is saved there. The recording is not taken for done."
+    stem = "2026-11-05 14.10 Calculus"
+    course(box)
+    box.plan("fluidaudiocli", {"text": "Today we define the derivative."})
+    tone(box.inbox / f"{stem}.m4a", 3)
+    env = {**NIGHT, "CLASSIFIER": "rules", "SETTLE_SECONDS": "0", "MODEL_FAST": "v2", "MODEL_ACCURATE": "off"}
+    done = box.python('''import transcribe_meetings as t
+real = t.swap
+def swap(*args):
+    t.swap = real
+    (t.TRANSCRIPTS / "Calculus").rename(t.TRANSCRIPTS / "Calc I")
+    real(*args)
+t.swap = swap
+sys.argv[0] = "transcribe_meetings.py"
+t.main()''', env=env, ok=None)
+    same((box.files(box.meetings / "Failed"), [f for f in box.files(box.meetings / "Processed") if f.endswith(".m4a")]), ([f"{stem}.m4a"], []), f"Failed and Processed; {done.stdout}")
+    expect("was renamed or can't be reached" in done.stdout, done.stdout)
 
 
 # In how many parts, so that no case takes much longer than the others.
