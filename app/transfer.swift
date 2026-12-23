@@ -88,10 +88,6 @@ func transferFile(_ path: String) -> String {
     return String(path[folder.upperBound...])
 }
 
-func transferPython() -> String {
-    pipelinePython()
-}
-
 func transferScript() -> URL {
     pipelineDir.appendingPathComponent("transcribe_meetings.py")
 }
@@ -101,8 +97,9 @@ func runTransferPython(_ args: [String]) -> (ok: Bool, output: String, error: St
     guard FileManager.default.fileExists(atPath: script.path) else {
         return (false, "", "transcribe_meetings.py is missing (\(script.path))")
     }
+    guard let py = pipelinePython() else { return (false, "", noPythonYet) }
     let p = Process(), out = Pipe(), err = Pipe()
-    p.executableURL = URL(fileURLWithPath: transferPython())
+    p.executableURL = URL(fileURLWithPath: py)
     p.arguments = [script.path] + args
     var e = env
     e["MEETINGS_DIR"] = meetingsDir.path

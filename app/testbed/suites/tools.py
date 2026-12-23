@@ -601,6 +601,16 @@ def namer_tools(box: Box):
     same([line for line in asked if line.startswith("-m pip")], ["-m pip install -q -U mlx-lm huggingface_hub"], "what was installed")
 
 
+@case("tools", "namer-in-a-venv-of-its-own-python", known="namer.py takes a venv made from the Python it runs on for that Python itself, so Download ends with 'mlx-lm did not install' on a new install")
+def namer_own_python(box: Box):
+    "The naming model's tools are found in a venv made from the very Python that asks, as on every new install."
+    box.run([RUN.python, "-m", "venv", "--without-pip", box.work / "venv"])
+    packages, = (box.work / "venv/lib").glob("python*/site-packages")
+    (packages / "mlx_lm.py").write_text("")
+    put(box.root / NAMER_WEIGHTS, 1_100_000)
+    same(tool(box, "namer.py", "--ready", ok=None, env={"VENV_PYTHON": box.work / "venv/bin/python"}).returncode, 0, "ready")
+
+
 # ---------------------------------------------------------------- cloud clients
 
 KEY = "sk-SECRET-123"

@@ -836,7 +836,7 @@ func namingPreview(_ tokens: [String]) -> String {
 
 /// Download or probe the on-device lecture namer. namer.py finds the Lectern venv.
 func runNamer(_ args: [String]) -> (ok: Bool, output: String, error: String) {
-    let py = pipelinePython()
+    guard let py = pipelinePython() else { return (false, "", noPythonYet) }
     let script = namerScript()
     guard FileManager.default.fileExists(atPath: script.path) else {
         return (false, "", "namer.py is missing (\(script.path))")
@@ -867,7 +867,7 @@ func runNamer(_ args: [String]) -> (ok: Bool, output: String, error: String) {
 
 /// Run models.py (inventory, remove, prune). Cache folders follow FLUIDAUDIO_MODELS and the Hugging Face hub env.
 func runModelsPy(_ args: [String]) -> (ok: Bool, json: [String: Any]?, error: String) {
-    let py = pipelinePython()
+    guard let py = pipelinePython() else { return (false, nil, noPythonYet) }
     let script = modelsScript()
     guard FileManager.default.fileExists(atPath: script.path) else {
         return (false, nil, "models.py is missing (\(script.path))")
@@ -1232,12 +1232,20 @@ func runtimePython() -> String {
     runtimeDir().appendingPathComponent("python/bin/python3").path
 }
 
-/// Lectern's private Python. The system Python is a last resort for in-app tools only.
-func pipelinePython() -> String {
+/// Lectern's private Python, for the tools the app starts itself. Nil while it is not installed: Apple's
+/// /usr/bin/python3 does not stand in for it, because on a Mac without the Command Line Tools that only opens a dialog
+/// which offers to install them. A test copy has no private Python and uses LECTERN_TEST_PYTHON, or Apple's. Empty
+/// means none.
+func pipelinePython() -> String? {
     let runtime = runtimePython()
     if FileManager.default.isExecutableFile(atPath: runtime) { return runtime }
-    return "/usr/bin/python3"
+    guard env["WORK_DIR"] != nil || env["LAUNCH_AGENTS_DIR"] != nil else { return nil }
+    let forTests = env["LECTERN_TEST_PYTHON"] ?? "/usr/bin/python3"
+    return forTests.isEmpty ? nil : forTests
 }
+
+/// Said by a tool that was asked for before the private Python is here.
+let noPythonYet = "Lectern's Python is missing. Lectern downloads it after it opens, which takes a few minutes and needs the network."
 
 func runtimeReady() -> Bool {
     FileManager.default.isExecutableFile(atPath: runtimePython())
@@ -1704,8 +1712,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let next = slots.filter { $0.start > now }.min { $0.start < $1.start }
             let asks = UserDefaults.standard.bool(forKey: "reminderOn") && next != nil
                 ? ", asks at \(stamp(next!.start.addingTimeInterval(reminderFrom), "HH:mm"))" : ""
-            return (isRecording ? recordingCaption() : "", status, next.map { $0.label + asks } ?? "")
+            return (isRecording ? recordingCaption() : "", message, next.map { $0.label + asks } ?? "")
         }
+        w.passMessage = { [unowned self] in self.status.localizedCaseInsensitiveContains("accurate pass") ? self.status : "" }
         w.upcomingSlots = { [unowned self] in
             let now = Date()
             // A class that is over has nothing left to record. It is missed or it is in Lectures.
@@ -1714,7 +1723,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.classScan = { [unowned self] in self.classScan() }
         w.timetable = { [unowned self] in self.timetableSlots() }
         w.recordingSlot = { [unowned self] in self.isRecording ? self.recordingSlot ?? self.recordingEventSlot() : nil }
-        w.liveLevel = { [unowned self] in self.recorder?.averagePower ?? self.systemRecorder?.averagePower ?? -160 }
+        w.liveLevel = { [unowned self] in self.recorder?.takeLevel() ?? self.systemRecorder?.takeLevel() ?? -160 }
         w.liveClass = { [unowned self] in
             guard self.isRecording else { return LiveClass() }
             let draft = self.readLiveDraft()
@@ -2335,6 +2344,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         runtimeInstallFailed = false
         _ = runInstaller(pipelineDir.appendingPathComponent("install-runtime.sh"), done: { [unowned self] ok in
             self.runtimeInstallFailed = !ok
+            if self.status == noPythonYet { self.status = "" }   // now it is here, or the line below says why not
             if ok {
                 let notes = refreshPipelineAgents()
                 if self.status.isEmpty, !notes.isEmpty { self.status = notes.joined(separator: " ") }
@@ -3799,7 +3809,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case MenuBarPref.problemID:
                 let problem = m.addItem(withTitle: "⚠  " + problemMenuTitle(),
                                         action: #selector(showStatus), keyEquivalent: "")
-                problem.toolTip = status
+                problem.toolTip = message
             case MenuBarPref.openID:
                 m.addItem(withTitle: "Open Lectern", action: #selector(showStatus), keyEquivalent: "")
             case MenuBarPref.quitID:
@@ -4402,6 +4412,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refresh()
     }
 
+    /// What Today and the menu bar say: `status`, or that Voice Isolation is on while a microphone records. That is
+    /// not put into `status`, where it would keep out worse news.
+    private var message: String { MicMode.shown(status, isolated: recorder != nil && MicMode.current == .voiceIsolation) }
+
     /// Sidecar beside the audio: `lecture.m4a` → `lecture.marks.json`.
     private func marksURL(for audio: URL) -> URL {
         audio.deletingPathExtension().appendingPathExtension("marks.json")
@@ -4738,7 +4752,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// mic, a failed save and a recording cut short by the lid would otherwise go unnoticed. A running accurate pass
     /// is progress, not a warning.
     private var statusIsProblem: Bool {
-        let s = status
+        let s = message
         guard !s.isEmpty else { return false }
         if s.contains("stopped because") { return true }
         if s.hasPrefix("Saved") { return false }
@@ -4753,7 +4767,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let needles = [
             "unsaved recording", "access denied", "needs permission", "No microphone",
             "Microphone stopped", "Could not", "No app is open", "Pick an app to record",
-            "No audio is reaching", "No audio is playing", "FAILED", "failed",
+            "No audio is reaching", "No audio is playing", "Voice Isolation is on", "FAILED", "failed",
             "did not install", "Python is missing", "transcriber is missing",
             "no app available", "System audio stopped",
         ]
@@ -4762,12 +4776,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Short status-menu title. The full sentence stays in the window.
     private func problemMenuTitle() -> String {
-        let s = status
+        let s = message
         if s.contains("unsaved recording") { return "Unsaved recordings…" }
         if s.hasPrefix("Microphone access denied") { return "Microphone access needed" }
         if s.hasPrefix("System audio needs permission") { return "System audio access needed" }
         if s == "No microphone found" { return "No microphone found" }
         if s.hasPrefix("Microphone stopped") { return "Microphone stopped" }
+        if s == MicMode.warning { return "Voice Isolation is on" }
         if s.hasPrefix("Could not start recording") { return "Could not start recording" }
         if s.hasPrefix("Could not list apps") { return "Could not list apps" }
         if s.hasPrefix("No app is open") { return "No app to record" }
@@ -4894,8 +4909,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             return
         }
+        guard let py = pipelinePython() else {
+            status = noPythonYet
+            statusWindowCache?.noteChange()
+            return
+        }
         let p = Process()
-        let py = pipelinePython()
         p.executableURL = URL(fileURLWithPath: py)
         p.arguments = [script.path, "--nightly", "--force"]
         // The nightly agent's settings (Claude, the folder, advanced values), so a run by hand does what it would.
@@ -5043,6 +5062,6 @@ extension App {
     }
 }
 
-_ = uitestStayOutOfTheWay()         // only in a test run
+stayingOutOfTheWay = uitestStayOutOfTheWay()         // only in a test run
 app.setActivationPolicy(.regular)   // Dock app; the mic stays in the menu bar
 app.run()

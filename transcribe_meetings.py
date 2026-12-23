@@ -24,6 +24,7 @@ import array
 import contextlib
 import ctypes
 import difflib
+import errno
 import fcntl
 import filecmp
 import glob
@@ -4473,6 +4474,12 @@ def _process_text_import(transcript: Path, summary: Path | None = None, title: s
     return md
 
 
+def closed_by_macos(e: OSError) -> str:
+    """What to do when macOS privacy keeps a folder closed. Any other fault is one Full Disk Access does not help."""
+    return (" Give Full Disk Access to Lectern's Python in System Settings → Privacy & Security."
+            if e.errno == errno.EPERM else "")
+
+
 def inbox_entries() -> list[Path]:
     """Inbox files, or an empty list when macOS blocks iCloud Drive for this Python."""
     try:
@@ -7035,6 +7042,9 @@ def write_index() -> None:
     Other tools read this instead of walking folders. Extra keys already in the file stay."""
     try:
         TRANSCRIPTS.mkdir(parents=True, exist_ok=True)
+        # macOS can refuse to list the folder and still let us write into it. rglob() in index_lectures() keeps
+        # quiet about that, and the catalog would lose every lecture. This raises, and the old catalog stays.
+        os.scandir(TRANSCRIPTS).close()
         path = TRANSCRIPTS / "index.json"
         try:
             previous = json.loads(path.read_text()) if path.is_file() else {}
@@ -7784,8 +7794,13 @@ def main() -> int:
         return 0
     if "--preview-import" in sys.argv or "--import-inbox" in sys.argv:
         return transfer_cli(sys.argv[1:])
-    for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
-        d.mkdir(parents=True, exist_ok=True)
+    try:
+        for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
+            d.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        log(("accurate pass skipped: " if "--nightly" in sys.argv else "") + f"cannot make {e.filename}: {e.strerror}."
+            + (closed_by_macos(e) or " Is its disk connected, and may you write to it?"))
+        return 1
     if not FLUIDAUDIO.exists():
         log(f"FluidAudio CLI not found at {FLUIDAUDIO}; run install.sh")
         return 1
@@ -7926,6 +7941,13 @@ def main() -> int:
         write_index()
         return 0
     if is_nightly:
+        try:
+            os.scandir(TRANSCRIPTS).close()
+        except OSError as e:
+            # Closed looks like empty from here. The pass would throw away what a GPU host or a cloud client has
+            # finished, as if somebody had deleted those drafts.
+            log(f"accurate pass skipped: cannot read {TRANSCRIPTS}: {e.strerror}.{closed_by_macos(e)}")
+            return 1
         asked_again()  # what was asked for up to here is this run
         status = nightly(force, audio_dirs, limit)
         write_index()

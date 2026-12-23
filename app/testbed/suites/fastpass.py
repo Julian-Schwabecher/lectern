@@ -6,6 +6,7 @@ import os
 import plistlib
 import re
 import shutil
+import stat
 import struct
 import threading
 import time
@@ -978,6 +979,44 @@ def catalog(box: Box):
     box.write("meetings/Transcripts/index.json", '{"lectures": [')
     go(box, accurate="cohere2")
     same(load_json(box.transcripts / "index.json")["lectures"], want, "the catalog made anew")
+
+
+@case("fastpass", "catalog-of-a-closed-folder")
+def catalog_of_a_closed_folder(box: Box):
+    "When macOS does not let the run read Transcripts, index.json keeps the lectures it lists, and the log says why."
+    box.json("meetings/Transcripts/Physics/2026-10-01 09.00 Physics.json", {"class": "Physics", "engine": "cohere-asr", "turns": []})
+    go(box, classes={"Physics": ""})
+    before = load_json(box.transcripts / "index.json")
+    same([r["stem"] for r in before["lectures"]], ["2026-10-01 09.00 Physics"], "the catalog of the open folder")
+    box.transcripts.chmod(0o300)   # as macOS does it: no reading, but a new file may be written
+    try:
+        said = go(box, classes={"Physics": ""})
+    finally:
+        box.transcripts.chmod(0o755)
+    same(load_json(box.transcripts / "index.json"), before, "the catalog of the closed folder")
+    expect("could not write" in said.stdout and "index.json" in said.stdout, said.stdout)
+
+
+@case("fastpass", "closed-meetings-folder", args=(True,))
+@case("fastpass", "unplugged-meetings-folder", args=(False,))
+def meetings_folder_out_of_reach(box: Box, closed: bool):
+    "A Meetings folder nothing can be made in gives one line that says what to do, and Full Disk Access only where that helps."
+    disk = box.root / "disk"
+    disk.mkdir()
+    # Without its disk, the folder would have to be made in /Volumes, where only the system may.
+    if closed:
+        os.chflags(disk, stat.UF_IMMUTABLE)
+    else:
+        disk.chmod(0o555)
+    try:
+        done = go(box, MEETINGS_DIR=str(disk / "Meetings"), ok=False)
+    finally:
+        os.chflags(disk, 0)
+        disk.chmod(0o755)
+    said = (done.stdout + done.stderr).strip().splitlines()
+    same(len(said), 1, f"lines: {said}")
+    expect(f"cannot make {disk}/Meetings" in said[0], said[0])
+    same("Full Disk Access" in said[0], closed, said[0])
 
 
 @case("fastpass", "course-folder")

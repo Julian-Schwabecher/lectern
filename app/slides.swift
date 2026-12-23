@@ -161,7 +161,7 @@ func chooseSlideDecks() -> [URL] {
 }
 
 func refreshLectureSlides(_ json: URL) -> (ok: Bool, error: String) {
-    let py = pipelinePython()
+    guard let py = pipelinePython() else { return (false, noPythonYet) }
     guard FileManager.default.fileExists(atPath: script.path) else {
         return (false, "transcribe_meetings.py is missing")
     }
