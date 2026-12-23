@@ -639,6 +639,43 @@ def namer_tools(box: Box):
     same([line for line in asked if line.startswith("-m pip")], [f"-m pip install -q -c {REPO / 'accurate-tools.txt'} mlx-lm huggingface_hub"], "what was installed")
 
 
+@case("tools", "namer-in-a-venv-of-its-own-python")
+def namer_own_python(box: Box):
+    "The naming model's tools are found in a venv made from the very Python that asks, as on every new install."
+    box.run([RUN.python, "-m", "venv", "--without-pip", box.work / "venv"])
+    packages, = (box.work / "venv/lib").glob("python*/site-packages")
+    (packages / "mlx_lm.py").write_text("")
+    put(box.root / NAMER_WEIGHTS, 1_100_000)
+    same(tool(box, "namer.py", "--ready", ok=None, env={"VENV_PYTHON": box.work / "venv/bin/python"}).returncode, 0, "ready")
+
+
+@case("tools", "namer-venv-cut-off")
+def namer_cut_venv(box: Box):
+    "A venv that was cut off before pip was in it is made again by Download, and one with pip is kept."
+    python, venv = script(box, "made/python", FETCHES), box.work / "venv/bin/python"
+    script(box, "work/runtime/python/bin/python3", f'#!/bin/sh\necho "$@" >> "$HOME/made"\ncp "{python}" "$3/bin/python"\n')
+    put(box.root / NAMER_WEIGHTS, 1_100_000)
+    for pip, wanted in ((False, [f"-m venv {box.work / 'venv'} --clear"]), (True, [])):
+        script(box, "work/venv/bin/python", '#!/bin/sh\ncase "$*" in *"import mlx_lm"*) [ -e "$HOME/lm" ];; *pip*) : > "$HOME/lm";; esac\n')
+        if pip:
+            script(box, "work/venv/bin/pip", "#!/bin/sh\n")
+        for log in ("made", "lm"):
+            (box.home / log).unlink(missing_ok=True)
+        done = tool(box, "namer.py", "--download", ok=None, env={"VENV_PYTHON": venv, "GETS": box.root / "none"})
+        made = (box.home / "made").read_text().splitlines() if (box.home / "made").exists() else []
+        same((done.returncode, done.stderr, made), (0, "", wanted), f"exit, complaints and new venvs with{'' if pip else 'out'} pip")
+
+
+@case("tools", "naming-model-cut-off")
+def naming_cut_off(box: Box):
+    "A naming model whose download was stopped takes room and can be removed, but does not count as downloaded."
+    item = lambda: next(it for it in json.loads(tool(box, "models.py", "inventory", "--json").stdout)["items"] if it["role"] == "Lecture naming")   # noqa: E731
+    put(box.root / NAMER_WEIGHTS.split("/snapshots")[0] / "blobs/abc.part", 3_000_000)
+    same([item()[k] for k in ("size", "can_remove", "complete")], ["3.0 MB", True, False], "with half of it here")
+    put(box.root / NAMER_WEIGHTS, 1_100_000)
+    same(item()["complete"], True, "with all of it here")
+
+
 # ---------------------------------------------------------------- cloud clients
 
 KEY = "sk-SECRET-123"

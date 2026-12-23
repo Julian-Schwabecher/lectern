@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import array
+import json
 import os
 import plistlib
 import re
@@ -648,6 +649,20 @@ def naming_tools(box: Box):
         same(status(box)[-1], "accurate waits", f"... with a GPU machine in the night job, which does the drafts whatever {setup} says")
 
 
+@case("fastpass", "topic-beside-a-stopped-install")
+def topic_half_installed(box: Box):
+    "After an install of the overnight tools that was stopped, a naming model that is here still names lectures, and nothing is added to those tools."
+    venv = box.write("venv/bin/python", f'#!/bin/zsh -f\nexec "{FAKES}/bin/venv-python" "$@"\n')
+    venv.chmod(0o755)
+    box.write("venv/.installing", "")
+    box.plan("venv-python", {"print": {"--topic": "Chain rule practice"}})
+    box.plan("fluidaudiocli", {"text": "Today we practise the chain rule on many examples together."})
+    drop(box)
+    go(box, NAMER="1", VENV_PYTHON=venv)
+    same((tree(box), [c["argv"][1:] for c in box.calls("venv-python")]),
+         (sorted([f"Processed/Calculus/{REC}.m4a", *made(f"Calculus/{REC} – Chain rule practice")]), [["--topic"]]), "the Meetings folder, and how the namer was asked")
+
+
 UNICODE = "2026-11-04 14.10 線形代数 – Räume & “Körper” 🎲"
 
 
@@ -924,6 +939,19 @@ def no_model(box: Box):
     same(on_battery(), [], "the reason once no recording waits")
 
 
+@case("fastpass", "model-gone-halfway")
+def model_gone(box: Box):
+    "When the model goes missing between two recordings the second waits, and the accurate pass is woken for the first."
+    models_here(box)
+    drop(box)
+    drop(box, "2026-11-05 14.10 Calculus.m4a")
+    box.plan("fluidaudiocli", {"text": TALK})
+    once = f'[[ $1 == transcribe && -e {box.root}/once ]] && {{ rm -rf {box.root}/fluid-models/parakeet-tdt-0.6b-v2; print -u2 "Model file not found"; exit 1 }}; [[ $1 == transcribe ]] && touch {box.root}/once'
+    go(box, accurate="cohere2", FLUIDAUDIO_BIN=fluid(box, once), **OFFLINE)
+    same((sum(f.startswith("Inbox/") for f in tree(box)), sum(f.startswith("Processed/") for f in tree(box)), [c["argv"][0] for c in box.calls("launchctl")]),
+         (1, 1, ["kickstart"]), "recordings that wait, that are done, and the accurate pass")
+
+
 @case("fastpass", "unreadable-files")
 def unreadable(box: Box):
     "An empty file, a cut-off one and one that is no sound go to Failed, each reported once and none over an older one, and the good one is still done."
@@ -1135,6 +1163,23 @@ def moved_import(box: Box):
     go(box)
     same([f for f in tree(box) if f.startswith("Inbox/")], [], "what is left in the Inbox")
     expect("derivative of a function" in "".join(p.read_text() for p in box.transcripts.rglob("*Week 1*.md")), "no lecture: " + str(tree(box)))
+
+
+@case("fastpass", "text-import-before-the-folder")
+def import_before_the_folder(box: Box):
+    "A text that is imported before anyone has chosen the recordings folder waits in the Inbox, and becomes a lecture in the folder that is chosen."
+    box.write("export/Week 1.vtt", "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nToday we define the derivative of a function at a point.\n")
+    first = box.root / "first folder"
+    report = json.loads(box.pipeline("--import-inbox", "--later", "--from", "word", box.root / "export", env={"MEETINGS_DIR": first}).stdout)
+    same([(row["title"], row["text_only"]) for row in report["landed"]], [("Week 1", True)], "what landed")
+    waiting = box.files(first)
+    same(waiting, ["Inbox/Week 1.lectern-import.json", "Inbox/Week 1.vtt"], "the first folder")
+    for f in waiting:   # as the app does when the answer is another folder
+        (first / f).rename(box.inbox / Path(f).name)
+    go(box)
+    same([f for f in tree(box) if f.startswith("Inbox/")], [], "what is left in the Inbox")
+    expect("derivative of a function" in "".join(p.read_text() for p in box.transcripts.rglob("*Week 1*.md")), "no lecture: " + str(tree(box)))
+    same(box.files(first), [], "what is left in the first folder")
 
 
 @case("fastpass", "text-import-from-a-closed-folder")

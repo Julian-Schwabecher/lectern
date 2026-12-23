@@ -7357,3 +7357,353 @@ MW 11:00 AM - 12:30 PM
 4-158
 -----
 TR 15:30-17:00 CMS100
+=====
+## A term over the list, and a total under it
+Fall 2026
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Programming
+TR 11:00 AM - 12:15 PM
+TECH 144
+ENGL 1101 English Composition
+Fri 1:00 PM - 2:30 PM
+Total credits: 10
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+F 13:00-14:30 ENGL1101
+=====
+## Rooms over the classes, under a heading
+Fall 2026 Schedule
+TECH 144
+MATH 1300
+MWF 9:00 AM - 9:50 AM
+ENG 1010
+CS 1331
+TR 11:00 AM - 12:15 PM
+SCI 205
+ENGL 1101
+Fri 1:00 PM - 2:30 PM
+-----
+MWF 9:00-9:50 MATH1300 @ TECH 144
+TR 11:00-12:15 CS1331 @ ENG 1010
+F 13:00-14:30 ENGL1101 @ SCI 205
+=====
+## A room under its time, and one beside it
+MATH 1300
+MWF 9:00 AM - 9:50 AM
+SCI 205
+CS 1331
+TR 11:00 AM - 12:15 PM TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## Two pages printed by a browser
+9/14/26, 3:12 PM My Class Schedule
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+https://student.example.edu/schedule 1/2
+9/14/26, 3:12 PM My Class Schedule
+Hall 1130
+CS 1331 Programming
+TR 11:00 AM - 12:15 PM
+TECH 144
+https://student.example.edu/schedule 2/2
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## Two pages with the same head
+Example University
+Jane Doe Student ID 1234567
+Fall 2026 Class Schedule
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+CS 1331 Programming
+Page 1 of 2
+Example University
+Jane Doe Student ID 1234567
+Fall 2026 Class Schedule
+TR 11:00 AM - 12:15 PM
+TECH 144
+ENGL 1101 English Composition
+Fri 1:00 PM - 2:30 PM
+SCI 205
+Page 2 of 2
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+F 13:00-14:30 ENGL1101 @ SCI 205
+=====
+## An empty line after every line, and a button
+PHYS 110
+
+TR 11:00 AM - 12:15 PM
+
+SCI 205
+
+MATH 1300
+
+MWF 9:00 AM - 9:50 AM
+
+TECH 144
+Print
+-----
+TR 11:00-12:15 PHYS110 @ SCI 205
+MWF 9:00-9:50 MATH1300 @ TECH 144
+=====
+## A date over the classes of one day
+Schedule for September 15, 2026
+9:00-9:50 MATH 1300 Hall 1130
+11:00-12:15 CS 1331 TECH 144
+-----
+T 9:00-9:50 MATH1300 @ Hall 1130
+T 11:00-12:15 CS1331 @ TECH 144
+=====
+## First a class whose subject Lectern doesn't know
+Total Quality Management 301
+TR 9:00-9:50
+SCI 205
+MATH 1300
+MWF 9:00-9:50
+Hall 1130
+CS 1331
+TR 11:00-12:15
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## The same class last
+MATH 1300
+MWF 9:00-9:50
+Hall 1130
+CS 1331
+TR 11:00-12:15
+TECH 144
+Total Quality Management 301
+TR 9:00-9:50
+SCI 205
+-----
+MWF 9:00-9:50 MATH1300 @ Hall 1130
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## Classes without a code, with their credits
+Calculus, 3 credits
+MWF 9:00-9:50
+Hall 1130
+Physics, 4 credits
+TR 11:00-12:15
+SCI 205
+-----
+-
+=====
+## Banner's detail schedule for a class on one day, whose teacher is called Sun
+Artificial Intelligence - CS 4100 - 001
+Associated Term:	Fall 2026
+CRN:	10234
+Assigned Instructor:	Wei Sun
+Credits:	3.000
+Scheduled Meeting Times
+Type	Time	Days	Where	Date Range	Schedule Type	Instructors
+Class	6:00 pm - 8:45 pm	W	Olin Hall 192	Aug 24, 2026 - Dec 11, 2026	Lecture	Wei Sun (P)
+-----
+W 18:00-20:45 CS4100 @ Hall 192
+=====
+## The same teacher on a line of their own
+CS 410 - Artificial Intelligence
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+4711
+001
+Lecture
+Tu 6:00PM - 8:45PM
+Olin Hall 192
+W. Sun
+08/24/2026 - 12/11/2026
+MATH 221 - Linear Algebra
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+4712
+002
+Lecture
+MoWeFr 9:00AM - 9:50AM
+Olin Hall 110
+Ann Smith
+08/24/2026 - 12/11/2026
+-----
+T 18:00-20:45 CS410 @ Hall 192
+MWF 9:00-9:50 MATH221 @ Hall 110
+=====
+## Teachers called Thu and Sun under the headings of the days
+Monday
+MATH 101 9:00-9:50 SCI 205 Thu Nguyen
+CS 101 11:00-11:50 SCI 210 Wei Sun
+Wednesday
+MATH 101 9:00-9:50 SCI 205 Nguyen, Thu
+CS 101 11:00-11:50 SCI 210 Sun, Wei
+-----
+MW 9:00-9:50 MATH101 @ SCI 205
+MW 11:00-11:50 CS101 @ SCI 210
+=====
+## The last class of Wednesday is the first of Friday, and Lectern doesn't know its subject
+Monday
+CS 101
+9:00 AM - 9:50 AM
+ENG 101
+11:00 AM - 11:50 AM
+
+Wednesday
+CS 101
+9:00 AM - 9:50 AM
+ENG 101
+11:00 AM - 11:50 AM
+
+Friday
+ENG 101
+11:00 AM - 11:50 AM
+-----
+MW 9:00-9:50 CS101
+MWF 11:00-11:50 ENG101
+=====
+## The same with its room behind the time
+Tuesday
+BIOL 201
+8:00-9:15, Science 110
+NUR 210
+10:00-11:15, Health 204
+Thursday
+NUR 210
+10:00-11:15, Health 204
+BIOL 201
+13:00-14:15, Science 110
+-----
+T 8:00-9:15 BIOL201 @ Science 110
+TR 10:00-11:15 NUR210 @ Health 204
+R 13:00-14:15 BIOL201 @ Science 110
+=====
+## A class with Final in its title, and rooms like classes beside the times
+MATH 101 Calculus I
+MWF 9:00-9:50 SCI 205
+CS 499 Final Year Project
+MW 14:00-15:15 LIB 320
+EDUC 320 Tests and Measurement
+TR 11:00-12:15 HUM 114
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+MW 14:00-15:15 CS499 @ LIB 320
+TR 11:00-12:15 EDUC320 @ HUM 114
+=====
+## Classes in two pieces, their rooms in one
+BIO 101
+MW 9:00 AM - 9:50 AM
+SCI238
+ENG 101
+MW 10:00 AM - 10:50 AM
+HUM114
+MATH 120
+TR 11:00 AM - 12:15 PM
+SCI305
+ART 110
+TR 1:00 PM - 2:15 PM
+FAB120
+-----
+MW 9:00-9:50 BIO101 @ ?
+MW 10:00-10:50 ENG101 @ ?
+TR 11:00-12:15 MATH120 @ ?
+TR 13:00-14:15 ART110 @ ?
+=====
+## The same with the times first
+Monday
+9:00 AM - 9:50 AM
+ENG 101
+HUM114
+11:00 AM - 12:15 PM
+MATH 120
+SCI305
+Tuesday
+1:00 PM - 2:15 PM
+ART 110
+FAB120
+-----
+M 9:00-9:50 ENG101 @ ?
+M 11:00-12:15 MATH120 @ ?
+T 13:00-14:15 ART110 @ ?
+=====
+## Classes in one piece stay classes
+Tuesday
+MATH120
+9:30-10:45
+ART110
+1:00-2:15
+Thursday
+ART110
+1:00-2:15
+Friday
+MATH120
+9:30-10:45
+-----
+TF 9:30-10:45 MATH120
+TR 13:00-14:15 ART110
+=====
+## Lecture theatres with one digit
+Operating Systems
+SPAN 116
+Monday, Friday 4:30 pm-5:25 pm
+LT9
+Principles of Accounting
+INT 746
+Tuesday, Thursday 10:10 am-11:05 am
+LT3
+-----
+MF 16:30-17:25 SPAN116 @ ?
+TR 10:10-11:05 INT746 @ ?
+=====
+## Recreation is a subject, and four digits are no section
+MED 8829
+W 5:30PM - 6:15PM
+Room 495
+
+REC 7391
+T 11:00AM - 12:30PM
+Room 218
+-----
+W 17:30-18:15 MED8829 @ Room 495
+T 11:00-12:30 REC7391 @ Room 218
+=====
+## The same rooms in one piece
+MATH 101 Calculus I
+MWF 9:00-9:50 SCI205
+CS 499 Final Year Project
+MW 14:00-15:15 LIB320
+ENG 320 Tests and Measurement
+TR 11:00-12:15 HUM114
+-----
+MWF 9:00-9:50 MATH101 @ ?
+MW 14:00-15:15 CS499 @ ?
+TR 11:00-12:15 ENG320 @ ?
+=====
+## Classes in one piece beside the times, under the name of the student's programme
+BSCS 21 First Year
+MWF 9:00-9:50 GEC101 SCI 205
+TR 11:00-12:15 GEC102 SCI 210
+-----
+MWF 9:00-9:50 GEC101 @ SCI 205
+TR 11:00-12:15 GEC102 @ SCI 210
+=====
+## The same without their rooms
+BSCS 21 First Year
+MWF 9:00-9:50 GEC101
+TR 11:00-12:15 GEC102
+-----
+MWF 9:00-9:50 GEC101
+TR 11:00-12:15 GEC102
+=====
+## The days behind the time, before the teacher, under a day of its own
+Monday
+9:00-9:50 MATH 101 MWF Smith
+11:00-11:50 CS 101 MWF Jones
+-----
+MWF 9:00-9:50 MATH101
+MWF 11:00-11:50 CS101

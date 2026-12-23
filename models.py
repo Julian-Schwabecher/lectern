@@ -382,6 +382,7 @@ def _accurate_repos_in_use(accurate: str, host: str) -> set[str]:
 def inventory(fast: str | None = None, accurate: str | None = None,
               diarizer: str | None = None, host: str | None = None) -> dict:
     """Downloaded Lectern models, with size and whether the current choice still needs them."""
+    import namer
     cat = load_catalog() or {}
     fast_now, acc_now = _choice_ids(fast, accurate)
     diarizer = (diarizer or os.environ.get("DIARIZER") or "pyannote").strip() or "pyannote"
@@ -408,6 +409,7 @@ def inventory(fast: str | None = None, accurate: str | None = None,
             "size": format_bytes(size),
             "path": str(path),
             "can_remove": optional or not in_use,
+            "complete": not optional or namer.weights_present(item_id[3:]),   # its download may have been cut off
         })
 
     fast_names = {m["id"]: m.get("name") or m["id"] for m in cat.get("fast") or []}
@@ -682,6 +684,7 @@ def check() -> None:
         assert by_id["hf:mlx-community/Qwen3-0.6B-4bit"]["role"] == "Lecture naming"
         assert by_id["hf:mlx-community/Qwen3-0.6B-4bit"]["status"] == "In use"
         assert by_id["hf:mlx-community/Qwen3-0.6B-4bit"]["can_remove"]
+        assert not by_id["hf:mlx-community/Qwen3-0.6B-4bit"]["complete"]   # 4000 bytes are no model
         assert "hf:intfloat/multilingual-e5-small" not in by_id
         try:
             remove_model("draft:v2")

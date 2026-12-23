@@ -618,6 +618,8 @@ func setMeetingsDirectory(_ url: URL) {
 func makeMeetingsFolders(_ dir: URL) -> (made: [URL], problem: String?) {
     let fm = FileManager.default
     var made: [URL] = []
+    // Making a folder for it would fail with "permission denied".
+    if !diskIsConnected(dir) { return ([], "The disk “\(dir.standardizedFileURL.pathComponents[2])” is not connected. Connect it, or choose another folder.") }
     do {
         for url in [dir] + meetingsFolders.map({ dir.appendingPathComponent($0) }) where !fm.fileExists(atPath: url.path) {
             try fm.createDirectory(at: url, withIntermediateDirectories: true)
@@ -1120,7 +1122,7 @@ private func setNightlyWake(_ on: Bool, _ run: (_ tool: String, _ args: [String]
     return done.err.isEmpty ? "osascript exited \(done.status)" : done.err
 }
 
-func applySetup(_ raw: Setup, attemptWake: Bool) -> [String] {
+func applySetup(_ raw: Setup) -> [String] {
     var s = normalizedSetup(raw)
     s.completed = raw.completed
     let dir = expandPath(s.meetingsDir)
@@ -1131,10 +1133,6 @@ func applySetup(_ raw: Setup, attemptWake: Bool) -> [String] {
     notes.append(contentsOf: writeWordLists(s, root: dir))
     if !s.fastModel.isEmpty && !s.accurateModel.isEmpty {
         writeModelChoice(fast: s.fastModel, accurate: s.accurateModel, level: s.modelLevel.isEmpty ? nil : s.modelLevel)
-    }
-    if attemptWake {
-        let err = setNightlyWake(s.overnight == "wake")
-        if !err.isEmpty { notes.append(s.overnight == "wake" ? "The 1:30 wake was not set (\(err))." : "This Mac still wakes at 1:30 (\(err)).") }
     }
     writeSetup(s)
     return notes
@@ -1204,6 +1202,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     var roomFor: (_ fast: String, _ accurate: String) -> Int64 = downloadRoom
     var memoryGB: () -> Int = machineMemoryGB
     var wakesNow: () -> Bool? = wakeIsSet
+    var cloudClients: () -> CloudStore = loadCloudStore
     /// The self-test counts these: AppKit reports no close for a window that was never shown.
     lazy var closeWindow: () -> Void = { [unowned self] in self.window.close() }
 
@@ -1464,7 +1463,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     /// The scenes that are true with these answers.
     private var scenes: [Int] {
-        let night = setup.accurateModel != "off" && (setup.overnight != "skip" || !setup.host.isEmpty)
+        let night = cloudClients().accurate != nil || setup.accurateModel != "off" && !skipsNight
         return (0..<TourScene.count).filter { $0 != TourScene.overnight || night }
     }
 
@@ -1743,6 +1742,12 @@ extension OnboardingWindow {
         }
         body.addArrangedSubview(wrap("A model turns speech into text. The highlighted one is recommended for this Mac."))
         addChoiceCard(modelRows(catalog, recommended: recommendedPair(catalog, host: setup.host, gb: memoryGB())))
+        // The choice is for this Mac. A cloud client keeps the pass it was given.
+        let cloud = cloudClients()
+        func client(_ id: String?, _ does: String) -> String? { id.map { id in "\(cloud.clients.first { $0.id == id }?.name ?? "A cloud client") \(does)" } }
+        if case let sent = [client(cloud.draft, "writes the draft"), client(cloud.accurate, "makes the accurate version")].compactMap({ $0 }), !sent.isEmpty {
+            body.addArrangedSubview(wrap("\(sent.joined(separator: " and ")), so the sound of every lecture goes there, whatever you pick here. Change that in Settings → Models, under Cloud clients."))
+        }
         if wakeHelps || wakeOn {
             let toggle = NSSwitch()
             toggle.state = wantsWake ? .on : .off
@@ -1771,8 +1776,10 @@ extension OnboardingWindow {
             : "Lectern has more models to choose from.")
     }
 
+    /// Fast drafts only, from More settings…: this Mac makes no overnight version, whichever model is saved for it.
+    private var skipsNight: Bool { setup.overnight == "skip" && setup.host.isEmpty }
     /// The overnight version is made on this Mac, or the draft waits for the night.
-    private var wakeHelps: Bool { (setup.accurateModel != "off" && setup.host.isEmpty) || setup.when == "overnight" }
+    private var wakeHelps: Bool { (setup.accurateModel != "off" && setup.host.isEmpty && !skipsNight) || setup.when == "overnight" }
 
     private func missingSpace() -> String? {
         let need = roomFor(setup.fastModel, setup.accurateModel), free = freeBytes()
@@ -1801,7 +1808,7 @@ extension OnboardingWindow {
             if size > 0 { text += " About \(roundedSize(size))." }
             return ChoiceRow(title: name, detail: text, symbol: isRecommended(fast, accurate) ? "star.fill" : "waveform",
                              color: isRecommended(fast, accurate) ? lecternAmber : .systemIndigo,
-                             on: setup.fastModel == fast && setup.accurateModel == accurate, tinted: isRecommended(fast, accurate),
+                             on: setup.fastModel == fast && setup.accurateModel == accurate && !skipsNight, tinted: isRecommended(fast, accurate),
                              click: { [weak self] in self?.applyModels(fast: fast, accurate: accurate) })
         }
         var pairs: [(fast: String, accurate: String)] = [(recommended.fast, recommended.accurate)]
@@ -1812,8 +1819,8 @@ extension OnboardingWindow {
         for (i, pair) in pairs.enumerated() where !pairs[..<i].contains(where: { $0 == pair }) { rows.append(row(pair.fast, pair.accurate)) }
         let fast = setup.fastModel.isEmpty ? recommended.fast : setup.fastModel
         rows.append(ChoiceRow(title: "Draft only",
-                              detail: "The quick draft after class, nothing overnight. About \(roundedSize(downloadTotal(fast: fast, accurate: "off"))).",
-                              symbol: "hare.fill", color: .systemGray, on: setup.accurateModel == "off",
+                              detail: "The quick draft after class, nothing overnight\(cloudClients().accurate == nil ? "" : " on this Mac"). About \(roundedSize(downloadTotal(fast: fast, accurate: "off"))).",
+                              symbol: "hare.fill", color: .systemGray, on: setup.accurateModel == "off" || skipsNight,
                               click: { [weak self] in self?.applyModels(fast: fast, accurate: "off") }))
         return rows
     }
@@ -1971,20 +1978,20 @@ extension OnboardingWindow {
         }
         if !host.isEmpty {
             body.addArrangedSubview(wrap("\(host) runs the accurate pass, so this Mac can sleep after it sends the file. The draft still waits for 1:00–7:00 on this Mac."))
-            choice("Don't wake this Mac", "The draft runs when you leave it open overnight.",
+            choice("Don't wake this Mac", "Lectern sets no wake. The draft runs on a night this Mac is left awake and plugged in.",
                    on: setup.overnight != "wake", action: #selector(pickOvernight(_:)), tag: 0)
-            choice("Wake it at 1:30", "So the draft runs even if the lid is shut. This replaces any other scheduled wake, and macOS asks for your password.",
+            choice("Wake it at 1:30", "Lectern then keeps this Mac awake until the work is done, if it is plugged in. Leave the lid open to be sure. This replaces any other scheduled wake, and macOS asks for your password.",
                    on: setup.overnight == "wake", action: #selector(pickOvernight(_:)), tag: 1)
             return
         }
         if accurateOff {
-            body.addArrangedSubview(wrap("The draft is set to run overnight, between 1:00 and 7:00, and only while plugged in. A sleeping Mac doesn't transcribe."))
+            body.addArrangedSubview(wrap("The draft is set to run overnight, between 1:00 and 7:00, and only while plugged in. A sleeping Mac can miss it."))
         } else {
-            body.addArrangedSubview(wrap("The accurate pass runs on this Mac between 1:00 and 7:00, and only while it is plugged in. A sleeping Mac doesn't transcribe. One night awake and plugged in clears a backlog."))
+            body.addArrangedSubview(wrap("The accurate pass runs on this Mac between 1:00 and 7:00, and only while it is plugged in. A sleeping Mac can miss it. One night awake and plugged in clears a backlog."))
         }
-        choice("I'll leave it awake", "Plug it in and leave the lid open on a night you want it to catch up.",
+        choice("I'll leave it awake", "Lectern sets no wake. Plug it in and leave the lid open on a night you want it to catch up.",
                on: setup.overnight != "wake" && setup.overnight != "skip", action: #selector(pickOvernight(_:)), tag: 0)
-        choice("Wake it at 1:30", "Every night. macOS asks for your password. This replaces any other scheduled wake.",
+        choice("Wake it at 1:30", "Every night, and Lectern then keeps this Mac awake until the work is done, if it is plugged in. Leave the lid open to be sure. This replaces any other scheduled wake, and macOS asks for your password.",
                on: setup.overnight == "wake", action: #selector(pickOvernight(_:)), tag: 1)
         if !accurateOff {
             choice("Fast drafts only", "No second pass on this Mac.",
@@ -2112,7 +2119,7 @@ extension OnboardingWindow {
         guard !busy else { return }
         problem = nil
         // An overnight version is wanted now, so it is no longer Fast drafts only.
-        if accurate != "off", accurate != setup.accurateModel { noWake = "leave"; setup.overnight = overnightAnswer }
+        if accurate != "off", accurate != setup.accurateModel || skipsNight { noWake = "leave"; setup.overnight = overnightAnswer }
         setup.fastModel = fast
         setup.accurateModel = accurate
         setup.modelLevel = loadModelCatalog()?.levels.first { $0.fast == fast && $0.accurate == accurate }?.id ?? ""
@@ -2194,10 +2201,11 @@ extension OnboardingWindow {
     // MARK: walkthrough
 
     private func tourFacts() -> TourFacts {
-        let cloud = loadCloudStore()
+        let cloud = cloudClients()
         return TourFacts(minutes: Int(reminderFrom / 60), hasClasses: timetable == nil && hasClassTimes(),
                          soon: setup.when != "plugged" && setup.when != "overnight", draftHere: cloud.draft == nil, nightHere: setup.host.isEmpty && cloud.accurate == nil,
                          better: cloud.draft != nil || cloud.accurate != nil || setup.fastModel != setup.accurateModel,
+                         chosen: kind != .tour || setup.completed || savedModelChoice() != nil,
                          classes: timetable?.classes ?? [], hasDates: timetable?.hasDates ?? true)
     }
 
@@ -2338,7 +2346,7 @@ extension OnboardingWindow {
         switch page {
         case OnboardPage.save: askForFolder()
         case OnboardPage.models: askForWake()
-        default: if step < flow.count - 1 { showPage(flow[step + 1]) } else { finish() }
+        default: if step < flow.count - 1 { showPage(flow[step + 1]) } else { saveMore() }
         }
     }
 
@@ -2376,8 +2384,21 @@ extension OnboardingWindow {
         }
     }
 
-    private func finish() {
-        let notes = onFinish(setup, kind)
+    /// More settings… saves the rest also without the password, and says so.
+    private func saveMore() {
+        let wake = setup.overnight == "wake"
+        guard wake != wakeOn else { finish(); return }
+        setBusy(true)
+        onWake(wake) { [weak self] wrong in
+            guard let self else { return }
+            self.setBusy(false)
+            if wrong.isEmpty { self.wakeOn = wake }
+            self.finish(wrong.isEmpty ? [] : [wake ? "The 1:30 wake was not set (\(wrong))." : "This Mac still wakes at 1:30 (\(wrong))."])
+        }
+    }
+
+    private func finish(_ said: [String] = []) {
+        let notes = onFinish(setup, kind) + said
         setup.completed = true
         if kind == .first { showTour(0) } else if notes.isEmpty { closeWindow() } else { showDone(notes) }
     }
@@ -2406,6 +2427,11 @@ extension OnboardingWindow {
     func pick(_ title: String) -> Bool {
         let row: ClickRow? = find { $0.accessibilityLabel()?.hasPrefix(title) == true }
         return row?.accessibilityPerformPress() ?? false
+    }
+
+    fileprivate func isPicked(_ title: String) -> Bool {
+        let row: ClickRow? = find { $0.accessibilityLabel()?.hasPrefix(title) == true }
+        return row?.chosen == true
     }
 
     fileprivate var stateOfSwitch: NSControl.StateValue? {
@@ -2461,7 +2487,10 @@ func runOnboardingSelftest(_ out: URL) {
         window.memoryGB = { 16 }
         window.hasClassTimes = { false }
         window.folderWithRecordings = { nil }
+        window.cloudClients = { .empty }
     }
+    let groq = CloudClient(id: "groq", name: "Groq", kind: "openai", baseURL: "", model: "whisper-large-v3", language: "")
+    let service = CloudStore(draft: nil, accurate: groq.id, clients: [groq])
     func page(_ name: String, _ kind: OnboardingWindow.Kind, _ n: Int, _ s: Setup = Setup(), _ more: () -> Void = {}) {
         window.begin(s, kind)
         window.showPage(n)
@@ -2505,6 +2534,8 @@ func runOnboardingSelftest(_ out: URL) {
     window.folderWithRecordings = shelves
     page("setup-save-moved", .setup, OnboardPage.save, used) { window.pick("This Mac only") }
     page("setup-models", .setup, OnboardPage.models, used)
+    window.cloudClients = { service }
+    page("setup-models-cloud", .setup, OnboardPage.models, used)
     page("setup-models-own-pair", .setup, OnboardPage.models, setup { $0.completed = true; $0.fastModel = "v2"; $0.accurateModel = "qwen17-8bit" })
     page("setup-models-wake", .setup, OnboardPage.models, setup { $0.completed = true; $0.overnight = "wake" })
     page("setup-models-wake-off", .setup, OnboardPage.models, setup { $0.completed = true; $0.overnight = "wake" }) { window.flip() }
@@ -2675,10 +2706,25 @@ func runOnboardingSelftest(_ out: URL) {
     check("and the next Save goes on", asked.suffix(2) == ["finish off wake", "closed"])
     start(.setup, setup { $0.completed = true; $0.overnight = "skip" })
     window.press("Continue")
+    check("Fast drafts only is Draft only on this page, with no wake to ask about", window.isPicked("Draft only") && window.stateOfSwitch == nil)
+    window.press("Save")
+    check("and Save leaves it as it was", asked == ["folder icloud with Save", "finish cohere2 skip", "closed"])
+    start(.setup, setup { $0.completed = true; $0.overnight = "skip" })
+    window.press("Continue")
+    window.pick("Cohere Transcribe 2.0")
+    let again = window.isPicked("Cohere Transcribe 2.0") && !window.isPicked("Draft only")
     window.flip()
     window.press("Save"); window.press("Save")
-    check("a refused wake leaves Fast drafts only as it was", asked == ["folder icloud with Save", "wake", "finish cohere2 skip", "closed"])
+    check("the model it was saved with brings the overnight version back, also without the password for the wake",
+          again && asked == ["folder icloud with Save", "wake", "finish cohere2 leave", "closed"])
     wakeSays = ""
+    window.cloudClients = { service }
+    start(.setup, setup { $0.completed = true })
+    window.press("Continue")
+    window.pick("Draft only")
+    check("a cloud client keeps its pass whatever is picked, and the page says so",
+          shows("Groq makes the accurate version, so the sound of every lecture goes there, whatever you pick here.") && shows("nothing overnight on this Mac"))
+    window.cloudClients = { .empty }
     // A Mac that still wakes: the password was refused in More settings…, or an older Lectern left the wake on.
     window.wakesNow = { true }
     let drafts = setup { $0.completed = true; $0.overnight = "skip" }
@@ -2708,7 +2754,29 @@ func runOnboardingSelftest(_ out: URL) {
           asked == ["folder icloud with Save", "asks"] && window.stateOfSwitch == .on && !window.press("Save") && !window.press("Back") && !window.windowShouldClose(window.window))
     answer?("")
     check("and the answer finishes it", asked.suffix(2) == ["finish cohere2 wake", "closed"] && window.windowShouldClose(window.window))
+    /// The night's page of More settings…, and on to the summary.
+    func more(_ s: Setup, _ choice: String) {
+        asked = []
+        window.begin(setup { $0 = s; $0.completed = true; $0.accurateModel = "cohere2" }, .more)
+        window.showPage(OnboardPage.overnight)
+        window.press(choice)
+        window.press("Continue"); window.press("Continue")
+    }
+    more(Setup(), "Wake it at 1:30")
+    window.press("Finish")
+    let waiting = asked == ["asks"] && !window.press("Finish") && !window.windowShouldClose(window.window)
+    answer?("")
+    check("More settings… waits for the password too, before it saves", waiting && asked == ["asks", "finish cohere2 wake", "closed"])
     window.onWake = { on, done in asked.append(on ? "wake" : "don't wake"); done(wakeSays) }
+    wakeSays = "cancelled"
+    more(setup { $0.overnight = "wake" }, "I'll leave it awake")
+    window.press("Finish")
+    check("without it the rest is saved, and it says what is not",
+          asked == ["don't wake", "finish cohere2 leave"] && shows("This Mac still wakes at 1:30 (cancelled).") && window.press("Close"))
+    wakeSays = ""
+    more(setup { $0.overnight = "wake" }, "Wake it at 1:30")
+    window.press("Finish")
+    check("a wake that stays as it is asks for none", asked == ["finish cohere2 wake", "closed"])
 
     start(.tour, setup { $0.completed = true; $0.overnight = "skip" })
     for _ in 0..<3 { window.press("Continue") }
@@ -2735,6 +2803,23 @@ func runOnboardingSelftest(_ out: URL) {
     for _ in 0..<6 { window.arrow(1) }
     check("and at the last", shows("A more accurate version overnight") && asked.isEmpty)
     window.hasClassTimes = { false }
+    let ready = !shows("Finish setting up")
+    start(.tour)
+    for _ in 0..<4 { window.press("Continue") }
+    check("a replay after Not now says what the overnight version waits for",
+          ready && shows("It needs a model first: choose Finish setting up Lectern… in the menu bar.") && window.press("Done") && asked == ["closed"])
+    // Who gets the audio, and who marks the speakers.
+    window.cloudClients = { service }
+    start(.tour, setup { $0.completed = true; $0.accurateModel = "off" })
+    window.press("Continue"); window.press("Continue")
+    let written = shows("Lectern writes out the lecture on this Mac") && !shows("No transcription service")
+    window.press("Continue"); window.press("Continue")
+    check("with a cloud service for the accurate pass, no scene says that none gets the audio", written && shows("on the machine or service you chose"))
+    window.cloudClients = { CloudStore(draft: groq.id, accurate: nil, clients: [groq]) }
+    start(.tour, setup { $0.completed = true })
+    window.press("Continue"); window.press("Continue")
+    check("and a service that writes the draft doesn't mark who spoke", shows("The service you chose writes out the lecture, and Lectern marks who spoke on this Mac."))
+    window.cloudClients = { .empty }
 
     // MARK: a timetable
     start(.first)
@@ -2862,6 +2947,8 @@ func runOnboardingSelftest(_ out: URL) {
               && fm.fileExists(atPath: shelf.appendingPathComponent("Inbox/kept.m4a").path) && !fm.fileExists(atPath: shelf.appendingPathComponent("Vocab").path))
     let locked = out.appendingPathComponent("locked")
     try? fm.createDirectory(at: locked, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o555])
+    check("a folder on a disk that isn't connected is no matter of permission",
+          makeMeetingsFolders(URL(fileURLWithPath: "/Volumes/No such disk/Lectures")).problem == "The disk “No such disk” is not connected. Connect it, or choose another folder.")
     check("a folder that can't be written is named as one", makeMeetingsFolders(locked.appendingPathComponent("Lectures")).problem?.hasPrefix("Lectern can't save in this folder. Choose another one") == true)
     try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
     save("flow.txt", lines.joined(separator: "\n") + "\n")
@@ -2965,5 +3052,5 @@ func runOnboardingSelftest(_ out: URL) {
     if let data = try? enc.encode(choices) {
         try? data.write(to: out.appendingPathComponent("expect.json"))
     }
-    save("apply.txt", applySetup(sample, attemptWake: false).joined(separator: "\n"))
+    save("apply.txt", applySetup(sample).joined(separator: "\n"))
 }

@@ -47,9 +47,11 @@ private let overnightToolsInstalled = 750 * megabyte
 private let spare = 500 * megabyte
 
 /// mlx-audio with Cohere Transcribe 2 in Application Support/Lectern/venv, as install-accurate.sh leaves it.
-/// While that script works, or after it was cut off, its marker says the tools are not complete.
+/// While that script works, or after it was cut off, its marker says the tools are not complete. Neither are they
+/// without the Python they were made with, such as Homebrew's.
 func accurateToolsReady() -> Bool {
     if FileManager.default.fileExists(atPath: lecternSupportDir.appendingPathComponent("venv/.installing").path) { return false }
+    guard FileManager.default.isExecutableFile(atPath: venvPython()) else { return false }
     let lib = lecternSupportDir.appendingPathComponent("venv/lib")
     let versions = (try? FileManager.default.contentsOfDirectory(atPath: lib.path)) ?? []
     return versions.contains {
@@ -180,7 +182,7 @@ private func downloadCommand(_ step: DownloadStep, _ plan: DownloadPlan, naming:
         p.executableURL = URL(fileURLWithPath: runtimePython())
         p.arguments = [modelsScript().path, "download", step == .draft ? "--draft" : "--overnight",
                        "--fast", plan.fast, "--accurate", plan.accurate, "--host", plan.host]
-            + (naming && step == .overnight ? ["--namer"] : [])
+            + (naming && step == .overnight && plan.overnightHere ? ["--namer"] : [])
         e["MODEL_CATALOG"] = modelCatalogURL().path
         e["MODEL_CONFIG"] = modelChoiceURL().path
         e["FLUIDAUDIO_BIN"] = fluidBinary()
@@ -808,6 +810,10 @@ func runDownloadsSelftest(_ out: URL) {
     let steady = (0...12).map { (at: TimeInterval($0), bytes: Int64($0) * 4_000_000) }
     check("the time left follows the pace", downloadSecondsLeft(steady, left: 480_000_000).map { Int($0) } == 120)
     check("and waits for enough of it", downloadSecondsLeft(Array(steady.prefix(5)), left: 1) == nil)
+    let asksForNaming = [plan, DownloadPlan(fast: "v2"), DownloadPlan(fast: "v2", accurate: "cohere2", host: "gpu")].map { plan in
+        [true, false].map { downloadCommand(.overnight, plan, naming: $0).arguments?.contains("--namer") == true }
+    }
+    check("the naming model comes with a first overnight model on this Mac, and never by itself", asksForNaming == [[true, false], [false, false], [false, false]])
     check("in words", [40, 121, 3000, 9000].map(downloadTimeText) == ["less than a minute left", "about 3 minutes left", "about 50 minutes left", "about 3 hours left"])
     try? lines.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
 }

@@ -75,13 +75,13 @@
       "id": "cohere-nano",
       "menu": "Light, Cohere Nano (~2 GB)",
       "name": "Cohere Transcribe 2.0 Nano",
-      "ram_gb": 1.7,
+      "ram_gb": 1.9,
       "disk_mb": 933,
       "vram_gb": 4,
       "for": "8 GB",
       "mlx": "CohereLabs/cohere-transcribe-2.0-nano",
       "cuda": "CohereLabs/cohere-transcribe-2.0-nano",
-      "blurb": "Accurate pass is Cohere Transcribe 2.0 Nano, about 1.7 GB while it runs. Same 14 languages as the 2.0 model, less exact: on 17 real lectures it got 12.5% of the words wrong, 2.0 got 9.2%. Fits an 8 GB Mac."
+      "blurb": "Accurate pass is Cohere Transcribe 2.0 Nano, about 1.9 GB while it runs. Same 14 languages as the 2.0 model, less exact: on 17 real lectures it got 12.5% of the words wrong, 2.0 got 9.2%. Fits an 8 GB Mac."
     },
     {
       "id": "cohere2",

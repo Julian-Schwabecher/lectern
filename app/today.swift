@@ -447,7 +447,8 @@ final class TodayPage: NSObject {
         let key = [running, "\(Calendar.current.startOfDay(for: Date()))", owner.live().message, s.health.joined(), s.failed.joined(), "\(s.inbox) \(missed.count) \(owner.classNames())",
                    zip(slots, states).map { "\($0)\($1.key)" }.joined(), next.map { "\($0)" } ?? "",
                    s.currentJobs.map { "\($0.name)\($0.stage)\($0.detail)" }.joined(), "\(s.fastRunning)\(s.accurateRunning)\(owner.accurateRunning())",
-                   s.lectures.prefix(4).map { "\($0.json.path)\($0.title)\($0.isFinal)" }.joined()].joined(separator: "\n")
+                   s.lectures.prefix(4).map { "\($0.json.path)\($0.title)\($0.isFinal)" }.joined(),
+                   "\(owner.calendarRefused()) \(owner.hasUpload()) \(StatusWindow.reminderTime())"].joined(separator: "\n")
         console.sync()
         guard key != shown else { return }
         shown = key

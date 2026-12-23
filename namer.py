@@ -77,6 +77,11 @@ def weights_present(repo: str = REPO) -> bool:
     return False
 
 
+def is_this(python: Path) -> bool:
+    """This very program. A venv made from it is a link to it, but has packages of its own."""
+    return os.path.abspath(python) == os.path.abspath(sys.executable)
+
+
 def mlx_lm_ready(python: Path | None = None) -> bool:
     if python is None:
         try:
@@ -87,7 +92,7 @@ def mlx_lm_ready(python: Path | None = None) -> bool:
     py = python or venv_python()
     if not py.exists():
         return False
-    if py.resolve() == Path(sys.executable).resolve():
+    if is_this(py):
         try:
             import mlx_lm  # noqa: F401
             return True
@@ -118,10 +123,11 @@ def ensure_tools() -> Path:
     if py.exists() and mlx_lm_ready(py):
         return py
     host = host_python()
-    support = app_support()
-    support.mkdir(parents=True, exist_ok=True)
-    if not py.exists():
-        subprocess.run([host, "-m", "venv", str(support / "venv")], check=True)
+    venv = app_support() / "venv"
+    venv.parent.mkdir(parents=True, exist_ok=True)
+    whole = (venv / "bin/python").exists() and (venv / "bin/pip").exists()   # it was not cut off, and its Python is still there
+    if not py.exists() or (py == venv / "bin/python" and not whole):
+        subprocess.run([host, "-m", "venv", str(venv)] + ([] if whole else ["--clear"]), check=True)
         py = venv_python()
     subprocess.run([str(py), "-m", "pip", "install", "-q", "-c", str(HERE / "accurate-tools.txt"), "mlx-lm", "huggingface_hub"], check=True)
     if not mlx_lm_ready(py):
@@ -278,7 +284,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if "--topic" in argv:
         download_if_missing = "--download-if-missing" in argv
-        if not mlx_lm_ready() and Path(sys.executable).resolve() != venv_python().resolve():
+        if not mlx_lm_ready() and not is_this(venv_python()):
             py = venv_python()
             if py.exists() and mlx_lm_ready(py):
                 os.execv(str(py), [str(py), str(HERE / "namer.py"), *argv])

@@ -107,14 +107,15 @@ Everything else is a choice in the app (the **Lectern** menu, or **Settings → 
   switch on the same page that wakes this Mac at 1:30 for the more accurate pass. The switch is off
   until you turn it on, and that pass runs only while the Mac is awake and plugged in. After a change of folder,
   what is transcribed already stays where it is, and a draft there stays a draft. New recordings go in the new folder.
-  Recordings still waiting move there with their slides, and the word lists are copied if that folder has none. If something
-  can't be moved, the window says how many recordings stayed, and where. Everything else starts at its default.
+  Recordings that still wait, and those that failed, move there with their slides, and the word lists are copied if that folder has none. If something
+  can't be moved, the window says how many recordings stayed, and where. Classes from before the change don't become missed ones because the new
+  folder has no recordings. A pass that a cloud client does stays with it, and the page names that client. Everything else starts at its default.
 - **Downloads** run in the background, at the first launch and whenever a choice needs something new:
   Python and ffmpeg (80 MB), the draft model and speaker labels (about 550 MB), then the accurate pass's tools
   (`install-accurate.sh`: mlx-audio in `~/Library/Application Support/Lectern/venv`, in the exact versions that
   `accurate-tools.txt` names; tools that work already stay as they are), the model that names
   lectures, and the accurate model, only when that pass runs on this Mac. Until the first two are here, and until the
-  question about the folder is answered, recordings wait in the Inbox. A download that fails is tried again by itself and goes on where it stopped. Downloads stop when
+  question about the folder is answered, recordings and imported files wait in the Inbox. A download that fails is tried again by itself and goes on where it stopped. Downloads stop when
   Lectern quits, and go on at the next launch. On a hotspot or in Low Data Mode the overnight model waits for
   another network. **Download now**, under the walkthrough and beside that line on **Today**, fetches it at once, and so
   does choosing another model in **Set up…** or another accurate model in **Settings → Models**. The overnight pass
@@ -1353,7 +1354,7 @@ That topic is appended only when the current name is generic. Nothing leaves the
 
 **On this Mac** lists what is already downloaded: the draft, the accurate pass, speaker
 labels, lecture naming, and leftovers from older models. Each row shows the size and whether the current
-choice still needs it. **Remove** deletes one unused download; **Remove unused** deletes
+choice still needs it. The naming model says **Not complete** when its download was cut off, and **Download** goes on with it. **Remove** deletes one unused download; **Remove unused** deletes
 every download the current choice does not need. Models in use stay, except lecture naming,
 which can be removed. A removed model downloads again the next time it is needed. Draft and speaker-label files live in
 `~/Library/Application Support/FluidAudio/Models/`. Accurate-pass and lecture-naming weights live in the
@@ -1425,7 +1426,7 @@ on the Neural Engine, so the tag is about the accurate pass.
 | Accurate pass | On this Mac | On a GPU host | What it is |
 |---|---|---|---|
 | Off | — | — | The draft stands. The watchdog does not call a draft late |
-| Light, Cohere Nano | ~1.7 GB | Nano bf16, ~4 GB | Same 14 languages as 2.0, smaller. Fits an 8 GB Mac |
+| Light, Cohere Nano | ~1.9 GB | Nano bf16, ~4 GB | Same 14 languages as 2.0, smaller. Fits an 8 GB Mac |
 | Standard, Cohere 2.0 | ~5 GB | 2.0 bf16, ~8 GB | Default on a 16 GB Mac and on a GPU host |
 | Smallest, 0.6B 4-bit | ~0.5 GB | 0.6B bf16, ~4 GB | Clean-English sample 2.37% vs 2.33% for 8-bit 0.6B. Not scored here |
 | Light, 0.6B | ~1 GB | 0.6B bf16, ~4 GB | Same sample 2.33%, against 1.94% for 1.7B. Fits an 8 GB Mac |

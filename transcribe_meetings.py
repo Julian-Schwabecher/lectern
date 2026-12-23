@@ -3838,12 +3838,14 @@ def local_topic(text: str) -> str | None:
         return None
     script = HERE / "namer.py"
     py = VENV_PYTHON
-    if not script.is_file() or not venv_ready():
+    if not script.is_file() or not py.exists():
         return None
     timeout = int(os.environ.get("NAMER_TIMEOUT", "600"))
+    # While install-accurate.sh works in the venv, or after it was stopped there, what is there may do. Nothing is added.
+    fetches = venv_ready() and not on_limited_network()
     try:
         proc = subprocess.run(
-            [str(py), str(script), "--topic"] + ([] if on_limited_network() else ["--download-if-missing"]),
+            [str(py), str(script), "--topic"] + (["--download-if-missing"] if fetches else []),
             input=spoken, capture_output=True, text=True, timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
@@ -5650,6 +5652,7 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
         return 0
     if not overnight_tools_ready() and on_limited_network():
         log(f"accurate pass skipped: its tools wait {HOTSPOT}")
+        notes_pass()
         return 0
     if not overnight_tools_ready():
         what = "is not complete" if VENV_PYTHON.exists() else "missing"
@@ -7791,7 +7794,7 @@ def transfer_selftest() -> int:
 
 def transfer_cli(argv: list[str]) -> int:
     """--preview-import / --import-inbox: scan an export without running the models."""
-    source, pairings, preview_only, to_inbox = "auto", None, False, False
+    source, pairings, preview_only, to_inbox, later = "auto", None, False, False, False
     paths: list[Path] = []
     args = list(argv)
     while args:
@@ -7806,6 +7809,8 @@ def transfer_cli(argv: list[str]) -> int:
             preview_only = True
         elif a == "--import-inbox":
             to_inbox = True
+        elif a == "--later":  # nobody has chosen where lectures go: the texts wait in the Inbox like recordings, and move with it
+            later = True
         elif a == "--no-notify":
             continue
         elif a.startswith("--"):
@@ -7822,7 +7827,7 @@ def transfer_cli(argv: list[str]) -> int:
         return 0
     INBOX.mkdir(parents=True, exist_ok=True)
     report = import_transfer.import_to_inbox(paths, INBOX, source, pairings)
-    for job in pending_import_jobs():
+    for job in [] if later else pending_import_jobs():
         try:
             process_import_job(job)
         except Exception as e:
@@ -8291,6 +8296,8 @@ def main() -> int:
                     write_status("The speech model is not on this Mac yet, so recordings wait in the Inbox. "
                                  + why.get(code, "It could not be downloaded. Details are in the log."))
                 write_index()
+                if made:
+                    kick_accurate_pass()
                 return 0
         if not targets and not pending_import_jobs() and (wait <= 0 or time.time() + wait > deadline):
             if made:  # this agent has no ACCURATE_HOST; locally the nightly run waits for night

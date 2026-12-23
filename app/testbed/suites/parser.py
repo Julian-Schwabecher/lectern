@@ -1,6 +1,8 @@
 """Every timetable in the parser corpus (app/testdata/parser-db)."""
 import hashlib
+import json
 import re
+import time
 
 from bed import APP, CACHE, PARSER, Box, Known, case, expect, load_json, photo_reader, same
 
@@ -52,16 +54,21 @@ def samples(name: str) -> list:
     return out
 
 
+def readings(box: Box, texts: list, words=None) -> list:
+    "The lines the app writes for each of these timetables."
+    ask, answer = box.out / "asked.txt", box.out / "read.txt"
+    ask.write_text("\n=====\n".join(texts), encoding="utf-8")
+    box.run([box.binary, "--selftest-lists", ask, "2026-09-14", answer], env={"TZ": "America/Toronto", "MEETINGS_DIR": words or box.out / "no word lists"})
+    answers = answer.read_text(encoding="utf-8").split("\n=====\n")
+    same(len(answers), len(texts), "timetables read")
+    return answers
+
+
 def compared(box: Box, name: str, words=None) -> list:
     """(what it is called, what is read, what a person reads) for each timetable in lists/<name>.txt. A room of "?" is not compared."""
     asked = samples(name)
-    ask, answer = box.out / "asked.txt", box.out / "read.txt"
-    ask.write_text("\n=====\n".join(text for _, text, _ in asked), encoding="utf-8")
-    box.run([box.binary, "--selftest-lists", ask, "2026-09-14", answer], env={"TZ": "America/Toronto", "MEETINGS_DIR": words or box.out / "no word lists"})
-    answers = answer.read_text(encoding="utf-8").split("\n=====\n")
-    same(len(answers), len(asked), "timetables read")
     out = []
-    for (title, _, want), read in zip(asked, answers):
+    for (title, _, want), read in zip(asked, readings(box, [text for _, text, _ in asked], words)):
         have = {}
         for line in filter(None, read.split("\n")):
             day, start, end, course, kind, called, room = line.split("\t")
@@ -93,6 +100,49 @@ def lists_lines(box: Box):
 def lists_pasted(box: Box):
     "Pasted timetables of many kinds give their classes, and what is no class stays out."
     all_right(box, "lists")
+
+
+HEAD = ["Example University", "Jane Doe Student ID 1234567", "Fall 2026 Class Schedule"]
+ON_A_PAGE = {
+    "a heading over it": lambda ls: ["Fall 2026", *ls],
+    "lines under it": lambda ls: [*ls, "Total credits: 15", "© 2026 Example University"],
+    "a margin": lambda ls: ["    " + line for line in ls],
+    # Not a table with commas, nor days that are one letter in each line: no page ends in there.
+    "a second page": lambda ls: [*HEAD, *ls[:len(ls) // 2], "Page 1 of 2", *HEAD, *ls[len(ls) // 2:], "Page 2 of 2"]
+                     if len(ls) > 3 and ls[0].count(",") < 3 and all(len(line) != 1 for line in ls) else ls,
+}
+
+
+@case("parser", "lists-on-a-page", timeout=180)
+def lists_on_a_page(box: Box):
+    "What stands around a pasted timetable changes nothing in it: a heading, a total, a margin, the foot and the head of a page in the middle."
+    asked = [(title, text.split("\n")) for title, text, _ in samples("lists")]
+    read = [sorted(answer.split("\n")) for answer in readings(box, ["\n".join(put(lines)) for put in (list, *ON_A_PAGE.values()) for _, lines in asked])]
+    wrong = [f"{how}: {title}: {read[len(asked) * n + i]}, not {read[i]}" for n, how in enumerate(ON_A_PAGE, 1) for i, (title, _) in enumerate(asked)
+             if read[len(asked) * n + i] != read[i]]
+    expect(not wrong, f"{len(wrong)} timetables are read in another way on a page.\n" + "\n".join(wrong[:8]))
+
+
+@case("parser", "big-and-odd-files", timeout=120)
+def big_and_odd_files(box: Box):
+    "A long timetable, empty rows, and a file that is one long line are read in seconds: the app reads its timetable again at each launch, and waits for it."
+    classes = "Course,Title,Days,Start Time,End Time,Room\n" + "".join(f"MATH{100 + i},Calculus,MWF,{8 + i}:00,{8 + i}:50,Hall 1{i}0\n" for i in range(6))
+    odd = {
+        "a thousand empty rows": classes + ",,,,,\n" * 1000,
+        "a wide empty table": "Mon\tTue\tWed\n" + ("\t" * 255 + "\n") * 300,
+        "six hundred classes": "".join(f"MATH {100 + i}\nSection 001\nMWF {8 + i % 9}:00 - {8 + i % 9}:50\nHall {i}\nStaff\n" for i in range(600)),
+        "an unknown kind in one line": json.dumps([{"name": f"MATH{100 + i % 6} Lecture", "from": f"{8 + i % 10}:00", "to": f"{8 + i % 10}:50", "on": "Mon"} for i in range(1000)]),
+        "times in one line": " ".join(f"{8 + i % 10}:{i % 60:02}" for i in range(650)),
+        "times in one longer line": " ".join(f"{8 + i % 10}:{i % 60:02}" for i in range(5000)),
+    }
+    slow = {}
+    for what, text in odd.items():
+        began = time.monotonic()
+        read = readings(box, [text])[0]
+        slow[what] = round(time.monotonic() - began, 1)
+        if what == "a thousand empty rows":
+            same(len(read.split("\n")), 18, "classes in a week, from a table with a thousand empty rows")
+    same({what: seconds for what, seconds in slow.items() if seconds > 15}, {}, "seconds, where it took more than 15")
 
 
 @case("parser", "lists-names", timeout=120)

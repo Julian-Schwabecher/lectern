@@ -412,6 +412,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onDownloadNow: () -> Void = {}
     /// Something was recorded while nobody has said where recordings go. It waits for that.
     var folderWaits: () -> Bool = { false }
+    /// Nobody has chosen the recordings folder yet.
+    var folderIsOpen: () -> Bool = { false }
     var liveClass: () -> LiveClass = { LiveClass() }
     /// dB of the sound arriving now.
     var liveLevel: () -> Float = { -160 }
@@ -1706,7 +1708,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     @objc private func transferImportClicked() {
         guard let plan = transferPlan, !transferPaths.isEmpty else { return }
-        let folder = meetingsDir
+        let folder = meetingsDir, later = folderIsOpen()
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)   // a new Mac has none before the first answer
         writeTransferPairings(plan.lectures, to: transferPairingsFile())
         transferBusy = true
@@ -1716,7 +1718,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let source = transferSource
         let pairings = transferPairingsFile()
         DispatchQueue.global(qos: .userInitiated).async {
-            let (report, error) = importTransfer(paths: paths, source: source, pairings: pairings)
+            let (report, error) = importTransfer(paths: paths, source: source, pairings: pairings, later: later)
             DispatchQueue.main.async {
                 self.transferBusy = false
                 if error.isEmpty {
@@ -2691,7 +2693,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private func namerDownloaded() -> Bool {
         guard let inv = lastModelInventory else { return false }
         let repo = namerOption()?.mlx ?? "mlx-community/Qwen3-0.6B-4bit"
-        return inv.items.contains { $0.id == "hf:\(repo)" }
+        return inv.items.contains { $0.id == "hf:\(repo)" && $0.isComplete }
     }
 
     private func refreshNamer() {
@@ -2899,7 +2901,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                 remove.identifier = NSUserInterfaceItemIdentifier(item.id)
                 accessory = hstack([valueLabel(item.size), remove], spacing: 8)
             }
-            downloadsCard.add(formRow(item.name, subtitle: "\(item.role) · \(item.status)",
+            downloadsCard.add(formRow(item.name, subtitle: "\(item.role) · \(item.isComplete ? item.status : "Not complete")",
                                       icon: IconTile(item.canRemove ? "externaldrive" : "checkmark.circle.fill",
                                                      color: item.canRemove ? .systemOrange : .systemGreen),
                                       accessory: accessory),

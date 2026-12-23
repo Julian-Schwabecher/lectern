@@ -28,6 +28,7 @@ struct TourFacts {
     var draftHere = true        // no cloud service writes the draft
     var nightHere = true        // this Mac makes the overnight version
     var better = true           // with another model than the draft's. The same one gets no more of the words right
+    var chosen = true           // and it is known which. After Not now nothing runs overnight
     var classes: [String] = []  // from a timetable that was dropped on the first scene
     var hasDates = true         // and that file says when classes start
 }
@@ -62,8 +63,8 @@ func tourCopy(_ scene: Int, _ facts: TourFacts = TourFacts()) -> TourCopy {
         return TourCopy(
             title: facts.soon ? "A draft a few minutes after class" : "First a draft",
             detail: "After class, click the red dot and choose Stop & save. "
-                + (facts.draftHere ? "Lectern writes out the lecture on this Mac and marks who spoke. No transcription service gets the audio."
-                                   : "The service you chose writes out the lecture and marks who spoke.")
+                + (facts.draftHere ? "Lectern writes out the lecture on this Mac and marks who spoke." + (facts.nightHere ? " No transcription service gets the audio." : "")
+                                   : "The service you chose writes out the lecture, and Lectern marks who spoke on this Mac.")
                 + " The draft is in Lectern, under Lectures.",
             picture: "A recording becomes a draft\(facts.draftHere ? " on this Mac" : ""). Speaker 1 and Speaker 2 each have a line.")
     case TourScene.filed:
@@ -78,7 +79,8 @@ func tourCopy(_ scene: Int, _ facts: TourFacts = TourFacts()) -> TourCopy {
             detail: (facts.nightHere
                         ? "At night, while this Mac is awake and plugged in, Lectern listens to the recording again" + (facts.better ? " and corrects the draft." : ".")
                         : "The recording is listened to again on the machine or service you chose" + (facts.better ? ", and the draft is corrected." : "."))
-                + " Where it can't make out a sentence, it keeps the draft's words and marks them [unclear].",
+                + " Where it can't make out a sentence, it keeps the draft's words and marks them [unclear]."
+                + (facts.nightHere && !facts.chosen ? " It needs a model first: choose Finish setting up Lectern… in the menu bar." : ""),
             picture: "\(facts.nightHere ? "At night, dozen" : "The word dozen") is corrected to doesn't, and one sentence is marked unclear.")
     default:
         return TourCopy(

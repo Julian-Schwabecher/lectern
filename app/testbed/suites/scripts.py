@@ -632,10 +632,14 @@ FAKE_PYTHON = """#!/bin/zsh -f
 root="${0:A:h:h}"
 [[ -f "$root/lib/python3.12/os.py" ]] || { print -u2 "Fatal Python error: Failed to import encodings module"; exit 1 }
 [[ "$1 $2" == "-m venv" ]] || exit 0
+[[ "$4" == "--clear" ]] && rm -rf "$3"
 mkdir -p "$3/bin" "$3/site"
+[[ -L "$3/bin/python" && ! -e "$3/bin/python" ]] && { print -u2 "Error: [Errno 2] No such file or directory: '$3/bin/python'"; exit 1 }
 print -r -- '#!/bin/zsh -f
 PYTHONPATH="${0:A:h:h}/site" exec /usr/bin/python3 "$@"' > "$3/bin/python"
 chmod +x "$3/bin/python"
+[[ -e "$3/site/pip" ]] && exit 0   # as the real one: pip is there already, so it gets no program
+mkdir "$3/site/pip"
 [[ -e "$BED_CALLS/no-pip" ]] && { print -u2 "Error: ensurepip returned non-zero exit status 1."; exit 1 }
 print -r -- '#!/bin/zsh -f
 print -r -- "pip $*" >> "$BED_CALLS/stubs.log"
@@ -827,13 +831,15 @@ def accurate_exact(box: Box):
 
 @case("install", "accurate-half-installed")
 def accurate_half(box: Box):
-    "When only some of the packages could be installed it fails, and the next launch finishes the job."
+    "When only some of the packages could be installed it fails, and the next launch starts over: pip takes a package of which half is there for a whole one."
     command = runtime(box, "install-accurate.sh")
     full = box.write("calls/full", "")
     same("done" in box.run(command, ok=False).stdout, False, "it says done")
     expect((box.home / VENV / ".installing").exists(), "half of the tools count as complete")
+    half = box.write(f"home/{VENV}/site/numpy/half.txt", "")
     full.unlink()
     same(box.run(command).stdout.splitlines()[-1][-5:], " done", "the last line")
+    same((half.exists(), (box.home / VENV / ".installing").exists()), (False, False), "the half package, and the mark that says incomplete")
 
 
 @case("install", "accurate-upgrade-fails")
@@ -865,12 +871,16 @@ def accurate_part_missing(box: Box):
 
 @case("install", "accurate-venv-half-made")
 def half_venv(box: Box):
-    "When making the venv is interrupted before pip is in it, the next launch makes it again."
+    "When making the venv is interrupted before pip is in it, or its Python was removed, the next launch makes it again."
     command = runtime(box, "install-accurate.sh")
     broken = box.write("calls/no-pip", "")
     box.run(command, ok=False)
     broken.unlink()
     same(box.run(command).stdout.splitlines()[-1][-5:], " done", "the last line")
+    python = box.home / VENV / "bin/python"
+    python.unlink()
+    python.symlink_to(box.root / "homebrew/python3")   # which is gone
+    same(box.run(command).stdout.splitlines()[-1][-5:], " done", "the last line without its Python")
 
 
 @case("install", "accurate-too-old")

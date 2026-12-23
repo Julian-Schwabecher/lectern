@@ -69,7 +69,7 @@ Until the next accurate pass those lectures show their draft again. The old vers
 
 Add `--audio-dir DIR` when the recordings are somewhere else, such as a voice-memo folder. A transcript stays as it is when its recording is gone or can't be read, when the file with that name is not as long as the transcript, or when its course folder is on a disk that is not connected. While the accurate pass is **Off**, the command changes nothing. With **Fast drafts only**, the lectures stay drafts until you press **Run now** on **Activity**.
 
-A 50-minute lecture takes about two and a half minutes on an M3 Mac, and less on a GPU host. With Cohere 2.0 the pass uses about 5 GB of memory while it runs, with Nano about 1.7 GB.
+A 50-minute lecture takes about two and a half minutes on an M3 Mac, and less on a GPU host. With Cohere 2.0 the pass uses about 5 GB of memory while it runs, with Nano about 1.9 GB.
 
 To run the accurate pass right now, regardless of time or power, press **Run now** on **Activity**. The same [by hand](settings.html#running-a-script-by-hand), here for at most 4 lectures:
 

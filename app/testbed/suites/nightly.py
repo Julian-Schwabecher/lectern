@@ -1104,6 +1104,18 @@ def notes_due(box: Box):
     same((box.transcripts / "Calculus/2026-11-01 13.00 Calculus – Has notes.notes.md").read_text(), "mine", "notes that were there")
 
 
+@case("nightly", "notes-while-the-tools-wait")
+def notes_on_a_hotspot(box: Box):
+    "On a hotspot, where the accurate pass waits for its tools, lectures that are finished still get their notes."
+    course(box)
+    accurate(box, "2026-11-02 09.00 Calculus – Limits", duration=660)
+    box.plan("ifconfig", {"marks": "EXPENSIVE"})
+    box.plan("claude", {"answers": [ANSWER]})
+    done = night(box, env={**NOTES_ON, "VENV_PYTHON": box.root / "gone/python"})
+    expect("accurate pass skipped: its tools wait" in done.stdout, done.stdout)
+    same(asked_about(box), ["2026-11-02 09.00"], "what Claude was asked about")
+
+
 @case("nightly", "notes-again")
 def notes_again(box: Box):
     "When a lecture changes its notes are written again: its notices are replaced, others stay, its name stays, and nothing is announced twice."

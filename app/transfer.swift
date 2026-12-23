@@ -147,8 +147,9 @@ func previewTransfer(paths: [URL], source: String, pairings: URL?) -> (TransferP
     return (plan, "")
 }
 
-func importTransfer(paths: [URL], source: String, pairings: URL?) -> (String, String) {
-    var args = ["--import-inbox", "--from", source]
+/// `later`: nobody has chosen the recordings folder yet, so a text without a recording stays in the Inbox too, and becomes a lecture where the answer says.
+func importTransfer(paths: [URL], source: String, pairings: URL?, later: Bool = false) -> (String, String) {
+    var args = ["--import-inbox", "--from", source] + (later ? ["--later"] : [])
     if let pairings { args += ["--pairings", pairings.path] }
     args += paths.map(\.path)
     let result = runTransferPython(args)

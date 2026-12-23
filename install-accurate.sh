@@ -35,8 +35,9 @@ if works && "$VENV/bin/python" -c "$CHECK; import mlx_lm, sentencepiece, soundfi
   exit 0
 fi
 echo "install-accurate: $(date '+%Y-%m-%d %H:%M:%S') installing mlx-audio into $VENV"
-# Keep an existing venv, including one created before the private runtime. One without pip was cut off.
-[[ -x "$VENV/bin/python" && -x "$VENV/bin/pip" ]] || "$PY" -m venv "$VENV"
+# Keep an existing venv, including one created before the private runtime. One that was cut off starts over: a second
+# "venv" puts no pip where half of it is, and pip takes half a package for a whole one.
+[[ -x "$VENV/bin/python" && -x "$VENV/bin/pip" && ! -e "$VENV/.installing" ]] || "$PY" -m venv "$VENV" --clear
 works && worked=1 || worked=
 touch "$VENV/.installing"  # until the last line: quitting halfway leaves tools that look complete
 "$VENV/bin/pip" install -q -c "$HERE/accurate-tools.txt" mlx-audio soundfile sentencepiece mlx-lm || {

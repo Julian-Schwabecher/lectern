@@ -526,6 +526,22 @@ def schedule_next_term(box: Box):
     same({k: v for k, v in load_json(box.work / "schedule-upload.json").items() if k.endswith("Date")}, {}, "the days that are kept")
 
 
+@case("windows", "schedule-before-a-term")
+def schedule_before_a_term(box: Box):
+    "A calendar of next term is read while the last day of this one is still ahead. Of a term that begins soon only the lectures of the next 14 days are counted."
+    day = lambda n: dt.date.today() + dt.timedelta(days=n)
+    lecture = lambda n: f"BEGIN:VEVENT\nSUMMARY:MATH101 Lecture\nDTSTART:{day(n):%Y%m%d}T100000\nDTEND:{day(n):%Y%m%d}T105000\nEND:VEVENT\n"
+    for name, days, says in (("spring", (30, 32, 37, 39, 44, 46), f"spring.ics · starts {day(30):%b} {day(30).day} · 4 classes"),
+                             ("winter", (10, 12, 17, 19, 24, 26), "winter.ics · 2 in the next 14 days")):
+        term = box.write(f"{name}.ics", f"BEGIN:VCALENDAR\n{''.join(lecture(n) for n in days)}END:VCALENDAR\n")
+        uploaded(box, startDate=str(day(-90)), endDate=str(day(5)))
+        dumps = drive(box, *REMOVE_LECTURE, "close", "page Schedule", "dump before", f"drop Class times from = {term}", "until 10 Start of classes", "close", "refresh",
+                      "page Schedule", "dump after")
+        expect("through" in said(dumps["before"], "Class times from"), f"before that, Schedule says {said(dumps['before'], 'Class times from')}")
+        same(said(dumps["after"], "Class times from"), says, f"Schedule, with the calendar of {name}")
+        same({k: v for k, v in load_json(box.work / "schedule-upload.json").items() if k.endswith("Date")}, {}, "the days that are kept")
+
+
 @case("windows", "schedule-over")
 def schedule_over(box: Box):
     "A calendar whose classes are over says since when. A file without a class says what Lectern looks for. Neither is kept."
@@ -552,6 +568,29 @@ def schedule_correction(box: Box):
     count = lambda course: sum(c["course"] == course for c in load_json(box.work / "classes.json"))
     same([count("MATH101"), count("PHYS110"), count("CS110")], [10, 2, 2], "lectures of the next two weeks")
     same(load_json(box.work / "schedule-upload.json"), kept, "the upload")
+
+
+@case("windows", "schedule-add-a-lecture")
+def schedule_add_a_lecture(box: Box):
+    "A lecture added in the dialog is read with the timetable. In a term with dates it has those of the term, in a weekly timetable none."
+    day = lambda n: dt.date.today() + dt.timedelta(days=n)
+    lecture = lambda n: f"BEGIN:VEVENT\nSUMMARY:MATH101 Lecture\nDTSTART:{day(n):%Y%m%d}T100000\nDTEND:{day(n):%Y%m%d}T105000\nEND:VEVENT\n"
+    term = box.write("term.ics", f"BEGIN:VCALENDAR\n{''.join(lecture(n) for n in (-9, -2, 5, 12, 19))}END:VCALENDAR\n")
+    week = box.write("week.txt", f"{day(5):%A}\n10:00 - 10:50 MATH101 lecture\n")
+    added = f"{day(3):%A}"
+    add = [f"fill Day = {added}", "fill Time = 2 pm", "fill Course = cs 110", "answer Save", "click Add a lecture…", "dialog It repeats every week.", "answer "]
+    for name, file in {"a term": term, "a week": week}.items():
+        (box.work / "schedule-upload.json").unlink(missing_ok=True)
+        dump = drive(box, "page Schedule", f"drop {TIMETABLE} = {file}", "until 10 Start of classes", *add, "refresh", "dump")["dump"]
+        expect("CS110" in " ".join(page(dump)), f"the lecture schedule does not show it: {page(dump)}")
+        same(sum(c["course"] == "CS110" for c in load_json(box.work / "classes.json")), 2, f"lectures of the next two weeks, added to {name}")
+        [kept] = load_json(box.work / "schedule-upload.json")["corrections"]
+        same(kept["right"], f"{added} 14:00 CS110 lecture", f"what is kept, added to {name}")
+        if name == "a week":
+            same([kept.get("first"), kept.get("last")], [None, None], "the days of a lecture in a weekly timetable")
+        else:
+            same(kept["first"], str(day(-9)), "the first day of a lecture in a term")
+            expect(str(day(19)) <= kept["last"] <= str(day(25)), f"it ends on {kept['last']}, and the term's last week begins before {day(19)}")
 
 
 @case("windows", "schedule-drop-on-the-sidebar")
@@ -1044,6 +1083,20 @@ def tour(box: Box):
     same([len(set(titles)), page(dumps["back"])[0] == titles[3], page(dumps["closed"])[0]], [5, True, "Menu bar"],
          "scenes, the one Back goes to, and the page after Done")
     same({n: (box.work / n).read_text() for n in box.files(box.work)}, before, "Lectern's own files")
+
+
+@case("windows", "tour-after-not-now")
+def tour_after_not_now(box: Box):
+    "After Not now, Rerun onboarding… plays the walkthrough and leaves the questions open. The menu can open them over it."
+    (box.work / "models.json").unlink(missing_ok=True)
+    drive(box, "page General", "click Set up…", "click Not now")
+    before = (box.work / "setup.json").read_text()
+    dumps = drive(box, "page General", "click Rerun onboarding…", "dump 1", *(s for n in range(2, 6) for s in ("click Continue", f"dump {n}")),
+                  "sees choose Finish setting up Lectern… in the menu bar", "click Done", "dump closed")
+    first, last, closed = (page(dumps[n])[0] for n in ("1", "5", "closed"))
+    same([first, last.endswith("overnight"), closed], ["Add your timetable", True, "Menu bar"], "the first scene, the last one, and the page after Done")
+    same((box.work / "setup.json").read_text(), before, "setup.json")
+    drive(box, "page General", "click Rerun onboarding…", "sees Add your timetable", "menu Finish setting up", "sees Where should recordings go?")
 
 
 # ---------------------------------------------------------------- Factory reset…
