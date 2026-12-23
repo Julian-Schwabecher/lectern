@@ -1536,8 +1536,8 @@ def transfer_failed(box: Box):
     box.write("export/meeting_saved_chat.txt", "14:02:11\t From Jane Doe : Here is the link\n")
     dumps = drive(box, "page Integrations", f"drop Drop an export here = {box.root / 'export'}", "until 20 2 lectures recognised", "sees Left out: a chat, not what was said",
                   "click Import", "until 30 Import finished.", "sees Imported 1 lecture.",
-                  "sees Could not import Empty: no words in Empty.vtt. Its file is in the Failed folder.", "page Activity", "dump")
-    expect("Empty" in page(dumps["dump"]) and "Moved to Failed" in page(dumps["dump"]), page(dumps["dump"]))
+                  "sees Could not import Empty: no words in Empty.vtt. Its file is in the Failed folder.", "page Activity", "until 20 Moved to Failed", "dump")
+    expect("Empty" in page(dumps["dump"]), page(dumps["dump"]))
     same(sorted(p.name for p in box.transcripts.glob("*.md")), ["Good.md"], "the lectures")
 
 
@@ -1551,8 +1551,11 @@ def transfer_pair(box: Box):
     box.write("export/first talk.vtt", say("The first talk."))
     box.write("export/notes.txt", "Bring the model.")
     dumps = drive(box, "page Integrations", f"drop Drop an export here = {box.root / 'export'}", "until 20 3 lectures recognised", "dump before",
-                  "choose Monday = first talk.vtt", "choose Tuesday = No transcript", "dump after", "click Import", "until 20 Import finished.")
-    same([sum("first talk" in line for line in page(dumps[when])) for when in ("before", "after")], [2, 1], "rows of the first talk")
+                  "choose Monday = first talk.vtt", "choose Tuesday = No transcript", "sees Left out: taken away from its recording",
+                  "choose Monday = Tuesday.vtt", "dump swapped", "choose Monday = first talk.vtt", "dump after", "click Import", "until 20 Import finished.")
+    same([{c["row"]: c["value"] for c in dumps[when]["controls"] if c["row"] in ("Monday", "Tuesday", "first talk") and c["kind"] == "NSPopUpButton" or c["row"] == "first talk" and c["name"] == "Skip"}
+          for when in ("before", "swapped", "after")],
+         [{"first talk": "0", "Monday": "Pair transcript…", "Tuesday": "Tuesday.vtt"}, {"first talk": "0", "Monday": "Tuesday.vtt", "Tuesday": "Pair transcript…"}, {"Monday": "first talk.vtt", "Tuesday": "Pair transcript…"}], "the rows")
     same([f for f in box.files(box.inbox) if not f.endswith(".ready")], ["Monday.m4a", "Monday_transcript.vtt", "Tuesday.m4a"], "the Inbox")
 
 

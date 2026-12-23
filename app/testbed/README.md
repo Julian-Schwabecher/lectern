@@ -37,6 +37,7 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `awake` | This Mac stays awake while a pass works at night, and only then: at its end, after a crash, on battery and in the morning macOS itself is asked what is still held. |
 | `pipeline` | The self-tests of the pipeline's own modules. |
 | `tools` | Models and downloads, cloud clients, imports from other apps, naming schemes, maths, slides. |
+| `imports` | Transcripts as Zoom, Teams, Otter and other apps write them: the words, names and times read from each, which recording each belongs to, and what happens to one that fails. |
 | `watchdog`, `install`, `package` | The watchdog's reports, the install scripts and `record-meeting`, and what is inside the built app. |
 | `guard` | The bed itself: nothing is written to this Mac, nothing shows on its screen, and no broken case or suite passes unnoticed. |
 | `transcribe`, `accuracy`, `hardware` | Only with `--all` or by name: the real speech models, how many words they get wrong, and the microphone. |

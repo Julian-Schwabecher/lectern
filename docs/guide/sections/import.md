@@ -16,7 +16,7 @@ A plain recording with no companion transcript can be dropped anywhere on the ma
 4. **Skip** a row to leave it out. **Include** puts it back.
 5. Click **Import**. Lectern copies the files into the Inbox and starts the usual transcription.
 
-Lectern puts a transcript and a recording together when their names say so, such as `Calc.m4a` and `Calc_transcript.docx`, or when a folder you import has one recording and one transcript. If it can't tell, it does not guess: the transcript is shown as a lecture of its own, marked **no audio**, or as unmatched. To join the two, pick the transcript with **Pair transcript…** in the recording's row. **No transcript** in the same menu takes one away again.
+Lectern puts a transcript and a recording together when their names say so, such as `Calc.m4a` and `Calc_transcript.docx`, or when a folder you import has one recording and one transcript. If it can't tell, it does not guess: the transcript is shown as a lecture of its own, marked **no audio**, or as unmatched. To join the two, pick the transcript with **Pair transcript…** in the recording's row. **No transcript** in the same menu takes one away again, and it can then be given to another recording.
 
 What is left out is listed under the lectures with the reason: a summary, a chat, a file that can't be read, or a recording Zoom has not finished.
 
@@ -64,7 +64,7 @@ You don't have to rename anything, and you can import many meetings at once.
 
 - **Zoom on your computer** gives the files of every meeting the same names, such as `audio_only.m4a` and `meeting_saved_closed_caption.txt`. Drop the meeting's folder, or the folder with all of them. Each lecture is named after its folder: `2026-09-25 14.10.33 Statics` becomes `2026-09-25 14.10 Statics`.
 - **Zoom's cloud recordings** have Greenwich time (GMT) in their names. Lectern turns it into this Mac's: `GMT20260925-181000_Recording.m4a` becomes `2026-09-25 14.10` in Toronto. The title is the name of the folder they are in.
-- **Teams** and **Google Meet** put the date and time into the name of the recording. Lectern uses both. The clock time inside a Teams Word file is Greenwich time too, so only its date is used.
+- **Teams** and **Google Meet** put the date and time into the name of the recording. Lectern uses both. The clock time inside a Teams Word file is Greenwich time too, so Lectern takes only the day from it, as it was on this Mac.
 
 When a meeting has several transcripts, Lectern takes the one with speakers and times.
 

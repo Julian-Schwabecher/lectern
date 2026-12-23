@@ -1531,6 +1531,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                                     icon: IconTile("exclamationmark.triangle", color: .systemOrange)),
                             separatorInset: 48)
             }
+            for item in plan.taken {
+                preview.add(formRow(item.name, subtitle: "Left out: taken away from its recording",
+                                    icon: IconTile("exclamationmark.triangle", color: .systemOrange)),
+                            separatorInset: 48)
+            }
             let importBtn = glassButton(transferBusy ? "Importing…" : "Import", role: .primary,
                                         target: self, action: #selector(transferImportClicked))
             importBtn.isEnabled = !transferBusy && plan.lectures.contains(where: { !$0.skip })

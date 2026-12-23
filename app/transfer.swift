@@ -65,14 +65,20 @@ struct TransferPlan {
     /// The transcripts picked for a recording. They are shown there and nowhere else.
     var given: Set<String> { Set(lectures.filter { $0.picked && !$0.transcriptPath.isEmpty }.map { transferFile($0.transcriptPath) }) }
 
+    /// The transcripts that were found for a recording and taken away from it, and no other has.
+    var taken: [(name: String, path: String)] {
+        let given = given
+        return lectures.filter { $0.picked && !$0.plannedPath.isEmpty && !given.contains(transferFile($0.plannedPath)) }
+            .map { (URL(fileURLWithPath: $0.plannedPath).lastPathComponent, $0.plannedPath) }
+    }
+
     /// The transcripts a recording can be given: those that fit nowhere, those that would be a lecture without
-    /// sound, and the one found for it.
+    /// sound, and those taken away from a recording.
     func choices(for lec: TransferLecture) -> [(name: String, path: String)] {
         var all = unmatched.filter { $0.kind == "transcript" }.map { (name: $0.name, path: $0.path) }
         all += lectures.filter(\.textOnly).map { (name: $0.transcript, path: $0.transcriptPath) }
-        if lec.picked, !lec.plannedPath.isEmpty { all.append((URL(fileURLWithPath: lec.plannedPath).lastPathComponent, lec.plannedPath)) }
-        let taken = given
-        return all.filter { !taken.contains(transferFile($0.path)) }
+        let given = given
+        return all.filter { !given.contains(transferFile($0.path)) } + taken
     }
 }
 

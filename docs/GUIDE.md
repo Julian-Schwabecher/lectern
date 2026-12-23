@@ -1545,7 +1545,8 @@ a missing setting counted as ticked.
 
 The two agents go by the same rule on their own runs, and look again before each lecture they send:
 launchd can hold on to settings from before a change. A box that More settings… saved as empty wins
-over an agent's file that still says yes. Only what you type for one run goes over it.
+over an agent's file that still says yes, and then `NOTES=1` typed for one run is not enough either:
+tick the box first.
 
 To transcribe a file by hand, without moving it anywhere:
 `./transcribe_meetings.py ~/Downloads/call.m4a`
@@ -1799,7 +1800,7 @@ Lectern puts a transcript and a recording together when their names say so, such
 `Calc_transcript.docx`, or when a folder you import has one recording and one transcript. If it
 can't tell, it does not guess: the transcript is shown as a lecture of its own, marked **no audio**, or as
 unmatched. To join the two, pick the transcript with **Pair transcript…** in the recording's row.
-**No transcript** in the same menu takes one away again. What is left out is listed under the
+**No transcript** in the same menu takes one away again, and it can then be given to another recording. What is left out is listed under the
 lectures with the reason: a summary, a chat, a file that can't be read, or a recording Zoom has not
 finished.
 

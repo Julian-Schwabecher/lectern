@@ -186,7 +186,9 @@ import ast
 starts = {"Popen", "run", "call", "check_call", "check_output", "system", "execv", "execvp"}
 doors = []
 for path in sorted([*Path(sys.argv[1]).glob("*.py"), *Path(sys.argv[1]).glob("tools/*.py")]):
-    for fn in ast.walk(ast.parse(path.read_text())):
+    if "CLAUDE_BIN" not in (code := path.read_text()):
+        continue   # the docs are built with a newer Python than this one, which can't parse that script
+    for fn in ast.walk(ast.parse(code)):
         if isinstance(fn, ast.FunctionDef):
             inside = list(ast.walk(fn))
             if any(isinstance(n, ast.Name) and n.id == "CLAUDE_BIN" for n in inside) and any(isinstance(n, ast.Attribute) and n.attr in starts for n in inside):

@@ -129,7 +129,8 @@ def claude_allowed(setting: str) -> bool:
     """Whether a lecture's words may go to Claude for this now: "CLASSIFIER" or "NOTES". A run can take
     hours, so a box that was unticked since it began counts too. launchd can hold on to an agent's old
     settings, and an agent's file can refuse to be written, so an agent's own run needs its yes on disk,
-    and a box that More settings… saved as empty wins. Only what was typed for one run stands by itself."""
+    and a box that More settings… saved as empty wins. What was typed for one run stands by itself, unless it is
+    what an agent's file says too: then nothing tells the two apart."""
     if not {"CLASSIFIER": CLASSIFIER == CLAUDE_ON["CLASSIFIER"], "NOTES": NOTES}[setting]:
         return False
     user = os.environ.get("USER") or Path.home().name
@@ -280,8 +281,8 @@ def log(msg: str) -> None:
 def notify(title: str, body: str) -> None:
     def said(text: str) -> str:
         """As AppleScript writes a text. It knows no \\u2013: a dash or an accent stays as it is."""
-        text = re.sub(r"[\x00-\x1f\x7f]+", " ", text).replace("\\", "\\\\").replace('"', '\\"')
-        return f'"{text}"'
+        text = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+        return '"' + re.sub(r"[\x00-\x1f\x7f]+", " ", text) + '"'
 
     script = f"display notification {said(body)} with title {said(title)}"
     subprocess.run(["osascript", "-e", script], capture_output=True)
@@ -7567,7 +7568,13 @@ def expand_import_paths(files: list[Path], source: str) -> tuple[list[Path], lis
         for lec in plan["lectures"]:
             here = INBOX in Path(lec["audio"] or lec["transcript"]).parents
             if export.unpacked(lec["audio"] or lec["transcript"]) or not here and not import_transfer.keeps_names(lec):
-                row = import_transfer.land(lec, INBOX, source)
+                try:
+                    row = import_transfer.land(lec, INBOX, source)
+                except OSError as e:  # the others go on
+                    why = f"{lec['title']}: could not be copied into the Inbox: {e.strerror or e}"
+                    log(f"FAILED {why}")
+                    notify("Lecture import failed", why)
+                    continue
                 audio += [Path(row["audio"])] if row["audio"] else []
                 jobs += [Path(row["job"])] if row.get("job") else []
             elif lec["audio"]:
@@ -7576,14 +7583,15 @@ def expand_import_paths(files: list[Path], source: str) -> tuple[list[Path], lis
                 texts.append({**lec, "title": import_transfer.dated_title(lec)})
         for item in plan["unmatched"]:
             log(f"unmatched {item['kind']}: {item['name']}" + (f" ({item['why']})" if item.get("why") else ""))
+    sounds = [p for p in plain if p.suffix.lower() in AUDIO_EXTS]
+    audio += sounds
+    theirs = {text for p in sounds for text in find_companions(p)}  # comes with its recording
     for p in plain:
-        if p.suffix.lower() in AUDIO_EXTS:
-            audio.append(p)
-        elif import_transfer.is_companion(p) and not any(
-            import_transfer.pair_key(p) == import_transfer.pair_key(a) for a in audio
-        ):
+        if p in sounds or p in theirs:
+            continue
+        if import_transfer.is_companion(p):
             texts.append({"title": None, "transcript": str(p), "summary": None, "source": source, "extras": []})
-        elif p.suffix.lower() not in AUDIO_EXTS:
+        else:
             audio.append(p)  # keep the old error path for unknown files
     return audio, texts, jobs
 

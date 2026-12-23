@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import stat
 import unicodedata
 import zipfile
 from pathlib import Path
@@ -158,6 +160,8 @@ FORMATS = {
         "powers.txt": ("area = pi * r**2 and volume = pi * r**2 * h\n**Note** that x**2 + y**2 = 1\n", ["- ?: area = pi * r**2 and volume = pi * r**2 * h Note that x**2 + y**2 = 1"]),
         "recap.txt": ("Trusses are made of straight members.\n\nQuick recap\n\nEach joint is in balance.\n",
                       ["- ?: Trusses are made of straight members.", "- ?: Quick recap", "- ?: Each joint is in balance."]),
+        "biology.txt": ("Lecture 4\n\nReplication\nHelicase opens the double helix.\n\nTranscription\nRNA polymerase makes mRNA from the template strand.\n\nTranslation\nThe ribosome builds a protein.\n",
+                        ["- ?: Lecture 4", "- ?: Replication Helicase opens the double helix.", "- ?: Transcription RNA polymerase makes mRNA from the template strand.", "- ?: Translation The ribosome builds a protein."]),
         "clock.txt": ("10:02 AM\nGood morning all.\n\n10:05 AM\nWe go on.\n\n10:09 AM\nWe are done.\n",
                       ["- ?: 10:02 AM Good morning all.", "- ?: 10:05 AM We go on.", "- ?: 10:09 AM We are done."])},
     # Names as people write their own: every label of a file is a name when nearly every line has one, or when they come back.
@@ -170,6 +174,15 @@ FORMATS = {
         "list.txt": ("- Jane Doe: Good morning.\n- Ben Li: Hello.\n- Jane Doe: We start.\nNote: goggles on.\n", ["- Jane Doe: Good morning.", "- Ben Li: Hello.", "- Jane Doe: We start. Note: goggles on."]),
         "one space.txt": ("Jane Doe 00:00:03\nGood morning all.\n\nSpeaker 1 00:00:12\nHello.\n\nJane Doe 01:01:20\nWe are done.\n", ["3 Jane Doe: Good morning all.", "12 Speaker 1: Hello.", "3680 Jane Doe: We are done."]),
         "one line.txt": ("Speaker 1 00:00:03 Good morning all.\nSpeaker 2 00:00:12 Hello.\nSpeaker 1 01:01:20 We are done.\n", ["3 Speaker 1: Good morning all.", "12 Speaker 2: Hello.", "3680 Speaker 1: We are done."]),
+        # Captions that name who speaks only where that changes, and sentences with a colon that name nobody.
+        "a change.srt": (cues(*((n, n + 1, {1: "JANE DOE: Welcome.", 40: "STUDENT: On the exam?", 41: "JANE DOE: Yes."}.get(n, "Limits.")) for n in range(1, 80)), head="", comma=",", ids=number),
+                         [f"{n} {'STUDENT' if n == 40 else 'JANE DOE'}: { {1: 'Welcome.', 40: 'On the exam?', 41: 'Yes.'}.get(n, 'Limits.')}" for n in range(1, 80)]),
+        "a new voice.srt": (cues((1, 3, ">> PROFESSOR: Trees."), (4, 6, "They branch."), (7, 9, ">> Is that on the test?"), (10, 12, ">> PROFESSOR: Yes."), head="", comma=",", ids=number),
+                            ["1 PROFESSOR: Trees.", "4 PROFESSOR: They branch.", "7 Unknown Speaker: >> Is that on the test?", "10 PROFESSOR: Yes."]),
+        "one sentence.srt": (cues((1, 3, "Know them."), (4, 6, "Audience: who are you writing for?"), (7, 9, "Decide first."), head="", comma=",", ids=number),
+                             ["1 ?: Know them.", "4 ?: Audience: who are you writing for?", "7 ?: Decide first."]),
+        "own lines.txt": ("Speaker 1:\nGood morning.\n\nSpeaker 2:\nOne question: is this on the exam?\n\nSpeaker 1:\nThe first thing to know is: yes, it is.\n",
+                          ["- Speaker 1: Good morning.", "- Speaker 2: One question: is this on the exam?", "- Speaker 1: The first thing to know is: yes, it is."]),
         "Talk_transcript.txt": ("Jane Doe: Welcome.\nBen Li: Hello.\n", ["- Jane Doe: Welcome.", "- Ben Li: Hello."]),
         "Talk.txt": ("Jane Doe: Welcome.\nBen Li: Hello.\n", ["- ?: Jane Doe: Welcome. Ben Li: Hello."]),
         "file.json": (json.dumps({"name": "Week 3.mp3", "segments": [{"start": 0, "end": 2, "text": "Welcome all."}, {"start": 2, "end": 4, "text": "Limits.", "name": "Jane"}]}), ["0 ?: Welcome all.", "2 Jane: Limits."])},
@@ -193,6 +206,10 @@ FORMATS = {
         "too early.srt": (cues((595, 598, "One."), (480, 601, "Two."), (602, 605, "Three."), (606, 609, "Four."), head="", comma=",", ids=number), ["595 ?: One.", "595 ?: Two.", "602 ?: Three.", "606 ?: Four."]),
         "too late.srt": (cues((1, 3, "One."), (6000, 6003, "Two."), (8, 9, "Three."), (12, 14, "Four."), head="", comma=",", ids=number), ["1 ?: One.", "1 ?: Two.", "8 ?: Three.", "12 ?: Four."]),
         "two recordings.srt": (cues((1, 3, "One."), (600, 603, "Two."), (1, 3, "Again."), (5, 9, "And on."), head="", comma=",", ids=number), ["1 ?: One.", "600 ?: Two.", "604 ?: Again.", "608 ?: And on."]),
+        "am.txt": ("14:00:01 Am I audible\n14:00:05 okay good morning\n14:00:09 am I sharing the screen\n", ["0 ?: Am I audible", "4 ?: okay good morning", "8 ?: am I sharing the screen"]),
+        "no empty line.txt": ("Calc\nFri, Sep 25, 2026 2:10PM • 50:12\n\nSUMMARY KEYWORDS\nlimit, rule\n\nSPEAKERS\nJane Doe, Ben Li\nJane Doe  00:01\nOkay, welcome.\n\nBen Li  00:12\nHi.\n",
+                              ["1 Jane Doe: Okay, welcome.", "12 Ben Li: Hi."]),
+        "日本語.json": (json.dumps({"segments": [{"start": n * 14.0, "end": n * 14.0 + 13, "text": "今日は極限について話します。まず定義から始めます。"} for n in range(3)]}), [f"{n} ?: 今日は極限について話します。まず定義から始めます。" for n in (0, 14, 28)]),
         "starts only.json": (json.dumps([{"speaker": "Jane Doe", "text": "Good morning.", "start": "00:00:01"}, {"speaker": "Ben Li", "text": "Hello.", "start": "00:01:09"}]), ["1 Jane Doe: Good morning.", "69 Ben Li: Hello."]),
         "columns.csv": ('"Speaker Name","Start Time","End Time","Text"\n"Jane Doe",00:00:01,00:00:04,"Hello, all."\n', ["1 Jane Doe: Hello, all."]),
         "excel.csv": ("Speaker;Start;End;Text\nJane Doe;00:00:01;00:00:03;Hello all.\nBen Li;00:00:04;00:00:06;Hi.\n", ["1 Jane Doe: Hello all.", "4 Ben Li: Hi."])}}
@@ -206,20 +223,23 @@ for app, samples in FORMATS.items():
 
 
 NAMES = {   # the file's name -> its lecture's, in Toronto's time
-    "GMT20260925-181000_Recording": "2026-09-25 14.10", "GMT20260925-181000_Recording_1920x1080": "2026-09-25 14.10", "GMT20261215-191000_Recording.cc": "2026-12-15 14.10",
+    "GMT20260925-181000_Recording": "2026-09-25 14.10", "GMT20260925-181000_Recording Statics": "2026-09-25 14.10 Statics", "GMT20260925-181000_Statics-Le_1920x1080": "2026-09-25 14.10 Statics-Le",
+    "GMT20260925-181000_Recording_gallery_1280x720": "2026-09-25 14.10", "GMT20260925-181000_RecordingnewChat": "2026-09-25 14.10", "Rec_20260925_141000_Linear Algebra": "Rec_20260925_141000_Linear Algebra",
+    "GMT20260925-181000_Recording_1920x1080": "2026-09-25 14.10", "GMT20261215-191000_Recording.cc": "2026-12-15 14.10",
     "Statics-20260925_141000-Meeting Recording": "2026-09-25 14.10 Statics", "Statics-20260925_181000UTC-Meeting Recording": "2026-09-25 14.10 Statics",
     "Statics (2026-09-25 14_10 GMT-4) - Transcript": "2026-09-25 14.10 Statics", "Statics - 2026_09_25 14_10 EDT - Recording": "2026-09-25 14.10 Statics",
     "Statics - 2026_09_25 23_40 GMT+05_30 - Recording": "2026-09-25 14.10 Statics", "2026-09-25 14.10.33 Statics": "2026-09-25 14.10 Statics",
     "2026-09-25 14.10 Statics": "2026-09-25 14.10 Statics", "Lecture 3 - Limits": "Lecture 3 - Limits", "GMT20269925-181000_Recording": "GMT20269925-181000_Recording"}
 DATES = {   # the first lines of a transcript -> its day, and its time when that is sure
     "Calc\nFri, Sep 25, 2026 2:10PM • 50:12\n": "2026-09-25 14:10", "September 25, 2026 at 2:10 PM": "2026-09-25 14:10", "25 September 2026": "2026-09-25",
-    "2026-09-25 14:10": "2026-09-25 14:10", "2026-09-25T18:10:00Z": "2026-09-25 14:10", "September 25, 2026, 6:10PM\n1h 5m": "2026-09-25",
+    "2026-09-25 14:10": "2026-09-25 14:10", "2026-09-25T18:10:00Z": "2026-09-25 14:10", "September 25, 2026, 6:10PM\n1h 5m": "2026-09-25", "September 26, 2026, 12:10AM\n1h 5m": "2026-09-25",
+    "Sep 25, 2026 • 50:12": "2026-09-25",
     "We met in September.": None, "Read chapter 9, 25 pages, by 2026.": None}
 
 
 @case("imports", "names-and-dates")
 def names(box: Box):
-    "The names Zoom, Teams and Google Meet give a recording say when it began, in this Mac's time. In a Word file of Teams only the day is taken: its clock is London's."
+    "The names Zoom, Teams and Google Meet give a recording say when it began, in this Mac's time. A Word file of Teams has Greenwich time, and gives the day."
     code = """
 import import_transfer as it
 names, dates = json.loads(sys.argv[1])
@@ -305,6 +325,19 @@ PAIRS = {   # files -> (title, start or date, recording, transcript), and what i
                      [("Statics", "2026-09-25 14.10", "Statics-20260925_141000-Meeting Recording.mp4", None), ("Statics", "2026-10-02", None, "Statics.docx")], []),
     "an-evening-class": ({"Statics-20260925_201000-Meeting Recording.mp4": b"x", "Dynamics.m4a": None, "Statics.docx": "Statics\nSeptember 26, 2026, 12:10AM\n1h 5m\nJane Doe   0:01\u2028Welcome."},
                          [("Dynamics", None, "Dynamics.m4a", None), ("Statics", "2026-09-25 20.10", "Statics-20260925_201000-Meeting Recording.mp4", "Statics.docx")], []),
+    "the-evening-after": ({"Statics-20260926_201000-Meeting Recording.mp4": b"x", "Statics.docx": "Statics\nSeptember 26, 2026, 12:10AM\n1h 5m\nJane Doe   0:01\u2028Welcome."},
+                          [("Statics", "2026-09-25", None, "Statics.docx"), ("Statics", "2026-09-26 20.10", "Statics-20260926_201000-Meeting Recording.mp4", None)], []),
+    "zoom-another-week-without-sound": ({"Statics/GMT20260925-181000_Recording.m4a": None, "Statics/GMT20260925-181000_Recording.transcript.vtt": SAY("One."), "Statics/GMT20261002-181500_Recording.transcript.vtt": SAY("Two words.")},
+                                        [("Statics", "2026-09-25 14.10", "GMT20260925-181000_Recording.m4a", "GMT20260925-181000_Recording.transcript.vtt"),
+                                         ("Statics", "2026-10-02 14.15", None, "GMT20261002-181500_Recording.transcript.vtt")], []),
+    "zoom-with-a-course-on-the-sound": ({f"{lead}GMT2026{day}-181000_Recording{e}": t for day in ("0925", "1002") for lead, e, t in (("Statics ", ".m4a", None), ("", ".transcript.vtt", SAY(day)))},
+                                        [("Statics", f"2026-{day} 14.10", f"Statics GMT2026{d}-181000_Recording.m4a", f"GMT2026{d}-181000_Recording.transcript.vtt") for day, d in (("09-25", "0925"), ("10-02", "1002"))], []),
+    "zoom-and-own-notes": ({"2026-09-25 14.10.33 Statics/audio_only.m4a": None, "2026-09-25 14.10.33 Statics/closed_caption.txt": "14:10:40 Welcome\n", "2026-09-25 14.10.33 Statics/Statics notes.docx": "Bring the model."},
+                           [("Statics", "2026-09-25 14.10", "audio_only.m4a", "closed_caption.txt")], []),
+    "two-formats-of-one-sound": ({"Statics/Recording.m4a": None, "Statics/Recording.mp3": None, "Statics/Recording.srt": SAY("One.")}, [("Statics", None, "Recording.m4a", "Recording.srt")], []),
+    "panopto": ({f"Statics L0{n}_default{e}": t for n in "56" for e, t in ((".mp4", b"x"), ("_Captions_English (United States).txt", "Welcome."))},
+                [(f"Statics L0{n}_default", None, f"Statics L0{n}_default.mp4", f"Statics L0{n}_default_Captions_English (United States).txt") for n in "56"], []),
+    "a-folder-named-by-google": ({"drive-download-20260926T010000Z-001/GMT20260925-181000_Recording.transcript.vtt": SAY("One.")}, [("Recording", "2026-09-25 14.10", None, "GMT20260925-181000_Recording.transcript.vtt")], []),
     "another-copy": ({"Calc_otter_ai.mp3": None, "Calc_otter_ai (1).mp3": None, "Calc_transcript (1).txt": "Calc\nFri, Oct 2, 2026 2:10PM • 50:12\n\nJane Doe  0:01\nTwo.\n",
                       "Calc_transcript (2).txt": "Calc\nFri, Oct 9, 2026 2:10PM • 50:12\n\nJane Doe  0:01\nThree.\n"},
                      [("Calc", None, "Calc_otter_ai.mp3", None), ("Calc (1)", "2026-10-02", "Calc_otter_ai (1).mp3", "Calc_transcript (1).txt"), ("Calc (2)", "2026-10-09", None, "Calc_transcript (2).txt")], []),
@@ -326,12 +359,20 @@ for name, (content, want, left) in PAIRS.items():
         same((rows(plan), sorted(u["name"] for u in plan["unmatched"])), (want, left), "the lectures, and what is left out")
 
 
+def companions(box: Box) -> dict[str, list[str]]:
+    """The texts the transcription finds for each recording in the Inbox."""
+    code = "import import_transfer as it\nout({p.name: sorted(c.name for c in it.find_companions(p)) for p in Path(sys.argv[1]).iterdir() if it.is_audio(p)})"
+    return box.python(code, box.inbox, env=SETTINGS)
+
+
 @case("imports", "beside-the-one-chosen")
 def beside(box: Box):
     "Of the files beside a recording that was chosen, only those with its name are its own, also when it is alone with one other text."
     folder = files(box, {"Week 3 Statics.m4a": None, "Rent.txt": "Paid\nNovember 3, 2026\n\nThank you."})
     same(rows(preview(box, folder / "Week 3 Statics.m4a")), [("Week 3 Statics", None, "Week 3 Statics.m4a", None)], "the recording alone")
     same(rows(preview(box, folder / "Week 3 Statics.m4a", folder / "Rent.txt")), [("Week 3 Statics", "2026-11-03", "Week 3 Statics.m4a", "Rent.txt")], "both chosen")
+    folder = files(box, {"GMT20260925-181000_Recording.m4a": None, "GMT20261002-181500_Recording.transcript.vtt": SAY("Another week."), "transcript.txt": TALK("Another")}, "Downloads")
+    same([row[3] for row in rows(preview(box, folder / "GMT20260925-181000_Recording.m4a"))], [None], "Zoom's recording, chosen without what lies beside it")
 
 
 @case("imports", "found-again-in-the-inbox")
@@ -343,8 +384,10 @@ def found_again(box: Box):
     for name, content in exports.items():
         files(box, content, name)
         same([bool(x["transcript"]) for x in bring(box, box.root / name)["landed"]], [True], name)
-    code = "import import_transfer as it\nout({p.name: sorted(c.name for c in it.find_companions(p)) for p in Path(sys.argv[1]).iterdir() if it.is_audio(p)})"
-    found = box.python(code, box.inbox, env=SETTINGS)
+    # Again, while the first is still there: each copy keeps its own.
+    files(box, {"Calc GMT20260925-181000_Recording.m4a": None, "Calc GMT20260925-181000_Recording.transcript.vtt": SAY("One.")}, "Four")
+    same([len(bring(box, box.root / "Four")["landed"]) for _ in range(2)], [1, 1], "imported twice")
+    found = companions(box)
     same(sorted(c for own in found.values() for c in own), [f for f in box.files(box.inbox) if not f.endswith((".m4a", ".mp4", ".ready"))], "texts that are found, and texts in the Inbox")
     same(min(map(len, found.values())), 1, "texts of the recording that has the fewest")
 
@@ -501,6 +544,35 @@ def full_inbox(box: Box):
     same((report["landed"], report["failed"], box.files(box.inbox)), ([], [{"title": "Monday", "why": "could not be copied into the Inbox: Permission denied"}], []), "landed, failed, and the Inbox")
 
 
+@case("imports", "inbox-on-a-disk-that-is-gone")
+def no_inbox(box: Box):
+    "When the Meetings folder can't be made, because its disk is not there, the report says so."
+    folder = files(box, {"Monday.m4a": None})
+    (box.root / "disk").mkdir(mode=0o555)
+    report = bring(box, folder, MEETINGS_DIR=str(box.root / "disk/Meetings"))
+    same((report["landed"], report["failed"]), ([], [{"title": "Monday", "why": "could not be copied into the Inbox: Permission denied"}]), "landed, and failed")
+
+
+@case("imports", "long-names")
+def long_names(box: Box):
+    "A file whose name is nearly as long as macOS allows is imported under a shorter one, with its transcript."
+    one, two = "Statics" + " and more" * 26, "Dynamics" + " and more" * 26   # 241 letters
+    report = bring(box, files(box, {f"{one}.m4a": None, f"{one}.srt": SAY("One."), f"{two}.srt": SAY("Two.")}))
+    same((len(report["landed"]), report["failed"]), (2, []), "how many landed, and failed")
+    same(companions(box), {Path(row["audio"]).name: [Path(row["transcript"]).name] for row in report["landed"] if row["audio"]}, "what is found beside the recording")
+
+
+@case("imports", "slides-are-no-transcript")
+def own_slides(box: Box):
+    "The deck Lectern keeps beside a recording is not taken for its transcript, also when Zoom named the recording."
+    stem = "GMT20260925-181000_Recording"
+    box.write(f"meetings/Inbox/{stem}.m4a", "x")
+    for kind in ("slides", "slot", "marks", "capture"):
+        box.json(f"meetings/Inbox/{stem}.{kind}.json", {})
+    box.write(f"meetings/Inbox/{stem}.transcript.vtt", SAY("One."))
+    same(companions(box), {f"{stem}.m4a": [f"{stem}.transcript.vtt"]}, "what is found beside the recording")
+
+
 @case("imports", "locked-zip")
 def locked_zip(box: Box):
     "A zip with a password is named with that reason."
@@ -518,7 +590,49 @@ def failed_recording(box: Box):
     box.write("meetings/Failed/Monday.m4a", "an older one")
     bring(box, files(box, {"Monday.m4a": b"not a sound", "Monday.srt": SAY("One.")}))
     box.pipeline(env=SETTINGS)
-    same((box.files(box.inbox), box.files(box.meetings / "Failed")), ([], ["Monday (2).m4a", "Monday (2).srt", "Monday.m4a"]), "the Inbox, and Failed")
+    same((box.files(box.inbox), box.files(box.meetings / "Failed")), ([], ["Monday (2).m4a", "Monday (2).m4a.ready", "Monday (2).srt", "Monday.m4a"]), "the Inbox, and Failed")
+
+
+@case("imports", "one-name-in-two-folders")
+def one_name(box: Box):
+    "Transcripts with one name and different endings, each in its folder, are all made into lectures."
+    report = bring(box, files(box, {"Week 1/Talk.srt": SAY("One."), "Week 2/Talk.vtt": SAY("Two.")}))
+    same((len(report["landed"]), len(box.files(box.inbox)), len(catalog(box))), (2, 0, 2), "how many landed, files left in the Inbox, and lectures")
+
+
+@case("imports", "a-date-in-the-transcripts-name")
+def date_in_name(box: Box):
+    "The day that only the transcript's name says is kept when it is named after its recording."
+    report = bring(box, files(box, {"Recording.m4a": None, "Statics 2026-09-25.docx": "Welcome."}))
+    same([Path(row["audio"]).name[:10] for row in report["landed"]], ["2026-09-25"], "how the recording's name begins")
+
+
+@case("imports", "locked-in-the-finder")
+def locked_file(box: Box):
+    "A file that is locked in the Finder is imported like any other, and its copy in the Inbox is not locked."
+    folder = files(box, {"A.m4a": None, "Talk.vtt": SAY("One.")})
+    for file in folder.iterdir():
+        os.chflags(file, stat.UF_IMMUTABLE)
+    try:
+        report = bring(box, folder)
+        box.pipeline(env=SETTINGS)
+    finally:
+        for file in folder.iterdir():
+            os.chflags(file, 0)
+    same((report["failed"], box.files(box.inbox), catalog(box)), ([], [], ["A.md", "Talk.md"]), "failed, the Inbox, and the lectures")
+
+
+@case("imports", "by-hand-with-its-transcript")
+def by_hand(box: Box):
+    "A recording and its transcript named in one command are one lecture, in either order, and one that cannot be copied does not stop the others."
+    folder = files(box, {"Week 3.m4a": None, "Week 3.en.vtt": SAY("One."), "Week 4.m4a": None, "Week 4_transcript.vtt": SAY("Two.")})
+    box.pipeline(folder / "Week 3.m4a", folder / "Week 3.en.vtt", folder / "Week 4_transcript.vtt", folder / "Week 4.m4a", env=SETTINGS)
+    same((catalog(box), [c["argv"][-1] for c in box.calls("osascript") if "failed" in c["argv"][-1]]), (["Week 3.md", "Week 4.md"], []), "the lectures, and what failed")
+    zoom = files(box, {f"2026-09-{day} 14.10.33 Statics/audio_only.m4a": None for day in (24, 25, 26)}, "Zoom")
+    (zoom / "2026-09-25 14.10.33 Statics/audio_only.m4a").chmod(0)
+    said = box.pipeline(zoom, env=SETTINGS).stdout
+    same(catalog(box), ["2026-09-24 14.10 Statics.md", "2026-09-26 14.10 Statics.md", "Week 3.md", "Week 4.md"], "the lectures of the two others")
+    expect("FAILED Statics: could not be copied into the Inbox: Permission denied" in said, said)
 
 
 @case("imports", "one-picked-by-hand")
@@ -534,6 +648,13 @@ def picked(box: Box):
         report = bring(box, folder, pairings={"lectures": [{"id": row["id"], "transcript": other and str(other)}]})
         same(box.python(code, box.inbox, env=SETTINGS), words, f"the words beside the recording, with {other and other.name}")
         same([x["title"] for x in report["landed"] + report["failed"] if x["title"] != "Calc"], left, "the other lectures")
+    # A second transcript that is much shorter counts as the summary. It is not taken instead of the one that was picked.
+    short = files(box, {"Limits.m4a": None, "Limits.vtt": SAY("Old. " * 40), "Limits.srt": SAY("Short."), "right words.txt": TALK("Right")}, "Short")
+    row = next(x for x in preview(box, short)["lectures"] if x["title"] == "Limits")
+    for file in box.inbox.iterdir():
+        file.unlink()
+    bring(box, short, pairings={"lectures": [{"id": row["id"], "transcript": str(short / "right words.txt")}]})
+    same(box.python(code, box.inbox, env=SETTINGS), TALK("Right"), "the words beside the recording, with a short second transcript")
 
 
 @case("imports", "picked-in-another-zip")
@@ -573,7 +694,7 @@ t.assign_speakers = meanwhile
 t.process_file(t.INBOX / "Talk.m4a")
 out(sorted(p.name for p in t.TRANSCRIPTS.glob("*.md")))
 """
-    same(box.python(code, env=SETTINGS), ["Talk (2).md", "Talk.md"], "the lectures")
+    same(box.python(code, env={**SETTINGS, "ASR_MODEL": "v2"}), ["Talk (2).md", "Talk.md"], "the lectures")
     same((box.transcripts / "Talk.md").read_text(), "imported", "the imported one")
 
 

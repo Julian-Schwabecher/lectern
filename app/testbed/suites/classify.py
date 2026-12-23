@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shutil
+from pathlib import Path
 
 from bed import PIPELINE, REPO, RUN, Box, case, expect, load_json, same, tone
 
