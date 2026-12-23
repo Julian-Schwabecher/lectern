@@ -1110,6 +1110,9 @@ private let withLab = #"(?i)(?:\b(?:with|and|plus|incl\w*)|[&+/])\s*(?:a |the )?
 private let unarranged = #"(?i)\b(?:async\w*|tb[ad]|arranged|no (?:set )?times?|self-paced)\b"#
 private let timelessWords = #"(?i)\b(?:online|web|remote|virtual|async\w*|tb[ad]|arranged|appointment|no (?:set )?times?|self-paced)\b"#
 
+/// The name of a column, alone on its line. A table that was copied cell by cell starts with all of them.
+private let columnName = #"(?i)^\W*(?:crn|code|course|class|subject|title|name|description|section|sec|component|credits?|units?|days?|dates?|times?|start|end|schedule|when|meets|instructors?|teacher|professor|status|type|campus|building|room|location|where)(?: (?:name|code|title|number|no|nbr|dates?|times?|days?|pattern|type))?\W*$"#
+
 /// Whether the codes beside the times of a list are rooms: "MATH 101 Calculus I", then "Tue 14:00 Sci 205". They are where every time has
 /// its class on a line of its own. After "Prereqs MATH 101", "Tue 14:00 EAR 201" and "Wed 10:00 ZOO 252" are the classes themselves.
 private func areRooms(_ rows: [(line: String, course: CourseCode?, isTime: Bool, isOnline: Bool)], known: (CourseCode) -> Bool) -> Bool {
@@ -1184,7 +1187,7 @@ private func oneLineEach(_ text: String, from start: Date, nicknames: [Nickname]
         classes[course.code] != nil || subjects.contains(String(course.code.prefix { $0.isLetter })) && (lengths.count != 1 || !course.loose || lengths.contains(course.code.filter(\.isNumber).count))
     }
     func named(_ line: String) -> Bool { classMeeting(title: titleWords(line), nicknames: nicknames) != nil }
-    let code = #"[A-Za-z]+ ?\d+[A-Z]?"#
+    let code = #"[A-Za-z]+[ -]?\d+[A-Z]?"#
     var rooms: Set<String> = []
     let year = Calendar.current.component(.year, from: start)
     for i in rows.indices {
@@ -1247,8 +1250,8 @@ private func oneLineEach(_ text: String, from start: Date, nicknames: [Nickname]
             let strange = has(rest, otherWords) && !isUnderClass || (i > 0 && rows[i - 1].last && !owned.contains(i) && !has(lead, meetingWords) && besides(i, time).contains { !usual.contains($0) })
             if !has(replace(meetingWords, in: lead), "[A-Za-z]{2}"), !strange { rows[i].part = .time }
         } else if let course = rows[i].course, has(line, placeLabel) || course.loose && !subject(course)
-                    && (has((line as NSString).substring(to: course.range.location), whereWords + "|" + placeBefore) || i > 0 && has(rows[i - 1].line, #"(?i)^\W*(?:room|location|where|building|office)\W*$"#)) {
-            rows[i].part = .place   // "Room: SCI 205", or "Room" and then "SCI 205"
+                    && (has((line as NSString).substring(to: course.range.location), whereWords + "|" + placeBefore) || i > 0 && has(rows[i - 1].line, #"(?i)^\W*(?:room|location|where|building|office)\W*$"#) && !(i > 1 && has(rows[i - 2].line, columnName))) {
+            rows[i].part = .place   // "Room: SCI 205", or "Room" and then "SCI 205", but not under "Days", "Time", "Room", the names of columns
         } else if let course = rows[i].course, course.loose, !subject(course), i > 0, rows[i - 1].part == .course,
                   has((line as NSString).substring(to: course.range.location), #"(?i)^\W*(?:lecture|lab|tutorial|seminar|discussion|recitation|class)\W+$|^(?-i:[A-Z][a-z]+), $"#) {
             rows[i].part = .place   // "Lecture - SCI 205" or "Smith, SCI 205" under its class
@@ -1297,7 +1300,11 @@ private func oneLineEach(_ text: String, from start: Date, nicknames: [Nickname]
     // Right under a time that comes before every class it is the class, unless the title is with the next code.
     let past = (rows.lastIndex { ![.other, .note].contains($0.part) } ?? 0) + 1, timeLeads = rows.first { $0.part == .course || $0.part == .time }?.part == .time
     if !glued.isEmpty, glued.allSatisfy({ i in
-        i > 0 && (rows[i - 1].part == .time && (i + 1 == past || rows[i + 1].part == .days ? !timeLeads : isLoose(i + 1) && !(timeLeads && rows[i + 1].bare)) || isLoose(i - 1) && (i + 1 == past || [.days, .time].contains(rows[i + 1].part)))
+        guard i > 0 else { return false }
+        // The title of a class or who teaches it can stand between them.
+        func isBeside(_ row: Row) -> Bool { !timeLeads && (row.part == .other || isTeacher(row)) }
+        let next = rows[(i + 1)...].firstIndex { !isBeside($0) } ?? past, above = rows[..<i].lastIndex { !isBeside($0) } ?? 0
+        return rows[i - 1].part == .time && (next >= past || rows[next].part == .days ? !timeLeads : isLoose(next) && !(timeLeads && rows[next].bare)) || isLoose(above) && (i + 1 == past || [.days, .time].contains(rows[i + 1].part))
     }) { for i in glued { rows[i].bare = true } }
     // "Schedule for CS 101 students", or "CS 1331" alone, over the line with its title
     for i in rows.indices.dropLast() where rows[i].part == .course && rows[i + 1].part == .course && rows[i].course.map({ $0.code == rows[i + 1].course?.code }) == true { rows[i].part = .note }
@@ -1340,9 +1347,13 @@ private func oneLineEach(_ text: String, from start: Date, nicknames: [Nickname]
         let marks = rows[(i + 1)...].filter { $0.part == .course || $0.part == .time }
         return marks.first?.part == .time && [marks, marks.filter { !$0.bare }].contains { marks in marks.filter { $0.part == .time }.count * 2 == marks.count }
     }
-    /// "BSCS 21" over classes that all have a title, and "CS 2028", with the year it ends, are what someone studies.
+    /// "BSCS 21" over classes that all have a title, and "CS 2028", with the year it ends, are what someone studies. A class looks the same where the last
+    /// one of the list has no time, so this is only for a list with a heading for each day: some day has two classes, or three days follow each other.
     func isProgramme(_ i: Int) -> Bool {
         guard let course = rows[i].course, course.range.length == (rows[i].line as NSString).length, !rows[last...].contains(where: { has($0.line, timelessWords) }) else { return false }
+        let marks = rows[(i + 1)...].filter { [.course, .time, .days].contains($0.part) }, headings = marks.filter { $0.part == .days }.map { weekdaySpans($0.line).flatMap(\.days) }
+        guard marks.first?.part == .days, zip(marks, marks.dropFirst()).contains(where: { $0.part == .course && $1.part == .time && $1.days == 0 })
+                || headings.count > 2 && headings.allSatisfy({ $0.count == 1 }) && zip(headings, headings.dropFirst()).allSatisfy({ $0[0] < $1[0] }) else { return false }
         let year = Calendar.current.component(.year, from: start), others = rows[(i + 1)...].filter { $0.part == .course && !$0.bare }
         if let ends = firstMatch(#"\d{4}$"#, course.code).flatMap({ Int($0[0]) }), (year...year + 6).contains(ends) { return true }
         return !subject(course) && others.count > 1 && others.allSatisfy { row in
@@ -1351,9 +1362,10 @@ private func oneLineEach(_ text: String, from start: Date, nicknames: [Nickname]
     }
     if first == .time {
         // "World History" over the first time is a class this can't read. Each class has its time under it, where the list ends with a time.
-        // "Jane Doe" is none, where every time has as many codes under it.
+        // "Jane Doe" is none, where the last time has as many codes under it as the others, or a room besides, nor is the name of a column.
         let codes = rows[top...].reduce(into: [Int]()) { if $1.part == .time { $0.append(0) } else if $1.part == .course { $0[$0.count - 1] += 1 } }
-        if top > 0, codes.count < 2 || Set(codes).count > 1 || codes[0] == 0, [.other, .stranger, .place].contains(rows[top - 1].part), !has(rows[top - 1].line, listWords), rows[last].part == .time, roomsUnder(.course) <= roomsUnder(.time) { first = .course }
+        let isRoomed = codes.last! > 0 && rows[(rows.lastIndex { $0.part == .time } ?? 0)...].contains { $0.part == .place && isRoomLike($0.line) }
+        if top > 0, codes.count < 2 || codes[0] == 0 || codes.last! < codes.max()! && !isRoomed, [.other, .stranger, .place].contains(rows[top - 1].part), !has(rows[top - 1].line, listWords), !has(rows[top - 1].line, columnName), rows[last].part == .time, roomsUnder(.course) <= roomsUnder(.time) { first = .course }
     } else if let course = rows[top].course, !subject(course) && has(rows[top].line, listWords) || isProgramme(top) || rows[...top].suffix(2).contains(where: { has($0.line, unarranged) }), rows[last].part == .course, !has(rows[last].line, timelessWords),
               areTimesFirst(under: top) {
         // "BSIT 201 class schedule", or "Online, no set time: PSYC 1101", over times that have their classes under them
@@ -1404,6 +1416,8 @@ private func oneLineEach(_ text: String, from start: Date, nicknames: [Nickname]
     func isDay(_ i: Int) -> Bool { explicitDate(in: rows[i].line, from: start) != nil }
     if first == .course, whens.count > 2, whens.count % 2 == 1, whens[0] < top, isDay(whens[0]), !whens.dropFirst().contains(where: isDay),
        whens.indices.allSatisfy({ (rows[whens[$0]].part == .time) == ($0 % 2 == 1) }) { rows[whens.removeFirst()].part = .note }
+    // Under "Monday" an "F" is the section of a class.
+    let areLetters = !rows.contains { $0.part == .days && has($0.line, #"(?i)day\b"#) }
     let daysUnder = first == .course && whens.first.map { rows[$0].part } == .time && whens.last.map { rows[$0].part } == .days
     func end() {
         if let head, !meeting.isEmpty, carried != nil || ([head] + meeting).contains(where: { $0.days > 0 }) {
@@ -1468,6 +1482,14 @@ private func oneLineEach(_ text: String, from start: Date, nicknames: [Nickname]
     /// "BIO 110" over "General Biology"
     func hasTitle(_ i: Int) -> Bool { !rows[i].last && i + 1 < rows.count && rows[i + 1].part == .other }
     func isTitled(_ i: Int) -> Bool { rows[i].bare && hasTitle(i) }
+    /// "SCI 205" over "Jane Smith" is a room and who teaches there. Then the next class comes after one of them, right under a time. The last class of a list
+    /// can also have no time, unless it would be the only one of its kind.
+    let areTaught = { (pairs: [Int]) in
+        pairs.contains { i in
+            let next = rows[(i + 1)...].first { [.course, .time, .days, .stranger].contains($0.part) }?.part
+            return next == .course || next == .stranger || next == nil && pairs.count == 1
+        }
+    }(rows.indices.filter { isTitled($0) && isUnderTime($0) })
     /// A bare code under a time is its room, unless what follows is its own. It is a room all the same where other times have theirs
     /// there, under a class with a title, and where the next time has the same.
     func isRoom(_ i: Int) -> Bool {
@@ -1479,7 +1501,9 @@ private func oneLineEach(_ text: String, from start: Date, nicknames: [Nickname]
         if roomsOver { return ownsTime(i) && (met || !rows[i - 1].last && !before.contains { $0.part == .place && !isTeacher($0) }) }
         guard met else { return false }
         // Its title stands under it, as under the class above.
-        if isTitled(i), let above = rows[..<i].lastIndex(where: { $0.line == head.line }), hasTitle(above) { return false }
+        if isTitled(i), !(areTaught && isUnderTime(i)), let above = rows[..<i].lastIndex(where: { $0.line == head.line }), hasTitle(above) { return false }
+        // The class above has its day over it, and so does this one. Two times on one day are two classes, where no time has a room under it.
+        if carried != nil, rows[i - 1].part == .days || !roomsUnder && ownsTime(i) { return false }
         // After an empty line, or where the time above has its room.
         if rows[i - 1].last && !roomsApart || meeting.last.map({ $0.bare || $0.part == .place && !isTeacher($0) }) == true { return !ownsNext(i) }
         return !ownsNext(i) || roomsUnder && isUnderTime(i) || has(replace(meetingWords, in: scrub(replace(code, in: head.line))), "[A-Za-z]{3}")
@@ -1500,9 +1524,11 @@ private func oneLineEach(_ text: String, from start: Date, nicknames: [Nickname]
             if !over.isEmpty {
                 carried = nil
                 if over.count == 1, weekdaySpans(over[0].line, alone: false).count < 4 {
-                    let line = over[0].line
+                    let line = over[0].line, letters = areLetters && weekdaySpans(line, alone: false).isEmpty && explicitDate(in: line, from: start) == nil ? weekdaySpans(line).flatMap(\.days) : []
                     carried = meetingKind(in: line) == nil ? "" : firstMatch(meetingWords, line)?[0] ?? ""
-                    out.append(replace(meetingWords, in: line).trimmingCharacters(in: CharacterSet(charactersIn: " \t:-–")))
+                    // "F" alone is a day here, and would be no heading for what reads these lines.
+                    out.append(letters.isEmpty || letters.count > 3 ? replace(meetingWords, in: line).trimmingCharacters(in: CharacterSet(charactersIn: " \t:-–"))
+                        : letters.compactMap { day in weekdayNames.first { $0.1 == day }?.0.capitalized }.joined(separator: ", "))
                 }
             }
             if kindsOver, i > 0, rows[i - 1].part == .kind { kindOver = rows[i - 1].line } else if first == .time { kindOver = "" }
@@ -1694,9 +1720,16 @@ private func parseLoose(_ text: String, from start: Date, nicknames: [Nickname],
     func isDay(_ line: String) -> Bool {
         clockSpan(in: line) == nil && (weekdayHeading(line) != nil || has(line, "(?i)" + writtenDate) && (!weekdaySpans(line).isEmpty || !has(replace("(?i)" + writtenDate, in: line), #"\w"#)))
     }
-    /// The list goes from day to day, or its classes have no day of their own. Where all of them have one, "Monday, September 14, 2026" is when the mail was sent.
-    lazy var isByDay: Bool = Set(lines.filter(isDay)).count > 1 || lines.contains { isDay($0) && !has($0, #"\b20\d\d\b"#) }
-        || lines.contains { clockSpan(in: $0) != nil && courseCode(in: $0, classes: classes) != nil && weekdaySpans($0, alone: false).isEmpty }
+    /// The list goes from day to day, or its classes have no day of their own. Where all of them have one beside their time, one "Wednesday, September 16" over
+    /// them is today or when the mail was sent, and "Fri Tom Brown" is no name.
+    lazy var isByDay: Bool = {
+        func isClass(_ line: String) -> Bool { clockSpan(in: line) != nil && courseCode(in: line, classes: classes) != nil }
+        let full = lines.filter { has($0, #"\S"#) }, days = full.filter(isDay), timed = full.filter(isClass)
+        let own = timed.map { weekdaySpans($0, alone: false).sorted { $0.range.location < $1.range.location } }
+        if own.contains(where: \.isEmpty) || Set(zip(full, full.dropFirst()).filter { isDay($0) && isClass($1) }.map(\.0)).count > 1 { return true }
+        return (Set(days).count > 1 || days.contains { !has($0, #"\b20\d\d\b"#) })
+            && (timed.count < 2 || !zip(timed, own).allSatisfy { line, spans in clockSpan(in: line).map { !daysBeside($0.range, spans, in: line).isEmpty } == true })
+    }()
     /// The classes this is sure of have three digits. Then "Tuesday 12:00 ART 2100" in a stored week is the room at the foot of a tall block.
     lazy var fourIsRoom: Bool = {
         guard isStoredWeek(text) else { return false }
@@ -2576,8 +2609,11 @@ private func withoutFrame(_ text: String) -> String {
     }
     guard let first = lines.firstIndex(where: isPart), let last = lines.lastIndex(where: isPart) else { return text }
     var list = Array(lines[first...last])
+    let over = Array(lines[..<first])
+    // "CS 2028" under "Class of 2028" is what someone studies.
+    if let year = over.lazy.compactMap({ firstMatch(#"(?i)^\W*class of (20\d\d)\W*$"#, $0)?[1] }).first, list.count > 1, has(list[0], "^\\W*[A-Za-z]{2,8}[ -]?\(year)\\W*$") { list.removeFirst() }
     // The next page has the same head, up to the last line of this kind: a class can come again too.
-    let over = Array(lines[..<first]), heads = over.map { isFrame($0) && !has($0, alone(termWords)) }
+    let heads = over.map { isFrame($0) && !has($0, alone(termWords)) }
     if heads.contains(true) {
         var i = 1
         while i < list.count {

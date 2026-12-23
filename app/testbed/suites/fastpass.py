@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from bed import FAKES, PIPELINE, RUN, Box, case, checked, expect, ffmpeg, load_json, same, tone
+from suites.nightly import Cloud
 
 REC = "2026-11-04 14.10 Calculus"
 TALK = "Today we continue with the derivative."
@@ -889,6 +890,17 @@ SIDES = {"marks": {"marks": [{"t": 1, "label": "deadline"}]}, "slot": SLOT, "cap
 OFFLINE = {"HTTPS_PROXY": "http://127.0.0.1:9"}
 
 
+@case("fastpass", "cloud-client-refuses",
+      known="while the cloud client for drafts refuses the key or can't be reached, every new recording goes to Failed instead of waiting in the Inbox")
+def cloud_client_refuses(box: Box):
+    "While the cloud client for drafts takes nothing, a recording waits in the Inbox."
+    drop(box)
+    with Cloud(box, [401]):
+        box.json("work/cloud-clients.json", {**load_json(box.work / "cloud-clients.json"), "draft": "dg", "accurate": None})
+        go(box)
+    same([f for f in tree(box) if not f.startswith("Transcripts/")], [f"Inbox/{REC}.m4a"], "where the recording is")
+
+
 def drop_all(box: Box) -> dict[str, bytes]:
     """A recording with every kind of file that can lie beside it. {name in the Inbox: what is in it}"""
     audio = drop(box, **SIDES)
@@ -961,6 +973,24 @@ def no_model(box: Box):
     same(on_battery(), [], "the reason once no recording waits")
 
 
+@case("fastpass", "no-room-for-the-model")
+def no_room(box: Box):
+    "The speech tool would fetch its model itself. Without room for it the tool is not started, the recording waits in the Inbox, and the status says why."
+    drop(box)
+    box.write("meetings/Vocab/Calculus.txt", CALC)
+    box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    box.plan("fluidaudiocli", {"text": TALK})
+    box.python("""import shutil
+import transcribe_meetings as t
+real = shutil.disk_usage
+shutil.disk_usage = lambda where: real(where)._replace(free=600_000_000)
+sys.argv[0] = "transcribe_meetings.py"
+t.main()""", env={"CLASSIFIER": "rules", "NOTES": "0", "DIARIZER": "pyannote", "EMBED_BIN": "/usr/bin/false"})
+    same(tree(box), [f"Inbox/{REC}.m4a", "Transcripts/index.json"], "the Meetings folder")
+    expect("transcribe" not in [c["argv"][0] for c in box.calls("fluidaudiocli")], "the speech tool was started, and fetches its model")
+    same(status(box)[0], "blocked The speech model is not on this Mac yet, so recordings wait in the Inbox. This Mac's disk is too full to download it.", "the status")
+
+
 @case("fastpass", "model-gone-halfway")
 def model_gone(box: Box):
     "When the model goes missing between two recordings the second waits, and the accurate pass is woken for the first."
@@ -1023,6 +1053,7 @@ def locked(box: Box):
 @case("fastpass", "locked-in-finder-and-fails")
 def locked_and_fails(box: Box):
     "A recording and a text file beside it that are locked in Finder go to Failed when the model breaks, and do not come round again."
+    models_here(box)
     box.plan("fluidaudiocli", {"fail": {"transcribe": "out of memory"}})
     for f in (drop(box), box.write(f"meetings/Inbox/{REC}.txt", "Speaker 1  00:00\nToday we begin.\n")):
         os.chflags(f, stat.UF_IMMUTABLE)

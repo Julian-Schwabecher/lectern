@@ -746,6 +746,16 @@ def no_host(box: Box):
     same((box.calls("ssh"), box.calls("scp"), state(box)), ([], [], DRAFT), "calls over SSH, and the draft")
 
 
+@case("remote", "host-taken-out",
+      known="a lecture that was out when the GPU host was taken out of the settings stays 'On the GPU host' on Activity, also once this Mac has done it")
+def host_taken_out(box: Box):
+    "Once no GPU host is named, no lecture counts as being there."
+    draft(box)
+    night(box)
+    night(box, env={"ACCURATE_HOST": ""})
+    same(state(box)[1], [], "the lectures this Mac has a job for")
+
+
 @case("remote", "imported-text")
 def imported_text(box: Box):
     "Imported text has no recording to redo, so nothing about it goes to the host."

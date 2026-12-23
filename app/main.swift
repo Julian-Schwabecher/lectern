@@ -3769,7 +3769,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     + "RRULE:FREQ=WEEKLY;COUNT=3\nLOCATION:Hall 1130\nEND:VEVENT\n"
             }
             let week = folder.appendingPathComponent("week.ics")
-            try? ("BEGIN:VCALENDAR\n" + lecture("MATH101", max(Calendar.current.startOfDay(for: now), now.addingTimeInterval(-300)))
+            let running = max(Calendar.current.startOfDay(for: now), now.addingTimeInterval(-300))   // since last week, and nobody recorded that one
+            try? ("BEGIN:VCALENDAR\n" + lecture("MATH101", Calendar.current.date(byAdding: .day, value: -7, to: running) ?? running)
                 + lecture("PHYS110", now.addingTimeInterval(86_400)) + "END:VCALENDAR\n").write(to: week, atomically: true, encoding: .utf8)
             let taken = onboarding.stage?.take(.file(week)) == true
             check("a timetable dropped on the first scene is read",

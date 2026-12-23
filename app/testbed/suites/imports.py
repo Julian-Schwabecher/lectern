@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 
 from bed import PIPELINE, RUN, Box, case, expect, load_json, same, tone
+from suites.fastpass import models_here
 
 SETTINGS = {"NOTES": "0", "CLASSIFIER": "rules", "SETTLE_SECONDS": "0", "TZ": "America/Toronto"}
 READ = """
@@ -646,6 +647,7 @@ def failed_recording(box: Box):
 def put_back_alone(box: Box):
     "Its transcript follows a failed recording that is put back in the Inbox alone. The files of another import that failed stay in Failed."
     box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    models_here(box)
     box.plan("fluidaudiocli", {"fail": {"transcribe": "out of memory"}})
     bring(box, files(box, {"Monday.m4a": None, "Monday.srt": SAY("One.")}))
     box.pipeline(env=SETTINGS)
@@ -663,6 +665,7 @@ def put_back_alone(box: Box):
 def one_title(box: Box):
     "Two recordings with one title fail, each with its transcript. Put back alone, each gets its own, and another recording with that title gets neither."
     box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    models_here(box)
     box.plan("fluidaudiocli", {"fail": {"transcribe": "out of memory"}})
     for sound, said in (("Monday.wav", "One."), ("Monday.m4a", "Two.")):
         bring(box, files(box, {sound: None, "Monday.srt": SAY(said)}, folder=said))
@@ -691,6 +694,7 @@ def beside_older(box: Box):
     "A recording from Zoom fails with its captions while the captions of another copy of it are in Failed. Put back alone it gets its own."
     zoom, failed = "GMT20260925-181000_Recording", box.meetings / "Failed"
     box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    models_here(box)
     box.plan("fluidaudiocli", {"fail": {"transcribe": "out of memory"}})
     box.write(f"meetings/Failed/{zoom}.transcript.vtt", SAY("Of the older copy."))
     box.json(f"meetings/Failed/{zoom}.lectern-import.json", {"title": None, "transcript": str(box.inbox / f"{zoom}.transcript.vtt"), "summary": None})

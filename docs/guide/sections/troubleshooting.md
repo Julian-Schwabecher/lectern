@@ -42,7 +42,7 @@ When the accurate pass is **Off** or set to **Fast drafts only**, or the first l
 
 ## Drafts that stay drafts
 
-The accurate pass runs between 1:00 and 7:00 at night, while the Mac is awake and plugged in. If it does not start, the log says why on a line with `accurate pass skipped:`, and so does **Activity** after **Run now**:
+The accurate pass runs between 1:00 and 7:00 at night, while the Mac is awake and plugged in. On battery, asleep, at other hours, or with **Fast drafts only**, it just waits, and the log has no line about that. **Run now** on **Activity** starts it at any hour. If the pass had power and time and still did not start, the log says why on a line with `accurate pass skipped:`, and so does **Activity** after **Run now**:
 
 - `no model is chosen yet`: choose **Finish setting up Lectern…** in the menu bar, or pick a model in **Settings → Models**.
 - `its model waits for another network` or `its tools wait for another network`: this Mac is on a hotspot or in Low Data Mode. **Download now** on **Today** fetches the model anyway.

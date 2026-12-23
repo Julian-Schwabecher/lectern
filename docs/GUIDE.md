@@ -120,6 +120,7 @@ Everything else is a choice in the app (the **Lectern** menu, or **Settings → 
   pass. With a cloud client they do, so this Mac can take that pass over. Until the first two are here, and until the
   question about the folder is answered, recordings and imported files wait in the Inbox. `Lectern's Python is missing.` means
   that this Python is still to come: the model list, slides, imports and **Run now** for the accurate pass work once it is here.
+  **Run now** also needs the tools of the overnight pass, which come after the draft model.
   A download that fails is tried again by itself and goes on where it stopped. Downloads stop when
   Lectern quits, and go on at the next launch. On a hotspot or in Low Data Mode the overnight model waits for
   another network. **Download now**, under the walkthrough and beside that line on **Today**, fetches it at once, and so

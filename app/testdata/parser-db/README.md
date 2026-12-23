@@ -44,7 +44,7 @@ What a later version could learn. Those marked `open.txt` have a sample there.
 - An unusual subject over a room that is named like a subject, each on a line of its own (`QRS 205`, then `MATH 120`): the room is taken for the class.
 - Two-letter building codes that look like subjects (`MS 205`, `BA 101`), and `LT 20`, can be read as a class.
 - A title in capitals before a section number is taken for the room: `CHEM 101`, then `CHEMISTRY 001`.
-- A building's code in one piece with its room, where the class is written with a space: `9:00 AM ENG 1101 LIB335` gives LIB335 in the room ENG 1101.
+- A building's code in one piece with its room, where the class is written with a space: `9:00 AM ENG 1101 LIB335` gives LIB335 in the room ENG 1101. On a line of its own such a room is no class any more, but it isn't shown as the room either.
 
 **Days and times**
 
@@ -55,7 +55,7 @@ What a later version could learn. Those marked `open.txt` have a sample there.
 - A day's letter at the end of the line, behind the title, under the date the page was printed: `3:30-4:50 ENGL3255 Writing about Literature F` under `9/14/2026` is read as Monday, the day of that date.
 - `U` for Sunday alone, or as `SU`: `U 2:00PM-2:50PM` gives nothing. In `MTWRFSU` Saturday is lost.
 - `Days: Mo We Fr` over `Times: 9:00AM to 9:50AM`; with the full names of the days it is read (`open.txt`).
-- One letter as a heading for each day, or two days over one class (`open.txt`).
+- One letter as a heading for each day over classes in one line (`M`, then `9:00 - 9:50 MATH 1300`), or two days over one class (`open.txt`).
 - The agenda of Google Calendar when the day is written as `14` and `SEP, MON` (`open.txt`).
 - `Mon Tue Wed Thu Fri` over `MATH101 9:00-9:50` gives nothing.
 

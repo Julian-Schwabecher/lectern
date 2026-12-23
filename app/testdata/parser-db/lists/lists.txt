@@ -7943,3 +7943,249 @@ Hall 163
 M 13:00-14:20 HOSP136 @ Olin 1819
 T 18:10-19:00 LIN253 @ Jones 762
 W 9:30-10:45 ESS358 @ Hall 163
+=====
+## A room and who teaches there under each time, over the next class and its title
+MATH 101
+Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205
+Jane Smith
+KIN 216
+Human Anatomy
+TR 11:00 AM - 12:15 PM
+LSB 310
+Wei Chen
+ENGL 101
+College Writing
+F 2:00 PM - 4:50 PM
+HUM 186
+Maria Lopez
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+TR 11:00-12:15 KIN216 @ LSB 310
+F 14:00-16:50 ENGL101 @ HUM 186
+=====
+## Classes with titles of subjects that are not on any list, the last without a time
+KIN 216
+Human Anatomy
+MWF 9:00 AM - 9:50 AM
+APSC 101
+Engineering Design
+TR 11:00 AM - 12:15 PM
+NUR 210
+Health Assessment
+MW 1:00 PM - 1:50 PM
+BANA 150
+Data Basics
+-----
+MWF 9:00-9:50 KIN216
+TR 11:00-12:15 APSC101
+MW 13:00-13:50 NUR210
+=====
+## The names of the columns, copied cell by cell over the classes
+Course
+Days
+Time
+Room
+KIN 216
+MWF
+9:00 AM - 9:50 AM
+SCI 205
+MATH 101
+TR
+11:00 AM - 12:15 PM
+LSB 310
+-----
+MWF 9:00-9:50 KIN216 @ SCI 205
+TR 11:00-12:15 MATH101 @ LSB 310
+=====
+## A class without a title under the heading of its own day
+Monday
+KIN 110
+9:00 AM - 9:50 AM
+CPSC 110
+11:00 AM - 12:15 PM
+Tuesday
+KIN 110
+9:00 AM - 9:50 AM
+-----
+MT 9:00-9:50 KIN110
+M 11:00-12:15 CPSC110
+=====
+## Codes with a hyphen and no rooms
+MATH-101
+Mon 9:00 AM - 9:50 AM
+KIN-216
+Tue 11:00 AM - 12:15 PM
+CPSC-110
+Wed 1:00 PM - 1:50 PM
+-----
+M 9:00-9:50 MATH101
+T 11:00-12:15 KIN216
+W 13:00-13:50 CPSC110
+=====
+## A number like a year on the first class, and a last class without a time
+ENGL 2030
+MWF 9:00 AM - 9:50 AM
+MATH 1113
+TR 11:00 AM - 12:15 PM
+CHEM 1211
+MW 1:00 PM - 2:15 PM
+PSYC 1101
+-----
+MWF 9:00-9:50 ENGL2030
+TR 11:00-12:15 MATH1113
+MW 13:00-14:15 CHEM1211
+=====
+## A first class without a title over classes with one, and a last class without a time
+FYE 101
+Mon 9:00 AM - 9:50 AM
+MATH 151 Calculus I
+Tue 11:00 AM - 12:15 PM
+BIOL 110 Cells
+Wed 1:00 PM - 1:50 PM
+CHEM 121 General Chemistry
+-----
+M 9:00-9:50 FYE101
+T 11:00-12:15 MATH151
+W 13:00-13:50 BIOL110
+=====
+## A name over times that come first, with their rooms under the classes
+Alex Doe
+MWF 9:00 AM - 9:50 AM
+KIN 216
+SCI 205
+TR 11:00 AM - 12:15 PM
+APSC 101
+LSB 310
+MW 1:00 PM - 1:50 PM
+NUR 210
+Hall 1130
+-----
+MWF 9:00-9:50 KIN216 @ SCI 205
+TR 11:00-12:15 APSC101 @ LSB 310
+MW 13:00-13:50 NUR210 @ Hall 1130
+=====
+## Days and hours over each class, and one of them on Fridays only
+MWF
+9:00 AM - 9:50 AM
+MATH 101 Calculus I
+SCI 205
+F
+2:00 PM - 4:50 PM
+ENGL 101 College Writing
+HUM 186
+TR
+11:00 AM - 12:15 PM
+PHYS 110 General Physics
+LSB 310
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+F 14:00-16:50 ENGL101 @ HUM 186
+TR 11:00-12:15 PHYS110 @ LSB 310
+=====
+## Rooms in one piece between a title and its time
+MATH 101
+Calculus I
+SCI205
+MWF 9:00 AM - 9:50 AM
+PHYS 110
+General Physics
+LSB310
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## Rooms in one piece and who teaches there, between a time and the next class
+KIN 216
+MWF 9:00 AM - 9:50 AM
+SCI205
+Jane Smith
+MATH 101
+TR 11:00 AM - 12:15 PM
+LSB310
+Wei Chen
+NUR 210
+MW 1:00 PM - 1:50 PM
+SCI110
+Jane Smith
+-----
+MWF 9:00-9:50 KIN216 @ ?
+TR 11:00-12:15 MATH101 @ ?
+MW 13:00-13:50 NUR210 @ ?
+=====
+## One letter as a heading for each day
+M
+MATH 1300
+9:00 - 9:50
+T
+CS 1331
+11:00 - 12:15
+W
+MATH 1300
+9:00 - 9:50
+-----
+MW 9:00-9:50 MATH1300
+T 11:00-12:15 CS1331
+=====
+## A date over a list whose days stand behind the times
+Classes start Wednesday, September 9
+BIOL 197 11:30 AM - 12:20 PM Tuesday, Thursday Hall 1943
+PHYS 258 11:00 AM - 12:15 PM Monday, Wednesday, Friday Hall 729
+MATH 101 2:00 PM - 2:50 PM Friday Hall 12
+-----
+TR 11:30-12:20 BIOL197 @ Hall 1943
+MWF 11:00-12:15 PHYS258 @ Hall 729
+F 14:00-14:50 MATH101 @ Hall 12
+=====
+## The day of a mail over a list with who teaches behind each day
+Wednesday, September 16
+BIOL 197 11:30 AM - 12:20 PM Tue Thu Jane Smith
+PHYS 258 11:00 AM - 12:15 PM Mon Wed Fri Wei Chen
+MATH 101 2:00 PM - 2:50 PM Fri Maria Lopez
+-----
+TR 11:30-12:20 BIOL197
+MWF 11:00-12:15 PHYS258
+F 14:00-14:50 MATH101
+=====
+## The names of the columns over a list whose times come first
+Time
+Room
+Course
+Description
+Tuesday, Thursday 11:00AM-12:15PM
+GYM 437
+EDUC 381
+Introduction to Research
+Tuesday, Thursday 3:30-4:20PM
+LIB 366
+PSYC 219
+Media and Society
+Monday, Wednesday, Friday 1:30-2:45PM
+Hall 294
+MATH 385
+Number Theory
+-----
+TR 11:00-12:15 EDUC381 @ GYM 437
+TR 15:30-16:20 PSYC219 @ LIB 366
+MWF 13:30-14:45 MATH385 @ Hall 294
+=====
+## A name over times that come first, with their rooms over the classes
+Alex Doe
+Mon 9:00 AM - 9:50 AM
+LSK 200
+MATH 151
+Calculus I
+Tue 11:00 AM - 12:15 PM
+Hall 1140
+CPSC 110
+Computation
+Wed 1:00 PM - 2:15 PM
+Hall 1150
+KIN 216
+Fitness
+-----
+M 9:00-9:50 MATH151 @ LSK 200
+T 11:00-12:15 CPSC110 @ Hall 1140
+W 13:00-14:15 KIN216 @ Hall 1150

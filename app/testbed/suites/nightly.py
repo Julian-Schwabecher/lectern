@@ -790,7 +790,8 @@ def name_taken(box: Box):
     j = lost(box, "New Recording 5", "nothing")
     kept = j.with_name("New Recording 5.fast.json").read_bytes()
     box.plan("fluidaudiocli", {"text": "Another lecture."})
-    box.pipeline(tone(box.inbox / "Calculus/New Recording 5.m4a", 3), env={**NIGHT, "NAMER": "0"})
+    box.pipeline(tone(box.inbox / "Calculus/New Recording 5.m4a", 3), env={**NIGHT, "NAMER": "0", "MODEL_FAST": "v2"})
+    expect(j.with_name("New Recording 5 (2).md").exists() or j.with_name("New Recording 5 (2).fast.md").exists(), f"no second lecture: {box.files(j.parent)}")
     night(box)
     same(j.with_name("New Recording 5.fast.json").read_bytes(), kept, "the lost lecture's draft")
 

@@ -124,21 +124,18 @@ CS 1331
 M 9:00-9:50 MATH1300
 T 11:00-12:15 CS1331
 =====
-## day letters as headings
+## day letters as headings over classes in one line
 M
-MATH 1300
-9:00 - 9:50
+9:00 - 9:50 MATH 1300
 T
-CS 1331
-11:00 - 12:15
+11:00 - 12:15 CS 1331
 W
-MATH 1300
-9:00 - 9:50
+9:00 - 9:50 MATH 1300
 -----
 MW 9:00-9:50 MATH1300
 T 11:00-12:15 CS1331
 =====
-## the same without empty lines
+## a day over each class without empty lines
 Monday
 Tuesday
 CS 1331
