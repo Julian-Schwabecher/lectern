@@ -10374,3 +10374,74 @@ CHEM 121 A 10:00-10:50 (TTh) SCI 210
 -----
 MWF 9:00-9:50 MATH151 @ SCI 205
 TR 10:00-10:50 CHEM121 @ SCI 210
+=====
+## One class with one letter for its day, and how it is taught behind the time
+Course,Days,Time,Mode,Room
+MATH 151,W,6:00 PM - 8:45 PM,FTF,SCI 205
+CHEM 121,MWF,9:00 AM - 9:50 AM,FTF,SCI 210
+-----
+W 18:00-20:45 MATH151 @ SCI 205
+MWF 9:00-9:50 CHEM121 @ SCI 210
+=====
+## The same without signs
+MATH 151 T 6:00 PM - 8:45 PM FTF SCI 205
+CHEM 121 MWF 9:00 AM - 9:50 AM FTF SCI 210
+-----
+T 18:00-20:45 MATH151 @ SCI 205
+MWF 9:00-9:50 CHEM121 @ SCI 210
+=====
+## The building in a column of its own behind the time, called TH
+KIN 216	W	6:00 PM - 8:45 PM	TH	110
+MATH 101	MWF	9:00 AM - 9:50 AM	TH	120
+-----
+W 18:00-20:45 KIN216 @ ?
+MWF 9:00-9:50 MATH101 @ ?
+=====
+## Who teaches, then Thursday and Friday
+CHEM 121, Tran, Thu, Fri, 9:00 AM - 9:50 AM
+MATH 151 Nguyen Thu/Fri 11:00 AM - 11:50 AM
+-----
+RF 9:00-9:50 CHEM121
+RF 11:00-11:50 MATH151
+=====
+## The date of the page, and who teaches behind the day
+Monday, September 14, 2026
+CHEM 121, 2:00 PM - 3:15 PM, Thu, Tran
+MATH 151, 9:00 AM - 9:50 AM, Mon, Lee
+-----
+R 14:00-15:15 CHEM121
+M 9:00-9:50 MATH151
+=====
+## Under two days a class that is only on one of them
+Mon/Wed
+MATH 151 9:00 AM - 9:50 AM
+CHEM 121 W 11:00 AM - 12:15 PM
+-----
+MW 9:00-9:50 MATH151
+W 11:00-12:15 CHEM121
+=====
+## "Loc" is the label of the room
+Course: MATH 151
+Loc: SCI 205
+MWF 9:00 AM - 9:50 AM
+Course: CHEM 121
+Loc: SCI 210
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 CHEM121 @ SCI 210
+=====
+## A class on two days without rooms, the second with a section between its code and its time
+MATH 151
+001
+MWF 9:00 AM - 9:50 AM
+KIN 216
+002
+TR 11:00 AM - 12:15 PM
+KIN 216
+002
+F 1:00 PM - 1:50 PM
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 KIN216
+F 13:00-13:50 KIN216

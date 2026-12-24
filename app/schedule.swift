@@ -378,7 +378,7 @@ private let sectionAfter = #"(?i)^[\s|,:(\[-]*(?:(?:lecture|class|section|lec|se
 /// "Course Name: HLTH-462" and "Subject : ISYS 4805" say what the code is, and so does "Code:", but not "Building name:".
 private let courseLabel = #"(?i)(?:(?<!requisite )\b(?:course|class|subject|module|unit|paper|event|what)(?: (?:name|code|title|number|id|no\.?))?|(?:^|\t|\s\s|[^\w\s])\s*(?:code|name|title)) ?[:=]\s*$"#
 /// And "Room No.: MUSC190" says that it is no class.
-private let roomLabel = #"(?i)\b(?:(?:class)?room|rm|location|where|building|bldg|venue|place)(?: (?:name|code|number|no\.?))? ?[:=]\s*$"#
+private let roomLabel = #"(?i)\b(?:(?:class)?room|rm|loc|location|where|building|bldg|venue|place)(?: (?:name|code|number|no\.?))? ?[:=]\s*$"#
 /// What can stand before the course on its line: a place, a term, a number, or that it is a class.
 private let wordsBefore = #"(?i)\b(?:(?:hall|room|rm|bldg|building|floor|level|suite|unit|crn|week|period|block)\b\.?\s*[a-z]?\d+[a-z]?|(?:fa|spr?|aut?|wi?n|wi|sum?|[fsw]s) ?(?:20)?\d\d|fall|winter|spring|summer|autumn|term|semester|crn|enrolled|registered|waitlisted|status|course|class|section|sect?|lecture|lec)\b"#
 /// Words of six letters and more before a number that are no subject.
@@ -792,7 +792,7 @@ private func isName(_ range: NSRange, in line: String, time: NSRange?, underDay:
     if underDay, isLate || time == nil, has(ns.substring(from: range.location), buildingLikeADay) { return true }
     // "TR 9:00 AM - 9:50 AM Thu Nguyen", but not "Tue Thu Do"
     let family = "(?:Nguyen|Tran|Pham|Hoang|Huynh|Phan|Vu|Vo|Dang|Bui|Ngo|Duong|Trinh|Dinh|Truong|Le|Do|Ho|Ly)"
-    if written == "Thu", !has(before, #"(?i)\b(?:mon|tue|wed|fri)[a-z]*\W*$"#), has(after, "^,? " + family + #"\b(?! ?\d)"#) || has(before, #"\b"# + family + ",? $") { return true }
+    if written == "Thu", !has(before, #"(?i)\b(?:mon|tue|wed|fri)[a-z]*\W*$"#), has(after, "^ " + family + #"\b(?! ?\d)"#) || isLate && has(before, #"\b"# + family + " $") && !has(after, #"(?i)^\s*(?:[,/&+-]|and\b)?\s*(?:mon|tue|wed|fri|sat|sun)"#) { return true }
     guard underDay && isLate || written.lowercased() == "sun" && (isLate || written != "SUN") else { return false }
     let name = "(?!(?i:mon|tue|wed|thu|fri|sat|sun|every|online|lec|tut|lab|sem|class|sect|room|hall|" + monthNames + #")[a-z]*\b)(?:[A-Z][A-Za-z'-]++|[A-Z]\b\.?)"#
     // "Sun, Wei", but not the "Sun, Calculus, 9:00" that begins a line, nor "Sun, MATH 101"
@@ -838,17 +838,19 @@ private func daysBeside(_ time: NSRange, _ sorted: [(range: NSRange, days: [Int]
         guard touch(span.range, next, together: isNext(span)) else { break }
         run.append(span); next = span.range
     }
-    /// "Fri Olsen", "Friday, A." and "Sun" behind a time can be who teaches there, and "(Wed online)" is a remark. "Mon, HUM 200" and "Mon Olin Hall 200" are
-    /// a day.
+    /// "Fri Olsen", "Friday, A." and "Sun" behind a time can be who teaches there, and "(Wed online)" and "Thu lab" are remarks. "Mon, HUM 200" and "Mon Olin
+    /// Hall 200" are a day.
     func isPerson(_ day: NSRange) -> Bool {
-        if has(ns.substring(to: day.location), #"\($"#) { return true }
-        let after = ns.substring(from: NSMaxRange(day)), other = "mon|tue|wed|thu|fri|sat|sun|and|online|remote|zoom|staff|lec|tut|lab|sem|class|sect"
+        let after = ns.substring(from: NSMaxRange(day))
+        if has(ns.substring(to: day.location), #"\($"#) || has(after, "^ (?!and)[a-z]") { return true }
+        let other = "mon|tue|wed|thu|fri|sat|sun|and|online|remote|zoom|staff|lec|tut|lab|sem|class|sect"
         guard day.length > 2, !has(after, #"^,? (?:[A-Z][\w'.-]* )?(?i:"# + roomNames + #")\b"#) else { return false }
         return ns.substring(with: day).lowercased() == "sun" || has(after, "^,? (?!(?i:" + other + #")[a-z]*\b)[A-Z](?:[a-z'-]|\.|,|$)"#)
     }
-    // In "MATH 151 F 9:00-9:50 MWF" the F is a section, unless the days go with another time. MT can be the zone of the time.
+    // In "MATH 151 F 9:00-9:50 MWF" the F is a section, unless the days go with another time. MT can be the zone of the time, FTF is face to face, and TH a
+    // building.
     if run.count == 1, run[0].range.length == 1, let behind = sorted.first(where: { $0.range.location >= NSMaxRange(time) }), behind.range.length > 1, touch(time, behind.range, together: true),
-       ns.substring(with: behind.range) != "MT",
+       !["MT", "FTF", "FT", "TF", "TH"].contains(ns.substring(with: behind.range)),
        behind.days.count > 1 || !isPerson(behind.range), !clockSpans(in: line).contains(where: { touch(behind.range, $0, together: true) }) { run = [] }
     if run.isEmpty {
         next = time
@@ -1964,6 +1966,7 @@ private func parseLoose(_ text: String, from start: Date, nicknames: [Nickname],
             return clockSpan(in: line).map { !daysBeside($0.range, spans, in: line).isEmpty } == true
         }
     }()
+    lazy var isOneDay: Bool = Set(lines.filter(isDay)).count == 1
     /// The classes this is sure of have three digits. Then "Tuesday 12:00 ART 2100" in a stored week is the room at the foot of a tall block.
     lazy var fourIsRoom: Bool = {
         guard isStoredWeek(text) else { return false }
@@ -1991,8 +1994,10 @@ private func parseLoose(_ text: String, from start: Date, nicknames: [Nickname],
         }
         guard let time, let meet else { continue }
         if !meet.sure, !subjects.contains(String(meet.course.prefix { $0.isLetter })), has(scrub(line), #"^\s*[A-Z]{2,5} \d{4}\s*$"#), fourIsRoom { continue }
-        // Under "Monday" the F of "MATH 151 | F | 9:00-9:50" is a section.
-        let spans = daysOfTime(weekdaySpans(line, alone: !isUnderDay, underDay: isUnderDay, behind: areDaysBehind, course: meet.course), in: line).filter { !isUnderDay || haveDays || $0.range.length > 1 }
+        // Under "Monday" the F of "MATH 151 | F | 9:00-9:50" is a section. Under "Mon/Wed" the W is its day, and so is any under the one date of the page.
+        let spans = daysOfTime(weekdaySpans(line, alone: !isUnderDay, underDay: isUnderDay, behind: areDaysBehind, course: meet.course), in: line).filter { span in
+            !isUnderDay || haveDays || span.range.length > 1 || (carriedDays.map { over in span.days.allSatisfy(over.contains) } ?? isOneDay)
+        }
         let days = spans.flatMap(\.days).reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }
         // "MW 110 Olin Hall" has its days there, and no room "MW 110".
         let room = date == nil && spans.contains { (line as NSString).substring(from: $0.range.location).hasPrefix(meet.room) } ? "" : meet.room
