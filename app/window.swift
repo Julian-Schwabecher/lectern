@@ -2273,8 +2273,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let rec = recommendedPair(catalog)
         let host = accurateHost()
         var spec = "\(machineChip()), \(machineMemoryGB()) GB, macOS \(machineMacOSMajor())."
-        if !host.isEmpty { spec += " Accurate pass on \(host)." }
         let cloud = loadCloudStore()
+        if !host.isEmpty, cloud.accurate == nil, ids.accurate != "off" { spec += " Accurate pass on \(host)." }
         if let draft = cloudClient(id: cloud.draft) { spec += " Draft on \(draft.name)." }
         if let accurate = cloudClient(id: cloud.accurate) { spec += " Accurate pass on \(accurate.name)." }
         specNote.stringValue = spec
@@ -2421,6 +2421,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func pickCloudAccurate() {
         let id = cloudAccuratePopup.selectedItem?.representedObject as? String
         assignCloudClient(role: "accurate", id: (id?.isEmpty == false) ? id : nil)
+        (NSApp.delegate as? App)?.unsaySkipped()
         syncSettings()
     }
 

@@ -135,19 +135,6 @@ W
 MW 9:00-9:50 MATH1300
 T 11:00-12:15 CS1331
 =====
-## a day over each class without empty lines
-Monday
-Tuesday
-CS 1331
-11:00 AM - 12:15 PM
-Wednesday
-Thursday
-CS 1331
-11:00 AM - 12:15 PM
-Friday
------
-TR 11:00-12:15 CS1331
-=====
 ## two days over one class
 Tuesday
 Thursday
@@ -517,3 +504,121 @@ Bldg 380-380C
 -----
 MWF 10:30-11:20 MATH51
 MWF 13:30-14:20 CS106A
+=====
+## Codes without a title, where only one time has a room, and one is of a subject this doesn't know
+MATH 151
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+KIN 216
+Tue, Thu 11:00 AM - 12:15 PM
+Hall 1140
+CHEM 121
+Mon, Wed 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 KIN216 @ Hall 1140
+MW 13:00-14:15 CHEM121
+=====
+## One class of a subject this doesn't know, under its time and a name, with its room
+Jane Doe
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+KIN 216
+Hall 1130
+-----
+MWF 9:00-9:50 KIN216 @ Hall 1130
+=====
+## codes without titles, the days under each time, and one subject this doesn't know after a class without a room
+MATH 151
+9:00 AM - 9:50 AM
+Mon, Wed, Fri
+KIN 216
+11:00 AM - 12:15 PM
+Tue, Thu
+Hall 1140
+CHEM 121
+1:00 PM - 2:15 PM
+Mon, Wed
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 KIN216 @ Hall 1140
+MW 13:00-14:15 CHEM121
+=====
+## An evening class after one without a room, codes in one piece, days and hours apart
+MATH151
+MWF
+9:00 AM - 9:50 AM
+KIN216
+Monday
+6:00 PM - 8:45 PM
+Gym
+-----
+MWF 9:00-9:50 MATH151
+M 18:00-20:45 KIN216 @ ?
+=====
+## Rooms written in two ways, one of them like the classes and over the second time of a class
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205
+F 2:00 PM - 2:50 PM
+TECH-144
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH-144
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+F 14:00-14:50 MATH1300 @ ?
+TR 11:00-12:15 CS1331 @ ?
+=====
+## The date of the page over a day of one letter before the number of a room
+September 14, 2026
+MATH 101 Calculus I MW 110 Olin Hall 9:00 AM - 9:50 AM
+PHYS 110 Mechanics TR 205 Tech 11:00 AM - 12:15 PM
+ENGL 210 Composition F 12 Wheeler 3:00 PM - 4:15 PM
+-----
+MW 9:00-9:50 MATH101
+TR 11:00-12:15 PHYS110
+F 15:00-16:15 ENGL210 @ ?
+=====
+## One class with two rooms written like codes, and someone else who teaches in each
+MATH 101
+Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205
+Jane Smith
+Tue 2:00 PM - 2:50 PM
+SCI 110
+Tom Brown
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+T 14:00-14:50 MATH101 @ SCI 110
+=====
+## An event by its name only between two classes, the rooms over the times and written like codes
+MATH 151
+SCI 205
+MWF 9:00 AM - 9:50 AM
+Orchestra
+MUS 100
+TR 11:00 AM - 3:00 PM
+CHEM 121
+SCI 220
+MW 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+MW 13:00-14:15 CHEM121 @ SCI 220
+=====
+## A single class, its room and then who teaches it over the time, the room written like a code
+MATH 151
+Calculus I
+SCI 205
+Jane Smith
+MWF 9:00 AM - 9:50 AM
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+=====
+## A room with a dash between the time and a class of an unusual subject
+Monday
+9:00 AM - 9:50 AM SCI-205 ENG 101
+Tuesday
+11:00 AM - 12:15 PM SCI-210 MATH 151
+-----
+M 9:00-9:50 ENG101 @ ?
+T 11:00-12:15 MATH151 @ ?

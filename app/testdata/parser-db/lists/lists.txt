@@ -8189,3 +8189,2188 @@ Fitness
 M 9:00-9:50 MATH151 @ LSK 200
 T 11:00-12:15 CPSC110 @ Hall 1140
 W 13:00-14:15 KIN216 @ Hall 1150
+=====
+## A section behind each class of a list, the first of a subject this doesn't know and the last without a time
+KIN 216 Section 1
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+MATH 151 Section 2
+Tue, Thu 11:00 AM - 12:15 PM
+CHEM 121 Section 3
+Asynchronous
+-----
+MWF 9:00-9:50 KIN216
+TR 11:00-12:15 MATH151
+=====
+## "Days & Times" among the names of the columns, over a class of a subject this doesn't know
+CRN
+Course
+Days & Times
+Room
+14620
+KIN 216 Computation
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+Hall 1130
+14733
+MATH 151 Calculus I
+Tue, Thu 11:00 AM - 12:15 PM
+Hall 1140
+14846
+CHEM 121 Reactions
+Mon, Wed 1:00 PM - 2:15 PM
+Hall 1160
+-----
+MWF 9:00-9:50 KIN216 @ Hall 1130
+TR 11:00-12:15 MATH151 @ Hall 1140
+MW 13:00-14:15 CHEM121 @ Hall 1160
+=====
+## A name over times that come first, where the last class has no room
+Jane Doe
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+MATH 151
+SCI 205
+Jane Smith
+Tue, Thu 11:00 AM - 12:15 PM
+KIN 216
+Wei Chen
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 KIN216
+=====
+## The days under each time, and who teaches under each room
+MATH 151
+Calculus I
+9:00 AM - 9:50 AM
+Mon, Wed, Fri
+SCI 205
+Jane Smith
+PHYS 110
+Mechanics
+11:00 AM - 12:15 PM
+Tue, Thu
+SCI 210
+Wei Chen
+CHEM 121
+Reactions
+1:00 PM - 2:15 PM
+Mon, Wed
+SCI 220
+Tom Brown
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 PHYS110 @ SCI 210
+MW 13:00-14:15 CHEM121 @ SCI 220
+=====
+## The first and the last day of a class under its room, where each class is written with a dash
+MATH-151
+Calculus I
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+SCI 205
+08/24/2026 - 12/11/2026
+PHYS-110
+Mechanics
+Tue, Thu 11:00 AM - 12:15 PM
+SCI 210
+08/24/2026 - 12/11/2026
+CHEM-121
+Reactions
+Mon, Wed 1:00 PM - 2:15 PM
+SCI 220
+08/24/2026 - 12/11/2026
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 PHYS110 @ SCI 210
+MW 13:00-14:15 CHEM121 @ SCI 220
+=====
+## A campus over the room of each time, and a class with two times
+CHEM 121 General Chemistry
+MWF 9:00 AM - 9:50 AM
+Main Campus
+Natural Sciences 205
+T 2:00 PM - 2:50 PM
+Main Campus
+Science Hall 110
+MATH 151 Calculus I
+TR 11:00 AM - 12:15 PM
+Main Campus
+Life Sciences 210
+-----
+MWF 9:00-9:50 CHEM121 @ Sciences 205
+T 14:00-14:50 CHEM121 @ Hall 110
+TR 11:00-12:15 MATH151 @ Sciences 210
+=====
+## When the page was printed and its title over a list with a heading for each day
+September 15, 2026
+My Schedule
+Monday
+9:00 AM - 9:50 AM
+MATH151 Calculus I
+Hall 1130
+Tuesday
+9:00 AM - 10:15 AM
+CHEM121 Reactions
+Hall 1150
+Wednesday
+9:00 AM - 9:50 AM
+MATH151 Calculus I
+Hall 1130
+-----
+MW 9:00-9:50 MATH151 @ Hall 1130
+T 9:00-10:15 CHEM121 @ Hall 1150
+=====
+## When the page was printed right over the first day
+9/15/2026
+Mon
+MATH151 Calculus I
+9:00 AM - 9:50 AM
+Hall 1130
+Tue
+CHEM121 Reactions
+9:00 AM - 10:15 AM
+Hall 1150
+Wed
+MATH151 Calculus I
+9:00 AM - 9:50 AM
+Hall 1130
+-----
+MW 9:00-9:50 MATH151 @ Hall 1130
+T 9:00-10:15 CHEM121 @ Hall 1150
+=====
+## When the page was printed over days that are for every class under them
+September 14, 2026
+My Schedule
+Monday, Wednesday, Friday
+MATH151 Calculus I
+9:00 AM - 9:50 AM
+Hall 1130
+Tuesday, Thursday
+CHEM121 Reactions
+9:00 AM - 10:15 AM
+Hall 1150
+-----
+MWF 9:00-9:50 MATH151 @ Hall 1130
+TR 9:00-10:15 CHEM121 @ Hall 1150
+=====
+## When the page was printed over days that have their date on the next line
+September 15, 2026
+My Schedule
+Monday
+September 14
+MATH151 Calculus I
+9:00 AM - 9:50 AM
+Hall 1130
+Tuesday
+September 15
+CHEM121 Reactions
+9:00 AM - 10:15 AM
+Hall 1150
+-----
+M 9:00-9:50 MATH151 @ Hall 1130
+T 9:00-10:15 CHEM121 @ Hall 1150
+=====
+## A day with nothing on in a list by date
+Monday, September 14
+Tuesday, September 15
+9:00 AM - 10:15 AM
+CHEM121 Reactions
+Hall 1150
+Wednesday, September 16
+9:00 AM - 9:50 AM
+MATH151 Calculus I
+Hall 1130
+-----
+T 9:00-10:15 CHEM121 @ Hall 1150
+W 9:00-9:50 MATH151 @ Hall 1130
+=====
+## Codes in one piece, each alone on its line over its days, where only one time has a room
+MATH151
+Mon, Wed, Fri
+9:00 AM - 9:50 AM
+KIN216
+Tue, Thu
+11:00 AM - 12:15 PM
+Hall 1140
+CHEM121
+Mon, Wed
+1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 KIN216 @ Hall 1140
+MW 13:00-14:15 CHEM121
+=====
+## Codes without a title, where only one time has a room
+MATH 151
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+CPSC 110
+Tue, Thu 11:00 AM - 12:15 PM
+Hall 1140
+CHEM 121
+Mon, Wed 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 CPSC110 @ Hall 1140
+MW 13:00-14:15 CHEM121
+=====
+## a day over each class without empty lines
+Monday
+Tuesday
+CS 1331
+11:00 AM - 12:15 PM
+Wednesday
+Thursday
+CS 1331
+11:00 AM - 12:15 PM
+Friday
+-----
+TR 11:00-12:15 CS1331
+=====
+## One class of a subject this doesn't know, under its time and a name
+Jane Doe
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+KIN 216
+Wei Chen
+-----
+MWF 9:00-9:50 KIN216
+=====
+## A name over times that come first, with the rooms over the classes, and a last class of a subject this doesn't know that has none
+Jane Doe
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+SCI 205
+MATH 151
+Calculus I
+Tue, Thu 11:00 AM - 12:15 PM
+SCI 210
+PHYS 110
+Mechanics
+Mon, Wed 1:00 PM - 2:15 PM
+KIN 216
+Fitness
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 PHYS110 @ SCI 210
+MW 13:00-14:15 KIN216
+=====
+## "TuTh" alone on a line over its time
+MATH151 Calculus I
+MoWeFr
+9:00AM - 9:50AM
+Hall 1130
+CHEM121 Reactions
+TuTh
+11:00AM - 12:15PM
+Hall 1140
+ENG101 Composition
+MoWe
+1:00PM - 2:15PM
+Hall 1150
+-----
+MWF 9:00-9:50 MATH151 @ Hall 1130
+TR 11:00-12:15 CHEM121 @ Hall 1140
+MW 13:00-14:15 ENG101 @ Hall 1150
+=====
+## "TuTh" alone on a line, times first
+MoWeFr
+9:00AM - 9:50AM
+MATH 151 Calculus I
+TuTh
+11:00AM - 12:15PM
+CHEM 121 Reactions
+MoWe
+1:00PM - 2:15PM
+ENG 101 Composition
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 CHEM121
+MW 13:00-14:15 ENG101
+=====
+## "TuTh" as the heading over the classes of those days
+MoWeFr
+MATH 151 Calculus I
+9:00AM - 9:50AM
+ENG 101 Composition
+10:00AM - 10:50AM
+TuTh
+CHEM 121 Reactions
+11:00AM - 12:15PM
+-----
+MWF 9:00-9:50 MATH151
+MWF 10:00-10:50 ENG101
+TR 11:00-12:15 CHEM121
+=====
+## A room in one piece under the first of two times, where the class is written with a space
+ENG 101
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+HUM114
+Tue, Thu 11:00 AM - 12:15 PM
+HUM116
+-----
+MWF 9:00-9:50 ENG101 @ ?
+TR 11:00-12:15 ENG101 @ ?
+=====
+## A room in one piece under the first of two times, and the second one online
+MATH151
+Monday
+9:00 AM - 9:50 AM
+SCI205
+Wednesday
+9:00 AM - 9:50 AM
+Online
+-----
+MW 9:00-9:50 MATH151 @ ?
+=====
+## A programme with its section and its college over times that come first
+BSIT 201 Section A, College of Computing
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+MATH 151 Calculus I
+Tue, Thu 11:00 AM - 12:15 PM
+CHEM 121 Reactions
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 CHEM121
+=====
+## "First Year Writing" is a class, and no year of a programme
+FYS 100 First Year Writing
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+MATH 151 Calculus I
+Tue, Thu 11:00 AM - 12:15 PM
+CHEM 121 Reactions
+-----
+MWF 9:00-9:50 FYS100
+TR 11:00-12:15 MATH151
+=====
+## Codes with a dash, and a room with a space under the first of two times
+MATH-151
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+SCI 205
+KIN-216
+Tue, Thu 11:00 AM - 12:15 PM
+SCI 210
+CHEM-121
+Mon, Wed 1:00 PM - 2:15 PM
+SCI 205
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 KIN216 @ SCI 210
+MW 13:00-14:15 CHEM121 @ SCI 205
+=====
+## A heading for each day, also for the one with nothing on
+Monday
+MATH 151 Calculus I
+9:00 AM - 9:50 AM
+Hall 1130
+Tuesday
+Wednesday
+MATH 151 Calculus I
+9:00 AM - 9:50 AM
+Hall 1130
+Thursday
+CHEM 121 Reactions
+11:00 AM - 12:15 PM
+Hall 1140
+Friday
+-----
+MW 9:00-9:50 MATH151 @ Hall 1130
+R 11:00-12:15 CHEM121 @ Hall 1140
+=====
+## The date it was printed over a week that has nothing on at its first day
+September 14, 2026
+Monday
+Tuesday
+11:00 AM - 12:15 PM
+CHEM 121 Reactions
+Hall 1140
+Wednesday
+9:00 AM - 9:50 AM
+MATH 151 Calculus I
+Hall 1130
+Thursday
+11:00 AM - 12:15 PM
+CHEM 121 Reactions
+Hall 1140
+-----
+TR 11:00-12:15 CHEM121 @ Hall 1140
+W 9:00-9:50 MATH151 @ Hall 1130
+=====
+## Cells one under the other, with the credits as "3.00"
+CRN
+Course
+Title
+Section
+Credits
+Times
+14620
+CHEM121
+General Chemistry
+001
+3.00
+TTh 2:00 PM - 3:15 PM
+14733
+SOCI101
+Sociology
+002
+3.00
+MWF 8:00 AM - 8:50 AM
+14846
+ART115
+Drawing I
+003
+1.50
+MWF 9:00 AM - 9:50 AM
+-----
+TR 14:00-15:15 CHEM121
+MWF 8:00-8:50 SOCI101
+MWF 9:00-9:50 ART115
+=====
+## The room under its campus, for classes with two times
+HIST120-001
+World History
+8:00 AM - 8:50 AM
+MWF
+Downtown Campus
+SCI 205
+1:00 PM - 2:15 PM
+MW
+North Campus
+TECH 144
+SOCI101-002
+Sociology
+2:00 PM - 3:15 PM
+TTh
+North Campus
+HUM 114
+-----
+MWF 8:00-8:50 HIST120 @ SCI 205
+MW 13:00-14:15 HIST120 @ TECH 144
+TR 14:00-15:15 SOCI101 @ HUM 114
+=====
+## Only a campus under each time, and codes without a title of subjects this doesn't know
+MATH 151
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+Main Campus
+KIN 216
+Tue, Thu 11:00 AM - 12:15 PM
+Main Campus
+HUM 114
+Mon, Wed 1:00 PM - 2:15 PM
+North Campus
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 KIN216 @ ?
+MW 13:00-14:15 HUM114 @ ?
+=====
+## Who teaches it under both rooms of the only class
+CPSC110
+Computation
+Mon, Wed, Fri
+9:00 AM - 9:50 AM
+SCI 220
+Jane Smith
+Tuesday
+12:00 PM - 12:50 PM
+LIB 335
+Jane Smith
+-----
+MWF 9:00-9:50 CPSC110 @ SCI 220
+T 12:00-12:50 CPSC110 @ LIB 335
+=====
+## Three days with commas under the last time, and its first and last day under them
+SOCI101 Sociology
+1:00 PM - 2:15 PM
+Monday, Wednesday
+Aug 24, 2026 - Dec 11, 2026
+MATH151 Calculus I
+9:00 AM - 9:50 AM
+Monday, Wednesday, Friday
+Aug 24, 2026 - Dec 11, 2026
+-----
+MW 13:00-14:15 SOCI101
+MWF 9:00-9:50 MATH151
+=====
+## The campus over times that come first, with some classes of subjects this doesn't know
+Main Campus
+TuTh 2:00 pm - 3:15 pm
+SOCI 101 Sociology
+Tu 3:30 pm - 4:45 pm
+FYS 100
+TuTh 11:00 am - 12:15 pm
+BIOL 112 Cell Biology
+Th 4:00 pm - 5:15 pm
+HLTH 205
+Olin 1819
+MoWeFr 12:00 pm - 12:50 pm
+HUM 110
+-----
+TR 14:00-15:15 SOCI101
+T 15:30-16:45 FYS100
+TR 11:00-12:15 BIOL112
+R 16:00-17:15 HLTH205 @ Olin 1819
+MWF 12:00-12:50 HUM110
+=====
+## A programme with its section over times, classes, rooms and teachers
+BSIT 201 Section A
+Mon, Wed 9:00 AM - 10:30 AM
+MATH 101 Calculus
+Room 205
+Jane Smith
+Tue, Thu 11:00 AM - 12:30 PM
+PHYS 110 Mechanics
+Room 210
+Wei Chen
+Fri 1:00 PM - 4:00 PM
+CHEM 121 Reactions
+Room 301
+Tom Brown
+-----
+MW 9:00-10:30 MATH101 @ Room 205
+TR 11:00-12:30 PHYS110 @ Room 210
+F 13:00-16:00 CHEM121 @ Room 301
+=====
+## A programme with its year over times that come first, and a class with "First Year" in its title
+BSIT 201 Year 2 Law
+Mon, Wed 9:00 AM - 10:30 AM
+ENGL 101 First Year Writing
+Room 205
+Tue, Thu 11:00 AM - 12:30 PM
+PHYS 110 Mechanics
+Room 210
+Fri 1:00 PM - 4:00 PM
+CHEM 121 Reactions
+Room 301
+-----
+MW 9:00-10:30 ENGL101 @ Room 205
+TR 11:00-12:30 PHYS110 @ Room 210
+F 13:00-16:00 CHEM121 @ Room 301
+=====
+## "Group Fitness" is the name of a class, and no group of a programme
+KIN 216 Group Fitness
+Mon, Wed, Fri 9:00 AM - 9:50 AM
+MATH 151 Calculus I
+Tue, Thu 11:00 AM - 12:15 PM
+CHEM 121 Reactions
+-----
+MWF 9:00-9:50 KIN216
+TR 11:00-12:15 MATH151
+=====
+## Rooms in a building whose letters are a subject elsewhere
+MTH 151 Calculus I
+MWF 9:00 AM - 9:50 AM SENG 115
+CHM 151 General Chemistry
+TR 11:00 AM - 12:15 PM SENG 222
+-----
+MWF 9:00-9:50 MTH151 @ SENG 115
+TR 11:00-12:15 CHM151 @ SENG 222
+=====
+## A job under a class that is online, where another class has its campus over its room
+CHEM 121 General Chemistry
+MWF 9:00 AM - 9:50 AM
+Main Campus
+Natural Sciences 205
+MATH 151 Calculus I
+TR 11:00 AM - 12:15 PM
+Online
+Library shift
+Sat 10:00 AM - 2:00 PM
+-----
+MWF 9:00-9:50 CHEM121 @ ?
+TR 11:00-12:15 MATH151
+=====
+## Codes in one piece, one of a subject this doesn't know after a class without a room, and one that is online
+MATH151
+Mon, Wed, Fri
+9:00 AM - 9:50 AM
+PHYS110
+Tue, Thu
+11:00 AM - 12:15 PM
+KIN216
+Mon, Wed
+1:00 PM - 2:15 PM
+Online
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 PHYS110
+MW 13:00-14:15 KIN216
+=====
+## The section and the four digits of the class number behind each code
+MATH 101-001 1234 Calculus I MWF 9:00 AM - 9:50 AM Hall 1130
+PHYS 110-002 1240 Mechanics TR 11:00 AM - 12:15 PM Hall 1140
+CHEM 121 001 1251 Reactions MW 1:00 PM - 2:15 PM Hall 1150
+-----
+MWF 9:00-9:50 MATH101 @ Hall 1130
+TR 11:00-12:15 PHYS110 @ Hall 1140
+MW 13:00-14:15 CHEM121 @ Hall 1150
+=====
+## A date in a sentence over classes whose days stand before the number of the room
+Classes begin August 31, 2026
+MATH 101 9:00 AM - 9:50 AM MW 110 Olin Hall
+PHYS 110 11:00 AM - 12:15 PM TR 205 Tech
+-----
+MW 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## The date of the page over a class whose days stand before the number of the room
+September 15, 2026
+MATH 101 Calculus I 9:00 AM - 9:50 AM MW 110 Olin Hall
+-----
+MW 9:00-9:50 MATH101 @ ?
+=====
+## The same line under each code, subjects this doesn't know, and one online
+KIN 216
+Enrolled
+MWF 9:00 AM - 9:50 AM
+ACT 201
+Enrolled
+TR 11:00 AM - 12:15 PM
+HUM 101
+Enrolled
+Online
+-----
+MWF 9:00-9:50 KIN216
+TR 11:00-12:15 ACT201
+=====
+## Who teaches it under each code, one person for two of them
+ENG 101
+Jane Doe
+MWF 9:00 AM - 9:50 AM
+ART 115
+John Roe
+TR 11:00 AM - 12:15 PM
+HUM 101
+John Roe
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 ENG101
+TR 11:00-12:15 ART115
+MW 14:00-15:15 HUM101
+=====
+## A campus under each time, and a class that is online
+BIO 110
+MWF 9:00 AM - 9:50 AM
+Main Campus
+ENG 101
+TR 11:00 AM - 12:15 PM
+Main Campus
+HUM 101
+Online
+-----
+MWF 9:00-9:50 BIO110 @ ?
+TR 11:00-12:15 ENG101 @ ?
+=====
+## Rooms written in two ways, one of them like the classes in one piece
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205
+F 2:00 PM - 2:50 PM
+SCI 210
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH144
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+F 14:00-14:50 MATH1300 @ SCI 210
+TR 11:00-12:15 CS1331 @ ?
+=====
+## Codes in one piece, one without a title and of a subject this doesn't know
+MATH151 Calculus I
+MWF 9:00 AM - 9:50 AM
+KIN216
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 KIN216
+=====
+## The credits between a class and its hours, and the days under those
+MATH 1300 Calculus I
+3.00
+9:00 AM - 9:50 AM
+MWF
+CS 1331 Intro to OOP
+3.00
+11:00 AM - 12:15 PM
+TR
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## The credits with their word under each class
+MATH 1300 Calculus I
+3.00 Units
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+3.00 Units
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+=====
+## A first class with "Second-Year" in its title, and a last one that is online
+JPN 201 Second-Year Japanese
+MWF 9:00 AM - 9:50 AM
+MTH 251 Calculus I
+TR 11:00 AM - 12:15 PM
+HST 201 US History
+Online
+-----
+MWF 9:00-9:50 JPN201
+TR 11:00-12:15 MTH251
+=====
+## Titles under the codes, and an online class between the others
+BIO 110
+General Biology
+MWF 9:00 AM - 9:50 AM
+HUM 101
+Humanities
+Online
+ENG 101
+Composition
+TR 11:00 AM - 12:15 PM
+ART 115
+Drawing
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 BIO110
+TR 11:00-12:15 ENG101
+MW 14:00-15:15 ART115
+=====
+## A week with commas under a line with hours of its own
+Class schedule 8:00 AM - 5:00 PM
+Time,Monday,Tuesday,Wednesday,Thursday,Friday
+9:00 AM,MATH 1300,,MATH 1300,,MATH 1300
+11:00 AM,,CS 1331,,CS 1331,
+-----
+MWF 9:00 MATH1300
+TR 11:00 CS1331
+=====
+## Buildings with long names in capitals, under the times
+MATH 151 Calculus I
+MWF 9:00 AM - 9:50 AM
+SCIENCE 205
+CHEM 121 Reactions
+TR 11:00 AM - 12:15 PM
+HUMANITIES 114
+-----
+MWF 9:00-9:50 MATH151 @ SCIENCE 205
+TR 11:00-12:15 CHEM121 @ HUMANITIES 114
+=====
+## Buildings with long names in capitals, between the classes and their times
+MATH 151
+SCIENCE 205
+MWF 9:00 AM - 9:50 AM
+CHEM 121
+HUMANITIES 114
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ SCIENCE 205
+TR 11:00-12:15 CHEM121 @ HUMANITIES 114
+=====
+## The day and the date of printing over days in letters, one of them alone
+Thursday, September 17, 2026
+MWF
+9:00 AM - 9:50 AM
+MATH 101 Calculus I
+SCI 205
+F
+2:00 PM - 4:50 PM
+ENGL 101 College Writing
+HUM 186
+TR
+11:00 AM - 12:15 PM
+PHYS 110 General Physics
+LSB 310
+-----
+MWF 9:00-9:50 MATH101 @ ?
+F 14:00-16:50 ENGL101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A table out of a spreadsheet, with the seconds of each time
+Course	Title	Days	Start	End	Room
+MATH 101	Calculus I	MWF	9:00:00 AM	9:50:00 AM	Olin 110
+PHYS 110	Mechanics	TR	11:00:00 AM	12:15:00 PM	Tech 205
+CHEM 121	Reactions	W	7:00:00 PM	9:45:00 PM	Soda 300
+-----
+MWF 9:00-9:50 MATH101 @ Olin 110
+TR 11:00-12:15 PHYS110 @ Tech 205
+W 19:00-21:45 CHEM121 @ Soda 300
+=====
+## Classes in the evening out of Outlook's calendar, which writes the seconds
+"Subject","Start Date","Start Time","End Date","End Time","All day event","Location"
+"MATH 101 Lecture","9/14/2026","12:15:00 PM","9/14/2026","1:05:00 PM","False","Olin 110"
+"PHYS 110 Lecture","9/15/2026","7:00:00 PM","9/15/2026","9:45:00 PM","False","Tech 205"
+-----
+M 12:15-13:05 MATH101 @ Olin 110
+T 19:00-21:45 PHYS110 @ Tech 205
+=====
+## A calendar as a table, whose times have a date and a zone
+Subject,Start,End,Location
+MATH 101 Lecture,2026-09-14T09:00:00-04:00,2026-09-14T09:50:00-04:00,Olin 110
+PHYS 110 Lecture,2026-09-15T11:00:00-04:00,2026-09-15T12:15:00-04:00,Tech 205
+-----
+M 9:00-9:50 MATH101 @ Olin 110
+T 11:00-12:15 PHYS110 @ Tech 205
+=====
+## Days in letters between the time and the room, for some classes only one
+MATH 101 Calculus I 9:00 AM - 9:50 AM MWF Olin Hall 110
+BIOL 101 Cell Biology 1:00 PM - 3:50 PM W Science 210
+PHYS 110 Mechanics 11:00 AM - 12:15 PM TR Tech 205
+ENGL 210 Composition 3:00 PM - 5:45 PM R Wheeler 12
+-----
+MWF 9:00-9:50 MATH101 @ ?
+W 13:00-15:50 BIOL101 @ Science 210
+TR 11:00-12:15 PHYS110 @ Tech 205
+R 15:00-17:45 ENGL210 @ Wheeler 12
+=====
+## The date of the page over days in letters, for one class only one, before the numbers of the rooms
+September 14, 2026
+MATH 101 9:00 AM - 9:50 AM MW 110 Olin Hall
+PHYS 110 11:00 AM - 12:15 PM TR 205 Tech
+CHEM 121 1:00 PM - 1:50 PM MWF 300 Soda Hall
+ENGL 210 3:00 PM - 4:15 PM F 12 Wheeler
+-----
+MW 9:00-9:50 MATH101
+TR 11:00-12:15 PHYS110
+MWF 13:00-13:50 CHEM121
+F 15:00-16:15 ENGL210
+=====
+## Banner's detailed schedule without its tabs
+Calculus I - 12345 - MATH 101 - 001
+Associated Term: Fall 2026
+Scheduled Meeting Times
+Type Time Days Where Date Range Schedule Type Instructors
+Class 9:00 am - 9:50 am MWF Olin Hall 110 Aug 24, 2026 - Dec 11, 2026 Lecture Jane Doe (P)
+
+Mechanics - 12347 - PHYS 110 - 001
+Associated Term: Fall 2026
+Scheduled Meeting Times
+Type Time Days Where Date Range Schedule Type Instructors
+Class 6:00 pm - 8:45 pm W Tech 205 Aug 24, 2026 - Dec 11, 2026 Lecture John Roe (P)
+-----
+MWF 9:00-9:50 MATH101 @ ?
+W 18:00-20:45 PHYS110 @ Tech 205
+=====
+## Classes with dashes between everything, and blanks between the letters of the days
+MATH 101 - M W F - 9:00 AM - 9:50 AM - Olin 110
+PHYS 110 - T Th - 1:00 PM - 2:15 PM - Tech 205
+CHEM 121 - T - 3:00 PM - 5:50 PM - Soda 300
+-----
+MWF 9:00-9:50 MATH101 @ Olin 110
+TR 13:00-14:15 PHYS110 @ Tech 205
+T 15:00-17:50 CHEM121 @ Soda 300
+=====
+## Classes with dots between their fields, and blanks between the letters of the days
+MATH 101 Calculus I · M W F · 9:00 AM - 9:50 AM · Olin 110
+PHYS 110 Mechanics · T Th · 1:00 PM - 2:15 PM · Tech 205
+-----
+MWF 9:00-9:50 MATH101 @ Olin 110
+TR 13:00-14:15 PHYS110 @ Tech 205
+=====
+## The letter of a section between two dashes, where the days stand beside the time
+MATH 101 - F - MWF 9:00 AM - 9:50 AM - Olin 110
+PHYS 110 - T - TR 1:00 PM - 2:15 PM - Tech 205
+-----
+MWF 9:00-9:50 MATH101 @ Olin 110
+TR 13:00-14:15 PHYS110 @ Tech 205
+=====
+## The time first, and the days between two dashes
+9:00 AM - 9:50 AM - MWF - MATH 101 - Olin 110
+1:00 PM - 2:15 PM - T - PHYS 110 - Tech 205
+-----
+MWF 9:00-9:50 MATH101 @ Olin 110
+T 13:00-14:15 PHYS110 @ Tech 205
+=====
+## The day the page was printed over days in letters, for one class only one, before the numbers of the rooms
+Tuesday, September 1, 2026
+MATH 101 9:00-9:50 MW 110 Olin Hall
+PHYS 110 11:00-12:15 TR 205 Tech
+CHEM 121 13:00-13:50 MWF 300 Soda Hall
+ENGL 210 15:00-16:15 F 12 Wheeler
+-----
+MW 9:00-9:50 MATH101
+TR 11:00-12:15 PHYS110
+MWF 13:00-13:50 CHEM121
+F 15:00-16:15 ENGL210
+=====
+## Hours without am and pm before days in letters, for one class only one
+MATH 101 9:00-9:50 MW Olin 110
+PHYS 110 11:00-12:15 TR Tech 205
+ENGL 210 15:00-16:15 F Wheeler 12
+-----
+MW 9:00-9:50 MATH101 @ Olin 110
+TR 11:00-12:15 PHYS110 @ Tech 205
+F 15:00-16:15 ENGL210 @ Wheeler 12
+=====
+## The classes of one day, two of them with people called like a day
+Monday, September 14, 2026
+MATH 101 9:00 AM - 9:50 AM Thu Nguyen
+PHYS 110 11:00 AM - 12:15 PM Wei Sun
+CHEM 121 1:00 PM - 1:50 PM Jane Doe
+-----
+M 9:00-9:50 MATH101
+M 11:00-12:15 PHYS110
+M 13:00-13:50 CHEM121
+=====
+## Titles with a number under their codes, before a class of a subject this doesn't know
+CHEM 101
+General Chemistry 1
+Mon, Wed, Fri
+9:00 AM - 9:50 AM
+Hall 1130
+KIN 216
+Fitness
+Tue, Thu
+11:00 AM - 12:15 PM
+Hall 1140
+MATH 151
+Calculus 1
+Mon, Wed
+1:00 PM - 2:15 PM
+Hall 1150
+-----
+MWF 9:00-9:50 CHEM101 @ Hall 1130
+TR 11:00-12:15 KIN216 @ Hall 1140
+MW 13:00-14:15 MATH151 @ Hall 1150
+=====
+## A title that ends with a year, and two classes in LT 2
+HIST 428
+World History to 1500
+TR
+16:10-17:00
+LT 2
+BUS 212
+Principles of Management
+R
+14:10-16:00
+LT 2
+-----
+TR 16:10-17:00 HIST428 @ ?
+R 14:10-16:00 BUS212 @ ?
+=====
+## Section, title and room of each class over its time, the rooms written like codes
+MATH 151
+001
+Calculus I
+SCI 205
+MWF 9:00 AM - 9:50 AM
+Jane Smith
+PHYS 110
+002
+Mechanics
+SCI 210
+TR 11:00 AM - 12:15 PM
+Wei Chen
+CHEM 121
+001
+Reactions
+BA 101
+MW 1:00 PM - 2:15 PM
+Tom Brown
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 PHYS110 @ SCI 210
+MW 13:00-14:15 CHEM121 @ BA 101
+=====
+## Title, credits and room of each class over its time, the rooms written like codes
+MATH 151
+US History to 1877
+3.0
+SCI 205
+MWF 9:00 AM - 9:50 AM
+PHYS 110
+Mechanics
+4.0
+SCI 210
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 PHYS110 @ SCI 210
+=====
+## The campus and the room of each class over its time, the rooms written like codes
+MATH 151
+Main Campus
+SCI 205
+MWF 9:00 AM - 9:50 AM
+PHYS 110
+Main Campus
+SCI 210
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 PHYS110 @ SCI 210
+=====
+## Rooms written like codes over the times, and nobody named yet who teaches the second class
+MATH 151
+SCI 205
+MWF 9:00 AM - 9:50 AM
+Jane Smith
+PHYS 110
+SCI 210
+TR 11:00 AM - 12:15 PM
+TBA
+CHEM 121
+SCI 220
+MW 1:00 PM - 2:15 PM
+Tom Jones
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 PHYS110 @ SCI 210
+MW 13:00-14:15 CHEM121 @ SCI 220
+=====
+## One class, its room over its time, and nobody named yet who teaches it
+SOC153
+DC 210
+M W F 5:00 pm - 6:20 pm
+TBA
+-----
+MWF 17:00-18:20 SOC153 @ DC 210
+=====
+## A code with one digit, which this can't read, leaves its days and hours to nobody
+MATH 20A
+MWF
+9:00-9:50
+HUM 1
+TR
+10:00-10:50
+-----
+MWF 9:00-9:50 MATH20A
+=====
+## A code with one digit over its room and its time
+MATH 101
+Hall 100
+MWF 9:00-9:50
+BANA 7
+Hall 110
+TR 10:00-10:50
+CS 101
+Hall 120
+MWF 11:00-11:50
+-----
+MWF 9:00-9:50 MATH101 @ Hall 100
+MWF 11:00-11:50 CS101 @ Hall 120
+=====
+## A first class by its name only, the days on a line of their own
+World History
+Mon, Wed, Fri
+9:00 AM - 9:50 AM
+MATH 151
+Tue, Thu
+11:00 AM - 12:15 PM
+PHYS 110
+Mon, Wed
+1:00 PM - 2:15 PM
+-----
+TR 11:00-12:15 MATH151
+MW 13:00-14:15 PHYS110
+=====
+## A job between two classes, whose rooms are written like codes
+MATH 151
+Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205
+Work
+TR 11:00 AM - 3:00 PM
+CHEM 121
+Reactions
+MW 1:00 PM - 2:15 PM
+SCI 220
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+MW 13:00-14:15 CHEM121 @ SCI 220
+=====
+## Subjects this doesn't know, with who teaches and LT1 under each time
+HOSP 381
+F 10:00-11:50
+Wei Chen
+LT1
+ESS 119
+MW 3:00-4:20
+Staff
+LT1
+INT 372
+MWF 5:00-6:20
+Kim, S.
+LT1
+-----
+F 10:00-11:50 HOSP381 @ ?
+MW 15:00-16:20 ESS119 @ ?
+MWF 17:00-18:20 INT372 @ ?
+=====
+## The name of the column "Room" right over a class of a subject this doesn't know
+Subject
+Faculty
+Room
+Schedule
+ISYS 460
+Nguyen
+Olin Hall 121
+Monday 8:30AM-10:20AM
+LIN 175
+Jane Smith
+Smith Hall 848
+Monday 11:30AM-12:50PM
+-----
+M 8:30-10:20 ISYS460 @ Hall 121
+M 11:30-12:50 LIN175 @ Hall 848
+=====
+## Values under their labels, where one label has none
+Course
+MATH 101
+Instructor
+Room
+SCI 205
+Time
+MWF 9:00 AM - 9:50 AM
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+=====
+## Rooms like LT 2 under the days of a time, over a class of a subject this doesn't know
+COGN 195
+14:00 - 14:50
+MoWe
+LT 2
+ISYS 380
+12:00 - 13:15
+MoWeFr
+Hall 1130
+INT 142
+08:30 - 09:45
+TuTh
+LT1
+-----
+MW 14:00-14:50 COGN195 @ ?
+MWF 12:00-13:15 ISYS380 @ Hall 1130
+TR 8:30-9:45 INT142 @ ?
+=====
+## Nobody named yet who teaches it, between a time and LT1
+EDUC 4424
+Tuesday, Thursday 1:00 PM - 2:20 PM
+J. Brown
+LT 2
+MIE 4470
+Tuesday, Thursday 3:30 PM - 4:45 PM
+TBA
+LT1
+ISYS 3360
+Tuesday, Thursday 11:10 AM - 12:30 PM
+TBA
+Hall 1140
+-----
+TR 13:00-14:20 EDUC4424 @ ?
+TR 15:30-16:45 MIE4470 @ ?
+TR 11:10-12:30 ISYS3360 @ Hall 1140
+=====
+## A phone number in the last line
+PHIL 291
+4:00PM-5:15PM
+TTh
+ECON 307
+12:10PM-1:25PM
+MWF
+CIV 267
+2:00PM-3:20PM
+MWF
+Questions? Call 555-123-4567
+-----
+TR 16:00-17:15 PHIL291
+MWF 12:10-13:25 ECON307
+MWF 14:00-15:20 CIV267
+=====
+## One class under the names of the columns, its days on a line of their own
+Meeting Days
+Start - End
+Class
+Instructor(s)
+Monday, Wednesday, Friday
+18:00-18:50
+BUS 411
+TBA
+-----
+MWF 18:00-18:50 BUS411
+=====
+## A label before each value, and subjects this doesn't know
+Subject : APSC 1676
+Instructor(s) : Jane Doe
+Room No. : TBA
+Time : MWF 9:10-10:25AM
+Subject : ISYS 4805
+Instructor(s) : J. Brown
+Room No. : TECH 313
+Time : MW 2:00-2:50PM
+Subject : INT 3803
+Instructor(s) : Dr. Smith
+Room No. : DC 191
+Time : TR 8:30-9:20AM
+-----
+MWF 9:10-10:25 APSC1676
+MW 14:00-14:50 ISYS4805 @ TECH 313
+TR 8:30-9:20 INT3803 @ DC 191
+=====
+## A label before each value, codes with a dash, and rooms in one piece
+Course Name:INT-102 Media and Society
+Professor:Prof. Jones
+Days & Times:Tuesday and Thursday 9:00AM-10:20AM
+Room No.:MUSC190
+Course Name:PHIL-111 Contemporary Issues
+Professor:Lee
+Days & Times:Tuesday and Thursday 6:00PM-7:20PM
+Room No.:CHEM231
+Course Name:HLTH-462 Final Year Project
+Professor:Lee
+Days & Times:Monday, Wednesday and Friday 6:30PM-7:45PM
+Room No.:LIB234
+-----
+TR 9:00-10:20 INT102 @ ?
+TR 18:00-19:20 PHIL111 @ ?
+MWF 18:30-19:45 HLTH462 @ ?
+=====
+## Labels in one line for each class, rooms in one piece
+Course: INT-102, Time: TR 9:00AM-10:20AM, Room: MUSC190
+Course: PHYSICS 1401, Time: MW 6:00PM-7:20PM, Room: CHEM231
+Course: PHIL 111, Time: MWF 1:00PM-1:50PM, Room: SCI205
+-----
+TR 9:00-10:20 INT102 @ ?
+MW 18:00-19:20 PHYSICS1401 @ ?
+MWF 13:00-13:50 PHIL111 @ ?
+=====
+## Codes in one piece over buildings with long names in capitals
+MATH151
+SCIENCE 205
+MWF 9:00 AM - 9:50 AM
+CHEM121
+HUMANITIES 114
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ SCIENCE 205
+TR 11:00-12:15 CHEM121 @ HUMANITIES 114
+=====
+## The room and then who teaches over each time, rooms written like codes
+MATH 151
+Calculus I
+SCI 205
+Jane Smith
+MWF 9:00 AM - 9:50 AM
+PHYS 110
+Mechanics
+Olin 1150
+Tom Brown
+TR 11:00 AM - 12:15 PM
+CHEM 121
+General Chemistry
+SCI 220
+Wei Chen
+MW 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 PHYS110 @ Olin 1150
+MW 13:00-14:15 CHEM121 @ SCI 220
+=====
+## The same, where one class has no room yet and one a second room
+MATH 151
+SCI 205
+Jane Smith
+MWF 9:00 AM - 9:50 AM
+SCI 210
+Jane Smith
+Tue 2:00 PM - 2:50 PM
+PHYS 110
+Tom Brown
+TR 11:00 AM - 12:15 PM
+CHEM 121
+SCI 220
+Wei Chen
+MW 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+T 14:00-14:50 MATH151 @ ?
+TR 11:00-12:15 PHYS110
+MW 13:00-14:15 CHEM121 @ SCI 220
+=====
+## The same, where only one room is written like a code and the subjects aren't known
+KIN 337
+Data Science
+Wells Hall 821
+TBA
+Mon Wed Fri 2:00 PM - 3:20 PM
+
+ISYS 447
+Quality Management
+Olin 771
+Wei Chen
+Tue Thu 4:00 PM - 5:20 PM
+
+COGN 458
+Fundamentals of Design
+Smith Hall 822
+Smith
+Mon Wed 12:00 PM - 12:50 PM
+-----
+MWF 14:00-15:20 KIN337 @ Hall 821
+TR 16:00-17:20 ISYS447 @ Olin 771
+MW 12:00-12:50 COGN458 @ Hall 822
+=====
+## The same under a heading for each day
+Monday
+MATH 151
+SCI 205
+Jane Smith
+9:00 AM - 9:50 AM
+PHYS 110
+SCI 210
+Tom Brown
+11:00 AM - 12:15 PM
+Tuesday
+CHEM 121
+SCI 220
+Wei Chen
+1:00 PM - 2:15 PM
+-----
+M 9:00-9:50 MATH151 @ SCI 205
+M 11:00-12:15 PHYS110 @ SCI 210
+T 13:00-14:15 CHEM121 @ SCI 220
+=====
+## Two classes that are online and have no time, each over one that has
+MATH 151
+Online
+KIN 216
+Group Fitness
+MWF 9:00 AM - 9:50 AM
+PHYS 110
+Online
+EDUC 383
+Teaching
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 KIN216
+TR 11:00-12:15 EDUC383
+=====
+## A title in capitals with a section, over a time that has its room under it
+CHEM 101
+CHEMISTRY 001
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+MATH 151
+CALCULUS 002
+TR 9:00 AM - 10:15 AM
+Hall 1140
+-----
+MWF 9:00-9:50 CHEM101 @ Hall 1130
+TR 9:00-10:15 MATH151 @ Hall 1140
+=====
+## Days in one letter and rooms in one piece under "Hours" and "Where"
+Total credits: 9
+Course
+Description
+Instructor(s)
+Days
+Hours
+Where
+
+ART-201
+Data Science
+Kim, S.
+F
+13:00 - 14:15
+HUM468
+
+GEC-125
+Statistics for Business
+Smith
+R
+09:00 - 11:45
+EDUC253
+
+BANA-237
+Principles of Management
+Smith
+T
+14:00 - 16:45
+SS335
+Friday, September 11, 2026 3:12 PM
+-----
+F 13:00-14:15 ART201 @ ?
+R 9:00-11:45 GEC125 @ ?
+T 14:00-16:45 BANA237 @ ?
+=====
+## A heading that names a class, over a list with a label before each value
+CS 101 class schedule
+Time: 11:00 AM - 11:50 AM
+Day(s): M/W/F
+Course Code: ISYS 1189
+Title: Fundamentals of Design
+Location: DC360
+
+Time: 6:00 PM - 7:15 PM
+Day(s): M/W
+Course Code: BUS 3447
+Title: Media and Society
+Location: MUSC325
+-----
+MWF 11:00-11:50 ISYS1189 @ ?
+MW 18:00-19:15 BUS3447 @ ?
+=====
+## What a class asks for, behind a label at the end of its line
+MATH 151 Calculus I MWF 9:00-9:50 (Prerequisite course: MATH 100)
+CHEM 121 Reactions TR 11:00-12:15 (Prerequisite course: CHEM 100)
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 CHEM121 @ ?
+=====
+## "Code" and "Title" as the labels, and subjects this doesn't know
+Code : PHYS 1510
+Room : Hall 1130
+Time : MWF 9:00 AM - 9:50 AM
+Code : EDUC 2160
+Room : Hall 1140
+Time : TR 11:00 AM - 12:15 PM
+Title : KIN-2160 - Fitness
+Room : Olin 1150
+Time : MW 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 PHYS1510 @ Hall 1130
+TR 11:00-12:15 EDUC2160 @ Hall 1140
+MW 13:00-14:15 KIN2160 @ Olin 1150
+=====
+## A building's name with a label is no class
+Course Name: MATH 101
+Building Name: SCIENCE 205
+Time: MWF 9:00-9:50 AM
+Course Name: CHEM 101
+Building Name: SCIENCE 210
+Time: TR 9:00-9:50 AM
+-----
+MWF 9:00-9:50 MATH101 @ SCIENCE 205
+TR 9:00-9:50 CHEM101 @ SCIENCE 210
+=====
+## The same with each class on one line
+Course: MATH 101, Building name: SCIENCE 205, Time: MWF 9:00-9:50 AM
+Course: CHEM 101, Building name: SCIENCE 210, Time: TR 9:00-9:50 AM
+-----
+MWF 9:00-9:50 MATH101 @ SCIENCE 205
+TR 9:00-9:50 CHEM101 @ SCIENCE 210
+=====
+## The class to take beside it has a label of its own
+Course: MATH 101
+Co-requisite: MATH 102
+Time: MWF 9:00-9:50 AM
+Course: CHEM 101
+Co-requisite: CHEM 102
+Time: TR 9:00-9:50 AM
+-----
+MWF 9:00-9:50 MATH101
+TR 9:00-9:50 CHEM101
+=====
+## Only the later classes have a label
+MATH 101 Calculus I
+MWF 9:00-9:50 AM
+Course: CHEM 101
+TR 9:00-9:50 AM
+Course: PHYS 101
+F 13:00-14:00
+-----
+MWF 9:00-9:50 MATH101
+TR 9:00-9:50 CHEM101
+F 13:00-14:00 PHYS101
+=====
+## "Place" is the label of the room
+Title: KIN216
+Description: Calculus I
+Place: SCI205
+When: 9:00 AM - 9:50 AM MWF
+
+Title: EDUC383
+Description: General Chemistry
+Place: SCI210
+When: 11:00 AM - 12:15 PM TR
+-----
+MWF 9:00-9:50 KIN216 @ ?
+TR 11:00-12:15 EDUC383 @ ?
+=====
+## A heading that names a class, over lines that begin with the time and have a label for each value
+CS 101 class schedule
+Time: MWF 9:00 AM - 9:50 AM; Course Title: KIN 216 Fitness; Room No.: MUSC190; Teacher Name: Smith, J.
+Time: TR 11:00 AM - 12:15 PM; Course Title: EDUC 383 Teaching; Room No.: MUSC112; Teacher Name: Chen, W.
+-----
+MWF 9:00-9:50 KIN216 @ ?
+TR 11:00-12:15 EDUC383 @ ?
+=====
+## One letter for the day between two dashes, under the date it was printed
+September 14, 2026
+9:00 AM - 9:50 AM - MWF - MATH 101 - Olin 110
+1:00 PM - 2:15 PM - T - PHYS 110 - Tech 205
+2:30 PM - 3:45 PM - F - CHEM 121 - Tech 205
+-----
+MWF 9:00-9:50 MATH101 @ Olin 110
+T 13:00-14:15 PHYS110 @ Tech 205
+F 14:30-15:45 CHEM121 @ Tech 205
+=====
+## The title has a label too, and is written like a code, on one line
+Course: SPAN 101 | Title: SPANISH 101 | Mon 9:00 AM - 9:50 AM | Room: SCI 205
+Course: MATH 151 | Title: CALCULUS 1 | Tue 9:00 AM - 9:50 AM | Room: SCI 210
+-----
+M 9:00-9:50 SPAN101 @ ?
+T 9:00-9:50 MATH151 @ ?
+=====
+## The same on lines of their own
+Course: ENG 101
+Title: ENGLISH 101
+Time: MWF 9:00 AM - 9:50 AM
+Room: SCI 205
+-----
+MWF 9:00-9:50 ENG101 @ ?
+=====
+## Behind the code stand its section and the number of the class, with blanks between them like a phone number
+CHEM 241 201 4567 MWF 10:00 AM - 10:50 AM SCI 205
+-----
+MWF 10:00-10:50 CHEM241 @ SCI 205
+=====
+## A room with a dash before the label of the class
+SCI-205, Course: MATH 151, Mon 9:00 AM - 9:50 AM
+-----
+M 9:00-9:50 MATH151 @ ?
+=====
+## Under two days the letter F is the section of a class
+Mon/Wed
+MATH 151	F	9:00 AM - 9:50 AM	SCI 205
+CHEM 121	A	11:00 AM - 12:15 PM	SCI 210
+-----
+MW 9:00-9:50 MATH151 @ SCI 205
+MW 11:00-12:15 CHEM121 @ SCI 210
+=====
+## The same with commas
+Mon/Wed
+MATH 151, F, 9:00 AM - 9:50 AM, SCI 205
+CHEM 121, A, 11:00 AM - 12:15 PM, SCI 210
+-----
+MW 9:00-9:50 MATH151 @ SCI 205
+MW 11:00-12:15 CHEM121 @ SCI 210
+=====
+## The phone number of who teaches, behind the title
+MATH 151 Calculus I
+MWF 9:00 AM - 9:50 AM
+CHEM 121 General Chemistry, Tom Brown 555-123-4567
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 CHEM121 @ ?
+=====
+## The section and the term behind the code
+CHEM 121 General Chemistry
+TR 11:00 AM - 12:15 PM
+MATH 151-001 2026FA
+MWF 9:00 AM - 9:50 AM
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 CHEM121
+=====
+## The same with titles
+MATH 151-001 2026FA Calculus I
+MWF 9:00 AM - 9:50 AM
+CHEM 121-002 2026FA General Chemistry
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 CHEM121
+=====
+## The section and the number of the class, under its time
+MWF 9:00 AM - 9:50 AM
+MATH 151-001 1234
+SCI 205
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+=====
+## A class whose subject is also the building of the others, held online
+MATH 151
+SCI 205
+MWF 9:00 AM - 9:50 AM
+CHEM 121
+SCI 210
+TR 11:00 AM - 12:15 PM
+SCI 101
+Online
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 CHEM121 @ SCI 210
+MW 14:00-15:15 SCI101 @ ?
+=====
+## The same with titles
+MATH 151
+Calculus I
+ENG 205
+MWF 9:00 AM - 9:50 AM
+CHEM 121
+General Chemistry
+ENG 210
+TR 11:00 AM - 12:15 PM
+ENG 101
+English Composition
+Online
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ ENG 205
+TR 11:00-12:15 CHEM121 @ ENG 210
+MW 14:00-15:15 ENG101 @ ?
+=====
+## The same, where the room isn't known yet
+MATH 151
+ENG 205
+MWF 9:00 AM - 9:50 AM
+CHEM 110
+SCI 210
+TR 11:00 AM - 12:15 PM
+ENG 101
+TBA
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ ENG 205
+TR 11:00-12:15 CHEM110 @ SCI 210
+MW 14:00-15:15 ENG101 @ ?
+=====
+## The code of the programme stands over the days
+Program Code: BSIT 2028
+Monday
+9:00 AM - 9:50 AM
+MATH 151
+Tuesday
+11:00 AM - 12:15 PM
+CHEM 121
+-----
+M 9:00-9:50 MATH151
+T 11:00-12:15 CHEM121
+=====
+## Codes with dashes, and a last class without a time
+MATH-151
+Calculus I
+SCI-205
+MWF 9:00 AM - 9:50 AM
+CHEM-121
+General Chemistry
+LIB210
+TR 11:00 AM - 12:15 PM
+PHYS-499
+Independent Study
+TBA
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 CHEM121 @ ?
+=====
+## The same without titles
+MATH-151
+SCI-205
+MWF 9:00 AM - 9:50 AM
+CHEM-121
+SCI-210
+TR 11:00 AM - 12:15 PM
+HLTH 499
+Asynchronous
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 CHEM121 @ ?
+=====
+## The names of the values on lines of their own, the time before the days
+Course
+MATH 151
+Time
+9:00 AM - 9:50 AM
+Days
+MWF
+Course
+CHEM 121
+Time
+11:00 AM - 12:15 PM
+Days
+TR
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 CHEM121
+=====
+## A last line without a label
+Course: MATH 151
+Time: MWF 9:00 AM - 9:50 AM
+Course: CHEM 121
+Time: TR 11:00 AM - 12:15 PM
+PHYS 499 Independent Study TBA
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 CHEM121
+=====
+## The number of the section between a class and its time, rooms in one piece, and a second meeting
+KIN 216
+Group Fitness
+001
+MWF 9:00 AM - 9:50 AM
+SCI205
+F 2:00 PM - 2:50 PM
+SCI205
+HLTH 462
+Health Policy
+002
+TR 11:00 AM - 12:15 PM
+HUM114
+-----
+MWF 9:00-9:50 KIN216 @ ?
+F 14:00-14:50 KIN216 @ ?
+TR 11:00-12:15 HLTH462 @ ?
+=====
+## A last line with a section, under a class that is known by its name only
+World History TR 11:00 AM - 12:15 PM
+KIN 216 Section 1
+-----
+-
+=====
+## A shift over a class without a time
+Work Mon 17:00-21:00
+JPN 201 Second-Year Japanese
+-----
+-
+=====
+## Office hours over a programme
+Office hours: Tue 14:00-15:00
+BSIT 201 Section A
+-----
+-
+=====
+## The section F in a column of its own, and the days behind the time
+MATH 151	F	9:00 AM - 9:50 AM	MWF	Olin 110
+CHEM 121	A	11:00 AM - 12:15 PM	TR	Olin 120
+-----
+MWF 9:00-9:50 MATH151 @ Olin 110
+TR 11:00-12:15 CHEM121 @ Olin 120
+=====
+## The same with the letter W
+MATH 151 | W | 9:00 AM - 9:50 AM | TR | Olin 110
+-----
+TR 9:00-9:50 MATH151 @ Olin 110
+=====
+## One class with two times, the same room and who teaches there under each
+MATH 101
+3 credits
+Monday 9:00 AM - 9:50 AM
+SCI 205
+Jane Smith
+Wednesday 9:00 AM - 9:50 AM
+SCI 205
+Jane Smith
+-----
+MW 9:00-9:50 MATH101 @ SCI 205
+=====
+## Who teaches, with a phone number, in brackets
+MATH 101
+MWF 9:00 AM - 9:50 AM
+CHEM 110 (Dr. Doe, 555-123-4568)
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101
+TR 11:00-12:15 CHEM110
+=====
+## One class without the label of the others
+Class: MATH 101
+MWF 9:00 AM - 9:50 AM
+KIN 216
+TR 11:00 AM - 12:15 PM
+Class: CHEM 110
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 MATH101
+TR 11:00-12:15 KIN216
+MW 14:00-15:15 CHEM110
+=====
+## "Class:" is the label of the rooms
+MATH 101
+Class: SCI 205
+MWF 9:00 AM - 9:50 AM
+CHEM 110
+Class: SCI 210
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 CHEM110 @ ?
+=====
+## Each class twice, the first time with a label
+Course: MATH 101
+MATH 101 Calculus I
+MWF 9:00 AM - 9:50 AM
+Course: CHEM 110
+CHEM 110 General Chemistry
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101
+TR 11:00-12:15 CHEM110
+=====
+## A class with only a place on the waiting list, over one of an unusual subject
+MATH 151
+Calculus I
+SCI 205
+MWF 9:00 AM - 9:50 AM
+CHEM 110
+Waitlisted
+KIN 216
+Group Fitness
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 KIN216
+=====
+## A class by its name and number between two campuses
+CHEM 110 General Chemistry
+TR 11:00 AM - 12:15 PM
+Main Campus
+World History 101
+MW 2:00 PM - 3:15 PM
+Main Campus
+Olin Hall 110
+-----
+TR 11:00-12:15 CHEM110
+=====
+## The days in the column before the five digits of the class
+TR	77610	NUR 230	9:00 AM - 9:50 AM
+-----
+TR 9:00-9:50 NUR230
+=====
+## A week with commas, under a programme and its hours
+BSIT 201, 7:00 AM - 5:00 PM
+Time,Mon,Tue,Wed,Thu,Fri
+9:00-9:50,MATH 101,CHEM 110,MATH 101,CHEM 110,MATH 101
+-----
+MWF 9:00-9:50 MATH101
+TR 9:00-9:50 CHEM110
+=====
+## The number of the class between the room and the time
+MATH 101
+Olin Hall 110
+CRN 12345
+MWF 9:00 AM - 9:50 AM
+-----
+MWF 9:00-9:50 MATH101 @ Hall 110
+=====
+## Each value under its name, with a section before the title
+Course
+KIN 216
+Section
+001
+Title
+Group Fitness
+Units
+3.0
+Faculty
+Jane Smith
+Meets
+MWF 9:00 AM - 9:50 AM
+Location
+Hall 1130
+Course
+HLTH 462
+Section
+002
+Title
+Health Policy
+Units
+3.0
+Faculty
+Tom Brown
+Meets
+TR 11:00 AM - 12:15 PM
+Location
+Hall 1140
+-----
+MWF 9:00-9:50 KIN216 @ Hall 1130
+TR 11:00-12:15 HLTH462 @ Hall 1140
+=====
+## Each value under its name, without titles
+Subject
+MATH 151
+Name
+Calculus I
+Days
+MWF
+Hours
+9:00 AM - 9:50 AM
+Room
+SCI 205
+
+Subject
+KIN 216
+Name
+Group Fitness
+Days
+TR
+Hours
+11:00 AM - 12:15 PM
+Room
+SCI 210
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 KIN216 @ SCI 210
+=====
+## An empty column over the rooms
+Course
+MATH 101
+Time
+MWF 9:00 AM - 9:50 AM
+Section
+Location
+SCI 205
+Course
+KIN 110
+Time
+TR 11:00 AM - 12:15 PM
+Section
+Location
+SCI 210
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+TR 11:00-12:15 KIN110 @ SCI 210
+=====
+## The programme and its section over a heading for each day
+Program Code: BSIT 2028
+Section Code: BSIT 201
+MONDAY
+9:00 AM - 9:50 AM
+MATH151
+Jane Smith
+Wheeler 12
+2:00 PM - 3:15 PM
+CHEM121
+Ana Lopez
+Evans 10
+TUESDAY
+11:00 AM - 12:15 PM
+KIN216
+Tom Brown
+Dwinelle 155
+WEDNESDAY
+9:00 AM - 9:50 AM
+MATH151
+Jane Smith
+Wheeler 12
+-----
+MW 9:00-9:50 MATH151 @ Wheeler 12
+M 14:00-15:15 CHEM121 @ Evans 10
+T 11:00-12:15 KIN216 @ Dwinelle 155
+=====
+## Only one class has its room written like a code, right over the time
+MATH151
+TBA
+Life Sciences 223
+MWF 9:00 AM - 9:50 AM
+KIN216
+Wei Chen
+Boyd 881
+TR 11:00 AM - 12:15 PM
+CHEM121
+Tom Brown
+Olin 12
+MW 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 KIN216 @ Boyd 881
+MW 13:00-14:15 CHEM121 @ Olin 12
+=====
+## The first class has a room and no time
+MATH 151
+Calculus I
+Hall 1120
+KIN 216
+Physical Fitness
+Gym
+MWF 9:00 AM - 9:50 AM
+PSYC 101
+Introduction to Psychology
+Hall 1140
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 KIN216 @ ?
+TR 11:00-12:15 PSYC101 @ Hall 1140
+=====
+## One subject is also a building, and its class has a room of its own
+MATH 151
+Calculus I
+BUS 110
+MWF 9:00 AM - 9:50 AM
+BUS 212
+Marketing
+Hall 1130
+TR 11:00 AM - 12:15 PM
+CHEM 121
+General Chemistry
+Hall 1140
+MW 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ BUS 110
+TR 11:00-12:15 BUS212 @ Hall 1130
+MW 13:00-14:15 CHEM121 @ Hall 1140
+=====
+## A room like a code under its time, over a class of an unusual subject
+CPSC 448
+002
+R
+8:10-9:30AM
+Jones 803
+ESS 468
+LEC 001
+T
+1:10-3:55PM
+Library 744
+GEC 152
+B01
+MW
+11:00AM-12:20PM
+Natural Sciences 1716
+-----
+R 8:10-9:30 CPSC448 @ Jones 803
+T 13:10-15:55 ESS468 @ Library 744
+MW 11:00-12:20 GEC152 @ ?
+=====
+## Who teaches is called like a day, behind the time
+September 14, 2026
+MATH 101 9:00 AM - 9:50 AM MWF Tom Brown
+ENG 101, 8747, TR, English Composition, 6:00 PM - 8:45 PM, Thu Nguyen
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 18:00-20:45 ENG101 @ ?
+=====
+## Behind the time stands who teaches, with a name like a day, and one letter for the day before it
+ENG 101 - English Composition - W 9:00-9:50AM - Staff - HUM 220
+MATH 101 - Calculus I - R 12:00-12:50PM - Sun - HUM 145
+CHEM 121 - General Chemistry - T 10:00-10:50AM - Fri Olsen - SCI 210
+KIN 216 - Group Fitness - M 2:00-3:15PM - Friday, A. - SCI 115
+-----
+W 9:00-9:50 ENG101 @ ?
+R 12:00-12:50 MATH101 @ ?
+T 10:00-10:50 CHEM121 @ ?
+M 14:00-15:15 KIN216 @ ?
+=====
+## The same without signs between them
+ENG 101 English Composition F 9:00-9:50 Mary Lee HUM 220
+MATH 101 Calculus I M 12:00-12:50 Fri Olsen HUM 145
+CHEM 121 General Chemistry T 10:00-10:50 Wed Al-Amin SCI 210
+-----
+F 9:00-9:50 ENG101 @ ?
+M 12:00-12:50 MATH101 @ ?
+T 10:00-10:50 CHEM121 @ ?
+=====
+## Under the time stands who teaches, with a name like a day
+MATH 101
+T 8:10-9:25AM
+Sun
+NURS 410
+MWF 1:00-2:20PM
+Friday, A.
+CHEM 121
+MWF 3:10-4:25PM
+Jane Smith
+KIN 216
+M 10:10AM-12:00PM
+Jones
+-----
+T 8:10-9:25 MATH101
+MWF 13:00-14:20 NURS410
+MWF 15:10-16:25 CHEM121
+M 10:10-12:00 KIN216
+=====
+## One day behind the time, and the section F or A before it
+MATH 151 F 9:00-9:50 Mon SCI 205
+PHYS 110 A 10:00-10:50 Tue SCI 101
+CHEM 121 B 11:00-11:50 Wed Olin Hall 200
+-----
+M 9:00-9:50 MATH151 @ SCI 205
+T 10:00-10:50 PHYS110 @ SCI 101
+W 11:00-11:50 CHEM121 @ ?
+=====
+## Under each day the sections T and W of its classes
+Mon/Wed/Fri
+MATH 151 | T | 9:00 AM - 9:50 AM | SCI 205
+Tue/Thu
+CHEM 121 | W | 11:00 AM - 12:15 PM | SCI 210
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 CHEM121 @ SCI 210
+=====
+## Two classes on two days, the second with four digits, and each with its title and its room over the time
+Mon
+KIN-2160
+Group Fitness
+Wheeler 12
+9:00am-9:50am
+ISYS-3050
+Business Systems
+Evans 10
+2:00pm-3:15pm
+Tue
+HLTH-4620
+Health Policy
+Dwinelle 155
+11:00am-12:15pm
+Wed
+KIN-2160
+Group Fitness
+Wheeler 12
+9:00am-9:50am
+ISYS-3050
+Business Systems
+Evans 10
+2:00pm-3:15pm
+-----
+MW 9:00-9:50 KIN2160 @ Wheeler 12
+MW 14:00-15:15 ISYS3050 @ Evans 10
+T 11:00-12:15 HLTH4620 @ Dwinelle 155
+=====
+## The same without rooms
+Mon
+KIN 216
+Group Fitness
+9:00am-9:50am
+ISYS 305
+Business Systems
+2:00pm-3:15pm
+Tue
+HLTH 462
+Health Policy
+11:00am-12:15pm
+Wed
+KIN 216
+Group Fitness
+9:00am-9:50am
+ISYS 305
+Business Systems
+2:00pm-3:15pm
+-----
+MW 9:00-9:50 KIN216
+MW 14:00-15:15 ISYS305
+T 11:00-12:15 HLTH462
+=====
+## Under the classes the days and the courses of the tutoring center
+MATH 151 MWF 9:00 AM - 9:50 AM SCI 205
+CHEM 121 TR 11:00 AM - 12:15 PM SCI 210
+
+Tutoring center
+Monday, Wednesday, Friday
+MATH 151, CHEM 121, PHYS 110
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 CHEM121 @ SCI 210
+=====
+## The time, then the days as words, then the room with its building and its campus
+MATH 151, Calculus I
+9:00 AM - 9:50 AM
+Monday, Wednesday, Friday
+SCI 205, Science Building, Main Campus
+-----
+MWF 9:00-9:50 MATH151 @ ?
+=====
+## The time zone behind the time looks like two days
+MATH 151 T 6:00 PM - 8:45 PM MT
+CHEM 121 R 9:00 AM - 9:50 AM MT
+-----
+T 18:00-20:45 MATH151
+R 9:00-9:50 CHEM121
+=====
+## Another day in brackets behind the time
+MATH 151 M 9:00 AM - 9:50 AM (Wed online)
+CHEM 121 T 9:00 AM - 9:50 AM
+-----
+M 9:00-9:50 MATH151
+T 9:00-9:50 CHEM121
+=====
+## The days in brackets behind the time, and the section F or A before it
+MATH 151 F 9:00-9:50 (MWF) SCI 205
+CHEM 121 A 10:00-10:50 (TTh) SCI 210
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 10:00-10:50 CHEM121 @ SCI 210

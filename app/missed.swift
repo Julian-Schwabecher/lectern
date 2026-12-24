@@ -457,7 +457,7 @@ func scanClasses(timetable: [ClassSlot], recordings: [LibraryRecording], now: Da
     let missed = matched.filter { slot, recorded, wanted, _ in
         guard !recorded, slotEnded(slot, now: now), inMissedLookback(slot, now: now) else { return false }
         if let floor, slot.start < floor { return false }
-        if let folderSince, slot.start < folderSince { return false }
+        if let folderSince, folderSince <= now, slot.start < folderSince { return false }
         return !activeRecordingCovers(active, slot: slot, wanted: wanted)
     }.map(\.slot)
     var scan = ClassScan(missed: missed)

@@ -54,11 +54,11 @@ def samples(name: str) -> list:
     return out
 
 
-def readings(box: Box, texts: list, words=None) -> list:
-    "The lines the app writes for each of these timetables."
+def readings(box: Box, texts: list, words=None, day="2026-09-14") -> list:
+    "The lines the app writes for each of these timetables, read on that day."
     ask, answer = box.out / "asked.txt", box.out / "read.txt"
     ask.write_text("\n=====\n".join(texts), encoding="utf-8")
-    box.run([box.binary, "--selftest-lists", ask, "2026-09-14", answer], env={"TZ": "America/Toronto", "MEETINGS_DIR": words or box.out / "no word lists"})
+    box.run([box.binary, "--selftest-lists", ask, day, answer], env={"TZ": "America/Toronto", "MEETINGS_DIR": words or box.out / "no word lists"})
     answers = answer.read_text(encoding="utf-8").split("\n=====\n")
     same(len(answers), len(texts), "timetables read")
     return answers
@@ -121,6 +121,18 @@ def lists_on_a_page(box: Box):
     wrong = [f"{how}: {title}: {read[len(asked) * n + i]}, not {read[i]}" for n, how in enumerate(ON_A_PAGE, 1) for i, (title, _) in enumerate(asked)
              if read[len(asked) * n + i] != read[i]]
     expect(not wrong, f"{len(wrong)} timetables are read in another way on a page.\n" + "\n".join(wrong[:8]))
+
+
+@case("parser", "lists-weeks-later", timeout=120)
+def lists_weeks_later(box: Box):
+    "A timetable of a week under the date it was printed says the same three weeks later: the app reads it again at each launch."
+    dated = re.compile(r"(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\d/\d|20\d\d")
+    asked = [(title, "September 14, 2026\n" + text) for title, text, want in samples("lists")
+             if not dated.search(text) and len({day for line in want if line != "-" for day in line.split()[0]}) > 1]
+    first, later = ([sorted(answer.split("\n")) for answer in readings(box, [text for _, text in asked], day=day)] for day in ("2026-09-14", "2026-10-05"))
+    wrong = [f"{title}: {then}, not {now}" for (title, _), now, then in zip(asked, first, later) if then != now]
+    expect(len(asked) > 300, f"only {len(asked)} timetables of a week")
+    expect(not wrong, f"{len(wrong)} timetables say something else three weeks later.\n" + "\n".join(wrong[:8]))
 
 
 @case("parser", "big-and-odd-files", timeout=120)

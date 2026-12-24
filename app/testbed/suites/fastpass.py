@@ -894,6 +894,7 @@ OFFLINE = {"HTTPS_PROXY": "http://127.0.0.1:9"}
       known="while the cloud client for drafts refuses the key or can't be reached, every new recording goes to Failed instead of waiting in the Inbox")
 def cloud_client_refuses(box: Box):
     "While the cloud client for drafts takes nothing, a recording waits in the Inbox."
+    # Until then `tools cloud-fails-bad-key`, `cloud-fails-offline` and `cloud-no-answer` want what happens now, which is Failed.
     drop(box)
     with Cloud(box, [401]):
         box.json("work/cloud-clients.json", {**load_json(box.work / "cloud-clients.json"), "draft": "dg", "accurate": None})

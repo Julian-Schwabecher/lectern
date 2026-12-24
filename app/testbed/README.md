@@ -21,7 +21,7 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | Suite | What it checks |
 |---|---|
 | `selftest` | The app's own checks (`app/selftest.sh`), one process for each part. |
-| `parser` | Every timetable in `app/testdata/parser-db`: calendars, PDFs, pasted text and photos, and about a thousand small lists with what a person reads in them. |
+| `parser` | Every timetable in `app/testdata/parser-db`: calendars, PDFs, pasted text and photos, and more than 1,200 small lists with what a person reads in them. |
 | `lectures` | Which class a recording's name leads to, and what a search on Lectures finds. |
 | `ui` | Every page of the window and of Settings: what it says, its layout at three sizes, in light and in dark. |
 | `windows` | What the controls do: models, cloud clients, naming, the menu, the schedule, Set up…, Factory reset, the reminder, and files that change while the window is open. |

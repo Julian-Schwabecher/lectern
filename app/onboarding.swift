@@ -723,9 +723,9 @@ func modelName(_ id: String, accurate: Bool) -> String {
     return list.first { $0.id == id }?.name ?? id
 }
 
-func setupWarnings(_ s: Setup) -> [String] {
+func setupWarnings(_ s: Setup, cloud: CloudStore = .empty) -> [String] {
     var lines: [String] = []
-    if !s.host.isEmpty {
+    if !s.host.isEmpty, cloud.accurate == nil {
         lines.append("The accurate pass copies the recording to \(s.host) over SSH.")
     }
     let wakes = wakeIsSet() == true
@@ -751,7 +751,7 @@ func reviewText(_ raw: Setup, cloud: CloudStore = .empty) -> String {
     let names = s.sources.map { ["mac": "this Mac", "files": "files dropped in the Inbox"][$0] ?? $0 }
     lines.append("Audio from \(englishList(names)).")
     if !s.fastModel.isEmpty {
-        lines.append("Draft: \(modelName(s.fastModel, accurate: false)). Accurate pass: \(modelName(s.accurateModel, accurate: true)).")
+        lines.append("Draft: \(cloud.name(cloud.draft) ?? modelName(s.fastModel, accurate: false)). Accurate pass: \(cloud.name(cloud.accurate) ?? modelName(s.accurateModel, accurate: true)).")
     }
     switch s.schedule {
     case "later": lines.append("No class reminder yet.")
@@ -799,7 +799,7 @@ func reviewText(_ raw: Setup, cloud: CloudStore = .empty) -> String {
     case (false, true): lines.append("Claude writes study notes. Sorting stays on this Mac.")
     default: lines.append("Nothing goes to Claude.")
     }
-    lines.append(contentsOf: setupWarnings(s))
+    lines.append(contentsOf: setupWarnings(s, cloud: cloud))
     return lines.joined(separator: "\n")
 }
 
@@ -1437,7 +1437,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             if setup.claudeNotes == nil { setup.claudeNotes = now.notes }
         }
         if n == OnboardPage.overnight {
-            let localNight = setup.accurateModel != "off" && setup.host.isEmpty
+            let localNight = setup.accurateModel != "off" && setup.host.isEmpty && !(setup.overnight == "wake" && cloudClients().accurate != nil)
             let fastAtNight = setup.when == "overnight"
             if !localNight && !fastAtNight && !wakeOn { setup.overnight = "leave" }
         }
@@ -1943,14 +1943,15 @@ extension OnboardingWindow {
 
     private func fillHost() {
         body.addArrangedSubview(heading("An always-on machine"))
+        let cloud = cloudClients(), client = cloud.name(cloud.accurate)
         if setup.accurateModel == "off" {
-            body.addArrangedSubview(wrap("The accurate pass is off, so there is nothing to send to another machine. The draft stays on this Mac."))
+            body.addArrangedSubview(wrap("\(client.map { "\($0) makes the accurate version" } ?? "The accurate pass is off"), so there is nothing to send to another machine."))
             hostOn = false
             setup.host = ""
             return
         }
         body.addArrangedSubview(wrap("The accurate pass can run on another computer you leave on, if it has an NVIDIA GPU. The recording is copied there over SSH, and this Mac can sleep once it has been sent. The account, the key and the model on that machine are a one-time setup."))
-        choice("This Mac", "The accurate pass runs here.",
+        choice("This Mac", client.map { "\($0) makes the accurate version, without another machine." } ?? "The accurate pass runs here.",
                on: !hostOn, action: #selector(pickHostMode(_:)), tag: 0)
         choice("Another machine", "An SSH login, such as me@192.168.1.20 or me@gpu.",
                on: hostOn, action: #selector(pickHostMode(_:)), tag: 1)
@@ -2735,11 +2736,24 @@ func runOnboardingSelftest(_ out: URL) {
     window.begin(setup { $0.completed = true }, .more)
     window.showPage(OnboardPage.overnight)
     let byDay = shows("Groq makes the accurate version as soon as a draft is ready, by day too.") && !window.press("Wake it at 1:30")
+    window.showPage(OnboardPage.host)
+    let elsewhere = shows("Groq makes the accurate version, without another machine.") && !shows("The accurate pass runs here.")
     window.showPage(OnboardPage.review)
     check("it works by day, so nothing asks to wake this Mac for it", noWake && byDay && shows("Groq makes the accurate version as soon as a draft is ready."))
+    window.begin(setup { $0.completed = true; $0.accurateModel = "off" }, .more)
+    window.showPage(OnboardPage.host)
+    check("and no page says that the accurate pass runs here, or that there is none",
+          elsewhere && shows("Groq makes the accurate version, so there is nothing to send to another machine."))
     window.begin(setup { $0.completed = true; $0.when = "overnight" }, .more)
     window.showPage(OnboardPage.overnight)
     check("except for a draft that waits for the night", shows("the draft waits for 1:00–7:00 on this Mac") && window.press("Wake it at 1:30"))
+    window.showPage(OnboardPage.when)
+    let soon = window.press("Soon")
+    window.showPage(OnboardPage.overnight)
+    check("a draft that no longer waits takes that wake back", soon && window.setup.overnight == "leave")
+    window.begin(setup { $0.completed = true; $0.fastModel = "cohere-nano"; $0.accurateModel = "cohere2"; $0.host = "lab@gpu" }, .more)
+    window.showPage(OnboardPage.review)
+    check("and no recording is said to go to a GPU machine that has nothing to do", shows("Accurate pass: Groq.") && !shows("over SSH"))
     window.cloudClients = { .empty }
     // A Mac that still wakes: the password was refused in More settings…, or an older Lectern left the wake on.
     window.wakesNow = { true }

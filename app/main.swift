@@ -991,7 +991,7 @@ func recommendedPair(_ catalog: ModelCatalog, host: String = accurateHost(), gb:
     if gb <= 8 {
         reason = "This Mac has \(gb) GB. Cohere Nano for the draft and the accurate pass keeps both jobs inside memory."
     } else {
-        reason = "This Mac has \(gb) GB. Nano drafts in minutes; Cohere Transcribe 2.0 runs overnight."
+        reason = "This Mac has \(gb) GB. Nano drafts in minutes; Cohere Transcribe 2.0 makes the accurate version."
     }
     if macos < 14 {
         fast = "v2"
@@ -2809,8 +2809,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Why the accurate pass did not start when someone asked for it, once a model is chosen or what was missing has come.
-    private func unsaySkipped() {
-        if status.hasPrefix("Accurate pass skipped") { status = "" }
+    func unsaySkipped() {
+        if status.hasPrefix("Accurate pass skipped") || status.hasPrefix("Accurate pass is off") { status = "" }
     }
 
     /// Fetch what `plan` needs, in the background. A test copy (LAUNCH_AGENTS_DIR) downloads nothing.
@@ -3880,6 +3880,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                   ["m4a", "marks.json"].allSatisfy { there("\(moved)/\(failed).\($0)") && !there("\(local)/\(failed).\($0)") })
             check("the classes until now are not missed, though the new folder has no recording of them, and an old one that failed",
                   wereMissed > 0 && classScan()().missed.isEmpty)
+            let changed = UserDefaults.standard.double(forKey: "folderSince")
+            UserDefaults.standard.set(Date().timeIntervalSince1970 + 86_400, forKey: "folderSince")
+            check("nor does the change hide any while the clock says that it is still to come", classScan()().missed.count == wereMissed)
+            UserDefaults.standard.set(changed, forKey: "folderSince")
             check("the model changed too, and the reminder stays off",
                   loadSetup()?.accurateModel == "off" && savedModelChoice()?.accurate == "off" && !UserDefaults.standard.bool(forKey: "reminderOn"))
             // Settings → Models takes an overnight model, and Set up… goes back to what setup.json still says.
@@ -5780,22 +5784,26 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = pipe
+        let reading = NSLock()   // else the end can come before the last lines, which say why it was skipped
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            reading.lock()
+            defer { reading.unlock() }
             let data = handle.availableData
             if data.isEmpty {
                 handle.readabilityHandler = nil
                 return
             }
             self?.appendAccurateLog(data)
-            if let text = String(data: data, encoding: .utf8) {
-                DispatchQueue.main.async { self?.noteAccurateOutput(text) }
-            }
+            let text = String(decoding: data, as: UTF8.self)   // a piece can end inside an "é"
+            DispatchQueue.main.async { self?.noteAccurateOutput(text) }
         }
         p.terminationHandler = { proc in
             pipe.fileHandleForReading.readabilityHandler = nil
+            reading.lock()
+            defer { reading.unlock() }
             let rest = pipe.fileHandleForReading.readDataToEndOfFile()
             self.appendAccurateLog(rest)
-            let extra = String(data: rest, encoding: .utf8) ?? ""
+            let extra = String(decoding: rest, as: UTF8.self)
             DispatchQueue.main.async {
                 self.accurateOutput += extra
                 self.finishAccuratePass(output: self.accurateOutput, exitCode: proc.terminationStatus)
