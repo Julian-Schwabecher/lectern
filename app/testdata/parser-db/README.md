@@ -2,7 +2,7 @@
 
 This folder holds sample schedules and the classes Lectern should keep from each one.
 
-`catalog.json` lists every case: the source file, the date to parse from, the vocab set, and the expected class keys. `sources/` holds the schedules. `vocab/` holds the class lists those cases need. `lists/` holds more than 1,200 small timetables, see below.
+`catalog.json` lists every case: the source file, the date to parse from, the vocab set, and the expected class keys. `sources/` holds the schedules. `vocab/` holds the class lists those cases need. `lists/` holds more than 1,300 small timetables, see below.
 
 Run it after building the app:
 
@@ -23,11 +23,14 @@ Rules used for the expected lists: keep lectures, keep tutorials only when that 
 | `lines.txt` | One class in one line, then ` => ` and what a person reads in it. `<tab>` is a tab. |
 | `lists.txt` | A timetable, a line of `-----` and what a person reads in it. Lines of `=====` stand between two of them. |
 | `names.txt` | The same, where a class is called by a name from the word lists in `vocab/names`. |
+| `listed.txt` | The same, where each timetable says which word lists there are. Its first line reads `word lists: MATH1300 = MATH1300, Calculus I; Physics = Physics, PHYS110`: the name of each list, and what stands behind its `@match:`. |
 | `open.txt` | The same, for timetables that are **not read right yet**. Once one is, its case fails until the timetable is moved to `lists.txt`. |
 
 A class is written as `MWF 9:00-9:50 MATH101 tutorial [Calculus] @ Hall 1130`: the days (`R` is Thursday, `S` Saturday, `U` Sunday), the hours, the code, the kind if it is no lecture, the word list if it has another name, and the room. `@ ?` is a room that isn't compared, because the parser shortens it or because it can be read in two ways. `-` stands for no class.
 
 `parser-lists-on-a-page` reads those of `lists.txt` four more times: with a term over them, a total and a copyright line under them, a margin of spaces, and a page that ends in the middle. None of that may change what is read. `parser-lists-weeks-later` reads the timetables of a week under the date they were printed, on that Monday and three weeks later.
+
+`parser-lists-after-recordings` reads those of `lists.txt` again with word lists for their classes, as a first recording makes them (`@match: MATH151`), and then with one for every second class only. The app reads its timetable again whenever a list is new, and the classes have to stay the same.
 
 `parser-big-and-odd-files` reads tables with a thousand empty rows, six hundred classes, lines of dots, and files of an unknown kind that are one long line. The app reads its timetable again at each launch and waits for it, so none of them may take longer than 15 seconds. A line of 4,000 characters or more is not looked at, unless it is a row of a table with commas.
 
@@ -75,6 +78,9 @@ What a later version could learn. Those marked `open.txt` have a sample there.
 - A name or `Up next` over a single class that has its time over it, where the reader doesn't know the subject, the code is alone on its line, and a room or nothing stands under it: it gives nothing (`open.txt`).
 - A last class of such a subject without a title (`KIN 216`) is taken for the room of the time above it where the rooms are written in one piece (`SCI205`), and where it has no time (`Asynchronous`).
 - Classes by name only, with a room and a teacher behind each time.
+- Classes by name only, each over its time, where the first one has no word list and the list ends with who teaches (`English`, then `Calculus` and `Psychology`, which have one): each class gets the time of its neighbour.
+- A first class without a room, where the others have theirs over their times and the codes are in one piece (`open.txt`).
+- A name over a list whose times and rooms come before the classes: `Jane Doe`, then `MWF`, `9:00 AM - 9:50 AM`, `Olin 205`, `EDUC 110` (`open.txt`).
 - One class with two rooms that are written like codes, and someone else who teaches in each: `SCI 205`, `Jane Smith`, `Tue 2:00 PM - 2:50 PM` is read as a class of its own (`open.txt`).
 - An event by its name only between two classes, where the rooms stand over the times (`Orchestra`, then `MUS 100` and its hours): they go to the class above (`open.txt`).
 - A line of other text over a table with commas (`Jane Doe`, then `Subject,Start Date,…`): the ends of its classes are lost.
@@ -91,7 +97,7 @@ What a later version could learn. Those marked `open.txt` have a sample there.
 - `BSIT 201 Section A`, a programme and its section, over times that come first, where the classes have no rooms and one of them names a section too: it becomes a class, and each class gets the time of the next. The other way round, `KIN 216 Section 1` as the first class of a list is taken for such a heading where no other class names its section and the last one has no time.
 - A line that names a class which isn't on this timetable: `Transfer credit: ENGL 101` over times that come first, or `MATH 100 next term` right under the last class. It can take a time, and then each class gets the time of its neighbour.
 - `REC 248`, a class of a subject called REC, is taken for a recitation: it is left out, and its time goes to the class above.
-- A teacher who is called like a day, where a real day stands beside the name: `MWF, Maria Monday, 4:00-5:15PM` is read as Monday. The same goes for an initial in front of the days: `SOC 379 - Brown M - T/Th` adds Monday.
+- A teacher who is called like a day, where a real day stands beside the name: `MWF, Maria Monday, 4:00-5:15PM` is read as Monday. The same goes for an initial in front of the days: `SOC 379 - Brown M - T/Th` adds Monday. `Sun` alone on the last line of a class is read as the day of the next one (`open.txt`).
 - `Fall 2026` or the number of a page in the middle of a class, between two of its lines.
 - Sentences, chats and pages of opening hours that name a class can give a class that nobody has (`open.txt`).
 - A one-time event with a spaced code and other words is left out.

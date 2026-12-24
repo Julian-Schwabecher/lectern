@@ -1,0 +1,190 @@
+# Timetables whose classes have word lists. The first line of each says which: "class = its names; class = its names". See ../README.md.
+=====
+## The title of each class on a line of its own is also in its list, as the Canvas card writes it
+word lists: MATH1300 = MATH1300, Calculus I; CS1331 = CS1331, Intro to OOP; ENGL1101 = ENGL1101, Composition
+MATH 1300
+Calculus I
+4 credits
+MWF 9:00-9:50am
+Jane Smith
+CS 1331
+Intro to OOP
+3 credits
+TuTh 11:00am-12:15pm
+Alan Turing
+ENGL 1101
+Composition
+3 credits
+MW 2:00-3:15pm
+Mary Shelley
+-----
+MWF 9:00-9:50 MATH1300
+TR 11:00-12:15 CS1331
+MW 14:00-15:15 ENGL1101
+=====
+## The same with rooms in one piece
+word lists: MATH151 = MATH151, Calculus I; EDUC383 = EDUC383, Teaching and Learning
+MATH 151
+Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI205
+EDUC 383
+Teaching and Learning
+TR 11:00 AM - 12:15 PM
+HUM114
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 EDUC383
+=====
+## Only the first class has a list, and the second one is online
+word lists: EDUC383 = EDUC383, Teaching
+EDUC 383
+Teaching
+MWF 9:00 AM - 9:50 AM
+KIN 216
+Fitness
+Online
+ENG 101
+Composition
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 EDUC383
+TR 11:00-12:15 ENG101
+=====
+## The name of a class with its section on one line
+word lists: Calculus = Calculus, Calc, MATH151; Physics = Physics
+Calculus Section 001 MWF 9:00 AM - 9:50 AM Hall 1130
+Physics Section 002 TuTh 11:00 AM - 12:15 PM Hall 1140
+-----
+MWF 9:00-9:50 MATH151 [Calculus] @ Hall 1130
+TR 11:00-12:15 Physics @ Hall 1140
+=====
+## The name of a class with its group on one line
+word lists: Calculus = Calculus, Calc, MATH151; Physics = Physics
+Calculus Group 01 MWF 9:00 AM - 9:50 AM Hall 1130
+Physics Group 02 TuTh 11:00 AM - 12:15 PM Hall 1140
+-----
+MWF 9:00-9:50 MATH151 [Calculus] @ Hall 1130
+TR 11:00-12:15 Physics @ Hall 1140
+=====
+## The same in a week that was read off a picture
+word lists: Calculus = Calculus, Calc, MATH151; Physics = Physics
+Monday 09:00 Calculus Section 001 Hall 1130
+Tuesday 11:00 Physics Section 002 Hall 1140
+-----
+M 9:00 MATH151 [Calculus] @ Hall 1130
+T 11:00 Physics @ Hall 1140
+=====
+## The lab of a class with its number stays out
+word lists: Calculus = Calculus, Calc, MATH151; Physics = Physics
+Calculus Lab 01 M 9:00 AM - 9:50 AM Hall 1130
+Physics Section 002 TuTh 11:00 AM - 12:15 PM Hall 1140
+-----
+TR 11:00-12:15 Physics @ Hall 1140
+=====
+## Each class by its name only, rooms in one piece
+word lists: Calculus = Calculus; Physics = Physics; Psychology = Psychology
+Calculus
+MWF 9:00 AM - 9:50 AM
+SCI205
+Physics
+TTh 11:00 AM - 12:15 PM
+HUM114
+Psychology
+MW 1:00 PM - 2:15 PM
+SCI210
+-----
+MWF 9:00-9:50 Calculus @ ?
+TR 11:00-12:15 Physics @ ?
+MW 13:00-14:15 Psychology @ ?
+=====
+## Each class by its name only, LT1 and LT2 as rooms
+word lists: Calculus = Calculus; Physics = Physics
+Calculus
+MWF 9:00 AM - 9:50 AM
+LT1
+Physics
+TTh 11:00 AM - 12:15 PM
+LT2
+-----
+MWF 9:00-9:50 Calculus @ ?
+TR 11:00-12:15 Physics @ ?
+=====
+## Only the first class has a list, rooms in one piece behind the times
+word lists: MATH151 = MATH151
+MATH 151 Calculus I
+MWF 9:00 AM - 9:50 AM SCI205
+CHEM 121 General Chemistry
+TR 11:00 AM - 12:15 PM HUM114
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 CHEM121 @ ?
+=====
+## Both classes have a list, rooms in one piece behind the times
+word lists: MATH151 = MATH151; CHEM121 = CHEM121
+MATH 151 Calculus I
+MWF 9:00 AM - 9:50 AM SCI205
+CHEM 121 General Chemistry
+TR 11:00 AM - 12:15 PM HUM114
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 CHEM121 @ ?
+=====
+## Who teaches over each time, once with "Prof.", and only the first class has a list
+word lists: KIN216 = KIN216
+KIN216
+Jane Smith
+MWF
+9:00 AM - 9:50 AM
+EDUC383
+Prof. Chen
+TR
+11:00 AM - 12:15 PM
+BUS212
+Tom Brown
+MW
+1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 KIN216
+TR 11:00-12:15 EDUC383
+MW 13:00-14:15 BUS212
+=====
+## One class is in a building with the name of another class
+word lists: Physics = Physics, PHYS110
+MATH 151 Calculus I
+MWF 9:00 AM - 9:50 AM Physics Building 205
+PHYS 110 Mechanics
+TR 11:00 AM - 12:15 PM Hall 1140
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 PHYS110 [Physics] @ Hall 1140
+=====
+## The same with the building over the time
+word lists: Physics = Physics, PHYS110
+MATH 151
+Calculus I
+Physics Building 205
+MWF 9:00 AM - 9:50 AM
+PHYS 110
+Mechanics
+Hall 1140
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 PHYS110 [Physics] @ Hall 1140
+=====
+## The name of a class has a number of two digits in it
+word lists: Year 12 Physics = Year 12 Physics; Calculus = Calculus; Psychology = Psychology
+Year 12 Physics
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+Calculus
+TTh 11:00 AM - 12:15 PM
+Hall 1140
+Psychology
+MW 1:00 PM - 2:15 PM
+Hall 1150
+-----
+MWF 9:00-9:50 Year 12 Physics @ Hall 1130
+TR 11:00-12:15 Calculus @ Hall 1140
+MW 13:00-14:15 Psychology @ Hall 1150

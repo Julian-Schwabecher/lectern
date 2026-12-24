@@ -64,9 +64,17 @@ def readings(box: Box, texts: list, words=None, day="2026-09-14") -> list:
     return answers
 
 
-def compared(box: Box, name: str, words=None) -> list:
-    """(what it is called, what is read, what a person reads) for each timetable in lists/<name>.txt. A room of "?" is not compared."""
-    asked = samples(name)
+def word_lists(box: Box, lists: dict):
+    """A folder with these word lists, {class: its names}, to read a timetable with."""
+    folder = box.out / f"word lists {len(list(box.out.glob('word lists *')))}"
+    (folder / "Vocab").mkdir(parents=True)
+    for name, match in lists.items():
+        (folder / "Vocab" / f"{name}.txt").write_text(f"@match: {match}\n", encoding="utf-8")
+    return folder
+
+
+def compared(box: Box, asked: list, words=None) -> list:
+    """(what it is called, what is read, what a person reads) for each of these samples. A room of "?" is not compared."""
     out = []
     for (title, _, want), read in zip(asked, readings(box, [text for _, text, _ in asked], words)):
         have = {}
@@ -83,23 +91,23 @@ def compared(box: Box, name: str, words=None) -> list:
     return out
 
 
-def all_right(box: Box, name: str, words=None) -> None:
+def all_right(rows: list) -> None:
     def said(classes: dict) -> str:
         return "; ".join(" ".join(filter(None, key)) + (f" @ {room}" if room else "") for key, room in sorted(classes.items())) or "nothing"
-    wrong = [f"{title}: read {said(have)}, not {said(want)}" for title, have, want in compared(box, name, words) if have != want]
+    wrong = [f"{title}: read {said(have)}, not {said(want)}" for title, have, want in rows if have != want]
     expect(not wrong, f"{len(wrong)} timetables are read in another way than a person reads them.\n" + "\n".join(wrong[:8]))
 
 
 @case("parser", "lists-lines", timeout=120)
 def lists_lines(box: Box):
     "A class in one line is read with its days, hours, kind and room, however they are written."
-    all_right(box, "lines")
+    all_right(compared(box, samples("lines")))
 
 
 @case("parser", "lists-pasted", timeout=120)
 def lists_pasted(box: Box):
     "Pasted timetables of many kinds give their classes, and what is no class stays out."
-    all_right(box, "lists")
+    all_right(compared(box, samples("lists")))
 
 
 HEAD = ["Example University", "Jane Doe Student ID 1234567", "Fall 2026 Class Schedule"]
@@ -163,12 +171,49 @@ def big_and_odd_files(box: Box):
 @case("parser", "lists-names", timeout=120)
 def lists_names(box: Box):
     "Timetables that call a class by a name are read with the names in the word lists."
-    all_right(box, "names", PARSER / "vocab" / "names")
+    all_right(compared(box, samples("names"), PARSER / "vocab" / "names"))
+
+
+@case("parser", "lists-word-lists", timeout=120)
+def lists_word_lists(box: Box):
+    "A timetable keeps its classes once they have word lists, made by a first recording, on the Canvas card or by hand: a title in them can stand on a line of its own, and be the name of a building too."
+    rows = []
+    for title, text, want in samples("listed"):
+        lists, _, text = text.partition("\n")
+        words = word_lists(box, dict(one.split(" = ") for one in lists.removeprefix("word lists: ").split("; ")))
+        rows += compared(box, [(title, text, want)], words)
+    all_right(rows)
+
+
+@case("parser", "lists-after-recordings", timeout=180)
+def lists_after_recordings(box: Box):
+    "The first recording of a class gives it a word list with its code. The timetable is read again then, and says the same, whether all classes have one or only some."
+    asked = [one for one in samples("lists") if "BEGIN:VEVENT" not in one[1]]   # in a calendar every event about a known class counts
+    classes = [set(re.findall(r"(?m)^\S+ \S+ ([A-Z]+\d\w*)", "\n".join(want))) for _, _, want in asked]
+
+    def is_only_a_class(code: str) -> bool:
+        "No other timetable here has a room that is written like it."
+        letters, number = re.match(r"([A-Z]+)(.*)", code).groups()
+        written = re.compile(rf"(?i)(?<![a-z]){letters}[^a-z0-9\n]{{0,3}}{number}(?!\d)")
+        return all(code in own for (_, text, _), own in zip(asked, classes) if written.search(text))
+
+    def said(answers: list) -> list:
+        return [sorted(line.split("\t")[:5] for line in answer.split("\n")) for answer in answers]
+    codes = {code for code in set().union(*classes) if is_only_a_class(code)}
+    expect(len(codes) > 200, f"only {len(codes)} classes")
+    texts = [text for _, text, _ in asked]
+    before, wrong = said(readings(box, texts)), []
+    for at in range(0, len(asked), 100):   # with their own word lists only: each one takes time in every line
+        own = sorted(codes & set().union(*classes[at:at + 100]))
+        for some, which in {"": own, " of some classes": own[::2]}.items():
+            after = said(readings(box, texts[at:at + 100], word_lists(box, {code: code for code in which})))
+            wrong += [f"{title}{some}: {now}, not {then}" for (title, _, _), then, now in zip(asked[at:], before[at:], after) if then != now]
+    expect(not wrong, f"{len(wrong)} timetables say something else after the first recordings.\n" + "\n".join(wrong[:8]))
 
 
 @case("parser", "lists-open", timeout=120)
 def lists_open(box: Box):
     "The timetables that are not read right yet are the ones noted in lists/open.txt."
-    rows = compared(box, "open")
+    rows = compared(box, samples("open"))
     same([title for title, have, want in rows if have == want], [], "read right now, so they belong in lists/lists.txt")
     raise Known(f"{len(rows)} timetables that are not read right yet")

@@ -622,3 +622,57 @@ Tuesday
 -----
 M 9:00-9:50 ENG101 @ ?
 T 11:00-12:15 MATH151 @ ?
+=====
+## Someone called Sun teaches the first class, and the next one begins under the name
+Monday, September 14, 2026
+MATH 151 Calculus I
+W 9:00 AM - 9:50 AM
+Hall 1130
+Sun
+CHEM 121 General Chemistry
+T 11:00 AM - 12:15 PM
+Hall 1140
+Wei Chen
+PHYS 110 Mechanics
+MW 1:00 PM - 2:15 PM
+Hall 1150
+Jane Smith
+-----
+W 9:00-9:50 MATH151 @ Hall 1130
+T 11:00-12:15 CHEM121 @ Hall 1140
+MW 13:00-14:15 PHYS110 @ Hall 1150
+=====
+## Codes in one piece with their rooms over the times, but the first class has none
+MATH151
+Calculus I
+MWF 9:00 AM - 9:50 AM
+KIN216
+Physical Fitness
+SCI 205
+TR 11:00 AM - 12:15 PM
+EDUC383
+Teaching and Learning
+HUM 114
+MW 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 KIN216 @ SCI 205
+MW 13:00-14:15 EDUC383 @ HUM 114
+=====
+## A name over a list whose times and rooms come before the classes
+Jane Doe
+MWF
+9:00 AM - 9:50 AM
+Olin 205
+EDUC 110
+TR
+11:00 AM - 12:15 PM
+Boyd 12
+KIN 216
+MW
+1:00 PM - 2:15 PM
+ART 120
+-----
+MWF 9:00-9:50 EDUC110 @ Olin 205
+TR 11:00-12:15 KIN216 @ Boyd 12
+MW 13:00-14:15 ART120

@@ -10445,3 +10445,619 @@ F 1:00 PM - 1:50 PM
 MWF 9:00-9:50 MATH151
 TR 11:00-12:15 KIN216
 F 13:00-13:50 KIN216
+=====
+## How each class is taught, between its days and its time: F2F
+MATH 101 Calculus I MWF F2F 9:00 AM - 9:50 AM Hall 1130
+CHEM 121 General Chemistry TuTh F2F 11:00 AM - 12:15 PM Hall 1140
+-----
+MWF 9:00-9:50 MATH101 @ Hall 1130
+TR 11:00-12:15 CHEM121 @ Hall 1140
+=====
+## How each class is graded, between its days and its time: P/F and A-F
+MATH 101 Calculus I MWF P/F 9:00 AM - 9:50 AM Hall 1130
+CHEM 121 General Chemistry TuTh A-F 11:00 AM - 12:15 PM Hall 1140
+-----
+MWF 9:00-9:50 MATH101 @ Hall 1130
+TR 11:00-12:15 CHEM121 @ Hall 1140
+=====
+## Full time as F/T in a column between the days and the time
+MATH 101	MWF	F/T	9:00 AM - 9:50 AM	Hall 1130
+CHEM 121	TuTh	F/T	11:00 AM - 12:15 PM	Hall 1140
+-----
+MWF 9:00-9:50 MATH101 @ Hall 1130
+TR 11:00-12:15 CHEM121 @ Hall 1140
+=====
+## The section 2F between the days and the time
+MATH 101 MWF Sec. 2F 9:00 AM - 9:50 AM Hall 1130
+CHEM 121 TuTh Sec. 1M 11:00 AM - 12:15 PM Hall 1140
+-----
+MWF 9:00-9:50 MATH101 @ Hall 1130
+TR 11:00-12:15 CHEM121 @ Hall 1140
+=====
+## The number of the section over each class, rooms in one piece
+14620
+MATH 151
+MWF 9:00 AM - 9:50 AM
+SCI205
+14733
+EDUC 383
+TR 11:00 AM - 12:15 PM
+SCI210
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 EDUC383 @ ?
+=====
+## The same under the names of the columns
+CRN
+Course
+Time
+Room
+14620
+MATH 151
+MWF 9:00 AM - 9:50 AM
+SCI205
+14733
+EDUC 383
+TR 11:00 AM - 12:15 PM
+SCI210
+14802
+PHYS 110
+MW 1:00 PM - 2:15 PM
+HUM114
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 EDUC383 @ ?
+MW 13:00-14:15 PHYS110 @ ?
+=====
+## The credits between each class and its time, rooms in one piece
+MATH 151
+3 credits
+MWF 9:00 AM - 9:50 AM
+SCI205
+EDUC 383
+3 credits
+TuTh 11:00 AM - 12:15 PM
+HUM114
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 EDUC383 @ ?
+=====
+## The campus under each room, rooms in one piece
+MATH 151
+MWF 9:00 AM - 9:50 AM
+SCI205
+Main Campus
+EDUC 383
+TR 11:00 AM - 12:15 PM
+SCI210
+Main Campus
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 EDUC383 @ ?
+=====
+## Classes with a space and a title, rooms in one piece behind the times
+MATH 151 Calculus I
+MWF 9:00 AM - 9:50 AM SCI205
+CHEM 121 General Chemistry
+TR 11:00 AM - 12:15 PM HUM114
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 CHEM121 @ ?
+=====
+## Under the names of the columns stands who teaches, first only "Staff"
+Course
+Instructor
+Days & Times
+Room
+MATH 151
+Staff
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+EDUC 383
+Wei Chen
+TR 11:00 AM - 12:15 PM
+Hall 1140
+-----
+MWF 9:00-9:50 MATH151 @ Hall 1130
+TR 11:00-12:15 EDUC383 @ Hall 1140
+=====
+## Who teaches over each time, once with "Prof."
+MATH 151
+Jane Smith
+MWF 9:00 AM - 9:50 AM
+EDUC 383
+Prof. Chen
+TR 11:00 AM - 12:15 PM
+BUS 212
+Tom Brown
+MW 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 EDUC383
+MW 13:00-14:15 BUS212
+=====
+## Who teaches over each time, first only "Staff", rooms in one piece
+KIN 216
+Staff
+MWF 9:00 AM - 9:50 AM
+SCI205
+EDUC 383
+Wei Chen
+TR 11:00 AM - 12:15 PM
+HUM114
+-----
+MWF 9:00-9:50 KIN216 @ ?
+TR 11:00-12:15 EDUC383 @ ?
+=====
+## Only one class has a section over its time, as a number alone
+MATH 151
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+EDUC 383
+001
+TR 11:00 AM - 12:15 PM
+Hall 1140
+-----
+MWF 9:00-9:50 MATH151 @ Hall 1130
+TR 11:00-12:15 EDUC383 @ Hall 1140
+=====
+## The term between each class and its time
+MATH 151
+Fall 2026
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+EDUC 383
+Fall 2026
+TuTh 11:00 AM - 12:15 PM
+Hall 1140
+CHEM 121
+Fall 2026
+MW 1:00 PM - 2:15 PM
+Hall 1150
+-----
+MWF 9:00-9:50 MATH151 @ Hall 1130
+TR 11:00-12:15 EDUC383 @ Hall 1140
+MW 13:00-14:15 CHEM121 @ Hall 1150
+=====
+## Codes with a dash, two of three with a section as a number alone
+LIN-110
+001
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+NUR-123
+MoWe 1:00PM - 2:15PM
+Hall 1119
+ART-124
+002
+Tu 5:00PM - 5:50PM
+Hall 1140
+-----
+MWF 9:00-9:50 LIN110 @ Hall 1130
+MW 13:00-14:15 NUR123 @ Hall 1119
+T 17:00-17:50 ART124 @ Hall 1140
+=====
+## The section and then the room over each time, for codes without a title
+MATH 151
+Section 001
+Science Building 402
+MWF 9:00 AM - 9:50 AM
+KIN 216
+Section 001
+Olin Hall 205
+TR 11:00 AM - 12:15 PM
+CHEM 121
+Section 002
+Smith Center 463
+MW 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 KIN216 @ ?
+MW 13:00-14:15 CHEM121 @ ?
+=====
+## The credits under each class, rooms written like codes, and a second meeting
+CHEM 121 General Chemistry
+4 credits
+MWF 9:00 AM - 9:50 AM
+SCI 205
+F 2:00 PM - 2:50 PM
+SCI 210
+PSYC 101 Introduction to Psychology
+3 credits
+TR 11:00 AM - 12:15 PM
+HUM 114
+-----
+MWF 9:00-9:50 CHEM121 @ SCI 205
+F 14:00-14:50 CHEM121 @ SCI 210
+TR 11:00-12:15 PSYC101 @ HUM 114
+=====
+## First a class that this can't read (15-112), so its time is nobody's
+15-112
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+MATH 151
+TR 11:00 AM - 12:15 PM
+Hall 1140
+PHYS 110
+MW 1:00 PM - 2:15 PM
+Hall 1150
+-----
+TR 11:00-12:15 MATH151 @ Hall 1140
+MW 13:00-14:15 PHYS110 @ Hall 1150
+=====
+## Each class has its number in the list over it, under the names of the columns
+Sr. No.
+Course
+Timings
+Room
+1.
+BBA 101
+Mon 9:00 AM - 10:15 AM
+Room 12
+2.
+CSC 102
+Tue 11:00 AM - 12:15 PM
+Room 14
+-----
+M 9:00-10:15 BBA101 @ Room 12
+T 11:00-12:15 CSC102 @ Room 14
+=====
+## "CRN" and "Time Slot" among the names of the columns
+CRN
+Course
+Time Slot
+Room
+14620
+KIN 216
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+14733
+CHEM 121
+TR 11:00 AM - 12:15 PM
+Hall 1140
+-----
+MWF 9:00-9:50 KIN216 @ Hall 1130
+TR 11:00-12:15 CHEM121 @ Hall 1140
+=====
+## "Module" and "Class Schedule" among the names of the columns
+Module
+Room
+Class Schedule
+KIN 216 Fitness
+Hall 1130
+MWF 9:00 AM - 9:50 AM
+PHYS 110 Mechanics
+Hall 1140
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 KIN216 @ Hall 1130
+TR 11:00-12:15 PHYS110 @ Hall 1140
+=====
+## An event by its name between two classes, whose rooms are written like codes
+MATH 151
+Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205
+Volleyball
+TR 11:00 AM - 12:00 PM
+CHEM 121
+Reactions
+MW 1:00 PM - 2:15 PM
+SCI 220
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+MW 13:00-14:15 CHEM121 @ SCI 220
+=====
+## Who teaches stands over the room, also for the second meeting
+CHEM 253
+General Chemistry
+Jane Smith
+SCI 205
+TR 9:00 AM - 9:50 AM
+Jane Smith
+SCI 210
+F 4:00 PM - 4:50 PM
+PSYC 369
+Introduction to Psychology
+Wei Chen
+HUM 114
+MW 1:00 PM - 2:15 PM
+-----
+TR 9:00-9:50 CHEM253 @ SCI 205
+F 16:00-16:50 CHEM253 @ SCI 210
+MW 13:00-14:15 PSYC369 @ HUM 114
+=====
+## Who teaches stands between each time and its room, also for the second meeting
+CHEM-253
+General Chemistry
+TR 9:00 AM - 9:50 AM
+Jane Smith
+SCI 205
+F 4:00 PM - 4:50 PM
+Jane Smith
+SCI 210
+PSYC-369
+Introduction to Psychology
+MW 1:00 PM - 2:15 PM
+Wei Chen
+HUM 114
+-----
+TR 9:00-9:50 CHEM253 @ SCI 205
+F 16:00-16:50 CHEM253 @ SCI 210
+MW 13:00-14:15 PSYC369 @ HUM 114
+=====
+## The first and the last day of the term with their weekdays
+First day: Monday, August 24
+MATH 151 W 6:00 PM - 8:45 PM Hall 1130
+Last day: Friday, December 11
+-----
+W 18:00-20:45 MATH151 @ Hall 1130
+=====
+## Nobody knows the room of the last class yet, and the one before it has no time
+KIN 216
+TR 12:30-1:20PM
+CHEM 101
+EDUC 383
+MWF 4:10-5:25PM
+TBA
+-----
+TR 12:30-13:20 KIN216 @ ?
+MWF 16:10-17:25 EDUC383 @ ?
+=====
+## Two classes without a time, with "TBA"
+MATH 151
+Calculus I
+TBA
+KIN 216
+Physical Fitness
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+PSYC 101
+Introduction to Psychology
+TBA
+EDUC 383
+Teaching and Learning
+TR 11:00 AM - 12:15 PM
+Hall 1140
+CHEM 121
+General Chemistry
+MW 1:00 PM - 2:15 PM
+Hall 1150
+-----
+MWF 9:00-9:50 KIN216 @ Hall 1130
+TR 11:00-12:15 EDUC383 @ Hall 1140
+MW 13:00-14:15 CHEM121 @ Hall 1150
+=====
+## The same without "TBA"
+MATH 151
+Calculus I
+KIN 216
+Physical Fitness
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+PSYC 101
+Introduction to Psychology
+EDUC 383
+Teaching and Learning
+TR 11:00 AM - 12:15 PM
+Hall 1140
+CHEM 121
+General Chemistry
+MW 1:00 PM - 2:15 PM
+Hall 1150
+-----
+MWF 9:00-9:50 KIN216 @ Hall 1130
+TR 11:00-12:15 EDUC383 @ Hall 1140
+MW 13:00-14:15 CHEM121 @ Hall 1150
+=====
+## All classes are of one subject that the reader doesn't know, and one has no time
+NUR 210
+Nursing Practice
+MWF 9:00 AM - 9:50 AM
+NUR 220
+Pharmacology
+NUR 230
+Pathophysiology
+TR 11:00 AM - 12:15 PM
+NUR 240
+Health Assessment
+MW 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 NUR210
+TR 11:00-12:15 NUR230
+MW 13:00-14:15 NUR240
+=====
+## The number of a Zoom meeting between each time and its class
+Mon 9:00 AM - 9:50 AM Zoom ID 912 345 6789 MATH101
+Wed 11:00 AM - 12:15 PM Zoom ID 987 654 3210 PHYS110
+-----
+M 9:00-9:50 MATH101 @ ?
+W 11:00-12:15 PHYS110 @ ?
+=====
+## Nobody named yet who teaches, over the room of each time
+MATH-151
+TBA
+Library 121
+MWF 9:00 AM - 9:50 AM
+
+KIN-216
+TBA
+Old Main 1274
+TR 11:00 AM - 12:15 PM
+
+CHEM-121
+TBA
+Main Building 1895
+MW 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 KIN216 @ ?
+MW 13:00-14:15 CHEM121 @ ?
+=====
+## The title over each code, and only the last class has a room
+Calculus I
+MATH 151
+MWF 9:00 AM - 9:50 AM
+Physical Fitness
+KIN 216
+TR 11:00 AM - 12:15 PM
+Teaching and Learning
+EDUC 383
+MW 1:00 PM - 2:15 PM
+Hall 1150
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 KIN216
+MW 13:00-14:15 EDUC383 @ Hall 1150
+=====
+## The title over the second code only, which has the only room
+MATH 151
+MWF 9:00 AM - 9:50 AM
+Physical Fitness
+KIN 216
+TR 11:00 AM - 12:15 PM
+Hall 1140
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 KIN216 @ Hall 1140
+=====
+## Who teaches under each time, and no room
+MATH 151
+MWF 9:00 AM - 9:50 AM
+Jane Smith
+KIN 216
+TR 11:00 AM - 12:15 PM
+Tom Brown
+EDUC 383
+MW 1:00 PM - 2:15 PM
+Wei Chen
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 KIN216
+MW 13:00-14:15 EDUC383
+=====
+## Who teaches and then the room under each time, for codes without a title
+MATH 151
+MWF 9:00 AM - 9:50 AM
+Jane Smith
+SCI 205
+KIN 216
+TR 11:00 AM - 12:15 PM
+Tom Brown
+SCI 210
+EDUC 383
+MW 1:00 PM - 2:15 PM
+Wei Chen
+SCI 220
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 KIN216 @ SCI 210
+MW 13:00-14:15 EDUC383 @ SCI 220
+=====
+## LEC 001 between each class and its time, rooms written like codes
+MATH 151
+LEC 001
+MWF 9:00 AM - 9:50 AM
+SCI 205
+KIN 216
+LEC 001
+TR 11:00 AM - 12:15 PM
+SCI 210
+EDUC 383
+LEC 002
+MW 1:00 PM - 2:15 PM
+SCI 220
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 KIN216 @ SCI 210
+MW 13:00-14:15 EDUC383 @ SCI 220
+=====
+## A lecture and a tutorial for each class, each with its section, its time and its room
+MATH 151
+Calculus I
+LEC0101
+MWF 9:00 AM - 9:50 AM
+SCI 205
+TUT0101
+T 2:00 PM - 2:50 PM
+SCI 210
+KIN 216
+Physical Fitness
+LEC0101
+TR 11:00 AM - 12:15 PM
+HUM 214
+TUT0102
+R 2:00 PM - 2:50 PM
+HUM 114
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 KIN216 @ HUM 214
+=====
+## The same with the tutorial first
+MATH 151
+Calculus I
+TUT0101
+T 2:00 PM - 2:50 PM
+SCI 210
+LEC0101
+MWF 9:00 AM - 9:50 AM
+SCI 205
+KIN 216
+Physical Fitness
+TUT0102
+R 2:00 PM - 2:50 PM
+HUM 114
+LEC0101
+TR 11:00 AM - 12:15 PM
+HUM 214
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+TR 11:00-12:15 KIN216 @ HUM 214
+=====
+## Codes in one piece, and nobody named yet who teaches the second class
+MATH151
+Jane Smith
+MWF
+9:00 AM - 9:50 AM
+EDUC383
+TBA
+TR
+11:00 AM - 12:15 PM
+BUS212
+Tom Brown
+MW
+1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 EDUC383
+MW 13:00-14:15 BUS212
+=====
+## Codes in one piece, each with its section over its days
+MATH151
+Section 001
+MWF
+9:00 AM - 9:50 AM
+EDUC383
+Section 001
+TR
+11:00 AM - 12:15 PM
+BUS212
+Section 002
+MW
+1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 MATH151
+TR 11:00-12:15 EDUC383
+MW 13:00-14:15 BUS212
+=====
+## The number of the section under each room, rooms in one piece
+MATH 151
+MWF 9:00 AM - 9:50 AM
+SCI205
+14620
+EDUC 383
+TR 11:00 AM - 12:15 PM
+SCI210
+14733
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 EDUC383 @ ?
