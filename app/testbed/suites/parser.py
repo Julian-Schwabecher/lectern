@@ -145,7 +145,7 @@ def lists_weeks_later(box: Box):
 
 @case("parser", "big-and-odd-files", timeout=120)
 def big_and_odd_files(box: Box):
-    "A long timetable, empty rows, a line of dots, and a file that is one long line are read in seconds: the app reads its timetable again at each launch, and waits for it."
+    "A long timetable, empty rows, a line of dots, and a file that is one long line are read in seconds, also with word lists: the app reads its timetable again at each launch, and waits for it."
     classes = "Course,Title,Days,Start Time,End Time,Room\n" + "".join(f"MATH{100 + i},Calculus,MWF,{8 + i}:00,{8 + i}:50,Hall 1{i}0\n" for i in range(6))
     odd = {
         "a thousand empty rows": classes + ",,,,,\n" * 1000,
@@ -157,11 +157,14 @@ def big_and_odd_files(box: Box):
         # "Total ........ 100 points": a pattern that can take such a line apart in many ways tries them all.
         "lines of dots": "MATH 101 MWF 9:00-9:50\n" + "\n".join(f"{word} {sign * 60} 100 points" for word in ("Total", "Credits: 3", "Fall 2026", "Page")
                                                                  for sign in (".", ". ", "-", "_", "*", "/", ",", "1.", "1 ", "2026-", "2026 ", "Fall ", "a ", "A1 ", "Mon ")),
+        # Each line that can be a room asks what stands under the lines beside it, and the word lists are asked for every one.
+        "a thousand lines like Topic 4": "MATH 101\nMWF 9:00 AM - 9:50 AM\n" + "".join(f"Topic {1 + i % 9}\n" for i in range(1000)) + "TR 11:00 AM - 12:15 PM\n",
+        "a thousand codes under a time": "MATH 101\nMWF 9:00 AM - 9:50 AM\n" + "".join(f"KIN {100 + i % 800}\n" for i in range(1000)),
     }
-    slow = {}
+    slow, lists = {}, word_lists(box, {f"MATH{100 + i}": f"MATH{100 + i}" for i in range(20)})
     for what, text in odd.items():
         began = time.monotonic()
-        read = readings(box, [text])[0]
+        read = readings(box, [text], lists)[0]
         slow[what] = round(time.monotonic() - began, 1)
         if what == "a thousand empty rows":
             same(len(read.split("\n")), 18, "classes in a week, from a table with a thousand empty rows")
@@ -191,23 +194,24 @@ def lists_after_recordings(box: Box):
     asked = [one for one in samples("lists") if "BEGIN:VEVENT" not in one[1]]   # in a calendar every event about a known class counts
     classes = [set(re.findall(r"(?m)^\S+ \S+ ([A-Z]+\d\w*)", "\n".join(want))) for _, _, want in asked]
 
-    def is_only_a_class(code: str) -> bool:
-        "No other timetable here has a room that is written like it."
+    def is_only_a_class(code: str, group: range) -> bool:
+        "No timetable read with it has a room that is written like it."
         letters, number = re.match(r"([A-Z]+)(.*)", code).groups()
         written = re.compile(rf"(?i)(?<![a-z]){letters}[^a-z0-9\n]{{0,3}}{number}(?!\d)")
-        return all(code in own for (_, text, _), own in zip(asked, classes) if written.search(text))
+        return all(code in classes[i] for i in group if written.search(asked[i][1]))
 
     def said(answers: list) -> list:
         return [sorted(line.split("\t")[:5] for line in answer.split("\n")) for answer in answers]
-    codes = {code for code in set().union(*classes) if is_only_a_class(code)}
-    expect(len(codes) > 200, f"only {len(codes)} classes")
     texts = [text for _, text, _ in asked]
-    before, wrong = said(readings(box, texts)), []
-    for at in range(0, len(asked), 100):   # with their own word lists only: each one takes time in every line
-        own = sorted(codes & set().union(*classes[at:at + 100]))
+    before, wrong, complete = said(readings(box, texts)), [], 0
+    for at in range(0, len(asked), 25):   # only a few at once: a code that is a class in one timetable is a room in another, and each word list takes time
+        group = range(at, min(at + 25, len(asked)))
+        own = sorted(code for code in set().union(*classes[at:at + 25]) if is_only_a_class(code, group))
+        complete += sum(bool(classes[i]) and classes[i] <= set(own) for i in group)
         for some, which in {"": own, " of some classes": own[::2]}.items():
-            after = said(readings(box, texts[at:at + 100], word_lists(box, {code: code for code in which})))
+            after = said(readings(box, texts[at:at + 25], word_lists(box, {code: code for code in which})))
             wrong += [f"{title}{some}: {now}, not {then}" for (title, _, _), then, now in zip(asked[at:], before[at:], after) if then != now]
+    expect(complete > len(asked) / 2, f"only {complete} of {len(asked)} timetables have a word list for each class")
     expect(not wrong, f"{len(wrong)} timetables say something else after the first recordings.\n" + "\n".join(wrong[:8]))
 
 

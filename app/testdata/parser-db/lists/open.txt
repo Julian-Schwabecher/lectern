@@ -676,3 +676,12 @@ ART 120
 MWF 9:00-9:50 EDUC110 @ Olin 205
 TR 11:00-12:15 KIN216 @ Boyd 12
 MW 13:00-14:15 ART120
+=====
+## "Remote" in a title, and a room that is written like a code
+GEOG 481 Remote Sensing
+MW 1:00 PM - 2:15 PM WH 356
+PSYC 101 Introduction to Psychology
+TR 4:00 PM - 5:15 PM Hall 1180
+-----
+MW 13:00-14:15 GEOG481 @ WH 356
+TR 16:00-17:15 PSYC101 @ Hall 1180

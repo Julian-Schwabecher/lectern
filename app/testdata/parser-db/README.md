@@ -30,9 +30,9 @@ A class is written as `MWF 9:00-9:50 MATH101 tutorial [Calculus] @ Hall 1130`: t
 
 `parser-lists-on-a-page` reads those of `lists.txt` four more times: with a term over them, a total and a copyright line under them, a margin of spaces, and a page that ends in the middle. None of that may change what is read. `parser-lists-weeks-later` reads the timetables of a week under the date they were printed, on that Monday and three weeks later.
 
-`parser-lists-after-recordings` reads those of `lists.txt` again with word lists for their classes, as a first recording makes them (`@match: MATH151`), and then with one for every second class only. The app reads its timetable again whenever a list is new, and the classes have to stay the same.
+`parser-lists-after-recordings` reads those of `lists.txt` again, 25 at a time, with word lists for their classes, as a first recording makes them (`@match: MATH151`), and then with one for every second class only. The app reads its timetable again whenever a list is new, and the classes have to stay the same. Rooms are not compared there, and calendars are left out. A class has no word list where one of the 25 has a room that is written like it, so about a third of the timetables have lists for some of their classes only, or for none.
 
-`parser-big-and-odd-files` reads tables with a thousand empty rows, six hundred classes, lines of dots, and files of an unknown kind that are one long line. The app reads its timetable again at each launch and waits for it, so none of them may take longer than 15 seconds. A line of 4,000 characters or more is not looked at, unless it is a row of a table with commas.
+`parser-big-and-odd-files` reads tables with a thousand empty rows, six hundred classes, lines of dots, and files of an unknown kind that are one long line, all with twenty word lists. The app reads its timetable again at each launch and waits for it, so none of them may take longer than 15 seconds. A line of 4,000 characters or more is not looked at, unless it is a row of a table with commas.
 
 ## Formats that are still open
 
@@ -77,8 +77,8 @@ What a later version could learn. Those marked `open.txt` have a sample there.
 - Rooms in front of the class: `SCI 205`, then `ENG 101` (`open.txt`), and `SCI 205 (Mon, Wed)`.
 - A name or `Up next` over a single class that has its time over it, where the reader doesn't know the subject, the code is alone on its line, and a room or nothing stands under it: it gives nothing (`open.txt`).
 - A last class of such a subject without a title (`KIN 216`) is taken for the room of the time above it where the rooms are written in one piece (`SCI205`), and where it has no time (`Asynchronous`).
-- Classes by name only, with a room and a teacher behind each time.
-- Classes by name only, each over its time, where the first one has no word list and the list ends with who teaches (`English`, then `Calculus` and `Psychology`, which have one): each class gets the time of its neighbour.
+- Classes by name only with a label before each field: `Calculus`, `Time: MWF 9:00 AM - 9:50 AM`, `Room: Hall 1130` gives nothing.
+- A word list with the title of a class but not its code (`Calculus I`), where the title stands on a line under the code, and a room that is written like a code beside the time (`SCI 205`): the rooms are taken for the classes, of all classes on the timetable.
 - A first class without a room, where the others have theirs over their times and the codes are in one piece (`open.txt`).
 - A name over a list whose times and rooms come before the classes: `Jane Doe`, then `MWF`, `9:00 AM - 9:50 AM`, `Olin 205`, `EDUC 110` (`open.txt`).
 - One class with two rooms that are written like codes, and someone else who teaches in each: `SCI 205`, `Jane Smith`, `Tue 2:00 PM - 2:50 PM` is read as a class of its own (`open.txt`).
@@ -91,7 +91,7 @@ What a later version could learn. Those marked `open.txt` have a sample there.
 - A class without a title is taken for a room where the others have theirs in the same line and none has a room: `ENG 101` under `MATH 101 Calculus` (`open.txt`). Under a heading for its day it is read.
 - A kind over its class (`Computer Practical` over `COMP1000`), `Computer Lab 2` as a room under a class, and a code with only an L or a C for a lab or a clinical (`open.txt`).
 - `Lab 02` right behind a class, before its days, is taken for a lab section, so the class is left out. Behind its time it is the room. Portals write both for both.
-- A kind in brackets between a class's name and its room: `Algorithms (Lecture) Room 012`.
+- A title with `Remote`, `Web`, `Online` or `Virtual`, and a room that is written like a code beside the time (`GEOG 481 Remote Sensing`, then `MW 1:00 PM - 2:15 PM WH 356`): the room is taken for the class (`open.txt`).
 - Recitations and discussions count as lectures.
 - A heading that names another class, and a list of the codes over the timetable itself (`open.txt`). `CS 2028`, a programme and the year it ends, alone in the first line: it becomes a class over a list whose times come first, and over some lists of subjects that the reader doesn't know. `Class of 2028` and `BSc 2028` don't.
 - `BSIT 201 Section A`, a programme and its section, over times that come first, where the classes have no rooms and one of them names a section too: it becomes a class, and each class gets the time of the next. The other way round, `KIN 216 Section 1` as the first class of a list is taken for such a heading where no other class names its section and the last one has no time.
