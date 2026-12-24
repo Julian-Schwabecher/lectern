@@ -40,7 +40,7 @@ The [Models](models.html) page of this guide also lists scores from other source
 - The intervals cover lectures like these, not another course, hall, or microphone.
 - So read the differences between two rows, not the levels.
 
-| | 0.0.18 | After 0.0.18 | Difference in points (95% interval) | Better on |
+| | 0.0.18 | 0.0.19 | Difference in points (95% interval) | Better on |
 |---|---|---|---|---|
 | Fast draft, Cohere Nano | 13.5% | 12.3% | −1.2 (−2.0 to −0.6) | 16 of 17 |
 | Accurate pass, Cohere 2.0 | 15.2% | 9.2% | −6.0 (−8.5 to −4.4) | 17 of 17 |

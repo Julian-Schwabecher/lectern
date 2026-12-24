@@ -1,10 +1,13 @@
 #!/bin/zsh
 # Build a Lectern release zip and DMG, sign the zip with the Sparkle key in the login keychain,
-# and add it to docs/appcast.xml. Publish both files with:
-#   gh release create "v$VERSION" "app/build/Lectern-$VERSION.zip" "app/build/Lectern-$VERSION.dmg" "app/build/Lectern.dmg" --title "Lectern $VERSION" --notes-file "docs/releases/$VERSION.md"
-# then commit docs/appcast.xml and docs/releases and push main so GitHub Pages serves the new feed.
-# Write the notes first in docs/releases/<version>.md.
+# and add it to docs/appcast.xml. Write the notes first in docs/releases/<version>.md.
 #   app/release.sh 0.0.12 11
+# Then, in this order, so that the feed never names a file that is not there:
+#   1. Commit app/Info.plist, docs/appcast.xml and docs/releases. Push the commit to a branch, not to main,
+#      and wait for the Mac tests.
+#   2. Publish the files, with the tag on that commit (without --target it lands on the main of before):
+#        gh release create "v$VERSION" "app/build/Lectern-$VERSION.zip" "app/build/Lectern-$VERSION.dmg" "app/build/Lectern.dmg" --target "$(git rev-parse HEAD)" --title "Lectern $VERSION" --notes-file "docs/releases/$VERSION.md"
+#   3. Push the same commit to main. GitHub Pages then serves the new feed.
 # GitHub lists same-day releases by version, so each new short version must be
 # greater than the last published one.
 set -euo pipefail
@@ -23,6 +26,34 @@ if [[ ! -f "$NOTES_MD" ]]; then
   echo "Write the release notes first: docs/releases/$VERSION.md" >&2
   exit 1
 fi
+
+# The notes, the version and the build number are looked at before any file changes.
+python3 - "$NOTES_MD" "$ROOT/docs/appcast.xml" "$VERSION" "$BUILD" << 'PY'
+import re
+import sys
+from pathlib import Path
+
+notes_md, feed, version, build = sys.argv[1:]
+notes = Path(notes_md).read_text(encoding="utf-8").strip()
+if not notes:
+    raise SystemExit(f"{notes_md} is empty")
+if notes.splitlines()[0] != f"# Lectern {version}":
+    raise SystemExit(f"{notes_md} does not start with: # Lectern {version}")
+if "TODO" in notes:
+    raise SystemExit(f"{notes_md} still has a TODO")
+if not re.fullmatch(r"\d+\.\d+\.\d+", version) or not re.fullmatch(r"\d+", build):
+    raise SystemExit(f"{version} ({build}) is not a version and a build number")
+
+def numbers(version):
+    return [int(part) for part in version.split(".")]
+
+listed = re.findall(r"<sparkle:version>(\d+)</sparkle:version>\s*<sparkle:shortVersionString>([\d.]+)<", Path(feed).read_text(encoding="utf-8"))
+for old_build, old in listed:
+    if int(build) == int(old_build) or numbers(version) == numbers(old):
+        raise SystemExit(f"appcast already lists build {old_build} ({old}). If it is not published yet, take its item out of docs/appcast.xml and run this again.")
+    if int(build) < int(old_build) or numbers(version) < numbers(old):
+        raise SystemExit(f"{version} ({build}) is not newer than {old} ({old_build}), so no Lectern would install it")
+PY
 
 /usr/bin/plutil -replace CFBundleShortVersionString -string "$VERSION" "$HERE/Info.plist"
 /usr/bin/plutil -replace CFBundleVersion -string "$BUILD" "$HERE/Info.plist"
@@ -57,8 +88,6 @@ from pathlib import Path
  notes_md, notes_url, full_notes_url) = sys.argv[1:]
 
 notes = Path(notes_md).read_text().strip()
-if not notes:
-    raise SystemExit(f"{notes_md} is empty")
 safe_notes = notes.replace("]]>", "]]]]><![CDATA[>")
 
 text = Path(path).read_text(encoding="utf-8")
@@ -75,8 +104,6 @@ item = f"""    <item>
       <enclosure url="{url}" sparkle:edSignature="{signature}" length="{length}" type="application/octet-stream" />
     </item>
 """
-if f"<sparkle:version>{build}</sparkle:version>" in text:
-    raise SystemExit(f"appcast already lists build {build}")
 needle = "  </channel>"
 if needle not in text:
     raise SystemExit("appcast.xml has no channel close tag")

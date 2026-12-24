@@ -638,6 +638,25 @@ def tools_old_build(box: Box):
     expect(not box.run([box.root / CLI]).stdout.endswith(" 0\n"), "the program is still the one without --serve")
 
 
+@case("install", "tools-built-by-build-sh")
+def tools_by_build(box: Box):
+    "build.sh gives the speech tool the --serve the draft needs too, when it is the one that has to build it."
+    release_upstream(box, "2.0-nano")
+    tools_installer(box, "mkdir -p .build/release; grep -c -- --serve " + SERVE_SOURCE + " > .build/release/fluidaudiocli; chmod +x .build/release/fluidaudiocli")
+    git(box, box.root, "clone", "-q", "https://github.com/FluidInference/FluidAudio", "repo/vendor/FluidAudio")
+    repo = box.root / "repo"
+    script = copy_script(box, "app/build.sh")
+    shutil.copytree(APP / "icon", repo / "app/icon")
+    shutil.copy(APP / "Info.plist", repo / "app")
+    for part in BUNDLED.iterdir():
+        shutil.copy(REPO / part.name, repo)
+    (repo / "app/build/sparkle-2.11.0/Sparkle.framework").mkdir(parents=True)
+    stub(box, "swiftc", 'touch "${@[$(( ${@[(i)-o]} + 1 ))]}"')
+    stub(box, "codesign")
+    box.run(["/bin/zsh", script, "--build-only"])
+    expect(int((repo / "app/build/Lectern.app/Contents/MacOS/fluidaudiocli").read_text()) > 0, "the speech tool in the app is without --serve")
+
+
 @case("install", "tools-update", known="install.sh cannot be run again once FluidAudio has a newer commit: the check for Cohere 2.0 never matches the real CLI's --help, so every rerun tries to update, and fetch --depth 1 plus merge --ff-only fails with unrelated histories")
 def tools_update(box: Box):
     "A FluidAudio from before Cohere 2.0 is updated and rebuilt with --serve."
@@ -1309,21 +1328,45 @@ def release_works(box: Box):
     box.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", box.root / "unpacked/Lectern.app"])
 
 
+@case("package", "release-again")
+def release_again(box: Box):
+    "Running release.sh twice for one version stops the second time before it replaces the zip whose signature is in the feed."
+    command, repo = [*release(box), "0.0.100", "99"], box.root / "repo"
+    box.run(command)
+    kept = [repo / "app/build/Lectern-0.0.100.zip", repo / "docs/appcast.xml"]
+    before = [p.read_bytes() for p in kept]
+    expect("already lists build 99" in box.run(command, ok=False).stderr, "it does not say why it stops")
+    same([c for c in stub_calls(box) if c.startswith("build.sh")], ["build.sh --build-only"], "builds")   # two zips made in one second are the same
+    same([p.name for p, was in zip(kept, before) if p.read_bytes() != was], [], "files that changed")
+
+
 def release_refused(box: Box, args: tuple, given: dict, says: str):
-    "A release that lacks something stops with an error and leaves the update feed alone."
+    "A release that lacks something stops with an error and leaves the update feed alone. What can be known beforehand stops it before anything is built."
     command = release(box, **given)
+    if args[0] != "0.0.100":
+        box.write(f"repo/docs/releases/{args[0]}.md", f"# Lectern {args[0]}\n\n- One\n")
     done = box.run([*command, *args], ok=False)
     expect(says in done.stderr, done.stderr)
     same((box.root / "repo/docs/appcast.xml").read_bytes(), (DOCS / "appcast.xml").read_bytes(), "the feed")
+    if not {"dmg", "sign"} & set(given):
+        same(stub_calls(box), [], "steps")
+        same((box.root / "repo/app/Info.plist").read_bytes(), (APP / "Info.plist").read_bytes(), "Info.plist")
 
 
 for name, spec in {
     "without-a-build-number": (("0.0.100",), {}, "usage: app/release.sh"),
     "without-notes": (("0.0.100", "99"), {"notes": None}, "docs/releases/0.0.100.md"),
     "with-empty-notes": (("0.0.100", "99"), {"notes": "\n"}, "is empty"),
+    "with-the-notes-of-another-version": (("0.0.100", "99"), {"notes": "# Lectern 0.0.99\n\n- One\n"}, "does not start with: # Lectern 0.0.100"),
+    "with-unfinished-notes": (("0.0.100", "99"), {"notes": "# Lectern 0.0.100\n\n- One\n- TODO: two\n"}, "still has a TODO"),
     "without-a-disk-image": (("0.0.100", "99"), {"dmg": "print -u2 'hdiutil: create failed'; exit 1"}, "hdiutil: create failed"),
     "without-the-key": (("0.0.100", "99"), {"sign": "print -u2 'Signing key not found'; exit 1"}, "Signing key not found"),
-    "with-a-used-build-number": (("0.0.100", "16"), {}, "already lists build 16"),
+    "with-a-used-build-number": (("0.0.100", "016"), {}, "already lists build 16"),
+    "with-no-number-as-its-build": (("0.0.100", "v99"), {}, "is not a version and a build number"),
+    "with-an-older-build-number": (("0.0.100", "4"), {}, "is not newer than"),
+    "with-two-numbers-as-its-version": (("0.1", "99"), {}, "is not a version and a build number"),
+    "with-a-version-that-is-out": (("0.0.17", "99"), {}, "already lists build 16 (0.0.17)"),
+    "with-an-older-version": (("0.0.3", "99"), {}, "is not newer than"),
 }.items():
     case("package", f"release-{name}", args=spec)(release_refused)
 
@@ -1336,6 +1379,8 @@ def disk_image(box: Box):
     expect("Build Lectern.app first" in box.run(["/bin/zsh", script, "1.0"], ok=False).stderr, "it does not say what is missing")
     box.write("repo/app/build/Lectern.app/Contents/MacOS/Lectern", "")
     expect("missing fluidaudiocli" in box.run(["/bin/zsh", script, "1.0"], ok=False).stderr, "it does not say what is missing")
+    box.write("repo/app/build/Lectern.app/Contents/MacOS/fluidaudiocli", "as it comes from FluidAudio").chmod(0o755)
+    expect("lacks patches/fluidaudio-cohere-serve.patch" in box.run(["/bin/zsh", script, "1.0"], ok=False).stderr, "it does not say what is missing")
     same(stub_calls(box), [], "hdiutil calls")
 
 
@@ -1344,7 +1389,7 @@ def disk_image_made(box: Box):
     "The disk image holds the app and a link to Applications to drag it to, under its version and under the name the website links to."
     script = copy_script(box, "app/dmg.sh")
     for program in ("Lectern", "fluidaudiocli"):
-        box.write(f"repo/app/build/Lectern.app/Contents/MacOS/{program}", "").chmod(0o755)
+        box.write(f"repo/app/build/Lectern.app/Contents/MacOS/{program}", "serve failed for").chmod(0o755)
     stub(box, "hdiutil", """case $1 in
   create) stage="${@[$(( ${@[(i)-srcfolder]} + 1 ))]}"; (cd "$stage" && for f in *; do print -r -- "$f -> $(readlink "$f")"; done) > "${@[-1]}" ;;
   convert) cp "$2" "${@[$(( ${@[(i)-o]} + 1 ))]}" ;;

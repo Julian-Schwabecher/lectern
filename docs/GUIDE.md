@@ -106,14 +106,16 @@ to Claude unless you turn that on. The watchdog, `com.$USER.meeting-transcriber.
 After the second question the app downloads the models you chose.
 
 A released Lectern checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once
-an hour and installs a newer GitHub release by itself. The relaunch waits until the current
-recording has been saved. **Check for Updates…** in **Settings → General**, and in the Lectern menu, checks immediately.
+an hour and downloads a newer GitHub release by itself. It installs when Lectern quits; after about a week without
+that, a window offers it. **Check for Updates…** in **Settings → General**, and in the Lectern menu, checks immediately
+and can install at once. The relaunch then waits until the current recording has been saved.
 The update prompt shows that version's release notes, and an up-to-date check can open the
 full notes. Write those notes in `docs/releases/<version>.md` first.
 `app/release.sh 0.0.12 11` builds `Lectern-0.0.12.zip` and `Lectern-0.0.12.dmg`, signs the zip with the Sparkle key in the login
-keychain, and adds that version and its notes to `docs/appcast.xml`. Publish the zip and the DMG on the GitHub release
-`v0.0.12`, then push `main` so Pages serves the new feed and `docs/releases/`. The private key stays in the keychain;
-the public key is `SUPublicEDKey` in the app.
+keychain, and adds that version and its notes to `docs/appcast.xml`. Then commit `app/Info.plist`, `docs/appcast.xml` and
+`docs/releases/`, push that commit to a branch and wait for the Mac tests, publish the zip and both DMGs on the GitHub
+release `v0.0.12` with its tag on that commit (`--target`), and push the same commit to `main` last, so Pages serves the
+new feed only once the files are there. The private key stays in the keychain; the public key is `SUPublicEDKey` in the app.
 
 `install-agents.sh` only builds FluidAudio. Lectern.app points the agents at the pipeline in its own bundle, and
 does so again at every launch. An agent that already exists keeps its settings.
@@ -193,6 +195,7 @@ When the transcriber can't open the recordings folder, it leaves `Transcripts/in
 lectures, as it was, and skips the accurate pass, so that finished work waiting on a GPU host or from a
 cloud client is not taken for that of deleted drafts. When it can't make the folder, the log says
 `cannot make …` and why: macOS keeps it closed (Full Disk Access, below), or its disk is not connected.
+While a disk is not connected, Lectern can't show the lectures on it. They are back once you connect it.
 
 - `./watchdog.sh --dry-run` prints what is wrong right now, without notifying.
 - `./watchdog.sh --install` (re)loads only the watchdog, without re-running `install.sh`.
@@ -1323,7 +1326,7 @@ minutes it takes.
 same; [Running a script by hand](#running-a-script-by-hand) says where to type it.
 
 To run it right now, regardless of time or power:
-`./transcribe_meetings.py --nightly --force [--limit N]`. After 0.0.18, commands like these go by
+`./transcribe_meetings.py --nightly --force [--limit N]`. From 0.0.19 on, commands like these go by
 your choices in Lectern, such as the meetings folder and whether a lecture may go to Claude. In
 0.0.18 they don't: the lines in [Running a script by hand](#running-a-script-by-hand) set both.
 
@@ -1418,7 +1421,7 @@ doesn't vote.
 On 17 real lectures (11.4 h, recorded from a student's seat), against what most of five speech
 models heard on the room's own microphone (2026-12-21):
 
-| | 0.0.18 | After 0.0.18 | Difference in points (95% interval) |
+| | 0.0.18 | 0.0.19 | Difference in points (95% interval) |
 |---|---|---|---|
 | Fast draft, Cohere Nano | 13.5% | 12.3% | −1.2 (−2.0 to −0.6) |
 | Accurate pass, Cohere 2.0 | 15.2% | 9.2% | −6.0 (−8.5 to −4.4) |

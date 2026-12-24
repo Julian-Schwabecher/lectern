@@ -88,7 +88,7 @@ To run the accurate pass right now, regardless of time or power, press **Run now
 ./transcribe_meetings.py --nightly --force --limit 4
 ```
 
-After 0.0.18, commands like these go by your choices in Lectern, such as the meetings folder and whether a lecture may go to Claude. In 0.0.18 they don't: [Running a script by hand](settings.html#running-a-script-by-hand) has the lines that set both.
+From 0.0.19 on, commands like these go by your choices in Lectern, such as the meetings folder and whether a lecture may go to Claude. In 0.0.18 they don't: [Running a script by hand](settings.html#running-a-script-by-hand) has the lines that set both.
 
 ## After the accurate pass
 
