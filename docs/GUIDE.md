@@ -181,6 +181,7 @@ When the transcriber can't open the recordings folder, it leaves `Transcripts/in
 lectures, as it was, and skips the accurate pass, so that finished work waiting on a GPU host or from a
 cloud client is not taken for that of deleted drafts. When it can't make the folder, the log says
 `cannot make …` and why: macOS keeps it closed (Full Disk Access, below), or its disk is not connected.
+While a disk is not connected, Lectern can't show the lectures on it. They are back once you connect it.
 
 - `./watchdog.sh --dry-run` prints what is wrong right now, without notifying.
 - `./watchdog.sh --install` (re)loads only the watchdog, without re-running `install.sh`.
