@@ -18,8 +18,9 @@ self-contained: inline CSS, no JavaScript, no external fonts or images. Their
 paths are in the appcast and must not change.
 
 Notes syntax: "# " headings (up to three #), "- " list items ("* " and "+ " work
-too), "1. " numbered items, paragraphs, and `code`. A nested item is shown as
-an item of the same list. Everything else is shown as text. The script uses
+too), "1. " numbered items, paragraphs, and `code`. A short line above a list,
+without a mark at its end, is a heading too. A nested item is shown as an item of
+the same list. Everything else is shown as text. The script uses
 only the standard library and runs on the Python 3.9 that ships with macOS.
 """
 import argparse
@@ -151,6 +152,10 @@ def parse_notes(text):
             para.append(line.strip())
     end_para()
     end_list()
+    # "The new window" on its own above a list is the name of a section, also without a "#".
+    for i, (block, after) in enumerate(zip(blocks, blocks[1:])):
+        if block[0] == "p" and after[0] in ("ul", "ol") and len(block[1]) <= 60 and block[1][-1] not in ".!?:;,":
+            blocks[i] = ("h", 2, block[1])
     return blocks
 
 
