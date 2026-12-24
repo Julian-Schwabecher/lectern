@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0d16" media="(prefers-color-scheme: dark)">
+<title>Page not found · Lectern</title>
+<meta name="description" content="This page is not on the Lectern site. Go to the website, the docs, or Troubleshooting.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lectern">
+<meta property="og:title" content="Page not found · Lectern">
+<meta property="og:description" content="This page is not on the Lectern site. Go to the website, the docs, or Troubleshooting.">
+<meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lectern, a lecture recorder and transcriber for the Mac">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="https://julian-schwabecher.github.io/lectern/images/icon-256.png">
+<style>
+:root {
+  color-scheme: light dark;
+  --sans: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --serif: ui-serif, "New York", "Iowan Old Style", Palatino, Georgia, serif;
+  --page: #fbf8f1; --surface: #fff; --fg: #161b29; --muted: #535b6e;
+  --line: rgba(22, 27, 41, .10); --accent: #955000; --on-accent: #fff;
+  --shadow: 0 1px 2px rgba(22, 27, 41, .05), 0 16px 36px -16px rgba(22, 27, 41, .18);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0a0d16; --surface: #121727; --fg: #f4f1ea; --muted: #a5abbc;
+    --line: rgba(255, 255, 255, .09); --accent: #f8ba58; --on-accent: #10141f;
+    --shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 28px 60px -30px rgba(0, 0, 0, .8);
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; min-height: 100dvh;
+  display: grid; place-items: center; padding: 24px;
+  background: var(--page); color: var(--fg);
+  font: 16.5px/1.65 var(--sans); -webkit-font-smoothing: antialiased;
+}
+main { width: min(560px, 100%); }
+.brand { display: inline-flex; align-items: center; gap: 9px; margin-bottom: 28px; color: var(--fg); text-decoration: none; font: 600 17px/1 var(--serif); }
+.brand img { width: 26px; height: 26px; border-radius: 7px; }
+.kicker { margin: 0 0 8px; color: var(--accent); font-size: 13.5px; font-weight: 650; }
+h1 { margin: 0 0 14px; font-size: clamp(32px, 6vw, 44px); line-height: 1.08; letter-spacing: -.03em; }
+p { margin: 0 0 1em; color: var(--muted); }
+.links { display: grid; gap: 12px; margin: 28px 0 0; padding: 0; list-style: none; }
+.links a {
+  display: block; padding: 16px 18px; border-radius: 16px;
+  border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow);
+  color: var(--fg); text-decoration: none;
+}
+.links a:hover { border-color: var(--accent); }
+.links b { display: block; font-size: 18px; }
+.links span { color: var(--muted); font-size: 14.5px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <a class="brand" href="https://julian-schwabecher.github.io/lectern/"><img src="https://julian-schwabecher.github.io/lectern/images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <p class="kicker">404</p>
+  <h1>This page isn't here</h1>
+  <p>The address may have a typo, or the page may have moved. These pages are here.</p>
+  <ul class="links">
+    <li><a href="https://julian-schwabecher.github.io/lectern/"><b>Lectern website</b><span>What Lectern does.</span></a></li>
+    <li><a href="https://julian-schwabecher.github.io/lectern/#install"><b>Download</b><span>Lectern for the Mac, and how to open it the first time.</span></a></li>
+    <li><a href="https://julian-schwabecher.github.io/lectern/guide/"><b>Documentation</b><span>Install, record, transcripts, models, and settings.</span></a></li>
+    <li><a href="https://julian-schwabecher.github.io/lectern/guide/troubleshooting.html"><b>Troubleshooting</b><span>What to check when recording, transcription, or sorting stops.</span></a></li>
+  </ul>
+</main>
+</body>
+</html>

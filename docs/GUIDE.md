@@ -1,8 +1,9 @@
 # Lectern: the full guide
 
 The same documentation in pages, with search, is at
-<https://julian-schwabecher.github.io/lectern/guide/>. [How to change those pages](guide/README.md)
-says where their text is.
+<https://julian-schwabecher.github.io/lectern/guide/>. Those pages are built from
+`guide/sections/*.md`. The build does not read this file, so the two are kept in step by hand:
+[How to change those pages](guide/README.md).
 
 The [README](../README.md) is the short version. This is everything: how each part works, every
 setting, and the measurements behind the defaults.
@@ -10,8 +11,18 @@ setting, and the measurements behind the defaults.
 Record on your MacBook, from the menu bar (the microphone, or this Mac's audio)
 or the terminal, or drop in an audio file. The same Mac transcribes it with
 speaker labels whenever it's awake.
-Recording, transcription and speaker labelling all run on the Mac, and the audio
-never leaves your own iCloud, unless you name a GPU machine in More settings… (`ACCURATE_HOST`):
+Recording, transcription and speaker labelling all run on the Mac. By default the Meetings
+folder is in your own iCloud Drive, so iCloud syncs the audio and the transcripts to your other
+devices. **This Mac only** in Set up… puts them in `~/Documents/Lectern` instead, which stays off
+iCloud unless iCloud syncs your Documents folder. With **Another folder**, they are wherever that
+folder is: in a Dropbox or Google Drive folder, that service gets a copy. After a change of
+folder, what is already transcribed stays in the old one, and Lectern shows only what is in the new
+one. To see your old lectures in Lectern again, move the files from each old folder (`Transcripts`,
+`Processed` and so on, but not `Vocab`) into the folder of the same name in the new one. If Finder
+finds a folder with the same name there, such as a class's, don't choose **Replace**: that deletes the new one with
+everything in it. The lectures can take about ten minutes to show up. Then look at the word lists in
+the new `Vocab` folder: if your own words are missing, copy your old lists over them. Apart from that
+folder, the audio leaves the Mac only if you name a GPU machine in More settings… (`ACCURATE_HOST`):
 then the accurate pass runs there, and the audio goes there over SSH. A cloud client
 in **Settings → Models** is the other way audio can leave: the pass you assign it to is
 sent to that API, and speaker labels still run on this Mac.
@@ -28,13 +39,15 @@ unticked, if Claude Code was installed. That is repaired.)
 
 **Settings → Integrations → Canvas** is another optional call: the access token goes to your school's
 Canvas, and Lectern reads your classes and their documents to write the word lists.
-The documents stay beside your recordings, in the folder you chose.
+The documents stay beside your recordings, in the folder you chose. A Google Calendar sign-in of
+Lectern's own (**Google Calendar…** in Schedule, with a Google client of yours) asks Google for your
+calendars and their events, read-only. Calendars in the macOS Calendar app need no such sign-in.
 
 A PDF or PowerPoint deck you attach to a recording stays beside that recording. Lectern
 reads it as extra context for that lecture. The files are not sent to Claude.
 
 <p align="center">
-  <img src="images/pipeline-detail.png" width="960" alt="Detailed Lectern pipeline: capture, live Nano draft, fast pass with pyannote and Qwen naming, overnight hold, then the accurate pass.">
+  <img src="images/pipeline-detail.png" width="960" alt="Detailed Lectern pipeline: capture, live Nano draft, fast pass with sorting into a class, Qwen naming and pyannote speaker labels, overnight hold, then the accurate pass.">
 </p>
 
 ```
@@ -51,7 +64,8 @@ MacBook ──record──▶ PCM CAF (readable while the class is still going)
 ```
 
 Models run on the Apple Neural Engine through [FluidAudio](https://github.com/FluidInference/FluidAudio).
-Once Lectern.app is built, the app downloads them. No Hugging Face token needed.
+Lectern downloads them in the background after the first launch's two questions. No Hugging Face
+token needed.
 
 **Mac only, for now.** Lectern is built around one MacBook that records and transcribes.
 iPhone and iPad aren't supported at the moment: see
@@ -92,14 +106,16 @@ to Claude unless you turn that on. The watchdog, `com.$USER.meeting-transcriber.
 After the second question the app downloads the models you chose.
 
 A released Lectern checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once
-an hour and installs a newer GitHub release by itself. The relaunch waits until the current
-recording has been saved. **Check for Updates…** in **Settings → General**, and in the Lectern menu, checks immediately.
+an hour and downloads a newer GitHub release by itself. It installs when Lectern quits; after about a week without
+that, a window offers it. **Check for Updates…** in **Settings → General**, and in the Lectern menu, checks immediately
+and can install at once. The relaunch then waits until the current recording has been saved.
 The update prompt shows that version's release notes, and an up-to-date check can open the
 full notes. Write those notes in `docs/releases/<version>.md` first.
 `app/release.sh 0.0.12 11` builds `Lectern-0.0.12.zip` and `Lectern-0.0.12.dmg`, signs the zip with the Sparkle key in the login
-keychain, and adds that version and its notes to `docs/appcast.xml`. Publish the zip and the DMG on the GitHub release
-`v0.0.12`, then push `main` so Pages serves the new feed and `docs/releases/`. The private key stays in the keychain;
-the public key is `SUPublicEDKey` in the app.
+keychain, and adds that version and its notes to `docs/appcast.xml`. Then commit `app/Info.plist`, `docs/appcast.xml` and
+`docs/releases/`, push that commit to a branch and wait for the Mac tests, publish the zip and both DMGs on the GitHub
+release `v0.0.12` with its tag on that commit (`--target`), and push the same commit to `main` last, so Pages serves the
+new feed only once the files are there. The private key stays in the keychain; the public key is `SUPublicEDKey` in the app.
 
 `install-agents.sh` only builds FluidAudio. Lectern.app points the agents at the pipeline in its own bundle, and
 does so again at every launch. An agent that already exists keeps its settings.
@@ -179,6 +195,7 @@ When the transcriber can't open the recordings folder, it leaves `Transcripts/in
 lectures, as it was, and skips the accurate pass, so that finished work waiting on a GPU host or from a
 cloud client is not taken for that of deleted drafts. When it can't make the folder, the log says
 `cannot make …` and why: macOS keeps it closed (Full Disk Access, below), or its disk is not connected.
+While a disk is not connected, Lectern can't show the lectures on it. They are back once you connect it.
 
 - `./watchdog.sh --dry-run` prints what is wrong right now, without notifying.
 - `./watchdog.sh --install` (re)loads only the watchdog, without re-running `install.sh`.
@@ -539,8 +556,8 @@ labs, office hours and the like are left out.
   month stay in `past-classes.json`. After a slot ends with no matching recording,
   Today and Schedule list it as missed. A recording
   matches by the `<name>.slot.json` file beside it, or by start time and class name. Inbox,
-  failed, and unsorted files still count. Classes from before Lectern was on this Mac,
-  or before its first recording, are not listed.
+  failed, and unsorted files still count. Classes from before the day Lectern was first opened on this Mac
+  are not listed, unless you already had recordings from then.
   - Alternatives: **Google Calendar…** under **Timetable** can sign in to Google directly. That
     needs a Google client on this Mac: the one of a
     [Google Calendar MCP](https://github.com/nspady/google-calendar-mcp) in
@@ -551,7 +568,8 @@ labs, office hours and the like are left out.
     event on any of its calendars a lecture of one class. That button has no effect on events of
     the Calendar app: put their title on the class's `@match:` line instead.
     `CANVAS_MCP_URL` can name an MCP server with a
-    `class_schedule` tool, used only when there's no schedule at all yet.
+    `class_schedule` tool. Lectern asks it only when it takes the class times from a calendar, cannot read that
+    calendar, and has no schedule yet. A new Lectern does not read the calendar, so choose **Use calendar** first.
   - **Or upload one.** **Open Lectern**, and the first picture of the first launch's walkthrough, take a
     photo or screenshot, a PDF, an `.ics`, a `.csv`, a `.json`, or plain text. Lectern looks for a
     class next to a start time: a course code (`MATH101`, `MATH 1300`, `MATH-1300-01` or `Math 101`),
@@ -576,14 +594,17 @@ labs, office hours and the like are left out.
     again. If the timetable itself changes, upload it again: Lectern keeps going through the copy it
     saved. While an upload is loaded it replaces the calendar; **Use calendar** forgets it and goes
     back.
-    **Clear schedule** forgets the upload and the class times until then.
-    Dropping a file on the window does the same thing. Ten minutes into each
+    **Clear schedule** forgets the upload and the class times: no reminders until you upload or paste a
+    schedule, or choose **Use calendar**. You can also drop a timetable anywhere on the window to upload it. Ten minutes into each
     class, a banner asks you to record it (macOS won't post a system notification for this app).
   - **Canvas.** Paste the school's Canvas address and an access token in **Settings → Integrations**.
     **Connect** checks the token and lists your active classes. **Make word lists** then
     pulls each class's syllabus, files and pages onto this Mac and writes
     `Vocab/<course code>.txt` with `@match` names and the terms that appear in only that class.
-    **Settings → Dictionary** lists those terms.
+    **Settings → Dictionary** lists those terms. Canvas writes terms only, with no misheard versions,
+    so with the default Cohere models these lists help Lectern sort recordings but don't change the
+    words of a transcript. Add the misheard versions you see after a colon. Canvas doesn't write an
+    `@folder:` line either: add one if you want Instructor and Student labels.
     The documents themselves stay in `Meetings/Canvas/<class>/` (PDFs in `Slides/`, the rest in
     `Resources/`). The token is kept in
     `~/Library/Application Support/Lectern/canvas-token.json` (readable only by you), and only
@@ -706,7 +727,8 @@ After the accurate pass, two more things change:
   - Words that every lecture of the class uses ("notes", "example") don't count, and a
     lecture needs two strong matches before it gets any markers. So a lecture whose slides
     aren't in its course folder gets none, rather than wrong ones.
-  - PDF pages need `pdftotext`, which is part of Homebrew's `poppler` (`brew install poppler`).
+  - PDF pages need `pdftotext`, which is part of poppler, a free tool: with
+    [Homebrew](https://brew.sh) installed, run `brew install poppler` in Terminal once.
     PowerPoint decks are read from the slide XML, so they work without it. The extracted text is cached in
     `~/Library/Caches/meeting-transcriber-slides/`.
   - When the accurate model is Qwen3-ASR or a cloud client, it also gets the distinctive words of
@@ -1304,7 +1326,7 @@ minutes it takes.
 same; [Running a script by hand](#running-a-script-by-hand) says where to type it.
 
 To run it right now, regardless of time or power:
-`./transcribe_meetings.py --nightly --force [--limit N]`. After 0.0.18, commands like these go by
+`./transcribe_meetings.py --nightly --force [--limit N]`. From 0.0.19 on, commands like these go by
 your choices in Lectern, such as the meetings folder and whether a lecture may go to Claude. In
 0.0.18 they don't: the lines in [Running a script by hand](#running-a-script-by-hand) set both.
 
@@ -1399,7 +1421,7 @@ doesn't vote.
 On 17 real lectures (11.4 h, recorded from a student's seat), against what most of five speech
 models heard on the room's own microphone (2026-12-21):
 
-| | 0.0.18 | After 0.0.18 | Difference in points (95% interval) |
+| | 0.0.18 | 0.0.19 | Difference in points (95% interval) |
 |---|---|---|---|
 | Fast draft, Cohere Nano | 13.5% | 12.3% | −1.2 (−2.0 to −0.6) |
 | Accurate pass, Cohere 2.0 | 15.2% | 9.2% | −6.0 (−8.5 to −4.4) |
@@ -1418,15 +1440,12 @@ Switch in **Settings → Models**. The page is a marketplace: this Mac's
 chip, memory and macOS at the top, then the pair recommended for those specs.
 **8 GB** uses Cohere Nano for both passes; the second pass then gets about as many words
 wrong as the draft. **16 GB** and **24 GB** use Nano for the draft and Cohere 2.0 overnight.
-A GPU host uses 2.0 when the GPU has 8 GB, Nano when it has 4 GB. **Use recommended**
-applies that pair. The draft marketplace is the fast
-pass, minutes after a recording: Nano for 14 languages, Parakeet v2 for clean English,
-Ultra when it isn't English, 110M or Redux when memory or disk is tight. Lectern asks Cohere,
-Qwen3-ASR and cloud clients for English, whatever languages they know: for another language, choose
-a 25-language Parakeet draft (Ultra, v3 or Redux) and set the accurate pass to Off. The accurate
-marketplace is the overnight pass, including Off. Lectern does not check how much memory a GPU host
-has and always recommends 2.0 for it, so for a GPU with 4 GB choose Nano yourself. Each row says
-whether the model fits
+With a GPU host, Lectern recommends Nano for the draft and 2.0 for the accurate pass. **Use recommended**
+applies the recommended pair. Lectern does not check the memory of the GPU: 2.0 needs about 8 GB, so for a GPU
+with 4 GB choose Nano for the accurate pass yourself. The draft marketplace is the fast
+pass, minutes after a recording: Nano is the default, Parakeet v2 for clean English, Ultra, v3 or
+Redux for 25 European languages (see Languages below), 110M or Redux when memory or disk is tight.
+The accurate marketplace is the overnight pass, including Off. Each row says whether the model fits
 this machine. **Use** picks that model for its task. The choice is saved to
 `~/Library/Application Support/Lectern/models.json` and the next pipeline run reads
 it. The app downloads that model. Transcripts already finished are left as they are.
@@ -1527,6 +1546,27 @@ Redux notes and the 110M model card; mlx-qwen3-asr's 100-clip LibriSpeech sample
 an M5 MLX memory benchmark for the 1.7B peaks (4-bit 2.5 GB, 8-bit 3.3 GB, bf16 4.8 GB).
 An 8 GB Mac can run the Nano draft and the Nano accurate pass. 16 GB fits
 Cohere Transcribe 2.0 overnight.
+
+### Languages
+
+Lectern is made for lectures in English. There is no language setting. Both Cohere Transcribe passes
+(Nano and 2.0, on this Mac and on a GPU host) and Qwen3-ASR are told the language is English, and so
+is a cloud client unless its entry in `cloud-clients.json` sets another `language`. The check that
+decides which student turns a lecture keeps also looks for English words.
+
+For another European language, choose a 25-language Parakeet draft (Ultra, v3 or Redux), which is not
+told a language, and set the accurate pass to Off. The choice is for all your lectures, not per class.
+
+The models can read more than Lectern asks of them:
+
+- **Cohere Transcribe 2.0 and Nano:** Arabic, Chinese, Dutch, English, French, German, Greek,
+  Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese.
+- **Parakeet v3:** 25 European languages: Bulgarian, Croatian, Czech, Danish, Dutch, English,
+  Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese,
+  Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish, Russian and Ukrainian.
+  Ultra and Redux are listed with 25 European languages too.
+- **Parakeet v2 and 110M:** English only.
+- **Qwen3-ASR:** several languages, but Lectern asks it for English.
 
 ## Settings
 
@@ -1875,7 +1915,8 @@ To copy every existing transcript again, [by hand](#running-a-script-by-hand):
 To add a class, create `Vocab/<ClassName>.txt`. Settings → Integrations → Canvas can write one per class
 from that class's Canvas documents. **Settings → Dictionary** shows each class's list, where
 the terms came from, and **Refresh from documents** to gather terms again. A lecture of
-that class is parsed with `Vocab/<Class>.txt`.
+that class uses `Vocab/<Class>.txt` for both passes, and every misheard version in it is replaced
+after each pass.
 
 ### What goes in a word list
 
@@ -2003,7 +2044,7 @@ Lectern is built around one MacBook that records and transcribes. Earlier versio
 iPhone/iPad pieces, both removed in December 2026 and kept only in the git history:
 
 - **The Voice Memos importer** (`importer/`, `VoiceMemoImporter.app`), which copied memos
-  synced from an iPhone or iPad into the Inbox, and the **iPhone or iPad** choice in Set up….
+  synced from an iPhone or iPad into the Inbox, and the **iPhone or iPad** choice that Set up… used to offer.
 - **The iPad record reminder**: the app wrote `Meetings/record-reminder.json` for a Shortcuts
   automation that offered to start a Voice Memos recording when GoodNotes opened.
 

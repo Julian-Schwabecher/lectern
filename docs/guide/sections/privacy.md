@@ -4,11 +4,13 @@ See what stays on the Mac, and which optional extras send data elsewhere.
 
 By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files. There is no subscription and no Lectern account.
 
+<span id="default-everything-stays-on-this-mac"></span>
+
 ## Default: everything runs on this Mac
 
 With the defaults, every step from the microphone to the transcript runs on this Mac:
 
-- Recording writes the audio into Lectern's folder. If that folder is in iCloud Drive, as it is by default, your iCloud holds a copy of everything in it: recordings, transcripts, word lists, Canvas documents, and slide decks.
+- Recording writes the audio into Lectern's folder. If that folder is in iCloud Drive, as it is by default, your iCloud holds a copy of everything in it: recordings, transcripts, word lists, Canvas documents, and slide decks. The same goes for a Dropbox or Google Drive folder you chose with **Another folder**: that service gets a copy. If you change the folder later, new recordings go to the new one. What is already transcribed stays in the old one, and Lectern shows only what is in the new one. To see your old lectures in Lectern again, move the files from each old folder (`Transcripts`, `Processed` and so on, but not `Vocab`) into the folder of the same name in the new one. If Finder finds a folder with the same name there, such as a class's, don't choose **Replace**: that deletes the new one with everything in it. The lectures can take about ten minutes to show up. Then look at the word lists in the new `Vocab` folder. If your own words are missing, copy your old lists over them.
 - The live draft, the fast draft, and the overnight accurate pass all run here. See [How transcription works](pipeline.html).
 - Speaker labels run here, including when a cloud client writes the words.
 - Lecture naming uses Qwen3-0.6B on this Mac. Nothing leaves the Mac for that topic line.
@@ -31,6 +33,7 @@ Each of these is off until you turn it on.
 | More settings… → Claude → Sort recordings with Claude Haiku | About 1,000 words of an unsorted transcript go to Claude Haiku, through the Claude Code CLI, and only when the folder and file name do not already name a class. With them go the recording's title, start time and length, which classes met in that weekly slot before, and each class's name, `@about:` line and first 25 terms |
 | More settings… → Claude → Write study notes | The whole transcript goes to Claude to write study notes, with its speakers and times, the slide markers, and the course name and date. The audio stays here |
 | Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists beside your recordings |
+| Schedule → Timetable → Google Calendar…, with a Google client of your own | A sign-in to Google, then read-only requests for the account's calendars and their events. Calendars in the macOS Calendar app need no such sign-in |
 
 A GPU machine is a computer you name. The audio travels over SSH. A VPN such as Tailscale keeps it off the open internet. See [How transcription works](pipeline.html).
 

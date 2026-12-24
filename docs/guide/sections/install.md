@@ -26,6 +26,14 @@ The models are described on [Models](models.html). On an 8 GB Mac one model does
 
 Lectern is the Dock icon, the menu bar microphone, and the transcriber. It starts at login.
 
+### macOS will not open it the first time
+
+If Lectern won't open the first time, macOS may say that the app can't be opened, that its developer cannot be verified, or that Apple could not check it for malware. All of these mean the same: Lectern is not notarized. Don't move it to the Trash. Step 3 above opens it.
+
+If **Open Anyway** is gone, try to open Lectern again, and the button comes back for another hour. After you click it, macOS can show the message once more, now with a button that opens Lectern. It remembers your choice for that copy of the app. Apple describes the same steps on [Safely open apps on your Mac](https://support.apple.com/en-us/102445).
+
+### Build from source
+
 To build from source instead, install Apple's [Xcode Command Line Tools](https://developer.apple.com/xcode/resources/), then:
 
 ```sh
@@ -36,12 +44,14 @@ cd lectern
 
 `install.sh` takes no options. It checks for the Command Line Tools, builds the transcriber into the app, and installs **Lectern.app** in `~/Applications`. A second run keeps the settings already saved.
 
+<span id="first-launch-and-set-up"></span>
+
 ## First launch
 
 Lectern asks two questions. Everything else starts at its default, and you can change it later.
 
 1. **Where should recordings go?** Recordings and transcripts go in the same folder. **iCloud Drive** is `iCloud Drive/Meetings`: iCloud keeps a copy too, and it uses your iCloud storage. **This Mac only** is `Documents/Lectern`. **Another folder** can be any folder, on an external disk too. If macOS asks to let Lectern or python3 use the folder, click **Allow**. python3 writes the transcripts.
-2. **Which model?** The one recommended for this Mac is highlighted, and each choice shows the size of its download. **Draft only** makes no overnight version. The overnight version is made only while this Mac is awake and plugged in, so the page also offers to wake it at 1:30 am. That switch is off until you turn it on. When you click **Continue**, macOS asks for your password, and the wake replaces any other scheduled wake.
+2. **Which model?** The one recommended for this Mac is highlighted, and each choice shows the size of its download. **Draft only** makes no overnight version. The overnight version is made only while this Mac is awake and plugged in, so the page also offers to wake it at 1:30 am. That switch is off until you turn it on. If you do, macOS asks for your password when you click **Continue**, and the wake replaces any other scheduled wake.
 
 After the second question the downloads start, and a short walkthrough shows how Lectern works: your timetable, a recording, the draft, the class folders, and the overnight version. Drop a screenshot of your timetable on its first picture, or the `.ics` file from your school, and Lectern knows your classes. You can also do that later on the [Schedule](schedule.html) page.
 
@@ -61,9 +71,9 @@ By default, audio and transcripts stay on this Mac, or in your own iCloud Drive 
 
 ## Updates
 
-A released Lectern checks for a newer GitHub release about once an hour and installs it by itself. If a recording is in progress, the relaunch waits until that recording has been saved.
+A released Lectern checks for a newer GitHub release about once an hour and downloads it by itself. It installs the update when you quit Lectern, so the next time you open it you have the new version. If Lectern stays open for about a week, a window offers the update.
 
-To check now, open **Settings → General → Check for Updates…** (⌘,), or use **Check for Updates…** in the Lectern menu. The prompt shows that version's release notes.
+To check now, open **Settings → General → Check for Updates…** (⌘,), or use **Check for Updates…** in the Lectern menu. The prompt shows that version's release notes, and installs the update at once if you say so. If a recording is in progress, the relaunch waits until that recording has been saved.
 
 ## If install stops
 

@@ -4,9 +4,12 @@ Follow a recording from the live draft to the overnight accurate pass.
 
 Lectern transcribes every recording twice on the same Mac that recorded it. The first pass is a fast draft you can read in minutes. The second pass is a more accurate reread, usually overnight while the Mac is plugged in. An optional GPU machine can run that second pass as soon as a draft is ready.
 
-<p align="center">
-  <img src="images/pipeline-detail.png" width="960" alt="Detailed Lectern pipeline: capture, live Nano draft, fast pass with pyannote and Qwen naming, overnight hold, then the accurate pass.">
-</p>
+<figure class="diagram">
+<div class="diagram-scroll" role="region" tabindex="0" aria-label="Pipeline diagram. It scrolls sideways on a small screen.">
+<a href="images/pipeline-detail.svg"><img src="images/pipeline-detail.svg" width="1400" height="920" loading="lazy" alt="Detailed Lectern pipeline: capture, live Nano draft, fast pass with sorting into a class, Qwen naming and pyannote speaker labels, overnight hold, then the accurate pass."></a>
+</div>
+<figcaption>Select the diagram to open it full size. On a phone it scrolls sideways.</figcaption>
+</figure>
 
 The default models are [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) for the draft and [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) for the accurate pass. Both run on this Mac unless you assign a [cloud client](models.html) or name a GPU machine. Speaker labels, lecture naming, and sorting stay on the Mac. [Privacy](privacy.html) lists the extras that send data elsewhere.
 
@@ -26,11 +29,13 @@ Cohere Transcribe 2.0 Nano runs on the Neural Engine. It hears at most 35 second
 
 Now and then the model gets stuck in a window and writes one phrase over and over. It then hears the two halves of that window on their own. If a half gets stuck as well, one copy of the phrase stays. (A phrase someone really says at least four times in a row can be cut to one copy too.) And sometimes the model writes nothing although someone speaks, mostly in a very noisy recording. So a stretch of more than 10 seconds without a word is heard once more, with 10 seconds before and after it.
 
-The same pass labels who spoke when, with pyannote community-1 by default, or NVIDIA Nemotron 3 if you pick that in Advanced settings…. A headcount in the file name, such as `Game night (5 people)`, helps those labels. Then Qwen3-0.6B, a small model that also runs on this Mac, reads the transcript and writes a short topic for the file name. Lectern downloads that model by itself, at the latest when the first lecture needs a name, which can hold up that one draft for up to 10 minutes. With **Draft only**, or when a GPU machine does the accurate pass, click **Download** under **Lecture naming** in **Settings → Models** instead. Without the model, a lecture is finished without a topic.
+When the words are there, Lectern sorts the recording into a class, unless its name or folder already says which. Then Qwen3-0.6B, a small model that also runs on this Mac, reads the words and writes a short topic for the file name. Lectern downloads that model by itself, at the latest when the first lecture needs a name, which can hold up that one draft for up to 10 minutes. With **Draft only**, or when a GPU machine does the accurate pass, click **Download** under **Lecture naming** in **Settings → Models** instead. Without the model, a lecture is finished without a topic.
+
+Last, the same pass labels who spoke when, with pyannote community-1 by default, or NVIDIA Nemotron 3 if you pick that in Advanced settings…. A headcount in the file name, such as `Game night (5 people)`, helps those labels.
 
 The header of the Markdown file says **Fast draft**. You also get `.srt` subtitles and `.json`. On a lecture, the draft keeps only those sentences of a student that ask something. The accurate pass still rereads every speaker. A recording Lectern itself saved skips the 60-second Inbox settle wait. Dropped files still wait until they have been unchanged that long.
 
-The fast pass starts soon after a recording lands, on battery too, unless you change when transcription runs in More settings…. Speed on an M3 is about 80 seconds per 47-minute lecture, so 10 hours of audio takes roughly 20 minutes.
+The fast pass starts soon after a recording lands, on battery too. **More settings…** changes when transcription runs. Speed on an M3 is about 80 seconds per 47-minute lecture, so 10 hours of audio takes roughly 20 minutes.
 
 **Activity** in the Lectern window shows the draft while it is being written, and anything still waiting in the Inbox. The running job lists the steps: preparing the audio, transcribing, sorting the class when the name does not already say it, naming the lecture, labeling speakers, matching slides when a deck is attached, and writing the transcript. The accurate pass lists preparing, labeling speakers, rereading the draft, and writing. A card at the top right of the window names the current step, and says when that draft transcript is ready.
 
@@ -83,7 +88,7 @@ To run the accurate pass right now, regardless of time or power, press **Run now
 ./transcribe_meetings.py --nightly --force --limit 4
 ```
 
-After 0.0.18, commands like these go by your choices in Lectern, such as the meetings folder and whether a lecture may go to Claude. In 0.0.18 they don't: [Running a script by hand](settings.html#running-a-script-by-hand) has the lines that set both.
+From 0.0.19 on, commands like these go by your choices in Lectern, such as the meetings folder and whether a lecture may go to Claude. In 0.0.18 they don't: [Running a script by hand](settings.html#running-a-script-by-hand) has the lines that set both.
 
 ## After the accurate pass
 

@@ -2,7 +2,7 @@
 
 Which models Lectern uses for the draft and the accurate pass, and how to change them.
 
-Lectern picks a draft model and an accurate model for this Mac's memory, macOS, and whether a GPU host is named. You can keep that pair, or choose another row in **Settings → Models**. Cloud clients are optional, and they send audio off the Mac.
+Lectern picks a draft model and an accurate model for this Mac's memory, macOS, and whether a GPU host is named. You can keep that pair, or choose another row in **Settings → Models**. Cloud clients are optional, and they send audio off the Mac. Lectern is made for lectures in English; see [Languages](#languages).
 
 ## Recommended pair
 
@@ -22,9 +22,7 @@ The choice is saved to `~/Library/Application Support/Lectern/models.json`. The 
 
 ## Draft and accurate marketplaces
 
-The draft marketplace is the fast pass, minutes after a recording. Nano is the default. Parakeet v2 is for clean English. Ultra is for when the lecture is not English. 110M or Redux is for a Mac that is short on memory or disk.
-
-**Lectures that are not in English.** Lectern asks Cohere, Qwen3-ASR, and cloud clients for English, whatever languages they know. For another language, choose one of the 25-language Parakeet drafts (Ultra, v3, or Redux) and set the accurate pass to **Off**. The choice is for all your lectures, not per class.
+The draft marketplace is the fast pass, minutes after a recording. Nano is the default. Parakeet v2 is for clean English. Ultra, v3, and Redux are for lectures in [another European language](#languages). 110M or Redux is for a Mac that is short on memory or disk.
 
 The accurate marketplace is the overnight pass, including **Off**. Off keeps the draft as the transcript, and the watchdog does not call a draft late. Each row says whether the model fits this machine. **Use** picks that model for its task. After **Not now** at the first launch no accurate model is in use yet, and picking a draft model also picks the accurate model recommended for this Mac.
 
@@ -52,11 +50,28 @@ The window tags an accurate model **tight** when less than 6 GB would be left af
 
 The memory of the two Cohere rows is the most the whole pass took on an M3 Mac, on lectures of up to 51 minutes for Nano and 87 for 2.0. The figures for Qwen3-ASR come from short clips, and a whole lecture takes more: the 0.6B 4-bit build took 2.8 GB.
 
+The languages in these rows are what each model can read. Which of them Lectern asks for English is under [Languages](#languages).
+
 Sources for the rows that are not this pipeline's own table: FluidAudio's Parakeet Ultra and Redux notes and the 110M model card; mlx-qwen3-asr's 100-clip LibriSpeech sample (September 2026); an M5 MLX memory benchmark for the 1.7B peaks (4-bit 2.5 GB, 8-bit 3.3 GB, bf16 4.8 GB). Published GPU scores and Lectern's own measurements are on [Accuracy](accuracy.html). A published GPU score is not a Lectern Mac-pipeline run unless the source says so.
 
 On a GPU host the accurate pass is full precision. A Nano job downloads `CohereLabs/cohere-transcribe-2.0-nano` on the host the first time. See [How transcription works](pipeline.html).
 
-Speaker labels are chosen in Advanced settings…: pyannote community-1 by default, or NVIDIA Nemotron 3. That choice sits apart from the speech-model marketplace.
+Speaker labels are chosen in **Advanced settings…**: pyannote community-1 by default, or NVIDIA Nemotron 3. That choice sits apart from the speech-model marketplace.
+
+## Languages
+
+Lectern is made for lectures in English. There is no language setting.
+
+Lectern asks for English wherever a model takes a language. Both Cohere Transcribe passes, Nano and 2.0, are told the language is English, on this Mac and on a GPU host. So is Qwen3-ASR, and so is a cloud client unless its entry in `cloud-clients.json` says otherwise (its `language` field defaults to `en`). The check that decides which student turns a lecture keeps also looks for English words.
+
+**Lectures that are not in English.** For another European language, choose one of the 25-language Parakeet drafts (Ultra, v3, or Redux), which are not told a language, and set the accurate pass to **Off**. The choice is for all your lectures, not per class.
+
+The models themselves can read more than Lectern asks of them:
+
+- **Cohere Transcribe 2.0 and Nano:** 14 languages: Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, and Vietnamese.
+- **Parakeet v3:** 25 European languages: Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish, Russian, and Ukrainian. Ultra and Redux are listed with 25 European languages too.
+- **Parakeet v2 and 110M:** English only.
+- **Qwen3-ASR:** several languages, but Lectern asks it for English.
 
 ## Lecture naming
 
@@ -85,6 +100,10 @@ The audio leaves the Mac for the assigned pass. Check your school's rules before
 ## Downloading and removing models
 
 Lectern downloads the models the current choice needs in the background, after the first launch's two questions and after a later change on this page. With a cloud client on the accurate pass it keeps the accurate model here too, so this Mac can take that pass over. You can record meanwhile. Without its draft model a recording waits in the Inbox, and without the accurate model the draft stays until that model is here. A download that stops goes on where it stopped. No Hugging Face token is needed.
+
+The models take storage. The download is about 5.4 GB on a 16 GB Mac and about 2 GB on an 8 GB Mac, and the Python tools in it take at least half a GB more once they are unpacked. Your recordings come on top, about 45 MB an hour, kept in `Meetings/Processed/` until you delete them. To free storage, remove model downloads the current choice does not need, or recordings you no longer want to play. Keep the recording of a lecture that is still a draft: the accurate pass needs it.
+
+Download sizes differ from the memory figures in the accurate-pass table. Cohere Transcribe 2.0 downloads 4.3 GB. Nano downloads 0.5 GB for the draft and another 0.9 GB for the accurate pass.
 
 **On this Mac** lists what is already downloaded: the draft, the accurate pass, speaker labels, lecture naming, and leftovers from older models. Each row shows the size and whether the current choice still needs it. The naming model says **Not complete** when its download was cut off. **Download** under **Lecture naming** then fetches it again. **Remove** deletes one unused download. **Remove unused** deletes every download the current choice does not need. Models in use stay, except lecture naming, which can be removed. A removed model downloads again the next time it is needed.
 

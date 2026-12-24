@@ -58,6 +58,8 @@ Calc_otter_ai (1).mp3    Calc_transcript (1).docx    Calc_summary (1).txt
 
 Transcripts can be `.txt`, `.md`, `.docx`, `.doc`, `.rtf`, `.srt`, `.vtt`, `.sbv`, `.json`, or `.csv`.
 
+<span id="zoom"></span>
+
 ### Zoom, Teams, and Google Meet
 
 You don't have to rename anything, and you can import many meetings at once.

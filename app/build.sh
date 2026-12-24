@@ -62,14 +62,7 @@ chmod +x "$OUT/Contents/Resources/Pipeline/watchdog.sh" "$OUT/Contents/Resources
   "$OUT/Contents/Resources/Pipeline/transcribe_meetings.py"
 FLUID="$ROOT/vendor/FluidAudio/.build/release/fluidaudiocli"
 if [[ ! -x "$FLUID" && -d "$ROOT/vendor/FluidAudio" ]]; then
-  echo "Building FluidAudio"
-  FLUID_LOG="$(mktemp)"
-  if ! (cd "$ROOT/vendor/FluidAudio" && swift build -c release --product fluidaudiocli) >"$FLUID_LOG" 2>&1; then
-    cat "$FLUID_LOG" >&2
-    rm -f "$FLUID_LOG"
-    exit 1
-  fi
-  rm -f "$FLUID_LOG"
+  "$ROOT/install-agents.sh"   # builds it, with the patch the draft needs
 fi
 if [[ -x "$FLUID" ]]; then
   cp "$FLUID" "$OUT/Contents/MacOS/fluidaudiocli"

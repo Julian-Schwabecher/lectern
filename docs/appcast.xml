@@ -271,5 +271,92 @@ This is the first release Lectern can install from GitHub.
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.18/Lectern-0.0.18.zip" sparkle:edSignature="7GaTfPXkPHyBAmA5y9qhoohNrybdLxIiBeqjXNqTOpO7p1gCFP5pALpnlI4Hw+wqczNHeyC3pc166TBcrcesCg==" length="16978760" type="application/octet-stream" />
     </item>
+    <item>
+      <title>Lectern 0.0.19</title>
+      <sparkle:version>18</sparkle:version>
+      <sparkle:shortVersionString>0.0.19</sparkle:shortVersionString>
+      <pubDate>Thu, 24 Dec 2026 02:25:58 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 0.0.19
+
+This update has a new window, and overnight transcripts with far fewer wrong words. Your recordings, transcripts, word lists and settings stay as they are.
+
+The new window
+
+- Today is the first page. One card records: it names the class that is on, or says what is next. You can pick another class, the microphone, or the sound of one app. Below it are the day's classes. One that is over has its transcript, or Add recording… if there is none.
+- While you record, Today shows the time, the sound level and the last words Lectern wrote down. The first words usually come after about two minutes.
+- The sidebar lists your lectures by class, each class in its own colour. Search is in the toolbar of every page. It shows the words around the first match in each lecture, and opens the lecture there. On the page of one class it searches only that class.
+- A lecture has a player with a timeline of its chapters and your marks, and the word being said is highlighted. Contents, beside the transcript, takes you to a chapter or a mark. Study notes, if you turned them on, are in the Notes tab.
+- Schedule shows your week. Click a class to open its transcript. A dashed class has no recording yet: click it to add one.
+- While you record and Lectern is in front, Option-Command-1, 2 and 3 set the marks Didn't Follow, This Matters and Deadline. From another app, use the menu bar icon.
+- Searching all lectures, opening a long lecture and starting Lectern with a full calendar take much less time. With many lectures, the window no longer stays on Checking.
+
+Where things went
+
+- Overview is now Today, and Jobs is now Activity. Run accurate pass now is called Run now, and is on Activity with the folders and the log. The Missed calendar is on Schedule, below the week.
+- Settings has a window of its own, which opens with Command-comma. Models, Dictionary and Integrations are in it.
+- Command-1 to Command-4 now open Today, Schedule, Activity and All Lectures. Refresh is in the View menu.
+- Today and Schedule have no drop box any more. Drop a recording or a timetable anywhere on the window. Exports from other apps go into Settings, Integrations.
+
+Better transcripts
+
+- Lectern writes a quick draft after class, and a better transcript overnight, which the app calls the accurate pass. That pass now hears up to half a minute at a time. In 0.0.18 it heard one sentence at a time, and its transcript was often worse than the draft. On 17 real lectures from a student's seat the recommended model now gets 9% of the words wrong, where 0.0.18 got 15%.
+- On a Mac with 8 GB, which uses a smaller model, the accurate pass gets 12.5% wrong, where 0.0.18 got 19%. That is about as good as the draft.
+- The draft no longer writes words twice, or loses some, where two stretches of a lecture meet. On the same lectures it gets 12.3% of the words wrong, where 0.0.18 got 13.5%.
+- These numbers compare Lectern with what most of five speech models heard through the room's own microphone. Nobody checked that by ear, nearly all the lectures are from two courses, and only three were recorded with Lectern. So trust the difference more than the number. Your lectures can come out better or worse.
+- Lectern no longer evens out the loudness of a recording, which 0.0.18 began, because it did not help. Only a very quiet recording is still made louder, for the accurate pass.
+- When two people talk at once, the subtitles no longer lose a line that is in the transcript.
+- If a cloud client does your accurate pass and is busy, refuses your key or has no credit left, the draft stays, and the next run asks only for what is missing. In 0.0.18 such a lecture could end up as finished, with the draft's words in it.
+
+The overnight pass
+
+- While the pass works on a lecture, it keeps a plugged-in Mac awake, and lets it sleep when it is done. In 0.0.18 the Mac could fall asleep in the middle of a lecture. If the Mac wakes at 1:30 for Lectern, the pass now starts right then. Leave the lid open on a night that matters.
+- If Lectern is stopped or the disk fills up while a lecture is saved, the lecture stays in your list, and a later run finishes it.
+- Lectures that 0.0.18 lost that way come back. If part of the finished version is still there, that happens by itself. For the others there is a command, --bring-back: see Troubleshooting in the guide. It also means that a finished lecture comes back if you delete only its .json file. To delete one for good, delete its .fast files too.
+- One lecture that can't be done no longer stops the others. It keeps its draft and is tried again on later nights.
+
+Recording
+
+- Lectern says when Voice Isolation is on. That microphone mode of macOS keeps the voice nearest to the Mac and can filter out the lecturer. A button on Today opens the choice: pick Standard or Wide Spectrum.
+- After a crash, you can record again before you get the old recording back. Saving a new one no longer deletes what the crash left.
+- If macOS doesn't let Lectern's transcriber open your recordings folder, the list of lectures no longer goes empty, and Today says what is wrong. If the folder is on a disk that is not connected, connect it again to see your lectures.
+
+Set up, timetable and downloads
+
+- Set up… has two questions now: where recordings go, and which model. If you never finished it, Lectern asks them after the update. Everything else is in Settings.
+- How Lectern works…, in the Help menu, is a short walkthrough. A new Lectern shows it while the models download, and you can record meanwhile.
+- Downloads go on where they stopped. If you quit Lectern, they go on when you open it again. The large model for the overnight pass waits while you are on a hotspot. Today says what is still missing.
+- If you choose another folder for your recordings, those that still wait or failed move along, and your word lists are copied if the new folder has none. What is already transcribed stays in the old folder.
+- Lectern reads many more kinds of timetables, such as lists copied from a school's website. It still gets some wrong, so look over the week it shows you. You can correct a class or add one by hand, and a correction is kept.
+- A class of your timetable gets a word list, and a folder of its own, with its first recording.
+
+Imports
+
+- A transcript from Zoom, Teams, Google Meet, Otter or another app that comes without a recording keeps its words, speaker names and times. Where it has no names, Lectern no longer makes up speakers. If there is a recording, Lectern transcribes that itself and keeps the app's text beside it.
+- A transcript is joined to a recording only when their names, their times or their folder say so. If not, the preview shows it as a lecture of its own, marked no audio, or as unmatched. You can join the two yourself before you import.
+- A file that can't be imported no longer holds up the others. The report names it and says why.
+
+Repairs
+
+- In 0.0.18 text could go to Claude although its boxes were not ticked, if Claude Code was installed. Importing a transcript whose title named no class could send about 1,000 words of it. Commands you ran in Terminal could send whole lectures. Now a lecture goes to Claude only if you tick a box for it, or ask for it yourself in a command. The two boxes are in Settings, General, More settings…, Claude. They are off in a new Lectern.
+- A class counts as on until it ends in your timetable, or for two hours if the timetable gives no end. In 0.0.18 it was always two hours, so a recording made after a short class got its name, and a three-hour lecture stopped counting after two.
+- Correcting one class of a timetable keeps the end times and rooms of the others. If 0.0.18 lost yours, add the timetable again.
+- Clicking Record or Stop twice no longer starts a second recording.
+- Importing about 95 or more lectures at once no longer hangs, and a black-and-white picture of a timetable no longer closes the app.
+
+What happens to the lectures you already have
+
+- Finished transcripts stay word for word as they are. Lectures that still wait for the accurate pass get the new one.
+- You can have old lectures read again by the new pass, if their recordings are still there. It takes a few lines in Terminal and is for all lectures at once: see How transcription works in the guide. Until the next accurate pass they show their draft. The old versions are kept in the folder Replaced, and names or corrections you typed are not carried over. A cloud client is paid for every lecture again, and with study notes on, every lecture goes to Claude again.
+
+After the update
+
+- Lectern downloads an update by itself and installs it when you choose Quit. Closing the window is not enough. Open Lectern again to see the new window.
+- macOS can ask for the microphone again. Before your next class, press Record, click Allow, then stop the recording.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.19.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.19/Lectern-0.0.19.zip" sparkle:edSignature="mtQRmgSL+v1okg1gVhP7YY1R9YJyTTPqCDUdmWHTH2WwewQvPfPI68SHxjsnOeRvb4SQD6M2jxguVMom5TAgBg==" length="17859103" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>

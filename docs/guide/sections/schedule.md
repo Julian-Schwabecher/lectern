@@ -84,7 +84,7 @@ A missed class is a timetable slot that has already ended and has no matching le
 
 A recording matches when the `<name>.slot.json` file beside it names that slot, or when its start time and class name line up with the slot. The class name can be the vocab name, a `@match:` name, **Record for class**, or the course code. A file still in the Inbox, still being transcribed, failed, or unsorted still counts. A recording saved as **Meeting** at that time counts as well, unless you picked **New recording** on **Today** while the class was on. Two recordings of one lecture still count. The gap is a missing recording, not a missing transcript.
 
-Classes from before Lectern was first opened on this Mac are not listed, unless you already had recordings from then. After a change of the recordings folder, only classes from then on are listed, because earlier recordings are in the old folder.
+Classes from before the day Lectern was first opened on this Mac are not listed, unless you already had recordings from then. After a change of the recordings folder, only classes from then on are listed, because earlier recordings are in the old folder.
 
 The selected day's rows name the class and when it was. **Add recording…** chooses a file, or drop the file on that row. A class of today is on **Today** as well, with the same button. Lectern does not start a recording for a missed class.
 
@@ -101,6 +101,6 @@ With a Google sign-in, the same window can make a repeating event a lecture of o
 
 Without a Google sign-in the window shows the repeating events of the Calendar app, but **Add as lecture** has no effect on them. Put the event's title on the class's `@match:` line instead.
 
-`CANVAS_MCP_URL` can name an MCP server with a `class_schedule` tool. It is used only when there is no schedule yet and the calendar cannot be read. [Advanced settings…](settings.html#advanced-settings) says how to set it.
+`CANVAS_MCP_URL` can name an MCP server with a `class_schedule` tool. Lectern asks it only when it takes the class times from a calendar, cannot read that calendar, and has no schedule yet. A new Lectern does not read the calendar, so choose **Use calendar** first. [Advanced settings…](settings.html#advanced-settings) says how to set it.
 
 Canvas word lists are a separate step in **Settings → Integrations → Canvas**. They do not replace the timetable. See [Classes and word lists](classes.html).
