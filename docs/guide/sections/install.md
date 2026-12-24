@@ -51,7 +51,7 @@ cd lectern
 Lectern asks two questions. Everything else starts at its default, and you can change it later.
 
 1. **Where should recordings go?** Recordings and transcripts go in the same folder. **iCloud Drive** is `iCloud Drive/Meetings`: iCloud keeps a copy too, and it uses your iCloud storage. **This Mac only** is `Documents/Lectern`. **Another folder** can be any folder, on an external disk too. If macOS asks to let Lectern or python3 use the folder, click **Allow**. python3 writes the transcripts.
-2. **Which model?** The one recommended for this Mac is highlighted, and each choice shows the size of its download. **Draft only** makes no overnight version. The overnight version is made only while this Mac is awake and plugged in, so the page also offers to wake it at 1:30 am. That switch is off until you turn it on. When you click **Continue**, macOS asks for your password, and the wake replaces any other scheduled wake.
+2. **Which model?** The one recommended for this Mac is highlighted, and each choice shows the size of its download. **Draft only** makes no overnight version. The overnight version is made only while this Mac is awake and plugged in, so the page also offers to wake it at 1:30 am. That switch is off until you turn it on. If you do, macOS asks for your password when you click **Continue**, and the wake replaces any other scheduled wake.
 
 After the second question the downloads start, and a short walkthrough shows how Lectern works: your timetable, a recording, the draft, the class folders, and the overnight version. Drop a screenshot of your timetable on its first picture, or the `.ics` file from your school, and Lectern knows your classes. You can also do that later on the [Schedule](schedule.html) page.
 

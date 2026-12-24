@@ -553,7 +553,7 @@ labs, office hours and the like are left out.
   month stay in `past-classes.json`. After a slot ends with no matching recording,
   Today and Schedule list it as missed. A recording
   matches by the `<name>.slot.json` file beside it, or by start time and class name. Inbox,
-  failed, and unsorted files still count. Classes from before Lectern was first opened on this Mac
+  failed, and unsorted files still count. Classes from before the day Lectern was first opened on this Mac
   are not listed, unless you already had recordings from then.
   - Alternatives: **Google Calendar…** under **Timetable** can sign in to Google directly. That
     needs a Google client on this Mac: the one of a

@@ -84,7 +84,7 @@ A missed class is a timetable slot that has already ended and has no matching le
 
 A recording matches when the `<name>.slot.json` file beside it names that slot, or when its start time and class name line up with the slot. The class name can be the vocab name, a `@match:` name, **Record for class**, or the course code. A file still in the Inbox, still being transcribed, failed, or unsorted still counts. A recording saved as **Meeting** at that time counts as well, unless you picked **New recording** on **Today** while the class was on. Two recordings of one lecture still count. The gap is a missing recording, not a missing transcript.
 
-Classes from before Lectern was first opened on this Mac are not listed, unless you already had recordings from then. After a change of the recordings folder, only classes from then on are listed, because earlier recordings are in the old folder.
+Classes from before the day Lectern was first opened on this Mac are not listed, unless you already had recordings from then. After a change of the recordings folder, only classes from then on are listed, because earlier recordings are in the old folder.
 
 The selected day's rows name the class and when it was. **Add recording…** chooses a file, or drop the file on that row. A class of today is on **Today** as well, with the same button. Lectern does not start a recording for a missed class.
 
