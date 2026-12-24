@@ -26,13 +26,22 @@ fi
 
 mkdir -p "$CACHE" "$RUNTIME/bin"
 
+# One install at a time. A second one waits, then finds everything there.
+zmodload zsh/system
+: >> "$CACHE/.install.lock"
+zsystem flock -t 1800 "$CACHE/.install.lock"
+
 fetch() {
   local url="$1" dest="$2" sha="$3"
   if [[ -f "$dest" ]] && echo "$sha  $dest" | shasum -a 256 -c --status; then
     return 0
   fi
   echo "install-runtime: downloading ${dest:t}"
-  curl -fL --retry 8 --retry-delay 3 --retry-all-errors -o "$dest.part" "$url"
+  # 75: the server doesn't answer. 28: the disk is full. The app says which.
+  # A server that stops sending is asked again after half a minute.
+  curl -fL --connect-timeout 20 --speed-limit 1000 --speed-time 30 \
+    --retry 8 --retry-delay 3 --retry-all-errors -o "$dest.part" "$url" \
+    || case $? in 22) exit 1 ;; 23) exit 28 ;; *) exit 75 ;; esac
   echo "$sha  $dest.part" | shasum -a 256 -c -
   mv "$dest.part" "$dest"
 }
@@ -43,9 +52,15 @@ PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/2
 PY_SHA="608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255"
 if [[ ! -x "$PYTHON" ]]; then
   fetch "$PY_URL" "$CACHE/$PY_NAME" "$PY_SHA"
+  # Unpacked and tried next to its place, then moved: quitting halfway must not leave half a Python there.
+  rm -rf "$CACHE/unpack"
+  mkdir -p "$CACHE/unpack"
+  tar -xzf "$CACHE/$PY_NAME" -C "$CACHE/unpack"
+  "$CACHE/unpack/python/bin/python3" -c 'import json, sqlite3, ssl' \
+    || { echo "install-runtime: Python did not unpack" >&2; exit 1; }
   rm -rf "$RUNTIME/python"
-  tar -xzf "$CACHE/$PY_NAME" -C "$RUNTIME"
-  [[ -x "$PYTHON" ]] || { echo "install-runtime: Python did not unpack to $PYTHON" >&2; exit 1; }
+  mv "$CACHE/unpack/python" "$RUNTIME/python"
+  rm -rf "$CACHE/unpack"
   "$PYTHON" -m ensurepip --upgrade >/dev/null
 fi
 
@@ -63,9 +78,9 @@ install_static() {
   local unpacked
   unpacked="$(find "$CACHE/$name.unpack" -type f -name "$name" | head -1)"
   [[ -n "$unpacked" ]] || { echo "install-runtime: $name.zip did not contain $name" >&2; exit 1; }
-  cp "$unpacked" "$dest"
-  chmod +x "$dest"
-  xattr -dr com.apple.quarantine "$dest" 2>/dev/null || true
+  chmod +x "$unpacked"
+  xattr -dr com.apple.quarantine "$unpacked" 2>/dev/null || true
+  mv -f "$unpacked" "$dest"
 }
 install_static ffmpeg 1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1
 install_static ffprobe 6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd

@@ -1,0 +1,7 @@
+#!/usr/bin/python3
+"""scutil --nwi: the connections in use, Wi-Fi below a VPN."""
+import sys
+sys.path.insert(0, __file__.rsplit("/", 2)[0])
+from fake import called
+called("scutil")
+print("Network information\n\n   REACH : flags 0x00000002 (Reachable)\n\nNetwork interfaces: utun3 en0")

@@ -44,6 +44,9 @@ struct CloudStore: Codable, Equatable {
     var clients: [CloudClient]
 
     static let empty = CloudStore(draft: nil, accurate: nil, clients: [])
+
+    /// The client a pass was given, by its name. nil where the pass has none.
+    func name(_ id: String?) -> String? { id.map { id in clients.first { $0.id == id }?.name ?? "A cloud client" } }
 }
 
 struct CloudPreset {

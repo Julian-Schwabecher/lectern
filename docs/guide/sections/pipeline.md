@@ -29,7 +29,7 @@ Cohere Transcribe 2.0 Nano runs on the Neural Engine. It hears at most 35 second
 
 Now and then the model gets stuck in a window and writes one phrase over and over. It then hears the two halves of that window on their own. If a half gets stuck as well, one copy of the phrase stays. (A phrase someone really says at least four times in a row can be cut to one copy too.) And sometimes the model writes nothing although someone speaks, mostly in a very noisy recording. So a stretch of more than 10 seconds without a word is heard once more, with 10 seconds before and after it.
 
-When the words are there, Lectern sorts the recording into a class, unless its name or folder already says which. Then Qwen3-0.6B, a small model that also runs on this Mac, reads the words and writes a short topic for the file name. If that model is missing, Lectern downloads it the first time a lecture needs a name, which can hold up that one draft for up to 10 minutes. If that fails, the lecture is finished without a topic.
+When the words are there, Lectern sorts the recording into a class, unless its name or folder already says which. Then Qwen3-0.6B, a small model that also runs on this Mac, reads the words and writes a short topic for the file name. Lectern downloads that model by itself, at the latest when the first lecture needs a name, which can hold up that one draft for up to 10 minutes. With **Draft only**, or when a GPU machine does the accurate pass, click **Download** under **Lecture naming** in **Settings → Models** instead. Without the model, a lecture is finished without a topic.
 
 Last, the same pass labels who spoke when, with pyannote community-1 by default, or NVIDIA Nemotron 3 if you pick that in Advanced settings…. A headcount in the file name, such as `Game night (5 people)`, helps those labels.
 
@@ -43,7 +43,7 @@ The fast pass starts soon after a recording lands, on battery too. **More settin
 
 The draft is meant to be useful the same day. The accurate pass is a second, heavier reread. On this Mac it runs between 01:00 and 07:00, while the Mac is awake and on AC power. A second launchd job, `com.$USER.meeting-transcriber.nightly`, checks every 30 minutes and at 1:30.
 
-The Mac has to be awake for that pass. **Wake it at 1:30** in More settings… asks macOS to wake this Mac for it. One night awake and plugged in clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog says so. The pass stops at 07:00, or when you unplug, and picks up where it left off the next night.
+The Mac has to be awake for that pass. The switch in Set up…, or **Wake it at 1:30** in More settings…, asks macOS to wake this Mac for it. One night awake and plugged in clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog says so. The pass stops at 07:00, or when you unplug, and picks up where it left off the next night.
 
 While that pass has a lecture to work on, Lectern keeps this Mac awake, as long as it is on power. The display can still sleep. Once the pass is done, the night is over or you unplug the Mac, it sleeps as usual again. **Run now** does the same at any hour, and so does a draft that is set to run overnight. While a GPU machine does the work, this Mac can sleep.
 
@@ -57,7 +57,7 @@ On this Mac the default accurate model is Cohere Transcribe 2.0, through mlx-aud
 2. It checks each piece against the draft's words there. A draft made by an older version often has no times for its words, only for whole paragraphs. Its words get their times from where the model reads the same ones. When the model loops, returns less than half the draft's words where the draft has 12 or more, or returns more words than anyone can say in that time, the piece is redone in 15-second pieces, and after that sentence by sentence (in 7.5-second pieces if the draft has no times for its words). A sentence that still fails keeps the draft's text, marked `[unclear]`. The header says how many turns did. The `.json` marks that sentence `kept_draft`. If the model leaves out a single sentence and the rest of the piece matches, nothing marks the gap. In 17 lectures that happened about twice per lecture to a sentence of four words or more, and more than half of those were words the draft had made up.
 3. Each word goes to the draft sentence it was said in, or the nearest one, which gives it its speaker. Speech that neither the draft nor pyannote had heard goes to the lecturer when one voice has at least 60% of the talking time, and to the nearest speaker in any other recording.
 4. It applies the class aliases. Qwen3-ASR, if you pick it instead, also gets the class vocabulary as hotwords.
-5. It keeps the draft as `<name>.fast.md`, `.fast.json`, and `.fast.srt`, and writes the accurate text as the current transcript.
+5. It keeps the draft as `<name>.fast.md`, `.fast.json`, and `.fast.srt`, and writes the accurate text as the current transcript. If it is stopped there, or the disk is full, the draft stays the transcript until a later run has finished it ([Troubleshooting](troubleshooting.html#if-lectern-is-stopped-or-the-disk-is-full-while-it-saves)).
 
 Two earlier versions lost accuracy by choosing what the model hears:
 
@@ -80,7 +80,7 @@ Until the next accurate pass those lectures show their draft again. The old vers
 
 Add `--audio-dir DIR` when the recordings are somewhere else, such as a voice-memo folder. A transcript stays as it is when its recording is gone or can't be read, when the file with that name is not as long as the transcript, or when its course folder is on a disk that is not connected. While the accurate pass is **Off**, the command changes nothing. With **Fast drafts only**, the lectures stay drafts until you press **Run now** on **Activity**.
 
-A 50-minute lecture takes about two and a half minutes on an M3 Mac, and less on a GPU host. With Cohere 2.0 the pass uses about 5 GB of memory while it runs, with Nano about 1.7 GB.
+A 50-minute lecture takes about two and a half minutes on an M3 Mac, and less on a GPU host. With Cohere 2.0 the pass uses about 5 GB of memory while it runs, with Nano about 1.9 GB.
 
 To run the accurate pass right now, regardless of time or power, press **Run now** on **Activity**. The same [by hand](settings.html#running-a-script-by-hand), here for at most 4 lectures:
 

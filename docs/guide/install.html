@@ -7,12 +7,12 @@
 <meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0d16" media="(prefers-color-scheme: dark)">
 <title>Install · Lectern</title>
-<meta name="description" content="Download Lectern on an Apple Silicon Mac and finish Set up….">
+<meta name="description" content="Download Lectern on an Apple Silicon Mac, answer two questions, and record.">
 <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/install.html">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Lectern">
 <meta property="og:title" content="Install · Lectern">
-<meta property="og:description" content="Download Lectern on an Apple Silicon Mac and finish Set up….">
+<meta property="og:description" content="Download Lectern on an Apple Silicon Mac, answer two questions, and record.">
 <meta property="og:url" content="https://julian-schwabecher.github.io/lectern/guide/install.html">
 <meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
 <meta property="og:image:width" content="1200">
@@ -80,18 +80,21 @@
     <p class="kicker">Start · Tutorial</p>
 <div class="article">
 <h1>Install</h1>
-<p class="lede">Download Lectern on an Apple Silicon Mac and finish Set up….</p>
+<p class="lede">Download Lectern on an Apple Silicon Mac, answer two questions, and record.</p>
 <details class="toc-inline"><summary>On this page</summary><a href="#requirements">Requirements</a>
 <a href="#install">Install</a>
 <a class="sub" href="#macos-will-not-open-it-the-first-time">macOS will not open it the first time</a>
 <a class="sub" href="#build-from-source">Build from source</a>
-<a href="#first-launch-and-set-up">First launch and Set up…</a>
+<a href="#first-launch">First launch</a>
+<a href="#change-it-later">Change it later</a>
 <a href="#updates">Updates</a>
 <a href="#if-install-stops">If install stops</a></details>
 <h2 id="requirements">Requirements</h2>
 <p>Lectern runs on a Mac with Apple Silicon (M1 or later) and macOS 14 or later. There is no iPhone or iPad app for now; see <a href="platforms.html">iPhone and iPad</a>.</p>
-<p>The first launch puts a private Python and ffmpeg in Lectern&#x27;s own folder. Set up… downloads those tools and the models it needs before it finishes. Homebrew and the system Python stay as they are. You do not need a Hugging Face token.</p>
-<p>Set up… recommends a model pair for this Mac&#x27;s memory. An 8 GB Mac uses Cohere Transcribe 2.0 Nano for both passes. A 16 GB Mac uses Nano for the draft and Cohere Transcribe 2.0 overnight. See <a href="models.html">Models</a>.</p>
+<p>Lectern brings its own Python and ffmpeg and keeps them in its own folder. Homebrew and the system Python stay as they are. You do not need a Hugging Face token.</p>
+<p>How much it downloads depends on the model you choose. About 0.6 GB of that comes first, and is all the first transcript needs.</p>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Table: Requirements"><table><thead><tr><th scope="col">Which model?</th><th scope="col">Recommended for</th><th scope="col">Download</th></tr></thead><tbody><tr><td>Cohere Transcribe 2.0</td><td>a Mac with 16 GB of memory or more</td><td>about 5.4 GB</td></tr><tr><td>Cohere Transcribe 2.0 Nano</td><td>a Mac with 8 GB</td><td>about 2 GB</td></tr><tr><td>Draft only</td><td>when the draft is enough</td><td>about 0.6 GB</td></tr></tbody></table></div>
+<p>The models are described on <a href="models.html">Models</a>. On an 8 GB Mac one model does both steps, and its overnight version gets about as many words wrong as the draft, so <strong>Draft only</strong> is a fair choice there.</p>
 <h2 id="install">Install</h2>
 <ol><li>Download <a href="https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg" rel="noopener noreferrer">Lectern.dmg</a>, open it, and drag <strong>Lectern</strong> into <strong>Applications</strong>.</li><li>Open Lectern from Applications, not from the disk image.</li><li>macOS may refuse to open it the first time, because Lectern is not notarized by Apple. Click <strong>Done</strong>, then open <strong>System Settings → Privacy &amp; Security</strong>, scroll down to <strong>Security</strong>, and click <strong>Open Anyway</strong>. macOS asks for your login password. The button is there for about an hour after you tried to open Lectern. On macOS 14, Control-click Lectern in Applications and choose <strong>Open</strong> instead.</li></ol>
 <p>Lectern is the Dock icon, the menu bar microphone, and the transcriber. It starts at login.</p>
@@ -104,20 +107,29 @@
 cd lectern
 ./install.sh</code></pre>
 <p><code>install.sh</code> takes no options. It checks for the Command Line Tools, builds the transcriber into the app, and installs <strong>Lectern.app</strong> in <code>~/Applications</code>. A second run keeps the settings already saved.</p>
-<h2 id="first-launch-and-set-up">First launch and Set up…</h2>
-<p>The first launch plays a short walkthrough: adding a timetable, recording from the menu bar, the draft, sorting into a class, and the overnight pass. Click <strong>Continue</strong>, then <strong>Set it up</strong>.</p>
-<p><strong>Set up Lectern</strong> asks one question per page. Everything else starts at its default. You can change the rest later in <strong>More settings…</strong>.</p>
-<ol><li><strong>Where should recordings go?</strong> <strong>iCloud Drive</strong> is the usual choice. Recordings and transcripts go in <code>iCloud Drive/Meetings</code>. If iCloud Drive is off, choose <strong>This Mac only</strong> (<code>Documents/Lectern</code>) or <strong>Another folder</strong>.</li><li><strong>Which model?</strong> The list shows the models by name. The one recommended for this Mac is highlighted. Parakeet, Qwen3-ASR, and the other models are in <strong>Settings → Models</strong>.</li><li><strong>Would you like this Mac to wake at 1:30?</strong> This page is skipped when the accurate pass is off. The accurate pass runs overnight, only while this Mac is plugged in. A sleeping Mac doesn&#x27;t run it. <strong>Wake it at 1:30</strong> asks for your password and replaces any other scheduled wake. <strong>Don&#x27;t wake this Mac</strong> still runs the pass if you leave this Mac awake and plugged in.</li><li><strong>Downloading what Lectern needs.</strong> Python, ffmpeg, the draft model, speaker labels, and, when the accurate pass runs on this Mac, the accurate-pass tools and model. These files stay on this Mac. <strong>Start</strong> waits until they are ready. If a download fails, <strong>Try again</strong> retries it.</li></ol>
-<p>Click <strong>Start</strong>. If Lectern has more to say, it shows a short <strong>Done</strong> note.</p>
-<p>Lectern is ready to record. Open it from the Dock, or click the microphone in the menu bar and choose <strong>Open Lectern</strong>. <strong>Set up…</strong> stays in the Lectern menu and in <strong>Settings → General</strong>, if you want to change the folder, the models, or the wake later. Every setting is listed in <a href="settings.html">Settings</a>.</p>
+<span id="first-launch-and-set-up"></span>
+<h2 id="first-launch">First launch</h2>
+<p>Lectern asks two questions. Everything else starts at its default, and you can change it later.</p>
+<ol><li><strong>Where should recordings go?</strong> Recordings and transcripts go in the same folder. <strong>iCloud Drive</strong> is <code>iCloud Drive/Meetings</code>: iCloud keeps a copy too, and it uses your iCloud storage. <strong>This Mac only</strong> is <code>Documents/Lectern</code>. <strong>Another folder</strong> can be any folder, on an external disk too. If macOS asks to let Lectern or python3 use the folder, click <strong>Allow</strong>. python3 writes the transcripts.</li><li><strong>Which model?</strong> The one recommended for this Mac is highlighted, and each choice shows the size of its download. <strong>Draft only</strong> makes no overnight version. The overnight version is made only while this Mac is awake and plugged in, so the page also offers to wake it at 1:30 am. That switch is off until you turn it on. When you click <strong>Continue</strong>, macOS asks for your password, and the wake replaces any other scheduled wake.</li></ol>
+<p>After the second question the downloads start, and a short walkthrough shows how Lectern works: your timetable, a recording, the draft, the class folders, and the overnight version. Drop a screenshot of your timetable on its first picture, or the <code>.ics</code> file from your school, and Lectern knows your classes. You can also do that later on the <a href="schedule.html">Schedule</a> page.</p>
+<p>You don&#x27;t have to wait for the downloads. You can record at once, and a line under the pictures says how far they are. A recording made before they are done waits in the Inbox and is transcribed as soon as Lectern has what it needs. One made before you answer the first question is transcribed once Lectern knows where recordings go. A file you import before that waits too.</p>
+<p><strong>Skip tour</strong>, or <strong>Open Lectern</strong> on the last picture, opens Lectern&#x27;s window. To record, click the microphone in the menu bar, or <strong>Record</strong> in that window.</p>
+<p><strong>Not now</strong> on the first question leaves a Lectern that can record and write drafts. It saves in <code>iCloud Drive/Meetings</code>, or in <code>Documents/Lectern</code> if iCloud Drive is off. Until the questions are answered, or a model is picked in <strong>Settings → Models</strong>, there is no overnight version, and the draft stays. The questions come back at each launch until something is recorded. After that, <strong>Finish setting up Lectern…</strong> in the menu bar opens them.</p>
+<h2 id="change-it-later">Change it later</h2>
+<p><strong>Set up…</strong>, in the Lectern menu and in <strong>Settings → General</strong>, has the same two questions, with <strong>Save</strong> at the end. When you choose another folder, what is transcribed already stays where it is. New recordings go in the new folder. Recordings that still wait, and those that failed, move there, and your word lists are copied if that folder has none. If something can&#x27;t be moved, Lectern&#x27;s window says how many recordings stayed, and where.</p>
+<p><strong>Help → How Lectern works…</strong> plays the walkthrough again, and so does <strong>Rerun onboarding…</strong> in <strong>Settings → General</strong>. It changes nothing. Every setting is listed in <a href="settings.html">Settings</a>.</p>
 <p>By default, audio and transcripts stay on this Mac, or in your own iCloud Drive if you keep them there. Optional extras that send data elsewhere are off until you turn them on. See <a href="privacy.html">Privacy</a>.</p>
 <h2 id="updates">Updates</h2>
 <p>A released Lectern checks for a newer GitHub release about once an hour and installs it by itself. If a recording is in progress, the relaunch waits until that recording has been saved.</p>
 <p>To check now, open <strong>Settings → General → Check for Updates…</strong> (⌘,), or use <strong>Check for Updates…</strong> in the Lectern menu. The prompt shows that version&#x27;s release notes.</p>
 <h2 id="if-install-stops">If install stops</h2>
-<p><strong>Python, ffmpeg, or a model did not download.</strong> The app needs the network on first launch. Lectern shows <code>Lectern&#x27;s private Python and ffmpeg did not install: see the log.</code> or <code>A model did not download: see the log. Lectern tries again at the next launch.</code> The log is <code>~/Library/Logs/meeting-transcriber.log</code>. You can also open it from <strong>File → Open Log</strong>. If the log says <code>Lectern&#x27;s private tools are built for Apple Silicon.</code>, this Mac is not an M1 or later. Otherwise quit Lectern, open it again, and let the download retry.</p>
+<p><strong>macOS says Lectern can&#x27;t be opened.</strong> Allow it under <strong>System Settings → Privacy &amp; Security</strong>, as in step 3 of <a href="#install">Install</a>.</p>
+<p><strong>A download stops.</strong> Lectern tries again by itself and goes on where it stopped. <strong>Try again</strong> under the walkthrough does it at once. Downloads also stop when Lectern quits, and go on at the next launch. Until they are done, the walkthrough and <strong>Today</strong> say what is missing:</p>
+<ul><li><code>Waiting for the network to download what transcripts need.</code> Lectern has no internet connection, or the server does not answer. A campus network can ask you to sign in with a browser first.</li><li><code>Transcripts need … of free space, and this Mac has ….</code> Free some space. Until then, recordings wait in the Inbox.</li><li><code>The overnight model needs … of free space, and this Mac has ….</code> Free some space, or choose a smaller model in <strong>Set up…</strong>. Recording and drafts work meanwhile.</li><li><code>The overnight model waits, because this Mac is on a hotspot or in Low Data Mode.</code> Lectern saves the biggest download for another network, and until then drafts stay. It comes by itself on another network, or when Low Data Mode is off. <strong>Download now</strong>, under the walkthrough and beside this line on <strong>Today</strong>, fetches it at once. So does choosing another model in <strong>Set up…</strong>, or another accurate model in <strong>Settings → Models</strong>.</li><li><code>Lectern could not download …, and tries again by itself. Details are in the log.</code> The log is <code>~/Library/Logs/meeting-transcriber.log</code>, or <strong>File → Open Log</strong>. If it says <code>Lectern&#x27;s private tools are built for Apple Silicon.</code>, this Mac is not an M1 or later.</li></ul>
 <p><strong>A source build stopped.</strong> Read the last lines Terminal printed. If the Command Line Tools are missing, the installer prints <code>Lectern needs Apple&#x27;s Command Line Tools (for Swift). Run: xcode-select --install, then this again.</code> Run that command, finish the dialog, then run <code>./install.sh</code> again from the <code>lectern</code> folder. If the app was built but not installed, it prints <code>The app was built but not installed (see above). Run app/build.sh --login when it can be.</code> A recording in progress also blocks a reinstall, because installing quits Lectern: <code>A recording is in progress</code>. Stop and save the recording, then run <code>./install.sh</code> again. If <code>git clone</code> fails, check the network, and that <code>git</code> is available after the Command Line Tools install.</p>
-<p>If recording or transcription stops after Lectern is installed, see <a href="troubleshooting.html">Troubleshooting</a>. When Set up… is finished, continue with <a href="first-recording.html">First recording</a>.</p>
+<p><strong>A message says <code>Lectern&#x27;s Python is missing.</code></strong> Lectern is still downloading its Python, or the download stopped. You can record meanwhile. The model list, slides, imports and <strong>Run now</strong> for the accurate pass work once the download is done. Where this Mac makes the accurate version itself, <strong>Run now</strong> also needs the tools of the overnight pass, which Lectern downloads after the draft model. Lectern does not use the Python that comes with the Mac in its place.</p>
+<p>If recording or transcription stops after Lectern is installed, see <a href="troubleshooting.html">Troubleshooting</a>.</p>
+<p>Next, make your <a href="first-recording.html">first recording</a>.</p>
 </div>
     <nav class="pager" aria-label="Previous and next"><a href="index.html"><span>Previous</span>Overview</a><a class="next" href="first-recording.html"><span>Next</span>First recording</a></nav>
   </main>
@@ -126,7 +138,8 @@ cd lectern
 <a href="#install">Install</a>
 <a class="sub" href="#macos-will-not-open-it-the-first-time">macOS will not open it the first time</a>
 <a class="sub" href="#build-from-source">Build from source</a>
-<a href="#first-launch-and-set-up">First launch and Set up…</a>
+<a href="#first-launch">First launch</a>
+<a href="#change-it-later">Change it later</a>
 <a href="#updates">Updates</a>
 <a href="#if-install-stops">If install stops</a></aside>
 </div>

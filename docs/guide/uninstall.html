@@ -85,7 +85,9 @@
 <a href="#what-stays">What stays</a>
 <a href="#downloaded-models">Downloaded models</a></details>
 <p>Quit Lectern, unload the launchd agents, and delete the apps. Recordings, transcripts, and word lists stay in the folder Set up… chose.</p>
+<p>If this Mac wakes at 1:30 for Lectern, turn that switch off in <strong>Set up…</strong> first. Without Lectern, open Terminal and run <code>sudo pmset repeat cancel</code>. It asks for your login password and removes every repeating wake.</p>
 <h2 id="stop-and-remove-the-app">Stop and remove the app</h2>
+<p>Open Terminal, paste this, and press Return:</p>
 <pre tabindex="0"><code class="language-sh">for p in $(find ~/Library/LaunchAgents -name &#x27;com.*.meeting-recorder.plist&#x27; -o -name &quot;com.$USER.meeting-transcriber*.plist&quot; -o -name &quot;com.$USER.voicememo-*.plist&quot;); do
   launchctl bootout gui/$(id -u) &quot;$p&quot;; rm &quot;$p&quot;
 done

@@ -29,14 +29,14 @@ def kept(run) -> int:
     return run.stdout.count("keeping this Mac awake")
 
 
-def start(box: Box, *args, env=None, code: str = "", sleep: float = 60):
+def start(box: Box, *args, env=None, code: str = "", sleep: float = 60, until=None):
     """A run of the night agent with a model that takes its time, and the real caffeinate."""
     box.plan("caffeinate", {"real": True})
     box.plan("venv-python", {"sleep": sleep})
     how = [PIPELINE] if not code else ["-c", f"import sys\nsys.path.insert(0, {str(PIPELINE.parent)!r})\nimport transcribe_meetings as t\n"
                                              f"sys.argv[0] = 'transcribe_meetings.py'\n{code}\nsys.exit(t.main())"]
     run = box.start([RUN.python, *how, "--nightly", *args], env={**QUICK, **(env or {})})
-    box.until("the model was not started", lambda: box.calls("venv-python"))
+    box.until("the model was not started", until or (lambda: box.calls("venv-python")))
     return run
 
 
@@ -63,6 +63,23 @@ def while_it_works(box: Box):
     same(said, ["keeping this Mac awake while the pass works", "this Mac may sleep again: the pass is done"], "the log")
 
 
+@case("awake", "while-the-model-comes")
+def while_the_model_comes(box: Box):
+    "The overnight model is fetched with this Mac awake: one that dozes off downloads nothing. When it can't be fetched, nothing is held."
+    draft(box)
+    box.overnight_model, coming = False, box.root / "coming"
+    run = start(box, until=coming.exists, code=f"""import models, pathlib, time
+def download(**_):
+    pathlib.Path({str(coming)!r}).touch()
+    time.sleep(5)
+    raise OSError(28, "No space left on device")
+models.download_models = download""")
+    awake(box, run, "while its model is downloading")
+    same(run.wait(20), 0, "exit code")
+    asleep(box, run, "after the download failed")
+    same(box.calls("venv-python"), [], "calls of the model")
+
+
 for sig in (signal.SIGKILL, signal.SIGTERM, signal.SIGSEGV):
     @case("awake", f"ended-by-{sig.name.lower()}", args=(sig,))
     def ended(box: Box, sig):
@@ -75,15 +92,16 @@ for sig in (signal.SIGKILL, signal.SIGTERM, signal.SIGSEGV):
         asleep(box, run, f"after {sig.name}")
 
 
-@case("awake", "breaks-between-lectures")
-def breaks(box: Box):
-    "An error nobody expected ends the run, and this Mac is let go of."
-    draft(box, "2026-11-03 09.00 First"), draft(box, "2026-11-04 09.00 Second")
-    find = "real, asked = t.find_audio, []\ndef find(*a, **k):\n    asked.append(1)\n    if len(asked) > 1: raise MemoryError\n    return real(*a, **k)\nt.find_audio = find"
-    run = start(box, code=find, sleep=1)
-    awake(box, run, "during the first lecture")
-    same(run.wait(30), 1, "exit code")
-    asleep(box, run, "after the error")
+for name, step, code in (("in-a-lecture", "find_audio", 0), ("between-lectures", "rests", 1)):
+    @case("awake", f"breaks-{name}", args=(step, code))
+    def breaks(box: Box, step, code):
+        "An error nobody expected skips the lecture, or ends the run. Either way this Mac is let go of."
+        draft(box, "2026-11-03 09.00 First"), draft(box, "2026-11-04 09.00 Second")
+        broken = f"real, asked = t.{step}, []\ndef step(*a, **k):\n    asked.append(1)\n    if len(asked) > 1: raise MemoryError\n    return real(*a, **k)\nt.{step} = step"
+        run = start(box, code=broken, sleep=1)
+        awake(box, run, "during the first lecture")
+        same(run.wait(30), code, "exit code")
+        asleep(box, run, "after the error")
 
 
 @case("awake", "unplugged")

@@ -1,0 +1,280 @@
+# Timetables that call a class by a name from the word lists in ../vocab/names: see ../README.md.
+=====
+## names, all with word lists
+Calculus
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+Physics
+TTh 11:00 AM - 12:15 PM
+SCI 205
+Psychology
+MW 2:00 PM - 3:15 PM
+Hall 1140
+-----
+MWF 9:00-9:50 Calculus @ Hall 1130
+MW 14:00-15:15 Psychology @ Hall 1140
+TR 11:00-12:15 Physics @ SCI 205
+=====
+## names, one class without a word list in the middle
+Calculus
+MWF 9:00 AM - 9:50 AM
+English
+TTh 11:00 AM - 12:15 PM
+Psychology
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 Calculus
+MW 14:00-15:15 Psychology
+=====
+## names, the first class without a word list
+English
+MWF 9:00 AM - 9:50 AM
+Calculus
+TTh 11:00 AM - 12:15 PM
+Psychology
+MW 2:00 PM - 3:15 PM
+-----
+MW 14:00-15:15 Psychology
+TR 11:00-12:15 Calculus
+=====
+## names, a class without a word list and with a number
+Calculus
+MWF 9:00 AM - 9:50 AM
+English 12
+TTh 11:00 AM - 12:15 PM
+Psychology
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 Calculus
+MW 14:00-15:15 Psychology
+=====
+## names over times, agenda
+Monday
+9:00 AM - 9:50 AM
+Calculus
+Hall 1130
+11:00 AM - 11:50 AM
+English
+Hall 1140
+Tuesday
+9:00 AM - 9:50 AM
+Physics
+SCI 205
+-----
+M 9:00-9:50 Calculus @ Hall 1130
+T 9:00-9:50 Physics @ SCI 205
+=====
+## day headings, names over times
+Monday
+Calculus
+9:00 AM - 9:50 AM
+English
+11:00 AM - 11:50 AM
+Tuesday
+Physics
+9:00 AM - 9:50 AM
+-----
+M 9:00-9:50 Calculus
+T 9:00-9:50 Physics
+=====
+## one line each, and a line about a class
+Mon 9:00-9:50 Calc Lecture
+Tue 11:00-12:15 ENG 101
+Thu 11:00-12:15 HIS 105
+Physics midterm Oct 14
+-----
+M 9:00-9:50 Calculus
+T 11:00-12:15 ENG101
+R 11:00-12:15 HIS105
+=====
+## one line each with codes without lists, a named class online
+Mon 9:00-9:50 ENG 101
+Tue 11:00-12:15 HIS 105
+Psychology
+online
+-----
+M 9:00-9:50 ENG101
+T 11:00-12:15 HIS105
+=====
+## one line each with codes without lists, a note about a class
+Mon 9:00-9:50 ENG 101
+Tue 11:00-12:15 HIS 105
+Calc
+-----
+M 9:00-9:50 ENG101
+T 11:00-12:15 HIS105
+=====
+## names, room written like a code between name and time
+Calculus
+SCI 205
+MWF 9:00 AM - 9:50 AM
+Physics
+TECH 144
+TTh 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 Calculus @ SCI 205
+TR 11:00-12:15 Physics @ TECH 144
+=====
+## names, room under the time
+Calculus
+MWF 9:00 AM - 9:50 AM
+SCI 205
+Physics
+TTh 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 Calculus @ SCI 205
+TR 11:00-12:15 Physics @ TECH 144
+=====
+## names, class meets twice, rooms like codes
+Calculus
+MW 9:00 AM - 9:50 AM
+SCI 205
+F 10:00 AM - 10:50 AM
+SCI 210
+Physics
+TTh 11:00 AM - 12:15 PM
+TECH 144
+-----
+MW 9:00-9:50 Calculus @ SCI 205
+TR 11:00-12:15 Physics @ TECH 144
+F 10:00-10:50 Calculus @ SCI 210
+=====
+MWF 9:00-9:50 Algorithms Lecture Room 012
+-----
+MWF 9:00-9:50 Algorithms @ Room 012
+=====
+MWF 9:00-9:50 Algorithms Room 012
+-----
+MWF 9:00-9:50 Algorithms @ Room 012
+=====
+MWF 9:00-9:50 Algorithms Lecture 012
+-----
+MWF 9:00-9:50 Algorithms
+=====
+MWF 9:00-9:50 Algorithms Lecture Room 212
+-----
+MWF 9:00-9:50 Algorithms @ Room 212
+=====
+MWF 9:00-9:50 Algorithms Lecture Hall 012
+-----
+MWF 9:00-9:50 Algorithms @ Hall 012
+=====
+MWF 9:00-9:50 Algorithms Lecture Hall 1130
+-----
+MWF 9:00-9:50 Algorithms @ Hall 1130
+=====
+MWF 9:00-9:50 Algorithms Lecture
+-----
+MWF 9:00-9:50 Algorithms
+=====
+MWF 9:00-9:50 Algorithms, Lecture, Room 012
+-----
+MWF 9:00-9:50 Algorithms @ Room 012
+=====
+Algorithms Lecture Room 012 MWF 9:00-9:50
+-----
+MWF 9:00-9:50 Algorithms @ Room 012
+=====
+Monday 09:00 Algorithms Lecture Room 012
+-----
+M 9:00 Algorithms @ Room 012
+=====
+MWF 9:00-9:50 Algorithms Lab Room 012
+-----
+-
+=====
+MWF 9:00-9:50 Orgo CHEM 1800
+-----
+MWF 9:00-9:50 CHEM 241 [Organic Chem] @ CHEM 1800
+=====
+MWF 9:00-9:50 Orgo CHEM 241
+-----
+MWF 9:00-9:50 CHEM241 [Organic Chem]
+=====
+MWF 9:00-9:50 CHEM 1800 Orgo
+-----
+MWF 9:00-9:50 CHEM 241 [Organic Chem] @ CHEM 1800
+=====
+MWF 9:00-9:50 Orgo SCI 205
+-----
+MWF 9:00-9:50 CHEM 241 [Organic Chem] @ SCI 205
+=====
+Monday 09:00 Orgo CHEM 1800
+-----
+M 9:00 CHEM 241 [Organic Chem] @ CHEM 1800
+=====
+Orgo
+MWF 9:00-9:50
+CHEM 1800
+-----
+MWF 9:00-9:50 CHEM 241 [Organic Chem] @ ?
+=====
+MWF 9:00-9:50 Orgo Lecture CHEM 1800
+-----
+MWF 9:00-9:50 CHEM 241 [Organic Chem] @ CHEM 1800
+=====
+MWF 9:00-9:50 MATH 101 Calc
+-----
+MWF 9:00-9:50 MATH101 [Calculus]
+=====
+MWF 9:00-9:50 Calc MATH 101
+-----
+MWF 9:00-9:50 Calculus @ MATH 101
+=====
+MWF 9:00-9:50 Calc SCI 205
+-----
+MWF 9:00-9:50 Calculus @ SCI 205
+=====
+MWF 9:00-9:50 SCI 205 Calc
+-----
+MWF 9:00-9:50 Calculus @ SCI 205
+=====
+Monday 09:00 MATH 101 Calc
+-----
+M 9:00 MATH101 [Calculus]
+=====
+MATH 101 Calc MWF 9:00-9:50 Hall 1130
+-----
+MWF 9:00-9:50 MATH101 [Calculus] @ Hall 1130
+=====
+MWF 9:00-9:50 MATH 101 Calc SCI 205
+-----
+MWF 9:00-9:50 MATH101 [Calculus] @ SCI 205
+=====
+MATH 101 Calc
+MWF 9:00-9:50
+-----
+MWF 9:00-9:50 MATH101 [Calculus]
+=====
+MWF 9:00-9:50 MATH 1010 Calc
+-----
+MWF 9:00-9:50 MATH1010 [Calculus]
+=====
+Monday 09:00 Data Structures CS 105
+-----
+M 9:00 CS 2110 [Data Structures] @ CS 105
+=====
+Monday 09:00 CHEM 1800 Orgo
+-----
+M 9:00 CHEM 241 [Organic Chem] @ CHEM 1800
+=====
+Monday 09:00 Orgo CHEM 126
+-----
+M 9:00 CHEM126
+=====
+Monday 09:00 CHEM 242 Orgo
+-----
+M 9:00 CHEM242
+=====
+Monday 09:00 CHEM 241 Orgo CHEM 1800
+-----
+M 9:00 CHEM241 [Organic Chem] @ CHEM 1800
+=====
+Monday 09:00 CHEM241 Orgo CHEM 1800
+-----
+M 9:00 CHEM241 [Organic Chem] @ CHEM 1800
+=====
+CHEM 1800 MWF 9:00-9:50 Orgo
+-----
+MWF 9:00-9:50 CHEM 241 [Organic Chem] @ CHEM 1800

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import base64
+import fcntl
 import json
 import os
 import plistlib
@@ -15,6 +16,7 @@ import tarfile
 import time
 import xml.etree.ElementTree as ET
 import zipfile
+from collections import Counter
 from datetime import datetime
 from email.utils import parsedate_to_datetime
 from hashlib import sha256
@@ -22,7 +24,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from bed import APP, BUILT_APP, REAL_HOME, REPO, RUN, Box, Skip, case, checked, expect, load_json, same, tone
+from bed import APP, BUILT_APP, REAL_HOME, REPO, RUN, Box, Skip, case, checked, expect, ffmpeg, load_json, same, tone
 
 DOCS = REPO / "docs"
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
@@ -63,7 +65,8 @@ WATCHDOG = REPO / "watchdog.sh"
 AGENT = "com.student.meeting-transcriber"
 STATUS = "home/Library/Caches/meeting-transcriber.status"
 STATE = "home/Library/Caches/meeting-transcriber-watchdog.state"
-DRAFT_NOTE = "after 3 days: the accurate pass needs the Mac awake on power 01:00-07:00."
+DRAFT_NOTE = "after 3 days: the accurate pass needs the Mac awake on power 01:00-07:00. If it had that, the log says what went wrong."
+MODEL_NOTE = "after 3 days: the overnight model is not on this Mac yet. Open Lectern to see why."
 HOUR = 3600
 
 
@@ -76,15 +79,16 @@ def clock(t: float) -> str:
 
 
 def mac(box: Box, *, jobs: dict | None = None, status: tuple | None = (), age: float = 5, awake: float = 9 * 60,
-        booted: float | None = None, now: float | None = None) -> None:
-    """A Mac with Lectern on it. `jobs` is (PID, last exit) by agent, None for one launchd does not know. `status` is what
-    the last fast pass wrote `age` minutes ago. `awake` is minutes since it woke, `booted` one that has not slept yet."""
+        booted: float | None = None, now: float | None = None, installed: float = 9 * 60) -> None:
+    """A Mac with Lectern on it, `installed` minutes ago. `jobs` is (PID, last exit) by agent, None for one launchd does not
+    know. `status` is what the last fast pass wrote `age` minutes ago. `awake` is minutes since it woke, `booted` one that
+    has not slept yet."""
     box.env.update(USER="student", TZ=os.environ.get("TZ"))
     jobs = {"": ("-", 0), ".nightly": ("-", 0), **(jobs or {})}
     rows = ["PID\tStatus\tLabel", "812\t0\tcom.apple.Finder"]
     for name, job in jobs.items():
         label = name if name.startswith("com.") else AGENT + name
-        box.write(f"home/Library/LaunchAgents/{label}.plist", "")
+        os.utime(box.write(f"home/Library/LaunchAgents/{label}.plist", ""), (ago(installed, now),) * 2)
         rows += [f"{job[0]}\t{job[1]}\t{label}"] if job else []
     box.plan("launchctl", {"list": "\n".join(rows) + "\n"})
     woke, boot = (0, ago(booted, now)) if booted is not None else (ago(awake, now), ago(9999, now))
@@ -110,6 +114,12 @@ def notifications(box: Box) -> list[str]:
     calls = [c["argv"] for c in box.calls("osascript")]
     same([c[-2] for c in calls], ["Lectern needs a look"] * len(calls), "titles")
     return [c[-1] for c in calls]
+
+
+def checks(box: Box, n: int) -> None:
+    """The next n checks, as launchd starts them."""
+    for _ in range(n):
+        watch(box)
 
 
 def later(box: Box, hours: float) -> None:
@@ -161,6 +171,8 @@ LATE = {
     "draft-with-a-cloud-client": ({"status": ["draft {5760} 3000 a.json", "accurate on Deepgram (nova-3)"]},
                                   ["1 lecture is still a fast draft after 3 days: Deepgram (nova-3) has not done the accurate pass. "
                                    "Run it by hand in Lectern to see why."]),
+    "draft-without-the-overnight-model": ({"status": ["draft {5760} 3000 a.json", "accurate waits"]},
+                                          [f"1 lecture is still a fast draft {MODEL_NOTE}"]),
     "stale": ({"age": 65}, ["The transcriber hasn't finished a run since {65}."]),
     "stale-just-under": ({"age": 55}, ["All good."]),
     "stale-while-asleep": ({"age": 700, "awake": 50}, ["All good."]),
@@ -168,6 +180,9 @@ LATE = {
     "stale-never-slept": ({"age": 700, "booted": 90}, ["The transcriber hasn't finished a run since {700}."]),
     "stale-while-transcribing": ({"age": 90, "jobs": {"": ("4242", 0)}}, ["All good."]),
     "never-ran": ({"status": None}, ["The transcriber has never written ~/Library/Caches/meeting-transcriber.status."]),
+    "never-ran-on-a-new-mac": ({"status": None, "installed": 55}, ["All good."]),
+    "blocked": ({"status": ["blocked The speech model is not on this Mac yet, so recordings wait in the Inbox.", "inbox {30} a.m4a"]},
+                ["The speech model is not on this Mac yet, so recordings wait in the Inbox."]),
 }
 
 
@@ -185,6 +200,15 @@ def late(box: Box, given: dict, want: list[str]):
 
 for name, spec in LATE.items():
     case("watchdog", name, args=spec)(late)
+
+
+@case("watchdog", "draft-for-a-gpu-machine")
+def gpu_draft(box: Box):
+    "A GPU machine has the overnight model itself, so nothing is said about one on this Mac."
+    mac(box, status=[f"draft {ago(5760)} 3000 a.json", "accurate waits"])
+    nightly = box.home / f"Library/LaunchAgents/{AGENT}.nightly.plist"
+    nightly.write_bytes(plistlib.dumps({"EnvironmentVariables": {"ACCURATE_HOST": "me@gpu"}}))
+    same(health(box), [f"1 lecture is still a fast draft {DRAFT_NOTE}"], "what is wrong")
 
 
 @case("watchdog", "quiet-when-healthy")
@@ -277,16 +301,18 @@ def waited(box: Box, hours: float) -> int:
 
 @case("watchdog", "reads-the-pipelines-status")
 def with_pipeline(box: Box):
-    "What a real fast pass leaves waiting and still in draft is what the watchdog reports."
+    "What a real fast pass leaves waiting and still in draft is what the watchdog reports, with the reason."
     mac(box, status=None)
     box.env.pop("CACHES_DIR")   # on a real Mac both use ~/Library/Caches
     aged(box, "Calculus/2026-11-04 14.10 Calculus.json", 4 * 24 * 60)
     tone(box.inbox / "Eng Math" / "Week 3 (2 people).m4a")
     box.plan("pmset", {"ac": False})
-    box.pipeline(env={"TRANSCRIBE_WHEN": "plugged"})
-    came = waited(box, 3)
-    same(health(box), [f"1 recording has waited in Meetings/Inbox since {clock(came)}.", f"1 lecture is still a fast draft {DRAFT_NOTE}"],
-         "what is wrong")
+    for note in (MODEL_NOTE, DRAFT_NOTE):
+        box.pipeline(env={"TRANSCRIBE_WHEN": "plugged"})
+        came = waited(box, 3)
+        same(health(box), [f"1 recording has waited in Meetings/Inbox since {clock(came)}.", f"1 lecture is still a fast draft {note}"],
+             "what is wrong")
+        box.put_overnight_models()
 
 
 # ---------------------------------------------------------------- the watchdog's own agent
@@ -380,11 +406,60 @@ def waiting_for_night(box: Box):
     same(health(box), ["All good."], "what is wrong")
 
 
-@case("watchdog", "hung-fast-pass", known="a fast pass that never ends is not reported: while the agent has a PID, the watchdog does not look at how long ago a run finished, however long that is")
+@case("watchdog", "hung-fast-pass")
 def hung_pass(box: Box):
     "A fast pass that has been running since yesterday and finished nothing is reported."
-    mac(box, age=30 * 60, awake=40 * 60, jobs={"": (1, 0)})
-    expect(health(box) != ["All good."], "All good, 30 hours after the last run finished")
+    now = time.time()
+    stuck = f"The transcriber is stuck: it has done nothing since {clock(ago(30 * 60, now))}. Restart the Mac to end that run."
+    mac(box, age=30 * 60, awake=10, jobs={"": (4242, 0)}, now=now)
+    checks(box, 20)
+    same(health(box), ["All good."], "after a night in which the Mac woke up for minutes at a time")
+    mac(box, age=30 * 60, awake=30, jobs={"": (4242, 0)}, now=now)   # half an hour at a time counts
+    checks(box, 11)
+    same(health(box), ["All good."], "after five and a half hours awake")
+    checks(box, 1)
+    same(health(box), [stuck], "after six hours")
+    checks(box, 2)
+    same(notifications(box), [stuck], "notifications")
+    mac(box, age=30 * 60, awake=1, jobs={"": (611, 0)}, now=now)
+    same(health(box), ["All good."], "a new run after the restart that was asked for")
+    mac(box, age=30 * 60, awake=30, jobs={"": (4242, 0)}, now=now)
+    job = box.write("home/Library/Caches/meeting-transcriber.job", "{}")
+    same(health(box), ["All good."], "when it has got to the next step")
+    checks(box, 13)
+    expect(health(box) != ["All good."], "All good, six hours after that step")
+    job.unlink()
+    mac(box, status=None, awake=40 * 60, jobs={"": (4242, 0)})
+    (box.root / STATUS).unlink()
+    checks(box, 13)
+    same(health(box), ["The transcriber is stuck: it has done nothing for 6 hours. Restart the Mac to end that run."], "a first run that never ended")
+    mac(box)
+    same(health(box), ["All good."], "when the run has ended")
+
+
+@case("watchdog", "hung-accurate-pass")
+def hung_night(box: Box):
+    "An accurate pass that got nowhere for hours is reported, one that is at work or only started is not."
+    now = time.time()
+    mac(box, awake=40 * 60, jobs={".nightly": (4242, 0)}, now=now)
+    for running, want in (("05:12:09", True), ("1-02:14:09", False)):
+        stub(box, "ps", f"print '{running}'")
+        same(health(box) == ["All good."], want, f"All good after {running}")
+    job = box.write("home/Library/Caches/meeting-transcriber-nightly.job", "{}")
+    same(health(box), ["All good."], "at work")
+    os.utime(job, (ago(7 * 60, now),) * 2)
+    stuck = f"The accurate pass is stuck: it has done nothing since {clock(ago(7 * 60, now))}. Restart the Mac to end that run."
+    checks(box, 13)
+    same(health(box), [stuck], "what is wrong")
+    mac(box, awake=40 * 60)
+    checks(box, 1)
+    same(health(box), ["All good."], "when the run has ended")
+    with open(box.write("home/Library/Caches/meeting-transcriber-nightly.lock", ""), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)   # as Run now has it, which launchd knows nothing of
+        checks(box, 13)
+        same(health(box), [stuck], "what is wrong with one that the app started")
+    checks(box, 1)
+    same(health(box), ["All good."], "when that one has ended")
 
 
 @case("watchdog", "unreachable-gpu-host")
@@ -613,16 +688,21 @@ FAKE_PYTHON = """#!/bin/zsh -f
 root="${0:A:h:h}"
 [[ -f "$root/lib/python3.12/os.py" ]] || { print -u2 "Fatal Python error: Failed to import encodings module"; exit 1 }
 [[ "$1 $2" == "-m venv" ]] || exit 0
+[[ "$4" == "--clear" ]] && rm -rf "$3"
 mkdir -p "$3/bin" "$3/site"
+[[ -L "$3/bin/python" && ! -e "$3/bin/python" ]] && { print -u2 "Error: [Errno 2] No such file or directory: '$3/bin/python'"; exit 1 }
 print -r -- '#!/bin/zsh -f
 PYTHONPATH="${0:A:h:h}/site" exec /usr/bin/python3 "$@"' > "$3/bin/python"
 chmod +x "$3/bin/python"
+[[ -e "$3/site/pip" ]] && exit 0   # as the real one: pip is there already, so it gets no program
+mkdir "$3/site/pip"
 [[ -e "$BED_CALLS/no-pip" ]] && { print -u2 "Error: ensurepip returned non-zero exit status 1."; exit 1 }
 print -r -- '#!/bin/zsh -f
 print -r -- "pip $*" >> "$BED_CALLS/stubs.log"
+[[ "$2 $3" == "-q -c" && -s "$4" ]] || { print -u2 "ERROR: Could not open requirements file: $4"; exit 1 }
 mkdir -p "${0:A:h:h}/site/mlx_audio/stt/models/$(<$BED_CALLS/mlx)" && touch "${0:A:h:h}/site/mlx_audio/__init__.py"
 [[ -e "$BED_CALLS/full" ]] && { print -u2 "ERROR: Could not install packages due to an OSError: No space left on device"; exit 1 }
-exit 0' > "$3/bin/pip"
+touch "${0:A:h:h}/site/"{mlx_lm,sentencepiece,soundfile}.py' > "$3/bin/pip"
 chmod +x "$3/bin/pip"
 """
 RUNTIME = ["bin/ffmpeg", "bin/ffprobe", "python/bin/python3", "python/lib/python3.12/os.py"]
@@ -654,6 +734,7 @@ cp "web/$name" "$dest\"""")
     box.env["LECTERN_SUPPORT"] = None
     if script != "install-runtime.sh":
         copy_script(box, script)
+        copy_script(box, "accurate-tools.txt")
     return ["/bin/zsh", box.root / "repo" / script]
 
 
@@ -720,29 +801,34 @@ def damaged_cache(box: Box):
     works(box)
 
 
-@case("install", "runtime-python-half-unpacked",
-      known="a Python that was unpacked halfway is kept for good: the next run only looks for bin/python3")
-def half_python(box: Box):
-    "When the disk fills up while Python is unpacked, the next run unpacks it again."
+# The disk fills up while a download is unpacked: the program it runs, and what is only half there then.
+HALF = {"python": ("tar", '/usr/bin/tar "$@"; rm -rf "${@[-1]}/python/lib"'),
+        "ffmpeg": ("ditto", '/usr/bin/ditto "$@"; for f in "${@[-1]}"/*(.); do print "exit 1" > "$f"; done')}
+
+
+def half_unpacked(box: Box, tool: str, script: str):
+    "When the disk fills up while a download is unpacked, no half program is left in its place, and the next run unpacks it again."
     command = runtime(box)
-    tar = stub(box, "tar", '/usr/bin/tar "$@"; rm -rf ~/Library/Application\\ Support/Lectern/runtime/python/lib; print -u2 "tar: Write failed: No space left on device"; exit 1')
+    full = stub(box, tool, f'{script}; print -u2 "{tool}: Write failed: No space left on device"; exit 1')
     box.run(command, ok=False)
-    tar.unlink()
-    with checked():
-        box.run(command)
+    same(have(box), DOWNLOADS["ffmpeg" if tool == "ditto" else "cpython"], "what is installed")
+    full.unlink()
+    box.run(command)
     works(box)
 
 
-@case("install", "runtime-ffmpeg-half-copied",
-      known="an ffmpeg that was copied halfway is kept for good: the next run only looks whether the file can be started")
+for part, how in HALF.items():
+    case("install", f"runtime-{part}-half-unpacked", args=how)(half_unpacked)
+
+
+@case("install", "runtime-ffmpeg-half-copied")
 def half_ffmpeg(box: Box):
-    "When the disk fills up while ffmpeg is copied, the next run copies it again."
+    "A copy that breaks off halfway leaves no half ffmpeg in its place for good: the next run puts a whole one there."
     command = runtime(box)
     cp = stub(box, "cp", 'if [[ "$2" != */runtime/bin/ffmpeg ]]; then exec /bin/cp "$@"; fi\n/bin/cp "$1" "$2"; print "exit 1" > "$2"; print -u2 "cp: $2: No space left on device"; exit 1')
-    box.run(command, ok=False)
+    box.run(command, ok=None)   # it may put the file there without a copy, and then nothing breaks off
     cp.unlink()
-    with checked():
-        box.run(command)
+    box.run(command)
     works(box)
 
 
@@ -764,40 +850,93 @@ def runtime_intel(box: Box):
 
 
 VENV = "Library/Application Support/Lectern/venv"
-PIP = "pip install -q -U mlx-audio>=0.6.11 soundfile sentencepiece mlx-lm"
+PIP = "pip install -q -c repo/accurate-tools.txt mlx-audio soundfile sentencepiece mlx-lm"
+
+
+def pip_calls(box: Box) -> list[str]:
+    return [re.sub(r"\S*/repo/", "repo/", line) for line in stub_calls(box) if line.startswith("pip ")]
 
 
 @case("install", "accurate")
 def accurate(box: Box):
-    "The accurate pass's tools go into Lectern's venv, made with Lectern's own Python. A second run keeps the venv."
+    "The accurate pass's tools go into Lectern's venv, made with Lectern's own Python. A second run finds them and installs nothing."
     command = runtime(box, "install-accurate.sh")
     box.run(command)
     works(box)
     kept = box.write(f"home/{VENV}/site/downloaded-before", "")
-    same(box.run(command).stdout.splitlines()[-1][-5:], " done", "the last line")
+    expect(" done, " in box.run(command).stdout.splitlines()[-1], "it does not say done")
     expect(kept.exists(), "the venv was made again")
-    same([c for c in stub_calls(box) if c.startswith("pip ")], [PIP] * 2, "pip calls")
+    same(pip_calls(box), [PIP], "pip calls")
+
+
+@case("install", "accurate-exact-versions")
+def accurate_exact(box: Box):
+    "Every package comes in one exact version, on macOS 14 (Darwin 23) and on every later one: mlx has no newer one for macOS 14."
+    lines = [line for line in (REPO / "accurate-tools.txt").read_text().splitlines() if line and not line.startswith("#")]
+    form = re.compile(r'([\w-]+)==(\d+(?:\.\d+)+)(?:; platform_release (<|>=) "24")?')
+    parts = [form.fullmatch(line) for line in lines]
+    same([line for line, part in zip(lines, parts) if not part], [], "lines that are not one exact version")
+    for new in (False, True):
+        here = [(p[1].lower().replace("_", "-"), p[2]) for p in parts if p[3] in (None, ">=" if new else "<")]
+        same([name for name, count in Counter(name for name, _ in here).items() if count > 1], [], "packages with two versions")
+        versions = dict(here)
+        same([versions.get(name) for name in ("mlx", "mlx-metal", "mlx-audio", "mlx-lm", "transformers")],
+             ["0.33.0" if new else "0.32.5"] * 2 + ["0.6.12", "0.32.2", "5.17.0"], "what a new Mac gets")
+        expect({"soundfile", "sentencepiece", "huggingface-hub", "tokenizers", "numpy"} <= set(versions), "a package without a version")
 
 
 @case("install", "accurate-half-installed")
 def accurate_half(box: Box):
-    "When only some of the packages could be installed it fails, and the next launch finishes the job."
+    "When only some of the packages could be installed it fails, and the next launch starts over: pip takes a package of which half is there for a whole one."
     command = runtime(box, "install-accurate.sh")
     full = box.write("calls/full", "")
     same("done" in box.run(command, ok=False).stdout, False, "it says done")
+    expect((box.home / VENV / ".installing").exists(), "half of the tools count as complete")
+    half = box.write(f"home/{VENV}/site/numpy/half.txt", "")
     full.unlink()
     same(box.run(command).stdout.splitlines()[-1][-5:], " done", "the last line")
+    same((half.exists(), (box.home / VENV / ".installing").exists()), (False, False), "the half package, and the mark that says incomplete")
 
 
-@case("install", "accurate-venv-half-made", known="a venv without pip is kept for good: the next run only looks for bin/python, then cannot find pip")
+@case("install", "accurate-upgrade-fails")
+def accurate_upgrade_fails(box: Box):
+    "Older tools that worked stay in use when their upgrade fails, and the next launch tries it again. A half-made install does not count as working."
+    command, marker = runtime(box, "install-accurate.sh"), box.home / VENV / ".installing"
+    box.write("calls/mlx", "cohere_asr")
+    box.run(command, ok=False)
+    expect(marker.exists(), "tools without the right model count as complete")
+    marker.unlink()   # an earlier Lectern installed these, and left no mark
+    full = box.write("calls/full", "")
+    same((box.run(command, ok=False).returncode, marker.exists()), (75, False), "exit code, and the mark that says incomplete")
+    full.unlink()
+    box.write("calls/mlx", "cohere_asr_v2")
+    same((box.run(command).stdout.splitlines()[-1][-5:], marker.exists()), (" done", False), "the next try")
+
+
+@case("install", "accurate-part-missing")
+def accurate_part_missing(box: Box):
+    "When something beside mlx-audio is gone, the pass's tools are installed again, not taken for complete."
+    command = runtime(box, "install-accurate.sh")
+    box.run(command)
+    for name in ("mlx_lm", "soundfile", "sentencepiece"):
+        (box.home / VENV / f"site/{name}.py").unlink()
+        same(box.run(command).stdout.splitlines()[-1][-5:], " done", f"the last line without {name}")
+        expect((box.home / VENV / f"site/{name}.py").exists(), f"{name} is still missing")
+    same(pip_calls(box), [PIP] * 4, "pip calls")
+
+
+@case("install", "accurate-venv-half-made")
 def half_venv(box: Box):
-    "When making the venv is interrupted before pip is in it, the next launch makes it again."
+    "When making the venv is interrupted before pip is in it, or its Python was removed, the next launch makes it again."
     command = runtime(box, "install-accurate.sh")
     broken = box.write("calls/no-pip", "")
     box.run(command, ok=False)
     broken.unlink()
-    with checked():
-        box.run(command)
+    same(box.run(command).stdout.splitlines()[-1][-5:], " done", "the last line")
+    python = box.home / VENV / "bin/python"
+    python.unlink()
+    python.symlink_to(box.root / "homebrew/python3")   # which is gone
+    same(box.run(command).stdout.splitlines()[-1][-5:], " done", "the last line without its Python")
 
 
 @case("install", "accurate-too-old")
@@ -814,7 +953,7 @@ def accurate_no_python(box: Box):
     command = runtime(box, "install-accurate.sh")
     shutil.rmtree(box.root / "web")
     box.run(command, ok=False)
-    same(((box.home / VENV).exists(), [c for c in stub_calls(box) if c.startswith("pip ")]), (False, []), "a venv, and pip calls")
+    same(((box.home / VENV).exists(), pip_calls(box)), (False, []), "a venv, and pip calls")
 
 
 # record-meeting, with a stand-in for the microphone
@@ -846,8 +985,7 @@ def record(box: Box, *args) -> tuple[str, list[str]]:
     return part.name[:16], inbox
 
 
-@case("install", "record-meeting",
-      known="Ctrl-C ends record-meeting together with ffmpeg, so the finished recording stays in a temporary folder and never reaches the Inbox (pressing q does save it)")
+@case("install", "record-meeting")
 def record_meeting(box: Box):
     "Ctrl-C ends the recording and puts it in the Inbox under the name that was given, from the chosen microphone."
     microphone(box)
@@ -856,6 +994,47 @@ def record_meeting(box: Box):
     expect(abs((datetime.now() - datetime.strptime(at, "%Y-%m-%d %H.%M")).total_seconds()) < 180, f"the name says {at}")
     same(snapshot(box.inbox), {f"{at} Game night (5 people).m4a": b"sound\n"}, "in the Inbox")
     expect(any(c.startswith("ffmpeg ") and " -f avfoundation -i :2 " in c for c in stub_calls(box)), f"another microphone: {stub_calls(box)}")
+
+
+for how, whom in (("window-closed", os.killpg), ("window-closed-on-the-script", os.kill)):
+    @case("install", f"record-meeting-{how}", args=(whom,))
+    def record_window_closed(box: Box, whom):
+        "Closing the Terminal window ends the recording and saves it whole, and nothing goes on recording unseen."
+        microphone(box)
+        job = box.start([*HEARS_CTRL_C, "/bin/zsh", REPO / "record-meeting", "Calculus"])
+        box.until("ffmpeg was not started", lambda: (box.calls_dir / "recording").exists())
+        whom(job.pid, signal.SIGHUP)
+        job.wait(10)
+        same([(name[17:], sound) for name, sound in snapshot(box.inbox).items()], [("Calculus.m4a", b"sound\n")], "in the Inbox")
+
+
+@case("install", "record-meeting-no-place")
+def record_no_place(box: Box):
+    "Two recordings in one minute both stay. When the Inbox cannot be written, the last line says where the recording is."
+    microphone(box, ONE_SOUND)
+    stub(box, "date", "print '2026-11-04 14.10'")
+    for _ in range(2):
+        box.run(["/bin/zsh", REPO / "record-meeting", "Calculus"])
+    same(box.files(box.inbox), ["2026-11-04 14.10 Calculus (2).m4a", "2026-11-04 14.10 Calculus.m4a"], "in the Inbox")
+    box.inbox.chmod(0o555)
+    done = box.run(["/bin/zsh", REPO / "record-meeting", "Physics"], ok=False)
+    path = Path(done.stderr.splitlines()[-1].partition("still in ")[2])
+    expect(path.is_file() and path.read_text() == "sound\n", done.stderr)
+
+
+@case("install", "record-meeting-disk-full")
+def record_disk_full(box: Box):
+    "When the disk fills up, what was recorded until then can be read, and the last lines say that the rest is missing."
+    # The real ffmpeg with a sound in place of the microphone, and a limit on the size of a file in place of the disk's.
+    microphone(box, f"""args=("$@"); args[1,${{args[(i)-i]}}+1]=()
+trap '' XFSZ; ulimit -f 1000
+exec {ffmpeg.exe} -hide_banner -loglevel error -f lavfi -i "sine=440:duration=600" $args""")
+    done = box.run(["/bin/zsh", REPO / "record-meeting", "Calculus"])
+    saved, = [box.inbox / f for f in box.files(box.inbox)]
+    expect("broke off by itself" in done.stderr and "Saved to Inbox: " in done.stdout, done.stdout + done.stderr)
+    ffmpeg("-i", saved, "-ar", "16000", box.root / "read.wav")
+    seconds = (box.root / "read.wav").stat().st_size / 32000
+    expect(saved.stat().st_size > 400_000 and seconds > 25, f"{seconds:.0f} s can be read of {saved.stat().st_size} bytes")
 
 
 @case("install", "record-meeting-nothing-half-written")
@@ -900,8 +1079,7 @@ def record_list(box: Box):
          ["[AVFoundation indev @ 0x1] AVFoundation audio devices:", "[AVFoundation indev @ 0x1] [0] MacBook Pro Microphone"], "the list")
 
 
-@case("install", "record-meeting-with-lecterns-ffmpeg",
-      known="record-meeting needs an ffmpeg on PATH; the one Lectern installs for itself is not found, so without Homebrew it cannot record")
+@case("install", "record-meeting-with-lecterns-ffmpeg")
 def record_private_ffmpeg(box: Box):
     "It works on a Mac without Homebrew, with the ffmpeg Lectern installed for itself."
     microphone(box, ONE_SOUND, at="home/Library/Application Support/Lectern/runtime/bin")
@@ -909,8 +1087,7 @@ def record_private_ffmpeg(box: Box):
     same(([f[17:] for f in box.files(box.inbox)], done.stderr), (["Calculus.m4a"], ""), "in the Inbox, and errors")
 
 
-@case("install", "record-meeting-chosen-folder",
-      known="record-meeting saves to iCloud Drive/Meetings unless MEETINGS_DIR is set by hand, also when Set up… chose another folder, so that recording is never transcribed")
+@case("install", "record-meeting-chosen-folder")
 def record_chosen_folder(box: Box):
     "The recording goes to the folder chosen in Set up…, the one that is being transcribed."
     microphone(box, ONE_SOUND)

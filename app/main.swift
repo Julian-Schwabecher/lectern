@@ -114,8 +114,10 @@ func vocabClasses(_ dir: URL = vocabDir) -> [String: String] {
               !vocabIsNoClass(text),
               let line = text.split(separator: "\n").first(where: { $0.hasPrefix("@match:") }) else { continue }
         for token in line.dropFirst(7).split(separator: ",") {
-            let t = token.trimmingCharacters(in: .whitespaces)
-            if isCourseCode(t) { out[t] = String(f.dropLast(4)) }
+            var t = token.trimmingCharacters(in: .whitespaces)
+            if t.range(of: "^[A-Z][a-z]", options: .regularExpression) != nil { t = t.uppercased() }   // Math 101
+            // A timetable's codes are read in one piece, so MATH 101 is found as MATH101 too.
+            if isCourseCode(t) { for code in [t, t.replacingOccurrences(of: " ", with: "")] { out[code] = String(f.dropLast(4)) } }
         }
     }
     return out
@@ -276,6 +278,39 @@ func ensureEventVocab(_ name: String) {
     try? "@noclass\n@match: \(name)\n".write(to: url, atomically: true, encoding: .utf8)
 }
 
+/// Recordings with one of these names are in the folder of another class. Someone wrote a list for Calculus without the
+/// timetable's MATH101 in it, and the pipeline sorted those by their time of the week, or by what was said. It still
+/// does. A list for MATH101 would give them a second class, without the terms of the first. Another class of the `timetable`
+/// is not that: one lecture of MATH101 that was sorted into PHYS101 by mistake is no reason to sort them all there.
+private func isFiledElsewhere(_ names: [String], timetable: [String]) -> Bool {
+    func files(_ folder: URL) -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] }
+    let others = Set((names + timetable).map { $0.lowercased() })
+    let classes = Set(classFolderNames().map { $0.lowercased() }).subtracting(others)
+    let any = names.map(NSRegularExpression.escapedPattern).joined(separator: "|")
+    return ["Processed", "Transcripts"].map(meetingsDir.appendingPathComponent).contains { shelf in
+        files(shelf).filter { classes.contains($0.lowercased()) }.contains { folder in
+            // "2026-12-15 09.43 MATH101.m4a", and its transcript "2026-12-15 09.43 Calculus MATH101.md".
+            let title = #"^\d{4}-\d\d-\d\d \d\d\.\d\d (\#(NSRegularExpression.escapedPattern(for: folder)) )?(\#(any))(?![A-Za-z0-9])"#
+            return files(shelf.appendingPathComponent(folder)).contains { $0.range(of: title, options: [.regularExpression, .caseInsensitive]) != nil }
+        }
+    }
+}
+
+/// The first recording of a class on the timetable writes `Vocab/<class>.txt`. Without it nothing says that folder
+/// is a course, so the transcript stays unsorted and gets no lecture number. Names to listen for can be added to it.
+/// No comment in it: the pipeline takes the first one as the description of the class.
+/// True when there is none, because the lectures of this class are filed under another one.
+func ensureClassVocab(_ name: String, course: String?, timetable: [String]) -> Bool {
+    let url = vocabDir.appendingPathComponent("\(name).txt")
+    guard sanitizedClassName(name) == name, !isClassFolderName(name), !FileManager.default.fileExists(atPath: url.path) else { return false }
+    var words = [name]
+    if let course, !course.isEmpty, !course.contains(","), course.caseInsensitiveCompare(name) != .orderedSame { words.append(course) }
+    if isFiledElsewhere(words, timetable: timetable) { return true }
+    try? FileManager.default.createDirectory(at: vocabDir, withIntermediateDirectories: true)
+    try? "@match: \(words.joined(separator: ", "))\n".write(to: url, atomically: true, encoding: .utf8)
+    return false
+}
+
 /// Calendar events (Google's API items, or EventKit's events in the same shape: summary, location, status,
 /// start.dateTime) → the classes to remind about. A title that is a nickname alone, or plus "Lecture"/"Lec", is a
 /// lecture; the nickname plus "Tut"/"Tutorial" a tutorial (kept only for classes with `@remind: lectures, tutorials`);
@@ -313,7 +348,8 @@ var useGoogleCalendar: Bool { FileManager.default.fileExists(atPath: googleCalen
 func eventKitEvents(from start: Date, days: Int, lookbackDays: Int = 0) async throws -> [[String: Any]] {
     let store = EKEventStore()
     let granted: Bool
-    if #available(macOS 14.0, *) { granted = try await store.requestFullAccessToEvents() }
+    if env["LECTERN_TEST_CALENDAR"] == "refused" { granted = false }
+    else if #available(macOS 14.0, *) { granted = try await store.requestFullAccessToEvents() }
     else { granted = try await store.requestAccess(to: .event) }
     guard granted else {
         throw NSError(domain: "calendar", code: 4, userInfo: [NSLocalizedDescriptionKey:
@@ -602,9 +638,8 @@ func writeModelChoice(fast: String, accurate: String, level: String?) {
 }
 
 /// The Mac-memory row this machine belongs on: the largest listed size it meets.
-func thisMacLevelId(_ levels: [HardwareLevel]) -> String? {
-    let gb = machineMemoryGB()
-    return levels.filter { ($0.memoryGB ?? 0) > 0 && ($0.memoryGB ?? 0) <= gb }
+func thisMacLevelId(_ levels: [HardwareLevel], gb: Int = machineMemoryGB()) -> String? {
+    levels.filter { ($0.memoryGB ?? 0) > 0 && ($0.memoryGB ?? 0) <= gb }
         .max { ($0.memoryGB ?? 0) < ($1.memoryGB ?? 0) }?.id
 }
 
@@ -628,6 +663,8 @@ struct DownloadedModel {
     let status: String
     let size: String
     let canRemove: Bool
+    /// False for a naming model whose download was cut off.
+    let isComplete: Bool
 }
 
 struct ModelInventory {
@@ -836,7 +873,7 @@ func namingPreview(_ tokens: [String]) -> String {
 
 /// Download or probe the on-device lecture namer. namer.py finds the Lectern venv.
 func runNamer(_ args: [String]) -> (ok: Bool, output: String, error: String) {
-    let py = pipelinePython()
+    guard let py = pipelinePython() else { return (false, "", noPythonYet) }
     let script = namerScript()
     guard FileManager.default.fileExists(atPath: script.path) else {
         return (false, "", "namer.py is missing (\(script.path))")
@@ -867,7 +904,7 @@ func runNamer(_ args: [String]) -> (ok: Bool, output: String, error: String) {
 
 /// Run models.py (inventory, remove, prune). Cache folders follow FLUIDAUDIO_MODELS and the Hugging Face hub env.
 func runModelsPy(_ args: [String]) -> (ok: Bool, json: [String: Any]?, error: String) {
-    let py = pipelinePython()
+    guard let py = pipelinePython() else { return (false, nil, noPythonYet) }
     let script = modelsScript()
     guard FileManager.default.fileExists(atPath: script.path) else {
         return (false, nil, "models.py is missing (\(script.path))")
@@ -916,7 +953,8 @@ func readModelInventory(fast: String, accurate: String) -> ModelInventory {
             role: row["role"] as? String ?? "",
             status: row["status"] as? String ?? "",
             size: row["size"] as? String ?? "",
-            canRemove: row["can_remove"] as? Bool ?? false
+            canRemove: row["can_remove"] as? Bool ?? false,
+            isComplete: row["complete"] as? Bool ?? true
         )
     }
     return ModelInventory(
@@ -936,9 +974,8 @@ struct RecommendedPair {
 }
 
 /// The pair this machine should run: draft for the fast pass, accurate for overnight or the GPU host.
-func recommendedPair(_ catalog: ModelCatalog, host: String = accurateHost()) -> RecommendedPair {
+func recommendedPair(_ catalog: ModelCatalog, host: String = accurateHost(), gb: Int = machineMemoryGB()) -> RecommendedPair {
     let macos = machineMacOSMajor()
-    let gb = machineMemoryGB()
     if !host.isEmpty {
         let level = catalog.levels.first { $0.id == "gpu8" } ?? catalog.levels[0]
         let fast = macos < 14 ? "v2" : level.fast
@@ -947,14 +984,14 @@ func recommendedPair(_ catalog: ModelCatalog, host: String = accurateHost()) -> 
             reason: "The accurate pass runs on \(host). Cohere Transcribe 2.0 is the default on a GPU with 8 GB; Nano if that GPU has 4 GB."
         )
     }
-    let levelId = thisMacLevelId(catalog.levels) ?? (gb >= 16 ? "16" : "8")
+    let levelId = thisMacLevelId(catalog.levels, gb: gb) ?? (gb >= 16 ? "16" : "8")
     let level = catalog.levels.first { $0.id == levelId } ?? catalog.levels[0]
     var fast = level.fast
     var reason: String
     if gb <= 8 {
         reason = "This Mac has \(gb) GB. Cohere Nano for the draft and the accurate pass keeps both jobs inside memory."
     } else {
-        reason = "This Mac has \(gb) GB. Nano drafts in minutes; Cohere Transcribe 2.0 runs overnight."
+        reason = "This Mac has \(gb) GB. Nano drafts in minutes; Cohere Transcribe 2.0 makes the accurate version."
     }
     if macos < 14 {
         fast = "v2"
@@ -1076,10 +1113,14 @@ func parseStatusWait(_ text: String) -> (inbox: [PipelineStatus.Waiting], drafts
     return (inbox, accurateOff ? [] : drafts)
 }
 
+/// What is in Failed: recordings, and imports of a transcript without sound, which left what Lectern noted for them.
 func failedRecordings() -> [String] {
     let dir = meetingsDir.appendingPathComponent("Failed")
     let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-    return names.filter { !$0.hasPrefix(".") && isRecordingFile(dir.appendingPathComponent($0)) }.sorted()
+    let job = ".lectern-import.json"
+    return names.filter { name in
+        !name.hasPrefix(".") && (recordingFileExts.contains((name as NSString).pathExtension.lowercased()) || name.hasSuffix(job))
+    }.map { $0.hasSuffix(job) ? String($0.dropLast(job.count)) : $0 }.sorted()
 }
 
 /// The recordings in the Inbox right now, or nil when the folder can't be read. The status file is
@@ -1109,6 +1150,97 @@ func inboxRecordings(known: [PipelineStatus.Waiting]) -> [PipelineStatus.Waiting
         }
     }
     return found
+}
+
+/// What a folder holds, without the hidden files. nil when it can't be read.
+private func visibleFiles(_ dir: URL) -> [URL]? {
+    try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey]).filter { !$0.lastPathComponent.hasPrefix(".") }
+}
+
+/// A recordings folder without word lists gets copies of the old one's, so classes keep their names.
+func takeWordLists(from old: URL, to new: URL) {
+    let lists = (visibleFiles(old.appendingPathComponent("Vocab")) ?? []).filter { $0.pathExtension == "txt" }
+    let into = new.appendingPathComponent("Vocab")
+    if lists.isEmpty || (visibleFiles(into) ?? []).contains(where: { $0.pathExtension == "txt" }) { return }
+    try? FileManager.default.createDirectory(at: into, withIntermediateDirectories: true)
+    for list in lists { try? FileManager.default.copyItem(at: list, to: into.appendingPathComponent(list.lastPathComponent)) }
+}
+
+/// The recordings folder has changed. What still waits in the old Inbox comes along, because no job looks there any
+/// more: the recordings, what is named after them, and the texts of imports, which can have other names. What is
+/// transcribed stays where it is. Another disk takes a while, so call this off the main thread.
+/// Returns how many recordings had to stay, or nil when the old folder's disk isn't connected.
+@discardableResult
+func takeAlong(from old: URL, to new: URL) -> Int? {
+    let fm = FileManager.default
+    let companions: Set<String> = ["docx", "doc", "rtf", "txt", "md", "srt", "vtt", "sbv", "json", "csv"]   // as in import_transfer.py
+    func isFolder(_ url: URL) -> Bool { (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
+    func isAudio(_ url: URL) -> Bool { isRecordingFile(url) && !isFolder(url) }
+    /// False when it didn't work. A name that is taken there is no failure.
+    @discardableResult
+    func move(_ file: URL, _ dir: URL) -> Bool {
+        let dest = dir.appendingPathComponent(file.lastPathComponent)
+        guard !fm.fileExists(atPath: dest.path), rename(file.path, dest.path) != 0 else { return true }
+        // Another disk. Under a hidden name first, or half a recording could be taken for a whole one.
+        let part = dir.appendingPathComponent(".lectern-\(UUID().uuidString)")
+        do {
+            try fm.copyItem(at: file, to: part)
+            try fm.moveItem(at: part, to: dest)
+            try fm.removeItem(at: file)
+            return true
+        } catch {
+            try? fm.removeItem(at: part)
+            appendLog("inbox: \(file.lastPathComponent) could not be moved to \(dir.path): \(error.localizedDescription)")
+            return false
+        }
+    }
+    /// The word list of the class a recording is for, where the new folder has lists but none of that class. Without it the transcript
+    /// would be in no class.
+    func takeList(of recording: URL) {
+        let slot = recording.deletingPathExtension().appendingPathExtension("slot.json"), into = new.appendingPathComponent("Vocab")
+        guard let data = try? Data(contentsOf: slot), let said = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let name = said["class"] as? String, !name.isEmpty, sanitizedClassName(name) == name,
+              ![name, said["course"] as? String ?? name].contains(where: { isClassFolderName($0, dir: into) }) else { return }
+        try? fm.createDirectory(at: into, withIntermediateDirectories: true)
+        try? fm.copyItem(at: old.appendingPathComponent("Vocab/\(name).txt"), to: into.appendingPathComponent("\(name).txt"))
+    }
+    func empty(_ from: URL, into: URL) {
+        let here = visibleFiles(from) ?? [], audio = here.filter(isAudio)
+        let texts = here.filter { companions.contains($0.pathExtension.lowercased()) && !isFolder($0) }
+        let imports = texts.filter { $0.lastPathComponent.hasSuffix(".lectern-import.json") }   // a text without a recording
+        if audio.isEmpty && imports.isEmpty { return }
+        try? fm.createDirectory(at: into, withIntermediateDirectories: true)
+        // Where the name is taken, the recording stays, with what is named after it.
+        let stays = audio.filter { fm.fileExists(atPath: into.appendingPathComponent($0.lastPathComponent).path) }
+        func named(after list: [URL], _ file: URL) -> Bool {
+            list.contains { file.lastPathComponent.hasPrefix($0.deletingPathExtension().lastPathComponent + ".") }
+        }
+        let beside = here.filter { !audio.contains($0) && !imports.contains($0) && (texts.contains($0) || named(after: audio, $0)) && !named(after: stays, $0) }
+        let left = beside.filter { !move($0, into) }
+        for file in imports { move(file, into) }
+        // These last: a transcript can start as soon as they are there. One whose slides didn't fit waits with them.
+        for file in audio where !stays.contains(file) && !left.contains(where: { named(after: [file], $0) }) {
+            takeList(of: into.appendingPathComponent(file.lastPathComponent))
+            move(file, into)
+        }
+        // One there was no room for keeps its slides, marks and class.
+        let stuck = audio.filter { !stays.contains($0) && fm.fileExists(atPath: $0.path) }
+        for file in beside where named(after: stuck, file) { move(into.appendingPathComponent(file.lastPathComponent), from) }
+    }
+    takeWordLists(from: old, to: new)
+    let from = old.appendingPathComponent("Inbox"), into = new.appendingPathComponent("Inbox"), failed = old.appendingPathComponent("Failed")
+    if !diskIsConnected(old) { return nil }
+    func events() -> [URL] { (visibleFiles(from) ?? []).filter(isFolder) }
+    empty(from, into: into)
+    for event in events() { empty(event, into: into.appendingPathComponent(event.lastPathComponent)) }
+    empty(failed, into: new.appendingPathComponent("Failed"))   // not transcribed either, and Activity lists only those of the folder in use
+    return ([from, failed] + events()).reduce(0) { $0 + (visibleFiles($1) ?? []).filter(isAudio).count }
+}
+
+/// False for a folder on a disk that is unplugged now.
+func diskIsConnected(_ dir: URL) -> Bool {
+    let parts = dir.standardizedFileURL.pathComponents
+    return parts.count < 3 || parts[1] != "Volumes" || FileManager.default.fileExists(atPath: "/Volumes/\(parts[2])")
 }
 
 func readPipelineStatus() -> PipelineStatus {
@@ -1207,7 +1339,9 @@ func resolvedDraftModelId(_ id: String) -> String {
     return id == "redux" ? "v3" : "v2"
 }
 
+/// The size of a file, or of everything in a folder. `url` itself can be a link; links inside don't count.
 func setupFolderBytes(_ url: URL) -> Int64 {
+    let url = url.resolvingSymlinksInPath()
     var isDir: ObjCBool = false
     guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
     if !isDir.boolValue {
@@ -1228,12 +1362,20 @@ func runtimePython() -> String {
     runtimeDir().appendingPathComponent("python/bin/python3").path
 }
 
-/// Lectern's private Python. The system Python is a last resort for in-app tools only.
-func pipelinePython() -> String {
+/// Lectern's private Python, for the tools the app starts itself. Nil while it is not installed: Apple's
+/// /usr/bin/python3 does not stand in for it, because on a Mac without the Command Line Tools that only opens a dialog
+/// which offers to install them. A test copy has no private Python and uses LECTERN_TEST_PYTHON, or Apple's. Empty
+/// means none.
+func pipelinePython() -> String? {
     let runtime = runtimePython()
     if FileManager.default.isExecutableFile(atPath: runtime) { return runtime }
-    return "/usr/bin/python3"
+    guard env["WORK_DIR"] != nil || env["LAUNCH_AGENTS_DIR"] != nil else { return nil }
+    let forTests = env["LECTERN_TEST_PYTHON"] ?? "/usr/bin/python3"
+    return forTests.isEmpty ? nil : forTests
 }
+
+/// Said by a tool that was asked for before the private Python is here.
+let noPythonYet = "Lectern's Python is missing. Lectern downloads it after it opens, which takes a few minutes and needs the network."
 
 func runtimeReady() -> Bool {
     FileManager.default.isExecutableFile(atPath: runtimePython())
@@ -1481,15 +1623,22 @@ func appIsInApplications() -> Bool {
     return path.hasPrefix("/Applications/") || path.hasPrefix(home.appendingPathComponent("Applications").path + "/")
 }
 
+/// This copy is on a disk image, or in the read-only place macOS runs a new download from (its path then names
+/// neither the image nor Downloads). Both are gone after a restart.
+func appRunsFromDiskImage() -> Bool {
+    (try? Bundle.main.bundleURL.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true
+}
+
 func appShouldMoveToApplications() -> Bool {
     if appIsInApplications() { return false }
     let path = Bundle.main.bundlePath
-    return path.hasPrefix("/Volumes/") || path.contains("/Downloads/")
+    return appRunsFromDiskImage() || path.hasPrefix("/Volumes/") || path.contains("/Downloads/")
 }
 
 /// Keep Lectern in the menu bar after login. A DMG install has no install.sh to write this.
+/// The file is enough: launchd reads it at the next login. Loading it now would start a second Lectern.
 func installLoginItem() {
-    if env["LAUNCH_AGENTS_DIR"] != nil { return }
+    if env["LAUNCH_AGENTS_DIR"] != nil || appRunsFromDiskImage() { return }
     guard let label = Bundle.main.bundleIdentifier, !label.isEmpty else { return }
     let plist = launchAgentsDir.appendingPathComponent("\(label).plist")
     let binary = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/Lectern").path
@@ -1504,21 +1653,35 @@ func installLoginItem() {
         "KeepAlive": false,
     ]
     try? FileManager.default.createDirectory(at: launchAgentsDir, withIntermediateDirectories: true)
-    guard (root as NSDictionary).write(to: plist, atomically: true) else { return }
-    bootAgent(label, plist)
+    _ = (root as NSDictionary).write(to: plist, atomically: true)
+}
+
+/// Open the copy in Applications once this one has quit. With both running, macOS brings this one forward instead.
+/// The copy is the app that was just allowed to run, so macOS need not ask about it a second time.
+private func reopen(_ app: URL) {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/sh")
+    p.arguments = ["-c", "while /bin/kill -0 \(getpid()) 2>/dev/null; do /bin/sleep 0.1; done; "
+                   + "/usr/bin/xattr -dr com.apple.quarantine \"$0\"; /usr/bin/open \"$0\"", app.path]
+    try? p.run()
 }
 
 /// Copy a DMG or Downloads launch into Applications, then reopen that copy.
-/// Returns true when this process should quit because the Applications copy is opening.
+/// Returns true when this process should quit: the Applications copy opens next, or this one is on a disk image and
+/// can't stay. The transcriber and the login item run from inside the app, so they would stop when it is ejected.
 func offerMoveToApplications() -> Bool {
     if env["LAUNCH_AGENTS_DIR"] != nil { return false }
     if !appShouldMoveToApplications() { return false }
+    let onDiskImage = appRunsFromDiskImage()
     let alert = NSAlert()
     alert.messageText = "Move Lectern to Applications?"
-    alert.informativeText = "Lectern works best from the Applications folder, so microphone and calendar permission stay with that copy."
+    alert.informativeText = onDiskImage
+        ? "Lectern transcribes in the background, so it has to be in the Applications folder. It opens again from there."
+        : "Lectern works best from the Applications folder, so microphone and calendar permission stay with that copy."
     alert.addButton(withTitle: "Move to Applications")
-    alert.addButton(withTitle: "Not now")
-    guard alert.runModal() == .alertFirstButtonReturn else { return false }
+    alert.addButton(withTitle: onDiskImage ? "Quit" : "Not now")
+    NSApp.activate(ignoringOtherApps: true)
+    guard alert.runModal() == .alertFirstButtonReturn else { return onDiskImage }
     let dest = URL(fileURLWithPath: "/Applications/Lectern.app")
     let source = Bundle.main.bundleURL
     do {
@@ -1534,17 +1697,17 @@ func offerMoveToApplications() -> Bool {
                 try FileManager.default.removeItem(at: fallback)
             }
             try FileManager.default.copyItem(at: source, to: fallback)
-            NSWorkspace.shared.openApplication(at: fallback, configuration: NSWorkspace.OpenConfiguration())
+            reopen(fallback)
             return true
         } catch {
             let fail = NSAlert()
             fail.messageText = "Could not move Lectern to Applications"
-            fail.informativeText = error.localizedDescription
+            fail.informativeText = error.localizedDescription + (onDiskImage ? " Drag Lectern into the Applications folder, then open it there." : "")
             fail.runModal()
-            return false
+            return onDiskImage
         }
     }
-    NSWorkspace.shared.openApplication(at: dest, configuration: NSWorkspace.OpenConfiguration())
+    reopen(dest)
     return true
 }
 
@@ -1633,6 +1796,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var liveWorker: Process?
     private var liveAudio: URL?
     private var liveCache: URL?
+    private var livePublished: URL?    // where other tools can read those words, until the worker has ended
     private var liveStopFile: URL?
     private var activity: NSObjectProtocol?
     var saveDirOverride: URL?
@@ -1643,21 +1807,52 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let e = recordingEvent { return inbox.appendingPathComponent(e) }
         return inbox
     }
-    private lazy var onboarding = OnboardingWindow()
+    private lazy var onboarding: OnboardingWindow = {
+        let w = OnboardingWindow()
+        w.onFolder = { [unowned self] chosen, now, done in self.useSetupFolder(chosen, now: now, done) }
+        w.onWake = { on, done in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let problem = setNightlyWake(on)
+                DispatchQueue.main.async { done(problem) }
+            }
+        }
+        w.onFinish = { [unowned self] chosen, kind in self.finishSetup(chosen, kind) }
+        w.readDownloads = { [unowned self] in self.setupDownloads() }
+        w.onRetryDownloads = { [unowned self] in self.downloads.askAgain() }
+        w.folderWithRecordings = { [unowned self] in self.mayLook && recordingsOnDisk() ? meetingsDir : nil }
+        // Also in a break or after the term: a timetable dropped on the walkthrough would replace the one there is.
+        w.hasClassTimes = { [unowned self] in self.uploadedName != nil || !self.timetableSlots().isEmpty }
+        w.pickTimetable = { [unowned self] in self.pickSchedule() }
+        w.onTimetable = { [unowned self] url, done in self.importTimetable(url, done) }
+        w.onShowWeek = { [unowned self] in self.showLectureSchedule() }
+        w.onOpenLectern = { [unowned self] in self.statusWindow().show() }
+        w.onClosed = { [unowned self] in self.setupClosed() }
+        return w
+    }()
     private lazy var advancedWindow = AdvancedWindow()
-    private var installer: Process?                // install-accurate.sh, one at a time
-    private var queuedInstalls: [(URL, (Bool) -> Void)] = []
-    private var modelDownload: Process?
-    private var modelDownloadAgain = false
-    private var modelDownloadAccurate = false
-    private var setupDownloads: Setup?              // Set up… is waiting on these files
-    private var downloadReading: DownloadReading?
-    private var readingDownloads = false
-    /// Set up… is fetching a pair that is not saved yet.
-    var setupIsDownloading: Bool { setupDownloads != nil }
-    private var runtimeInstallFailed = false
-    private var modelDownloadFailed = false
-    private var accurateToolsFailed = false
+    /// Lectern's own tools and models, one after the other (downloads.swift).
+    private lazy var downloads: Downloads = {
+        let d = Downloads()
+        d.onDone = { [unowned self] step in
+            if step == .tools { self.toolsArrived() }
+            if step == .draft { self.draftModelArrived() }
+            if !step.forDrafts { self.unsaySkipped() }
+            self.statusWindowCache?.noteChange()
+        }
+        return d
+    }()
+    private var setupOpen = false
+    private var asksNow: Bool { setupOpen && onboarding.kind != .tour }   // and not only the walkthrough is
+    private var folderPending = false               // the first Set up… is open: no folder has been chosen
+    private var savedThere = false                  // and something was recorded all the same
+    /// So it waits for the answer. There are no jobs before that: a transcript would be in iCloud Drive before anyone can
+    /// pick This Mac only.
+    private var waitsForAnswer: Bool { folderPending && savedThere }
+    /// Lectern may look into the recordings folder. Before it is chosen that would be the moment macOS asks about it.
+    private var mayLook: Bool { !folderPending || savedThere }
+    private var setupFolder: (dir: URL, made: [URL])?   // chosen in this setup, and what choosing it made
+    /// The files of the pair Set up… just saved are still arriving.
+    var setupIsDownloading: Bool { setupOpen && downloads.running != nil }
     // In-progress recordings live here (not in the system temp folder, which can be purged).
     private let workDir = lecternSupportDir
     // record reminder: the classes ahead, which ones were already asked about (kept 3 days), and self-test hooks
@@ -1687,6 +1882,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var uploadedName: String?
     private var uploadedStart: Date?
     private var uploadedEnd: Date?
+    private var calendarWasRefused = false          // at the last read: it is read again once macOS allows it
     private var googleLectures: GoogleLecturesWindow?
     private var statusWindowCache: StatusWindow?
     private var scheduleReview: ScheduleReviewWindow?
@@ -1700,8 +1896,25 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let next = slots.filter { $0.start > now }.min { $0.start < $1.start }
             let asks = UserDefaults.standard.bool(forKey: "reminderOn") && next != nil
                 ? ", asks at \(stamp(next!.start.addingTimeInterval(reminderFrom), "HH:mm"))" : ""
-            return (isRecording ? recordingCaption() : "", status, next.map { $0.label + asks } ?? "")
+            // What is downloading, when there is nothing else to say, and under the name of the last recording. Not while
+            // one is running: what the window says then is about the recording.
+            let said = self.message
+            let open = waitsForAnswer && !said.contains(Self.whenAnswered) ? "Recordings are transcribed when you have chosen where they go." : nil
+            let coming = isRecording ? "" : [open, downloads.line()].compactMap { $0 }.joined(separator: "\n")
+            let both = !coming.isEmpty && ["Saved", "Could not move", "Could not look for waiting", "Accurate pass skipped", noPythonYet].contains(where: said.hasPrefix)
+            let message = said.isEmpty ? coming : (both ? said + "\n" + coming : said)
+            return (isRecording ? recordingCaption() : "", message, next.map { $0.label + asks } ?? "")
         }
+        w.downloadWaits = { [unowned self, unowned w] in    // while that is what the message says
+            self.downloads.stoppedBy == .metered && w.live().message.hasSuffix(downloadSentence(night: true, .metered))
+        }
+        w.folderWaits = { [unowned self] in self.waitsForAnswer }
+        w.folderIsOpen = { [unowned self] in self.folderPending }
+        w.onDownloadNow = { [unowned self] in
+            self.downloads.askAgain()
+            self.statusWindowCache?.noteChange()
+        }
+        w.passMessage = { [unowned self] in self.status == noPythonYet || self.status.localizedCaseInsensitiveContains("accurate pass") ? self.status : "" }
         w.upcomingSlots = { [unowned self] in
             let now = Date()
             // A class that is over has nothing left to record. It is missed or it is in Lectures.
@@ -1710,7 +1923,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.classScan = { [unowned self] in self.classScan() }
         w.timetable = { [unowned self] in self.timetableSlots() }
         w.recordingSlot = { [unowned self] in self.isRecording ? self.recordingSlot ?? self.recordingEventSlot() : nil }
-        w.liveLevel = { [unowned self] in self.recorder?.averagePower ?? self.systemRecorder?.averagePower ?? -160 }
+        w.liveLevel = { [unowned self] in self.recorder?.takeLevel() ?? self.systemRecorder?.takeLevel() ?? -160 }
         w.liveClass = { [unowned self] in
             guard self.isRecording else { return LiveClass() }
             let draft = self.readLiveDraft()
@@ -1732,8 +1945,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 : "No live draft this time. The recording is transcribed later."
         }
         w.scheduleSummary = { [unowned self] in
-            if self.scheduleCleared && self.uploadedName == nil { return "None (cleared)" }
-            guard let name = self.uploadedName else { return "Calendar" }
+            if self.scheduleCleared && self.uploadedName == nil { return "None yet" }
+            guard let name = self.uploadedName else { return self.calendarRefused ? "The Calendar app, but macOS doesn't let Lectern read it" : "Calendar" }
             let today = Calendar.current.startOfDay(for: Date())
             if let start = self.uploadedStart, today < start {
                 return "\(name) · starts \(stamp(start, "MMM d")) · \(self.slots.count) classes"
@@ -1741,12 +1954,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let end = self.uploadedEnd, today > end {
                 return "\(name) · ended \(stamp(end, "MMM d"))"
             }
-            var s = "\(name) · \(self.slots.count) in the next 14 days"
+            // Before a term these are its first two weeks, and just before it only some of them are near.
+            let soon = self.slots.filter { $0.start < inTwoWeeks() }
+            if let first = self.slots.first(where: { !$0.isEvent })?.start, first >= inTwoWeeks() {
+                return "\(name) · starts \(stamp(first, "MMM d")) · \(self.slots.count) classes"
+            }
+            var s = "\(name) · \(soon.count) in the next 14 days"
             if let end = self.uploadedEnd { s += " · through \(stamp(end, "MMM d"))" }
             return s
         }
         w.hasUpload = { [unowned self] in self.uploadedName != nil }
         w.scheduleCleared = { [unowned self] in self.scheduleCleared && self.uploadedName == nil }
+        w.scheduleIsNew = { UserDefaults.standard.bool(forKey: "scheduleIsNew") }
+        w.calendarRefused = { [unowned self] in self.calendarRefused }
         w.onClear = { [unowned self] in self.clearSchedule() }
         w.onUpload = { [unowned self] in self.chooseSchedule() }
         w.onPaste = { [unowned self] in self.pasteSchedule() }
@@ -1826,9 +2046,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         NSApp.mainMenu = mainMenu()
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
-        let leftovers = ((try? FileManager.default.contentsOfDirectory(atPath: workDir.path)) ?? [])
-            .filter { $0.hasSuffix(".m4a") || $0.hasSuffix(".caf") }
-            .filter { leftoverRecordingHasAudio(workDir.appendingPathComponent($0)) }
+        let leftovers = unsavedRecordings()
         if !leftovers.isEmpty {
             status = "\(leftovers.count) unsaved recording(s) in Application Support/Lectern: see “Recovering an unsaved recording” in Help"
         }
@@ -1969,14 +2187,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 uploadedName = up.fileName
                 uploadedStart = up.startDate.flatMap(scheduleDay)
                 uploadedEnd = up.endDate.flatMap(scheduleDay)
-                if slots.isEmpty {
-                    slots = uploadedScheduleSlots(up.text, from: Date(), nicknames: vocabNicknames(), classes: vocabClasses(),
-                                                  until: uploadedEnd, since: uploadedStart)
-                }
-                if pastSlots.isEmpty {
-                    pastSlots = uploadedPastSlots(up.text, now: Date(), nicknames: vocabNicknames(), classes: vocabClasses(),
-                                                  until: uploadedEnd, since: uploadedStart)
-                }
+                let read = classes(of: up)
+                if slots.isEmpty { slots = read.coming }
+                if pastSlots.isEmpty { pastSlots = read.past }
             }
             rememberPastSlots()
             statusWindow().fill(PipelineStatus(health: ["Checking…"]))   // as show() does, then filled again as refresh() does
@@ -2017,12 +2230,42 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             runOnboardingSelftest(URL(fileURLWithPath: args[i + 1]))
             exit(0)
         }
+        // `--selftest-first-launch <folder> <finish|again|not-now|later>`: a new Mac's first launches, in a home folder
+        // of their own. Needs a copy with its own bundle ID: see selftest.sh.
+        if let i = args.firstIndex(of: "--selftest-first-launch"), i + 2 < args.count {
+            selftestFirstLaunch(URL(fileURLWithPath: args[i + 1]), args[i + 2])
+            exit(0)
+        }
         if let i = args.firstIndex(of: "--selftest-import"), i + 3 < args.count {
             let url = URL(fileURLWithPath: args[i + 1])
             let day = dayArgument(args[i + 2])
             let loaded = (try? loadSchedule(at: url)) ?? (text: "", boxes: [], image: nil)
             let slots = parseUploadedSchedule(loaded.text, from: day, nicknames: vocabNicknames(), classes: vocabClasses(), boxes: loaded.boxes, image: loaded.image, until: endDateArgument(args), since: startDateArgument(args))
             writeSlotFile(slots, args[i + 3], text: loaded.text)
+        }
+        // `--selftest-lists <file> <yyyy-MM-dd> <out>`: many small timetables in one run, divided by lines of "=====", and what is read in each: a line
+        // for every class and weekday, with its day, start, end, course, kind, class and room between tabs.
+        if let i = args.firstIndex(of: "--selftest-lists"), i + 3 < args.count {
+            guard let all = try? String(contentsOfFile: args[i + 1], encoding: .utf8) else { exit(1) }
+            let day = dayArgument(args[i + 2]), nicknames = vocabNicknames(), classes = vocabClasses()
+            let read = all.components(separatedBy: "\n=====\n").map { text -> String in
+                let slots = parseUploadedSchedule(text, from: day, nicknames: nicknames, classes: classes)
+                let lines = slots.map { [stamp($0.start, "EEE"), stamp($0.start, "HH:mm"), $0.end.map { stamp($0, "HH:mm") } ?? "", $0.course, $0.kind, $0.className, $0.room].joined(separator: "\t") }
+                return Set(lines).sorted().joined(separator: "\n")
+            }
+            try? read.joined(separator: "\n=====\n").write(toFile: args[i + 3], atomically: true, encoding: .utf8)
+            exit(0)
+        }
+        // `--selftest-upload <schedule-upload.json> <yyyy-MM-dd> <file>`: what a launch on that day reads from a kept timetable. The classes to
+        // come and those of this month and last month, and then the days a lecture added by hand would have.
+        if let i = args.firstIndex(of: "--selftest-upload"), i + 3 < args.count {
+            guard let data = try? Data(contentsOf: URL(fileURLWithPath: args[i + 1])), let up = try? JSONDecoder().decode(StoredUpload.self, from: data) else { exit(1) }
+            let day = dayArgument(args[i + 2]), read = classes(of: up, now: day)
+            let term = addedTerm(up.text, now: day, nicknames: vocabNicknames(), classes: vocabClasses())
+            func line(_ s: ClassSlot) -> String { s.key + (s.end.map { stamp($0, "-HH:mm") } ?? "") + (s.room.isEmpty ? "" : ", \(s.room)") }
+            let lines = read.coming.map(line) + ["past"] + read.past.map(line) + [term.map { "\(scheduleDayString($0.first)) to \(scheduleDayString($0.last))" } ?? "no end"]
+            try? lines.joined(separator: "\n").write(toFile: args[i + 3], atomically: true, encoding: .utf8)
+            exit(0)
         }
         // `--selftest-import-ui <file> <yyyy-MM-dd> <folder>`: the window a successful upload shows
         // (the timetable and the classes it kept), then Schedule with the Show row. Nothing is written
@@ -2037,26 +2280,42 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let review = ScheduleReviewWindow()
             review.fill(slots: slots, source: url.lastPathComponent)
             review.dump(toText: out.appendingPathComponent("import.txt"), image: out.appendingPathComponent("import.png"))
+            review.onCorrect = { parseUploadedSchedule(loaded.text, from: day, nicknames: vocabNicknames(), classes: vocabClasses(), corrections: [$0]) }
             // Thursday 14:00 on the loose fixture is MATH101. A correction has to stick in the window.
             review.correct(day: 5, time: "14:00", course: "PHYS110", kind: "lecture")
             review.dump(toText: out.appendingPathComponent("edit.txt"), image: out.appendingPathComponent("edit.png"))
-            // What is saved when the class on Thursday at 14:00 is corrected, or taken out with nil.
-            func lines(_ week: [(weekday: Int, hour: Int, course: String, room: String)], _ course: String?, _ kind: String = "lecture", at newTime: String? = nil) -> String {
+            /// The correction that is kept, "what was wrong > what is right".
+            func saved(_ week: [(weekday: Int, hour: Int, course: String)], _ change: (ScheduleReviewWindow) -> String?) -> String {
                 let review = ScheduleReviewWindow()
                 var saved = "nothing"
-                review.onSave = { _, text in saved = text.replacingOccurrences(of: "\n", with: " | ") }
+                review.onCorrect = {
+                    saved = "\($0.wrong ?? "-") > \($0.right ?? "-")" + ($0.names?.contains("Choir") == true ? $0.newNames.map { ", now \($0[0])" } ?? ", in Choir" : "")
+                    return []
+                }
                 review.fill(slots: week.compactMap { c in
                     guard let start = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: c.hour, minute: 0, weekday: c.weekday), matchingPolicy: .nextTime) else { return nil }
-                    return ClassSlot(start: start, course: c.course, kind: "lecture", room: c.room, className: c.course, end: start.addingTimeInterval(3000))
+                    return ClassSlot(start: start, course: c.course, kind: "lecture", room: "Hall 1130", className: c.course == "MUS110" ? "Choir" : c.course, end: start.addingTimeInterval(3000))
                 }, source: "")
-                let refused = review.correct(day: 5, time: "14:00", course: course, kind: kind, newTime: newTime) != nil
-                return refused ? "refused, saved \(saved)" : saved
+                return change(review) == nil ? saved : "refused, saved \(saved)"
             }
-            let rooms = [(5, 14, "MATH101", "Hall 1130"), (6, 9, "PHYS110", "Chem Lab")]
-            let two = [(5, 14, "MATH101", ""), (5, 14, "CS110", ""), (4, 6, "PHYS110", "")]   // two at the same time, and one before 07:00
-            let corrected = [lines(rooms, "PHYS110", at: "15:00"), lines(two, nil), lines(two, "PHYS110"), lines(two, "MATH101", at: "14:00"),
-                             lines(two, "MATH101", at: "14"), lines(two, "PHYS110", "tutorial")]
+            // The class on Thursday at 14:00 is corrected, or taken out with nil.
+            func lines(_ week: [(weekday: Int, hour: Int, course: String)], _ course: String?, _ kind: String = "lecture", at newTime: String? = nil) -> String {
+                saved(week) { $0.correct(day: 5, time: "14:00", course: course, kind: kind, newTime: newTime) }
+            }
+            let two = [(5, 14, "MATH101"), (5, 14, "CS110"), (4, 6, "PHYS110")]   // two at the same time, and one before 07:00
+            let choir = [(5, 14, "MUS110")]   // "MUS 110 Concert Choir": its word list, Choir, has no code
+            let corrected = [lines(two, "PHYS110", at: "15:00"), lines(two, nil), lines(two, "PHYS110"), lines(two, "MATH101", at: "14:00"),
+                             lines(two, "MATH101", at: "14"), lines(two, "PHYS110", "tutorial"), lines(two, "MATH101", at: "6 am"),
+                             lines(two, "MATH-101-01"), lines(two, "MATH 1ZA3"), lines(two, "MATH101", at: " "),
+                             lines(choir, "MUS110", at: "15:00"), lines(choir, "PHYS110")]
             try? corrected.joined(separator: "\n").write(to: out.appendingPathComponent("edit-lines.txt"), atomically: true, encoding: .utf8)
+            // A class that was missed, on a day and at a time without a cell. Three of them cannot be read, one has no time.
+            let missed = [("Saturday", "9 am", "math 1300"), ("Thursday", "14:00", "BA 101"), ("Thursday", "14:00", "MATH101"), ("Monday", "10:00", "MATH101  Calculus"),
+                          ("Monday", "10:00", "Lab 101"), ("Monday", "10:00", " "), ("Monday", "", "MATH101"), ("Monday", "10:00", "calculus")]
+            // Choir has a word list without a code, and it is called something else there.
+            let added = missed.map { day, time, course in saved([(5, 14, "MATH101")]) { $0.addForTest(day, time, course) } }
+                + [saved([(5, 14, "MATH101"), (4, 9, "Choir")]) { $0.addForTest("Monday", "10:00", "Choir") }]
+            try? added.joined(separator: "\n").write(to: out.appendingPathComponent("add-lines.txt"), atomically: true, encoding: .utf8)
             // After the review window closes, Schedule still has to offer Show.
             uploadedName = url.lastPathComponent
             self.slots = slots
@@ -2124,6 +2383,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // `--selftest-transcript <json> <out>`: word start times a click in Lectures would seek to.
         if let i = args.firstIndex(of: "--selftest-transcript"), i + 2 < args.count {
             selftestTranscript(URL(fileURLWithPath: args[i + 1]), URL(fileURLWithPath: args[i + 2]))
+            exit(0)
+        }
+        // `--selftest-downloads <out>`: the order of the downloads, and what happens when one fails. Nothing is fetched.
+        if let i = args.firstIndex(of: "--selftest-downloads"), i + 1 < args.count {
+            runDownloadsSelftest(URL(fileURLWithPath: args[i + 1]))
             exit(0)
         }
         // `--selftest-math <out>`: spoken maths → LaTeX, and the notation Lectures would show.
@@ -2222,16 +2486,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         RecordHotKeyCenter.shared.applyFromDefaults()
         migrateLecternSupport()
         installLoginItem()
-        ensureRuntime()
-        if runtimeReady() {
-            let pipelineNotes = refreshPipelineAgents()
-            if status.isEmpty, !pipelineNotes.isEmpty { status = pipelineNotes.joined(separator: " ") }
-        }
-        decideOnboarding()
-        if let s = loadSetup(), s.completed {
-            downloadChosenModels(includeAccurate: false)
-            ensureAccurateTools(s)
-            downloadChosenModels(includeAccurate: true)
+        decideOnboarding()   // before the agents: a new install has no folder for them yet
+        if runtimeReady() { installPipeline() }
+        if loadSetup()?.completed == true {
+            // The model that names lectures comes right after these tools, so a first setup has not come to it yet.
+            downloads.naming = !accurateToolsReady()
+            startDownloads(savedPlan(), recheck: true)
         }
         startReminders(test: args.contains("--test-reminder"))
         startDraftWatch()
@@ -2242,45 +2502,223 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// A new Meetings folder gets the setup window. An install that already has recordings does not,
-    /// and neither does one that chose Not now and has recorded since: it still has to install the
-    /// accurate pass's tools. Set up… in the app opens it either way.
+    /// A new Mac gets the setup window, also when iCloud brought recordings from another one. An unfinished setup
+    /// comes back until something is recorded. After that the menu offers it.
     private func decideOnboarding() {
-        if let s = loadSetup() {
-            if s.completed { return }
-            if skippedSetupInUse(s) { seedExistingSetup() } else { openSetup(s) }
-            return
+        let saved = loadSetup()
+        switch setupAtLaunch(saved: saved, installed: lecternWasInstalled(workDir), used: folderIsKnown(saved) && recordingsOnDisk()) {
+        case .finished: break
+        case .existing: seedExistingSetup()
+        case .asks: openSetup(saved ?? Setup())
+        case .waits: downloadForUnfinishedSetup()
         }
-        if meetingsHaveRecordings(workDir) {
-            seedExistingSetup()
-            return
-        }
-        openSetup(Setup())
     }
 
-    private func openSetup(_ s: Setup, more: Bool = false, tour: Bool = false) {
-        onboarding.onFinish = { [unowned self] chosen in self.finishSetup(chosen) }
-        onboarding.onPrepareDownloads = { [unowned self] chosen in self.beginSetupDownloads(chosen) }
-        onboarding.readDownloadStatus = { [unowned self] chosen in self.setupDownloadStatus(chosen) }
-        onboarding.onClosed = { [unowned self] in self.setupDownloads = nil }
-        // Until Start, the file says setup is not finished, so the next launch opens this window again.
-        if !s.completed { writeSetup(s) }
-        // The Models page can have changed the pair since setup.json was written.
+    /// Someone said where recordings go, or a transcriber works there already. Until then nothing looks into that
+    /// folder: in iCloud Drive and Documents that is the moment macOS asks, and the page that explains it comes first.
+    private func folderIsKnown(_ s: Setup?) -> Bool {
+        s?.meetingsDir.isEmpty == false || !launchAgentEnv("meeting-transcriber", "MEETINGS_DIR").isEmpty
+    }
+
+    /// Nobody has said where class times come from: no upload, no Google sign-in, and macOS has never been asked
+    /// about the calendar. Start with none. macOS asks when someone picks the calendar, not over the first launch.
+    /// An update makes macOS forget what it was told, so class times that were read before count as an answer too.
+    private func startWithoutSchedule(neverAsked: Bool = EKEventStore.authorizationStatus(for: .event) == .notDetermined) {
+        guard neverAsked, loadUpload() == nil, !googleCalendarConnected(workDir: workDir),
+              !FileManager.default.fileExists(atPath: slotsFile.path) else { return }
+        scheduleCleared = true
+        UserDefaults.standard.set(true, forKey: "scheduleIsNew")   // and nobody cleared one
+    }
+
+    private func openSetup(_ s: Setup, _ wanted: OnboardingWindow.Kind = .setup) {
+        // The questions are open already, and the answers so far stay. So does a page that waits for macOS.
+        if setupOpen, (asksNow && !s.completed) || onboarding.busy {
+            NSApp.activate(ignoringOtherApps: true)
+            onboarding.window.makeKeyAndOrderFront(nil)
+            return
+        }
+        setupOpen = true
         var now = s
+        // After Not now the walkthrough plays too, and leaves the answers open.
+        let asks = !s.completed && !(wanted == .tour && s.notNow == true)
+        if asks {
+            savedThere = s.folderOpen == true
+            folderPending = savedThere || !folderIsKnown(s)
+            startWithoutSchedule()
+            // iCloud Drive is the choice to start with only where there is one.
+            if s.meetingsDir.isEmpty, s.save == "icloud", !iCloudDriveOn() { now.save = "local" }
+            // Someone changed the jobs by hand, and setup was never finished. The answers go into those jobs, so they start from them.
+            if s.host.isEmpty { now.host = accurateHost() }
+            let when = launchAgentEnv("meeting-transcriber", "TRANSCRIBE_WHEN")
+            if s.when == "soon", when == "plugged" || when == "overnight" { now.when = when }
+            if now.host.isEmpty, s.overnight == "leave", nightHours() == "0 0" {   // that is never
+                now.overnight = "skip"
+                now.accurateModel = "off"   // Draft only, unless a pair was picked on the Models page
+            }
+            writeSetup(now)   // the file says setup is not finished, so the next launch opens this window again
+            downloadForUnfinishedSetup()
+        }
+        // The Models page can have changed the pair since setup.json was written.
         if let saved = savedModelChoice() {
             now.fastModel = saved.fast
             now.accurateModel = saved.accurate
             now.modelLevel = saved.level ?? ""
         }
-        onboarding.present(now, more: more, tour: tour)
+        onboarding.present(now, asks ? .first : wanted)
+    }
+
+    private func setupClosed() {
+        setupOpen = false
+        // A folder that was tried and not used after all.
+        if let tried = setupFolder, !sameFolder(tried.dir, meetingsDir) { removeMadeFolders(tried.made) }
+        setupFolder = nil
+        guard var s = loadSetup(), !s.completed else { return }
+        // Not now still leaves a Lectern that records and transcribes, in the folder it starts with.
+        moveFromBeforeTheQuestion(s)
+        s.notNow = true
+        let start = folderPending
+        if start { s = withFolderInUse(s) }
+        s.folderOpen = nil
+        writeSetup(s)
+        folderIsChosen()
+        if start, runtimeReady() { installPipeline() }
+    }
+
+    /// Nobody has chosen the folder in use. The file says which it is all the same, or turning iCloud Drive on or off
+    /// would move the app and leave the transcriber and the recordings behind.
+    private func withFolderInUse(_ s: Setup) -> Setup {
+        var s = s
+        s.save = isInICloudDrive(meetingsDir) ? "icloud" : "local"
+        s.meetingsDir = meetingsDir.standardizedFileURL.path
+        return s
+    }
+
+    /// An import has filled the Inbox of `folder`, the recordings folder when it began.
+    func imported(into folder: URL) {
+        savedBeforeSetup()
+        moveWaiting(from: folder)
+    }
+
+    /// A recording is in the Inbox, and setup isn't finished: now there is something to fetch a draft's files for. While
+    /// the first question is open, the next launch would not know of that recording, so the file says where it is.
+    private func savedBeforeSetup() {
+        guard let s = loadSetup(), !s.completed else { return }
+        if folderPending {
+            savedThere = true
+            var kept = withFolderInUse(s)
+            kept.folderOpen = true
+            writeSetup(kept)
+        }
+        downloadForUnfinishedSetup()
+    }
+
+    /// All that a recording can still wait for is a download.
+    private func folderIsChosen() {
+        folderPending = false
+        unsay(Self.whenAnswered, waitsForDownload ? Self.whenDownloaded : "")
+    }
+
+    /// Continue on the folder page. Making the folder is where macOS asks about Documents, iCloud Drive or a disk,
+    /// so that happens off the main thread and the page waits. `now`: a first setup uses the folder from here on.
+    /// Later, Set up… only learns whether it can, and changes it with Save.
+    private func useSetupFolder(_ chosen: Setup, now: Bool, _ done: @escaping (String?) -> Void) {
+        let dir = resolvedMeetingsDirectory(normalizedSetup(chosen))
+        // The folder in use isn't tried again. Its disk may be unplugged, and the model can be changed all the same.
+        guard now || !sameFolder(dir, meetingsDir) else { done(nil); return }
+        // Its folders would be taken for classes there.
+        if (dir.resolvingSymlinksInPath().path + "/").hasPrefix(inbox.resolvingSymlinksInPath().path + "/") {
+            done("Choose a folder outside Lectern's Inbox.")
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let (made, problem) = makeMeetingsFolders(dir)
+            DispatchQueue.main.async {
+                if let problem {
+                    removeMadeFolders(made)
+                    done(problem)
+                    return
+                }
+                var left: [URL] = []
+                if let last = self.setupFolder, !sameFolder(last.dir, dir) {
+                    left = last.made
+                    removeMadeFolders(left)
+                    self.setupFolder = nil
+                }
+                self.setupFolder = (dir, (self.setupFolder?.made ?? []) + made)
+                if now {
+                    let old = self.mayLook ? meetingsDir : dir
+                    var s = chosen
+                    s.meetingsDir = dir.path
+                    s.folderOpen = nil
+                    writeSetup(s)
+                    self.folderIsChosen()
+                    setMeetingsDirectory(dir)
+                    for agent in ["meeting-transcriber", "meeting-transcriber.nightly"] where launchAgentEnv(agent, "MEETINGS_DIR") != dir.path {
+                        patchLaunchAgent(agent, updates: ["MEETINGS_DIR": dir.path], inbox: inbox)
+                    }
+                    if runtimeReady() { self.installPipeline() }
+                    self.folderChanged(from: old, left)
+                    self.moveFromBeforeTheQuestion(chosen)
+                    self.statusWindowCache?.noteChange()
+                }
+                done(nil)
+            }
+        }
+    }
+
+    /// Version 0.0.18 saved in iCloud Drive before anyone had answered, and its setup.json doesn't say so. Not looked for until
+    /// there is an answer, because macOS may ask about iCloud Drive then.
+    private func moveFromBeforeTheQuestion(_ s: Setup) {
+        guard s.notNow == nil, FileManager.default.fileExists(atPath: iCloudMeetingsDirectory().path) else { return }
+        moveWaiting(from: iCloudMeetingsDirectory())
+    }
+
+    /// One after the other: a folder that is changed twice gets everything the first move is still copying.
+    private let moves = DispatchQueue(label: "Lectern.moves", qos: .userInitiated)
+
+    /// The folder has changed, and the jobs with it. What was recorded so far stays in the old one, and is not missing because of that.
+    private func folderChanged(from old: URL, _ made: [URL] = []) {
+        if !sameFolder(old, meetingsDir) { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "folderSince") }
+        moveWaiting(from: old, made)
+    }
+
+    /// What waits in `old` comes along to the folder in use. `made` are folders there that this setup made. They go too, once
+    /// they are empty.
+    private func moveWaiting(from old: URL, _ made: [URL] = []) {
+        let new = meetingsDir
+        guard !sameFolder(old, new) else { return }
+        moves.async {
+            let left = takeAlong(from: old, to: new)
+            DispatchQueue.main.async {
+                if !sameFolder(old, meetingsDir) {
+                    // The words of the last lecture. Its transcript is made in the new folder, and nothing takes them away here.
+                    if self.livePublished.map({ sameFolder($0.deletingLastPathComponent(), old) }) != true { removeLiveWords(old.appendingPathComponent("live-draft.json")) }
+                    removeMadeFolders(made)
+                }
+                switch left {
+                case 0?: break
+                case nil: self.status = "Could not look for waiting recordings and word lists in \(iCloudDisplayPath(old)), because its disk is not connected."
+                case 1?: self.status = "Could not move 1 recording. It is still in \(iCloudDisplayPath(old))."
+                case let n?: self.status = "Could not move \(n) recordings. They are still in \(iCloudDisplayPath(old))."
+                }
+                kickDraftAgent()
+                self.statusWindowCache?.noteChange()
+            }
+        }
+    }
+
+    /// Until the models are chosen: Lectern's own tools, and what a draft needs once there is something to transcribe.
+    /// Someone who has picked a model on the Models page gets that one.
+    private func downloadForUnfinishedSetup() {
+        var plan = savedPlan()
+        if savedModelChoice() == nil { plan.upTo = isRecording || (mayLook && recordingsOnDisk()) ? .draft : .tools }
+        startDownloads(plan)
     }
 
     @objc private func showSetup() { openSetup(loadSetup() ?? Setup()) }
-    /// Settings → Rerun onboarding…. Plays the walkthrough even after setup is finished.
-    @objc private func showOnboardingTour() {
-        openSetup(loadSetup() ?? Setup(), tour: true)
-    }
-    @objc private func showMoreSettings() { openSetup(loadSetup() ?? Setup(), more: true) }
+    /// Help → How Lectern works, and Settings → Rerun onboarding…. Only the walkthrough.
+    @objc private func showOnboardingTour() { openSetup(loadSetup() ?? Setup(), .tour) }
+    @objc private func showMoreSettings() { openSetup(loadSetup() ?? Setup(), .more) }
     @objc private func showAdvanced() { advancedWindow.show() }
 
     /// Settings → Factory reset…. Asks first, then puts every choice back to a new install.
@@ -2307,6 +2745,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func applyFactoryReset() {
         _ = factoryResetLectern()
+        // A Mac that was never asked about its calendar starts without class times again, and isn't asked by a reset.
+        startWithoutSchedule()
+        if scheduleCleared, var s = loadSetup() {
+            s.schedule = "later"
+            writeSetup(s)
+        }
         asked = [:]
         slots = []
         pastSlots = []
@@ -2325,400 +2769,124 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // in Application Support/Lectern/runtime, downloads the models the current choice needs, and
     // installs the accurate pass's tools (mlx-audio) when that pass runs on this Mac.
 
-    /// Fetch Lectern's private Python and ffmpeg if this copy does not have them yet.
-    private func ensureRuntime() {
-        guard !runtimeReady() else { return }
-        runtimeInstallFailed = false
-        _ = runInstaller(pipelineDir.appendingPathComponent("install-runtime.sh"), done: { [unowned self] ok in
-            self.runtimeInstallFailed = !ok
-            if ok {
-                let notes = refreshPipelineAgents()
-                if self.status.isEmpty, !notes.isEmpty { self.status = notes.joined(separator: " ") }
-                if let pending = self.setupDownloads {
-                    self.continueSetupDownloads(pending)
-                } else {
-                    self.downloadChosenModels(includeAccurate: false)
-                }
-            } else if self.status.isEmpty {
-                self.status = "Lectern's private Python and ffmpeg did not install: see the log."
-            }
-        })
-    }
-
-    /// mlx-audio with Cohere Transcribe 2 in Application Support/Lectern/venv, as install-accurate.sh leaves it.
-    private var accurateToolsReady: Bool {
-        let lib = lecternSupportDir.appendingPathComponent("venv/lib")
-        let versions = (try? FileManager.default.contentsOfDirectory(atPath: lib.path)) ?? []
-        return versions.contains {
-            FileManager.default.fileExists(atPath: lib.appendingPathComponent("\($0)/site-packages/mlx_audio/stt/models/cohere_asr_v2").path)
-        }
-    }
-
-    @discardableResult
-    private func ensureAccurateTools(_ s: Setup) -> [String] {
-        guard s.accurateModel != "off", normalizedSetup(s).host.isEmpty, !accurateToolsReady else { return [] }
-        accurateToolsFailed = false
-        let started = runInstaller(pipelineDir.appendingPathComponent("install-accurate.sh"), done: { [unowned self] ok in
-            self.accurateToolsFailed = !ok
-            self.status = ok ? "" : "The accurate pass's tools did not install: see the log. Lectern tries again at the next launch."
-            if ok { self.downloadChosenModels(includeAccurate: true) }
-        })
-        return started ? ["Installing the accurate pass's tools in the background (a few minutes). Drafts work meanwhile."] : []
-    }
-
-    /// Download the draft, speaker labels, and (when asked) the accurate model for the current choice.
-    func downloadChosenModels(includeAccurate: Bool) {
-        guard env["LAUNCH_AGENTS_DIR"] == nil, runtimeReady() else { return }
-        modelDownloadAccurate = modelDownloadAccurate || includeAccurate
-        if modelDownload != nil {
-            modelDownloadAgain = true
-            return
-        }
-        let script = modelsScript()
-        guard FileManager.default.fileExists(atPath: script.path) else { return }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: runtimePython())
-        var args = [script.path, "download"]
-        if !modelDownloadAccurate { args.append("--draft") }
-        // Set up… saves its pair at Start. Until then the downloader is told which models to fetch.
-        if let s = setupDownloads {
-            args += ["--fast", s.fastModel, "--accurate", s.accurateModel, "--host", normalizedSetup(s).host]
-        }
-        p.arguments = args
-        p.currentDirectoryURL = lecternSupportDir
-        var e = env
-        e["PATH"] = pipelinePATH()
-        e["LECTERN_SUPPORT"] = lecternSupportDir.path
-        e["MODEL_CATALOG"] = modelCatalogURL().path
-        e["MODEL_CONFIG"] = modelChoiceURL().path
-        e["FLUIDAUDIO_BIN"] = fluidBinary()
-        e["VENV_PYTHON"] = venvPython()
-        e["DIARIZER"] = currentDiarizer()
-        e["ACCURATE_HOST"] = accurateHost()
-        e["HF_HUB_DISABLE_TELEMETRY"] = "1"
-        p.environment = e
-        if !FileManager.default.fileExists(atPath: logURL.path) { FileManager.default.createFile(atPath: logURL.path, contents: nil) }
-        if let log = try? FileHandle(forWritingTo: logURL) {
-            log.seekToEndOfFile()
-            p.standardOutput = log
-            p.standardError = log
-        }
-        p.terminationHandler = { proc in
-            DispatchQueue.main.async {
-                self.modelDownload = nil
-                self.downloadReading = nil   // from before the last files landed
-                self.modelDownloadFailed = proc.terminationStatus != 0
-                if proc.terminationStatus != 0, self.status.isEmpty {
-                    self.status = "A model did not download: see the log. Lectern tries again at the next launch."
-                }
-                if self.modelDownloadAgain {
-                    self.modelDownloadAgain = false
-                    let again = self.modelDownloadAccurate
-                    self.modelDownloadAccurate = false
-                    self.downloadChosenModels(includeAccurate: again)
-                } else {
-                    self.modelDownloadAccurate = false
-                }
-            }
-        }
-        do {
-            try p.run()
-            modelDownload = p
-            modelDownloadFailed = false
-        } catch {
-            modelDownloadFailed = true
-            if status.isEmpty { status = "A model did not download: see the log." }
-        }
-    }
-
-    /// The pair on the Models page, or the one recommended for this Mac, where Set up… has none yet.
-    private func withModelDefaults(_ chosen: Setup) -> Setup {
-        var s = chosen
-        guard s.fastModel.isEmpty || s.accurateModel.isEmpty else { return s }
-        let saved = savedModelChoice()
-        let rec = loadModelCatalog().map { recommendedPair($0, host: normalizedSetup(s).host) }
-        if s.fastModel.isEmpty { s.fastModel = saved?.fast ?? rec?.fast ?? "cohere-nano" }
-        if s.accurateModel.isEmpty { s.accurateModel = saved?.accurate ?? rec?.accurate ?? "cohere2" }
-        return s
-    }
-
-    /// Set up… fetches Python, ffmpeg, the models, and the accurate-pass tools. Start saves the choice.
-    private func beginSetupDownloads(_ chosen: Setup) {
-        // Quitting here keeps the answers so far, and the next launch comes back to this window.
-        if !chosen.completed { writeSetup(chosen) }
-        let s = withModelDefaults(chosen)
-        setupDownloads = s
-        runtimeInstallFailed = false
-        modelDownloadFailed = false
-        accurateToolsFailed = false
-        ensureRuntime()
-        continueSetupDownloads(s)
-    }
-
-    private func continueSetupDownloads(_ s: Setup) {
-        guard runtimeReady() else { return }
-        let notes = refreshPipelineAgents()
+    /// The library's folders and the agents that work in it. While the first Set up… is open nobody has said where
+    /// that is, and making it early left an empty Meetings folder in iCloud Drive whatever the answer was.
+    private func installPipeline(_ install: () -> [String] = refreshPipelineAgents) {
+        guard !folderPending else { return }
+        let new = launchAgentEnv("meeting-transcriber", "MEETINGS_DIR").isEmpty
+        let notes = install()
         if status.isEmpty, !notes.isEmpty { status = notes.joined(separator: " ") }
-        downloadChosenModels(includeAccurate: false)
-        if s.accurateModel != "off", normalizedSetup(s).host.isEmpty {
-            _ = ensureAccurateTools(s)
-            if accurateToolsReady { downloadChosenModels(includeAccurate: true) }
-        } else {
-            downloadChosenModels(includeAccurate: true)
-        }
+        // New agents have the defaults. What was chosen before there were any, in Set up…, More settings… or Advanced
+        // settings…, reaches them now.
+        if new, let s = loadSetup(), !s.meetingsDir.isEmpty { patchAgents(s) }
     }
 
-    private func needsLocalAccurate(_ s: Setup) -> Bool {
-        s.accurateModel != "off" && normalizedSetup(s).host.isEmpty
+    /// The agents run on Lectern's Python, so they are written when it is here. Another machine for the overnight pass is
+    /// read from its agent, so the plan can be a different one now.
+    private func toolsArrived(_ install: () -> [String] = refreshPipelineAgents) {
+        if status == noPythonYet { status = "" }
+        installPipeline(install)
+        if loadSetup()?.completed == true { startDownloads(savedPlan()) }
     }
 
-    /// What the Set up… download page shows. Required files must be ready before Start.
-    private func setupDownloadStatus(_ chosen: Setup) -> SetupDownloadStatus {
-        let s = withModelDefaults(chosen)
-        let runtimeOK = runtimeReady()
-        let draftId = resolvedDraftModelId(s.fastModel)
-        let reading = readDownloads(s, draftId: draftId)
-        let runtimeWorking = installer != nil && !runtimeOK
-        let runtimeState: SetupDownloadState = runtimeOK ? .ready : (runtimeInstallFailed ? .failed : (runtimeWorking || installer != nil ? .working : .waiting))
-        let runtimeProgress = runtimeState == .working ? (file: reading?.runtimeFile ?? "", bytes: reading?.runtimeBytes ?? 0) : (file: "", bytes: Int64(0))
-        var items = [
-            SetupDownloadItem(id: "runtime", title: "Python and ffmpeg",
-                              detail: runtimeOK ? "In Lectern's folder" : "Private tools for transcription",
-                              state: runtimeState,
-                              bytes: runtimeProgress.bytes,
-                              currentFile: runtimeProgress.file),
-        ]
-        let models = runtimeOK ? reading?.models : nil
-        let draftReady = models?.fastReady == true
-        let speakersReady = models?.diarizerReady == true
-        let downloading = modelDownload != nil
-        let draftState: SetupDownloadState = !runtimeOK ? .waiting : (draftReady ? .ready : (modelDownloadFailed ? .failed : (downloading ? .working : .waiting)))
-        let speakersState: SetupDownloadState = !runtimeOK ? .waiting : (speakersReady ? .ready : (modelDownloadFailed ? .failed : (downloading && draftReady ? .working : .waiting)))
-        items.append(SetupDownloadItem(
-            id: "draft", title: "Draft model",
-            detail: catalogModelName(kind: "fast", id: s.fastModel),
-            state: draftState,
-            sizeMB: catalogDownloadSizeMB(id: "draft", fast: draftId, accurate: s.accurateModel),
-            bytes: draftState == .working ? reading?.draftBytes ?? 0 : 0,
-            currentFile: draftState == .working ? catalogModelName(kind: "fast", id: draftId) : ""))
-        let speakerName = currentDiarizer() == "nemotron" ? "Nemotron" : "Pyannote"
-        items.append(SetupDownloadItem(
-            id: "speakers", title: "Speaker labels",
-            detail: speakerName,
-            state: speakersState,
-            bytes: speakersState == .working ? reading?.speakerBytes ?? 0 : 0,
-            currentFile: speakersState == .working ? "\(speakerName) speaker labels" : ""))
-        if needsLocalAccurate(s) {
-            let toolsOK = accurateToolsReady
-            let toolsWorking = installer != nil && runtimeOK && !toolsOK
-            let toolsState: SetupDownloadState = !runtimeOK ? .waiting : (toolsOK ? .ready : (accurateToolsFailed ? .failed : (toolsWorking ? .working : .waiting)))
-            items.append(SetupDownloadItem(
-                id: "accurate-tools", title: "Accurate pass tools",
-                detail: "mlx-audio for the overnight reread",
-                state: toolsState,
-                bytes: toolsState == .working ? reading?.toolsBytes ?? 0 : 0,
-                currentFile: toolsState == .working ? "mlx-audio" : ""))
-            let accurateReady = models?.accurateReady == true
-            let accurateState: SetupDownloadState = !toolsOK ? .waiting : (accurateReady ? .ready : (modelDownloadFailed ? .failed : (downloading && speakersReady && modelDownloadAccurate ? .working : .waiting)))
-            items.append(SetupDownloadItem(
-                id: "accurate", title: "Accurate model",
-                detail: catalogModelName(kind: "accurate", id: s.accurateModel),
-                state: accurateState,
-                sizeMB: catalogDownloadSizeMB(id: "accurate", fast: s.fastModel, accurate: s.accurateModel),
-                bytes: accurateState == .working ? reading?.accurateBytes ?? 0 : 0,
-                currentFile: accurateState == .working ? catalogModelName(kind: "accurate", id: s.accurateModel) : ""))
-        } else {
-            items.append(SetupDownloadItem(id: "accurate-tools", title: "Accurate pass tools",
-                                          detail: s.accurateModel == "off" ? "The accurate pass is off" : "The accurate pass runs on another machine",
-                                          state: .skipped))
-            items.append(SetupDownloadItem(id: "accurate", title: "Accurate model",
-                                          detail: s.accurateModel == "off" ? "The accurate pass is off" : "The accurate pass runs on another machine",
-                                          state: .skipped))
-        }
-        let required = items.filter { $0.state != .skipped }
-        let failed = required.contains { $0.state == .failed }
-        // Files can look finished while the downloader still has some to fetch or check.
-        let ready = modelDownload == nil && required.allSatisfy { $0.state == .ready }
-        let working = modelDownload != nil || reading == nil || required.contains { $0.state == .working }
-        let summary: String
-        if failed {
-            summary = "A download did not finish. Check the network, then try again. Details are in the log."
-        } else if ready {
-            summary = "Everything Lectern needs is on this Mac."
-        } else if let line = downloadWorkingSummary(items) {
-            summary = line
-        } else if !runtimeOK {
-            summary = "Fetching Python and ffmpeg first. The models follow."
-        } else {
-            summary = "Downloading the models this Mac will use. Keep Lectern open until this finishes."
-        }
-        return SetupDownloadStatus(items: items, ready: ready, failed: failed, working: working, summary: summary)
+    /// Something may be waiting for it, from this launch or an earlier one.
+    private func draftModelArrived() {
+        unsay(Self.whenDownloaded)
+        if mayLook, inboxRecordings(known: [])?.isEmpty == false { kickDraftAgent() }
     }
 
-    private func downloadWorkingSummary(_ items: [SetupDownloadItem]) -> String? {
-        let active = items.filter { $0.state == .working }
-        guard !active.isEmpty else { return nil }
-        if active.count > 1 {
-            return "Downloading \(active.map(\.title).joined(separator: " and ")). Keep Lectern open until this finishes."
-        }
-        let item = active[0]
-        var line = "Downloading \(item.title)"
-        if !item.currentFile.isEmpty, item.currentFile != item.title {
-            line += ": \(item.currentFile)"
-        } else if !item.detail.isEmpty {
-            line += ": \(item.detail)"
-        }
-        if let mb = item.sizeMB, mb > 0, item.bytes > 0 {
-            line += " · \(formatDownloadBytes(item.bytes)) of \(formatDiskMB(mb))"
-        } else if item.bytes > 0 {
-            line += " · \(formatDownloadBytes(item.bytes))"
-        }
-        line += ". Keep Lectern open until this finishes."
-        return line
+    private static let whenDownloaded = "It is transcribed when the downloads are done."
+    private static let whenAnswered = "It is transcribed when you have chosen where recordings go."
+    private var waitsForDownload: Bool { downloads.plan != nil && !downloads.draftsReady }
+    /// What the recording that was just saved waits for, or nil when it is transcribed now.
+    private var waitsFor: String? { folderPending ? Self.whenAnswered : waitsForDownload ? Self.whenDownloaded : nil }
+
+    /// Takes that out of what the app said last. It can go on: "(stopped because the lid was closed)".
+    private func unsay(_ sentence: String, _ instead: String = "") {
+        if !instead.isEmpty { status = status.replacingOccurrences(of: sentence, with: instead) }
+        else if status.hasSuffix(sentence) { status = "" }
+        else { status = status.replacingOccurrences(of: " " + sentence, with: "") }
     }
 
-    /// What is on disk so far. Asking models.py and adding up folders takes a tenth of a second or
-    /// more, so it runs off the main thread and the page shows the last answer.
-    private struct DownloadReading {
-        var pair: String
-        var models: ModelReadyFlags?
-        var runtimeFile = "", runtimeBytes: Int64 = 0
-        var draftBytes: Int64 = 0, speakerBytes: Int64 = 0, toolsBytes: Int64 = 0, accurateBytes: Int64 = 0
+    /// Why the accurate pass did not start when someone asked for it, once a model is chosen or what was missing has come.
+    func unsaySkipped() {
+        if status.hasPrefix("Accurate pass skipped") || status.hasPrefix("Accurate pass is off") { status = "" }
     }
 
-    private func readDownloads(_ s: Setup, draftId: String) -> DownloadReading? {
-        let host = normalizedSetup(s).host
-        let pair = [s.fastModel, s.accurateModel, host].joined(separator: "\n")
-        if !readingDownloads {
-            readingDownloads = true
-            let asked = modelDownload
-            let runtimeOK = runtimeReady()
-            let tools = needsLocalAccurate(s) && !accurateToolsReady
-            DispatchQueue.global(qos: .userInitiated).async {
-                var r = DownloadReading(pair: pair)
-                if runtimeOK {
-                    r.models = self.readModelDownloadStatus(fast: s.fastModel, accurate: s.accurateModel, host: host)
-                    r.draftBytes = setupFolderBytes(fluidAudioModelsDir().appendingPathComponent(draftModelFolder(draftId)))
-                    r.speakerBytes = self.speakerLabelBytes()
-                    if tools { r.toolsBytes = setupFolderBytes(lecternSupportDir.appendingPathComponent("venv")) }
-                    r.accurateBytes = self.accurateModelBytes(s.accurateModel)
-                } else {
-                    (r.runtimeFile, r.runtimeBytes) = self.runtimeDownloadProgress()
-                }
-                DispatchQueue.main.async {
-                    self.readingDownloads = false
-                    // A download that ended meanwhile makes this answer old.
-                    if self.modelDownload === asked { self.downloadReading = r }
-                }
-            }
-        }
-        return downloadReading?.pair == pair ? downloadReading : nil
+    /// Fetch what `plan` needs, in the background. A test copy (LAUNCH_AGENTS_DIR) downloads nothing.
+    /// `anyNetwork`: someone picked it just now, so it comes over a hotspot too.
+    private func startDownloads(_ plan: DownloadPlan, recheck: Bool = false, anyNetwork: Bool = false) {
+        unsaySkipped()
+        guard env["LAUNCH_AGENTS_DIR"] == nil else { return }
+        downloads.want(plan, recheck: recheck, anyNetwork: anyNetwork)
     }
 
-    private func runtimeDownloadProgress() -> (file: String, bytes: Int64) {
-        let cache = runtimeDir().appendingPathComponent("cache")
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: cache.path)) ?? []).sorted()
-        if let part = names.first(where: { $0.hasSuffix(".part") }) {
-            let url = cache.appendingPathComponent(part)
-            let size = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-            return (String(part.dropLast(5)), size)
-        }
-        let bytes = setupFolderBytes(runtimeDir())
-        if bytes > 0 { return ("Python and ffmpeg", bytes) }
-        return ("Python and ffmpeg", 0)
+    /// The saved pair, as the pipeline reads it. Start and the Models page write it.
+    private func savedPlan() -> DownloadPlan {
+        let saved = savedModelChoice(), catalog = loadModelCatalog()
+        return DownloadPlan(fast: saved?.fast ?? catalog?.defaultFast ?? "cohere-nano",
+                            accurate: saved?.accurate ?? catalog?.defaultAccurate ?? "cohere2", host: accurateHost())
     }
 
-    private func speakerLabelBytes() -> Int64 {
-        let root = fluidAudioModelsDir()
-        let folders = currentDiarizer() == "nemotron"
-            ? ["nemotron-3-diarization", "nemotron-3-diarization-coreml"]
-            : ["speaker-diarization", "speaker-diarization-coreml"]
-        return folders.reduce(0) { $0 + setupFolderBytes(root.appendingPathComponent($1)) }
+    /// Download what the current choice needs, after the Models page changed it. An overnight model comes over a hotspot
+    /// only when it was the one that was picked.
+    func downloadChosenModels(overnight: Bool) {
+        startDownloads(savedPlan(), recheck: true, anyNetwork: overnight)
     }
 
-    private func accurateModelBytes(_ id: String) -> Int64 {
-        guard let repo = loadModelCatalog()?.accurate.first(where: { $0.id == id })?.mlx, !repo.isEmpty else { return 0 }
-        let folder = "models--" + repo.replacingOccurrences(of: "/", with: "--")
-        return setupFolderBytes(huggingFaceHubDir().appendingPathComponent(folder))
+    /// How far they are, for the line under the walkthrough.
+    private func setupDownloads() -> SetupDownloads {
+        if env["LAUNCH_AGENTS_DIR"] != nil { return SetupDownloads(ready: true) }
+        let held = downloads.stoppedBy == .metered
+        return SetupDownloads(part: downloads.current, ready: downloads.allReady, draftsReady: downloads.draftsReady,
+                              failed: downloads.stoppedBy != nil && !held, held: held, line: downloads.line(exact: true))
     }
 
-    private func catalogModelName(kind: String, id: String) -> String {
-        guard let catalog = loadModelCatalog() else { return id }
-        if kind == "fast" { return catalog.fast.first { $0.id == id }?.name ?? id }
-        return catalog.accurate.first { $0.id == id }?.name ?? id
-    }
-
-    private struct ModelReadyFlags {
-        var fastReady = false
-        var diarizerReady = false
-        var accurateReady = false
-    }
-
-    private func readModelDownloadStatus(fast: String, accurate: String, host: String) -> ModelReadyFlags {
-        let result = runModelsPy(["status", "--json", "--fast", fast, "--accurate", accurate,
-                                  "--diarizer", currentDiarizer(), "--host", host])
-        guard result.ok, let obj = result.json else { return ModelReadyFlags() }
-        return ModelReadyFlags(
-            fastReady: obj["fast_ready"] as? Bool ?? false,
-            diarizerReady: obj["diarizer_ready"] as? Bool ?? false,
-            accurateReady: obj["accurate_ready"] as? Bool ?? false)
-    }
-
-    /// Runs install-accurate.sh from this app, its output into the log; after the one running, if any.
-    /// False if the script is missing, already waiting, or this is a test copy (LAUNCH_AGENTS_DIR set).
-    private func runInstaller(_ url: URL, done: @escaping (Bool) -> Void) -> Bool {
-        guard env["LAUNCH_AGENTS_DIR"] == nil, FileManager.default.isExecutableFile(atPath: url.path) else { return false }
-        if installer?.arguments?.first == url.path || queuedInstalls.contains(where: { $0.0 == url }) { return false }
-        if installer != nil {
-            queuedInstalls.append((url, done))
-            return true
-        }
-        return startInstaller(url, done: done)
-    }
-
-    private func startInstaller(_ url: URL, done: @escaping (Bool) -> Void) -> Bool {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = [url.path]
-        p.currentDirectoryURL = lecternSupportDir
-        var e = env
-        e["PATH"] = pipelinePATH()
-        e["LECTERN_SUPPORT"] = lecternSupportDir.path
-        p.environment = e
-        if !FileManager.default.fileExists(atPath: logURL.path) { FileManager.default.createFile(atPath: logURL.path, contents: nil) }
-        if let log = try? FileHandle(forWritingTo: logURL) {
-            log.seekToEndOfFile()
-            p.standardOutput = log
-            p.standardError = log
-        }
-        p.terminationHandler = { proc in
-            let ok = proc.terminationStatus == 0
-            DispatchQueue.main.async {
-                self.installer = nil
-                done(ok)
-                while !self.queuedInstalls.isEmpty {
-                    let (next, then) = self.queuedInstalls.removeFirst()
-                    if self.startInstaller(next, done: then) { break }
-                    then(false)
-                }
-            }
-        }
-        do { try p.run() } catch { return false }
-        installer = p
-        return true
-    }
-
-    private func finishSetup(_ chosen: Setup) -> [String] {
+    /// The questions are answered. Everything is applied here, and what is still missing downloads by itself.
+    private func finishSetup(_ chosen: Setup, _ kind: OnboardingWindow.Kind) -> [String] {
+        let before = loadSetup(), folder = meetingsDir, pair = savedModelChoice()
         var s = normalizedSetup(chosen)
         s.completed = true
-        var notes = refreshPipelineAgents()
-        notes += applySetup(s, attemptWake: s.overnight == "wake")
-        setupDownloads = nil
-        notes += ensureAccurateTools(s)
-        downloadChosenModels(includeAccurate: true)
-        UserDefaults.standard.set(s.schedule == "calendar", forKey: "reminderOn")
+        // The first setup doesn't ask where class times come from. More settings… then shows Not yet.
+        if kind == .first, scheduleCleared { s.schedule = "later" }
+        // Nothing changed. Settings → Models can have changed the pair since setup.json was written.
+        if kind != .more, let pair, pair.fast == s.fastModel, pair.accurate == s.accurateModel, let before, before.completed, normalizedSetup(before) == s { return [] }
+        s.folderOpen = nil
+        writeSetup(s)   // first: the agents' folder and the next launch are read from it
+        folderIsChosen()
+        // Without its Python there is nothing to run yet. The agents follow when it has arrived.
+        var notes = runtimeReady() ? refreshPipelineAgents() : []
+        takeWordLists(from: folder, to: expandPath(s.meetingsDir))   // before applySetup writes new ones there
+        notes += applySetup(s)
+        folderChanged(from: folder)
+        if kind == .first { downloads.naming = true }
+        // Set up… closes, so nothing there could say that a model waits for another network.
+        startDownloads(savedPlan(), anyNetwork: kind == .setup && (pair?.fast != s.fastModel || pair?.accurate != s.accurateModel))
+        // Only an answer that changed. The Schedule page has its own switch for the reminder.
+        if kind == .more, s.schedule != before?.schedule {
+            UserDefaults.standard.set(s.schedule == "calendar", forKey: "reminderOn")
+            if s.schedule == "calendar", scheduleCleared {
+                scheduleCleared = false
+                fetchSchedule()
+            }
+        }
         NSApp.setActivationPolicy(.regular)
-        return notes
+        statusWindowCache?.noteChange()
+        guard kind == .first else { return notes }
+        if status.isEmpty { status = notes.joined(separator: " ") }   // the walkthrough goes on
+        return []
+    }
+
+    /// Downloads stop with the app. What has arrived stays, and the next launch goes on from there.
+    func applicationWillTerminate(_: Notification) {
+        downloads.stop()
+    }
+
+    /// Someone may come back from System Settings, where the calendar can be allowed.
+    func applicationDidBecomeActive(_: Notification) {
+        guard calendarWasRefused, !calendarRefused else { return }
+        calendarWasRefused = false
+        fetchSchedule()
     }
 
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -2757,14 +2925,23 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return try? JSONDecoder().decode(StoredUpload.self, from: data)
     }
 
+    /// The classes of an upload, with the corrections made on the lecture schedule: those to come, and those of this month and last month.
+    private func classes(of up: StoredUpload, now: Date = Date()) -> (coming: [ClassSlot], past: [ClassSlot]) {
+        let nicks = vocabNicknames(), codes = vocabClasses()
+        let first = up.startDate.flatMap(scheduleDay), last = up.endDate.flatMap(scheduleDay), corrections = up.corrections ?? []
+        return (uploadedScheduleSlots(up.text, from: now, nicknames: nicks, classes: codes, until: last, since: first, corrections: corrections),
+                uploadedPastSlots(up.text, now: now, nicknames: nicks, classes: codes, until: last, since: first, corrections: corrections))
+    }
+
     private func applySchedule(_ s: [ClassSlot], source: String, past: [ClassSlot]? = nil) {
         rememberPastSlots(extra: past)
         slots = s
         if let data = try? JSONEncoder().encode(s) { try? data.write(to: slotsFile, options: .atomic) }
         writeClassList(s)
         rememberPastSlots(extra: past, replace: past != nil)
-        let events = s.filter(\.isEvent).count
-        appendLog("record-reminder: \(s.count - events) classes\(events == 0 ? "" : ", \(events) events") in the next 14 days, from \(source)")
+        let soon = s.filter { $0.start < inTwoWeeks() }, events = soon.filter(\.isEvent).count
+        appendLog("record-reminder: \(soon.count - events) classes\(events == 0 ? "" : ", \(events) events") in the next 14 days, from \(source)"
+            + (soon.isEmpty ? s.first.map { ". The first is on \(stamp($0.start, "MMM d"))" } ?? "" : ""))
         statusWindowCache?.noteChange()
     }
 
@@ -2806,9 +2983,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if timetable.isEmpty { return { ClassScan() } }
         let first = UserDefaults.standard.object(forKey: "missedSince") == nil ? now
             : Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "missedSince"))
+        let folder = Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "folderSince"))   // long ago where it never changed
         let active: ActiveLecture? = isRecording && !notThisClass   // "New recording" made during a class is not a recording of it
             ? ActiveLecture(slot: recordingSlot, name: name, startedAt: startedAt ?? now) : nil
-        return { scanClasses(timetable: timetable, recordings: libraryRecordings(), now: now, since: first, active: active) }
+        return { scanClasses(timetable: timetable, recordings: libraryRecordings(), now: now, since: first, folderSince: folder, active: active) }
     }
 
     /// One name per class on the schedule, the name a recording is filed under.
@@ -2818,9 +2996,24 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Clear schedule: no class times at all (no reminders) until an upload, a paste or Use calendar.
+    /// Class times come from the Calendar app, and macOS was told not to let Lectern read it.
+    private var calendarRefused: Bool {
+        guard !scheduleCleared, uploadedName == nil, !googleCalendarConnected(workDir: workDir) else { return false }
+        if let test = env["LECTERN_TEST_CALENDAR"] { return test == "refused" }
+        return ![.notDetermined, .fullAccess].contains(EKEventStore.authorizationStatus(for: .event))
+    }
+
     private var scheduleCleared: Bool {
         get { UserDefaults.standard.bool(forKey: "scheduleCleared") }
         set { UserDefaults.standard.set(newValue, forKey: "scheduleCleared") }
+    }
+
+    /// Class times have a source from now on: a timetable, or a calendar. More settings… said Not yet until then.
+    private func scheduleFound() {
+        scheduleCleared = false
+        guard var s = loadSetup(), s.schedule == "later" else { return }
+        s.schedule = "calendar"
+        writeSetup(s)
     }
 
     @objc private func clearSchedule() {
@@ -2839,6 +3032,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         uploadedStart = nil
         uploadedEnd = nil
         scheduleCleared = true
+        UserDefaults.standard.removeObject(forKey: "scheduleIsNew")
         pastSlots = []
         scheduleReview?.window.close()
         applySchedule([], source: "nothing: the schedule was cleared", past: [])
@@ -2846,15 +3040,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func fetchSchedule() {
         if let up = loadUpload() {
-            let start = up.startDate.flatMap(scheduleDay)
-            let end = up.endDate.flatMap(scheduleDay)
-            let now = Date()
-            let s = uploadedScheduleSlots(up.text, from: now, nicknames: vocabNicknames(), classes: vocabClasses(), until: end, since: start)
-            let past = uploadedPastSlots(up.text, now: now, nicknames: vocabNicknames(), classes: vocabClasses(), until: end, since: start)
+            let read = classes(of: up)
             uploadedName = up.fileName
-            uploadedStart = start
-            uploadedEnd = end
-            applySchedule(s, source: "uploaded \(up.fileName)", past: past)
+            uploadedStart = up.startDate.flatMap(scheduleDay)
+            uploadedEnd = up.endDate.flatMap(scheduleDay)
+            applySchedule(read.coming, source: "uploaded \(up.fileName)", past: read.past)
             return
         }
         uploadedName = nil
@@ -2884,6 +3074,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 past = endedLookbackSlots(from: merged, now: today)
             } catch {
                 appendLog("record-reminder: could not read \(source) (\(error.localizedDescription))")
+                DispatchQueue.main.async {
+                    self.calendarWasRefused = self.calendarRefused
+                    self.statusWindowCache?.noteChange()
+                }
                 if !haveSchedule && canvasURL != nil {
                     // nothing cached yet: the course hub's timetable, which may not match the calendar
                     source = "the course hub's timetable"
@@ -2896,7 +3090,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 appendLog("record-reminder: keeping the last schedule (\(haveSchedule ? "cached" : "none yet"))")
                 return
             }
-            DispatchQueue.main.async { self.applySchedule(s, source: source, past: past) }
+            DispatchQueue.main.async {
+                // A timetable was added in the meantime, or the class times were cleared.
+                guard self.uploadedName == nil, !self.scheduleCleared else { return }
+                self.applySchedule(s, source: source, past: past)
+            }
         }
     }
 
@@ -2910,6 +3108,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func chooseSchedule() {
+        guard let url = pickSchedule() else { return }
+        importSchedule(from: url)
+    }
+
+    private func pickSchedule() -> URL? {
         let panel = NSOpenPanel()
         panel.title = "Class schedule"
         panel.message = "A photo, screenshot, PDF, or a calendar file (.ics, .csv, .json, .txt)."
@@ -2922,8 +3125,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         panel.allowedContentTypes = types
         NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        importSchedule(from: url)
+        return panel.runModal() == .OK ? panel.url : nil
     }
 
     @objc private func pasteSchedule() {
@@ -2980,11 +3182,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             dest = inbox.appendingPathComponent(name)
             n += 1
         }
+        let elsewhere = slot.map { !$0.isEvent && ensureClassVocab($0.className, course: $0.course, timetable: classNames()) } ?? false
         do {
             try fm.copyItem(at: url, to: dest)
-            if let slot { writeSlot(slot, beside: dest) }
-            status = "Saved \(dest.lastPathComponent) into the Inbox"
+            if let slot { writeSlot(slot, beside: dest, elsewhere: elsewhere) }
+            status = "Saved \(dest.lastPathComponent) into the Inbox" + (waitsFor.map { ". " + $0 } ?? "")
             appendLog("inbox: dropped \(url.lastPathComponent)")
+            savedBeforeSetup()
             kickDraftAgent()
             refresh()
             statusWindowCache?.noteChange()
@@ -3017,37 +3221,88 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// A timetable dropped on the walkthrough, or chosen there. `done` gets the classes it has, or nil when it
+    /// can't be used, which an alert has said by then.
+    private func importTimetable(_ url: URL, _ done: @escaping (SetupTimetable?) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let loaded = Result { try loadSchedule(at: url) }
+            DispatchQueue.main.async {
+                let name = url.lastPathComponent
+                switch loaded {
+                case .failure(let error):
+                    self.tell("Couldn't read \(name)", error.localizedDescription)
+                    done(nil)
+                case .success(let read):
+                    self.findClasses(read.text, read.boxes, read.image) { kept in
+                        if let problem = self.keepSchedule(kept, read: read.text, name: name) {
+                            self.tell(problem.title, problem.detail)
+                            done(nil)
+                        } else {
+                            // The week can still be open from the picture before this one.
+                            if let week = self.scheduleReview, week.window.isVisible {
+                                week.show(slots: self.slots, since: self.uploadedStart, until: self.uploadedEnd)
+                            }
+                            done(SetupTimetable(classes: self.classNames(), hasDates: url.pathExtension.lowercased() == "ics"))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// A parsed upload is kept and the lecture schedule opens. Start and end of classes are set there.
     private func finishImport(text: String, boxes: [OcrBox], name: String, image: CGImage? = nil) {
-        let nicks = vocabNicknames()
-        let classes = vocabClasses()
-        let parsed = uploadedScheduleSlots(text, from: Date(), nicknames: nicks, classes: classes, boxes: boxes, image: image)
-        if parsed.isEmpty {
+        findClasses(text, boxes, image) { kept in
+            if let problem = self.keepSchedule(kept, read: text, name: name) {
+                self.tell(problem.title, problem.detail)
+            } else {
+                self.showLectureSchedule()
+            }
+        }
+    }
+
+    /// The part of a timetable to keep, or nil without a class in it (timetableText). Off the main thread, because a
+    /// large picture takes seconds. `then` gets it on the main thread.
+    private func findClasses(_ text: String, _ boxes: [OcrBox], _ image: CGImage?, _ then: @escaping (String?) -> Void) {
+        let nicks = vocabNicknames(), classes = vocabClasses()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let kept = timetableText(text, boxes: boxes, image: image, from: Date(), nicknames: nicks, classes: classes)
+            DispatchQueue.main.async { then(kept) }
+        }
+    }
+
+    /// Use a timetable from now on. What was wrong with it, or nil. `text` is all that was read.
+    private func keepSchedule(_ kept: String?, read text: String, name: String) -> (title: String, detail: String)? {
+        guard let kept else {
             appendLog("record-reminder: upload \(name) had no classes. text: \(text.prefix(400))")
-            tell("No classes in \(name)", "Lectern looks for a course it knows — a code like MATH101, or a name from that class's @match: list — together with a start time. Labs, practicals, studios and tutorials you didn't ask to record are left out.")
-            return
+            if let last = lastLecture(in: text, before: Date(), nicknames: vocabNicknames(), classes: vocabClasses()) {
+                return ("The classes in \(name) are over", "The last one was on \(stamp(last, "MMMM d")). Import the timetable of your next term.")
+            }
+            return ("No classes in \(name)", "Lectern looks for a course code, such as MATH 101 or Math 101, or a name from a class's word list, next to a start time. Labs, practicals, studios, tutorials, seminars and workshops are left out. Try your school's .ics download, or a sharper screenshot of the whole week. Or type a line for each class, like Mon 10:00 MATH101, copy them, and click Paste schedule on the Schedule page.")
         }
-        let kept = storedScheduleText(text, boxes: boxes, from: Date(), nicknames: nicks, classes: classes, image: image)
-        let previous = loadUpload()
-        let firstDay = previous?.startDate.flatMap(scheduleDay)
-        let lastDay = previous?.endDate.flatMap(scheduleDay)
-        let slots = uploadedScheduleSlots(kept, from: Date(), nicknames: nicks, classes: classes, until: lastDay, since: firstDay)
-        if slots.isEmpty {
-            tell("No classes in that term", "The start or end of classes leaves no class on this schedule. Import again and widen those dates, or leave them unset.")
-            return
+        var previous = loadUpload()
+        // The dates of a term that is over are not those of the next timetable.
+        if let last = previous?.endDate.flatMap(scheduleDay), last < Calendar.current.startOfDay(for: Date()) { previous = nil }
+        var up = StoredUpload(fileName: name, text: kept, startDate: previous?.startDate, endDate: previous?.endDate)
+        var read = classes(of: up)
+        // Nor are those of this term the dates of a timetable that begins after it.
+        if read.coming.isEmpty, up.startDate != nil || up.endDate != nil {
+            up = StoredUpload(fileName: name, text: kept, startDate: nil, endDate: nil)
+            read = classes(of: up)
         }
-        let stored = StoredUpload(fileName: name, text: kept, startDate: firstDay.map(scheduleDayString), endDate: lastDay.map(scheduleDayString))
-        if let data = try? JSONEncoder().encode(stored) {
+        if read.coming.isEmpty {
+            return ("No classes in that term", "The start or end of classes leaves no class on this schedule. Import again and widen those dates, or leave them unset.")
+        }
+        if let data = try? JSONEncoder().encode(up) {
             try? data.write(to: uploadFile, options: .atomic)
         }
         UserDefaults.standard.set(true, forKey: "reminderOn")
-        scheduleCleared = false
+        scheduleFound()
         uploadedName = name
-        uploadedStart = firstDay
-        uploadedEnd = lastDay
-        let past = uploadedPastSlots(kept, now: Date(), nicknames: nicks, classes: classes, until: lastDay, since: firstDay)
-        applySchedule(slots, source: "uploaded \(name)", past: past)
-        showLectureSchedule()
+        uploadedStart = up.startDate.flatMap(scheduleDay)
+        uploadedEnd = up.endDate.flatMap(scheduleDay)
+        applySchedule(read.coming, source: "uploaded \(name)", past: read.past)
+        return nil
     }
 
     /// Reopen the imported lecture schedule: the week, corrections, and the start and end of classes.
@@ -3055,7 +3310,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let up = loadUpload() else { return }
         let review = scheduleReview ?? ScheduleReviewWindow()
         scheduleReview = review
-        review.onSave = { [unowned self] slots, text in self.saveCorrection(slots, text: text) }
+        review.onCorrect = { [unowned self] in try self.saveCorrection($0) }
         review.onTerm = { [unowned self] start, end in self.saveTerm(start: start, end: end) }
         review.present(slots: slots, source: up.fileName, since: uploadedStart, until: uploadedEnd)
     }
@@ -3068,30 +3323,40 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             scheduleReview?.present(slots: self.slots, source: up.fileName, since: uploadedStart, until: uploadedEnd)
             return
         }
-        let slots = parseUploadedSchedule(up.text, from: Date(), nicknames: vocabNicknames(), classes: vocabClasses(), until: end, since: start)
-        if slots.isEmpty {
+        up.startDate = start.map(scheduleDayString)
+        up.endDate = end.map(scheduleDayString)
+        let read = classes(of: up)
+        if read.coming.isEmpty {
             tell("No classes in that term", "The start or end of classes leaves no class on this schedule. Widen those dates, or leave them unset.")
             scheduleReview?.present(slots: self.slots, source: up.fileName, since: uploadedStart, until: uploadedEnd)
             return
         }
-        up.startDate = start.map(scheduleDayString)
-        up.endDate = end.map(scheduleDayString)
         if let data = try? JSONEncoder().encode(up) { try? data.write(to: uploadFile, options: .atomic) }
         uploadedStart = start
         uploadedEnd = end
-        let past = uploadedPastSlots(up.text, now: Date(), nicknames: vocabNicknames(), classes: vocabClasses(), until: end, since: start)
-        applySchedule(slots, source: "uploaded \(up.fileName)", past: past)
-        scheduleReview?.show(slots: slots, since: start, until: end)
+        applySchedule(read.coming, source: "uploaded \(up.fileName)", past: read.past)
+        if setupOpen { onboarding.timetableChanged(classNames()) }
+        scheduleReview?.show(slots: read.coming, since: start, until: end)
     }
 
-    /// A correction on the lecture schedule replaces the stored weekly lines, so the next read keeps it.
-    private func saveCorrection(_ slots: [ClassSlot], text: String) {
-        guard var up = loadUpload() else { return }
-        up.text = text
-        if let data = try? JSONEncoder().encode(up) { try? data.write(to: uploadFile, options: .atomic) }
-        let events = parseUploadedSchedule(up.text, from: Date(), nicknames: vocabNicknames(), classes: vocabClasses(), until: uploadedEnd, since: uploadedStart).filter(\.isEvent)
-        let past = uploadedPastSlots(up.text, now: Date(), nicknames: vocabNicknames(), classes: vocabClasses(), until: uploadedEnd, since: uploadedStart)
-        applySchedule((slots.filter { !$0.isEvent } + events).sorted { $0.start < $1.start }, source: "corrected \(up.fileName)", past: past)
+    /// A correction on the lecture schedule is kept beside the upload, so every later read has it too. The classes with it, or why it can't be kept.
+    private func saveCorrection(_ correction: ScheduleCorrection) throws -> [ClassSlot] {
+        guard var up = loadUpload() else { throw ScheduleReadError(message: "The timetable is no longer there. Import it again.") }
+        var correction = correction
+        if correction.wrong == nil, let term = addedTerm(up.text, now: Date(), nicknames: vocabNicknames(), classes: vocabClasses()) {
+            correction.first = scheduleDayString(term.first)
+            correction.last = scheduleDayString(term.last)
+        }
+        up.corrections = (up.corrections ?? []) + [correction]
+        let read = classes(of: up)
+        if correction.wrong == nil, Set(read.coming.map(weeklyKey)).isSubset(of: slots.map(weeklyKey)) {
+            throw ScheduleReadError(message: uploadedEnd.map { "The end of classes is \(stamp($0, "MMM d")), and there is no such lecture before that. Set a later end of classes first." }
+                ?? "The classes on this timetable end before there is another such lecture.")
+        }
+        try JSONEncoder().encode(up).write(to: uploadFile, options: .atomic)
+        applySchedule(read.coming, source: "corrected \(up.fileName)", past: read.past)
+        if setupOpen { onboarding.timetableChanged(classNames()) }
+        return read.coming
     }
 
     private func useCalendar() {
@@ -3099,14 +3364,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         uploadedName = nil
         uploadedStart = nil
         uploadedEnd = nil
-        scheduleCleared = false
+        scheduleFound()
         scheduleReview?.window.close()
         fetchSchedule()
     }
 
     private func showGoogleCalendar() {
         let window = googleLectures ?? GoogleLecturesWindow(workDir: workDir, classes: classNames())
-        window.onChange = { [weak self] in self?.fetchSchedule() }
+        window.onChange = { [weak self] in
+            guard let self else { return }
+            // Someone who signs in, or picks lectures there, wants class times.
+            if googleCalendarConnected(workDir: self.workDir) { self.scheduleFound() }
+            self.fetchSchedule()
+        }
         googleLectures = window
         window.present()
     }
@@ -3364,6 +3634,540 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         exit(0)
     }
 
+    /// What a new Mac goes through, with the code a launch runs and the buttons a person has. Three home folders with two
+    /// launches each, `finish` then `again`, `not-now` then `later`, and `quits` then `returns`, and `early` in a fourth.
+    /// <folder>/<part>.txt has a line per check, then "done".
+    private func selftestFirstLaunch(_ folder: URL, _ part: String) {
+        let fm = FileManager.default
+        let report = folder.appendingPathComponent("\(part).txt")
+        fm.createFile(atPath: report.path, contents: nil)
+        func say(_ line: String) {
+            guard let file = try? FileHandle(forWritingTo: report) else { return }
+            _ = try? file.seekToEnd()
+            try? file.write(contentsOf: Data((line + "\n").utf8))
+            try? file.close()
+        }
+        // Everything this writes has to be the copy's own: its preferences, its home folder, its background jobs.
+        guard let id = Bundle.main.bundleIdentifier, ["com.lectern.selftest.", "com.lectern.testbed."].contains(where: id.hasPrefix),
+              let own = env["CFFIXED_USER_HOME"],
+              sameFolder(home, URL(fileURLWithPath: own)),
+              env["LAUNCH_AGENTS_DIR"] != nil, setupFile.path.hasPrefix(home.path), workDir.path.hasPrefix(home.path) else {
+            say("FAILED this is not a copy with a home folder of its own")
+            return
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 60) {
+            say("FAILED still busy after a minute: an alert waits for an answer, or a step never ended")
+            exit(1)
+        }
+        let cloud = "Library/Mobile Documents/com~apple~CloudDocs", local = "Documents/Lectern"
+        let reallySynced = isSynced
+        isSynced = { _ in true }
+        func shows(_ text: String) -> Bool { onboarding.plainText().contains(text) }
+        func check(_ name: String, _ ok: Bool) {
+            say("\(ok ? "ok" : "FAILED") \(name)" + (ok ? "" : ": \(onboarding.plainText().replacingOccurrences(of: "\n", with: " | "))"))
+        }
+        /// The folder and the timetable are read off the main thread, and their answers come back to it.
+        func wait(_ done: () -> Bool) -> Bool {
+            let end = Date().addingTimeInterval(10)
+            while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+            return done()
+        }
+        func there(_ path: String) -> Bool { fm.fileExists(atPath: home.appendingPathComponent(path).path) }
+        /// Recordings go there, and the library's folders are there for them.
+        func savesIn(_ path: String) -> Bool {
+            sameFolder(meetingsDir, home.appendingPathComponent(path)) && meetingsFolders.allSatisfy { there("\(path)/\($0)") }
+        }
+        func recordings(_ path: String) -> [String] {
+            ((try? fm.contentsOfDirectory(atPath: home.appendingPathComponent(path + "/Inbox").path)) ?? []).filter { $0.hasSuffix(".m4a") }
+        }
+        var open: Bool { onboarding.window.isVisible }
+        /// Changes whenever one of these files is written, also with the same words in it.
+        func written() -> [String] {
+            [setupFile, modelChoiceURL(), uploadFile, slotsFile].map { url in
+                let now = try? fm.attributesOfItem(atPath: url.path)
+                return "\(url.lastPathComponent) \(now?[.systemFileNumber] ?? "none") \(now?[.modificationDate] ?? "")"
+            }
+        }
+        /// Record in the menu bar, a second of sound from a file, and Stop.
+        func record() -> String {
+            let tone = folder.appendingPathComponent("tone.m4a")
+            try? LectureAudioFile.writeTone(to: tone)
+            uitestFileMic = tone
+            recordFromMenu()
+            let started = isRecording ? name : "nothing"
+            let end = Date().addingTimeInterval(1.2)
+            _ = wait { Date() > end }
+            stop()
+            return started
+        }
+        /// Stands in for a download.
+        func shell(_ line: String) -> Process {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = ["-c", line]
+            return p
+        }
+        let goesAlong = "New recordings, and any still waiting, go in the new folder."
+        /// Version 0.0.18 was opened once, recorded in iCloud Drive, and setup was never finished.
+        func beforeTheQuestion(_ recordings: [String]) {
+            let into = home.appendingPathComponent(cloud + "/Meetings/Inbox")
+            for dir in [into, setupFile.deletingLastPathComponent()] { try? fm.createDirectory(at: dir, withIntermediateDirectories: true) }
+            for name in recordings { try? Data("x".utf8).write(to: into.appendingPathComponent(name)) }
+            try? Data(#"{"completed": false, "meetingsDir": "", "save": "icloud", "schedule": "calendar"}"#.utf8).write(to: setupFile)
+        }
+        let job = launchAgentsDir.appendingPathComponent("com.\(NSUserName()).meeting-transcriber.plist")
+        /// The draft's job as the app writes it, with the defaults.
+        func freshJob() -> [String] {
+            let fresh: NSDictionary = ["EnvironmentVariables": ["MEETINGS_DIR": meetingsDir.path, "TRANSCRIBE_WHEN": "soon"]]
+            fresh.write(to: job, atomically: true)
+            return []
+        }
+        func words(_ view: NSView?) -> String {
+            guard let view else { return "" }
+            return (view as? NSTextField)?.stringValue ?? view.subviews.map(words).joined(separator: " ")
+        }
+        func activityPage() -> String {
+            statusWindow().select(.activity)
+            return words(statusWindow().window.contentView)
+        }
+        var installs = 0
+        /// Whether the jobs can be made now. As every launch does, and once more when the downloads are done.
+        func makesJobs() -> Bool {
+            let before = installs
+            installPipeline { installs += 1; return [] }
+            return installs > before
+        }
+        let waitsHere = "Recordings are transcribed when you have chosen where they go."
+
+        switch part {
+        case "finish":
+            decideOnboarding()
+            check("a new Mac gets the first question", open && shows("Where should recordings go?") && shows("Not now"))
+            check("nothing is made before it is answered", !makesJobs()
+                  && !there(local) && !there(cloud + "/Meetings") && loadSetup()?.completed == false && savedModelChoice() == nil)
+            // The app that started this test may be allowed to read the calendar, and macOS counts that as an answer.
+            check("there are no class times, and macOS isn't asked for the calendar",
+                  scheduleCleared || EKEventStore.authorizationStatus(for: .event) != .notDetermined)
+            scheduleCleared = true
+            startReminders(test: false)
+            onboarding.pick("This Mac only")
+            onboarding.press("Continue")
+            check("the chosen folder is made, and only that one",
+                  wait { shows("Which model?") } && savesIn(local) && !there(cloud + "/Meetings"))
+            check("the jobs can be written, and setup isn't finished by then", makesJobs() && loadSetup()?.completed == false && loadSetup()?.save == "local")
+            onboarding.press("Continue")
+            let saved = loadSetup()
+            check("the second answer finishes it, and the walkthrough starts",
+                  shows("Add your timetable") && saved?.completed == true && saved?.schedule == "later" && savedModelChoice()?.accurate == saved?.accurateModel)
+
+            UserDefaults.standard.set(false, forKey: "reminderOn")
+            let now = Date(), day = DateFormatter()
+            day.locale = Locale(identifier: "en_US_POSIX")
+            day.dateFormat = "yyyyMMdd'T'HHmm'00'"
+            func lecture(_ course: String, _ start: Date) -> String {
+                "BEGIN:VEVENT\nSUMMARY:\(course)H1 LEC0101\nDTSTART;TZID=\(TimeZone.current.identifier):\(day.string(from: start))\n"
+                    + "RRULE:FREQ=WEEKLY;COUNT=3\nLOCATION:Hall 1130\nEND:VEVENT\n"
+            }
+            let week = folder.appendingPathComponent("week.ics")
+            let running = max(Calendar.current.startOfDay(for: now), now.addingTimeInterval(-300))   // since last week, and nobody recorded that one
+            try? ("BEGIN:VCALENDAR\n" + lecture("MATH101", Calendar.current.date(byAdding: .day, value: -7, to: running) ?? running)
+                + lecture("PHYS110", now.addingTimeInterval(86_400)) + "END:VCALENDAR\n").write(to: week, atomically: true, encoding: .utf8)
+            let taken = onboarding.stage?.take(.file(week)) == true
+            check("a timetable dropped on the first scene is read",
+                  taken && wait { shows("Your classes are in") } && shows("MATH101 and PHYS110.") && classNames() == ["MATH101", "PHYS110"])
+            check("the reminder is on, More settings… knows, and no other window came up",
+                  UserDefaults.standard.bool(forKey: "reminderOn") && loadSetup()?.schedule == "calendar" && scheduleReview == nil)
+            onboarding.press("Check the week…")
+            let first = words(scheduleReview?.window.contentView)
+            let other = folder.appendingPathComponent("other.ics")
+            try? ("BEGIN:VCALENDAR\n" + lecture("CHEM110", now.addingTimeInterval(86_400)) + "END:VCALENDAR\n").write(to: other, atomically: true, encoding: .utf8)
+            _ = onboarding.stage?.take(.file(other))
+            let follows = wait { shows("CHEM110.") } && words(scheduleReview?.window.contentView).contains("CHEM110")
+            _ = onboarding.stage?.take(.file(week))
+            check("the week that is open follows the next timetable", first.contains("MATH101") && !first.contains("CHEM110") && follows
+                  && wait { shows("MATH101 and PHYS110.") } && !words(scheduleReview?.window.contentView).contains("CHEM110"))
+            // Tomorrow's class is corrected there and back, and one is added and taken out, each followed by what a later launch reads.
+            let calendar = loadUpload()?.text, tomorrow = slots.first { $0.course == "PHYS110" }?.start ?? now
+            let weekday = Calendar.current.component(.weekday, from: tomorrow), at = stamp(tomorrow, "HH:mm")
+            func after(_ change: (ScheduleReviewWindow) -> String?) -> String {
+                let problem = scheduleReview.map(change) ?? "no window"
+                fetchSchedule()
+                return problem ?? "\(classNames().joined(separator: " ")), \(slots.count)" + (loadUpload()?.text == calendar ? "" : ", another text")
+            }
+            let corrected = after { $0.correct(day: weekday, time: at, course: "chem 110", kind: "lecture") }, told = shows("CHEM110 and MATH101.")
+            let steps = [after { $0.correct(day: weekday, time: at, course: "PHYS110", kind: "lecture") }, after { $0.addForTest(weekdayName(weekday), "23:59", "CS110") },
+                         after { $0.correct(day: weekday, time: "23:59", course: nil, kind: "lecture") }]
+            check("a correction there is kept beside the calendar, and the walkthrough knows: \(corrected); \(steps.joined(separator: "; "))",
+                  corrected == "CHEM110 MATH101, 4" && told && steps == ["MATH101 PHYS110, 4", "CS110 MATH101 PHYS110, 6", "MATH101 PHYS110, 4"])
+            // This calendar has an end, and a class without a code has only the name of its word list.
+            let list = vocabDir.appendingPathComponent("Heat.txt")
+            try? FileManager.default.createDirectory(at: list.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? "@match: Thermo\n".write(to: list, atomically: true, encoding: .utf8)
+            let named = [after { $0.addForTest(weekdayName(weekday), "23:58", "Thermo") }, after { $0.correct(day: weekday, time: "23:58", course: nil, kind: "lecture") }]
+            try? FileManager.default.removeItem(at: list)
+            check("a class without a code can be added to a calendar that has an end: \(named.joined(separator: "; "))", named == ["Heat MATH101 PHYS110, 6", "MATH101 PHYS110, 4"])
+            scheduleReview?.window.close()
+
+            let started = record()
+            let file = recordings(local).first ?? "", stem = String(file.dropLast(4))
+            let slot = (try? JSONSerialization.jsonObject(with: Data(contentsOf: inbox.appendingPathComponent("\(stem).slot.json")))) as? [String: Any]
+            check("Record starts at once, for the class that is on: \(started), \(file)",
+                  started == "MATH101" && recordings(local).count == 1 && stem.hasSuffix(" MATH101") && slot?["class"] as? String == "MATH101")
+            check("and the class has its word list from the first recording", there(local + "/Vocab/MATH101.txt") && !there(local + "/Vocab/PHYS110.txt"))
+            onboarding.press("Skip tour")
+            check("Skip tour closes the walkthrough and opens Lectern", !open && !setupOpen && statusWindowCache?.window.isVisible == true)
+            check("the empty folders are still there", savesIn(local))
+            let menu = menuDump()
+            check("the menu has the classes, and nothing left to set up", menu.contains("Record for class\n  MATH101") && !menu.contains("Finish setting up"))
+
+        case "again":
+            decideOnboarding()
+            startReminders(test: false)
+            check("the next launch asks nothing", !open && !setupOpen)
+            check("and still has the folder and the classes", savesIn(local) && recordings(local).count == 1 && classNames() == ["MATH101", "PHYS110"] && !slots.isEmpty)
+            UserDefaults.standard.set(false, forKey: "reminderOn")
+            let before = written()
+            showSetup()
+            check("Set up… starts with the answers there are", open && onboarding.setup.save == "local" && shows("Cancel"))
+            onboarding.press("Continue")
+            check("Save with nothing changed writes nothing", wait { shows("Which model?") } && onboarding.press("Save") && !open && written() == before)
+            showOnboardingTour()
+            check("the replay asks for no timetable where there is one", open && shows("Change yours on the Schedule page.") && onboarding.stage?.onFile == nil)
+            for _ in 0..<4 { onboarding.press("Continue") }
+            check("and writes nothing", onboarding.press("Done") && !open && written() == before)
+
+            showSetup()
+            onboarding.pick("iCloud Drive")
+            onboarding.press("Continue")
+            check("another folder is tried before it is saved", wait { shows("Which model?") } && there(cloud + "/Meetings/Inbox") && savesIn(local))
+            onboarding.cancel()
+            check("and gone again after Esc", !open && !there(cloud + "/Meetings") && savesIn(local) && written() == before)
+            showSetup()
+            onboarding.setup.save = "folder"
+            onboarding.setup.meetingsDir = inbox.appendingPathComponent("Fall").path
+            onboarding.press("Continue")
+            check("a folder in the Inbox is refused", shows("Choose a folder outside Lectern's Inbox.") && !there(local + "/Inbox/Fall"))
+            onboarding.cancel()
+            let waiting = recordings(local), beside = "Inbox/\(waiting.first?.dropLast(4) ?? "none").slot.json", moved = cloud + "/Meetings"
+            let lecture = "Processed/MATH101/2026-12-01 10.00 MATH101.m4a"
+            /// A file with a line in it, in a recordings folder.
+            func put(_ path: String, _ text: String = "") {
+                let file = home.appendingPathComponent(path)
+                try? fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? text.write(to: file, atomically: true, encoding: .utf8)
+            }
+            put("\(local)/\(lecture)")
+            for text in ["Calc_transcript.docx", "Lecture 5_transcript.csv"] { put("\(local)/Inbox/\(text)") }
+            let failed = "Failed/2026-11-30 09.00 MATH101"
+            for ending in ["m4a", "marks.json"] { put("\(local)/\(failed).\(ending)") }
+            UserDefaults.standard.set(1.0, forKey: "missedSince")
+            let wereMissed = classScan()().missed.count
+            showSetup()
+            let quiet = !shows(goesAlong)
+            onboarding.pick("iCloud Drive")
+            check("the page says what another folder means for the recordings there are", quiet && shows(goesAlong))
+            onboarding.press("Continue")
+            _ = wait { shows("Which model?") }
+            onboarding.pick("Draft only")
+            onboarding.press("Save")
+            check("Save moves on to the new folder, and takes along what still waits, with what belongs to it",
+                  !open && savesIn(moved) && loadSetup()?.save == "icloud" && wait { recordings(moved) == waiting }
+                      && recordings(local).isEmpty && there("\(moved)/\(beside)") && !there("\(local)/\(beside)") && there(moved + "/Vocab/MATH101.txt"))
+            check("the text of an import comes too, whatever its name",
+                  ["Calc_transcript.docx", "Lecture 5_transcript.csv"].allSatisfy { there("\(moved)/Inbox/\($0)") && !there("\(local)/Inbox/\($0)") })
+            check("what is transcribed stays", there("\(local)/\(lecture)") && !there("\(moved)/\(lecture)"))
+            check("a recording that failed comes too, for Activity shows only those of the folder in use",
+                  ["m4a", "marks.json"].allSatisfy { there("\(moved)/\(failed).\($0)") && !there("\(local)/\(failed).\($0)") })
+            check("the classes until now are not missed, though the new folder has no recording of them, and an old one that failed",
+                  wereMissed > 0 && classScan()().missed.isEmpty)
+            let changed = UserDefaults.standard.double(forKey: "folderSince")
+            UserDefaults.standard.set(Date().timeIntervalSince1970 + 86_400, forKey: "folderSince")
+            check("nor does the change hide any while the clock says that it is still to come", classScan()().missed.count == wereMissed)
+            UserDefaults.standard.set(changed, forKey: "folderSince")
+            check("the model changed too, and the reminder stays off",
+                  loadSetup()?.accurateModel == "off" && savedModelChoice()?.accurate == "off" && !UserDefaults.standard.bool(forKey: "reminderOn"))
+            // Settings → Models takes an overnight model, and Set up… goes back to what setup.json still says.
+            writeModelChoice(fast: loadSetup()?.fastModel ?? "", accurate: "cohere2", level: nil)
+            showSetup()
+            onboarding.press("Continue")
+            let other = wait { shows("Which model?") } && onboarding.setup.accurateModel == "cohere2"
+            onboarding.pick("Draft only")
+            onboarding.press("Save")
+            check("a model picked in Set up… is used, also after another one was picked in Settings", other && !open && savedModelChoice()?.accurate == "off")
+
+            // Word lists from course files, chosen long ago in More settings…, and lists written by hand since.
+            let mine = "@match: MATH101, Calc\nsqueeze theorem\n", third = "Lectures"
+            put(moved + "/Vocab/MATH101.txt", mine)
+            put(moved + "/Vocab/Reading group.txt", "@noclass\n")
+            put(moved + "/Inbox/2026-12-02 09.00 MATH101.m4a")
+            put(moved + "/Inbox/2026-12-02 09.00 MATH101.slot.json", "{}")
+            put(third + "/Inbox/2026-12-02 09.00 MATH101.m4a", "another one")
+            if var s = loadSetup() {
+                s.useWordBank = true
+                s.classes = [SetupClass(name: "MATH101", match: "Calculus")]
+                s.save = "folder"
+                s.meetingsDir = home.appendingPathComponent(third).path
+                status = ""
+                _ = finishSetup(s, .setup)
+            }
+            let theirs = try? String(contentsOf: home.appendingPathComponent(third + "/Vocab/MATH101.txt"), encoding: .utf8)
+            check("another folder gets the lists there are, not new ones", theirs == mine && there(third + "/Vocab/Reading group.txt"))
+            put("Others/Vocab/Chess.txt", "@match: Chess\n")
+            takeWordLists(from: meetingsDir, to: home.appendingPathComponent("Others"))
+            check("a folder with lists of its own gets no others", !there("Others/Vocab/MATH101.txt") && !there("Others/Vocab/Reading group.txt"))
+            check("a recording whose name is taken stays with its files, and that is said",
+                  wait { status == "Could not move 1 recording. It is still in iCloud Drive/Meetings." }
+                      && recordings(third).contains(waiting[0]) && recordings(moved) == ["2026-12-02 09.00 MATH101.m4a"] && there(moved + "/Inbox/2026-12-02 09.00 MATH101.slot.json"))
+            let gone = "/Volumes/\(UUID().uuidString)/Meetings"
+            moveWaiting(from: URL(fileURLWithPath: gone))
+            check("so is a disk that is not connected",
+                  wait { status == "Could not look for waiting recordings and word lists in \(gone), because its disk is not connected." })
+            for n in 1...300 { put("\(third)/Inbox/2026-12-03 09.00 Part \(n).m4a") }
+            let all = recordings(third).count
+            for next in ["Fourth", "Fifth"] {
+                guard var s = loadSetup() else { break }
+                s.meetingsDir = home.appendingPathComponent(next).path
+                _ = finishSetup(s, .setup)
+            }
+            check("a folder changed twice in a row gets what the first change is still moving",
+                  wait { recordings("Fifth").count == all } && recordings("Fourth").isEmpty && recordings(third).isEmpty)
+
+            // A disk with room for one of two recordings.
+            let image = folder.appendingPathComponent("small.dmg"), disk = home.appendingPathComponent("Small")
+            func hdiutil(_ arguments: String...) -> Bool {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+                p.arguments = arguments + ["-quiet"]
+                guard (try? p.run()) != nil else { return false }
+                p.waitUntilExit()
+                return p.terminationStatus == 0
+            }
+            try? fm.createDirectory(at: disk, withIntermediateDirectories: true)
+            let mounted = hdiutil("create", "-size", "2m", "-fs", "HFS+", "-volname", "Small", image.path)
+                && hdiutil("attach", "-nobrowse", "-mountpoint", disk.path, image.path)
+            let long = String(repeating: "long ", count: 1_000_000)
+            for (name, text) in [("Short", "short"), ("Long", long)] {
+                for ending in ["m4a", "slot.json", "marks.json"] { put("Full/Inbox/\(name).\(ending)", ending == "m4a" ? text : "{}") }
+            }
+            put("Full/Inbox/Slides.m4a", "short")
+            put("Full/Inbox/Slides.marks.json", "{}")
+            put("Full/Inbox/Slides.slides/deck.pdf", long)
+            let free = freeDiskBytes(at: disk)
+            let stayed = takeAlong(from: home.appendingPathComponent("Full"), to: disk.appendingPathComponent("Meetings"))
+            func inboxOf(_ path: String) -> [String] { ((try? fm.contentsOfDirectory(atPath: home.appendingPathComponent(path + "/Inbox").path)) ?? []).sorted() }
+            let (kept, went) = (inboxOf("Full"), inboxOf("Small/Meetings"))
+            if mounted { _ = hdiutil("detach", "-force", disk.path) }
+            check("a recording that a disk has no room for keeps its marks and its class, and so does one whose slides don't fit: \(mounted ? "" : "no disk, ")\(kept), \(went)",
+                  mounted && stayed == 2 && kept == ["Long.m4a", "Long.marks.json", "Long.slot.json", "Slides.m4a", "Slides.marks.json", "Slides.slides"]
+                      && went == ["Short.m4a", "Short.marks.json", "Short.slot.json"])
+            check("the room on another disk than the startup disk is known: \(free)", mounted && (500_000...2_000_000).contains(free))
+
+            // A folder that has lists of other classes gets the one a recording was made for, unless it knows that class.
+            for (name, course) in [("Biology", "BIOL1107"), ("Algebra", "MATH220"), ("Chess", "Chess")] {
+                put("Own/Vocab/\(name).txt", "@match: \(name), \(course)\nfrom the old folder\n")
+                put("Own/Inbox/2026-12-04 09.00 \(name).m4a")
+                put("Own/Inbox/2026-12-04 09.00 \(name).slot.json", #"{"class": "\#(name)", "course": "\#(course)"}"#)
+            }
+            put("Others/Vocab/Linear.txt", "@match: MATH220\n")
+            takeAlong(from: home.appendingPathComponent("Own"), to: home.appendingPathComponent("Others"))
+            let lists = ((try? fm.contentsOfDirectory(atPath: home.appendingPathComponent("Others/Vocab").path)) ?? []).sorted()
+            let chess = try? String(contentsOf: home.appendingPathComponent("Others/Vocab/Chess.txt"), encoding: .utf8)
+            check("a folder with lists of other classes gets that of a class it doesn't know: \(lists)",
+                  lists == ["Biology.txt", "Chess.txt", "Linear.txt"] && chess == "@match: Chess\n" && recordings("Others").count == 3 && recordings("Own").isEmpty)
+
+            // What the main window says about a download, and what quitting does to it.
+            downloads.toolsReady = { true }
+            downloads.onDisk = { _, _, _ in 0 }
+            downloads.freeBytes = { .max }
+            downloads.isMetered = { false }
+            downloads.command = { _, _, _ in shell("exit 75") }
+            status = "Saved “a.m4a”. " + Self.whenDownloaded
+            downloads.want(DownloadPlan(fast: "cohere-nano"))
+            check("what stops a download is said under the last recording", wait { downloads.trouble != nil }
+                  && statusWindow().live().message == status + "\nWaiting for the network to download what transcripts need.")
+            downloads.command = { _, _, _ in shell("true") }
+            downloads.retryNow()
+            check("and nothing is said any more when the model is here", wait { downloads.allReady } && statusWindow().live().message.isEmpty)
+            status = "Saved “b.m4a”. \(Self.whenDownloaded) (stopped because the lid was closed)"
+            draftModelArrived()
+            check("only the part about the download goes", status == "Saved “b.m4a”. (stopped because the lid was closed)")
+            status = ""
+            downloads.isMetered = { true }
+            downloads.overnightToolsReady = { true }
+            downloads.want(DownloadPlan(fast: "cohere-nano", accurate: "cohere2"))
+            let held = wait { downloads.stoppedBy == .metered } && statusWindow().downloadWaits() && statusWindow().live().message.hasPrefix("The overnight model waits")
+            statusWindow().select(.activity)
+            check("Activity says that a model waits, where Run now would find none", words(statusWindow().window.contentView).contains("The overnight model waits, because this Mac is on a hotspot"))
+            let waits = accurateModelWaits
+            let groq = CloudClient(id: "c", name: "Groq", kind: "openai", baseURL: "https://127.0.0.1", model: "whisper-large-v3", language: "")
+            saveCloudStore(CloudStore(accurate: groq.id, clients: [groq]))
+            statusWindow().select(.activity)
+            check("a cloud service that does the pass waits for no model", waits && !accurateModelWaits && !words(statusWindow().window.contentView).contains("The overnight model waits"))
+            saveCloudStore(.empty)
+            status = "Accurate pass skipped: its model is not on this Mac"
+            statusWindow().onDownloadNow()
+            check("a model that waits for another network than a hotspot comes when asked", held && wait { downloads.allReady } && !statusWindow().downloadWaits())
+            check("and that the pass was skipped without it is not said any more: \(status)", status.isEmpty)
+            downloads.command = { _, _, _ in shell("sleep 67") }
+            downloads.want(DownloadPlan(fast: "v2"))
+            let busy = downloads.running == .draft
+            applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+            check("a download stops when Lectern quits", busy && wait { downloads.running == nil } && downloads.plan == nil)
+
+        case "not-now":
+            // Version 0.0.18 made its folder where iCloud Drive would be.
+            isSynced = reallySynced
+            beforeTheQuestion(["2026-12-01 10.00 Meeting.m4a"])
+            setMeetingsDirectory(initialMeetingsDirectory())
+            decideOnboarding()
+            check("without iCloud Drive the first choice is this Mac", open && shows("iCloud Drive is turned off on this Mac.") && onboarding.setup.save == "local")
+            onboarding.press("Not now")
+            check("and what version 0.0.18 recorded there comes out of that folder", wait { recordings(local).count == 1 } && recordings(cloud + "/Meetings").isEmpty)
+            for file in ["Library/Mobile Documents", local + "/Inbox/2026-12-01 10.00 Meeting.m4a"] { try? fm.removeItem(at: home.appendingPathComponent(file)) }
+            let left = loadSetup()
+            check("Not now leaves setup unfinished, with a folder in the file, and the jobs can be made",
+                  !open && left?.completed == false && left?.notNow == true && left?.folderOpen == nil && makesJobs() && left?.meetingsDir == home.appendingPathComponent(local).path && savedModelChoice() == nil)
+            check("the menu offers the rest", menuDump().hasPrefix("Finish setting up Lectern…"))
+            let cleared = scheduleCleared
+            scheduleCleared = true
+            func today() -> String { statusWindow().select(.today); return words(statusWindow().window.contentView) }
+            let before = today()
+            UserDefaults.standard.set(15, forKey: "reminderMinutes")
+            let after = today()
+            UserDefaults.standard.removeObject(forKey: "reminderMinutes")
+            scheduleCleared = cleared
+            check("Today says when the reminder comes, as it is set now", before.contains("No timetable yet") && !before.contains("15 minutes into a class") && after.contains("15 minutes into a class"))
+            let started = record()
+            check("Record works without an answer: \(started)", started == "Meeting" && recordings(local).count == 1)
+            _ = saveAdvanced(["SETTLE_SECONDS": "90"])
+            status = noPythonYet
+            check("Activity says why Run now did nothing", activityPage().contains(noPythonYet))
+            toolsArrived(freshJob)
+            check("that Python is missing is not said any more when it is here", status.isEmpty)
+            check("Advanced settings… from before there were jobs reach them", launchAgentEnv("meeting-transcriber", "SETTLE_SECONDS") == "90")
+            try? fm.removeItem(at: job)
+
+        case "later":
+            // iCloud Drive was turned on in between.
+            decideOnboarding()
+            check("after a recording the questions don't come back by themselves", !open && !setupOpen && loadSetup()?.completed == false)
+            check("and the folder is the one with the recording in it",
+                  there(cloud) && sameFolder(meetingsDir, home.appendingPathComponent(local)) && recordings(local).count == 1)
+            rebuild()
+            let night = launchAgentsDir.appendingPathComponent("com.\(NSUserName()).meeting-transcriber.nightly.plist")
+            (["EnvironmentVariables": ["ACCURATE_HOST": "lab@gpu"]] as NSDictionary).write(to: night, atomically: true)
+            (["EnvironmentVariables": ["TRANSCRIBE_WHEN": "overnight"]] as NSDictionary).write(to: job, atomically: true)
+            let offer = item.menu?.items.first { $0.title == "Finish setting up Lectern…" }
+            if let offer, let action = offer.action { NSApp.sendAction(action, to: offer.target, from: offer) }
+            check("the menu opens them again, with that folder", open && shows("Where should recordings go?") && onboarding.setup.save == "local")
+            let waiting = recordings(local)
+            onboarding.pick("iCloud Drive")
+            let told = shows(goesAlong)
+            onboarding.press("Continue")
+            check("another folder is said to take the recording along, and does",
+                  told && wait { shows("Which model?") && recordings(cloud + "/Meetings") == waiting } && recordings(local).isEmpty)
+            status = "Accurate pass skipped: no model is chosen yet. Choose Finish setting up Lectern… in the menu bar."
+            onboarding.press("Continue")
+            check("a pass that was skipped because no model was chosen says so no longer", !status.contains("skipped"))
+            check("and they can be finished",
+                  shows("Add your timetable") && loadSetup()?.completed == true && savesIn(cloud + "/Meetings") && !menuDump().contains("Finish setting up"))
+            check("jobs that were changed by hand keep their GPU machine and when they run", accurateHost() == "lab@gpu"
+                  && launchAgentEnv("meeting-transcriber", "TRANSCRIBE_WHEN") == "overnight" && loadSetup()?.host == "lab@gpu")
+            for file in [night, job] { try? fm.removeItem(at: file) }
+            // More settings… before the tools had arrived, so before there was a job to tell.
+            if var s = loadSetup() {
+                s.when = "plugged"
+                writeSetup(s)
+            }
+            toolsArrived(freshJob)
+            check("what was chosen before the jobs were there reaches them", launchAgentEnv("meeting-transcriber", "TRANSCRIBE_WHEN") == "plugged")
+
+        case "early":
+            // Lectern 0.0.18 read the calendar on its first launch, and setup was never finished.
+            try? fm.createDirectory(at: workDir, withIntermediateDirectories: true)
+            try? Data("[]".utf8).write(to: slotsFile)
+            scheduleCleared = false
+            startWithoutSchedule(neverAsked: true)
+            let kept = !scheduleCleared
+            try? fm.removeItem(at: slotsFile)
+            startWithoutSchedule(neverAsked: true)
+            check("a calendar that was read before an update stays the source of class times", kept && scheduleCleared)
+            decideOnboarding()
+            check("nothing is said about recordings while there are none", open && !shows(goesAlong))
+            /// A text without a recording, imported as Integrations does it.
+            func text(_ name: String) -> String {
+                let export = home.appendingPathComponent("Export \(name)")
+                try? fm.createDirectory(at: export, withIntermediateDirectories: true)
+                try? "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nToday we do related rates.\n".write(to: export.appendingPathComponent("\(name).vtt"), atomically: true, encoding: .utf8)
+                let (report, error) = importTransfer(paths: [export], source: "word", pairings: nil, later: statusWindow().folderIsOpen())
+                return report + error
+            }
+            let quiet = !statusWindow().live().message.contains(waitsHere) && !statusWindow().folderWaits()
+            let report = text("Week 1"), landed = (try? fm.subpathsOfDirectory(atPath: meetingsDir.path)) ?? []
+            check("a text is imported into the Inbox, and no lecture is made of it yet: \(report)", landed.contains("Inbox/Week 1.lectern-import.json") && landed.contains("Inbox/Week 1.vtt")
+                  && !landed.contains { $0.hasPrefix("Transcripts/") || $0.hasPrefix("Processed/") })
+            imported(into: meetingsDir)
+            check("after an import the file says where it is, too", loadSetup()?.meetingsDir == home.appendingPathComponent(cloud + "/Meetings").path)
+            check("an import waits for the answer, and that is said on each page and on Activity", quiet && !makesJobs() && statusWindow().folderWaits()
+                  && statusWindow().live().message.hasPrefix(waitsHere) && activityPage().contains("Where should recordings go? Recordings are transcribed when you have chosen."))
+            let started = record()
+            check("Record works while the first question is open: \(started)", started == "Meeting" && recordings(cloud + "/Meetings").count == 1)
+            let waiting = recordings(cloud + "/Meetings"), saved = "Saved “\(waiting.first ?? "none")”. "
+            check("after Stop that is said too, once: \(status)", status == saved + Self.whenAnswered && !statusWindow().live().message.contains(waitsHere) && !makesJobs())
+            try? "every word".write(to: home.appendingPathComponent(cloud + "/Meetings/live-draft.json"), atomically: true, encoding: .utf8)
+            onboarding.pick("This Mac only")
+            let told = shows(goesAlong)
+            onboarding.press("Continue")
+            check("and the recording goes where the answer says",
+                  told && wait { shows("Which model?") && recordings(local) == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
+            check("nothing waits for an answer any more, and the words of the lecture are not left behind: \(status)",
+                  makesJobs() && !statusWindow().folderWaits() && !status.contains("chosen") && !statusWindow().live().message.contains("chosen")
+                      && !activityPage().contains("Where should recordings go?") && loadSetup()?.folderOpen == nil && wait { !there(cloud + "/Meetings/live-draft.json") })
+            // This one began before the answer.
+            try? fm.createDirectory(at: home.appendingPathComponent(cloud + "/Meetings/Inbox"), withIntermediateDirectories: true)
+            for file in ["Week 2.vtt", "Week 2.lectern-import.json"] { try? "{}".write(to: home.appendingPathComponent(cloud + "/Meetings/Inbox/" + file), atomically: true, encoding: .utf8) }
+            imported(into: home.appendingPathComponent(cloud + "/Meetings"))
+            check("so do the import, and one that was still under way when the answer came",
+                  wait { [1, 2].allSatisfy { there(local + "/Inbox/Week \($0).vtt") && there(local + "/Inbox/Week \($0).lectern-import.json") } })
+
+        case "quits":
+            // Recorded instead of answering, and a file was dropped on the window. Then Lectern quits.
+            decideOnboarding()
+            _ = record()
+            handleDroppedFile(folder.appendingPathComponent("tone.m4a"))
+            let left = loadSetup()
+            check("two recordings from before the first answer, and the file says where they are",
+                  open && recordings(cloud + "/Meetings").count == 2 && left?.completed == false && left?.notNow == false && left?.folderOpen == true && !makesJobs()
+                      && left?.meetingsDir == home.appendingPathComponent(cloud + "/Meetings").path)
+
+        case "returns":
+            decideOnboarding()
+            let waiting = recordings(cloud + "/Meetings")
+            check("the question nobody has answered comes back", open && shows("Where should recordings go?") && waiting.count == 2)
+            check("and the recordings still wait for it", !makesJobs() && statusWindow().folderWaits() && statusWindow().live().message.hasPrefix(waitsHere))
+            onboarding.pick("This Mac only")
+            let told = shows(goesAlong)
+            onboarding.press("Continue")
+            check("and both recordings go where the answer says",
+                  told && wait { shows("Which model?") && recordings(local) == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
+            check("and can be transcribed", makesJobs() && !statusWindow().folderWaits() && loadSetup()?.folderOpen == nil)
+
+        case "older":
+            let waiting = ["2026-12-01 10.00 Meeting.m4a", "2026-12-02 10.00 Meeting.m4a"]
+            beforeTheQuestion(waiting)
+            decideOnboarding()
+            check("a setup that version 0.0.18 never finished asks its question", open && shows("Where should recordings go?") && !shows(goesAlong))
+            onboarding.pick("This Mac only")
+            onboarding.press("Continue")
+            check("and what that version recorded goes where the answer says",
+                  wait { shows("Which model?") && recordings(local).sorted() == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
+
+        default: say("FAILED unknown part \(part)")
+        }
+        UserDefaults.standard.synchronize()
+        say("done")
+    }
+
     /// File format, lid rule, menu titles, and a capture when permission is already granted.
     /// A closed lid or a missing display is reported in capture.txt; the writer, lid rule and menu still have to pass.
     private func selftestSystemAudio(_ folder: URL) {
@@ -3407,6 +4211,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if SystemAudioApps.preferred(in: listed, frontBundleID: Bundle.main.bundleIdentifier, lastBundleID: nil)?.bundleID != "com.apple.Safari" {
             problems.append("a lecture app should be the default when Lectern itself is front")
         }
+        // Saving a recording deletes its own live copy, and never what a crash left of another one.
+        let saved = workDir.appendingPathComponent("meeting-saved.m4a"), crashed = workDir.appendingPathComponent("meeting-crashed.m4a")
+        for url in [saved, crashed] { try? FileManager.default.copyItem(at: tone, to: liveCopy(of: url)) }
+        removeLiveSidecars(of: saved)
+        if FileManager.default.fileExists(atPath: liveCopy(of: saved).path) { problems.append("the live copy of a saved recording stays") }
+        if unsavedRecordings() != ["meeting-crashed"] { problems.append("unsaved after a save: \(unsavedRecordings())") }
+        if readableRecording(tone) != tone { problems.append("a whole recording is not what gets saved") }
+        try? Data(count: 5000).write(to: crashed)   // no index
+        if readableRecording(crashed) != liveCopy(of: crashed) { problems.append("a recording that can't be read is saved, and not its live copy") }
+        try? FileManager.default.removeItem(at: crashed)
+        removeLiveSidecars(of: crashed)
         // This Mac may have hidden the item; the self-test checks the menu as the app ships, without saving that.
         var menuArgs = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
         menuArgs[MenuBarPref.showKey] = true
@@ -3660,7 +4475,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                       item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:)))]
         menu("Window", window)
         NSApp.windowsMenu = bar.items.last?.submenu
-        menu("Help", [item("Lectern Guide", #selector(openGuide), target: self)])
+        menu("Help", [item("How Lectern works…", #selector(showOnboardingTour), target: self),
+                      item("Lectern Guide", #selector(openGuide), target: self)])
         NSApp.helpMenu = bar.items.last?.submenu
         return bar
     }
@@ -3795,13 +4611,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case MenuBarPref.problemID:
                 let problem = m.addItem(withTitle: "⚠  " + problemMenuTitle(),
                                         action: #selector(showStatus), keyEquivalent: "")
-                problem.toolTip = status
+                problem.toolTip = message
             case MenuBarPref.openID:
                 m.addItem(withTitle: "Open Lectern", action: #selector(showStatus), keyEquivalent: "")
             case MenuBarPref.quitID:
                 m.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "q")
             default: break
             }
+        }
+        // Closed with Not now, and used since: the window doesn't come back by itself any more.
+        if !recording, !asksNow, loadSetup()?.completed == false {
+            m.insertItem(withTitle: "Finish setting up Lectern…", action: #selector(showSetup), keyEquivalent: "", at: 0)
+            m.insertItem(.separator(), at: 1)
         }
         for mi in m.items where mi.target == nil { mi.target = self }
     }
@@ -3926,27 +4747,29 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         audio.deletingPathExtension().appendingPathExtension("slot.json")
     }
 
-    private func writeSlot(beside audio: URL) {
+    private func writeSlot(beside audio: URL, elsewhere: Bool) {
         guard let slot = recordingSlot else {
             if notThisClass { try? Data(#"{"kind": "none"}"#.utf8).write(to: slotURL(for: audio), options: .atomic) }
             else { try? FileManager.default.removeItem(at: slotURL(for: audio)) }
             return
         }
-        writeSlot(slot, beside: audio)
+        writeSlot(slot, beside: audio, elsewhere: elsewhere)
     }
 
-    private func writeSlot(_ slot: ClassSlot, beside audio: URL) {
+    /// `elsewhere`: no word list has its class, and its lectures are filed under another one. The pipeline then sorts this one as it did those.
+    private func writeSlot(_ slot: ClassSlot, beside audio: URL, elsewhere: Bool) {
         let url = slotURL(for: audio)
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime]
         iso.timeZone = .current
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             "class": slot.className,
             "course": slot.course,
             "kind": slot.kind,
             "room": slot.room,
             "scheduled_start": iso.string(from: slot.start),
         ]
+        if elsewhere { payload["filed"] = "elsewhere" }
         guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
         try? data.write(to: url, options: .atomic)
     }
@@ -4251,7 +5074,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let url = workDir.appendingPathComponent("meeting-\(UUID().uuidString).m4a")
         let rec = SystemAudioRecorder(url: url)
         rec.bundleID = systemAudioBundleID
-        rec.liveURL = workDir.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".live.caf")
+        rec.liveURL = liveCopy(of: url)
         rec.onStopped = { [weak self] error in
             guard let self, self.systemRecorder === rec, let error else { return }
             self.stop()
@@ -4304,6 +5127,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.timer?.invalidate(); self.timer = nil
                     if let a = self.activity { ProcessInfo.processInfo.endActivity(a); self.activity = nil }
                     try? FileManager.default.removeItem(at: url)
+                    self.removeLiveSidecars(of: url)
                     if SystemAudioCapture.isDeclined(error) || !SystemAudioCapture.allowed {
                         self.systemAudioDenied()
                     } else {
@@ -4326,6 +5150,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             activity = ProcessInfo.processInfo.beginActivity(
                 options: [.idleSystemSleepDisabled, .userInitiated], reason: "Recording a meeting")
         }
+        // Recording before the questions are answered: what its transcript needs can come meanwhile.
+        if loadSetup()?.completed == false { downloadForUnfinishedSetup() }
         statusWindowCache?.recordingStarted()
     }
 
@@ -4368,6 +5194,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             status += " (stopped because the lid was closed)"
             return
         }
+        // Said again every second, over whatever else was said meanwhile: the rest of the lecture is being lost.
+        var lost = recorder?.writeError.map { "Could not write the microphone: \($0)" }
+        if let s = systemRecorder, !systemAudioStarting { lost = s.writeError.map { "Could not write system audio: \($0)" } }
+        if lost == nil, status.hasPrefix("Could not write") { status = "Recording again. Some of the sound is missing." }
         if let r = recorder {
             let silent = r.averagePower < -100
             silentSeconds = silent ? silentSeconds + 1 : 0
@@ -4388,15 +5218,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } else if silentSeconds == 0, status.hasPrefix("No audio") {
                 status = ""
             }
-            if let err = s.writeError, status.isEmpty {
-                status = "Could not write system audio: \(err)"
-            }
         }
-        if let r = recorder, let err = r.writeError, status.isEmpty {
-            status = "Could not write the microphone: \(err)"
-        }
+        if let lost { status = lost }
         refresh()
     }
+
+    /// What Today and the menu bar say: `status`, or that Voice Isolation is on while a microphone records. That is
+    /// not put into `status`, where it would keep out worse news.
+    private var message: String { MicMode.shown(status, isolated: recorder != nil && MicMode.current == .voiceIsolation) }
 
     /// Sidecar beside the audio: `lecture.m4a` → `lecture.marks.json`.
     private func marksURL(for audio: URL) -> URL {
@@ -4552,8 +5381,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: py)
         let started = ISO8601DateFormatter().string(from: startedAt ?? Date())
+        // Before anyone has said where recordings go, that folder can be iCloud Drive, and the words stay out of it.
+        let published = (folderPending ? workDir : meetingsDir).appendingPathComponent("live-draft.json")
         p.arguments = [script.path, "--live", audio.path, "--cache", cache.path, "--stop-file", stopFile.path,
-                       "--publish", meetingsDir.appendingPathComponent("live-draft.json").path,
+                       "--publish", published.path,
                        "--title", name, "--started-at", started]
         if !name.isEmpty { p.arguments?.append(contentsOf: ["--class", name]) }
         var e = env
@@ -4577,6 +5408,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             liveAudio = audio
             liveCache = cache
             liveStopFile = stopFile
+            livePublished = published
         } catch {
             liveWorker = nil
         }
@@ -4594,18 +5426,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         liveWorker = nil
     }
 
-    private func removeLiveSidecars() {
-        if let leftovers = try? FileManager.default.contentsOfDirectory(at: workDir, includingPropertiesForKeys: nil) {
-            for url in leftovers where url.lastPathComponent.hasSuffix(".live.caf") {
-                try? FileManager.default.removeItem(at: url)
-            }
-        }
+    /// The copy the draft read of the recording that was just saved, and nothing else: another `.live.caf` can be all
+    /// that is readable of a recording that ended in a crash.
+    private func removeLiveSidecars(of recording: URL) {
+        try? FileManager.default.removeItem(at: liveCopy(of: recording))
+        try? FileManager.default.removeItem(at: savedMark(for: recording))
     }
 
-    private func finishLiveDraft(beside dest: URL) {
+    private func finishLiveDraft(beside dest: URL, of recording: URL) {
         let cache = liveCache
         let stop = liveStopFile
         let worker = liveWorker
+        let published = livePublished, folder = meetingsDir
         liveWorker = nil
         liveCache = nil
         liveStopFile = nil
@@ -4613,7 +5445,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let cache, worker != nil else {
             try? Data().write(to: readySidecar(for: dest))
             kickDraftAgent()
-            removeLiveSidecars()
+            removeLiveSidecars(of: recording)
             return
         }
         try? Data().write(to: draftPendingSidecar(for: dest))
@@ -4624,15 +5456,27 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 while worker.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
                 if worker.isRunning { worker.terminate() }
             }
-            let destCache = draftSidecar(for: dest)
-            if FileManager.default.fileExists(atPath: cache.path) {
-                try? FileManager.default.removeItem(at: destCache)
-                try? FileManager.default.moveItem(at: cache, to: destCache)
+            DispatchQueue.main.async {
+                let again = self.liveWorker != nil && self.livePublished == published   // by the next recording
+                if !again, self.livePublished == published { self.livePublished = nil }
+                let now = meetingsDir
+                // The recordings folder can be another one by now. Then the recording moves there first, and its words follow it.
+                self.moves.async {
+                    let fm = FileManager.default
+                    let moved = now.appendingPathComponent(String(dest.path.dropFirst(folder.path.count)))
+                    let dest = fm.fileExists(atPath: dest.path) || !fm.fileExists(atPath: moved.path) ? dest : moved
+                    let destCache = draftSidecar(for: dest)
+                    if fm.fileExists(atPath: cache.path) {
+                        try? fm.removeItem(at: destCache)
+                        try? fm.moveItem(at: cache, to: destCache)
+                    }
+                    try? fm.removeItem(at: draftPendingSidecar(for: dest))
+                    if let stop { try? fm.removeItem(at: stop) }
+                    if let published, !again, !sameFolder(published.deletingLastPathComponent(), now) { removeLiveWords(published) }
+                    self.removeLiveSidecars(of: recording)
+                    kickDraftAgent()
+                }
             }
-            try? FileManager.default.removeItem(at: draftPendingSidecar(for: dest))
-            if let stop { try? FileManager.default.removeItem(at: stop) }
-            self.removeLiveSidecars()
-            kickDraftAgent()
         }
     }
 
@@ -4662,6 +5506,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm"
         let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: ".")
         var dest = saveDir.appendingPathComponent("\(f.string(from: startedAt ?? Date())) \(safe).m4a")
+        let firstEver = !recordingsOnDisk()
+        // Before the file lands in the Inbox: the transcriber can start on it at once, and sorts by these lists.
+        let listed = classNames()
+        let elsewhere = recordingEvent == nil && listed.contains(name) && ensureClassVocab(name, course: recordingSlot?.course, timetable: listed)
         do {
             try FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)
             var n = 2
@@ -4675,14 +5523,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     try FileManager.default.moveItem(at: m4a, to: dest)
                     try? FileManager.default.removeItem(at: tmp)
                 } catch {
+                    try? FileManager.default.removeItem(at: m4a)   // what a full disk left of it
                     dest = dest.deletingPathExtension().appendingPathExtension("caf")
                     try FileManager.default.moveItem(at: tmp, to: dest)
                 }
             } else {
-                try FileManager.default.moveItem(at: tmp, to: dest)
+                // When that is the live copy, tmp stays as an unsaved recording: its last minutes can still be rebuilt.
+                let sound = readableRecording(tmp)
+                if sound != tmp { dest = dest.deletingPathExtension().appendingPathExtension("caf") }
+                try FileManager.default.moveItem(at: sound, to: dest)
+            }
+            if FileManager.default.fileExists(atPath: liveCopy(of: tmp).path) {
+                FileManager.default.createFile(atPath: savedMark(for: tmp).path, contents: Data())
             }
             writeMarks(beside: dest)
-            writeSlot(beside: dest)
+            writeSlot(beside: dest, elsewhere: elsewhere)
             writeCapture(beside: dest)
             moveSlideDecks(from: tmp, to: dest)
             try? FileManager.default.removeItem(at: marksURL(for: tmp))
@@ -4696,14 +5551,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusWindowCache?.recordingSaved(recordingSlot ?? recordingEventSlot())
             recordingSlot = nil
             tempURL = nil
-            finishLiveDraft(beside: dest)
-            status = "Saved “\(dest.lastPathComponent)”; transcribing in the background"
+            finishLiveDraft(beside: dest, of: tmp)
+            savedBeforeSetup()
+            status = "Saved “\(dest.lastPathComponent)”" + (waitsFor.map { ". " + $0 } ?? "; transcribing in the background")
         } catch {
             status = "Could not save: \(error.localizedDescription)"
         }
         recordingEvent = nil
         refresh()
         statusWindowCache?.noteChange()
+        // The first recording: show where it is and that a draft is on its way. After that the menu bar is enough.
+        if firstEver, tempURL == nil, !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) {
+            statusWindow().show()
+        }
         LecternUpdates.shared.recordingFinished()
     }
 
@@ -4734,7 +5594,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// mic, a failed save and a recording cut short by the lid would otherwise go unnoticed. A running accurate pass
     /// is progress, not a warning.
     private var statusIsProblem: Bool {
-        let s = status
+        let s = message
         guard !s.isEmpty else { return false }
         if s.contains("stopped because") { return true }
         if s.hasPrefix("Saved") { return false }
@@ -4749,7 +5609,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let needles = [
             "unsaved recording", "access denied", "needs permission", "No microphone",
             "Microphone stopped", "Could not", "No app is open", "Pick an app to record",
-            "No audio is reaching", "No audio is playing", "FAILED", "failed",
+            "No audio is reaching", "No audio is playing", "Voice Isolation is on", "FAILED", "failed",
             "did not install", "Python is missing", "transcriber is missing",
             "no app available", "System audio stopped",
         ]
@@ -4758,12 +5618,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Short status-menu title. The full sentence stays in the window.
     private func problemMenuTitle() -> String {
-        let s = status
+        let s = message
         if s.contains("unsaved recording") { return "Unsaved recordings…" }
         if s.hasPrefix("Microphone access denied") { return "Microphone access needed" }
         if s.hasPrefix("System audio needs permission") { return "System audio access needed" }
         if s == "No microphone found" { return "No microphone found" }
         if s.hasPrefix("Microphone stopped") { return "Microphone stopped" }
+        if s == MicMode.warning { return "Voice Isolation is on" }
         if s.hasPrefix("Could not start recording") { return "Could not start recording" }
         if s.hasPrefix("Could not list apps") { return "Could not list apps" }
         if s.hasPrefix("No app is open") { return "No app to record" }
@@ -4864,9 +5725,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         (try? FileManager.default.attributesOfItem(atPath: logURL.path)[.size] as? UInt64) ?? 0
     }
 
+    /// The model of the accurate pass waits for another network than this hotspot. A cloud service that does the pass needs none.
+    private var accurateModelWaits: Bool { downloads.stoppedBy == .metered && cloudClient(id: loadCloudStore().accurate) == nil }
+
     @objc private func runAccurate() {
         if accuratePassRunning() {
             status = "Accurate pass already running"
+            statusWindowCache?.noteChange()
+            return
+        }
+        // Its model waits for another network. The message about that has a Download now button.
+        if accurateModelWaits {
+            status = ""
             statusWindowCache?.noteChange()
             return
         }
@@ -4890,8 +5760,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             return
         }
+        guard let py = pipelinePython() else {
+            status = noPythonYet
+            statusWindowCache?.noteChange()
+            return
+        }
         let p = Process()
-        let py = pipelinePython()
         p.executableURL = URL(fileURLWithPath: py)
         p.arguments = [script.path, "--nightly", "--force"]
         // The nightly agent's settings (Claude, the folder, advanced values), so a run by hand does what it would.
@@ -4910,22 +5784,26 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = pipe
+        let reading = NSLock()   // else the end can come before the last lines, which say why it was skipped
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            reading.lock()
+            defer { reading.unlock() }
             let data = handle.availableData
             if data.isEmpty {
                 handle.readabilityHandler = nil
                 return
             }
             self?.appendAccurateLog(data)
-            if let text = String(data: data, encoding: .utf8) {
-                DispatchQueue.main.async { self?.noteAccurateOutput(text) }
-            }
+            let text = String(decoding: data, as: UTF8.self)   // a piece can end inside an "é"
+            DispatchQueue.main.async { self?.noteAccurateOutput(text) }
         }
         p.terminationHandler = { proc in
             pipe.fileHandleForReading.readabilityHandler = nil
+            reading.lock()
+            defer { reading.unlock() }
             let rest = pipe.fileHandleForReading.readDataToEndOfFile()
             self.appendAccurateLog(rest)
-            let extra = String(data: rest, encoding: .utf8) ?? ""
+            let extra = String(decoding: rest, as: UTF8.self)
             DispatchQueue.main.async {
                 self.accurateOutput += extra
                 self.finishAccuratePass(output: self.accurateOutput, exitCode: proc.terminationStatus)
@@ -5016,7 +5894,7 @@ if CommandLine.arguments.contains("--install-pipeline") {
 }
 if CommandLine.arguments.contains("--apply-setup") {
     guard let s = loadSetup(), s.completed else { exit(0) }
-    for note in applySetup(s, attemptWake: false) { print(note) }
+    for note in applySetup(s) { print(note) }
     exit(0)
 }
 
@@ -5039,6 +5917,6 @@ extension App {
     }
 }
 
-_ = uitestStayOutOfTheWay()         // only in a test run
+stayingOutOfTheWay = uitestStayOutOfTheWay()         // only in a test run
 app.setActivationPolicy(.regular)   // Dock app; the mic stays in the menu bar
 app.run()

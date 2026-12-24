@@ -2,7 +2,7 @@
 
 Record one short lecture from the menu bar and read the draft.
 
-Install Lectern and finish [Set up…](install.html) first. A first recording can be a few sentences spoken at your desk. Classes, Canvas, and a timetable can wait until that first draft exists.
+Install Lectern and answer its [two questions](install.html) first. A first recording can be a few sentences spoken at your desk. You can make it while the models are still downloading: it waits in the Inbox and is transcribed when they are here. Classes, Canvas, and a timetable can wait until that first draft exists.
 
 ## Before you record
 
@@ -22,7 +22,7 @@ The first **Record** asks for microphone access. Allow it when macOS asks. If ac
 4. Leave the lid open. While recording, the menu bar shows a red dot and the elapsed time. **Today** shows the sound arriving, and the words as they are transcribed.
 5. Speak for a short stretch, then choose **Stop & save**. **Today** has the same button. On another page, the toolbar button with the running time stops and saves.
 
-The file lands in the Inbox, and the draft starts. **Activity** in the sidebar shows that draft while it runs, and a card at the top right says when the transcript is ready.
+The file lands in the Inbox, and the draft starts. After the very first recording, Lectern's window opens by itself. **Activity** in the sidebar shows that draft while it runs, and a card at the top right says when the transcript is ready.
 
 If the menu bar shows `⚠ no audio`, or the status says `No audio is reaching the mic: is the lid closed or the input muted?`, check the lid and the input, then record again.
 
@@ -30,7 +30,7 @@ Other ways to capture a lecture, including system audio and a dropped file, are 
 
 ## Read the draft
 
-The fast draft usually appears within minutes. An hour of lecture comes back in about a minute and a half, with who spoke.
+The fast draft usually appears a few minutes after you stop, with who spoke. Most of it is written while you record.
 
 1. Open Lectern. When the top-right card says the draft is ready, choose **Open**, or go to **All Lectures** or the class in the sidebar.
 2. Pick the recording. It has a **Draft** badge until the accurate pass replaces it.
@@ -39,12 +39,12 @@ The fast draft usually appears within minutes. An hour of lecture comes back in 
 
 The draft is the fast pass. Overnight, while the Mac is plugged in, a second pass rereads the lecture. Where that pass is unsure, the draft's wording stays and is marked `[unclear]`. After that pass, a recording of a class with one main voice is labelled **Instructor** and **Student 1**, **Student 2**, …, if the class's word list has an `@folder:` line. On a lecture, a student is kept only when they ask a question. How the two passes work is on [How transcription works](pipeline.html). Reading, search, and copy are on [Transcripts](transcripts.html).
 
-The transcript file is also in the Meetings folder you chose in Set up…, under `Transcripts/`.
+The transcript file is also in the folder you chose for recordings, under `Transcripts/`.
 
 ## After the first transcript
 
-Add your classes so the next lecture can be named, reminded, and filed. A class is a word list.
+Add your timetable, so Lectern can name the next lecture, remind you to record it, and file it. Drop a screenshot of it, or the `.ics` file from your school, on Lectern's window. A class on the timetable gets its folder and its word list with its first recording.
 
-Copy a file from [`examples/vocab/`](https://github.com/Julian-Schwabecher/lectern/tree/main/examples/vocab) into `iCloud Drive/Meetings/Vocab/` (or the Meetings folder you chose), rename it to the class (`Calculus.txt`), and edit its `@match:` line to the names you use on your calendar (`Calc, MATH101`). **Settings → Integrations → Canvas** can write those word lists from an access token.
+The word list is where you give a class another name and teach Lectern its terms. To write one yourself, copy a file from [`examples/vocab/`](https://github.com/Julian-Schwabecher/lectern/tree/main/examples/vocab) into `iCloud Drive/Meetings/Vocab/` (or the Meetings folder you chose), rename it to the class (`Calculus.txt`), and edit its `@match:` line to the names you use on your calendar (`Calc, MATH101`). **Settings → Integrations → Canvas** can write those word lists from an access token.
 
-Give Lectern a timetable from the calendar or an uploaded schedule so it can remind you to record. See [Classes and word lists](classes.html) and [Schedule and reminders](schedule.html).
+Class times can also come from your calendar, once the class has a word list. See [Classes and word lists](classes.html) and [Schedule and reminders](schedule.html).

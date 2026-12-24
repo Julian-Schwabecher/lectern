@@ -187,7 +187,7 @@ class MLXModel:
         self.model = load_mlx()
 
     def transcribe(self, clips, hotwords, penalty=None):
-        return [((self.model.generate(c, language="English", hotwords=hotwords,
+        return [((self.model.generate(c, language="English", hotwords=hotwords, max_tokens=512,
                                       repetition_penalty=penalty).text or "").strip(), None)
                 for c in clips]
 

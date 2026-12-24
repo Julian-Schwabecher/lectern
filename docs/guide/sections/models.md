@@ -24,7 +24,7 @@ The choice is saved to `~/Library/Application Support/Lectern/models.json`. The 
 
 The draft marketplace is the fast pass, minutes after a recording. Nano is the default. Parakeet v2 is for clean English. Ultra, v3, and Redux are for lectures in [another European language](#languages). 110M or Redux is for a Mac that is short on memory or disk.
 
-The accurate marketplace is the overnight pass, including **Off**. Off keeps the draft as the transcript, and the watchdog does not call a draft late. Each row says whether the model fits this machine. **Use** picks that model for its task.
+The accurate marketplace is the overnight pass, including **Off**. Off keeps the draft as the transcript, and the watchdog does not call a draft late. Each row says whether the model fits this machine. **Use** picks that model for its task. After **Not now** at the first launch no accurate model is in use yet, and picking a draft model also picks the accurate model recommended for this Mac.
 
 The window tags an accurate model **tight** when less than 6 GB would be left after it loads, and **too big** under 4 GB. The tag uses this Mac's memory. Draft models all sit under 1 GB on the Neural Engine, so the tag is about the accurate pass.
 
@@ -40,7 +40,7 @@ The window tags an accurate model **tight** when less than 6 GB would be left af
 | Accurate pass | On this Mac | On a GPU host | What it is |
 |---|---|---|---|
 | Off | — | — | The draft stands. The watchdog does not call a draft late |
-| Light, Cohere Nano | ~1.7 GB | Nano bf16, ~4 GB | Same 14 languages as 2.0, smaller. Fits an 8 GB Mac. 12.5% of the words wrong on 17 real lectures |
+| Light, Cohere Nano | ~1.9 GB | Nano bf16, ~4 GB | Same 14 languages as 2.0, smaller. Fits an 8 GB Mac. 12.5% of the words wrong on 17 real lectures |
 | Standard, Cohere 2.0 | ~5 GB | 2.0 bf16, ~8 GB | Default on a 16 GB Mac and on a GPU host. 9.2% of the words wrong on 17 real lectures |
 | Smallest, 0.6B 4-bit | ~0.5 GB | 0.6B bf16, ~4 GB | Clean-English sample 2.37% vs 2.33% for 8-bit 0.6B. Not scored here |
 | Light, 0.6B | ~1 GB | 0.6B bf16, ~4 GB | Same sample 2.33%, against 1.94% for 1.7B. Fits an 8 GB Mac |
@@ -48,7 +48,7 @@ The window tags an accurate model **tight** when less than 6 GB would be left af
 | Standard, 1.7B 8-bit | ~3.3 GB | 1.7B bf16, ~8 GB | Measured here: TED-LIUM 2.06%, AMI distant mic 19.86%. 1.7B got 18.3% of the words wrong on 17 real lectures |
 | Full, 1.7B | ~5 GB | 1.7B bf16, ~8 GB | Same weights as the host. TED 2.04% there, against 2.06% for 8-bit |
 
-The memory of the two Cohere rows is the most the whole pass took on an M3 Mac, on a lecture of 26 minutes for Nano and one of 40 for 2.0. The figures for Qwen3-ASR come from short clips, and a whole lecture takes more: the 0.6B 4-bit build took 2.8 GB.
+The memory of the two Cohere rows is the most the whole pass took on an M3 Mac, on lectures of up to 51 minutes for Nano and 87 for 2.0. The figures for Qwen3-ASR come from short clips, and a whole lecture takes more: the 0.6B 4-bit build took 2.8 GB.
 
 The languages in these rows are what each model can read. Which of them Lectern asks for English is under [Languages](#languages).
 
@@ -75,7 +75,7 @@ The models themselves can read more than Lectern asks of them:
 
 ## Lecture naming
 
-**Lecture naming** is Qwen3-0.6B. That is a text model. Qwen3-ASR is a speech model on the accurate marketplace. **Download** fetches the 4-bit MLX build (`mlx-community/Qwen3-0.6B-4bit`, about 335 MB) and mlx-lm if needed. The first lecture that needs a name may also download it.
+**Lecture naming** is Qwen3-0.6B. That is a text model. Qwen3-ASR is a speech model on the accurate marketplace. On a new Mac with an accurate pass, Lectern downloads it before the accurate model. **Download** fetches the 4-bit MLX build (`mlx-community/Qwen3-0.6B-4bit`, about 335 MB) and mlx-lm if needed. The first lecture that needs a name may also download it, but only on a Mac that has the tools of the accurate pass. With **Draft only**, or when a GPU machine does the accurate pass, those don't come, and lectures get no topic until you click **Download**.
 
 After a transcript exists, the model reads the lecture on this Mac, with thinking off, and writes a 2–6 word topic. That topic is appended only when the current name is generic. Nothing leaves the Mac. If the model is missing or fails, the lecture is transcribed all the same, without a topic.
 
@@ -99,12 +99,12 @@ The audio leaves the Mac for the assigned pass. Check your school's rules before
 
 ## Downloading and removing models
 
-Once Lectern.app is built, Set up… downloads the models the current choice needs, and waits until they are ready. A later change on this page downloads the new choice. No Hugging Face token is needed.
+Lectern downloads the models the current choice needs in the background, after the first launch's two questions and after a later change on this page. With a cloud client on the accurate pass it keeps the accurate model here too, so this Mac can take that pass over. You can record meanwhile. Without its draft model a recording waits in the Inbox, and without the accurate model the draft stays until that model is here. A download that stops goes on where it stopped. No Hugging Face token is needed.
 
 The models take storage: about 5.4 GB on a 16 GB Mac and about 2 GB on an 8 GB Mac, with the Python tools. Your recordings come on top, about 45 MB an hour, kept in `Meetings/Processed/` until you delete them. To free storage, remove model downloads the current choice does not need, or recordings you no longer want to play. Keep the recording of a lecture that is still a draft: the accurate pass needs it.
 
-Download sizes differ from the memory figures in the accurate-pass table. Cohere Transcribe 2.0 downloads 4.3 GB. Nano downloads 0.6 GB for the draft and another 0.9 GB for the accurate pass.
+Download sizes differ from the memory figures in the accurate-pass table. Cohere Transcribe 2.0 downloads 4.3 GB. Nano downloads 0.5 GB for the draft and another 0.9 GB for the accurate pass.
 
-**On this Mac** lists what is already downloaded: the draft, the accurate pass, speaker labels, lecture naming, and leftovers from older models. Each row shows the size and whether the current choice still needs it. **Remove** deletes one unused download. **Remove unused** deletes every download the current choice does not need. Models in use stay, except lecture naming, which can be removed. A removed model downloads again the next time it is needed.
+**On this Mac** lists what is already downloaded: the draft, the accurate pass, speaker labels, lecture naming, and leftovers from older models. Each row shows the size and whether the current choice still needs it. The naming model says **Not complete** when its download was cut off. **Download** under **Lecture naming** then fetches it again. **Remove** deletes one unused download. **Remove unused** deletes every download the current choice does not need. Models in use stay, except lecture naming, which can be removed. A removed model downloads again the next time it is needed.
 
 Draft and speaker-label files live in `~/Library/Application Support/FluidAudio/Models/`. Accurate-pass and lecture-naming weights live in the Hugging Face cache (`~/.cache/huggingface/hub/`).

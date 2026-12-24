@@ -27,13 +27,13 @@ If a class or a known event is on now, **Record** names the file after that clas
 
 **Today** has one card to record with. It names the class that is on, or says what is next. The class name is a menu: pick another class, **New recording** (named after what is said in it), or **One-off recording**. The menu under it picks the microphone, or one app on this Mac. Then click the red **Record**. On every other page the same button is in the toolbar, and its arrow lists the classes.
 
-While a lecture records, that card shows the running time, the sound arriving, the three marks, and the words as they are transcribed. **Add slides…** attaches a PDF or PowerPoint deck to that recording. Attach lecture slides there, not by dropping the deck: a PDF dropped on the window is read as a timetable. **Stop & save** ends it.
+While a lecture records, that card shows the running time, the sound arriving, the three marks, and the words as they are transcribed. The sound is a row of moving bars: tall while someone speaks, flat when nothing reaches the microphone. **Add slides…** attaches a PDF or PowerPoint deck to that recording. Attach lecture slides there, not by dropping the deck: a PDF dropped on the window is read as a timetable. **Stop & save** ends it.
 
 Under the card are today's classes in order. A class that was recorded opens its transcript. A class that ended with no recording offers **Add recording…**, for a classmate's file. Lectern does not start that recording on its own. See [Schedule and reminders](schedule.html).
 
 While either mode is recording, the menu bar icon turns into a red dot with the elapsed time. System audio also shows `Mac` beside the time, and the menu names the mode. Click the icon, then **Stop & save**. The file lands in `Inbox/`.
 
-The menu has no status line. A message that needs seeing, such as an unsaved recording, no microphone access, no permission to record system audio, a failed save, or a recording cut short by the lid, appears as a ⚠ item that opens the app.
+The menu has no status line. A message that needs seeing, such as an unsaved recording, no microphone access, no permission to record system audio, a failed save, Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item that opens the app.
 
 **Settings → General → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open **Customize menu…** to edit which commands the menu offers. **Stop & save** stays on the recording menu even if every other item is off. If **Open Lectern** is off the menu, the Dock icon and the app window still open Lectern. The rest of those choices are on [Settings](settings.html).
 
@@ -45,7 +45,7 @@ Lectern never starts a recording on its own. The Mac will not idle-sleep while a
 
 The first **Record** asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. If access was denied, Lectern opens System Settings → Privacy & Security → Microphone and does not start.
 
-The menu under the class on **Today** names the microphone Lectern will use, and changes it. Input volume and quality are in **Settings → Recording**. Quality is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). Standard is enough for a lecture.
+The menu under the class on **Today** names the microphone Lectern will use, and changes it. Input volume, quality and the [microphone mode](#microphone-mode) are in **Settings → Recording**. Quality is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). Standard is enough for a lecture.
 
 A microphone recording is written as a `.caf` while the class is going, so the live draft can read it. **Stop & save** converts it to `.m4a` and moves it into the Inbox.
 
@@ -96,6 +96,12 @@ Two further guards apply to either mode:
 - If the Mac goes to sleep for any other reason, the recording is stopped and saved first.
 - After 10 seconds of absolute silence (muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. For a microphone recording the status text says `No audio is reaching the mic: is the lid closed or the input muted?`. Silent spans are still written into the capture sidecar. There is no alert sound.
 
+### Microphone mode
+
+macOS has a microphone mode for each app: Standard, Wide Spectrum, or Voice Isolation. Voice Isolation is made for calls: it keeps the voice nearest to the Mac and filters out everything else. In a class that can remove the lecturer, who is across the room.
+
+When Voice Isolation is on while the microphone records, **Today** and the menu bar say so. Click **Microphone mode…** on **Today**, then pick Standard or Wide Spectrum. **Settings → Recording → Microphone mode** shows the mode and opens the same choice. Lectern cannot pick it for you, and on some versions of macOS the choice is only there while something records.
+
 ## Shortcuts
 
 **Settings → Recording → Hotkeys** can set a global shortcut that starts a microphone recording while another app is in front. There is no global shortcut by default. Click the control, press a shortcut that includes Control, Option, or Command, and it is saved. **Clear** removes it.
@@ -122,15 +128,15 @@ To transcribe a file without moving it, see [Running a script by hand](settings.
 
 ### Recording from Terminal
 
-`record-meeting` is a small recorder for Terminal. It is in Lectern's source code, not in the app, and needs `ffmpeg` from Homebrew. In the source folder:
+`record-meeting` is a small recorder for Terminal. It is in Lectern's source code, not in the app, and uses the `ffmpeg` that Lectern installed, or one from Homebrew. In the source folder:
 
 ```sh
 ./record-meeting "Game night (5 people)"
 ```
 
-Press **q** to stop and save. Ctrl-C leaves the recording in a temporary folder instead of the Inbox.
+Press **Ctrl-C** or **q** to stop and save. Closing the window does the same. If the recording can't be saved in the Inbox, the last line says where it is.
 
-`./record-meeting --list` lists the microphones, and `MIC=2 ./record-meeting "Game night"` records with number 2. The file goes to iCloud Drive/Meetings unless `MEETINGS_DIR` names another folder.
+`./record-meeting --list` lists the microphones, and `MIC=2 ./record-meeting "Game night"` records with number 2. The file goes to the Inbox of the folder you chose in Lectern, unless `MEETINGS_DIR` names another one.
 
 ## After you stop
 
@@ -142,6 +148,6 @@ Read the draft under **All Lectures**, or under its class in the sidebar. See [T
 
 ## Unsaved recordings
 
-A recording in progress lives in `~/Library/Application Support/Lectern/` until **Stop & save** moves it to the Inbox. If Lectern or the Mac crashes during a lecture, the sound up to that moment is still there. Get it back before you record again: [Recovering an unsaved recording](troubleshooting.html#recovering-an-unsaved-recording) has the steps.
+A recording in progress lives in `~/Library/Application Support/Lectern/` until **Stop & save** moves it to the Inbox. If Lectern or the Mac crashes during a lecture, the sound up to that moment is still there, also after you have recorded something else. [Recovering an unsaved recording](troubleshooting.html#recovering-an-unsaved-recording) has the steps.
 
 If something else stops, see [Troubleshooting](troubleshooting.html).

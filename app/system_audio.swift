@@ -227,8 +227,8 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     private let screenQueue = DispatchQueue(label: "lectern.system-audio.screen")
     private let lock = NSLock()
     private var accepting = false
-    private var peakDB: Float = -160
-    private var lastWriteError: String?
+    private var level = SoundLevel()
+    private var lastWriteError: WriteFault?
 
     init(url: URL) {
         self.url = url
@@ -238,12 +238,18 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     /// Average power of the last buffer, in dB, same scale as `AVAudioRecorder`.
     var averagePower: Float {
         lock.lock(); defer { lock.unlock() }
-        return peakDB
+        return level.now
+    }
+
+    /// The loudest sound since the last call, for the bars on Today.
+    func takeLevel() -> Float {
+        lock.lock(); defer { lock.unlock() }
+        return level.take()
     }
 
     var writeError: String? {
         lock.lock(); defer { lock.unlock() }
-        return lastWriteError
+        return lastWriteError?.current
     }
 
     func start() async throws {
@@ -290,7 +296,7 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     private func setAccepting(_ value: Bool) {
         lock.lock()
         accepting = value
-        if value { peakDB = -160; lastWriteError = nil }
+        if value { level = SoundLevel(); lastWriteError = nil }
         lock.unlock()
     }
 
@@ -320,9 +326,9 @@ final class SystemAudioRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
             try file.write(from: converted)
             try? liveWriter?.write(converted)
             let db = Self.powerDB(converted)
-            lock.lock(); peakDB = db; lock.unlock()
+            lock.lock(); level.heard(db); lock.unlock()
         } catch {
-            lock.lock(); lastWriteError = error.localizedDescription; lock.unlock()
+            lock.lock(); lastWriteError = WriteFault(error); lock.unlock()
         }
     }
 

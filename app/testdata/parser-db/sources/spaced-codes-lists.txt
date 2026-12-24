@@ -1,0 +1,5 @@
+# The same style, for someone whose classes have word lists. A name or a code from a list wins over a room written like a code.
+MON 9:00-9:50 Calc Lecture SCI 205
+TUE 11:00-12:15 SCI 205 MATH 101
+WED 13:00-13:50 MATH 1300 SCI 205
+THU 15:00-15:50 Physics ENG 110

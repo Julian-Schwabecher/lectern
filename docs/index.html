@@ -802,7 +802,7 @@
               <div class="fr"><span class="tile" style="--t: #9a45c8"><svg aria-hidden="true" class="i"><use href="#i-spark"/></svg></span><span class="t">On this Mac, overnight on power</span><span class="wb">Run now</span></div>
               <div class="fr"><span class="tile" style="--t: #7d7d83"><svg aria-hidden="true" class="i"><use href="#i-clock"/></svg></span><span class="t">Last run</span><span class="v">13 h ago</span></div>
             </div>
-            <p class="note">A second look at each draft with the bigger model. It also writes the final names and the notes.</p>
+            <p class="note">A second look at each draft. It also writes the final names and the notes.</p>
             <p class="btns"><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-folder"/></svg>Transcripts</span><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-tray"/></svg>Inbox</span><span class="wb"><svg aria-hidden="true" class="i"><use href="#i-doc"/></svg>Log</span></p>
           </div>
 
@@ -1008,7 +1008,7 @@
         </div>
         <div class="card-body">
           <h3>Filed under the right class</h3>
-          <p>Lectern learns from earlier recordings when each class meets, and checks what was said against the terms you list for it. If the two disagree, the lecture stays unsorted.</p>
+          <p>If a class on your timetable is on when you start recording, the lecture goes to that class. For a recording that doesn't say its class, as in this test, Lectern goes by when you recorded each class before and by the terms you list for it. If the two disagree, the recording stays unsorted.</p>
         </div>
       </article>
 
@@ -1072,7 +1072,7 @@ civility</pre></div>
     <div>
       <h2 id="privacy-h">Nothing goes to an AI service unless you turn it on</h2>
       <p class="sub">By default, recording, both passes, speaker labels and sorting all run on your Mac. Lectern has no server and no accounts.</p>
-      <p class="sub">Your lecture folder starts out in your own iCloud Drive, so Apple syncs it. To keep it off iCloud, choose This Mac only when you set Lectern up. Your lectures then go in Documents, so check that iCloud isn't syncing Documents too. If you change this later, the lectures you have stay where they are, and Lectern shows only what is in the new folder. To see the old ones in Lectern again, <a href="guide/privacy.html#default-everything-runs-on-this-mac">move their files over</a>.</p>
+      <p class="sub">The first time you open Lectern, it asks where your lectures go. If you leave it at iCloud Drive, Apple syncs them to your own account. To keep them off iCloud, choose This Mac only. They then go in Documents, so check that iCloud isn't syncing Documents too. If you change this later, the lectures you have stay where they are, and Lectern shows only what is in the new folder. To see the old ones in Lectern again, <a href="guide/privacy.html#default-everything-runs-on-this-mac">move their files over</a>.</p>
       <p class="rules"><b>Ask before you record.</b> Many schools require the instructor's permission to record a class, and some courses forbid giving course material to AI services. Check the rules first, and check again before you turn on Claude or an online transcription service.</p>
     </div>
     <div class="pv">
@@ -1107,7 +1107,7 @@ civility</pre></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-5" aria-describedby="pd-5" data-to="your school's Canvas"></button>
       </div>
       <div class="pv-row">
-        <div><b id="pv-6">Sign in to Google Calendar directly</b><p id="pd-6">You rarely need this. If your Google account is in the Mac's Calendar app, Lectern reads your timetable there and sends Google nothing. A direct sign-in needs a Google client of your own. Lectern then asks Google for your events, and can't change them.</p></div>
+        <div><b id="pv-6">Sign in to Google Calendar directly</b><p id="pd-6">You rarely need this. If your Google account is in the Mac's Calendar app, Lectern can read your class times there once you click Use calendar. That works for classes that have a word list, and it sends Google nothing. A direct sign-in needs a Google client of your own. Lectern then asks Google for your events, and can't change them.</p></div>
         <button disabled class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="pv-6" aria-describedby="pd-6" data-to="Google"></button>
       </div>
       </div>
@@ -1142,7 +1142,7 @@ civility</pre></div>
       <ol class="steps" role="list">
         <li><b>Download it</b>, open the disk image and drag Lectern into Applications.</li>
         <li id="open-it"><b>Open it. macOS will block it the first time.</b> Apple hasn't checked Lectern, so your Mac says it can't verify it. Close that message, go to System Settings → Privacy &amp; Security, scroll down, click Open Anyway and enter your password. The button is there for about an hour. <a href="https://support.apple.com/en-us/102445">Apple's instructions</a></li>
-        <li><b>Answer the questions,</b> such as where recordings go and which model to use (it suggests one for your Mac). Lectern also downloads the models now, so be on good Wi-Fi.</li>
+        <li><b>Answer two questions:</b> where recordings go, and which model to use (it suggests one for your Mac). The models then download in the background, so be on good Wi-Fi. Meanwhile a short tour shows how Lectern works.</li>
         <li><b>Click the microphone in the menu bar and choose Record.</b> Say a few sentences, choose Stop &amp; save, and read the result under All Lectures. Classes and a timetable can wait.</li>
       </ol>
       <p class="after">Something not working? The <a href="guide/install.html">full install guide</a> covers the first-open warning and downloads that stop.</p>
@@ -1155,7 +1155,7 @@ civility</pre></div>
       </div>
       <dl class="needs">
         <div><dt>Mac</dt><dd>M1 chip or newer, macOS 14 or later. Apple menu → About This Mac shows your chip, macOS and memory.</dd></div>
-        <div><dt>First launch</dt><dd>Downloads the speech models once: about 5.4 GB with 16 GB of memory, about 2 GB with 8 GB.</dd></div>
+        <div><dt>First launch</dt><dd>Downloads the speech models once: about 5.4 GB with 16 GB of memory, about 2 GB with 8 GB. You can record meanwhile. The first transcript needs only about 0.6 GB of that.</dd></div>
         <div><dt>Language</dt><dd>Lectures in English.</dd></div>
         <div><dt>In class</dt><dd>Keep the lid open. A closed MacBook switches its microphone off.</dd></div>
         <div><dt>At night</dt><dd>The second pass needs the Mac plugged in, and awake or set to wake at 1:30 a.m. Lectern then keeps it awake until the pass is done.</dd></div>

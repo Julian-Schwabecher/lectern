@@ -1,0 +1,68 @@
+My Class Schedule
+List View
+Weekly Calendar View
+Fall 2026 | Undergraduate | Example University
+MATH 1300 - Calculus I
+Status	Units	Grading	Grade	Deadlines
+Enrolled
+4.00
+Graded
+ 
+Academic Calendar Deadlines
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+12345
+001
+Lecture
+MoWeFr 9:00AM - 9:50AM
+SCI 205
+Staff
+08/24/2026 - 12/11/2026
+12346
+011
+Laboratory
+Tu 2:00PM - 3:50PM
+SCI 120
+Staff
+08/24/2026 - 12/11/2026
+COMPSCI 1026A - Computer Science Fundamentals I
+Status	Units	Grading	Grade	Deadlines
+Enrolled
+3.00
+Graded
+ 
+Academic Calendar Deadlines
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+22345
+002
+LEC
+TuTh 11:00AM - 12:15PM
+TECH 144
+Staff
+08/24/2026 - 12/11/2026
+ 	 	 	
+Fr 3:00PM - 3:50PM
+TECH 144
+Staff
+08/24/2026 - 12/11/2026
+22399
+101
+TST
+Th 7:00PM - 8:50PM
+TBA
+Staff
+09/17/2026 - 09/17/2026
+ENGL 1101 - English Composition I
+Status	Units	Grading	Grade	Deadlines
+Enrolled
+3.00
+Graded
+ 
+Academic Calendar Deadlines
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+30001
+B2
+Lecture
+TBA
+Online
+Staff
+08/24/2026 - 12/11/2026

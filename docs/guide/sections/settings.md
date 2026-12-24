@@ -14,7 +14,7 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 
 ## Set up…
 
-**Set up…** (Settings → General) asks one question per page: where recordings go, which model, and, when the accurate pass is on, whether to wake this Mac at 1:30. The last page downloads Python, ffmpeg, and the models, and **Start** waits until those files are ready. That pass runs only while the Mac is plugged in. Everything else starts at its default.
+**Set up…** (the Lectern menu, or Settings → General) has the two questions of the [first launch](install.html): where recordings go, and which model, with the 1:30 wake on the same page. **Save** applies them, and what a new choice needs downloads in the background. Everything else starts at its default.
 
 | In the app | Variable | Default |
 |---|---|---|
@@ -22,23 +22,23 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 | Which model? (and Settings → Models) | `models.json` choice; `ASR_MODEL` / `ACCURATE_MODEL` only without one | the pair recommended for this Mac |
 | Cloud clients (Settings → Models) | `cloud-clients.json` | none: both passes stay on this Mac |
 
-**Where should recordings go?** offers **iCloud Drive**, **This Mac only** (`Documents/Lectern`), or **Another folder**. Transcripts go in the same folder as the recordings.
+**Where should recordings go?** offers **iCloud Drive**, **This Mac only** (`Documents/Lectern`), or **Another folder**. Transcripts go in the same folder as the recordings. After a change, what is transcribed already stays where it is, and a draft there stays a draft. New recordings go in the new folder, and those that still wait or that failed move there. A folder without word lists gets copies of yours. For a folder on a disk that isn't connected, the page asks you to connect it.
 
-**Which model?** lists the models by name. The one recommended for this Mac is highlighted. Parakeet, Qwen3-ASR, and the other models are on [Models](models.html). The choice is saved to `~/Library/Application Support/Lectern/models.json`.
+**Which model?** offers the pair recommended for this Mac, the other pair, and **Draft only**, each with the size of its download. A pair picked in **Settings → Models** has a row here too. When a cloud client does one of the passes, the page names it: that pass stays with the client, whatever you pick here. Parakeet, Qwen3-ASR, and the other models are on [Models](models.html). The choice is saved to `~/Library/Application Support/Lectern/models.json`.
 
-**Would you like this Mac to wake at 1:30?** is **Wake it at 1:30** or **Don't wake this Mac**. The accurate pass runs overnight, only while this Mac is plugged in. Wake replaces any other scheduled wake and asks for your password. The same wake is also in More settings….
+**Would you like this Mac to wake at 1:30 am?** is a switch, off until you turn it on. The accurate pass runs overnight, only while this Mac is awake and plugged in. When you click **Save**, macOS asks for your password, and the wake replaces any other scheduled wake. Switching it off asks for your password too, and removes the wake. With **Draft only** or **Fast drafts only**, or when a cloud client or a GPU machine makes the accurate version, nothing runs at night on this Mac, so the switch is there only while the wake is still set. A draft that is set to wait for the night needs the wake too, and then the switch is always there. The same wake is also in More settings….
 
-**Downloading what Lectern needs** fetches Python, ffmpeg, the chosen models, and the accurate-pass tools. These files stay on this Mac. **Start** waits until they are ready. **Try again** retries a failed download.
+Python and ffmpeg, the draft model, and speaker labels download first, then the accurate pass's tools and model. These files stay on this Mac. A download that fails is tried again by itself and goes on where it stopped. When Lectern quits, downloads stop until the next launch.
 
 ## More settings…
 
-**More settings…** (Settings → General) holds a class schedule, word lists from course files, when to transcribe, a GPU machine, the overnight wake, and Claude. Set up… downloads Python, ffmpeg, and the models on its last page. Finishing More settings… installs anything those choices still need.
+**More settings…** (Settings → General) holds a class schedule, word lists from course files, when to transcribe, a GPU machine, the overnight wake, and Claude. Finishing it downloads anything those choices still need.
 
 | In the app | Variable | Default |
 |---|---|---|
 | When should a recording be transcribed? | `ONLY_ON_AC`, `TRANSCRIBE_WHEN` | soon, on battery too |
 | An always-on machine | `ACCURATE_HOST` | empty: this Mac, overnight |
-| When this Mac is asleep | `NIGHT_START` / `NIGHT_END` (`0`/`0` = fast drafts only), the 1:30 wake | `1` / `7`, no wake |
+| When this Mac is asleep | `NIGHT_START` / `NIGHT_END` (`0`/`0` = fast drafts only, `22`/`5` = over midnight), the 1:30 wake | `1` / `7`, no wake |
 | Claude → Sort recordings with Claude Haiku | `CLASSIFIER` | `rules`: timetable and word lists only, nothing leaves the Mac. Ticked: `haiku`, falling back to the rules |
 | Claude → Write study notes | `NOTES` | `0`. Ticked: `1`, for lectures of 10 minutes or longer in a class with an `@folder:` line |
 
@@ -50,9 +50,9 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 
 **An always-on machine** is **This Mac**, or **Another machine** with an SSH login such as `me@gpu-box`. That writes `ACCURATE_HOST`. The accurate pass then runs on that machine whenever a draft is waiting. Setup for the GPU host is in [How transcription works](pipeline.html). Audio leaves the Mac for that host; see [Privacy](privacy.html).
 
-**When this Mac is asleep** offers **I'll leave it awake**, **Wake it at 1:30**, and, when the accurate pass is on and this Mac runs it, **Fast drafts only** (`NIGHT_START` / `NIGHT_END` of `0` / `0`).
+**When this Mac is asleep** offers **I'll leave it awake**, **Wake it at 1:30**, and, when the accurate pass is on and this Mac runs it, **Fast drafts only** (`NIGHT_START` / `NIGHT_END` of `0` / `0`). That leaves every lecture a draft until you press **Run now** on **Activity**. A GPU host or a cloud client doesn't need this Mac at night, so there is a choice here only when the draft waits for the night.
 
-**Class schedule** is **Use my calendar**, **Not yet**, or **No classes**. Reminders are covered on [Schedule and reminders](schedule.html). **Word lists from course files** can start a class list from a syllabus, slides, or notes; the files themselves are on [Classes and word lists](classes.html).
+**Class schedule** is **Use my calendar**, **Not yet**, or **No classes**. A new Mac starts at **Not yet**, until a timetable or a calendar is there. Reminders are covered on [Schedule and reminders](schedule.html). **Word lists from course files** can start a class list from a syllabus, slides, or notes; the files themselves are on [Classes and word lists](classes.html).
 
 Both Claude boxes are off until you tick them, and both need the Claude Code CLI (`claude`) on this Mac. Sorting sends about 1,000 words of an unsorted transcript, and a short description of each of your classes, to Claude Haiku. Study notes send the whole transcript to Claude Sonnet. [Privacy](privacy.html) lists everything that goes with them. Check your school's rules before turning either on.
 
@@ -60,7 +60,7 @@ Both Claude boxes are off until you tick them, and both need the Claude Code CLI
 
 These choices are kept with the app's own preferences, not in the agents or `setup.json`.
 
-**Audio.** **Input** is Automatic (this Mac's microphone, or a desk mic, while AirPods are connected) or a named input until it is unplugged. **Input volume** is the level of the microphone a recording will use. **Quality** is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). See [Recording](recording.html).
+**Audio.** **Input** is Automatic (this Mac's microphone, or a desk mic, while AirPods are connected) or a named input until it is unplugged. **Input volume** is the level of the microphone a recording will use. **Quality** is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). **Microphone mode** shows what macOS does to the sound of the microphone, and **Change…** opens the choice in Control Center; Voice Isolation can filter out a lecturer across the room. See [Recording](recording.html).
 
 **Hotkeys.** There is no global shortcut by default (`recordHotKeyCode` is `-1`). Click the control, press a shortcut that includes Control, Option, or Command, and it is saved as `recordHotKeyCode` and `recordHotKeyModifiers` (the Cocoa modifier flags). Clear removes it. The shortcut starts a microphone recording, the same as **Record**, and works while another app is in front. If a recording is already running, the same shortcut stops and saves it. **File → Record** stays ⌘R and still only works while Lectern is open. A shortcut that is only a modifier, or a key with no Control, Option, or Command, is refused. If another app already holds the shortcut, Settings says so and keeps the previous one. Lectern registers it with Carbon, so Accessibility permission is not needed.
 
@@ -72,9 +72,9 @@ These choices are kept with the app's own preferences, not in the agents or `set
 
 **App icon** is kept as `appIconColour` and `appIconLook`: Amber, and Automatic on macOS 26 and later. The nine colours are Amber, Coral, Red, Plum, Indigo, Teal, Green, Navy and Graphite. Each comes on a light tile and on a dark one. **Appearance** under the colours is Light, Dark, or on macOS 26 and later Automatic.
 
-**Rerun onboarding…** plays the first-launch walkthrough again. **Check for Updates…** checks immediately; a released Lectern also checks about once an hour. See [Install](install.html).
+**Rerun onboarding…** plays the first-launch walkthrough again, like **Help → How Lectern works…**. It changes nothing. **Check for Updates…** checks immediately; a released Lectern also checks about once an hour. See [Install](install.html).
 
-**Factory reset…** asks first, then puts every setting back to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming scheme, Set up…, More settings…, Advanced settings…, the app icon, the recommended models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime, and the recordings folder stay.
+**Factory reset…** asks first, then puts every setting back to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming scheme, Set up…, More settings…, Advanced settings…, the app icon, the recommended models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime, and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**.
 
 ## Advanced settings…
 
@@ -135,7 +135,7 @@ export CLASSIFIER=rules NOTES=0
 
 The models, the cloud clients, and the naming scheme need no line. The scripts read those choices themselves.
 
-For one run by hand, the scripts still read environment variables: `MODEL_FAST` / `MODEL_ACCURATE` override the saved model choice (a menu id such as `cohere-nano`, `cohere2`, `v2`, `qwen17-8bit`, `off`), and any variable above works the same way. What you don't set is taken from the overnight agent Lectern installed, so a run by hand uses your meetings folder and follows the two Claude boxes. Up to 0.0.18 it did not. When that agent's file can't be read, the draft's agent says it, and when neither can, nothing goes to Claude. On a Mac without Lectern's agents the script's own defaults hold, and with those both Claude boxes count as ticked: put `CLASSIFIER=rules NOTES=0` in front of the command to keep everything on the Mac.
+For one run by hand, the scripts still read environment variables: `MODEL_FAST` / `MODEL_ACCURATE` override the saved model choice (a menu id such as `cohere-nano`, `cohere2`, `v2`, `qwen17-8bit`, `off`), and any variable above works the same way. What you don't set is taken from the overnight agent Lectern installed, so a run by hand uses your meetings folder and follows the two Claude boxes. Up to 0.0.18 it did not. When that agent's file can't be read, the draft's agent says it. Where neither says that a box is ticked, or there are no agents, nothing goes to Claude: only `CLASSIFIER=haiku` and `NOTES=1`, written exactly like that, turn it on. Up to 0.0.18 a missing setting counted as ticked.
 
 To transcribe a file by hand, without moving it anywhere:
 

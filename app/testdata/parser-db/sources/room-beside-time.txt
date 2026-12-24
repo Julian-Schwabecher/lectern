@@ -1,0 +1,8 @@
+MATH 101 Calculus I
+Mon 9:00-9:50 SCI 205
+Wed 9:00-9:50 SCI 205
+PHYS 110 Mechanics
+Tue 14:00-14:50 EAR 201
+Prereqs: MATH 101
+CHEM 102 General Chemistry
+Thu 10:00-10:50 ZOO 252

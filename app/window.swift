@@ -370,6 +370,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var micInputUIDs: [String] = []
     private let micVolumeSlider = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
     private let micVolumeLabel = valueLabel("—")
+    private let micModeLabel = valueLabel(MicMode.standard.title)
     private let audioQualityPopup = NSPopUpButton()
     private let hotkeyButton = HotkeyRecorderButton()
     private let hotkeyClearButton = glassButton("Clear", target: nil, action: nil)
@@ -407,6 +408,16 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     /// What only the app knows: the recording in progress, its last message, the next class.
     var live: () -> (recording: String, message: String, next: String) = { ("", "", "") }
+    /// The overnight model waits for another network than this hotspot, unless someone wants it now.
+    var downloadWaits: () -> Bool = { false }
+    var onDownloadNow: () -> Void = {}
+    /// Something was recorded while nobody has said where recordings go. It waits for that.
+    var folderWaits: () -> Bool = { false }
+    /// Nobody has chosen the recordings folder yet.
+    var folderIsOpen: () -> Bool = { false }
+    /// What the app last said about the accurate pass, for Activity: that it runs, how it ended, or why it did not
+    /// start. Today can have something more urgent to say.
+    var passMessage: () -> String = { "" }
     var liveClass: () -> LiveClass = { LiveClass() }
     /// dB of the sound arriving now.
     var liveLevel: () -> Float = { -160 }
@@ -445,6 +456,12 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onShowSchedule: () -> Void = {}
     var onGoogleCalendar: () -> Void = {}
     var scheduleCleared: () -> Bool = { false }
+    /// There are no class times because nobody has given any yet.
+    var scheduleIsNew: () -> Bool = { false }
+    /// macOS was told not to let Lectern read the calendar, and class times come from there.
+    var calendarRefused: () -> Bool = { false }
+    static let calendarClosed = (title: "Lectern can't read your calendar",
+                                 about: "macOS doesn't allow it. Change that in System Settings → Privacy & Security → Calendars, or add a timetable.")
     var onClear: () -> Void = {}
     var onFile: (URL) -> Void = { _ in }
     // What the window's buttons do: the app's own menu actions.
@@ -500,7 +517,15 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         holder.onDrop = { [weak self] url in self?.onFile(url) }
         detail.view = holder
         let side = NSViewController()
-        side.view = sidebarScroll()
+        let sideDrop = DropView(), list = sidebarScroll()
+        sideDrop.onDrop = { [weak self] url in self?.onFile(url) }
+        list.translatesAutoresizingMaskIntoConstraints = false
+        sideDrop.addSubview(list)
+        NSLayoutConstraint.activate([
+            list.topAnchor.constraint(equalTo: sideDrop.topAnchor), list.bottomAnchor.constraint(equalTo: sideDrop.bottomAnchor),
+            list.leadingAnchor.constraint(equalTo: sideDrop.leadingAnchor), list.trailingAnchor.constraint(equalTo: sideDrop.trailingAnchor),
+        ])
+        side.view = sideDrop
         let sideItem = NSSplitViewItem(sidebarWithViewController: side)
         sideItem.minimumThickness = 190
         sideItem.maximumThickness = 280
@@ -533,6 +558,30 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private static let frameName = "LecternWindow"
     /// A test or the demo sizes the window for its pictures, and must not leave that size to the user.
     private static let keepsFrame = !CommandLine.arguments.contains { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") || $0 == "--record-demo" }
+
+    /// What the app said last, on a page. With Download now while the overnight model waits for another network, and Choose…
+    /// while a recording waits for the first question.
+    func messageLine(_ message: String) -> NSView {
+        var row = [wrappingLabel(message, size: 12, color: .secondaryLabelColor) as NSView]
+        if downloadWaits() || folderWaits() {
+            let now = downloadWaits() ? linkButton("Download now", target: self, action: #selector(downloadNowClicked))
+                : linkButton("Choose…", target: self, action: #selector(setupClicked))
+            now.setContentHuggingPriority(.required, for: .horizontal)
+            now.setContentCompressionResistancePriority(.required, for: .horizontal)
+            row.append(now)
+        }
+        let line = hstack(row, spacing: 12)
+        line.distribution = .fill
+        return line
+    }
+
+    @objc private func downloadNowClicked() { onDownloadNow() }
+
+    /// When the reminder comes, for a sentence about it.
+    static func reminderTime() -> String {
+        let minutes = UserDefaults.standard.integer(forKey: "reminderMinutes")
+        return minutes == 0 ? "when a class starts" : "\(minutes) minutes into a class"
+    }
 
     // MARK: sidebar
 
@@ -1167,16 +1216,19 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if all.isEmpty, !hasUpload(), missedList.isEmpty {
             // Nothing to show, so only how to add one.
             let empty = CardView()
-            let cleared = scheduleCleared()
-            empty.add(formRow(cleared ? "The timetable is cleared" : names.isEmpty ? "No timetable yet" : "No classes in the next 14 days",
+            let none = scheduleCleared(), cleared = none && !scheduleIsNew(), refused = calendarRefused()
+            empty.add(formRow(cleared ? "The timetable is cleared" : refused ? Self.calendarClosed.title : none || names.isEmpty ? "No timetable yet" : "No classes in the next 14 days",
                               subtitle: cleared ? "Lectern does not read the calendar until you turn it back on, or add a timetable."
-                                  : "With a timetable, recordings are named after your classes, and Lectern asks to record when a class starts.",
+                                  : refused ? Self.calendarClosed.about
+                                  : none ? "With a timetable, recordings are named after your classes, and Lectern asks to record \(StatusWindow.reminderTime())."
+                                  : "Lectern reads the calendar. An event counts when its title is a class with a word list, like Calc or MATH101.",
                               icon: IconTile("calendar.badge.plus", color: .systemBlue),
-                              accessory: cleared ? glassButton("Use calendar", target: self, action: #selector(calendarClicked)) : nil),
+                              accessory: none ? glassButton("Use calendar", target: self, action: #selector(calendarClicked))
+                                  : refused ? glassButton("Open System Settings", target: self, action: #selector(calendarSettingsClicked)) : nil),
                       separatorInset: 48, minHeight: 52)
             empty.add(importButtons(), separatorInset: 48, vertical: 10)
             page.add(empty, after: 6)
-            page.note("Or drop a photo, PDF, or calendar file on this window. Labs and practicals are left out.")
+            page.note("Or drop a photo, PDF, or calendar file on this window. Labs, tutorials and seminars are left out.")
             if !names.isEmpty { addClassList(to: page, names, upcoming) }
             return
         }
@@ -1199,6 +1251,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         var sourceButtons: [NSView] = []
         if hasUpload() || scheduleCleared() {
             sourceButtons.append(glassButton("Use calendar", target: self, action: #selector(calendarClicked)))
+        } else if calendarRefused() {
+            sourceButtons.append(glassButton("Open System Settings", target: self, action: #selector(calendarSettingsClicked)))
         }
         if !scheduleCleared() {
             sourceButtons.append(glassButton("Clear schedule", role: .remove, target: self, action: #selector(clearClicked)))
@@ -1214,7 +1268,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
         card.add(importButtons(), separatorInset: 14, vertical: 10)
         page.section("Timetable", card, footnote: wrappingLabel(
-            "Or drop a photo, PDF, or calendar file on this window. Labs and practicals are left out. You can set the start and end of classes when you import.",
+            "Or drop a photo, PDF, or calendar file on this window. Labs, tutorials and seminars are left out. You can set the start and end of classes when you import.",
             size: 11, color: .secondaryLabelColor))
     }
 
@@ -1395,6 +1449,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func uploadClicked() { onUpload() }
     @objc private func pasteClicked() { onPaste() }
     @objc private func calendarClicked() { onUseCalendar() }
+    @objc private func calendarSettingsClicked() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")!)
+    }
     @objc private func googleClicked() { onGoogleCalendar() }
     @objc private func showScheduleClicked() { onShowSchedule() }
     @objc private func clearClicked() { onClear() }
@@ -1492,7 +1549,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                                     icon: IconTile("questionmark.folder", color: .systemGray)),
                             separatorInset: 48)
             }
-            for (i, lec) in plan.lectures.enumerated() {
+            let given = plan.given
+            for (i, lec) in plan.lectures.enumerated() where !lec.textOnly || !given.contains(transferFile(lec.transcriptPath)) {
                 var bits: [String] = []
                 if !lec.date.isEmpty { bits.append(lec.date) }
                 bits.append(lec.sourceLabel)
@@ -1504,11 +1562,15 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                 skip.identifier = NSUserInterfaceItemIdentifier(String(i))
                 skip.isEnabled = !transferBusy
                 var accessory: NSView = skip
-                let choices = plan.unmatched.filter { $0.kind == "transcript" }
-                if !choices.isEmpty {
+                let choices = plan.choices(for: lec)
+                if !lec.textOnly, !choices.isEmpty || !lec.transcript.isEmpty {
                     let pair = NSPopUpButton()
                     pair.addItem(withTitle: lec.transcript.isEmpty ? "Pair transcript…" : lec.transcript)
-                    for item in choices { pair.addItem(withTitle: item.name) }
+                    for item in choices + (lec.transcript.isEmpty ? [] : [(name: "No transcript", path: "")]) {
+                        let entry = NSMenuItem(title: item.name, action: nil, keyEquivalent: "")
+                        entry.representedObject = item.path
+                        pair.menu?.addItem(entry)
+                    }
                     pair.identifier = NSUserInterfaceItemIdentifier(String(i))
                     pair.target = self
                     pair.action = #selector(transferPairClicked(_:))
@@ -1521,8 +1583,13 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                                     accessory: accessory),
                             separatorInset: 48)
             }
-            for item in plan.unmatched {
-                preview.add(formRow(item.name, subtitle: "Unmatched \(item.kind)",
+            for item in plan.unmatched where !given.contains(transferFile(item.path)) {
+                preview.add(formRow(item.name, subtitle: item.why.isEmpty ? "Unmatched \(item.kind)" : "Left out: \(item.why)",
+                                    icon: IconTile("exclamationmark.triangle", color: .systemOrange)),
+                            separatorInset: 48)
+            }
+            for item in plan.taken {
+                preview.add(formRow(item.name, subtitle: "Left out: taken away from its recording",
                                     icon: IconTile("exclamationmark.triangle", color: .systemOrange)),
                             separatorInset: 48)
             }
@@ -1588,11 +1655,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                         for lec in old.lectures { paired[lec.id] = lec }
                         for i in next.lectures.indices {
                             if skipped.contains(next.lectures[i].id) { next.lectures[i].skip = true }
-                            if let prev = paired[next.lectures[i].id], !prev.transcriptPath.isEmpty,
-                               prev.transcriptPath != next.lectures[i].transcriptPath {
+                            if let prev = paired[next.lectures[i].id], prev.picked {
                                 next.lectures[i].transcript = prev.transcript
                                 next.lectures[i].transcriptPath = prev.transcriptPath
-                                next.lectures[i].textOnly = next.lectures[i].audioPath.isEmpty
                             }
                         }
                     }
@@ -1632,17 +1697,12 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func transferPairClicked(_ sender: NSPopUpButton) {
         guard var plan = transferPlan, let raw = sender.identifier?.rawValue, let i = Int(raw),
               plan.lectures.indices.contains(i) else { return }
-        let title = sender.titleOfSelectedItem ?? ""
-        if title == "Pair transcript…" || title == plan.lectures[i].transcript { return }
-        if let item = plan.unmatched.first(where: { $0.name == title }) {
-            plan.lectures[i].transcript = item.name
-            plan.lectures[i].transcriptPath = item.path
-            plan.lectures[i].textOnly = plan.lectures[i].audioPath.isEmpty
-            plan.lectures[i].audioOnly = false
-            plan.unmatched.removeAll { $0.path == item.path }
-            transferPlan = plan
-            fillIntegrations()
-        }
+        guard let path = sender.selectedItem?.representedObject as? String else { return }  // the row's first entry is what it has
+        plan.lectures[i].transcript = path.isEmpty ? "" : URL(fileURLWithPath: path).lastPathComponent
+        plan.lectures[i].transcriptPath = path
+        plan.lectures[i].audioOnly = path.isEmpty
+        transferPlan = plan
+        fillIntegrations()
     }
 
     @objc private func transferSkipClicked(_ sender: NSButton) {
@@ -1655,6 +1715,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     @objc private func transferImportClicked() {
         guard let plan = transferPlan, !transferPaths.isEmpty else { return }
+        let folder = meetingsDir, later = folderIsOpen()
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)   // a new Mac has none before the first answer
         writeTransferPairings(plan.lectures, to: transferPairingsFile())
         transferBusy = true
         transferNote = "Importing…"
@@ -1663,12 +1725,13 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let source = transferSource
         let pairings = transferPairingsFile()
         DispatchQueue.global(qos: .userInitiated).async {
-            let (report, error) = importTransfer(paths: paths, source: source, pairings: pairings)
+            let (report, error) = importTransfer(paths: paths, source: source, pairings: pairings, later: later)
             DispatchQueue.main.async {
                 self.transferBusy = false
                 if error.isEmpty {
                     self.transferReport = report
                     self.transferNote = "Import finished."
+                    (NSApp.delegate as? App)?.imported(into: folder)
                     kickDraftAgent()
                 } else {
                     self.transferNote = error
@@ -2187,6 +2250,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
     }
 
+    /// Why there is no accurate pass while nobody has chosen a model for it. None is in use then.
+    private func accurateWaits() -> String? {
+        savedModelChoice() == nil && loadCloudStore().accurate == nil && !draftsOnly(host: accurateHost()) ? noAccuratePass(host: accurateHost())?.title : nil
+    }
+
     /// Put the marketplace rows on the Models page when the window is created. Later refreshes reuse them.
     private func buildMarketRows() {
         guard let catalog else { return }
@@ -2196,7 +2264,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         syncMarketList(draftMarket, rows: &draftMarketRows, key: &draftMarketKey, options: catalog.fast,
                        accurate: false, inUseId: ids.fast, cloudOn: cloud.draft != nil, recommendedId: rec.fast)
         syncMarketList(accurateMarket, rows: &accurateMarketRows, key: &accurateMarketKey, options: catalog.accurate,
-                       accurate: true, inUseId: ids.accurate, cloudOn: cloud.accurate != nil, recommendedId: rec.accurate)
+                       accurate: true, inUseId: accurateWaits() == nil ? ids.accurate : "", cloudOn: cloud.accurate != nil, recommendedId: rec.accurate)
     }
 
     private func refreshMarket() {
@@ -2205,8 +2273,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let rec = recommendedPair(catalog)
         let host = accurateHost()
         var spec = "\(machineChip()), \(machineMemoryGB()) GB, macOS \(machineMacOSMajor())."
-        if !host.isEmpty { spec += " Accurate pass on \(host)." }
         let cloud = loadCloudStore()
+        if !host.isEmpty, cloud.accurate == nil, ids.accurate != "off" { spec += " Accurate pass on \(host)." }
         if let draft = cloudClient(id: cloud.draft) { spec += " Draft on \(draft.name)." }
         if let accurate = cloudClient(id: cloud.accurate) { spec += " Accurate pass on \(accurate.name)." }
         specNote.stringValue = spec
@@ -2214,9 +2282,12 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         recommendCard.removeAllRows()
         let fastName = catalog.fast.first { $0.id == rec.fast }?.name ?? rec.fast
         let accName = catalog.accurate.first { $0.id == rec.accurate }?.name ?? rec.accurate
-        let usingRec = ids.fast == rec.fast && ids.accurate == rec.accurate && cloud.draft == nil && cloud.accurate == nil
+        let waits = accurateWaits()
+        let usingRec = waits == nil && ids.fast == rec.fast && ids.accurate == rec.accurate && cloud.draft == nil && cloud.accurate == nil
         let accurateWhere: String = {
+            if let waits { return "\(waits)." }
             if let client = cloudClient(id: cloud.accurate) { return "On \(client.name)." }
+            if draftsOnly(host: host) { return "Only when you press Run now on Activity." }
             return host.isEmpty ? "Overnight on this Mac." : "On the GPU host."
         }()
         recommendCard.add(formRow("Draft", subtitle: cloudClient(id: cloud.draft) == nil ? "Minutes after a recording lands." : "Sent to the cloud client.",
@@ -2234,7 +2305,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         syncMarketList(draftMarket, rows: &draftMarketRows, key: &draftMarketKey, options: catalog.fast,
                        accurate: false, inUseId: ids.fast, cloudOn: cloud.draft != nil, recommendedId: rec.fast)
         syncMarketList(accurateMarket, rows: &accurateMarketRows, key: &accurateMarketKey, options: catalog.accurate,
-                       accurate: true, inUseId: ids.accurate, cloudOn: cloud.accurate != nil, recommendedId: rec.accurate)
+                       accurate: true, inUseId: accurateWaits() == nil ? ids.accurate : "", cloudOn: cloud.accurate != nil, recommendedId: rec.accurate)
         modelNote.stringValue = "Pick a draft for the fast pass and a model for the accurate pass. Lectern downloads the models you pick. Next run uses them. Transcripts already finished are left alone."
     }
 
@@ -2259,7 +2330,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         writeModelChoice(fast: rec.fast, accurate: rec.accurate, level: rec.level)
         assignCloudClient(role: "draft", id: nil)
         assignCloudClient(role: "accurate", id: nil)
-        (NSApp.delegate as? App)?.downloadChosenModels(includeAccurate: true)
+        (NSApp.delegate as? App)?.downloadChosenModels(overnight: true)
         syncSettings()
     }
 
@@ -2267,6 +2338,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         guard let raw = sender.identifier?.rawValue else { return }
         let ids = currentModelIds()
         var fast = ids.fast, accurate = ids.accurate
+        // With the first questions unanswered nobody has chosen that one, so it is one that fits this Mac.
+        if let catalog, savedModelChoice() == nil, loadSetup()?.completed == false { accurate = recommendedPair(catalog).accurate }
         if raw.hasPrefix("fast:") {
             fast = String(raw.dropFirst(5))
             assignCloudClient(role: "draft", id: nil)
@@ -2277,7 +2350,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
         let keep = catalog?.levels.first { $0.fast == fast && $0.accurate == accurate }?.id
         writeModelChoice(fast: fast, accurate: accurate, level: keep)
-        (NSApp.delegate as? App)?.downloadChosenModels(includeAccurate: true)
+        (NSApp.delegate as? App)?.downloadChosenModels(overnight: raw.hasPrefix("accurate:"))
         syncSettings()
     }
 
@@ -2348,6 +2421,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func pickCloudAccurate() {
         let id = cloudAccuratePopup.selectedItem?.representedObject as? String
         assignCloudClient(role: "accurate", id: (id?.isEmpty == false) ? id : nil)
+        (NSApp.delegate as? App)?.unsaySkipped()
         syncSettings()
     }
 
@@ -2425,6 +2499,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                           accessory: hstack([micVolumeSlider, micVolumeLabel], spacing: 8)), separatorInset: 48)
         audio.add(formRow("Quality", subtitle: "The Inbox recording. Standard is 96 kbps, enough for a lecture.",
                           icon: IconTile("waveform", color: .systemPurple), accessory: audioQualityPopup), separatorInset: 48)
+        audio.add(formRow("Microphone mode", subtitle: "Voice Isolation can filter out a lecturer across the room. macOS has the choice in Control Center.",
+                          icon: IconTile("person.wave.2.fill", color: .systemTeal),
+                          accessory: hstack([micModeLabel, glassButton("Change…", target: self, action: #selector(chooseMicMode))], spacing: 8)), separatorInset: 48)
         page.section("Audio", audio)
         let hotkeys = CardView()
         hotkeys.add(formRow("Start recording",
@@ -2495,7 +2572,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         general.section("Folders", folders)
     }
 
-    @objc private func setupClicked() { onSetup() }
+    @objc func setupClicked() { onSetup() }
     @objc private func replayOnboardingClicked() { onReplayOnboarding() }
     @objc private func moreClicked() { onMore() }
     @objc private func advancedClicked() { onAdvanced() }
@@ -2532,6 +2609,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         menuBarEditorWindow?.sync()
         syncMicInputPopup()
         syncMicVolume()
+        micModeLabel.stringValue = MicMode.current.title
         if let i = AudioPref.qualities.firstIndex(where: { $0.id == AudioPref.quality }) {
             audioQualityPopup.selectItem(at: i)
         }
@@ -2628,7 +2706,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private func namerDownloaded() -> Bool {
         guard let inv = lastModelInventory else { return false }
         let repo = namerOption()?.mlx ?? "mlx-community/Qwen3-0.6B-4bit"
-        return inv.items.contains { $0.id == "hf:\(repo)" }
+        return inv.items.contains { $0.id == "hf:\(repo)" && $0.isComplete }
     }
 
     private func refreshNamer() {
@@ -2652,7 +2730,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                           separatorInset: 48)
             return
         }
-        namerNote.stringValue = "Optional. The first lecture name may download it. If it is missing or fails, Lectern keeps the current naming and still finishes the transcript."
+        // What runs it comes with the accurate pass, or with Download.
+        let byItself = FileManager.default.fileExists(atPath: venvPython()) ? "The first lecture name may download it. " : ""
+        namerNote.stringValue = "Optional. \(byItself)If it is missing or fails, Lectern keeps the current naming and still finishes the transcript."
         let download = glassButton("Download", role: .primary, size: .small, target: self, action: #selector(downloadNamer))
         download.isEnabled = env["LAUNCH_AGENTS_DIR"] == nil
         namerCard.add(formRow(name, subtitle: blurb,
@@ -2834,7 +2914,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                 remove.identifier = NSUserInterfaceItemIdentifier(item.id)
                 accessory = hstack([valueLabel(item.size), remove], spacing: 8)
             }
-            downloadsCard.add(formRow(item.name, subtitle: "\(item.role) · \(item.status)",
+            downloadsCard.add(formRow(item.name, subtitle: "\(item.role) · \(item.isComplete ? item.status : "Not complete")",
                                       icon: IconTile(item.canRemove ? "externaldrive" : "checkmark.circle.fill",
                                                      color: item.canRemove ? .systemOrange : .systemGreen),
                                       accessory: accessory),
@@ -2992,6 +3072,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         MicInput.setInputVolume(micVolumeSlider.floatValue)
         micVolumeLabel.stringValue = "\(Int((micVolumeSlider.floatValue * 100).rounded()))%"
     }
+
+    @objc private func chooseMicMode() { MicMode.choose() }
 
     @objc private func pickAudioQuality() {
         let id = audioQualityPopup.selectedItem?.representedObject as? String ?? "standard"
@@ -3306,6 +3388,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     func demoChooseClass(_ name: String) { today.console.choose(name) }
     func demoRecord() { today.console.recordClicked() }
     func demoStop() { today.console.stopClicked() }
+    func uitestLevels() -> (bars: [CGFloat], moving: Bool) { today.console.levels }
     /// The sidebar's rows for the lander's frames, which draw them by hand.
     func demoSidebar() -> [(title: String, image: NSImage?, heading: Bool, selected: Bool, count: Int)] {
         side.enumerated().map { i, row in

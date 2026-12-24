@@ -81,6 +81,20 @@ def crash(box: Box):
     expect("unsaved recording" in said, "Today does not mention the unsaved recording")
 
 
+@case("flow", "crash-is-not-tidied-away")
+def crashed_before(box: Box):
+    "Saving a recording leaves alone what a crash left of another one, and Today goes on saying that it is there."
+    left = {f"meeting-{n}.live.caf": tone(box.work / f"meeting-{n}.live.caf", 2).read_bytes() for n in ("CRASHED", "SAVED")}
+    box.write("work/meeting-CRASHED.m4a", "x" * 5000)   # the same recording, cut off before its index was written
+    box.write("work/meeting-SAVED.live.saved", "")      # Lectern was quit after this one was in the Inbox
+    flow(box, tone(box.root / "tone.wav", 2), "--fast")
+    same({f: (box.work / f).read_bytes() for f in box.files(box.work) if f.endswith((".caf", ".m4a"))},
+         {"meeting-CRASHED.live.caf": left["meeting-CRASHED.live.caf"], "meeting-CRASHED.m4a": b"x" * 5000}, "unsaved recordings")
+    from suites.ui import click_through
+    said = load_json(click_through(box, {"next": ["page Today", "dump"]})["next"]["folder"] / "dump.dump.json")["windows"][0]["text"]
+    expect("1 unsaved recording(s)" in said, "Today does not mention it, or counts it twice")
+
+
 @case("flow", "same-minute")
 def same_minute(box: Box):
     "A second recording of a class in the same minute gets a name of its own, and leaves the first one as it was."

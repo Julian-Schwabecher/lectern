@@ -76,14 +76,14 @@ You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models a
 
 1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**.
 2. Open Lectern. macOS blocks it the first time, because it is not notarized by Apple. Close the message (don't move Lectern to the Trash), open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. See [Apple's instructions](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
-3. Choose where recordings go (iCloud Drive or only this Mac) and which model to use. Lectern downloads everything it needs and leaves Homebrew and the system Python alone. From then on it opens at login.
-4. Drop your timetable on the window: a screenshot, a PDF or an `.ics` file. Lectern can also read your [calendar](https://julian-schwabecher.github.io/lectern/guide/schedule.html#calendar). Recordings are then named after your classes, and you get the reminders.
+3. Choose where recordings go (iCloud Drive or only this Mac) and which model to use. A short walkthrough then shows how Lectern works while it downloads what it needs. You can already record, and transcripts start once the first 0.6 GB is there. Lectern leaves Homebrew and the system Python alone. From then on it opens at login.
+4. Drop your timetable on the walkthrough's first picture, or later on the window: a screenshot, a PDF or an `.ics` file. Recordings are then named after your classes, and you get the reminders. Lectern can also read your [calendar](https://julian-schwabecher.github.io/lectern/guide/schedule.html#calendar), for classes that have a word list.
 
 **Before your first class**
 
 - Keep the lid open. Closing it cuts the microphone, so Lectern stops and saves.
-- Plug the Mac in at night. The second pass runs between 1:00 and 7:00 while the Mac is awake, and setup can wake it at 1:30. Once it has started, Lectern keeps a plugged-in Mac awake until it is done or the night is over.
-- Give each class a word list. It tells Lectern which class it is hearing and fixes mishearings, such as `Toolman` → `Toulmin`. Lectern can [start the lists from Canvas](https://julian-schwabecher.github.io/lectern/guide/classes.html#canvas) (you add the misheard versions), or you can start from an [example](examples/vocab/).
+- Plug the Mac in at night. The second pass runs between 1:00 and 7:00 while the Mac is awake. A switch in setup lets it wake by itself at 1:30. Once it has started, Lectern keeps a plugged-in Mac awake until it is done or the night is over.
+- Give each class a word list. It tells Lectern which class it is hearing and fixes mishearings, such as `Toolman` → `Toulmin`. A class on your timetable gets a list with its first recording, ready for your words. Lectern can also [start the lists from Canvas](https://julian-schwabecher.github.io/lectern/guide/classes.html#canvas) (you add the misheard versions), or you can start from an [example](examples/vocab/).
 
 ## Privacy
 

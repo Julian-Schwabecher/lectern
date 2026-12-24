@@ -1,0 +1,10 @@
+#!/usr/bin/python3
+"""A network connection. Plan: {"marks": "EXPENSIVE"} on a phone's hotspot, "CONSTRAINED" in Low Data Mode. An ordinary one
+unless a case says otherwise."""
+import sys
+sys.path.insert(0, __file__.rsplit("/", 2)[0])
+from fake import called, plan
+called("ifconfig")
+marks = plan("ifconfig", {}).get("marks", "")
+print(f"{sys.argv[-1]}: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500 index 11\n"
+      f"\teflags=442008d0<ACCEPT_RTADV,TXSTART,ARPLL{',' + marks if marks else ''}>\n\tstatus: active")

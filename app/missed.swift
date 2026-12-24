@@ -432,6 +432,7 @@ func mergedSlots(_ slots: [ClassSlot]) -> [ClassSlot] {
 
 /// Past timetable slots with no matching recording. Empty when there is no timetable. `since` is when
 /// Lectern was first opened here: classes before that, and before the first recording, are not missed.
+/// `folderSince` is when the recordings folder last changed: what was recorded before that is in the old one.
 func missedClasses(timetable: [ClassSlot], recordings: [LibraryRecording], now: Date = Date(),
                    since: Date? = nil, active: ActiveLecture? = nil, dir: URL = vocabDir) -> [ClassSlot] {
     scanClasses(timetable: timetable, recordings: recordings, now: now, since: since, active: active, dir: dir).missed
@@ -448,7 +449,7 @@ struct ClassScan: Equatable {
 }
 
 func scanClasses(timetable: [ClassSlot], recordings: [LibraryRecording], now: Date = Date(),
-                 since: Date? = nil, active: ActiveLecture? = nil, dir: URL = vocabDir) -> ClassScan {
+                 since: Date? = nil, folderSince: Date? = nil, active: ActiveLecture? = nil, dir: URL = vocabDir) -> ClassScan {
     let matched = matchClasses(timetable: timetable, recordings: recordings, dir: dir)
     let floor = since.map { first in
         Calendar.current.startOfDay(for: ([first] + recordings.compactMap(\.start)).min() ?? first)
@@ -456,6 +457,7 @@ func scanClasses(timetable: [ClassSlot], recordings: [LibraryRecording], now: Da
     let missed = matched.filter { slot, recorded, wanted, _ in
         guard !recorded, slotEnded(slot, now: now), inMissedLookback(slot, now: now) else { return false }
         if let floor, slot.start < floor { return false }
+        if let folderSince, folderSince <= now, slot.start < folderSince { return false }
         return !activeRecordingCovers(active, slot: slot, wanted: wanted)
     }.map(\.slot)
     var scan = ClassScan(missed: missed)
@@ -500,16 +502,16 @@ func matchClasses(timetable: [ClassSlot], recordings: [LibraryRecording],
 /// Reconstruct this calendar month and the previous one from an uploaded timetable.
 /// `parseUploadedSchedule` keeps 14 days from its start, so the range is read in 14-day steps.
 func uploadedPastSlots(_ text: String, now: Date, nicknames: [Nickname], classes: [String: String],
-                       until lastDay: Date? = nil, since firstDay: Date? = nil) -> [ClassSlot] {
+                       until lastDay: Date? = nil, since firstDay: Date? = nil, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
     let cal = Calendar.current
     var cursor = missedLookbackStart(now)
     var all: [ClassSlot] = []
     while cursor < now {
-        all += parseUploadedSchedule(text, from: cursor, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay)
+        all += parseUploadedSchedule(text, from: cursor, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
         guard let next = cal.date(byAdding: .day, value: 14, to: cursor) else { break }
         cursor = next
     }
-    all += parseUploadedSchedule(text, from: now, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay)
+    all += parseUploadedSchedule(text, from: now, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
     return mergedSlots(all).filter { slotEnded($0, now: now) && inMissedLookback($0, now: now) }
 }
 
