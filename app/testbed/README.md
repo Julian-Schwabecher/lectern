@@ -21,7 +21,7 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | Suite | What it checks |
 |---|---|
 | `selftest` | The app's own checks (`app/selftest.sh`), one process for each part. |
-| `parser` | Every timetable in `app/testdata/parser-db`: calendars, PDFs, pasted text and photos. |
+| `parser` | Every timetable in `app/testdata/parser-db`: calendars, PDFs, pasted text and photos, and more than 1,200 small lists with what a person reads in them. |
 | `lectures` | Which class a recording's name leads to, and what a search on Lectures finds. |
 | `ui` | Every page of the window and of Settings: what it says, its layout at three sizes, in light and in dark. |
 | `windows` | What the controls do: models, cloud clients, naming, the menu, the schedule, Set up…, Factory reset, the reminder, and files that change while the window is open. |
@@ -31,10 +31,14 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `fastpass` | The first draft: turns, subtitles, word lists, import, power settings, and what happens when something breaks. |
 | `questions` | What stays in a lecture transcript when students speak, and how loud the models hear a quiet recording. |
 | `classify` | Which class a recording is filed under: name, folder, time slot, content, Claude. |
+| `privacy` | That nothing is sent to Claude, by any way there is, unless its box is ticked. |
 | `nightly` | The accurate pass on this Mac: which turns are kept, notes, chapters, maths, names, full disks and stopped runs. |
+| `saving` | Every way a transcript is saved, stopped before each change on the disk, with one failed write, with a full disk, and with a file that may not be changed. The next run has to end where an undisturbed one does. Without a sweep of their own: a cloud client's result (saved by the same step as this Mac's), and sending a lecture to a GPU host. |
 | `remote` | The accurate pass on a GPU host: what is sent and fetched, and what happens when the host or the connection goes away. |
+| `awake` | This Mac stays awake while a pass works at night, and only then: at its end, after a crash, on battery and in the morning macOS itself is asked what is still held. |
 | `pipeline` | The self-tests of the pipeline's own modules. |
 | `tools` | Models and downloads, cloud clients, imports from other apps, naming schemes, maths, slides. |
+| `imports` | Transcripts as Zoom, Teams, Otter and other apps write them: the words, names and times read from each, which recording each belongs to, and what happens to one that fails. |
 | `watchdog`, `install`, `package` | The watchdog's reports, the install scripts and `record-meeting`, and what is inside the built app. |
 | `guard` | The bed itself: nothing is written to this Mac, nothing shows on its screen, and no broken case or suite passes unnoticed. |
 | `transcribe`, `accuracy`, `hardware` | Only with `--all` or by name: the real speech models, how many words they get wrong, and the microphone. |
@@ -63,7 +67,7 @@ Everything runs in the time zone of Toronto, wherever the Mac is. `TZ=Asia/Tokyo
 - It gets a folder with its own home, Meetings folder, support folder, caches and launch agents.
 - The app runs as a copy with its own bundle ID, so its settings are not the installed app's. Cases that run at the same time use different copies.
 - `sandbox-exec` refuses writes to the real home folder, connections to anything but this Mac, the clipboard, opening other apps, and the real `launchctl` and `osascript`. `guard-real-files` fails when anything tried to write to Lectern's own files on this Mac.
-- `fakes/bin` stands in for the programs around Lectern: the speech and speaker models (`fluidaudiocli`), the accurate and naming models (`venv-python`), `claude`, `ssh` and `scp` to a GPU host that is a folder in the sandbox, `launchctl`, `osascript`, `brctl` and `pmset`. A case says what they answer with `box.plan(tool, …)` and reads how they were called with `box.calls(tool)`.
+- `fakes/bin` stands in for the programs around Lectern: the speech and speaker models (`fluidaudiocli`), the accurate and naming models (`venv-python`, with `fakes/lib` for the tools the night job looks for beside it), `claude`, `ssh` and `scp` to a GPU host that is a folder in the sandbox, `launchctl`, `osascript`, `brctl`, `pmset`, `caffeinate`, and `scutil` with `ifconfig` for the network. A case says what they answer with `box.plan(tool, …)` and reads how they were called with `box.calls(tool)`. Any case in which something is sent to `claude` without a plan for its answer fails, whatever it checks.
 
 ## Adding a case
 
@@ -100,12 +104,13 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `page Today`, `page Models` | Opens a page of the sidebar (Today, Schedule, Activity, Lectures) and closes Settings, or opens a pane of Settings (General, Recording, Models, Dictionary, Integrations) in front of it. |
 | `click Upload schedule…`, `enabled Record`, `disabled Record` | Presses a button, or checks that it can be pressed. `Use #3` is the third one with that name. |
 | `click Calculus, Monday 11:00`, `click Notes`, `picked Notes` | Clicks a class in the week, or a tab, or checks which tab shows. |
-| `click Don't wake this Mac`, `picked Don't wake this Mac` | Clicks a choice in Set up…, or checks that it is the one picked. |
+| `click Draft only`, `picked Draft only` | Clicks a choice in Set up…, or checks that it is the one picked. |
 | `drop Calculus · No recording = /path` | Drops a file on the area whose text has all these words. |
 | `switch Row title = off`, `switched Row title = off` | Sets a switch, or checks it. |
 | `choose Quality = Standard (96 kbps)`, `chosen …` | Picks from a menu, or checks what is picked. |
 | `type Canvas URL = https://…`, `type End of classes = 2026-12-18` | Fills in a field, or the date beside a checkbox. |
 | `answer Reset`, `dialog text` | Names the button that closes the next dialog (it is cancelled otherwise), or checks what the dialog of the step before said. |
+| `fill Time = 14:00` | What the field or menu with this name gets in the next dialog, before its button is pressed. |
 | `sees text`, `refute text`, `until 5 text` | The page, sheet or window in front says this, or will within 5 seconds; `refute`: no window does. The sidebar does not count: it says the same beside every page. |
 | `open-window` | Opens the window as a click on the Dock icon does, still out of sight. It then keeps itself up to date and shows the draft card. |
 | `refresh` | What the window does every 15 seconds while it is open. |
@@ -118,6 +123,7 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `open-lecture 0`, `seek-word` | Opens a lecture, and clicks one of its words. |
 | `sweep-list` | Drags the edge of the list over all its widths and checks the rows at each. |
 | `record`, `stop`, `mark deadline`, `wait 500` | A recording from the sound file in `LECTERN_FILE_MIC`. Without that file nothing is recorded: a script never gets to the microphone. |
+| `level moving`, `level still` | Whether the sound level on Today is drawing new bars. The note says how many there are, and how many are loud. |
 | `close` | The red button of the window in front, for any window but the main one. |
 | `resize 720x480`, `appearance dark` | The size of the window in front, and the look of every window. It is light until then. A window on screen gets no taller than the screen. The note says the size it took. |
 | `snapshot name`, `picture name`, `dump name` | A picture of the page or of the window in front, always light, or every word and control as JSON: the windows from the front, the sidebar, the draft card, the list with its headings, and the text of the open lecture. |

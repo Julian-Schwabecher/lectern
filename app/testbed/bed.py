@@ -300,6 +300,7 @@ class Box:
         self._binary: Path | None = None
         self._left: list[int] = []        # process groups of finished commands in which something still runs
         self._started: list[subprocess.Popen] = []
+        self.overnight_model = True       # False for a case about a Mac that doesn't have it yet
         self.env = self._env()
 
     @property
@@ -367,6 +368,16 @@ class Box:
         base = folder or self.root
         return sorted(str(p.relative_to(base)) for p in base.rglob("*") if p.is_file() and p.name != ".DS_Store")
 
+    def put_overnight_models(self) -> None:
+        """Files with the names of every overnight model, which is what the pipeline looks for."""
+        for model in json.loads((REPO / "models.json").read_text(encoding="utf-8"))["accurate"]:
+            for name in ("config.json", "model.safetensors") if model.get("mlx") else ():
+                self.write(f"hf-hub/models--{model['mlx'].replace('/', '--')}/snapshots/bed/{name}", "{}")
+
+    def _before_the_night(self, cmd: list) -> None:
+        if self.overnight_model and any("--nightly" in str(c) for c in cmd):
+            self.put_overnight_models()   # without one the night job doesn't start the stand-in for it
+
     # processes
 
     def run(self, cmd: list, *, env: dict | None = None, timeout: int | None = None, ok: bool | None = True,
@@ -374,6 +385,7 @@ class Box:
         """Run a command inside the guard. `ok=True` wants exit 0, `ok=False` a failure, `None` takes either."""
         if RUN.stopping:
             raise Skip("the run was stopped")
+        self._before_the_night(cmd)
         cmd = [str(c) for c in cmd]
         merged = {k: str(v) for k, v in {**self.env, **(env or {})}.items() if v is not None}
         full = ["/usr/bin/sandbox-exec", "-f", str(RUN.guard), *cmd] if RUN.guard else cmd
@@ -411,6 +423,7 @@ class Box:
     def start(self, cmd: list, env: dict | None = None) -> subprocess.Popen:
         """Start a command in the guard and go on, for cases that interrupt it. End it with `stop`.
         What it prints is in the file `proc.said`."""
+        self._before_the_night(cmd)
         merged = {k: str(v) for k, v in {**self.env, **(env or {})}.items() if v is not None}
         said = self.root / f"started-{len(self._started) + 1}.log"
         with open(said, "wb") as log:
@@ -471,6 +484,12 @@ class Box:
         """How a fake was called, oldest first: {"argv": [...], "stdin": ..., "env": {...}}."""
         log = self.calls_dir / f"{tool}.jsonl"
         return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+
+    def kept_from_claude(self) -> None:
+        """Sending a lecture to Claude is off until someone turns it on. The pipeline shrugs off a call that fails,
+        so a case that never said what Claude answers, and so expects no call, fails here when there was one."""
+        if self.calls("claude") and not (self.plans / "claude.json").exists():
+            raise Stuck(f"something was sent to Claude, which this case does not expect: {_short(self.calls('claude')[0]['stdin'], 200)}")
 
     def close(self, keep_as: str | None = None) -> str | None:
         """Drop the sandbox, or keep it under results/failures/ so the failure can be looked at."""

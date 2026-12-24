@@ -178,8 +178,61 @@ check "upload: a start of classes drops the days before it" \
 check "upload: a start of classes still ahead opens on that day" \
   "$(/usr/bin/jq -r '[.slots[].key] | join(" | ")' "$OUT/loose-later.json")" \
   "MATH101 lecture 2026-11-05 14:00 | CS110 lecture 2026-11-06 12:00 | DSGN100 lecture 2026-11-09 11:00 | CS110 lecture 2026-11-09 12:00 | MATH101 tutorial 2026-11-10 10:00 | CS110 lecture 2026-11-11 12:00 | MATH101 lecture 2026-11-12 14:00 | CS110 lecture 2026-11-13 12:00 | DSGN100 lecture 2026-11-16 11:00 | CS110 lecture 2026-11-16 12:00 | MATH101 tutorial 2026-11-17 10:00 | CS110 lecture 2026-11-18 12:00"
+# A kept timetable as a launch reads it: a calendar with a class that starts later, one of every second week, a break and an end.
+/usr/bin/python3 - "$OUT" <<'PY'
+import json, sys
+def event(title, day, start, end, rule, place, without=""):
+    return "\n".join(["BEGIN:VEVENT", f"SUMMARY:{title}", f"DTSTART:{day}T{start}00", f"DTEND:{day}T{end}00", f"RRULE:FREQ=WEEKLY;UNTIL=20261209T235959;{rule}",
+                      *([f"EXDATE:{without}"] if without else []), f"LOCATION:{place}", "END:VEVENT", ""])
+calendar = "BEGIN:VCALENDAR\n" + event("MATH 1300", "20260908", "1000", "1050", "BYDAY=TU,TH", "SCI 205", "20261110T100000,20261112T100000") \
+    + event("BIOL 1107", "20260909", "1500", "1650", "BYDAY=WE;INTERVAL=2", "SCI 100") + event("CHEM 1212", "20261019", "0900", "0950", "BYDAY=MO", "SCI 101") + "END:VCALENDAR\n"
+year = "BEGIN:VCALENDAR\n" + event("PHYS 150 Waves", "20260908", "1500", "1550", "BYDAY=TU,TH", "SCI 205") \
+    + event("PHYS 151 Waves", "20270112", "1500", "1550", "BYDAY=TU,TH", "SCI 205").replace("20261209", "20270409") + event("Thermo Lecture", "20260909", "1300", "1350", "BYDAY=WE", "") + "END:VCALENDAR\n"
+corrections = [{"wrong": "3 10:00 MATH1300 lecture", "right": "Tuesday 11:00 MATH1300 lecture"}, {"wrong": "5 10:00 MATH1300 lecture"},
+               {"wrong": "4 15:00 BIOL1107 lecture", "right": "Wednesday 16:00 BIOL1108 lecture"}, {"right": "Friday 09:00 CS1331 lecture 2026-09-08 to 2026-12-12"}]
+weekly = "Monday 10:00-10:50 MATH101 lecture\nThursday 14:00-14:50 MATH101 lecture"
+for name, upload in {"calendar": {"text": calendar}, "corrected": {"text": calendar, "corrections": corrections}, "started": {"text": calendar, "startDate": "2026-08-05"},
+                     "year": {"text": year, "corrections": [{"wrong": "5 15:00 PHYS150 lecture", "right": "Thursday 17:00 PHYS150 lecture", "names": ["PHYS150", "Waves", "PHYS151"]},
+                                                            {"right": "Friday 09:00 THERMO lecture", "newNames": ["Heat", "Thermo"], "first": "2026-09-14", "last": "2026-12-11"}]},
+                     "weekly": {"text": weekly, "corrections": [{"wrong": "2 10:00 MATH101 lecture"}, {"right": "Friday 09:00 CS1331 lecture"}]}}.items():
+    json.dump({"fileName": "week.ics", **upload}, open(f"{sys.argv[1]}/kept-{name}.json", "w"))
+PY
+# The classes to come on that day, or with "past" those before it, or with "term" the days of a lecture that is added by hand.
+kept() {
+  "$BIN" --selftest-upload "$OUT/kept-$1.json" "$2" "$OUT/kept.txt" $SET
+  case "${3:-}" in
+    past) sed -n '/^past$/,$p' "$OUT/kept.txt" | sed '1d;$d' ;;
+    term) tail -1 "$OUT/kept.txt" ;;
+    *) sed '/^past$/,$d' "$OUT/kept.txt" ;;
+  esac | sed -E 's/ (lecture|tutorial) 20[0-9]{2}-/ /' | paste -sd'|' - | sed 's/|/ | /g'
+}
+check "kept timetable: weeks before a term its first two weeks are read, with the classes of every day" "$(kept calendar 2026-08-05)" \
+  "MATH1300 09-08 10:00-10:50, SCI 205 | BIOL1107 09-09 15:00-16:50, SCI 100 | MATH1300 09-10 10:00-10:50, SCI 205 | MATH1300 09-15 10:00-10:50, SCI 205 | MATH1300 09-17 10:00-10:50, SCI 205"
+check "kept timetable: ... also when only its first days are near, and when the start of classes is set long before" \
+  "$([[ "$(kept calendar 2026-08-27)" == "$(kept calendar 2026-08-05)" && "$(kept started 2026-08-05)" == "$(kept calendar 2026-08-05)" ]] && print yes || print no)" "yes"
+check "kept timetable: a correction changes a class on each of its own days, with its length and room, and a lecture that was added comes every week" "$(kept corrected 2026-09-21)" \
+  "MATH1300 09-22 11:00-11:50, SCI 205 | BIOL1108 09-23 16:00-17:50, SCI 100 | CS1331 09-25 09:00 | MATH1300 09-29 11:00-11:50, SCI 205 | CS1331 10-02 09:00"
+check "kept timetable: ... and a class that starts later is still there, and so is the break" "$(kept corrected 2026-11-09)" \
+  "CHEM1212 11-09 09:00-09:50, SCI 101 | CS1331 11-13 09:00 | CHEM1212 11-16 09:00-09:50, SCI 101 | MATH1300 11-17 11:00-11:50, SCI 205 | BIOL1108 11-18 16:00-17:50, SCI 100 | CS1331 11-20 09:00"
+check "kept timetable: ... and all of them end with the term, and count when they are over" \
+  "$(kept corrected 2026-12-14); $(kept corrected 2026-12-14 past | tr '|' '\n' | grep -c .); $(kept corrected 2026-12-14 past | grep -c 'MATH1300 [0-9-]* 10:00')" "; 20; 0"
+check "kept timetable: a lecture that is added gets the days of the term, those of a new one after it, and no end in a weekly timetable" \
+  "$(kept calendar 2026-09-21 term); $(kept calendar 2026-12-14 term); $(kept weekly 2026-09-21 term)" "2026-09-08 to 2026-12-12; 2026-12-14 to 2027-12-14; no end"
+check "kept timetable: a weekly timetable is corrected in the same way" "$(kept weekly 2026-09-21)" \
+  "MATH101 09-24 14:00-14:50 | CS1331 09-25 09:00 | MATH101 10-01 14:00-14:50 | CS1331 10-02 09:00"
+print "@match: Waves, PHYS150, PHYS151" > "$OUT/meetings/Vocab/Waves.txt"
+print "@match: Thermo" > "$OUT/meetings/Vocab/Heat.txt"
+check "kept timetable: a correction of the autumn course is not one of the winter course that has the same word list" \
+  "$(kept year 2026-11-23 | tr '|' '\n' | grep -c 'PHYS150 .* 17:00-17:50'); $(kept year 2027-01-11 | tr '|' '\n' | grep -o 'PHYS.* 15:00' | paste -sd, -)" \
+  "2; PHYS151 01-12 15:00,PHYS151 01-14 15:00,PHYS151 01-19 15:00,PHYS151 01-21 15:00"
+check "kept timetable: a lecture that is added to a class without a code comes every week, from the first day that is noted to the last" \
+  "$(kept year 2026-09-07 | tr '|' '\n' | grep -o 'Heat.* 09:00' | paste -sd, -); $(kept year 2026-11-30 | tr '|' '\n' | grep -o 'Heat.* 09:00' | paste -sd, -); $(kept year 2026-12-07 | tr '|' '\n' | grep -o 'Heat.* 09:00' | paste -sd, -)" \
+  "Heat 09-18 09:00; Heat 12-04 09:00,Heat 12-11 09:00; Heat 12-11 09:00"
+rm "$OUT/meetings/Vocab/Waves.txt" "$OUT/meetings/Vocab/Heat.txt"
 mkdir -p "$OUT/import-ui-work"
+print "@match: Concert Choir" > "$OUT/meetings/Vocab/Choir.txt"
 WORK_DIR="$OUT/import-ui-work" "$BIN" --selftest-import-ui "$HERE/testdata/schedule-loose.txt" 2026-10-22 "$OUT/import-ui" $SET
+rm "$OUT/meetings/Vocab/Choir.txt"
 IU="$(cat "$OUT/import-ui/import.txt" 2>/dev/null)"
 igot() { [[ "$IU" == *"$1"* ]] && print yes || print no }
 check "import ui: the classes it found, without the file name or the count line" \
@@ -193,14 +246,25 @@ E="$(cat "$OUT/import-ui/edit.txt" 2>/dev/null)"
 check "import ui: a correction replaces Thursday's lecture and stays on the week" \
   "$([[ "$E" == *PHYS110* ]] && print yes || print no) $([[ "$E" == *Lecture\ schedule* ]] && print yes || print no)" "yes yes"
 EL=("${(@f)$(cat "$OUT/import-ui/edit-lines.txt" 2>/dev/null)}")
-check "import ui: a correction keeps the end and the room of every class, except a room that reads as a lab" \
-  "$EL[1]" 'Thursday 15:00-15:50 PHYS110 lecture Hall 1130 | Friday 09:00-09:50 PHYS110 lecture'
-check "import ui: of two classes at the same time only the one the dialog names is taken out, and a class at 6:00 stays in the morning" \
-  "$EL[2]" 'Wednesday 06:00 am-06:50 am PHYS110 lecture | Thursday 14:00-14:50 CS110 lecture'
-check "import ui: ... or corrected" \
-  "$EL[3]" 'Wednesday 06:00 am-06:50 am PHYS110 lecture | Thursday 14:00-14:50 CS110 lecture | Thursday 14:00-14:50 PHYS110 lecture'
-check "import ui: Save with nothing corrected, a time that cannot be read, and a tutorial of a class that keeps none save nothing" \
-  "$EL[4]; $EL[5]; $EL[6]" "nothing; refused, saved nothing; refused, saved nothing"
+check "import ui: a correction is kept as what was wrong and what is right" \
+  "$EL[1]" '5 14:00 MATH101 lecture > Thursday 15:00 PHYS110 lecture'
+check "import ui: of two classes at the same time only the one the dialog names is taken out" "$EL[2]" '5 14:00 MATH101 lecture > -'
+check "import ui: ... or corrected, also to a time early in the morning" \
+  "$EL[3]; $EL[7]" '5 14:00 MATH101 lecture > Thursday 14:00 PHYS110 lecture; 5 14:00 MATH101 lecture > Thursday 06:00 am MATH101 lecture'
+check "import ui: Save with nothing corrected saves nothing, also when the course is written with its section" "$EL[4]; $EL[8]" "nothing; nothing"
+check "import ui: nor does a time that cannot be read, or none, and a tutorial of a class that keeps none" \
+  "$EL[5]; $EL[6]; $EL[10]" "refused, saved nothing; refused, saved nothing; refused, saved nothing"
+check "import ui: a code of another shape is one class" "$EL[9]" '5 14:00 MATH101 lecture > Thursday 14:00 MATH1ZA3 lecture'
+check "import ui: a lecture whose title has a code and the name of a word list stays in that class at another time, and only a lecture of another class leaves it" \
+  "$EL[11]; $EL[12]" "5 14:00 MUS110 lecture > Thursday 15:00 MUS110 lecture, in Choir; 5 14:00 MUS110 lecture > Thursday 14:00 PHYS110 lecture, now PHYS110"
+AL=("${(@f)$(cat "$OUT/import-ui/add-lines.txt" 2>/dev/null)}")
+check "import ui: a class the picture missed can be added on any day, with a code that is new or looks like a building" \
+  "$(igot 'Add a lecture…'); $AL[1]; $AL[2]" "yes; - > Saturday 09:00 MATH1300 lecture; - > Thursday 14:00 BA101 lecture"
+check "import ui: ... or chosen from the list, once" "$AL[3]; $AL[4]" "nothing; - > Monday 10:00 MATH101 lecture"
+check "import ui: ... or called by its name, also a class whose word list has no code" \
+  "$AL[8]; $AL[9]" "- > Monday 10:00 MATH101 lecture; - > Monday 10:00 CONCERT CHOIR lecture"
+check "import ui: ... and a course or time that cannot be read, or none, saves nothing" \
+  "$AL[5]; $AL[6]; $AL[7]" "refused, saved nothing; refused, saved nothing; refused, saved nothing"
 check "import ui: start of classes and end of classes can be set" \
   "$(igot 'Start of classes') $(igot 'End of classes')" "yes yes"
 IS="$(cat "$OUT/import-ui/schedule.txt" 2>/dev/null)"
@@ -667,46 +731,79 @@ check "icon: the picker is one row in a wide card and two in the narrowest, with
 # First-run setup. The agents and the model choice are the temp copies, not this Mac's.
 mkdir -p "$OUT/onb"
 SETUP_FILE="$OUT/onb/setup.json" LAUNCH_AGENTS_DIR="$OUT/onb/agents" MODEL_CONFIG="$OUT/onb/models.json" \
-  "$BIN" --selftest-onboarding "$OUT/onb"
+  CLOUD_CLIENTS="$OUT/onb/cloud-clients.json" "$BIN" --selftest-onboarding "$OUT/onb"
 if [[ -f "$OUT/onb/FAILED" ]]; then
   print "FAIL onboarding setup: $(cat "$OUT/onb/FAILED")"
   fail=1
 fi
 P="$OUT/onb/pages.txt"
+TR="$OUT/onb/tour.txt"
 has() { grep -F -q "$1" "$P" && print yes || print no }
-check "onboarding: where recordings go" \
-  "$(has 'Where should recordings go?') $(has 'iCloud Drive') $(has 'This Mac only') $(has 'Another folder')" \
-  "yes yes yes yes"
+# One page or scene, by its name in pages.txt or tour.txt. `says` answers yes, or the first words that are missing there;
+# `omits` answers yes, or the first words that should not be there.
+page() { /usr/bin/awk -v n="--- $1" '$0==n {on=1; next} /^--- /{on=0} on' "$P" "$TR"; }
+says() {
+  local text="$(page "$1")" words
+  for words in "${@:2}"; do [[ "$text" == *"$words"* ]] || { print -r -- "no «$words» on $1"; return }; done
+  print yes
+}
+omits() {
+  local text="$(page "$1")" words
+  [[ -n "$text" ]] || { print "no page $1"; return }
+  for words in "${@:2}"; do [[ "$text" == *"$words"* ]] && { print -r -- "«$words» on $1"; return }; done
+  print yes
+}
+# What a row of the models page says under its title.
+under() { page "$1" | grep -A1 -x -F "$2" | tail -1 }
+# A file with a line per check, from the app: OK, or the lines that don't start with ok.
+report() {
+  [[ -s "$1" ]] || { print "nothing written"; return }
+  grep -v '^ok' "$1" || print OK
+}
+check "onboarding: a new Mac is asked where recordings go, and told what macOS will ask" \
+  "$(says first-save 'Where should recordings go?' 'turns them into text on this Mac' 'This Mac only' 'Another folder' 'iCloud Drive/Meetings' 'click Allow' 'Not now')" "yes"
+check "onboarding: without iCloud Drive the page says so, and starts on this Mac" \
+  "$(says first-save-no-icloud 'iCloud Drive is turned off on this Mac.' '~/Documents/Lectern')" "yes"
+check "onboarding: a folder Lectern can't save in is named there" \
+  "$(says first-save-refused "Lectern can't save in this folder." 'Files & Folders')" "yes"
+check "onboarding: then which model, with the size of each choice and the 1:30 wake" \
+  "$(says first-models 'Which model?' 'Cohere Transcribe 2.0 Nano' 'Draft only' 'About 5.4 GB.' 'About 2 GB.' 'About 0.6 GB.' 'wake at 1:30 am?' 'awake and plugged in' 'download in the background')" "yes"
+check "onboarding: the recommendation follows this Mac's memory" \
+  "$(under first-models 'Cohere Transcribe 2.0' | cut -c1-25) $(under first-models-8gb 'Cohere Transcribe 2.0 Nano' | cut -c1-25) $(under first-models-8gb 'Cohere Transcribe 2.0')" \
+  "Recommended for this Mac. Recommended for this Mac. More accurate, but made for Macs with 16 GB of memory. About 5.4 GB."
+check "onboarding: a Mac that uses one model twice is not promised better words" \
+  "$(says first-models-8gb 'then a second look overnight') $(omits first-models-8gb 'more accurate version') $(says tour-8gb 'A second look overnight') $(omits tour-8gb 'more accurate' 'corrects the draft')" "yes yes yes yes"
+check "onboarding: with a GPU machine nothing waits for the night" "$(says setup-models-gpu 'then a more accurate version from your GPU machine.')" "yes"
+check "onboarding: too little space is said before the download" \
+  "$(says first-models-little-space 'This Mac has 3.1 GB free. This choice needs about 6.1 GB.')" "yes"
+check "onboarding: a wake without the password is said, and setup can go on" \
+  "$(says first-models-no-password 'The wake was not set, because macOS did not get your password.' 'Continue')" "yes"
+check "onboarding: the two questions ask nothing else" \
+  "$(omits first-save 'Class schedule' 'Claude' 'Which model?' 'Back') $(omits first-models 'Claude' 'Parakeet v2' 'marketplace' 'Where should recordings go?')" "yes yes"
+check "onboarding: Set up… later is the same two pages, with Save" \
+  "$(says setup-save 'Where should recordings go?' 'Cancel') $(says setup-models 'Which model?' 'Save') $(omits setup-save 'click Allow' 'Not now') $(omits setup-models 'download in the background')" "yes yes yes yes"
+check "onboarding: the page says what another folder means for the recordings there are" \
+  "$(says setup-save-moved 'What is transcribed already stays where it is.' 'any still waiting') $(omits setup-save 'any still waiting') $(says first-save-moved 'click Allow' 'any still waiting') $(omits first-save 'any still waiting')" "yes yes yes yes"
+check "onboarding: a pair picked on the Models page has its row" \
+  "$(says setup-models-own-pair 'Qwen3-ASR 1.7B 8-bit' 'Parakeet v2 writes the draft')" "yes"
+check "onboarding: the wake says what the password is for, and when it has no use" \
+  "$(says setup-models-wake-off 'your password to remove the 1:30 wake') $(omits setup-models-wake 'your password') $(says setup-models-wake-useless 'Nothing runs at night with this choice')" "yes yes yes"
+check "onboarding: with a GPU machine only the draft's files count" \
+  "$(under setup-models-gpu 'Cohere Transcribe 2.0' | grep -o 'About .*')" "About 0.6 GB."
 I="$OUT/onb/icloud.txt"
 check "onboarding: a folder chosen in iCloud Drive" \
   "$(sed -n 's/^custom: //p' "$I") | $(sed -n 's/^outside: //p' "$I") | $(sed -n 's/^empty: //p' "$I") | $(sed -n 's/^root: //p' "$I")" \
   "iCloud Drive/School/Lectures | iCloud Drive/Meetings | iCloud Drive/Meetings | iCloud Drive/Meetings"
 check "onboarding: an app's iCloud folder gets a Meetings folder" \
   "$(sed -n 's/^app: //p' "$I")" "~/Library/Mobile Documents/iCloud~md~obsidian/Documents/Meetings"
-check "onboarding: an unfinished setup opens again, unless it was skipped and Lectern has recordings" \
+check "onboarding: a new Mac is asked, an unfinished setup comes back, after Not now until something is recorded, an older Lectern isn't asked" \
   "$(paste -s -d '|' "$OUT/onb/launch.txt")" \
-  "empty: skipped asks, answered asks|catalog: skipped asks, answered asks|recording: skipped in use, answered asks"
+  "none: asks asks existing existing|unfinished: asks asks asks asks|not now: asks waits asks waits|finished: finished finished finished finished"
 check "onboarding: the summary names the iCloud folder" \
   "$(sed -n 's/^review: //p' "$I")" "Recordings and transcripts go in iCloud Drive/School, backed up by iCloud."
-check "onboarding: the models page lists models and marks the recommendation" \
-  "$(has 'Cohere Transcribe 2.0 Nano') $(has 'Cohere Transcribe 2.0') $(has 'Off, keep the draft') $(has 'Recommended for this Mac') $(has 'The highlighted model is recommended for this Mac.') $(has 'Parakeet v2') $(has '8 GB Mac — Cohere Nano') $(has 'Pick the pair marked for this Mac.') $(has 'marketplace')" \
-  "yes yes yes yes yes no no no no"
-# Set up… is one question per page: the folder, the models, the 1:30 wake, then the downloads. The rest is More settings….
-page() { awk -v n="$1" '$0=="--- page " n {on=1; next} /^--- page/{on=0} on' "$P"; }
-Q="$(page 0)"
-M="$(page 8)"
-W="$(page 9)"
-D="$(page 10)"
-qhas() { print -r -- "$Q" | grep -F -q "$1" && print yes || print no }
-mhas() { print -r -- "$M" | grep -F -q "$1" && print yes || print no }
-whas() { print -r -- "$W" | grep -F -q "$1" && print yes || print no }
-dhas() { print -r -- "$D" | grep -F -q "$1" && print yes || print no }
-check "onboarding: Set up… asks where, which model, the 1:30 wake, then downloads" \
-  "$(qhas 'Where should recordings go?') $(qhas 'The next pages') $(mhas 'Which model?') $(mhas 'Where should recordings go?') $(mhas 'Parakeet v2') $(mhas 'Recommended for this Mac') $(mhas 'marketplace') $(whas 'Would you like this Mac to wake at 1:30?') $(whas 'only while this Mac is plugged in') $(whas 'Start') $(dhas 'Downloading what Lectern needs') $(dhas 'stay on this Mac') $(dhas 'Start waits until they are ready') $(dhas 'Python and ffmpeg') $(dhas 'Draft model') $(dhas 'Speaker labels') $(dhas 'Accurate pass tools') $(dhas 'Accurate model') $(dhas 'Start') $(qhas 'Start') $(qhas 'Class schedule') $(qhas 'Claude (optional)') $(has 'How will the audio get in?')" \
-  "yes no yes no no yes no yes yes no yes yes yes yes yes yes yes yes yes no no no no"
-check "onboarding: the questions" \
-  "$(has 'Where should recordings go?') $(has 'Which model?') $(has 'Would you like this Mac to wake at 1:30?') $(has 'Downloading what Lectern needs') $(has 'Class schedule') $(has 'Word lists from course files') $(has 'The mic stays in the menu bar') $(has 'When should a recording be transcribed?') $(has 'Only when plugged in') $(has 'An always-on machine') $(has 'When this Mac is asleep') $(has 'Wake it at 1:30') $(has 'Fast drafts only') $(has 'Claude (optional)') $(has 'Sort recordings with Claude Haiku') $(has 'Write study notes')" \
-  "yes yes yes yes yes yes yes yes yes yes yes yes yes yes yes yes"
+check "onboarding: More settings… has the rest" \
+  "$(has 'Class schedule') $(has 'Word lists from course files') $(has 'The mic stays in the menu bar') $(has 'When should a recording be transcribed?') $(has 'Only when plugged in') $(has 'An always-on machine') $(has 'When this Mac is asleep') $(has 'Wake it at 1:30') $(has 'Fast drafts only') $(has 'Claude (optional)') $(has 'Sort recordings with Claude Haiku') $(has 'Write study notes')" \
+  "yes yes yes yes yes yes yes yes yes yes yes yes"
 check "onboarding: setup pages do not repeat Set up Lectern as a heading" \
   "$(has 'Set up Lectern')" "no"
 T="$OUT/onb/terms.txt"
@@ -750,15 +847,60 @@ check "onboarding: the summary names the machine, the class and when" \
   "$(yn 'lab@gpu' "$OUT/onb/review.txt") $(yn Physics "$OUT/onb/review.txt") $(yn 'plugged in' "$OUT/onb/review.txt")" \
   "y y y"
 check "onboarding: pictures of the pages" \
-  "$([[ -s "$OUT/onb/save.png" && -s "$OUT/onb/models.png" && -s "$OUT/onb/wake.png" && -s "$OUT/onb/download.png" && -s "$OUT/onb/review.png" ]] && print yes || print no)" "yes"
-TR="$OUT/onb/tour.txt"
-check "onboarding: the tour is not the setup page" \
-  "$(qhas 'Record from the menu bar') $(qhas 'Set it up')" "no no"
-check "onboarding: the tour walks through the timetable and how a recording becomes a transcript" \
-  "$(yn 'Add your timetable' "$TR") $(yn '.ics download' "$TR") $(yn 'Record from the menu bar' "$TR") $(yn 'A draft, in about a minute' "$TR") $(yn 'Sorted into the class' "$TR") $(yn 'A second pass overnight' "$TR") $(yn 'not uploaded' "$TR") $(yn 'stays unsorted' "$TR") $(yn 'marked unclear' "$TR") $(yn 'Set it up' "$TR")" \
-  "y y y y y y y y y y"
-check "onboarding: pictures of the tour" \
+  "$([[ -s "$OUT/onb/first-save.png" && -s "$OUT/onb/first-models.png" && -s "$OUT/onb/setup-models.png" && -s "$OUT/onb/dark-models.png" && -s "$OUT/onb/review.png" ]] && print yes || print no)" "yes"
+check "onboarding: every button on every way through, and the timetable dropped on the walkthrough" \
+  "$(report "$OUT/onb/flow.txt")" "OK"
+check "onboarding: the walkthrough starts with the timetable, and can be skipped" \
+  "$(says 'tour 0' 'Add your timetable' '.ics' 'on the Schedule page' 'Choose file…' 'You can record now.' 'Skip tour')" "yes"
+check "onboarding: then recording, the draft, and the class folder" \
+  "$(says 'tour 1' 'Click the microphone to record' 'macOS asks to use the microphone') $(says 'tour 2' 'A draft a few minutes after class' 'Stop & save' 'No transcription service gets the audio.') $(says 'tour 3' 'Filed under its class' 'stays unsorted')" "yes yes yes"
+check "onboarding: it ends with the overnight version and opens Lectern" \
+  "$(says 'tour 4' 'A more accurate version overnight' 'awake and plugged in' '[unclear]' 'Open Lectern') $(omits 'tour 4' 'Skip tour' 'Continue')" "yes yes"
+check "onboarding: a line under the scenes says what is downloading, and what is in the way" \
+  "$(says 'tour 0' 'Downloading what transcripts need: 310 MB of 626 MB') $(says tour-no-network 'Waiting for the network' 'Try again') $(says tour-hotspot 'on a hotspot' 'Download now') $(says tour-all-here 'Everything Lectern needs is on this Mac.')" "yes yes yes yes"
+check "onboarding: none of those lines is cut off" "$([[ -e "$OUT/onb/cut.txt" ]] && cat "$OUT/onb/cut.txt" || print 'no list')" ""
+check "onboarding: the classes of a timetable are named" "$(says tour-classes 'Your classes are in' 'CS110, MATH101, and PHYS110.' 'Check the week…')" "yes"
+check "onboarding: pictures of the walkthrough" \
   "$([[ -s "$OUT/onb/tour-0.png" && -s "$OUT/onb/tour-1.png" && -s "$OUT/onb/tour-2.png" && -s "$OUT/onb/tour-3.png" && -s "$OUT/onb/tour-4.png" ]] && print yes || print no)" "yes"
+
+# What setup leaves to the background: the order of the downloads, a step that fails, and the files themselves.
+"$BIN" --selftest-downloads "$OUT/downloads.txt"
+check "downloads: in order, again after a failure, stopped with the app" \
+  "$(report "$OUT/downloads.txt")" "OK"
+check "downloads: a cut model goes on where it stopped, and a recording without a model waits in the Inbox" \
+  "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-downloads)" "OK"
+
+# A new Mac's first launches, with the code a launch runs and the buttons a person has: both questions, a timetable, a
+# recording and the launch after it, then the same after Not now, and with a recording before any answer. Each new Mac gets
+# a home folder, the second without iCloud Drive at first, and starts without settings: the app tested here is a copy, so
+# those are its own.
+FIRST="$OUT/first"
+OWN="$(gotp CFBundleIdentifier "${BIN:h:h}/Info.plist")"
+mkdir -p "$FIRST"/{a,c,d,e}"/Library/Mobile Documents/com~apple~CloudDocs"
+forget() { [[ "$OWN" == com.lectern.(selftest|testbed).* ]] && /usr/bin/defaults delete "$OWN" >/dev/null 2>&1 }
+launch() {
+  local h="$FIRST/$1"
+  mkdir -p "$h/agents" "$h/Library/Logs" "$h/Library/Caches"
+  env -u MEETINGS_DIR CFFIXED_USER_HOME="$h" LAUNCH_AGENTS_DIR="$h/agents" NAMING_CONFIG="$h/naming.json" WATCHDOG="$OUT/watchdog.sh" \
+    "$BIN" --selftest-first-launch "$h" "$2" 2>/dev/null
+  report "$h/$2.txt"
+}
+forget
+check "first launch: the folder, the model, a timetable and a recording, then Lectern opens" "$(launch a finish)" "done"
+check "first launch: the next one asks nothing, and Set up… and the replay change only what was changed" "$(launch a again)" "done"
+forget
+check "first launch: Not now leaves a Lectern that records" "$(launch b not-now)" "done"
+mkdir -p "$FIRST/b/Library/Mobile Documents/com~apple~CloudDocs"
+check "first launch: after that the menu offers the questions, and another folder takes the recording along" "$(launch b later)" "done"
+forget
+check "first launch: a recording from before the first answer goes where the answer says" "$(launch c early)" "done"
+forget
+check "first launch: Lectern can quit before that answer" "$(launch d quits)" "done"
+check "first launch: the next launch asks again, and those recordings still go along" "$(launch d returns)" "done"
+forget
+check "first launch: so do the recordings of version 0.0.18, which never asked" "$(launch e older)" "done"
+forget
+
 # Advanced settings…: the rows, a bad number refused, and a save into setup.json and the agents.
 mkdir -p "$OUT/adv"
 SETUP_FILE="$OUT/adv/setup.json" LAUNCH_AGENTS_DIR="$OUT/adv/agents" "$BIN" --selftest-advanced "$OUT/adv"
@@ -1153,6 +1295,10 @@ C="$OUT/canvas/canvas.txt"
 cg() { grep -F -q "$1" "$C" && print yes || print no }
 check "canvas: the token lists the active classes" \
   "$(cg 'user: Ada Lovelace') $(cg 'classes: CHEM100, PHYS110') $(cg 'HIST900')" "yes yes no"
+check "canvas: a course code is read the way a timetable names it" \
+  "$(grep '^codes: ' "$C")" "codes: MATH101 MATH101 MATH101 MATH101 MATH101 MATH101 MATH1300 CS61A MAT186 CS1570 COMPSCI1026A MATH1ZA3 MATH100 - - - -"
+check "canvas: a course that is known already keeps its class" \
+  "$(grep '^known: ' "$C")" "known: General Chemistry, PHYS110"
 check "canvas: the token is stored apart from the account file" \
   "$(cg 'token stored: yes') $(cg 'token in account file: no')" "yes yes"
 check "canvas: Connect lists classes and does not pull documents yet" \

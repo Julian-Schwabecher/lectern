@@ -2,7 +2,7 @@
 
 See what stays on the Mac, and which optional extras send data elsewhere.
 
-By default, audio and transcripts never leave your Mac. Recording, transcription, speaker labels, lecture naming, and sorting all run on it. Lectern's folder lives in your own iCloud Drive, or in another folder you chose in Set up…. Lectern has no server of its own for those files. There is no subscription and no Lectern account.
+By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The [first question](install.html) offers iCloud Drive first. **This Mac only** puts them in `Documents/Lectern`, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files. There is no subscription and no Lectern account.
 
 ## Default: everything runs on this Mac
 
@@ -13,12 +13,12 @@ With the defaults, every step from the microphone to the transcript runs on this
 - Speaker labels run here, including when a cloud client writes the words.
 - Lecture naming uses Qwen3-0.6B on this Mac. Nothing leaves the Mac for that topic line.
 - Sorting uses the timetable and the class word lists. Unsure files stay unsorted.
-- Canvas documents, once downloaded, stay in `Meetings/Canvas/`.
+- Canvas documents, once downloaded, stay in `Meetings/Canvas/`, beside your recordings.
 - A PDF or PowerPoint deck you attach to a recording stays beside that recording. Lectern uses it as extra context for that lecture.
 
-**Settings → Models** downloads the weights the current choice needs. That download is the model files, and it needs no Hugging Face token. A released Lectern also checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once an hour for a newer GitHub release. Those checks fetch an update feed. They do not send recordings.
+Lectern downloads the models the current choice needs. That download is the model files, and it needs no Hugging Face token. A released Lectern also checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once an hour for a newer GitHub release. Those checks fetch an update feed. They do not send recordings.
 
-Lectern reads the calendars already in the macOS Calendar app, after it asks for access once. If `~/.config/google-calendar-mcp/` holds a Google Calendar MCP sign-in, Lectern reads your primary Google Calendar through Google's API instead. That is a calendar read, used for names and reminders.
+A new Lectern doesn't look at your calendar. When you choose **Use calendar**, it reads the calendars in the macOS Calendar app, and macOS asks you first. The exception is a Mac with a Google Calendar MCP sign-in in `~/.config/google-calendar-mcp/`: there Lectern reads your primary Google Calendar through Google's API, from the first launch on. That is a calendar read, used for names and reminders.
 
 ## Optional features that send data
 
@@ -30,7 +30,7 @@ Each of these is off until you turn it on.
 | Settings → Models → Cloud clients | Audio for the assigned pass goes to that transcription API, with up to 40 terms: the class's word list first and then, for the accurate pass, words from an attached deck. Speaker labels still run on this Mac |
 | More settings… → Claude → Sort recordings with Claude Haiku | About 1,000 words of an unsorted transcript go to Claude Haiku, through the Claude Code CLI, and only when the folder and file name do not already name a class. With them go the recording's title, start time and length, which classes met in that weekly slot before, and each class's name, `@about:` line and first 25 terms |
 | More settings… → Claude → Write study notes | The whole transcript goes to Claude to write study notes, with its speakers and times, the slide markers, and the course name and date. The audio stays here |
-| Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists on this Mac |
+| Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists beside your recordings |
 
 A GPU machine is a computer you name. The audio travels over SSH. A VPN such as Tailscale keeps it off the open internet. See [How transcription works](pipeline.html).
 
@@ -38,7 +38,11 @@ A cloud client is a transcription API: OpenAI, Groq, Deepgram, AssemblyAI, or a 
 
 Haiku sorting and study notes run on the claude.ai login that Claude Code uses. Any `ANTHROPIC_API_KEY` in the environment is removed for the call, so it cannot bill per token. If Claude cannot be reached, the rules sort instead, and nothing leaves the Mac.
 
-Study notes send only the transcript's text. A 50-minute lecture takes about 25 seconds. Unticking **Write study notes** turns them off. After 0.0.18, commands you run in Terminal follow the same two boxes. In 0.0.18 they don't, and can send lectures to Claude: [Running a script by hand](settings.html#running-a-script-by-hand) has the line that prevents it.
+Study notes send only the transcript's text. A 50-minute lecture takes about 25 seconds. Unticking **Write study notes** turns them off.
+
+Both boxes hold for everything Lectern does: recordings, imported transcripts, the accurate pass, and commands you run in Terminal. A setting that is missing or can't be read counts as unticked. When you untick a box while Lectern is working, the lecture Claude is reading at that moment is the last one it gets. An unticked box also holds when macOS still runs one of Lectern's background agents with the settings it had before.
+
+In 0.0.18 two things could still reach Claude with the boxes unticked, on a Mac that has Claude Code installed: an imported transcript whose title named no class (about 1,000 words of it), and commands run in Terminal. Later versions send neither. If you still have 0.0.18, [Running a script by hand](settings.html#running-a-script-by-hand) has the line that keeps Terminal commands on the Mac.
 
 Canvas keeps the access token in `~/Library/Application Support/Lectern/canvas-token.json`, readable only by you, and only after Canvas accepts it. Disconnect forgets the token. Word lists already written stay.
 

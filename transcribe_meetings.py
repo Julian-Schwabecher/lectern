@@ -24,6 +24,7 @@ import array
 import contextlib
 import ctypes
 import difflib
+import errno
 import fcntl
 import filecmp
 import glob
@@ -35,11 +36,14 @@ import os
 import plistlib
 import random
 import re
+import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 import wave
@@ -48,11 +52,29 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from itertools import accumulate
 from pathlib import Path
+from typing import Iterator
 
 import import_transfer
-from runtime import ffmpeg_bin, ffprobe_bin
+from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name
 
+NEVER_AT_NIGHT = False   # the accurate pass has no hours: "Fast drafts only". An overnight draft keeps its own
 HERE = Path(__file__).resolve().parent
+AGENTS = ("meeting-transcriber.nightly", "meeting-transcriber")
+# A lecture's words go to Claude only when one of these says exactly this (More settings… → Claude): the first
+# to sort recordings into classes, the second for study notes. Missing, empty and any other value mean off.
+CLAUDE_ON = {"CLASSIFIER": "haiku", "NOTES": "1"}
+
+
+def agent_settings(agent: str) -> dict | None:
+    """What Lectern wrote into one of its launch agents, or None when it has no such agent. Raises when the
+    file can't be read."""
+    agents = Path(os.environ.get("LAUNCH_AGENTS_DIR") or Path.home() / "Library/LaunchAgents")
+    user = os.environ.get("USER") or Path.home().name
+    try:
+        plist = plistlib.loads((agents / f"com.{user}.{agent}.plist").read_bytes())
+    except FileNotFoundError:
+        return None
+    return dict(plist.get("EnvironmentVariables") or {})
 
 
 def take_the_apps_settings() -> None:
@@ -60,8 +82,6 @@ def take_the_apps_settings() -> None:
     and whether a lecture may go to Claude, or into the draft's if that one can't be read. The
     defaults below are not what was chosen in the app. What is set in the environment stands, and
     each copy of this script finds its own programs."""
-    agents = Path(os.environ.get("LAUNCH_AGENTS_DIR") or Path.home() / "Library/LaunchAgents")
-    user = os.environ.get("USER") or Path.home().name
     # When a draft is made is up to the draft's agent. By hand it is made now.
     leave = {"FLUIDAUDIO_BIN", "VENV_PYTHON", "FFMPEG", "FFPROBE", "TRANSCRIBE_WHEN", "ONLY_ON_AC"}
     if "TRANSCRIBE_WHEN" in os.environ:
@@ -69,17 +89,18 @@ def take_the_apps_settings() -> None:
         # accurate pass's, 0 to 0 for never, and a draft made overnight would wait for good.
         leave |= {"NIGHT_START", "NIGHT_END"}
     damaged = False
-    for agent in ("meeting-transcriber.nightly", "meeting-transcriber"):
+    for agent in AGENTS:
         try:
-            plist = plistlib.loads((agents / f"com.{user}.{agent}.plist").read_bytes())
-            settings = dict(plist.get("EnvironmentVariables") or {})
-        except FileNotFoundError:
-            continue
+            settings = agent_settings(agent)
         except Exception:
             damaged = True
             continue
+        if settings is None:
+            continue
         for name in settings.keys() - leave:
             os.environ.setdefault(name, str(settings[name]))
+        global NEVER_AT_NIGHT
+        NEVER_AT_NIGHT = str(settings.get("NIGHT_START", 1)) == str(settings.get("NIGHT_END", 7))
         return
     if damaged and not {"CLASSIFIER", "NOTES"} <= os.environ.keys():
         # Not on stdout: what an import prints there is read by the app.
@@ -88,8 +109,43 @@ def take_the_apps_settings() -> None:
         os.environ.setdefault("NOTES", "0")
 
 
+def agents_that_say_yes() -> dict[str, list[str]]:
+    """For each of the two Claude settings, the agents in which it is on now."""
+    yes: dict[str, list[str]] = {name: [] for name in CLAUDE_ON}
+    for agent in AGENTS:
+        try:
+            settings = agent_settings(agent) or {}
+        except Exception:
+            continue
+        for name, on in CLAUDE_ON.items():
+            if str(settings.get(name)) == on:
+                yes[name].append(agent)
+    return yes
+
+
+SAID_YES: dict[str, list[str]] = {name: [] for name in CLAUDE_ON}   # when this run began
 if __name__ == "__main__" and not any(arg.startswith("--selftest") for arg in sys.argv):
     take_the_apps_settings()
+    SAID_YES = agents_that_say_yes()
+
+
+def claude_allowed(setting: str) -> bool:
+    """Whether a lecture's words may go to Claude for this now: "CLASSIFIER" or "NOTES". A run can take
+    hours, so a box that was unticked since it began counts too. launchd can hold on to an agent's old
+    settings, and an agent's file can refuse to be written, so an agent's own run needs its yes on disk,
+    and a box that More settings… saved as empty wins. What was typed for one run stands by itself, unless it is
+    what an agent's file says too: then nothing tells the two apart."""
+    if not {"CLASSIFIER": CLASSIFIER == CLAUDE_ON["CLASSIFIER"], "NOTES": NOTES}[setting]:
+        return False
+    user = os.environ.get("USER") or Path.home().name
+    said_yes = set(SAID_YES[setting]) | {agent for agent in AGENTS if os.environ.get("XPC_SERVICE_NAME") == f"com.{user}.{agent}"}
+    if not said_yes <= set(agents_that_say_yes()[setting]):
+        return False
+    try:
+        box = json.loads((app_support() / "setup.json").read_text()).get({"CLASSIFIER": "claudeSort", "NOTES": "claudeNotes"}[setting])
+    except (OSError, ValueError, AttributeError):
+        box = None
+    return not (said_yes and box is False)
 
 
 def app_support() -> Path:
@@ -174,6 +230,7 @@ AUDIO_EXTS = {
 CACHES = Path(os.environ.get("CACHES_DIR") or Path.home() / "Library/Caches").expanduser()
 LOCK_PATH = CACHES / "meeting-transcriber.lock"
 NIGHT_LOCK_PATH = CACHES / "meeting-transcriber-nightly.lock"
+ASKED_PATH = CACHES / "meeting-transcriber-nightly.asked"  # touched when the draft pass wants the accurate one
 # Written after every fast-pass run for watchdog.sh, which macOS keeps out of iCloud Drive.
 STATUS_PATH = CACHES / "meeting-transcriber.status"
 # The lecture the fast or accurate pass is on right now, and the last draft that finished.
@@ -181,6 +238,11 @@ JOB_PATH = CACHES / "meeting-transcriber.job"  # the draft pass
 NIGHT_JOB_PATH = CACHES / "meeting-transcriber-nightly.job"  # the accurate pass
 NIGHT_RAN_PATH = CACHES / "meeting-transcriber-nightly.ran"  # touched when it did something; Activity shows the time
 READY_PATH = CACHES / "meeting-transcriber.ready"
+SAVES = CACHES / "meeting-transcriber-saves"  # what save() is about to do, one file per save under way
+OWED_COPIES = CACHES / "meeting-transcriber-copies"  # lectures whose course folder has not got its copy yet
+OWED_NAMES = CACHES / "meeting-transcriber-names"  # finished lectures that have not been given their topic yet
+TRIES = CACHES / "meeting-transcriber-tries.json"  # drafts the accurate model on this Mac could not do, and when
+NOTES_FAILED = CACHES / "meeting-transcriber-notes.failed"  # lecture -> when Claude last failed on it
 
 # Nightly accurate pass (Cohere Transcribe 2.0, or Qwen3-ASR, via mlx-audio): only runs
 # between NIGHT_START and NIGHT_END o'clock, on AC power.
@@ -209,7 +271,8 @@ SCHEMA_VERSION = 1
 SLIDE_TERMS = os.environ.get("SLIDE_TERMS", "0") == "1"
 # Study notes per course lecture (notes.py) by `claude -p` on the Max login, after the accurate
 # pass: at most NOTES_PER_RUN per nightly run, so a big --redo-all doesn't eat the plan's limits.
-NOTES = os.environ.get("NOTES", "1") == "1"
+# Off unless it is turned on: the whole transcript goes to Anthropic.
+NOTES = os.environ.get("NOTES") == CLAUDE_ON["NOTES"]
 NOTES_MODEL = os.environ.get("NOTES_MODEL", "sonnet")
 NOTES_PER_RUN = int(os.environ.get("NOTES_PER_RUN", "4"))
 NOTES_TIMEOUT = int(os.environ.get("NOTES_TIMEOUT", "420"))
@@ -220,27 +283,274 @@ class RemoteUnavailable(Exception):
     pass
 
 
+class ModelUnavailable(Exception):
+    """A speech model is not on this Mac yet and could not be fetched. The recording is fine, so it
+    stays in the Inbox for the next run instead of going to Failed."""
+
+
+# How the bundled speech tool prints a model it could not download (DownloadError, URLError, a full disk).
+_DISK_FULL = re.compile(r"NSPOSIXErrorDomain Code=28\b|No space left on device|NSCocoaErrorDomain Code=640\b")
+_DOWNLOAD_ERROR = re.compile(
+    r"NSURLErrorDomain|downloadFailed|rateLimited|stalled\(|invalidResponse|htmlErrorResponse|"
+    r"invalidArtifact|modelNotFound|modelMissing|networkDisabled|" + _DISK_FULL.pattern)
+
+
 def log(msg: str) -> None:
-    print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}", flush=True)
+    with contextlib.suppress(OSError):  # the app that started this run was quit, or the disk is full: the work goes on
+        print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}", flush=True)
 
 
 def notify(title: str, body: str) -> None:
-    script = f"display notification {json.dumps(body)} with title {json.dumps(title)}"
+    def said(text: str) -> str:
+        """As AppleScript writes a text. It knows no \\u2013: a dash or an accent stays as it is."""
+        text = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+        return '"' + re.sub(r"[\x00-\x1f\x7f]+", " ", text) + '"'
+
+    script = f"display notification {said(body)} with title {said(title)}"
     subprocess.run(["osascript", "-e", script], capture_output=True)
 
 
-def run(cmd: list[str | Path]) -> subprocess.CompletedProcess:
+def run(cmd: list[str | Path], timeout: float | None = None) -> subprocess.CompletedProcess:
     cmd = [str(c) for c in cmd]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        # ffmpeg prints a recording's title as it stands in the file, and not every program wrote UTF-8.
+        proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired as e:
+        said = e.stderr.decode(errors="replace") if isinstance(e.stderr, bytes) else e.stderr or ""
+        raise RuntimeError(f"{Path(cmd[0]).name} {cmd[1]} was stopped after {e.timeout / 60:.0f} minutes:\n"
+                           + "\n".join(said.strip().splitlines()[-15:])) from None
     if proc.returncode != 0:
-        tail = (proc.stderr or proc.stdout).strip().splitlines()[-15:]
-        raise RuntimeError(f"{Path(cmd[0]).name} {cmd[1]} failed:\n" + "\n".join(tail))
+        raise command_failed(cmd, proc)
     return proc
+
+
+def command_failed(cmd: list[str], proc: subprocess.CompletedProcess) -> Exception:
+    tail = "\n".join((proc.stderr or proc.stdout or "").strip().splitlines()[-15:])
+    kind = ModelUnavailable if cmd[0] == str(FLUIDAUDIO) and _DOWNLOAD_ERROR.search(tail) else RuntimeError
+    error = kind(f"{Path(cmd[0]).name} {cmd[1]} failed:\n{tail}")
+    if kind is ModelUnavailable and _DISK_FULL.search(tail):
+        error.__cause__ = OSError(errno.ENOSPC, "No space left on device")
+    return error
 
 
 def on_ac_power() -> bool:
     out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout
     return "AC Power" in out
+
+
+def on_limited_network() -> bool:
+    """A phone's hotspot, or Low Data Mode. macOS marks the connection, and ifconfig shows the mark. What the overnight
+    pass needs is gigabytes, so the night job waits for another network, as the app does."""
+    def says(*cmd: str) -> str:
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+
+    used = re.search(r"^Network interfaces: (.+)$", says("scutil", "--nwi"), re.M)
+    real = [name for name in used[1].split() if not name.startswith(("utun", "ipsec"))] if used else []  # not the VPN
+    return bool(real) and re.search(r"[<,](?:EXPENSIVE|(?:ULTRA_)?CONSTRAINED)\b", says("ifconfig", "-v", real[0])) is not None
+
+
+# ---------------------------------------------------------------- saving
+#
+# Everything that belongs to a lecture is changed through save(). It writes the new files whole,
+# under hidden names beside the old ones, and only then puts them in their places. What it is going
+# to do stands in a plan in SAVES. So a full disk changes nothing, and what a run was saving when it
+# was stopped (Force Quit, a crash, a flat battery) is finished by the next one, in finish_saves().
+
+
+def to_disk(f) -> None:
+    """Have what was written to f so far survive a power cut."""
+    f.flush()
+    try:
+        fcntl.fcntl(f, fcntl.F_FULLFSYNC)
+    except OSError:  # a network disk can't
+        os.fsync(f.fileno())
+
+
+def move(source: Path | str, target: Path | str) -> None:
+    try:
+        Path(source).replace(target)
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        shutil.move(source, target)  # to another disk
+
+
+def swap(moves: list, parts: list = ()) -> None:
+    """Carry out the moves of a plan, [from, to], or [None, path] to delete. What is done is skipped. A hidden
+    file, one of parts, that is neither here nor in its place is not done: its folder was renamed, say."""
+    def waits(source: str, target: str) -> bool:
+        if os.path.lexists(source):
+            return True
+        if source in parts and not os.path.lexists(target):
+            raise FileNotFoundError(f"{Path(target).parent} was renamed or can't be reached")
+        return False
+
+    for source, target in moves:  # all of them before the first one moves
+        if source:
+            waits(source, target)
+    for source, target in moves:
+        if source is None:
+            Path(target).unlink(missing_ok=True)
+        elif waits(source, target):
+            move(source, target)
+
+
+def undo(moves: list) -> None:
+    """Take back what was done of a plan that only made new files."""
+    for source, target in reversed(moves):
+        if source and os.path.lexists(target) and not os.path.lexists(source):
+            Path(source).parent.mkdir(parents=True, exist_ok=True)  # an empty folder in the Inbox may be gone by now
+            move(target, source)
+
+
+def forget_plan(plan: Path, parts: list, f) -> None:
+    """This plan, open as f, is carried out or given up: clear it away with its hidden files. What can't be
+    deleted now stays, marked as over, and the next run tries again."""
+    with contextlib.suppress(OSError):
+        os.write(f.fileno(), b"over\n")
+        for path in parts:
+            Path(path).unlink(missing_ok=True)
+        plan.unlink()
+
+
+def save(*steps: tuple) -> None:
+    """Change these files as one, in this order: all of them, or none.
+
+    A step is (path, text or bytes) to write a file, (path, other path) to move one there, or
+    (path, None) to delete one, which comes last. A third part is the file whose date a written one
+    gets. A transcript's .json goes after its other files: it is what puts a lecture in the list.
+    No file may be in two steps: the plan could not be carried out a second time."""
+    if not steps:
+        return
+    named = [str(p) for target, new, *_ in steps for p in (target, new) if isinstance(p, Path)]
+    if len(set(named)) < len(named):
+        raise ValueError(f"a file is in two steps of one save: {named}")
+    for p in named:  # said before anything has changed: it would be refused halfway, now and in every later run
+        if os.path.lexists(p) and os.lstat(p).st_flags & stat.UF_IMMUTABLE:
+            raise PermissionError(f"{Path(p).name} is locked in Finder")
+    name = f"{time.time_ns():x}{uuid.uuid4().hex[:4]}"  # so finish_saves() takes them in the order they were made
+    parts, moves = [], []
+    for n, (target, new, *_dated) in enumerate(steps):
+        if isinstance(new, (str, bytes)):
+            parts.append(str(target.with_name(f".lectern-{name}-{n}")))
+            moves.append([parts[-1], str(target)])
+        else:
+            moves.append([new and str(new), str(target)])
+    moves.sort(key=lambda m: m[0] is None)
+    all_new = not any(new is not None and os.path.lexists(target) for target, new, *_ in steps)
+    doomed = [target for target, new, *_ in steps if new is None and os.path.lexists(target)]
+    SAVES.mkdir(parents=True, exist_ok=True)
+    plan = SAVES / name
+    # Locked for as long as this save is at work, so that no other run takes it for one that was stopped.
+    with open(os.open(plan, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_EXLOCK, 0o644), "w") as f:
+        try:
+            f.write(json.dumps({"parts": parts, "moves": moves, "all_new": all_new}) + "\n")
+            to_disk(f)
+            waiting = iter(parts)
+            for target, new, *dated in steps:
+                if not isinstance(new, (str, bytes)):
+                    continue
+                part = Path(next(waiting))
+                part.parent.mkdir(parents=True, exist_ok=True)
+                with open(part, "wb") as out:
+                    out.write(new.encode() if isinstance(new, str) else new)
+                    to_disk(out)
+                if dated and dated[0].exists():
+                    keep_mtime(part, dated[0].stat())
+            f.write("ready\n")
+            to_disk(f)
+        except BaseException:
+            forget_plan(plan, parts, f)
+            raise
+        try:
+            swap(moves, parts)
+        except BaseException as e:
+            try:
+                swap(moves, parts)  # once more, because it may have been for a moment
+            except OSError:
+                if all_new and all(map(os.path.lexists, doomed)):  # nothing was there before, so nothing is now
+                    undo(moves)
+                    forget_plan(plan, parts, f)
+                raise  # otherwise the plan stays, and the next run finishes it
+            if not isinstance(e, OSError):
+                forget_plan(plan, parts, f)
+                raise
+        forget_plan(plan, parts, f)
+
+
+def finish_saves() -> None:
+    """Finish what an earlier run was saving when it was stopped. One that was stopped before its new
+    files were whole has changed nothing yet, and they are cleared away. Where it can't be finished, each
+    run tries again for a day. Then a new recording goes back to the Inbox, to be done once more."""
+    for plan in sorted(SAVES.iterdir()) if SAVES.is_dir() else []:
+        try:
+            f = open(plan, "r+")
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:  # another run is at work on it, or has just finished it
+            continue
+        with f:
+            if not plan.exists():
+                continue
+            try:
+                todo, _, state = f.read().partition("\n")
+                todo = json.loads(todo)
+            except ValueError:  # stopped before it had written anything else
+                todo, state = {"parts": [], "moves": []}, ""
+            if state.startswith("ready\n") and "over" not in state:
+                what = Path(next((target for source, target in reversed(todo["moves"]) if source), "")).name
+                try:
+                    swap(todo["moves"], todo["parts"])
+                    log(f"finished saving {what}: an earlier run was stopped while it did that")
+                except OSError as e:
+                    log(f"could not finish saving {what}: {e}")
+                    try:
+                        if "tried" not in state:   # the day begins now
+                            os.write(f.fileno(), b"tried\n")
+                            continue
+                        if time.time() - plan.stat().st_mtime < 86400:
+                            continue
+                        if todo.get("all_new"):
+                            undo(todo["moves"])
+                    except OSError:  # no room for that either, or no way back to the Inbox: not given up yet
+                        continue
+            forget_plan(plan, todo["parts"], f)
+
+
+def being_saved(f: Path) -> bool:
+    """Whether a save with this file in it was stopped, and finish_saves() has yet to finish it or give it up."""
+    for plan in SAVES.iterdir() if SAVES.is_dir() else []:
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            todo, _, state = plan.read_text().partition("\n")
+            if state.startswith("ready\n") and "over" not in state and any(str(f) in m for m in json.loads(todo)["moves"]):
+                return True
+    return False
+
+
+def write_json(path: Path, data: dict | list, dated: Path | None = None) -> None:
+    save((path, json.dumps(data, indent=2), *([dated] if dated else [])))
+
+
+def read_lecture(j: Path) -> dict | None:
+    """The transcript in this file, or None when there is none in it that can be read: another
+    program's file, or one iCloud is still fetching."""
+    try:
+        d = json.loads(j.read_text())
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) and isinstance(d.get("turns"), list) else None
+
+
+def all_lectures() -> Iterator[tuple[Path, dict]]:
+    """Every lecture in Transcripts: the .json that holds its current transcript, and what is in it."""
+    for j in sorted(TRANSCRIPTS.rglob("*.json")) if TRANSCRIPTS.is_dir() else []:
+        if j.name.endswith(".fast.json") or j.name.startswith("."):
+            continue
+        d = read_lecture(j)
+        if d is not None:
+            yield j, d
 
 
 # ---------------------------------------------------------------- data
@@ -272,6 +582,137 @@ class Turn:
     kept_draft: bool = False  # accurate pass failed; draft text kept, marked [unclear]
     alias: bool = False       # vocab alias rewrote this turn's text
     words_from: str | None = None  # draft, aligned, or accurate
+
+
+# ---------------------------------------------------------------- staying awake
+#
+# A Mac nobody uses goes to sleep after a minute or so, in the middle of a lecture, and the rest waits for another
+# night. While a pass works, `caffeinate` holds it: -s keeps a Mac on power up, also with the lid shut, and -i keeps
+# one that is awake from dozing off. The display may sleep. -w lets go when this process is gone, however it ended.
+# macOS still puts a Mac to sleep that gets too hot or runs out of battery.
+
+AWAKE_CHECK = float(os.environ.get("AWAKE_CHECK", "20"))  # seconds between two looks at the power and the clock
+AWAKE_HOURS = 4       # more than one lecture takes, so a pass that hangs does not keep the Mac up for good
+# Seconds the draft pass leaves the accurate one to get going. That may have to finish a study note first.
+AWAKE_HANDOVER = 180 + (NOTES_TIMEOUT if NOTES else 0)
+
+
+class StayAwake:
+    """Holds the Mac awake from hold() to release(), while it is on power and, unless forced, inside the night window."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.over: threading.Event | None = None    # set by release(), which ends the watch
+        self.tool: subprocess.Popen | None = None   # caffeinate, while it holds
+        self.force, self.until = False, 0.0
+
+    def hold(self, force: bool = False) -> None:
+        """Before each lecture. The first call starts holding, the next ones only move the limit for a pass that hangs."""
+        with self.lock:
+            self.force, self.until = force, time.monotonic() + AWAKE_HOURS * 3600   # stands still during sleep
+            if self.over:
+                return
+            self.over = threading.Event()
+            self._look()
+        threading.Thread(target=self._watch, args=(self.over,), daemon=True).start()
+
+    def release(self, handover: float = 0) -> None:
+        """The work is done. With a handover the Mac stays up that many seconds more, for the pass that comes next."""
+        with self.lock:
+            if self.over:
+                self.over.set()
+                self.over = None
+            if not self.tool:
+                return
+            if handover:
+                # In a session of its own, or launchd ends it with this run. Without a moment in which both hold, a
+                # Mac with its lid shut would be asleep at once.
+                self._caffeinate("-t", str(int(handover)), start_new_session=True)
+                time.sleep(2)
+            self._let_go("the pass is done" + (f", and the next one has {handover:.0f} s to start" if handover else ""))
+
+    def _watch(self, over: threading.Event) -> None:
+        while not over.wait(AWAKE_CHECK):
+            with self.lock:
+                if not over.is_set():
+                    self._look()
+
+    def _look(self) -> None:
+        try:
+            why = ("the night window is over" if not (self.force or in_night_window()) else
+                   "one lecture is taking too long" if time.monotonic() > self.until else
+                   "" if on_ac_power() else "it is not on power")
+            if why:
+                self._let_go(why)
+            elif not self.tool or self.tool.poll() is not None:
+                self.tool = self._caffeinate("-w", str(os.getpid()))
+                log("keeping this Mac awake while the pass works")
+        except OSError as e:  # the pass goes on without it
+            log(f"could not keep this Mac awake: {e}")
+
+    def _caffeinate(self, *args: str, **kw) -> subprocess.Popen:
+        return subprocess.Popen(["caffeinate", "-i", "-s", *args], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+
+    def _let_go(self, why: str) -> None:
+        if self.tool:
+            self.tool.terminate()
+            self.tool.wait()
+            self.tool = None
+            log(f"this Mac may sleep again: {why}")
+
+
+awake = StayAwake()
+
+
+_asked = 0   # when the draft pass last asked for the accurate one, as far as this run knows
+
+
+def asked_at() -> int:
+    try:
+        return ASKED_PATH.stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
+def asked_again() -> bool:
+    """Whether the draft pass has finished new drafts since the last look (kick_accurate_pass)."""
+    global _asked
+    before, _asked = _asked, asked_at()
+    return before != _asked
+
+
+def can_go_on() -> bool:
+    """Whether this run of the accurate pass could do one more draft now. With a GPU host the next run sends it."""
+    import cloud_clients
+    import models
+    return bool(cloud_clients.active("accurate")) or (
+        not ACCURATE_HOST and models.accurate_id != "off" and not setup_unanswered() and in_night_window() and on_ac_power())
+
+
+def notes_until_asked(limit: int | None) -> None:
+    """Study notes, one after the other. A new draft comes before the next one: main() then starts over, but not a run
+    with a limit."""
+    for _ in range(NOTES_PER_RUN):
+        if limit is None and asked_at() != _asked and can_go_on() or not notes_pass(1):
+            return
+
+
+_failed: set[Path] = set()   # the drafts this run could not do
+
+
+def each_draft(new: list[Path], order=lambda j: 0):
+    """These drafts, and the ones the draft pass finishes meanwhile. Otherwise they would wait a night: launchd does
+    not start a pass that is running, and starts nothing while this Mac sleeps. They come before the lectures an
+    earlier run failed on. One that failed does not come again in this run, also when main() starts over."""
+    seen: set[Path] = set(_failed)
+    new = [j for j in new if j not in seen]
+    while new:
+        j = new.pop(0)
+        seen.add(j)
+        yield j
+        if asked_again():
+            new = sorted((j for j in drafts() if j not in seen), key=order)
 
 
 # ---------------------------------------------------------------- steps
@@ -402,20 +843,43 @@ def _hf_json(url: str):
         return json.loads(resp.read().decode())
 
 
-def _hf_download(url: str, dest: Path) -> None:
+def _hf_download(url: str, dest: Path, size: int, sha256: str | None = None) -> None:
+    """One model file. A try that was cut off is continued, not started again, and the finished file
+    is checked: a dropped connection can end a read early without an error. A lecture that is being
+    recorded needs the disk too, so this never fills it."""
     import urllib.request
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.exists():
+    if dest.exists() and dest.stat().st_size == size:
         return
-    tmp = dest.with_name(f"{dest.name}.{os.getpid()}.part")
-    req = urllib.request.Request(url, headers={"User-Agent": "Lectern"})
-    try:
-        with urllib.request.urlopen(req, timeout=300) as resp, tmp.open("wb") as out:
-            shutil.copyfileobj(resp, out)
-        tmp.replace(dest)
-    finally:
-        if tmp.exists() and not dest.exists():
-            tmp.unlink()
+    part = dest.with_name(f"{dest.name}.part")
+    have = part.stat().st_size if part.exists() else 0
+    if have > size:
+        have = 0
+    if have < size or not part.exists():
+        # The app has looked before it starts a download, and it also counts what macOS can clear.
+        if not os.environ.get("ROOM_CHECKED") and shutil.disk_usage(dest.parent).free < size - have + 500_000_000:
+            raise OSError(errno.ENOSPC, f"no room for {dest.name}")
+        headers = {"User-Agent": "Lectern"} | ({"Range": f"bytes={have}-"} if have else {})
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as resp:
+                with part.open("ab" if have and resp.status == 206 else "wb") as out:
+                    shutil.copyfileobj(resp, out, 1 << 20)
+        except OSError as e:
+            if e.errno == errno.ENOSPC:  # full after all: give the room back
+                part.unlink(missing_ok=True)
+            raise
+    got = part.stat().st_size
+    if got != size:
+        raise ModelUnavailable(f"{dest.name} stopped at {got} of {size} bytes")
+    if sha256:
+        digest = hashlib.sha256()
+        with part.open("rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                digest.update(block)
+        if digest.hexdigest() != sha256:
+            part.unlink()
+            raise ModelUnavailable(f"{dest.name} arrived damaged")
+    part.replace(dest)
 
 
 def cohere_model_dir(kind: str) -> Path:
@@ -435,22 +899,54 @@ def cohere_model_dir(kind: str) -> Path:
         "cohere_encoder_v3.mlmodelc", decoder, "cohere_cross_kv.mlmodelc",
         "vocab.json", "cohere_alignment_head.mlmodelc", "alignment_tokenizer.json",
     ]
-    if all((dest / name).exists() for name in needed):
+    import http.client
+    import models
+    if models.cohere_complete(dest, needed):
         return dest
-    log(f"downloading Cohere Transcribe {kind} Core ML weights")
-    dest.mkdir(parents=True, exist_ok=True)
-    tree = _hf_json(f"https://huggingface.co/api/models/{repo}/tree/main/{sub}?recursive=1")
-    for item in tree:
-        if item.get("type") != "file":
-            continue
-        rel = item["path"][len(sub) + 1:] if item["path"].startswith(sub + "/") else item["path"]
-        if not any(rel == name or rel.startswith(name + "/") for name in needed):
-            continue
-        _hf_download(f"https://huggingface.co/{repo}/resolve/main/{item['path']}", dest / rel)
-    missing = [name for name in needed if not (dest / name).exists()]
-    if missing:
-        raise RuntimeError(f"Cohere {kind} download incomplete: missing {', '.join(missing)}")
+    with models.download_lock():
+        if models.cohere_complete(dest, needed):  # Set up… finished it while this waited
+            return dest
+        log(f"downloading Cohere Transcribe {kind} Core ML weights")
+        try:
+            dest.mkdir(parents=True, exist_ok=True)
+            (dest / models.DOWNLOADING).touch()
+            tree = _hf_json(f"https://huggingface.co/api/models/{repo}/tree/main/{sub}?recursive=1")
+            for item in tree:
+                if item.get("type") != "file":
+                    continue
+                rel = item["path"][len(sub) + 1:] if item["path"].startswith(sub + "/") else item["path"]
+                if not any(rel == name or rel.startswith(name + "/") for name in needed):
+                    continue
+                _hf_download(f"https://huggingface.co/{repo}/resolve/main/{item['path']}", dest / rel,
+                             item["size"], (item.get("lfs") or {}).get("oid"))
+            missing = [name for name in needed if not (dest / name).exists()]
+            if missing:
+                raise ModelUnavailable(f"missing {', '.join(missing)}")
+            (dest / models.DOWNLOADING).unlink(missing_ok=True)
+        except (OSError, ValueError, http.client.HTTPException, ModelUnavailable) as e:
+            raise ModelUnavailable(f"could not download Cohere Transcribe {kind}: {e}") from e
     return dest
+
+
+@contextlib.contextmanager
+def with_model(ready, megabytes: int):
+    """The speech tool fetches a missing model itself. While Set up… is at the same files that would spoil both, so
+    until the model is here this holds the lock that every download takes. A full disk is not filled to the end.
+    When the tool fails and its model is still missing, that is the reason, whatever the tool printed."""
+    import models
+    with contextlib.ExitStack() as held:
+        if not ready(models):
+            held.enter_context(models.download_lock())
+            if ready(models):  # it came while this waited
+                held.close()
+            elif shutil.disk_usage(models.fluidaudio_models_dir()).free < (megabytes + 500) * 1_000_000:
+                raise ModelUnavailable("no room for a speech model") from OSError(errno.ENOSPC, "No space left on device")
+        try:
+            yield
+        except RuntimeError as error:
+            if ready(models):
+                raise
+            raise ModelUnavailable(str(error)) from error.__cause__
 
 
 _COHERE_WORD = re.compile(r"^\[\s*([0-9.]+)\s*-\s*([0-9.]+)\]\s+(.*\S)\s*$")
@@ -652,7 +1148,11 @@ def transcribe(wav: Path, out_json: Path, vocab: Path | None = None, here: bool 
            "--word-timestamps", "--output-json", out_json]
     if vocab:
         cmd += ["--custom-vocab", vocab, "--vocab-min-similarity", VOCAB_MIN_SIM]
-    run(cmd)
+    import models
+    with with_model(lambda m: m.fast_ready(ASR_MODEL), models.fast_megabytes(ASR_MODEL)):
+        proc = run(cmd)
+        if not out_json.exists():  # without its model this tool prints an error and still ends with 0
+            raise command_failed([str(c) for c in cmd], proc)
     data = json.loads(out_json.read_text())
     words = [
         Word(w["word"].strip(), float(w["startTime"]), float(w["endTime"]),
@@ -677,15 +1177,15 @@ LIVE_POLL_S = float(os.environ.get("LIVE_POLL_S", "2"))
 
 
 def ready_sidecar(audio: Path) -> Path:
-    return audio.with_name(audio.name + ".ready")
+    return beside(audio, f"{audio.suffix}.ready")
 
 
 def draft_sidecar(audio: Path) -> Path:
-    return audio.with_name(f"{audio.stem}.draft.json")
+    return beside(audio, ".draft.json")
 
 
 def draft_pending_sidecar(audio: Path) -> Path:
-    return audio.with_name(f"{audio.stem}.draft-pending")
+    return beside(audio, ".draft-pending")
 
 
 def lectern_saved(audio: Path) -> bool:
@@ -767,7 +1267,7 @@ class AsrSession:
                 text=True, errors="replace")
             if not any(line.strip() == "READY" for line in self.proc.stdout):
                 self.close()
-        except OSError:
+        except (OSError, ModelUnavailable):
             self.close()
 
     def transcribe(self, wav: Path, out_json: Path) -> list[Word]:
@@ -883,16 +1383,30 @@ def write_live_publish(path: Path, audio: Path, words: list[Word], committed: fl
         audio, words, committed, duration, complete, title, cls, started_at), indent=2) + "\n")
 
 
-def clear_live_publish(path: Path | None = None) -> None:
+def _start_minute(when: str | None) -> str:
+    """`2026-11-04T19:10:00Z` as the start of a recording's name: `2026-11-04 14.10`, in this Mac's time."""
+    try:
+        return f"{datetime.fromisoformat((when or '').replace('Z', '+00:00')).astimezone():%Y-%m-%d %H.%M}"
+    except (ValueError, TypeError, OSError):
+        return ""
+
+
+def clear_live_publish(path: Path | None = None, recording: Path | None = None) -> None:
+    """Take live-draft.json away. With `recording`, whose transcript is finished, only if it is not
+    about another one: that is being recorded right now, or was just stopped and has no transcript yet."""
     target = path or LIVE_PUBLISH
-    try:
-        target.unlink()
-    except FileNotFoundError:
-        pass
-    try:
-        target.with_name(target.name + ".tmp").unlink()
-    except FileNotFoundError:
-        pass
+    if recording:
+        try:
+            live = json.loads(target.read_text())
+            of_live, of_this = _start_minute(live.get("started_at")), recording.stem[:len("2026-11-04 14.10")]
+            older = live.get("complete") and (not of_live or stem_start(recording.stem) and of_live < of_this)
+            if of_live != of_this and not older:
+                return
+        except (OSError, ValueError, AttributeError):
+            pass
+    for leftover in (target, target.with_name(target.name + ".tmp")):
+        with contextlib.suppress(OSError):
+            leftover.unlink()
 
 
 def second_name(audio: Path, folder: Path) -> Path:
@@ -909,7 +1423,9 @@ def second_name(audio: Path, folder: Path) -> Path:
 def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None = None,
                title: str | None = None, cls: str | None = None,
                started_at: str | None = None) -> int:
-    """Transcribe finished chunks at full speed, then sleep until more audio arrives."""
+    """Transcribe finished chunks at full speed, then sleep until more audio arrives. It ends with the
+    app that started it: after a crash nobody writes the stop file, and the speech model would stay loaded."""
+    app = os.getppid()
     if not fast_pass_allowed():
         log("live draft: skipped until this Mac is allowed to transcribe")
         return 0
@@ -933,6 +1449,11 @@ def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None =
         publish_now(audio_duration(audio) if audio.exists() else 0.0, False)
         while True:
             stopping = stop_file.exists()
+            if not stopping and (app == 1 or os.getppid() != app):
+                log(f"live draft: Lectern is gone, so the draft of {audio.name} ends here")
+                if publish is not None:
+                    clear_live_publish(publish)
+                return 1
             if sound == audio and audio.exists():
                 sound = second_name(audio, Path(own.name))
             if not sound.exists():
@@ -1454,10 +1975,31 @@ def acoustics_selftest() -> int:
 # ---------------------------------------------------------------- vocabulary
 
 
+_odd_lists: set[Path] = set()  # those the log has named already
+
+
+def read_list(vocab_file: Path) -> str:
+    """The text of a word list. One that was saved as something else than UTF-8 is read as Windows
+    writes it, and one that can't be read is empty: neither may stop the lectures of other classes."""
+    try:
+        raw = vocab_file.read_bytes()
+    except OSError as e:
+        raw, wrong = b"", f"can't be read, so it counts as empty: {e}"
+    else:
+        try:
+            return raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            wrong = "is not saved as UTF-8, so letters with accents may come out wrong. Save it again as UTF-8"
+    if vocab_file not in _odd_lists:
+        _odd_lists.add(vocab_file)
+        log(f"the word list {vocab_file.parent.name}/{vocab_file.name} {wrong}")
+    return raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "cp1252", errors="replace")
+
+
 def class_patterns(vocab_file: Path) -> list[str]:
     """The class name plus any "@match: Calc, MATH101" names listed in its vocab file."""
     pats = [vocab_file.stem]
-    for line in vocab_file.read_text().splitlines():
+    for line in read_list(vocab_file).splitlines():
         if line.strip().lower().startswith("@match:"):
             pats += [p.strip() for p in line.split(":", 1)[1].split(",") if p.strip()]
     return pats
@@ -1471,7 +2013,7 @@ def noclass_files() -> list[Path]:
     for f in VOCAB.glob("*.txt"):
         if f.stem.startswith("_"):
             continue
-        if any(l.strip().lower() == "@noclass" for l in f.read_text().splitlines()):
+        if any(l.strip().lower() == "@noclass" for l in read_list(f).splitlines()):
             out.append(f)
     return out
 
@@ -1480,19 +2022,29 @@ def detect_class(src: Path) -> str | None:
     """Class = Inbox subfolder name, or a Vocab/<Class>.txt whose name (or one of its
     @match names) starts a word in the file name. An `@noclass` folder is matched the
     same way, after the courses, so a career fair named in the file stays in its folder
-    and is never auto-sorted into a class."""
+    and is never auto-sorted into a class. A class of the timetable that has no word list
+    is known from the slot the recorder saved beside the recording, unless that says that the
+    lectures of this class are filed under another one: then this one is sorted as they were."""
     if src.parent.parent == INBOX:
         return src.parent.name
     # "2026-09-10 14.01 Meeting" starts with a timestamp. A course code like 14.01
     # must not match that clock time.
-    stem = src.stem
+    stem = import_transfer.tidy_stem(src.stem)
     timed = re.match(r"^\d{4}-\d{2}-\d{2} \d{2}\.\d{2}\s*", stem)
     if timed:
         stem = stem[timed.end():]
     candidates = [(pat, f.stem) for f in class_files() for pat in class_patterns(f)]
+    slot, slot_class = load_slot(src), None
+    if slot.get("kind") in ("lecture", "tutorial") and slot.get("filed") != "elsewhere" and str(slot.get("class") or "").strip():
+        name = str(slot["class"]).strip()
+        slot_class = next((cls for pat, cls in candidates if pat.lower() == name.lower()),
+                          name.replace("/", "-").replace(":", ".").lstrip(".")) or None
+        candidates.append((name, slot_class))
     for pat, cls in sorted(candidates, key=lambda c: -len(c[0])):  # most specific first
         if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", stem, re.I):
             return cls
+    if slot_class:
+        return slot_class
     events = [(pat, f.stem) for f in noclass_files() for pat in class_patterns(f)]
     for pat, name in sorted(events, key=lambda c: -len(c[0])):
         if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", stem, re.I):
@@ -1511,7 +2063,7 @@ def class_files() -> list[Path]:
     for f in VOCAB.glob("*.txt"):
         if f.stem.startswith("_"):
             continue
-        if any(l.strip().lower() == "@noclass" for l in f.read_text().splitlines()):
+        if any(l.strip().lower() == "@noclass" for l in read_list(f).splitlines()):
             continue
         out.append(f)
     return out
@@ -1534,7 +2086,7 @@ CLASSIFY_BREADTH = int(os.environ.get("CLASSIFY_BREADTH", "10"))
 
 def _class_terms(vocab_file: Path) -> list[str]:
     out = []
-    for l in vocab_file.read_text().splitlines():
+    for l in read_list(vocab_file).splitlines():
         l = l.strip()
         if l and not l.startswith(("#", "@")):
             out.append(l.split(":")[0].strip().lower())
@@ -1596,9 +2148,10 @@ _OTTER_TIME = re.compile(r"\b([A-Z][a-z]{2}) (\d{1,2}), (\d{4}) (\d{1,2}:\d{2}[A
 def stem_start(stem: str) -> datetime | None:
     """"2026-10-02 14.11 Anything" -> when the recording started (local time)."""
     m = _STEM_TIME.match(stem)
-    if not m:
+    try:
+        return datetime.strptime(f"{m.group(1)} {m.group(2)}:{m.group(3)}", "%Y-%m-%d %H:%M") if m else None
+    except ValueError:  # "2026-10-05 18.65 Statistics": a course's number, not a time
         return None
-    return datetime.strptime(f"{m.group(1)} {m.group(2)}:{m.group(3)}", "%Y-%m-%d %H:%M")
 
 
 def transcript_start(j: Path) -> datetime | None:
@@ -1610,7 +2163,7 @@ def transcript_start(j: Path) -> datetime | None:
         companion = j.with_name(j.stem + extra)
         if companion.exists():
             when = import_transfer.parse_date(companion.read_text(errors="replace")[:800], companion.name)
-            if when:
+            if import_transfer.has_time(when):
                 return when
     return None
 
@@ -1651,14 +2204,19 @@ def timetable_class(when: datetime) -> tuple[str | None, str]:
 
 # "haiku": ask Claude Haiku through the Claude Code CLI (`claude -p`), which runs on the
 # claude.ai login (no API key, no per-token billing), and fall back to the rules below
-# whenever it can't be reached. "rules": never call out. With "haiku", about 1,000 words
-# of each recording whose folder and file name don't name a class are sent to Anthropic;
-# everything else in this pipeline stays on the Mac.
-CLASSIFIER = os.environ.get("CLASSIFIER", "haiku")
-def claude_json(model: str, system: str, schema: dict, prompt: str, timeout: int, folder: str) -> dict:
-    """One `claude -p` call that must answer with JSON matching schema. Runs on the claude.ai
+# whenever it can't be reached. Anything else, and that is the default: never call out. With
+# "haiku", about 1,000 words of each recording whose folder and file name don't name a class
+# are sent to Anthropic.
+CLASSIFIER = os.environ.get("CLASSIFIER", "rules")
+
+
+def claude_json(setting: str, model: str, system: str, schema: dict, prompt: str, timeout: int, folder: str) -> dict:
+    """One `claude -p` call that must answer with JSON matching schema. Nothing else in Lectern starts
+    Claude, so here is where it is refused unless `setting` allows it. Runs on the claude.ai
     login only, without tools, MCP servers or project settings, in an empty folder of its own;
     raises on any failure."""
+    if not claude_allowed(setting):
+        raise RuntimeError("turned off in More settings…")
     cmd = [CLAUDE_BIN, "-p", "--model", model, "--output-format", "json",
            "--json-schema", json.dumps(schema), "--no-session-persistence",
            "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "project",
@@ -1731,7 +2289,7 @@ Report your confidence from 0 to 1 that your answer is right, and one sentence o
 def class_about(vocab_file: Path) -> str:
     """One-line course description: the file's "@about:" line, else its first comment."""
     first_comment = ""
-    for line in vocab_file.read_text().splitlines():
+    for line in read_list(vocab_file).splitlines():
         s = line.strip()
         if s.lower().startswith("@about:"):
             return s.split(":", 1)[1].strip()
@@ -1793,7 +2351,7 @@ def llm_classify(text: str, when: datetime | None, minutes: float | None = None,
                              "confidence": {"type": "number"},
                              "reason": {"type": "string"}}}
     try:
-        ans = claude_json(CLASSIFIER_MODEL, _CLASSIFIER_SYSTEM, schema, prompt, CLASSIFIER_TIMEOUT,
+        ans = claude_json("CLASSIFIER", CLASSIFIER_MODEL, _CLASSIFIER_SYSTEM, schema, prompt, CLASSIFIER_TIMEOUT,
                           "classifier")
         cls, conf = ans["class"], float(ans["confidence"])
         reason = " ".join(str(ans.get("reason", "")).split())[:200]
@@ -1980,12 +2538,12 @@ def classify(text: str, when: datetime | None, minutes: float | None = None,
              title: str | None = None) -> tuple[str | None, str]:
     """Class for a recording whose folder and name say nothing.
 
-    Haiku decides when it can be reached (it is shown the weekly-slot history too).
-    Otherwise the rules: weekly slot first, then what was said (vocabulary, then semantic
+    If sorting with Claude is turned on, Haiku decides when it can be reached (it is shown the
+    weekly-slot history too). Otherwise the rules: weekly slot first, then what was said (vocabulary, then semantic
     similarity), and if the slot and the content disagree the file is left unsorted,
     because a wrong folder is worse than none.
     """
-    if CLASSIFIER == "haiku":
+    if claude_allowed("CLASSIFIER"):
         got = llm_classify(text, when, minutes, title)
         if got is not None:
             return got
@@ -2037,7 +2595,7 @@ def rewrite_audio_path(json_path: Path) -> None:
     if stored == data.get("audio"):
         return
     data["audio"] = stored
-    json_path.write_text(json.dumps(data, indent=2))
+    write_json(json_path, data, dated=json_path)
 
 
 def class_folder(cls: str | None) -> Path | None:
@@ -2045,7 +2603,7 @@ def class_folder(cls: str | None) -> Path | None:
     vf = VOCAB / f"{cls}.txt" if cls else None
     if not vf or not vf.is_file():
         return None
-    for line in vf.read_text().splitlines():
+    for line in read_list(vf).splitlines():
         if line.strip().lower().startswith("@folder:"):
             p = line.split(":", 1)[1].strip()
             return Path(p).expanduser() if p else None
@@ -2071,38 +2629,126 @@ def publish(cls: str | None, stem: str, out_dir: Path) -> Path | None:
     dest.mkdir(parents=True, exist_ok=True)
     rewrite_audio_path(out_dir / f"{stem}.json")
     rewrite_audio_path(out_dir / f"{stem}.fast.json")
-    for ext in PUBLISH_EXTS:
-        src = out_dir / f"{stem}{ext}"
-        if src.exists():
-            shutil.copy2(src, dest / src.name)
+    sources = [src for ext in PUBLISH_EXTS if (src := out_dir / f"{stem}{ext}").exists()]
+    save(*((dest / src.name, src.read_bytes(), src) for src in sources))
     return dest / f"{stem}.md"
+
+
+def copied_for(j: Path, d: dict) -> str | None:
+    """The class whose course folder gets a copy of this lecture: none for the second recording of one."""
+    return None if d.get("alternate_of") else draft_class(j, d)
+
+
+def list_closed(cls: str | None) -> bool:
+    """Whether the class has a word list that can't be read just now, so nobody knows its course folder."""
+    try:
+        if cls:
+            (VOCAB / f"{cls}.txt").read_bytes()
+        return False
+    except OSError as e:
+        return not isinstance(e, FileNotFoundError)
+
+
+def owed_copy(j: Path) -> Path:
+    """The note that this lecture's course folder has not got its copy yet."""
+    return OWED_COPIES / f"{hashlib.sha1(str(j).encode()).hexdigest()}.json"
+
+
+def owe_copy(j: Path, cls: str | None, *old_names: str) -> list[tuple]:
+    """The step for save() that writes that note, together with the change that has to be copied.
+    old_names are what the copies in the course folder are called until then."""
+    if not class_folder(cls) and not list_closed(cls):
+        return []
+    try:
+        old_names = (*json.loads(owed_copy(j).read_text())["old_names"], *old_names)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return [(owed_copy(j), json.dumps({"lecture": str(j), "old_names": old_names}))]
+
+
+def copy_owed(j: Path, cls: str | None) -> None:
+    """Copy a lecture to its course folder, and take away the copies that still have an old name."""
+    folder = class_folder(cls)
+    if not folder:
+        if list_closed(cls):
+            raise OSError(f"the word list of {cls} can't be read")
+        return
+    publish(cls, j.stem, j.parent)
+    try:
+        old_names = json.loads(owed_copy(j).read_text())["old_names"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return
+    save(*((folder / f"{old}{ext}", None) for old in old_names if old != j.stem for ext in PUBLISH_EXTS))
+
+
+def share(j: Path, cls: str | None, keep_note: bool = False) -> bool:
+    """Copy a lecture that is saved already to its course folder. Where that can't be done, because
+    the disk is not connected, say, only the copy waits: each later run tries again."""
+    try:
+        copy_owed(j, cls)
+        if not keep_note:
+            owed_copy(j).unlink(missing_ok=True)
+        return True
+    except OSError as e:
+        log(f"no copy of {j.stem} in its course folder yet, the next runs try again: {e}")
+        try:
+            save(*owe_copy(j, cls))
+        except OSError as e:
+            log(f"could not note that down: {e}")
+        return False
+
+
+def away() -> bool:
+    """Whether the transcripts can't be read just now: their disk is not connected, or macOS does not allow it.
+    Every lecture looks deleted then."""
+    try:
+        os.scandir(TRANSCRIPTS).close()
+        return False
+    except OSError:
+        return True
+
+
+def share_owed() -> None:
+    """Make the copies that earlier runs could not, or were stopped before."""
+    for note in sorted(OWED_COPIES.glob("*.json")) if OWED_COPIES.is_dir() else []:
+        try:
+            j = Path(json.loads(note.read_text())["lecture"])
+            d = read_lecture(j)
+            if d is None and (j.exists() or away()):  # iCloud is still fetching it, say
+                continue
+            if d is None or d.get("alternate_of"):  # deleted, or it has no copy there any more
+                note.unlink()
+                continue
+            copy_owed(j, draft_class(j, d))
+            if is_accurate(d):  # stopped before it had looked for a second recording, perhaps
+                pick_alternates(j)
+            note.unlink(missing_ok=True)
+            if class_folder(draft_class(j, d)):
+                log(f"copied {j.stem} to its course folder, which it was still waiting for")
+        except (OSError, ValueError, KeyError, TypeError):  # still not there
+            continue
 
 
 def publish_all() -> int:
     """Backfill: copy every existing transcript to its course folder."""
-    n = skipped = 0
-    for j in sorted(TRANSCRIPTS.rglob("*.json")):
-        if j.name.endswith(".fast.json"):
-            continue
-        try:
-            d = json.loads(j.read_text())
-        except (OSError, ValueError):
-            continue
-        if "turns" not in d:
-            continue
-        cls = d.get("class") or (j.parent.name if j.parent != TRANSCRIPTS else None)
-        if publish(cls, j.stem, j.parent):
+    n = skipped = failed = 0
+    for j, d in all_lectures():
+        cls = copied_for(j, d)
+        if not class_folder(cls):
+            skipped += 1
+        elif share(j, cls):
             n += 1
         else:
-            skipped += 1
-    log(f"published {n} transcript(s) to course folders; {skipped} with no folder")
+            failed += 1
+    log(f"published {n} transcript(s) to course folders; {skipped} with no folder"
+        + (f"; {failed} could not be copied" if failed else ""))
     return 0
 
 
 def build_vocab(cls: str | None, dest: Path, extra_terms: list[str] = ()) -> Path | None:
     """Merge Vocab/_common.txt, Vocab/<cls>.txt and extra terms into one file for this run."""
     parts = [VOCAB / "_common.txt"] + ([VOCAB / f"{cls}.txt"] if cls else [])
-    text = "\n".join([p.read_text() for p in parts if p.is_file()] + list(extra_terms))
+    text = "\n".join([read_list(p) for p in parts if p.is_file()] + list(extra_terms))
     text = "\n".join(l for l in text.splitlines() if not l.strip().startswith("@"))
     if not any(l.strip() and not l.lstrip().startswith("#") for l in text.splitlines()):
         return None
@@ -2185,17 +2831,20 @@ def realign(words: list[Word], text: str) -> list[Word]:
 
 
 def diarize(wav: Path, workdir: Path, num_speakers: int | None) -> list[Segment]:
+    here = with_model(lambda m: m.diarizer_ready(DIARIZER), 40)
     if DIARIZER == "nemotron":
         rttm = workdir / "diar.rttm"
-        run([FLUIDAUDIO, "nemotron3-diarize", wav, "--variant", "offline",
-             "--output", rttm])
+        with here:
+            run([FLUIDAUDIO, "nemotron3-diarize", wav, "--variant", "offline",
+                 "--output", rttm])
         return parse_rttm(rttm)
 
     out = workdir / "diar.json"
     cmd = [FLUIDAUDIO, "process", wav, "--mode", "offline", "--output", out]
     if num_speakers:
         cmd += ["--num-speakers", num_speakers]
-    run(cmd)
+    with here:
+        run(cmd)
     segs = [
         Segment(s["speakerId"], float(s["startTimeSeconds"]), float(s["endTimeSeconds"]))
         for s in json.loads(out.read_text())["segments"]
@@ -2821,16 +3470,7 @@ def refresh_slides(paths: list[Path] | None = None, dry_run: bool = False) -> in
     if paths:
         files = paths
     else:
-        files = []
-        for j in sorted(TRANSCRIPTS.rglob("*.json")):
-            if j.name.endswith(".fast.json"):
-                continue
-            try:
-                d = json.loads(j.read_text())
-            except (OSError, ValueError):
-                continue
-            if d.get("deck") or attached_deck(j, d):
-                files.append(j)
+        files = [j for j, d in all_lectures() if d.get("deck") or attached_deck(j, d)]
     for j in files:
         if j.name.endswith(".fast.json") or j.name.endswith(".slides.json"):
             continue
@@ -2838,24 +3478,23 @@ def refresh_slides(paths: list[Path] | None = None, dry_run: bool = False) -> in
             log(f"slides skipped: {j} is missing")
             skipped += 1
             continue
-        try:
-            d = json.loads(j.read_text())
-        except (OSError, ValueError):
-            skipped += 1
-            continue
-        if "turns" not in d:
-            continue
+        d = read_lecture(j)
         md_path = j.with_suffix(".md")
-        if not md_path.exists():
+        if d is None or not md_path.exists():
             skipped += 1
             continue
-        turns = turns_from_json(d)
-        cls = draft_class(j, d)
-        audio = lecture_audio(j, d)
-        markers = slide_markers(turns, cls, j, audio=audio)
-        deck = deck_names(audio, transcript=j)
-        md = md_path.read_text()
-        new_md = replace_slide_markers(md, len(turns), markers)
+        try:
+            turns = turns_from_json(d)
+            cls = draft_class(j, d)
+            audio = lecture_audio(j, d)
+            markers = slide_markers(turns, cls, j, audio=audio)
+            deck = deck_names(audio, transcript=j)
+            md = md_path.read_text()
+            new_md = replace_slide_markers(md, len(turns), markers)
+        except Exception as e:  # keep going with the other lectures
+            log(f"slides FAILED for {j.stem}: {e}")
+            skipped += 1
+            continue
         if new_md is None:
             log(f"slides skipped for {j.stem}: Markdown turns do not match the JSON")
             skipped += 1
@@ -2864,15 +3503,18 @@ def refresh_slides(paths: list[Path] | None = None, dry_run: bool = False) -> in
         old_deck = d.get("deck") if isinstance(d.get("deck"), list) else []
         if old_markers == markers and old_deck == deck and new_md == md:
             continue
+        if not dry_run:
+            try:
+                cls = copied_for(j, d)
+                save((md_path, new_md), *owe_copy(j, cls), (j, json.dumps(with_slides(d, markers, deck), indent=2)))
+            except OSError as e:
+                log(f"slides FAILED for {j.stem}: {e}")
+                skipped += 1
+                continue
+            share(j, cls)
         n += 1
         log(f"{'would refresh' if dry_run else 'refreshed'} slides on "
             f"{j.parent.relative_to(TRANSCRIPTS) / j.stem if TRANSCRIPTS in j.parents or j.parent == TRANSCRIPTS else j.stem}")
-        if dry_run:
-            continue
-        j.write_text(json.dumps(with_slides(d, markers, deck), indent=2))
-        if new_md != md:
-            md_path.write_text(new_md)
-        publish(cls, j.stem, j.parent)
     log(f"{n} transcript(s) {'would get' if dry_run else 'got'} slide markers"
         + (f"; {skipped} skipped" if skipped else ""))
     return 0
@@ -2886,46 +3528,45 @@ def backfill_chapters(dry_run: bool) -> int:
     when the JSON has them and the Markdown does not: then the headings are copied in.
     """
     n = skipped = 0
-    for j in sorted(TRANSCRIPTS.rglob("*.json")):
-        if j.name.endswith(".fast.json"):
-            continue
-        try:
-            d = json.loads(j.read_text())
-        except (OSError, ValueError):
-            continue
-        if not is_accurate(d) or "turns" not in d:
+    for j, d in all_lectures():
+        if not is_accurate(d):
             continue
         md_path = j.with_suffix(".md")
         if not md_path.exists():
             skipped += 1
             continue
-        turns = turns_from_json(d)
-        existing = chapters_from_json(d)
-        md = md_path.read_text()
-        md_heads = [line[3:] for line in md.splitlines() if line.startswith("## ")]
-        if existing and md_heads == [h for _, h in sorted(existing.items())]:
+        try:
+            turns = turns_from_json(d)
+            existing = chapters_from_json(d)
+            md = md_path.read_text()
+            md_heads = [line[3:] for line in md.splitlines() if line.startswith("## ")]
+            if existing and md_heads == [h for _, h in sorted(existing.items())]:
+                continue
+            chapters = existing or chapter_breaks(turns)
+            if not chapters:
+                continue
+            new_md = insert_chapter_headings(md, len(turns), chapters)
+        except Exception as e:  # keep going with the other lectures
+            log(f"chapters FAILED for {j.stem}: {e}")
+            skipped += 1
             continue
-        chapters = existing or chapter_breaks(turns)
-        if not chapters:
-            continue
-        new_md = insert_chapter_headings(md, len(turns), chapters)
         if new_md is None:
             log(f"chapters skipped for {j.stem}: Markdown turns do not match the JSON")
             skipped += 1
             continue
+        if not dry_run:
+            cls = copied_for(j, d)
+            new = [] if existing else [(j, json.dumps(with_chapters(d, turns, chapters), indent=2), j)]
+            try:
+                save((md_path, new_md, md_path), *owe_copy(j, cls), *new)
+            except OSError as e:
+                log(f"chapters FAILED for {j.stem}: {e}")
+                skipped += 1
+                continue
+            share(j, cls)
         n += 1
         log(f"{'would add' if dry_run else 'added'} {len(chapters)} chapter(s) to "
             f"{j.parent.relative_to(TRANSCRIPTS) / j.stem}")
-        if dry_run:
-            continue
-        json_st, md_st = j.stat(), md_path.stat()
-        if not existing:
-            j.write_text(json.dumps(with_chapters(d, turns, chapters), indent=2))
-            keep_mtime(j, json_st)
-        if new_md != md:
-            md_path.write_text(new_md)
-            keep_mtime(md_path, md_st)
-        publish(draft_class(j, d), j.stem, j.parent)
     log(f"{n} accurate transcript(s) {'would get' if dry_run else 'got'} chapter breaks"
         + (f"; {skipped} skipped" if skipped else ""))
     return 0
@@ -2939,27 +3580,22 @@ def backfill_math(dry_run: bool) -> int:
     """
     import math_latex
     n = 0
-    for j in sorted(TRANSCRIPTS.rglob("*.json")):
-        if j.name.endswith(".fast.json"):
-            continue
-        try:
-            d = json.loads(j.read_text())
-        except (OSError, ValueError):
-            continue
-        if not isinstance(d, dict) or "turns" not in d:
-            continue
+    for j, d in all_lectures():
         if d.get("math_version") == math_latex.MATH_VERSION:
             continue
-        math_latex.annotate_transcript(d)
+        try:
+            math_latex.annotate_transcript(d)
+            if not dry_run:
+                cls = copied_for(j, d)
+                save(*owe_copy(j, cls), (j, json.dumps(d, indent=2), j))
+        except Exception as e:  # keep going with the other lectures
+            log(f"maths LaTeX FAILED for {j.stem}: {e}")
+            continue
+        if not dry_run:
+            share(j, cls)
         n += 1
         log(f"{'would add' if dry_run else 'added'} maths LaTeX to "
             f"{j.parent.relative_to(TRANSCRIPTS) / j.stem}")
-        if dry_run:
-            continue
-        st = j.stat()
-        j.write_text(json.dumps(d, indent=2))
-        keep_mtime(j, st)
-        publish(draft_class(j, d), j.stem, j.parent)
     log(f"{n} transcript(s) {'would get' if dry_run else 'got'} maths LaTeX")
     return 0
 
@@ -2983,13 +3619,12 @@ def rewrite_lecture_questions(j: Path, dry_run: bool) -> bool:
     The files it replaces are copied to Replaced/questions/ first, and everything left out stays
     in the JSON as all_turns. A transcript someone has edited, an import, and the second
     recording of a lecture are left as they are."""
+    d, md_path = read_lecture(j), j.with_suffix(".md")
     try:
-        d = json.loads(j.read_text())
-        md_path = j.with_suffix(".md")
         old_md = md_path.read_text()
     except (OSError, ValueError):
         return False
-    if not isinstance(d, dict) or "turns" not in d or d.get("engine") == "import" or d.get("alternate_of"):
+    if d is None or d.get("engine") == "import" or d.get("alternate_of"):
         return False
     cls = draft_class(j, d)
     source = d["all_turns"] if isinstance(d.get("all_turns"), list) and d["all_turns"] else d["turns"]
@@ -3003,11 +3638,8 @@ def rewrite_lecture_questions(j: Path, dry_run: bool) -> bool:
     log(f"{'would keep' if dry_run else 'keeping'} student questions on {rel / j.stem}")
     if dry_run:
         return True
-    backup = REPLACED / "questions" / rel
-    for ext in (".md", ".json", ".srt"):
-        if j.with_suffix(ext).exists():
-            shutil.copy2(j.with_suffix(ext), unique_dest(backup, f"{j.stem}{ext}"))
-    json_st, md_st = j.stat(), md_path.stat()
+    kept = [(unique_dest(REPLACED / "questions" / rel, was.name), was.read_bytes(), was)
+            for ext in (".md", ".json", ".srt") if (was := j.with_suffix(ext)).exists()]
     src = Path(d.get("source") or f"{j.stem}.m4a")
     audio = lecture_audio(j, d)
     accurate = is_accurate(d)
@@ -3015,29 +3647,27 @@ def rewrite_lecture_questions(j: Path, dry_run: bool) -> bool:
     if accurate or attached_deck(j, d, audio):
         markers = slide_markers(shown, cls, j, audio=audio)
     chapters = chapter_breaks(shown) if accurate else None
-    write_outputs(j.stem, src, shown, float(d.get("duration") or 0), j.parent,
-                  engine=d.get("engine") or "parakeet", audio=audio, cls=cls,
-                  kept=sum(1 for t in shown if t.kept_draft) if accurate else None,
-                  quality=d.get("quality") if isinstance(d.get("quality"), dict) else None,
-                  markers=markers, model=d.get("model"), marks=d.get("marks") or load_marks(audio),
-                  chapters=chapters, status=d.get("status") or "draft",
-                  acoustics=d.get("acoustics") if isinstance(d.get("acoustics"), dict) else None,
-                  slot=slot_fields(d), capture=d.get("capture") if isinstance(d.get("capture"), dict) else None,
-                  all_turns=full)
+    new_md, srt, new = lecture_files(
+        j.stem, src, shown, float(d.get("duration") or 0), j.parent,
+        engine=d.get("engine") or "parakeet", audio=audio, cls=cls,
+        kept=sum(1 for t in shown if t.kept_draft) if accurate else None,
+        quality=d.get("quality") if isinstance(d.get("quality"), dict) else None,
+        markers=markers, model=d.get("model"), marks=d.get("marks") or load_marks(audio),
+        chapters=chapters, status=d.get("status") or "draft",
+        acoustics=d.get("acoustics") if isinstance(d.get("acoustics"), dict) else None,
+        slot=slot_fields(d), capture=d.get("capture") if isinstance(d.get("capture"), dict) else None,
+        all_turns=full)
     # The words were not transcribed again: keep which model wrote them, when, and where the audio is.
-    new = json.loads(j.read_text())
     new.update({k: d[k] for k in ("asr_model", "accurate_model", "model", "audio", "pipeline") if k in d})
     if "draft_turns_kept" not in d:
         new.pop("draft_turns_kept", None)   # its absence is how accurate_version() knows the first version
-    j.write_text(json.dumps(new, indent=2))
-    new_md = md_path.read_text()
     header = re.compile(r"^- Length: .*\n- .*$", re.M)   # the date and the model, as first written
     was = header.search(old_md)
     if was:
-        md_path.write_text(header.sub(lambda _: was[0], new_md, count=1))
-    keep_mtime(j, json_st)   # study notes newer than the transcript stay current
-    keep_mtime(md_path, md_st)
-    publish(cls, j.stem, j.parent)
+        new_md = header.sub(lambda _: was[0], new_md, count=1)
+    # With their old dates, so that study notes newer than the transcript stay current.
+    save(*kept, (md_path, new_md, md_path), (j.with_suffix(".srt"), srt), *owe_copy(j, cls), (j, json.dumps(new, indent=2), j))
+    share(j, cls)
     return True
 
 
@@ -3045,11 +3675,11 @@ def backfill_questions(dry_run: bool) -> int:
     """`--questions`: on lecture transcripts already on disk, keep other speakers only when they ask a
     question. Only when asked for: the nightly pass never rewrites a finished lecture this way."""
     n = 0
-    for j in sorted(TRANSCRIPTS.rglob("*.json")):
-        if j.name.endswith(".fast.json"):
-            continue
-        if rewrite_lecture_questions(j, dry_run):
-            n += 1
+    for j, _ in all_lectures():
+        try:
+            n += rewrite_lecture_questions(j, dry_run)
+        except Exception as e:  # keep going with the other lectures
+            log(f"student questions FAILED for {j.stem}: {e}")
     log(f"{n} lecture transcript(s) {'would keep' if dry_run else 'kept'} only student questions"
         + ("" if dry_run or not n else f"; the files they replaced are in {REPLACED / 'questions'}"))
     if not dry_run:
@@ -3140,6 +3770,10 @@ def transcript_note(engine: str) -> str:
             "Cohere Transcribe 2.0 Nano" if engine == "cohere" else "Parakeet")
         if models.accurate_id == "off" and not cloud_clients.active("accurate"):
             return f"Fast draft ({name or fallback}); the accurate pass is off, so this is the transcript"
+        if setup_unanswered() and not ACCURATE_HOST and not cloud_clients.active("accurate"):
+            return f"Fast draft ({name or fallback}); finish setting up Lectern in the menu bar for an accurate version overnight"
+        if drafts_only() and not ACCURATE_HOST and not cloud_clients.active("accurate"):
+            return f"Fast draft ({name or fallback}); Run now on Lectern's Activity page makes an accurate version"
         if not name:
             return ENGINE_NOTES[engine]
         if cloud_clients.active("accurate"):
@@ -3164,7 +3798,7 @@ def speaker_order(s: str) -> tuple[int, int]:
 
 def marks_sidecar(audio: Path) -> Path:
     """`lecture.m4a` → `lecture.marks.json`, written by the recorder beside the audio."""
-    return audio.with_name(f"{audio.stem}.marks.json")
+    return beside(audio, ".marks.json")
 
 
 def load_marks(audio: Path | None) -> list[dict]:
@@ -3197,13 +3831,6 @@ def load_marks(audio: Path | None) -> list[dict]:
     return out
 
 
-def move_marks(src: Path, dest: Path) -> None:
-    """Keep the marks sidecar with the audio when the recording is moved."""
-    side = marks_sidecar(src)
-    if side.exists():
-        shutil.move(side, marks_sidecar(dest))
-
-
 def mark_turn(t: float, turns: list[Turn]) -> int | None:
     """Index of the turn that overlaps t, or the nearest turn if t falls in a gap."""
     if not turns:
@@ -3226,7 +3853,7 @@ SLOT_JSON_FIELDS = ("course", "room", "scheduled_start")
 
 def slot_sidecar(audio: Path) -> Path:
     """`lecture.m4a` → `lecture.slot.json`, written by the recorder beside the audio."""
-    return audio.with_name(f"{audio.stem}.slot.json")
+    return beside(audio, ".slot.json")
 
 
 def load_slot(audio: Path | None) -> dict:
@@ -3242,13 +3869,6 @@ def load_slot(audio: Path | None) -> dict:
         log(f"could not read the timetable slot beside {audio.name}")
         return {}
     return data if isinstance(data, dict) else {}
-
-
-def move_slot(src: Path, dest: Path) -> None:
-    """Keep the timetable slot with the audio when the recording is moved."""
-    side = slot_sidecar(src)
-    if side.exists():
-        shutil.move(side, slot_sidecar(dest))
 
 
 def slot_fields(*sources: dict | None) -> dict:
@@ -3278,7 +3898,7 @@ def slot_fields(*sources: dict | None) -> dict:
 
 def capture_sidecar(audio: Path) -> Path:
     """`lecture.m4a` → `lecture.capture.json`, written by the recorder beside the audio."""
-    return audio.with_name(f"{audio.stem}.capture.json")
+    return beside(audio, ".capture.json")
 
 
 def load_capture(audio: Path | None) -> dict | None:
@@ -3335,13 +3955,6 @@ def load_capture(audio: Path | None) -> dict | None:
     }
 
 
-def move_capture(src: Path, dest: Path) -> None:
-    """Keep the capture sidecar with the audio when the recording is moved."""
-    side = capture_sidecar(src)
-    if side.exists():
-        shutil.move(side, capture_sidecar(dest))
-
-
 def move_slides(src: Path, dest: Path) -> None:
     """Keep an attached slide deck with the audio when the recording is moved."""
     try:
@@ -3351,18 +3964,95 @@ def move_slides(src: Path, dest: Path) -> None:
         log(f"could not move attached slides beside {src.name}: {e}")
 
 
-def move_draft_sidecars(src: Path, dest: Path) -> None:
-    """Keep or drop the live-draft files that sat beside an Inbox recording."""
-    for side, new in (
-        (ready_sidecar(src), ready_sidecar(dest)),
-        (draft_sidecar(src), draft_sidecar(dest)),
-        (draft_pending_sidecar(src), draft_pending_sidecar(dest)),
-    ):
-        if side.exists():
-            if dest.parent == PROCESSED or PROCESSED in dest.parents:
-                side.unlink()
-            else:
-                shutil.move(side, new)
+def unlock(*files: Path) -> None:
+    """Take Finder's lock off files that are about to be moved. A copy of a locked file is locked too."""
+    for f in files:
+        with contextlib.suppress(OSError):
+            flags = f.stat().st_flags
+            if flags & stat.UF_IMMUTABLE:
+                os.chflags(f, flags & ~stat.UF_IMMUTABLE)
+
+
+def recording_moves(src: Path, dest: Path) -> list[tuple]:
+    """The steps for save() that move a recording, with what the recorder and the app wrote beside it."""
+    live = [(f(dest), f(src)) for f in (ready_sidecar, draft_sidecar, draft_pending_sidecar)]
+    unlock(src, *(old for _, old in live))
+    moves = [(marks_sidecar(dest), marks_sidecar(src)), (slot_sidecar(dest), slot_sidecar(src)),
+             (capture_sidecar(dest), capture_sidecar(src))]
+    done = PROCESSED in dest.parents   # then the live draft is in the transcript
+    moves += [] if done else live
+    import slides
+    if not slides.folder_path(dest).exists():  # move_slides() makes room where another deck lies
+        moves += [(slides.folder_path(dest), slides.folder_path(src)), (slides.sidecar_path(dest), slides.sidecar_path(src))]
+    return [(new, old) for new, old in moves if old.exists()] + [(dest, src)] + [
+        (old, None) for _, old in live if done and old.exists()]
+
+
+def set_aside(src: Path) -> None:
+    """Move a recording that could not be transcribed to Failed, with the transcript another app made of it.
+    Where even that fails it stays in the Inbox."""
+    try:
+        dest, n = unique_dest(FAILED, src.name), 2
+        while dest.exists() or same_title(dest, texts=True):  # by the title they find each other again
+            dest, n = FAILED / f"{fit_name(src.stem, LONGEST_STEM)} ({n}){src.suffix}", n + 1
+        number = "" if dest.name == src.name else dest.stem[dest.stem.rindex(" ("):]  # they still belong together then
+        texts, homes = [f for f in find_companions(src) if INBOX in f.parents], [dest]
+        for f in texts:
+            homes.append(unique_dest(FAILED, f"{fit_name(f.stem, LONGEST_STEM)}{number}{f.suffix}" if number else f.name, homes))
+        unlock(*texts)
+        moves = [*zip(homes[1:], texts), *recording_moves(src, dest)]
+        try:
+            save(*moves)
+        except OSError:  # no room to write down what is about to move. Moving itself takes none
+            swap([[old, new] for new, old in moves])
+        move_slides(src, dest)
+    except OSError as e:
+        log(f"could not move {src.name} to Failed: {e}")
+
+
+def take_back(src: Path) -> None:
+    """Of a recording somebody moved from Failed or Processed back to the Inbox: its marks, class, slides,
+    another app's transcript and so on, which are still there."""
+    if INBOX not in src.parents:
+        return
+    known = [PROCESSED, *PROCESSED.glob("*/")] if PROCESSED.is_dir() and stem_start(src.stem) else []  # a name without a date can come again
+    for folder in (FAILED, *known):
+        with contextlib.suppress(OSError):
+            was = folder / src.name
+            if was.exists() or folder == FAILED and same_title(was):  # another recording's
+                continue
+            texts = [(src.with_name(f.name), f) for f in import_transfer.find_companions(was) if not of_failed_import(f, was)]
+            unlock(*(f for _, f in texts))
+            for new, old in [*recording_moves(was, src)[:-1], *texts]:
+                if not new.exists():
+                    move(old, new)
+
+
+def same_title(recording: Path, texts: bool = False) -> bool:
+    """Whether another recording beside it, or a transcript too, has its title: by that they are matched."""
+    key = import_transfer.pair_key(recording)
+    return any(p != recording and (import_transfer.is_audio(p) or texts and import_transfer.is_companion(p))
+               and key in import_transfer.pair_keys(p) for p in recording.parent.glob("*.*"))
+
+
+def of_failed_import(text: Path, recording: Path) -> bool:
+    """Whether this file in Failed belongs to a transcript without sound that could not be imported, and not to
+    the recording. A number behind both names is the recording's: set_aside() gave it to them."""
+    names = {text.name}
+    if not re.search(r" \(\d+\)$", recording.stem):
+        names.add(re.sub(r" \(\d+\)(?=\.[^.]*$)", "", text.name))
+    for job in text.parent.glob(f"*{import_transfer.IMPORT_JOB_SUFFIX}"):
+        with contextlib.suppress(OSError, ValueError, AttributeError, TypeError):
+            data = json.loads(job.read_text())
+            if names & {Path(p).name for p in (data.get("transcript"), data.get("summary"), *(data.get("extras") or [])) if p}:
+                return True
+    return False
+
+
+def stamped(data: dict, status: str) -> dict:
+    """A transcript's JSON with schema_version and status set, and its other fields kept."""
+    want = status if status in ("draft", "draft-only", "accurate") else "draft"
+    return {**data, "schema_version": SCHEMA_VERSION, "status": want, "ready": want != "draft"}
 
 
 def stamp_transcript_json(path: Path, status: str) -> None:
@@ -3373,17 +4063,8 @@ def stamp_transcript_json(path: Path, status: str) -> None:
         data = json.loads(path.read_text())
     except (OSError, ValueError):
         return
-    if not isinstance(data, dict):
-        return
-    want = status if status in ("draft", "draft-only", "accurate") else "draft"
-    ready = want != "draft"
-    if (data.get("schema_version") == SCHEMA_VERSION and data.get("status") == want
-            and data.get("ready") is ready):
-        return
-    data["schema_version"] = SCHEMA_VERSION
-    data["status"] = want
-    data["ready"] = ready
-    path.write_text(json.dumps(data, indent=2))
+    if isinstance(data, dict) and stamped(data, status) != data:
+        write_json(path, stamped(data, status))
 
 
 def _turn_record(t: Turn) -> dict:
@@ -3401,22 +4082,35 @@ def _turn_record(t: Turn) -> dict:
     return rec
 
 
-def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
+def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float, out_dir: Path,
+                  also: list[tuple] = (), **more) -> Path:
+    """Save a lecture's .md, .srt and .json, and the steps in `also` (see save()) together with them.
+    `more` is what lecture_files() takes."""
+    md, srt, data = lecture_files(stem, src, turns, duration, out_dir, **more)
+    j = out_dir / f"{stem}.json"
+    save(*also, (j.with_suffix(".md"), md), (j.with_suffix(".srt"), srt), *owe_copy(j, more.get("cls")),
+         (j, json.dumps(data, indent=2)))
+    write_index()
+    return j.with_suffix(".md")
+
+
+def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
                   out_dir: Path, engine: str = "parakeet", audio: Path | None = None,
                   cls: str | None = None, kept: int | None = None,
                   quality: dict | None = None, markers: dict[int, str] | None = None,
                   model: str | None = None, marks: list[dict] | None = None,
                   chapters: dict[int, str] | None = None, status: str = "draft",
                   acoustics: dict | None = None, slot: dict | None = None,
-                  capture: dict | None = None, all_turns: list[Turn] | None = None) -> Path:
-    """kept: for the accurate pass, how many turns kept the draft's text; quality: its rating;
+                  capture: dict | None = None, all_turns: list[Turn] | None = None) -> tuple[str, str, dict]:
+    """The Markdown, the subtitles and the JSON of a lecture that is going to be saved in out_dir.
+
+    kept: for the accurate pass, how many turns kept the draft's text; quality: its rating;
     markers: turn index -> "▸ Slides: ..." line to put above that turn;
     marks: recording marks, each {"t": seconds, "label": ...};
     chapters: turn index -> heading time, written as ## in the .md and as JSON entries;
     status: `draft` for the fast pass, `accurate` after the accurate pass;
     acoustics: peak, loudness, clipping, and rumble of the 16 kHz WAV;
     all_turns: every turn, when `turns` leaves out other speakers' side comments."""
-    out_dir.mkdir(parents=True, exist_ok=True)
     speakers = sorted({t.speaker for t in turns}, key=speaker_order)
     talk = {s: sum(t.end - t.start for t in turns if t.speaker == s) for s in speakers}
     pending = list(marks or [])
@@ -3463,15 +4157,11 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
             md += [f"**Mark** [{hms(m['t'])}]: {m['label']}", ""]
     for m in pending[mi:]:
         md += [f"**Mark** [{hms(m['t'])}]: {m['label']}", ""]
-    md_path = out_dir / f"{stem}.md"
-    md_path.write_text("\n".join(md))
-
     cues = subtitle_cues(turns) + [(m["t"], m["t"] + 1.0, f"Mark: {m['label']}") for m in marks or []]
     cues.sort(key=lambda c: (c[0], 0 if not str(c[2]).startswith("Mark: ") else 1, c[1]))
     srt = []
     for i, (start, end, text) in enumerate(cues, 1):
         srt += [str(i), f"{srt_time(start)} --> {srt_time(end)}", text, ""]
-    (out_dir / f"{stem}.srt").write_text("\n".join(srt))
 
     asr_model = ASR_MODEL
     if engine == "cloud":
@@ -3528,27 +4218,45 @@ def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float,
     # are the same turns with formulas as LaTeX, for Lectures and other tools.
     import math_latex
     math_latex.annotate_transcript(data)
-    (out_dir / f"{stem}.json").write_text(json.dumps(data, indent=2))
-    write_index()
-    return md_path
+    return "\n".join(md), "\n".join(srt), data
 
 
 # ---------------------------------------------------------------- driver
 
 
-def unique_dest(folder: Path, name: str) -> Path:
+LONGEST_STEM = MAX_NAME - len(".otter-summary.txt") - len(" (999)")  # so that each of a lecture's files has room for its ending
+
+
+def unique_dest(folder: Path, name: str, taken: list[Path] = ()) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     dest = folder / name
     n = 2
-    while dest.exists():
-        dest = folder / f"{Path(name).stem} ({n}){Path(name).suffix}"
+    while dest.exists() or dest in taken:
+        dest = folder / f"{fit_name(Path(name).stem, LONGEST_STEM)} ({n}){Path(name).suffix}"
         n += 1
     return dest
 
 
+@contextlib.contextmanager
+def naming() -> Iterator[None]:
+    """From looking for a free name until the lecture with that name is saved, no other run does the same: the app
+    imports while the agent works. Not to be used inside itself. One that never ends holds up the others for a minute."""
+    CACHES.mkdir(parents=True, exist_ok=True)
+    with open(CACHES / "meeting-transcriber-names.lock", "a") as f:
+        for _ in range(600):
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                time.sleep(0.1)
+        yield
+
+
 def unique_stem(folder: Path, stem: str) -> str:
+    """This name, or one with a number where a lecture in the folder has it."""
+    stem = fit_name(stem, LONGEST_STEM)
     out, n = stem, 2
-    while (folder / f"{out}.md").exists():
+    while any((folder / f"{out}{ext}").exists() for ext in (".md", ".json", ".fast.json")):
         out, n = f"{stem} ({n})", n + 1
     return out
 
@@ -3588,7 +4296,7 @@ def course_code(cls: str | None) -> str | None:
     vf = VOCAB / f"{cls}.txt"
     if not vf.is_file():
         return None
-    if any(l.strip().lower() == "@noclass" for l in vf.read_text().splitlines()):
+    if any(l.strip().lower() == "@noclass" for l in read_list(vf).splitlines()):
         return None
     return cls
 
@@ -3719,6 +4427,16 @@ def wants_topic(stem: str, cls: str | None) -> bool:
     return auto_name(stem, cls, "", None) != stem
 
 
+def venv_ready() -> bool:
+    """The venv is there, and install-accurate.sh is done with it."""
+    return VENV_PYTHON.exists() and not (VENV_PYTHON.parent.parent / ".installing").exists()
+
+
+def overnight_tools_ready() -> bool:
+    """The venv has the overnight pass's tools too. Download beside Lecture naming makes one without them."""
+    return venv_ready() and any(VENV_PYTHON.parent.parent.glob("lib/python*/site-packages/mlx_audio"))
+
+
 def local_topic(text: str) -> str | None:
     """A 2-6 word topic from Qwen3-0.6B, or None when the model is missing or fails.
     First use may download the weights. Transcription never waits on a failed namer."""
@@ -3732,9 +4450,11 @@ def local_topic(text: str) -> str | None:
     if not script.is_file() or not py.exists():
         return None
     timeout = int(os.environ.get("NAMER_TIMEOUT", "600"))
+    # While install-accurate.sh works in the venv, or after it was stopped there, what is there may do. Nothing is added.
+    fetches = venv_ready() and not on_limited_network()
     try:
         proc = subprocess.run(
-            [str(py), str(script), "--topic", "--download-if-missing"],
+            [str(py), str(script), "--topic"] + (["--download-if-missing"] if fetches else []),
             input=spoken, capture_output=True, text=True, timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
@@ -3754,8 +4474,37 @@ def local_topic(text: str) -> str | None:
     return topic
 
 
+def owed_name(j: Path) -> Path:
+    """The note that this lecture is finished, but has not been through apply_local_name() yet."""
+    return OWED_NAMES / owed_copy(j).name
+
+
+def names_owed() -> None:
+    """Name the lectures an earlier run had finished when it was stopped."""
+    for note in sorted(OWED_NAMES.glob("*.json")) if OWED_NAMES.is_dir() else []:
+        with contextlib.suppress(OSError, ValueError):
+            j = Path(json.loads(note.read_text()))
+            if read_lecture(j) is None and (j.exists() or away()):
+                continue
+            apply_local_name(j)
+            note.unlink(missing_ok=True)
+
+
 def apply_local_name(j: Path) -> Path:
     """After a transcript exists, name a generic lecture from the scheme and local model."""
+    try:
+        named = _local_name(j)
+    except Exception as e:
+        log(f"lecture naming skipped for {j.stem}: {e}")
+        if isinstance(e, OSError) and not isinstance(e, PermissionError):  # no room for it: the next run tries again
+            return j
+        named = j
+    with contextlib.suppress(OSError):
+        owed_name(j).unlink(missing_ok=True)
+    return named
+
+
+def _local_name(j: Path) -> Path:
     import naming
     try:
         data = json.loads(j.read_text())
@@ -3769,13 +4518,7 @@ def apply_local_name(j: Path) -> Path:
     if not topic and not wants_topic(j.stem, cls) and naming.load()["preset"] == "current":
         return j
     new = auto_name(j.stem, cls, spoken, topic)
-    if new == j.stem:
-        return j
-    try:
-        return rename_lecture(j, new)
-    except Exception as e:
-        log(f"lecture naming skipped for {j.stem}: {e}")
-        return j
+    return j if new == j.stem else rename_lecture(j, new)
 
 
 def lecture_kind(cls: str | None) -> str:
@@ -3831,65 +4574,63 @@ def identity_fields(stem: str, cls: str | None, previous: dict | None = None) ->
     return fields
 
 
-def refresh_identity(path: Path, stem: str) -> None:
-    """After a rename, keep the id and rewrite title, started_at, and kind from the new stem."""
-    if not path.is_file():
-        return
-    try:
-        data = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return
-    if not isinstance(data, dict) or not data.get("id"):
-        return
-    cls = data.get("class") or (path.parent.name if path.parent != TRANSCRIPTS else None)
-    data.update(identity_fields(stem, cls, data))
-    data["schema_version"] = SCHEMA_VERSION
+def renamed(data: dict, folder: Path, stem: str) -> dict:
+    """A transcript's JSON under a new name: the id stays, title, started_at and kind go by the new stem."""
+    if not data.get("id"):
+        return data
+    cls = data.get("class") or (folder.name if folder != TRANSCRIPTS else None)
+    data = {**data, **identity_fields(stem, cls, data), "schema_version": SCHEMA_VERSION}
     if data.get("status") not in ("draft", "draft-only", "accurate"):
         data["status"] = "accurate" if is_accurate(data) else "draft"
-    if "ready" not in data:
-        data["ready"] = data.get("status") != "draft"
-    path.write_text(json.dumps(data, indent=2))
+    data.setdefault("ready", data.get("status") != "draft")
+    return data
 
 
+@naming()
 def rename_lecture(j: Path, new: str) -> Path:
     """Rename a transcript and everything that refers to it: its files in Transcripts/ (draft,
     notes, Otter files; the old name inside the .md headers too), the copies in the course
     folder, a job waiting on ACCURATE_HOST, notices.json, the reference clips and alternates.
     Returns the new .json path."""
     old, folder = j.stem, j.parent
-    if new == old:
+    if fit_name(new, LONGEST_STEM) == old:
         return j
     new = unique_stem(folder, new)
+    nj = folder / f"{new}.json"
+    d = json.loads(j.read_text())
+    cls = draft_class(j, d)
+    steps, last, gone = [], [], []
     for p in [p for p in folder.iterdir() if p.name.startswith(f"{old}.")]:
         target = folder / f"{new}{p.name[len(old):]}"
-        if p.suffix == ".md":
-            target.write_text(p.read_text().replace(old, new))
-            p.unlink()
+        fast = read_lecture(p) if p.name == f"{old}.fast.json" else None
+        if p == j:
+            last = [(target, json.dumps(renamed(d, folder, new), indent=2))]
+        elif fast is not None:
+            steps.append((target, json.dumps(renamed(fast, folder, new), indent=2)))
+        elif p.suffix == ".md":
+            steps.append((target, "".join(line if line.startswith("- Recorded file:") else line.replace(old, new)
+                                          for line in p.read_text().splitlines(keepends=True))))
         else:
-            p.replace(target)
-    nj = folder / f"{new}.json"
-    refresh_identity(nj, new)
-    refresh_identity(folder / f"{new}.fast.json", new)
-    d = json.loads(nj.read_text())
-    dest = class_folder(draft_class(nj, d))
-    for ext in PUBLISH_EXTS:  # only where a copy was (not alternates)
-        if dest and (dest / f"{old}{ext}").exists():
-            (dest / f"{old}{ext}").unlink()
-            if (folder / f"{new}{ext}").exists():
-                shutil.copy2(folder / f"{new}{ext}", dest / f"{new}{ext}")
+            steps.append((target, p))
+            continue
+        gone.append((p, None))
 
     def fix_json(path: Path, change) -> None:
         try:
             data = json.loads(path.read_text())
-        except (OSError, ValueError):
+            if change(data):
+                steps.append((path, json.dumps(data, indent=2)))
+        except (OSError, ValueError, AttributeError, TypeError, KeyError):  # not there, or another program's
             return
-        if change(data):
-            path.write_text(json.dumps(data, indent=2))
 
     for f in REMOTE_JOBS.glob("*.json") if REMOTE_JOBS.is_dir() else []:
         fix_json(f, lambda job: job.get("draft") == str(j) and not job.update(draft=str(nj)))
     for o in folder.glob("*.json"):
-        fix_json(o, lambda od: od.get("alternate_of") == old and not od.update(alternate_of=new))
+        if o != j and (read_lecture(o) or {}).get("alternate_of") == old:
+            fix_json(o, lambda od: not od.update(alternate_of=new))
+            page = o.with_suffix(".md")
+            if page.exists():
+                steps.append((page, page.read_text().replace(f"the clearer one is `{old}.md`", f"the clearer one is `{new}.md`", 1)))
     fix_json(NOTICES, lambda ns: sum(n.update(lecture=new) or 1 for n in ns if n.get("lecture") == old))
     fix_json(READY_PATH, lambda r: r.get("transcript") == str(j) and not r.update(transcript=str(nj), title=new))
     rel_old, rel_new = str(folder.relative_to(TRANSCRIPTS) / old), str(folder.relative_to(TRANSCRIPTS) / new)
@@ -3897,11 +4638,25 @@ def rename_lecture(j: Path, new: str) -> Path:
              lambda cs: sum(c.update(lecture=rel_new) or 1 for c in cs if c.get("lecture") == rel_old))
     try:
         names = json.loads(RENAMES.read_text())
-    except (OSError, ValueError):
-        names = {}
-    names = {k: (rel_new if v == rel_old else v) for k, v in names.items()} | {rel_old: rel_new}
-    RENAMES.write_text(json.dumps(names, indent=2, ensure_ascii=False))
+        names = {k: (rel_new if v == rel_old else v) for k, v in names.items()} | {rel_old: rel_new}
+    except (OSError, ValueError, AttributeError):
+        names = {rel_old: rel_new}
+    steps.append((RENAMES, json.dumps(names, indent=2, ensure_ascii=False)))
+    course = class_folder(cls)
+    copied = owed_copy(j).exists() or not d.get("alternate_of") and (list_closed(cls) or bool(course) and (
+        not course.is_dir() or any((course / f"{old}{ext}").exists() for ext in PUBLISH_EXTS)))
+    if copied:  # not alternates
+        known = owed_copy(j)
+        try:
+            before = json.loads(known.read_text())["old_names"]
+        except (OSError, ValueError, KeyError, TypeError):
+            before = []
+        steps += owe_copy(nj, cls, *before, old)
+        gone.append((known, None))
+    save(*steps, *last, *gone)
     log(f"renamed {rel_old} -> {new}")
+    if copied:
+        share(nj, cls)
     write_index()
     return nj
 
@@ -3910,24 +4665,21 @@ def rename_all(dry_run: bool) -> int:
     """Give every existing course transcript the name lecture_name() picks. Longest recordings
     first, so where two get the same name (a 7 s scrap that started the same minute as the
     lecture) the lecture keeps the plain one and the scrap gets " (2)"."""
-    found = []
-    for j in TRANSCRIPTS.rglob("*.json"):
-        if j.name.endswith(".fast.json") or not j.with_suffix(".md").exists():
-            continue
-        try:
-            d = json.loads(j.read_text())
-        except (OSError, ValueError):
-            continue
-        found.append((-(d.get("duration") or 0), str(j), j, d))
+    found = [(j, draft_class(j, d), d.get("duration") or 0) for j, d in all_lectures() if j.with_suffix(".md").exists()]
     n = 0
-    for _, _, j, d in sorted(found):
-        new = lecture_name(j.stem, draft_class(j, d))
-        if new != j.stem:
-            n += 1
-            if dry_run:
-                log(f"would rename {j.parent.name}/{j.stem} -> {new}")
-            else:
+    for j, cls, _ in sorted(found, key=lambda x: -x[2]):
+        new = lecture_name(j.stem, cls)
+        if new == j.stem:
+            continue
+        if dry_run:
+            log(f"would rename {j.parent.name}/{j.stem} -> {new}")
+        else:
+            try:
                 rename_lecture(j, new)
+            except Exception as e:  # keep going with the other lectures
+                log(f"could not rename {j.parent.name}/{j.stem}: {e}")
+                continue
+        n += 1
     log(f"{n} transcript(s) {'would be' if dry_run else ''} renamed".replace("  ", " "))
     if not dry_run:
         write_index()
@@ -3945,11 +4697,13 @@ def process_file(src: Path) -> Path:
 
 
 def _process_file(src: Path) -> Path:
+    take_back(src)
     hint = speaker_hint(src.stem)
     cls = detect_class(src)
     companions = find_companions(src)
     otter = read_otter(companions)
     marks = load_marks(src)
+    named = import_transfer.tidy_stem(src.stem)  # Zoom, Teams and Google Meet put the start in the name
     import cloud_clients
     draft_name = cloud_clients.client_label(cloud_clients.active("draft")) or ASR_MODEL
     log(f"processing {src.name} (class: {cls or 'to be worked out'}, speaker hint: {hint or 'auto'}, "
@@ -3970,6 +4724,10 @@ def _process_file(src: Path) -> Path:
         duration = wav.stat().st_size / (16000 * 2)
         acoustics = acoustics_of_wav(wav)
         vocab = build_vocab(cls, tmp / "vocab.txt", otter.keywords or [])
+        import models
+        # Speaker labels that are not on this Mac are fetched before the words are written. If they can't
+        # be, the recording waits, and the next run in 10 minutes has not transcribed it for nothing.
+        segs = None if models.diarizer_ready(DIARIZER) else diarize(wav, tmp, hint)
         job_stage("transcribing")
         wait_for_draft_cache(src)
         import cloud_clients
@@ -3989,12 +4747,12 @@ def _process_file(src: Path) -> Path:
             # class's alias fixes to the words we already have.
             job_stage("sorting")
             text = " ".join(w.text for w in words) + " " + " ".join(otter.keywords or [])
-            when = stem_start(src.stem)
+            when = stem_start(named)
             if load_slot(src).get("kind") == "none":
                 when = None  # recorded as New recording while a class was on, so the weekly slot says nothing
-            elif not when and otter.date and (otter.date.hour or otter.date.minute):
+            elif not when and import_transfer.has_time(otter.date):
                 when = otter.date
-            title = _STEM_TIME.sub("", split_title(src.stem)[0]).strip()
+            title = _STEM_TIME.sub("", split_title(named)[0]).strip()
             cls, why = classify(text, when, duration / 60, title)
             log(f"class: {cls or 'unsorted'} ({why})")
             if cls:
@@ -4002,7 +4760,9 @@ def _process_file(src: Path) -> Path:
                 if vocab:
                     words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
         out_dir = TRANSCRIPTS / cls if cls else TRANSCRIPTS
-        if otter.date:  # "2026-09-25 Praxis" instead of "Praxis_otter_ai (3)"
+        if re.match(r"\d{4}-\d{2}-\d{2}\b", named):
+            stem = split_title(named)[0] if companions else named
+        elif otter.date:  # "2026-09-25 Praxis" instead of "Praxis_otter_ai (3)"
             stem = f"{otter.date:%Y-%m-%d} {split_title(src.stem)[0]}"
         else:
             stem = src.stem
@@ -4011,7 +4771,8 @@ def _process_file(src: Path) -> Path:
         topic = local_topic(text_for_name) if wants_topic(stem, cls) else None
         stem = unique_stem(out_dir, auto_name(stem, cls, text_for_name, topic))  # "2026-10-19 15.28 Physics"
         job_stage("labeling")
-        segs = diarize(wav, tmp, hint)
+        if segs is None:
+            segs = diarize(wav, tmp, hint)
         labels = assign_speakers(words, segs)
         turns = shape_turns(build_turns(words, labels))
         slot = load_slot(src)
@@ -4025,30 +4786,30 @@ def _process_file(src: Path) -> Path:
             job_stage("slides")
             markers = slide_markers(shown, cls, out_dir / f"{stem}.json", audio=src)
         job_stage("writing")
-        md = write_outputs(stem, src, shown, duration, out_dir, engine=draft_engine(),
-                           audio=audio_home, cls=cls, marks=marks, acoustics=acoustics,
-                           slot=slot, capture=load_capture(src), markers=markers,
-                           all_turns=full)
-    text_ext, summary_ext = import_transfer.sidecar_names(
-        "otter" if otter.otter or otter.source == "otter" else (otter.source or "auto"))
-    if otter.transcript:
-        (out_dir / f"{stem}{text_ext}").write_text(otter.transcript)
-    if otter.summary:
-        (out_dir / f"{stem}{summary_ext}").write_text(otter.summary)
-    publish(cls, stem, out_dir)
+        with naming():
+            stem = unique_stem(out_dir, stem)  # an import can have taken the name meanwhile
+            text_ext, summary_ext = import_transfer.sidecar_names(
+                "otter" if otter.otter or otter.source == "otter" else (otter.source or "auto"))
+            # The recording moves together with the saving of its transcript, so that a run stopped in
+            # between can't leave it in the Inbox to be transcribed a second time.
+            also = [(out_dir / f"{stem}{ext}", text) for ext, text in ((text_ext, otter.transcript), (summary_ext, otter.summary)) if text]
+            if INBOX in src.parents:
+                homes: list[Path] = [audio_home]
+                for f in companions:
+                    homes.append(unique_dest(done_dir, f.name, homes))
+                unlock(*companions)
+                also += [*zip(homes[1:], companions), *recording_moves(src, audio_home)]
+            md = write_outputs(stem, src, shown, duration, out_dir, also, engine=draft_engine(),
+                               audio=audio_home, cls=cls, marks=marks, acoustics=acoustics,
+                               slot=slot, capture=load_capture(src), markers=markers,
+                               all_turns=full)
     if INBOX in src.parents:
-        shutil.move(src, audio_home)
-        move_marks(src, audio_home)
-        move_slot(src, audio_home)
-        move_capture(src, audio_home)
         move_slides(src, audio_home)
-        move_draft_sidecars(src, audio_home)
-        for f in companions:
-            shutil.move(f, unique_dest(done_dir, f.name))
+    share(md.with_suffix(".json"), cls)
     n_spk = len({t.speaker for t in shown})
     log(f"done {src.name}: {hms(duration)} audio, {n_spk} speakers, class {cls or '-'}, "
         f"{time.time() - t0:.0f}s -> {md}")
-    clear_live_publish()
+    clear_live_publish(recording=src)
     return md
 
 
@@ -4056,7 +4817,11 @@ def _process_file(src: Path) -> Path:
 
 
 def in_night_window() -> bool:
-    return NIGHT_START <= datetime.now().hour < NIGHT_END
+    """From NIGHT_START to NIGHT_END o'clock, also over midnight (22 to 5). From an hour to the same hour is never."""
+    hour = datetime.now().hour
+    if NIGHT_START > NIGHT_END:
+        return hour >= NIGHT_START or hour < NIGHT_END
+    return NIGHT_START <= hour < NIGHT_END
 
 
 def fast_pass_allowed() -> bool:
@@ -4071,16 +4836,52 @@ def fast_pass_allowed() -> bool:
 def drafts() -> list[Path]:
     """Transcript .json files still holding the fast Parakeet draft, oldest first."""
     out = []
-    for j in TRANSCRIPTS.rglob("*.json"):
-        if j.name.endswith(".fast.json"):
-            continue
-        try:
-            d = json.loads(j.read_text())
-        except (OSError, ValueError):
-            continue
-        if is_draft(d):
-            out.append(j)
-    return sorted(out, key=lambda p: p.stat().st_mtime)
+    for j, d in all_lectures():
+        with contextlib.suppress(OSError):
+            if is_draft(d):
+                out.append((j.stat().st_mtime, j))
+    tries = failed_tries()  # those come last, so that one lecture does not keep the others waiting
+    return sorted([j for _, j in sorted(out)], key=lambda j: tries.get(str(j), {}).get("last", 0))
+
+
+def failed_tries() -> dict[str, dict]:
+    """{draft: {"times", "last", "by"}} for the lectures the accurate model on this Mac failed on, or was
+    stopped in. Another model, or another version of the pass, starts at nothing."""
+    import models
+    try:
+        tries = json.loads(TRIES.read_text())
+        return {j: t for j, t in tries.items() if t["by"] == [models.accurate_id, ACCURATE_VERSION]}
+    except (OSError, ValueError, AttributeError, KeyError, TypeError):
+        return {}
+
+
+def note_try(j: Path, done: bool = False) -> None:
+    """Before a try, so that one that never ends or takes the Mac down counts too. Forgotten when it worked."""
+    import models
+    tries = failed_tries()
+    was = tries.pop(str(j), {"times": 0})
+    if not done:
+        tries[str(j)] = {"times": was["times"] + 1, "last": time.time(), "by": [models.accurate_id, ACCURATE_VERSION]}
+    _write_cache_json(TRIES, {k: t for k, t in tries.items() if Path(k).exists()})
+
+
+def rests(j: Path) -> bool:
+    """Whether a lecture has failed three times or more, and is not to be tried again yet: once the
+    next night, then every second night. No longer than that, because it may not be the lecture's fault."""
+    failed = failed_tries().get(str(j))
+    return bool(failed) and failed["times"] >= 3 and time.time() - failed["last"] < 20 * 3600 * min(failed["times"] - 2, 2)
+
+
+def check_heard(turns: list[dict], duration: float) -> None:
+    """A model that wrote nothing, or went round in circles, on most of a lecture has not transcribed it. The
+    turns are the draft's then, and as a finished transcript nothing would ever do them again. In a recording
+    of a silent room, though, there is nothing to hear: the draft's few words are made up. And what the draft
+    has after the end of a recording that was cut off later can't be heard any more."""
+    turns = [t for t in turns if t["start"] < duration]
+    said = sum(len(t["text"].split()) for t in turns)
+    kept = sum(len(t["text"].split()) for t in turns if t.get("kept_draft"))
+    if kept >= max(36, 10 * duration / 60) and 2 * kept > said:  # with fewer words it can be one mumbled sentence
+        raise RuntimeError(f"the accurate model heard next to nothing: {kept} of {said} words would be the draft's")
 
 
 def readable_file(path: Path) -> bool:
@@ -4099,7 +4900,7 @@ def find_audio(d: dict, audio_dirs: list[Path], sure: bool = False) -> Path | No
     stored = resolve_audio_path(d.get("audio") if isinstance(d.get("audio"), str) else None)
     if stored and readable_file(stored) and (not sure or same_length(stored, d.get("duration"))):
         return stored
-    names = dict.fromkeys(([stored.name] if stored else []) + [d["source"]])
+    names = dict.fromkeys(name for name in (stored and stored.name, d.get("source")) if name and isinstance(name, str))
     for name in names:
         found = [folder / name for folder in audio_dirs]
         found += PROCESSED.rglob(glob.escape(name)) if PROCESSED.is_dir() else []
@@ -4194,58 +4995,42 @@ def draft_otter(j: Path) -> OtterInfo:
     return OtterInfo()
 
 
-def turns_from_import(text: str) -> list[Turn]:
-    """Imported transcript text as readable turns. Times come from the lines when they are there."""
+def turns_from_import(said: list[import_transfer.Said]) -> list[Turn]:
+    """Imported words as readable turns. Without times in the file, they are as long as reading them takes."""
+    nobody = "Unknown Speaker" if any(s.speaker for s in said) else "Speaker 1"
+    timed = import_transfer.with_times(said)
     turns: list[Turn] = []
     t = 0.0
-    speaker = "Speaker 1"
-    buf: list[str] = []
-
-    def flush() -> None:
-        nonlocal t, buf
-        body = " ".join(buf).strip()
-        buf = []
-        if not body:
-            return
-        end = t + max(2.0, min(60.0, len(body.split()) * 0.4))
-        turns.append(Turn(speaker, t, end, body))
+    for s in timed:
+        start, end = (t, t + max(2.0, len(s.text.split()) * 0.4)) if s.start is None else (s.start, s.end)
+        turns.append(Turn(s.speaker or nobody, start, end, s.text))
         t = end
-
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line:
-            flush()
-            continue
-        m = re.match(r"^(?:\*\*)?([^:*]{1,40})(?:\*\*)?\s*(?:\[\d{1,2}:\d{2}(?::\d{2})?\])?\s*:\s*(.+)$", line)
-        if m and not line.lower().startswith("http"):
-            flush()
-            speaker = m.group(1).strip() or speaker
-            buf.append(m.group(2).strip())
-            continue
-        buf.append(line)
-    flush()
-    if not turns and text.strip():
-        turns.append(Turn("Speaker 1", 0.0, 2.0, text.strip()))
-    return turns
+    if any(s.start is not None for s in timed):
+        return shape_turns(turns)  # a caption is a line, not a paragraph
+    return [part for turn in turns for part in (shape_turns([turn]) if turn.end - turn.start > PARA_HARD_S else [turn])]
 
 
 def process_text_import(transcript: Path, summary: Path | None = None, title: str | None = None,
-                        source: str = "auto", extras: list[Path] | None = None) -> Path:
+                        source: str = "auto", extras: list[Path] | None = None, job: Path | None = None) -> Path:
     """A lecture from imported text when the export has no audio to re-transcribe."""
     write_job("draft", transcript.name, stages=["reading", "naming", "writing"], stage="reading")
     try:
-        return _process_text_import(transcript, summary, title, source, extras)
+        return _process_text_import(transcript, summary, title, source, extras, job)
     finally:
         clear_job()
 
 
 def _process_text_import(transcript: Path, summary: Path | None = None, title: str | None = None,
-                         source: str = "auto", extras: list[Path] | None = None) -> Path:
+                         source: str = "auto", extras: list[Path] | None = None, job: Path | None = None) -> Path:
     companions = [p for p in [transcript, summary, *(extras or [])] if p and p.exists()]
-    info = import_transfer.read_companions(companions, source)
-    text = info.transcript or doc_text(transcript)
-    if not text.strip():
-        raise RuntimeError(f"no text in {transcript.name}")
+    words = import_transfer.read_words(transcript)
+    if words.problem:
+        raise RuntimeError(f"{transcript.name} cannot be read: {words.problem}")
+    if not words.said:
+        raise RuntimeError(f"no words in {transcript.name}")
+    text = words.text
+    info = import_transfer.read_companions(companions, source, transcript)
+    title = title or split_title(import_transfer.tidy_stem(transcript.stem))[0]
     src = transcript
     cls = detect_class(src)
     stages = ["reading"]
@@ -4253,40 +5038,44 @@ def _process_text_import(transcript: Path, summary: Path | None = None, title: s
         stages.append("sorting")
     stages += ["naming", "writing"]
     job_plan(stages, "reading")
-    turns = turns_from_import(text)
-    duration = turns[-1].end if turns else 0.0
+    turns = turns_from_import(words.said)
+    duration = max(t.end for t in turns)
     if cls is None:
         job_stage("sorting")
-        when = info.date
+        when = stem_start(title) or (info.date if import_transfer.has_time(info.date) else None)
         cls, why = classify(text + " " + " ".join(info.keywords or []), when, duration / 60,
-                            title or split_title(src.stem)[0])
+                            _STEM_TIME.sub("", title).strip())
         log(f"class: {cls or 'unsorted'} ({why})")
     out_dir = TRANSCRIPTS / cls if cls else TRANSCRIPTS
-    stem_title = title or split_title(src.stem)[0]
-    if info.date:
-        stem = f"{info.date:%Y-%m-%d} {stem_title}"
-    else:
-        stem = stem_title
+    dated = info.date and not re.match(r"\d{4}-\d{2}-\d{2}\b", title)
+    stem = f"{info.date:%Y-%m-%d} {title}" if dated else title
     job_stage("naming")
     topic = local_topic(text) if wants_topic(stem, cls) else None
-    stem = unique_stem(out_dir, auto_name(stem, cls, text, topic))
-    job_stage("writing")
-    # Imported text keeps every line: its speaker names are guesses ("Theorem 3:" reads as one).
-    md = write_outputs(stem, src, turns, duration, out_dir, engine="import",
-                       audio=None, cls=cls)
-    text_ext, summary_ext = import_transfer.sidecar_names(
-        "otter" if info.otter or info.source == "otter" else (info.source or source or "auto"))
-    (out_dir / f"{stem}{text_ext}").write_text(text)
-    if info.summary:
-        (out_dir / f"{stem}{summary_ext}").write_text(info.summary)
-    publish(cls, stem, out_dir)
-    done_dir = PROCESSED / cls if cls else PROCESSED
-    if INBOX in transcript.parents:
-        for f in companions:
-            if f.exists():
-                shutil.move(f, unique_dest(done_dir, f.name))
+    with naming():
+        stem = unique_stem(out_dir, auto_name(stem, cls, text, topic))
+        job_stage("writing")
+        # Imported text keeps every line: its speaker names are guesses ("Theorem 3:" reads as one).
+        text_ext, summary_ext = import_transfer.sidecar_names(
+            "otter" if info.otter or info.source == "otter" else (info.source or source or "auto"))
+        also = [(out_dir / f"{stem}{ext}", said) for ext, said in ((text_ext, text), (summary_ext, info.summary)) if said]
+        done_dir = PROCESSED / cls if cls else PROCESSED
+        if INBOX in transcript.parents:  # together with the saving, or a stopped run's text is imported twice, or never
+            homes: list[Path] = []
+            for f in dict.fromkeys(companions):
+                homes.append(unique_dest(done_dir, f.name, homes))
+                also.append((homes[-1], f))
+            unlock(*companions)
+        md = write_outputs(stem, src, turns, duration, out_dir, [*also, *([(job, None)] if job else [])], engine="import",
+                           audio=None, cls=cls)
+    share(md.with_suffix(".json"), cls)
     log(f"imported text {transcript.name}: no audio to re-transcribe -> {md}")
     return md
+
+
+def closed_by_macos(e: OSError) -> str:
+    """What to do when macOS privacy keeps a folder closed. Any other fault is one Full Disk Access does not help."""
+    return (" Give Full Disk Access to Lectern's Python in System Settings → Privacy & Security."
+            if e.errno == errno.EPERM else "")
 
 
 def inbox_entries() -> list[Path]:
@@ -4312,14 +5101,54 @@ def pending_import_jobs() -> list[Path]:
     return jobs
 
 
-def process_import_job(job: Path) -> Path:
-    data = json.loads(job.read_text())
-    transcript = Path(data["transcript"])
-    summary = Path(data["summary"]) if data.get("summary") else None
-    extras = [Path(p) for p in data.get("extras") or []]
-    md = process_text_import(transcript, summary, data.get("title"), data.get("source") or "auto", extras)
-    job.unlink(missing_ok=True)
-    return md
+def process_import_job(job: Path) -> Path | None:
+    """One waiting transcript without sound. When it fails its files go to Failed, as a recording does, so it is
+    not tried for ever, and the job file goes along: by it the app knows that an import failed. None: the app
+    and the agent both look here, and the other one has it."""
+    def landed(p: str) -> Path:
+        """The job names its files where they landed. After the recordings folder changed they are beside it."""
+        return Path(p) if os.path.exists(p) else job.with_name(Path(p).name)   # Path.exists fails on a folder it may not look into
+
+    try:
+        held = open(job)
+    except FileNotFoundError:
+        return None
+    files = [job]
+    with held:
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return None
+        except OSError:
+            pass  # a disk without locks
+        if not job.exists() or being_saved(job):
+            return None
+        try:
+            try:
+                data = json.loads(held.read())
+                transcript, summary, *extras = (landed(p) if p else None for p in (
+                    data["transcript"], data.get("summary"), *(data.get("extras") or [])))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                raise RuntimeError("what Lectern noted for this import cannot be read") from None
+            files = [p for p in (transcript, summary, *extras) if p]
+            if not transcript.is_file():
+                raise RuntimeError(f"{transcript.name} is not there any more")
+            md = process_text_import(transcript, summary, data.get("title"), data.get("source") or "auto", extras, job)
+        except Exception:
+            if being_saved(job):  # the next run finishes it
+                raise
+            try:
+                unlock(*files)
+                for p in files:
+                    if p != job and INBOX in p.parents and p.is_file():
+                        shutil.move(p, unique_dest(FAILED, p.name))
+                name, end = job.name[:-len(import_transfer.IMPORT_JOB_SUFFIX)], import_transfer.IMPORT_JOB_SUFFIX
+                FAILED.mkdir(parents=True, exist_ok=True)
+                job.replace(next(p for p in (FAILED / f"{name}{n}{end}" for n in ("", *(f" ({k})" for k in range(2, 9999)))) if not p.exists()))
+            except OSError as e:
+                log(f"could not move {job.name} to Failed: {e}")
+            raise
+        return md  # the job file went in the same save
 
 
 def class_lectures(cls: str | None, but: Path) -> list[str]:
@@ -4329,10 +5158,8 @@ def class_lectures(cls: str | None, but: Path) -> list[str]:
     for o in sorted(folder.glob("*.json")) if folder and folder.is_dir() else []:
         if o.name.endswith(".fast.json") or o.stem == but.stem:
             continue
-        try:
-            out.append(" ".join(t["text"] for t in json.loads(o.read_text())["turns"]))
-        except (OSError, ValueError, KeyError):
-            pass
+        with contextlib.suppress(KeyError, TypeError):  # None: no transcript, such as <stem>.slides.json
+            out.append(" ".join(t["text"] for t in read_lecture(o)["turns"]))
     return out
 
 
@@ -4707,19 +5534,15 @@ def pick_alternates(j: Path) -> bool:
     shorter one. Keep the clearer one in the course folder (more words a minute that the accurate
     model read, and not the draft) and mark the other an alternate: its copy leaves the course
     folder, it stays in iCloud. True if j itself became the alternate."""
-    try:
-        d = json.loads(j.read_text())
-    except (OSError, ValueError):
+    d = read_lecture(j)
+    if d is None:
         return False
     span, cls = recorded_span(j, d), draft_class(j, d)
-    if not span or not class_folder(cls) or "quality" not in d:
-        return False
+    if not span or not class_folder(cls) or not class_folder(cls).is_dir() or "quality" not in d:
+        return False  # without the disk the folder is on, nobody can see what was corrected there
     for o in sorted(j.parent.glob("*.json")):
-        if o == j or o.name.endswith(".fast.json"):
-            continue
-        try:
-            od = json.loads(o.read_text())
-        except (OSError, ValueError):
+        od = None if o == j or o.name.endswith(".fast.json") else read_lecture(o)
+        if od is None:
             continue
         ospan = recorded_span(o, od)
         if "quality" not in od or not ospan or od.get("alternate_of") or d.get("alternate_of"):
@@ -4739,14 +5562,12 @@ def pick_alternates(j: Path) -> bool:
                 f"because what may be corrected in the second can't be saved: {e}")
             continue
         dropd["alternate_of"] = keep.stem
-        drop.write_text(json.dumps(dropd, indent=2))
         md = drop.with_suffix(".md")
-        if md.exists():
-            md.write_text(md.read_text().replace(
-                "\n- Audio quality:", f"\n- Second recording of this lecture; the clearer one is `{keep.stem}.md`"
-                "\n- Audio quality:", 1))
-        for ext in PUBLISH_EXTS:
-            (folder / f"{drop.stem}{ext}").unlink(missing_ok=True)
+        said = [(md, md.read_text().replace(
+            "\n- Audio quality:", f"\n- Second recording of this lecture; the clearer one is `{keep.stem}.md`"
+            "\n- Audio quality:", 1))] if md.exists() else []
+        save(*said, (drop, json.dumps(dropd, indent=2)),
+             *((folder / f"{drop.stem}{ext}", None) for ext in PUBLISH_EXTS), (owed_copy(drop), None))
         log(f"two recordings of one lecture: kept {keep.stem} in {folder}, {drop.stem} is the alternate"
             + (f"; its copy with corrections is in {aside}" if corrected else ""))
         write_index()
@@ -4851,21 +5672,28 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
     acoustics = d.get("acoustics") if isinstance(d.get("acoustics"), dict) else None
     if acoustics is None:
         acoustics = acoustics_of_recording(audio)
-    for ext in (".md", ".json", ".srt"):  # keep the draft for comparison
-        if (out_dir / f"{stem}{ext}").exists():
-            (out_dir / f"{stem}{ext}").replace(out_dir / f"{stem}.fast{ext}")
-    stamp_transcript_json(out_dir / f"{stem}.fast.json", "draft")
-    md = write_outputs(stem, Path(d["source"]), turns, duration, out_dir,
+    # The draft is copied, not moved, so that it is the lecture until the finished one has its place.
+    draft = [(out_dir / f"{stem}.fast{ext}", now.read_bytes(), now) for ext in (".md", ".srt") if (now := out_dir / f"{stem}{ext}").exists()]
+    draft.append((out_dir / f"{stem}.fast.json", json.dumps(stamped(d, "draft"), indent=2), j))
+    if not typed_title(stem, cls):
+        draft.append((owed_name(j), json.dumps(str(j))))
+    md = write_outputs(stem, Path(d["source"]), turns, duration, out_dir, draft,
                        engine=engine or accurate_engine(model), audio=audio, cls=cls, kept=kept, quality=quality,
                        markers=markers, model=model, marks=marks, chapters=chapters, status="accurate",
                        acoustics=acoustics, slot=slot_fields(d, load_slot(audio)),
                        capture=d.get("capture") if isinstance(d.get("capture"), dict) else load_capture(audio),
                        all_turns=full)
-    publish(cls, stem, out_dir)  # replace the draft copy in the course folder
+    shared = share(j, cls, keep_note=True)  # replace the draft copy in the course folder
     log(f"accurate done {stem}: {hms(duration)} audio, {len({t.speaker for t in turns})} speakers, "
         f"draft text kept for {kept} of {len(turns)} turns, audio {quality['rating']}, "
         f"{len(chapters)} chapter(s), {how}")
-    alternate = pick_alternates(j)  # a clearer recording of the same lecture exists
+    try:
+        alternate = pick_alternates(j)  # a clearer recording of the same lecture exists
+        if shared:
+            owed_copy(j).unlink(missing_ok=True)
+    except Exception as e:  # the lecture itself is finished
+        log(f"could not look for a second recording of {stem}: {e}")
+        alternate = False
     if quality["rating"] == "poor" and class_folder(cls) and duration >= 600 and not alternate:
         notify("Lecture audio was poor", f"{cls} {stem[:16]}: {quality['why']}. "
                "An instructor recording may be clearer.")
@@ -4888,9 +5716,13 @@ def upgrade(j: Path, audio: Path) -> Path:
             tmp = Path(tmp)
             duration = prepare(j, audio, tmp)
             job_stage("rereading")
-            run([VENV_PYTHON, HERE / "accurate_worker.py", tmp / "audio.wav", tmp / "segments.json",
-                 tmp / "acc.json"])
+            told = run([VENV_PYTHON, HERE / "accurate_worker.py", tmp / "audio.wav", tmp / "segments.json",
+                        tmp / "acc.json"], timeout=WORKER_TIMEOUT or max(3600, 3 * duration)).stderr
+            told = [line for line in told.splitlines() if re.match(r"\d+ (pieces|sentences)\b", line)]
+            if told:
+                log(f"accurate pass: {j.stem}: {', '.join(told)}")
             payload = json.loads((tmp / "acc.json").read_text())
+        check_heard(payload["turns"], duration)
         job_stage("writing")
         md = finish(j, audio, payload["turns"], duration, f"{time.time() - t0:.0f}s", payload.get("model"))
         named = apply_local_name(md.with_suffix(".json"))
@@ -4920,9 +5752,9 @@ def client_rests(j: Path, client: dict) -> bool:
     such answers are paid for as well."""
     try:
         rest = json.loads(answers_file(j).read_text()).get("rest") or {}
-    except (OSError, ValueError):
+        return rest.get("client") == _who(client) and rest["until"] > time.time()
+    except (OSError, ValueError, AttributeError, KeyError, TypeError):
         return False
-    return rest.get("client") == _who(client) and rest["until"] > time.time()
 
 
 def _who(client: dict) -> list:
@@ -4943,8 +5775,8 @@ def _upgrade_cloud(j: Path, audio: Path) -> Path:
     silent = 0    # pieces in a row without a reply
     kept = answers_file(j)
     try:
-        answers = json.loads(kept.read_text())
-    except (OSError, ValueError):
+        answers = dict(json.loads(kept.read_text()))
+    except (OSError, ValueError, TypeError):
         answers = {}
     _write_cache_json(kept, answers)  # this lecture has had its turn (nightly_cloud)
     with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
@@ -5037,8 +5869,11 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None, force: bool = False
     client = cloud_clients.active("accurate")
     label = cloud_clients.client_label(client)
     tried = {f: f.stat().st_mtime for f in CLOUD_ANSWERS.glob("*.json")}
-    waiting = sorted(drafts(), key=lambda j: tried.get(answers_file(j), 0.0))
-    for old in tried.keys() - {answers_file(j) for j in waiting}:  # finished some other way, renamed or deleted
+    order = lambda j: tried.get(answers_file(j), 0.0)
+    waiting = sorted(drafts(), key=order)
+    unread = [j for j in TRANSCRIPTS.rglob("*.json") if read_lecture(j) is None] if tried else []  # iCloud is fetching it, say
+    gone = tried.keys() - {answers_file(j) for j in [*waiting, *unread]}  # finished some other way, renamed or deleted
+    for old in gone if not away() else ():
         old.unlink(missing_ok=True)
     waiting = [j for j in waiting if force or not client_rests(j, client)]
     if waiting:  # a refused key is worth knowing before a recording is decoded and its speakers labeled
@@ -5047,22 +5882,27 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None, force: bool = False
             log(f"accurate pass: {label} can't be used now, every draft waits: {check['detail']}")
             return 0
     done = 0
-    for j in waiting:
+    for j in each_draft(waiting, order):
         if limit is not None and done >= limit:
             break
+        if not force and client_rests(j, client):  # left out above
+            continue
         try:
             d = json.loads(j.read_text())
             audio = find_audio(d, audio_dirs)
             if not audio:
                 log(f"accurate pass: no audio for {j.stem} ({d.get('source')}), skipping")
                 continue
+            awake.hold(force)
             upgrade_cloud(j, audio)
             done += 1
         except cloud_clients.Unavailable as e:
             log(f"accurate pass: {label} can't be used now, the rest waits for the next run: {e}")
             break
         except Exception as e:
+            _failed.add(j)
             log(f"accurate pass FAILED on {label} for {j.stem}: {e}")
+    awake.release()
     if done:
         accurate_pass_ran()
         log(f"accurate pass on {label}: upgraded {done} transcript(s), {len(drafts())} draft(s) left")
@@ -5081,6 +5921,7 @@ CLOUD_ANSWERS = CACHES / "meeting-transcriber-cloud"  # what a client has read o
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=15",
             "-o", "ServerAliveCountMax=4", "-o", "ControlMaster=auto", "-o", "ControlPersist=60",
             "-o", f"ControlPath={Path.home()}/.ssh/cm-meeting-%C"]
+WORKER_TIMEOUT = float(os.environ.get("WORKER_TIMEOUT", "0"))  # seconds for one lecture on this Mac; 0: by its length
 LOST_HOURS = 6     # a job without a result after this long is sent again
 RETRY_HOURS = 24   # a draft whose job failed is sent again after this long
 RUNNER = """#!/bin/sh
@@ -5096,7 +5937,8 @@ echo $? > exit.tmp && mv exit.tmp exit
 
 
 def ssh(*cmd: str, check: bool = True) -> subprocess.CompletedProcess:
-    """A command on ACCURATE_HOST. RemoteUnavailable if it can't be reached (ssh exit 255)."""
+    """A command on ACCURATE_HOST, whose shell splits it into words again: paths go through on_host().
+    RemoteUnavailable if it can't be reached (ssh exit 255)."""
     try:
         p = subprocess.run(["ssh", *SSH_OPTS, ACCURATE_HOST, *cmd], capture_output=True, text=True,
                            timeout=120)
@@ -5110,7 +5952,19 @@ def ssh(*cmd: str, check: bool = True) -> subprocess.CompletedProcess:
 
 
 def scp(*args: str | Path) -> None:
-    run(["scp", "-q", *SSH_OPTS, *args])
+    """Copy to or from ACCURATE_HOST. RemoteUnavailable if the connection is gone (exit 255, or 1 from older ones)."""
+    p = subprocess.run(["scp", "-q", *SSH_OPTS, *map(str, args)], capture_output=True, text=True)
+    said = (p.stderr or p.stdout).strip()
+    if p.returncode == 255 or p.returncode and re.search("lost connection|connection closed", said, re.I):
+        raise RemoteUnavailable(said[-200:] or "the connection was lost while a file was copied")
+    if p.returncode != 0:
+        # "write local …: No space left on device" is about this Mac, "remote open …" about the host
+        raise (OSError if re.search(r"\blocal\b|No space left", said) else RuntimeError)(f"scp failed: {said[-300:]}")
+
+
+def on_host(path: str) -> str:
+    """A path on ACCURATE_HOST in a command there. With a space in it, `rm -rf` would delete another folder."""
+    return shlex.quote(path)
 
 
 def runner_script() -> str:
@@ -5129,91 +5983,137 @@ def submit(j: Path, audio: Path) -> None:
         tmp = Path(tmp)
         duration = prepare(j, audio, tmp)
         (tmp / "run.sh").write_text(runner_script())
-        ssh("mkdir", "-p", rdir)
+        ssh("mkdir", "-p", on_host(rdir))
         try:
             scp(HERE / "accurate_worker.py", tmp / "segments.json", tmp / "run.sh", f"{ACCURATE_HOST}:{rdir}/")
             scp(audio, f"{ACCURATE_HOST}:{rdir}/input{audio.suffix.lower()}")
-            ssh(f"setsid -f sh {rdir}/run.sh {REMOTE_DIR} > /dev/null 2>&1 < /dev/null")
+            ssh(f"setsid -f sh {on_host(rdir)}/run.sh {on_host(REMOTE_DIR)} > /dev/null 2>&1 < /dev/null")
         except Exception:
-            ssh("rm", "-rf", rdir, check=False)
+            ssh("rm", "-rf", on_host(rdir), check=False)
             raise
-    REMOTE_JOBS.mkdir(parents=True, exist_ok=True)
-    (REMOTE_JOBS / f"{job}.json").write_text(json.dumps(
-        {"job": job, "draft": str(j), "audio": str(audio), "duration": duration, "sent": time.time(),
-         "version": ACCURATE_VERSION}))
+    write_json(REMOTE_JOBS / f"{job}.json",
+               {"job": job, "draft": str(j), "audio": str(audio), "duration": duration, "sent": time.time(),
+                "version": ACCURATE_VERSION, "id": (read_lecture(j) or {}).get("id")})
     log(f"accurate pass: sent {j.stem} to {ACCURATE_HOST} "
         f"({models.accurate_repo('cuda') or 'CohereLabs/cohere-transcribe-2.0'}, {hms(duration)} audio, job {job})")
 
 
-def collect() -> int:
-    """Finish every job ACCURATE_HOST has done; drop jobs whose draft is gone or upgraded, and
-    those sent by an older version of the pass, so send_drafts() sends them again."""
-    done = 0
+def remote_jobs() -> list[tuple[Path, dict]]:
+    """The jobs that are out: the note about each, and what is in it. A damaged one is thrown away, so
+    that its lecture is sent again."""
+    found = []
     for f in sorted(REMOTE_JOBS.glob("*.json")) if REMOTE_JOBS.is_dir() else []:
-        job = json.loads(f.read_text())
-        rdir, j = f"{REMOTE_DIR}/jobs/{job['job']}", Path(job["draft"])
-        if job.get("failed"):
-            if time.time() - job["failed"] > RETRY_HOURS * 3600:
-                f.unlink()  # send it again
+        try:
+            job = json.loads(f.read_text())
+            whole = {"job", "draft", "audio", "duration", "sent"} <= job.keys()
+        except OSError:
+            continue
+        except (ValueError, AttributeError):
+            whole = False
+        if whole:
+            found.append((f, job))
+        else:
+            log(f"accurate pass: the note about job {f.stem} is damaged, so its lecture is sent again")
+            f.unlink(missing_ok=True)
+    return found
+
+
+def collect(skip: set[str] | None = None) -> int:
+    """Finish every job ACCURATE_HOST has done; drop jobs whose draft is gone or upgraded, and
+    those sent by an older version of the pass, so send_drafts() sends them again. skip collects
+    the ones whose result could not be saved on this Mac: the next run does that."""
+    skip = set() if skip is None else skip
+    done = 0
+    for f, job in remote_jobs():
+        name = Path(job["draft"]).stem
+        if job["draft"] in skip:
             continue
         try:
-            still_draft = is_draft(json.loads(j.read_text()))
-        except (OSError, ValueError):
-            still_draft = False
-        if not still_draft or job.get("version") != ACCURATE_VERSION:
-            ssh("rm", "-rf", rdir, check=False)
-            f.unlink()
-            continue
-        code = ssh("cat", f"{rdir}/exit", check=False).stdout.strip()
-        if not code:
-            if time.time() - job["sent"] > LOST_HOURS * 3600:
-                # Still queued or waiting for the GPU on the host: not lost. The brackets stop
-                # pgrep from matching the remote shell that runs it.
-                if ssh("pgrep", "-f", f"'[{rdir[0]}]{rdir[1:]}/run.sh'", check=False).returncode == 0:
-                    continue
-                log(f"accurate pass: no result for {j.stem} from {ACCURATE_HOST} after {LOST_HOURS} h, sending again")
-                ssh("rm", "-rf", rdir, check=False)
-                f.unlink()
-            continue
-        if code != "0":
-            tail = ssh("tail", "-5", f"{rdir}/worker.log", check=False).stdout.strip()
-            log(f"accurate pass FAILED on {ACCURATE_HOST} for {j.stem} (exit {code}), "
-                f"trying again in {RETRY_HOURS} h: {tail[-400:]}")
-            job["failed"] = time.time()
-            f.write_text(json.dumps(job))
-            ssh("rm", "-rf", rdir, check=False)
-            continue
-        with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
-            scp(f"{ACCURATE_HOST}:{rdir}/acc.json", Path(tmp) / "acc.json")
-            payload = json.loads((Path(tmp) / "acc.json").read_text())
-        md = finish(j, Path(job["audio"]), payload["turns"], job["duration"],
-                    f"on {ACCURATE_HOST}, sent {datetime.fromtimestamp(job['sent']):%m-%d %H:%M}",
-                    payload.get("model"))
-        apply_local_name(md.with_suffix(".json"))
-        ssh("rm", "-rf", rdir, check=False)
-        f.unlink()
-        done += 1
+            done += collect_job(f, job)
+        except RemoteUnavailable:
+            raise
+        except OSError as e:  # a full disk, say. The result stays on the host
+            log(f"accurate pass: could not save the result for {name}, the next run tries again: {e}")
+            skip.add(job["draft"])
+        except Exception as e:
+            log(f"accurate pass: the result for {name} from {ACCURATE_HOST} can't be used, "
+                f"trying again in {RETRY_HOURS} h: {type(e).__name__}: {e}")
+            try:
+                put_off(f, job)
+            except OSError as e:
+                log(f"could not note that down: {e}")
+                skip.add(job["draft"])
     return done
+
+
+def put_off(f: Path, job: dict) -> None:
+    """This job came to nothing. Its lecture is sent again after RETRY_HOURS."""
+    write_json(f, {**job, "failed": time.time()})
+    ssh("rm", "-rf", on_host(f"{REMOTE_DIR}/jobs/{job['job']}"), check=False)
+
+
+def collect_job(f: Path, job: dict) -> bool:
+    """One of them. True if its lecture is finished now."""
+    rdir, j = f"{REMOTE_DIR}/jobs/{job['job']}", Path(job["draft"])
+    if job.get("failed"):
+        if time.time() - job["failed"] > RETRY_HOURS * 3600:
+            f.unlink()  # send it again
+        return False
+    d = read_lecture(j)
+    if d is None and (j.exists() or away()):  # iCloud is still fetching it, or its disk was just unplugged
+        return False
+    if d is None or not is_draft(d) or job.get("version") != ACCURATE_VERSION or job.get("id", d.get("id")) != d.get("id"):
+        # Finished some other way, deleted, or another lecture has its name now
+        ssh("rm", "-rf", on_host(rdir), check=False)
+        f.unlink()
+        return False
+    code = ssh("cat", on_host(f"{rdir}/exit"), check=False).stdout.strip()
+    if not code:
+        if time.time() - job["sent"] > LOST_HOURS * 3600:
+            # Still queued or waiting for the GPU on the host: not lost. The brackets stop
+            # pgrep from matching the remote shell that runs it.
+            if ssh("pgrep", "-f", f"'[j]obs/{job['job']}/run.sh'", check=False).returncode == 0:
+                return False
+            log(f"accurate pass: no result for {j.stem} from {ACCURATE_HOST} after {LOST_HOURS} h, sending again")
+            ssh("rm", "-rf", on_host(rdir), check=False)
+            f.unlink()
+        return False
+    if code != "0":
+        tail = ssh("tail", "-5", on_host(f"{rdir}/worker.log"), check=False).stdout.strip()
+        log(f"accurate pass FAILED on {ACCURATE_HOST} for {j.stem} (exit {code}), "
+            f"trying again in {RETRY_HOURS} h: {tail[-400:]}")
+        put_off(f, job)
+        return False
+    with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
+        scp(f"{ACCURATE_HOST}:{rdir}/acc.json", Path(tmp) / "acc.json")
+        payload = json.loads((Path(tmp) / "acc.json").read_text())
+    check_heard(payload["turns"], job["duration"])
+    md = finish(j, Path(job["audio"]), payload["turns"], job["duration"],
+                f"on {ACCURATE_HOST}, sent {datetime.fromtimestamp(job['sent']):%m-%d %H:%M}",
+                payload.get("model"))
+    apply_local_name(md.with_suffix(".json"))
+    ssh("rm", "-rf", on_host(rdir), check=False)
+    f.unlink()
+    return True
 
 
 def send_drafts(audio_dirs: list[Path], limit: int | None, skip: set[str]) -> int:
     """Send every draft that has no job on ACCURATE_HOST yet (at most limit); skip collects the
     ones this run could not send, so they are not retried every 30 s."""
-    known = {json.loads(f.read_text())["draft"] for f in REMOTE_JOBS.glob("*.json")} \
-        if REMOTE_JOBS.is_dir() else set()
+    known = {job["draft"] for _, job in remote_jobs()}
     sent = 0
     for j in drafts():
         if limit is not None and sent >= limit:
             break
         if str(j) in known or str(j) in skip:
             continue
-        d = json.loads(j.read_text())
-        audio = find_audio(d, audio_dirs)
-        if not audio:
-            log(f"accurate pass: no audio for {j.stem} ({d.get('source')}), skipping")
-            skip.add(str(j))
-            continue
         try:
+            d = json.loads(j.read_text())
+            audio = find_audio(d, audio_dirs)
+            if not audio:
+                log(f"accurate pass: no audio for {j.stem} ({d.get('source')}), skipping")
+                skip.add(str(j))
+                continue
             submit(j, audio)
             sent += 1
         except RemoteUnavailable:
@@ -5224,10 +6124,8 @@ def send_drafts(audio_dirs: list[Path], limit: int | None, skip: set[str]) -> in
     return sent
 
 
-def waiting_jobs() -> int:
-    if not REMOTE_JOBS.is_dir():
-        return 0
-    return sum(1 for f in REMOTE_JOBS.glob("*.json") if not json.loads(f.read_text()).get("failed"))
+def waiting_jobs(skip: set[str] = frozenset()) -> int:
+    return sum(1 for _, job in remote_jobs() if not job.get("failed") and job["draft"] not in skip)
 
 
 def nightly_remote(audio_dirs: list[Path], limit: int | None) -> int:
@@ -5238,14 +6136,17 @@ def nightly_remote(audio_dirs: list[Path], limit: int | None) -> int:
     deadline, got, sent, skip = time.time() + WAIT_MINUTES * 60, 0, 0, set()
     try:
         while True:
-            got += collect()
+            got += collect(skip)
             sent += send_drafts(audio_dirs, None if limit is None else limit - sent, skip)
-            if not waiting_jobs() or time.time() > deadline:
+            if not waiting_jobs(skip) or time.time() > deadline:
                 break
             time.sleep(30)
-        ssh(f"find {REMOTE_DIR}/jobs -mindepth 1 -maxdepth 1 -type d -mtime +2 -exec rm -rf {{}} +",
-            check=False)  # jobs a sleeping Mac left half-sent
-        down.unlink(missing_ok=True)
+        # What a sleeping Mac left half-sent. A job of this Mac can wait for the GPU for days, and stays.
+        ours = "".join(f" ! -name {on_host(job['job'])}" for _, job in remote_jobs())
+        ssh(f"find {on_host(REMOTE_DIR)}/jobs -mindepth 1 -maxdepth 1 -type d -mtime +2{ours} -exec rm -rf {{}} +",
+            check=False)
+        with contextlib.suppress(OSError):
+            down.unlink()
         accurate_pass_ran()  # the host answered, so the pass ran
         if got or sent:
             log(f"accurate pass on {ACCURATE_HOST}: {got} finished, {sent} sent, "
@@ -5255,8 +6156,9 @@ def nightly_remote(audio_dirs: list[Path], limit: int | None) -> int:
             accurate_pass_ran()
         if not down.exists():  # say it once per outage
             log(f"accurate pass: {ACCURATE_HOST} unreachable, drafts wait for it: {e}")
-            REMOTE_JOBS.mkdir(parents=True, exist_ok=True)
-            down.touch()
+            with contextlib.suppress(OSError):
+                REMOTE_JOBS.mkdir(parents=True, exist_ok=True)
+                down.touch()
     return 0
 
 
@@ -5279,31 +6181,26 @@ def accurate_version(acc: dict) -> int:
 
 
 def back_to_draft(fast: dict, acc: dict, fj: Path, audio: Path | None, dest: Path) -> None:
-    """Put the draft kept as fj in the place of its accurate transcript, whose files go to dest.
-    Stopped at any step, it can be done again from the start."""
+    """Put the draft kept as fj in the place of its accurate transcript, whose files go to dest."""
     stem, out_dir = fj.name[:-len(".fast.json")], fj.parent
+    j = out_dir / f"{stem}.json"
     cls = acc.get("class") or (out_dir.name if out_dir != TRANSCRIPTS else None)
     course = class_folder(cls)
     if course:  # before anything changes: this fails while its disk is not connected, and nobody knows what was corrected there
         course.mkdir(parents=True, exist_ok=True)
         save_corrected(stem, out_dir, course, dest)
-    for ext in (".md", ".srt", ".json", ".notes.md"):
-        now = out_dir / f"{stem}{ext}"
-        if now.exists():
-            shutil.copy2(now, unique_dest(dest, now.name))
+    kept = [(unique_dest(dest, now.name), now.read_bytes(), now)
+            for ext in (".md", ".srt", ".json", ".notes.md") if (now := out_dir / f"{stem}{ext}").exists()]
     draft = dict(fast)
     if acc.get("id"):  # the draft of an old lecture has none
         draft.setdefault("id", acc["id"])
     if audio:  # for the nightly run
         draft["audio"] = stored_audio_path(audio)
-    if draft != fast:
-        write_json(fj, draft)
-    os.utime(fj)  # it is a draft from now on, not since it was made: the watchdog counts the days
-    for ext in (".md", ".srt", ".json"):  # the JSON last: stopped before it, the next run starts this one over
-        if (out_dir / f"{stem}.fast{ext}").exists():
-            (out_dir / f"{stem}.fast{ext}").replace(out_dir / f"{stem}{ext}")
-    if not acc.get("alternate_of"):  # a second recording of a lecture has no copy there
-        publish(cls, stem, out_dir)
+    cls = None if acc.get("alternate_of") else cls  # a second recording of a lecture has no copy there
+    # Its date is now, not when the draft was made: the watchdog counts the days from here.
+    save(*kept, *((out_dir / f"{stem}{ext}", was) for ext in (".md", ".srt") if (was := out_dir / f"{stem}.fast{ext}").exists()),
+         *owe_copy(j, cls), (j, fj.read_bytes() if draft == fast else json.dumps(draft, indent=2)), (fj, None))
+    share(j, cls)
 
 
 def redo_damaged(dry_run: bool, older: bool = False, audio_dirs: list[Path] | None = None) -> int:
@@ -5317,7 +6214,7 @@ def redo_damaged(dry_run: bool, older: bool = False, audio_dirs: list[Path] | No
     import cloud_clients
     client = cloud_clients.active("accurate")
     if older:
-        if models.accurate_id == "off" and not client:
+        if (models.accurate_id == "off" or (setup_unanswered() and not ACCURATE_HOST)) and not client:
             log("the accurate pass is off, so nothing would redo them: choose an accurate model in Lectern first")
             return 1
         for folder in audio_dirs or []:
@@ -5327,20 +6224,21 @@ def redo_damaged(dry_run: bool, older: bool = False, audio_dirs: list[Path] | No
     n = 0
     for fj in sorted(TRANSCRIPTS.rglob("*.fast.json")):
         stem, out_dir = fj.name[:-len(".fast.json")], fj.parent
-        try:
-            fast, acc = json.loads(fj.read_text()), json.loads((out_dir / f"{stem}.json").read_text())
-        except (OSError, ValueError):
-            continue
-        if not is_accurate(acc):  # still a draft
+        fast, acc = read_lecture(fj), read_lecture(out_dir / f"{stem}.json")
+        if not fast or not acc or not is_accurate(acc):  # still a draft
             continue
         v = accurate_version(acc)
-        if older:
-            why = f"made by version {v} of the accurate pass" if v < ACCURATE_VERSION else None
-        else:
-            why = worse_than_draft(fast, acc) if v == 1 else None
+        name = fj.parent.relative_to(TRANSCRIPTS) / stem
+        try:
+            if older:
+                why = f"made by version {v} of the accurate pass" if v < ACCURATE_VERSION else None
+            else:
+                why = worse_than_draft(fast, acc) if v == 1 else None
+        except (KeyError, TypeError) as e:  # not as Lectern writes it
+            log(f"could not redo {name}: its JSON is damaged: {type(e).__name__}: {e}")
+            continue
         if not why:
             continue
-        name = fj.parent.relative_to(TRANSCRIPTS) / stem
         audio = find_audio(fast, audio_dirs or [], sure=older) or find_audio(acc, [], sure=older)
         if older and not audio:
             log(f"kept {name}: {why}, but its recording is gone, can't be read or has another length")
@@ -5358,7 +6256,7 @@ def redo_damaged(dry_run: bool, older: bool = False, audio_dirs: list[Path] | No
     said = f"{n} accurate transcript(s) {'would go' if dry_run else 'went'} back to the draft"
     if not n:
         said += f"; looked in {TRANSCRIPTS}"
-    elif not (client or ACCURATE_HOST or NIGHT_START < NIGHT_END):
+    elif not (client or ACCURATE_HOST or NIGHT_START != NIGHT_END):
         said += "; with Fast drafts only they stay drafts until you press Run now on Activity"
     elif not dry_run:
         said += "; the accurate pass redoes them"
@@ -5368,77 +6266,193 @@ def redo_damaged(dry_run: bool, older: bool = False, audio_dirs: list[Path] | No
     return 0
 
 
+def cut_off(j: Path) -> bool:
+    """Whether this JSON ends in the middle, as where the disk was full. One that can't be read may be whole."""
+    try:
+        raw = j.read_bytes()
+    except OSError:
+        return False
+    if raw.rstrip().endswith(b"}"):
+        return False
+    try:
+        json.loads(raw)
+    except ValueError:
+        return True
+    return False
+
+
+LOST_AFTER = int(os.environ.get("LOST_AFTER", "3600"))  # seconds without a change, so that iCloud is not still bringing the rest
+
+
+def lost_lectures() -> Iterator[tuple[Path, dict | None, bool]]:
+    """Lectures that are in no list although part of them is there: where the .json belongs, the draft kept
+    as .fast.json, and whether it is certain that they were lost. Up to 0.0.18 a run that was stopped, or
+    found the disk full, while it saved left them so. Certain is a .json that is cut off, or a finished
+    version without one. Where nothing but .fast.* is, someone may as well have deleted the lecture."""
+    listed = dict(all_lectures())
+    ids = {d.get("id") for d in listed.values()} - {None}
+    sounds = {resolve_audio_path(d["audio"]) for d in listed.values() if isinstance(d.get("audio"), str)}
+    every = TRANSCRIPTS.rglob("[!.]*.json") if TRANSCRIPTS.is_dir() else ()
+    for j in sorted({p.with_name(p.name.replace(".fast.json", ".json")) for p in every}):
+        fj, md, srt = (j.with_name(j.stem + ext) for ext in (".fast.json", ".md", ".srt"))
+        try:
+            if j in listed or j.with_name(f".{j.name}.icloud").exists() or j.exists() and not cut_off(j) or not (fj.exists() or md.exists()):
+                continue
+        except OSError:  # a name too long for that, for example
+            continue
+        fast = read_lecture(fj)
+        if fast and (not is_draft(fast) or fast.get("id") in ids or resolve_audio_path(fast.get("audio")) in sounds):
+            continue  # it is in the list, under another name or in another folder
+        try:
+            if time.time() - max(p.stat().st_ctime for p in (j, fj, md, srt) if p.exists()) < LOST_AFTER:
+                continue
+        except OSError:
+            continue
+        # The .srt goes last, both when the draft is moved aside and when the finished version is written
+        yield j, fast, j.exists() or md.exists() or srt.exists() and not j.with_name(f"{j.stem}.fast.srt").exists()
+
+
+def bring_back(everything: bool = False, dry_run: bool = False, only: list[str] = ()) -> int:
+    """Put lost lectures back in the list: finished, where the copy in the course folder is whole, else with
+    their draft, so that the accurate pass does them again. By itself this takes the certain ones.
+    `--bring-back` takes the others too, or those named."""
+    n, found = 0, False
+    for j, fast, certain in lost_lectures():
+        name = j.parent.relative_to(TRANSCRIPTS) / j.stem
+        if not (certain or everything) or only and j.stem not in only:
+            continue
+        found = True
+        try:
+            course = class_folder(draft_class(j, fast or {}))
+            copy = read_lecture(course / j.name) if course else None
+            whole = bool(copy) and (is_accurate(copy) or not fast)
+            if whole:
+                why = "its copy in the course folder is whole"
+            elif fast and find_audio(fast, []):
+                why = "its finished version was not saved to the end" if certain else "only its kept draft is there"
+            else:  # nothing could finish it, and the watchdog would report it for good
+                if everything:
+                    log(f"{name} stays as it is: " + (f"its recording is gone too. Its text is in {j.stem}.fast.md" if fast else
+                        "its transcript was cut off, and no draft was kept. Move its recording from Processed or Failed to the Inbox to have it done again"))
+                continue
+            log(f"{'would bring' if dry_run else 'bringing'} back {name}: {why}")
+            if dry_run:
+                n += 1
+                continue
+            steps = []
+            if course and not whole:
+                course.mkdir(parents=True, exist_ok=True)  # fails while its disk is not connected, and nobody knows what was corrected there
+            for ext in (".notes.md", ".md", ".srt", ".json"):  # the JSON last: with it the lecture is back
+                now, kept, copied = j.with_name(j.stem + ext), j.with_name(f"{j.stem}.fast{ext}"), course and course / (j.stem + ext)
+                there = now.exists() and now.stat().st_size > 0
+                if whole:
+                    if copied.exists() and (ext == ".json" or not there):
+                        steps.append((now, copied.read_bytes(), copied))
+                    continue
+                if there:  # whole or not, someone may have written in it
+                    steps.append((unique_dest(REPLACED / "stopped" / name.parent, now.name), now.read_bytes(), now))
+                if kept.exists():
+                    steps.append((now, kept))
+            if course and not whole:
+                save_corrected(j.stem, j.parent, course, REPLACED / "stopped" / name.parent)
+            save(*steps)
+            n += 1
+            if not (whole and is_accurate(copy)):   # or its study notes would look older, and be written again
+                os.utime(j)  # a draft from now on: the watchdog counts the days
+        except Exception as e:  # keep going with the other lectures
+            log(f"could not bring back {name}: {e}")
+    if everything:
+        if only and not found:
+            log(f"no lecture of that name is lost: {', '.join(only)}")
+        log(f"{n} lecture(s) {'would come' if dry_run else 'came'} back" + (f"; looked in {TRANSCRIPTS}" if not n else ""))
+        if not dry_run:
+            write_index()
+    return 0
+
+
 def notes_due() -> list[Path]:
     """Accurate transcripts of course lectures (10 min+) without notes, or with notes older than
     the transcript, newest lecture first."""
     due = []
-    for j in TRANSCRIPTS.rglob("*.json"):
-        if j.name.endswith(".fast.json"):
-            continue
-        try:
-            d = json.loads(j.read_text())
-        except (OSError, ValueError):
-            continue
-        cls = draft_class(j, d)
+    for j, d in all_lectures():
         notes = j.with_name(f"{j.stem}.notes.md")
-        if is_accurate(d) and accurate_version(d) >= 3 and class_folder(cls) \
-                and d.get("duration", 0) >= 600 and not d.get("alternate_of") \
-                and (not notes.exists() or notes.stat().st_mtime < j.stat().st_mtime):
-            due.append(j)
+        with contextlib.suppress(OSError, TypeError):  # deleted meanwhile, or not written by Lectern
+            if is_accurate(d) and accurate_version(d) >= 3 and class_folder(draft_class(j, d)) \
+                    and d.get("duration", 0) >= 600 and not d.get("alternate_of") \
+                    and (not notes.exists() or notes.stat().st_mtime < j.stat().st_mtime):
+                due.append(j)
     return sorted(due, key=lambda p: p.stem, reverse=True)
 
 
-def set_notices(lecture: str, found: list[dict]) -> bool:
-    """Replace this lecture's entries in notices.json (notes written again word the same notices
-    differently, so they can't be matched). True if the lecture had none before."""
+def set_notices(lecture: str, found: list[dict]) -> tuple[tuple, bool]:
+    """The step for save() that replaces this lecture's entries in notices.json (notes written again
+    word the same notices differently, so they can't be matched), and whether it had none before."""
     try:
-        known = json.loads(NOTICES.read_text())
-    except (OSError, ValueError):
+        known = [n for n in json.loads(NOTICES.read_text()) if isinstance(n, dict)]
+    except (OSError, ValueError, TypeError):
         known = []
     first = not any(n.get("lecture") == lecture for n in known)
     keep = [n for n in known if n.get("lecture") != lecture]
-    tmp = NOTICES.with_name(f".{NOTICES.name}.{os.getpid()}")
-    tmp.write_text(json.dumps(sorted(keep + found, key=lambda n: n["lecture"], reverse=True), indent=2))
-    tmp.replace(NOTICES)
-    return first
+    return (NOTICES, json.dumps(sorted(keep + found, key=lambda n: str(n.get("lecture")), reverse=True), indent=2)), first
 
 
 def notes_pass(limit: int = NOTES_PER_RUN) -> int:
     """Write <stem>.notes.md for up to limit lectures (notes.py), copy them to the course folder,
     record logistics in notices.json and notify about those from the last NOTICE_DAYS days."""
-    if not NOTES or not Path(CLAUDE_BIN).exists():
+    if not claude_allowed("NOTES") or not Path(CLAUDE_BIN).exists():
         return 0
-    import notes
-    done = 0
-    for j in notes_due()[:limit]:
-        d = json.loads(j.read_text())
-        cls = draft_class(j, d)
-        course = f"{class_folder(cls).parent.name} ({cls})"
-        t0 = time.time()
-        when = re.match(r"\d{4}-\d{2}-\d{2}(?: \d{2}\.\d{2})?", j.stem)
-        label = when[0] if when else j.stem
+    done, due = 0, notes_due()
+    try:
+        failed = dict(json.loads(NOTES_FAILED.read_text()))
+    except (OSError, ValueError, TypeError):
+        failed = {}
+    # One that failed goes to the end, or a lecture Claude can't do would keep the others from theirs.
+    for j in sorted(due, key=lambda j: failed.get(j.stem, 0))[:limit]:
         try:
-            ans = notes.build(d, course, label, lambda system, schema, prompt: claude_json(
-                NOTES_MODEL, system, schema, prompt, NOTES_TIMEOUT, "notes"))
+            write_notes(j)
+            done += 1
         except Exception as e:  # logged out, plan limit, timeout, bad output: try again next run
-            log(f"notes skipped for {j.stem}: {str(e)[:160]}")
+            log(f"notes skipped for {j.stem}: {str(e)[:160] or type(e).__name__}")
+            still_due = {j.stem for j in due}
+            _write_cache_json(NOTES_FAILED, {**{k: at for k, at in failed.items() if k in still_due}, j.stem: int(time.time())})
             break
-        spoken = " ".join(t.get("text", "") for t in d.get("turns") or [])
-        j = rename_lecture(j, auto_name(j.stem, cls, spoken, ans.get("title")))  # the topic goes in the name
-        title = clean_topic(ans.get("title") or "")
-        md = notes.render(ans, course, f"{label}{TOPIC_SEP}{title}" if title else label, f"{j.stem}.md")
-        j.with_name(f"{j.stem}.notes.md").write_text(md)
-        publish(cls, j.stem, j.parent)
-        logistics = ans["logistics"]
-        first = set_notices(j.stem, [{"course": course, "lecture": j.stem, **n} for n in logistics])
-        m = re.match(r"(\d{4}-\d{2}-\d{2})", j.stem)
-        recent = m and (datetime.now() - datetime.strptime(m[1], "%Y-%m-%d")).days <= NOTICE_DAYS
-        for n in logistics[:3] if first and recent else []:  # a lecture's notes redone: no repeat
-            notify(f"{course.split()[0]} lecture: {n['what'][:60]}",
-                   f"{n['when'] + ' · ' if n['when'] else ''}said at {n['at']}: “{n['quote'][:120]}”")
-        log(f"notes for {j.stem}: {len(logistics)} logistics notice(s), {time.time() - t0:.0f}s")
-        done += 1
     return done
+
+
+def write_notes(j: Path) -> None:
+    """The study notes of one lecture. Nothing is renamed or written before the whole answer is there."""
+    import notes
+    d = json.loads(j.read_text())
+    cls = draft_class(j, d)
+    course = f"{class_folder(cls).parent.name} ({cls})"
+    t0 = time.time()
+    when = re.match(r"\d{4}-\d{2}-\d{2}(?: \d{2}\.\d{2})?", j.stem)
+    label = when[0] if when else j.stem
+    ans = notes.build(d, course, label, lambda system, schema, prompt: claude_json(
+        "NOTES", NOTES_MODEL, system, schema, prompt, NOTES_TIMEOUT, "notes"))
+    try:
+        title = clean_topic(ans.get("title") or "")
+        notes.render(ans, course, label, j.name)
+        logistics = [{key: n[key] for key in ("what", "when", "quote", "at")} for n in ans["logistics"]]
+    except (KeyError, TypeError, AttributeError) as e:
+        raise RuntimeError(f"Claude's answer is not complete: {type(e).__name__}: {e}") from e
+    spoken = " ".join(t.get("text", "") for t in d.get("turns") or [])
+    try:
+        j = rename_lecture(j, auto_name(j.stem, cls, spoken, ans.get("title")))  # the topic goes in the name
+    except Exception as e:  # the answer is there, and is not asked for twice
+        if isinstance(e, OSError) and not isinstance(e, PermissionError):  # but with no room for it the next run does it all
+            raise
+        log(f"could not rename {j.stem}: {e}")
+    md = notes.render(ans, course, f"{label}{TOPIC_SEP}{title}" if title else label, f"{j.stem}.md")
+    noticed, first = set_notices(j.stem, [{"course": course, "lecture": j.stem, **n} for n in logistics])
+    save(noticed, *owe_copy(j, cls), (j.with_name(f"{j.stem}.notes.md"), md))  # last: with it the lecture has its notes
+    share(j, cls)
+    m = re.match(r"(\d{4}-\d{2}-\d{2})", j.stem)
+    recent = m and (datetime.now() - datetime.strptime(m[1], "%Y-%m-%d")).days <= NOTICE_DAYS
+    for n in logistics[:3] if first and recent else []:  # a lecture's notes redone: no repeat
+        notify(f"{course.split()[0]} lecture: {n['what'][:60]}",
+               f"{n['when'] + ' · ' if n['when'] else ''}said at {n['at']}: “{n['quote'][:120]}”")
+    log(f"notes for {j.stem}: {len(logistics)} logistics notice(s), {time.time() - t0:.0f}s")
 
 
 def accurate_pass_ran() -> None:
@@ -5449,9 +6463,69 @@ def accurate_pass_ran() -> None:
         log(f"could not write {NIGHT_RAN_PATH.name}: {e}")
 
 
+def saved_setup() -> tuple[dict, float]:
+    """What Set up… saved, and when. Nothing at all where it never did."""
+    import runtime
+    path = Path(os.environ.get("SETUP_FILE") or runtime.app_support() / "setup.json")
+    try:
+        setup = json.loads(path.read_text())
+        return (setup, path.stat().st_mtime) if isinstance(setup, dict) else ({}, 0)
+    except (OSError, ValueError):
+        return {}, 0
+
+
+def setup_is_new() -> bool:
+    """Set up… is still open, or was finished in the last day: the overnight tools may still be on their
+    way, and that is not a failure for the watchdog to report."""
+    setup, at = saved_setup()
+    return bool(setup) and (setup.get("completed") is not True or time.time() - at < 86400)
+
+
+def setup_unanswered() -> bool:
+    """Someone clicked Not now. Lectern fetches the overnight pass's tools once a model is chosen, so until
+    then drafts stand, and a Mac that stays awake at night changes nothing."""
+    import models
+    setup, _at = saved_setup()
+    return (bool(setup) and setup.get("completed") is not True and not setup.get("host")
+            and not models.accurate_id and not overnight_tools_ready())
+
+
+def drafts_only() -> bool:
+    """Fast drafts only, from More settings…: this Mac's night job has no hours, and only that job knows them. The answer is
+    in setup.json, and a GPU host makes it void."""
+    setup, _at = saved_setup()
+    return setup.get("overnight") == "skip" and not setup.get("host")
+
+
+HOTSPOT = "for another network, because this Mac is on a hotspot or in Low Data Mode"
+
+
+def fetch_accurate_model() -> bool:
+    """The overnight model, if it isn't here yet. The worker would fetch it too, but from the start each night, beside
+    Set up…, and to the last byte of the disk. So without the model there is no pass, and this says why."""
+    import models
+    try:
+        if models.accurate_here():
+            return True
+        if not on_limited_network():
+            log("the accurate model is not on this Mac yet; downloading it")
+            models.download_models(overnight_only=True)
+            return True
+        why = f"its model waits {HOTSPOT}"
+    except Exception as e:
+        log(f"accurate model not downloaded: {e}")
+        why = {models.NO_SPACE: "this Mac's disk is too full for its model",
+               models.NO_ANSWER: "its model is not on this Mac yet, and nothing answers"}.get(
+                   models._failure_code(e), "its model could not be downloaded. Details are in the log")
+    log(f"accurate pass skipped: {why}")
+    return False
+
+
 def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
     import models
     import cloud_clients
+    bring_back()
+    names_owed()
     backfill_chapters(False)
     backfill_math(False)
     if not cloud_clients.active("accurate"):  # what one had read of a lecture that is not finished
@@ -5464,38 +6538,64 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
         status = nightly_cloud(audio_dirs, limit, force)
         if force:
             accurate_pass_ran()
-        notes_pass()
+        notes_until_asked(limit)
         return status
     if ACCURATE_HOST:
         status = nightly_remote(audio_dirs, limit)
         notes_pass()
         return status
-    if not VENV_PYTHON.exists():
-        log(f"accurate pass skipped: {VENV_PYTHON} missing (open Lectern, which installs it, or run install-accurate.sh)")
-        return 1
-    done = 0
-    for j in drafts():
+    if setup_unanswered():
+        log("accurate pass skipped: no model is chosen yet. Choose Finish setting up Lectern… in the menu bar.")
+        notes_pass()
+        return 0
+    if not overnight_tools_ready() and on_limited_network():
+        log(f"accurate pass skipped: its tools wait {HOTSPOT}")
+        notes_pass()
+        return 0
+    if not overnight_tools_ready():
+        what = "is not complete" if VENV_PYTHON.exists() else "missing"
+        log(f"accurate pass skipped: {VENV_PYTHON} {what} (open Lectern, which installs it, or run install-accurate.sh)")
+        notes_pass()
+        return 0 if setup_is_new() else 1
+    done, checked = 0, False
+    for j in each_draft(drafts()):
         if limit is not None and done >= limit:
             break
         if not force and not (in_night_window() and on_ac_power()):
             break  # window closed or unplugged: resume next night
-        d = json.loads(j.read_text())
-        audio = find_audio(d, audio_dirs)
+        if not force and rests(j):
+            continue
+        d = read_lecture(j)
+        if d is None:  # renamed, moved or deleted since the run began
+            continue
+        try:
+            audio = find_audio(d, audio_dirs)
+        except Exception as e:
+            log(f"accurate pass: could not look for the audio of {j.stem}: {e}")
+            continue
         if not audio:
             log(f"accurate pass: no audio for {j.stem} ({d.get('source')}), skipping")
             continue
+        awake.hold(force)   # before the model is fetched: a Mac that dozes off downloads nothing
+        if not checked:
+            checked = True
+            if not fetch_accurate_model():
+                break
         try:
+            note_try(j)
             upgrade(j, audio)
+            note_try(j, done=True)
             done += 1
         except Exception as e:
+            _failed.add(j)
             log(f"accurate pass FAILED {j.stem}: {e}")
+    awake.release()
     if done:
         log(f"accurate pass: upgraded {done} transcript(s), {len(drafts())} draft(s) left")
     if done or force:
         accurate_pass_ran()
-    notes_pass()
+    notes_until_asked(limit)
     return 0
-
 
 
 def spoken_tokens(text: str) -> list[str]:
@@ -5624,12 +6724,6 @@ def hear_words(audio: Path) -> list[Word] | None:
         return None
 
 
-def write_json(path: Path, data: dict) -> None:
-    tmp = path.with_name(f".{path.name}.{os.getpid()}")
-    tmp.write_text(json.dumps(data, indent=2))
-    tmp.replace(path)
-
-
 def fill_json_words(d: dict, source: list[Word] | None) -> bool:
     changed = False
     for t in d.get("turns") or []:
@@ -5653,17 +6747,11 @@ def fast_json_path(j: Path) -> Path:
 def backfill_lecture(j: Path, dry_run: bool, hear: bool) -> str:
     """Write word times into one lecture JSON, and into its .fast.json when that file is there.
     Returns kept, filled, or skipped."""
-    try:
-        d = json.loads(j.read_text())
-    except (OSError, ValueError):
-        return "skipped"
-    if "turns" not in d:
+    d = read_lecture(j)
+    if d is None:
         return "skipped"
     fast = fast_json_path(j)
-    try:
-        fd = json.loads(fast.read_text()) if fast.is_file() else None
-    except (OSError, ValueError):
-        fd = None
+    fd = read_lecture(fast)
     if not json_needs_words(d) and not (fd and json_needs_words(fd)):
         return "kept"
 
@@ -5695,48 +6783,39 @@ def backfill_lecture(j: Path, dry_run: bool, hear: bool) -> str:
         log(f"would fill word times for {j.stem} ({how})")
         return "filled"
 
-    changed = fill_json_words(d, source)
-    if changed:
-        write_json(j, d)
-        publish(draft_class(j, d), j.stem, j.parent)
+    steps, cls = [], copied_for(j, d)
     if fd is not None and fill_json_words(fd, source):
-        write_json(fast, fd)
-        changed = True
-    if not changed:
+        steps.append((fast, json.dumps(fd, indent=2), fast))
+    if fill_json_words(d, source):  # with its old date: study notes newer than the transcript stay current
+        steps += [*owe_copy(j, cls), (j, json.dumps(d, indent=2), j)]
+    if not steps:
         return "kept"
+    save(*steps)
+    share(j, cls)
     log(f"word times for {j.stem} ({how})")
     return "filled"
 
 
 def backfill_words_all(dry_run: bool, limit: int | None, hear: bool) -> int:
     """Fill missing `words` on transcripts already on disk so click-a-word seek can use them."""
-    found = []
-    for j in TRANSCRIPTS.rglob("*.json"):
-        if j.name.endswith(".fast.json"):
-            continue
-        found.append(j)
     filled = kept = skipped = 0
     todo = 0
-    for j in sorted(found, key=lambda p: p.stem, reverse=True):
+    needy = []
+    for j, d in all_lectures():
+        fast = read_lecture(fast_json_path(j))
+        if json_needs_words(d) or fast and json_needs_words(fast):
+            needy.append(j)
+        else:
+            kept += 1
+    for j in sorted(needy, key=lambda p: p.stem, reverse=True):
         if limit is not None and todo >= limit:
             break
-        try:
-            d = json.loads(j.read_text())
-        except (OSError, ValueError):
-            skipped += 1
-            continue
-        fast = fast_json_path(j)
-        needs = json_needs_words(d)
-        if not needs and fast.is_file():
-            try:
-                needs = json_needs_words(json.loads(fast.read_text()))
-            except (OSError, ValueError):
-                needs = False
-        if not needs:
-            kept += 1
-            continue
         todo += 1
-        result = backfill_lecture(j, dry_run, hear)
+        try:
+            result = backfill_lecture(j, dry_run, hear)
+        except Exception as e:  # keep going with the other lectures
+            log(f"word times FAILED for {j.stem}: {e}")
+            result = "skipped"
         if result == "filled":
             filled += 1
         elif result == "kept":
@@ -5837,6 +6916,307 @@ def backfill_selftest() -> int:
     return 0
 
 
+def downloads_selftest() -> int:
+    """Model downloads against a local server that cuts connections, and what the Inbox does without a model."""
+    import http.server
+    import io
+    import threading
+    import urllib.request
+    import models
+    problems: list[str] = []
+
+    def check(name: str, got, want) -> None:
+        if got != want:
+            problems.append(f"{name}: expected {want!r}, got {got!r}")
+
+    body, asked, cut, damaged, refused = os.urandom(300_000), [], [], [], []
+    names = ("cohere_encoder_v3.mlmodelc/coremldata.bin", "cohere_encoder_v3.mlmodelc/weights/weight.bin",
+             "cohere_decoder_cache_external_v5_int8.mlmodelc/coremldata.bin", "cohere_cross_kv.mlmodelc/coremldata.bin",
+             "vocab.json", "cohere_alignment_head.mlmodelc/coremldata.bin", "alignment_tokenizer.json")
+
+    class Server(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_args) -> None:
+            pass
+
+        def do_GET(self) -> None:
+            start = int((self.headers.get("Range") or "bytes=0-").split("=")[1].split("-")[0])
+            data = body[start:]
+            if refused:
+                return self.send_error(403)
+            if "/tree/" in self.path:
+                lfs = {"oid": hashlib.sha256(body).hexdigest()}
+                data = json.dumps([{"type": "file", "path": f"q8/{n}", "size": len(body), "lfs": lfs} for n in names]).encode()
+            else:
+                asked.append(start)
+            self.send_response(206 if start else 200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data[:cut.pop()] if cut and "/tree/" not in self.path
+                             else bytes(len(data)) if damaged and "/tree/" not in self.path else data)
+
+    def attempt() -> str:
+        try:
+            cohere_model_dir("2.0-nano")
+            return ""
+        except ModelUnavailable as e:
+            return str(e)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    real_open, real_log = urllib.request.urlopen, log
+    saved = {k: os.environ.get(k) for k in ("FLUIDAUDIO_MODELS", "HUGGINGFACE_HUB_CACHE", "VENV_PYTHON")}
+    big_file, models.BIG_FILE = models.BIG_FILE, 1000
+    globals()["log"] = lambda _msg: None
+    urllib.request.urlopen = lambda req, timeout=None: real_open(urllib.request.Request(
+        req.full_url.replace("https://huggingface.co", f"http://127.0.0.1:{server.server_port}"),
+        headers=dict(req.headers)), timeout=timeout)
+    with tempfile.TemporaryDirectory(prefix="downloads-") as tmp:
+        root = Path(tmp)
+        os.environ.update(FLUIDAUDIO_MODELS=str(root / "fluid"), HUGGINGFACE_HUB_CACHE=str(root / "hub"))
+        folder = root / "fluid/cohere-transcribe-2.0-nano/q8"
+        weights = folder / names[1]
+        try:
+            cut.append(100_000)
+            check("a cut download is noticed", "100000 of 300000" in attempt(), True)
+            check("half a model is not ready", models.fast_ready("cohere-nano"), False)
+            asked.clear()
+            check("the next try works", attempt(), "")
+            check("and continues where it stopped", asked[0], 100_000)
+            check("then the model is ready", models.fast_ready("cohere-nano"), True)
+            check("with whole files", {(folder / n).read_bytes() == body for n in names}, {True})
+            asked.clear()
+            attempt()
+            check("a finished model asks for nothing", asked, [])
+            (folder / models.DOWNLOADING).touch()
+            weights.unlink()
+            check("stopped between two files is not ready", models.fast_ready("cohere-nano"), False)
+            damaged.append(True)
+            check("damaged bytes are refused", ("damaged" in attempt(), weights.exists()), (True, False))
+            damaged.clear()
+            real_usage, real_copy = shutil.disk_usage, shutil.copyfileobj
+            half = weights.with_name("weight.bin.part")
+
+            def fills_up(source, target, *_size) -> None:
+                target.write(source.read(1000))
+                raise OSError(errno.ENOSPC, "No space left on device")
+
+            try:
+                asked.clear()
+                shutil.disk_usage = lambda _path: real_usage("/")._replace(free=400_000_000)
+                check("without room nothing is fetched", ("no room" in attempt(), asked), (True, []))
+                os.environ["ROOM_CHECKED"] = "1"
+                shutil.copyfileobj = fills_up
+                check("a disk that fills up gets its room back", ("No space left" in attempt(), asked, half.exists()), (True, [0], False))
+            finally:
+                shutil.disk_usage, shutil.copyfileobj = real_usage, real_copy
+                os.environ.pop("ROOM_CHECKED", None)
+            with models.download_lock():
+                second = threading.Thread(target=attempt)
+                second.start()
+                second.join(0.3)
+                check("a second download waits", (second.is_alive(), weights.exists()), (True, False))
+            second.join(20)
+            check("and then finishes", models.fast_ready("cohere-nano"), True)
+            blobs = [models.hf_repo_dir(f"CohereLabs/cohere-transcribe-2.0{x}") / "blobs" for x in ("", "-nano")]
+            for b in blobs:
+                b.mkdir(parents=True)
+                (b / "w.part").touch()
+            models._drop_unfinished("CohereLabs/cohere-transcribe-2.0-nano")
+            check("only the other model's leftovers go", [(b / "w.part").exists() for b in blobs], [False, True])
+            # The overnight model. The stand-in for huggingface_hub links the weights it finds.
+            home = models.hf_repo_dir("CohereLabs/cohere-transcribe-2.0-nano")
+            (root / "python").write_text(f"#!/bin/zsh -f\nmkdir -p '{home}/snapshots/a' && cd '{home}/snapshots/a' && "
+                                         f"print '{{}}' > config.json && ln -sf ../../blobs/{hashlib.sha256(body).hexdigest()} "
+                                         "model.safetensors\n")
+            (root / "python").chmod(0o755)
+            os.environ["VENV_PYTHON"] = str(root / "python")
+
+            def overnight(namer: bool = False) -> dict:
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    return models.download_models("cohere-nano", "cohere-nano", overnight_only=True, namer=namer)
+
+            weights.unlink()
+            (folder / models.DOWNLOADING).touch()
+            asked.clear()
+            cut.append(100_000)
+            try:
+                overnight()
+                stopped = ""
+            except Exception as e:  # models.py raises the class of its own copy of this module
+                stopped = type(e).__name__
+            check("cut overnight weights are noticed", stopped, "ModelUnavailable")
+            check("the overnight weights are continued", (overnight()["accurate_ready"], asked), (True, [0, 100_000]))
+            check("and the draft model is left alone", weights.exists(), False)
+            asked.clear()
+            cut.append(100_000)
+            check("a cut naming model stops nothing", (overnight(namer=True)["accurate_ready"], asked), (True, [0]))
+            asked.clear()
+            overnight()
+            check("and goes on at the next launch", asked, [100_000])
+            import namer
+            named = models.hf_repo_dir(namer.REPO)
+            (named / "snapshots/a").mkdir(parents=True)
+            (named / "snapshots/a/model.safetensors").write_bytes(bytes(1_000_001))
+            (named / "blobs/old.part").touch()
+            overnight()
+            check("or is dropped when a lecture was faster", (named / "blobs/old.part").exists(), False)
+            stale = home / "blobs/replaced.part"
+            stale.touch()
+            overnight()
+            check("nothing unfinished stays beside a finished model", stale.exists(), False)
+            stale.touch()
+            (home / "snapshots/a/model.safetensors").unlink()
+            overnight()
+            check("nor what the server has replaced", stale.exists(), False)
+            real_models = models.accurate_here, models.download_models, on_limited_network
+            said: list[str] = []
+
+            def night(error: Exception | None, limited: bool = False) -> tuple[bool, str]:
+                def fetch(**_kw):
+                    if error:
+                        raise error
+                models.accurate_here, models.download_models = lambda: False, fetch
+                globals()["on_limited_network"], globals()["log"] = lambda: limited, said.append
+                try:
+                    return fetch_accurate_model(), said[-1]
+                finally:
+                    models.accurate_here, models.download_models, globals()["on_limited_network"] = real_models
+                    globals()["log"] = lambda _msg: None
+
+            check("a night without room for the model", night(OSError(errno.ENOSPC, "no room")),
+                  (False, "accurate pass skipped: this Mac's disk is too full for its model"))
+            check("a night without the model for another reason", night(ModelUnavailable("offline"))[0], False)
+            check("a night on a hotspot", night(None, limited=True), (False, f"accurate pass skipped: its model waits {HOTSPOT}"))
+            check("a night with the model", night(None)[0], True)
+            full = ModelUnavailable("full")
+            full.__cause__ = OSError(errno.ENOSPC, "No space left on device")
+            check("a full disk is named", models._failure_code(full), models.NO_SPACE)
+            refused.append(True)
+            check("a server that refuses is not a missing network", models._failure_code(ModelUnavailable("refused")), 1)
+            refused.clear()
+
+            # While the speech tool fetches a model by itself, no other download runs.
+            def alone(*ready: bool) -> bool:
+                """Whether another download would have to wait. `ready`: what each look at the model finds."""
+                answers = list(ready)
+                with with_model(lambda _models: answers.pop(0), 0):
+                    with (models.fluidaudio_models_dir() / ".lectern-download.lock").open("w") as other:
+                        try:
+                            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        except BlockingIOError:
+                            return True
+                        return False
+
+            check("a missing model is fetched alone", (alone(False, False), alone(True), alone(False, True)), (True, False, False))
+            tried: list[str] = []
+            try:
+                with with_model(lambda _models: False, 10**12):
+                    tried.append("started")
+            except ModelUnavailable as e:
+                tried.append(models._failure_code(e))
+            check("a model the disk has no room for is not fetched at all", tried, [models.NO_SPACE])
+            server.shutdown()
+            server.server_close()
+            check("no network is noticed", bool(attempt()), True)
+            check("and named", models._failure_code(ModelUnavailable("offline")), models.NO_ANSWER)
+        finally:
+            urllib.request.urlopen, globals()["log"], models.BIG_FILE = real_open, real_log, big_file
+            for k, v in saved.items():
+                os.environ.pop(k, None) if v is None else os.environ.update({k: v})
+
+        # A whole run: no model leaves the lecture in the Inbox, anything else goes to Failed.
+        fakes, inbox = root / "bin", root / "Library/Mobile Documents/com~apple~CloudDocs/Meetings/Inbox"
+        fakes.mkdir()
+        inbox.mkdir(parents=True)
+        with wave.open(str(root / "quiet.wav"), "wb") as wav:
+            wav.setparams((1, 2, 16000, 0, "NONE", ""))
+            wav.writeframes(bytes(32000))
+        # Without its model the speech tool ends with 0 after `transcribe`, and with 1 after `process`.
+        for name, line in (("ffmpeg", f"cp '{root}/quiet.wav' \"${{@[-1]}}\""), ("ffprobe", "print 1"),
+                           ("osascript", ":"), ("launchctl", ":"),
+                           ("speech", f"print $1 >> '{root}/calls'; grep -c '^blocked' '{root}/caches/meeting-transcriber.status' "
+                                      f"> '{root}/blocked'; cat '{root}/says' >&2; [[ $1 == transcribe ]]")):
+            (fakes / name).write_text(f"#!/bin/zsh -f\n{line}\n")
+            (fakes / name).chmod(0o755)
+        env = os.environ | {
+            "HOME": str(root), "SETUP_FILE": str(root / "setup.json"), "CLOUD_CLIENTS": str(root / "clients.json"),
+            "VENV_PYTHON": str(root / "no-venv/bin/python"), "https_proxy": "http://127.0.0.1:9",  # no network
+            "PATH": f"{fakes}:/usr/bin:/bin", "MEETINGS_DIR": str(inbox.parent), "CACHES_DIR": str(root / "caches"),
+            "FFMPEG": str(fakes / "ffmpeg"), "FFPROBE": str(fakes / "ffprobe"), "FLUIDAUDIO_BIN": str(fakes / "speech"),
+            "FLUIDAUDIO_MODELS": str(root / "none"), "MODEL_CONFIG": str(root / "choice.json"), "MODEL_FAST": "v2",
+            "LECTERN_SUPPORT": str(root / "support"), "SETTLE_SECONDS": "0", "TRANSCRIBE_WHEN": "soon", "ONLY_ON_AC": "0"}
+        offline = "ERROR: Error Domain=NSURLErrorDomain Code=-1009 \"offline\""
+        waits = ("The speech model is not on this Mac yet, so recordings wait in the Inbox. "
+                 "Lectern needs the internet once to download it.")
+        full = "Error Domain=NSPOSIXErrorDomain Code=28 \"No space left on device\""
+        no_list = "Error Domain=NSCocoaErrorDomain Code=3840 \"JSON text did not start with array or object\""
+        labels = root / "none/speaker-diarization"
+        model = root / "none" / models.FAST_DIRS["v2"] / "Encoder.mlmodelc/coremldata.bin"
+
+        def put(path: Path) -> None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+
+        def whole_run(*args: str) -> tuple[str, list[str]]:
+            """What the run printed, and the lines of the status file."""
+            (root / "calls").write_text("")
+            done = subprocess.run([sys.executable, __file__, *args], env=env, capture_output=True, text=True, timeout=60)
+            status = root / "caches/meeting-transcriber.status"
+            return done.stdout + done.stderr, status.read_text().splitlines() if status.exists() else []
+
+        for name, says, tool, left, failed, note in (
+                ("no speaker labels", offline, ["process"], ["a.m4a"], [], [f"blocked {waits}"]),
+                ("no speech model", offline, ["transcribe"], ["a.m4a"], [], [f"blocked {waits}"]),
+                ("an answer that is no file list", no_list, ["transcribe"], ["a.m4a"], [], [f"blocked {waits}"]),
+                ("no room for it", full, ["transcribe"], ["a.m4a"], [],
+                 [f"blocked {waits.split('. ')[0]}. This Mac's disk is too full to download it."]),
+                ("a model with a damaged file", no_list, ["transcribe"], [], ["a.m4a"], []),
+                ("nobody spoke", "ERROR: noSpeechDetected", ["transcribe"], [], ["a.m4a"], [])):
+            if tool == ["transcribe"]:
+                for part in models.PYANNOTE_NEEDED:
+                    put(labels / part / "coremldata.bin" if part.endswith(".mlmodelc") else labels / part)
+            if failed:
+                put(model)
+                shutil.rmtree(inbox.parent / "Failed", ignore_errors=True)
+            (inbox / "a.m4a").write_bytes(b"x")
+            (root / "says").write_text(says)
+            said, status = whole_run()
+            check(f"{name}: where the recording is", ([p.name for p in inbox.iterdir()], [p.name for p in (inbox.parent / "Failed").glob("*")]),
+                  (left, failed))
+            check(f"{name}: what ran", (root / "calls").read_text().split(), tool)
+            check(f"{name}: what the status says", [ln for ln in status if ln.startswith("blocked ")], note)
+            check(f"{name}: no word about the night", "accurate off" in status, False)
+        # The model arrives after a run that had to wait for it.
+        shutil.rmtree(model.parents[1])
+        (inbox / "a.m4a").write_bytes(b"x")
+        (root / "says").write_text(offline)
+        whole_run()
+        put(model)
+        (root / "says").write_text("ERROR: noSpeechDetected")
+        whole_run()
+        check("the reason is gone before the first lecture is through", (root / "blocked").read_text().strip(), "0")
+        check("a disk that is full with every model here", str(command_failed([str(FLUIDAUDIO), "process"], subprocess.CompletedProcess(
+            [], 1, "", full)).__cause__), "[Errno 28] No space left on device")
+        (root / "setup.json").write_text('{"completed": false}')
+        check("after Not now, drafts are not late", "accurate off" in whole_run()[1], True)
+        check("and the overnight pass says what is missing", "no model is chosen yet" in whole_run("--nightly", "--force")[0], True)
+        (root / "setup.json").write_text('{"completed": true}')
+        check("with a model chosen they are, and wait for it", [ln for ln in whole_run()[1] if ln.startswith("accurate")], ["accurate waits"])
+        for setup, word in (('"overnight": "skip"', "accurate off"), ('"overnight": "skip", "host": "me@gpu-box"', "accurate waits"),
+                            ('"overnight": "wake"', "accurate waits")):
+            (root / "setup.json").write_text('{"completed": true, ' + setup + "}")
+            check(f"what the night is for with {setup}", [ln for ln in whole_run()[1] if ln.startswith("accurate")], [word])
+        inbox.chmod(0)
+        blocked = [ln for ln in whole_run()[1] if ln.startswith("blocked ")]
+        inbox.chmod(0o755)
+        check("a folder macOS keeps closed is named", (len(blocked), "transcriber open iCloud Drive/Meetings. In" in "".join(blocked)), (1, True))
+    if problems:
+        print("FAILED: " + "; ".join(problems))
+        return 1
+    print("OK")
+    return 0
+
+
 def capture_selftest() -> int:
     """Sidecar beside a recording → the capture object the transcript JSON keeps."""
     problems: list[str] = []
@@ -5861,8 +7241,7 @@ def capture_selftest() -> int:
             problems.append(f"silent spans: {got['silent_spans']}")
         dest = Path(tmp) / "Processed" / "lecture.m4a"
         dest.parent.mkdir()
-        shutil.move(audio, dest)
-        move_capture(audio, dest)
+        save(*recording_moves(audio, dest))
         if not capture_sidecar(dest).is_file() or capture_sidecar(audio).exists():
             problems.append("sidecar did not move with the audio")
         capture_sidecar(dest).write_text(json.dumps({
@@ -6096,6 +7475,10 @@ def accurate_selftest() -> int:
             files[-1].write_text(json.dumps({"model": "m", "turns": [
                 {"speaker": "Speaker 1", "start": 2.0, "end": 3.5, "text": "Take both limits.", "kept_draft": False}]}))
 
+    def next_run(force: bool = False) -> None:
+        _failed.clear()
+        nightly_cloud([], None, force)
+
     with tempfile.TemporaryDirectory(prefix="lectern-accurate-") as tmp:
         root = Path(tmp)
         real_client = {name: getattr(cloud_clients, name) for name in ("active", "transcribe_text", "check_key")}
@@ -6226,7 +7609,7 @@ def accurate_selftest() -> int:
                     ("nothing only there", [talk] * 12 + ["Okay."] * 18, lambda start: talk if start < 360 else "", (None, "accurate"))):
                 lecture(*draft)
                 asked.clear()
-                nightly_cloud([], None)
+                next_run()
                 check(f"a client that hears {what}", (want[0] and len(asked), json.loads(j.read_text())["status"]), want)
             lecture(talk)
             hears = silent
@@ -6237,13 +7620,13 @@ def accurate_selftest() -> int:
                     late["rest"]["until"] -= days * 86400
                     kept.write_text(json.dumps(late))
                 asked.clear()
-                nightly_cloud([], None, force)
+                next_run(force)
                 again.append(len(asked))
             check("it is asked again when told to, or after a day, then two", again, [10, 0, 10, 0, 10])
             check("and its answers are not kept", len(json.loads(kept.read_text())), 1)
             client = {**client, "model": "another"}
             asked.clear()
-            nightly_cloud([], None)
+            next_run()
             check("another model is asked at once", len(asked), 10)
             # Requests that fail in between: no answer is paid for twice, and only useless ones make it rest.
             paid, runs = [], []
@@ -6251,17 +7634,17 @@ def accurate_selftest() -> int:
             lecture(talk)
             for _ in range(4):
                 asked.clear()
-                nightly_cloud([], None)
+                next_run()
                 runs.append(len(asked) > 0)
             check("answers that say nothing, between errors: paid twice, and the runs that ask", (len(paid) - len(set(paid)), runs),
                   (0, [True, True, False, False]))
             lecture(talk)
             fails = lambda _start: len(asked) > 1
             asked.clear()
-            nightly_cloud([], None)
+            next_run()
             check("one such answer, and then only errors", (len(asked), len(json.loads(kept.read_text()))), (11, 1))
             hears, fails = (lambda _start: talk), (lambda _start: False)
-            nightly_cloud([], None)
+            next_run()
             check("is no reason to rest", json.loads(j.read_text())["status"], "accurate")
             # Neither is most of the lecture, but together they are. It rests if it is more for the answers.
             for error_in, good_in, rests in ((2, 10, False), (4, 5, True)):
@@ -6269,12 +7652,12 @@ def accurate_selftest() -> int:
                 asked.clear()
                 fails = lambda _start: len(asked) % error_in == 1
                 hears = lambda _start: "" if len(asked) % good_in else talk
-                nightly_cloud([], None)
+                next_run()
                 check(f"an error in one of {error_in} requests and what was said in one of {good_in}: requests, status, rests",
                       (len(asked) < 45, json.loads(j.read_text())["status"], "rest" in json.loads(kept.read_text())), (True, "draft", rests))
             fails, hears = (lambda _start: False), lambda start: f"{start:.0f} is where we take both limits, and so the answer is five, as you see here."
             lecture(talk)
-            nightly_cloud([], None)
+            next_run()
             at = [int(n) for t in json.loads(j.read_text())["turns"] for n in re.findall(r"(\d+) is where", t["text"])]
             check("what it heard is where it was said", (len(at) > 20, at), (True, sorted(at)))
             check("two classes can have a lecture of one name", len({answers_file(TRANSCRIPTS / cls / "Lecture 5.json") for cls in ("Calc", "Physics")}), 2)
@@ -6292,13 +7675,13 @@ def accurate_selftest() -> int:
             CLOUD_ANSWERS.mkdir(exist_ok=True)
             (CLOUD_ANSWERS / "deleted.json").write_text("{}")
             spans.clear(), asked.clear()
-            nightly_cloud([], None)
+            next_run()
             check("nothing is decoded for a refused key", (spans, asked), ([], []))
             check("a deleted lecture's answers are forgotten", list(CLOUD_ANSWERS.iterdir()), [])
             fails, error, status, runs = lambda _start: len(asked) > 2, cloud_clients.Unavailable, "ok", []
             for _ in range(3):
                 asked.clear()
-                nightly_cloud([], None)
+                next_run()
                 runs.append(("".join("D" if is_draft(json.loads(x.read_text())) else "A" for x in (j, later)), asked[:2]))
                 for kept in CLOUD_ANSWERS.glob("*.json"):  # the clock of a file system can be coarse
                     os.utime(kept, (len(runs) * (1 if kept == answers_file(j) else 2),) * 2)
@@ -6749,10 +8132,12 @@ def pending_files() -> tuple[list[Path], float]:
 
 
 def kick_accurate_pass() -> None:
-    """Start the nightly agent now (a no-op while it is running: that run picks the new drafts
-    up), so with ACCURATE_HOST or a cloud client a new draft goes out within a minute, not at
+    """Start the nightly agent now (a no-op while it is running: that run sees ASKED_PATH and picks the
+    new drafts up), so with ACCURATE_HOST or a cloud client a new draft goes out within a minute, not at
     the next 30-minute run. Without either, the nightly run just returns outside its night window."""
     user = os.environ.get("USER") or Path.home().name
+    with contextlib.suppress(OSError):
+        ASKED_PATH.touch()
     subprocess.run(["launchctl", "kickstart", f"gui/{os.getuid()}/com.{user}.meeting-transcriber.nightly"],
                    capture_output=True)
 
@@ -6764,19 +8149,7 @@ def lecture_pass(d: dict) -> str:
 
 def index_lectures() -> list[dict]:
     """Current lectures for Transcripts/index.json. .fast.json is left out."""
-    found: list[tuple[str, Path, dict]] = []
-    if not TRANSCRIPTS.is_dir():
-        return []
-    for j in TRANSCRIPTS.rglob("*.json"):
-        if j.name in ("index.json",) or j.name.endswith(".fast.json") or j.name.startswith("."):
-            continue
-        try:
-            d = json.loads(j.read_text())
-        except (OSError, ValueError):
-            continue
-        if not isinstance(d, dict) or "turns" not in d:
-            continue
-        found.append((j.stem, j, d))
+    found = [(j.stem, j, d) for j, d in all_lectures() if j != TRANSCRIPTS / "index.json"]
     dated = [x for x in found if re.match(r"^\d{4}-\d{2}-\d{2}", x[0])]
     rest = [x for x in found if not re.match(r"^\d{4}-\d{2}-\d{2}", x[0])]
     dated.sort(key=lambda x: x[0], reverse=True)
@@ -6786,6 +8159,10 @@ def index_lectures() -> list[dict]:
         cls = d.get("class") or (j.parent.name if j.parent != TRANSCRIPTS else None)
         quality = d.get("quality") if isinstance(d.get("quality"), dict) else {}
         rel = lambda p: str(p.relative_to(TRANSCRIPTS)) if p.exists() else None
+        try:
+            updated = int(j.stat().st_mtime)
+        except OSError:  # deleted or renamed meanwhile
+            continue
         entry = {
             "stem": stem,
             "class": cls,
@@ -6796,7 +8173,7 @@ def index_lectures() -> list[dict]:
             "quality": quality.get("rating"),
             "unsorted": not cls,
             "alternate_of": d.get("alternate_of"),
-            "updated": int(j.stat().st_mtime),
+            "updated": updated,
         }
         if isinstance(d.get("id"), str) and d["id"].strip():
             entry["id"] = d["id"]
@@ -6809,6 +8186,9 @@ def write_index() -> None:
     Other tools read this instead of walking folders. Extra keys already in the file stay."""
     try:
         TRANSCRIPTS.mkdir(parents=True, exist_ok=True)
+        # macOS can refuse to list the folder and still let us write into it. rglob() in index_lectures() keeps
+        # quiet about that, and the catalog would lose every lecture. This raises, and the old catalog stays.
+        os.scandir(TRANSCRIPTS).close()
         path = TRANSCRIPTS / "index.json"
         try:
             previous = json.loads(path.read_text()) if path.is_file() else {}
@@ -6826,15 +8206,41 @@ def write_index() -> None:
         log(f"could not write {TRANSCRIPTS / 'index.json'}: {e}")
 
 
-def write_status() -> None:
+def reason_so_far() -> str:
+    """Why the last run left recordings in the Inbox. A run that may not transcribe now, on battery or by day, tries
+    nothing, so the reason stays as long as recordings wait and the model has not come."""
+    import models
+    try:
+        said = next((ln[len("blocked "):] for ln in STATUS_PATH.read_text().splitlines() if ln.startswith("blocked ")), "")
+    except OSError:
+        return ""
+    if said.startswith("The speech model is not on this Mac yet"):
+        holds = bool(models.download_status(draft_only=True)["missing"])
+    else:   # write_status finds out for itself what macOS keeps closed
+        holds = said.startswith("This Mac's disk is too full")
+    return said if holds and any(p.suffix.lower() in AUDIO_EXTS for p in inbox_entries()) else ""
+
+
+def write_status(blocked: str = "") -> None:
     """Snapshot for watchdog.sh (plain zsh under launchd, which macOS doesn't let into iCloud
     Drive): what still sits in the Inbox and which transcripts are still drafts. Lines are
     "inbox <arrived> <name>" and "draft <written> <seconds of audio> <name>", times in epoch
-    seconds. The importer keeps each memo's own dates, so arrival is the inode change time."""
+    seconds. The importer keeps each memo's own dates, so arrival is the inode change time.
+    "blocked <sentence>" says why nothing can be transcribed right now."""
     try:
         lines = [f"# {datetime.now():%Y-%m-%d %H:%M:%S} transcribe_meetings.py, read by watchdog.sh"]
-        candidates = sorted(INBOX.iterdir())
-        candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
+        try:
+            candidates = sorted(INBOX.iterdir())
+            candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
+        except PermissionError:
+            candidates = []
+            cloud = Path.home() / "Library/Mobile Documents/com~apple~CloudDocs"
+            folder, python = (str(p).replace(str(cloud), "iCloud Drive").replace(str(Path.home()), "~")
+                              for p in (MEETINGS_DIR, sys.executable))
+            blocked = (f"macOS does not let the transcriber open {folder}. In System Settings → Privacy & Security → "
+                       f"Full Disk Access, click +, press Command-Shift-G, paste {python}, press Return and click Open.")
+        if blocked:
+            lines.append(f"blocked {blocked}")
         for p in candidates:
             name = p.name[1:-len(".icloud")] if p.name.startswith(".") and p.name.endswith(".icloud") \
                 else p.name
@@ -6842,15 +8248,17 @@ def write_status() -> None:
                 continue
             lines.append(f"inbox {p.stat().st_ctime:.0f} {p.relative_to(INBOX).with_name(name)}")
         for j in drafts():
-            duration = json.loads(j.read_text()).get("duration") or 0
+            duration = (read_lecture(j) or {}).get("duration") or 0
             lines.append(f"draft {j.stat().st_mtime:.0f} {duration:.0f} {j.relative_to(TRANSCRIPTS)}")
         import models
         import cloud_clients
         client = cloud_clients.active("accurate")
         if client:
             lines.append(f"accurate on {cloud_clients.client_label(client)}")
-        elif models.accurate_id == "off":
+        elif models.accurate_id == "off" or not ACCURATE_HOST and (setup_unanswered() or drafts_only()):
             lines.append("accurate off")
+        elif not (overnight_tools_ready() and models.accurate_here()):
+            lines.append("accurate waits")  # for its tools or its model, unless another machine does it
         tmp = STATUS_PATH.with_name(f".{STATUS_PATH.name}.{os.getpid()}")
         tmp.write_text("\n".join(lines) + "\n")
         tmp.replace(STATUS_PATH)
@@ -7280,7 +8688,7 @@ def transfer_selftest() -> int:
 
 def transfer_cli(argv: list[str]) -> int:
     """--preview-import / --import-inbox: scan an export without running the models."""
-    source, pairings, preview_only, to_inbox = "auto", None, False, False
+    source, pairings, preview_only, to_inbox, later = "auto", None, False, False, False
     paths: list[Path] = []
     args = list(argv)
     while args:
@@ -7295,6 +8703,8 @@ def transfer_cli(argv: list[str]) -> int:
             preview_only = True
         elif a == "--import-inbox":
             to_inbox = True
+        elif a == "--later":  # nobody has chosen where lectures go: the texts wait in the Inbox like recordings, and move with it
+            later = True
         elif a == "--no-notify":
             continue
         elif a.startswith("--"):
@@ -7304,50 +8714,71 @@ def transfer_cli(argv: list[str]) -> int:
     if not paths:
         log("preview or import needs a folder, zip, or files")
         return 1
-    if preview_only:
-        plan = import_transfer.preview(paths, source)
-        import_transfer.apply_pairings(plan, pairings)
-        print(json.dumps(plan, indent=2))
-        return 0
-    INBOX.mkdir(parents=True, exist_ok=True)
-    report = import_transfer.import_to_inbox(paths, INBOX, source, pairings)
-    for job in pending_import_jobs():
-        try:
-            process_import_job(job)
-        except Exception as e:
-            log(f"FAILED text import {job.name}: {e}")
+    # The app reads what is printed as one report, so what is logged on the way goes to stderr.
+    sys.stdout.flush()
+    printed = os.dup(1)
+    os.dup2(2, 1)
+    try:
+        if preview_only:
+            report = import_transfer.apply_pairings(import_transfer.preview(paths, source), pairings)
+        else:
+            finish_saves()
+            report = import_transfer.import_to_inbox(paths, INBOX, source, pairings)
+            for job in [] if later else pending_import_jobs():
+                try:
+                    process_import_job(job)
+                except Exception as e:
+                    log(f"FAILED text import {job.name}: {e}")
+                    row = next((row for row in report["landed"] if row.get("job") == str(job)), None)
+                    if row:
+                        report["landed"].remove(row)
+                    title = row["title"] if row else job.name[:-len(import_transfer.IMPORT_JOB_SUFFIX)]
+                    report["failed"].append({"title": title, "why": str(e), "moved": not job.exists()})
+    finally:
+        sys.stdout.flush()
+        os.dup2(printed, 1)
+        os.close(printed)
     print(json.dumps(report, indent=2))
     return 0
 
 
-def expand_import_paths(files: list[Path], source: str) -> tuple[list[Path], list[dict]]:
-    """Folders and zips become lecture audio files plus text-only rows."""
-    audio, texts = [], []
+def expand_import_paths(files: list[Path], source: str) -> tuple[list[Path], list[dict], list[Path]]:
+    """Folders and zips become lecture audio files, text-only rows, and import jobs in the Inbox. What is only
+    unpacked for the moment, or needs another name to keep its transcript, is copied there first."""
+    audio, texts, jobs = [], [], []
     bundles = [p for p in files if p.is_dir() or p.suffix.lower() == ".zip"]
     plain = [p for p in files if p not in bundles]
-    if bundles:
-        plan = import_transfer.preview(bundles, source)
+    with import_transfer.Export(bundles) as export:
+        plan = import_transfer.make_plan(export, source)
         for lec in plan["lectures"]:
-            if lec.get("skip"):
-                continue
-            if lec.get("audio"):
+            here = INBOX in Path(lec["audio"] or lec["transcript"]).parents
+            if export.unpacked(lec["audio"] or lec["transcript"]) or not here and not import_transfer.keeps_names(lec):
+                try:
+                    row = import_transfer.land(lec, INBOX, source)
+                except OSError as e:  # the others go on
+                    why = f"{lec['title']}: could not be copied into the Inbox: {e.strerror or e}"
+                    log(f"FAILED {why}")
+                    notify("Lecture import failed", why)
+                    continue
+                audio += [Path(row["audio"])] if row["audio"] else []
+                jobs += [Path(row["job"])] if row.get("job") else []
+            elif lec["audio"]:
                 audio.append(Path(lec["audio"]))
-            elif lec.get("transcript"):
-                texts.append(lec)
-        for item in plan.get("unmatched") or []:
-            log(f"unmatched {item['kind']}: {item['name']}")
+            else:
+                texts.append({**lec, "title": import_transfer.dated_title(lec)})
+        for item in plan["unmatched"]:
+            log(f"unmatched {item['kind']}: {item['name']}" + (f" ({item['why']})" if item.get("why") else ""))
+    sounds = [p for p in plain if p.suffix.lower() in AUDIO_EXTS]
+    audio += sounds
+    theirs = {text for p in sounds for text in find_companions(p)}  # comes with its recording
     for p in plain:
-        if p.suffix.lower() in AUDIO_EXTS:
-            audio.append(p)
-        elif import_transfer.is_companion(p) and not any(
-            import_transfer.pair_key(p) == import_transfer.pair_key(a) for a in audio
-        ):
-            texts.append({"title": import_transfer.split_title(p.stem)[0],
-                          "transcript": str(p), "summary": None, "source": source,
-                          "extras": []})
-        elif p.suffix.lower() not in AUDIO_EXTS:
+        if p in sounds or p in theirs:
+            continue
+        if import_transfer.is_companion(p):
+            texts.append({"title": None, "transcript": str(p), "summary": None, "source": source, "extras": []})
+        else:
             audio.append(p)  # keep the old error path for unknown files
-    return audio, texts
+    return audio, texts, jobs
 
 
 def questions_selftest() -> int:
@@ -7519,6 +8950,8 @@ def main() -> int:
         return questions_selftest()
     if "--selftest-backfill-words" in sys.argv:
         return backfill_selftest()
+    if "--selftest-downloads" in sys.argv:
+        return downloads_selftest()
     if "--selftest-capture" in sys.argv:
         return capture_selftest()
     if "--selftest-slides" in sys.argv:
@@ -7538,8 +8971,13 @@ def main() -> int:
         return 0
     if "--preview-import" in sys.argv or "--import-inbox" in sys.argv:
         return transfer_cli(sys.argv[1:])
-    for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
-        d.mkdir(parents=True, exist_ok=True)
+    try:
+        for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
+            d.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        log(("accurate pass skipped: " if "--nightly" in sys.argv else "") + f"cannot make {e.filename}: {e.strerror}."
+            + (closed_by_macos(e) or " Is its disk connected, and may you write to it?"))
+        return 1
     if not FLUIDAUDIO.exists():
         log(f"FluidAudio CLI not found at {FLUIDAUDIO}; run install.sh")
         return 1
@@ -7552,6 +8990,8 @@ def main() -> int:
     #   transcribe_meetings.py --redo-damaged [--dry-run]    accurate transcripts worse than the draft
     #   transcribe_meetings.py --redo-all [--dry-run] [--audio-dir DIR]...
     #                                                        every one from an older accurate pass
+    #   transcribe_meetings.py --bring-back [--dry-run] [NAME]...
+    #                                                        lectures of which only the .fast.* files are left
     #   transcribe_meetings.py --notes [--limit N]           study notes for lectures without them
     #   transcribe_meetings.py --rename-all [--dry-run]      course transcripts get lecture_name()
     #   transcribe_meetings.py --chapters [--dry-run]        chapter breaks on accurate transcripts
@@ -7561,6 +9001,7 @@ def main() -> int:
     #   transcribe_meetings.py --math [--dry-run]           spoken maths → LaTeX on transcripts already on disk
     #   transcribe_meetings.py --questions [--dry-run]      lecture transcripts keep other speakers only for questions
     #   transcribe_meetings.py --write-index                 rewrite Transcripts/index.json
+    import cloud_clients
     import models
     global ASR_MODEL
     models.activate()
@@ -7573,6 +9014,7 @@ def main() -> int:
     is_nightly, force, audio_dirs, limit, do_publish = False, False, [], None, False
     redo, redo_all, dry_run, do_notes, do_rename, do_chapters = False, False, False, False, False, False
     do_backfill, guess_only, do_math, do_slides, do_questions = False, False, False, False, False
+    do_bring_back = False
     live_audio = live_cache = live_stop = live_publish = None
     live_title = live_class = live_started = None
     global IMPORT_SOURCE
@@ -7614,6 +9056,8 @@ def main() -> int:
             redo = True
         elif a == "--redo-all":
             redo = redo_all = True
+        elif a == "--bring-back":
+            do_bring_back = True
         elif a == "--dry-run":
             dry_run = True
         elif a == "--notes":
@@ -7645,13 +9089,14 @@ def main() -> int:
                           live_title, live_class, live_started)
 
     # The nightly pass has its own lock so new recordings still get a fast draft.
-    lock_path = NIGHT_LOCK_PATH if is_nightly or redo or do_notes or do_rename or do_chapters or do_math or do_slides or do_questions else LOCK_PATH
+    rewrites = redo or do_notes or do_rename or do_chapters or do_math or do_slides or do_questions or do_bring_back
+    lock_path = NIGHT_LOCK_PATH if is_nightly or rewrites else LOCK_PATH
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     lock = open(lock_path, "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        if redo or do_notes or do_rename or do_chapters or do_math or do_slides or do_questions:
+        if rewrites:
             log("the accurate pass is running; try again when it has finished")
             return 1
         if do_backfill:
@@ -7659,7 +9104,15 @@ def main() -> int:
             return 1
         return 0  # another run is in progress
     own_job_file(NIGHT_JOB_PATH if lock_path == NIGHT_LOCK_PATH else JOB_PATH)
+    finish_saves()
+    share_owed()
 
+    if do_bring_back:
+        unknown = [f.name for f in files if f.name.startswith("--")]
+        if unknown:  # a mistyped --dry-run
+            log(f"--bring-back does not know {' '.join(unknown)}: nothing was changed")
+            return 1
+        return bring_back(True, dry_run, [f.name for f in files])
     if redo:
         if files or limit is not None:  # also a mistyped --dry-run: this would turn back every lecture
             log("--redo-all and --redo-damaged take no lecture and no --limit, only --dry-run and --audio-dir: nothing was changed")
@@ -7673,12 +9126,25 @@ def main() -> int:
         named = [p for p in files if p.suffix == ".json"]
         return refresh_slides(named or None, dry_run)
     if do_notes:
+        if not claude_allowed("NOTES"):
+            log("study notes are off, so nothing goes to Claude (Settings → General → More settings… → Claude turns them on)")
         log(f"notes written for {notes_pass(limit or NOTES_PER_RUN)} lecture(s), {len(notes_due())} still due")
         write_index()
         return 0
     if is_nightly:
+        try:
+            os.scandir(TRANSCRIPTS).close()
+        except OSError as e:
+            # Closed looks like empty from here. The pass would throw away what a GPU host or a cloud client has
+            # finished, as if somebody had deleted those drafts.
+            log(f"accurate pass skipped: cannot read {TRANSCRIPTS}: {e.strerror}.{closed_by_macos(e)}")
+            return 1
+        asked_again()  # what was asked for up to here is this run
         status = nightly(force, audio_dirs, limit)
         write_index()
+        while limit is None and asked_again() and can_go_on():  # asked for after the last draft: during the notes
+            status = nightly(False, audio_dirs, None)
+            write_index()
         return status
     if do_publish:
         return publish_all()
@@ -7689,7 +9155,9 @@ def main() -> int:
     if do_questions:
         return backfill_questions(dry_run)
 
+    stuck: set[Path] = set()  # failed, and could not be moved away: they wait for the next run
     made: list[Path] = []
+    no_model: list[Exception] = []
 
     def handle(src: Path) -> None:
         try:
@@ -7699,66 +9167,96 @@ def main() -> int:
             if not quiet:
                 notify("Meeting transcribed", md.stem)
         except Exception as e:  # keep going with the other files
+            if isinstance(e, ModelUnavailable) and INBOX in src.parents:
+                log(f"{src.name} stays in the Inbox: {e}")
+                no_model.append(e)
+                return
             log(f"FAILED {src.name}: {e}")
             if INBOX in src.parents and src.exists():
-                dest = unique_dest(FAILED, src.name)
-                shutil.move(src, dest)
-                move_marks(src, dest)
-                move_slot(src, dest)
-                move_capture(src, dest)
-                move_slides(src, dest)
-                move_draft_sidecars(src, dest)
+                set_aside(src)
+                if src.exists():
+                    stuck.add(src)
             write_ready("draft", src.name, failed=str(e)[:120])
             notify("Meeting transcription failed", f"{src.name}: {str(e)[:120]}")
 
+    def imported(name: str, work) -> None:
+        """A transcript without sound: `work` makes the lecture."""
+        try:
+            md = work()
+            if md is None:
+                return
+            made.append(md)
+            write_ready("draft", name, md)
+            if not quiet:
+                notify("Lecture imported", md.stem)
+        except Exception as e:  # keep going with the other files
+            log(f"FAILED text import {name}: {e}")
+            write_ready("draft", name, failed=str(e)[:120])
+            notify("Lecture import failed", f"{name}: {str(e)[:120]}")
+
+    def hand_over() -> None:
+        """This run is done. New drafts wake the accurate pass, and this Mac stays up until that has started."""
+        if made:  # this agent has no ACCURATE_HOST; locally the nightly run waits for night
+            kick_accurate_pass()
+        here = models.accurate_id != "off" and not NEVER_AT_NIGHT and not setup_unanswered()
+        awake.release(AWAKE_HANDOVER if made and (cloud_clients.active("accurate") or here) else 0)
+
     if files:
-        audio_files, text_rows = expand_import_paths(files, IMPORT_SOURCE)
+        audio_files, text_rows, jobs = expand_import_paths(files, IMPORT_SOURCE)
         for src in audio_files:
             handle(src)
         for lec in text_rows:
-            try:
-                md = process_text_import(
-                    Path(lec["transcript"]),
-                    Path(lec["summary"]) if lec.get("summary") else None,
-                    lec.get("title"), lec.get("source") or IMPORT_SOURCE,
-                    [Path(p) for p in lec.get("extras") or []])
-                made.append(md)
-                write_ready("draft", Path(lec["transcript"]).name, md)
-                if not quiet:
-                    notify("Lecture imported", md.stem)
-            except Exception as e:
-                log(f"FAILED text import {lec.get('title')}: {e}")
-                write_ready("draft", Path(lec["transcript"]).name, failed=str(e)[:120])
+            text = Path(lec["transcript"])
+            imported(text.name, lambda: process_text_import(
+                text, Path(lec["summary"]) if lec.get("summary") else None, lec["title"],
+                lec.get("source") or IMPORT_SOURCE, [Path(p) for p in lec.get("extras") or []]))
+        for job in jobs:
+            imported(job.name[:-len(import_transfer.IMPORT_JOB_SUFFIX)], lambda: process_import_job(job))
         write_index()
         return 0
 
     if not fast_pass_allowed():
-        write_status()
+        write_status(reason_so_far())
         write_index()
         return 0
+
+    # The last run could not get a model. If it is here now, the reason goes before the first lecture is through.
+    try:
+        if "\nblocked " in STATUS_PATH.read_text() and not models.download_status(draft_only=True)["missing"]:
+            write_status()
+    except OSError:
+        pass
 
     # Inbox mode. launchd starts us the moment a file appears, which is before it has
     # settled; if we just exited, nothing would start us again until the 10-minute
     # fallback. So wait out the settle time here, and keep going while new files keep
     # arriving, up to a few minutes.
     deadline = time.time() + max(300, 3 * SETTLE_SECONDS)
+    tried: set[Path] = set()  # one that cannot even be moved to Failed must not keep us here
     while True:
-        for job in pending_import_jobs():
-            try:
-                md = process_import_job(job)
-                made.append(md)
-                write_ready("draft", job.name, md)
-                if not quiet:
-                    notify("Lecture imported", md.stem)
-            except Exception as e:
-                log(f"FAILED text import {job.name}: {e}")
-                write_ready("draft", job.name, failed=str(e)[:120])
+        for job in [job for job in pending_import_jobs() if job not in tried]:
+            tried.add(job)
+            imported(job.name[:-len(import_transfer.IMPORT_JOB_SUFFIX)], lambda: process_import_job(job))
         targets, wait = pending_files()
+        targets = [src for src in targets if src not in stuck]
+        if targets and TRANSCRIBE_WHEN == "overnight":
+            awake.hold()
         for src in targets:
             handle(src)
-        if not targets and not pending_import_jobs() and (wait <= 0 or time.time() + wait > deadline):
-            if made:  # this agent has no ACCURATE_HOST; locally the nightly run waits for night
-                kick_accurate_pass()
+            if no_model:  # the next run tries again: every 10 minutes, and when the app has the model
+                code = models._failure_code(no_model[0])
+                why = {models.NO_SPACE: "This Mac's disk is too full to download it.",
+                       models.NO_ANSWER: "Lectern needs the internet once to download it."}
+                if code == models.NO_SPACE and not models.download_status(draft_only=True)["missing"]:
+                    write_status("This Mac's disk is too full to transcribe, so recordings wait in the Inbox.")
+                else:
+                    write_status("The speech model is not on this Mac yet, so recordings wait in the Inbox. "
+                                 + why.get(code, "It could not be downloaded. Details are in the log."))
+                write_index()
+                hand_over()
+                return 0
+        if not targets and tried.issuperset(pending_import_jobs()) and (wait <= 0 or time.time() + wait > deadline):
+            hand_over()
             write_status()
             write_index()
             return 0

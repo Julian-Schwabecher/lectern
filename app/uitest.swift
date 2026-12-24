@@ -33,6 +33,9 @@ func uitestStayOutOfTheWay() -> Bool {
     return true
 }
 
+/// Set at launch, before anything can open: true in a test run.
+var stayingOutOfTheWay = false
+
 private extension NSWindow {
     func hideFromTheScreen() {
         animationBehavior = .none
@@ -415,6 +418,11 @@ extension App {
                 if isRecording { problems.append("Stop did not stop the recording") }   // Stop ignores the first second: wait 1100 after record
             case "mark":
                 mark(arg.isEmpty ? "this matters" : arg)
+            case "level":
+                // The bars of the sound on Today. The note is how many there are and how many are loud.
+                let level = window.uitestLevels()
+                note = "\(level.bars.count) bars, \(level.bars.filter { $0 > 0.7 }.count) loud"
+                if (arg == "moving") != level.moving { problems.append("the sound level is \(level.moving ? "moving" : "still")") }
             case "wait":
                 let ms = Int(arg) ?? 100
                 RunLoop.current.run(until: Date().addingTimeInterval(Double(ms) / 1000))
@@ -481,11 +489,12 @@ extension App {
 // MARK: controls
 
 /// Dialogs the app opened during a script, by what they said. Nobody is there to answer, so each is closed at once:
-/// with the button named by the last `answer` step, or cancelled.
+/// with the button named by the last `answer` step, or cancelled. Before that its fields get what the `fill` steps gave them.
 private var uitestDialogs: [String] = []
 /// How many there had been when the last step other than `dialog` began. `dialog` is about the ones since then.
 private var uitestDialogsBefore = 0
 private var uitestAnswer = ""
+private var uitestFields: [(name: String, value: String)] = []
 
 private func uitestAnswerDialogs(main: NSWindow) {
     let timer = Timer(timeInterval: 0.05, repeats: true) { _ in
@@ -493,7 +502,19 @@ private func uitestAnswerDialogs(main: NSWindow) {
         guard let modal = NSApp.modalWindow else { return }
         // On a busy Mac this can run again while a dialog that was answered is still closing. That is not another dialog.
         if modal.isVisible { uitestDialogs.append(uitestTexts(modal.contentView).joined(separator: "\n")) }
-        let buttons = uitestViews(modal.contentView).compactMap { $0 as? NSButton }
+        let all = uitestViews(modal.contentView), buttons = all.compactMap { $0 as? NSButton }
+        // What fits nowhere stays, and the next `dialog` step says so.
+        uitestFields.removeAll { name, value in
+            let named = all.filter { uitestSame($0.accessibilityLabel() ?? "", name) }
+            if let menu = named.lazy.compactMap({ $0 as? NSPopUpButton }).first {
+                guard menu.item(withTitle: value) != nil else { return false }
+                menu.selectItem(withTitle: value)
+                return true
+            }
+            guard let field = named.lazy.compactMap({ $0 as? NSTextField }).first(where: \.isEditable) else { return false }
+            field.stringValue = value
+            return true
+        }
         if !uitestAnswer.isEmpty, let button = buttons.first(where: { $0.title == uitestAnswer }) {
             button.performClick(nil)
         } else {
@@ -731,9 +752,16 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
     case "answer":
         uitestAnswer = arg
         return ("", nil)
+    case "fill":
+        uitestFields.append(uitestPair(arg))
+        return ("", nil)
     case "dialog":
-        let said = uitestDialogs.dropFirst(uitestDialogsBefore).last ?? ""
-        return (said, said.localizedCaseInsensitiveContains(arg) ? nil : "no dialog said \(arg)")
+        // One about a file comes when that has been read.
+        let end = Date().addingTimeInterval(5)
+        func said() -> String { uitestDialogs.dropFirst(uitestDialogsBefore).last ?? "" }
+        while !said().localizedCaseInsensitiveContains(arg), Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        if let left = uitestFields.first { return (said(), "the dialog has no \(left.name) that can be \(left.value)") }
+        return (said(), said().localizedCaseInsensitiveContains(arg) ? nil : "no dialog said \(arg)")
     case "sees", "refute":
         // What should not be there is looked for in every window.
         let said = cmd == "sees" ? text() : uitestRoots(window).flatMap { uitestTexts($0, without: sidebar) }.joined(separator: "\n")

@@ -126,7 +126,9 @@ def run_case(c: Case) -> list[dict]:
     def work():
         nonlocal box
         box = Box(c.id, c.timeout)
-        return c.run(box)
+        said = c.run(box)
+        box.kept_from_claude()
+        return said
 
     made = judge(c, time.monotonic(), work)
     rows = made if isinstance(made, list) else [made]

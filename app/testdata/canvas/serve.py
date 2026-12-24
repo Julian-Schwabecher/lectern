@@ -92,7 +92,7 @@ COURSES = [
     {
         "id": 102,
         "name": "General Chemistry",
-        "course_code": "CHEM100",
+        "course_code": "CHEM 100-01",
         "workflow_state": "available",
         "syllabus_body": read("chem-syllabus.html"),
     },

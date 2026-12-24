@@ -112,6 +112,11 @@ def agent(box: Box, name: str = "") -> dict:
     return {k: v for k, v in env.items() if k != "MEETINGS_DIR"}
 
 
+def short(path: Path) -> str:
+    """The path as the app writes it: macOS has /tmp and /var twice."""
+    return str(path).removeprefix("/private")
+
+
 def set_up(box: Box, **values) -> None:
     box.json("work/setup.json", {"completed": True, "save": "folder", "meetingsDir": str(box.meetings), **values})
 
@@ -195,6 +200,20 @@ def models_recommended(box: Box):
     same([next(m["name"] for m in CATALOG[k] if m["id"] == choice[k]) for k in ("fast", "accurate")], want, "the models chosen")
     same(said(dumps["before"], "Recommended pair").startswith("This Mac has"), True, "why this pair")
     expect("Using the recommended pair" in page(dumps["after"]), "the page does not say the pair is in use")
+
+
+@case("windows", "models-before-setup")
+def models_before_setup(box: Box):
+    "After Not now the page says that the accurate pass waits, and names no model for it. Picking a draft model picks the overnight one that fits this Mac too."
+    set_up(box, completed=False, notNow=True)
+    (box.work / "models.json").unlink()
+    row = lambda i: {"id": i, "menu": i, "name": i, "ram_gb": 1, "for": "a test", "blurb": i}
+    box.json("catalog.json", {"default_fast": "d1", "default_accurate": "a2", "fast": [row("d1"), row("d2")], "accurate": [row("a1"), row("a2")],
+                              "levels": [{"id": "1", "label": "any", "memory_gb": 1, "fast": "d1", "accurate": "a1"}]})
+    dumps = drive(box, "page Models", "sees Waits until setup is finished.", "dump before", "click d2", "dump after", env={"MODEL_CATALOG": box.root / "catalog.json"})
+    accurate = [in_use(dumps[n], "Accurate pass marketplace", "Cloud clients") for n in ("before", "after")]
+    same([accurate, "Use recommended" in page(dumps["before"])], [[[], ["a1"]], True], "the overnight model in use, before and after, and the button for the pair")
+    same(load_json(box.work / "models.json"), {"fast": "d2", "accurate": "a1"}, "models.json")
 
 
 def clients(box: Box, accurate: str = "") -> None:
@@ -386,7 +405,53 @@ def record_class_with_folder(box: Box):
               env={**env, "LECTERN_FILE_MIC": tone(box.root / "tone.wav", 20)})
     names = [re.sub(r"\d{4}-\d\d-\d\d \d\d\.\d\d ", "", f) for f in box.files(box.inbox) if f.endswith((".m4a", ".caf", ".slot.json"))]
     same(names, ["CHEM5.m4a", "CHEM5.slot.json"], "the recording, and the class beside it")
-    same((box.meetings / "Vocab/CHEM5.txt").exists(), False, "a word list that makes it an event")
+    same((box.meetings / "Vocab/CHEM5.txt").read_text(), "@match: CHEM5\n", "its word list, which does not make it a one-off")
+    box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    box.pipeline(env={"SETTLE_SECONDS": "0", "CLASSIFIER": "rules", "NOTES": "0"})
+    same(sorted({p.parent.name for p in box.transcripts.rglob("*.md")}), ["CHEM5"], "where its transcript is")
+
+
+for name, earlier, made in (("recording", "Processed/Calculus/2026-09-07 10.00 MATH101.m4a", False),
+                            ("transcript", "Transcripts/Calculus/2026-09-07 10.00 Calculus MATH101.md", False),
+                            ("topic", "Transcripts/Calculus/2026-09-07 10.00 Calculus – MATH101 review.md", True)):
+    @case("windows", f"schedule-record-class-filed-elsewhere-{name}", args=(earlier, made))
+    def record_class_filed_elsewhere(box: Box, earlier: str, made: bool):
+        "Someone's own list for Calculus does not name the timetable's MATH101, and MATH101 recordings are filed there: no second class is started for them."
+        box.write(f"meetings/{earlier}", "")
+        with timetable(box, "0, 09:00–10:00 · class · MATH101 lecture L1 · Calculus I · Hall 1130") as (env, now):
+            box.write("meetings/Vocab/Calculus.txt", "@match: Calc\nderivative\n")
+            drive(box, *read_classes(box), "page Today", "chosen What to record = MATH101", "record", "wait 1200", "stop",
+                  env={**env, "LECTERN_FILE_MIC": tone(box.root / "tone.wav", 20)})
+        same([f.split(" ", 2)[2] for f in box.files(box.inbox) if f.endswith(".slot.json")], ["MATH101.slot.json"], "the recording's class")
+        same(sorted(p.name for p in box.vocab.glob("*.txt")), ["Calculus.txt", *["MATH101.txt"] * made, "Physics.txt"], "the word lists")
+        box.plan("fluidaudiocli", {"text": "Today we use the derivative of a function. The derivative is a limit."})
+        box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+        box.pipeline(env={"SETTLE_SECONDS": "0", "CLASSIFIER": "rules", "NOTES": "0"})
+        same(sorted({p.parent.name for p in box.transcripts.rglob("*.json") if p.parent != box.transcripts}), ["MATH101" if made else "Calculus"], "where its transcript is")
+
+
+@case("windows", "schedule-record-class-misfiled-once")
+def record_class_misfiled(box: Box):
+    "One old lecture of MATH101 was sorted into PHYS101. Both are on the timetable, so MATH101 still gets a word list of its own."
+    box.write("meetings/Processed/PHYS101/2026-09-07 10.00 MATH101.m4a", "")
+    with timetable(box, "0, 09:00–10:00 · class · MATH101 lecture L1 · Calculus I · Hall 1130",
+                   "1, 09:00–10:00 · class · PHYS101 lecture L1 · Physics I · Hall 1") as (env, now):
+        for mine in box.vocab.glob("*.txt"):
+            mine.unlink()
+        drive(box, *read_classes(box), "page Today", "chosen What to record = MATH101", "record", "wait 1200", "stop",
+              env={**env, "LECTERN_FILE_MIC": tone(box.root / "tone.wav", 20)})
+    same(sorted(p.name for p in box.vocab.glob("*.txt")), ["MATH101.txt"], "the word lists")
+
+
+@case("windows", "schedule-calendar-refused")
+def calendar_refused(box: Box):
+    "When macOS doesn't let Lectern read the calendar, Today and Schedule say so, and where to change it."
+    box.app("--selftest-status", box.out / "status", env={"LECTERN_TEST_CALENDAR": "refused"})
+    text = (box.out / "status/status.txt").read_text()
+    closed = ["Lectern can't read your calendar",
+              "macOS doesn't allow it. Change that in System Settings → Privacy & Security → Calendars, or add a timetable."]
+    today, schedule = (words(text.split(f"[{name}]")[1].split(f"[{after}]")[0]) for name, after in (("Today", "Schedule"), ("Schedule", "Activity")))
+    same([today[today.index("Schedule") + 1:][:2], schedule[:2]], [closed, closed], "what Today and Schedule say")
 
 
 @case("windows", "schedule-in-a-break")
@@ -453,6 +518,94 @@ def schedule_term_dates(box: Box):
     expect(says(dumps["refused"]).endswith(through), f"after the refused start Schedule says {says(dumps['refused'])}")
     expect("through" not in says(dumps["open"]), f"without a last day Schedule says {says(dumps['open'])}")
     same(term(), {"startDate": str(day(0))}, "the days that are kept: today from ticking the box, not the refused one, and no last day")
+
+
+@case("windows", "schedule-next-term")
+def schedule_next_term(box: Box):
+    "The dates of a term that is over don't keep the next timetable from being read."
+    day = lambda n: str(dt.date.today() + dt.timedelta(days=n))
+    uploaded(box, startDate=day(-90), endDate=day(-1))
+    week = box.write("winter.txt", "".join(f"{d}\n10:00 - 11:00 MATH101 lecture\n" for d in ("Monday", "Wednesday", "Friday")))
+    dumps = drive(box, *REMOVE_LECTURE, "close", "page Schedule", "dump over", f"drop Class times from = {week}", "until 10 Start of classes", "close", "refresh",
+                  "page Schedule", "dump next")
+    expect("ended" in said(dumps["over"], "Class times from"), f"before that, Schedule says {said(dumps['over'], 'Class times from')}")
+    same(said(dumps["next"], "Class times from"), "winter.txt · 6 in the next 14 days", "Schedule, with a timetable of three lectures a week")
+    same({k: v for k, v in load_json(box.work / "schedule-upload.json").items() if k.endswith("Date")}, {}, "the days that are kept")
+
+
+@case("windows", "schedule-before-a-term")
+def schedule_before_a_term(box: Box):
+    "A calendar of next term is read while the last day of this one is still ahead. Of a term that begins soon only the lectures of the next 14 days are counted."
+    day = lambda n: dt.date.today() + dt.timedelta(days=n)
+    lecture = lambda n: f"BEGIN:VEVENT\nSUMMARY:MATH101 Lecture\nDTSTART:{day(n):%Y%m%d}T100000\nDTEND:{day(n):%Y%m%d}T105000\nEND:VEVENT\n"
+    for name, days, says in (("spring", (30, 32, 37, 39, 44, 46), f"spring.ics · starts {day(30):%b} {day(30).day} · 4 classes"),
+                             ("winter", (10, 12, 17, 19, 24, 26), "winter.ics · 2 in the next 14 days")):
+        term = box.write(f"{name}.ics", f"BEGIN:VCALENDAR\n{''.join(lecture(n) for n in days)}END:VCALENDAR\n")
+        uploaded(box, startDate=str(day(-90)), endDate=str(day(5)))
+        dumps = drive(box, *REMOVE_LECTURE, "close", "page Schedule", "dump before", f"drop Class times from = {term}", "until 10 Start of classes", "close", "refresh",
+                      "page Schedule", "dump after")
+        expect("through" in said(dumps["before"], "Class times from"), f"before that, Schedule says {said(dumps['before'], 'Class times from')}")
+        same(said(dumps["after"], "Class times from"), says, f"Schedule, with the calendar of {name}")
+        same({k: v for k, v in load_json(box.work / "schedule-upload.json").items() if k.endswith("Date")}, {}, "the days that are kept")
+
+
+@case("windows", "schedule-over")
+def schedule_over(box: Box):
+    "A calendar whose classes are over says since when. A file without a class says what Lectern looks for. Neither is kept."
+    day = lambda n: dt.date.today() + dt.timedelta(days=n)
+    lecture = lambda n: f"BEGIN:VEVENT\nSUMMARY:MATH101 Lecture\nDTSTART:{day(n):%Y%m%d}T100000\nDTEND:{day(n):%Y%m%d}T105000\nEND:VEVENT\n"
+    over = box.write("fall.ics", f"BEGIN:VCALENDAR\n{lecture(-100)}{lecture(-40)}END:VCALENDAR\n")
+    none = box.write("notes.txt", "Monday 10:00 Lunch with Sam\n")
+    drive(box, "page Schedule", f"drop {TIMETABLE} = {over}", "dialog The classes in fall.ics are over", f"dialog The last one was on {day(-40):%B} {day(-40).day}.",
+          f"drop {TIMETABLE} = {none}", "dialog No classes in notes.txt", "dialog Mon 10:00 MATH101")
+    expect(not (box.work / "schedule-upload.json").exists(), "a timetable is kept")
+
+
+@case("windows", "schedule-correction")
+def schedule_correction(box: Box):
+    "A correction made on the lecture schedule is read with the upload, whose text stays as it was."
+    day = lambda n: dt.date.today() + dt.timedelta(days=n)
+    uploaded(box)
+    kept = load_json(box.work / "schedule-upload.json")
+    weekday = day(1).isoweekday() % 7 + 1
+    kept["corrections"] = [{"wrong": f"{weekday} 15:00 MATH101 lecture", "right": f"{day(1):%A} 16:00 PHYS110 lecture"}, {"wrong": f"{day(2).isoweekday() % 7 + 1} 15:00 MATH101 lecture"},
+                           {"right": f"{day(3):%A} 09:00 CS110 lecture"}]
+    box.json("work/schedule-upload.json", kept)
+    drive(box, *REMOVE_LECTURE, env={"TZ": morning()[0]})
+    count = lambda course: sum(c["course"] == course for c in load_json(box.work / "classes.json"))
+    same([count("MATH101"), count("PHYS110"), count("CS110")], [10, 2, 2], "lectures of the next two weeks")
+    same(load_json(box.work / "schedule-upload.json"), kept, "the upload")
+
+
+@case("windows", "schedule-add-a-lecture")
+def schedule_add_a_lecture(box: Box):
+    "A lecture added in the dialog is read with the timetable. In a term with dates it has those of the term, in a weekly timetable none."
+    day = lambda n: dt.date.today() + dt.timedelta(days=n)
+    lecture = lambda n: f"BEGIN:VEVENT\nSUMMARY:MATH101 Lecture\nDTSTART:{day(n):%Y%m%d}T100000\nDTEND:{day(n):%Y%m%d}T105000\nEND:VEVENT\n"
+    term = box.write("term.ics", f"BEGIN:VCALENDAR\n{''.join(lecture(n) for n in (-9, -2, 5, 12, 19))}END:VCALENDAR\n")
+    week = box.write("week.txt", f"{day(5):%A}\n10:00 - 10:50 MATH101 lecture\n")
+    added = f"{day(3):%A}"
+    add = [f"fill Day = {added}", "fill Time = 2 pm", "fill Course = cs 110", "answer Save", "click Add a lecture…", "dialog It repeats every week.", "answer "]
+    for name, file in {"a term": term, "a week": week}.items():
+        (box.work / "schedule-upload.json").unlink(missing_ok=True)
+        dump = drive(box, "page Schedule", f"drop {TIMETABLE} = {file}", "until 10 Start of classes", *add, "refresh", "dump")["dump"]
+        expect("CS110" in " ".join(page(dump)), f"the lecture schedule does not show it: {page(dump)}")
+        same(sum(c["course"] == "CS110" for c in load_json(box.work / "classes.json")), 2, f"lectures of the next two weeks, added to {name}")
+        [kept] = load_json(box.work / "schedule-upload.json")["corrections"]
+        same(kept["right"], f"{added} 14:00 CS110 lecture", f"what is kept, added to {name}")
+        if name == "a week":
+            same([kept.get("first"), kept.get("last")], [None, None], "the days of a lecture in a weekly timetable")
+        else:
+            same(kept["first"], str(day(-9)), "the first day of a lecture in a term")
+            expect(str(day(19)) <= kept["last"] <= str(day(25)), f"it ends on {kept['last']}, and the term's last week begins before {day(19)}")
+
+
+@case("windows", "schedule-drop-on-the-sidebar")
+def schedule_drop_on_the_sidebar(box: Box):
+    "A timetable dropped on the sidebar is read like one dropped on the page beside it."
+    week = box.write("week.txt", "Monday\n10:00 - 11:00 MATH101 lecture\n")
+    drive(box, "page Today", f"drop Schedule · Activity = {week}", "until 10 Start of classes")
+    same(load_json(box.work / "schedule-upload.json")["fileName"], "week.txt", "the timetable that is kept")
 
 
 @case("windows", "schedule-clear")
@@ -757,8 +910,11 @@ def configured(box: Box) -> dict:
             "reminder": saved_settings(box).get("reminderOn", True)}
 
 
-# Where to save, the models, whether to wake at night, and the downloads, which in a sandbox are always done.
-SET_UP = ["page General", "click Set up…", *["click Continue"] * 3, "click Start"]
+# Where to save, then the model and whether to wake at night.
+SET_UP = ["page General", "click Set up…", "click Continue", "click Save"]
+WAKE = "Would you like this Mac to wake at 1:30 am?"
+SMALL = CATALOG["levels"][0]
+NANO = next(m["name"] for m in CATALOG["accurate"] if m["id"] == SMALL["accurate"])
 
 
 @case("windows", "setup-unchanged")
@@ -771,18 +927,37 @@ def setup_unchanged(box: Box):
     box.json("work/models.json", {"fast": "v2", "accurate": "qwen06"})
     drive(box, "page Recording", "switch Ask to record on this Mac when a class starts = off")
     before = configured(box)
-    dumps = drive(box, "page General", "click Set up…", "click Not now", "dump closed", "click More settings…", "dump more", "click Cancel")
-    same(page(dumps["closed"])[:2], ["Menu bar", "Show Lectern in the menu bar"], "the page after Not now")
-    same(configured(box), before, "settings after Not now and Cancel")
+    dumps = drive(box, "page General", "click Set up…", "click Cancel", "dump closed", "click More settings…", "click Cancel")
+    same(page(dumps["closed"])[:2], ["Menu bar", "Show Lectern in the menu bar"], "the page after Cancel")
+    same(configured(box), before, "settings after Cancel")
     drive(box, *SET_UP)
     same(configured(box), before, "settings after Set up…")
-    pages = int(next(s for s in page(dumps["more"]) if s.startswith("1 of "))[5:])
-    drive(box, "page General", "click More settings…", *["click Continue"] * (pages - 1), "click Finish")
+    drive(box, "page General", "click More settings…", *["click Continue"] * (OPENED["More settings…"] - 1), "click Finish")
     same(configured(box), before, "settings after More settings…")
 
 
-@case("windows", "setup-outdated",
-      known="Set up… switches the class reminders back to what they were when it was last finished, over a later change in Settings")
+@case("windows", "setup-claude-never-ticked")
+def setup_claude(box: Box):
+    "More settings… shows both Claude boxes empty when Lectern's agents don't mention Claude, and Finish leaves it off."
+    install_agents(box)
+    set_up(box, when="soon", accurateModel="qwen06", schedule="none")
+    dumps = drive(box, "page General", "click More settings…", *["click Continue"] * (OPENED["More settings…"] - 1), "dump review", "click Finish")
+    expect("Nothing goes to Claude." in page(dumps["review"]), f"the last page: {page(dumps['review'])}")
+    same([{k: agent(box, name).get(k) for k in ("CLASSIFIER", "NOTES")} for name in ("", ".nightly")], [{"CLASSIFIER": "rules", "NOTES": "0"}] * 2, "the agents")
+
+
+@case("windows", "setup-claude-in-one-agent")
+def setup_claude_one_agent(box: Box):
+    "More settings… says that Claude writes study notes when only the overnight agent has it on: that is the one that sends them."
+    install_agents(box)
+    (box.agents / f"{AGENT}.nightly.plist").write_bytes(
+        plistlib.dumps({"Label": AGENT + ".nightly", "EnvironmentVariables": {"MEETINGS_DIR": str(box.meetings), "NOTES": "1"}}))
+    set_up(box, when="soon", accurateModel="qwen06", schedule="none")
+    dumps = drive(box, "page General", "click More settings…", *["click Continue"] * (OPENED["More settings…"] - 1), "dump review")
+    expect("Claude writes study notes. Sorting stays on this Mac." in page(dumps["review"]), f"the last page: {page(dumps['review'])}")
+
+
+@case("windows", "setup-outdated")
 def setup_outdated(box: Box):
     "Set up… starts from the models and reminders in use now, not from those picked the last time it was finished."
     install_agents(box)
@@ -809,30 +984,28 @@ def setup_keeps_models(box: Box):
     now = load_json(box.work / "models.json")
     same({k: now[k] for k in ("fast", "accurate")}, {"fast": "v2", "accurate": accurate["id"]}, "what was picked on Models")
     expect(first != now, "the models were those already")
-    drive(box, *SET_UP)
+    drive(box, *SET_UP[:-1], f"picked {accurate['name']}", SET_UP[-1])
     same(load_json(box.work / "models.json"), now, "models.json after going through Set up… again")
 
 
 @case("windows", "setup-choices")
 def setup_choices(box: Box):
-    "What is picked in the setup windows reaches models.json and the agents once Start or Finish is clicked, not after Not now or Cancel."
+    "What is picked in the setup windows reaches models.json and the agents once Save or Finish is clicked, not after Cancel."
     install_agents(box, CLASSIFIER="rules", NOTES="0")
     set_up(box)
     before = configured(box)
-    small = CATALOG["levels"][0]
-    nano = next(m["name"] for m in CATALOG["accurate"] if m["id"] == small["accurate"])
-    pick = ["page General", "click Set up…", "click Continue", f"click {nano}", "click Continue", "click Don't wake this Mac", "picked Don't wake this Mac", "click Continue"]
-    drive(box, *pick, "click Back", "click Back", "click Back", "click Not now", "click More settings…", "click No classes", "click Cancel")
-    same(configured(box), before, "settings after Not now and Cancel")
-    drive(box, *pick, "sees Everything Lectern needs is on this Mac", "click Start")
-    models = {"fast": small["fast"], "accurate": small["accurate"], "level": small["id"]}
+    pick = ["page General", "click Set up…", "click Continue", f"click {NANO}", f"picked {NANO}"]
+    drive(box, *pick, "click Back", "click Cancel", "click More settings…", "click No classes", "click Cancel")
+    same(configured(box), before, "settings after Cancel")
+    drive(box, *pick, "click Save")
+    models = {"fast": SMALL["fast"], "accurate": SMALL["accurate"], "level": SMALL["id"]}
     same(load_json(box.work / "models.json"), models, "models.json")
     dumps = drive(box, "page General", "click More settings…", "click No classes", "click Continue", "click Continue",
                   "click Only when plugged in", "click Continue", "click This Mac", "click Continue", "click Fast drafts only", "click Continue",
                   "click Write study notes", "click Continue", "dump review", "click Finish")
     same(page(dumps["review"], "Ready", "Back"),
          [f"Recordings and transcripts go in {before['folder']}.", "Audio from this Mac and files dropped in the Inbox.",
-          f"Draft: {nano}. Accurate pass: {nano}.", "No class schedule. Meetings only.", "No word list from course files.",
+          f"Draft: {NANO}. Accurate pass: {NANO}.", "No class schedule. Meetings only.", "No word list from course files.",
           "Lectern is the Dock app. The mic stays in the menu bar.", "Transcribes while this Mac is plugged in.",
           "No overnight pass on this Mac. Fast drafts only.", "Claude writes study notes. Sorting stays on this Mac."], "the last page")
     claude = {"CLASSIFIER": "rules", "NOTES": "1"}
@@ -841,62 +1014,117 @@ def setup_choices(box: Box):
         {**claude, "ACCURATE_HOST": "", "NIGHT_START": "0", "NIGHT_END": "0"}, {"CLASSIFIER": "rules", "NOTES": "0"}]}, "settings after Finish")
 
 
-@case("windows", "setup-accurate-off")
-def setup_accurate_off(box: Box):
-    "Without an accurate pass Set up… does not ask about the night, and turning it back on brings that page back."
+@case("windows", "setup-another-folder")
+def setup_folder(box: Box):
+    "A new folder in Set up… counts from Save on, for the agents too: what waits and the word lists go along, and what is transcribed stays."
     install_agents(box)
     set_up(box)
-    accurate = next(m["name"] for m in CATALOG["accurate"] if m["id"] == CATALOG["levels"][0]["accurate"])
-    models = ["page General", "click Set up…", "click Continue", "click Off, keep the draft"]
-    dumps = drive(box, *models, "dump off", "click Continue", "dump next", "click Back", f"click {accurate}", "dump on", "click Continue", "dump night",
-                  "click Back", "click Back", "click Not now")
-    same([next(s for s in page(dumps[n]) if re.fullmatch(r"\d of \d", s)) for n in ("off", "next", "on", "night")],
-         ["2 of 3", "3 of 3", "2 of 4", "3 of 4"], "the page numbers")
-    expect("Downloading what Lectern needs" in page(dumps["next"]) and "Wake it at 1:30" in page(dumps["night"]), "the page after the models")
-    drive(box, *models, "click Continue", "click Start")
-    same(load_json(box.work / "models.json")["accurate"], "off", "the accurate pass after Start")
+    waits = ["Inbox/2026-12-01 10.00 Physics.m4a", "Inbox/2026-12-01 10.00 Physics.slot.json", "Inbox/Guest talk/2026-12-02 09.00.m4a"]
+    stays = ["Processed/Physics/2026-11-30 10.00 Physics.m4a", "Transcripts/Physics/2026-11-30 10.00 Physics.json", "Vocab/Physics.txt"]
+    for name in waits + stays:
+        box.write(f"meetings/{name}", name)
+    new = box.home / "Documents/Lectern"
+    pick = ["page General", "click Set up…", "click This Mac only", "picked This Mac only", "sees What is transcribed already stays where it is.",
+            "click Continue", "until 5 Which model?"]
+    drive(box, *pick, "click Back", "click Cancel", "wait 500")
+    same([box.files(box.meetings), new.exists()], [sorted(waits + stays), False], "the old folder, and whether there is a new one, after Cancel")
+    drive(box, *pick, "click Save", "wait 1500")
+    same([box.files(box.meetings), box.files(new)], [sorted(stays), sorted([*waits, "Vocab/Physics.txt"])], "the old folder and the new one")
+    same([plistlib.loads((box.agents / f"{AGENT}{name}.plist").read_bytes())["EnvironmentVariables"]["MEETINGS_DIR"]
+          for name in PIPELINE_AGENTS[:2]], [short(new)] * 2, "where the agents work")
 
 
-@case("windows", "setup-wake-refused")
-def setup_wake_refused(box: Box):
-    "When macOS does not allow the nightly wake, setup says so at the end, and the rest of the answers count."
+@case("windows", "setup-accurate-off")
+def setup_accurate_off(box: Box):
+    "Set up… offers to wake this Mac only with a model that runs overnight: not with Draft only, and again once one is picked."
     install_agents(box)
-    set_up(box, overnight="leave")
-    dumps = drive(box, "page General", "click Set up…", "click Continue", "click Continue", "click Wake it at 1:30", "click Continue", "click Start",
-                  "dump done", "click Close", "dump closed")
-    expect(any(s.startswith("The wake was not set (") for s in page(dumps["done"])), f"nothing says the wake was not set: {page(dumps['done'])}")
-    same(page(dumps["closed"])[0], "Menu bar", "the page after Close")
+    set_up(box)
+    models = ["page General", "click Set up…", "click Continue", "click Draft only"]
+    dumps = drive(box, *models, "dump off", f"click {NANO}", "dump on", "click Back", "click Cancel")
+    same([WAKE in page(dumps[n]) for n in ("off", "on")], [False, True], "whether it is there")
+    drive(box, *models, "click Save")
+    same(load_json(box.work / "models.json")["accurate"], "off", "the overnight model after Save")
+
+
+@case("windows", "setup-wake")
+def setup_wake(box: Box):
+    "The wake at 1:30 is off until its switch is turned on and saved. With Draft only it can still be switched off."
+    install_agents(box)
+    set_up(box)
+    models = ["page General", "click Set up…", "click Continue"]
+    saved = []
+    for steps in ([f"switched {WAKE} = off", f"switch {WAKE} = on", "click Back", "click Cancel"], [f"switch {WAKE} = on", "click Save"],
+                  [f"switched {WAKE} = on", "click Draft only", "sees Nothing runs at night with this choice", f"switch {WAKE} = off", "click Save"]):
+        drive(box, *models, *steps)
+        saved.append(load_json(box.work / "setup.json").get("overnight", "leave"))
+    same(saved, ["leave", "wake", "leave"], "setup.json after Cancel, and after Save with the switch on and off")
+
+
+for name, hours, more, after in (("own", ("22", "5"), [], ("22", "5")), ("never", ("0", "0"), [], ("0", "0")),
+                                 ("never-then-a-model", ("0", "0"), [f"click {NANO}"], ("1", "7"))):
+    @case("windows", f"setup-night-hours-{name}", args=(hours, more, after))
+    def setup_night_hours(box: Box, hours: tuple, more: list, after: tuple):
+        "Answering the two questions late leaves the hours that someone wrote into the night job. 0 and 0 is never, so it starts from Draft only."
+        install_agents(box, NIGHT_START=hours[0], NIGHT_END=hours[1])
+        box.json("work/setup.json", {"completed": False, "save": "folder", "meetingsDir": str(box.meetings), "fastModel": "", "accurateModel": ""})
+        (box.work / "models.json").unlink(missing_ok=True)
+        dumps = drive(box, "page General", "click Set up…", "click Continue", "until 5 Which model?", "dump", *more, "click Continue", "click Skip tour")
+        night = agent(box, ".nightly")
+        same((night["NIGHT_START"], night["NIGHT_END"]), after, "the hours of the night job")
+        same("Nothing overnight" in " ".join(page(dumps["dump"])) or load_json(box.work / "models.json")["accurate"] == "off", hours == ("0", "0") and not more,
+             "whether nothing runs overnight")
+
+
+@case("windows", "setup-not-now")
+def setup_not_now(box: Box):
+    "Not now on a new Mac says where recordings go and nothing more. The menu offers the questions again."
+    drive(box, "page General", "click Set up…", "click Not now", "menu Finish setting up", "sees Where should recordings go?")
     setup = load_json(box.work / "setup.json")
-    same((setup["completed"], setup["overnight"]), (True, "wake"), "setup.json")
+    same([setup["completed"], setup["meetingsDir"], setup["fastModel"]], [False, short(box.meetings), ""], "setup.json")
 
 
 @case("windows", "setup-unfinished")
 def setup_unfinished(box: Box):
-    "A first setup that is left on the download page keeps its answers: the next launch goes on from them and nothing counts as finished."
-    install_agents(box)
+    "A first setup that is left after its first question keeps that answer and is not finished. The next one goes on from it, to the walkthrough."
     set_up(box, completed=False)
-    small = CATALOG["levels"][0]
-    nano = next(m["name"] for m in CATALOG["accurate"] if m["id"] == small["accurate"])
-    drive(box, "page General", "click Set up…", "click Skip", "click Continue", f"click {nano}", "click Continue", "click Wake it at 1:30",
-          "click Continue", "sees Downloading what Lectern needs")   # and the app quits here
+    models = (box.work / "models.json").read_text()
+    drive(box, "page General", "click Set up…", "click This Mac only", "click Continue", "until 5 Which model?", f"click {NANO}")   # and the app quits here
     setup = load_json(box.work / "setup.json")
-    same([setup[k] for k in ("completed", "fastModel", "accurateModel", "overnight")], [False, small["fast"], small["accurate"], "wake"], "setup.json")
-    drive(box, "page General", "click Set up…", "click Skip", "click Continue", "click Continue", "click Continue", "click Start", "click Close")
+    same([setup["completed"], setup["save"], setup["meetingsDir"]], [False, "local", short(box.home / "Documents/Lectern")], "setup.json after one question")
+    same((box.work / "models.json").read_text(), models, "models.json after one question")
+    dumps = drive(box, "menu", "page General", "click Set up…", "picked This Mac only", "click Continue", "until 5 Which model?", f"click {NANO}",
+                  "click Continue", "dump tour", "click Skip tour", "dump closed", "menu")
+    same([page(dumps[n])[0] for n in ("tour", "closed")], ["Add your timetable", "Menu bar"], "the pages after the last question, and after Skip tour")
+    same([line.split(" | ")[0] for line in notes(box, "menu")], ["Finish setting up Lectern…", "●  Record"], "the first line of the menu, before and after")
     setup = load_json(box.work / "setup.json")
-    same([setup[k] for k in ("completed", "overnight")], [True, "wake"], "setup.json after Start")
+    same([setup["completed"], load_json(box.work / "models.json")["accurate"]], [True, SMALL["accurate"]], "setup.json and the overnight model")
 
 
 @case("windows", "tour")
 def tour(box: Box):
-    "Rerun onboarding… plays its five pages forwards and back, and leaves everything as it was."
+    "Rerun onboarding… plays its five scenes forwards and back, ends with Done, and leaves everything as it was."
     set_up(box)
     before = {n: (box.work / n).read_text() for n in box.files(box.work)}
     dumps = drive(box, "page General", "click Rerun onboarding…", "dump 1", *(s for n in range(2, 6) for s in ("click Continue", f"dump {n}")),
-                  "click Back", "dump back")
+                  "click Back", "dump back", "click Continue", "click Done", "dump closed")
     titles = [page(dumps[str(n)])[0] for n in range(1, 6)]
-    same([len(set(titles)), page(dumps["back"])[0] == titles[3]], [5, True], "pages, and the one Back goes to")
-    same([next(s for s in page(dumps[str(n)]) if s.endswith(" of 5")) for n in range(1, 6)], [f"{n} of 5" for n in range(1, 6)], "page numbers")
+    same([len(set(titles)), page(dumps["back"])[0] == titles[3], page(dumps["closed"])[0]], [5, True, "Menu bar"],
+         "scenes, the one Back goes to, and the page after Done")
     same({n: (box.work / n).read_text() for n in box.files(box.work)}, before, "Lectern's own files")
+
+
+@case("windows", "tour-after-not-now")
+def tour_after_not_now(box: Box):
+    "After Not now, Rerun onboarding… plays the walkthrough and leaves the questions open. The menu can open them over it."
+    (box.work / "models.json").unlink(missing_ok=True)
+    drive(box, "page General", "click Set up…", "click Not now")
+    before = (box.work / "setup.json").read_text()
+    dumps = drive(box, "page General", "click Rerun onboarding…", "dump 1", *(s for n in range(2, 6) for s in ("click Continue", f"dump {n}")),
+                  "sees choose Finish setting up Lectern… in the menu bar", "click Done", "dump closed")
+    first, last, closed = (page(dumps[n])[0] for n in ("1", "5", "closed"))
+    same([first, last.endswith("overnight"), closed], ["Add your timetable", True, "Menu bar"], "the first scene, the last one, and the page after Done")
+    same((box.work / "setup.json").read_text(), before, "setup.json")
+    drive(box, "page General", "click Rerun onboarding…", "sees Add your timetable", "menu Finish setting up", "sees Where should recordings go?")
 
 
 # ---------------------------------------------------------------- Factory reset…
@@ -1062,6 +1290,47 @@ def live_words_promised(box: Box):
               env={**env, "LIVE_DRAFT": live})
 
 
+FOLLOWS = """import os, sys, time
+def value(name): return sys.argv[sys.argv.index(name) + 1]
+place = value("--publish")
+with open(os.environ["PUBLISHED"], "a") as said: said.write(place + "\\n")
+def publish():
+    os.makedirs(os.path.dirname(place), exist_ok=True)
+    with open(place, "w") as f: f.write("every word")
+publish()
+for _ in range(600):
+    if os.path.exists(value("--stop-file")): break
+    time.sleep(0.05)
+time.sleep(1.2)
+publish()
+with open(value("--cache"), "w") as f: f.write("{}")
+"""
+for name, first, steps in (
+        ("first-question", True, ["click This Mac only", "click Continue", "until 5 Which model?", "stop"]),
+        ("first-question-after-stop", True, ["stop", "click This Mac only", "click Continue", "until 5 Which model?"]),
+        ("another-folder", False, ["click This Mac only", "click Continue", "until 5 Which model?", "click Save", "wait 300", "stop"])):
+    @case("windows", f"live-words-{name}", args=(first, steps))
+    def live_words_follow(box: Box, first: bool, steps: list):
+        "The words of a lecture stay out of the recordings folder until someone has said which it is, and don't stay behind in one that is no longer used."
+        from suites.live import ears
+        ears(box)
+        install_agents(box)
+        set_up(box)
+        if first:
+            for job in box.agents.glob("*.plist"):
+                job.unlink()
+            set_up(box, completed=False, save="icloud", meetingsDir="")
+        said = box.out / "published.txt"
+        drive(box, "page General", "click Set up…", "sees Where should recordings go?", "record", "wait 1500", *steps, "wait 2500",
+              env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 20), "LIVE_DRAFT": "1", "PUBLISHED": said,
+                   "TRANSCRIBER": box.write("stub/transcribe_meetings.py", FOLLOWS)})
+        same([short(p) for p in said.read_text().split()], [short((box.work if first else box.meetings) / "live-draft.json")], "where the words can be read")
+        same([str(p) for top in (box.work, box.meetings, box.home) for p in top.rglob("live-draft.json*")], [], "the words that are left")
+        inbox = [re.sub(r"^\d{4}-\d\d-\d\d \d\d\.\d\d ", "", f) for f in box.files(box.home / "Documents/Lectern/Inbox")]
+        same([f for f in inbox if not f.endswith((".marks.json", ".capture.json"))], ["Meeting.draft.json", "Meeting.m4a", "Meeting.m4a.ready"],
+             "the recording in the new folder")
+
+
 @case("windows", "saved-line-ends")
 def saved_line_ends(box: Box):
     "After Stop, Today says that the recording is saved and being transcribed, until its draft is ready."
@@ -1127,12 +1396,25 @@ def accurate_run_client(box: Box):
     same(load_json(box.out / "args.json"), ["--nightly", "--force", "me@gpu"], "how the pipeline was started")
 
 
-@case("windows", "accurate-place-off", known="Activity says the accurate pass runs on this Mac overnight when it is turned off")
+@case("windows", "accurate-place-off")
 def accurate_place_off(box: Box):
-    "Activity does not promise an overnight pass when the accurate pass is turned off."
+    "Activity does not promise an overnight pass when the accurate pass is turned off, with Fast drafts only, or before the first questions are answered."
+    def where() -> list[str]:
+        return page(drive(box, "page Activity", "dump")["dump"], "Accurate pass")[:2]
+    same(where()[0], "On this Mac, overnight on power", "with no choice saved")
+    (box.work / "models.json").unlink()
+    box.json("work/setup.json", {"completed": False, "notNow": True, "fastModel": "cohere-nano", "accurateModel": "cohere2"})
+    same(where(), ["Waits until setup is finished", "Choose Finish setting up Lectern… in the menu bar."], "after Not now")
+    box.json("work/models.json", {"fast": "v2", "accurate": "cohere2"})
+    same(where()[0], "On this Mac, overnight on power", "with a model picked on the Models page since")
+    box.json("work/setup.json", {"completed": True, "fastModel": "cohere-nano", "accurateModel": "cohere2"})
+    same(where()[0], "On this Mac, overnight on power", "with the questions answered")
+    install_agents(box, NIGHT_START="0", NIGHT_END="0")
+    dumps = drive(box, "page Activity", "dump activity", "page Models", "dump models")
+    same((page(dumps["activity"], "Accurate pass")[:2], page(dumps["models"], "Accurate pass")[0]),
+         (["Fast drafts only", "The accurate version is made only when you press Run now."], "Only when you press Run now on Activity."), "with Fast drafts only")
     box.json("work/models.json", {"fast": "v2", "accurate": "off"})
-    where = page(drive(box, "page Activity", "dump")["dump"], "Accurate pass")[0]
-    expect(not where.startswith("On this Mac"), f"Activity says {where}")
+    same(where(), ["Off", "The draft is the transcript."], "with the pass switched off")
 
 
 @case("windows", "accurate-place-cloud")
@@ -1440,7 +1722,18 @@ def refresh_notes(box: Box):
 # ---------------------------------------------------------------- the windows Settings opens
 
 
-OPENED = {"Set up…": 3, "More settings…": 7, "Rerun onboarding…": 5, "Advanced settings…": 1, "Edit naming scheme…": 1, "Customize menu…": 1}
+OPENED = {"Set up…": 2, "More settings…": 7, "Rerun onboarding…": 5, "Advanced settings…": 1, "Edit naming scheme…": 1, "Customize menu…": 1}
+
+
+def laid_out(box: Box, count: int) -> None:
+    """Every page was looked at in both looks, and none has a fault."""
+    pages = list(box.out.glob("window-*/go/*.audit.json"))
+    same(len(pages), 2 * count, "pages looked at")
+    same([p.name for p in pages if load_json(p)["look"] != p.name.split()[0]], [], "pages in the other look")
+    found = {p.name: faults(p) for p in pages}
+    same({name: f for name, f in found.items() if f}, {}, "layout faults")
+
+
 for title, count in OPENED.items():
     @case("windows", f"layout-{title.lower().replace(' ', '-').removesuffix('…')}", args=(title, count))
     def opened_layout(box: Box, title, count):
@@ -1450,11 +1743,17 @@ for title, count in OPENED.items():
             steps = [s for n in range(1, count + 1) for s in ("click Continue", f"audit {look} {n}")][1:]
             pane = "Recording" if title == "Edit naming scheme…" else "General"
             drive(box, f"appearance {look}", f"page {pane}", f"click {title}", *steps)
-        pages = list(box.out.glob("window-*/go/*.audit.json"))
-        same(len(pages), 2 * count, "pages looked at")
-        same([p.name for p in pages if load_json(p)["look"] != p.name.split()[0]], [], "pages in the other look")
-        found = {p.name: faults(p) for p in pages}
-        same({name: f for name, f in found.items() if f}, {}, "layout faults")
+        laid_out(box, count)
+
+
+@case("windows", "layout-first-setup")
+def first_layout(box: Box):
+    "The same holds on a new Mac, for its two questions and for the walkthrough with the download line under it."
+    for look in ("light", "dark"):
+        set_up(box, completed=False)
+        drive(box, f"appearance {look}", "page General", "click Set up…", f"audit {look} 1", "click Continue", "until 5 Which model?", f"audit {look} 2",
+              *(s for n in range(3, 8) for s in ("click Continue", f"audit {look} {n}")), "sees Everything Lectern needs is on this Mac.", "click Open Lectern")
+    laid_out(box, 7)
 
 
 # ---------------------------------------------------------------- the reminder, the menu, an import
@@ -1500,6 +1799,37 @@ def transfer_skip(box: Box):
     drive(box, "page Integrations", f"drop Drop an export here = {box.root / 'export'}", "until 20 2 lectures recognised", "click Skip", "sees skipped",
           "click Import", "until 20 Import finished.", "sees Imported 1 lecture.")
     same(sorted({name for f in box.files(box.inbox) for name in ("Calc", "Physics") if name in f}), ["Physics"], "lectures in the Inbox")
+
+
+@case("windows", "transfer-failed")
+def transfer_failed(box: Box):
+    "An import that fails is named with the reason, what else was in the export is imported, and the failed file is listed under Activity."
+    box.write("export/Empty.vtt", "WEBVTT\n")
+    box.write("export/Good.vtt", "WEBVTT\n\n00:01.000 --> 00:03.000\nWelcome.\n")
+    box.write("export/meeting_saved_chat.txt", "14:02:11\t From Jane Doe : Here is the link\n")
+    dumps = drive(box, "page Integrations", f"drop Drop an export here = {box.root / 'export'}", "until 20 2 lectures recognised", "sees Left out: a chat, not what was said",
+                  "click Import", "until 30 Import finished.", "sees Imported 1 lecture.",
+                  "sees Could not import Empty: no words in Empty.vtt. Its file is in the Failed folder.", "page Activity", "until 20 Moved to Failed", "dump")
+    expect("Empty" in page(dumps["dump"]), page(dumps["dump"]))
+    same(sorted(p.name for p in box.transcripts.glob("*.md")), ["Good.md"], "the lectures")
+
+
+@case("windows", "transfer-pair")
+def transfer_pair(box: Box):
+    "A transcript that no name joins to a recording can be given to it in the preview, and taken away again. It is then no lecture of its own."
+    say = "WEBVTT\n\n00:01.000 --> 00:03.000\n{}\n".format
+    for name in ("Monday", "Tuesday"):
+        tone(box.root / f"export/{name}.m4a", 2)
+    box.write("export/Tuesday.vtt", say("Tuesday's words."))
+    box.write("export/first talk.vtt", say("The first talk."))
+    box.write("export/notes.txt", "Bring the model.")
+    dumps = drive(box, "page Integrations", f"drop Drop an export here = {box.root / 'export'}", "until 20 3 lectures recognised", "dump before",
+                  "choose Monday = first talk.vtt", "choose Tuesday = No transcript", "sees Left out: taken away from its recording",
+                  "choose Monday = Tuesday.vtt", "dump swapped", "choose Monday = first talk.vtt", "dump after", "click Import", "until 20 Import finished.")
+    same([{c["row"]: c["value"] for c in dumps[when]["controls"] if c["row"] in ("Monday", "Tuesday", "first talk") and c["kind"] == "NSPopUpButton" or c["row"] == "first talk" and c["name"] == "Skip"}
+          for when in ("before", "swapped", "after")],
+         [{"first talk": "0", "Monday": "Pair transcript…", "Tuesday": "Tuesday.vtt"}, {"first talk": "0", "Monday": "Tuesday.vtt", "Tuesday": "Pair transcript…"}, {"Monday": "first talk.vtt", "Tuesday": "Pair transcript…"}], "the rows")
+    same([f for f in box.files(box.inbox) if not f.endswith(".ready")], ["Monday.m4a", "Monday_transcript.vtt", "Tuesday.m4a"], "the Inbox")
 
 
 # ---------------------------------------------------------------- every page at once

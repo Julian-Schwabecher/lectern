@@ -80,7 +80,7 @@ func factoryResetLectern() -> [String] {
     if loadModelCatalog() == nil {
         try? FileManager.default.removeItem(at: modelChoiceURL())
     }
-    let notes = applySetup(factoryResetSetup(), attemptWake: false)
+    let notes = applySetup(factoryResetSetup())
     resetLecternAgentsToDefaults()
     AppIcon.reload()
     return notes

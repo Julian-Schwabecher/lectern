@@ -4,6 +4,12 @@
 # MIC=<index> picks another input (list them: record-meeting --list).
 set -euo pipefail
 
+# The ffmpeg Lectern installed for itself, if there is no other.
+SUPPORT="$HOME/Library/Application Support/Lectern"
+path+=("$SUPPORT/runtime/bin")
+# The folder chosen in Lectern, which is the one that is transcribed.
+MEETINGS_DIR="${MEETINGS_DIR:-$(/usr/bin/plutil -extract EnvironmentVariables.MEETINGS_DIR raw -o - \
+  "$HOME/Library/LaunchAgents/com.${USER:-$(id -un)}.meeting-transcriber.plist" 2>/dev/null || true)}"
 MEETINGS_DIR="${MEETINGS_DIR:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/Meetings}"
 if [[ "${1:-}" == "--list" ]]; then
   ffmpeg -hide_banner -f avfoundation -list_devices true -i "" 2>&1 | grep -A20 "audio devices"
@@ -11,11 +17,31 @@ if [[ "${1:-}" == "--list" ]]; then
 fi
 
 name="$(date '+%Y-%m-%d %H.%M') ${1:-Meeting}"
+name="${name//\//-}"
 tmp="$(mktemp -d)/$name.m4a"
 echo "Recording \"$name\" — press Ctrl-C to stop."
-# Record to a temp file first so the transcriber never sees a half-written file.
-ffmpeg -hide_banner -loglevel error -f avfoundation -i ":${MIC:-0}" \
-  -ac 1 -ar 48000 -c:a aac -b:a 96k "$tmp" || true
-mkdir -p "$MEETINGS_DIR/Inbox"
-mv "$tmp" "$MEETINGS_DIR/Inbox/"
-echo "Saved to Inbox: $name.m4a"
+# Ctrl-C reaches ffmpeg and this script alike. ffmpeg ends the file on it; the script waits for that and then saves it.
+# When the window is closed ffmpeg would break off, so it does not hear of that, and gets a Ctrl-C from here.
+setopt traps_async
+trap : INT
+trap 'pkill -INT -P $$ || true' TERM HUP
+# Record to a temp file first so the transcriber never sees a half-written file. It is written in pieces of five
+# seconds, so that it can be read even when ffmpeg can't end it, because the disk is full.
+code=0
+(
+  trap '' HUP
+  exec ffmpeg -hide_banner -loglevel error -f avfoundation -i ":${MIC:-0}" \
+    -ac 1 -ar 48000 -c:a aac -b:a 96k -movflags +empty_moov+default_base_moof -frag_duration 5000000 "$tmp"
+) || code=$?
+if [[ ! -s "$tmp" ]]; then
+  echo "Nothing was recorded." >&2
+  exit 1
+fi
+dest="$MEETINGS_DIR/Inbox/$name.m4a" n=2
+while [[ -e "$dest" ]]; do dest="$MEETINGS_DIR/Inbox/$name ($n).m4a"; (( n += 1 )); done
+if ! { mkdir -p "$MEETINGS_DIR/Inbox" && mv "$tmp" "$dest" }; then
+  echo "Could not save to the Inbox. The recording is still in $tmp" >&2
+  exit 1
+fi
+(( code == 0 || code == 255 )) || echo "The recording broke off by itself: what comes after that is missing." >&2   # 255 is Ctrl-C
+echo "Saved to Inbox: ${dest:t}"

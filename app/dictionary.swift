@@ -291,7 +291,10 @@ func mergeDictionaryTerms(_ className: String, gathered: [(term: String, source:
         var text = (try? String(contentsOf: dest, encoding: .utf8)) ?? ""
         if vocabIsNoClass(text) { return "\(className): a one-off list, left as it is." }
         var have = existingVocabTerms(text)
-        if !text.contains("@match:"), !match.isEmpty {
+        if let own = bareClassNames(dest) {
+            // Lectern wrote this file when the class was first recorded. The course's names join the ones in it.
+            text = "@match: \(mergedNames(own, match).joined(separator: ", "))\n"
+        } else if !text.contains("@match:"), !match.isEmpty {
             text = "@match: \(match.joined(separator: ", "))\n" + text
         }
         if !text.contains("@about:"), !about.isEmpty {

@@ -9,6 +9,19 @@ func accuratePlace(cloud: String?, host: String, hostDown: Bool, out: Int) -> St
     return out > 0 ? "\(place), \(out) out" : place
 }
 
+/// Fast drafts only, from More settings…: the night job of this Mac has no hours. drafts_only() in transcribe_meetings.py says the same.
+func draftsOnly(host: String) -> Bool { host.isEmpty && nightHours() == "0 0" }
+
+/// Why there is no accurate pass, if there is none: it is switched off, or nobody has chosen a model yet, because the
+/// questions of the first launch are still open (setup_unanswered() in transcribe_meetings.py says the same).
+func noAccuratePass(host: String) -> (title: String, detail: String)? {
+    let chosen = savedModelChoice()?.accurate
+    if chosen == "off" { return ("Off", "The draft is the transcript.") }
+    if draftsOnly(host: host) { return ("Fast drafts only", "The accurate version is made only when you press Run now.") }
+    guard chosen == nil, host.isEmpty, let setup = loadSetup(), !setup.completed, setup.host.isEmpty, !accurateToolsReady() else { return nil }
+    return ("Waits until setup is finished", "Choose Finish setting up Lectern… in the menu bar.")
+}
+
 final class ActivityPage: NSObject {
     private unowned let owner: StatusWindow
     let page = PageView()
@@ -37,6 +50,15 @@ final class ActivityPage: NSObject {
             card.add(formRow("Needs attention", subtitle: s.health.joined(separator: "\n"),
                              icon: IconTile("exclamationmark.triangle.fill", color: .systemOrange),
                              accessory: glassButton("Open log", target: owner, action: #selector(StatusWindow.logClicked)), titleWeight: .semibold),
+                     separatorInset: 48, minHeight: 48)
+            page.add(card, after: 22)
+        }
+
+        if owner.folderWaits() {
+            let card = CardView()
+            card.add(formRow("Where should recordings go?", subtitle: "Recordings are transcribed when you have chosen.",
+                             icon: IconTile("folder.fill", color: .systemBlue),
+                             accessory: glassButton("Choose…", target: owner, action: #selector(StatusWindow.setupClicked)), titleWeight: .semibold),
                      separatorInset: 48, minHeight: 48)
             page.add(card, after: 22)
         }
@@ -108,17 +130,18 @@ final class ActivityPage: NSObject {
         }
 
         let pass = CardView()
-        let about = accuratePlace(cloud: cloud, host: s.host, hostDown: s.hostDown, out: s.jobs)
+        let none = cloud == nil ? noAccuratePass(host: s.host) : nil
+        let about = none?.title ?? accuratePlace(cloud: cloud, host: s.host, hostDown: s.hostDown, out: s.jobs)
         let run = glassButton(accurateOn ? "Running…" : "Run now", target: owner, action: #selector(StatusWindow.runAccurateClicked))
         run.isEnabled = !accurateOn
-        pass.add(formRow(about, icon: IconTile("sparkles", color: s.hostDown && cloud == nil ? .systemRed : .systemPurple), accessory: run),
+        pass.add(formRow(about, subtitle: none?.detail, icon: IconTile("sparkles", color: s.hostDown && cloud == nil ? .systemRed : .systemPurple), accessory: run),
                  separatorInset: 48, minHeight: 48)
         let message = passMessage()
-        if !message.isEmpty { pass.add(wrappingLabel(message, size: 12, color: .secondaryLabelColor), separatorInset: 48, minHeight: 36) }
+        if !message.isEmpty { pass.add(owner.messageLine(message), separatorInset: 48, minHeight: 36) }
         // A pass from before Lectern kept this time leaves its transcripts, but not when it ran.
         let never = s.lectures.contains(where: \.isFinal) ? "Not known" : "Never"
         pass.add(formRow("Last run", icon: IconTile("clock.fill", color: .systemGray), accessory: valueLabel(s.lastRun.map { ago($0) } ?? never)), separatorInset: 48)
-        page.section("Accurate pass", pass, footnote: wrappingLabel("A second look at each draft with the bigger model. It also writes the final names and the notes.",
+        page.section("Accurate pass", pass, footnote: wrappingLabel("A second look at each draft. It also writes the final names and the notes.",
                                                                      size: 11, color: .secondaryLabelColor))
 
         page.add(hstack([glassButton("Transcripts", symbol: "folder", target: owner, action: #selector(StatusWindow.transcriptsClicked)),
@@ -129,10 +152,12 @@ final class ActivityPage: NSObject {
 
     /// What the app last said about the accurate pass: that it runs, how it ended, or why it did not start.
     private func passMessage() -> String {
-        let message = owner.live().message
-        return message.localizedCaseInsensitiveContains("accurate pass") ? message : ""
+        if owner.downloadWaits(), cloudClient(id: loadCloudStore().accurate) == nil {
+            return owner.live().message.components(separatedBy: "\n").last ?? ""   // that its model waits for another network
+        }
+        return owner.passMessage()
     }
-    private func passState() -> String { "\(owner.accurateRunning())\n\(passMessage())" }
+    private func passState() -> String { "\(owner.accurateRunning())\n\(owner.folderWaits())\n\(passMessage())" }
 
     /// Once a second while the window is open.
     func tick(_ s: PipelineStatus) {

@@ -15,20 +15,26 @@ status window, so the names there and the repos here cannot drift.
 Downloaded weights live in two caches: FluidAudio's Core ML folder for the
 draft and speaker labels, and the Hugging Face hub for the accurate pass.
 `inventory`, `remove` and `prune` list those files and delete unused ones.
-`download` fetches the models the current choice needs. `status` reports
-which of those files are already here. The app runs both during Set up….
+`download` fetches the models the current choice needs: `--draft` only what a
+draft needs, `--overnight` only the rest. `status` reports which of those files
+are already here. The app runs both during Set up….
 """
 
 from __future__ import annotations
 
+import contextlib
+import errno
+import fcntl
 import json
 import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import wave
 from pathlib import Path
 
@@ -376,6 +382,7 @@ def _accurate_repos_in_use(accurate: str, host: str) -> set[str]:
 def inventory(fast: str | None = None, accurate: str | None = None,
               diarizer: str | None = None, host: str | None = None) -> dict:
     """Downloaded Lectern models, with size and whether the current choice still needs them."""
+    import namer
     cat = load_catalog() or {}
     fast_now, acc_now = _choice_ids(fast, accurate)
     diarizer = (diarizer or os.environ.get("DIARIZER") or "pyannote").strip() or "pyannote"
@@ -402,6 +409,7 @@ def inventory(fast: str | None = None, accurate: str | None = None,
             "size": format_bytes(size),
             "path": str(path),
             "can_remove": optional or not in_use,
+            "complete": not optional or namer.weights_present(item_id[3:]),   # its download may have been cut off
         })
 
     fast_names = {m["id"]: m.get("name") or m["id"] for m in cat.get("fast") or []}
@@ -549,6 +557,8 @@ def check() -> None:
     assert text_repo() == "mlx-community/Qwen3-0.6B-4bit"
     for spec in list(fast.values()) + list(acc.values()) + list(text.values()):
         assert spec.get("for"), spec["id"]
+    for spec in list(fast.values()) + list(acc.values()):  # the app checks the room with it, and the time left
+        assert spec["id"] == "off" or spec.get("disk_mb"), spec["id"]
     levels = cat["levels"]
     assert {lv["id"] for lv in levels} == {"8", "16", "24", "gpu8", "gpu4"}
     for lv in levels:
@@ -674,6 +684,7 @@ def check() -> None:
         assert by_id["hf:mlx-community/Qwen3-0.6B-4bit"]["role"] == "Lecture naming"
         assert by_id["hf:mlx-community/Qwen3-0.6B-4bit"]["status"] == "In use"
         assert by_id["hf:mlx-community/Qwen3-0.6B-4bit"]["can_remove"]
+        assert not by_id["hf:mlx-community/Qwen3-0.6B-4bit"]["complete"]   # 4000 bytes are no model
         assert "hf:intfloat/multilingual-e5-small" not in by_id
         try:
             remove_model("draft:v2")
@@ -721,6 +732,108 @@ COHERE_NEEDED = (
 )
 
 
+DOWNLOADING = ".downloading"  # in a draft model's folder from its first file to its last
+
+
+def cohere_complete(dest: Path, needed: tuple[str, ...] | list[str]) -> bool:
+    """Every part is there, and no download was stopped halfway."""
+    return all((dest / name).exists() for name in needed) and not (dest / DOWNLOADING).exists()
+
+
+@contextlib.contextmanager
+def download_lock(folder: Path | None = None):
+    """One download into a models folder at a time, FluidAudio's unless named. A lecture that ends
+    while Set up… is still fetching its model waits for that copy instead of fetching a second one."""
+    folder = folder or fluidaudio_models_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / ".lectern-download.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+# What `download` exits with, so the app can say what went wrong.
+NO_ANSWER, NO_SPACE = 75, 28
+_child: subprocess.Popen | None = None
+
+
+def _run_child(cmd: list[str], env: dict | None = None) -> int:
+    """Run a downloader that stops when this process is told to (see `_stop`)."""
+    global _child
+    _child = subprocess.Popen(cmd, env=env)
+    try:
+        return _child.wait()
+    finally:
+        _child = None
+
+
+def _stop(signum, _frame) -> None:
+    """The app stops this process when another model is chosen. Without this the child would go on
+    fetching gigabytes nobody asked for."""
+    if _child:
+        _child.terminate()
+    raise SystemExit(128 + signum)
+
+
+def _hf_host_answers() -> bool:
+    import urllib.error
+    import urllib.request
+    try:
+        req = urllib.request.Request("https://huggingface.co/api/models/CohereLabs/cohere-transcribe-2.0",
+                                     headers={"User-Agent": "Lectern"})
+        with urllib.request.urlopen(req, timeout=10) as resp:  # a Wi-Fi sign-in page is not JSON
+            return isinstance(json.loads(resp.read()), dict)
+    except urllib.error.HTTPError:  # it refuses, or has a problem of its own. More internet would not help.
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _failure_code(error: BaseException) -> int:
+    """Why a download stopped: the disk is full, the server can't be reached, or something else."""
+    cause: BaseException | None = error
+    while cause:
+        if isinstance(cause, OSError) and cause.errno == errno.ENOSPC:
+            return NO_SPACE
+        cause = cause.__cause__
+    for folder in (fluidaudio_models_dir(), hf_hub_dir()):
+        if folder.is_dir() and shutil.disk_usage(folder).free < 200_000_000:
+            return NO_SPACE
+    return 1 if _hf_host_answers() else NO_ANSWER
+
+
+def _drop_unfinished(keep: str | None) -> None:
+    """Delete what stopped downloads of the accurate models left, up to 4 GB each. The chosen model's
+    own *.part stays, because that download is continued."""
+    for spec in _table("accurate").values():
+        repo = spec.get("mlx")
+        if not repo:
+            continue
+        for path in (hf_repo_dir(repo) / "blobs").glob("*"):
+            mine = path.suffix == ".part" and repo != keep
+            # huggingface_hub never continues these. One written to in the last 10 minutes may be in use.
+            theirs = path.suffix == ".incomplete" and time.time() - path.lstat().st_mtime > 600
+            if mine or theirs:
+                path.unlink(missing_ok=True)
+
+
+BIG_FILE = 50_000_000
+
+
+def _fetch_weights(repo: str) -> None:
+    """Put the big weight files into the hub cache first. snapshot_download starts a file from zero
+    when it was cut off; this continues it. It then finds them there and adds the small files."""
+    import transcribe_meetings as tm
+    blobs = hf_repo_dir(repo) / "blobs"
+    big = {item["lfs"]["oid"]: item for item in tm._hf_json(f"https://huggingface.co/api/models/{repo}/tree/main?recursive=1")
+           if (item.get("lfs") or {}).get("oid") and item["size"] > BIG_FILE}
+    for part in blobs.glob("*.part"):
+        if part.stem not in big:  # of a file that has been replaced since
+            part.unlink(missing_ok=True)
+    for sha, item in big.items():
+        if not (blobs / sha).exists():
+            tm._hf_download(f"https://huggingface.co/{repo}/resolve/main/{item['path']}", blobs / sha, item["size"], sha)
+
+
 def fluid_bin() -> Path:
     if os.environ.get("FLUIDAUDIO_BIN"):
         return Path(os.environ["FLUIDAUDIO_BIN"])
@@ -749,8 +862,14 @@ def fast_ready(model_id: str) -> bool:
     if spec:
         _kind, sub, decoder = spec
         dest = root / sub
-        return all((dest / name).exists() for name in (*COHERE_NEEDED, decoder))
+        return cohere_complete(dest, (*COHERE_NEEDED, decoder))
     return fluid_complete(root)
+
+
+def fast_megabytes(model_id: str) -> int:
+    """The size of a draft model, from the catalogue."""
+    resolved, _warn = resolve_fast(model_id) if model_id in _table("fast") else (model_id, None)
+    return int((_table("fast").get(resolved) or {}).get("disk_mb") or 0)
 
 
 PYANNOTE_NEEDED = ("Segmentation.mlmodelc", "FBank.mlmodelc", "Embedding.mlmodelc", "PldaRho.mlmodelc",
@@ -760,7 +879,7 @@ PYANNOTE_NEEDED = ("Segmentation.mlmodelc", "FBank.mlmodelc", "Embedding.mlmodel
 def fluid_complete(root: Path, needed: tuple[str, ...] = ()) -> bool:
     """A FluidAudio folder with nothing half-written: a file still arriving is *.partial, and a
     finished Core ML model has its coremldata.bin."""
-    if not root.is_dir() or any(root.rglob("*.partial")):
+    if not root.is_dir() or any(not p.with_suffix("").exists() for p in root.rglob("*.partial")):
         return False
     models = [p for p in root.rglob("*.mlmodelc") if p.is_dir()]
     return (bool(models) and all((m / "coremldata.bin").is_file() for m in models)
@@ -825,11 +944,9 @@ def _download_fast(model_id: str) -> None:
         wav = Path(tmp) / "silence.wav"
         out = Path(tmp) / "draft.json"
         _silent_wav(wav)
-        subprocess.run(
-            [str(cli), "transcribe", str(wav), "--model-version", resolved,
-             "--word-timestamps", "--output-json", str(out)],
-            check=False,
-        )
+        with download_lock():
+            _run_child([str(cli), "transcribe", str(wav), "--model-version", resolved,
+                        "--word-timestamps", "--output-json", str(out)])
     if not fast_ready(resolved):
         raise RuntimeError(f"draft model {resolved} did not download")
 
@@ -845,23 +962,19 @@ def _download_diarizer(kind: str) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "silence.wav"
         _silent_wav(wav)
-        if kind == "nemotron":
-            subprocess.run(
-                [str(cli), "nemotron3-diarize", str(wav), "--variant", "offline",
-                 "--output", str(Path(tmp) / "diar.rttm")],
-                check=False,
-            )
-        else:
-            subprocess.run(
-                [str(cli), "process", str(wav), "--mode", "offline",
-                 "--output", str(Path(tmp) / "diar.json")],
-                check=False,
-            )
+        with download_lock():
+            if kind == "nemotron":
+                _run_child([str(cli), "nemotron3-diarize", str(wav), "--variant", "offline",
+                            "--output", str(Path(tmp) / "diar.rttm")])
+            else:
+                _run_child([str(cli), "process", str(wav), "--mode", "offline",
+                            "--output", str(Path(tmp) / "diar.json")])
     if not diarizer_ready(kind):
         raise RuntimeError(f"speaker labels {kind} did not download")
 
 
 def _download_accurate(accurate: str, host: str) -> None:
+    """Setup and the overnight pass both fetch this model, so the second one waits for the first."""
     if accurate == "off" or host:
         print("accurate pass model skipped")
         return
@@ -877,16 +990,39 @@ def _download_accurate(accurate: str, host: str) -> None:
         print(f"accurate model {accurate} waits for the accurate pass tools")
         return
     print(f"downloading accurate model {accurate}")
-    env = os.environ.copy()
-    env["HF_HUB_DISABLE_TELEMETRY"] = "1"
-    subprocess.run(
-        [str(py), "-c",
-         "from huggingface_hub import snapshot_download; "
-         f"snapshot_download({repo!r})"],
-        check=True, env=env,
-    )
+    with download_lock(hf_hub_dir() / ".locks" / hf_repo_dir(repo).name):
+        if not accurate_ready(accurate, host):
+            _fetch_weights(repo)
+            env = os.environ.copy()
+            env["HF_HUB_DISABLE_TELEMETRY"] = "1"
+            _run_child([str(py), "-c",
+                        "from huggingface_hub import snapshot_download; "
+                        f"snapshot_download({repo!r})"], env)
     if not accurate_ready(accurate, host):
         raise RuntimeError(f"accurate model {accurate} did not download")
+
+
+def _download_namer() -> None:
+    """The small model that names lectures. Without this the first lecture would fetch it while its
+    draft is being written. Not having it stops nothing, so a failure here doesn't either."""
+    import namer
+    try:
+        if namer.weights_present():
+            for part in (hf_repo_dir(namer.REPO) / "blobs").glob("*.part"):  # the first lecture was faster
+                part.unlink(missing_ok=True)
+        elif namer.venv_python().exists():
+            print("downloading the naming model")
+            with download_lock(hf_hub_dir() / ".locks" / hf_repo_dir(namer.REPO).name):
+                _fetch_weights(namer.REPO)
+            namer.download()
+    except Exception as e:
+        print(f"naming model: {e}", file=sys.stderr)
+
+
+def _namer_cut_off() -> bool:
+    """Its download was stopped. Someone who removed the model has no such file, and doesn't get it back."""
+    import namer
+    return any((hf_repo_dir(namer.REPO) / "blobs").glob("*.part"))
 
 
 def download_status(fast: str | None = None, accurate: str | None = None,
@@ -911,9 +1047,17 @@ def download_status(fast: str | None = None, accurate: str | None = None,
             "accurate_ready": accurate_ok, "missing": missing}
 
 
+def accurate_here() -> bool:
+    """The model of the overnight pass is on this Mac. One of someone's own in ACCURATE_MODEL is not in the list, so
+    this can't tell: the pass starts, and its worker looks for that model and fetches it."""
+    now = download_status()
+    return now["accurate_ready"] or accurate_repo("mlx") != accurate_mlx_repo(now["accurate"])
+
+
 def download_models(fast: str | None = None, accurate: str | None = None,
                     diarizer: str | None = None, host: str | None = None,
-                    draft_only: bool = False, dry_run: bool = False) -> dict:
+                    draft_only: bool = False, dry_run: bool = False,
+                    overnight_only: bool = False, namer: bool = False) -> dict:
     """Fetch the models the current choice needs. Safe to call again."""
     data = download_status(fast, accurate, diarizer, host, draft_only=draft_only)
     if dry_run:
@@ -924,8 +1068,13 @@ def download_models(fast: str | None = None, accurate: str | None = None,
         return data
     fast_now, acc_now = data["fast"], data["accurate"]
     diarizer, host = data["diarizer"], data["host"]
-    _download_fast(fast_now)
-    _download_diarizer(diarizer)
+    if not overnight_only:
+        _download_fast(fast_now)
+        _download_diarizer(diarizer)
+    if not draft_only:  # first of all: the app counts these files as free space
+        _drop_unfinished(None if accurate_ready(acc_now, host) else accurate_mlx_repo(acc_now))
+    if namer or (not draft_only and _namer_cut_off()):
+        _download_namer()
     if not draft_only:
         _download_accurate(acc_now, host)
     return download_status(fast_now, acc_now, diarizer, host, draft_only=draft_only)
@@ -950,21 +1099,26 @@ def main(argv: list[str] | None = None) -> int:
             return value
         return None
 
-    as_json = "--json" in flags
-    if as_json:
-        flags.remove("--json")
-    draft_only = "--draft" in flags
-    if draft_only:
-        flags.remove("--draft")
-    dry_run = "--dry-run" in flags
-    if dry_run:
-        flags.remove("--dry-run")
+    def flag(name: str) -> bool:
+        there = name in flags
+        if there:
+            flags.remove(name)
+        return there
+
+    as_json, dry_run, namer = flag("--json"), flag("--dry-run"), flag("--namer")
+    draft_only, overnight_only = flag("--draft"), flag("--overnight")
     fast = take("--fast")
     accurate = take("--accurate")
     diarizer = take("--diarizer")
     host = take("--host")
     if cmd == "download":
-        data = download_models(fast, accurate, diarizer, host, draft_only=draft_only, dry_run=dry_run)
+        signal.signal(signal.SIGTERM, _stop)
+        try:
+            data = download_models(fast, accurate, diarizer, host, draft_only=draft_only, dry_run=dry_run,
+                                   overnight_only=overnight_only, namer=namer)
+        except Exception as e:
+            print(f"models: {e}", file=sys.stderr)
+            return _failure_code(e)
         if as_json:
             print(json.dumps(data))
         return 0
@@ -998,7 +1152,7 @@ def main(argv: list[str] | None = None) -> int:
         data = prune_unused(fast, accurate, diarizer, host)
         print(json.dumps(data) if as_json else f"{data['total']} still downloaded")
         return 0
-    raise SystemExit("usage: models.py [check|inventory|download|status|remove ID|prune] [--json] [--draft] [--dry-run] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
+    raise SystemExit("usage: models.py [check|inventory|download|status|remove ID|prune] [--json] [--draft|--overnight] [--namer] [--dry-run] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
 
 
 if __name__ == "__main__":

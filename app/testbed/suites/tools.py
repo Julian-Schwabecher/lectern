@@ -7,6 +7,7 @@ import subprocess
 import threading
 import wave
 import zipfile
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -237,38 +238,49 @@ WEIGHT = "cohere_encoder_v3.mlmodelc/weights/weight.bin"
 
 
 class Hub(Server):
-    """huggingface.co with the draft model. `broken` answers for a file by name until it is emptied."""
+    """huggingface.co with the draft model: a list with the size of every file, and files that can be asked for from some byte on.
+    `broken` answers for a file by name, or for "list", until it is emptied."""
 
     def __init__(self, box: Box):
-        self.broken, others = {}, {"README.md": 40, "cohere_decoder_old.mlmodelc/model.mil": 300}
+        self.broken = {}
         speaker_labels(box)
+        files = {**Q8, "README.md": 40, "cohere_decoder_old.mlmodelc/model.mil": 300}
+        inside = {name: bytes(i % 251 for i in range(size)) for name, size in files.items()}
 
         def answer(path, _):
-            if path.startswith("/api/"):
-                return 200, [{"type": "directory", "path": "q8/cohere_cross_kv.mlmodelc"},
-                             *({"type": "file", "path": f"q8/{f}"} for f in sorted({**Q8, **others}))]
-            name = path.split("/resolve/main/q8/")[1]
-            return self.broken.get(name) or (200, b"w" * {**Q8, **others}[name])
+            if not path.startswith("/api/"):
+                name = path.split("/resolve/main/q8/")[1]
+                start = int(self.seen[-1][2].get("Range", "bytes=0-")[6:-1])
+                return self.broken.get(name) or (206 if start else 200, inside[name][start:])
+            if "/tree/" not in path:   # asked after a failure: does the server answer at all?
+                return self.broken.get("list") or (200, {"id": "a model"})
+            return self.broken.get("list") or (200, [{"type": "directory", "path": "q8/cohere_cross_kv.mlmodelc", "size": 0}, *(
+                {"type": "file", "path": f"q8/{f}", "size": files[f], **({"lfs": {"oid": sha256(inside[f]).hexdigest()}} if f == WEIGHT else {})}
+                for f in sorted(files))])
         super().__init__(answer)
         self.box = box
-        self.script = box.write("download.py", f"import os, resource, sys, urllib.request as web\nsys.path.insert(0, {str(REPO)!r})\n" + """
+        self.script = box.write("models-here.py", f"import collections, os, shutil, sys, urllib.request as web\nsys.path.insert(0, {str(REPO)!r})\n" + """
 real = web.urlopen
 def here(request, **more):
     request.full_url = request.full_url.replace("https://huggingface.co", os.environ["HUB"])
     return real(request, **more)
 web.urlopen = here
 if os.environ.get("ROOM"):
-    resource.setrlimit(resource.RLIMIT_FSIZE, (int(os.environ["ROOM"]),) * 2)
+    Usage = collections.namedtuple("Usage", "total used free")
+    shutil.disk_usage = lambda _: Usage(10 ** 12, 10 ** 12, int(os.environ["ROOM"]))
 import models
-sys.exit(models.main(["download", "--draft"]))
+sys.exit(models.main(sys.argv[1:]))
 """)
+
+    def run(self, *args, **env):
+        return self.box.run([RUN.python, self.script, *args], ok=None, env={"HUB": self.url, **env})
 
     def fetch(self, **env):
         """Run the download; what it asked for and what is on disk with its size."""
         self.seen.clear()
-        done = self.box.run([RUN.python, self.script], ok=None, env={"HUB": self.url, **env})
+        done = self.run("download", "--draft", **env)
         root = self.box.root / NANO_DIR
-        return done, [p.rpartition("/q8/")[2] if "/resolve/" in p else "list" for _, p, *_ in self.seen], \
+        return done, [p.rpartition("/q8/")[2] if "/resolve/" in p else "list" for _, p, *_ in self.seen if "/resolve/" in p or "/tree/" in p], \
             {f: (root / f).stat().st_size for f in self.box.files(root)}
 
 
@@ -282,44 +294,70 @@ def download_draft(box: Box):
         same((done.stdout, asked, there), ("draft cohere-nano already downloaded\nspeaker labels pyannote already downloaded\n", [], Q8), "the second run")
 
 
-for name, broken, env in (("missing", (404, ""), {}), ("server-error", (503, "busy"), {}), ("disk-full", None, {"ROOM": 100_000})):
-    @case("tools", f"download-{name}", args=(broken, env))
-    def download_fails(box: Box, broken, env):
-        "A download that fails says so, leaves no half file, and the next run fetches only what is missing."
+BEFORE = sorted(f for f in Q8 if f not in (WEIGHT, "vocab.json"))   # the files that come before the weights
+for name, broken, env, code, there in (
+        ("missing", {WEIGHT: (404, "")}, {}, 1, BEFORE), ("server-error", {WEIGHT: (503, "busy")}, {}, 1, BEFORE),
+        ("offline", {}, {"HUB": "http://127.0.0.1:9"}, 75, []), ("sign-in-page", {"list": (200, "<html>Welcome to Campus Wi-Fi</html>")}, {}, 75, []),
+        ("disk-full", {}, {"ROOM": 400_000_000}, 28, [])):
+    @case("tools", f"download-{name}", args=(broken, env, code, there))
+    def download_fails(box: Box, broken, env, code, there):
+        "A download that fails exits with the reason, leaves nothing that passes for the model, and the next run fetches only what is missing."
         with Hub(box) as hub:
-            hub.broken = {WEIGHT: broken} if broken else {}
-            done, _, there = hub.fetch(**env)
-            same((done.returncode, sorted(there)), (1, sorted(f for f in Q8 if f not in (WEIGHT, "vocab.json"))), "exit and files after the failure")
+            hub.broken = broken
+            done, _, left = hub.fetch(**env)
+            same((done.returncode, sorted(left)), (code, [".downloading", *there]), "exit and files after the failure")
             expect(done.stderr.strip(), "nothing was said about the failure")
+            same(tool(box, "models.py", "download", "--draft", "--dry-run").stdout, "missing draft:cohere-nano\n", "what the app is told")
             hub.broken = {}
-            done, asked, there = hub.fetch()
-            same((done.returncode, asked, there), (0, ["list", WEIGHT, "vocab.json"], Q8), "the next run")
+            done, asked, left = hub.fetch()
+            same((done.returncode, asked, left), (0, ["list", *sorted(set(Q8) - set(there))], Q8), "the next run")
 
 
-@case("tools", "download-connection-lost", known="a model file whose server closes the connection early without an error is kept as if it were whole (1000 of 300,000 bytes), and later runs say already downloaded; a reset is handled")
+def goes_on(hub: Hub, start: int) -> None:
+    """The next run asks for the rest of the weights, and the file is the one the server has."""
+    hub.broken, hub.hold = {}, None
+    done, asked, there = hub.fetch()
+    same((done.returncode, asked, there), (0, ["list", WEIGHT, "vocab.json"], Q8), "the next run")
+    same([h.get("Range") for _, path, h, _ in hub.seen if WEIGHT in path], [f"bytes={start}-"], "what it asked for of the weights")
+    same((hub.box.root / NANO_DIR / WEIGHT).read_bytes(), bytes(i % 251 for i in range(Q8[WEIGHT])), "the weights")
+
+
+@case("tools", "download-connection-lost")
 def download_cut(box: Box):
-    "A file that arrives with fewer bytes than the server announced is not taken for the model."
+    "A file that arrives with fewer bytes than the server announced is not taken for the model, and the next run fetches the rest."
     with Hub(box) as hub:
-        hub.broken = {WEIGHT: (200, b"w" * 1000, 300_000)}
-        hub.fetch()
+        hub.broken = {WEIGHT: (200, bytes(i % 251 for i in range(1000)), 300_000)}
+        done, _, there = hub.fetch()
+        same((done.returncode, there[f"{WEIGHT}.part"]), (1, 1000), "exit, and the size of what is there of the weights")
+        goes_on(hub, 1000)
+
+
+@case("tools", "download-damaged")
+def download_damaged(box: Box):
+    "Weights that arrive with other bytes than the server says they have are thrown away, not used and not continued."
+    with Hub(box) as hub:
+        hub.broken = {WEIGHT: (200, b"w" * Q8[WEIGHT])}
+        done, _, there = hub.fetch()
+        same((done.returncode, sorted(there)), (1, [".downloading", *BEFORE]), "exit and files")
         hub.broken = {}
-        same(hub.fetch()[2], Q8, "the files after a second run")
+        same(hub.fetch()[2], Q8, "the files after the next run")
 
 
-@case("tools", "download-killed", known="the half file of a download that was cut off by a restart or a crash stays on the disk (name.PID.part) until the model's folder is removed")
+@case("tools", "download-killed")
 def download_killed(box: Box):
-    "After a restart in the middle of a download the next run completes the model and tidies up the half file."
+    "After a restart in the middle of a download the next run fetches the rest of the model and leaves no half file."
     with Hub(box) as hub:
-        for f in sorted(Q8)[:4]:
+        for f in BEFORE:
             put(box.root / NANO_DIR / f, Q8[f])
-        hub.broken, hub.hold = {WEIGHT: (200, b"w" * 100_000, 300_000)}, threading.Event()
-        proc = box.start([RUN.python, hub.script], env={"HUB": hub.url})
-        box.until("the weights never started to arrive", lambda: list((box.root / NANO_DIR).rglob("weight.bin.*.part")))
+        half = box.root / NANO_DIR / f"{WEIGHT}.part"
+        hub.broken, hub.hold = {WEIGHT: (200, bytes(i % 251 for i in range(100_000)), 300_000)}, threading.Event()
+        proc = box.start([RUN.python, hub.script, "download", "--draft"], env={"HUB": hub.url})
+        box.until("the weights never started to arrive", lambda: half.exists())
         box.stop(proc)
         hub.hold.set()
-        hub.broken, hub.hold = {}, None
-        done, _, there = hub.fetch()
-        same((done.returncode, there), (0, Q8), "the next run")
+        if not half.stat().st_size:   # stopped before the first bytes were on the disk: then there is nothing to go on from
+            half.write_bytes(bytes(i % 251 for i in range(70_000)))
+        goes_on(hub, half.stat().st_size)
 
 
 FETCHES = '#!/bin/sh\necho "$@" >> "$HOME/asked"\nmkdir -p "$(dirname "$GETS")"\necho weights > "$GETS"\n: > "$(dirname "$GETS")/config.json"\n'
@@ -328,21 +366,21 @@ FETCHES = '#!/bin/sh\necho "$@" >> "$HOME/asked"\nmkdir -p "$(dirname "$GETS")"\
 @case("tools", "download-through-tools")
 def download_tools(box: Box):
     "The other models come through FluidAudio and the venv; a tool that fails, or claims success and leaves nothing, is an error."
-    speaker_labels(box)
     good, quiet, none = script(box, "bin/fetch", FETCHES), script(box, "bin/quiet", "#!/bin/sh\n"), box.root / "none"
     draft, there = "downloading draft model v3\n", "draft v3 already downloaded\nspeaker labels pyannote already downloaded\n"
-    for accurate, env, code, said, error in (
-            ("off", {"FLUIDAUDIO_BIN": none}, 1, draft, f"FluidAudio CLI not found at {none}"), ("off", {"FLUIDAUDIO_BIN": quiet}, 1, draft, "draft model v3 did not download"),
-            ("off", {"FLUIDAUDIO_BIN": good, "GETS": box.root / "fluid-models/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/coremldata.bin"}, 0,
-             draft + "speaker labels pyannote already downloaded\naccurate pass model skipped\n", ""),
-            ("qwen06", {"VENV_PYTHON": none}, 0, there + "accurate model qwen06 waits for the accurate pass tools\n", ""),
-            ("qwen06", {"VENV_PYTHON": quiet}, 1, there + "downloading accurate model qwen06\n", "accurate model qwen06 did not download"),
-            ("qwen06", {"VENV_PYTHON": "/usr/bin/false"}, 1, there + "downloading accurate model qwen06\n", "returned non-zero exit status 1."),
-            ("qwen06", {"VENV_PYTHON": good, "GETS": box.root / f"hf-hub/{QWEN}/snapshots/rev/model.safetensors"}, 0, there + "downloading accurate model qwen06\n", ""),
-            ("qwen06", {}, 0, there + "accurate model qwen06 already downloaded\n", "")):
-        done = tool(box, "models.py", "download", "--fast", "v3", "--accurate", accurate, ok=None, env=env)
-        same((done.returncode, done.stdout), (code, said), f"exit and output with {accurate} and {env}")
-        expect(done.stderr.strip().endswith(error) and bool(done.stderr) == bool(error), f"{accurate} {env}: {done.stderr!r}")
+    with Hub(box) as hub:
+        for accurate, env, code, said, error in (
+                ("off", {"FLUIDAUDIO_BIN": none}, 1, draft, f"FluidAudio CLI not found at {none}"), ("off", {"FLUIDAUDIO_BIN": quiet}, 1, draft, "draft model v3 did not download"),
+                ("off", {"FLUIDAUDIO_BIN": good, "GETS": box.root / "fluid-models/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/coremldata.bin"}, 0,
+                 draft + "speaker labels pyannote already downloaded\naccurate pass model skipped\n", ""),
+                ("qwen06", {"VENV_PYTHON": none}, 0, there + "accurate model qwen06 waits for the accurate pass tools\n", ""),
+                ("qwen06", {"VENV_PYTHON": quiet}, 1, there + "downloading accurate model qwen06\n", "accurate model qwen06 did not download"),
+                ("qwen06", {"VENV_PYTHON": "/usr/bin/false"}, 1, there + "downloading accurate model qwen06\n", "accurate model qwen06 did not download"),
+                ("qwen06", {"VENV_PYTHON": good, "GETS": box.root / f"hf-hub/{QWEN}/snapshots/rev/model.safetensors"}, 0, there + "downloading accurate model qwen06\n", ""),
+                ("qwen06", {}, 0, there + "accurate model qwen06 already downloaded\n", "")):
+            done = hub.run("download", "--fast", "v3", "--accurate", accurate, **env)
+            same((done.returncode, done.stdout), (code, said), f"exit and output with {accurate} and {env}")
+            expect(done.stderr.strip().endswith(error) and bool(done.stderr) == bool(error), f"{accurate} {env}: {done.stderr!r}")
     asked = (box.home / "asked").read_text()
     expect("--model-version v3" in asked and "snapshot_download('mlx-community/Qwen3-ASR-0.6B-8bit')" in asked, asked)
 
@@ -598,7 +636,44 @@ def namer_tools(box: Box):
     done = tool(box, "namer.py", "--download", ok=None, env={"VENV_PYTHON": venv, "GETS": box.root / "none"})
     same((done.returncode, done.stdout.strip(), done.stderr), (0, str((box.root / NAMER_WEIGHTS).parents[2]), ""), "exit and output")
     asked = (box.home / "asked").read_text().splitlines()
-    same([line for line in asked if line.startswith("-m pip")], ["-m pip install -q -U mlx-lm huggingface_hub"], "what was installed")
+    same([line for line in asked if line.startswith("-m pip")], [f"-m pip install -q -c {REPO / 'accurate-tools.txt'} mlx-lm huggingface_hub"], "what was installed")
+
+
+@case("tools", "namer-in-a-venv-of-its-own-python")
+def namer_own_python(box: Box):
+    "The naming model's tools are found in a venv made from the very Python that asks, as on every new install."
+    box.run([RUN.python, "-m", "venv", "--without-pip", box.work / "venv"])
+    packages, = (box.work / "venv/lib").glob("python*/site-packages")
+    (packages / "mlx_lm.py").write_text("")
+    put(box.root / NAMER_WEIGHTS, 1_100_000)
+    same(tool(box, "namer.py", "--ready", ok=None, env={"VENV_PYTHON": box.work / "venv/bin/python"}).returncode, 0, "ready")
+
+
+@case("tools", "namer-venv-cut-off")
+def namer_cut_venv(box: Box):
+    "A venv that was cut off before pip was in it is made again by Download, and one with pip is kept."
+    python, venv = script(box, "made/python", FETCHES), box.work / "venv/bin/python"
+    script(box, "work/runtime/python/bin/python3", f'#!/bin/sh\necho "$@" >> "$HOME/made"\ncp "{python}" "$3/bin/python"\n')
+    put(box.root / NAMER_WEIGHTS, 1_100_000)
+    for pip, wanted in ((False, [f"-m venv {box.work / 'venv'} --clear"]), (True, [])):
+        script(box, "work/venv/bin/python", '#!/bin/sh\ncase "$*" in *"import mlx_lm"*) [ -e "$HOME/lm" ];; *pip*) : > "$HOME/lm";; esac\n')
+        if pip:
+            script(box, "work/venv/bin/pip", "#!/bin/sh\n")
+        for log in ("made", "lm"):
+            (box.home / log).unlink(missing_ok=True)
+        done = tool(box, "namer.py", "--download", ok=None, env={"VENV_PYTHON": venv, "GETS": box.root / "none"})
+        made = (box.home / "made").read_text().splitlines() if (box.home / "made").exists() else []
+        same((done.returncode, done.stderr, made), (0, "", wanted), f"exit, complaints and new venvs with{'' if pip else 'out'} pip")
+
+
+@case("tools", "naming-model-cut-off")
+def naming_cut_off(box: Box):
+    "A naming model whose download was stopped takes room and can be removed, but does not count as downloaded."
+    item = lambda: next(it for it in json.loads(tool(box, "models.py", "inventory", "--json").stdout)["items"] if it["role"] == "Lecture naming")   # noqa: E731
+    put(box.root / NAMER_WEIGHTS.split("/snapshots")[0] / "blobs/abc.part", 3_000_000)
+    same([item()[k] for k in ("size", "can_remove", "complete")], ["3.0 MB", True, False], "with half of it here")
+    put(box.root / NAMER_WEIGHTS, 1_100_000)
+    same(item()["complete"], True, "with all of it here")
 
 
 # ---------------------------------------------------------------- cloud clients
@@ -915,6 +990,13 @@ def slides_other(box: Box):
         same(mark(box, with_decks(box, pptx(box.root / "week 7.pptx", deck)))[0], [], f"markers with {len(deck)} slides")
 
 
+@case("tools", "slides-name-that-ends-in-a-space")
+def slides_space(box: Box):
+    "The deck of a recording whose name ends in a space is looked for where the app puts it."
+    same(box.python("import slides\nout([slides.sidecar_path(Path(n + '.m4a')).name for n in ('a ', 'b' * 251)])"),
+         ["a .slides.json", "b" * 243 + ".slides.json"], "the names")
+
+
 @case("tools", "slides-one-unreadable")
 def slides_unreadable(box: Box):
     "Decks that are missing, empty, no PowerPoint file at all or in another format do not keep a good one from being used."
@@ -1013,9 +1095,7 @@ for name, files, want in (
          ("auto", [("Lecture 5", "2026-09-25", "Lecture 5.wav", "what was said.txt", None)], [])),
         ("notes", {"Praxis.wav": None, "Praxis notes.txt": "Bring the model.", "Praxis.txt": "Welcome to Praxis, everyone."},
          ("auto", [("Praxis", None, "Praxis.wav", "Praxis.txt", "Praxis notes.txt")], []))):
-    @case("tools", f"import-pairs-{name}", args=(files, want), known={
-        "only-two": "the one recording and the one transcript of a folder are not paired when their names differ: the code that should do it is never reached",
-        "notes": "the import preview shows 'Praxis notes.txt' as the transcript when it sorts before the real one, 'Praxis.txt'; the imported lecture itself comes out right"}.get(name, ""))
+    @case("tools", f"import-pairs-{name}", args=(files, want))
     def import_pairs(box: Box, files, want):
         "The preview pairs each recording with its own transcript and summary, dates it, names the app it came from, and lists what fits nowhere."
         folder = export(box, files)
@@ -1087,7 +1167,7 @@ def zoom(box: Box) -> Path:
                         "2026-10-02 14.00 Physics/meeting_saved_closed_caption.txt": "Jane Doe: Welcome to physics."}, "zoom")
 
 
-@case("tools", "import-zoom-zip", known="in a zip where two folders hold files of the same name (two Zoom meetings), only one recording and one caption file reach the Inbox, and both lectures are reported as imported with it")
+@case("tools", "import-zoom-zip")
 def zoom_zip(box: Box):
     "Every meeting in a zip arrives with its own sound, also when their files have the same names."
     folder = zoom(box)
@@ -1098,7 +1178,7 @@ def zoom_zip(box: Box):
     same(sorted(p.stat().st_size for p in box.inbox.glob("*.m4a")), sorted(p.stat().st_size for p in folder.rglob("*.m4a")), "sizes of the recordings in the Inbox")
 
 
-@case("tools", "import-zoom-folder", known="Zoom's files lose their folder's name on import: the lecture is called audio_only, without its date or class, and the captions stay in the Inbox for good")
+@case("tools", "import-zoom-folder")
 def zoom_folder(box: Box):
     "An imported Zoom meeting becomes a lecture with the date and class its folder names, and its captions go with it."
     box.json("work/models.json", {"fast": "v2", "accurate": "off"})
@@ -1128,7 +1208,7 @@ def import_text(box: Box):
              "Vtt.vtt": "WEBVTT\nNOTE made by a tool\n\n00:03.000 --> 00:06.000\n<b>Vectors</b> add.\n", "Sbv.sbv": "0:00:01.000,0:00:03.000\nForces balance.\n"}
     same(text_import(box, files), {
         **{kind: [("Ana", "Friction opposes motion."), ("Ben", "Always?")] for kind in ("Docx", "Doc", "Rtf")}, "Json": [("Ana", "Energy is conserved."), ("Ben", "Why?")],
-        "Srt": [("Speaker 1", "Welcome to calculus. Limits next.")], "Plain": [("Ana", "Today: limits. and continuity."), ("Ana", "No name here.")],
+        "Srt": [("Speaker 1", "Welcome to calculus."), ("Speaker 1", "Limits next.")], "Plain": [("Ana", "Today: limits. and continuity."), ("Ana", "No name here.")],
         "Vtt": [("Speaker 1", "Vectors add.")], "Sbv": [("Speaker 1", "Forces balance.")]}, "the lectures")
     same(box.files(box.inbox), [], "the Inbox")
     same(sorted(p.name for p in (box.meetings / "Processed").iterdir()), sorted(files), "the originals")
@@ -1136,24 +1216,22 @@ def import_text(box: Box):
 
 
 CUES = "WEBVTT\n\n{}\n00:00:03.000 --> 00:00:06.000\n{}\n\n{}\n01:00:03.000 --> 01:00:06.000\n{}\n"
-for name, file, content, want, known in (
+for name, file, content, want in (
         ("teams", "Talk.vtt", CUES.format("6f1a2b3c-1111/12-0", "<v Jane Doe>Welcome, everyone.</v>", "6f1a2b3c-1111/13-0", "<v Jane Doe>Today: torque.</v>"),
-         "Welcome, everyone. Today: torque.", "a subtitle line that lies wholly inside tags is dropped: in a Teams transcript every one-line cue is lost, and the lecture is the cue ids or the import fails"),
-        ("cue-numbers", "Talk.vtt", CUES.format(1, "Welcome, everyone.", 2, "Now torque."), "Welcome, everyone. Now torque.",
-         "the cue numbers of a VTT file (Zoom writes them) end up between the sentences"),
-        ("byte-order-mark", "Talk.srt", "\ufeff" + SRT, "Welcome to calculus. Limits next.", "a byte order mark at the start of a subtitle file lets its first cue number (or the word WEBVTT) into the text"),
-        ("a-number-said", "Talk.srt", SRT.replace("<i>Limits</i> next.", "42"), "Welcome to calculus. 42", "a subtitle line that is only a number is dropped as if it were a cue number"),
-        ("otter-times", "Talk_transcript.txt", "Speaker 1  0:01\nOkay, welcome.\n\nSpeaker 2  0:12\nAt 10:30 we meet.\n", "Okay, welcome. At 10:30 we meet.",
-         "Otter's lines 'Speaker 1  0:01' and any time of day are split at the colon: the speaker is 'Speaker 1  0' and the text starts with 01"),
-        ("utf-16", "Talk_transcript.txt", "Limits and continuity".encode("utf-16"), "Limits and continuity", "a transcript saved as UTF-16 is imported as garbage"),
-        ("windows-accents", "Talk_transcript.txt", "Théorème de Bayes".encode("cp1252"), "Théorème de Bayes", "a transcript in the Windows encoding loses its accented letters")):
-    @case("tools", f"import-text-{name}", args=(file, content, want), known=known)
+         "Welcome, everyone. Today: torque."),
+        ("cue-numbers", "Talk.vtt", CUES.format(1, "Welcome, everyone.", 2, "Now torque."), "Welcome, everyone. Now torque."),
+        ("byte-order-mark", "Talk.srt", "\ufeff" + SRT, "Welcome to calculus. Limits next."),
+        ("a-number-said", "Talk.srt", SRT.replace("<i>Limits</i> next.", "42"), "Welcome to calculus. 42"),
+        ("otter-times", "Talk_transcript.txt", "Speaker 1  0:01\nOkay, welcome.\n\nSpeaker 2  0:12\nAt 10:30 we meet.\n", "Okay, welcome. At 10:30 we meet."),
+        ("utf-16", "Talk_transcript.txt", "Limits and continuity".encode("utf-16"), "Limits and continuity"),
+        ("windows-accents", "Talk_transcript.txt", "Théorème de Bayes".encode("cp1252"), "Théorème de Bayes")):
+    @case("tools", f"import-text-{name}", args=(file, content, want))
     def import_text_odd(box: Box, file, content, want):
         "Only what was said becomes the lecture's text, letter by letter."
         same(" ".join(t for _, t in text_import(box, {file: content})["Talk"]), want, "the text")
 
 
-@case("tools", "import-text-times", known="the times in imported subtitles are thrown away: an hour of subtitles without speaker names becomes one turn at 0:00 and a lecture of one minute")
+@case("tools", "import-text-times")
 def import_times(box: Box):
     "Subtitles bring their times along: the lecture is as long as they say, and each line is where it was said."
     text_import(box, {"Talk.srt": SRT})
@@ -1161,14 +1239,14 @@ def import_times(box: Box):
     same((got["duration"], [t["start"] for t in got["turns"]]), (3606, [3, 3603]), "length and starts")
 
 
-@case("tools", "import-report", known="when an import has a transcript without sound, log lines come before the report, so the app cannot read it and shows it raw")
+@case("tools", "import-report")
 def import_report(box: Box):
     "What --import-inbox prints is the report the app reads, and nothing else."
     said = box.pipeline("--import-inbox", export(box, {"Talk.srt": SRT}), env=SETTINGS).stdout
     expect(said.startswith("{"), said)
 
 
-@case("tools", "import-title-endings", known="a title that ends in the letters of an app's name or of 'notes' loses them: Keynotes becomes Key, Dr Trev becomes Dr T")
+@case("tools", "import-title-endings")
 def import_titles(box: Box):
     "Only a separate word at the end of a file name is taken off as the app's own."
     plan = json.loads(box.pipeline("--preview-import", export(box, {"Keynotes.m4a": b"x", "Dr Trev.m4a": b"x", "Limits_audio_only.m4a": b"x"})).stdout)

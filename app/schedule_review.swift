@@ -41,8 +41,6 @@ private struct WeekMeeting: Equatable {
     var course: String
     var kind: String
     var room: String
-    /// Minutes from start to end, when the timetable says so.
-    var length: Int?
 }
 
 /// The same class keeps the same color in the list, on the week and in the rest of Lectern.
@@ -68,7 +66,7 @@ private func weekLayout(_ slots: [ClassSlot]) -> (days: [Int], times: [String], 
     for s in slots.sorted(by: { $0.start < $1.start }) {
         let day = cal.component(.weekday, from: s.start)
         let time = stamp(s.start, "HH:mm")
-        let meeting = WeekMeeting(className: s.className, course: s.course, kind: s.kind, room: s.room, length: nil)
+        let meeting = WeekMeeting(className: s.className, course: s.course, kind: s.kind, room: s.room)
         var row = at[day] ?? [:]
         var list = row[time] ?? []
         if !list.contains(meeting) { list.append(meeting) }
@@ -302,8 +300,8 @@ final class ScheduleReviewWindow: NSObject {
         window.contentView = holder
     }
 
-    /// Called after a correction, with the slots to remind about and the weekly lines to keep.
-    var onSave: ([ClassSlot], String) -> Void = { _, _ in }
+    /// Keeps a correction. Returns the classes with it, or says why it can't be kept.
+    var onCorrect: (ScheduleCorrection) throws -> [ClassSlot] = { _ in throw ScheduleReadError(message: "There is no timetable to correct.") }
     /// Start and end of classes. Either is nil when that end of the term is unset.
     var onTerm: (Date?, Date?) -> Void = { _, _ in }
     private var firstDay: Date?
@@ -311,15 +309,9 @@ final class ScheduleReviewWindow: NSObject {
     /// Course code and class name, for the correction menu.
     var courses: [(code: String, name: String)] = []
     private var slots: [ClassSlot] = []
-    private var anchor = Date()
-    private var anchorSet = false
-    private var until: Date?
 
     func present(slots: [ClassSlot], source: String, through: String? = nil, since: Date? = nil, until: Date? = nil) {
-        anchor = Date()
-        anchorSet = true
         firstDay = since
-        self.until = until
         lastDay = until
         fill(slots: slots, source: source, through: through)
         let h = layoutDocument(capped: true)
@@ -336,7 +328,6 @@ final class ScheduleReviewWindow: NSObject {
         _ = through
         let slots = slots.filter { !$0.isEvent }
         self.slots = slots
-        if !anchorSet, let first = slots.map(\.start).min() { anchor = first }
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
         addSection("Classes")
@@ -349,13 +340,16 @@ final class ScheduleReviewWindow: NSObject {
 
         addSection("Lecture schedule")
         if let table = weekTimetable(slots, colors: colors) { stack.addArrangedSubview(fullWidth(table)) }
+        let add = NSButton(title: "Add a lecture…", target: self, action: #selector(addLecture))
+        add.toolTip = "For a class that is missing, on any day and at any time."
+        stack.addArrangedSubview(add)
+        stack.setCustomSpacing(14, after: add)
         stack.addArrangedSubview(fullWidth(termRows()))
     }
 
-    /// Refill after the term dates change, without moving the window.
+    /// Refill after a correction or new term dates, without moving the window.
     func show(slots: [ClassSlot], since: Date?, until: Date?) {
         firstDay = since
-        self.until = until
         lastDay = until
         fill(slots: slots, source: "", through: nil)
         _ = layoutDocument(capped: true)
@@ -412,7 +406,6 @@ final class ScheduleReviewWindow: NSObject {
         let box = row.superview
         firstDay = chosenDay(in: box, checkID: "startDayCheck", pickerID: "startDayPicker")
         lastDay = chosenDay(in: box, checkID: "endDayCheck", pickerID: "endDayPicker")
-        until = lastDay
         onTerm(firstDay, lastDay)
     }
 
@@ -426,33 +419,43 @@ final class ScheduleReviewWindow: NSObject {
         return Calendar.current.startOfDay(for: picker.dateValue)
     }
 
-    /// Correct one class: a course code and a start time, or nil to take it out. Of two classes in a cell it is the first, which the dialog names.
-    /// The saved lines are the weekly pattern, so the next read keeps the correction. The other classes stay, with their ends, and with the
-    /// rooms a line can hold. When the correction cannot be read, nothing is saved and this says why.
+    /// Correct one class: a course code and a start time, or nil to take it out. Of two classes in a cell it is the first, which the dialog
+    /// names. With an empty `time` this adds one at `newTime`, every week. When it can't be read or kept, nothing is saved and this says why.
     @discardableResult
     func correct(day: Int, time: String, course: String?, kind: String, newTime: String? = nil) -> String? {
-        var weekly = weeklyMeetings(slots)
-        let old = weekly.firstIndex { $0.day == day && $0.time == time }.map { weekly.remove(at: $0).meeting }
-        let code = course?.trimmingCharacters(in: .whitespaces).uppercased() ?? ""
-        var clock = time
-        if !code.isEmpty {
+        // Sorted by start, as the week is, so that both have the same class first.
+        let week = slots.sorted { $0.start < $1.start }, was = week.first { weeklyKey($0).hasPrefix("\(day) \(time) ") }
+        let typed = course?.trimmingCharacters(in: .whitespaces) ?? "", nicknames = vocabNicknames()
+        var correction = ScheduleCorrection(wrong: was.map(weeklyKey), names: was.map { classNames(of: $0, nicknames) }, zone: TimeZone.current.identifier)
+        if !typed.isEmpty {
+            var clock = time
             if let newTime, newTime != time {
                 guard let read = startTime(in: newTime) else { return "Lectern can't read the time “\(newTime)”. Write it like 14:00 or 2 pm." }
                 clock = String(format: "%02d:%02d", read.h, read.m)
             }
-            if let old, old.course.uppercased() == code, old.kind == kind, clock == time { return nil }
-            let name = courseChoices().first(where: { $0.code == code })?.name ?? vocabClasses()[code] ?? code
-            weekly.append((day, clock, WeekMeeting(className: name, course: code, kind: kind, room: old?.room ?? "", length: old?.length)))
+            let code = inOnePiece(typed.uppercased())
+            func line(_ kind: String) -> String { "\(weekdayName(day)) \(written(clock)) \(code) \(kind)" }
+            /// The class a line gives, when all it gives is that class, at that time on that day.
+            func reads(_ kind: String) -> ClassSlot? {
+                let read = parseUploadedSchedule(line(kind), from: Date(), nicknames: nicknames, classes: vocabClasses())
+                return Set(read.map(weeklyKey)).count == 1 ? read.first { $0.kind == kind && weeklyKey($0).hasPrefix("\(day) \(clock) ") } : nil
+            }
+            guard let new = reads(kind).map({ known($0, in: (was.map { [$0] } ?? []) + slots) }) else {
+                return kind == "tutorial" && reads("lecture") != nil
+                    ? "Lectern leaves out the tutorials of this class. To keep them, add the line “@remind: lectures, tutorials” to its word list."
+                    : "Lectern can't read “\(typed)” as a course. Write its code, like MATH101, or the name of a class that has a word list."
+            }
+            if was == nil ? week.map(weeklyKey).contains(weeklyKey(new)) : weeklyKey(new) == correction.wrong { return nil }
+            correction.right = line(kind)
+            if new.className != was?.className || new.course != was?.course { correction.newNames = classNames(of: new, nicknames) }
         }
-        let text = weeklyText(weekly)
-        let next = parseUploadedSchedule(text, from: anchor, nicknames: vocabNicknames(), classes: vocabClasses(), until: until, since: firstDay)
-        if kind == "tutorial", !code.isEmpty, !weeklyMeetings(next).contains(where: { $0.day == day && $0.time == clock && $0.meeting.kind == kind }) {
-            return "Lectern leaves out the tutorials of this class. To keep them, add the line “@remind: lectures, tutorials” to its vocab file."
+        if correction.wrong == nil, correction.right == nil { return nil }
+        do {
+            show(slots: try onCorrect(correction), since: firstDay, until: lastDay)
+            return nil
+        } catch {
+            return error.localizedDescription
         }
-        slots = next
-        fill(slots: next, source: "", through: nil)
-        onSave(next, text)
-        return nil
     }
 
     /// The inset width of the timetable, so a row stretches across the window instead of hugging its text.
@@ -568,46 +571,19 @@ final class ScheduleReviewWindow: NSObject {
         return cell
     }
 
-    private func weeklyMeetings(_ slots: [ClassSlot]) -> [(day: Int, time: String, meeting: WeekMeeting)] {
-        let cal = Calendar.current
-        var seen: Set<String> = []
-        var out: [(day: Int, time: String, meeting: WeekMeeting)] = []
-        for s in slots.sorted(by: { $0.start < $1.start }) {   // as weekLayout, so that both have the same class first
-            let day = cal.component(.weekday, from: s.start)
-            let time = stamp(s.start, "HH:mm")
-            let key = "\(day) \(time) \(s.course) \(s.kind)"
-            guard seen.insert(key).inserted else { continue }
-            let length = s.end.map { Int($0.timeIntervalSince(s.start) / 60) }
-            out.append((day, time, WeekMeeting(className: s.className, course: s.course, kind: s.kind, room: s.room, length: length)))
-        }
-        return out
+    /// Without am, a line's 1:00 to 6:59 are read as the afternoon.
+    private func written(_ time: String) -> String { time >= "01:00" && time < "07:00" ? "\(time) am" : time }
+
+    /// "MATH 1300", "MATH-1300" and "MATH-1300-01" are the course MATH1300. A class's name stays as it is.
+    private func inOnePiece(_ code: String) -> String {
+        let joined = code.replacingOccurrences(of: #"^([A-Z]+)[ -]?(\d[A-Z\d]*)(?:[ -]\d{1,3})?$"#, with: "$1$2", options: .regularExpression)
+        return isCourseCode(joined) || isLongCourseCode(joined) ? joined : code
     }
 
-    private func weeklyText(_ weekly: [(day: Int, time: String, meeting: WeekMeeting)]) -> String {
-        let names = ["", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-        let nicknames = vocabNicknames(), classes = vocabClasses()
-        /// Without am, a line's 1:00 to 6:59 are read as the afternoon.
-        func written(_ time: String) -> String { time >= "01:00" && time < "07:00" ? "\(time) am" : time }
-        /// The fullest line that reads back as the same class. A room called "Chem Lab" would turn a lecture into a lab, so it is left out then.
-        func line(_ day: Int, _ time: String, _ m: WeekMeeting) -> String {
-            let plain = "\(names[day]) \(written(time)) \(m.course) \(m.kind)", room = m.room.isEmpty ? "" : " \(m.room)"
-            guard let start = startTime(in: written(time)), let length = m.length, length > 0, length < 12 * 60 else {
-                return reads(plain + room, as: m, time) ? plain + room : plain
-            }
-            let end = (start.h * 60 + start.m + length) % (24 * 60)
-            let range = "\(names[day]) \(written(time))-\(written(String(format: "%02d:%02d", end / 60, end % 60))) \(m.course) \(m.kind)"
-            return [range + room, range, plain + room].first { reads($0, as: m, time) } ?? plain
-        }
-        func reads(_ line: String, as m: WeekMeeting, _ time: String) -> Bool {
-            guard let s = parseUploadedSchedule(line, from: Date(), nicknames: nicknames, classes: classes).first,
-                  s.course == m.course, s.kind == m.kind, stamp(s.start, "HH:mm") == time else { return false }
-            let ranged = line.contains("\(written(time))-")
-            return (!ranged || s.end.map { Int($0.timeIntervalSince(s.start) / 60) } == m.length) && (m.room.isEmpty || !line.hasSuffix(m.room) || s.room == m.room)
-        }
-        return weekly.sorted { a, b in
-            if a.day != b.day { return weekOrder.firstIndex(of: a.day)! < weekOrder.firstIndex(of: b.day)! }
-            return a.time < b.time
-        }.map { line($0.day, $0.time, $0.meeting) }.joined(separator: "\n")
+    /// What a line calls a class, so that it is read as that class again: its code, or a name from the word list of one without a code.
+    private func lineName(_ course: String) -> String {
+        let words = vocabNicknames().filter { $0.className == course && $0.code.isEmpty }.map(\.word)
+        return words.isEmpty || words.contains { $0.caseInsensitiveCompare(course) == .orderedSame } ? course : words[0]
     }
 
     private func courseChoices() -> [(code: String, name: String)] {
@@ -615,65 +591,101 @@ final class ScheduleReviewWindow: NSObject {
         var seen: Set<String> = []
         var out: [(code: String, name: String)] = []
         for n in vocabNicknames() {
-            let code = n.code.isEmpty ? n.className : n.code
+            let code = n.code.isEmpty ? lineName(n.className) : inOnePiece(n.code)
             if seen.insert(code).inserted { out.append((code, n.className)) }
         }
         for s in slots where seen.insert(s.course).inserted { out.append((s.course, s.className)) }
         return out.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    /// Click a cell to put the right lecture there, or to clear one the photo got wrong.
-    private func editCell(day: Int, time: String, meeting: WeekMeeting?) {
-        let names = ["", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    /// What the dialog asks for. A course that isn't in the list is typed.
+    final class LectureForm {
+        let day = NSPopUpButton(), time = NSTextField(), course = NSComboBox(), kind = NSPopUpButton()
+        let box = NSStackView()
+        private let choices: [(code: String, name: String, title: String)]
+
+        /// `days`: to choose from, when the class goes into no cell of the week.
+        fileprivate init(days: [String], time clock: String, meeting: WeekMeeting?, choices all: [(code: String, name: String)]) {
+            choices = all.map { ($0.code, $0.name, $0.code == $0.name ? $0.name : "\($0.code)  \($0.name)") }
+            day.addItems(withTitles: days)
+            time.stringValue = clock
+            time.placeholderString = "14:00"
+            course.addItems(withObjectValues: choices.map(\.title))
+            course.completes = true
+            course.placeholderString = "MATH101"
+            if let meeting { course.stringValue = choices.first { $0.code == meeting.course }?.title ?? meeting.course }
+            kind.addItems(withTitles: ["lecture", "tutorial"])
+            if meeting?.kind == "tutorial" { kind.selectItem(withTitle: "tutorial") }
+            box.orientation = .vertical
+            box.alignment = .leading
+            box.spacing = 6
+            for (title, field) in [("Day", day), ("Time", time), ("Course", course), ("Kind", kind)] as [(String, NSView)] where !(days.isEmpty && field === day) {
+                let label = NSTextField(labelWithString: title)
+                label.textColor = .secondaryLabelColor
+                label.alignment = .right
+                field.setAccessibilityLabel(title)
+                let line = NSStackView(views: [label, field])
+                line.spacing = 8
+                NSLayoutConstraint.activate([label.widthAnchor.constraint(equalToConstant: 48), field.widthAnchor.constraint(equalToConstant: 214)])
+                box.addArrangedSubview(line)
+            }
+            box.frame = NSRect(origin: .zero, size: box.fittingSize)
+        }
+
+        /// The code of the class that was chosen or named, or what was typed.
+        var code: String {
+            let typed = course.stringValue.trimmingCharacters(in: .whitespaces)
+            return choices.first { $0.title == typed || $0.name.caseInsensitiveCompare(typed) == .orderedSame }?.code ?? typed
+        }
+    }
+
+    @objc private func addLecture() { editCell(day: nil, time: "", meeting: nil) }
+
+    private func lectureForm(day: Int?, time: String, meeting: WeekMeeting?) -> LectureForm {
+        LectureForm(days: day == nil ? weekOrder.map(weekdayName) : [], time: time, meeting: meeting, choices: courseChoices())
+    }
+
+    /// Click a cell to put the right lecture there, or to clear one the photo got wrong. Without a day it is one the week has no cell for.
+    private func editCell(day: Int?, time: String, meeting: WeekMeeting?) {
         let alert = NSAlert()
         alert.messageText = meeting == nil ? "Add a lecture" : "Correct this lecture"
-        alert.informativeText = "\(names[day]) \(time)"
+        alert.informativeText = day.map { "\(weekdayName($0)) \(time)" } ?? "It repeats every week."
         alert.addButton(withTitle: "Save")
         if meeting != nil { alert.addButton(withTitle: "Remove") }
         alert.addButton(withTitle: "Cancel")
-        let timeField = NSTextField(string: time)
-        let coursePopup = NSPopUpButton()
-        let choices = courseChoices()
-        for choice in choices {
-            coursePopup.addItem(withTitle: choice.code == choice.name ? choice.name : "\(choice.code)  \(choice.name)")
-            coursePopup.lastItem?.representedObject = choice.code
-        }
-        if let meeting, let item = coursePopup.itemArray.first(where: { ($0.representedObject as? String) == meeting.course }) {
-            coursePopup.select(item)
-        } else if let meeting {
-            coursePopup.insertItem(withTitle: meeting.course, at: 0)
-            coursePopup.item(at: 0)?.representedObject = meeting.course
-            coursePopup.selectItem(at: 0)
-        }
-        let kindPopup = NSPopUpButton()
-        kindPopup.addItems(withTitles: ["lecture", "tutorial"])
-        if meeting?.kind == "tutorial" { kindPopup.selectItem(withTitle: "tutorial") }
-        func row(_ title: String, _ view: NSView) -> NSStackView {
-            let label = NSTextField(labelWithString: title)
-            label.textColor = .secondaryLabelColor
-            let line = NSStackView(views: [label, view])
-            line.spacing = 8
-            return line
-        }
-        let box = NSStackView(views: [row("Time", timeField), row("Course", coursePopup), row("Kind", kindPopup)])
-        box.orientation = .vertical
-        box.alignment = .leading
-        box.spacing = 6
-        box.frame = NSRect(x: 0, y: 0, width: 280, height: 84)
-        alert.accessoryView = box
+        let form = lectureForm(day: day, time: time, meeting: meeting)
+        alert.accessoryView = form.box
+        alert.layout()
+        alert.window.initialFirstResponder = day == nil ? form.time : form.course
         NSApp.activate(ignoringOtherApps: true)
         let answer = alert.runModal()
         if answer == .alertFirstButtonReturn {
-            guard let code = coursePopup.selectedItem?.representedObject as? String,
-                  let problem = correct(day: day, time: time, course: code, kind: kindPopup.titleOfSelectedItem ?? "lecture", newTime: timeField.stringValue)
-            else { return }
+            guard let problem = save(form, day: day, time: time) else { return }
             let sorry = NSAlert()
             sorry.messageText = "The timetable did not change"
             sorry.informativeText = problem
             sorry.runModal()
-        } else if meeting != nil && answer == .alertSecondButtonReturn {
+        } else if let day, meeting != nil, answer == .alertSecondButtonReturn {
             correct(day: day, time: time, course: nil, kind: "lecture")
         }
+    }
+
+    /// What kept it from being saved, or nil.
+    private func save(_ form: LectureForm, day: Int?, time: String) -> String? {
+        if form.code.isEmpty { return "Write the code of the course, like MATH101." }
+        if form.time.stringValue.trimmingCharacters(in: .whitespaces).isEmpty { return "Write the start time, like 14:00 or 2 pm." }
+        return correct(day: day ?? weekOrder[max(0, form.day.indexOfSelectedItem)], time: time, course: form.code,
+                       kind: form.kind.titleOfSelectedItem ?? "lecture", newTime: form.time.stringValue)
+    }
+
+    /// Self-test: a lecture added with the button, on a day and at a time that have no cell. What was wrong with it, or nil.
+    func addForTest(_ dayName: String, _ time: String, _ course: String, kind: String = "lecture") -> String? {
+        let form = lectureForm(day: nil, time: "", meeting: nil)
+        form.day.selectItem(withTitle: dayName)
+        form.time.stringValue = time
+        form.course.stringValue = course
+        form.kind.selectItem(withTitle: kind)
+        return save(form, day: nil, time: "")
     }
 
     /// Leading labels, then a gap, then the trailing one.
