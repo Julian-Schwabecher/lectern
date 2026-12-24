@@ -553,8 +553,8 @@ labs, office hours and the like are left out.
   month stay in `past-classes.json`. After a slot ends with no matching recording,
   Today and Schedule list it as missed. A recording
   matches by the `<name>.slot.json` file beside it, or by start time and class name. Inbox,
-  failed, and unsorted files still count. Classes from before Lectern was on this Mac,
-  or before its first recording, are not listed.
+  failed, and unsorted files still count. Classes from before Lectern was first opened on this Mac
+  are not listed, unless you already had recordings from then.
   - Alternatives: **Google Calendar…** under **Timetable** can sign in to Google directly. That
     needs a Google client on this Mac: the one of a
     [Google Calendar MCP](https://github.com/nspady/google-calendar-mcp) in
@@ -565,7 +565,8 @@ labs, office hours and the like are left out.
     event on any of its calendars a lecture of one class. That button has no effect on events of
     the Calendar app: put their title on the class's `@match:` line instead.
     `CANVAS_MCP_URL` can name an MCP server with a
-    `class_schedule` tool, used only when there's no schedule at all yet.
+    `class_schedule` tool. Lectern asks it only when it takes the class times from a calendar, cannot read that
+    calendar, and has no schedule yet. A new Lectern does not read the calendar, so choose **Use calendar** first.
   - **Or upload one.** **Open Lectern**, and the first picture of the first launch's walkthrough, take a
     photo or screenshot, a PDF, an `.ics`, a `.csv`, a `.json`, or plain text. Lectern looks for a
     class next to a start time: a course code (`MATH101`, `MATH 1300`, `MATH-1300-01` or `Math 101`),
@@ -590,8 +591,8 @@ labs, office hours and the like are left out.
     again. If the timetable itself changes, upload it again: Lectern keeps going through the copy it
     saved. While an upload is loaded it replaces the calendar; **Use calendar** forgets it and goes
     back.
-    **Clear schedule** forgets the upload and the class times until then.
-    Dropping a file on the window does the same thing. Ten minutes into each
+    **Clear schedule** forgets the upload and the class times: no reminders until you upload or paste a
+    schedule, or choose **Use calendar**. You can also drop a timetable anywhere on the window to upload it. Ten minutes into each
     class, a banner asks you to record it (macOS won't post a system notification for this app).
   - **Canvas.** Paste the school's Canvas address and an access token in **Settings → Integrations**.
     **Connect** checks the token and lists your active classes. **Make word lists** then
@@ -1436,13 +1437,12 @@ Switch in **Settings → Models**. The page is a marketplace: this Mac's
 chip, memory and macOS at the top, then the pair recommended for those specs.
 **8 GB** uses Cohere Nano for both passes; the second pass then gets about as many words
 wrong as the draft. **16 GB** and **24 GB** use Nano for the draft and Cohere 2.0 overnight.
-A GPU host uses 2.0 when the GPU has 8 GB, Nano when it has 4 GB. **Use recommended**
-applies that pair. The draft marketplace is the fast
+With a GPU host, Lectern recommends Nano for the draft and 2.0 for the accurate pass. **Use recommended**
+applies the recommended pair. Lectern does not check the memory of the GPU: 2.0 needs about 8 GB, so for a GPU
+with 4 GB choose Nano for the accurate pass yourself. The draft marketplace is the fast
 pass, minutes after a recording: Nano is the default, Parakeet v2 for clean English, Ultra, v3 or
 Redux for 25 European languages (see Languages below), 110M or Redux when memory or disk is tight.
-The accurate marketplace is the overnight pass, including Off. Lectern does not check how much
-memory a GPU host has and always recommends 2.0 for it, so for a GPU with 4 GB choose Nano
-yourself. Each row says whether the model fits
+The accurate marketplace is the overnight pass, including Off. Each row says whether the model fits
 this machine. **Use** picks that model for its task. The choice is saved to
 `~/Library/Application Support/Lectern/models.json` and the next pipeline run reads
 it. The app downloads that model. Transcripts already finished are left as they are.

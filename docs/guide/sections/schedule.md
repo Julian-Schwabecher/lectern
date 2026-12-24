@@ -101,6 +101,6 @@ With a Google sign-in, the same window can make a repeating event a lecture of o
 
 Without a Google sign-in the window shows the repeating events of the Calendar app, but **Add as lecture** has no effect on them. Put the event's title on the class's `@match:` line instead.
 
-`CANVAS_MCP_URL` can name an MCP server with a `class_schedule` tool. It is used only when there is no schedule yet and the calendar cannot be read. [Advanced settings…](settings.html#advanced-settings) says how to set it.
+`CANVAS_MCP_URL` can name an MCP server with a `class_schedule` tool. Lectern asks it only when it takes the class times from a calendar, cannot read that calendar, and has no schedule yet. A new Lectern does not read the calendar, so choose **Use calendar** first. [Advanced settings…](settings.html#advanced-settings) says how to set it.
 
 Canvas word lists are a separate step in **Settings → Integrations → Canvas**. They do not replace the timetable. See [Classes and word lists](classes.html).
