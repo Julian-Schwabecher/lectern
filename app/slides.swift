@@ -50,8 +50,7 @@ func slideAnchor(audio: URL?, transcript: URL) -> URL {
 }
 
 func lectureSlideAnchor(_ lecture: PipelineStatus.Lecture) -> URL {
-    let d = (try? JSONSerialization.jsonObject(with: Data(contentsOf: lecture.json))) as? [String: Any] ?? [:]
-    return slideAnchor(audio: lecture.audio ?? audioURL(from: d), transcript: lecture.json)
+    slideAnchor(audio: lecture.audio ?? audioURL(from: lectureFields(lecture.json)), transcript: lecture.json)
 }
 
 private func uniqueStoredName(_ name: String, used: Set<String>) -> String {

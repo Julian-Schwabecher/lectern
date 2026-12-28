@@ -37,31 +37,61 @@ func jsonSeconds(_ any: Any?) -> Double? {
     return nil
 }
 
+/// A lecture has ten thousand words. They are read as the parser left them: a Swift dictionary for each takes longer than the parsing.
 func loadWords(_ raw: Any?) -> [TranscriptWord] {
-    guard let arr = raw as? [[String: Any]] else { return [] }
+    guard let arr = raw as? [NSDictionary] else { return [] }
+    let textKey = "text" as NSString, startKey = "start" as NSString, endKey = "end" as NSString
     return arr.compactMap { w in
-        let text = (w["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let start = jsonSeconds(w["start"]) else { return nil }
-        return TranscriptWord(text: text, start: start, end: jsonSeconds(w["end"]) ?? start)
+        var text = w.object(forKey: textKey) as? String ?? ""
+        // Most words have a plain letter or a full stop at each end, and nothing to trim.
+        if let first = text.utf8.first, let last = text.utf8.last, !(0x21...0x7E).contains(first) || !(0x21...0x7E).contains(last) {
+            text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard !text.isEmpty, let start = (w.object(forKey: startKey) as? NSNumber)?.doubleValue else { return nil }
+        return TranscriptWord(text: text, start: start, end: (w.object(forKey: endKey) as? NSNumber)?.doubleValue ?? start)
     }
 }
 
-/// Word starts for a turn: JSON times when they line up with the text, otherwise spread across the turn.
-func timedWords(_ turn: TranscriptTurn) -> [(text: String, start: Double)] {
-    let tokens = turn.text.split(whereSeparator: \.isWhitespace).map(String.init)
-    guard !tokens.isEmpty else { return [] }
-    var body = tokens
-    var prefix: [(text: String, start: Double)] = []
-    if body.first == "[unclear]" {
-        prefix.append(("[unclear]", turn.start))
-        body.removeFirst()
-    }
-    if !body.isEmpty, turn.words.count == body.count {
-        return prefix + zip(body, turn.words).map { (text: $0.0, start: $0.1.start) }
+/// When each of the `count` words of a turn starts: JSON times when they line up with the text, otherwise spread across the turn.
+func wordStarts(_ turn: TranscriptTurn, count: Int, unclear: Bool) -> [Double] {
+    let said = unclear ? count - 1 : count
+    if said > 0, turn.words.count == said {
+        return (unclear ? [turn.start] : []) + turn.words.map(\.start)
     }
     let end = max(turn.end, turn.start + 0.01)
-    let step = (end - turn.start) / Double(tokens.count)
-    return tokens.enumerated().map { i, t in (t, turn.start + Double(i) * step) }
+    let step = (end - turn.start) / Double(count)
+    return (0..<count).map { turn.start + Double($0) * step }
+}
+
+/// The words of a turn, each with its start.
+func timedWords(_ turn: TranscriptTurn) -> [(text: String, start: Double)] {
+    let tokens = turn.text.split(whereSeparator: \.isWhitespace).map(String.init)
+    return Array(zip(tokens, wordStarts(turn, count: tokens.count, unclear: tokens.first == "[unclear]"))).map { (text: $0.0, start: $0.1) }
+}
+
+/// Where the words of a text are, as `split(whereSeparator: \.isWhitespace)` finds them.
+func wordRanges(_ text: String) -> [NSRange] {
+    var ranges: [NSRange] = []
+    var at = 0, from: Int?
+    func endWord() {
+        guard let first = from else { return }
+        ranges.append(NSRange(location: first, length: at - first))
+        from = nil
+    }
+    // In plain ASCII a byte is a letter. Elsewhere an accent can belong to the space before it.
+    if text.utf8.allSatisfy({ $0 < 0x80 }) {
+        for byte in text.utf8 {
+            if byte == 0x20 || (0x09...0x0D).contains(byte) { endWord() } else if from == nil { from = at }
+            at += 1
+        }
+    } else {
+        for ch in text {
+            if ch.isWhitespace { endWord() } else if from == nil { from = at }
+            at += ch.utf16.count
+        }
+    }
+    endWord()
+    return ranges
 }
 
 struct TranscriptMark {
@@ -760,35 +790,29 @@ func addTurnSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
                    body: [NSAttributedString.Key: Any], timed: Bool) {
     let speech = body.merging(turnAttributes(turn, kind: "speech")) { _, new in new }
     if !turn.mathSpans.isEmpty {
-        let tokens = turn.text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let tokens = turn.text.split(whereSeparator: \.isWhitespace)
         let mathFont = NSFont.systemFont(ofSize: (body[.font] as? NSFont)?.pointSize ?? 14)
         var mathAttrs = speech
         mathAttrs[.font] = NSFontManager.shared.convert(mathFont, toHaveTrait: .italicFontMask)
-        addTurnMathSpeech(out, turn, tokens: tokens, times: timedWords(turn), speech: speech, math: mathAttrs, timed: timed)
+        addTurnMathSpeech(out, turn, tokens: tokens, times: timed ? wordStarts(turn, count: tokens.count, unclear: tokens.first == "[unclear]") : [],
+                          speech: speech, math: mathAttrs, timed: timed)
         return
     }
     // Added whole, with the times set on it after: adding every word by itself takes three times as long.
     let said = NSMutableAttributedString(string: turn.text, attributes: speech)
     if timed {
-        var starts = timedWords(turn).makeIterator()
-        var at = 0, from: Int?
-        func endWord() {
-            guard let first = from, let word = starts.next() else { return }
-            said.addAttribute(transcriptTimeKey, value: NSNumber(value: word.start), range: NSRange(location: first, length: at - first))
-            from = nil
+        let words = wordRanges(turn.text)
+        let unclear = words.first?.length == 9 && turn.text.drop(while: \.isWhitespace).hasPrefix("[unclear]")
+        for (word, start) in zip(words, wordStarts(turn, count: words.count, unclear: unclear)) {
+            said.addAttribute(transcriptTimeKey, value: NSNumber(value: start), range: word)
         }
-        for ch in turn.text {
-            if ch.isWhitespace { endWord() } else if from == nil { from = at }
-            at += ch.utf16.count
-        }
-        endWord()
     }
     out.append(said)
 }
 
 /// Maths turn: spoken words stay the seek targets; each formula is one notation run.
 func addTurnMathSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
-                       tokens: [String], times: [(text: String, start: Double)],
+                       tokens: [Substring], times: [Double],
                        speech: [NSAttributedString.Key: Any], math: [NSAttributedString.Key: Any],
                        timed: Bool) {
     var i = 0
@@ -812,7 +836,7 @@ func addTurnMathSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
             let sp = spans[si]
             var attrs = math
             if timed, i < times.count {
-                attrs[transcriptTimeKey] = NSNumber(value: times[i].start)
+                attrs[transcriptTimeKey] = NSNumber(value: times[i])
             } else if timed {
                 attrs[transcriptTimeKey] = NSNumber(value: turn.start)
             }
@@ -823,7 +847,7 @@ func addTurnMathSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
             continue
         }
         let token = tokens[i].utf16.count
-        if timed, i < times.count { starts.append((NSRange(location: length, length: token), times[i].start)) }
+        if timed, i < times.count { starts.append((NSRange(location: length, length: token), times[i])) }
         said += tokens[i]
         length += token
         i += 1
@@ -1404,7 +1428,7 @@ func selftestLectureSearch(_ query: String, _ out: URL) {
     try? titles.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
 }
 
-/// `--selftest-transcript <json> <out>`: each word and the time a click on it would start from.
+/// `--selftest-transcript <json> <out>`: each word and the time a click on it would start from, and the same for what is timed on the page.
 func selftestTranscript(_ json: URL, _ out: URL) {
     let lecture = PipelineStatus.Lecture(when: "", title: json.deletingPathExtension().lastPathComponent, detail: "",
                                          rating: nil, transcript: json.deletingPathExtension().appendingPathExtension("md"),
@@ -1417,11 +1441,13 @@ func selftestTranscript(_ json: URL, _ out: URL) {
         }
     }
     let attr = transcriptAttributed(doc, showingNotes: false)
-    var timed = 0
-    attr.enumerateAttribute(transcriptTimeKey, in: NSRange(location: 0, length: attr.length)) { value, _, _ in
-        if value != nil { timed += 1 }
+    var timed: [String] = []
+    attr.enumerateAttribute(transcriptTimeKey, in: NSRange(location: 0, length: attr.length)) { value, range, _ in
+        guard let time = (value as? NSNumber)?.doubleValue else { return }
+        timed.append(String(format: "%.2f ", time) + (attr.string as NSString).substring(with: range))
     }
-    lines.append("timed-runs \(timed)")
+    lines.append("timed-runs \(timed.count)")
+    lines.append("timed\t\(timed.joined(separator: " | "))")
     lines.append("preview\t\(attr.string.replacingOccurrences(of: "\n", with: " | "))")
     let ns = attr.string as NSString
     func copyOf(_ needle: String) -> String {

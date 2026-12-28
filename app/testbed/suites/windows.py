@@ -1488,6 +1488,22 @@ def lecture_read(box: Box):
                                            "1:00:01", "Deadline", "Questions", "00:04", "[unclear] why is that"], "the contents beside the text")
 
 
+@case("windows", "lecture-slides-without-audio")
+def lecture_slides_without_audio(box: Box):
+    "A lecture whose recording is gone shows the slides beside its transcript, and one whose recording comes back shows those beside the recording."
+    limits(box)
+    box.json(f"{LIMITS}.slides.json", {"files": [{"name": "week 2.pdf", "stored": "week 2.pdf"}]})
+    box.write(f"{LIMITS}.slides/week 2.pdf", "slides")
+    audio, away = box.meetings / "Processed/2026-09-07 10.00 Calculus.m4a", box.root / "away.m4a"
+    file = box.root / f"{LIMITS}.json"
+    # The search leaves this lecture alone in the list. The list is one step behind both times: it still names the recording
+    # that is gone, and then none although it is back.
+    dumps = drive(box, "page Lectures", "search continuous", "open-lecture 0", "dump with", f"shell mv '{audio}' '{away}'; touch '{file}'", "open-lecture 0", "dump without",
+                  "refresh", f"shell mv '{away}' '{audio}'; touch '{file}'", "open-lecture 0", "dump back")
+    same({name: [line.split("Slides: ")[1] for line in page(dump) if " · Slides: " in line] for name, dump in dumps.items()},
+         {"with": ["week 1.pdf"], "without": ["week 2.pdf"], "back": ["week 1.pdf"]}, "the slides named above the text")
+
+
 @case("windows", "lecture-seek")
 def lecture_seek(box: Box):
     "Clicking the first word of a lecture plays the recording from where that word was said, and Pause stops it there."

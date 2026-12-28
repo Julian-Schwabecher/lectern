@@ -1549,6 +1549,33 @@ def maths_odd_characters(box: Box):
         same([line.rsplit(" ", 1)[-1] for line in (box.out / "search.txt").read_text().splitlines()], want, f"lectures found for {query!r}")
 
 
+@case("tools", "word-times-on-the-page")
+def word_times(box: Box):
+    "On the transcript page each word, and nothing beside it, has the time it was said: also after an accent or an emoji, in a turn marked [unclear], around a formula, and spread over the turn where the words of the file are not those of the text."
+    def turn(at: int, text: str, times: list | None = None, **more) -> dict:
+        said = text.split() if times is None else times
+        return {"speaker": "Instructor", "start": at, "end": at + 8, "text": text,
+                "words": [{"text": w, "start": at + i / 4, "end": at + i / 4 + 0.2} for i, w in enumerate(said)], **more}
+    turns = [turn(10, "So the limit  is\nfour."), turn(20, "Le cafe\u0301 d\u00e9j\u00e0 \U0001f469\u200d\U0001f4bb vu, it\u2019s\u00a0fine."), turn(30, "Now \u0301 is next."),
+             turn(40, "why is that", kept_draft=True), turn(50, "Then \U0001f600 x squared is e\u0301gal."), turn(60, "one two three four", ["one"]),
+             turn(70, "blank ones", ["blank", " ", "ones"])]
+    turns[0]["words"][1]["start"] = turns[0]["words"][2]["start"]   # two words at one time stay two
+    turns.append({**turn(80, "no times"), "words": [{"text": "no", "start": None}, {"text": "times", "start": "81"}]})
+    audio = box.write("meetings/Processed/a.m4a", "x")
+    box.app("--selftest-transcript", box.json("shown.json", {"audio": str(audio), "turns": turns}), box.out / "page.txt")
+    [timed] = [line.removeprefix("timed\t") for line in (box.out / "page.txt").read_text().split("\n") if line.startswith("timed\t")]
+    same(timed.split(" | "), [
+        "10.00 So", "10.50 the", "10.50 limit", "10.75 is", "11.00 four.",
+        "20.00 Le", "20.25 cafe\u0301", "20.50 d\u00e9j\u00e0", "20.75 \U0001f469\u200d\U0001f4bb", "21.00 vu,", "21.25 it\u2019s", "21.50 fine.",
+        # A lone accent belongs to the space before it, so the page has three words where the file has four.
+        "30.00 Now", "32.67 is", "35.33 next.",
+        "40.00 [unclear]", "40.00 why", "40.25 is", "40.50 that",
+        "50.00 Then", "50.25 \U0001f600", "50.50 x\u00b2", "51.00 is", "51.25 e\u0301gal.",
+        "60.00 one", "62.00 two", "64.00 three", "66.00 four",
+        "70.00 blank", "70.50 ones",
+        "80.00 no", "84.00 times"], "what each time is on")
+
+
 @case("tools", "maths-on-old-transcripts")
 def maths_backfill(box: Box):
     "--math adds formulas to finished transcripts once, and takes away those an older version saw in plain words; drafts, damaged files and the readable page are left alone, and a dry run changes nothing. Formulas that a later version wrote stay, so that an update does not write every lecture again."
