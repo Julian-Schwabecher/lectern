@@ -14,6 +14,11 @@
 </p>
 
 <p align="center">
+  For lectures in English, on a Mac with an M1 chip or newer.<br>
+  macOS blocks it the first time you open it. <a href="#install">How to get past that</a>
+</p>
+
+<p align="center">
   <a href="https://julian-schwabecher.github.io/lectern/">Website</a>
   ·
   <a href="https://julian-schwabecher.github.io/lectern/#demo">Preview</a>
@@ -21,6 +26,8 @@
   <a href="https://julian-schwabecher.github.io/lectern/guide/">Docs</a>
   ·
   <a href="https://github.com/Julian-Schwabecher/lectern/releases">Releases</a>
+  ·
+  <a href="#feedback">Feedback</a>
 </p>
 
 <p align="center">
@@ -75,7 +82,7 @@ Lectern is for students who bring a MacBook to class. The same Mac records the l
 You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models are a one-time download: about 2 GB on a Mac with 8 GB of memory, 5.4 GB with 16 GB or more.
 
 1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**.
-2. Open Lectern. macOS blocks it the first time, because it is not notarized by Apple. Close the message (don't move Lectern to the Trash), open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. See [Apple's instructions](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
+2. Open Lectern. macOS blocks it the first time, because it is not notarized: Apple hasn't checked it. Close the message (don't move Lectern to the Trash), open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** and enter your password. The button is there for about an hour. If it is gone, open Lectern again and it comes back. See [Apple's instructions](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
 3. Choose where recordings go (iCloud Drive or only this Mac) and which model to use. A short walkthrough then shows how Lectern works while it downloads what it needs. You can already record, and transcripts start once the first 0.6 GB is there. Lectern leaves Homebrew and the system Python alone. From then on it opens at login.
 4. Drop your timetable on the walkthrough's first picture, or later on the window: a screenshot, a PDF or an `.ics` file. Recordings are then named after your classes, and you get the reminders. Lectern can also read your [calendar](https://julian-schwabecher.github.io/lectern/guide/schedule.html#calendar), for classes that have a word list.
 
@@ -132,6 +139,18 @@ These are the models’ published GPU scores, not a run of Lectern’s pipeline.
 [^ami]: Carletta et al., [The AMI Meeting Corpus](https://doi.org/10.1007/11677482_3), 2006, cut into short clips as in Gandhi et al., [ESB](https://arxiv.org/abs/2210.13352), 2022. Scores: [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard).
 [^far]: Saini et al., [FFASR](https://arxiv.org/abs/2609.38897), 2026. The test audio is kept secret, and the leaderboard scores the models itself. Scores: [Mack et al., 2026](https://arxiv.org/abs/2612.19230), Table 17.
 
+## Feedback
+
+Lectern is an early project by one student, and so far it has been measured on one student's lectures. What helps most is hearing how it does in yours: names and terms it got wrong, a lecture filed under the wrong class, or a step of the setup where you got stuck.
+
+- [Report a problem](https://github.com/Julian-Schwabecher/lectern/issues/new?template=problem.yml)
+- [Suggest something](https://github.com/Julian-Schwabecher/lectern/issues/new?template=idea.yml)
+- [Help out](CONTRIBUTING.md), with or without code
+
+The first two need a free GitHub account. Reports are public, so describe what went wrong, and leave out recordings and whole transcripts.
+
+If Lectern is useful to you, a star on this page helps other students find it.
+
 ## Documentation
 
 | To | Read |
@@ -142,7 +161,7 @@ These are the models’ published GPU scores, not a run of Lectern’s pipeline.
 | Look something up | [Settings](https://julian-schwabecher.github.io/lectern/guide/settings.html) · [Troubleshooting](https://julian-schwabecher.github.io/lectern/guide/troubleshooting.html) · [Uninstall](https://julian-schwabecher.github.io/lectern/guide/uninstall.html) |
 | Use transcripts in other tools | [Transcript format](https://julian-schwabecher.github.io/lectern/guide/format.html) · [Transcript JSON](https://julian-schwabecher.github.io/lectern/guide/json.html) · [JSON Schema](docs/schema/transcript-v1.schema.json) |
 
-The whole guide is also [one Markdown file](docs/GUIDE.md). Something broken or missing? [Open an issue](https://github.com/Julian-Schwabecher/lectern/issues).
+The whole guide is also [one Markdown file](docs/GUIDE.md).
 
 ## Build from source
 
