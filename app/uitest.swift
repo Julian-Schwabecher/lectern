@@ -384,12 +384,22 @@ extension App {
             case "search":
                 window.uitestSelect(.lectures)
                 window.uitestSearch(arg)
+                window.recordings.uitestFinishSearch()
+                note = window.uitestLectureText()
+            case "start-search":
+                // The steps after it see the list as it is while the lectures are read: nothing here lets the main thread go on.
+                window.uitestSearch(arg)
+                note = window.uitestLectureText()
+            case "finish-search":
+                window.recordings.uitestFinishSearch()
                 note = window.uitestLectureText()
             case "find":
                 if !window.uitestFind(arg) { problems.append("the toolbar has no search field") }
+                window.recordings.uitestFinishSearch()
                 note = window.uitestPageText()
             case "class":
                 if !window.uitestClass(arg) { problems.append("the sidebar has no \(arg.isEmpty ? "All Lectures" : arg)") }
+                window.recordings.uitestFinishSearch()
                 note = window.uitestLectureText()
             case "class-choose", "class-chosen":
                 // The right-click menu of a class: `class-choose Calculus = Icon > Atom` picks, `class-chosen …` checks the tick.
@@ -493,6 +503,7 @@ extension App {
                 // What the 15 s timer does while the window is on screen.
                 window.fillNow(readPipelineStatus())
                 RunLoop.current.run(until: Date().addingTimeInterval(0.06))
+                window.recordings.uitestFinishSearch()
             default:
                 let (said, problem) = uitestControl(cmd, arg, window: window.window, out: out)
                 note = said
@@ -647,6 +658,22 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         }
     }
     func rows() -> [String] { list(table).filter { !$0.hasPrefix("# ") } }
+    /// The words a search shows in each row of the list, with the bold ones «like this».
+    func found() -> [String] {
+        guard let table else { return [] }
+        return (0..<table.numberOfRows).flatMap { row in
+            uitestViews(table.view(atColumn: 0, row: row, makeIfNecessary: true)).compactMap { view -> String? in
+                guard let text = (view as? NSTextField)?.attributedStringValue, text.length > 0 else { return nil }
+                var said = "", bold = false
+                text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { font, range, _ in
+                    let strong = (font as? NSFont) == NSFont.systemFont(ofSize: 11, weight: .bold)
+                    said += (strong ? "«" : "") + text.attributedSubstring(from: range).string + (strong ? "»" : "")
+                    bold = bold || strong
+                }
+                return bold ? said : nil
+            }
+        }
+    }
     /// "Use #3" is the third button called Use, from the top.
     func button(_ asked: String) -> NSButton? {
         var name = asked, nth = 1
@@ -870,7 +897,7 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         let roots = uitestRoots(window), card = status?.uitestCard
         let windows = roots.map { ["title": $0.window?.title ?? "", "text": uitestTexts($0, without: sidebar + [card].compactMap { $0 }).joined(separator: "\n")] }
         writeJSON(["windows": windows, "sidebar": list(status?.uitestSidebar), "card": uitestTexts(card).joined(separator: "\n"),
-                   "reader": views.lazy.compactMap { $0 as? NSTextView }.first?.string ?? "", "rows": rows(), "list": list(table),
+                   "reader": views.lazy.compactMap { $0 as? NSTextView }.first?.string ?? "", "rows": rows(), "list": list(table), "found": found(),
                    "readerTop": readerTop(), "playing": status?.uitestPlaying() ?? false, "player": status?.uitestPlayerTime() ?? -1,
                    "dialogs": uitestDialogs, "controls": uitestControls(uitestViews(roots.first))],
                   to: out.appendingPathComponent("\(arg.isEmpty ? "dump" : arg).dump.json"))

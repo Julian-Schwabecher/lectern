@@ -1902,6 +1902,70 @@ def odd_transcripts(box: Box):
     same(sorted(names["found"]), sorted(read), "found by a word said in them")
 
 
+def odd_letters(box: Box, texts: dict[str, dict]) -> None:
+    """A lecture each, newest first: {its topic: its turn}."""
+    for n, (topic, turn) in enumerate(texts.items()):
+        box.json(f"meetings/Transcripts/Calculus/2026-09-{20 - n:02d} 10.00 Calculus – {topic}.json",
+                 {"engine": "cohere-asr", "turns": [{"speaker": "A", "start": 0, "end": 1, **turn}]})
+
+
+@case("windows", "search-words-around-the-match")
+def search_words(box: Box):
+    "A search shows the words around the first match with the match in bold, also after letters that get longer or shorter in lower case."
+    long = "one two three four five six seven eight "
+    odd_letters(box, {
+        "plain": {"text": f"{long}Derivative of x {long * 4}"},
+        "longer": {"text": f"İİİİ {long}DERIVATIVE of it"},            # İ is two letters in lower case
+        "shorter": {"text": f"300 \u212a, 2 \u2126, 5 \u212b {long}derivative of it"},   # the signs for kelvin, ohm and angstrom
+        "accents": {"text": f"Bézier’s naïve cafe\u0301 {long}derivative’s"},
+        "maths": {"text": "Nothing else", "math": "The rate $\\frac{d}{dx} x^2$ is a derivative"},
+        "sharp": {"text": "Die Straße und die Gasse"},
+        "ligature": {"text": "The \ufb01nal field"},
+    })
+    dumps = drive(box, "page Lectures", "search derivative", "dump derivative", "search ss", "dump ss", "search fi", "dump fi",
+                  "search é", "dump accent", "search frac", "dump frac", "search ;", "dump none")
+    # What the plain search of the whole text showed, before there was a faster one.
+    same(dumps["derivative"]["found"], [
+        "…five six seven eight «Derivative» of x one two three four five six seven eight one two three four five six seven eight one ",
+        "…five six seven eight «DERIVATIVE» of it",
+        "…five six seven eight «derivative» of it",
+        "…five six seven eight «derivative»’s",
+        "…rate d/dx x² is a «derivative»"], "derivative")
+    same(dumps["ss"]["found"], ["Die Stra«ß»e und die Gasse"], "ss")
+    same(dumps["fi"]["found"][-1], "The «\ufb01»nal field", "fi")
+    same(dumps["accent"]["found"], ["B«é»zier’s naïve cafe\u0301 one two three four five six seven eight derivative’s"], "é")
+    same(dumps["frac"]["found"], ["…The rate $\\«frac»{d}{dx} x^2$ is a derivative"], "frac")
+    same(dumps["none"]["found"], [], "a semicolon")
+
+
+@case("windows", "search-while-reading")
+def search_while_reading(box: Box):
+    "Until the lectures are read a search lists those with the word in their title, and what was open stays open. Then come the rest."
+    odd_letters(box, {"open": {"text": "serum here"}, "other": {"text": "nothing"}, "serum": {"text": "a theorem"}, "last": {"text": "serum there"}})
+    dumps = drive(box, "page Lectures", "open-lecture 1", "dump before", "start-search serum", "dump early", "finish-search", "dump late")
+    same([[line.split(" | ")[0] for line in dumps[n]["list"]] for n in ("early", "late")],
+         [["# Searching…", "serum"], ["# 3 lectures", "open", "serum", "last"]], "the list")
+    same([dumps[n]["found"] for n in ("early", "late")], [[], ["«serum» here", "«serum» there"]], "the words in the rows")
+    same([reading(dumps[n]) for n in ("before", "early", "late")], ["nothing", "nothing", "serum here"], "the open lecture")
+
+
+@case("windows", "search-typed-on")
+def search_typed_on(box: Box):
+    "What was typed last is what is found, though the lectures were still being read for something else. A list with no title to show stays as it was."
+    odd_letters(box, {"one": {"text": "the serum"}, "two": {"text": "the theorem"}, "three": {"text": "the theorem again"}})
+    dumps = drive(box, "page Lectures", "open-lecture 2", "dump before", "start-search serum", "start-search ", "wait 500", "dump late")
+    same((dumps["late"]["list"], reading(dumps["late"])), (dumps["before"]["list"], "the theorem again"), "the list after the search was cleared")
+    # This one takes about a second to read, so the second search comes in the middle of it.
+    box.json("meetings/Transcripts/Calculus/2026-09-01 10.00 Calculus – long.json", {"engine": "cohere-asr", "turns": [
+        {"speaker": "A", "start": n, "end": n + 1, "text": "so we go on with this " * 250} for n in range(300)]})
+    dumps = drive(box, "page Lectures", "open-lecture 2", "dump before", "start-search serum", "dump early", "start-search theorem", "dump typed on", "finish-search", "dump late")
+    same(dumps["early"]["list"], dumps["before"]["list"], "the list while the lectures are read")
+    expect(dumps["typed on"]["list"][0] != "# 2 lectures", "the lectures were read before the second search, so this says nothing about it")
+    same([line.split(" | ")[0] for line in dumps["late"]["list"]], ["# 2 lectures", "two", "three"], "the list")
+    same(dumps["late"]["found"], ["the «theorem»", "the «theorem» again"], "the words in the rows")
+    same(reading(dumps["late"]), "the theorem again", "the open lecture")
+
+
 @case("windows", "refresh-notes")
 def refresh_notes(box: Box):
     "An open lecture offers its study notes once they are written."

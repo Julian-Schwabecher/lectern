@@ -501,6 +501,13 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     /// The page keeps the word being said in view until it is scrolled by hand.
     private var following = false
     private var query = ""
+    /// The search the rows are of. An earlier one than `query` while the lectures for that are being read.
+    private var listedQuery = ""
+    /// The words around the match in each row, from the first time a row needs them until the list is filled again.
+    private var snippets: [URL: NSAttributedString?] = [:]
+    /// The list is not filled yet because lectures are being read: whether it will keep the open one (`applyFilter`).
+    private var waiting: Bool?
+    private var reading = false
     /// The class whose lectures are listed, or nil for all of them. "" is the lectures without a class.
     private(set) var classFilter: String?
     private let table = NSTableView()
@@ -736,9 +743,18 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     /// With `keepOpen` the open lecture stays in what a search found, also when its new words no longer match: nobody searched again.
     private func applyFilter(keepSelection: Bool, keepOpen: Bool = false) {
         let inClass = lectures.filter { classFilter == nil || $0.cls == classFilter }
-        if !query.isEmpty { prepareLectureSearch(inClass) }
+        let unread = query.isEmpty ? [] : inClass.filter { spokenText($0, read: false) == nil }
+        guard unread.isEmpty else {
+            waiting = keepOpen && waiting != false
+            if !keepOpen { fillMeanwhile(inClass) }
+            readForSearch(unread)
+            return
+        }
+        waiting = nil
         shown = inClass.filter { lectureMatchesSearch($0, query: query) || keepOpen && $0.json == openedJSON }
         rows = []
+        listedQuery = query
+        snippets = [:]
         let now = Date()
         var heading = ""
         if !query.isEmpty, !shown.isEmpty {
@@ -756,6 +772,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         // reloadData moves the selection to the first lecture and reports it like a click.
         filling = true
         defer { filling = false }
+        table.allowsEmptySelection = false
         table.reloadData()
         guard let keep else {
             if !query.isEmpty, wantedJSON == nil { wantedJSON = selectedJSON }   // open again once the search has it
@@ -771,6 +788,41 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         table.scrollRowToVisible(row == 1 ? 0 : row)   // the first lecture with its heading
         if shown[keep].json == wantedJSON { wantedJSON = nil }
         open(shown[keep], fresh: shown[keep].json != selectedJSON)
+    }
+
+    /// One read at a time, however fast someone types. After it the list is filled for the search there is by then.
+    private func readForSearch(_ unread: [PipelineStatus.Lecture]) {
+        guard !reading else { return }
+        reading = true
+        prepareLectureSearch(unread) { [weak self] in
+            guard let self else { return }
+            self.reading = false
+            if let keepOpen = self.waiting { self.applyFilter(keepSelection: true, keepOpen: keepOpen) }
+        }
+    }
+
+    /// While lectures are read: those whose title matches, and those that were read before. The reader stays as it is.
+    /// The list too when there are none yet, unless it is of another class.
+    private func fillMeanwhile(_ inClass: [PipelineStatus.Lecture]) {
+        let found = inClass.filter { lectureMatchesSearch($0, query: query, read: false) }
+        guard !found.isEmpty || shown.contains(where: { classFilter != nil && $0.cls != classFilter }) else { return }
+        shown = found
+        rows = [.header("Searching…")] + found.indices.map { .lecture($0) }
+        listedQuery = query
+        snippets = [:]
+        filling = true
+        defer { filling = false }
+        table.allowsEmptySelection = true   // the open lecture may not be among them
+        table.reloadData()
+        empty.isHidden = true
+        split.isHidden = false
+        guard let open = found.firstIndex(where: { $0.json == selectedJSON }) else {
+            table.deselectAll(nil)
+            table.scrollRowToVisible(0)
+            return
+        }
+        table.selectRowIndexes(IndexSet(integer: tableRow(open)), byExtendingSelection: false)
+        table.scrollRowToVisible(open == 0 ? 0 : tableRow(open))
     }
 
     private func tableRow(_ index: Int) -> Int {
@@ -844,9 +896,16 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
 
     /// The words around the first match in what was said. Nil when nothing is searched for, or only the title matches.
     private func snippet(_ lecture: PipelineStatus.Lecture) -> NSAttributedString? {
-        guard !query.isEmpty else { return nil }
-        let text = cachedLectureSpokenText(lecture)
-        guard let hit = text.range(of: query, options: .caseInsensitive) else { return nil }
+        guard !listedQuery.isEmpty else { return nil }
+        if let made = snippets[lecture.json] { return made }
+        let made = makeSnippet(lecture)
+        snippets.updateValue(made, forKey: lecture.json)
+        return made
+    }
+
+    private func makeSnippet(_ lecture: PipelineStatus.Lecture) -> NSAttributedString? {
+        guard let said = spokenText(lecture, read: waiting == nil), let hit = said.firstMatch(listedQuery) else { return nil }
+        let text = said.text
         // A little before the match and more after it, cut between words.
         var from = text.index(hit.lowerBound, offsetBy: -24, limitedBy: text.startIndex) ?? text.startIndex
         if from != text.startIndex, let space = text[from..<hit.lowerBound].firstIndex(of: " ") { from = text.index(after: space) }
@@ -1592,6 +1651,12 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     }
 
     func uitestSearch(_ text: String) { setQuery(text) }
+
+    /// Waits until the list is filled for the search there is now.
+    func uitestFinishSearch() {
+        while waiting != nil { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
+        window?.contentView?.layoutSubtreeIfNeeded()
+    }
 
     func uitestOpenRow(_ index: Int) {
         guard shown.indices.contains(index) else { return }

@@ -522,43 +522,87 @@ func lengthLabel(_ seconds: Double) -> String {
     return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
 }
 
+/// What was said in a lecture as a search looks at it.
+struct SpokenText {
+    let text, lowered: String
+    /// How many bytes from the start each letter has its place in both, and none is also found as plain letters: "ß" is, as "ss".
+    let plain: Int
+
+    init(_ text: String) {
+        self.text = text
+        lowered = text.lowercased()
+        var bytes = 0, known: Set<Unicode.Scalar> = []
+        for c in text.unicodeScalars {
+            if !c.isASCII, !known.contains(c) {
+                let folded = String(c).folding(options: .caseInsensitive, locale: nil)
+                if c.properties.lowercaseMapping.utf8.count != UTF8.width(c) || folded.unicodeScalars.contains(where: \.isASCII) { break }
+                known.insert(c)
+            }
+            bytes += UTF8.width(c)
+        }
+        plain = bytes
+    }
+
+    /// `text.range(of: query, options: .caseInsensitive)`, which takes a millisecond for a lecture. Plain letters are
+    /// looked for as bytes, as in `holds`. Where that could find another place, the slow way decides.
+    func firstMatch(_ query: String) -> Range<String.Index>? {
+        if !query.isEmpty, query.utf8.allSatisfy({ $0 < 0x80 && !";`\r\n".utf8.contains($0) }) {
+            var lowered = lowered, word = query.lowercased()
+            let (sure, bytes): (Bool, Range<Int>?) = lowered.withUTF8 { t in
+                word.withUTF8 { w in
+                    guard let base = t.baseAddress, let hit = memmem(base, t.count, w.baseAddress!, w.count) else {
+                        return (plain == text.utf8.count, nil)
+                    }
+                    let from = UnsafeRawPointer(hit) - UnsafeRawPointer(base), to = from + w.count
+                    return (to <= plain && (from == 0 || t[from - 1] < 0x80) && (to == t.count || t[to] < 0x80), from..<to)
+                }
+            }
+            if sure {
+                return bytes.map { text.utf8.index(text.startIndex, offsetBy: $0.lowerBound)..<text.utf8.index(text.startIndex, offsetBy: $0.upperBound) }
+            }
+        }
+        return text.range(of: query, options: .caseInsensitive)
+    }
+}
+
 /// Spoken search text is built only when Lectures search needs it, then kept until the JSON changes.
 private let spokenCacheLock = NSLock()
-private var spokenCache: [String: (stamp: FileStamp?, text: String, lowered: String)] = [:]
+private var spokenCache: [String: (stamp: FileStamp?, said: SpokenText)] = [:]
 
-private func spokenText(_ lecture: PipelineStatus.Lecture) -> (text: String, lowered: String) {
-    if !lecture.spoken.isEmpty { return (lecture.spoken, lecture.spoken.lowercased()) }
+/// With `read: false` nil for a lecture that was not read since its JSON changed.
+func spokenText(_ lecture: PipelineStatus.Lecture, read: Bool = true) -> SpokenText? {
+    if !lecture.spoken.isEmpty { return SpokenText(lecture.spoken) }
     let stamp = FileStamp(lecture.json)
     spokenCacheLock.lock()
     let hit = spokenCache[lecture.json.path]
     spokenCacheLock.unlock()
-    if let hit, hit.stamp == stamp { return (hit.text, hit.lowered) }
-    let text = autoreleasepool {
+    if let hit, hit.stamp == stamp { return hit.said }
+    guard read else { return nil }
+    let said = SpokenText(autoreleasepool {
         lectureSpokenText(transcriptJSON(lecture.json, without: ["words", "math_spans", "all_turns"]) ?? [:], markdown: lecture.transcript)
-    }
-    let lowered = text.lowercased()
+    })
     spokenCacheLock.lock()
-    spokenCache[lecture.json.path] = (stamp, text, lowered)
+    spokenCache[lecture.json.path] = (stamp, said)
     spokenCacheLock.unlock()
-    return (text, lowered)
+    return said
 }
 
-func cachedLectureSpokenText(_ lecture: PipelineStatus.Lecture) -> String { spokenText(lecture).text }
+func cachedLectureSpokenText(_ lecture: PipelineStatus.Lecture) -> String { spokenText(lecture)?.text ?? "" }
 
-/// Reads what a search needs of every lecture on all cores, so the first key press is not one long wait.
-func prepareLectureSearch(_ lectures: [PipelineStatus.Lecture]) {
-    let cores = ProcessInfo.processInfo.activeProcessorCount, done = DispatchGroup()
+/// Reads what a search needs of these lectures on all cores, off the main thread. `done` runs on the main thread.
+func prepareLectureSearch(_ lectures: [PipelineStatus.Lecture], done: @escaping () -> Void) {
+    let cores = ProcessInfo.processInfo.activeProcessorCount, left = DispatchGroup()
     for core in 0..<min(cores, lectures.count) {
-        done.enter()
+        left.enter()
         let t = Thread {
             for i in stride(from: core, to: lectures.count, by: cores) { _ = spokenText(lectures[i]) }
-            done.leave()
+            left.leave()
         }
         t.stackSize = 8 << 20   // as on the main thread, because a long formula nests deep
         t.qualityOfService = .userInitiated
         t.start()
     }
-    done.wait()
+    left.notify(queue: .main, execute: done)
 }
 
 /// The catalog at Transcripts/index.json, when the pipeline has written one.
@@ -679,11 +723,12 @@ func lectureSpokenText(_ d: [String: Any], markdown: URL) -> String {
 }
 
 /// Lectures search: title, date, class, and the words that were spoken. Only what a row shows: it leaves out "Audio good".
-func lectureMatchesSearch(_ lecture: PipelineStatus.Lecture, query: String) -> Bool {
+/// With `read: false` the words count only if they have been read already.
+func lectureMatchesSearch(_ lecture: PipelineStatus.Lecture, query: String, read: Bool = true) -> Bool {
     let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     if q.isEmpty { return true }
     let heading = [lecture.title, lecture.when, lecture.cls, lecture.detail == "Second recording" ? lecture.detail : ""].joined(separator: " ")
-    return holds(heading.lowercased() + " " + spokenText(lecture).lowered, q)
+    return holds(heading.lowercased() + " " + (spokenText(lecture, read: read)?.lowered ?? ""), q)
 }
 
 func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
