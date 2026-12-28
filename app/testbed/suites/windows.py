@@ -798,6 +798,10 @@ SHIPPED = {"Show Lectern in the menu bar": "1", "Icon": "Microphone", "Show the 
 CHANGED = {"Show Lectern in the menu bar": "0", "Icon": "Waveform (off)", "Show the red dot while recording": "0 (off)",
            "Show the elapsed time while recording": "0 (off)", "Input": "Automatic", "Quality": "Compact (64 kbps)",
            "Ask to record on this Mac when a class starts": "0", "Ask": "at the start (off)"}
+# Transcription, Claude and Classes on General. They cannot be changed before Set up… is finished.
+FROM_SETUP = {"Draft": "Soon after a recording", "Accurate pass": "This Mac", "When this Mac is asleep": "Don't wake it",
+              "Sort recordings with Claude Haiku": "0", "Write study notes": "0", "Class times": "Calendar or timetable"}
+NOT_YET = {row: f"{value} (off)" for row, value in FROM_SETUP.items()}
 CHANGE = ["page Recording", "choose Quality = Compact (64 kbps)", "choose Ask = at the start",
           "switch Ask to record on this Mac when a class starts = off", "page General", "choose Icon = Waveform",
           "switch Show the red dot while recording = off", "switch Show the elapsed time while recording = off",
@@ -813,10 +817,10 @@ def choices(dumps: dict[str, dict]) -> dict[str, str]:
 @case("windows", "settings-kept")
 def settings_kept(box: Box):
     "Every switch and menu in Settings is saved as it is changed and shown again after a restart; what it turns off is greyed out."
-    same(choices(drive(box, *CHOICES)), SHIPPED, "Settings on a new Mac")
+    same(choices(drive(box, *CHOICES)), {**SHIPPED, **NOT_YET}, "Settings on a new Mac")
     drive(box, *CHANGE)
     dumps = drive(box, *CHOICES)
-    same(choices(dumps), CHANGED, "Settings after a restart")
+    same(choices(dumps), {**CHANGED, **NOT_YET}, "Settings after a restart")
     same(page(dumps["General"], "App icon")[0], "Teal", "the app icon")
     same(saved_settings(box), {"audioQuality": "compact", "menuBarDotOn": False, "menuBarIcon": "waveform", "menuBarOn": False,
                                "menuBarTimeOn": False, "reminderMinutes": 0, "reminderOn": False, "appIconColour": "teal"}, "preferences")
@@ -900,7 +904,7 @@ def advanced_saved(box: Box):
     same([agent(box, name) for name in PIPELINE_AGENTS], [{}, {}, {}], "the agents after Use defaults")
 
 
-# ---------------------------------------------------------------- Set up…, More settings…, the walkthrough
+# ---------------------------------------------------------------- Set up…, the choices on General, the walkthrough
 
 
 def configured(box: Box) -> dict:
@@ -913,48 +917,57 @@ def configured(box: Box) -> dict:
 # Where to save, then the model and whether to wake at night.
 SET_UP = ["page General", "click Set up…", "click Continue", "click Save"]
 WAKE = "Would you like this Mac to wake at 1:30 am?"
+SORT, STUDY = "Sort recordings with Claude Haiku", "Write study notes"
 SMALL = CATALOG["levels"][0]
 NANO = next(m["name"] for m in CATALOG["accurate"] if m["id"] == SMALL["accurate"])
 
 
 @case("windows", "setup-unchanged")
 def setup_unchanged(box: Box):
-    "Going through Set up… and More settings… without touching anything changes nothing, whatever was chosen before."
+    "Going through Set up… and looking at the choices on General without touching anything changes nothing, whatever was chosen before."
     install_agents(box, CLASSIFIER="haiku", NOTES="1", SETTLE_SECONDS="30", ONLY_ON_AC="1", TRANSCRIBE_WHEN="plugged", NIGHT_START="1",
                    NIGHT_END="7", ACCURATE_HOST="me@gpu")
     set_up(box, when="plugged", host="me@gpu", claudeSort=True, claudeNotes=True, advanced={"SETTLE_SECONDS": "30"}, fastModel="v2",
            accurateModel="qwen06", schedule="none")
     box.json("work/models.json", {"fast": "v2", "accurate": "qwen06"})
     drive(box, "page Recording", "switch Ask to record on this Mac when a class starts = off")
-    before = configured(box)
-    dumps = drive(box, "page General", "click Set up…", "click Cancel", "dump closed", "click More settings…", "click Cancel")
+    before, setup = configured(box), load_json(box.work / "setup.json")
+    dumps = drive(box, "page General", "click Set up…", "click Cancel", "dump closed", "chosen Draft = Only when plugged in",
+                  "chosen Accurate pass = Another machine", f"switched {SORT} = on", f"switched {STUDY} = on", "chosen Class times = No classes",
+                  "choose Draft = Only when plugged in", "choose Accurate pass = Another machine", "choose Class times = No classes")
     same(page(dumps["closed"])[:2], ["Menu bar", "Show Lectern in the menu bar"], "the page after Cancel")
-    same(configured(box), before, "settings after Cancel")
+    same(controls(dumps["closed"], "NSTextField")["Accurate pass"], "me@gpu", "the login")
+    same(configured(box), before, "settings after Cancel and the same choices")
+    now = load_json(box.work / "setup.json")   # with what was left out in it, as it ships
+    same({k: now[k] for k in setup if k != "meetingsDir"}, {k: v for k, v in setup.items() if k != "meetingsDir"}, "setup.json")
     drive(box, *SET_UP)
     same(configured(box), before, "settings after Set up…")
-    drive(box, "page General", "click More settings…", *["click Continue"] * (OPENED["More settings…"] - 1), "click Finish")
-    same(configured(box), before, "settings after More settings…")
 
 
 @case("windows", "setup-claude-never-ticked")
 def setup_claude(box: Box):
-    "More settings… shows both Claude boxes empty when Lectern's agents don't mention Claude, and Finish leaves it off."
+    "General shows both Claude switches off when Lectern's agents don't mention Claude, and another choice there does not turn it on."
     install_agents(box)
     set_up(box, when="soon", accurateModel="qwen06", schedule="none")
-    dumps = drive(box, "page General", "click More settings…", *["click Continue"] * (OPENED["More settings…"] - 1), "dump review", "click Finish")
-    expect("Nothing goes to Claude." in page(dumps["review"]), f"the last page: {page(dumps['review'])}")
-    same([{k: agent(box, name).get(k) for k in ("CLASSIFIER", "NOTES")} for name in ("", ".nightly")], [{"CLASSIFIER": "rules", "NOTES": "0"}] * 2, "the agents")
+    drive(box, "page General", f"switched {SORT} = off", f"switched {STUDY} = off", "choose Draft = Only when plugged in", f"switched {SORT} = off",
+          f"switched {STUDY} = off")
+    claude = lambda: [{k: agent(box, name).get(k) for k in ("CLASSIFIER", "NOTES")} for name in ("", ".nightly")]
+    expect(all(a["CLASSIFIER"] != "haiku" and a["NOTES"] != "1" for a in claude()), f"the agents: {claude()}")
+    drive(box, "page General", f"switch {SORT} = on", f"switch {STUDY} = on")
+    same(claude(), [{"CLASSIFIER": "haiku", "NOTES": "1"}] * 2, "the agents with both on")
+    drive(box, "page General", f"switch {SORT} = off", f"switch {STUDY} = off")
+    same(claude(), [{"CLASSIFIER": "rules", "NOTES": "0"}] * 2, "the agents with both off again")
 
 
 @case("windows", "setup-claude-in-one-agent")
 def setup_claude_one_agent(box: Box):
-    "More settings… says that Claude writes study notes when only the overnight agent has it on: that is the one that sends them."
+    "General says that Claude writes study notes when only the overnight agent has it on: that is the one that sends them."
     install_agents(box)
     (box.agents / f"{AGENT}.nightly.plist").write_bytes(
         plistlib.dumps({"Label": AGENT + ".nightly", "EnvironmentVariables": {"MEETINGS_DIR": str(box.meetings), "NOTES": "1"}}))
     set_up(box, when="soon", accurateModel="qwen06", schedule="none")
-    dumps = drive(box, "page General", "click More settings…", *["click Continue"] * (OPENED["More settings…"] - 1), "dump review")
-    expect("Claude writes study notes. Sorting stays on this Mac." in page(dumps["review"]), f"the last page: {page(dumps['review'])}")
+    drive(box, "page General", f"switched {STUDY} = on", f"switched {SORT} = off", f"switch {STUDY} = off")
+    same([agent(box, name).get("NOTES") for name in ("", ".nightly")], ["0", "0"], "study notes in the agents once it is off")
 
 
 @case("windows", "setup-outdated")
@@ -990,28 +1003,78 @@ def setup_keeps_models(box: Box):
 
 @case("windows", "setup-choices")
 def setup_choices(box: Box):
-    "What is picked in the setup windows reaches models.json and the agents once Save or Finish is clicked, not after Cancel."
+    "What is picked in Set up… counts once Save is clicked, not after Cancel. What is picked on General reaches setup.json and the agents at once."
     install_agents(box, CLASSIFIER="rules", NOTES="0")
     set_up(box)
     before = configured(box)
     pick = ["page General", "click Set up…", "click Continue", f"click {NANO}", f"picked {NANO}"]
-    drive(box, *pick, "click Back", "click Cancel", "click More settings…", "click No classes", "click Cancel")
+    drive(box, *pick, "click Back", "click Cancel")
     same(configured(box), before, "settings after Cancel")
     drive(box, *pick, "click Save")
     models = {"fast": SMALL["fast"], "accurate": SMALL["accurate"], "level": SMALL["id"]}
     same(load_json(box.work / "models.json"), models, "models.json")
-    dumps = drive(box, "page General", "click More settings…", "click No classes", "click Continue", "click Continue",
-                  "click Only when plugged in", "click Continue", "click This Mac", "click Continue", "click Fast drafts only", "click Continue",
-                  "click Write study notes", "click Continue", "dump review", "click Finish")
-    same(page(dumps["review"], "Ready", "Back"),
-         [f"Recordings and transcripts go in {before['folder']}.", "Audio from this Mac and files dropped in the Inbox.",
-          f"Draft: {NANO}. Accurate pass: {NANO}.", "No class schedule. Meetings only.", "No word list from course files.",
-          "Lectern is the Dock app. The mic stays in the menu bar.", "Transcribes while this Mac is plugged in.",
-          "No overnight pass on this Mac. Fast drafts only.", "Claude writes study notes. Sorting stays on this Mac."], "the last page")
+    drive(box, "page General", "choose Class times = No classes", "choose Draft = Only when plugged in", "choose When this Mac is asleep = Fast drafts only",
+          "sees No second pass on this Mac.", f"switch {STUDY} = on", "chosen Draft = Only when plugged in", "chosen Class times = No classes")
     claude = {"CLASSIFIER": "rules", "NOTES": "1"}
-    same(configured(box), {"models": models, "folder": before["folder"], "reminder": False, "agents": [
+    after = {"models": models, "folder": before["folder"], "reminder": False, "agents": [
         {**claude, "ONLY_ON_AC": "1", "TRANSCRIBE_WHEN": "plugged"},
-        {**claude, "ACCURATE_HOST": "", "NIGHT_START": "0", "NIGHT_END": "0"}, {"CLASSIFIER": "rules", "NOTES": "0"}]}, "settings after Finish")
+        {**claude, "ACCURATE_HOST": "", "NIGHT_START": "0", "NIGHT_END": "0"}, {"CLASSIFIER": "rules", "NOTES": "0"}]}
+    same(configured(box), after, "settings after the choices")
+    saved = load_json(box.work / "setup.json")
+    same({k: saved.get(k) for k in ("when", "overnight", "schedule", "claudeNotes")},
+         {"when": "plugged", "overnight": "skip", "schedule": "none", "claudeNotes": True}, "setup.json")
+    drive(box, *SET_UP)
+    same(configured(box), after, "settings after Set up… again")
+
+
+@case("windows", "setup-choices-first")
+def setup_choices_first(box: Box):
+    "Before Set up… is finished the choices on General cannot be changed, and the page says why."
+    set_up(box, completed=False)
+    dumps = drive(box, "page General", "sees Finish Set up… below first.", "disabled Add a class", "dump")
+    found = controls(dumps["dump"], "NSPopUpButton", "NSSwitch")
+    same([found[row].endswith("(off)") for row in ("Draft", "Accurate pass", "Class times", SORT, STUDY)], [True] * 5, "which are off")
+
+
+@case("windows", "setup-machine")
+def setup_machine(box: Box):
+    "Another machine counts once its login is one. Until then, and after This Mac, the accurate pass stays here."
+    install_agents(box)
+    set_up(box, accurateModel="qwen06")
+    box.json("work/models.json", {"fast": "v2", "accurate": "qwen06"})
+    host = lambda: agent(box, ".nightly").get("ACCURATE_HOST", "")
+    drive(box, "page General", "choose Accurate pass = Another machine", "sees Type its SSH login", "type name@host = not a login", "sees That is no SSH login yet.")
+    same(host(), "", "the machine after a bad login")
+    drive(box, "page General", "chosen Accurate pass = This Mac", "choose Accurate pass = Another machine", "type name@host = lab@gpu",
+          "sees copied to lab@gpu over SSH", "sees lab@gpu runs the accurate pass whenever a draft is ready.")
+    same([host(), load_json(box.work / "setup.json")["host"]], ["lab@gpu"] * 2, "the machine")
+    drive(box, "page General", "chosen Accurate pass = Another machine", "choose Accurate pass = This Mac")
+    same([host(), load_json(box.work / "setup.json")["host"]], ["", ""], "the machine after This Mac")
+
+
+@case("windows", "setup-asleep")
+def setup_asleep(box: Box):
+    "The wake that is chosen on General is the one Set up… shows, and the other way round."
+    install_agents(box)
+    set_up(box)
+    drive(box, "page General", "choose When this Mac is asleep = Wake it at 1:30", "sees This Mac wakes every night.",
+          "click Set up…", "click Continue", f"switched {WAKE} = on", f"switch {WAKE} = off", "click Save", "until 5 Menu bar",
+          "chosen When this Mac is asleep = Don't wake it")
+    same(load_json(box.work / "setup.json")["overnight"], "leave", "setup.json")
+
+
+@case("windows", "setup-word-lists")
+def setup_word_lists(box: Box):
+    "A word list can be started for a class from General. One that is there stays as it is."
+    install_agents(box)
+    set_up(box)
+    box.write("meetings/Vocab/Calculus.txt", "@match: Calc\nlimit\n")
+    drive(box, "page General", "click Add a class", "disabled Make word lists", "type Class name = Physics", "type Nicknames, e.g. PHYS110 = PHYS110",
+          "enabled Make word lists", "click Make word lists", "wait 800", "refute Make word lists")
+    expect("PHYS110" in (box.meetings / "Vocab/Physics.txt").read_text(), "no nickname in the new list")
+    drive(box, "page General", "click Add a class", "type Class name = Calculus", "click Make word lists", "wait 800", "refute Make word lists",
+          "click Add a class", "click Remove", "refute Make word lists")
+    same((box.meetings / "Vocab/Calculus.txt").read_text(), "@match: Calc\nlimit\n", "the list that was there")
 
 
 @case("windows", "setup-another-folder")
@@ -1155,7 +1218,7 @@ def factory_reset(box: Box):
                   *CHOICES, "page Models", "page Today")
     same({n: (box.root / n).read_bytes() for n in box.files() if n.startswith(kept)}, before, "recordings, transcripts, word lists and downloads")
     same(box.files(box.work), ["2026-12-01 10.00.caf", "models.json", "setup.json"], "Lectern's own files")
-    same([choices(dumps), page(dumps["General"], "App icon")[0], saved_settings(box)], [SHIPPED, "Amber", {}], "Settings")
+    same([choices(dumps), page(dumps["General"], "App icon")[0], saved_settings(box)], [{**SHIPPED, **FROM_SETUP}, "Amber", {}], "Settings")
     same(load_json(box.root / "naming.json"), {"preset": "current"}, "the naming scheme")
     shipped = {"CLASSIFIER": "rules", "NOTES": "0"}
     same([{k: v for k, v in agent(box, n).items() if k in keys} for n, keys in
@@ -1722,7 +1785,7 @@ def refresh_notes(box: Box):
 # ---------------------------------------------------------------- the windows Settings opens
 
 
-OPENED = {"Set up…": 2, "More settings…": 7, "Rerun onboarding…": 5, "Advanced settings…": 1, "Edit naming scheme…": 1, "Customize menu…": 1}
+OPENED = {"Set up…": 2, "Rerun onboarding…": 5, "Advanced settings…": 1, "Edit naming scheme…": 1, "Customize menu…": 1}
 
 
 def laid_out(box: Box, count: int) -> None:
@@ -1744,6 +1807,17 @@ for title, count in OPENED.items():
             pane = "Recording" if title == "Edit naming scheme…" else "General"
             drive(box, f"appearance {look}", f"page {pane}", f"click {title}", *steps)
         laid_out(box, count)
+
+
+@case("windows", "layout-choices")
+def choices_layout(box: Box):
+    "The same holds for the choices on General: with a class being added, with a login that is none, and with another machine."
+    set_up(box)
+    for look in ("light", "dark"):
+        drive(box, f"appearance {look}", "page General", "click Add a class", f"audit {look} 1",
+              "choose Accurate pass = Another machine", "type name@host = not a login", f"audit {look} 2",
+              "type name@host = student@workstation.physics.example.edu", f"audit {look} 3", "choose Accurate pass = This Mac")
+    laid_out(box, 3)
 
 
 @case("windows", "layout-first-setup")
@@ -1841,6 +1915,8 @@ def damaged_files(box: Box):
     pages = [s for name in PAGES for s in (f"page {name}", f"dump {name}")]
     set_up(box)
     new = drive(box, *pages)
+    set_up(box, completed=False)   # nothing says any more that Set up… was finished, and General says what waits for it
+    new |= drive(box, "page General", "dump General")
     clients(box)
     files = [f"work/{n}.json" for n in ("models", "setup", "cloud-clients", "cloud-keys", "canvas", "canvas-token", "classes", "class-list",
                                         "schedule-upload")] + ["naming.json"]

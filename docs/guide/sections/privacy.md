@@ -28,10 +28,10 @@ Each of these is off until you turn it on.
 
 | Choice in the app | What leaves the Mac |
 |---|---|
-| More settings… → An always-on machine → Another machine | The recording goes over SSH to your own GPU machine for the accurate pass, with its draft transcript, up to 120 terms of the class's word list, and the distinctive words of an attached deck |
+| Settings → General → Accurate pass → Another machine | The recording goes over SSH to your own GPU machine for the accurate pass, with its draft transcript, up to 120 terms of the class's word list, and the distinctive words of an attached deck |
 | Settings → Models → Cloud clients | Audio for the assigned pass goes to that transcription API, with up to 40 terms: the class's word list first and then, for the accurate pass, words from an attached deck. Speaker labels still run on this Mac |
-| More settings… → Claude → Sort recordings with Claude Haiku | About 1,000 words of an unsorted transcript go to Claude Haiku, through the Claude Code CLI, and only when the folder and file name do not already name a class. With them go the recording's title, start time and length, which classes met in that weekly slot before, and each class's name, `@about:` line and first 25 terms |
-| More settings… → Claude → Write study notes | The whole transcript goes to Claude to write study notes, with its speakers and times, the slide markers, and the course name and date. The audio stays here |
+| Settings → General → Claude → Sort recordings with Claude Haiku | About 1,000 words of an unsorted transcript go to Claude Haiku, through the Claude Code CLI, and only when the folder and file name do not already name a class. With them go the recording's title, start time and length, which classes met in that weekly slot before, and each class's name, `@about:` line and first 25 terms |
+| Settings → General → Claude → Write study notes | The whole transcript goes to Claude to write study notes, with its speakers and times, the slide markers, and the course name and date. The audio stays here |
 | Settings → Integrations → Canvas | The access token goes to your school's Canvas. Lectern reads your classes and their documents, then keeps the files and word lists beside your recordings |
 | Schedule → Timetable → Google Calendar…, with a Google client of your own | A sign-in to Google, then read-only requests for the account's calendars and their events. Calendars in the macOS Calendar app need no such sign-in |
 

@@ -402,6 +402,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let cloudDraftPopup = NSPopUpButton()
     private let cloudAccuratePopup = NSPopUpButton()
     private let iconPicker = AppIconPicker()
+    /// When the draft is written, the GPU machine, Claude and class times.
+    let more = MoreSettings()
     private static let delays = [0, 2, 5, 10, 15]
     private static let recordID = NSToolbarItem.Identifier("record")
     private static let searchID = NSToolbarItem.Identifier("search")
@@ -476,7 +478,6 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var recordingSlides: () -> String = { "" }
     var onSetup: () -> Void = {}
     var onReplayOnboarding: () -> Void = {}
-    var onMore: () -> Void = {}
     var onAdvanced: () -> Void = {}
     var onCheckForUpdates: () -> Void = {}
     var onFactoryReset: () -> Void = {}
@@ -2546,9 +2547,6 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         setup.add(formRow("Set up…", subtitle: "Where recordings go, which models, and the 1:30 wake.",
                           icon: IconTile("slider.horizontal.3", color: .systemBlue),
                           accessory: glassButton("Open", target: self, action: #selector(setupClicked))), separatorInset: 48)
-        setup.add(formRow("More settings…", subtitle: "Schedule, Claude, and when transcripts run.",
-                          icon: IconTile("ellipsis.circle.fill", color: .systemIndigo),
-                          accessory: glassButton("Open", target: self, action: #selector(moreClicked))), separatorInset: 48)
         setup.add(formRow("Advanced settings…", subtitle: "Tuning for transcription, sorting and the watchdog.",
                           icon: IconTile("wrench.and.screwdriver.fill", color: .systemGray),
                           accessory: glassButton("Open", target: self, action: #selector(advancedClicked))), separatorInset: 48)
@@ -2560,6 +2558,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                           accessory: glassButton("Reset…", role: .remove, target: self, action: #selector(factoryResetClicked))),
                   separatorInset: 48)
         general.section("App icon", iconPicker.card, footnote: iconPicker.footnote)
+        more.scheduleCleared = { [weak self] in self?.scheduleCleared() ?? false }
+        more.build(in: general)
         general.section("Setup", setup)
 
         let folders = CardView()
@@ -2574,7 +2574,6 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     @objc func setupClicked() { onSetup() }
     @objc private func replayOnboardingClicked() { onReplayOnboarding() }
-    @objc private func moreClicked() { onMore() }
     @objc private func advancedClicked() { onAdvanced() }
     @objc private func updatesClicked() { onCheckForUpdates() }
     @objc private func factoryResetClicked() { onFactoryReset() }
@@ -2586,6 +2585,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         canvasTokenField.stringValue = ""
         canvasURLField.stringValue = ""
         canvasNote = ""
+        more.reset()
         redrawColours()
         fillAllPages()
     }
@@ -2615,6 +2615,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
         syncHotKey()
         iconPicker.sync()
+        more.sync()
     }
 
     private func modelChoiceRebuildKey() -> String {

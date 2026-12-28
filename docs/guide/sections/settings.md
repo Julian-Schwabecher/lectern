@@ -4,7 +4,7 @@ Every setting: where it is in the app, what it does, and its default.
 
 Every setting is in the app, except three that Lectern reads only when it starts; those are under [Advanced settings…](#advanced-settings). `install.sh` takes none. **Lectern → Settings…** (⌘,) opens a window with five panes:
 
-- **General**: the menu bar, the app icon, **Set up…**, **More settings…**, **Advanced settings…**, updates, factory reset, and the folders
+- **General**: the menu bar, the app icon, **Transcription**, **Claude**, **Classes**, **Set up…**, **Advanced settings…**, updates, factory reset, and the folders
 - **Recording**: the microphone, the shortcut, the record reminder, and how lectures are named
 - **Models**: which model writes the draft and which one the accurate pass. See [Models](models.html)
 - **Dictionary**: each class's word list. See [Classes and word lists](classes.html)
@@ -26,35 +26,35 @@ The app writes pipeline choices into the launchd agents' environment (`~/Library
 
 **Which model?** offers the pair recommended for this Mac, the other pair, and **Draft only**, each with the size of its download. A pair picked in **Settings → Models** has a row here too. When a cloud client does one of the passes, the page names it: that pass stays with the client, whatever you pick here. Parakeet, Qwen3-ASR, and the other models are on [Models](models.html). The choice is saved to `~/Library/Application Support/Lectern/models.json`.
 
-**Would you like this Mac to wake at 1:30 am?** is a switch, off until you turn it on. The accurate pass runs overnight, only while this Mac is awake and plugged in. If you turn it on, macOS asks for your password when you click **Save**, and the wake replaces any other scheduled wake. Switching it off asks for your password too, and removes the wake. With **Draft only** or **Fast drafts only**, or when a cloud client or a GPU machine makes the accurate version, nothing runs at night on this Mac, so the switch is there only while the wake is still set. A draft that is set to wait for the night needs the wake too, and then the switch is always there. The same wake is also in More settings….
+**Would you like this Mac to wake at 1:30 am?** is a switch, off until you turn it on. The accurate pass runs overnight, only while this Mac is awake and plugged in. If you turn it on, macOS asks for your password when you click **Save**, and the wake replaces any other scheduled wake. Switching it off asks for your password too, and removes the wake. With **Draft only** or **Fast drafts only**, or when a cloud client or a GPU machine makes the accurate version, nothing runs at night on this Mac, so the switch is there only while the wake is still set. A draft that is set to wait for the night needs the wake too, and then the switch is always there. The same wake is also in [Transcription](#transcription-claude-and-classes).
 
 Python and ffmpeg, the draft model, and speaker labels download first, then the accurate pass's tools and model. These files stay on this Mac. A download that fails is tried again by itself and goes on where it stopped. When Lectern quits, downloads stop until the next launch.
 
-## More settings…
+## Transcription, Claude and Classes
 
-**More settings…** (Settings → General) holds a class schedule, word lists from course files, when to transcribe, a GPU machine, the overnight wake, and Claude. Finishing it downloads anything those choices still need.
+These three parts of **Settings → General** hold what **Set up…** doesn't ask: when to transcribe, a GPU machine, the overnight wake, Claude, where class times come from, and word lists from course files. A change counts at once, and what it still needs downloads in the background. A change under **Transcription** or **Claude** starts Lectern's background jobs again, so a pass that is running can start over. Before **Set up…** is finished they can't be changed.
 
 | In the app | Variable | Default |
 |---|---|---|
-| When should a recording be transcribed? | `ONLY_ON_AC`, `TRANSCRIBE_WHEN` | soon, on battery too |
-| An always-on machine | `ACCURATE_HOST` | empty: this Mac, overnight |
+| Draft | `ONLY_ON_AC`, `TRANSCRIBE_WHEN` | soon, on battery too |
+| Accurate pass | `ACCURATE_HOST` | empty: this Mac, overnight |
 | When this Mac is asleep | `NIGHT_START` / `NIGHT_END` (`0`/`0` = fast drafts only, `22`/`5` = over midnight), the 1:30 wake | `1` / `7`, no wake |
-| Claude → Sort recordings with Claude Haiku | `CLASSIFIER` | `rules`: timetable and word lists only, nothing leaves the Mac. Ticked: `haiku`, falling back to the rules |
-| Claude → Write study notes | `NOTES` | `0`. Ticked: `1`, for lectures of 10 minutes or longer in a class with an `@folder:` line |
+| Claude → Sort recordings with Claude Haiku | `CLASSIFIER` | `rules`: timetable and word lists only, nothing leaves the Mac. On: `haiku`, falling back to the rules |
+| Claude → Write study notes | `NOTES` | `0`. On: `1`, for lectures of 10 minutes or longer in a class with an `@folder:` line |
 
-**When should a recording be transcribed?** is the fast draft:
+**Draft** is when the fast draft is written:
 
-- **Soon** — within a few minutes of the file landing, whenever this Mac is awake (`TRANSCRIBE_WHEN=soon`)
+- **Soon after a recording** — within a few minutes of the file landing, whenever this Mac is awake (`TRANSCRIBE_WHEN=soon`)
 - **Only when plugged in** — the draft waits until this Mac is on power (`plugged`)
 - **Overnight** — between 1:00 and 7:00, and only on power (`overnight`)
 
-**An always-on machine** is **This Mac**, or **Another machine** with an SSH login such as `me@gpu-box`. That writes `ACCURATE_HOST`. The accurate pass then runs on that machine whenever a draft is waiting. Setup for the GPU host is in [How transcription works](pipeline.html). Audio leaves the Mac for that host; see [Privacy](privacy.html).
+**Accurate pass** is **This Mac**, or **Another machine** with an SSH login such as `me@gpu-box`. Press Return after the login. That writes `ACCURATE_HOST`. The accurate pass then runs on that machine whenever a draft is waiting. Setup for the GPU host is in [How transcription works](pipeline.html). Audio leaves the Mac for that host; see [Privacy](privacy.html).
 
-**When this Mac is asleep** offers **I'll leave it awake**, **Wake it at 1:30**, and, when the accurate pass is on and this Mac runs it, **Fast drafts only** (`NIGHT_START` / `NIGHT_END` of `0` / `0`). That leaves every lecture a draft until you press **Run now** on **Activity**. A GPU host or a cloud client doesn't need this Mac at night, so there is a choice here only when the draft waits for the night.
+**When this Mac is asleep** offers **Don't wake it**, **Wake it at 1:30**, which asks for your password, and, when the accurate pass is on and this Mac runs it, **Fast drafts only** (`NIGHT_START` / `NIGHT_END` of `0` / `0`). That leaves every lecture a draft until you press **Run now** on **Activity**. A GPU host or a cloud client doesn't need this Mac at night, so there is a choice here only when the draft waits for the night, or while the wake is still set.
 
-**Class schedule** is **Use my calendar**, **Not yet**, or **No classes**. A new Mac starts at **Not yet**, until a timetable or a calendar is there. Reminders are covered on [Schedule and reminders](schedule.html). **Word lists from course files** can start a class list from a syllabus, slides, or notes; the files themselves are on [Classes and word lists](classes.html).
+**Class times** is **Calendar or timetable**, **Not yet**, or **No classes**. A new Mac starts at **Not yet**, until a timetable or a calendar is there. Reminders are covered on [Schedule and reminders](schedule.html). **Word lists from course files** can start a class list from a folder with a syllabus, slides, or notes: **Add a class**, name it, choose the folder, and click **Make word lists**. A list that is there already stays as it is; the files themselves are on [Classes and word lists](classes.html).
 
-Both Claude boxes are off until you tick them, and both need the Claude Code CLI (`claude`) on this Mac. Sorting sends about 1,000 words of an unsorted transcript, and a short description of each of your classes, to Claude Haiku. Study notes send the whole transcript to Claude Sonnet. [Privacy](privacy.html) lists everything that goes with them. Check your school's rules before turning either on.
+Both Claude switches are off until you turn them on, and both need the Claude Code CLI (`claude`) on this Mac. Sorting sends about 1,000 words of an unsorted transcript, and a short description of each of your classes, to Claude Haiku. Study notes send the whole transcript to Claude Sonnet. [Privacy](privacy.html) lists everything that goes with them. Check your school's rules before turning either on.
 
 ## General and Recording
 
@@ -74,7 +74,7 @@ These choices are kept with the app's own preferences, not in the agents or `set
 
 **Rerun onboarding…** plays the first-launch walkthrough again, like **Help → How Lectern works…**. It changes nothing. **Check for Updates…** checks immediately; a released Lectern also checks about once an hour. See [Install](install.html).
 
-**Factory reset…** asks first, then puts every setting back to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming scheme, Set up…, More settings…, Advanced settings…, the app icon, the recommended models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime, and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**.
+**Factory reset…** asks first, then puts every setting back to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming scheme, Set up…, Transcription, Claude, Classes, Advanced settings…, the app icon, the recommended models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime, and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**.
 
 ## Advanced settings…
 
@@ -155,4 +155,4 @@ To transcribe a file by hand, without moving it anywhere:
 | Canvas token | `~/Library/Application Support/Lectern/canvas-token.json` (readable only by you) |
 | Google Calendar sign-in | `~/Library/Application Support/Lectern/google-calendar-tokens.json` (readable only by you) |
 
-A re-install keeps an existing agent's settings and refreshes only its program paths. Choices saved in Set up… or More settings… before the agents existed are applied to them.
+A re-install keeps an existing agent's settings and refreshes only its program paths. Choices saved in Set up… or Settings before the agents existed are applied to them.

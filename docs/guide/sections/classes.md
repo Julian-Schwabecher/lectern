@@ -94,7 +94,7 @@ A recording belongs to a class if one of these holds:
 2. Its file name contains the class name or an `@match` name (`Calc_otter_ai.mp3`, `MATH101 week 3.m4a`).
 3. Lectern recorded it for a class of your timetable, also when that class has no word list yet. If the lectures of that class are already filed under another one, the rules below decide, as they did for those.
 
-Otherwise the class is worked out after the fast pass. The default is the rules (`CLASSIFIER=rules`): timetable and word lists only, and nothing leaves the Mac. **More settings… → Claude → Sort recordings with Claude Haiku** is opt-in. When Haiku can be reached it decides; when it cannot, the rules decide. Haiku sends about 1,000 words of an unsorted transcript to Claude through the Claude Code CLI. See [Privacy](privacy.html) and [Settings](settings.html).
+Otherwise the class is worked out after the fast pass. The default is the rules (`CLASSIFIER=rules`): timetable and word lists only, and nothing leaves the Mac. **Settings → General → Claude → Sort recordings with Claude Haiku** is opt-in. When Haiku can be reached it decides; when it cannot, the rules decide. Haiku sends about 1,000 words of an unsorted transcript to Claude through the Claude Code CLI. See [Privacy](privacy.html) and [Settings](settings.html).
 
 ### The rules
 

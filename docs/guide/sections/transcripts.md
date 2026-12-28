@@ -14,7 +14,7 @@ The line under the title ends with a **Draft** or **Final** badge; in the list, 
 
 If the audio file is still on this Mac, **Play** plays it. The timeline shows the chapters, your marks as dots, and in blue where a student speaks. Click it to go there; the text follows. A time in the transcript jumps there too. Hover a word, then click it, to start playback from that word. The buttons beside **Play** go back or forward 15 seconds, and **1×** changes the speed. The **Lecture** menu has play, the 15-second steps, and your marks with shortcuts, such as ⌥⌘P for play and ⌥⌘↓ for the next mark.
 
-A lecture with study notes has two tabs, **Transcript** and **Notes**. Study notes are off until you tick **Write study notes** in **More settings…** (Settings → General).
+A lecture with study notes has two tabs, **Transcript** and **Notes**. Study notes are off until you turn on **Write study notes** in **Settings → General**.
 
 The Markdown looks like this:
 
@@ -108,7 +108,7 @@ A mark made while recording is its own line in the `.md` (`**Mark** [mm:ss]: did
 
 ### Study notes
 
-Study notes are `<name>.notes.md`, copied to the course folder next to the transcript. They stay off unless you tick **Write study notes** in **More settings…** (Settings → General). Then every lecture of 10 minutes or longer in a class with an `@folder:` line gets them after the accurate pass. Lectern asks Claude (`claude -p`, Sonnet, your claude.ai login) to turn the transcript into notes, using only what it says, with words that were probably misheard marked (?):
+Study notes are `<name>.notes.md`, copied to the course folder next to the transcript. They stay off unless you turn on **Write study notes** in **Settings → General**. Then every lecture of 10 minutes or longer in a class with an `@folder:` line gets them after the accurate pass. Lectern asks Claude (`claude -p`, Sonnet, your claude.ai login) to turn the transcript into notes, using only what it says, with words that were probably misheard marked (?):
 
 - a summary; key terms with the definitions given in class; formulas in LaTeX;
 - **logistics** (deadlines, tests, labs, what to prepare, room or time changes), each with the words used and when they were said;
