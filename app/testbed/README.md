@@ -121,6 +121,7 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `class Calculus`, `class Unsorted`, `class ` | The lectures of one class, those of none, or all of them. |
 | `search text`, `find text` | Searches on Lectures, or in the toolbar from whatever page is up. |
 | `open-lecture 0`, `seek-word` | Opens a lecture, and clicks one of its words. |
+| `scroll-reader text` | Scrolls the open lecture until this text is at the top edge. A `dump` says what is there in `readerTop`, and whether the recording plays. |
 | `sweep-list` | Drags the edge of the list over all its widths and checks the rows at each. |
 | `record`, `stop`, `mark deadline`, `wait 500` | A recording from the sound file in `LECTERN_FILE_MIC`. Without that file nothing is recorded: a script never gets to the microphone. |
 | `level moving`, `level still` | Whether the sound level on Today is drawing new bars. The note says how many there are, and how many are loud. |

@@ -1703,15 +1703,37 @@ def refresh_newer(box: Box):
     same(reading(dumps["1"]), "the words of one model", "the open lecture")
 
 
-@case("windows", "refresh-second-pass",
-      known="an open Final lecture keeps showing the old words when its transcript is written again, until another lecture is opened")
+@case("windows", "refresh-second-pass")
 def refresh_second_pass(box: Box):
     "An open lecture shows the words of a second accurate pass."
     dumps = open_while(box, {f"{LIMITS}.json": transcript("the words of another model", engine="cohere-asr")})
     same(reading(dumps["1"]), "the words of another model", "the open lecture")
 
 
-@case("windows", "refresh-notes", known="study notes written while their lecture is open bring no Notes tab until another lecture is opened")
+def long_lecture(box: Box, word: str, repeats: int) -> str:
+    """Forty turns of half a minute. Each starts with its number, and has this word so many times."""
+    return json.dumps({"engine": "cohere-asr", "duration": 1200, "audio": str(box.root / "long.wav"), "quality": {"rating": "good"}, "turns": [
+        {"speaker": "Instructor", "start": n * 30, "end": n * 30 + 29, "text": f"Turn {n} " + f"{word} " * repeats} for n in range(40)]})
+
+
+@case("windows", "refresh-keeps-the-place")
+def refresh_place(box: Box):
+    "When the open lecture is written again, the page stays at what was being said there and the recording plays on, also while the notes are up."
+    tone(box.root / "long.wav", 1200, volume=0)
+    box.write(f"{LIMITS}.json", long_lecture(box, "short", 20))
+    box.write(f"{LIMITS}.notes.md", "# Study notes\n")
+    changes(box, {f"{LIMITS}.json": long_lecture(box, "considerably", 60)}, {f"{LIMITS}.json": long_lecture(box, "brief", 10)})
+    dumps = drive(box, "page Lectures", "open-lecture 0", "click Play", "scroll-reader Turn 25", "dump before", "refresh", "dump longer",
+                  "click Notes", "refresh", "dump notes", "click Transcript", "dump shorter")
+    same([word in dumps[n]["reader"] for n, word in (("before", "short"), ("longer", "considerably"), ("notes", "Study notes"), ("shorter", "brief"))],
+         [True] * 4, "whether each look shows the text of its time")
+    same([re.search(r"Turn \d+", dumps[n]["readerTop"] or "")[0] for n in ("before", "longer", "shorter")], ["Turn 25"] * 3, "the turn at the top of the page")
+    same([dumps[n]["playing"] for n in dumps], [True] * 4, "whether it plays")
+    times = [dumps[n]["player"] for n in ("before", "longer", "notes", "shorter")]
+    expect(0 < times[0] and times == sorted(times), f"playback did not go on from where it was: {times}")
+
+
+@case("windows", "refresh-notes")
 def refresh_notes(box: Box):
     "An open lecture offers its study notes once they are written."
     dumps = open_while(box, {f"{LIMITS}.notes.md": "# Study notes\n"})

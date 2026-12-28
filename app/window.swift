@@ -3461,6 +3461,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         recordings.uitestPlayerTime()
     }
 
+    func uitestPlaying() -> Bool { recordings.uitestPlaying() }
+
     func uitestLectureText() -> String {
         recordings.dumpLines().joined(separator: "\n")
     }

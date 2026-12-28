@@ -402,7 +402,7 @@ func recordingsStamp() -> String {
     }
     func take(_ folder: URL) {
         for f in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        where f.hasSuffix(".json") && !f.hasSuffix(".fast.json") && f != "index.json" {
+        where f.hasSuffix(".json") && !f.hasSuffix(".fast.json") && f != "index.json" || f.hasSuffix(".notes.md") {
             let url = folder.appendingPathComponent(f)
             bits.append("\(url.path):\(FileStamp(url)?.modified.timeIntervalSince1970 ?? 0)")
         }
@@ -767,6 +767,41 @@ struct RenderedTranscript {
             if words[mid].start <= t { lo = mid + 1 } else { hi = mid }
         }
         return lo == 0 ? nil : words[lo - 1].range
+    }
+
+    /// When the letter at a place was said: the time of its word or, without word times, as far into its turn as the letter is.
+    /// Nil when no turn starts at or after it.
+    func time(at place: Int, in turns: [TranscriptTurn]) -> Double? {
+        var found: Double?
+        text.enumerateAttribute(transcriptTurnKey, in: NSRange(location: place, length: max(0, text.length - place))) { value, _, stop in
+            guard let start = (value as? NSNumber)?.doubleValue, let range = turnRange(start) else { return }
+            stop.pointee = true
+            let at = max(place, range.location)
+            if at == range.location { found = start; return }
+            if let word = words.first(where: { NSMaxRange($0.range) > at }), NSLocationInRange(word.range.location, range) { found = word.start; return }
+            let end = turns.first { $0.start == start }?.end ?? start
+            found = start + (end - start) * Double(at - range.location) / Double(range.length)
+        }
+        return found
+    }
+
+    /// Where the words said at that time are, or the turn that comes nearest.
+    func location(of time: Double, in turns: [TranscriptTurn]) -> Int? {
+        guard let turn = turns.last(where: { $0.start <= time }) ?? turns.first, let range = turnRange(turn.start) else { return nil }
+        if time <= turn.start { return range.location }
+        if let word = word(at: time), NSLocationInRange(word.location, range) { return word.location }
+        let part = turn.end > turn.start ? min(1, (time - turn.start) / (turn.end - turn.start)) : 0
+        return min(range.location + Int(part * Double(range.length)), NSMaxRange(range) - 1)
+    }
+
+    /// The text of the turn that starts at this time.
+    private func turnRange(_ start: Double) -> NSRange? {
+        var found: NSRange?
+        text.enumerateAttribute(transcriptTurnKey, in: NSRange(location: 0, length: text.length)) { value, range, stop in
+            guard (value as? NSNumber)?.doubleValue == start else { if found != nil { stop.pointee = true }; return }
+            found = found.map { NSUnionRange($0, range) } ?? range
+        }
+        return found
     }
 }
 
