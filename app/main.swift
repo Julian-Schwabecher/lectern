@@ -1919,10 +1919,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // What is downloading, when there is nothing else to say, and under the name of the last recording. Not while
             // one is running: what the window says then is about the recording.
             let said = self.message
+            if !isRecording { readRoom() }
             let open = waitsForAnswer && !said.contains(Self.whenAnswered) ? "Recordings are transcribed when you have chosen where they go." : nil
             let coming = isRecording ? "" : [open, downloads.line()].compactMap { $0 }.joined(separator: "\n")
             let both = !coming.isEmpty && ["Saved", "Could not move", "Could not look for waiting", "Accurate pass skipped", noPythonYet].contains(where: said.hasPrefix)
-            let message = said.isEmpty ? coming : (both ? said + "\n" + coming : said)
+            let message = said.isEmpty ? (coming.isEmpty && !isRecording ? roomWarning ?? "" : coming) : (both ? said + "\n" + coming : said)
             return (isRecording ? recordingCaption() : "", message, next.map { $0.label + asks } ?? "")
         }
         w.downloadWaits = { [unowned self, unowned w] in    // while that is what the message says
@@ -4772,7 +4773,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if showTime {
             let prefix = source == .systemAudio ? " Mac " : " "
-            let text = (silentSeconds >= 10 ? " ⚠ no audio " : prefix) + elapsed()
+            let text = (silentSeconds >= 10 ? " ⚠ no audio " : roomLeft < RecordingRoom.soon ? " ⚠ \(Int(roomLeft / 60)) min left " : prefix) + elapsed()
             b.attributedTitle = NSAttributedString(string: text, attributes: [
                 .foregroundColor: NSColor.systemRed,
                 .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium),
@@ -5265,6 +5266,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func startRecordingClock() {
         cutShort = nil
+        roomRead = .distantPast
+        readRoom()
         statusWindowCache?.recordings.pause()   // the microphone would hear the lecture that is playing
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.tick() }
@@ -5312,6 +5315,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func tick() {
+        readRoom()
         // Closing the lid ends a recording from the built-in mic: it is cut off with the
         // lid shut, and the Mac doesn't always sleep (so the sleep hook alone isn't enough).
         // Another microphone keeps going, and so does system audio.
@@ -5351,7 +5355,31 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// What Today and the menu bar say: `status`, or that Voice Isolation is on while a microphone records. That is
     /// not put into `status`, where it would keep out worse news.
-    private var message: String { MicMode.shown(status, isolated: recorder != nil && MicMode.current == .voiceIsolation) }
+    private var said: String { MicMode.shown(status, isolated: recorder != nil && MicMode.current == .voiceIsolation) }
+
+    /// And how much sound still fits on the disk, when that is little. It is said beside the rest, not instead of it.
+    private var message: String {
+        guard isRecording else { return said }
+        // Sound that is being lost says so by itself.
+        let room = status.hasPrefix("Could not write") ? nil : roomWarning
+        return [room, said.isEmpty ? nil : said].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    private var roomWarning: String?
+    private var roomLeft = Double.infinity
+    private var roomRead = Date.distantPast
+
+    /// Asked for every ten seconds: at the start of a recording, while it runs, and on Today before it.
+    private func readRoom() {
+        guard Date().timeIntervalSince(roomRead) >= 10 else { return }
+        roomRead = Date()
+        roomLeft = secondsThatFit()
+        // To the end of the class, or two hours, and a quarter of an hour more.
+        let begun = isRecording ? startedAt ?? Date() : Date()
+        let slot = isRecording ? recordingSlot ?? recordingEventSlot() : slotOnNow(slots)
+        let end = max(slot.map(slotClose) ?? .distantPast, begun.addingTimeInterval(defaultLectureLength))
+        roomWarning = RecordingRoom.warning(fits: roomLeft, needed: max(0, end.timeIntervalSinceNow) + 15 * 60)
+    }
 
     /// Sidecar beside the audio: `lecture.m4a` → `lecture.marks.json`.
     private func marksURL(for audio: URL) -> URL {
@@ -5866,7 +5894,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var unsavedNeedsYou: Bool { unsaved.contains { $0.ticket?.saved != true && !saving.contains($0.id) } }
 
     private var messageIsProblem: Bool {
-        let s = message
+        if isRecording, roomWarning != nil { return true }
+        let s = said
         guard !s.isEmpty else { return false }
         if s.contains("stopped because") { return true }
         if s.hasPrefix("Saved") { return false }
@@ -5890,7 +5919,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Short status-menu title. The full sentence stays in the window.
     private func problemMenuTitle() -> String {
-        let s = message
+        let s = said
+        if isRecording, roomWarning != nil, !s.hasPrefix("Could not write") { return roomLeft < 60 ? "Disk full" : "Room for \(lengthInWords(roomLeft)) of sound" }
         if s.contains("unsaved recording") || !messageIsProblem { return "Unsaved recordings…" }
         if s.hasPrefix("Microphone access denied") { return "Microphone access needed" }
         if s.hasPrefix("System audio needs permission") { return "System audio access needed" }

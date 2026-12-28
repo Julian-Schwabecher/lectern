@@ -161,3 +161,22 @@ func lengthInWords(_ seconds: Double) -> String {
     let s = Int(seconds.rounded())
     return s < 60 ? "\(s) s" : s < 3600 ? "\(s / 60) min" : "\(s / 3600) h" + (s / 60 % 60 > 0 ? " \(s / 60 % 60) min" : "")
 }
+
+// MARK: room on the disk
+
+/// How long the disk of the work folder can take sound. A recording is written as it is heard, 96,000 bytes a second, and
+/// becomes an m4a at the end, which needs its room before the sound goes. 200 MB stay for macOS and the draft.
+func secondsThatFit(free: Int64 = freeDiskBytes(at: URL(fileURLWithPath: lecternSupportDir.path))) -> Double {
+    free == .max ? .infinity : max(0, Double(free - 200_000_000) / 112_000)
+}
+
+enum RecordingRoom {
+    static let soon: Double = 20 * 60
+
+    /// What to say about it, when `needed` seconds are still to be recorded.
+    static func warning(fits: Double, needed: Double) -> String? {
+        if fits < 60 { return "This disk is full. Make room now, or the rest of the recording is lost." }
+        if fits < soon { return "This disk is almost full: \(lengthInWords(fits)) of sound still fit. Make room, or the end of the recording is lost." }
+        return fits < needed ? "Only \(lengthInWords(fits)) of sound fit on this disk. Make room if the recording takes longer." : nil
+    }
+}

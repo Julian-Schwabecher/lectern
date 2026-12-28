@@ -379,7 +379,7 @@ final class RecordConsole: NSObject {
         clock.setAccessibilityLabel("Recorded so far")
         message.stringValue = l.message
         message.isHidden = l.message.isEmpty
-        micMode.isHidden = l.message != MicMode.warning
+        micMode.isHidden = !l.message.hasSuffix(MicMode.warning)
         message.textColor = textShade(light: 0xB45309, dark: 0xFFB45C)
         if now.marks.count != madeCount {
             madeCount = now.marks.count

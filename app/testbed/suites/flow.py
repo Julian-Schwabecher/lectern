@@ -296,6 +296,23 @@ def mic_unplugged(box: Box):
     expect(len(saved) == 1 and len(heard := loudness(box.inbox / saved[0])) > 30 and min(heard[5:25]) > 0.01, f"saved: {saved}")
 
 
+@case("flow", "little-room-on-the-disk", timeout=90)
+def little_room(box: Box):
+    "Before Record and while it records, Lectern says how much sound still fits on the disk, when that is less than a lecture."
+    def room(minutes: float) -> str:
+        return str(int(200_000_000 + minutes * 60 * 112_000 + 500_000))
+    free = box.write("free", room(600))
+    sound = tone(box.root / "tone.wav", 60)
+    clicked(box, "page Today", "open-window", "refute of sound", "record", "wait 1500", "refute of sound", "menu",
+            f"shell echo {room(12)} > '{free}'", "until 15 This disk is almost full: 12 min of sound still fit", "menu Room for 12 min of sound",
+            f"shell echo 1000 > '{free}'", "until 15 This disk is full", "menu Disk full",
+            f"shell echo {room(600)} > '{free}'", "wait 11000", "refute disk", "stop", "until 10 transcribing in the background",
+            LECTERN_FILE_MIC=sound, LECTERN_TEST_FREE=free)
+    clicked(box, "page Today", "sees Only 1 h 30 min of sound fit on this disk", "record", "until 3 Only 1 h 30 min of sound fit on this disk", "wait 1200", "stop",
+            LECTERN_FILE_MIC=sound, LECTERN_TEST_FREE=room(90))
+    same(len([f for f in box.files(box.inbox) if f.endswith(".m4a")]), 2, "recordings in the Inbox")
+
+
 @case("flow", "not-audio")
 def not_audio(box: Box):
     "A source that cannot be read is an error the user sees, not an empty recording."
