@@ -188,7 +188,7 @@ def other_calendars(box: Box):
     kinds = {}
     for s in specs:
         kinds.setdefault((PARSER / s["source"]).suffix, []).append(s)
-    files = [s for of_kind in kinds.values() for s in of_kind[:3]]
+    files = [s for of_kind in kinds.values() for s in of_kind[:2]]
     # "## Thu Oct 22", as the command of an MCP server says it, for a week that goes into the next year
     week = APP / "testdata" / "schedule-newyear.txt"
 

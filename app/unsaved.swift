@@ -61,22 +61,28 @@ func listUnsaved(except running: URL?) -> [UnsavedRecording] {
     return unsavedRecordings().compactMap { id in
         guard id != running?.deletingPathExtension().lastPathComponent else { return nil }
         let files = ["caf", "m4a"].map { dir.appendingPathComponent("\(id).\($0)") }
-        let lengths = files.map { soundSeconds(readableRecording($0)) }
-        let at = lengths.firstIndex { $0 > 0 } ?? files.firstIndex { fm.fileExists(atPath: $0.path) } ?? 1
-        let recording = files[at]
+        // By the file that is there, not by a live copy that can be read: that one belongs to the m4a of system audio.
+        let recording = files.first { soundSeconds($0) > 0 } ?? files.first { fm.fileExists(atPath: $0.path) } ?? files[1]
         let ticket = (try? Data(contentsOf: ticketSidecar(for: recording))).flatMap { try? JSONDecoder().decode(RecordingTicket.self, from: $0) }
         guard !heldByAnotherLectern(ticket) else { return nil }
         let present = fm.fileExists(atPath: recording.path) ? recording : liveCopy(of: recording)
         let made = (try? fm.attributesOfItem(atPath: present.path)[.creationDate]) as? Date
         return UnsavedRecording(id: id, recording: recording, startedAt: ticket?.startedAt ?? recordingStart(fromName: id + ".caf") ?? made ?? Date(),
-                                seconds: lengths[at], ticket: ticket)
+                                seconds: soundSeconds(readableRecording(recording)), ticket: ticket)
     }.sorted { $0.startedAt < $1.startedAt }
 }
 
+/// A folder that is not there yet will be on the disk of the one it is made in.
 func onSameVolume(_ a: URL, _ b: URL) -> Bool {
-    var x = stat(), y = stat()
-    guard stat(a.path, &x) == 0, stat(b.path, &y) == 0 else { return true }
-    return x.st_dev == y.st_dev
+    func disk(_ url: URL) -> dev_t? {
+        var url = url, info = stat()
+        while stat(url.path, &info) != 0 {
+            guard url.pathComponents.count > 1 else { return nil }
+            url.deleteLastPathComponent()
+        }
+        return info.st_dev
+    }
+    return disk(a) == disk(b)
 }
 
 /// Move a file and never over another one. On another disk it only gets its name there when all of it has arrived:
@@ -84,7 +90,8 @@ func onSameVolume(_ a: URL, _ b: URL) -> Bool {
 func moveWhole(_ from: URL, to dest: URL) throws {
     let fm = FileManager.default, dir = dest.deletingLastPathComponent()
     if onSameVolume(from, dir) { return try fm.moveItem(at: from, to: dest) }
-    let part = dir.appendingPathComponent(".\(from.lastPathComponent).part")
+    // One name for every try, so that the next one takes away what the last one left.
+    let part = dir.appendingPathComponent(".\(from.lastPathComponent.prefix { $0 != "." }).part")
     try? fm.removeItem(at: part)
     do {
         try fm.copyItem(at: from, to: part)
@@ -128,31 +135,33 @@ func fileRecording(_ recording: URL, as stem: String, in dir: URL, convert: Bool
     return dest
 }
 
-/// The marks, class, input and slides of a recording go where its sound went.
-func moveRecordingSidecars(from recording: URL, to dest: URL) {
+/// The marks, class, input and slides of a recording go where its sound went. False when some of it did not get there.
+func moveRecordingSidecars(from recording: URL, to dest: URL) -> Bool {
+    var all = true
     for end in ["marks.json", "slot.json", "capture.json"] {
         let from = recording.deletingPathExtension().appendingPathExtension(end)
         guard FileManager.default.fileExists(atPath: from.path) else { continue }
-        try? FileManager.default.moveItem(at: from, to: dest.deletingPathExtension().appendingPathExtension(end))
+        do { try FileManager.default.moveItem(at: from, to: dest.deletingPathExtension().appendingPathExtension(end)) } catch { all = false }
     }
-    moveSlideDecks(from: recording, to: dest)
+    return moveSlideDecks(from: recording, to: dest) && all
 }
 
 /// What is left beside a recording that is in the Inbox. When the file itself is still there, because only its live copy
-/// could be read, its ticket says so.
-func clearWorkFiles(of recording: URL) {
-    for end in ["marks.json", "slot.json", "capture.json"] {
-        try? FileManager.default.removeItem(at: recording.deletingPathExtension().appendingPathExtension(end))
+/// could be read, its ticket says so. `keeping` what did not get to the Inbox with it.
+func clearWorkFiles(of recording: URL, ticket: RecordingTicket? = nil, keeping: Bool = false) {
+    let fm = FileManager.default
+    if !keeping {
+        for end in ["marks.json", "slot.json", "capture.json"] {
+            try? fm.removeItem(at: recording.deletingPathExtension().appendingPathExtension(end))
+        }
+        try? fm.removeItem(at: slidesSidecar(for: recording))
+        try? fm.removeItem(at: slidesFolder(for: recording))
     }
-    try? FileManager.default.removeItem(at: slidesSidecar(for: recording))
-    try? FileManager.default.removeItem(at: slidesFolder(for: recording))
-    let ticket = ticketSidecar(for: recording)
-    if FileManager.default.fileExists(atPath: recording.path),
-       var kept = (try? Data(contentsOf: ticket)).flatMap({ try? JSONDecoder().decode(RecordingTicket.self, from: $0) }) {
+    if var kept = ticket, fm.fileExists(atPath: recording.path) {
         kept.saved = true
         writeTicket(kept, for: recording)
     } else {
-        try? FileManager.default.removeItem(at: ticket)
+        try? fm.removeItem(at: ticketSidecar(for: recording))
     }
 }
 

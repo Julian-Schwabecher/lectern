@@ -765,13 +765,13 @@ func runDownloadsSelftest(_ out: URL) {
         clean()
     }
 
-    var free: Int64 = 2_000_000_000
+    var free: Int64 = 3_500_000_000
     d = fresh()
     d.freeBytes = { free }
     d.want(plan)
     wait { d.trouble != nil }
     check("too little room is noticed before it starts", d.trouble == .disk(6_316_000_000) && d.draftsReady && !has("overnight-cohere2"))
-    check("with both numbers", d.line() == "The overnight model needs 6.4 GB of free space, and this Mac has 2.0 GB.")
+    check("with both numbers", d.line() == "The overnight model needs 6.4 GB of free space, and this Mac has 3.5 GB.")
     check("which are never the same", downloadSentence(night: false, .disk(1_046_000_000), free: 1_020_000_000)
         == "Transcripts need 1.1 GB of free space, and this Mac has 1.0 GB.")
     d.leftovers = { $0.accurate == "cohere-nano" ? 3_900_000_000 : 0 }

@@ -138,14 +138,21 @@ func removeSlideDecks(beside anchor: URL) {
     try? FileManager.default.removeItem(at: slidesFolder(for: anchor))
 }
 
-func moveSlideDecks(from src: URL, to dest: URL) {
+/// False when they did not all get there. They are then still where they were.
+@discardableResult
+func moveSlideDecks(from src: URL, to dest: URL) -> Bool {
     let fm = FileManager.default
+    var all = true
     for (from, to) in [(slidesSidecar(for: src), slidesSidecar(for: dest)),
                        (slidesFolder(for: src), slidesFolder(for: dest))] {
         guard fm.fileExists(atPath: from.path) else { continue }
         try? fm.removeItem(at: to)
-        try? fm.moveItem(at: from, to: to)
+        do { try fm.moveItem(at: from, to: to) } catch {
+            all = false
+            if fm.fileExists(atPath: from.path) { try? fm.removeItem(at: to) }   // half a deck
+        }
     }
+    return all
 }
 
 func chooseSlideDecks() -> [URL] {
