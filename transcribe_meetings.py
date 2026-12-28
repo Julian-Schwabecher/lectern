@@ -721,7 +721,7 @@ def each_draft(new: list[Path], order=lambda j: 0):
 
 def speaker_hint(name: str) -> int | None:
     """The headcount in a name, "Game night (5 people)". Not the date or a time in it: "14.10 People and politics"."""
-    name = re.sub(r"^\d{4}-\d{2}-\d{2}(?!\d)", "", name)
+    name = re.sub(r"(?<!\d)\d{4}[-_]\d{2}[-_]\d{2}(?!\d)(?:[ _]\d{2}[-.]\d{2}(?:[-.]\d{2})?(?!\d))?", " ", name)
     m = re.search(r"(?<!\d)(?<!\d[.:])(\d+)\s*(?:people|ppl|persons|speakers|spk|p\b(?!\.?\s?m\b))", name, re.I)
     if m and 1 <= int(m.group(1)) <= 20:
         return int(m.group(1))

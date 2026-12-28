@@ -368,7 +368,8 @@ def headcounts(box: Box):
 def headcount_clock(box: Box):
     "The date or a time in a name is not a headcount, and a headcount after it still is."
     headcount(box, {"2026-11-04 14.10 People and politics": None, "2026-11-05 14.10 P versus NP": None, "2026-11-06 14.05 Speakers corner": None,
-                    "2026-11-07 People": None, "Seminar 14.10 people": None, "Lab at 2 p.m.": None,
+                    "2026-11-07 People": None, "Meeting 2026-11-08 People and politics": None, "2026_11_09 People": None, "2026-11-10 14-10 People": None,
+                    "Talk 2026-11-11 (4 people)": "4", "Seminar 14.10 people": None, "Lab at 2 p.m.": None,
                     "2026-11-04 15.10 5 people": "5", "2026-11-04 16.10 People and politics (6 speakers)": "6"})
 
 
