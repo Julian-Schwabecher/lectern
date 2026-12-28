@@ -367,8 +367,10 @@ def headcounts(box: Box):
 @case("fastpass", "headcount-is-not-the-clock",
       known="the minutes of the start time are read as a headcount when the title starts with People, Speakers or P")
 def headcount_clock(box: Box):
-    "The start time in a name is not a headcount."
-    headcount(box, {"2026-11-04 14.10 People and politics": None})
+    "The date or a time in a name is not a headcount, and a headcount after it still is."
+    headcount(box, {"2026-11-04 14.10 People and politics": None, "2026-11-05 14.10 P versus NP": None, "2026-11-06 14.05 Speakers corner": None,
+                    "2026-11-07 People": None, "Seminar 14.10 people": None, "Lab at 2 p.m.": None,
+                    "2026-11-04 15.10 5 people": "5", "2026-11-04 16.10 People and politics (6 speakers)": "6"})
 
 
 # ---------------------------------------------------------------- what the recorder leaves beside a recording
