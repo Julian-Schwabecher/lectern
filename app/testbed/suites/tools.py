@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import threading
+import unicodedata
 import wave
 import zipfile
 from hashlib import sha256
@@ -518,12 +519,34 @@ def name_kind(box: Box):
     named(box, ((["date", "course_code", "kind", "number"], f"{REC} TUT0204", "Calculus", None, "2026-10-21 MATH101 Tutorial 204"),))
 
 
-@case("tools", "names-with-accents", known="letters with an accent are cut out of topics, in the scheme, the naming model's answer and the title made from the talk: Schrödinger becomes Schr dinger")
+@case("tools", "names-with-accents")
 def name_accents(box: Box):
-    "A topic keeps its accented letters."
-    named(box, (("short-topic", REC, "Calculus", "Poincaré maps and flows", "2026-10-21 Calculus Poincaré maps and"),))
+    "A topic keeps its letters, accented or in another alphabet, and curly apostrophes, however the accent is spelled; punctuation and emoji still go."
+    named(box, (("short-topic", REC, "Calculus", "Poincaré maps and flows", "2026-10-21 Calculus Poincaré maps and"),
+                ("short-topic", REC, "Calculus", unicodedata.normalize("NFD", "Poincaré maps and flows"), "2026-10-21 Calculus Poincaré maps and"),
+                ("short-topic", REC, "Calculus", "Уравнение теплопроводности: вывод и решение", "2026-10-21 Calculus Уравнение теплопроводности вывод"),
+                ("short-topic", REC, "Calculus", "L’équation d'Euler 🎲️ (suite)", "2026-10-21 Calculus L’équation d'Euler suite"),
+                ("short-topic", REC, "Calculus", "क्षेत्रमिति और त्रिकोणमिति के सूत्र", "2026-10-21 Calculus क्षेत्रमिति और त्रिकोणमिति")))
     same(box.python("import namer, transcribe_meetings as t\nout([namer.parse_topic('Schrödinger equation'), t.content_title('Poincaré maps and Lagrange.')])"),
          ["Schrödinger equation", "Poincaré maps Lagrange"], "the topics")
+    asked = ("élan vital", "Größe", "x_y 'quoted' X-ray", "The constant multiple rule for derivatives of scaled functions")
+    same(box.python("import namer\nout([namer.parse_topic(t) for t in json.loads(sys.argv[1])])", json.dumps(asked)),
+         ["Élan vital", None, "X y 'quoted' X ray", "The constant multiple rule for derivatives"], "what the naming model's answers become")
+
+
+@case("tools", "names-without-spaces")
+def name_spaceless(box: Box):
+    "In a language written without spaces a topic is as long as one of so many words: it is neither turned away as one word nor kept at any length."
+    long = "今日は線形代数の固有値について話します、そして行列の対角化も少しだけ説明します"
+    named(box, ((["date", "content_2"], REC, "Calculus", long, "2026-10-21 今日は線形"), (["date", "content_4"], REC, "Calculus", "線形代数の固有値と対角化", "2026-10-21 線形代数の固有値"),
+                (["date", "content_2"], REC, "Calculus", "シュレーディンガー方程式の解", "2026-10-21 シュレーディンガー方程式"),
+                (["date", "content"], REC, "Calculus", "線形代数", "2026-10-21 線形代数")))
+    same(box.python("""import namer, naming, transcribe_meetings as t
+long = sys.argv[1]
+out([t.content_title(long + "。次は行列です。"), t.content_title("今天我们讨论线性代数！很好"), len(t.content_title("วันนี้เราจะเรียนเรื่องสมการเชิงอนุพันธ์และการประยุกต์ใช้ในชีวิตจริง")) < 60,
+     [namer.parse_topic(x) for x in ("線形代数", "行列式", "解", long)], [naming.says_enough(x) for x in (long, "はい。", "Yes, this is it.", "one two three four five six seven eight")]])""", long),
+         ["今日は線形代数の固有値について話します", "今天我们讨论线性代数", True,
+          ["線形代数", "行列式", None, "今日は線形代数の固有値について話します"], [True, False, False, True]], "the names")
 
 
 @case("tools", "names-end-to-end")

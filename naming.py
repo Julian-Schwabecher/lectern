@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 from pathlib import Path
 
 TOKENS = (
@@ -168,9 +169,90 @@ def save(preset: str, tokens: list[str] | None = None) -> dict:
     return load()
 
 
+# Chinese, Japanese, Thai, Lao, Khmer and Burmese are written without spaces, so a word there is as many letters
+# as one usually has. In Japanese the kana after a kanji belong to it, and a word in katakana is one word.
+_HAN = re.compile("[\u2e80-\u2fdf\u3005\u3007\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003ffff]")
+_HIRAGANA = re.compile("[\u3041-\u309f]")
+_KATAKANA = re.compile("[\u30a0-\u30ff\u31f0-\u31ff\uff66-\uff9f]")
+_SPACELESS = re.compile("[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff]")
+_LETTERS = {"han": 2, "hiragana": 4, "spaceless": 5}
+_NOT_FIRST = set("ぁぃぅぇぉっゃゅょゎんー")          # no word starts with these
+_NOT_LAST = set("เแโใไເແໂໃໄ")                    # written before the consonant they belong to
+_PARTICLES = set("のはがをにでともへ")
+
+
+def _script(c: str) -> str:
+    if c < "\u0e00":
+        return "spaced"
+    for name, pattern in (("han", _HAN), ("hiragana", _HIRAGANA), ("katakana", _KATAKANA), ("spaceless", _SPACELESS)):
+        if pattern.match(c):
+            return name
+    return "spaced"
+
+
+def _pieces(word: str) -> list[str]:
+    """What stands between two spaces, as words: itself, or its parts in a script without spaces."""
+    out: list[str] = []
+    before, letters = "", 0
+    for c in word:
+        mark = unicodedata.category(c)[0] == "M"
+        script = before if (mark or c == "ー") and before else _script(c)
+        full = letters >= _LETTERS.get(script, len(word)) and c not in _NOT_FIRST and out[-1][-1] not in _NOT_LAST
+        if script == "hiragana" and before in ("han", "katakana", "spaced"):
+            letters = 0                       # the ending of the word before it
+        elif not out or script != before or (full and not mark):
+            out.append("")
+            letters = 0
+        out[-1] += c
+        letters += not mark
+        before = script
+    return out
+
+
+def topic_words(text: str) -> list[list[str]]:
+    """The words of a text without its punctuation, in any script, each as its _pieces()."""
+    text = unicodedata.normalize("NFC", text or "")
+    words = [""]
+    for i, c in enumerate(text):
+        joins = c in "\u2019\u200c\u200d" and text[i + 1:i + 2].isalnum()
+        if c.isalnum() or c == "'" or (words[-1] and (joins or unicodedata.category(c)[0] == "M")):
+            words[-1] += c
+        elif words[-1]:
+            words.append("")
+    return [_pieces(w) for w in words if w]
+
+
+def clip_words(text: str, n: int, skip: set[str] = frozenset()) -> str:
+    """The first n words of a text, without those in skip unless it has no others."""
+    words = topic_words(text)
+    out = []
+    for pieces in [w for w in words if "".join(w).lower() not in skip] or words:
+        if n <= 0:
+            break
+        word = "".join(pieces[:n])
+        if len(pieces) > n:
+            rest = pieces[n]
+            if _HAN.match(word[-1]) and _HAN.match(rest) and not _HAN.match(rest[1:]):
+                word += rest[0]               # "方程式", not "方程"
+            elif len(word) > 1 and word[-1] in _PARTICLES:
+                word = word[:-1]              # "線形代数" of "線形代数の固有値"
+        out.append(word)
+        n -= len(pieces)
+    return " ".join(out)
+
+
+def word_count(text: str) -> int:
+    return sum(len(pieces) for pieces in topic_words(text))
+
+
+def says_enough(text: str, n: int = 8) -> bool:
+    """Enough was said to name it: n words between spaces, or as much in a script without them."""
+    said = (text or "").split()
+    return len(said) >= n or sum(max(1, sum(len(p) for p in topic_words(w) if len(p) > 1)) for w in said) >= n
+
+
 def clip_content(topic: str, n: int) -> str:
-    words = re.findall(r"[A-Za-z0-9']+", topic or "")
-    return " ".join(words[:n])
+    return clip_words(topic, n)
 
 
 def needs_content(scheme: dict | None = None) -> bool:

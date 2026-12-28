@@ -364,8 +364,7 @@ def headcounts(box: Box):
                     "2026-11-04 14.10 Chapter 7": None})
 
 
-@case("fastpass", "headcount-is-not-the-clock",
-      known="the minutes of the start time are read as a headcount when the title starts with People, Speakers or P")
+@case("fastpass", "headcount-is-not-the-clock")
 def headcount_clock(box: Box):
     "The date or a time in a name is not a headcount, and a headcount after it still is."
     headcount(box, {"2026-11-04 14.10 People and politics": None, "2026-11-05 14.10 P versus NP": None, "2026-11-06 14.05 Speakers corner": None,
@@ -705,13 +704,27 @@ def any_script(box: Box):
     same(load_json(box.transcripts / "index.json")["lectures"][0]["md"], f"{stem}.md", "the catalog")
 
 
-@case("fastpass", "named-in-another-language", known="a name made from what was said drops every letter outside plain English: prüfen becomes 'pr fen', and a Japanese sentence gives no name at all")
+@case("fastpass", "named-in-another-language")
 def named_in_german(box: Box):
     "A recording without a name gets one from what was said, spelled as it was said, in any language the draft model knows."
     box.plan("fluidaudiocli", {"text": "Heute prüfen wir gekoppelte Schwingungen. Danach Pause."})
     drop(box, "2026-11-04 14.10 Meeting.m4a")
     go(box)
     same(tree(box), sorted(["Processed/2026-11-04 14.10 Meeting.m4a", *made("2026-11-04 14.10 Heute prüfen wir gekoppelte Schwingungen")]), "the Meetings folder")
+
+
+@case("fastpass", "named-in-japanese")
+def named_in_japanese(box: Box):
+    "A language without spaces gives a name of a few words too, not none and not the whole sentence, and the naming model gets to read it."
+    box.plan("fluidaudiocli", {"text": "今日は線形代数の固有値について話します、そして行列の対角化も説明します。次は行列です。"})
+    drop(box, "2026-11-04 14.10 Meeting.m4a")
+    go(box)
+    name = "2026-11-04 14.10 今日は線形代数の固有値について話します"
+    same(tree(box), sorted(["Processed/2026-11-04 14.10 Meeting.m4a", *made(name)]), "the Meetings folder")
+    box.plan("venv-python", {"print": {"--topic": "固有値と対角化"}})
+    drop(box, "2026-11-05 14.10 Meeting.m4a")
+    go(box, NAMER="1")
+    same([f for f in tree(box) if "11-05" in f and f.endswith(".md")], ["Transcripts/2026-11-05 14.10 固有値と対角化.md"], "with the naming model")
 
 
 @case("fastpass", "accent-spelled-two-ways")

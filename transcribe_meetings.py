@@ -4320,11 +4320,10 @@ def content_title(text: str) -> str:
     text = re.sub(r"\s+", " ", text or "").strip()
     if not text:
         return ""
-    sentence = re.split(r"[.!?]\s+", text, maxsplit=1)[0]
+    import naming
+    sentence = re.split(r"[.!?\u061f\u0964]\s+|[\u3002\uff01\uff1f\uff61]", text, maxsplit=1)[0]
     sentence = _TITLE_FILLER.sub("", sentence).strip(" ,;:-")
-    words = re.findall(r"[A-Za-z0-9']+", sentence)
-    kept = [w for w in words if w.lower() not in _TITLE_STOP] or words
-    return clean_topic(" ".join(kept[:6]))
+    return clean_topic(naming.clip_words(sentence[:2000], 6, _TITLE_STOP))
 
 
 def auto_name_current(stem: str, cls: str | None, text: str = "", topic: str | None = None) -> str:
@@ -4451,8 +4450,9 @@ def local_topic(text: str) -> str | None:
     First use may download the weights. Transcription never waits on a failed namer."""
     if os.environ.get("NAMER", "1") == "0":
         return None
+    import naming
     spoken = (text or "").strip()
-    if len(spoken.split()) < 8:
+    if not naming.says_enough(spoken):
         return None
     script = HERE / "namer.py"
     py = VENV_PYTHON
@@ -4477,10 +4477,7 @@ def local_topic(text: str) -> str | None:
         return None
     lines = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip()]
     topic = clean_topic(lines[-1]) if lines else ""
-    words = re.findall(r"[A-Za-z0-9']+", topic)
-    if not (2 <= len(words) <= 6):
-        return None
-    return topic
+    return topic if 2 <= naming.word_count(topic) <= 6 else None
 
 
 def owed_name(j: Path) -> Path:

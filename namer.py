@@ -19,6 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from naming import clip_words, says_enough, word_count
 from runtime import runtime_python
 
 HERE = Path(__file__).resolve().parent
@@ -168,12 +169,9 @@ def parse_topic(raw: str) -> str | None:
     line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
     line = re.sub(r"^(topic|title)\s*[:\-]\s*", "", line, flags=re.I)
     line = clean_topic(line)
-    words = re.findall(r"[A-Za-z0-9']+", line)
-    if len(words) < TOPIC_WORDS[0]:
+    if word_count(line) < TOPIC_WORDS[0]:
         return None
-    if len(words) > TOPIC_WORDS[1]:
-        words = words[:TOPIC_WORDS[1]]
-    topic = clean_topic(" ".join(words))
+    topic = clean_topic(clip_words(line, TOPIC_WORDS[1]))
     if not topic or topic.lower() in {"lecture", "class", "untitled"}:
         return None
     return topic[0].upper() + topic[1:] if topic else None
@@ -231,7 +229,7 @@ def clip_prompt(tokenizer, text: str) -> str:
 
 def generate_topic(text: str, repo: str = REPO) -> str | None:
     spoken = transcript_text(text)
-    if len(spoken.split()) < 8:
+    if not says_enough(spoken):
         return None
     from mlx_lm import load, generate
     from mlx_lm.sample_utils import make_sampler
