@@ -1113,6 +1113,34 @@ def transcribe_cohere(wav: Path, vocab: Path | None = None) -> list[Word]:
     return words
 
 
+CLOUD_DRAFTS = CACHES / "meeting-transcriber-cloud-draft"  # what a client has read of a long recording whose draft is not saved yet
+_cloud_kept: Path | None = None  # that of the recording at hand
+
+
+def cloud_kept(wav: Path) -> Path:
+    """Where the client's answers about this sound are kept until its draft is saved, so that a recording that has to wait
+    is not sent again from its start, and one that is longer than the client takes in an hour gets done."""
+    global _cloud_kept
+    for old in CLOUD_DRAFTS.glob("*.json"):
+        with contextlib.suppress(OSError):
+            if time.time() - old.stat().st_mtime > 7 * 86400:
+                old.unlink()
+    said = hashlib.sha1()
+    with open(wav, "rb") as f:
+        while part := f.read(1 << 20):
+            said.update(part)
+    _cloud_kept = CLOUD_DRAFTS / f"{said.hexdigest()}.json"
+    return _cloud_kept
+
+
+def forget_cloud_kept() -> None:
+    global _cloud_kept
+    if _cloud_kept:
+        with contextlib.suppress(OSError):
+            _cloud_kept.unlink(missing_ok=True)
+    _cloud_kept = None
+
+
 def transcribe_cloud(wav: Path, vocab: Path | None = None) -> list[Word]:
     import cloud_clients
     client = cloud_clients.active("draft")
@@ -1120,7 +1148,7 @@ def transcribe_cloud(wav: Path, vocab: Path | None = None) -> list[Word]:
         raise RuntimeError("no cloud client is assigned to the draft")
     prompt = ", ".join(vocab_terms(vocab)[:40]) if vocab else None
     log(f"draft: sending {wav.name} to {cloud_clients.client_label(client)}")
-    raw = cloud_clients.transcribe_words(wav, client, prompt)
+    raw = cloud_clients.transcribe_words(wav, client, prompt, kept=cloud_kept(wav))
     words = [Word(text, start, end) for text, start, end in raw if text]
     if not words:
         raise RuntimeError(f"{cloud_clients.client_label(client)} returned no speech")
@@ -8294,7 +8322,6 @@ def pending_files() -> tuple[list[Path], float]:
     one has been still for SETTLE_SECONDS (0 if nothing is waiting)."""
     files = []
     wait = 0.0
-    now = time.time()
     candidates = inbox_entries()
     for p in candidates:
         name = p.name
@@ -8307,6 +8334,7 @@ def pending_files() -> tuple[list[Path], float]:
         if name.startswith(".") or p.suffix.lower() not in AUDIO_EXTS or not p.is_file():
             continue
         was = p.stat()
+        now = time.time()   # after that, or a file written to just now would seem to be from the future
         # Dated in the future, by a recorder whose clock is wrong: then the time the file itself last changed counts,
         # which moves on while it is being copied. When even that is still to come, the clock of this Mac was put back.
         age = next((now - t for t in (was.st_mtime, was.st_ctime) if t <= now), SETTLE_SECONDS)
@@ -9357,8 +9385,13 @@ def main() -> int:
     waits_for: list[str] = []  # why the rest of the Inbox waits, when that is not a model
 
     def handle(src: Path) -> None:
+        global _cloud_kept
+        _cloud_kept = None
+        name = str(src.relative_to(INBOX)) if INBOX in src.parents else src.name
         try:
             md = process_file(src)
+            forget_cloud_kept()
+            forget_waited(name)
             if not made and not files and about_the_client(reason_so_far()):
                 write_status()  # it answers again
             made.append(md)
@@ -9376,6 +9409,8 @@ def main() -> int:
                 waits_for.append(why)
                 return
             log(f"FAILED {src.name}: {e}")
+            forget_cloud_kept()
+            forget_waited(name)
             if INBOX in src.parents and src.exists():
                 set_aside(src, e)
                 if src.exists():

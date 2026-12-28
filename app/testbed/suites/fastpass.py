@@ -818,6 +818,24 @@ def future_arriving(box: Box):
     same((box.meetings / f"Processed/Calculus/{REC}.wav").read_bytes() == whole, True, "the whole file was there when it was taken")
 
 
+@case("fastpass", "written-to-while-the-inbox-is-read")
+def written_meanwhile(box: Box):
+    "A recording that grows between the start of a run and the look at its date is still arriving, and is left alone."
+    drop(box, age=600)
+    ready = box.python("""import time, transcribe_meetings as t
+real = t.inbox_entries
+def entries():
+    found = list(real())
+    time.sleep(0.05)
+    for p in found:
+        with open(p, "ab") as f: f.write(b"more")
+    return found
+t.inbox_entries = entries
+files, wait = t.pending_files()
+out([[p.name for p in files], wait > 0])""", env={"SETTLE_SECONDS": "60"})
+    same(ready, [[], True], "what is ready, and whether the run waits for the rest")
+
+
 ALWAYS, NEVER = {"NIGHT_START": "0", "NIGHT_END": "24"}, {"NIGHT_START": "0", "NIGHT_END": "0"}   # so the clock decides nothing
 for name, runs, ac, env in (("soon-on-battery", True, False, {"TRANSCRIBE_WHEN": "soon"}),
                             ("plugged-on-battery", False, False, {"TRANSCRIBE_WHEN": "plugged"}),

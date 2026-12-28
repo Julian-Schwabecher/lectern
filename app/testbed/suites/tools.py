@@ -852,6 +852,29 @@ def cloud_all_but_one(box: Box):
     same(blocked(box), [SILENT], "what keeps recordings waiting")
 
 
+@case("tools", "cloud-more-than-an-hour-takes")
+def cloud_goes_on(box: Box):
+    "A long recording of which the service takes a part each time is not sent again from its start: the next runs go on from there."
+    taken: list[bytes] = []
+
+    def answer(path, body):
+        if len(taken) - answer.before >= 2:
+            return 429, "that is all for this hour"
+        taken.append(body)
+        return deepgram(path, body)
+    with Server(answer) as service:
+        assign(box, "deepgram", service.url)
+        tone(box.inbox / f"{REC}.wav", 9)
+        where = []
+        for _ in range(3):
+            answer.before = len(taken)
+            box.python("import cloud_clients as c, transcribe_meetings as t\nc.BUSY_WAITS = (0,) * len(c.BUSY_WAITS)\nc.CHUNK_S, c.CHUNK_OVERLAP_S = 2.0, 0.5\n"
+                       "sys.argv = ['transcribe_meetings.py']\nsys.exit(t.main())", env=SETTINGS)
+            where.append(next(f for f in box.files(box.meetings) if f.endswith(".wav")).split("/")[0])
+    same((where, len(taken)), (["Inbox", "Inbox", "Processed"], 6), "where the recording is after each run, and how many parts were taken in all")
+    same(box.files(box.caches / "meeting-transcriber-cloud-draft"), [], "what is kept of the answers in the end")
+
+
 @case("tools", "cloud-busy-once")
 def cloud_busy(box: Box):
     "A service that says it is busy is asked again a moment later."
