@@ -2026,6 +2026,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard !self.isRecording else { return }
             self.startOneOff(system: system)
         }
+        w.unsaved = { [unowned self] in self.unsavedRows() }
+        w.onUnsaved = { [unowned self] id in self.unsavedClicked(id) }
         w.onStop = { [unowned self] in if self.isRecording { self.stop() } }
         w.onMark = { [unowned self] label in self.mark(label) }
         w.onAddSlides = { [unowned self] in self.addSlidesWhileRecording() }
@@ -2065,10 +2067,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         NSApp.mainMenu = mainMenu()
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
-        let leftovers = unsavedRecordings()
-        if !leftovers.isEmpty {
-            status = "\(leftovers.count) unsaved recording(s) in Application Support/Lectern: see “Recovering an unsaved recording” in Help"
-        }
+        clearSavedCopies()
+        findUnsaved()
         // Closing the lid ends the recording (see tick()). This covers the other way the
         // Mac can go to sleep mid-recording: save what we have first.
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -2477,6 +2477,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusWindow().dump(toText: out.appendingPathComponent("integrations.txt"),
                                 image: out.appendingPathComponent("integrations.png"))
             exit(0)
+        }
+        // What ended as it should and could not get to the Inbox: there may be a way now. A crash is for the user to save.
+        if !args.contains(where: { $0.hasPrefix("--selftest") }) {
+            for x in unsaved where x.ticket?.stopped == true && x.ticket?.saved == false && x.seconds > 0 { saveUnsaved(x.id) }
         }
         // `--uitest-flow <audio> <folder>`: play a file through the mic recorder, save, write flow.json.
         // `--uitest-ui <folder>`: click through the window off screen, with pictures and timings.
@@ -4630,7 +4634,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case MenuBarPref.problemID:
                 let problem = m.addItem(withTitle: "⚠  " + problemMenuTitle(),
                                         action: #selector(showStatus), keyEquivalent: "")
-                problem.toolTip = message
+                problem.toolTip = messageIsProblem ? message : "Lectern can still save them: open Today."
             case MenuBarPref.openID:
                 m.addItem(withTitle: "Open Lectern", action: #selector(showStatus), keyEquivalent: "")
             case MenuBarPref.quitID:
@@ -4766,8 +4770,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         audio.deletingPathExtension().appendingPathExtension("slot.json")
     }
 
-    private func writeSlot(beside audio: URL, elsewhere: Bool) {
-        guard let slot = recordingSlot else {
+    private func writeSlot(_ slot: ClassSlot?, notThisClass: Bool, beside audio: URL, elsewhere: Bool) {
+        guard let slot else {
             if notThisClass { try? Data(#"{"kind": "none"}"#.utf8).write(to: slotURL(for: audio), options: .atomic) }
             else { try? FileManager.default.removeItem(at: slotURL(for: audio)) }
             return
@@ -5146,6 +5150,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.timer?.invalidate(); self.timer = nil
                     if let a = self.activity { ProcessInfo.processInfo.endActivity(a); self.activity = nil }
                     try? FileManager.default.removeItem(at: url)
+                    clearWorkFiles(of: url)
                     self.removeLiveSidecars(of: url)
                     if SystemAudioCapture.isDeclined(error) || !SystemAudioCapture.allowed {
                         self.systemAudioDenied()
@@ -5169,6 +5174,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             activity = ProcessInfo.processInfo.beginActivity(
                 options: [.idleSystemSleepDisabled, .userInitiated], reason: "Recording a meeting")
         }
+        if let tempURL { writeTicket(ticket(), for: tempURL); writeCapture(beside: tempURL) }
         // Recording before the questions are answered: what its transcript needs can come meanwhile.
         if loadSetup()?.completed == false { downloadForUnfinishedSetup() }
         statusWindowCache?.recordingStarted()
@@ -5452,6 +5458,28 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         try? FileManager.default.removeItem(at: savedMark(for: recording))
     }
 
+    /// The words of a draft that was cut off. The transcriber starts again from the sound.
+    private func removeDraftFiles(of recording: URL) {
+        removeLiveSidecars(of: recording)
+        for audio in [recording, liveCopy(of: recording)] {
+            for end in ["draft.json", "stop"] {
+                try? FileManager.default.removeItem(at: audio.deletingPathExtension().appendingPathExtension(end))
+            }
+        }
+    }
+
+    /// The recording is not in the Inbox, so its draft has nowhere to go.
+    private func dropLiveDraft() {
+        if let p = liveWorker, p.isRunning { p.terminate() }
+        if let livePublished { removeLiveWords(livePublished) }
+        for file in [liveCache, liveStopFile].compactMap({ $0 }) { try? FileManager.default.removeItem(at: file) }
+        liveWorker = nil
+        liveCache = nil
+        liveStopFile = nil
+        liveAudio = nil
+        livePublished = nil
+    }
+
     private func finishLiveDraft(beside dest: URL, of recording: URL) {
         let cache = liveCache
         let stop = liveStopFile
@@ -5522,68 +5550,170 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         systemAudioAppName = ""
         timer?.invalidate(); timer = nil
         if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
-        let when = stamp(startedAt ?? Date(), "yyyy-MM-dd HH.mm")
-        let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: ".")
-        var dest = saveDir.appendingPathComponent("\(when) \(safe).m4a")
         let firstEver = !recordingsOnDisk()
+        let kept = ticket()
         // Before the file lands in the Inbox: the transcriber can start on it at once, and sorts by these lists.
-        let listed = classNames()
-        let elsewhere = recordingEvent == nil && listed.contains(name) && ensureClassVocab(name, course: recordingSlot?.course, timetable: listed)
+        let elsewhere = isElsewhere(kept)
         do {
-            try FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)
-            var n = 2
-            while FileManager.default.fileExists(atPath: dest.path) {
-                dest = saveDir.appendingPathComponent("\(when) \(safe) (\(n)).m4a"); n += 1
-            }
-            if tmp.pathExtension.lowercased() == "caf" {
-                let m4a = tmp.deletingPathExtension().appendingPathExtension("m4a")
-                do {
-                    try cafToM4a(tmp, m4a)
-                    try FileManager.default.moveItem(at: m4a, to: dest)
-                    try? FileManager.default.removeItem(at: tmp)
-                } catch {
-                    try? FileManager.default.removeItem(at: m4a)   // what a full disk left of it
-                    dest = dest.deletingPathExtension().appendingPathExtension("caf")
-                    try FileManager.default.moveItem(at: tmp, to: dest)
-                }
-            } else {
-                // When that is the live copy, tmp stays as an unsaved recording: its last minutes can still be rebuilt.
-                let sound = readableRecording(tmp)
-                if sound != tmp { dest = dest.deletingPathExtension().appendingPathExtension("caf") }
-                try FileManager.default.moveItem(at: sound, to: dest)
-            }
+            let dest = try fileRecording(tmp, as: Self.fileName(kept), in: saveDir)
             if FileManager.default.fileExists(atPath: liveCopy(of: tmp).path) {
                 FileManager.default.createFile(atPath: savedMark(for: tmp).path, contents: Data())
             }
             writeMarks(beside: dest)
-            writeSlot(beside: dest, elsewhere: elsewhere)
+            writeSlot(kept.slot, notThisClass: kept.notThisClass, beside: dest, elsewhere: elsewhere)
             writeCapture(beside: dest)
             moveSlideDecks(from: tmp, to: dest)
-            try? FileManager.default.removeItem(at: marksURL(for: tmp))
-            try? FileManager.default.removeItem(at: slotURL(for: tmp))
-            try? FileManager.default.removeItem(at: captureURL(for: tmp))
-            try? FileManager.default.removeItem(at: slidesSidecar(for: tmp))
-            try? FileManager.default.removeItem(at: slidesFolder(for: tmp))
-            marks = []
-            silentSpans = []
-            silentOpen = nil
+            clearWorkFiles(of: tmp)
             statusWindowCache?.recordingSaved(recordingSlot ?? recordingEventSlot())
-            recordingSlot = nil
             tempURL = nil
             finishLiveDraft(beside: dest, of: tmp)
             savedBeforeSetup()
-            status = "Saved “\(dest.lastPathComponent)”" + (waitsFor.map { ". " + $0 } ?? "; transcribing in the background")
+            status = saidSaved(dest)
         } catch {
-            status = "Could not save: \(error.localizedDescription)"
+            keepUnsaved(tmp, kept, elsewhere: elsewhere, because: error)
         }
+        // The next recording starts with nothing of this one, also when it could not be saved.
+        let saved = tempURL == nil
+        tempURL = nil
+        marks = []
+        silentSpans = []
+        silentOpen = nil
+        recordingSlot = nil
+        findUnsaved()
         recordingEvent = nil
         refresh()
         statusWindowCache?.noteChange()
         // The first recording: show where it is and that a draft is on its way. After that the menu bar is enough.
-        if firstEver, tempURL == nil, !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) {
+        if firstEver, saved, !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) {
             statusWindow().show()
         }
         LecternUpdates.shared.recordingFinished()
+    }
+
+    // MARK: recordings that are not in the Inbox yet
+
+    /// They stay here until they are saved, however often that fails and Lectern is opened.
+    private var unsaved: [UnsavedRecording] = []
+    private var saving: Set<String> = []
+    private var whyUnsaved: [String: String] = [:]
+
+    /// What has to be known to save the recording that is running, should Lectern not get to it.
+    private func ticket() -> RecordingTicket {
+        RecordingTicket(name: name, startedAt: startedAt ?? Date(), event: recordingEvent, slot: recordingSlot, notThisClass: notThisClass)
+    }
+
+    /// "2026-11-04 14.10 Calculus"
+    private static func fileName(_ t: RecordingTicket) -> String {
+        stamp(t.startedAt, "yyyy-MM-dd HH.mm") + " " + t.name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: ".")
+    }
+
+    private func isElsewhere(_ t: RecordingTicket) -> Bool {
+        let listed = classNames()
+        return t.event == nil && listed.contains(t.name) && ensureClassVocab(t.name, course: t.slot?.course, timetable: listed)
+    }
+
+    private func saidSaved(_ dest: URL) -> String {
+        "Saved “\(dest.lastPathComponent)”" + (waitsFor.map { ". " + $0 } ?? "; transcribing in the background")
+    }
+
+    private func findUnsaved() {
+        unsaved = listUnsaved(except: isRecording ? tempURL : nil)
+        whyUnsaved = whyUnsaved.filter { why in unsaved.contains { $0.id == why.key } }
+        statusWindowCache?.noteChange()
+    }
+
+    /// Everything about a recording that could not be saved goes beside it, for the next try.
+    private func keepUnsaved(_ tmp: URL, _ ticket: RecordingTicket, elsewhere: Bool, because error: Error) {
+        var ticket = ticket
+        ticket.stopped = true
+        writeTicket(ticket, for: tmp)
+        writeMarks(beside: tmp)
+        writeSlot(ticket.slot, notThisClass: ticket.notThisClass, beside: tmp, elsewhere: elsewhere)
+        writeCapture(beside: tmp)
+        dropLiveDraft()
+        whyUnsaved[tmp.deletingPathExtension().lastPathComponent] = error.localizedDescription
+        status = "Could not save: \(error.localizedDescription) The recording is kept, and Today can try again."
+        appendLog("record: could not save \(tmp.lastPathComponent): \(error.localizedDescription)")
+    }
+
+    /// What a recording is saved as. One without a ticket is from an older version: the timetable says which class was on.
+    private func ticket(of x: UnsavedRecording) -> RecordingTicket {
+        if let t = x.ticket { return t }
+        let slot = slotOnNow(timetableSlots(), now: x.startedAt)
+        return RecordingTicket(name: slot?.className ?? "Meeting", startedAt: x.startedAt, event: slot?.isEvent == true ? slot?.className : nil,
+                               slot: slot?.isEvent == true ? nil : slot)
+    }
+
+    private func unsavedRows() -> [UnsavedRow] {
+        unsaved.map { x in
+            let t = ticket(of: x), title = "\(t.name == "Meeting" ? "Recording" : t.name), \(stamp(x.startedAt, "EEE MMM d, HH:mm"))"
+            let detail: String, action: UnsavedRow.Action
+            if t.saved {
+                detail = "Saved up to the moment it was cut off. This file cannot be opened, but it can hold a little more: see “Recovering an unsaved recording” in Help."
+                action = .trash
+            } else if x.seconds <= 0 {
+                detail = "It was cut off, and macOS cannot open the file: see “Recovering an unsaved recording” in Help."
+                action = .show
+            } else if saving.contains(x.id) {
+                (detail, action) = (lengthInWords(x.seconds), .saving)
+            } else if let why = whyUnsaved[x.id] {
+                (detail, action) = ("\(lengthInWords(x.seconds)) · Could not save: \(why)", .retry)
+            } else {
+                (detail, action) = ("\(lengthInWords(x.seconds)) · Not saved yet" + (t.stopped ? "" : ": Lectern was cut off while it recorded"), .save)
+            }
+            return UnsavedRow(id: x.id, title: title, detail: detail, action: action)
+        }
+    }
+
+    private func unsavedClicked(_ id: String) {
+        guard let row = unsavedRows().first(where: { $0.id == id }), let x = unsaved.first(where: { $0.id == id }) else { return }
+        switch row.action {
+        case .save, .retry: saveUnsaved(id)
+        case .saving: break
+        case .show: NSWorkspace.shared.activateFileViewerSelecting([x.recording])
+        case .trash:
+            try? FileManager.default.trashItem(at: x.recording, resultingItemURL: nil)
+            clearWorkFiles(of: x.recording)
+            findUnsaved()
+        }
+    }
+
+    /// Bring a recording that a crash or a failed save left into the Inbox, with its marks, slides, date and class. An hour
+    /// of sound takes a while to convert, so not on the main thread.
+    private func saveUnsaved(_ id: String) {
+        guard let x = unsaved.first(where: { $0.id == id }), x.seconds > 0, saving.insert(id).inserted else { return }
+        let t = ticket(of: x), elsewhere = isElsewhere(t)
+        let dir = saveDirOverride ?? t.event.map { inbox.appendingPathComponent($0) } ?? inbox
+        if let event = t.event { ensureEventVocab(event) }
+        writeSlot(t.slot, notThisClass: t.notThisClass, beside: x.recording, elsewhere: elsewhere)
+        statusWindowCache?.noteChange()
+        moves.async {
+            let result = Result { () throws -> URL in
+                let dest = try fileRecording(x.recording, as: Self.fileName(t), in: dir)
+                moveRecordingSidecars(from: x.recording, to: dest)
+                clearWorkFiles(of: x.recording)
+                try? Data().write(to: readySidecar(for: dest))
+                self.removeDraftFiles(of: x.recording)
+                kickDraftAgent()
+                return dest
+            }
+            DispatchQueue.main.async {
+                self.saving.remove(id)
+                switch result {
+                case .success(let dest):
+                    self.whyUnsaved[id] = nil
+                    self.statusWindowCache?.recordingSaved(t.slot)
+                    self.savedBeforeSetup()
+                    if !self.isRecording { self.status = self.saidSaved(dest) }
+                case .failure(let error):
+                    self.whyUnsaved[id] = error.localizedDescription
+                    if !self.isRecording { self.status = "" }   // its row says it
+                    appendLog("record: could not save \(id): \(error.localizedDescription)")
+                }
+                self.findUnsaved()
+                self.refresh()
+            }
+        }
     }
 
     // MARK: helpers
@@ -5613,6 +5743,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// mic, a failed save and a recording cut short by the lid would otherwise go unnoticed. A running accurate pass
     /// is progress, not a warning.
     private var statusIsProblem: Bool {
+        messageIsProblem || unsavedNeedsYou
+    }
+
+    private var unsavedNeedsYou: Bool { unsaved.contains { $0.ticket?.saved != true && !saving.contains($0.id) } }
+
+    private var messageIsProblem: Bool {
         let s = message
         guard !s.isEmpty else { return false }
         if s.contains("stopped because") { return true }
@@ -5638,7 +5774,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Short status-menu title. The full sentence stays in the window.
     private func problemMenuTitle() -> String {
         let s = message
-        if s.contains("unsaved recording") { return "Unsaved recordings…" }
+        if s.contains("unsaved recording") || !messageIsProblem { return "Unsaved recordings…" }
         if s.hasPrefix("Microphone access denied") { return "Microphone access needed" }
         if s.hasPrefix("System audio needs permission") { return "System audio access needed" }
         if s == "No microphone found" { return "No microphone found" }

@@ -33,6 +33,13 @@ def flow(box: Box, sound, *args, cls="Calculus", ok=True, **kw) -> dict:
     return load_json(box.out / "flow.json")
 
 
+def clicked(box: Box, *steps, **env) -> list[str]:
+    """Click through the window of the next start. Gives the lines of the page at `dump`."""
+    from suites.windows import drive, page
+    dumps = drive(box, *steps, env=env)
+    return page(dumps["dump"]) if dumps else []
+
+
 def recorded(box: Box, spec: dict):
     """The saved recording has the clip's length and its sound, and its sidecars say what class it was."""
     sound = clip(spec["id"])
@@ -76,9 +83,48 @@ def crash(box: Box):
     expect(len(heard) >= 40 and min(heard[5:35]) > 0.01, f"{len(heard) / 20:.1f} s can be read back")
     marks = part.with_suffix(".marks.json")
     same([m["label"] for m in load_json(marks)["marks"]] if marks.exists() else [], ["this matters"], "marks beside the audio")
-    from suites.ui import click_through
-    said = load_json(click_through(box, {"next": ["page Today", "dump"]})["next"]["folder"] / "dump.dump.json")["windows"][0]["text"]
-    expect("unsaved recording" in said, "Today does not mention the unsaved recording")
+    ticket = load_json(part.with_suffix(".ticket.json"))
+    same((ticket["name"], ticket["slot"]["course"], ticket["stopped"]), ("Calculus", "MATH101", False), "what is written down about the recording")
+    named = f"{dt.datetime.fromtimestamp(ticket['startedAt'] + 978_307_200):%Y-%m-%d %H.%M} Calculus"
+    part.with_name(part.stem + ".slides").mkdir()
+    box.write(f"work/{part.stem}.slides/Lecture 9.pdf", "%PDF-1.4 the slides")
+    box.json(f"work/{part.stem}.slides.json", {"decks": [{"file": "Lecture 9.pdf"}]})
+    said = clicked(box, "page Today", "open-window", "sees Lectern was cut off while it recorded", "dump", "menu Unsaved recordings…", "click Save", "until 20 transcribing in the background",
+                   "refute Not saved yet")
+    expect(any(line.startswith("Calculus, ") for line in said), f"the recording is not on Today by its class: {said}")
+    same(sorted(f for f in box.files(box.inbox) if not f.endswith(".ready")),
+         sorted([f"{named}.m4a", f"{named}.capture.json", f"{named}.marks.json", f"{named}.slot.json", f"{named}.slides.json", f"{named}.slides/Lecture 9.pdf"]),
+         "the Inbox")
+    expect((box.inbox / f"{named}.m4a.ready").exists(), "no .ready marker")
+    same([m["label"] for m in load_json(box.inbox / f"{named}.marks.json")["marks"]], ["this matters"], "marks beside the saved recording")
+    same(load_json(box.inbox / f"{named}.slot.json")["course"], "MATH101", "class beside the saved recording")
+    expect(abs(len(loudness(box.inbox / f"{named}.m4a")) - len(heard)) <= 4, "the saved recording is shorter than what was there")
+    same([f for f in box.files(box.work) if f.startswith("meeting-")], [], "what is left in the work folder")
+
+
+@case("flow", "failed-save-is-tried-again")
+def failed_save(box: Box):
+    "A recording that cannot be saved stays on Today with its marks and class until a later try works, also after a restart."
+    sound = tone(box.root / "tone.wav", 30)
+    steps = ["page Today", "open-window", "record", "mark deadline", "wait 1500", "swap", "stop", "until 20 Could not save", "sees Try again", "click Try again",
+             "until 20 Could not save", "sees Try again", "swap", "click Try again", "until 20 transcribing in the background", "refute Try again"]
+    away = box.root / "unplugged"
+    # A file where the Inbox was: nothing can be written there. Then the folder is back.
+    turns = iter([f"shell mv '{box.inbox}' '{away}' && touch '{box.inbox}'", f"shell rm '{box.inbox}' && mv '{away}' '{box.inbox}'"] * 2)
+    steps = [next(turns) if s == "swap" else s for s in steps]
+    clicked(box, *steps, LECTERN_FILE_MIC=sound)
+    saved = [f for f in box.files(box.inbox) if f.endswith((".caf", ".m4a"))]
+    expect(len(saved) == 1 and len(loudness(box.inbox / saved[0])) >= 20, f"in the Inbox: {saved}")
+    same([m["label"] for m in load_json(next(box.inbox.glob("*.marks.json")))["marks"]], ["deadline"], "its marks")
+    same([f for f in box.files(box.work) if f.startswith("meeting-")], [], "what is left in the work folder")
+    # The same, and Lectern is quit in between: the next start saves it without being asked.
+    clicked(box, *steps[:8], LECTERN_FILE_MIC=sound)
+    expect([f for f in box.files(box.work) if f.endswith(".caf")], "the recording is not kept")
+    box.inbox.unlink()
+    away.rename(box.inbox)
+    clicked(box, "page Today", "open-window", "until 20 transcribing in the background")
+    same(len([f for f in box.files(box.inbox) if f.endswith((".caf", ".m4a"))]), 2, "recordings in the Inbox")
+    same([f for f in box.files(box.work) if f.startswith("meeting-")], [], "what is left in the work folder")
 
 
 @case("flow", "crash-is-not-tidied-away")
@@ -90,9 +136,10 @@ def crashed_before(box: Box):
     flow(box, tone(box.root / "tone.wav", 2), "--fast")
     same({f: (box.work / f).read_bytes() for f in box.files(box.work) if f.endswith((".caf", ".m4a"))},
          {"meeting-CRASHED.live.caf": left["meeting-CRASHED.live.caf"], "meeting-CRASHED.m4a": b"x" * 5000}, "unsaved recordings")
-    from suites.ui import click_through
-    said = load_json(click_through(box, {"next": ["page Today", "dump"]})["next"]["folder"] / "dump.dump.json")["windows"][0]["text"]
-    expect("1 unsaved recording(s)" in said, "Today does not mention it, or counts it twice")
+    said = clicked(box, "page Today", "open-window", "dump", "click Save", "until 20 cannot be opened")
+    same(sum("Not saved yet" in line for line in said), 1, "how often Today says it")
+    same([f[17:] for f in box.files(box.inbox) if f.endswith((".caf", ".m4a"))].count("Meeting.m4a"), 1, "the copy that can be read, in the Inbox")
+    same((box.work / "meeting-CRASHED.m4a").read_bytes(), b"x" * 5000, "the file that cannot be read")
 
 
 @case("flow", "thai-calendar")

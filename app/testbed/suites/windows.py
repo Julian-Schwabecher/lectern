@@ -1252,8 +1252,10 @@ def attention_unsaved(box: Box):
     for name in names:
         tone(box.work / name, 2)
     box.write("work/empty.caf", "")
-    lines = page(drive(box, "page Today", "dump")["dump"], "Record", "Classes")
-    same(lines[-1], "2 unsaved recording(s) in Application Support/Lectern: see “Recovering an unsaved recording” in Help", "the message under Record")
+    lines = page(drive(box, "page Today", "dump", "menu")["dump"], "", "Record")
+    same([n for n in lines if n.startswith(("Recording, ", "2 s")) or n == "Save"],
+         [w for day in ("Tue Dec 1, 10:00", "Wed Dec 2, 11:00") for w in (f"Recording, {day}", "2 s · Not saved yet: Lectern was cut off while it recorded", "Save")],
+         "what Today offers")
     expect(all((box.work / n).stat().st_size > 1000 for n in names), "an unsaved recording was touched")
 
 

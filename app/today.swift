@@ -459,7 +459,8 @@ final class TodayPage: NSObject {
         let missed = owner.scan.missed.filter { localCalendar.isDate($0.start, equalTo: Date(), toGranularity: .month) && !Calendar.current.isDateInToday($0.start) }
         let next = owner.upcomingSlots().first { !Calendar.current.isDateInToday($0.start) }
         let running = owner.live().recording.isEmpty ? "" : "recording"
-        let key = [running, "\(Calendar.current.startOfDay(for: Date()))", owner.live().message, s.health.joined(), s.failed.joined(), "\(s.inbox) \(missed.count) \(owner.classNames())",
+        let left = owner.unsaved()
+        let key = [running, left.map { "\($0)" }.joined(), "\(Calendar.current.startOfDay(for: Date()))", owner.live().message, s.health.joined(), s.failed.joined(), "\(s.inbox) \(missed.count) \(owner.classNames())",
                    zip(slots, states).map { "\($0)\($1.key)" }.joined(), next.map { "\($0)" } ?? "",
                    s.currentJobs.map { "\($0.name)\($0.stage)\($0.detail)" }.joined(), "\(s.fastRunning)\(s.accurateRunning)\(owner.accurateRunning())",
                    s.lectures.prefix(4).map { "\($0.json.path)\($0.title)\($0.isFinal)" }.joined(),
@@ -470,6 +471,7 @@ final class TodayPage: NSObject {
         page.clear()
 
         if !s.allGood, s.health != ["Checking…"], !s.health.isEmpty { page.add(attention(s), after: 14) }
+        if !left.isEmpty { page.add(unsaved(left), after: 14) }
         page.add(console.card, after: 14)
         if let work = working(s) { page.add(work, after: 14) }
         page.add(spacerView(8), after: 0)
@@ -506,6 +508,24 @@ final class TodayPage: NSObject {
                          accessory: glassButton("Activity", target: owner, action: #selector(StatusWindow.openActivity)),
                          titleWeight: .semibold), separatorInset: 48, minHeight: 48)
         return card
+    }
+
+    /// Recordings that a crash or a failed save kept out of the Inbox. They stay here until they are saved.
+    private func unsaved(_ rows: [UnsavedRow]) -> NSView {
+        let card = CardView()
+        for row in rows {
+            let button = glassButton(row.action.rawValue, target: self, action: #selector(unsavedClicked(_:)))
+            button.identifier = .init(row.id)
+            button.isEnabled = row.action != .saving
+            card.add(formRow(row.title, subtitle: row.detail, icon: IconTile("waveform.badge.exclamationmark", color: .systemOrange), accessory: button,
+                             titleWeight: .medium), separatorInset: 48, minHeight: 48)
+        }
+        return card
+    }
+
+    @objc private func unsavedClicked(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue else { return }
+        owner.onUnsaved(id)
     }
 
     /// The transcript being written, and what failed. Nothing when there is nothing to say.

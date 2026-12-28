@@ -471,6 +471,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onRecordNew: (Bool) -> Void = { _ in }   // named after what is said, whatever class is on; true for this Mac's audio
     var onRecordEvent: (Bool) -> Void = { _ in }   // a one-off; true for this Mac's audio
     var onStop: () -> Void = {}
+    var unsaved: () -> [UnsavedRow] = { [] }
+    var onUnsaved: (String) -> Void = { _ in }
     var onMark: (String) -> Void = { _ in }
     var onAddSlides: () -> Void = {}
     var recordingSlides: () -> String = { "" }

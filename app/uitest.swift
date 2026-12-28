@@ -426,6 +426,14 @@ extension App {
             case "wait":
                 let ms = Int(arg) ?? 100
                 RunLoop.current.run(until: Date().addingTimeInterval(Double(ms) / 1000))
+            case "shell":
+                // Something that happens on the disk meanwhile: `shell mv Inbox away`.
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/bin/sh")
+                p.arguments = ["-c", arg]
+                try? p.run()
+                p.waitUntilExit()
+                if p.terminationStatus != 0 { problems.append("exit \(p.terminationStatus)") }
             case "record-menu":
                 // The menu beside Record in the toolbar. The note is what it says.
                 let titles = window.toolbarMenu()
