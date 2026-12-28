@@ -306,8 +306,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var settingsMade: SettingsWindow?
     private var timer: Timer?
     private var liveTimer: Timer?
-    /// What the two timers do waits while this is false.
-    private var inSight = true
+    /// Whether each of the two left something out because no window could be seen.
+    private var refreshOwed = false, liveOwed = false
     private(set) var lastStatus = PipelineStatus(health: ["Checking…"]) { didSet { keptLectures = nil } }
     private var keptLectures: [String: PipelineStatus.Lecture]?
     private var draftToast: NSView?
@@ -3268,11 +3268,11 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     /// Runs while this window or Settings is open, and does nothing while neither can be seen.
     private func startRefreshing() {
-        inSight = true
+        refreshOwed = false
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
-            guard let self, self.lookAgain() else { return }
-            self.refresh()
+            self?.refreshOwed = true
+            self?.catchUp()
         }
     }
     /// Not behind another window, not in the Dock, not on another desktop: this window or Settings. As on Today, a test's
@@ -3282,18 +3282,14 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
            forced == "1" || (try? String(contentsOfFile: forced, encoding: .utf8))?.hasPrefix("covered") == true { return false }
         return [window, settingsMade?.window].compactMap { $0 }.contains { $0.isVisible && (stayingOutOfTheWay || $0.occlusionState.contains(.visible)) }
     }
-    /// Whether a window can be seen now. One that is back catches up with what the timers left out.
-    @discardableResult private func lookAgain() -> Bool {
-        let before = inSight
-        inSight = canBeSeen
-        if inSight, !before {
-            if liveTimer != nil { updateLive() }
-            if timer != nil { refresh() }
-        }
-        return inSight
+    /// What the timers owe, once a window can be seen: at their tick, or as soon as one is back.
+    private func catchUp() {
+        guard refreshOwed || liveOwed, canBeSeen else { return }
+        if liveOwed { liveOwed = false; if liveTimer != nil { updateLive() } }
+        if refreshOwed { refreshOwed = false; if timer != nil { refresh() } }
     }
     private func watchSight(of window: NSWindow) {
-        NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in self?.lookAgain() }
+        NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in self?.catchUp() }
     }
     /// Settings is up and the main window is not.
     var onlySettingsShown: Bool { settingsMade?.window.isVisible == true && !window.isVisible }
@@ -3311,8 +3307,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         startRefreshing()
         liveTimer?.invalidate()
         liveTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self, self.lookAgain() else { return }
-            self.updateLive()
+            self?.liveOwed = true
+            self?.catchUp()
         }
         onWindowShown()
     }

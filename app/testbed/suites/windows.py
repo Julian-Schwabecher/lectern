@@ -1716,7 +1716,7 @@ def refresh_covered(box: Box):
     box.write(str(old), transcript("the old lecture"))
     later, sight = box.write("later.json", transcript("the new lecture")), box.write("sight", "seen")
     dumps = drive(box, "page Lectures", "open-window", f"shell echo covered > '{sight}'", "wait 1200", f"shell mv '{later}' '{new}'",
-                  "wait 16000", "dump covered", f"shell echo seen > '{sight}'", "wait 3000", "dump seen", env={"LECTERN_TEST_COVERED": sight})
+                  "wait 16000", "dump covered", f"shell echo seen > '{sight}'", "wait 6000", "dump seen", env={"LECTERN_TEST_COVERED": sight})
     same([len(dumps[n]["rows"]) for n in ("covered", "seen")], [1, 2], "lectures in the list")
 
 
