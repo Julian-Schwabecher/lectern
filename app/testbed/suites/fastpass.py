@@ -789,12 +789,33 @@ def ready_marker(box: Box):
     same(tree(box), sorted([f"Processed/Calculus/{REC}.m4a", *made(f"Calculus/{REC}")]), "the Meetings folder")
 
 
-@case("fastpass", "dated-in-the-future", known="a recording dated in the future counts as still arriving and stays in the Inbox until that date; after two hours the watchdog says that it is waiting")
+@case("fastpass", "dated-in-the-future")
 def future_date(box: Box):
     "A recorder whose clock is a day ahead does not keep its recording in the Inbox."
     drop(box, age=-86400)
-    go(box)
+    go(box, SETTLE_SECONDS="2")
     same(box.files(box.inbox), [], "still in the Inbox")
+
+
+@case("fastpass", "still-arriving-from-the-future")
+def future_arriving(box: Box):
+    "A recording dated in the future that is still being copied is not taken before the whole of it is there."
+    whole = tone(box.root / "source.wav", 8).read_bytes()
+    arriving, ahead = box.inbox / f"{REC}.wav", (time.time() + 86400,) * 2
+
+    def copy():
+        for at in range(0, len(whole), len(whole) // 20):
+            with open(arriving, "ab") as f:
+                f.write(whole[at:at + len(whole) // 20])
+            os.utime(arriving, ahead)
+            time.sleep(0.2)
+    copying = threading.Thread(target=copy)
+    copying.start()
+    box.until("the copy did not start", arriving.exists)
+    go(box, SETTLE_SECONDS="3")
+    copying.join()
+    same(box.files(box.inbox), [], "still in the Inbox")
+    same((box.meetings / f"Processed/Calculus/{REC}.wav").read_bytes() == whole, True, "the whole file was there when it was taken")
 
 
 ALWAYS, NEVER = {"NIGHT_START": "0", "NIGHT_END": "24"}, {"NIGHT_START": "0", "NIGHT_END": "0"}   # so the clock decides nothing

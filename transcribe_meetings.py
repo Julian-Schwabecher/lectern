@@ -8122,7 +8122,10 @@ def pending_files() -> tuple[list[Path], float]:
             continue
         if name.startswith(".") or p.suffix.lower() not in AUDIO_EXTS or not p.is_file():
             continue
-        age = now - p.stat().st_mtime
+        was = p.stat()
+        # Dated in the future, by a recorder whose clock is wrong: then the time the file itself last changed counts,
+        # which moves on while it is being copied. When even that is still to come, the clock of this Mac was put back.
+        age = next((now - t for t in (was.st_mtime, was.st_ctime) if t <= now), SETTLE_SECONDS)
         if age < SETTLE_SECONDS and not lectern_saved(p):
             log(f"waiting for {name} to settle")
             wait = max(wait, SETTLE_SECONDS - age)
