@@ -1,6 +1,7 @@
 """Recording, end to end, with a sound file in place of the microphone: what was heard is what is saved."""
 import datetime as dt
 import os
+import re
 import signal
 import subprocess
 
@@ -74,6 +75,27 @@ def lid_closes(box: Box):
     saved = [f for f in box.files(box.inbox) if f.endswith(".m4a")]
     same(len(saved), 1, "recordings in the Inbox")
     expect(1.5 < len(loudness(box.inbox / saved[0])) / 20 < 8, f"{len(loudness(box.inbox / saved[0])) / 20:.1f} s were saved")
+
+
+@case("flow", "lid-opens-again", timeout=90)
+def lid_opens(box: Box):
+    "When the lid is opened again during the class, Lectern offers to record the rest under the same class. Once, and not after Not now."
+    from suites.windows import drive, morning, notes, read_classes, timetable
+    lid = box.write("lid", "open")
+    shut, up = f"shell echo closed > '{lid}'", f"shell echo open > '{lid}'"
+    start = morning()[1] - dt.timedelta(minutes=12)
+    with timetable(box, f"0, {start:%H:%M}–{start + dt.timedelta(hours=1):%H:%M} · class · MATH101 lecture L1 · Calculus · Hall 1") as (env, _):
+        env |= {"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 40), "LECTERN_TEST_LID": lid}
+        cut = ["wait 1200", shut, "until 5 stopped because the lid was closed", "remind"]
+        drive(box, *read_classes(box), "remind Record", *cut, up, "remind Record", *cut, up, "remind Not now", "remind", env=env)
+    said = notes(box, "remind")
+    asked = re.sub(r"at \d\d:\d\d", "at --:--", said[2])
+    same(asked, "Record the rest of Calculus? | Stopped at --:-- because the lid was closed | Not now | Record", "the offer")
+    same([bool(s) for s in said], [True, False, True, False, True, False], "when it asks")
+    saved = [f for f in box.files(box.inbox) if f.endswith(".m4a")]
+    same([f[17:].split(" (")[0].removesuffix(".m4a") for f in saved], ["Calculus"] * 2, "recordings")
+    slots = [load_json(p) for p in box.inbox.glob("*.slot.json")]
+    same([s["course"] for s in slots] + [len({s["scheduled_start"] for s in slots})], ["MATH101", "MATH101", 1], "both belong to the same class")
 
 
 @case("flow", "lid-and-another-microphone")

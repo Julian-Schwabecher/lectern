@@ -2077,8 +2077,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
         ) { _ in
             guard self.isRecording else { return }
+            self.offerRestLater("the Mac went to sleep")
             self.stop()
             self.status += " (stopped because the Mac went to sleep)"
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.offerRest() }   // the lid and the screen know by then
         }
         refresh()
 
@@ -2941,7 +2947,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         fetchSchedule()
         reminderTimers = [
             Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in self.fetchSchedule() },
-            Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in self.checkReminder() },
+            Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
+                self.offerRest()
+                self.checkReminder()
+            },
         ]
     }
 
@@ -3424,6 +3433,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func checkReminder(now: Date = Date()) {
         guard UserDefaults.standard.bool(forKey: "reminderOn"), !isRecording,
               let s = dueSlot(at: now), macInUse() else { return }
+        guard bannerAction == nil else { return }   // the rest of a class comes first
         asked[s.key] = now
         if let n = notifier { n(s); return }
         asked = asked.filter { now.timeIntervalSince($0.value) < 3 * 86_400 }
@@ -3435,13 +3445,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// A banner like a notification, top right: Record or Not now. No sound and no focus taken (it shows up in
     /// lectures); it closes by itself when the reminder window ends, or when a recording starts.
     private func showBanner(_ s: ClassSlot, test: Bool = false) {
+        let saved = s.isEvent ? "saved in “\(s.className)”" : "saved as “\(s.className)”"
+        showBanner(s.isEvent ? "Record \(s.className)?" : "Record the \(s.course) \(s.kind)?",
+                   "Started \(stamp(s.start, "HH:mm"))\(s.room.isEmpty ? "" : " in \(s.room)") · \(saved)",
+                   until: test ? Date().addingTimeInterval(20) : s.start.addingTimeInterval(reminderUntil))
+        bannerSlot = test ? nil : s
+    }
+
+    private func showBanner(_ question: String, _ about: String, until: Date) {
         closeBanner()
         guard let screen = NSScreen.main else { return }
-        let title = label(s.isEvent ? "Record \(s.className)?" : "Record the \(s.course) \(s.kind)?", weight: .semibold)
-        let saved = s.isEvent ? "saved in “\(s.className)”" : "saved as “\(s.className)”"
-        let body = label("Started \(stamp(s.start, "HH:mm"))\(s.room.isEmpty ? "" : " in \(s.room)") · \(saved)",
-                         size: 12, color: .secondaryLabelColor)
-        let buttons = hstack([spacer(), glassButton("Not now", target: self, action: #selector(closeBanner)),
+        let title = label(question, weight: .semibold)
+        let body = label(about, size: 12, color: .secondaryLabelColor)
+        let buttons = hstack([spacer(), glassButton("Not now", target: self, action: #selector(bannerNotNow)),
                               glassButton("Record", symbol: "record.circle", role: .destructive, target: self, action: #selector(bannerRecord))])
         let content = vstack([title, body, buttons], spacing: 3)
         content.setCustomSpacing(10, after: body)
@@ -3471,16 +3487,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         p.contentView = fx
         p.orderFrontRegardless()
         banner = p
-        bannerSlot = test ? nil : s
-        let until = test ? Date().addingTimeInterval(20) : s.start.addingTimeInterval(reminderUntil)
         Timer.scheduledTimer(withTimeInterval: max(5, until.timeIntervalSinceNow), repeats: false) { [weak p] _ in
             if p != nil && self.banner === p { self.closeBanner() }
         }
     }
 
     @objc private func bannerRecord() {
-        let s = bannerSlot
+        let s = bannerSlot, rest = bannerAction
         closeBanner()
+        if let rest { rest(); return }
         guard let s else { appendLog("record-reminder: test banner: Record clicked"); return }
         guard !isRecording else { return }
         if s.isEvent { startEvent(s.className, system: false) }
@@ -3492,6 +3507,52 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         banner?.orderOut(nil)
         banner = nil
         bannerSlot = nil
+        bannerAction = nil
+    }
+
+    @objc private func bannerNotNow() {
+        if bannerAction != nil { cutShort = nil }
+        closeBanner()
+    }
+
+    // MARK: the rest of a class whose recording was cut short
+
+    /// A recording that the lid, sleep or an unplugged microphone ended before its class was over. The reminder does not
+    /// come back for it: it has asked about that class.
+    private var cutShort: (was: RecordingTicket, source: RecordSource, app: (id: String, name: String), at: Date, why: String, until: Date)?
+    private var bannerAction: (() -> Void)?
+
+    /// Call this before `stop`, which forgets what was recorded.
+    private func offerRestLater(_ why: String) {
+        guard isRecording, let source = recordSource else { return }
+        let was = ticket(), now = Date()
+        let until = (recordingSlot ?? recordingEventSlot()).map(slotClose) ?? was.startedAt.addingTimeInterval(defaultLectureLength)
+        cutShort = until > now ? (was, source, (systemAudioBundleID, systemAudioAppName), now, why, until) : nil
+    }
+
+    /// Ask once somebody is back at the Mac while the class goes on.
+    private func offerRest() {
+        guard let cut = cutShort, bannerAction == nil else { return }
+        guard Date() < cut.until else { cutShort = nil; return }
+        guard !isRecording, macInUse() else { return }
+        let name = cut.was.name == "Meeting" ? "" : cut.was.name
+        showBanner(name.isEmpty ? "Record the rest?" : "Record the rest of \(name)?",
+                   "Stopped at \(stamp(cut.at, "HH:mm")) because \(cut.why)", until: cut.until)
+        bannerAction = { [unowned self] in self.recordRest(cut.was, cut.source, cut.app) }
+        appendLog("record: offered the rest of \(cut.was.name)")
+    }
+
+    private func recordRest(_ was: RecordingTicket, _ source: RecordSource, _ app: (id: String, name: String)) {
+        guard !isRecording else { return }
+        name = was.name
+        recordingEvent = was.event
+        recordingSlot = was.slot
+        notThisClass = was.notThisClass
+        guard source == .systemAudio else { start(); return }
+        if refusedInTest() { return }
+        systemAudioBundleID = app.id
+        systemAudioAppName = app.name
+        beginSystemAudioRecording()
     }
 
     /// Watch the fast pass so a draft popup can say when the transcript is ready.
@@ -5018,12 +5079,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// What was recorded until then is saved. A lid that closes can disconnect the microphone before `tick` sees it.
     private func microphoneStopped(_ error: Error?) {
         if captureBuiltIn, lidClosed() { stopForLid(); return }
+        if error is MicDisconnected { offerRestLater("the microphone was disconnected") }
         stop()
         status = "Microphone stopped" + (error.map { ": \($0.localizedDescription)" } ?? "")
         refresh()
+        offerRest()
     }
 
     private func stopForLid() {
+        offerRestLater("the lid was closed")
         stop()
         status += " (stopped because the lid was closed)"
         refresh()
@@ -5200,6 +5264,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func startRecordingClock() {
+        cutShort = nil
         statusWindowCache?.recordings.pause()   // the microphone would hear the lecture that is playing
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.tick() }
@@ -6136,7 +6201,8 @@ app.delegate = delegate
 extension App {
     /// What the 30 s timer does, with somebody at the Mac: the banner that asks to record, if one is up.
     func uitestReminder() -> NSView? {
-        inUseOverride = true
+        inUseOverride = lidClosed() ? nil : true
+        offerRest()
         checkReminder()
         return banner?.contentView
     }
