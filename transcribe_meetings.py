@@ -45,6 +45,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import uuid
 import wave
 from bisect import bisect_left, bisect_right
@@ -1998,13 +1999,18 @@ def read_list(vocab_file: Path) -> str:
     return raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "cp1252", errors="replace")
 
 
+def nfc(text: str) -> str:
+    """With each accented letter as one character. A file name can hold it as a letter and an accent."""
+    return unicodedata.normalize("NFC", text)
+
+
 def class_patterns(vocab_file: Path) -> list[str]:
-    """The class name plus any "@match: Calc, MATH101" names listed in its vocab file."""
+    """The class name plus any "@match: Calc, MATH101" names listed in its vocab file, each as nfc() spells it."""
     pats = [vocab_file.stem]
     for line in read_list(vocab_file).splitlines():
         if line.strip().lower().startswith("@match:"):
             pats += [p.strip() for p in line.split(":", 1)[1].split(",") if p.strip()]
-    return pats
+    return [nfc(p) for p in pats]
 
 
 def noclass_files() -> list[Path]:
@@ -2031,7 +2037,7 @@ def detect_class(src: Path) -> str | None:
         return src.parent.name
     # "2026-09-10 14.01 Meeting" starts with a timestamp. A course code like 14.01
     # must not match that clock time.
-    stem = import_transfer.tidy_stem(src.stem)
+    stem = nfc(import_transfer.tidy_stem(src.stem))
     timed = re.match(r"^\d{4}-\d{2}-\d{2} \d{2}\.\d{2}\s*", stem)
     if timed:
         stem = stem[timed.end():]
@@ -2039,9 +2045,9 @@ def detect_class(src: Path) -> str | None:
     slot, slot_class = load_slot(src), None
     if slot.get("kind") in ("lecture", "tutorial") and slot.get("filed") != "elsewhere" and str(slot.get("class") or "").strip():
         name = str(slot["class"]).strip()
-        slot_class = next((cls for pat, cls in candidates if pat.lower() == name.lower()),
+        slot_class = next((cls for pat, cls in candidates if pat.lower() == nfc(name).lower()),
                           name.replace("/", "-").replace(":", ".").lstrip(".")) or None
-        candidates.append((name, slot_class))
+        candidates.append((nfc(name), slot_class))
     for pat, cls in sorted(candidates, key=lambda c: -len(c[0])):  # most specific first
         if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", stem, re.I):
             return cls
@@ -4350,9 +4356,9 @@ def typed_title(stem: str, cls: str | None) -> bool:
     if cls and course_code(cls):
         bare = lecture_name(stem, cls, None)
         generic_stem = " ".join(p for p in (m.group(1), m.group(2), cls) if p)
-        return bare != lecture_name(generic_stem, cls, None)
-    aliases = {cls.lower()} if cls else set()
-    return title.lower() not in aliases
+        return nfc(bare) != nfc(lecture_name(generic_stem, cls, None))
+    aliases = {nfc(cls).lower()} if cls else set()
+    return nfc(title).lower() not in aliases
 
 
 def scheme_fields(stem: str, cls: str | None, topic: str | None = None) -> dict[str, str]:
@@ -4400,19 +4406,20 @@ def lecture_name(stem: str, cls: str | None, topic: str | None = None) -> str:
     sec = re.search(r"\b(LEC|TUT|PRA)\d{4}\b", title)
     kind = SECTIONS[sec[1]] if sec else ""
     rest = " ".join(re.sub(r"\b[A-Z]{3}\d{3}(?:H\d)?\b|\b(?:LEC|TUT|PRA)\d{4}\b", " ", title).split())
-    if rest.lower().startswith(f"{cls.lower()} "):  # a name this function gave it earlier
-        rest = rest[len(cls) + 1:]
-    aliases = {p.lower() for p in class_patterns(VOCAB / f"{cls}.txt")} | {code.lower()}
+    if nfc(rest).lower().startswith(f"{nfc(cls).lower()} "):  # a name this function gave it earlier
+        rest = nfc(rest)[len(nfc(cls)) + 1:]
+    aliases = {p.lower() for p in class_patterns(VOCAB / f"{cls}.txt")} | {nfc(code).lower()}
     # Only a bare kind counts ("Practical", "Eng Math Tut"), not one in a title ("Guest lecture on bridges").
     bare = re.fullmatch(r"(?:(.+) )?(lecture|tut|tutorial|practical)", rest, re.I)
-    if bare and (not bare[1] or bare[1].lower() in aliases):
+    if bare and (not bare[1] or nfc(bare[1]).lower() in aliases):
         kind, rest = KINDS[bare[2].lower()], ""
-    generic = not rest or GENERIC_TITLE.fullmatch(rest) or rest.lower() in aliases
+    generic = not rest or GENERIC_TITLE.fullmatch(rest) or nfc(rest).lower() in aliases
     name = " ".join(p for p in (date, hhmm, cls, kind, "" if generic else rest, dup) if p)
     # A name keeps the topic it has (notes written again word it differently; you may have
     # set it by hand): a new one only fills a gap.
     topic = clean_topic(had or topic or "")
-    return f"{name}{TOPIC_SEP}{topic}" if generic and topic else name
+    name = f"{name}{TOPIC_SEP}{topic}" if generic and topic else name
+    return stem if nfc(name) == nfc(stem) else name  # the same name: a finished lecture is not renamed for its spelling
 
 
 def wants_topic(stem: str, cls: str | None) -> bool:

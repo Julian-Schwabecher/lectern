@@ -714,13 +714,21 @@ def named_in_german(box: Box):
     same(tree(box), sorted(["Processed/2026-11-04 14.10 Meeting.m4a", *made("2026-11-04 14.10 Heute prüfen wir gekoppelte Schwingungen")]), "the Meetings folder")
 
 
-@case("fastpass", "accent-spelled-two-ways", known="a class name or @match nickname with an accent is not recognized when the file name spells the accent the other way (one character or letter plus accent)")
+@case("fastpass", "accent-spelled-two-ways")
 def accents(box: Box):
-    "The Mac spells é as e and an accent, other systems as one character: a recording finds its class either way."
-    drop(box, "2026-11-04 14.10 Économie.m4a")
-    go(box, classes={unicodedata.normalize("NFD", "Économie"): "marché\n"})
-    data = load_json(next(p for p in box.transcripts.rglob("2026*.json")))
-    same(unicodedata.normalize("NFC", data["class"] or "unsorted"), "Économie", "class")
+    "The Mac spells é as e and an accent, other systems as one character: a recording finds its class either way, by name or nickname, and its name is not doubled."
+    for day, (listed, file) in enumerate((("NFD", "NFC"), ("NFC", "NFD"), ("NFC", "NFC"), ("NFD", "NFD")), 1):
+        for hour, title in (("09", "Économie"), ("14", "Méca"), ("16", "Économie politique")):
+            drop(box, unicodedata.normalize(file, f"2026-11-0{day} {hour}.10 {title}.m4a"))
+        vocab = {unicodedata.normalize(listed, k): unicodedata.normalize(listed, v) for k, v in
+                 (("Économie", "marché\n"), ("Physique", "@match: Méca\n"))}
+        for old in (box.meetings / "Vocab").glob("*.txt"):
+            old.unlink()   # writing over it would keep the spelling of its name
+        go(box, classes=vocab)
+        got = [load_json(p) for p in sorted(box.transcripts.rglob(f"2026-11-0{day}*.json"), key=lambda p: p.name)]
+        same([unicodedata.normalize("NFC", d["class"] or "unsorted") for d in got], ["Économie", "Physique", "Économie"], f"classes, list {listed}, file {file}")
+        same([unicodedata.normalize("NFC", p.stem) for p in sorted(box.transcripts.rglob(f"2026-11-0{day}*.md"), key=lambda p: p.name)],
+             [f"2026-11-0{day} 09.10 Économie", f"2026-11-0{day} 14.10 Physique", f"2026-11-0{day} 16.10 Économie politique"], f"names, list {listed}, file {file}")
 
 
 for length in (200, 240, 251):
