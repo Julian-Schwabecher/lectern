@@ -647,13 +647,29 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
             a.json == b.json && a.title == b.title && a.detail == b.detail && a.cls == b.cls && a.isFinal == b.isFinal
         }
         lectures = next
+        followRename()
         if same, listedDay == Calendar.current.startOfDay(for: Date()) {
             // The rows are as they were. The open lecture may still have been written again, or have got its notes.
             guard let lecture = selectedLecture, lecture.json == openedJSON, openedStamp != Self.written(lecture) else { return }
-            if query.isEmpty { open(lecture, fresh: false) } else { applyFilter(keepSelection: true) }
+            if query.isEmpty { open(lecture, fresh: false) } else { applyFilter(keepSelection: true, keepOpen: true) }
             return
         }
-        applyFilter(keepSelection: true)
+        applyFilter(keepSelection: true, keepOpen: true)
+    }
+
+    /// The open lecture got its topic, and with it another name. It is still the same one.
+    private func followRename() {
+        guard let old = selectedJSON, !lectures.contains(where: { $0.json == old }),
+              let data = try? Data(contentsOf: meetingsDir.appendingPathComponent("renames.json")),
+              let names = try? JSONSerialization.jsonObject(with: data) as? [String: String] else { return }
+        // By their places in Transcripts, as in "Calculus/2026-11-05 14.10 Calculus".
+        let place = { (json: URL) -> String in
+            let path = json.deletingPathExtension().path
+            return path.range(of: "/Transcripts/", options: .backwards).map { String(path[$0.upperBound...]) } ?? path
+        }
+        guard let name = names[place(old)], let now = lectures.first(where: { place($0.json) == name })?.json else { return }
+        if openedJSON == old { openedJSON = now }
+        selectedJSON = now
     }
 
     /// A class got another colour.
@@ -711,10 +727,11 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         }
     }
 
-    private func applyFilter(keepSelection: Bool) {
+    /// With `keepOpen` the open lecture stays in what a search found, also when its new words no longer match: nobody searched again.
+    private func applyFilter(keepSelection: Bool, keepOpen: Bool = false) {
         let inClass = lectures.filter { classFilter == nil || $0.cls == classFilter }
         if !query.isEmpty { prepareLectureSearch(inClass) }
-        shown = inClass.filter { lectureMatchesSearch($0, query: query) }
+        shown = inClass.filter { lectureMatchesSearch($0, query: query) || keepOpen && $0.json == openedJSON }
         rows = []
         let now = Date()
         var heading = ""
@@ -979,6 +996,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         openedJSON = lecture.json
         openedStamp = now
         let doc = loadTranscript(lecture)
+        let place = switching ? nil : spokenPlace()
         if doc.notes == nil { showingNotes = false }
         openDoc = doc
         header.title.stringValue = lecture.topic
@@ -999,8 +1017,10 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         header.isHidden = false
         readerEmpty.isHidden = true
         textScroll.isHidden = false
-        let kept = textScroll.contentView.bounds.origin, place = switching ? nil : spokenPlace()
+        let kept = textScroll.contentView.bounds.origin
+        let text = textView.string, selected = textView.selectedRanges
         render()
+        if !switching, textView.string == text { textView.selectedRanges = selected }
         if switching { textView.scroll(.zero); pane.contents.toTop() }
         else if let place, !showingNotes { show(place) }
         else { textScroll.contentView.scroll(to: kept); textScroll.reflectScrolledClipView(textScroll.contentView) }
@@ -1141,7 +1161,12 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
 
     /// A chapter, a mark or a question: show it, and play from there if there is something to play.
     private func jump(to anchor: TranscriptAnchor) {
-        if showingNotes { showNotes(false) }
+        var anchor = anchor
+        if showingNotes {
+            showNotes(false)
+            // The transcript may have been written again meanwhile. Then the place is another one.
+            anchor = anchors.filter { $0.kind == anchor.kind }.min { abs($0.time - anchor.time) < abs($1.time - anchor.time) } ?? anchor
+        }
         reveal(NSRange(location: anchor.location, length: 1), animated: true)
         following = true
         if let player { player.currentTime = min(anchor.time, player.duration); updateTime(scroll: false) } else { showPlace(anchor.time) }

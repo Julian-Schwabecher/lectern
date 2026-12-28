@@ -1733,6 +1733,31 @@ def refresh_place(box: Box):
     expect(0 < times[0] and times == sorted(times), f"playback did not go on from where it was: {times}")
 
 
+@case("windows", "refresh-under-another-name")
+def refresh_renamed(box: Box):
+    "When the notes give the open lecture its topic, and so another name, it stays open at the same place and plays on."
+    tone(box.root / "long.wav", 1200, volume=0)
+    box.write(f"{LIMITS}.json", long_lecture(box, "short", 20))
+    box.write("meetings/Transcripts/Physics/2027-09-08 09.00 Physics.json", transcript("another lecture", engine="cohere-asr"))   # higher in the list
+    was = LIMITS.removeprefix("meetings/Transcripts/")
+    changes(box, {f"{LIMITS} – Rates.json": long_lecture(box, "short", 20), f"{LIMITS} – Rates.notes.md": "# Study notes\n",
+                  "meetings/renames.json": json.dumps({was: f"{was} – Rates"})}, gone=box.root / f"{LIMITS}.json")
+    dumps = drive(box, "page Lectures", "open-lecture 1", "click Play", "scroll-reader Turn 25", "dump before", "refresh", "dump after")
+    same([re.search(r"Turn \d+", dumps[n]["readerTop"] or "none")[0] if "Turn" in (dumps[n]["readerTop"] or "") else dumps[n]["readerTop"] for n in ("before", "after")],
+         ["Turn 25"] * 2, "the turn at the top of the page")
+    same((dumps["after"]["playing"], "Notes" in page(dumps["after"])), (True, True), "whether it plays, and whether it has its notes")
+
+
+@case("windows", "refresh-in-a-search")
+def refresh_searched(box: Box):
+    "A lecture opened from a search stays open when its new words no longer match."
+    box.write(f"{LIMITS}.json", transcript("the serum of one model", engine="qwen3-asr"))
+    box.write("meetings/Transcripts/Physics/2027-09-08 09.00 Physics.json", transcript("another serum", engine="cohere-asr"))
+    changes(box, {f"{LIMITS}.json": transcript("the theorem of another model", engine="cohere-asr")})
+    dumps = drive(box, "page Lectures", "search serum", "open-lecture 1", "dump 0", "refresh", "dump 1")
+    same([reading(dumps[n]) for n in "01"], ["the serum of one model", "the theorem of another model"], "the open lecture")
+
+
 @case("windows", "refresh-notes")
 def refresh_notes(box: Box):
     "An open lecture offers its study notes once they are written."
