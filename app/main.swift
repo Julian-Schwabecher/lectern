@@ -91,7 +91,7 @@ func isRecordableClassName(_ raw: String) -> Bool {
 
 /// The vocab file's `@remind:` line asks for tutorials too ("@remind: lectures, tutorials").
 func remindsTutorials(_ text: String) -> Bool {
-    text.split(separator: "\n").contains { $0.lowercased().hasPrefix("@remind:") && $0.lowercased().contains("tutorial") }
+    listLines(text).contains { $0.lowercased().hasPrefix("@remind:") && $0.lowercased().contains("tutorial") }
 }
 
 /// Classes (and their course codes) whose tutorials get a reminder as well as their lectures.
@@ -102,8 +102,14 @@ func tutorialClasses(_ dir: URL = vocabDir) -> Set<String> {
 }
 
 /// A vocab file with `@noclass` is a folder of recordings that isn't a course.
+/// The lines of a word list. A file saved on Windows ends its lines with a return and a line feed, which Swift takes for one
+/// character that is not "\n", and it can begin with a byte order mark.
+func listLines(_ text: String) -> [Substring] {
+    (text.hasPrefix("\u{FEFF}") ? text.dropFirst() : text[...]).split(whereSeparator: \.isNewline)
+}
+
 func vocabIsNoClass(_ text: String) -> Bool {
-    text.split(separator: "\n").contains { $0.trimmingCharacters(in: .whitespaces).lowercased() == "@noclass" }
+    listLines(text).contains { $0.trimmingCharacters(in: .whitespaces).lowercased() == "@noclass" }
 }
 
 /// Course code → the vocab class whose `@match:` names it (MATH101 → Calculus).
@@ -112,7 +118,7 @@ func vocabClasses(_ dir: URL = vocabDir) -> [String: String] {
     for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") && !f.hasPrefix("_") {
         guard let text = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8),
               !vocabIsNoClass(text),
-              let line = text.split(separator: "\n").first(where: { $0.hasPrefix("@match:") }) else { continue }
+              let line = listLines(text).first(where: { $0.hasPrefix("@match:") }) else { continue }
         for token in line.dropFirst(7).split(separator: ",") {
             var t = token.trimmingCharacters(in: .whitespaces)
             if t.range(of: "^[A-Z][a-z]", options: .regularExpression) != nil { t = t.uppercased() }   // Math 101
@@ -181,7 +187,7 @@ func vocabNicknames(_ dir: URL = vocabDir) -> [(word: String, className: String,
     for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") && !f.hasPrefix("_") {
         guard let text = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8),
               !vocabIsNoClass(text),
-              let line = text.split(separator: "\n").first(where: { $0.hasPrefix("@match:") }) else { continue }
+              let line = listLines(text).first(where: { $0.hasPrefix("@match:") }) else { continue }
         let words = line.dropFirst(7).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let code = words.first { isCourseCode($0) } ?? ""
         let tut = remindsTutorials(text)
@@ -205,7 +211,7 @@ func vocabEvents(_ dir: URL = vocabDir) -> [EventAlias] {
               vocabIsNoClass(text) else { continue }
         let name = String(f.dropLast(4))
         var words = [name]
-        if let line = text.split(separator: "\n").first(where: { $0.lowercased().hasPrefix("@match:") }) {
+        if let line = listLines(text).first(where: { $0.lowercased().hasPrefix("@match:") }) {
             words += line.dropFirst(7).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
         for w in words where !out.contains(where: { $0.word.compare(w, options: .caseInsensitive) == .orderedSame && $0.eventName == name }) {

@@ -611,7 +611,7 @@ def empty_lists(box: Box):
     same(box.calls("claude"), [], "questions to Claude")
 
 
-@case("classify", "calendar-with-windows-lines", known="the app reads a word list with Windows line endings as one line, so most or all of the class's names, and every @noclass event, are missing from the calendar")
+@case("classify", "calendar-with-windows-lines")
 def calendar_crlf(box: Box):
     "The calendar finds a class by every name on its list, however the list was saved."
     titles = ("Calc", "MATH101", "MATH101 Tutorial", "PHYS110", "Chess")

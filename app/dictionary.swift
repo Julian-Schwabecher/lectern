@@ -52,7 +52,7 @@ func canvasDocumentsDir(_ className: String) -> URL {
 func classSourcesFolder(_ className: String) -> URL? {
     let file = classVocabURL(className)
     guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
-    for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+    for line in listLines(text) {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         guard trimmed.lowercased().hasPrefix("@sources:") else { continue }
         let path = trimmed.dropFirst("@sources:".count).trimmingCharacters(in: .whitespaces)
@@ -79,7 +79,7 @@ func dictionaryClassNames(extra: [String] = []) -> [String] {
 func parseVocabTerms(_ text: String) -> [(term: String, aliases: [String], line: String, marked: DictionarySource?)] {
     var out: [(term: String, aliases: [String], line: String, marked: DictionarySource?)] = []
     var marked: DictionarySource?
-    for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+    for raw in listLines(text) {
         let line = raw.trimmingCharacters(in: .whitespaces)
         if line.isEmpty { continue }
         if line.hasPrefix("#") {
@@ -102,7 +102,7 @@ func parseVocabTerms(_ text: String) -> [(term: String, aliases: [String], line:
 }
 
 func vocabAbout(_ text: String) -> String {
-    for line in text.split(separator: "\n") {
+    for line in listLines(text) {
         let s = line.trimmingCharacters(in: .whitespaces)
         if s.lowercased().hasPrefix("@about:") {
             return s.dropFirst(7).trimmingCharacters(in: .whitespaces)

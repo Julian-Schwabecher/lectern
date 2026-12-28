@@ -219,7 +219,7 @@ func classCourseFolder(_ cls: String) -> URL? {
     guard !cls.isEmpty else { return nil }
     let file = vocabDir.appendingPathComponent("\(cls).txt")
     guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
-    for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+    for line in listLines(text) {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         guard trimmed.lowercased().hasPrefix("@folder:") else { continue }
         let path = trimmed.dropFirst("@folder:".count).trimmingCharacters(in: .whitespaces)
