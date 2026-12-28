@@ -4924,6 +4924,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 made.silenceAfterFile = !CommandLine.arguments.contains("--uitest-flow")
                 made.onStopped = { [weak self] error in
                     guard let self, self.recorder === made else { return }
+                    if error is MicDisconnected { self.microphoneStopped(error); return }
                     self.stop()
                     if let error {
                         self.status = "File mic stopped: \(error.localizedDescription)"
@@ -4980,13 +4981,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 r = made
                 made.onStopped = { [weak self] error in
                     guard let self, self.recorder === made else { return }
-                    self.stop()
-                    if let error {
-                        self.status = "Microphone stopped: \(error.localizedDescription)"
-                    } else {
-                        self.status = "Microphone stopped"
-                    }
-                    self.refresh()
+                    self.microphoneStopped(error)
                 }
                 try made.start()
                 started = made
@@ -5017,6 +5012,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         closeBanner()   // a record reminder is answered once anything records
         startRecordingClock()
         startLiveDraft(audio: url)
+        refresh()
+    }
+
+    /// What was recorded until then is saved. A lid that closes can disconnect the microphone before `tick` sees it.
+    private func microphoneStopped(_ error: Error?) {
+        if captureBuiltIn, lidClosed() { stopForLid(); return }
+        stop()
+        status = "Microphone stopped" + (error.map { ": \($0.localizedDescription)" } ?? "")
+        refresh()
+    }
+
+    private func stopForLid() {
+        stop()
+        status += " (stopped because the lid was closed)"
         refresh()
     }
 
@@ -5242,8 +5251,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // lid shut, and the Mac doesn't always sleep (so the sleep hook alone isn't enough).
         // Another microphone keeps going, and so does system audio.
         if recordSource?.stopsWhenLidCloses(builtIn: captureBuiltIn) == true, recorder != nil, lidClosed() {
-            stop()
-            status += " (stopped because the lid was closed)"
+            stopForLid()
             return
         }
         // Said again every second, over whatever else was said meanwhile: the rest of the lecture is being lost.
@@ -5251,16 +5259,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let s = systemRecorder, !systemAudioStarting { lost = s.writeError.map { "Could not write system audio: \($0)" } }
         if lost == nil, status.hasPrefix("Could not write") { status = "Recording again. Some of the sound is missing." }
         if let r = recorder {
-            let silent = r.averagePower < -100
+            let silent = r.averagePower < -100 && r.writeError == nil   // what cannot be written is no silence
             silentSeconds = silent ? silentSeconds + 1 : 0
             noteSilence(silent)
             if silentSeconds == 10 {
-                status = "No audio is reaching the mic: is the lid closed or the input muted?"
+                status = r.gap > 5 ? "No audio is coming from \(r.deviceName). Plug it in again, or stop and record with another input."
+                    : "No audio is reaching the mic: is the lid closed or the input muted?"
             } else if silentSeconds == 0, status.hasPrefix("No audio") {
                 status = ""
             }
         } else if let s = systemRecorder, !systemAudioStarting {
-            let silent = s.averagePower < -100
+            let silent = s.averagePower < -100 && s.writeError == nil
             silentSeconds = silent ? silentSeconds + 1 : 0
             noteSilence(silent)
             if silentSeconds == 10 {
@@ -5807,7 +5816,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let needles = [
             "unsaved recording", "access denied", "needs permission", "No microphone",
             "Microphone stopped", "The lid is closed", "Could not", "No app is open", "Pick an app to record",
-            "No audio is reaching", "No audio is playing", "Voice Isolation is on", "FAILED", "failed",
+            "No audio is reaching", "No audio is coming", "No audio is playing", "Voice Isolation is on", "FAILED", "failed",
             "did not install", "Python is missing", "transcriber is missing",
             "no app available", "System audio stopped",
         ]
@@ -5830,7 +5839,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if s == "Pick an app to record" { return "Pick an app to record" }
         if s.hasPrefix("System audio stopped") { return "System audio stopped" }
         if s.hasPrefix("Could not record system audio") { return "Could not record system audio" }
-        if s.hasPrefix("No audio is reaching the mic") { return "No audio reaching the mic" }
+        if s.hasPrefix("No audio is reaching the mic") || s.hasPrefix("No audio is coming") { return "No audio reaching the mic" }
         if s.hasPrefix("No audio is playing") { return "No audio playing" }
         if s.hasPrefix("Could not write") { return "Could not write recording" }
         if s.hasPrefix("Could not save") { return "Could not save recording" }

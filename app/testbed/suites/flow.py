@@ -254,6 +254,26 @@ def silence(box: Box):
     expect(len(spans) == 1 and 2 <= spans[0]["start"] <= 5 and spans[0]["end"] >= 12, f"silent spans: {spans}")
 
 
+@case("flow", "microphone-goes-quiet", timeout=90)
+def mic_stalls(box: Box):
+    "A microphone that stops delivering sound is noticed like silence, and the warning goes when the sound is back."
+    gone = box.root / "gone"
+    clicked(box, "page Today", "record", "wait 2500", "refute No audio", f"shell echo stalled > '{gone}'", "until 20 No audio is coming from File: tone.wav",
+            "menu No audio reaching the mic", f"shell rm '{gone}'", "wait 2500", "refute No audio", "stop", "until 10 transcribing in the background",
+            LECTERN_FILE_MIC=tone(box.root / "tone.wav", 40), LECTERN_TEST_MIC_GONE=gone)
+    same(len([f for f in box.files(box.inbox) if f.endswith(".m4a")]), 1, "recordings in the Inbox")
+
+
+@case("flow", "microphone-unplugged")
+def mic_unplugged(box: Box):
+    "Unplugging the microphone ends the recording at once, saves what was heard, and says so."
+    gone = box.root / "gone"
+    clicked(box, "page Today", "record", "wait 2500", f"shell echo unplugged > '{gone}'", "until 5 Microphone stopped: The USB microphone was disconnected",
+            "menu Microphone stopped", LECTERN_FILE_MIC=tone(box.root / "tone.wav", 30), LECTERN_TEST_MIC_GONE=gone)
+    saved = [f for f in box.files(box.inbox) if f.endswith(".m4a")]
+    expect(len(saved) == 1 and len(heard := loudness(box.inbox / saved[0])) > 30 and min(heard[5:25]) > 0.01, f"saved: {saved}")
+
+
 @case("flow", "not-audio")
 def not_audio(box: Box):
     "A source that cannot be read is an error the user sees, not an empty recording."
