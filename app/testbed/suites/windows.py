@@ -1365,8 +1365,7 @@ RUNS = {"done": ('print("2026-12-21 10:00:00 accurate pass: upgraded 2 transcrip
         "killed": ('print("2026-12-21 10:00:00 accurate pass: 2026-09-07 10.00 Calculus (cohere, class: Calculus)")\ntime.sleep(0.3)\n'
                    "os.kill(os.getpid(), 9)", "Accurate pass failed: see the log")}
 for name, (body, says) in RUNS.items():
-    @case("windows", f"accurate-run-{name}", args=(body, says, name), known="" if name != "killed" else
-          "when the pipeline process itself dies during an accurate pass started from Activity, Activity shows the last lecture's name as if it had worked; a model process that is killed is reported as FAILED")
+    @case("windows", f"accurate-run-{name}", args=(body, says, name))
     def accurate_run(box: Box, body, says, name):
         "A pass started from Activity is shown while it runs, and then what came of it; the log has its output."
         script = box.write("stub/transcribe_meetings.py", "import atexit, json, os, sys, time\natexit.register(time.sleep, 0.2)\n"

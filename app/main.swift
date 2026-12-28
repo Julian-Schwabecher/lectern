@@ -1518,11 +1518,11 @@ func accuratePassSummary(_ output: String, exitCode: Int32) -> String {
         if upgraded == nil && skips == 0 { return fail }
     }
     if let upgraded { return upgraded }
+    if exitCode != 0 { return "Accurate pass failed: see the log" }   // its last line is about the lecture it was on
     if skips > 0 {
         return skips == 1 ? "Accurate pass finished: no audio for 1 draft" : "Accurate pass finished: no audio for \(skips) drafts"
     }
     if let last = messages.last { return last }
-    if exitCode != 0 { return "Accurate pass failed: see the log" }
     return "Accurate pass finished"
 }
 
