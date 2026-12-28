@@ -1709,6 +1709,17 @@ def refresh(box: Box):
     expect("Waiting" not in page(dumps["none waiting"]), f"Activity still has something waiting: {page(dumps['none waiting'])}")
 
 
+@case("windows", "refresh-waits-while-covered")
+def refresh_covered(box: Box):
+    "A window that nobody can see is not kept up to date every 15 s, and catches up as soon as it can be seen again."
+    old, new = (box.root / f"meetings/Transcripts/Physics/2026-09-0{n} 09.00 Physics.json" for n in (7, 8))
+    box.write(str(old), transcript("the old lecture"))
+    later, sight = box.write("later.json", transcript("the new lecture")), box.write("sight", "seen")
+    dumps = drive(box, "page Lectures", "open-window", f"shell echo covered > '{sight}'", "wait 1200", f"shell mv '{later}' '{new}'",
+                  "wait 16000", "dump covered", f"shell echo seen > '{sight}'", "wait 3000", "dump seen", env={"LECTERN_TEST_COVERED": sight})
+    same([len(dumps[n]["rows"]) for n in ("covered", "seen")], [1, 2], "lectures in the list")
+
+
 def open_while(box: Box, *arrives: dict[str, str]) -> dict[str, dict]:
     """A finished lecture is open while files arrive: {"0": before, "1": after the first ones, …}"""
     box.write(f"{LIMITS}.json", transcript("the words of one model", engine="qwen3-asr"))

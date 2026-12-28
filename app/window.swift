@@ -299,12 +299,15 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             guard let self, !self.window.isVisible, !self.window.isMiniaturized else { return }
             self.timer?.invalidate(); self.timer = nil
         }
+        watchSight(of: w.window)
         return w
     }()
     /// Nil until Settings is opened for the first time.
     private var settingsMade: SettingsWindow?
     private var timer: Timer?
     private var liveTimer: Timer?
+    /// What the two timers do waits while this is false.
+    private var inSight = true
     private(set) var lastStatus = PipelineStatus(health: ["Checking…"]) { didSet { keptLectures = nil } }
     private var keptLectures: [String: PipelineStatus.Lecture]?
     private var draftToast: NSView?
@@ -497,6 +500,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         super.init()
         window.isReleasedWhenClosed = false
         window.delegate = self
+        watchSight(of: window)
         window.minSize = NSSize(width: 780, height: 500)
         window.titlebarAppearsTransparent = true
         window.toolbarStyle = .unified
@@ -3262,10 +3266,34 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if timer == nil { startRefreshing() }
     }
 
-    /// Runs while this window or Settings is open.
+    /// Runs while this window or Settings is open, and does nothing while neither can be seen.
     private func startRefreshing() {
+        inSight = true
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.refresh() }
+        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            guard let self, self.lookAgain() else { return }
+            self.refresh()
+        }
+    }
+    /// Not behind another window, not in the Dock, not on another desktop: this window or Settings. As on Today, a test's
+    /// window only has to be open. LECTERN_TEST_COVERED=1, or a file that says covered, hides both in the test bed.
+    private var canBeSeen: Bool {
+        if stayingOutOfTheWay, let forced = env["LECTERN_TEST_COVERED"], !forced.isEmpty,
+           forced == "1" || (try? String(contentsOfFile: forced, encoding: .utf8))?.hasPrefix("covered") == true { return false }
+        return [window, settingsMade?.window].compactMap { $0 }.contains { $0.isVisible && (stayingOutOfTheWay || $0.occlusionState.contains(.visible)) }
+    }
+    /// Whether a window can be seen now. One that is back catches up with what the timers left out.
+    @discardableResult private func lookAgain() -> Bool {
+        let before = inSight
+        inSight = canBeSeen
+        if inSight, !before {
+            if liveTimer != nil { updateLive() }
+            if timer != nil { refresh() }
+        }
+        return inSight
+    }
+    private func watchSight(of window: NSWindow) {
+        NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in self?.lookAgain() }
     }
     /// Settings is up and the main window is not.
     var onlySettingsShown: Bool { settingsMade?.window.isVisible == true && !window.isVisible }
@@ -3282,7 +3310,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         refresh()
         startRefreshing()
         liveTimer?.invalidate()
-        liveTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.updateLive() }
+        liveTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self, self.lookAgain() else { return }
+            self.updateLive()
+        }
         onWindowShown()
     }
 

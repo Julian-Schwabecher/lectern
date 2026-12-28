@@ -5476,12 +5476,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func readRoom() {
         guard Date().timeIntervalSince(roomRead) >= 10 else { return }
         roomRead = Date()
-        roomLeft = secondsThatFit()
         // To the end of the class, or two hours, and a quarter of an hour more.
         let begun = isRecording ? startedAt ?? Date() : Date()
         let slot = isRecording ? slotBeingRecorded() : slotOnNow(slots)
         let end = max(slot.map(slotClose) ?? .distantPast, begun.addingTimeInterval(defaultLectureLength))
-        roomWarning = RecordingRoom.warning(fits: roomLeft, needed: max(0, end.timeIntervalSinceNow) + 15 * 60)
+        let needed = max(0, end.timeIntervalSinceNow) + 15 * 60
+        // What macOS would clear away is only ever more, and another process has to work it out. So it is asked for when
+        // what is free without it could be too little.
+        let plain = env["LECTERN_TEST_FREE"]?.isEmpty == false ? nil
+            : (try? URL(fileURLWithPath: lecternSupportDir.path).resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity
+        roomLeft = plain.map { secondsThatFit(free: Int64($0)) } ?? 0
+        if roomLeft < max(needed, RecordingRoom.soon) { roomLeft = secondsThatFit() }
+        roomWarning = RecordingRoom.warning(fits: roomLeft, needed: needed)
     }
 
     /// Sidecar beside the audio: `lecture.m4a` → `lecture.marks.json`.
