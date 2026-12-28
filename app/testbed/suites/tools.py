@@ -1005,14 +1005,17 @@ def slides_unreadable(box: Box):
     same([m for _, m in mark(box, j, **pdftotext(box, code=1))[0]], MARKS, "the markers")
 
 
-@case("tools", "slides-damaged-deck", known="a PowerPoint file with damaged contents (a zlib error) costs the lecture the markers of its other decks too")
+@case("tools", "slides-damaged-deck")
 def slides_damaged(box: Box):
-    "A deck that is damaged inside does not keep a good one from being used."
-    bad = pptx(box.root / "bad.pptx", [(SPIN * 20,)])
-    data = bytearray(bad.read_bytes())
-    data[60:90] = b"\xff" * 30
-    bad.write_bytes(data)
-    same([m for _, m in mark(box, with_decks(box, bad, pptx(box.root / "week 7.pptx", DECK)))[0]], MARKS, "the markers")
+    "A deck that is damaged inside, in whatever way, does not keep a good one from being used."
+    whole = pptx(box.root / "whole.pptx", [(SPIN * 20,)]).read_bytes()
+    entry = whole.index(b"PK\x01\x02")   # where the list of files at the end of the archive begins
+    bad = []
+    for name, at, data in (("words", 60, b"\xff" * 30), ("checksum", entry + 16, b"\0\0\0\0"), ("packed another way", entry + 10, b"\x63\0"), ("locked", entry + 8, b"\x01\0")):
+        deck = box.root / f"{name}.pptx"
+        deck.write_bytes(whole[:at] + data + whole[at + len(data):])
+        bad.append(deck)
+    same([m for _, m in mark(box, with_decks(box, *bad, pptx(box.root / "week 7.pptx", DECK)))[0]], MARKS, "the markers")
 
 
 @case("tools", "slides-cache-cut-short", known="a text cache of a deck that was written only halfway is never made again: that deck's lecture, or every lecture of the class for a course PDF, gets no slide markers until the cache file is deleted")

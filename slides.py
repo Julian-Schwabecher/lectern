@@ -213,7 +213,7 @@ class Pages:
             for name, path in decks:
                 try:
                     pages = deck_pages(path)
-                except (OSError, subprocess.SubprocessError, zipfile.BadZipFile):
+                except Exception:  # damaged inside, locked, no such tool: the other decks still count
                     continue
                 self.items += [(name, i, t) for i, t in enumerate(pages, 1) if len(words(t)) >= 8]
         elif course:
@@ -223,7 +223,7 @@ class Pages:
                         continue
                     try:
                         pages = pdf_pages(pdf)
-                    except (OSError, subprocess.SubprocessError):
+                    except Exception:
                         continue
                     self.items += [(pdf.name, i, t) for i, t in enumerate(pages, 1) if len(words(t)) >= 8]
         df = Counter(w for _, _, t in self.items for w in set(words(t)))
