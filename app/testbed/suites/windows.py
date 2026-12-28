@@ -1814,7 +1814,7 @@ def odd_transcripts(box: Box):
     read = {"plain": whole % word, "pair": whole % r'{"text": "\ud835\udc65 \" ]}"}', "accent": whole % '{"text": "é"}', "comma": whole % f"{word},",
             "exponent": whole % "1e5, 1e-5", "mark": "\ufeff" + whole % word, "escaped key": (whole % word).replace('"words"', r'"w\u006frds"').replace('"turns"', r'"t\u0075rns"'),
             "twice": (whole % word).replace('"duration"', '"turns": [{"text": "a needle too"}], "duration": 3000, "duration"')}
-    refused = {"cut short": (whole % word)[:70], "two commas": whole % f"{word},,", "no colon": whole % '{"text" "w"}', "zero": whole % "01", "minus": whole % "1-2", "too large": whole % "1e999",
+    refused = {"cut short": (whole % word)[:70], "two commas": whole % f"{word},,", "no colon": whole % '{"text" "w"}', "zero": whole % "01", "minus": whole % "1-2", "too large": whole % "1e999", "too small": whole % "1e-9999",
                "half a pair": whole % r'"\ud835"', "escape": whole % r'"\q"', "line break": whole % '"\n"', "after the end": whole % word + "}", "deep": whole % ("[" * 600 + "]" * 600),
                "empty": "", "a list": f"[{whole % word}]"}
     for name, text in (read | refused).items():

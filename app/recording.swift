@@ -285,7 +285,7 @@ private struct JSONSkipper {
         return unit
     }
 
-    /// A long number, or one with a large exponent, may be more than a Double holds, which JSONSerialization refuses.
+    /// A long number, or one with a large exponent, may be more or less than a Double holds, which JSONSerialization refuses.
     private mutating func number() -> Bool {
         let from = i
         if bytes[i] == UInt8(ascii: "-") { i += 1 }
@@ -297,7 +297,7 @@ private struct JSONSkipper {
         }
         if i < bytes.count, bytes[i] | 0x20 == UInt8(ascii: "e") {
             i += 1
-            guard word("-"), digits() > 0 else { return false }
+            guard word("-"), (1...2).contains(digits()) else { return false }
         }
         return i - from <= 40
     }
