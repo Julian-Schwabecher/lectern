@@ -478,7 +478,6 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onReplayOnboarding: () -> Void = {}
     var onMore: () -> Void = {}
     var onAdvanced: () -> Void = {}
-    var onCheckForUpdates: () -> Void = {}
     var onFactoryReset: () -> Void = {}
     var onRunAccurate: () -> Void = {}
     var accurateRunning: () -> Bool = { false }
@@ -2552,9 +2551,6 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         setup.add(formRow("Advanced settings…", subtitle: "Tuning for transcription, sorting and the watchdog.",
                           icon: IconTile("wrench.and.screwdriver.fill", color: .systemGray),
                           accessory: glassButton("Open", target: self, action: #selector(advancedClicked))), separatorInset: 48)
-        setup.add(formRow("Check for Updates…", subtitle: "Install a newer Lectern from GitHub.",
-                          icon: IconTile("arrow.down.circle.fill", color: .systemGreen),
-                          accessory: glassButton("Check", target: self, action: #selector(updatesClicked))), separatorInset: 48)
         setup.add(formRow("Factory reset…", subtitle: "Put every setting back to how Lectern shipped. Recordings and transcripts stay.",
                           icon: IconTile("arrow.counterclockwise", color: .systemRed),
                           accessory: glassButton("Reset…", role: .remove, target: self, action: #selector(factoryResetClicked))),
@@ -2576,7 +2572,6 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func replayOnboardingClicked() { onReplayOnboarding() }
     @objc private func moreClicked() { onMore() }
     @objc private func advancedClicked() { onAdvanced() }
-    @objc private func updatesClicked() { onCheckForUpdates() }
     @objc private func factoryResetClicked() { onFactoryReset() }
 
     /// After Settings → Factory reset…: drop typed Canvas secrets and refill every page from the defaults.
@@ -3322,7 +3317,9 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                      "console menus: " + today.console.choices,
                      "toolbar menu: " + toolbarMenu(recording: false).joined(separator: ", "),
                      "toolbar menu while recording: " + toolbarMenu(recording: true).joined(separator: ", "),
-                     "class menu: " + classMenu().joined(separator: ", ")]
+                     "class menu: " + classMenu().joined(separator: ", "),
+                     "Lectern menu: " + (NSApp.mainMenu?.items.first?.submenu?.items ?? [])
+                         .filter { !$0.isSeparatorItem }.map(\.title).joined(separator: ", ")]
         for p in Page.allCases {
             lines.append("[\(p.title)]")
             lines += pageLines(p)

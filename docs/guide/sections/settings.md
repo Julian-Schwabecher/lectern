@@ -4,7 +4,7 @@ Every setting: where it is in the app, what it does, and its default.
 
 Every setting is in the app, except three that Lectern reads only when it starts; those are under [Advanced settings…](#advanced-settings). `install.sh` takes none. **Lectern → Settings…** (⌘,) opens a window with five panes:
 
-- **General**: the menu bar, the app icon, **Set up…**, **More settings…**, **Advanced settings…**, updates, factory reset, and the folders
+- **General**: the menu bar, the app icon, **Set up…**, **More settings…**, **Advanced settings…**, factory reset, and the folders
 - **Recording**: the microphone, the shortcut, the record reminder, and how lectures are named
 - **Models**: which model writes the draft and which one the accurate pass. See [Models](models.html)
 - **Dictionary**: each class's word list. See [Classes and word lists](classes.html)
@@ -72,7 +72,7 @@ These choices are kept with the app's own preferences, not in the agents or `set
 
 **App icon** is kept as `appIconColour` and `appIconLook`: Amber, and Automatic on macOS 26 and later. The nine colours are Amber, Coral, Red, Plum, Indigo, Teal, Green, Navy and Graphite. Each comes on a light tile and on a dark one. **Appearance** under the colours is Light, Dark, or on macOS 26 and later Automatic.
 
-**Rerun onboarding…** plays the first-launch walkthrough again, like **Help → How Lectern works…**. It changes nothing. **Check for Updates…** checks immediately; a released Lectern also checks about once an hour. See [Install](install.html).
+**Rerun onboarding…** plays the first-launch walkthrough again, like **Help → How Lectern works…**. It changes nothing.
 
 **Factory reset…** asks first, then puts every setting back to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming scheme, Set up…, More settings…, Advanced settings…, the app icon, the recommended models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime, and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**.
 
