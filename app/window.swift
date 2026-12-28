@@ -126,7 +126,7 @@ final class PageView {
     }
 }
 
-/// A row of the sidebar. A class's dot turns white while its row is selected.
+/// A row of the sidebar. A class's dot or icon turns white while its row is selected.
 final class SideCell: NSTableCellView {
     var plainImage: NSImage?
     var selectedImage: NSImage?
@@ -702,8 +702,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             }
         case .lectures(let cls, let count):
             title = cls.map { $0.isEmpty ? "Unsorted" : $0 } ?? "All Lectures"
-            if cls != nil { cell.selectedImage = whiteDot(size: 10) }
-            symbol = cls.map { classDot($0, size: 10) } ?? NSImage(systemSymbolName: Page.lectures.symbol, accessibilityDescription: nil)
+            if let cls { cell.selectedImage = classMark(cls, size: 10, white: true) }
+            symbol = cls.map { classMark($0, size: 10) } ?? NSImage(systemSymbolName: Page.lectures.symbol, accessibilityDescription: nil)
             if count > 0 {
                 let n = label("\(count)", size: 11, color: .secondaryLabelColor)
                 n.setAccessibilityLabel(count == 1 ? "1 lecture" : "\(count) lectures")
@@ -745,7 +745,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
     }
 
-    /// Right-click a class: record it, its words, its colour.
+    /// Right-click a class: record it, its words, its colour, its icon.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         if menu === recordItem?.menu { fillRecordMenu(menu); return }
@@ -768,17 +768,28 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let colours = NSMenu()
         for (i, colour) in ClassColours.palette.enumerated() {
             let entry = item(colour.name, #selector(pickColour(_:)), [cls, String(i)], in: colours)
-            entry.image = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
-                colour.color.setFill()
-                NSBezierPath(ovalIn: rect).fill()
-                return true
-            }
+            entry.image = symbolMark(nil, colour.color, dot: 12, roomy: false)
             entry.keepImage()
             entry.state = ClassColours.index(cls) == i ? .on : .off
         }
         let holder = NSMenuItem(title: "Colour", action: nil, keyEquivalent: "")
         holder.submenu = colours
         menu.addItem(holder)
+        let icons = NSMenu()
+        func add(_ name: String, _ symbol: String?) {
+            let entry = item(name, #selector(pickIcon(_:)), [cls, symbol ?? ""], in: icons)
+            entry.image = symbolMark(symbol, ClassColours.color(cls), dot: 10, roomy: true)
+            entry.keepImage()
+            entry.state = ClassIcons.symbol(cls) == symbol ? .on : .off
+        }
+        add("Dot", nil)
+        for group in ClassIcons.groups {
+            icons.addItem(.separator())
+            for icon in group { add(icon.name, icon.symbol) }
+        }
+        let iconHolder = NSMenuItem(title: "Icon", action: nil, keyEquivalent: "")
+        iconHolder.submenu = icons
+        menu.addItem(iconHolder)
     }
 
     @objc private func recordNamed(_ sender: NSMenuItem) {
@@ -794,11 +805,18 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func pickColour(_ sender: NSMenuItem) {
         guard let pair = sender.representedObject as? [String], let i = Int(pair[1]) else { return }
         ClassColours.set(pair[0], i)
-        redrawColours()
+        redrawMarks()
         fillVisiblePage()
     }
-    private func redrawColours() {
-        side = []   // the dots are pictures, made with the row
+    @objc private func pickIcon(_ sender: NSMenuItem) {
+        guard let pair = sender.representedObject as? [String] else { return }
+        ClassIcons.set(pair[0], pair[1].isEmpty ? nil : pair[1])
+        redrawMarks()
+        fillVisiblePage()
+    }
+    /// A class got another colour or icon.
+    private func redrawMarks() {
+        side = []   // the dots and icons are pictures, made with the row
         syncSidebar()
         today.reset()
         recordings.recolour()
@@ -915,7 +933,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             i.target = self
             i.representedObject = value
             if let value, action == #selector(recordNamed(_:)) {
-                i.image = classDot(value)
+                i.image = classMark(value)
                 i.keepImage()
             }
         }
@@ -2639,7 +2657,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         canvasTokenField.stringValue = ""
         canvasURLField.stringValue = ""
         canvasNote = ""
-        redrawColours()
+        redrawMarks()
         fillAllPages()
     }
 
@@ -3400,7 +3418,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                      "toolbar menu while recording: " + toolbarMenu(recording: true).joined(separator: ", "),
                      "class menu: " + classMenu().joined(separator: ", "),
                      "Lectern menu: " + (NSApp.mainMenu?.items.first?.submenu?.items ?? [])
-                         .filter { !$0.isSeparatorItem }.map(\.title).joined(separator: ", ")]
+                         .filter { !$0.isSeparatorItem }.map(\.title).joined(separator: ", "),
+                     "class icons this macOS has no picture for: " + ClassIcons.missing.joined(separator: ", ")]
         for p in Page.allCases {
             lines.append("[\(p.title)]")
             lines += pageLines(p)
@@ -3456,6 +3475,20 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         fillClassMenu(menu, cls)
         return menu.items.filter { !$0.isSeparatorItem }.map(\.title)
     }
+    /// UI test: the right-click menu of a class. `pick` is a submenu and a line of it, "Icon > Atom". The answer is the
+    /// line that has the tick in that submenu now, or nil when there is no such submenu or line.
+    func uitestClassMenu(_ cls: String, _ path: [String], pick: Bool) -> String? {
+        func submenu() -> NSMenu? {
+            let menu = NSMenu()
+            fillClassMenu(menu, cls)
+            return path.first.flatMap { menu.item(withTitle: $0)?.submenu }
+        }
+        guard path.count == 2, let lines = submenu() else { return nil }
+        let line = lines.indexOfItem(withTitle: path[1])
+        guard line >= 0 else { return nil }
+        if pick { lines.performActionForItem(at: line) }
+        return submenu()?.items.filter { $0.state == .on }.map(\.title).joined(separator: ", ")
+    }
 
     /// Self-test: the Lectures page's Copy, drag and Share, and the Draft/Final badges (RecordingBrowser.selftestActions).
     func selftestLectureActions(to url: URL) {
@@ -3475,7 +3508,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             case .page(let page): return (page.title, NSImage(systemSymbolName: page.symbol, accessibilityDescription: nil), false, i == sidebar.selectedRow, 0)
             case .lectures(let cls, let count):
                 return (cls.map { $0.isEmpty ? "Unsorted" : $0 } ?? "All Lectures",
-                        cls.map { classDot($0, size: 10) } ?? NSImage(systemSymbolName: Page.lectures.symbol, accessibilityDescription: nil),
+                        cls.map { classMark($0, size: 10) } ?? NSImage(systemSymbolName: Page.lectures.symbol, accessibilityDescription: nil),
                         false, i == sidebar.selectedRow, count)
             }
         }

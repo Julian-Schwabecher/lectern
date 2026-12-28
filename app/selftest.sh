@@ -650,8 +650,10 @@ check "status: Today's menus offer the classes, a one-off, and system audio inst
 check "status: the toolbar's Record menu offers the classes, a one-off and system audio, and the marks and slides while recording" \
   "$(print -r -- "$S" | grep '^toolbar menu')" \
   $'toolbar menu: Calculus, Physics, Praxis, One-off Recording, Record System Audio\ntoolbar menu while recording: Mark: Didn\'t follow, Mark: This matters, Mark: Deadline, Add Slides…, Stop & Save'
-check "status: a right click on a class can record it, open its words and change its colour" \
-  "$(print -r -- "$S" | grep -m1 '^class menu: ')" "class menu: Record Calculus, Word List, Colour"
+check "status: a right click on a class can record it, open its words and change its colour or icon" \
+  "$(print -r -- "$S" | grep -m1 '^class menu: ')" "class menu: Record Calculus, Word List, Colour, Icon"
+check "status: this macOS can draw every icon a class can have" \
+  "$(print -r -- "$S" | grep -m1 '^class icons this macOS')" "class icons this macOS has no picture for: "
 check "status: Today says where the sound comes from" "$(tgot '[popup] Automatic')" "yes"
 check "status: the models page is a marketplace with a pair for this Mac" \
   "$(got 'Recommended for this Mac') $(got 'Draft marketplace') $(got 'Accurate pass marketplace') $(got 'Cohere Transcribe 2.0 Nano') $(got 'Parakeet Ultra') $(got 'Qwen3-ASR 1.7B 8-bit') $(got 'Lectern downloads the models you pick.')" \

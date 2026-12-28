@@ -152,7 +152,7 @@ To transcribe a file by hand, without moving it anywhere:
 | Model pair | `~/Library/Application Support/Lectern/models.json` |
 | Cloud clients | `~/Library/Application Support/Lectern/cloud-clients.json`; keys in `cloud-keys.json` (mode 0600) |
 | Naming scheme | `~/Library/Application Support/Lectern/naming.json` |
-| App icon, hotkeys, menu bar, reminder, audio, class colours | the app's own preferences |
+| App icon, hotkeys, menu bar, reminder, audio, class colours and icons | the app's own preferences |
 | Canvas token | `~/Library/Application Support/Lectern/canvas-token.json` (readable only by you) |
 | Google Calendar sign-in | `~/Library/Application Support/Lectern/google-calendar-tokens.json` (readable only by you) |
 
