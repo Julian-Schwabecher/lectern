@@ -5509,9 +5509,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         systemAudioAppName = ""
         timer?.invalidate(); timer = nil
         if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm"
+        let when = stamp(startedAt ?? Date(), "yyyy-MM-dd HH.mm")
         let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: ".")
-        var dest = saveDir.appendingPathComponent("\(f.string(from: startedAt ?? Date())) \(safe).m4a")
+        var dest = saveDir.appendingPathComponent("\(when) \(safe).m4a")
         let firstEver = !recordingsOnDisk()
         // Before the file lands in the Inbox: the transcriber can start on it at once, and sorts by these lists.
         let listed = classNames()
@@ -5520,7 +5520,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)
             var n = 2
             while FileManager.default.fileExists(atPath: dest.path) {
-                dest = saveDir.appendingPathComponent("\(f.string(from: startedAt ?? Date())) \(safe) (\(n)).m4a"); n += 1
+                dest = saveDir.appendingPathComponent("\(when) \(safe) (\(n)).m4a"); n += 1
             }
             if tmp.pathExtension.lowercased() == "caf" {
                 let m4a = tmp.deletingPathExtension().appendingPathExtension("m4a")

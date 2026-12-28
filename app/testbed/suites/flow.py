@@ -95,6 +95,20 @@ def crashed_before(box: Box):
     expect("1 unsaved recording(s)" in said, "Today does not mention it, or counts it twice")
 
 
+@case("flow", "thai-calendar")
+def thai_calendar(box: Box):
+    "On a Mac with the Buddhist or the Japanese calendar the recording is still named with the Gregorian date: the pipeline sorts by it."
+    sound = tone(box.root / "tone.wav", 2)
+    for locale, calendar in (("th_TH@calendar=buddhist", "buddhist"), ("ja_JP@calendar=japanese", "japanese")):
+        before = set(box.files(box.inbox))
+        started = dt.datetime.now()
+        flow(box, sound, "--fast", "-AppleLocale", locale, "-AppleCalendar", calendar, ok=None)
+        new = sorted(f for f in box.files(box.inbox) if f not in before and f.endswith(".m4a"))
+        expect(len(new) == 1, f"{calendar}: {new} in the Inbox")
+        named = dt.datetime.strptime(new[0][:16], "%Y-%m-%d %H.%M")
+        expect(abs((named - started).total_seconds()) < 120, f"{calendar}: recorded at {started:%Y-%m-%d %H.%M}, called {new[0]}")
+
+
 @case("flow", "same-minute")
 def same_minute(box: Box):
     "A second recording of a class in the same minute gets a name of its own, and leaves the first one as it was."
