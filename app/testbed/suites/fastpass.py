@@ -912,16 +912,26 @@ SIDES = {"marks": {"marks": [{"t": 1, "label": "deadline"}]}, "slot": SLOT, "cap
 OFFLINE = {"HTTPS_PROXY": "http://127.0.0.1:9"}
 
 
-@case("fastpass", "cloud-client-refuses",
-      known="while the cloud client for drafts refuses the key or can't be reached, every new recording goes to Failed instead of waiting in the Inbox")
+@case("fastpass", "cloud-client-refuses")
 def cloud_client_refuses(box: Box):
-    "While the cloud client for drafts takes nothing, a recording waits in the Inbox."
-    # Until then `tools cloud-fails-bad-key`, `cloud-fails-offline` and `cloud-no-answer` want what happens now, which is Failed.
-    drop(box)
-    with Cloud(box, [401]):
+    "While the cloud client for drafts takes nothing, recordings wait in the Inbox with everything beside them. It is asked once a run, and nothing notifies. Then they are done."
+    beside = drop_all(box)
+    drop(box, "2026-11-05 14.10 Calculus.m4a")
+    why = "blocked Deepgram (nova-3) takes no recordings now, so they wait in the Inbox. Check its API key in Settings → Models."
+    with Cloud(box, [401, 401, TALK]) as service:
         box.json("work/cloud-clients.json", {**load_json(box.work / "cloud-clients.json"), "draft": "dg", "accurate": None})
+        for n in (1, 2):
+            go(box)
+            same(tree(box), sorted([f"Inbox/{f}" for f in beside] + ["Inbox/2026-11-05 14.10 Calculus.m4a", "Transcripts/index.json"]), f"the Meetings folder after run {n}")
+            same((len(service.asked), status(box)[0], notices(box)), (n, why, []), f"times asked, the status and the notifications after run {n}")
+        # On battery this Mac may not transcribe. It tries nothing, so the reason is still the same.
+        box.plan("pmset", {"ac": False})
+        go(box, TRANSCRIBE_WHEN="plugged")
+        same((len(service.asked), status(box)[0]), (2, why), "times asked and the status on battery")
         go(box)
-    same([f for f in tree(box) if not f.startswith("Transcripts/")], [f"Inbox/{REC}.m4a"], "where the recording is")
+    same([f for f in tree(box) if f.startswith(("Inbox/", "Failed/"))], [], "left in the Inbox, or failed")
+    same(lecture(box, f"Calculus/{REC}")["marks"][0]["label"], "deadline", "the mark made in class")
+    expect(not any(line.startswith("blocked") for line in status(box)), f"the status still says it is blocked: {status(box)}")
 
 
 def drop_all(box: Box) -> dict[str, bytes]:
@@ -1058,6 +1068,32 @@ def disk_full(box: Box):
     (box.meetings / f"Failed/{REC}.m4a").rename(box.inbox / f"{REC}.m4a")
     go(box, fast="cohere-nano")
     same(tree(box), sorted([f"Processed/Calculus/{REC}.m4a", *made(f"Calculus/{REC}")]), "the Meetings folder after the second try")
+
+
+for name, breaks in (("the-sound", "command_failed(['ffmpeg', '-i'], subprocess.CompletedProcess([], 1, '', 'audio.wav: No space left on device'))"),
+                     ("the-transcript", "OSError(errno.ENOSPC, 'No space left on device')")):
+    @case("fastpass", f"no-room-for-{name}", args=(name, breaks))
+    def no_room(box: Box, name: str, breaks: str):
+        "While the disk is full, recordings wait in the Inbox with everything beside them and the status says why. Nothing goes to Failed, and nothing notifies."
+        models_here(box)
+        beside = drop_all(box)
+        drop(box, "2026-11-05 14.10 Calculus.m4a")
+        box.write("meetings/Vocab/Calculus.txt", CALC)
+        box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+        box.plan("fluidaudiocli", {"text": TALK})
+        for _ in range(2):
+            box.python(f"""import errno, subprocess
+import transcribe_meetings as t
+def full(*_, **__):
+    raise t.{breaks}
+t.{'to_wav' if name == 'the-sound' else 'save'} = full
+sys.argv[0] = "transcribe_meetings.py"
+t.main()""".replace("t.OSError", "OSError"), env={"CLASSIFIER": "rules", "NOTES": "0", "DIARIZER": "pyannote", "EMBED_BIN": "/usr/bin/false"})
+        same(tree(box), sorted([f"Inbox/{f}" for f in beside] + ["Inbox/2026-11-05 14.10 Calculus.m4a", "Transcripts/index.json"]), "the Meetings folder")
+        same((status(box)[0], notices(box)), ("blocked This Mac's disk is too full to transcribe, so recordings wait in the Inbox.", []), "the status, and notifications")
+        (box.inbox / "2026-11-05 14.10 Calculus.m4a").unlink()
+        works_now(box, "v2", beside)
+        expect(not any(line.startswith("blocked") for line in status(box)), f"the status still says it is blocked: {status(box)}")
 
 
 @case("fastpass", "locked-in-finder")

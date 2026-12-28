@@ -328,7 +328,7 @@ def command_failed(cmd: list[str], proc: subprocess.CompletedProcess) -> Excepti
     tail = "\n".join((proc.stderr or proc.stdout or "").strip().splitlines()[-15:])
     kind = ModelUnavailable if cmd[0] == str(FLUIDAUDIO) and _DOWNLOAD_ERROR.search(tail) else RuntimeError
     error = kind(f"{Path(cmd[0]).name} {cmd[1]} failed:\n{tail}")
-    if kind is ModelUnavailable and _DISK_FULL.search(tail):
+    if _DISK_FULL.search(tail):
         error.__cause__ = OSError(errno.ENOSPC, "No space left on device")
     return error
 
@@ -3986,6 +3986,46 @@ def recording_moves(src: Path, dest: Path) -> list[tuple]:
         moves += [(slides.folder_path(dest), slides.folder_path(src)), (slides.sidecar_path(dest), slides.sidecar_path(src))]
     return [(new, old) for new, old in moves if old.exists()] + [(dest, src)] + [
         (old, None) for _, old in live if done and old.exists()]
+
+
+def why_it_waits(e: BaseException) -> str:
+    """Why no recording can be transcribed now, when that is what this error says: the next run may do it. Empty when
+    it is about the recording. A model that is missing is the caller's to explain."""
+    import cloud_clients
+    if isinstance(e, cloud_clients.Unavailable):
+        client = " ".join(cloud_clients.client_label(cloud_clients.active("draft")).split()) or "The cloud client"
+        if isinstance(e, cloud_clients.NoReply):
+            return f"{client} can't be reached, so recordings wait in the Inbox. Lectern tries again every 10 minutes."
+        code = re.search(r"failed \((\d{3})\)", str(e))
+        hint = {"401": "Check its API key in Settings → Models.", "403": "Check its API key in Settings → Models.",
+                "402": "Its account needs credit.", "404": "Check its model and address in Settings → Models.",
+                "429": "It had too many requests, or its credit is used up."}.get(code[1] if code else "", "Details are in the log.")
+        return f"{client} takes no recordings now, so they wait in the Inbox. {hint}"
+    cause: BaseException | None = e
+    while cause:
+        if isinstance(cause, OSError) and cause.errno in (errno.ENOSPC, errno.EDQUOT):
+            return DISK_FULL
+        cause = cause.__cause__
+    return ""
+
+
+DISK_FULL = "This Mac's disk is too full to transcribe, so recordings wait in the Inbox."
+WAITED_PATH = CACHES / "meeting-transcriber-waited.json"  # {recording: when a run last had to leave it in the Inbox}
+
+
+def waited_tries() -> dict[str, float]:
+    try:
+        data = json.loads(WAITED_PATH.read_text())
+        return {str(k): float(v) for k, v in data.items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
+def note_waited(src: Path) -> None:
+    """The next run takes the other recordings first. A service can fail to answer because of what is in one of them,
+    and that one must not keep the rest waiting."""
+    kept = {k: v for k, v in waited_tries().items() if (INBOX / k).exists()}
+    _write_cache_json(WAITED_PATH, {**kept, str(src.relative_to(INBOX)): time.time()})
 
 
 def set_aside(src: Path) -> None:
@@ -8209,6 +8249,13 @@ def write_index() -> None:
         log(f"could not write {TRANSCRIPTS / 'index.json'}: {e}")
 
 
+def about_the_client(said: str) -> bool:
+    """Whether this reason names the cloud client that still does the drafts."""
+    import cloud_clients
+    client = " ".join(cloud_clients.client_label(cloud_clients.active("draft")).split())
+    return bool(client) and said.startswith((f"{client} can't be reached", f"{client} takes no recordings now"))
+
+
 def reason_so_far() -> str:
     """Why the last run left recordings in the Inbox. A run that may not transcribe now, on battery or by day, tries
     nothing, so the reason stays as long as recordings wait and the model has not come."""
@@ -8220,7 +8267,7 @@ def reason_so_far() -> str:
     if said.startswith("The speech model is not on this Mac yet"):
         holds = bool(models.download_status(draft_only=True)["missing"])
     else:   # write_status finds out for itself what macOS keeps closed
-        holds = said.startswith("This Mac's disk is too full")
+        holds = said.startswith("This Mac's disk is too full") or about_the_client(said)
     return said if holds and any(p.suffix.lower() in AUDIO_EXTS for p in inbox_entries()) else ""
 
 
@@ -9163,10 +9210,13 @@ def main() -> int:
     stuck: set[Path] = set()  # failed, and could not be moved away: they wait for the next run
     made: list[Path] = []
     no_model: list[Exception] = []
+    waits_for: list[str] = []  # why the rest of the Inbox waits, when that is not a model
 
     def handle(src: Path) -> None:
         try:
             md = process_file(src)
+            if not made and not files and about_the_client(reason_so_far()):
+                write_status()  # it answers again
             made.append(md)
             write_ready("draft", src.name, md)
             if not quiet:
@@ -9175,6 +9225,11 @@ def main() -> int:
             if isinstance(e, ModelUnavailable) and INBOX in src.parents:
                 log(f"{src.name} stays in the Inbox: {e}")
                 no_model.append(e)
+                return
+            if INBOX in src.parents and src.exists() and (why := why_it_waits(e)):
+                log(f"{src.name} stays in the Inbox: {e}")
+                note_waited(src)
+                waits_for.append(why)
                 return
             log(f"FAILED {src.name}: {e}")
             if INBOX in src.parents and src.exists():
@@ -9226,8 +9281,9 @@ def main() -> int:
         return 0
 
     # The last run could not get a model. If it is here now, the reason goes before the first lecture is through.
+    # Whether a cloud client answers again is only known after one.
     try:
-        if "\nblocked " in STATUS_PATH.read_text() and not models.download_status(draft_only=True)["missing"]:
+        if "\nblocked " in STATUS_PATH.read_text() and not about_the_client(reason_so_far()) and not models.download_status(draft_only=True)["missing"]:
             write_status()
     except OSError:
         pass
@@ -9243,17 +9299,23 @@ def main() -> int:
             tried.add(job)
             imported(job.name[:-len(import_transfer.IMPORT_JOB_SUFFIX)], lambda: process_import_job(job))
         targets, wait = pending_files()
-        targets = [src for src in targets if src not in stuck]
+        waited = waited_tries()
+        targets = sorted((src for src in targets if src not in stuck), key=lambda src: waited.get(str(src.relative_to(INBOX)), 0))
         if targets and TRANSCRIBE_WHEN == "overnight":
             awake.hold()
         for src in targets:
             handle(src)
+            if waits_for:  # it is the same for the others. The next run tries again, in 10 minutes
+                write_status(waits_for[0])
+                write_index()
+                hand_over()
+                return 0
             if no_model:  # the next run tries again: every 10 minutes, and when the app has the model
                 code = models._failure_code(no_model[0])
                 why = {models.NO_SPACE: "This Mac's disk is too full to download it.",
                        models.NO_ANSWER: "Lectern needs the internet once to download it."}
                 if code == models.NO_SPACE and not models.download_status(draft_only=True)["missing"]:
-                    write_status("This Mac's disk is too full to transcribe, so recordings wait in the Inbox.")
+                    write_status(DISK_FULL)
                 else:
                     write_status("The speech model is not on this Mac yet, so recordings wait in the Inbox. "
                                  + why.get(code, "It could not be downloaded. Details are in the log."))
