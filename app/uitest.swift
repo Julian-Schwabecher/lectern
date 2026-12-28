@@ -595,7 +595,8 @@ private func uitestPair(_ arg: String) -> (String, String) {
 private func uitestRoots(_ main: NSWindow) -> [NSView] {
     let settings = uitestSettings(main).flatMap { $0.isVisible ? $0 : nil }
     let opened = NSApp.windows.filter { $0 !== main && $0 !== settings && $0.isVisible && $0.styleMask.contains(.titled) }
-    return ([main.attachedSheet] + opened + [settings, main]).compactMap { $0?.contentView }
+    let slot = (main.delegate as? StatusWindow)?.uitestSlot
+    return ([main.attachedSheet] + opened).compactMap { $0?.contentView } + [slot].compactMap { $0 } + [settings, main].compactMap { $0?.contentView }
 }
 
 private func uitestSettings(_ main: NSWindow) -> NSWindow? { (main.delegate as? StatusWindow)?.uitestSettings }

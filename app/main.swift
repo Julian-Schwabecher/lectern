@@ -466,6 +466,16 @@ struct PipelineStatus {
         let when: Date?
         let seconds: Double?
     }
+    /// A file in Failed, and why it is there.
+    struct Failed {
+        let file: URL
+        /// Empty for one that failed before Lectern kept the reason, or that somebody put there.
+        let reason: String
+        static let job = ".lectern-import.json"
+        /// An import of a transcript without sound. It goes by the name Lectern noted for it.
+        var isImport: Bool { file.lastPathComponent.hasSuffix(Self.job) }
+        var name: String { isImport ? String(file.lastPathComponent.dropLast(Self.job.count)) : file.lastPathComponent }
+    }
     /// The lecture a pass is on, from meeting-transcriber.job (draft) or meeting-transcriber-nightly.job.
     struct CurrentJob {
         let kind: String        // draft | accurate
@@ -493,7 +503,7 @@ struct PipelineStatus {
     var inbox = 0, drafts = 0, jobs = 0
     var inboxItems: [Waiting] = []
     var draftItems: [Waiting] = []
-    var failed: [String] = []
+    var failed: [Failed] = []
     var hostDown = false
     var host = ""               // ACCURATE_HOST of the nightly agent; empty = this Mac overnight
     /// When the accurate pass last worked on a draft or was run by hand.
@@ -1113,14 +1123,39 @@ func parseStatusWait(_ text: String) -> (inbox: [PipelineStatus.Waiting], drafts
     return (inbox, accurateOff ? [] : drafts)
 }
 
+/// What the transcriber noted about the files in Failed, by name.
+private func failedNotes() -> [String: Any] {
+    (try? Data(contentsOf: cachesDir.appendingPathComponent("meeting-transcriber-failed.json")))
+        .flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
+}
+
 /// What is in Failed: recordings, and imports of a transcript without sound, which left what Lectern noted for them.
-func failedRecordings() -> [String] {
+func failedRecordings() -> [PipelineStatus.Failed] {
     let dir = meetingsDir.appendingPathComponent("Failed")
     let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-    let job = ".lectern-import.json"
+    let known = failedNotes()
     return names.filter { name in
-        !name.hasPrefix(".") && (recordingFileExts.contains((name as NSString).pathExtension.lowercased()) || name.hasSuffix(job))
-    }.map { $0.hasSuffix(job) ? String($0.dropLast(job.count)) : $0 }.sorted()
+        !name.hasPrefix(".") && (recordingFileExts.contains((name as NSString).pathExtension.lowercased()) || name.hasSuffix(PipelineStatus.Failed.job))
+    }.map { .init(file: dir.appendingPathComponent($0), reason: (known[$0] as? [String: Any])?["reason"] as? String ?? "") }.sorted { $0.name < $1.name }
+}
+
+/// Puts a recording from Failed back in the Inbox, where the next run takes it. The transcriber fetches what lies beside it
+/// in Failed: its marks, class and slides. Returns why that could not be done.
+func retryFailed(_ file: URL) -> String? {
+    // Clicked twice, or a run was quicker.
+    guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+    // In a class's folder in the Inbox it was that class.
+    var folder = inbox
+    if let known = failedNotes()[file.lastPathComponent] as? [String: Any], let was = known["folder"] as? String,
+       !was.split(separator: "/").contains("..") { folder.appendPathComponent(was, isDirectory: true) }
+    let back = folder.appendingPathComponent(file.lastPathComponent)
+    if FileManager.default.fileExists(atPath: back.path) { return "The Inbox already has a recording with this name." }
+    do {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: file, to: back)
+    } catch { return error.localizedDescription }
+    kickDraftAgent()
+    return nil
 }
 
 /// The recordings in the Inbox right now, or nil when the folder can't be read. The status file is

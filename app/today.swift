@@ -22,6 +22,8 @@ enum SlotState {
     case upcoming, onNow, recording
     /// There is a recording of it. The lecture is nil until its transcript is written.
     case recorded(PipelineStatus.Lecture?)
+    /// Its recording could not be transcribed, and lies in Failed under this name.
+    case failed(String)
     case missed
     /// It is over, and from before Lectern was in use here.
     case past
@@ -35,6 +37,7 @@ enum SlotState {
         case .onNow: return "now"
         case .recording: return "recording"
         case .recorded(let x): return "recorded \(x.map { "\($0.json.path)\($0.topic)\($0.isFinal)" } ?? "")"
+        case .failed(let file): return "failed \(file)"
         case .missed: return "missed"
         case .past: return "past"
         case .unknown: return "unknown"
@@ -459,7 +462,7 @@ final class TodayPage: NSObject {
         let missed = owner.scan.missed.filter { Calendar.current.isDate($0.start, equalTo: Date(), toGranularity: .month) && !Calendar.current.isDateInToday($0.start) }
         let next = owner.upcomingSlots().first { !Calendar.current.isDateInToday($0.start) }
         let running = owner.live().recording.isEmpty ? "" : "recording"
-        let key = [running, "\(Calendar.current.startOfDay(for: Date()))", owner.live().message, s.health.joined(), s.failed.joined(), "\(s.inbox) \(missed.count) \(owner.classNames())",
+        let key = [running, "\(Calendar.current.startOfDay(for: Date()))", owner.live().message, s.health.joined(), s.failed.map(\.name).joined(), "\(s.inbox) \(missed.count) \(owner.classNames())",
                    zip(slots, states).map { "\($0)\($1.key)" }.joined(), next.map { "\($0)" } ?? "",
                    s.currentJobs.map { "\($0.name)\($0.stage)\($0.detail)" }.joined(), "\(s.fastRunning)\(s.accurateRunning)\(owner.accurateRunning())",
                    s.lectures.prefix(4).map { "\($0.json.path)\($0.title)\($0.isFinal)" }.joined(),
@@ -524,7 +527,7 @@ final class TodayPage: NSObject {
         }
         if !s.failed.isEmpty {
             card.add(clickableRow(statusRow(s.failed.count == 1 ? "1 recording failed" : "\(s.failed.count) recordings failed",
-                                            s.failed.prefix(2).joined(separator: ", "), busy: false), click: open), separatorInset: 44, minHeight: 46)
+                                            s.failed.prefix(2).map(\.name).joined(separator: ", "), busy: false), click: open), separatorInset: 44, minHeight: 46)
         }
         let message = owner.live().message
         if owner.live().recording.isEmpty, !message.isEmpty { card.add(owner.messageLine(message), separatorInset: 14, minHeight: 36) }
@@ -608,6 +611,10 @@ final class TodayPage: NSObject {
             } else {
                 trailing = label("Recorded, not transcribed yet", size: 12, color: .secondaryLabelColor)
             }
+        case .failed(let file):
+            about = [about, "Transcribing it failed"].filter { !$0.isEmpty }.joined(separator: " · ")
+            trailing = owner.retryButton(file)
+            click = { [weak self] in self?.owner.select(.activity) }   // which says why
         case .missed:
             about = [about, "No recording"].filter { !$0.isEmpty }.joined(separator: " · ")
             let add = glassButton("Add recording…", target: owner, action: #selector(StatusWindow.addMissedClicked(_:)))

@@ -6,7 +6,7 @@ import json
 import re
 import time
 
-from bed import PIPELINE, RUN, Box, case, expect, load_json, same, tone
+from bed import PIPELINE, RUN, Box, Skip, case, expect, load_json, same, tone
 from suites.fastpass import CALC, REC, drop, go, models_here, notices
 from suites.ui import faults
 from suites.windows import (REMOVE_LECTURE, TIMETABLE, behind, card, controls, drive, page, reader, reading, shelf, transcript, uploaded,
@@ -89,15 +89,69 @@ def after_a_kill(box: Box):
 
 @case("jobs", "a-draft-that-failed")
 def failed_draft(box: Box):
-    "When a recording cannot be transcribed, the announcement says so and why, and Activity lists it under Failed."
+    "When a recording cannot be transcribed, the announcement and Activity say so and why. Try again puts it back in the Inbox, and with its marks it becomes a lecture."
     box.plan("fluidaudiocli", {"fail": {"transcribe": "the model is broken"}})
     models_here(box)
-    drop(box)
+    drop(box, marks={"marks": [{"t": 1, "label": "deadline"}]})
     go(box, ok=None)
     told = load_json(box.caches / "meeting-transcriber.ready")
     expect(told["name"] == f"{REC}.m4a" and told.get("failed") and "transcript" not in told, f"the announcement: {told}")
-    lines = page(drive(box, "page Activity", "dump")["dump"], "Failed", "Accurate pass")
-    same(lines, [f"{REC}.m4a", "Moved to Failed", "Failed"], "Failed on Activity")
+    dumps = drive(box, "page Activity", "dump failed", "click Try again", "until 5 For its draft", "dump again")
+    same(page(dumps["failed"], "Failed", "Accurate pass"),
+         [f"{REC}.m4a", "Moved to Failed: fluidaudiocli transcribe failed: the model is broken", "Try again"], "Failed on Activity")
+    expect("Failed" not in page(dumps["again"]), f"Activity still lists it as failed: {page(dumps['again'])}")
+    same((box.files(box.inbox), box.files(box.meetings / "Failed")), ([f"{REC}.m4a"], [f"{REC}.marks.json"]), "the Inbox and Failed after Try again")
+    box.plan("fluidaudiocli", {})
+    go(box)
+    same([m["label"] for m in load_json(box.transcripts / f"Calculus/{REC}.json")["marks"]], ["deadline"], "the marks of the lecture")
+    same(box.files(box.meetings / "Failed"), [], "Failed at the end")
+
+
+@case("jobs", "try-again-beside-another")
+def try_again_taken(box: Box):
+    "Try again does not write over a recording of the same name in the Inbox."
+    box.write("meetings/Inbox/talk.m4a", "the new one")
+    box.write("meetings/Failed/talk.m4a", "the one that failed")
+    dumps = drive(box, "page Activity", "click Try again", "dialog The Inbox already has a recording with this name.", "dump")
+    same(page(dumps["dump"], "Failed", "Accurate pass"), ["talk.m4a", "Moved to Failed", "Try again"], "Failed on Activity, for one that failed before the reason was kept")
+    same([(box.meetings / f"{d}/talk.m4a").read_text() for d in ("Inbox", "Failed")], ["the new one", "the one that failed"], "both files")
+
+
+@case("jobs", "try-again-in-a-class-folder")
+def try_again_folder(box: Box):
+    "A recording that failed in a class's folder in the Inbox goes back there, and becomes a lecture of that class."
+    box.write("meetings/Vocab/Calculus.txt", CALC)
+    box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    box.plan("fluidaudiocli", {"fail": {"transcribe": "the model is broken"}})
+    models_here(box)
+    tone(box.inbox / "Calculus/talk.m4a", 2)
+    env = {"SETTLE_SECONDS": "0", "CLASSIFIER": "rules", "NOTES": "0", "EMBED_BIN": "/usr/bin/false"}
+    box.pipeline(env=env, ok=None)
+    same(box.files(box.meetings / "Failed"), ["talk.m4a"], "Failed")
+    drive(box, "page Activity", "click Try again", "until 5 For its draft")
+    same(box.files(box.inbox), ["Calculus/talk.m4a"], "the Inbox")
+    box.plan("fluidaudiocli", {})
+    box.pipeline(env=env)
+    same(load_json(next((box.transcripts / "Calculus").glob("talk*.json")))["class"], "Calculus", "the class of the lecture")
+
+
+@case("jobs", "class-whose-recording-failed")
+def failed_class(box: Box):
+    "A class whose recording failed says so on Today and in the week, with the reason and Try again there. It does not say that it waits for its transcript."
+    now = dt.datetime.now()
+    if now.hour == 0 and now.minute < 15:
+        raise Skip("the class of this case is over at a quarter past midnight")
+    box.write("meetings/Vocab/Calculus.txt", "@match: Calc, MATH101, Calculus\n")
+    file = f"{now:%Y-%m-%d} 00.05 Calculus.m4a"
+    tone(box.meetings / f"Failed/{file}", 1)
+    box.json("caches/meeting-transcriber-failed.json", {file: {"reason": "no speech recognised", "when": time.time()}})
+    timetable = box.write("timetable.txt", f"{now:%A}\n00:05 - 00:10 MATH101 lecture\n")
+    dumps = drive(box, "page Schedule", f"drop {TIMETABLE} = {timetable}", "until 10 Start of classes", "close", "refresh", "page Today", "until 5 Transcribing it failed", "dump today",
+                  "page Schedule", f"click Calculus, {now:%A} 00:05", "until 5 no speech recognised", "dump week", "page Today", "click Try again", "until 5 Recorded, not transcribed yet", "dump again")
+    expect("Try again" in page(dumps["today"]) and "Recorded, not transcribed yet" not in page(dumps["today"]), page(dumps["today"]))
+    said = [line for w in dumps["week"]["windows"] for line in w["text"].splitlines()]
+    expect({"Recorded, but not transcribed: it failed", "no speech recognised", "Try again"} <= {line.strip() for line in said}, f"the class in the week: {said}")
+    same((box.files(box.inbox), "Transcribing it failed" in page(dumps["again"])), ([file], False), "the Inbox, and whether Today still says that it failed")
 
 
 CARD = "Draft transcript ready"

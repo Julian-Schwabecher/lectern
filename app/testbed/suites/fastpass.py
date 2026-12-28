@@ -969,6 +969,8 @@ for name, fast, plan, why, *part in (("model-breaks", "v2", {"fail": {"transcrib
         same((load_json(box.transcripts / "index.json")["lectures"], status(box), box.calls("launchctl")), ([], ["accurate off"], []),
              "the catalog, what the watchdog reads, and the accurate pass")
         same({f: (box.meetings / "Failed" / f).read_bytes() for f in beside}, beside, "the files in Failed")
+        same({f: d["reason"] for f, d in load_json(box.caches / "meeting-transcriber-failed.json").items()},
+             {f"{REC}.m4a": why.replace("\\n", " ").replace('\\"', '"')}, "the reason Activity shows")
         for f in (box.meetings / "Failed").iterdir():
             if all_of_it or f.name == f"{REC}.m4a":
                 f.rename(box.inbox / f.name)

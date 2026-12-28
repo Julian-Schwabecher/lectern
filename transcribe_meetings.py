@@ -4028,7 +4028,34 @@ def note_waited(src: Path) -> None:
     _write_cache_json(WAITED_PATH, {**kept, str(src.relative_to(INBOX)): time.time()})
 
 
-def set_aside(src: Path) -> None:
+def forget_waited(name: str) -> None:
+    """This recording waits no longer."""
+    known = waited_tries()
+    if known.pop(name, None) is None:
+        return
+    if known:
+        _write_cache_json(WAITED_PATH, known)
+    else:
+        with contextlib.suppress(OSError):
+            WAITED_PATH.unlink(missing_ok=True)
+
+
+FAILED_PATH = CACHES / "meeting-transcriber-failed.json"  # {name in Failed: {"reason", "when"}}, for Activity
+
+
+def note_failed(dest: Path, e: BaseException, folder: str = "") -> None:
+    """Why a file is in Failed, and in which folder of the Inbox it was, which can be its class. Of a long error the first line says what failed, and the last one why."""
+    said = [line for raw in str(e).splitlines() if (line := " ".join(raw.split()))] or [type(e).__name__]
+    why = " ".join(said if len(said) < 3 else (said[0], said[-1]))
+    try:
+        known = json.loads(FAILED_PATH.read_text())
+        known = {k: v for k, v in known.items() if (FAILED / k).exists()}
+    except (OSError, ValueError, AttributeError):
+        known = {}
+    _write_cache_json(FAILED_PATH, {**known, dest.name: {"reason": why[:300], "when": time.time(), **({"folder": folder} if folder else {})}})
+
+
+def set_aside(src: Path, e: BaseException) -> None:
     """Move a recording that could not be transcribed to Failed, with the transcript another app made of it.
     Where even that fails it stays in the Inbox."""
     try:
@@ -4045,9 +4072,10 @@ def set_aside(src: Path) -> None:
             save(*moves)
         except OSError:  # no room to write down what is about to move. Moving itself takes none
             swap([[old, new] for new, old in moves])
+        note_failed(dest, e, "" if src.parent == INBOX else str(src.parent.relative_to(INBOX)))
         move_slides(src, dest)
-    except OSError as e:
-        log(f"could not move {src.name} to Failed: {e}")
+    except OSError as stuck:
+        log(f"could not move {src.name} to Failed: {stuck}")
 
 
 def take_back(src: Path) -> None:
@@ -5174,7 +5202,7 @@ def process_import_job(job: Path) -> Path | None:
             if not transcript.is_file():
                 raise RuntimeError(f"{transcript.name} is not there any more")
             md = process_text_import(transcript, summary, data.get("title"), data.get("source") or "auto", extras, job)
-        except Exception:
+        except Exception as why:
             if being_saved(job):  # the next run finishes it
                 raise
             try:
@@ -5184,7 +5212,9 @@ def process_import_job(job: Path) -> Path | None:
                         shutil.move(p, unique_dest(FAILED, p.name))
                 name, end = job.name[:-len(import_transfer.IMPORT_JOB_SUFFIX)], import_transfer.IMPORT_JOB_SUFFIX
                 FAILED.mkdir(parents=True, exist_ok=True)
-                job.replace(next(p for p in (FAILED / f"{name}{n}{end}" for n in ("", *(f" ({k})" for k in range(2, 9999)))) if not p.exists()))
+                dest = next(p for p in (FAILED / f"{name}{n}{end}" for n in ("", *(f" ({k})" for k in range(2, 9999)))) if not p.exists())
+                job.replace(dest)
+                note_failed(dest, why)
             except OSError as e:
                 log(f"could not move {job.name} to Failed: {e}")
             raise
@@ -9233,7 +9263,7 @@ def main() -> int:
                 return
             log(f"FAILED {src.name}: {e}")
             if INBOX in src.parents and src.exists():
-                set_aside(src)
+                set_aside(src, e)
                 if src.exists():
                     stuck.add(src)
             write_ready("draft", src.name, failed=str(e)[:120])
