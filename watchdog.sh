@@ -5,7 +5,8 @@
 #   - that the fast pass still finishes runs (it rewrites a status file each time),
 #   - what the transcriber says stops it: macOS keeps it out of the folder, or its model is missing,
 #   - that a pass that is running still gets somewhere (it rewrites a job file at each step),
-#   - recordings that sat in Meetings/Inbox for over STUCK_MINUTES (default 120),
+#   - recordings that sat in Meetings/Inbox for over STUCK_MINUTES (default 120).
+#     A status line "overnight" means they are only transcribed at night, so each one gets a day more,
 #   - lectures (2 min or longer) still a fast draft after DRAFT_DAYS (default 3) days.
 #     A status line "accurate off" means that pass was turned off, so a draft is not late.
 #     "accurate on NAME" is the cloud client it runs on, which needs no night and no power.
@@ -165,12 +166,14 @@ fi
 
 # 3. and 4. From the status file: recordings the last run left in the Inbox that had already
 #    waited STUCK_MINUTES by then, and drafts the accurate pass hasn't replaced in DRAFT_DAYS.
-stuck=0 oldest=0 old_drafts=0 accurate= client=
+stuck=0 oldest=0 old_drafts=0 accurate= client= patience=$(( STUCK_MINUTES * 60 ))
 if (( written )); then
   while read -r kind t rest; do
     case $kind in
+      overnight)  # above the recordings. After a day and STUCK_MINUTES a whole night has gone by.
+        (( patience += 86400 )) ;;
       inbox)
-        (( written - t > STUCK_MINUTES * 60 )) || continue
+        (( written - t > patience )) || continue
         (( stuck += 1 ))
         (( oldest == 0 || t < oldest )) && oldest=$t ;;
       draft)

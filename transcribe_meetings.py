@@ -8226,7 +8226,7 @@ def write_status(blocked: str = "") -> None:
     Drive): what still sits in the Inbox and which transcripts are still drafts. Lines are
     "inbox <arrived> <name>" and "draft <written> <seconds of audio> <name>", times in epoch
     seconds. The importer keeps each memo's own dates, so arrival is the inode change time.
-    "blocked <sentence>" says why nothing can be transcribed right now."""
+    "blocked <sentence>" says why nothing can be transcribed right now, and "overnight" that recordings wait for the night."""
     try:
         lines = [f"# {datetime.now():%Y-%m-%d %H:%M:%S} transcribe_meetings.py, read by watchdog.sh"]
         try:
@@ -8241,6 +8241,8 @@ def write_status(blocked: str = "") -> None:
                        f"Full Disk Access, click +, press Command-Shift-G, paste {python}, press Return and click Open.")
         if blocked:
             lines.append(f"blocked {blocked}")
+        if TRANSCRIBE_WHEN == "overnight":
+            lines.append("overnight")
         for p in candidates:
             name = p.name[1:-len(".icloud")] if p.name.startswith(".") and p.name.endswith(".icloud") \
                 else p.name

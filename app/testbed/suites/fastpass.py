@@ -815,7 +815,8 @@ for name, runs, ac, env in (("soon-on-battery", True, False, {"TRANSCRIBE_WHEN":
             same(tree(box), sorted([f"Processed/Calculus/{REC}.m4a", *made(f"Calculus/{REC}")]), "the Meetings folder")
         else:
             same(tree(box), [f"Inbox/{REC}.m4a", "Transcripts/index.json"], "the Meetings folder")
-            same(status(box), [f"inbox {(box.inbox / f'{REC}.m4a').stat().st_ctime:.0f} {REC}.m4a", "accurate off"], "what the watchdog reads")
+            night = ["overnight"] if env["TRANSCRIBE_WHEN"] == "overnight" else []
+            same(status(box), [*night, f"inbox {(box.inbox / f'{REC}.m4a').stat().st_ctime:.0f} {REC}.m4a", "accurate off"], "what the watchdog reads")
         same((len(box.calls("fluidaudiocli")) > 0, len(notices(box))), (runs, int(runs)), "models used, notifications")
 
 
