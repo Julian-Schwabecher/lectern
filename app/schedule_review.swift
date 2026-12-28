@@ -60,7 +60,7 @@ private func weekdayShort(_ day: Int) -> String {
 /// The days from the first weekday that has a class through the last, and the times down the side.
 /// Days in between stay, empty, so a Monday and a Thursday still read as one week.
 private func weekLayout(_ slots: [ClassSlot]) -> (days: [Int], times: [String], at: [Int: [String: [WeekMeeting]]]) {
-    let cal = Calendar.current
+    let cal = localCalendar
     var at: [Int: [String: [WeekMeeting]]] = [:]
     var timeSeen: [String] = []
     for s in slots.sorted(by: { $0.start < $1.start }) {
@@ -356,10 +356,10 @@ final class ScheduleReviewWindow: NSObject {
     }
 
     private func termRows() -> NSView {
-        let today = Calendar.current.startOfDay(for: Date())
+        let today = localCalendar.startOfDay(for: Date())
         let start = dayRow(title: "Start of classes", day: firstDay, checkID: "startDayCheck", pickerID: "startDayPicker",
                            fallback: today, minimum: nil)
-        let endFallback = Calendar.current.date(byAdding: .month, value: 3, to: today) ?? today
+        let endFallback = localCalendar.date(byAdding: .month, value: 3, to: today) ?? today
         let endMin = firstDay ?? today
         let end = dayRow(title: "End of classes", day: lastDay, checkID: "endDayCheck", pickerID: "endDayPicker",
                          fallback: endFallback, minimum: endMin)
@@ -416,7 +416,7 @@ final class ScheduleReviewWindow: NSObject {
         let picker = box.subviews.compactMap { $0 as? NSStackView }.flatMap(\.views).compactMap { $0 as? NSDatePicker }
             .first { $0.identifier?.rawValue == pickerID }
         guard check?.state == .on, let picker else { return nil }
-        return Calendar.current.startOfDay(for: picker.dateValue)
+        return localCalendar.startOfDay(for: picker.dateValue)
     }
 
     /// Correct one class: a course code and a start time, or nil to take it out. Of two classes in a cell it is the first, which the dialog

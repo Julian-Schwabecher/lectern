@@ -43,7 +43,7 @@ struct ScheduleCorrection: Codable, Equatable {
 
 /// A class as it repeats: weekday, start, course and kind, "5 14:00 MATH101 lecture".
 func weeklyKey(_ s: ClassSlot) -> String {
-    "\(Calendar.current.component(.weekday, from: s.start)) \(stamp(s.start, "HH:mm")) \(s.course.filter { !$0.isWhitespace }) \(s.kind)"
+    "\(localCalendar.component(.weekday, from: s.start)) \(stamp(s.start, "HH:mm")) \(s.course.filter { !$0.isWhitespace }) \(s.kind)"
 }
 
 private func plainName(_ name: String) -> String { plainCourseCode(name.uppercased().filter { !$0.isWhitespace }) }
@@ -557,8 +557,8 @@ func slotEnd(on day: Date, range: String, start: Date) -> Date? {
     guard let t = endTime(in: range) ?? endTime(in: range.replacingOccurrences(of: "–", with: "-")),
           var end = atTime(day, t) else { return nil }
     // "5:00-7:00" starts at 17:00 here, so its end is the evening too, not the next morning.
-    if end <= start, t.h < 12, let evening = Calendar.current.date(byAdding: .hour, value: 12, to: end), evening > start { return evening }
-    if end <= start, let next = Calendar.current.date(byAdding: .day, value: 1, to: end) { end = next }
+    if end <= start, t.h < 12, let evening = localCalendar.date(byAdding: .hour, value: 12, to: end), evening > start { return evening }
+    if end <= start, let next = localCalendar.date(byAdding: .day, value: 1, to: end) { end = next }
     return end
 }
 
@@ -577,7 +577,7 @@ private func monthNumber(_ name: String) -> Int? {
 /// A calendar day from a date written on the line. With no year, a date well before `from` is next year
 /// (the December → January case parseSchedule already handles).
 private func explicitDate(in line: String, from start: Date) -> Date? {
-    let cal = Calendar.current
+    let cal = localCalendar
     func day(year: Int?, month: Int, day: Int, yearWritten: Bool) -> Date? {
         guard (1...12).contains(month), (1...31).contains(day) else { return nil }
         var y = year ?? cal.component(.year, from: start)
@@ -666,7 +666,7 @@ private func lineDates(_ line: String, from start: Date, days: [(range: NSRange,
     func date(_ place: NSRange, atMost days: Double? = nil) -> Date? {
         let written = ns.substring(with: place)
         guard let day = explicitDate(in: written, from: start), let days, !has(written, #"\d{4}|/\d+/"#), day > start.addingTimeInterval(days * 86_400) else { return explicitDate(in: written, from: start) }
-        return Calendar.current.date(byAdding: .year, value: -1, to: day)
+        return localCalendar.date(byAdding: .year, value: -1, to: day)
     }
     // "15/09/2026, 29/09/2026, 13/10/2026" are three days, and two can be the first and the last of a term.
     if places.count > 2, zip(places, places.dropFirst()).allSatisfy({ has(between($0, $1), #"(?i)^\s*(?:[,;&]|and)\s*$"#) }) { return .days(places.compactMap { date($0) }) }
@@ -675,7 +675,7 @@ private func lineDates(_ line: String, from start: Date, days: [(range: NSRange,
     for i in places.indices.dropLast() where i >= next && has(between(places[i], places[i + 1]), #"(?i)^[\s"|,;:()-]*(?:(?:to|until|till|through|thru|(?:(?:class|course|term) )?ends?|end date)\b[\s"|,;:-]*)?$"#) {
         // After the first two only what is written as a range is one.
         guard let last = date(places[i + 1]), var first = date(places[i]), terms.isEmpty || has(between(places[i], places[i + 1]), #"^\s*-\s*$"#) else { continue }
-        if first > last, !has(ns.substring(with: places[i]), #"\d{4}|/\d+/"#), let before = Calendar.current.date(byAdding: .year, value: -1, to: first) { first = before }
+        if first > last, !has(ns.substring(with: places[i]), #"\d{4}|/\d+/"#), let before = localCalendar.date(byAdding: .year, value: -1, to: first) { first = before }
         if first >= last { return .days([first]) }
         terms.append((first, last))
         next = i + 2
@@ -1015,12 +1015,12 @@ private func meeting(in line: String, title: String? = nil, nicknames: [Nickname
 
 /// What begins before this is in the next 14 days.
 func inTwoWeeks(_ now: Date = Date()) -> Date {
-    let day = Calendar.current.startOfDay(for: now)
-    return Calendar.current.date(byAdding: .day, value: 14, to: day) ?? day.addingTimeInterval(14 * 86_400)
+    let day = localCalendar.startOfDay(for: now)
+    return localCalendar.date(byAdding: .day, value: 14, to: day) ?? day.addingTimeInterval(14 * 86_400)
 }
 
 private func scheduleWindow(from start: Date, until lastDay: Date? = nil) -> (begin: Date, end: Date) {
-    let cal = Calendar.current
+    let cal = localCalendar
     let begin = cal.startOfDay(for: start).addingTimeInterval(-reminderUntil)
     var end = inTwoWeeks(start)
     if let lastDay {
@@ -1049,11 +1049,11 @@ private func dedupe(_ slots: [ClassSlot]) -> [ClassSlot] {
 }
 
 private func atTime(_ day: Date, _ t: (h: Int, m: Int)) -> Date? {
-    Calendar.current.date(bySettingHour: t.h, minute: t.m, second: 0, of: day)
+    localCalendar.date(bySettingHour: t.h, minute: t.m, second: 0, of: day)
 }
 
 private func occurrences(weekday: Int, time: (h: Int, m: Int), from start: Date, until lastDay: Date? = nil) -> [Date] {
-    let cal = Calendar.current
+    let cal = localCalendar
     let w = scheduleWindow(from: start, until: lastDay)
     var day = cal.startOfDay(for: start)
     var out: [Date] = []
@@ -1242,7 +1242,7 @@ private func oneLineEach(_ text: String, from start: Date, nicknames: [Nickname]
     func named(_ line: String) -> Bool { classMeeting(title: titleWords(line), nicknames: nicknames) != nil }
     let code = #"[A-Za-z]+[ -]?\d+[A-Z]?"#
     var rooms: Set<String> = []
-    let year = Calendar.current.component(.year, from: start)
+    let year = localCalendar.component(.year, from: start)
     for i in rows.indices {
         guard let time = rows[i].time else {
             // "FA26 Schedule" and "SY2026" stand over a list, and are no class of it.
@@ -1503,7 +1503,7 @@ private func oneLineEach(_ text: String, from start: Date, nicknames: [Nickname]
         let marks = rows[(i + 1)...].filter { [.course, .time, .days].contains($0.part) }, headings = marks.filter { $0.part == .days }.map { weekdaySpans($0.line).flatMap(\.days) }
         guard marks.first?.part == .days, zip(marks, marks.dropFirst()).contains(where: { $0.part == .course && $1.part == .time && $1.days == 0 })
                 || headings.count > 2 && headings.allSatisfy({ $0.count == 1 }) && zip(headings, headings.dropFirst()).allSatisfy({ $0[0] < $1[0] }) else { return false }
-        let year = Calendar.current.component(.year, from: start), others = rows[(i + 1)...].filter { $0.part == .course && !$0.bare }
+        let year = localCalendar.component(.year, from: start), others = rows[(i + 1)...].filter { $0.part == .course && !$0.bare }
         if let ends = firstMatch(#"\d{4}$"#, course.code).flatMap({ Int($0[0]) }), (year...year + 6).contains(ends) { return true }
         return !subject(course) && others.count > 1 && others.allSatisfy { row in
             row.course.map { has((row.line as NSString).substring(from: NSMaxRange($0.range)), "[A-Za-z]{3}") } == true
@@ -1720,7 +1720,7 @@ private func oneLineEach(_ text: String, from start: Date, nicknames: [Nickname]
             if over.count > 1, let at = over.lastIndex(where: hasDate) {
                 // "Monday", then "14 Sept", or the other way round. "Mon, Sep 14" over "Tue, Sep 15" had nothing on, and one date over a week says when the page
                 // was printed.
-                let named = at + 2 == over.count ? weekdaySpans(over[at + 1].line).flatMap(\.days) : [], day = explicitDate(in: over[at].line, from: start).map { Calendar.current.component(.weekday, from: $0) }
+                let named = at + 2 == over.count ? weekdaySpans(over[at + 1].line).flatMap(\.days) : [], day = explicitDate(in: over[at].line, from: start).map { localCalendar.component(.weekday, from: $0) }
                 if at + 1 == over.count || isByDate && named.count == 1 && (named.first == day || rows.filter(hasDate).count > 1) { over = [over[at]] } else { over.removeFirst(at + 1) }
             }
             // Each day has its heading, and nothing is on at the ones before this.
@@ -2005,7 +2005,7 @@ private func parseLoose(_ text: String, from start: Date, nicknames: [Nickname],
             // "MWF 08/24/2026 - 12/11/2026": every week of the term.
             let last = terms.contains { $0.last == nil } ? nil : terms.compactMap(\.last).max()
             when = weekly.flatMap { occurrences(weekday: $0, time: time, from: start, until: [last, lastDay].compactMap { $0 }.min()) }.filter { day in
-                terms.contains { ($0.first ?? .distantPast) <= day && day < ($0.last.flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) } ?? .distantFuture) }
+                terms.contains { ($0.first ?? .distantPast) <= day && day < ($0.last.flatMap { localCalendar.date(byAdding: .day, value: 1, to: $0) } ?? .distantFuture) }
             }
         case .terms(let terms) where terms.contains { $0.first != nil }:
             when = terms.prefix(1).compactMap { $0.first.flatMap { atTime($0, time) } }
@@ -2212,7 +2212,7 @@ private func withoutStrangers(_ slots: [ClassSlot], _ unsure: [Unsure]) -> [Clas
     for (course, found) in Dictionary(grouping: unsure, by: \.course) {
         let number = String(course.drop { $0.isLetter })
         let odd = !subjects.contains(String(course.prefix { $0.isLetter })) && found.contains {
-            number == stamp($0.start, "HHmm") || !$0.repeats && abs((Int(number) ?? 0) - Calendar.current.component(.year, from: $0.start)) < 2
+            number == stamp($0.start, "HHmm") || !$0.repeats && abs((Int(number) ?? 0) - localCalendar.component(.year, from: $0.start)) < 2
         }
         if odd || (found.count == 1 && !found[0].repeats) { for event in found { strangers.insert(integersIn: event.slots) } }
     }
@@ -2764,7 +2764,7 @@ func readingOrder(_ items: [OcrBox]) -> String {
 /// so a timetable imported before term shows the first classes.
 func scheduleAnchor(_ now: Date, start firstDay: Date?) -> Date {
     guard let firstDay else { return now }
-    let cal = Calendar.current
+    let cal = localCalendar
     let first = cal.startOfDay(for: firstDay)
     return first > cal.startOfDay(for: now) ? first : now
 }
@@ -2912,10 +2912,10 @@ private func corrected(_ lectures: [ClassSlot], of text: String, by corrections:
     }
     for change in corrections {
         // On a journey the lectures of a calendar are at other hours, and those of a line at the same ones.
-        var cal = Calendar.current
+        var cal = localCalendar
         if let zone = change.zone.flatMap({ TimeZone(identifier: $0) }), zone != cal.timeZone, ownHours { cal.timeZone = zone }
         func there(_ day: DateComponents, _ clock: Date) -> Date? {
-            let time = Calendar.current.dateComponents([.hour, .minute], from: clock)
+            let time = localCalendar.dateComponents([.hour, .minute], from: clock)
             return cal.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: time.hour, minute: time.minute))
         }
         /// What the line says, also when its class has another name by now.
@@ -2928,9 +2928,9 @@ private func corrected(_ lectures: [ClassSlot], of text: String, by corrections:
             return []
         }
         guard let wrong = change.wrong?.split(separator: " ").map(String.init), wrong.count == 4 else {
-            let first = change.first.flatMap(scheduleDay), end = change.last.flatMap(scheduleDay).flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) }
+            let first = change.first.flatMap(scheduleDay), end = change.last.flatMap(scheduleDay).flatMap { localCalendar.date(byAdding: .day, value: 1, to: $0) }
             out += says(change.newNames ?? []).filter { r in first.map { r.start >= $0 } != false && end.map { r.start < $0 } != false }.compactMap { r in
-                there(Calendar.current.dateComponents([.year, .month, .day], from: r.start), r.start)
+                there(localCalendar.dateComponents([.year, .month, .day], from: r.start), r.start)
                     .map { ClassSlot(start: $0, course: r.course, kind: r.kind, room: r.room, className: r.className, end: r.end) }
             }
             continue
@@ -2979,7 +2979,7 @@ private func hasOwnHours(_ text: String) -> Bool {
 /// The last lecture of a timetable that has none to come, if it was within half a year.
 func lastLecture(in text: String, before now: Date, nicknames: [Nickname], classes: [String: String]) -> Date? {
     for weeks in 1...13 {
-        guard let from = Calendar.current.date(byAdding: .day, value: -14 * weeks, to: now) else { return nil }
+        guard let from = localCalendar.date(byAdding: .day, value: -14 * weeks, to: now) else { return nil }
         let dates = parseUploadedSchedule(text, from: from, nicknames: nicknames, classes: classes).filter { !$0.isEvent }.map(\.start)
         if let last = dates.max(), last < now { return last }
     }
@@ -2989,7 +2989,7 @@ func lastLecture(in text: String, before now: Date, nicknames: [Nickname], class
 /// The days between which a lecture that was added by hand takes place: those of the timetable's own lectures. nil when these have no end
 /// within a year, as in a weekly timetable.
 func addedTerm(_ text: String, now: Date, nicknames: [Nickname], classes: [String: String]) -> (first: Date, last: Date)? {
-    let cal = Calendar.current
+    let cal = localCalendar
     func lectures(_ from: Date) -> [Date] {
         parseUploadedSchedule(text, from: from, nicknames: nicknames, classes: classes).filter { !$0.isEvent }.map(\.start)
     }
@@ -3012,7 +3012,7 @@ func uploadedScheduleSlots(_ text: String, from start: Date, nicknames: [Nicknam
 }
 
 private func firstSlots(_ text: String, grid: String?, from start: Date, nicknames: [Nickname], classes: [String: String], until lastDay: Date? = nil, since firstDay: Date? = nil, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
-    let cal = Calendar.current
+    let cal = localCalendar
     func read(_ day: Date, since firstDay: Date?) -> [ClassSlot] {
         parseUpload(text, grid: grid, from: day, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
     }
@@ -3172,7 +3172,7 @@ func scheduleDay(_ s: String) -> Date? {
     f.locale = Locale(identifier: "en_US_POSIX")
     f.timeZone = TimeZone.current
     f.dateFormat = "yyyy-MM-dd"
-    return f.date(from: s).map { Calendar.current.startOfDay(for: $0) }
+    return f.date(from: s).map { localCalendar.startOfDay(for: $0) }
 }
 
 func scheduleDayString(_ d: Date) -> String {

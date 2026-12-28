@@ -1,5 +1,8 @@
 """Recording, end to end, with a sound file in place of the microphone: what was heard is what is saved."""
 import datetime as dt
+import os
+import re
+import signal
 import subprocess
 
 from bed import Box, case, clip, expect, ffmpeg, lecture_cases, load_json, same, tone
@@ -33,6 +36,13 @@ def flow(box: Box, sound, *args, cls="Calculus", ok=True, **kw) -> dict:
     return load_json(box.out / "flow.json")
 
 
+def clicked(box: Box, *steps, **env) -> list[str]:
+    """Click through the window of the next start. Gives the lines of the page at `dump`."""
+    from suites.windows import drive, page
+    dumps = drive(box, *steps, env=env)
+    return page(dumps["dump"]) if dumps else []
+
+
 def recorded(box: Box, spec: dict):
     """The saved recording has the clip's length and its sound, and its sidecars say what class it was."""
     sound = clip(spec["id"])
@@ -59,9 +69,65 @@ for spec in lecture_cases():
 @case("flow", "lid-closes")
 def lid_closes(box: Box):
     "Closing the lid ends the recording, keeps what was heard, and says why."
-    report = flow(box, tone(box.root / "tone.wav", 15), ok=None, LECTERN_TEST_LID="closed")
-    expect("lid" in report["status"], f"status: {report['status']}")
-    expect(0.3 < report["savedSeconds"] < 6, f"{report['savedSeconds']:.1f} s were saved")
+    lid = box.write("lid", "open")
+    clicked(box, "page Today", "open-window", "record", "wait 2500", f"shell echo closed > '{lid}'", "until 5 stopped because the lid was closed", "menu",
+            LECTERN_FILE_MIC=tone(box.root / "tone.wav", 15), LECTERN_TEST_LID=lid)
+    saved = [f for f in box.files(box.inbox) if f.endswith(".m4a")]
+    same(len(saved), 1, "recordings in the Inbox")
+    expect(1.5 < len(loudness(box.inbox / saved[0])) / 20 < 8, f"{len(loudness(box.inbox / saved[0])) / 20:.1f} s were saved")
+
+
+@case("flow", "lid-opens-again", timeout=90)
+def lid_opens(box: Box):
+    "When the lid is opened again during the class, Lectern offers to record the rest under the same class. Once, and not after Not now."
+    from suites.windows import drive, morning, notes, read_classes, timetable
+    lid = box.write("lid", "open")
+    shut, up = f"shell echo closed > '{lid}'", f"shell echo open > '{lid}'"
+    start = morning()[1] - dt.timedelta(minutes=12)
+    with timetable(box, f"0, {start:%H:%M}–{start + dt.timedelta(hours=1):%H:%M} · class · MATH101 lecture L1 · Calculus · Hall 1") as (env, _):
+        env |= {"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 40), "LECTERN_TEST_LID": lid}
+        cut = ["wait 1200", shut, "until 5 stopped because the lid was closed", "remind"]
+        drive(box, *read_classes(box), "page Today", "open-window", "remind Record", *cut, up, "remind Record", *cut, up, "remind Not now", "remind", env=env)
+    said = notes(box, "remind")
+    asked = re.sub(r"at \d\d:\d\d", "at --:--", said[2])
+    same(asked, "Record the rest of Calculus? | Stopped at --:-- because the lid was closed | Not now | Record", "the offer")
+    same([bool(s) for s in said], [True, False, True, False, True, False], "when it asks")
+    saved = [f for f in box.files(box.inbox) if f.endswith(".m4a")]
+    same([f[17:].split(" (")[0].removesuffix(".m4a") for f in saved], ["Calculus"] * 2, "recordings")
+    slots = [load_json(p) for p in box.inbox.glob("*.slot.json")]
+    same([s["course"] for s in slots] + [len({s["scheduled_start"] for s in slots})], ["MATH101", "MATH101", 1], "both belong to the same class")
+
+
+@case("flow", "rest-is-offered-beside-another-class", timeout=60)
+def rest_and_another(box: Box):
+    "The reminder of another class that was already on does not take the place of the offer to record the rest."
+    from suites.windows import drive, morning, notes, read_classes, timetable
+    lid = box.write("lid", "open")
+    start = morning()[1] - dt.timedelta(minutes=12)
+    on = f"0, {start:%H:%M}–{start + dt.timedelta(hours=1):%H:%M} · class ·"
+    with timetable(box, f"{on} MATH101 lecture L1 · Calculus · Hall 1", f"{on} PHYS110 lecture L1 · Physics · Lab 2") as (env, _):
+        env |= {"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 40), "LECTERN_TEST_LID": lid}
+        drive(box, *read_classes(box), "page Today", "open-window", "remind Record", "wait 1200", f"shell echo closed > '{lid}'",
+              "until 5 stopped because the lid was closed", f"shell echo open > '{lid}'", "remind", "remind Not now", "remind", env=env)
+    same([s.split("?")[0] for s in notes(box, "remind")],
+         ["Record the MATH101 lecture", "Record the rest of Calculus", "Record the rest of Calculus", "Record the PHYS110 lecture"], "what it asks")
+
+
+@case("flow", "lid-and-another-microphone")
+def lid_usb(box: Box):
+    "With the lid closed a USB microphone starts and goes on; the one in the Mac is refused, with the reason."
+    lid = box.write("lid", "open")
+    sound = tone(box.root / "tone.wav", 30)
+    clicked(box, "page Today", "open-window", "record", "wait 1200", f"shell echo closed > '{lid}'", "wait 2500", "stop", "until 10 transcribing in the background",
+            "refute the lid was closed", "wait 1100", "record", "wait 1500", "stop", "until 10 transcribing in the background",
+            LECTERN_FILE_MIC=sound, LECTERN_TEST_LID=lid, LECTERN_TEST_INPUT="usb")
+    saved = [f for f in box.files(box.inbox) if f.endswith(".m4a")]
+    same(len(saved), 2, "recordings in the Inbox")
+    expect(max(len(loudness(box.inbox / f)) for f in saved) / 20 > 3, "the recording ended with the lid")
+    clicked(box, "page Today", "open-window", "click Record", "until 5 The lid is closed, and that switches off this Mac's own microphone", "refute Stop & save",
+            "menu Lid closed: no microphone", LECTERN_FILE_MIC=sound, LECTERN_TEST_LID=lid)
+    same(len([f for f in box.files(box.inbox) if f.endswith((".m4a", ".caf"))]), 2, "recordings after the refusal")
+    same([f for f in box.files(box.work) if f.startswith("meeting-")], [], "what is left in the work folder")
 
 
 @case("flow", "crash-keeps-audio")
@@ -76,9 +142,84 @@ def crash(box: Box):
     expect(len(heard) >= 40 and min(heard[5:35]) > 0.01, f"{len(heard) / 20:.1f} s can be read back")
     marks = part.with_suffix(".marks.json")
     same([m["label"] for m in load_json(marks)["marks"]] if marks.exists() else [], ["this matters"], "marks beside the audio")
-    from suites.ui import click_through
-    said = load_json(click_through(box, {"next": ["page Today", "dump"]})["next"]["folder"] / "dump.dump.json")["windows"][0]["text"]
-    expect("unsaved recording" in said, "Today does not mention the unsaved recording")
+    ticket = load_json(part.with_suffix(".ticket.json"))
+    same((ticket["name"], ticket["slot"]["course"], ticket["stopped"]), ("Calculus", "MATH101", False), "what is written down about the recording")
+    named = f"{dt.datetime.fromtimestamp(ticket['startedAt'] + 978_307_200):%Y-%m-%d %H.%M} Calculus"
+    part.with_name(part.stem + ".slides").mkdir()
+    box.write(f"work/{part.stem}.slides/Lecture 9.pdf", "%PDF-1.4 the slides")
+    box.json(f"work/{part.stem}.slides.json", {"decks": [{"file": "Lecture 9.pdf"}]})
+    said = clicked(box, "page Today", "open-window", "sees Lectern was cut off while it recorded", "dump", "menu Unsaved recordings…", "click Save", "until 20 transcribing in the background",
+                   "refute Not saved yet")
+    expect(any(line.startswith("Calculus, ") for line in said), f"the recording is not on Today by its class: {said}")
+    same(sorted(f for f in box.files(box.inbox) if not f.endswith(".ready")),
+         sorted([f"{named}.m4a", f"{named}.capture.json", f"{named}.marks.json", f"{named}.slot.json", f"{named}.slides.json", f"{named}.slides/Lecture 9.pdf"]),
+         "the Inbox")
+    expect((box.inbox / f"{named}.m4a.ready").exists(), "no .ready marker")
+    same([m["label"] for m in load_json(box.inbox / f"{named}.marks.json")["marks"]], ["this matters"], "marks beside the saved recording")
+    same(load_json(box.inbox / f"{named}.slot.json")["course"], "MATH101", "class beside the saved recording")
+    expect(abs(len(loudness(box.inbox / f"{named}.m4a")) - len(heard)) <= 4, "the saved recording is shorter than what was there")
+    same([f for f in box.files(box.work) if f.startswith("meeting-")], [], "what is left in the work folder")
+
+
+@case("flow", "failed-save-is-tried-again")
+def failed_save(box: Box):
+    "A recording that cannot be saved stays on Today with its marks and class until a later try works, also after a restart."
+    sound = tone(box.root / "tone.wav", 30)
+    steps = ["page Today", "open-window", "record", "mark deadline", "wait 1500", "swap", "stop", "until 20 Could not save", "sees Try again", "click Try again",
+             "until 20 Could not save", "sees Try again", "swap", "click Try again", "until 20 transcribing in the background", "refute Try again"]
+    away = box.root / "unplugged"
+    # A file where the Inbox was: nothing can be written there. Then the folder is back.
+    turns = iter([f"shell mv '{box.inbox}' '{away}' && touch '{box.inbox}'", f"shell rm '{box.inbox}' && mv '{away}' '{box.inbox}'"] * 2)
+    steps = [next(turns) if s == "swap" else s for s in steps]
+    clicked(box, *steps, LECTERN_FILE_MIC=sound)
+    saved = [f for f in box.files(box.inbox) if f.endswith((".caf", ".m4a"))]
+    expect(len(saved) == 1 and len(loudness(box.inbox / saved[0])) >= 20, f"in the Inbox: {saved}")
+    same([m["label"] for m in load_json(next(box.inbox.glob("*.marks.json")))["marks"]], ["deadline"], "its marks")
+    same([f for f in box.files(box.work) if f.startswith("meeting-")], [], "what is left in the work folder")
+    # The same, and Lectern is quit in between: the next start saves it without being asked.
+    clicked(box, *steps[:8], LECTERN_FILE_MIC=sound)
+    expect([f for f in box.files(box.work) if f.endswith(".caf")], "the recording is not kept")
+    box.inbox.unlink()
+    away.rename(box.inbox)
+    clicked(box, "page Today", "open-window", "until 20 transcribing in the background")
+    same(len([f for f in box.files(box.inbox) if f.endswith((".caf", ".m4a"))]), 2, "recordings in the Inbox")
+    same([f for f in box.files(box.work) if f.startswith("meeting-")], [], "what is left in the work folder")
+
+
+def quits(box: Box, how: str) -> list[str]:
+    """Record, mark, and end Lectern in some way. Gives what is in the Inbox after it."""
+    before = set(box.files(box.inbox))
+    sound = tone(box.root / "tone.wav", 30)
+    end = [] if how == "SIGTERM" else [how]
+    script = box.write("script.txt", "\n".join(["case go", "page Today", "record", "mark deadline", "wait 2500", *end, "wait 20000"]) + "\n")
+    app = box.start([box.binary, "--uitest-ui", box.out / "quit", "--script", script, *SET], env={"LECTERN_FILE_MIC": sound})
+    if how == "SIGTERM":
+        part = box.until("no recording was started", lambda: next(iter(box.work.glob("meeting-*.caf")), None))
+        box.until("the recording did not grow", lambda: part.stat().st_size > 200_000 and part.with_suffix(".marks.json").exists())
+        os.kill(app.pid, signal.SIGTERM)
+    try:
+        app.wait(25)
+    except subprocess.TimeoutExpired:
+        raise AssertionError("Lectern did not quit")
+    finally:
+        box.stop(app)
+    return [f for f in box.files(box.inbox) if f not in before]
+
+
+@case("flow", "quit-saves", timeout=90)
+def quit_saves(box: Box):
+    "Quit in the Dock, logout, restart, shutdown and kill save the recording that is running, with its marks. The end of a session does not wait for ffmpeg."
+    for how, end in (("quit-event", "m4a"), ("quit-event rsdn", "caf"), ("quit-event rrst", "caf"), ("quit-event rlgo", "caf"), ("SIGTERM", "caf")):
+        if end == "caf":
+            box.write("work/runtime/bin/ffmpeg", "#!/bin/sh\nsleep 60\n").chmod(0o755)
+        new = quits(box, how)
+        sound = [f for f in new if f.endswith((".m4a", ".caf"))]
+        same([f.rsplit(".", 1)[1] for f in sound], [end], f"{how}: recordings in the Inbox")
+        expect(len(heard := loudness(box.inbox / sound[0])) > 30 and min(heard[5:25]) > 0.01, f"{how}: {len(heard) / 20:.1f} s can be heard")
+        stem = sound[0].rsplit(".", 1)[0]
+        same(sorted(f.removeprefix(stem) for f in new), sorted([f".{end}", f".{end}.ready", ".capture.json", ".marks.json"]), f"{how}: files in the Inbox")
+        same([m["label"] for m in load_json(box.inbox / f"{stem}.marks.json")["marks"]], ["deadline"], f"{how}: marks")
+        same([f for f in box.files(box.work) if f.startswith("meeting-")], [], f"{how}: what is left in the work folder")
 
 
 @case("flow", "crash-is-not-tidied-away")
@@ -90,9 +231,81 @@ def crashed_before(box: Box):
     flow(box, tone(box.root / "tone.wav", 2), "--fast")
     same({f: (box.work / f).read_bytes() for f in box.files(box.work) if f.endswith((".caf", ".m4a"))},
          {"meeting-CRASHED.live.caf": left["meeting-CRASHED.live.caf"], "meeting-CRASHED.m4a": b"x" * 5000}, "unsaved recordings")
-    from suites.ui import click_through
-    said = load_json(click_through(box, {"next": ["page Today", "dump"]})["next"]["folder"] / "dump.dump.json")["windows"][0]["text"]
-    expect("1 unsaved recording(s)" in said, "Today does not mention it, or counts it twice")
+    said = clicked(box, "page Today", "open-window", "dump", "click Save", "until 20 Saved up to the moment it was cut off",
+                   "enabled Move to Trash", "refute macOS cannot open the file")
+    same(sum("Not saved yet" in line for line in said), 1, "how often Today says it")
+    same([f[17:] for f in box.files(box.inbox) if f.endswith((".caf", ".m4a"))].count("Meeting.m4a"), 1, "the copy that can be read, in the Inbox")
+    same((box.work / "meeting-CRASHED.m4a").read_bytes(), b"x" * 5000, "the file that cannot be read")
+
+
+@case("flow", "system-audio-is-saved-once")
+def system_audio_left(box: Box):
+    "A system-audio recording and its live copy, which a failed save left, go to the Inbox as one recording, with its marks and into the folder of its event."
+    sound = tone(box.work / "meeting-ONE.m4a", 3)
+    subprocess.run([ffmpeg.exe, "-loglevel", "error", "-i", str(sound), str(box.work / "meeting-ONE.live.caf")], check=True)
+    began = dt.datetime(2026, 11, 4, 14, 10)
+    box.json("work/meeting-ONE.ticket.json", {"name": "Career fair", "event": "Career fair", "startedAt": began.timestamp() - 978_307_200,
+                                              "notThisClass": False, "pid": 1, "stopped": True, "saved": False})
+    box.json("work/meeting-ONE.marks.json", {"marks": [{"t": 1.0, "label": "deadline"}]})
+    clicked(box, "page Today", "open-window", "until 20 transcribing in the background", "refute Not saved yet", "refute cannot open")
+    name = f"Career fair/{began:%Y-%m-%d %H.%M} Career fair"
+    same(sorted(box.files(box.inbox)), sorted([f"{name}.m4a", f"{name}.m4a.ready", f"{name}.marks.json"]), "the Inbox")
+    same([f for f in box.files(box.work) if f.startswith("meeting-")], [], "what is left in the work folder")
+
+
+@case("flow", "ended-while-it-saves", timeout=90)
+def ended_while_saving(box: Box):
+    "When Lectern is ended while it converts a recording that was stopped, the next start saves it without being asked."
+    box.write("work/runtime/bin/ffmpeg", "#!/bin/sh\nsleep 60\n").chmod(0o755)
+    script = box.write("script.txt", "\n".join(["case go", "page Today", "record", "mark deadline", "wait 2000", "stop", "wait 20000"]) + "\n")
+    app = box.start([box.binary, "--uitest-ui", box.out / "quit", "--script", script, *SET], env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30)})
+    ticket = box.until("no recording was started", lambda: next(iter(box.work.glob("meeting-*.ticket.json")), None))
+    box.until("the recording was not stopped", lambda: load_json(ticket)["stopped"])
+    os.kill(app.pid, signal.SIGTERM)
+    try:
+        app.wait(10)
+    except subprocess.TimeoutExpired:
+        raise AssertionError("Lectern waits for the conversion")
+    finally:
+        box.stop(app)
+    same([f for f in box.files(box.inbox) if f.endswith((".m4a", ".caf"))], [], "the Inbox before the next start")
+    (box.work / "runtime/bin/ffmpeg").unlink()
+    clicked(box, "page Today", "open-window", "until 20 transcribing in the background")
+    saved = [f for f in box.files(box.inbox) if f.endswith(".m4a")]
+    expect(len(saved) == 1 and len(loudness(box.inbox / saved[0])) > 20, f"in the Inbox: {saved}")
+    same([m["label"] for m in load_json(next(box.inbox.glob("*.marks.json")))["marks"]], ["deadline"], "marks")
+    same([f for f in box.files(box.work) if f.startswith("meeting-")], [], "what is left in the work folder")
+
+
+@case("flow", "quit-while-it-saves", timeout=60)
+def quit_while_saving(box: Box):
+    "Quit while a stopped recording is still being converted waits for that, then quits."
+    box.write("work/runtime/bin/ffmpeg", f"#!/bin/sh\nsleep 3\nexec '{ffmpeg.exe}' \"$@\"\n").chmod(0o755)
+    script = box.write("script.txt", "\n".join(["case go", "page Today", "record", "wait 2000", "quit-soon 800", "stop", "wait 20000"]) + "\n")
+    app = box.start([box.binary, "--uitest-ui", box.out / "quit", "--script", script, *SET], env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30)})
+    try:
+        app.wait(20)
+    except subprocess.TimeoutExpired:
+        raise AssertionError("Lectern did not quit")
+    finally:
+        box.stop(app)
+    saved = [f for f in box.files(box.inbox) if f.endswith((".m4a", ".caf"))]
+    expect(len(saved) == 1 and saved[0].endswith(".m4a") and len(loudness(box.inbox / saved[0])) > 20, f"in the Inbox: {saved}")
+    same([f for f in box.files(box.work) if f.startswith("meeting-")], [], "what is left in the work folder")
+
+
+@case("flow", "thai-calendar")
+def thai_calendar(box: Box):
+    "On a Mac with the Buddhist or the Japanese calendar the recording is still named with the Gregorian date: the pipeline sorts by it."
+    sound = tone(box.root / "tone.wav", 2)
+    for locale, calendar in (("th_TH@calendar=buddhist", "buddhist"), ("ja_JP@calendar=japanese", "japanese")):
+        before = set(box.files(box.inbox))
+        started = dt.datetime.now()
+        flow(box, sound, "--fast", "-AppleLocale", locale, "-AppleCalendar", calendar, ok=None)
+        new = sorted(f for f in box.files(box.inbox) if f not in before and f.endswith(".m4a"))
+        expect(len(new) == 1, f"{calendar}: {new} in the Inbox")
+        named = dt.datetime.strptime(new[0][:16], "%Y-%m-%d %H.%M")
+        expect(abs((named - started).total_seconds()) < 120, f"{calendar}: recorded at {started:%Y-%m-%d %H.%M}, called {new[0]}")
 
 
 @case("flow", "same-minute")
@@ -133,6 +346,43 @@ def silence(box: Box):
     capture = load_json(next(box.inbox.glob("*.capture.json")))
     spans = capture["silent_spans"]
     expect(len(spans) == 1 and 2 <= spans[0]["start"] <= 5 and spans[0]["end"] >= 12, f"silent spans: {spans}")
+
+
+@case("flow", "microphone-goes-quiet", timeout=90)
+def mic_stalls(box: Box):
+    "A microphone that stops delivering sound is noticed like silence, and the warning goes when the sound is back."
+    gone = box.root / "gone"
+    clicked(box, "page Today", "open-window", "record", "wait 2500", "refute No audio", f"shell echo stalled > '{gone}'", "until 20 No audio is coming from File: tone.wav",
+            "menu No audio reaching the mic", f"shell rm '{gone}'", "wait 2500", "refute No audio", "stop", "until 10 transcribing in the background",
+            LECTERN_FILE_MIC=tone(box.root / "tone.wav", 40), LECTERN_TEST_MIC_GONE=gone)
+    same(len([f for f in box.files(box.inbox) if f.endswith(".m4a")]), 1, "recordings in the Inbox")
+
+
+@case("flow", "microphone-unplugged")
+def mic_unplugged(box: Box):
+    "Unplugging the microphone ends the recording at once, saves what was heard, and says so."
+    gone = box.root / "gone"
+    clicked(box, "page Today", "open-window", "record", "wait 2500", f"shell echo unplugged > '{gone}'", "until 5 Microphone stopped: The USB microphone was disconnected",
+            "menu Microphone stopped", LECTERN_FILE_MIC=tone(box.root / "tone.wav", 30), LECTERN_TEST_MIC_GONE=gone)
+    saved = [f for f in box.files(box.inbox) if f.endswith(".m4a")]
+    expect(len(saved) == 1 and len(heard := loudness(box.inbox / saved[0])) > 30 and min(heard[5:25]) > 0.01, f"saved: {saved}")
+
+
+@case("flow", "little-room-on-the-disk", timeout=90)
+def little_room(box: Box):
+    "Before Record and while it records, Lectern says how much sound still fits on the disk, when that is less than a lecture."
+    def room(minutes: float) -> str:
+        return str(int(200_000_000 + minutes * 60 * 112_000 + 500_000))
+    free = box.write("free", room(600))
+    sound = tone(box.root / "tone.wav", 60)
+    clicked(box, "page Today", "open-window", "refute of sound", "record", "wait 1500", "refute of sound", "menu",
+            f"shell echo {room(12)} > '{free}'", "until 15 This disk is almost full: 12 min of sound still fit", "menu Room for 12 min of sound",
+            f"shell echo 1000 > '{free}'", "until 15 This disk is full", "menu Disk full",
+            f"shell echo {room(600)} > '{free}'", "wait 11000", "refute disk", "stop", "until 10 transcribing in the background",
+            LECTERN_FILE_MIC=sound, LECTERN_TEST_FREE=free)
+    clicked(box, "page Today", "sees Only 1 h 30 min of sound fit on this disk", "record", "until 3 Only 1 h 30 min of sound fit on this disk", "wait 1200", "stop",
+            LECTERN_FILE_MIC=sound, LECTERN_TEST_FREE=room(90))
+    same(len([f for f in box.files(box.inbox) if f.endswith(".m4a")]), 2, "recordings in the Inbox")
 
 
 @case("flow", "not-audio")

@@ -686,7 +686,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     /// The list's headings: today, yesterday, the last week, then by month.
     private static func section(_ start: Date?, now: Date) -> String {
         guard let start else { return "No date" }
-        let cal = Calendar.current
+        let cal = localCalendar
         let days = cal.dateComponents([.day], from: cal.startOfDay(for: start), to: cal.startOfDay(for: now)).day ?? 0
         switch days {
         case ..<1: return "Today"

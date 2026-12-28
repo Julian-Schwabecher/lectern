@@ -71,6 +71,19 @@ func stamp(_ d: Date, _ format: String) -> String {
     stampFormatter(format).string(from: d)
 }
 
+/// The calendar for every date Lectern reads or works out: Gregorian, as the timetables and the names of the files are,
+/// in the time zone and with the first weekday of this Mac. With the Buddhist calendar of Thailand, `Calendar.current` takes
+/// 2026 for the year 1483.
+var localCalendar: Calendar {
+    let mine = Calendar.current
+    if mine.identifier == .gregorian { return mine }
+    var cal = Calendar(identifier: .gregorian)
+    cal.locale = mine.locale
+    cal.timeZone = mine.timeZone
+    cal.firstWeekday = mine.firstWeekday
+    return cal
+}
+
 /// A course code: letters then digits ("MATH101", "MATH 101", "CS110A").
 func isCourseCode(_ t: String) -> Bool {
     t.range(of: #"^[A-Z]{2,5} ?\d{2,4}[A-Z]?\d?$"#, options: .regularExpression) != nil
@@ -89,9 +102,15 @@ func isRecordableClassName(_ raw: String) -> Bool {
     return true
 }
 
+/// The lines of a word list. A file saved on Windows ends its lines with a return and a line feed, which Swift takes for one
+/// character that is not "\n", and it can begin with a byte order mark.
+func listLines(_ text: String) -> [Substring] {
+    (text.hasPrefix("\u{FEFF}") ? text.dropFirst() : text[...]).split(whereSeparator: \.isNewline)
+}
+
 /// The vocab file's `@remind:` line asks for tutorials too ("@remind: lectures, tutorials").
 func remindsTutorials(_ text: String) -> Bool {
-    text.split(separator: "\n").contains { $0.lowercased().hasPrefix("@remind:") && $0.lowercased().contains("tutorial") }
+    listLines(text).contains { $0.lowercased().hasPrefix("@remind:") && $0.lowercased().contains("tutorial") }
 }
 
 /// Classes (and their course codes) whose tutorials get a reminder as well as their lectures.
@@ -103,7 +122,7 @@ func tutorialClasses(_ dir: URL = vocabDir) -> Set<String> {
 
 /// A vocab file with `@noclass` is a folder of recordings that isn't a course.
 func vocabIsNoClass(_ text: String) -> Bool {
-    text.split(separator: "\n").contains { $0.trimmingCharacters(in: .whitespaces).lowercased() == "@noclass" }
+    listLines(text).contains { $0.trimmingCharacters(in: .whitespaces).lowercased() == "@noclass" }
 }
 
 /// Course code → the vocab class whose `@match:` names it (MATH101 → Calculus).
@@ -112,7 +131,7 @@ func vocabClasses(_ dir: URL = vocabDir) -> [String: String] {
     for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") && !f.hasPrefix("_") {
         guard let text = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8),
               !vocabIsNoClass(text),
-              let line = text.split(separator: "\n").first(where: { $0.hasPrefix("@match:") }) else { continue }
+              let line = listLines(text).first(where: { $0.hasPrefix("@match:") }) else { continue }
         for token in line.dropFirst(7).split(separator: ",") {
             var t = token.trimmingCharacters(in: .whitespaces)
             if t.range(of: "^[A-Z][a-z]", options: .regularExpression) != nil { t = t.uppercased() }   // Math 101
@@ -126,7 +145,7 @@ func vocabClasses(_ dir: URL = vocabDir) -> [String: String] {
 /// class_schedule's text ("## Thu Oct 22 (today)", then "- 14:00–15:00 · class · MATH101 lecture LEC0101 · Calculus I ·
 /// Hall 1130") → the classes to remind about: every lecture, and tutorials of classes with `@remind: lectures, tutorials`.
 func parseSchedule(_ text: String, from start: Date, classes: [String: String], tutorials: Set<String> = tutorialClasses()) -> [ClassSlot] {
-    let cal = Calendar.current
+    let cal = localCalendar
     let year = cal.component(.year, from: start)
     let md = DateFormatter(); md.locale = Locale(identifier: "en_US_POSIX"); md.dateFormat = "MMM d yyyy"
     var day: Date?
@@ -181,7 +200,7 @@ func vocabNicknames(_ dir: URL = vocabDir) -> [(word: String, className: String,
     for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") && !f.hasPrefix("_") {
         guard let text = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8),
               !vocabIsNoClass(text),
-              let line = text.split(separator: "\n").first(where: { $0.hasPrefix("@match:") }) else { continue }
+              let line = listLines(text).first(where: { $0.hasPrefix("@match:") }) else { continue }
         let words = line.dropFirst(7).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let code = words.first { isCourseCode($0) } ?? ""
         let tut = remindsTutorials(text)
@@ -205,7 +224,7 @@ func vocabEvents(_ dir: URL = vocabDir) -> [EventAlias] {
               vocabIsNoClass(text) else { continue }
         let name = String(f.dropLast(4))
         var words = [name]
-        if let line = text.split(separator: "\n").first(where: { $0.lowercased().hasPrefix("@match:") }) {
+        if let line = listLines(text).first(where: { $0.lowercased().hasPrefix("@match:") }) {
             words += line.dropFirst(7).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
         for w in words where !out.contains(where: { $0.word.compare(w, options: .caseInsensitive) == .orderedSame && $0.eventName == name }) {
@@ -1767,6 +1786,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var captureInputName: String?
     private var captureInputUID: String?
     private var captureAutomatic = true
+    private var captureBuiltIn = true       // the microphone in the Mac, which the lid cuts off
     private var captureVolume: Double?
     private var silentSpans: [(start: Double, end: Double)] = []
     private var silentOpen: Double?
@@ -1899,10 +1919,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // What is downloading, when there is nothing else to say, and under the name of the last recording. Not while
             // one is running: what the window says then is about the recording.
             let said = self.message
+            if !isRecording { readRoom() }
             let open = waitsForAnswer && !said.contains(Self.whenAnswered) ? "Recordings are transcribed when you have chosen where they go." : nil
             let coming = isRecording ? "" : [open, downloads.line()].compactMap { $0 }.joined(separator: "\n")
             let both = !coming.isEmpty && ["Saved", "Could not move", "Could not look for waiting", "Accurate pass skipped", noPythonYet].contains(where: said.hasPrefix)
-            let message = said.isEmpty ? coming : (both ? said + "\n" + coming : said)
+            let news = said.isEmpty ? coming : (both ? said + "\n" + coming : said)
+            let message = [isRecording ? nil : roomWarning, news.isEmpty ? nil : news].compactMap { $0 }.joined(separator: "\n")
             return (isRecording ? recordingCaption() : "", message, next.map { $0.label + asks } ?? "")
         }
         w.downloadWaits = { [unowned self, unowned w] in    // while that is what the message says
@@ -1947,7 +1969,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.scheduleSummary = { [unowned self] in
             if self.scheduleCleared && self.uploadedName == nil { return "None yet" }
             guard let name = self.uploadedName else { return self.calendarRefused ? "The Calendar app, but macOS doesn't let Lectern read it" : "Calendar" }
-            let today = Calendar.current.startOfDay(for: Date())
+            let today = localCalendar.startOfDay(for: Date())
             if let start = self.uploadedStart, today < start {
                 return "\(name) · starts \(stamp(start, "MMM d")) · \(self.slots.count) classes"
             }
@@ -2007,6 +2029,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard !self.isRecording else { return }
             self.startOneOff(system: system)
         }
+        w.unsaved = { [unowned self] in self.unsavedRows() }
+        w.onUnsaved = { [unowned self] id in self.unsavedClicked(id) }
         w.onStop = { [unowned self] in if self.isRecording { self.stop() } }
         w.onMark = { [unowned self] label in self.mark(label) }
         w.onAddSlides = { [unowned self] in self.addSlidesWhileRecording() }
@@ -2026,7 +2050,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onDraftToastOpen = { [unowned self] in self.openDraftReady() }
         w.onDraftToastClose = { [unowned self] in self.closeDraftPopup(dismiss: true) }
         w.onWindowClosed = { [unowned self] in self.placeDraftPopup() }
-        w.onWindowShown = { [unowned self] in self.placeDraftPopup() }
+        w.onWindowShown = { [unowned self] in
+            self.placeDraftPopup()
+            self.findUnsaved()   // one can have been taken away in Finder
+        }
         statusWindowCache = w
         return w
     }
@@ -2040,24 +2067,29 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.refresh()
         }
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) {
-            LecternUpdates.shared.isRecording = { [weak self] in self?.isRecording ?? false }
+            LecternUpdates.shared.isRecording = { [weak self] in self.map { $0.isRecording || $0.converting || !$0.saving.isEmpty || $0.cutShort != nil } ?? false }
             LecternUpdates.shared.start()
             AppIcon.start()   // the colour chosen in Settings
         }
         NSApp.mainMenu = mainMenu()
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
-        let leftovers = unsavedRecordings()
-        if !leftovers.isEmpty {
-            status = "\(leftovers.count) unsaved recording(s) in Application Support/Lectern: see “Recovering an unsaved recording” in Help"
-        }
+        clearSavedCopies()
+        findUnsaved()
+        watchForTermination()
         // Closing the lid ends the recording (see tick()). This covers the other way the
         // Mac can go to sleep mid-recording: save what we have first.
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
         ) { _ in
             guard self.isRecording else { return }
+            self.offerRestLater("the Mac went to sleep")
             self.stop()
             self.status += " (stopped because the Mac went to sleep)"
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.offerRest() }   // the lid and the screen know by then
         }
         refresh()
 
@@ -2293,7 +2325,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     return []
                 }
                 review.fill(slots: week.compactMap { c in
-                    guard let start = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: c.hour, minute: 0, weekday: c.weekday), matchingPolicy: .nextTime) else { return nil }
+                    guard let start = localCalendar.nextDate(after: Date(), matching: DateComponents(hour: c.hour, minute: 0, weekday: c.weekday), matchingPolicy: .nextTime) else { return nil }
                     return ClassSlot(start: start, course: c.course, kind: "lecture", room: "Hall 1130", className: c.course == "MUS110" ? "Choir" : c.course, end: start.addingTimeInterval(3000))
                 }, source: "")
                 return change(review) == nil ? saved : "refused, saved \(saved)"
@@ -2458,6 +2490,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusWindow().dump(toText: out.appendingPathComponent("integrations.txt"),
                                 image: out.appendingPathComponent("integrations.png"))
             exit(0)
+        }
+        // What ended as it should and could not get to the Inbox: there may be a way now. A crash is for the user to save.
+        if !args.contains(where: { $0.hasPrefix("--selftest") }) {
+            for x in unsaved where x.ticket?.stopped == true && x.ticket?.saved == false && x.seconds > 0 { saveUnsaved(x.id) }
         }
         // `--uitest-flow <audio> <folder>`: play a file through the mic recorder, save, write flow.json.
         // `--uitest-ui <folder>`: click through the window off screen, with pictures and timings.
@@ -2916,7 +2952,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         fetchSchedule()
         reminderTimers = [
             Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in self.fetchSchedule() },
-            Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in self.checkReminder() },
+            Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
+                self.offerRest()
+                self.checkReminder()
+            },
         ]
     }
 
@@ -3282,7 +3321,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         var previous = loadUpload()
         // The dates of a term that is over are not those of the next timetable.
-        if let last = previous?.endDate.flatMap(scheduleDay), last < Calendar.current.startOfDay(for: Date()) { previous = nil }
+        if let last = previous?.endDate.flatMap(scheduleDay), last < localCalendar.startOfDay(for: Date()) { previous = nil }
         var up = StoredUpload(fileName: name, text: kept, startDate: previous?.startDate, endDate: previous?.endDate)
         var read = classes(of: up)
         // Nor are those of this term the dates of a timetable that begins after it.
@@ -3387,18 +3426,22 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             && now <= $0.start.addingTimeInterval(reminderUntil) && asked[$0.key] == nil }
     }
 
-    /// Someone is at the Mac: input in the last 2 minutes, the lid open, the screen unlocked.
+    /// Someone is at the Mac: input in the last 2 minutes, the screen unlocked, and the lid open unless there is a microphone that works without.
     private func macInUse() -> Bool {
         if let o = inUseOverride { return o }
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
         let locked = (session?["CGSSessionScreenIsLocked"] as? Bool) ?? false
-        return idle < idleLimit && !lidClosed() && !locked
+        return idle < idleLimit && !locked && (!lidClosed() || MicInput.selected().map(lidCutsOff) == false)
     }
 
     private func checkReminder(now: Date = Date()) {
         guard UserDefaults.standard.bool(forKey: "reminderOn"), !isRecording,
               let s = dueSlot(at: now), macInUse() else { return }
+        if bannerAction != nil {
+            guard let cut = cutShort, s.key != cut.slot?.key, s.start > cut.at else { return }
+            cutShort = nil   // the next class has begun
+        }
         asked[s.key] = now
         if let n = notifier { n(s); return }
         asked = asked.filter { now.timeIntervalSince($0.value) < 3 * 86_400 }
@@ -3410,13 +3453,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// A banner like a notification, top right: Record or Not now. No sound and no focus taken (it shows up in
     /// lectures); it closes by itself when the reminder window ends, or when a recording starts.
     private func showBanner(_ s: ClassSlot, test: Bool = false) {
+        let saved = s.isEvent ? "saved in “\(s.className)”" : "saved as “\(s.className)”"
+        showBanner(s.isEvent ? "Record \(s.className)?" : "Record the \(s.course) \(s.kind)?",
+                   "Started \(stamp(s.start, "HH:mm"))\(s.room.isEmpty ? "" : " in \(s.room)") · \(saved)",
+                   until: test ? Date().addingTimeInterval(20) : s.start.addingTimeInterval(reminderUntil))
+        bannerSlot = test ? nil : s
+    }
+
+    private func showBanner(_ question: String, _ about: String, until: Date) {
         closeBanner()
         guard let screen = NSScreen.main else { return }
-        let title = label(s.isEvent ? "Record \(s.className)?" : "Record the \(s.course) \(s.kind)?", weight: .semibold)
-        let saved = s.isEvent ? "saved in “\(s.className)”" : "saved as “\(s.className)”"
-        let body = label("Started \(stamp(s.start, "HH:mm"))\(s.room.isEmpty ? "" : " in \(s.room)") · \(saved)",
-                         size: 12, color: .secondaryLabelColor)
-        let buttons = hstack([spacer(), glassButton("Not now", target: self, action: #selector(closeBanner)),
+        let title = label(question, weight: .semibold)
+        let body = label(about, size: 12, color: .secondaryLabelColor)
+        let buttons = hstack([spacer(), glassButton("Not now", target: self, action: #selector(bannerNotNow)),
                               glassButton("Record", symbol: "record.circle", role: .destructive, target: self, action: #selector(bannerRecord))])
         let content = vstack([title, body, buttons], spacing: 3)
         content.setCustomSpacing(10, after: body)
@@ -3446,16 +3495,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         p.contentView = fx
         p.orderFrontRegardless()
         banner = p
-        bannerSlot = test ? nil : s
-        let until = test ? Date().addingTimeInterval(20) : s.start.addingTimeInterval(reminderUntil)
         Timer.scheduledTimer(withTimeInterval: max(5, until.timeIntervalSinceNow), repeats: false) { [weak p] _ in
-            if p != nil && self.banner === p { self.closeBanner() }
+            if p != nil && self.banner === p { self.closeBanner(); self.letUpdateInstall() }
         }
     }
 
     @objc private func bannerRecord() {
-        let s = bannerSlot
+        let s = bannerSlot, rest = bannerAction
         closeBanner()
+        if let rest { rest(); return }
         guard let s else { appendLog("record-reminder: test banner: Record clicked"); return }
         guard !isRecording else { return }
         if s.isEvent { startEvent(s.className, system: false) }
@@ -3467,6 +3515,61 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         banner?.orderOut(nil)
         banner = nil
         bannerSlot = nil
+        bannerAction = nil
+    }
+
+    @objc private func bannerNotNow() {
+        if bannerAction != nil {
+            if let slot = cutShort?.slot {   // nor does the reminder ask, when it has not come to that yet
+                asked[slot.key] = Date()
+                UserDefaults.standard.set(asked, forKey: "reminderAsked")
+            }
+            cutShort = nil
+        }
+        closeBanner()
+        letUpdateInstall()
+    }
+
+    // MARK: the rest of a class whose recording was cut short
+
+    /// A recording that the lid, sleep or an unplugged microphone ended before its class was over. The reminder does not
+    /// come back for a class that it has asked about.
+    private var cutShort: (was: RecordingTicket, source: RecordSource, app: (id: String, name: String), at: Date, why: String, slot: ClassSlot?, until: Date)?
+    private var bannerAction: (() -> Void)?
+
+    /// Call this before `stop`, which forgets what was recorded.
+    private func offerRestLater(_ why: String) {
+        guard isRecording, let source = recordSource else { return }
+        let was = ticket(), now = Date()
+        let slot = slotBeingRecorded()
+        let until = slot.map(slotClose) ?? was.startedAt.addingTimeInterval(defaultLectureLength)
+        cutShort = until > now ? (was, source, (systemAudioBundleID, systemAudioAppName), now, why, slot, until) : nil
+    }
+
+    /// Ask once somebody is back at the Mac while the class goes on.
+    private func offerRest() {
+        guard let cut = cutShort, bannerAction == nil else { return }
+        guard Date() < cut.until else { cutShort = nil; letUpdateInstall(); return }
+        guard !isRecording, macInUse() else { return }
+        let name = cut.was.name == "Meeting" ? "" : cut.was.name
+        showBanner(name.isEmpty ? "Record the rest?" : "Record the rest of \(name)?",
+                   "Stopped at \(stamp(cut.at, "HH:mm")) because \(cut.why)", until: cut.until)
+        guard banner != nil else { return }   // no screen yet
+        bannerAction = { [unowned self] in self.recordRest(cut.was, cut.source, cut.app) }
+        appendLog("record: offered the rest of \(cut.was.name)")
+    }
+
+    private func recordRest(_ was: RecordingTicket, _ source: RecordSource, _ app: (id: String, name: String)) {
+        guard !isRecording else { return }
+        name = was.name
+        recordingEvent = was.event
+        recordingSlot = was.slot
+        notThisClass = was.notThisClass
+        guard source == .systemAudio else { start(); return }
+        if refusedInTest() { return }
+        systemAudioBundleID = app.id
+        systemAudioAppName = app.name
+        beginSystemAudioRecording()
     }
 
     /// Watch the fast pass so a draft popup can say when the transcript is ready.
@@ -3493,7 +3596,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             draftJobName = job?.name ?? ""
             shownDraftReady = ready.finished
             draftReadyTranscript = ready.transcript
-            if status.hasPrefix("Saved “\(ready.name)”") { status = "" }   // it says that this is still to come
+            if status.hasPrefix("Saved “\(ready.name)”"), !status.contains(Self.slidesLeft) { status = "" }   // it says that this is still to come
             // With another recording already being drafted, the news stays up for a minute first.
             draftReadyUntil = Date().addingTimeInterval(60)
             if let failed = ready.failed {
@@ -3769,8 +3872,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     + "RRULE:FREQ=WEEKLY;COUNT=3\nLOCATION:Hall 1130\nEND:VEVENT\n"
             }
             let week = folder.appendingPathComponent("week.ics")
-            let running = max(Calendar.current.startOfDay(for: now), now.addingTimeInterval(-300))   // since last week, and nobody recorded that one
-            try? ("BEGIN:VCALENDAR\n" + lecture("MATH101", Calendar.current.date(byAdding: .day, value: -7, to: running) ?? running)
+            let running = max(localCalendar.startOfDay(for: now), now.addingTimeInterval(-300))   // since last week, and nobody recorded that one
+            try? ("BEGIN:VCALENDAR\n" + lecture("MATH101", localCalendar.date(byAdding: .day, value: -7, to: running) ?? running)
                 + lecture("PHYS110", now.addingTimeInterval(86_400)) + "END:VCALENDAR\n").write(to: week, atomically: true, encoding: .utf8)
             let taken = onboarding.stage?.take(.file(week)) == true
             check("a timetable dropped on the first scene is read",
@@ -3788,7 +3891,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                   && wait { shows("MATH101 and PHYS110.") } && !words(scheduleReview?.window.contentView).contains("CHEM110"))
             // Tomorrow's class is corrected there and back, and one is added and taken out, each followed by what a later launch reads.
             let calendar = loadUpload()?.text, tomorrow = slots.first { $0.course == "PHYS110" }?.start ?? now
-            let weekday = Calendar.current.component(.weekday, from: tomorrow), at = stamp(tomorrow, "HH:mm")
+            let weekday = localCalendar.component(.weekday, from: tomorrow), at = stamp(tomorrow, "HH:mm")
             func after(_ change: (ScheduleReviewWindow) -> String?) -> String {
                 let problem = scheduleReview.map(change) ?? "no window"
                 fetchSchedule()
@@ -4183,10 +4286,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             problems.append("could not write the Inbox m4a: \(error.localizedDescription)")
         }
-        if RecordSource.microphone.stopsWhenLidCloses != true {
-            problems.append("microphone recordings must still stop when the lid closes")
+        if !RecordSource.microphone.stopsWhenLidCloses(builtIn: true) {
+            problems.append("recordings from the built-in microphone must still stop when the lid closes")
         }
-        if RecordSource.systemAudio.stopsWhenLidCloses != false {
+        if RecordSource.microphone.stopsWhenLidCloses(builtIn: false) {
+            problems.append("another microphone must keep recording when the lid closes")
+        }
+        let mics = [("BuiltInMicrophoneDevice", "MacBook Pro Microphone", "bltn"), ("BuiltInHeadphoneInputDevice", "External Microphone", "bltn"),
+                    ("usb-1", "Yeti", "usb"), ("airpods", "AirPods", "blue")]
+        if mics.map({ lidCutsOff(MicInputDevice(uid: $0.0, name: $0.1, transport: $0.2, manufacturer: "")) }) != [true, false, false, false] {
+            problems.append("the lid cuts off the microphone in the Mac, and only that one")
+        }
+        if RecordSource.systemAudio.stopsWhenLidCloses(builtIn: true) {
             problems.append("system audio must keep recording when the lid closes")
         }
         let listed = SystemAudioApps.listed([
@@ -4611,7 +4722,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case MenuBarPref.problemID:
                 let problem = m.addItem(withTitle: "⚠  " + problemMenuTitle(),
                                         action: #selector(showStatus), keyEquivalent: "")
-                problem.toolTip = message
+                problem.toolTip = messageIsProblem ? message : "Lectern can still save them: open Today."
             case MenuBarPref.openID:
                 m.addItem(withTitle: "Open Lectern", action: #selector(showStatus), keyEquivalent: "")
             case MenuBarPref.quitID:
@@ -4678,7 +4789,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if showTime {
             let prefix = source == .systemAudio ? " Mac " : " "
-            let text = (silentSeconds >= 10 ? " ⚠ no audio " : prefix) + elapsed()
+            let text = (silentSeconds >= 10 ? " ⚠ no audio " : roomLeft < RecordingRoom.soon ? " ⚠ \(Int(roomLeft / 60)) min left " : prefix) + elapsed()
             b.attributedTitle = NSAttributedString(string: text, attributes: [
                 .foregroundColor: NSColor.systemRed,
                 .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium),
@@ -4747,8 +4858,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         audio.deletingPathExtension().appendingPathExtension("slot.json")
     }
 
-    private func writeSlot(beside audio: URL, elsewhere: Bool) {
-        guard let slot = recordingSlot else {
+    private func writeSlot(_ slot: ClassSlot?, notThisClass: Bool, beside audio: URL, elsewhere: Bool) {
+        guard let slot else {
             if notThisClass { try? Data(#"{"kind": "none"}"#.utf8).write(to: slotURL(for: audio), options: .atomic) }
             else { try? FileManager.default.removeItem(at: slotURL(for: audio)) }
             return
@@ -4876,18 +4987,22 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func beginRecording() {
-        guard !isRecording else { return }   // Record pressed twice while macOS asked about the microphone
+        guard !isRecording, !converting else { return }   // Record pressed twice while macOS asked about the microphone
         // PCM CAF stays readable while the lecture is still being written. Stop converts it to the Inbox m4a.
         // Settings → Audio picks the input. Automatic uses this Mac's mic, or a desk mic, while AirPods are connected.
         // `--file-mic` / LECTERN_FILE_MIC plays a saved file through this same path.
         let url = workDir.appendingPathComponent("meeting-\(UUID().uuidString).caf")
+        let shut = lidClosed()
         if let source = fileMicSource() {
+            let builtIn = env["LECTERN_TEST_INPUT"] != "usb"   // what the file stands for
+            if shut, builtIn { refuseClosedLid(); return }
             do {
                 let made = try FileMicRecorder(url: url, source: source)
                 made.realtime = !CommandLine.arguments.contains("--fast") && env["LECTERN_FILE_MIC_FAST"] != "1"
                 made.silenceAfterFile = !CommandLine.arguments.contains("--uitest-flow")
                 made.onStopped = { [weak self] error in
                     guard let self, self.recorder === made else { return }
+                    if error is MicDisconnected { self.microphoneStopped(error); return }
                     self.stop()
                     if let error {
                         self.status = "File mic stopped: \(error.localizedDescription)"
@@ -4905,6 +5020,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 captureMode = "mic"
                 captureInputName = made.deviceName
                 captureInputUID = "file-mic"
+                captureBuiltIn = builtIn
                 captureAutomatic = false
                 captureVolume = nil
                 silentSpans = []
@@ -4921,7 +5037,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             return
         }
-        let devices = MicInput.rankedCaptureDevices()
+        var devices = MicInput.rankedCaptureDevices()
+        let inTheMac = Set(MicInput.devices().filter(lidCutsOff).map(\.uid))
+        if shut {
+            if let first = devices.first, inTheMac.contains(first.uniqueID) { refuseClosedLid(); return }
+            devices.removeAll { inTheMac.contains($0.uniqueID) }   // nor as a way out when the chosen one does not start
+        }
         guard !devices.isEmpty else {
             status = "No microphone found"
             dropStart()
@@ -4938,13 +5059,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 r = made
                 made.onStopped = { [weak self] error in
                     guard let self, self.recorder === made else { return }
-                    self.stop()
-                    if let error {
-                        self.status = "Microphone stopped: \(error.localizedDescription)"
-                    } else {
-                        self.status = "Microphone stopped"
-                    }
-                    self.refresh()
+                    self.microphoneStopped(error)
                 }
                 try made.start()
                 started = made
@@ -4966,6 +5081,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         captureMode = "mic"
         captureInputName = r.deviceName
         captureInputUID = startedUID ?? MicInput.selected()?.uid
+        captureBuiltIn = startedUID.map(inTheMac.contains) ?? true
         captureAutomatic = MicInput.chosenUID().isEmpty
         captureVolume = MicInput.inputVolume().map(Double.init)
         silentSpans = []
@@ -4974,6 +5090,30 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         closeBanner()   // a record reminder is answered once anything records
         startRecordingClock()
         startLiveDraft(audio: url)
+        refresh()
+    }
+
+    /// What was recorded until then is saved. A lid that closes can disconnect the microphone before `tick` sees it.
+    private func microphoneStopped(_ error: Error?) {
+        if captureBuiltIn, lidClosed() { stopForLid(); return }
+        if error is MicDisconnected { offerRestLater("the microphone was disconnected") }
+        stop()
+        status = "Microphone stopped" + (error.map { ": \($0.localizedDescription)" } ?? "")
+        refresh()
+        offerRest()
+    }
+
+    private func stopForLid() {
+        offerRestLater("the lid was closed")
+        stop()
+        status += " (stopped because the lid was closed)"
+        refresh()
+    }
+
+    /// Nothing but silence would be recorded.
+    private func refuseClosedLid() {
+        status = "The lid is closed, and that switches off this Mac's own microphone. Open it, or choose another input."
+        dropStart()
         refresh()
     }
 
@@ -5064,7 +5204,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Starts ScreenCaptureKit on a background task so the menu bar stays free. The red dot
     /// appears as soon as the user asked, so this mode never records without showing it.
     private func beginSystemAudioRecording() {
-        guard !isRecording else { return }
+        guard !isRecording, !converting else { return }
         guard !systemAudioBundleID.isEmpty else {
             dropStart()
             status = "Pick an app to record"
@@ -5097,6 +5237,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         silentSpans = []
         silentOpen = nil
         closeBanner()
+        let cut = cutShort
         startRecordingClock()
         refresh()
         let id = UUID()
@@ -5118,6 +5259,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     rec.stop()
                     guard self.systemStartID == id else { return }
                     self.systemRecorder = nil
+                    self.cutShort = cut   // the app may be there in a moment
                     self.systemAudioStarting = false
                     self.recordSource = nil
                     self.systemAudioBundleID = ""
@@ -5127,6 +5269,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.timer?.invalidate(); self.timer = nil
                     if let a = self.activity { ProcessInfo.processInfo.endActivity(a); self.activity = nil }
                     try? FileManager.default.removeItem(at: url)
+                    clearWorkFiles(of: url)
                     self.removeLiveSidecars(of: url)
                     if SystemAudioCapture.isDeclined(error) || !SystemAudioCapture.allowed {
                         self.systemAudioDenied()
@@ -5140,6 +5283,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func startRecordingClock() {
+        cutShort = nil
+        roomRead = .distantPast
+        readRoom()
         statusWindowCache?.recordings.pause()   // the microphone would hear the lecture that is playing
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.tick() }
@@ -5150,6 +5296,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             activity = ProcessInfo.processInfo.beginActivity(
                 options: [.idleSystemSleepDisabled, .userInitiated], reason: "Recording a meeting")
         }
+        if let tempURL { writeTicket(ticket(), for: tempURL); writeCapture(beside: tempURL) }
         // Recording before the questions are answered: what its transcript needs can come meanwhile.
         if loadSetup()?.completed == false { downloadForUnfinishedSetup() }
         statusWindowCache?.recordingStarted()
@@ -5172,11 +5319,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var fakeLidCloseAt: Date?   // self-test only
 
     /// True when the laptop lid is shut (IOPMrootDomain's AppleClamshellState).
-    /// LECTERN_TEST_LID=open or closed pins the answer for the test bed.
+    /// LECTERN_TEST_LID=open or closed, or a file that says so, pins the answer for the test bed.
     private func lidClosed() -> Bool {
         if let t = fakeLidCloseAt { return Date() >= t }
         if let forced = env["LECTERN_TEST_LID"], !forced.isEmpty {
-            return forced == "closed"
+            return (forced.hasPrefix("/") ? (try? String(contentsOfFile: forced, encoding: .utf8)) ?? "" : forced).hasPrefix("closed")
         }
         let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
         guard root != 0 else { return false }
@@ -5186,12 +5333,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func tick() {
-        // Closing the lid ends a microphone recording: the built-in mic is cut off with the
+        readRoom()
+        // Closing the lid ends a recording from the built-in mic: it is cut off with the
         // lid shut, and the Mac doesn't always sleep (so the sleep hook alone isn't enough).
-        // System audio is a separate mode and keeps going.
-        if recordSource?.stopsWhenLidCloses == true, recorder != nil, lidClosed() {
-            stop()
-            status += " (stopped because the lid was closed)"
+        // Another microphone keeps going, and so does system audio.
+        if recordSource?.stopsWhenLidCloses(builtIn: captureBuiltIn) == true, recorder != nil, lidClosed() {
+            stopForLid()
             return
         }
         // Said again every second, over whatever else was said meanwhile: the rest of the lecture is being lost.
@@ -5199,16 +5346,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let s = systemRecorder, !systemAudioStarting { lost = s.writeError.map { "Could not write system audio: \($0)" } }
         if lost == nil, status.hasPrefix("Could not write") { status = "Recording again. Some of the sound is missing." }
         if let r = recorder {
-            let silent = r.averagePower < -100
+            let silent = r.averagePower < -100 && r.writeError == nil   // what cannot be written is no silence
             silentSeconds = silent ? silentSeconds + 1 : 0
             noteSilence(silent)
             if silentSeconds == 10 {
-                status = "No audio is reaching the mic: is the lid closed or the input muted?"
+                status = r.gap > 5 ? "No audio is coming from \(r.deviceName). Plug it in again, or stop and record with another input."
+                    : "No audio is reaching the mic: is the lid closed or the input muted?"
             } else if silentSeconds == 0, status.hasPrefix("No audio") {
                 status = ""
             }
         } else if let s = systemRecorder, !systemAudioStarting {
-            let silent = s.averagePower < -100
+            let silent = s.averagePower < -100 && s.writeError == nil
             silentSeconds = silent ? silentSeconds + 1 : 0
             noteSilence(silent)
             if silentSeconds == 10 {
@@ -5225,7 +5373,36 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// What Today and the menu bar say: `status`, or that Voice Isolation is on while a microphone records. That is
     /// not put into `status`, where it would keep out worse news.
-    private var message: String { MicMode.shown(status, isolated: recorder != nil && MicMode.current == .voiceIsolation) }
+    private var said: String { MicMode.shown(status, isolated: recorder != nil && MicMode.current == .voiceIsolation) }
+
+    /// And how much sound still fits on the disk, when that is little. It is said beside the rest, not instead of it.
+    private var message: String {
+        guard isRecording else { return said }
+        // Sound that is being lost says so by itself.
+        let room = status.hasPrefix("Could not write") ? nil : roomWarning
+        return [room, said.isEmpty ? nil : said].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    /// The class or event this recording is of. One picked by hand can carry a class of another time that day.
+    private func slotBeingRecorded() -> ClassSlot? {
+        (recordingSlot ?? recordingEventSlot()).flatMap { recordingStartLinesUp(startedAt ?? Date(), slot: $0) ? $0 : nil }
+    }
+
+    private var roomWarning: String?
+    private var roomLeft = Double.infinity
+    private var roomRead = Date.distantPast
+
+    /// Asked for every ten seconds: at the start of a recording, while it runs, and on Today before it.
+    private func readRoom() {
+        guard Date().timeIntervalSince(roomRead) >= 10 else { return }
+        roomRead = Date()
+        roomLeft = secondsThatFit()
+        // To the end of the class, or two hours, and a quarter of an hour more.
+        let begun = isRecording ? startedAt ?? Date() : Date()
+        let slot = isRecording ? slotBeingRecorded() : slotOnNow(slots)
+        let end = max(slot.map(slotClose) ?? .distantPast, begun.addingTimeInterval(defaultLectureLength))
+        roomWarning = RecordingRoom.warning(fits: roomLeft, needed: max(0, end.timeIntervalSinceNow) + 15 * 60)
+    }
 
     /// Sidecar beside the audio: `lecture.m4a` → `lecture.marks.json`.
     private func marksURL(for audio: URL) -> URL {
@@ -5433,6 +5610,28 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         try? FileManager.default.removeItem(at: savedMark(for: recording))
     }
 
+    /// The words of a draft that was cut off. The transcriber starts again from the sound.
+    private func removeDraftFiles(of recording: URL) {
+        removeLiveSidecars(of: recording)
+        for audio in [recording, liveCopy(of: recording)] {
+            for end in ["draft.json", "stop"] {
+                try? FileManager.default.removeItem(at: audio.deletingPathExtension().appendingPathExtension(end))
+            }
+        }
+    }
+
+    /// The recording is not in the Inbox, so its draft has nowhere to go.
+    private func dropLiveDraft() {
+        if let p = liveWorker, p.isRunning { p.terminate() }
+        if let livePublished { removeLiveWords(livePublished) }
+        for file in [liveCache, liveStopFile].compactMap({ $0 }) { try? FileManager.default.removeItem(at: file) }
+        liveWorker = nil
+        liveCache = nil
+        liveStopFile = nil
+        liveAudio = nil
+        livePublished = nil
+    }
+
     private func finishLiveDraft(beside dest: URL, of recording: URL) {
         let cache = liveCache
         let stop = liveStopFile
@@ -5480,8 +5679,25 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc func stop() {
+    /// What a recording ends with. A Mac that shuts down waits only seconds for its apps.
+    enum Ending { case stop, quit, shutdown }
+
+    /// Waiting for ffmpeg lets other events in. A recording that began then would lose its file to the one that is ending.
+    private var converting = false
+    private var quitsWhenSaved = false
+
+    @objc func stop() { endRecording(.stop) }
+
+    private func endRecording(_ ending: Ending) {
         guard isRecording, let tmp = tempURL else { return }
+        converting = true
+        defer {
+            converting = false
+            if quitsWhenSaved {
+                quitsWhenSaved = false
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            }
+        }
         systemStartID = UUID()
         closeSilentSpan()
         if let r = recorder {
@@ -5503,68 +5719,203 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         systemAudioAppName = ""
         timer?.invalidate(); timer = nil
         if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm"
-        let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: ".")
-        var dest = saveDir.appendingPathComponent("\(f.string(from: startedAt ?? Date())) \(safe).m4a")
         let firstEver = !recordingsOnDisk()
+        let kept = ticket()
         // Before the file lands in the Inbox: the transcriber can start on it at once, and sorts by these lists.
-        let listed = classNames()
-        let elsewhere = recordingEvent == nil && listed.contains(name) && ensureClassVocab(name, course: recordingSlot?.course, timetable: listed)
+        let elsewhere = isElsewhere(kept)
+        // Should Lectern be ended while it converts, the next launch goes on with this.
+        keepBeside(tmp, kept, elsewhere: elsewhere)
         do {
-            try FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)
-            var n = 2
-            while FileManager.default.fileExists(atPath: dest.path) {
-                dest = saveDir.appendingPathComponent("\(f.string(from: startedAt ?? Date())) \(safe) (\(n)).m4a"); n += 1
-            }
-            if tmp.pathExtension.lowercased() == "caf" {
-                let m4a = tmp.deletingPathExtension().appendingPathExtension("m4a")
-                do {
-                    try cafToM4a(tmp, m4a)
-                    try FileManager.default.moveItem(at: m4a, to: dest)
-                    try? FileManager.default.removeItem(at: tmp)
-                } catch {
-                    try? FileManager.default.removeItem(at: m4a)   // what a full disk left of it
-                    dest = dest.deletingPathExtension().appendingPathExtension("caf")
-                    try FileManager.default.moveItem(at: tmp, to: dest)
-                }
-            } else {
-                // When that is the live copy, tmp stays as an unsaved recording: its last minutes can still be rebuilt.
-                let sound = readableRecording(tmp)
-                if sound != tmp { dest = dest.deletingPathExtension().appendingPathExtension("caf") }
-                try FileManager.default.moveItem(at: sound, to: dest)
-            }
+            // An hour of sound takes seconds to convert, and more to copy to another disk. Within one disk it only gets
+            // another name. What has to be copied waits for the next launch, which saves it by itself.
+            if ending == .shutdown, !onSameVolume(tmp, saveDir) { throw ShuttingDown() }
+            let dest = try fileRecording(tmp, as: Self.fileName(kept), in: saveDir, convert: ending != .shutdown)
             if FileManager.default.fileExists(atPath: liveCopy(of: tmp).path) {
                 FileManager.default.createFile(atPath: savedMark(for: tmp).path, contents: Data())
             }
             writeMarks(beside: dest)
-            writeSlot(beside: dest, elsewhere: elsewhere)
+            writeSlot(kept.slot, notThisClass: kept.notThisClass, beside: dest, elsewhere: elsewhere)
             writeCapture(beside: dest)
-            moveSlideDecks(from: tmp, to: dest)
-            try? FileManager.default.removeItem(at: marksURL(for: tmp))
-            try? FileManager.default.removeItem(at: slotURL(for: tmp))
-            try? FileManager.default.removeItem(at: captureURL(for: tmp))
-            try? FileManager.default.removeItem(at: slidesSidecar(for: tmp))
-            try? FileManager.default.removeItem(at: slidesFolder(for: tmp))
-            marks = []
-            silentSpans = []
-            silentOpen = nil
+            let whole = moveSlideDecks(from: tmp, to: dest)
+            if !whole { appendLog("record: no room for the slides of \(dest.lastPathComponent)") }
+            clearWorkFiles(of: tmp, ticket: kept, keeping: !whole)
             statusWindowCache?.recordingSaved(recordingSlot ?? recordingEventSlot())
-            recordingSlot = nil
             tempURL = nil
-            finishLiveDraft(beside: dest, of: tmp)
+            if ending == .stop {
+                finishLiveDraft(beside: dest, of: tmp)
+            } else {   // nobody would be left to hand over the draft that is still being written
+                dropLiveDraft()
+                removeLiveSidecars(of: tmp)
+                try? Data().write(to: readySidecar(for: dest))
+                kickDraftAgent()
+            }
             savedBeforeSetup()
-            status = "Saved “\(dest.lastPathComponent)”" + (waitsFor.map { ". " + $0 } ?? "; transcribing in the background")
+            status = saidSaved(dest, whole: whole)
         } catch {
-            status = "Could not save: \(error.localizedDescription)"
+            keepUnsaved(tmp, because: error)
         }
+        // The next recording starts with nothing of this one, also when it could not be saved.
+        let saved = tempURL == nil
+        tempURL = nil
+        marks = []
+        silentSpans = []
+        silentOpen = nil
+        recordingSlot = nil
+        if ending != .stop { recordingEvent = nil; return }
+        findUnsaved()
         recordingEvent = nil
         refresh()
         statusWindowCache?.noteChange()
         // The first recording: show where it is and that a draft is on its way. After that the menu bar is enough.
-        if firstEver, tempURL == nil, !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) {
+        if firstEver, saved, !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) {
             statusWindow().show()
         }
+        DispatchQueue.main.async { self.letUpdateInstall() }   // this one still counts as being saved
+    }
+
+    /// Not while a recording is being saved, nor before the rest of a class was recorded or declined: the relaunch forgets that.
+    private func letUpdateInstall() {
+        guard !isRecording, !converting, saving.isEmpty, cutShort == nil else { return }
         LecternUpdates.shared.recordingFinished()
+    }
+
+    // MARK: recordings that are not in the Inbox yet
+
+    /// They stay here until they are saved, however often that fails and Lectern is opened.
+    private var unsaved: [UnsavedRecording] = []
+    private var saving: Set<String> = []
+    private var whyUnsaved: [String: String] = [:]
+
+    /// What has to be known to save the recording that is running, should Lectern not get to it.
+    private func ticket() -> RecordingTicket {
+        RecordingTicket(name: name, startedAt: startedAt ?? Date(), event: recordingEvent, slot: recordingSlot, notThisClass: notThisClass)
+    }
+
+    /// "2026-11-04 14.10 Calculus"
+    private static func fileName(_ t: RecordingTicket) -> String {
+        stamp(t.startedAt, "yyyy-MM-dd HH.mm") + " " + t.name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: ".")
+    }
+
+    private func isElsewhere(_ t: RecordingTicket) -> Bool {
+        let listed = classNames()
+        return t.event == nil && listed.contains(t.name) && ensureClassVocab(t.name, course: t.slot?.course, timetable: listed)
+    }
+
+    private static let slidesLeft = "There was no room for its slides"
+
+    private func saidSaved(_ dest: URL, whole: Bool = true) -> String {
+        "Saved “\(dest.lastPathComponent)”" + (whole ? "" : ". \(Self.slidesLeft): they are still in Application Support/Lectern") + (waitsFor.map { ". " + $0 } ?? "; transcribing in the background")
+    }
+
+    private func findUnsaved() {
+        unsaved = listUnsaved(except: tempURL)
+        whyUnsaved = whyUnsaved.filter { why in unsaved.contains { $0.id == why.key } }
+        statusWindowCache?.noteChange()
+    }
+
+    /// Everything about a recording that has ended goes beside it, for the next try.
+    private func keepBeside(_ tmp: URL, _ ticket: RecordingTicket, elsewhere: Bool) {
+        var ticket = ticket
+        ticket.stopped = true
+        writeTicket(ticket, for: tmp)
+        writeMarks(beside: tmp)
+        writeSlot(ticket.slot, notThisClass: ticket.notThisClass, beside: tmp, elsewhere: elsewhere)
+        writeCapture(beside: tmp)
+    }
+
+    private func keepUnsaved(_ tmp: URL, because error: Error) {
+        dropLiveDraft()
+        whyUnsaved[tmp.deletingPathExtension().lastPathComponent] = error.localizedDescription
+        status = "Could not save: \(error.localizedDescription) The recording is kept, and Today can try again."
+        appendLog("record: could not save \(tmp.lastPathComponent): \(error.localizedDescription)")
+    }
+
+    /// What a recording is saved as. One without a ticket is from an older version: the timetable says which class was on.
+    private func ticket(of x: UnsavedRecording) -> RecordingTicket {
+        if let t = x.ticket { return t }
+        let slot = slotOnNow(timetableSlots(), now: x.startedAt)
+        return RecordingTicket(name: slot?.className ?? "Meeting", startedAt: x.startedAt, event: slot?.isEvent == true ? slot?.className : nil,
+                               slot: slot?.isEvent == true ? nil : slot)
+    }
+
+    private func unsavedRows() -> [UnsavedRow] {
+        unsaved.map { x in
+            let t = ticket(of: x), title = "\(t.name == "Meeting" ? "Recording" : t.name), \(stamp(x.startedAt, "EEE MMM d, HH:mm"))"
+            let detail: String, action: UnsavedRow.Action
+            if t.saved {
+                detail = "Saved up to the moment it was cut off. This file cannot be opened, but it can hold a little more: see “Recovering an unsaved recording” in Help."
+                action = .trash
+            } else if x.seconds <= 0 {
+                detail = "It was cut off, and macOS cannot open the file: see “Recovering an unsaved recording” in Help."
+                action = .show
+            } else if saving.contains(x.id) {
+                (detail, action) = (lengthInWords(x.seconds), .saving)
+            } else if let why = whyUnsaved[x.id] {
+                (detail, action) = ("\(lengthInWords(x.seconds)) · Could not save: \(why)", .retry)
+            } else {
+                (detail, action) = ("\(lengthInWords(x.seconds)) · Not saved yet" + (t.stopped ? "" : ": Lectern was cut off while it recorded"), .save)
+            }
+            return UnsavedRow(id: x.id, title: title, detail: detail, action: action)
+        }
+    }
+
+    private func unsavedClicked(_ id: String) {
+        guard let row = unsavedRows().first(where: { $0.id == id }), let x = unsaved.first(where: { $0.id == id }) else { return }
+        switch row.action {
+        case .save, .retry: saveUnsaved(id)
+        case .saving: break
+        case .show: NSWorkspace.shared.activateFileViewerSelecting([x.recording])
+        case .trash:
+            try? FileManager.default.trashItem(at: x.recording, resultingItemURL: nil)
+            clearWorkFiles(of: x.recording, keeping: true)   // slides that found no room in the Inbox
+            findUnsaved()
+        }
+    }
+
+    /// Bring a recording that a crash or a failed save left into the Inbox, with its marks, slides, date and class. An hour
+    /// of sound takes a while to convert, so not on the main thread.
+    private func saveUnsaved(_ id: String) {
+        guard let x = unsaved.first(where: { $0.id == id }), x.seconds > 0, saving.insert(id).inserted else { return }
+        let t = ticket(of: x), elsewhere = isElsewhere(t)
+        let dir = saveDirOverride ?? t.event.map { inbox.appendingPathComponent($0) } ?? inbox
+        if let event = t.event { ensureEventVocab(event) }
+        writeSlot(t.slot, notThisClass: t.notThisClass, beside: x.recording, elsewhere: elsewhere)
+        statusWindowCache?.noteChange()
+        moves.async {
+            let result = Result { () throws -> (URL, Bool) in
+                let dest = try fileRecording(x.recording, as: Self.fileName(t), in: dir)
+                // Its slides can take a while to follow. Should Lectern end meanwhile, the live copy is not a recording to save.
+                if FileManager.default.fileExists(atPath: liveCopy(of: x.recording).path) {
+                    FileManager.default.createFile(atPath: savedMark(for: x.recording).path, contents: Data())
+                }
+                let whole = moveRecordingSidecars(from: x.recording, to: dest)
+                clearWorkFiles(of: x.recording, ticket: t, keeping: !whole)
+                try? Data().write(to: readySidecar(for: dest))
+                self.removeDraftFiles(of: x.recording)
+                kickDraftAgent()
+                return (dest, whole)
+            }
+            DispatchQueue.main.async {
+                self.saving.remove(id)
+                switch result {
+                case .success(let (dest, whole)):
+                    self.whyUnsaved[id] = nil
+                    self.statusWindowCache?.recordingSaved(t.slot)
+                    self.savedBeforeSetup()
+                    if !self.isRecording || !whole { self.status = self.saidSaved(dest, whole: whole) }
+                case .failure(let error):
+                    var again = t   // somebody wants it saved, so the next launch tries too
+                    again.stopped = true
+                    writeTicket(again, for: x.recording)
+                    self.whyUnsaved[id] = error.localizedDescription
+                    if !self.isRecording { self.status = "" }   // its row says it
+                    appendLog("record: could not save \(id): \(error.localizedDescription)")
+                }
+                self.findUnsaved()
+                self.refresh()
+                self.letUpdateInstall()
+            }
+        }
     }
 
     // MARK: helpers
@@ -5594,9 +5945,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// mic, a failed save and a recording cut short by the lid would otherwise go unnoticed. A running accurate pass
     /// is progress, not a warning.
     private var statusIsProblem: Bool {
-        let s = message
+        messageIsProblem || unsavedNeedsYou
+    }
+
+    private var unsavedNeedsYou: Bool { unsaved.contains { $0.seconds > 0 && $0.ticket?.saved != true && !saving.contains($0.id) } }
+
+    private var messageIsProblem: Bool {
+        saidIsProblem || (isRecording && roomWarning != nil)
+    }
+
+    private var saidIsProblem: Bool {
+        let s = said
         guard !s.isEmpty else { return false }
-        if s.contains("stopped because") { return true }
+        if s.contains("stopped because") || s.contains(Self.slidesLeft) { return true }
         if s.hasPrefix("Saved") { return false }
         if s.hasPrefix("Accurate pass running") || s.hasPrefix("Accurate pass already running") { return false }
         if s.hasPrefix("Accurate pass finished") { return false }
@@ -5608,8 +5969,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let needles = [
             "unsaved recording", "access denied", "needs permission", "No microphone",
-            "Microphone stopped", "Could not", "No app is open", "Pick an app to record",
-            "No audio is reaching", "No audio is playing", "Voice Isolation is on", "FAILED", "failed",
+            "Microphone stopped", "The lid is closed", "Could not", "No app is open", "Pick an app to record",
+            "No audio is reaching", "No audio is coming", "No audio is playing", "Voice Isolation is on", "FAILED", "failed",
             "did not install", "Python is missing", "transcriber is missing",
             "no app available", "System audio stopped",
         ]
@@ -5618,12 +5979,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Short status-menu title. The full sentence stays in the window.
     private func problemMenuTitle() -> String {
-        let s = message
-        if s.contains("unsaved recording") { return "Unsaved recordings…" }
+        let s = said
+        let soundIsLost = s.hasPrefix("Could not write") || (roomLeft >= 60 && s.hasPrefix("No audio"))
+        if isRecording, roomWarning != nil, !saidIsProblem || (roomLeft < RecordingRoom.soon && !soundIsLost) { return roomLeft < 60 ? "Disk full" : "Room for \(lengthInWords(roomLeft)) of sound" }
+        if s.contains("unsaved recording") || !messageIsProblem { return "Unsaved recordings…" }
         if s.hasPrefix("Microphone access denied") { return "Microphone access needed" }
         if s.hasPrefix("System audio needs permission") { return "System audio access needed" }
         if s == "No microphone found" { return "No microphone found" }
         if s.hasPrefix("Microphone stopped") { return "Microphone stopped" }
+        if s.hasPrefix("The lid is closed") { return "Lid closed: no microphone" }
         if s == MicMode.warning { return "Voice Isolation is on" }
         if s.hasPrefix("Could not start recording") { return "Could not start recording" }
         if s.hasPrefix("Could not list apps") { return "Could not list apps" }
@@ -5631,10 +5995,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if s == "Pick an app to record" { return "Pick an app to record" }
         if s.hasPrefix("System audio stopped") { return "System audio stopped" }
         if s.hasPrefix("Could not record system audio") { return "Could not record system audio" }
-        if s.hasPrefix("No audio is reaching the mic") { return "No audio reaching the mic" }
+        if s.hasPrefix("No audio is reaching the mic") || s.hasPrefix("No audio is coming") { return "No audio reaching the mic" }
         if s.hasPrefix("No audio is playing") { return "No audio playing" }
         if s.hasPrefix("Could not write") { return "Could not write recording" }
         if s.hasPrefix("Could not save") { return "Could not save recording" }
+        if s.contains(Self.slidesLeft) { return "No room for the slides" }
         if s.contains("stopped because the lid") { return "Recording stopped: lid closed" }
         if s.contains("stopped because the Mac went to sleep") { return "Recording stopped: Mac slept" }
         if s.hasPrefix("Could not start accurate pass") || s.hasPrefix("Accurate pass failed") {
@@ -5818,9 +6183,39 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func quit() {
-        if isRecording { stop() }
         NSApp.terminate(nil)
     }
+
+    /// Every way out but a crash: Quit here and in the Dock, an update, logout, restart and shutdown.
+    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
+        // The event that quits an app says when the whole session ends.
+        let why = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))
+        let ends = [kAELogOut, kAEReallyLogOut, kAERestart, kAEShutDown, kAEShowRestartDialog, kAEShowShutdownDialog].map { OSType($0) }
+        // Stop is still converting: wait for that, unless the Mac does not.
+        let shutdown = why.map { ends.contains($0.typeCodeValue) || ends.contains($0.enumCodeValue) } == true
+        if converting, !shutdown {
+            // Not .terminateLater: this runs inside that wait, which could then never end.
+            quitsWhenSaved = true
+            return .terminateCancel
+        }
+        endRecording(shutdown ? .shutdown : .quit)
+        return .terminateNow
+    }
+
+    /// `kill`, and the last seconds of a shutdown that did not wait for the quit event.
+    private func watchForTermination() {
+        signal(SIGTERM) { _ in }   // not SIG_IGN: the programs Lectern starts would inherit that, and could not be ended
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { [weak self] in
+            self?.endRecording(.shutdown)
+            exit(0)
+        }
+        source.resume()
+        terminated = source
+    }
+    private var terminated: DispatchSourceSignal?
+
+    private struct ShuttingDown: LocalizedError { var errorDescription: String? { "the Mac was shutting down." } }
 
     /// Opens the window, records Calculus, stops, and walks Lectures and Schedule. Frames land in `folder`.
     private func recordDemo(to folder: URL) {
@@ -5905,7 +6300,8 @@ app.delegate = delegate
 extension App {
     /// What the 30 s timer does, with somebody at the Mac: the banner that asks to record, if one is up.
     func uitestReminder() -> NSView? {
-        inUseOverride = true
+        inUseOverride = !lidClosed() || env["LECTERN_TEST_INPUT"] == "usb"
+        offerRest()
         checkReminder()
         return banner?.contentView
     }

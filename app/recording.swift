@@ -219,7 +219,7 @@ func classCourseFolder(_ cls: String) -> URL? {
     guard !cls.isEmpty else { return nil }
     let file = vocabDir.appendingPathComponent("\(cls).txt")
     guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
-    for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+    for line in listLines(text) {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         guard trimmed.lowercased().hasPrefix("@folder:") else { continue }
         let path = trimmed.dropFirst("@folder:".count).trimmingCharacters(in: .whitespaces)
@@ -270,7 +270,7 @@ func lectureFileURL(_ path: String) -> URL {
 private func lectureStart(_ stem: String, _ d: [String: Any]) -> Date? {
     if let named = recordingStart(fromName: stem) { return named }
     return ["scheduled_start", "started_at"].compactMap { (d[$0] as? String).flatMap(parseFlexibleDate) }.first {
-        stem.hasPrefix(stamp($0, "yyyy-MM-dd")) && $0 != Calendar.current.startOfDay(for: $0)
+        stem.hasPrefix(stamp($0, "yyyy-MM-dd")) && $0 != localCalendar.startOfDay(for: $0)
     }
 }
 

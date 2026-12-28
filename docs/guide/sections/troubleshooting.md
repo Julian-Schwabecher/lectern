@@ -59,25 +59,27 @@ If the log shows `cannot read …` or `cannot make …` with the name of a folde
 
 The first **Record** asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. **Record system audio** asks for Screen & System Audio Recording (macOS uses that setting for system audio; Lectern saves only the audio, not the screen). If permission was denied, Lectern opens that Settings pane and does not start.
 
-A message that needs seeing, such as unsaved recordings, no microphone access, no permission to record system audio, a failed save, Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item on the menu bar that opens the app.
+A message that needs seeing, such as unsaved recordings, no microphone access, no permission to record system audio, a failed save, a disk that is almost full, Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item on the menu bar that opens the app.
 
 macOS asks about the calendar when you choose **Use calendar**, so Lectern can read class times. See [Schedule and reminders](schedule.html).
 
 ## Recovering an unsaved recording
 
-A crash does not lose the lecture. If Lectern or the Mac crashes during a recording, the sound up to that moment is still in `~/Library/Application Support/Lectern/`. You can record other lectures before you get it back.
+A crash does not lose the lecture. If Lectern or the Mac crashes during a recording, the sound up to that moment is still on this Mac. The next time Lectern opens, **Today** lists that recording with its class, its date and how long it is. Click **Save**. The sound goes to the Inbox under its proper name, with its marks, class and slides, and is transcribed like any other. You can record other lectures before you do that.
 
-1. In Finder, choose **Go → Go to Folder…** and paste `~/Library/Application Support/Lectern`.
-2. Find the file that starts with `meeting-` and ends in `.caf`. A microphone recording leaves one. System audio leaves an `.m4a` that will not open and a `.live.caf` with the same sound: take the `.live.caf`.
-3. Rename it like Lectern's own recordings, for example `2026-11-04 14.10 Calculus.caf`. The name gives the transcript its date, time and class.
-4. Move it into `Meetings/Inbox/`. It is transcribed like any other recording.
-5. When the transcript is there, delete what is left of that recording. Lectern mentions it each time it opens until it is gone.
+A recording that could not be saved, for example because the disk with your recordings folder was unplugged, is listed there too, with the reason. Connect the disk or make room, then click **Try again**. Lectern also tries again by itself each time it opens. The recording stays on the list until it is saved.
 
-If the disk is full when you stop a system-audio recording, Lectern saves the `.live.caf` by itself, up to the moment the disk was full. The `.m4a` stays in the folder, because it can hold a little more. When you don't need that, delete it.
+A recording that an older version of Lectern left has no note of its class. It gets the class that was on the timetable at that time, or the name Meeting.
+
+If the disk is full when you stop a system-audio recording, or Lectern crashes during one, the `.m4a` is cut off and will not open. Lectern then saves the `.live.caf` beside it, which has the same sound. The `.m4a` stays on the list, because it can hold a little more. When you don't need that, click **Move to Trash**.
+
+### By hand
+
+The files are in `~/Library/Application Support/Lectern/`. In Finder, choose **Go → Go to Folder…** and paste that. A microphone recording is a file that starts with `meeting-` and ends in `.caf`. Rename it like Lectern's own recordings, for example `2026-11-04 14.10 Calculus.caf`, and move it into `Meetings/Inbox/`. The name gives the transcript its date, time and class.
 
 ### If only the `.m4a` is left
 
-A system-audio `.m4a` that was cut off has all the sound but no index, so players and `ffmpeg` refuse it ("moov atom not found"). A small tool in Lectern's source code can rebuild it. Put the file in Downloads as `broken.m4a`, then paste this into Terminal. If macOS offers to install its command line tools, accept, and paste it again when they are installed.
+A system-audio `.m4a` that was cut off, with no `.live.caf` beside it, is listed on **Today** with **Show in Finder**. It has all the sound but no index, so players and `ffmpeg` refuse it ("moov atom not found"). A small tool in Lectern's source code can rebuild it. Put the file in Downloads as `broken.m4a`, then paste this into Terminal. If macOS offers to install its command line tools, accept, and paste it again when they are installed.
 
 ```sh
 cd ~/Downloads
@@ -118,11 +120,11 @@ A draft can have been cut off as well, and then there is nothing to put back. `-
 
 ## Silent or broken recordings
 
-**Keep the lid open while you record the microphone.** A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording. System audio is a separate mode and is not stopped by the lid.
+**Keep the lid open while this Mac's own microphone records.** A MacBook cuts it when the lid closes, so Lectern stops and saves that recording. A USB microphone and system audio go on for as long as the Mac stays awake.
 
-If the Mac goes to sleep for any other reason, either recording is stopped and saved first.
+If the Mac goes to sleep, either recording is stopped and saved first. When you are back during the same class, Lectern asks to record the rest.
 
-After 10 s of absolute silence (`averagePower` below `-100`: muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. The status text says `No audio is reaching the mic: is the lid closed or the input muted?` for a microphone recording, or `No audio is playing in …` for system audio. When the recording display is on, the menu bar shows `⚠ no audio`. Silent spans are still written into the capture sidecar. There is no alert sound.
+After 10 s of absolute silence (`averagePower` below `-100`: muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. The status text says `No audio is reaching the mic: is the lid closed or the input muted?` for a microphone recording, `No audio is coming from …` when the microphone delivers nothing at all, or `No audio is playing in …` for system audio. When the recording display is on, the menu bar shows `⚠ no audio`. Silent spans are still written into the capture sidecar. There is no alert sound.
 
 A lecture is recorded from this Mac's microphone, or a USB desk mic, even when AirPods are connected. **Today** names the input, and **Settings → Recording** has the rest of the audio choices. See [Recording](recording.html).
 

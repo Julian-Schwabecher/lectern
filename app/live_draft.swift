@@ -53,16 +53,25 @@ func savedMark(for recording: URL) -> URL {
     recording.deletingPathExtension().appendingPathExtension("live.saved")
 }
 
+/// At launch: the live copies whose recordings were saved before Lectern quit, and an m4a that was not finished.
+func clearSavedCopies() {
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: lecternSupportDir.path)) ?? [] {
+        if name.hasSuffix(".live.saved") {
+            removeWork(String(name.dropLast("saved".count)) + "caf")
+            removeWork(name)
+        } else if name.hasSuffix(".saving.m4a") {
+            removeWork(name)
+        }
+    }
+    func removeWork(_ name: String) { try? FileManager.default.removeItem(at: lecternSupportDir.appendingPathComponent(name)) }
+}
+
 /// What a crash left in the work folder, by name. A system-audio recording and its live copy are one recording. A live
-/// copy whose recording was saved before Lectern quit is not one, and goes.
+/// copy whose recording was saved is not one.
 func unsavedRecordings() -> [String] {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: lecternSupportDir.path)) ?? []
-    let saved = names.filter { $0.hasSuffix(".live.saved") }.map { String($0.dropLast(".live.saved".count)) }
-    for name in saved {
-        try? FileManager.default.removeItem(at: lecternSupportDir.appendingPathComponent(name + ".live.caf"))
-        try? FileManager.default.removeItem(at: lecternSupportDir.appendingPathComponent(name + ".live.saved"))
-    }
-    let left = names.filter { $0.hasSuffix(".m4a") || $0.hasSuffix(".caf") }
+    let saved = Set(names.filter { $0.hasSuffix(".live.saved") }.map { String($0.dropLast("saved".count)) + "caf" })
+    let left = names.filter { ($0.hasSuffix(".m4a") || $0.hasSuffix(".caf")) && !$0.hasSuffix(".saving.m4a") && !saved.contains($0) }
         .filter { leftoverRecordingHasAudio(lecternSupportDir.appendingPathComponent($0)) }
         .map { ($0.hasSuffix(".live.caf") ? String($0.dropLast(".live.caf".count)) : ($0 as NSString).deletingPathExtension) }
     return Array(Set(left)).sorted()

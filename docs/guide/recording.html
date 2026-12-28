@@ -83,6 +83,7 @@
 <p class="lede">Capture a lecture from the microphone, from one app&#x27;s sound, or from a file you already have.</p>
 <details class="toc-inline"><summary>On this page</summary><a href="#menu-bar-and-dock">Menu bar and Dock</a>
 <a class="sub" href="#in-the-window">In the window</a>
+<a class="sub" href="#room-on-the-disk">Room on the disk</a>
 <a href="#microphone-recording">Microphone recording</a>
 <a href="#system-audio">System audio</a>
 <a href="#one-off-recordings">One-off recordings</a>
@@ -110,12 +111,15 @@
 <p>The menu has no status line. A message that needs seeing, such as an unsaved recording, no microphone access, no permission to record system audio, a failed save, Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item that opens the app.</p>
 <p><strong>Settings → General → Menu bar</strong> can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open <strong>Customize menu…</strong> to edit which commands the menu offers. <strong>Stop &amp; save</strong> stays on the recording menu even if every other item is off. If <strong>Open Lectern</strong> is off the menu, the Dock icon and the app window still open Lectern. The rest of those choices are on <a href="settings.html">Settings</a>.</p>
 <p>Lectern never starts a recording on its own. The Mac will not idle-sleep while a recording is running.</p>
+<p>Quitting Lectern, logging out, restarting or shutting down while a recording is running saves it first, with its marks and class. At the end of a session there is no time to convert the sound, so the recording is then a larger <code>.caf</code>. If your recordings folder is on another disk, it is saved when Lectern opens again.</p>
+<h3 id="room-on-the-disk">Room on the disk</h3>
+<p>While it records, Lectern needs about 0.4 GB an hour on the startup disk. <strong>Today</strong> says how much still fits when that is less than the rest of the class, or two hours, and a quarter of an hour more. With less than 20 minutes left, the menu bar shows <code>⚠ 18 min left</code> beside the time, and the warning stays on <strong>Today</strong> and in the menu until there is room again.</p>
 <h2 id="microphone-recording">Microphone recording</h2>
 <p><strong>Record</strong> on the menu bar, <strong>Record</strong> in the window, and the global shortcut all start a microphone recording. Use this for a class in the room.</p>
 <p>The first <strong>Record</strong> asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. If access was denied, Lectern opens System Settings → Privacy &amp; Security → Microphone and does not start.</p>
 <p>The menu under the class on <strong>Today</strong> names the microphone Lectern will use, and changes it. Input volume, quality and the <a href="#microphone-mode">microphone mode</a> are in <strong>Settings → Recording</strong>. Quality is Compact (64 kbps), Standard (96 kbps), or High (160 kbps). Standard is enough for a lecture.</p>
 <p>A microphone recording is written as a <code>.caf</code> while the class is going, so the live draft can read it. <strong>Stop &amp; save</strong> converts it to <code>.m4a</code> and moves it into the Inbox.</p>
-<p>Keep the lid open for a microphone recording of a class in the room. Closing the lid ends that recording; see <a href="#audio-input-and-the-lid">Audio input and the lid</a>.</p>
+<p>Keep the lid open when this Mac&#x27;s own microphone records. Closing the lid ends that recording; see <a href="#audio-input-and-the-lid">Audio input and the lid</a>.</p>
 <h2 id="system-audio">System audio</h2>
 <p><strong>Record system audio</strong> on the menu, or <strong>System audio from one app</strong> in the source menu on <strong>Today</strong>, is a separate mode. It records one app, so a class in a browser or a call on headphones lands in the same Inbox.</p>
 <p>Lectern asks which app to capture:</p>
@@ -134,9 +138,10 @@
 <h2 id="audio-input-and-the-lid">Audio input and the lid</h2>
 <p>A microphone recording uses the input chosen on <strong>Today</strong> or in <strong>Settings → Recording</strong>. It is the same choice.</p>
 <p><strong>Automatic</strong> picks the input: this Mac&#x27;s built-in microphone when AirPods or another headset is connected, so a class in the room is captured, or a USB or Thunderbolt desk mic when one is plugged in. A named input is used until it is unplugged. AirPods stay the system default for playback and for other apps.</p>
-<p>Closing the lid always ends a microphone recording. A MacBook disconnects its built-in mic in hardware when the lid closes, so anything recorded after that would be digital silence. Lectern checks the lid once a second while the microphone is recording and, when it closes, stops and saves to the Inbox exactly as <strong>Stop &amp; save</strong> would.</p>
-<p>Two further guards apply to either mode:</p>
-<ul><li>If the Mac goes to sleep for any other reason, the recording is stopped and saved first.</li><li>After 10 seconds of absolute silence (muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. For a microphone recording the status text says <code>No audio is reaching the mic: is the lid closed or the input muted?</code>. Silent spans are still written into the capture sidecar. There is no alert sound.</li></ul>
+<p>A MacBook disconnects its built-in microphone in hardware when the lid closes, so anything recorded after that would be digital silence. Lectern checks the lid once a second while that microphone is recording and, when it closes, stops and saves to the Inbox exactly as <strong>Stop &amp; save</strong> would. With the lid closed, a recording from the built-in microphone does not start: Lectern says <code>The lid is closed, and that switches off this Mac&#x27;s own microphone.</code></p>
+<p>A USB or Thunderbolt microphone works with the lid closed, and so does system audio. Lectern goes on recording for as long as the Mac stays awake, which it normally does with a display and power connected.</p>
+<p>These guards apply to either mode:</p>
+<ul><li>If the Mac goes to sleep, for example because its lid is closed with no display connected, the recording is stopped and saved first.</li><li>When the lid, sleep or an unplugged microphone ended a recording and its class is still on, Lectern asks at the top right of the screen to record the rest once you are back at the Mac. <strong>Record</strong> saves it under the same class, as a second recording. <strong>Not now</strong> ends the question.</li><li>After 10 seconds of absolute silence (muted or wrong microphone, or nothing playing in the chosen app) Lectern shows a silent warning. For a microphone recording the status text says <code>No audio is reaching the mic: is the lid closed or the input muted?</code>. When the microphone has stopped delivering anything at all, it says <code>No audio is coming from …</code>. Silent spans are still written into the capture sidecar. There is no alert sound.</li><li>When the microphone is unplugged, the recording is stopped and saved, and the status says <code>Microphone stopped: … was disconnected.</code></li></ul>
 <h3 id="microphone-mode">Microphone mode</h3>
 <p>macOS has a microphone mode for each app: Standard, Wide Spectrum, or Voice Isolation. Voice Isolation is made for calls: it keeps the voice nearest to the Mac and filters out everything else. In a class that can remove the lecturer, who is across the room.</p>
 <p>When Voice Isolation is on while the microphone records, <strong>Today</strong> and the menu bar say so. Click <strong>Microphone mode…</strong> on <strong>Today</strong>, then pick Standard or Wide Spectrum. <strong>Settings → Recording → Microphone mode</strong> shows the mode and opens the same choice. Lectern cannot pick it for you, and on some versions of macOS the choice is only there while something records.</p>
@@ -170,6 +175,7 @@
   <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
 <a href="#menu-bar-and-dock">Menu bar and Dock</a>
 <a class="sub" href="#in-the-window">In the window</a>
+<a class="sub" href="#room-on-the-disk">Room on the disk</a>
 <a href="#microphone-recording">Microphone recording</a>
 <a href="#system-audio">System audio</a>
 <a href="#one-off-recordings">One-off recordings</a>

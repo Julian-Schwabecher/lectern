@@ -471,6 +471,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onRecordNew: (Bool) -> Void = { _ in }   // named after what is said, whatever class is on; true for this Mac's audio
     var onRecordEvent: (Bool) -> Void = { _ in }   // a one-off; true for this Mac's audio
     var onStop: () -> Void = {}
+    var unsaved: () -> [UnsavedRow] = { [] }
+    var onUnsaved: (String) -> Void = { _ in }
     var onMark: (String) -> Void = { _ in }
     var onAddSlides: () -> Void = {}
     var recordingSlides: () -> String = { "" }
@@ -1052,7 +1054,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private func missedSection(footnote: String) -> (card: CardView, footnote: NSView)? {
         let missed = missedList
         guard !missed.isEmpty else { return nil }
-        let cal = Calendar.current
+        let cal = localCalendar
         let now = Date()
         let current = startOfMonth(now)
         let earliest = missedLookbackStart(now)
@@ -1099,7 +1101,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
 
     private func missedMonthGrid(month: Date, missed: [ClassSlot], now: Date) -> NSView {
-        let cal = Calendar.current
+        let cal = localCalendar
         let missedDays = Set(missed.map { cal.startOfDay(for: $0.start) })
         let first = startOfMonth(month)
         let dayCount = cal.range(of: .day, in: .month, for: first)?.count ?? 30
@@ -1138,14 +1140,14 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     @objc private func missedPrevMonth() {
         let month = missedMonth ?? startOfMonth(Date())
-        missedMonth = Calendar.current.date(byAdding: .month, value: -1, to: month)
+        missedMonth = localCalendar.date(byAdding: .month, value: -1, to: month)
         missedDay = nil
         refillMissedPages()
     }
 
     @objc private func missedNextMonth() {
         let month = missedMonth ?? startOfMonth(Date())
-        missedMonth = Calendar.current.date(byAdding: .month, value: 1, to: month)
+        missedMonth = localCalendar.date(byAdding: .month, value: 1, to: month)
         missedDay = nil
         refillMissedPages()
     }
@@ -1317,7 +1319,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     /// "December 21 – 25" with the way to the weeks around it. The timetable is known from last month to two weeks ahead.
     private func weekHeader(_ all: [ClassSlot]) -> NSView {
-        let cal = Calendar.current
+        let cal = localCalendar
         let this = startOfWeek(Date())
         let first = startOfWeek(max(all.first?.start ?? this, missedLookbackStart(Date())))
         let last = startOfWeek(max(all.last?.start ?? this, Date()))
@@ -1339,7 +1341,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     private func week(_ all: [ClassSlot]) -> NSView {
         let week = weekShown ?? startOfWeek(Date())
-        let here = all.filter { Calendar.current.isDate($0.start, equalTo: week, toGranularity: .weekOfYear) }
+        let here = all.filter { localCalendar.isDate($0.start, equalTo: week, toGranularity: .weekOfYear) }
         let view = WeekView(week: week, slots: here.map { ($0, state(of: $0)) }) { [weak self] block, state in self?.openSlot(block, state) }
         weekView = view
         return view
@@ -1349,7 +1351,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func nextWeek() { moveWeek(1) }
     @objc private func thisWeek() { weekShown = nil; fillSchedule() }
     private func moveWeek(_ step: Int) {
-        weekShown = Calendar.current.date(byAdding: .weekOfYear, value: step, to: weekShown ?? startOfWeek(Date()))
+        weekShown = localCalendar.date(byAdding: .weekOfYear, value: step, to: weekShown ?? startOfWeek(Date()))
         fillSchedule()
     }
 

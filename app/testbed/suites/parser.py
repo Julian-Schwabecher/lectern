@@ -54,11 +54,11 @@ def samples(name: str) -> list:
     return out
 
 
-def readings(box: Box, texts: list, words=None, day="2026-09-14") -> list:
+def readings(box: Box, texts: list, words=None, day="2026-09-14", args=()) -> list:
     "The lines the app writes for each of these timetables, read on that day."
     ask, answer = box.out / "asked.txt", box.out / "read.txt"
     ask.write_text("\n=====\n".join(texts), encoding="utf-8")
-    box.run([box.binary, "--selftest-lists", ask, day, answer], env={"TZ": "America/Toronto", "MEETINGS_DIR": words or box.out / "no word lists"})
+    box.run([box.binary, "--selftest-lists", ask, day, answer, *args], env={"TZ": "America/Toronto", "MEETINGS_DIR": words or box.out / "no word lists"})
     answers = answer.read_text(encoding="utf-8").split("\n=====\n")
     same(len(answers), len(texts), "timetables read")
     return answers
@@ -172,3 +172,40 @@ def lists_open(box: Box):
     rows = compared(box, "open")
     same([title for title, have, want in rows if have == want], [], "read right now, so they belong in lists/lists.txt")
     raise Known(f"{len(rows)} timetables that are not read right yet")
+
+
+CALENDARS = {"Buddhist": ("th_TH@calendar=buddhist", "buddhist"), "Japanese": ("ja_JP@calendar=japanese", "japanese"),
+             "Islamic": ("ar_SA@calendar=islamic-umalqura", "islamic-umalqura"), "Hebrew": ("he_IL@calendar=hebrew", "hebrew")}
+
+
+@case("parser", "other-calendars", timeout=180)
+def other_calendars(box: Box):
+    "A Mac with another calendar than the Gregorian one reads the same classes on the same days in every timetable."
+    lists = [text for _, text, _ in samples("lists") if re.search(r"20\d\d|\d/\d|(?i:jan|feb|sep|oct|nov|dec)", text)]
+    expect(len(lists) > 50, f"only {len(lists)} timetables with a date")
+    specs = [s for s in load_json(PARSER / "catalog.json")["cases"]
+             if s.get("expect") and not s.get("knownGap") and (PARSER / s["source"]).suffix not in (".png", ".jpg", ".pdf")]
+    kinds = {}
+    for s in specs:
+        kinds.setdefault((PARSER / s["source"]).suffix, []).append(s)
+    files = [s for of_kind in kinds.values() for s in of_kind[:2]]
+    # "## Thu Oct 22", as the command of an MCP server says it, for a week that goes into the next year
+    week = APP / "testdata" / "schedule-newyear.txt"
+
+    def read(name: str, args: tuple) -> dict:
+        got = {"lists": readings(box, lists, args=args)}
+        out = box.out / "slots.json"
+        for s in files:
+            box.app("--selftest-import", PARSER / s["source"], s["asOf"], out, *SET, *args,
+                    env={"TZ": "America/Toronto", "MEETINGS_DIR": PARSER / "vocab" / s["vocab"]})
+            got[s["id"]] = sorted(slot["key"] for slot in load_json(out)["slots"])
+        box.app("--selftest-schedule", week, "2026-12-30", out, *SET, *args)
+        got["the week of new year"] = sorted(slot["key"] for slot in load_json(out)["slots"])
+        return got
+
+    usual = read("Gregorian", ())
+    expect(usual["the week of new year"], "nothing is read in the week of new year")
+    wrong = [f"{name}: {what}: {str(got)[:300]}, not {str(usual[what])[:300]}"
+             for name, (locale, calendar) in CALENDARS.items()
+             for what, got in read(name, ("-AppleLocale", locale, "-AppleCalendar", calendar)).items() if got != usual[what]]
+    expect(not wrong, f"{len(wrong)} are read differently.\n" + "\n".join(wrong[:8]))

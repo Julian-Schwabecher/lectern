@@ -370,8 +370,8 @@ In **Settings**:
   downloaded models, and the recordings folder stay.
 
 The menu has no status line. A message that needs seeing, such as unsaved recordings, no
-microphone access, no permission to record system audio, a failed save, Voice Isolation, or a
-recording cut short by the lid, appears as a ⚠ item that opens the app.
+microphone access, no permission to record system audio, a failed save, a disk that is almost full,
+Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item that opens the app.
 
 `app/build.sh` builds the app, installs it to `~/Applications` and opens it. Options:
 
@@ -409,14 +409,20 @@ AirPods stay the system default for playback and for other apps. **Today**
 names the microphone Lectern will use. Input volume and quality are in
 **Settings → Recording** too.
 
-**Closing the lid always ends a microphone recording.** A MacBook disconnects
-its built-in mic in hardware when the lid closes, so anything recorded after
-that would be digital silence. The app checks the lid once a second while the
+**Closing the lid ends a recording from this Mac's own microphone.** A MacBook disconnects
+it in hardware when the lid closes, so anything recorded after
+that would be digital silence. The app checks the lid once a second while that
 microphone is recording (`AppleClamshellState`) and, when it closes, stops and
-saves to the Inbox exactly as Stop & save would. System audio is a separate
-mode and is not stopped by the lid. Two further guards:
-- if the Mac goes to sleep for any other reason, either recording is stopped and
-  saved first;
+saves to the Inbox exactly as Stop & save would. With the lid closed, such a recording does
+not start. A USB or Thunderbolt microphone and system audio go on for as long as the Mac stays
+awake. Further guards:
+- quitting Lectern, logging out, restarting or shutting down saves the running recording first; at
+  the end of a session as a larger `.caf`, because there is no time to convert it;
+- if the Mac goes to sleep, either recording is stopped and saved first;
+- when the lid, sleep or an unplugged microphone ended a recording and its class is still on,
+  Lectern asks to record the rest, under the same class, once you are back at the Mac;
+- while it records, Lectern needs about 0.4 GB an hour on the startup disk. **Today** says how much
+  still fits when that is less than a lecture, and with less than 20 minutes left the menu bar does too;
 - after 10 s of absolute silence (`averagePower` below `-100`: muted or wrong
   microphone, closed lid, or nothing playing in the chosen app) Lectern shows a
   silent warning. The status text says `No audio is reaching the mic: is the lid
@@ -433,7 +439,7 @@ the choice. **Settings → Recording → Microphone mode** shows the mode and op
 Pick Standard or Wide Spectrum. Lectern cannot pick it for you, and on some versions of macOS the
 choice is only there while something records.
 
-Keep the lid open for a microphone recording of a class in the room.
+Keep the lid open while this Mac's own microphone records.
 
 Self-tests (not run by `app/build.sh`; run them after changing the app): Lectern
 started with a `--selftest…` or `--uitest…` argument stays out of the way: no visible
@@ -475,7 +481,13 @@ started without one of them.
 A recording in progress lives in `~/Library/Application Support/Lectern/` until Stop moves it
 to the Inbox: a `.caf` for the microphone, which Stop converts to `.m4a`; for system audio an
 `.m4a`, plus a `.live.caf` with the same sound for the draft. If Lectern or the Mac crashes,
-the sound up to that moment is still there, and you can record other lectures before you get it back.
+the sound up to that moment is still there. The next time Lectern opens, **Today** lists the
+recording: **Save** brings it into the Inbox under its proper name, with its marks, class and
+slides. A recording that could not be saved is listed there too, with the reason and **Try again**,
+and Lectern tries again by itself each time it opens. A cut-off `.m4a` whose `.live.caf` was saved
+stays on the list until you click **Move to Trash**.
+
+By hand:
 
 1. In Finder, choose **Go → Go to Folder…** and paste `~/Library/Application Support/Lectern`.
 2. Find the file that starts with `meeting-` and ends in `.caf`. For system audio that is the
@@ -615,7 +627,7 @@ labs, office hours and the like are left out.
     a word list for that course, are deleted. Transcripts stay.
 - **Mac.** From 10 to 17 minutes after a class's start (the 10 is a
   setting in **Settings → Recording → Record reminder**, which can also turn this off), if you've used the Mac
-  in the last 2 minutes, the lid is open, the screen is unlocked and nothing is
+  in the last 2 minutes, the lid is open (or the input works with it closed), the screen is unlocked and nothing is
   recording, a banner in the top-right corner asks "Record the MATH101
   lecture?". **Record** starts recording under the class's name; **Not
   now**, or ignoring it, skips. It makes no sound, doesn't take the keyboard

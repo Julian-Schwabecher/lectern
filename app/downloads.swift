@@ -44,7 +44,8 @@ private let megabyte: Int64 = 1_000_000
 private let toolsSize = 80 * megabyte, speakersSize = 36 * megabyte
 private let overnightToolsSize = 106 * megabyte, namerSize = 351 * megabyte
 private let overnightToolsInstalled = 750 * megabyte
-private let spare = 500 * megabyte
+/// What a download leaves free: four hours of recording, which is about 0.4 GB an hour until it is saved.
+private let spare = 2_000 * megabyte
 
 /// mlx-audio with Cohere Transcribe 2 in Application Support/Lectern/venv, as install-accurate.sh leaves it.
 /// While that script works, or after it was cut off, its marker says the tools are not complete. Neither are they
@@ -60,6 +61,10 @@ func accurateToolsReady() -> Bool {
 }
 
 func freeDiskBytes(at folder: URL = home) -> Int64 {
+    // LECTERN_TEST_FREE is a number of bytes, or a file with one, for the test bed.
+    if let test = env["LECTERN_TEST_FREE"], !test.isEmpty {
+        return Int64((test.hasPrefix("/") ? (try? String(contentsOfFile: test, encoding: .utf8)) ?? "" : test).trimmingCharacters(in: .whitespacesAndNewlines)) ?? .max
+    }
     let values = try? folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
     return freeSpace(values?.volumeAvailableCapacityForImportantUsage, values?.volumeAvailableCapacity)
 }
@@ -113,7 +118,7 @@ func downloadRoom(fast: String, accurate: String) -> Int64 {
         let size = step == .overnightTools ? overnightToolsInstalled : downloadSize(step, plan, naming: true)
         room += rest(step, size, here: bytesOnDisk(step, plan, naming: true))
     }
-    return room > 0 ? room + 700 * megabyte : 0
+    return room > 0 ? room + spare + 200 * megabyte : 0
 }
 
 /// "5.4 GB", "2 GB", "0.6 GB".
@@ -760,13 +765,13 @@ func runDownloadsSelftest(_ out: URL) {
         clean()
     }
 
-    var free: Int64 = 2_000_000_000
+    var free: Int64 = 3_500_000_000
     d = fresh()
     d.freeBytes = { free }
     d.want(plan)
     wait { d.trouble != nil }
-    check("too little room is noticed before it starts", d.trouble == .disk(4_816_000_000) && d.draftsReady && !has("overnight-cohere2"))
-    check("with both numbers", d.line() == "The overnight model needs 4.9 GB of free space, and this Mac has 2.0 GB.")
+    check("too little room is noticed before it starts", d.trouble == .disk(6_316_000_000) && d.draftsReady && !has("overnight-cohere2"))
+    check("with both numbers", d.line() == "The overnight model needs 6.4 GB of free space, and this Mac has 3.5 GB.")
     check("which are never the same", downloadSentence(night: false, .disk(1_046_000_000), free: 1_020_000_000)
         == "Transcripts need 1.1 GB of free space, and this Mac has 1.0 GB.")
     d.leftovers = { $0.accurate == "cohere-nano" ? 3_900_000_000 : 0 }

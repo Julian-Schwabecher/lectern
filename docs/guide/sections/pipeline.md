@@ -19,7 +19,7 @@ While a lecture is recording, Lectern writes a PCM CAF that can be read before y
 
 Those live words land in `Meetings/live-draft.json` so other tools can follow the class as it happens. Speakers and turns wait for the full recording. After Stop, Lectern finishes the tail of the live draft. There is no switch for the live draft. [Advanced settings…](settings.html#advanced-settings) says how to start Lectern without it; the draft then starts after Stop.
 
-Keep the lid open for a microphone recording. A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording. See [Recording](recording.html).
+Keep the lid open while this Mac's own microphone records. A MacBook cuts it when the lid closes, so Lectern stops and saves that recording. See [Recording](recording.html).
 
 ## Fast draft
 
