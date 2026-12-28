@@ -202,10 +202,11 @@ final class ReaderHeader: NSView {
         let tabsSize = tabs.isHidden ? .zero : tabs.fittingSize
         let badgeSize = badge.isHidden ? .zero : badge.fittingSize
         // Without that choice the buttons fit on the same line, unless the pane is very narrow.
-        let metaNeeds = (dot.isHidden ? 0 : 14) + ceil(meta.fittingSize.width) + 2 + (badgeSize.width > 0 ? badgeSize.width + 8 : 0)
+        let mark = dot.image?.size.width ?? 9   // a dot, or a class's icon
+        let metaNeeds = (dot.isHidden ? 0 : mark + 5) + ceil(meta.fittingSize.width) + 2 + (badgeSize.width > 0 ? badgeSize.width + 8 : 0)
         let oneLine = !wide && tabsSize.width == 0 && metaNeeds + actionsWidth + 4 <= column.width
         var x = left
-        if !dot.isHidden { put(dot, NSRect(x: x, y: y + 5, width: 9, height: 9)); x += 14 }
+        if !dot.isHidden { put(dot, NSRect(x: x, y: y + 9.5 - mark / 2, width: mark, height: mark)); x += mark + 5 }
         let metaRoom = right - x - (wide && tabsSize.width > 0 ? tabsSize.width + 12 : 0) - (badgeSize.width > 0 ? badgeSize.width + 8 : 0)
         let metaWidth = min(ceil(meta.fittingSize.width) + 2, max(metaRoom, 0))
         put(meta, NSRect(x: x, y: y + 1, width: metaWidth, height: 17))
@@ -651,7 +652,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         applyFilter(keepSelection: true)
     }
 
-    /// A class got another colour.
+    /// A class got another colour or icon.
     func recolour() {
         guard !lectures.isEmpty else { return }
         openedMtime = nil
@@ -882,7 +883,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         if classFilter == nil { bits.insert(x.cls.isEmpty ? "Unsorted" : x.cls, at: 0) }
         let sub = label(bits.filter { !$0.isEmpty }.joined(separator: " · "), size: 11, color: .secondaryLabelColor)
         sub.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let dot = NSImageView(image: classDot(x.cls, size: 8))
+        let dot = NSImageView(image: classMark(x.cls, size: 8))
         dot.setContentHuggingPriority(.required, for: .horizontal)
         let line = hstack(classFilter == nil ? [dot, sub] : [sub], spacing: 5)
         if x.rating == "poor" {   // as a sign: the words would be the first thing cut off
@@ -970,7 +971,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         header.title.toolTip = doc.title
         header.badge.set(final: lecture.isFinal)
         header.badge.isHidden = false
-        header.dot.image = classDot(lecture.cls)
+        header.dot.image = classMark(lecture.cls)
         var meta = [lecture.cls.isEmpty ? "Unsorted" : lecture.cls, doc.when, doc.duration.map(lengthLabel) ?? "", beyondBadge(doc.detail)]
         if lecture.topic == lecture.cls { meta.removeFirst() }
         let deck = attachedSlideNames(beside: lectureSlideAnchor(lecture))

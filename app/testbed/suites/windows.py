@@ -1581,6 +1581,18 @@ def lecture_list(box: Box):
     same([window_title(dumps[c]) for c in ("Unsorted", "Physics")], ["Unsorted", "Physics"], "the title of the window")
 
 
+@case("windows", "class-icon")
+def class_icon(box: Box):
+    "A class can have an icon in place of its dot, apart from its colour and from other classes; a saved one this version does not know is a dot."
+    for name in ("Calculus", "Physics", "Chess"):
+        box.write(f"meetings/Transcripts/{name}/2026-09-08 10.00 {name}.json", transcript("hello"))
+    preset(box, "classIcons", "-dict", "Physics", "atom", "Chess", "no.such.symbol")
+    drive(box, "page Lectures", "class-chosen Calculus = Icon > Dot", "class-chosen Physics = Icon > Atom", "class-chosen Chess = Icon > Dot",
+          "class-choose Calculus = Icon > Function", "class-choose Calculus = Colour > Teal", "class-chosen Calculus = Icon > Function",
+          "class-chosen Physics = Icon > Atom", "open-lecture 0", "picture icons", "page Today", "picture today",
+          "class-choose Physics = Icon > Dot", "class-chosen Calculus = Icon > Function", "class-chosen Calculus = Colour > Teal")
+
+
 def shelf(box: Box) -> list[str]:
     """Four lectures, newest first as in the list, each with words of its own."""
     names = [f"Calculus/2026-09-0{day} 10.00 Calculus" for day in (8, 7, 6, 5)]

@@ -391,6 +391,13 @@ extension App {
             case "class":
                 if !window.uitestClass(arg) { problems.append("the sidebar has no \(arg.isEmpty ? "All Lectures" : arg)") }
                 note = window.uitestLectureText()
+            case "class-choose", "class-chosen":
+                // The right-click menu of a class: `class-choose Calculus = Icon > Atom` picks, `class-chosen …` checks the tick.
+                let (cls, line) = uitestPair(arg)
+                let path = line.components(separatedBy: " > ")
+                let ticked = window.uitestClassMenu(cls, path, pick: cmd == "class-choose")
+                if ticked != path.last { problems.append("\(cls)'s menu has \(ticked ?? "nothing") for \(line)") }
+                note = ticked ?? ""
             case "open-lecture":
                 window.uitestSelect(.lectures)
                 window.uitestOpenLecture(row: Int(arg) ?? 0)

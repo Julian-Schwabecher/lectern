@@ -119,6 +119,7 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `record-menu`, `record-menu Calculus` | The menu beside Record in the toolbar, and that it has this line. |
 | `rows 4`, `row text` | How many rows the list has, or that one of them says this. Headings such as Yesterday are not rows. |
 | `class Calculus`, `class Unsorted`, `class ` | The lectures of one class, those of none, or all of them. |
+| `class-choose Calculus = Icon > Atom`, `class-chosen …` | Picks from the menu a right click on a class opens, or checks which line has the tick. |
 | `search text`, `find text` | Searches on Lectures, or in the toolbar from whatever page is up. |
 | `open-lecture 0`, `seek-word` | Opens a lecture, and clicks one of its words. |
 | `sweep-list` | Drags the edge of the list over all its widths and checks the rows at each. |

@@ -10,6 +10,8 @@ A new Lectern has no class times. Give it a [timetable](#uploaded-timetable), wh
 
 Every class has one colour, in the sidebar, the lecture list, and the week. To change it, right-click the class in the sidebar and choose **Colour**.
 
+The sidebar, the lecture list, and the menus show that colour as a dot. **Icon** in the same menu puts an icon in its place, in the same colour: a function sign, an atom, a book and others. **Dot** brings the dot back.
+
 ## Calendar
 
 **Use calendar** on the Schedule page lets Lectern read the calendars in the macOS Calendar app (iCloud, Google, Exchange: whatever you have added there). macOS asks for access the first time. Lectern then reads the next 14 days at launch and every 6 hours. A class you move or cancel is followed.

@@ -257,7 +257,7 @@ Schedule, settings, folders, the log and running the accurate pass by hand are i
 
 **Open Lectern** opens the app. The sidebar has **Today**, **Schedule** and **Activity**, then
 the lectures: **All Lectures**, one row per class with its colour and how many there are, and
-**Unsorted**. Search is in the toolbar, and so is the red **Record** on every page but **Today**,
+**Unsorted**. Right-click a class to change its **Colour**, or to give it an **Icon** in place of the dot. Search is in the toolbar, and so is the red **Record** on every page but **Today**,
 which has its own. In the toolbar, Record's arrow lists the classes, and it turns into **Stop**
 while recording. Everything you set once is in **Lectern → Settings…**
 (⌘,), a window with five panes: **General**, **Recording**, **Models**, **Dictionary** and
