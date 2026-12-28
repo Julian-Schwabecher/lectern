@@ -3589,7 +3589,8 @@ def backfill_math(dry_run: bool) -> int:
     import math_latex
     n = 0
     for j, d in all_lectures():
-        if (d.get("math_version") or 0) >= math_latex.KEPT_VERSION:
+        version = d.get("math_version")
+        if isinstance(version, int) and version >= math_latex.KEPT_VERSION:
             continue
         try:
             math_latex.annotate_transcript(d)

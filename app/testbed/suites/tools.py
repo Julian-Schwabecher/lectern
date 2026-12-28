@@ -536,8 +536,6 @@ def name_accents(box: Box):
          ["Élan vital", None, "X y 'quoted' X ray", "The constant multiple rule for derivatives"], "what the naming model's answers become")
 
 
-@case("tools", "names-without-spaces")
-def name_spaceless(box: Box):
 @case("tools", "names-accent-not-renamed")
 def name_same_accent(box: Box):
     "A lecture whose new name differs only in how the accent is spelled keeps its files; it does not become a second one."
@@ -551,6 +549,8 @@ def name_same_accent(box: Box):
     same(box.files(box.meetings), before, "the files")
 
 
+@case("tools", "names-without-spaces")
+def name_spaceless(box: Box):
     "In a language written without spaces a topic is as long as one of so many words: it is neither turned away as one word nor kept at any length."
     long = "今日は線形代数の固有値について話します、そして行列の対角化も少しだけ説明します"
     named(box, ((["date", "content_2"], REC, "Calculus", long, "2026-10-21 今日は線形"), (["date", "content_4"], REC, "Calculus", "線形代数の固有値と対角化", "2026-10-21 線形代数の固有値"),
@@ -1418,7 +1418,31 @@ SAID = {   # what is written where the words can be taken for other maths than w
         "one over the square root of two pi": None, "the square root of three over two": r"$\frac{\sqrt{3}}{2}$", "x plus one all over two": r"$\frac{x + 1}{2}$",
         "x to the n minus one": None, "e to the x plus c": "$e^x + c$", "e to the i pi": r"$e^{i \pi}$", "e to the x squared": None,
         "sine of omega t": r"$\sin(\omega t)$", "sine of 2 x": r"$\sin(2x)$", "A equals pi r squared": r"$A = \pi r^2$", "f of x y": None,
-        "the derivative of x squared equals 2x": "the derivative of $x^2$ equals $2x$"}}
+        "the derivative of x squared equals 2x": "the derivative of $x^2$ equals $2x$"},
+    "ranges-and-counts": {
+        "The break runs from March 3 to the ninth.": None, "From verse 3 to the seventh verse.": None, "due October 3 to the seventh": None, "Add 5 to the 10 you have.": None,
+        "We led 5 to the ninth inning.": None, "Add y to the x axis.": "Add $y$ to the $x$ axis.", "Connect x to the third pin.": "Connect $x$ to the third pin.",
+        "Electrons drop from the n equals 3 to the n equals 2 level.": "Electrons drop from the $n = 3$ to the $n = 2$ level.",
+        "Log three sessions with a tutor.": None, "The captain's log of 1805.": None, "The sin of one man.": None, "With a p of 0.03 we reject.": None,
+        "Recitation h at 2 and recitation g at 3.": None, "It happened three times one winter.": None, "They won 4 over 3 seasons.": None, "I prefer x over y.": None,
+        "One sigma and two pi bonds in a triple bond.": None, "4 n plus 2 pi electrons": None, "A squared off fight.": None, "one over n factorial": None,
+        "the x to the fourth term": "the $x^4$ term", "x to the fourth times x to the third": r"$x^4 \cdot x^3$", "x to the n plus y to the n equals z to the n": "$x^n + y^n = z^n$",
+        "6 times 10 to the 23 molecules": r"$6 \cdot 10^{23}$ molecules", "3 times 4 is 12": r"$3 \cdot 4$ is 12", "x over y": r"$\frac{x}{y}$", "two pi radians": r"$2\pi$ radians",
+        "log of 8 is": r"$\log(8)$ is", "p of 3 equals 1": "$p(3) = 1$"},
+    "where-it-ends": {
+        "x plus h all squared minus x squared all over h": r"$\frac{(x + h)^2 - x^2}{h}$", "x minus 1 all over x plus 1": None, "f of b minus f of a all over b minus a": None,
+        "f of b minus f of a over b minus a": None, "4 over 3 pi r cubed": None, "V equals 1 over 3 pi r squared h": None, "1 over 2 pi r": None, "1 over 2x": r"$\frac{1}{2x}$",
+        "f of b, minus f of a": "$f(b)$, minus $f(a)$", "x squared, minus 4, equals 0": "$x^2$, minus 4, equals 0", "so x, minus 4 x equals 3": "so $x$, minus 4 x equals 3",
+        "Now f of x plus h, minus f of x, all over h.": "Now $f(x + h)$, minus $f(x)$, all over $h$.",
+        "P of B given A times P of A over P of B": None, "P of A given B equals P of A and B over P of B": None, "P of A or B equals P of A plus P of B": None, "P of A and P of B": "$P(A)$ and $P(B)$",
+        "y equals A sine of k x minus omega t": r"$y = A \sin(k x - \omega t)$", "sine of a x plus b y": r"$\sin(a x + b y)$", "sine of x plus y over 2": None, "cosine of pi over 2 n": None,
+        "the quantity x plus h squared minus x squared over h": None, "the quantity x plus y squared": None, "P times the quantity 1 plus r to the t": None, "the quantity x plus 1": "the $(x + 1)$",
+        "log base 2 of 8 equals 3": None, "the rank of A equals 2": None, "the determinant of A minus lambda I equals 0": r"the determinant of $A - \lambda I$ equals 0",
+        "F of x plus C": None, "the absolute value of f of x minus L is less than epsilon": None, "f of x plus 2 g of x": "$f(x) + 2g(x)$", "f of x plus h": "$f(x + h)$",
+        "x to the a times x to the b equals x to the a plus b": None, "e to the minus E over k T": None, "e to the minus t over tau": r"$e^{-\frac{t}{\tau}}$",
+        "the sum from n equals 0 to infinity of x to the n over n factorial": None, "e to the i pi over 2": None,
+        "B equals mu 0 I over 2 pi r": None, "E equals q over 4 pi epsilon 0 r squared": None, "E equals q over 4 pi epsilon naught r squared": None, "omega 0 squared": None,
+        "sine theta one over sine theta two": None, "root 2 over 2": None, "x equals minus b plus or minus root b squared minus 4 a c over 2 a": None, "the root x equals 3": "the root $x = 3$"}}
 for name, phrases in SAID.items():
     @case("tools", f"maths-{name}", args=(phrases,))
     def maths_wrong(box: Box, phrases):
@@ -1465,6 +1489,7 @@ def maths_backfill(box: Box):
         {"text": "F equals m a", "math": "$f = m a$", "math_spans": [{"from": 0, "to": 4, "latex": "f = m a"}]}]})
     j = box.json(f"meetings/Transcripts/Calculus/{REC}.json", {"class": "Calculus", "math_version": 1, "turns": [
         {"speaker": "Instructor", "start": 0, "end": 1, "text": "So e to the x."}, {"text": "Go over it.", "math": r"$\frac{g}{i}$.", "math_spans": [{"from": 0, "to": 3, "latex": r"\frac{g}{i}"}]}]})
+    odd = box.json("meetings/Transcripts/Calculus/2026-10-19 10.00 Calculus.json", {"class": "Calculus", "math_version": "2", "turns": [{"text": "x squared"}]})   # not by Lectern
     for name, text in ((f"{REC}.md", "So e to the x."), (f"{REC}.fast.json", j.read_text()), ("broken.json", "{"), ("other.json", "[]")):
         box.write(f"meetings/Transcripts/Calculus/{name}", text)
     before = {f: (box.meetings / f).read_bytes() for f in box.files(box.meetings)}
@@ -1472,7 +1497,7 @@ def maths_backfill(box: Box):
     same({f: (box.meetings / f).read_bytes() for f in box.files(box.meetings)}, before, "after a dry run")
     box.pipeline("--math")
     after = {f: (box.meetings / f).read_bytes() for f in box.files(box.meetings)}
-    same([f for f in after if after[f] != before.get(f)], [f"Transcripts/Calculus/{REC}.json"], "changed files")
+    same([f for f in after if after[f] != before.get(f)], [str(odd.relative_to(box.meetings)), f"Transcripts/Calculus/{REC}.json"], "changed files")
     same([(t["text"], t.get("math")) for t in load_json(j)["turns"]], [("So e to the x.", "So $e^x$."), ("Go over it.", None)], "the turns")
     same([len(t.get("math_spans", [])) for t in load_json(j)["turns"]], [1, 0], "formulas in each turn")
     expect("0 transcript(s) got maths LaTeX" in box.pipeline("--math").stdout, "the second run did it again")

@@ -32,7 +32,7 @@ private let mathDeterminerNouns: Set<String> = [
     "function", "functions", "number", "numbers", "product", "lot", "bit",
     "few", "couple", "limit", "rule", "proof", "graph", "line", "lines",
     "point", "constant", "variable", "factor", "term", "root", "roots",
-    "power", "fraction", "minute", "second", "hour", "day",
+    "power", "fraction", "minute", "second", "hour", "day", "off", "away",
 ]
 /// The formulas in a transcript are shown as they are from this version of the converter on (KEPT_VERSION in math_latex.py).
 let spokenMathVersion = 2
@@ -82,6 +82,7 @@ private let mathLabels: Set<String> = [
     "plan", "plans", "problem", "problems", "question", "questions", "room", "rooms", "section", "sections",
     "slide", "slides", "stage", "step", "steps", "table", "tables", "team", "teams", "type", "types",
     "unit", "units", "version", "vitamin", "vitamins", "week", "weeks",
+    "gate", "platform", "recitation", "seat", "seed", "session", "verse", "verses",
 ]
 private let mathUnits: Set<String> = [
     "bucks", "day", "days", "degree", "degrees", "dollar", "dollars", "hour", "hours", "kilometers",
@@ -101,7 +102,47 @@ private let mathCounted: Set<String> = [
     "weekend", "weekends", "weeks", "year", "years",
 ]
 /// These name a formula that ends before the equals sign: "the derivative of x squared equals 2x".
-private let mathMadeOf: Set<String> = ["antiderivative", "derivative", "derivatives", "integral", "inverse", "magnitude", "reciprocal"]
+private let mathMadeOf: Set<String> = [
+    "antiderivative", "average", "conjugate", "cube", "curl", "degree", "derivative", "derivatives",
+    "determinant", "dimension", "divergence", "expectation", "gradient", "integral", "inverse", "limit",
+    "magnitude", "mean", "median", "modulus", "norm", "probability", "rank", "reciprocal", "square", "trace",
+    "transpose", "variance",
+]
+/// The number after a month is a day: "from March 3 to the ninth".
+private let mathMonths: Set<String> = [
+    "april", "august", "december", "february", "january", "july", "june", "march", "may", "november",
+    "october", "september",
+]
+/// The "to" after one of these is its own: "add y to the x axis", "go from b to the fourth".
+private let mathToVerbs: Set<String> = [
+    "add", "added", "adding", "adds", "applied", "apply", "attach", "attached", "change", "changed", "changes",
+    "changing", "compare", "compared", "compares", "comparing", "connect", "connected", "connects", "from",
+    "go", "goes", "going", "map", "mapped", "maps", "move", "moved", "moves", "moving", "relate", "relates",
+    "send", "sends", "sent", "went",
+]
+/// "X to the y axis" is no power.
+private let mathAxes: Set<String> = [
+    "axes", "axis", "chord", "chromosome", "chromosomes", "component", "coordinate", "coordinates",
+    "direction", "key", "node", "note", "plane", "position", "string", "vertex",
+]
+/// Pi is a kind of these, and the number before it counts them: "two pi bonds".
+private let mathPiNouns: Set<String> = [
+    "bond", "bonding", "bonds", "day", "days", "electron", "electrons", "meson", "mesons", "orbital",
+    "orbitals", "system", "systems",
+]
+/// "P of A given B": what is inside the brackets goes on after the first letter.
+private let mathEvents: Set<String> = [
+    "e", "expectation", "p", "pr", "probability",
+]
+/// "I prefer x over y" divides nothing.
+private let mathChoices: Set<String> = [
+    "choose", "chooses", "chose", "chosen", "favor", "favors", "favour", "favours", "pick", "picked", "picks",
+    "prefer", "preferred", "prefers",
+]
+/// A root of an equation, not of the number after it: "the root x".
+private let mathOneRoot: Set<String> = [
+    "a", "double", "each", "every", "first", "one", "other", "second", "that", "the", "third", "this",
+]
 private let mathSumWords: Set<String> = ["product", "sum", "summation"]
 /// Greek letters that are plain words too: "the beta version", "delta airlines", "omega three".
 private let mathGreekWords: Set<String> = ["alpha", "beta", "delta", "gamma", "omega", "pi", "sigma"]
@@ -127,6 +168,18 @@ private let mathStop: Set<String> = [
     "goes", "go", "get", "got", "make", "see", "look", "take", "say",
     "said", "says", "want", "need", "know", "think", "called", "what's",
 ]
+/// What can follow a number that ends a formula. Any other word is what the number counts:
+/// "log 3 entries", "4 over 3 seasons", "up to the fourth string".
+private let mathGoesOn = mathStop.subtracting(["of", "after", "another", "other", "more", "most", "same", "such"]).union([
+    "becomes", "cubed", "d", "divided", "dt", "dx", "dy", "equal", "equals", "evaluated", "factorial", "gives",
+    "means", "minus", "over", "plus", "raised", "right", "squared", "term", "terms", "times",
+])
+
+/// Only these, a letter and a number matter to MathParser.spans as the next word. Nearly every word of a lecture is another one.
+private let mathStarters: Set<String> = mathSumWords.union(mathGreek.keys).union(mathFuncs.keys).union(mathNumberWords.keys).union([
+    "the", "minus", "negative", "square", "cube", "nth", "absolute", "limit", "quantity", "d", "dx", "dy", "root",
+    "given", "and", "or", "intersect", "union",
+])
 
 private struct MathTok {
     let raw: String
@@ -230,7 +283,9 @@ private final class MathParser {
     /// What parseFactor found at each word. A minus is tried before it is read, so without this
     /// every one inside another doubles the work.
     private var factors: [Int: Read?] = [:]
-    init(_ toks: [MathTok]) { self.toks = toks }
+    /// Something was said before the first word.
+    let paused: Bool
+    init(_ toks: [MathTok], paused: Bool = false) { self.toks = toks; self.paused = paused }
     var n: Int { toks.count }
 
     func word(_ i: Int) -> String { toks.indices.contains(i) ? toks[i].word : "" }
@@ -261,6 +316,9 @@ private final class MathParser {
         let next = word(i + 1)
         return after.contains(next) || isLetter(i + 1) || mathNumeral(next) == .lettered || mathFuncs[next] != nil || mathGreek[next] != nil
     }
+
+    /// The letter here goes on: "x one", "mu 0", "epsilon naught", "theta dot".
+    func isMarked(_ i: Int) -> Bool { isNumber(i + 1) || mathLetterMarks.contains(word(i + 1)) }
 
     /// This number is said in one word. With fraction, "one fourth" may follow, which the caller reads.
     func isWholeNumber(_ i: Int, fraction: Bool = false) -> Bool {
@@ -299,6 +357,7 @@ private final class MathParser {
         guard word(i) == "delta" else { return nil }
         if isVariable(i + 1) { return ("\\Delta \(toks[i + 1].said)", i + 2) }
         if isLetter(i + 1), !mathEnglishLetters.contains(word(i + 1)) { return nil }   // "delta x one"
+        if isMarked(i) { return nil }
         return ("\\Delta", i + 1)
     }
 
@@ -309,38 +368,65 @@ private final class MathParser {
         if isLetter(i) { return isVariable(i) ? (toks[i].said, i + 1) : nil }
         if isNumber(i) { return isWholeNumber(i, fraction: fraction) ? (mathNumberWords[w] ?? toks[i].said, i + 1) : nil }
         if mathNumeral(w) == .lettered { return (toks[i].said, i + 1) }
-        if let g = mathGreek[w] { return (g, i + 1) }
+        if let g = mathGreek[w] { return isMarked(i) ? nil : (g, i + 1) }
         if let fn = mathFuncs[w], ["squared", "cubed"].contains(word(i + 1)) { return (fn, i + 1) }
         return nil
     }
 
     /// Exponent after 'to the power of' / 'raised to': n, 1/n, -1/4, m.
-    func parseExponent(_ i: Int) -> Read? {
+    func parseExponent(_ i: Int, named sure: Bool = false) -> Read? {
         var j = i
         var sign = ""
         if ["negative", "minus"].contains(word(j)) { sign = "-"; j += 1 }
         let left = parseAtom(j, fraction: true)
         // one over n, 1 over n
         if let left, word(left.end) == "over", let right = parseAtom(left.end + 1) {
-            return ("\(sign)\\frac{\(left.latex)}{\(right.latex)}", right.end)
+            // "x to the n over n factorial", "e to the minus E over k T": where the exponent ends is not said.
+            let sure = !sign.isEmpty || ["power", "of"].contains(word(i - 1)) || left.latex == "1" || (isNumber(j) && isNumber(left.end + 1))
+            let more = !sure || joinsProduct(right.end) || word(right.end) == "factorial"
+            return ("\(sign)\\frac{\(left.latex)}{\(right.latex)}" + (more ? mathUnsure : ""), right.end)
         }
         // "one fourth" / "negative one fourth"
         if let left, isNumber(j), let den = mathFractions[word(left.end)] {
             return ("\(sign)\\frac{\(left.latex)}{\(den)}", left.end + 1)
         }
-        var named = ["power", "of"].contains(word(i - 1))
+        var named = sure || ["power", "of"].contains(word(i - 1))
         if mathOrdinals[word(j)] != nil || isNumber(j) {   // "x to the fourth", "two to the ten"
             guard let exp = mathOrdinals[word(j)] ?? left?.latex else { return nil }
             var k = j + 1
             if mathOrdinals[word(j)] != nil, word(k) == "power" { named = true; k += 1 }
-            if !named, mathCounted.contains(word(k)) || (exp == "1" && sign.isEmpty) { return nil }
+            if !named, !endsExponent(k) || (exp == "1" && sign.isEmpty) { return nil }
             return (sign + exp, k)
         }
-        if let left { return (sign + left.latex, left.end) }
+        if let left, named || !(mathAxes.contains(word(left.end)) || isCounted(left.end)) { return (sign + left.latex, left.end) }
         return nil
     }
 
-    func applyPowers(_ latex0: String, _ j0: Int) -> Read {
+    /// "To the second floor", "to the ten times a week", but not "to the ten times x".
+    func isCounted(_ k: Int) -> Bool { mathCounted.contains(word(k)) && !(word(k) == "times" && parseFactor(k + 1) != nil) }
+
+    /// The number before this word can be an exponent, and is not a place or a count: "to the fourth string".
+    func endsExponent(_ k: Int) -> Bool {
+        let w = word(k)
+        if isCounted(k) { return false }
+        return k >= n || mathGoesOn.contains(w) || mathGreek[w] != nil || mathFuncs[w] != nil || isLetter(k) || mathNumeral(w) == .lettered
+    }
+
+    /// The "to" at j is not a power of what began at start: "from March 3 to the ninth".
+    func goesTo(_ start: Int, _ j: Int) -> Bool {
+        let prev = word(start - 1), before = word(start - 2)
+        if mathToVerbs.contains(prev) || mathToVerbs.contains(before) { return true }
+        if isNumber(start), mathMonths.contains(prev) || mathLabels.contains(prev) { return true }
+        // "from the n equals 3 to the n equals 2 level"
+        return prev == "equals" && before == word(j + 2) && matchRelop(j + 3) != nil
+    }
+
+    /// One letter that nothing belongs to: the y of "e to the x plus y", not of "x to the n plus y to the n".
+    func endsAlone(_ k: Int) -> Bool {
+        isLetter(k) && word(k) != "c" && !canJuxtapose(k + 1) && !["to", "raised", "squared", "cubed", "times", "of", "at"].contains(word(k + 1))
+    }
+
+    func applyPowers(_ latex0: String, _ j0: Int, from start: Int) -> Read {
         var latex = latex0
         var j = j0
         while j < n {
@@ -355,18 +441,20 @@ private final class MathParser {
             if w == "to", word(j + 1) == "the" {
                 var k = j + 2
                 if word(k) == "power" { k += 1; if word(k) == "of" { k += 1 } }
-                expAt = k
+                expAt = k == j + 2 && goesTo(start, j) ? nil : k
             } else if w == "raised", word(j + 1) == "to" {
                 var k = j + 2
                 if word(k) == "the" { k += 1 }
                 if word(k) == "power" { k += 1; if word(k) == "of" { k += 1 } }
                 expAt = k
             }
-            guard let expAt, var exp = parseExponent(expAt) else { break }
-            if latex == "e" { exp = withFactors(exp) }   // "e to the i pi", "e to the minus r t"
+            guard let expAt, var exp = parseExponent(expAt, named: latex == "10" && word(start - 1) == "times") else { break }   // 10 is sure in "6 times 10 to the 23 atoms"
+            let natural = latex == "e"
+            if natural { exp = withFactors(exp) }   // "e to the i pi", "e to the minus r t"
             j = exp.end
             // "x to the n minus one" has the one in the exponent, "e to the x plus c" does not.
-            let more = joinsProduct(j) || ["squared", "cubed"].contains(word(j)) || (isLetter(j - 1) && takeOp(j) != nil && isNumber(j + 1))
+            var more = joinsProduct(j) || ["squared", "cubed"].contains(word(j)) || (natural && takeDiv(j) != nil)
+            if isLetter(j - 1), let op = takeOp(j), isNumber(j + 1) || endsAlone(op.end) { more = true }
             latex = mathPower(latex, exp.latex) + (more ? mathUnsure : "")
         }
         return (latex, j)
@@ -458,9 +546,16 @@ private final class MathParser {
         if !sign.isEmpty, !arg.latex.hasPrefix("-") { arg.latex = "-" + arg.latex }
         while ["plus", "minus"].contains(word(arg.end)) {
             j = arg.end
-            if startsFunction(j + 1) { break }
+            if startsFunction(j + 1) || (startsFunction(j + 2) && canJuxtapose(j + 2)) { break }   // "f of x plus 2 g of x"
             if matchWords(j, "plus", "or", "minus") { arg.latex += mathUnsure; break }   // inside the brackets or after them
-            guard let nxt = parseFactor(j + 1), !["times", "over", "divided"].contains(word(nxt.end)) else { break }
+            guard var nxt = parseFactor(j + 1) else { break }
+            if product { nxt = withFactors(nxt) }   // "k x minus omega t"
+            if ["times", "over", "divided"].contains(word(nxt.end)) {
+                if product { arg.latex += mathUnsure }   // "sine of x plus y over 2"
+                break
+            }
+            // "F of x plus C" adds it to the function, "f of x plus h" does not.
+            if nxt.end == j + 2, ["c", "k", "l"].contains(word(j + 1)) { arg.latex += mathUnsure; break }
             arg = ("\(arg.latex) \(word(j) == "plus" ? "+" : "-") \(nxt.latex)", nxt.end)
         }
         return arg
@@ -483,7 +578,7 @@ private final class MathParser {
             guard var arg = parseArg(j + 1, product: trig) else { return nil }
             // "cosine of pi over two" → cos(π/2); not "f of x over delta x"
             if trig, let div = takeDiv(arg.end), let den = parseFactor(div) {
-                arg = ("\\frac{\(arg.latex)}{\(den.latex)}", den.end)
+                arg = ("\\frac{\(arg.latex)}{\(den.latex)}" + (joinsProduct(den.end) ? mathUnsure : ""), den.end)   // "cosine of pi over 2 n"
             }
             return ("\(coeff)\(name)(\(arg.latex))", arg.end)
         }
@@ -509,11 +604,13 @@ private final class MathParser {
         // unary minus, but not a binary minus after a completed term (caller handles that)
         if ["minus", "negative"].contains(word(j)), parseFactor(j + 1) != nil { sign = "-"; j += 1 }
         var got = parseDeriv(j) ?? parseAbs(j) ?? parseSqrt(j) ?? parseSigma(j) ?? parseFunc(j) ?? parseAtom(j)
-        if got == nil, word(j) == "quantity", let inner = parseRelation(j + 1), ["+", "-", "\\cdot", "\\frac"].contains(where: inner.latex.contains) {
-            got = ("(\(inner.latex))", inner.end)
+        if got == nil, word(j) == "quantity", let inner = parseSum(j + 1), inner.latex.contains("+") || inner.latex.contains("-") {
+            // Where the quantity ends is not said: "x plus h squared", "x plus one over two".
+            let more = ["^", "\\cdot", "\\frac"].contains(where: inner.latex.contains) || takeDiv(inner.end) != nil || word(inner.end) == "times"
+            got = ("(\(inner.latex))" + (more ? mathUnsure : ""), inner.end)
         }
         guard let got else { return nil }
-        let power = applyPowers(got.latex, got.end)
+        let power = applyPowers(got.latex, got.end, from: j)
         return (sign + power.latex, power.end)
     }
 
@@ -570,7 +667,7 @@ private final class MathParser {
             }
         }
         if let whole = allSquared(latex, j) { return whole }
-        return ["squared", "cubed"].contains(word(j)) ? applyPowers(latex, j) : (latex, j)
+        return ["squared", "cubed"].contains(word(j)) ? applyPowers(latex, j, from: i) : (latex, j)
     }
 
     /// "a plus b all squared", "sine x all squared": raised as a whole.
@@ -585,29 +682,47 @@ private final class MathParser {
         var parts = [first.latex]
         var ops: [String] = []
         var j = first.end
+        var divided: [Int] = []   // the parts that are a fraction
+        var grouped = false
         // term-level fractions: "x squared over a squared"
         func divideLast() {
             guard let div = takeDiv(j), let den = parseDenom(div) else { return }
-            parts[parts.count - 1] = "\\frac{\(parts[parts.count - 1])}{\(den.latex)}"
+            let top = parts[parts.count - 1]
+            // "4 over 3 pi r cubed" has r cubed beside the fraction, "1 over 2 pi r" has r under it.
+            let more = mathNumeral(String(top.drop { $0 == "-" })) == .number && isNumber(div) && canJuxtapose(div + 1)
+            parts[parts.count - 1] = "\\frac{\(top)}{\(den.latex)}" + (more ? mathUnsure : "")
+            divided.append(parts.count - 1)
             j = den.end
         }
         divideLast()
-        while let op = takeOp(j) {
-            if op.op == "\\pm" {
-                if let both = parsePlusMinus(mathJoined(parts, ops), op.end) { return both }
-                break
+        var latex: String
+        while true {
+            while let op = takeOp(j) {
+                if op.op == "\\pm" {
+                    if let both = parsePlusMinus(mathJoined(parts, ops), op.end) { return both }
+                    if word(op.end) == "root" { return (mathJoined(parts, ops) + mathUnsure, j) }
+                    break
+                }
+                guard let nxt = parseTerm(op.end) else { break }
+                ops.append(op.op)
+                parts.append(nxt.latex)
+                j = nxt.end
+                divideLast()
             }
-            guard let nxt = parseTerm(op.end) else { break }
-            ops.append(op.op)
-            parts.append(nxt.latex)
-            j = nxt.end
-            divideLast()
+            latex = mathJoined(parts, ops)
+            guard let whole = allSquared(latex, j) else { break }
+            latex = whole.latex + (grouped ? mathUnsure : "")
+            j = whole.end
+            guard takeOp(j) != nil else { break }
+            // "x plus h all squared minus x squared"
+            (parts, ops, divided, grouped) = ([latex], [], [], true)
         }
-        var latex = mathJoined(parts, ops)
-        if let whole = allSquared(latex, j) { (latex, j) = whole }
+        if divided.count == 1, divided[0] > 0, divided[0] < parts.count - 1 { latex += mathUnsure }   // "x plus one over x plus two"
         // "four x plus one divided by …" — division after a sum belongs to the whole sum
-        if let div = (ops.isEmpty ? nil : takeDiv(j)) ?? takeWholeDiv(j), let den = parseDenom(div) {
-            latex = "\\frac{\(latex)}{\(den.latex)}"
+        let all = takeWholeDiv(j)
+        if let div = (ops.isEmpty ? nil : takeDiv(j)) ?? all, let den = parseDenom(div) {
+            // "x minus one all over x plus one": where what is under the bar ends is not said
+            latex = "\\frac{\(latex)}{\(den.latex)}" + (all != nil && takeOp(den.end) != nil ? mathUnsure : "")
             j = den.end
         } else if !ops.isEmpty, parts[parts.count - 1].hasPrefix("\\frac"), !parts.dropLast().contains(where: { $0.hasPrefix("\\frac") }) {
             latex = liftLastFraction(parts, ops)
@@ -632,7 +747,7 @@ private final class MathParser {
         var latex = "\(before) \\pm " + (root.map { "\($0.sign){\(inner)}" } ?? inner)
         let whole = takeWholeDiv(j)
         let den = (takeDiv(j) ?? whole).flatMap { parseDenom($0) }
-        let sure = (den != nil || !summed) && (whole != nil || den == nil || before.hasPrefix("-"))
+        let sure = (den != nil || !summed) && (whole != nil || den == nil || before.hasPrefix("-")) && !(den.map { takeOp($0.end) != nil } ?? false)
         if let den {
             latex = "\\frac{\(latex)}{\(den.latex)}"
             j = den.end
@@ -683,12 +798,13 @@ private final class MathParser {
         if mathEnglishLetters.contains(w) {
             guard ["squared", "cubed", "plus", "minus", "times", "over", "equals", "divided", "to", "raised", "is"].contains(nxt) else { return false }
         } else if w != "the", mathStop.contains(w) { return false }
-        if ["sub", "subscript"].contains(prev) { return false }
+        if ["sub", "subscript", "base"].contains(prev) { return false }
+        if w == "minus", i == 0, paused { return false }   // "f of b, minus f of a" takes it away from what came before the pause
         let letter = isLetter(i), number = isNumber(i)
         if letter || number, mathLabels.contains(prev), !["equals", "squared", "cubed"].contains(nxt) { return false }
         if number {
             // The end of a longer number, or of a numbered variable.
-            if isNumber(i - 1) || isLetter(i - 1) || mathNumberBefore.contains(prev) { return false }
+            if isNumber(i - 1) || isLetter(i - 1) || mathNumberBefore.contains(prev) || mathGreek[prev] != nil { return false }
             if w == "one", ["is", "equals", "less", "greater"].contains(nxt), !["", "say", "so", "and", "that"].contains(prev) { return false }   // "no one is less than …"
         }
         if letter, "abcdef".contains(w), ["plus", "minus"].contains(nxt), ["a", "an"].contains(prev) { return false }   // "she got an A minus"
@@ -710,6 +826,10 @@ private final class MathParser {
             return mathGreek[first.word] != nil && !mathGreekWords.contains(first.word)
         }
         if first.said == "I", !read.latex.contains("="), !read.latex.contains("^") { return false }   // "my wife and I plus two kids"
+        let prev = word(start - 1)
+        if nxt == "factorial" || (words[words.count - 1] == "pi" && mathPiNouns.contains(nxt)) { return false }   // "one over n factorial", "two pi bonds"
+        if mathFuncs[words[0]] != nil, prev.hasSuffix("'s") || prev.hasSuffix("\u{2019}s") { return false }   // "the captain's log of 1805"
+        if words.count == 3, words[1] == "over", !mathChoices.isDisjoint(with: [prev, word(start - 2), word(start - 3)]) { return false }
         let letters = words.map(mathIsLetter), greek = words.map { mathGreek[$0] != nil }, numbers = words.map(mathIsPlainNumber)
         let named = zip(letters, greek).map { $0 || $1 }
         if named.allSatisfy({ $0 }) {
@@ -722,34 +842,58 @@ private final class MathParser {
         if letters[0], words[1] == "of" {
             if first.word == "u", !read.latex.contains("=") { return false }   // "U of T"
             if words.count == 3, letters[2], !small, span[start + 2].said != words[2] { return ["f", "g", "h", "p"].contains(first.word) }
-            if words.count == 3, numbers[2] { return mathFunctionLetters.contains(first.word) }
+            if words.count == 3, numbers[2] { return mathFunctionLetters.contains(first.word) && !["a", "an"].contains(prev) }   // "a p of 0.03" is its value
         }
         let has = Set(words)
-        if mathUnits.contains(nxt) {
-            let counted = !named.contains(true) && !words.contains { mathNumeral($0) == .lettered }
-            if counted, !has.isDisjoint(with: ["over", "times", "log"]) { return false }   // "we did 3 over 2 weeks", "log three hours"
-            if first.word == "a", numbers[numbers.count - 1] { return false }   // "a minus five degree day"
-        }
+        let counted = !named.contains(true) && !words.contains { mathNumeral($0) == .lettered }
+        let plain = !read.latex.contains("^") && !read.latex.contains("\\sqrt") && read.end < n && !mathGoesOn.contains(nxt)
+        // "we did 3 over 2 weeks", "log three entries", "the sin of one man"
+        if counted, mathUnits.contains(nxt) || plain, words.contains(where: { $0 == "over" || $0 == "times" || mathFuncs[$0] != nil }) { return false }
+        if mathUnits.contains(nxt), first.word == "a", numbers[numbers.count - 1] { return false }   // "a minus five degree day"
         let than: Set<String> = ["less", "greater", "than", "or", "equal", "to"]
         if has.contains("less") || has.contains("greater"), !has.contains("is"), zip(numbers, words).allSatisfy({ $0 || than.contains($1) }) { return false }   // "five less than ten"
-        // It divides by the first of them only.
-        return !(["over", "times", "by"].contains(word(start - 1)) && !has.isDisjoint(with: ["plus", "minus"]))
+        // It divides by, or takes away, the first of them only.
+        return !(["over", "times", "by", "minus"].contains(prev)
+            && (!has.isDisjoint(with: ["plus", "minus"]) || ["=", "<", ">", "\\leq", "\\geq"].contains(where: read.latex.contains)))
+    }
+
+    /// A formula here ends before the equals sign: "the rank of A equals 2", "log base 2 of 8 equals 3".
+    func madeOf(_ i: Int) -> Bool {
+        word(i - 1) == "of" && (mathMadeOf.contains(word(i - 2)) || word(i - 3) == "base" || word(i - 4) == "respect")
+    }
+
+    /// The brackets of a probability were not closed before this word: "P of A given B", "P of A and B".
+    func eventGoesOn(_ k: Int) -> Bool {
+        if word(k) == "given" { return (k - 6..<k - 1).contains { mathEvents.contains(word($0)) && word($0 + 1) == "of" } }
+        return ["and", "or", "intersect", "union"].contains(word(k)) && isLetter(k - 1) && word(k - 2) == "of" && mathEvents.contains(word(k - 3))
+            && isLetter(k + 1) && word(k + 2) != "of"
+    }
+
+    /// What is multiplied here has a mark or a number that was not read: "4 pi epsilon 0".
+    func breaksOff(_ k: Int) -> Bool {
+        let left = word(k - 1)
+        guard (isLetter(k) && !mathEnglishLetters.contains(word(k))) || mathGreek[word(k)] != nil, isMarked(k) else { return false }
+        return isLetter(k - 1) || isNumber(k - 1) || mathNumeral(left) == .lettered || mathGreek[left] != nil
     }
 
     func spans(from at: Int) -> [MathSpan] {
         var found: [MathSpan] = []
         var i = 0
         while i < n {
+            let w = toks[i].word
+            guard mathStarters.contains(w) || mathIsLetter(w) || mathNumeral(w) != nil else { i += 1; continue }
             var parsed: Read?
             if mayStart(i) {
-                parsed = parseLimit(i) ?? (word(i - 1) == "of" && mathMadeOf.contains(word(i - 2)) ? parseSum(i) : parseRelation(i))
+                parsed = parseLimit(i) ?? (madeOf(i) ? parseSum(i) : parseRelation(i))
             }
+            if eventGoesOn(parsed?.end ?? i) { break }
             guard let parsed else {
+                if word(i) == "root", isNumber(i + 1) || !mathOneRoot.contains(word(i - 1)), parseFactor(i + 1) != nil { break }   // "root 2 over 2"
                 if mathSumWords.contains(word(i)), ["from", "over", "as"].contains(word(i + 1)) { break }
                 i += 1
                 continue
             }
-            if parsed.latex.contains(mathUnsure) { break }   // and the rest of it would be half a formula
+            if parsed.latex.contains(mathUnsure) || (parsed.end - i > 1 && breaksOff(parsed.end)) { break }   // and the rest of it would be half a formula
             if isFormula(i, parsed) { found.append(MathSpan(from: at + i, to: at + parsed.end, latex: parsed.latex)) }
             i = parsed.end
         }
@@ -763,7 +907,7 @@ func convertSpokenMath(_ text: String) -> SpokenMath {
     var spans: [MathSpan] = []
     var at = 0
     for (i, tok) in toks.enumerated() where !tok.punct.isEmpty || i + 1 == toks.count {   // a formula ends at the latest where the speaker paused
-        spans += MathParser(Array(toks[at...i])).spans(from: at)
+        spans += MathParser(Array(toks[at...i]), paused: at > 0).spans(from: at)
         at = i + 1
     }
     guard !spans.isEmpty else { return SpokenMath(text: text, spans: []) }

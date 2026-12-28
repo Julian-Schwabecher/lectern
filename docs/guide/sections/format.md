@@ -74,7 +74,7 @@ Read `status` and `ready` rather than inferring them from `engine` or from a `.f
 
 The Markdown and SRT stay spoken. Lectern shows `math` as notation. Tools that want the spoken words keep reading `text`.
 
-Every lecture goes through this pass, whatever its subject, so only words that can mean one formula become one: "F equals m a" is `$F = m a$`, and "the sum from i equals one to n of i squared" is `$\sum_{i = 1}^{n} i^2$`. Where the words can be read in two ways, they stay words. That goes for numbered variables ("x one plus x two"), a root that may or may not reach past the next plus ("the square root of x plus one"), and everyday phrases such as "three times a week" or "U of T".
+Every lecture goes through this pass, whatever its subject, so only words that can mean one formula become one: "F equals m a" is `$F = m a$`, and "the sum from i equals one to n of i squared" is `$\sum_{i = 1}^{n} i^2$`. Where the words can be read in two ways, they stay words. That goes for numbered variables ("x one plus x two"), a root or a fraction whose end is not said ("the square root of x plus one", "4 over 3 pi r cubed"), a probability with a condition ("P of A given B"), and everyday phrases such as "three times a week" or "U of T".
 
 ## Attached slides
 
