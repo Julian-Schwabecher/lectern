@@ -526,7 +526,9 @@ def name_accents(box: Box):
                 ("short-topic", REC, "Calculus", unicodedata.normalize("NFD", "Poincaré maps and flows"), "2026-10-21 Calculus Poincaré maps and"),
                 ("short-topic", REC, "Calculus", "Уравнение теплопроводности: вывод и решение", "2026-10-21 Calculus Уравнение теплопроводности вывод"),
                 ("short-topic", REC, "Calculus", "L’équation d'Euler 🎲️ (suite)", "2026-10-21 Calculus L’équation d'Euler suite"),
-                ("short-topic", REC, "Calculus", "क्षेत्रमिति और त्रिकोणमिति के सूत्र", "2026-10-21 Calculus क्षेत्रमिति और त्रिकोणमिति")))
+                ("short-topic", REC, "Calculus", "क्षेत्रमिति और त्रिकोणमिति के सूत्र", "2026-10-21 Calculus क्षेत्रमिति और त्रिकोणमिति"),
+                (["date", "content_2"], REC, "Calculus", "intel·ligència artificial i aprenentatge", "2026-10-21 intel·ligència artificial"),
+                (["date", "content_2"], REC, "Calculus", "צה״ל וארה״ב היום", "2026-10-21 צה״ל וארה״ב")))
     same(box.python("import namer, transcribe_meetings as t\nout([namer.parse_topic('Schrödinger equation'), t.content_title('Poincaré maps and Lagrange.')])"),
          ["Schrödinger equation", "Poincaré maps Lagrange"], "the topics")
     asked = ("élan vital", "Größe", "x_y 'quoted' X-ray", "The constant multiple rule for derivatives of scaled functions")

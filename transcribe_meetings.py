@@ -4477,7 +4477,8 @@ def local_topic(text: str) -> str | None:
         return None
     lines = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip()]
     topic = clean_topic(lines[-1]) if lines else ""
-    return topic if 2 <= naming.word_count(topic) <= 6 else None
+    longest = max(6, naming.word_count(naming.clip_words(topic, 6)))   # in Japanese it can end one letter later
+    return topic if 2 <= naming.word_count(topic) <= longest else None
 
 
 def owed_name(j: Path) -> Path:

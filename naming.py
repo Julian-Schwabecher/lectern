@@ -214,7 +214,8 @@ def topic_words(text: str) -> list[list[str]]:
     text = unicodedata.normalize("NFC", text or "")
     words = [""]
     for i, c in enumerate(text):
-        joins = c in "\u2019\u200c\u200d" and text[i + 1:i + 2].isalnum()
+        joins = c in "\u2019\u200c\u200d\u05f4" and text[i + 1:i + 2].isalnum()
+        joins = joins or text[max(i - 1, 0):i + 2].lower() == "l\u00b7l"   # Catalan: "intel·ligència"
         if c.isalnum() or c == "'" or (words[-1] and (joins or unicodedata.category(c)[0] == "M")):
             words[-1] += c
         elif words[-1]:

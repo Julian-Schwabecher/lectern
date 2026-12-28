@@ -726,6 +726,10 @@ def named_in_japanese(box: Box):
     drop(box, "2026-11-05 14.10 Meeting.m4a")
     go(box, NAMER="1")
     same([f for f in tree(box) if "11-05" in f and f.endswith(".md")], ["Transcripts/2026-11-05 14.10 固有値と対角化.md"], "with the naming model")
+    box.plan("venv-python", {"print": {"--topic": "二次方程式の解の公式と判別式"}})   # the longest that namer.py gives
+    drop(box, "2026-11-06 14.10 Meeting.m4a")
+    go(box, NAMER="1")
+    same([f for f in tree(box) if "11-06" in f and f.endswith(".md")], ["Transcripts/2026-11-06 14.10 二次方程式の解の公式と判別式.md"], "with a long topic")
 
 
 @case("fastpass", "accent-spelled-two-ways")
