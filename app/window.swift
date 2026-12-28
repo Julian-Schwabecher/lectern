@@ -377,7 +377,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let hotkeyNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
     private var hotkeyError = ""
     private let catalog: ModelCatalog?
-    private let specNote = wrappingLabel(" ", size: 12, color: .secondaryLabelColor)
+    private let macCard = CardView()
     private let recommendCard = CardView()
     private let draftMarket = CardView()
     private let accurateMarket = CardView()
@@ -2145,11 +2145,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             refreshNamer()
             return
         }
-        let specPad = hstack([specNote], spacing: 0)
-        specPad.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 4)
-        specNote.translatesAutoresizingMaskIntoConstraints = false
-        specNote.widthAnchor.constraint(equalTo: specPad.widthAnchor, constant: -8).isActive = true
-        page.add(specPad, after: 14)
+        page.section(nil, macCard)
         page.section("Recommended for this Mac", recommendCard, footnote: modelNote)
         page.section("Draft marketplace", draftMarket)
         page.section("Accurate pass marketplace", accurateMarket)
@@ -2295,17 +2291,47 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                        accurate: true, inUseId: accurateWaits() == nil ? ids.accurate : "", cloudOn: cloud.accurate != nil, recommendedId: rec.accurate)
     }
 
+    /// This Mac as About This Mac shows it: its picture, its name, and what decides which models fit.
+    private func macSummary(_ specs: [(name: String, value: String)]) -> NSView {
+        let name = machineName()
+        // macOS draws the model and colour this copy runs on, so a new Mac needs nothing here.
+        let picture = NSImageView(image: NSImage(named: NSImage.computerName) ?? NSImage())
+        picture.imageScaling = .scaleProportionallyUpOrDown
+        picture.setAccessibilityLabel(name.model)
+        picture.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([picture.widthAnchor.constraint(equalToConstant: 104),
+                                     picture.heightAnchor.constraint(equalToConstant: 104)])
+        var titles: [NSView] = [label(name.model, size: 20, weight: .bold)]
+        if !name.detail.isEmpty { titles.append(label(name.detail, size: 11, color: .secondaryLabelColor)) }
+        titles.forEach { $0.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal) }
+
+        let names = vstack(specs.map { label($0.name, size: 12) }, spacing: 4, align: .trailing)
+        let values = vstack(specs.map { spec in
+            let value = label(spec.value, size: 12, color: .secondaryLabelColor)
+            value.lineBreakMode = .byTruncatingMiddle
+            // A long host or client name shortens before the name of the Mac does.
+            value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            return value
+        }, spacing: 4)
+        let table = hstack([names, values], spacing: 10)
+        table.setHuggingPriority(.defaultHigh, for: .horizontal)
+        let row = hstack([picture, textColumn(titles), table], spacing: 14)
+        row.distribution = .fill
+        return row
+    }
+
     private func refreshMarket() {
         guard let catalog else { return }
         let ids = currentModelIds()
         let rec = recommendedPair(catalog)
         let host = accurateHost()
-        var spec = "\(machineChip()), \(machineMemoryGB()) GB, macOS \(machineMacOSMajor())."
+        var specs = [("Chip", machineChip()), ("Memory", "\(machineMemoryGB()) GB"), ("macOS", machineMacOS())]
         let cloud = loadCloudStore()
-        if !host.isEmpty, cloud.accurate == nil, ids.accurate != "off" { spec += " Accurate pass on \(host)." }
-        if let draft = cloudClient(id: cloud.draft) { spec += " Draft on \(draft.name)." }
-        if let accurate = cloudClient(id: cloud.accurate) { spec += " Accurate pass on \(accurate.name)." }
-        specNote.stringValue = spec
+        if !host.isEmpty, cloud.accurate == nil, ids.accurate != "off" { specs.append(("Accurate pass", "On \(host)")) }
+        if let draft = cloudClient(id: cloud.draft) { specs.append(("Draft", "On \(draft.name)")) }
+        if let accurate = cloudClient(id: cloud.accurate) { specs.append(("Accurate pass", "On \(accurate.name)")) }
+        macCard.removeAllRows()
+        macCard.add(macSummary(specs), vertical: 6)
 
         recommendCard.removeAllRows()
         let fastName = catalog.fast.first { $0.id == rec.fast }?.name ?? rec.fast

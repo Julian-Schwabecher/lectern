@@ -174,6 +174,25 @@ def models_use(box: Box):
     same(load_json(box.work / "models.json"), {"fast": CATALOG["fast"][-1]["id"], "accurate": "off"}, "models.json")
 
 
+@case("windows", "models-this-mac")
+def models_this_mac(box: Box):
+    "The page starts with the Mac it runs on: its name in one line or two, then its chip, memory and macOS, and who else does a pass."
+    sysctl = lambda key: subprocess.check_output(["/usr/sbin/sysctl", "-n", key], text=True).strip()
+    major, minor = (sysctl("kern.osproductversion") + ".0").split(".")[:2]
+    names = {"14": "Sonoma ", "15": "Sequoia ", "26": "Tahoe ", "27": "Golden Gate "}
+    specs = ["Chip", "Memory", "macOS", sysctl("machdep.cpu.brand_string"), f"{round(int(sysctl('hw.memsize')) / 2**30)} GB",
+             f"{names.get(major, '')}{major}.{minor}"]
+    top = lambda dump: (lines := page(dump))[:lines.index("Recommended for this Mac")]
+    own = top(drive(box, "page Models", "dump")["dump"])
+    same([own[-6:], len(own) in (7, 8), all(own)], [specs, True, True], f"the card of this Mac: {own}")
+    for name, lines in {"MacBook Pro (14-inch, Nov 2023)": ["MacBook Pro", "14-inch, Nov 2023"], "Mac Studio": ["Mac Studio"],
+                        "Apple Virtual Machine 1": ["Apple Virtual Machine 1"], "": ["This Mac"]}.items():
+        same(top(drive(box, "page Models", "dump", env={"LECTERN_TEST_MAC_NAME": name})["dump"]), [*lines, *specs], f"the card of {name!r}")
+    clients(box, accurate="c1")
+    dump = drive(box, "page Models", "choose Draft = Lab (Not checked)", "dump", env={"LECTERN_TEST_MAC_NAME": "Mac Studio"})["dump"]
+    same(top(dump), ["Mac Studio", *specs[:3], "Draft", "Accurate pass", *specs[3:], "On Lab", "On Groq"], "the card with two cloud clients")
+
+
 @case("windows", "models-memory")
 def models_memory(box: Box):
     "A model that leaves this Mac under 4 GB is marked too big, under 6 GB tight, and a draft for a newer macOS says which."
