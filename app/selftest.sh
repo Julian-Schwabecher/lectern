@@ -52,7 +52,7 @@ SET=(-reminderOn YES -reminderMinutes 10 -micInputUID '' -scheduleCleared NO -me
 page_text() {
   /usr/bin/python3 -c '
 import sys
-pages = ["[Today]", "[Schedule]", "[Activity]", "[Lectures]", "[General]", "[Recording]", "[Models]", "[Dictionary]", "[Integrations]"]
+pages = ["[Today]", "[Schedule]", "[Activity]", "[Lectures]", "[General]", "[Recording]", "[Menu bar]", "[Models]", "[Dictionary]", "[Integrations]"]
 lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
 want = "[" + sys.argv[2] + "]"
 start = next((i for i, line in enumerate(lines) if line == want), None)
@@ -504,6 +504,8 @@ check "status: Settings can set a global shortcut to start a recording" \
 check "status: Settings can hide the menu bar, change its icon, and open the menu editor" \
   "$(got 'Show Lectern in the menu bar') $(got '[popup] Microphone') $(got 'Show the red dot while recording') $(got 'Show the elapsed time while recording') $(got 'Customize menu…') $(got 'Drag buttons onto the idle and recording menus')" \
   "yes yes yes yes yes yes"
+check "status: the menu bar has a pane of its own, and General no longer has it" \
+  "$(page_text "$OUT/status/status.txt" "Menu bar" | grep -c -E '^(Show Lectern in the menu bar|Customize menu…)$') $(page_text "$OUT/status/status.txt" General | grep -c -F 'menu bar')" "2 0"
 check "status: setup can be opened again" "$(got 'Rerun onboarding…') $(got 'Set up…') $(got 'More settings…')" "yes yes yes"
 check "status: Settings has the naming scheme editor" \
   "$(got 'Edit naming scheme') $(got 'Opens the naming scheme editor') $(got 'Open')" \

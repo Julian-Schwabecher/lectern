@@ -101,7 +101,7 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 
 | Step | What it does |
 |---|---|
-| `page Today`, `page Models` | Opens a page of the sidebar (Today, Schedule, Activity, Lectures) and closes Settings, or opens a pane of Settings (General, Recording, Models, Dictionary, Integrations) in front of it. |
+| `page Today`, `page Models` | Opens a page of the sidebar (Today, Schedule, Activity, Lectures) and closes Settings, or opens a pane of Settings (General, Recording, Menu bar, Models, Dictionary, Integrations) in front of it. |
 | `click Upload schedule…`, `enabled Record`, `disabled Record` | Presses a button, or checks that it can be pressed. `Use #3` is the third one with that name. |
 | `click Calculus, Monday 11:00`, `click Notes`, `picked Notes` | Clicks a class in the week, or a tab, or checks which tab shows. |
 | `click Draft only`, `picked Draft only` | Clicks a choice in Set up…, or checks that it is the one picked. |
