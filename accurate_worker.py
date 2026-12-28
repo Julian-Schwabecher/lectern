@@ -375,14 +375,9 @@ def fill_times(tokens, start, end, longest=None):
 
 
 def timed_tokens(text, timed, start, end):
-    """[[word, start, end, guessed]] for every word of a piece's text, from the model's times."""
-    out, j = [], 0
-    for word in text.split():
-        k = next((k for k in range(j, min(j + 5, len(timed))) if timed[k]["text"] == word), None)
-        out.append([word, None, None, True] if k is None else
-                   [word, start + timed[k]["start"], start + timed[k]["end"], False])
-        j = j if k is None else k + 1
-    return fill_times(out, start, end)
+    """[[word, start, end, guessed]] for every word of a piece's text, from the model's times. Its list
+    can write a word without the comma, or have words the text lacks: that costs only those words' times."""
+    return laid_over(text, [[w["text"], start + w["start"], start + w["end"]] for w in timed], start, end)
 
 
 def laid_over(text, timed, start, end, longest=None):
@@ -392,8 +387,9 @@ def laid_over(text, timed, start, end, longest=None):
     row are left out when nobody could have said what stands between them and their neighbours."""
     import difflib
     out = [[w, None, None, True] for w in text.split()]
-    match = difflib.SequenceMatcher(None, [" ".join(words(t[0])) for t in timed],
-                                    [" ".join(words(t[0])) for t in out], autojunk=False)
+    def key(word):  # words() knows only a to z
+        return " ".join(words(word)) or word
+    match = difflib.SequenceMatcher(None, [key(t[0]) for t in timed], [key(t[0]) for t in out], autojunk=False)
     runs = []  # [first word there, first word here, how many], cut at every hole of 2 s
     for i, j, n in match.get_matching_blocks():
         for k in range(n):
@@ -820,6 +816,10 @@ def selftest():
     check("words without a time share the room between their neighbours",
           timed_tokens("a b c d", [{"text": "a", "start": 0, "end": 1}, {"text": "d", "start": 3, "end": 4}], 10, 20),
           [["a", 10, 11, False], ["b", 11.0, 12.0, True], ["c", 12.0, 13.0, True], ["d", 13, 14, False]])
+    heard = [{"text": w, "start": i, "end": i + 1} for i, w in enumerate(["so", *"uvwxyz", "it", "is", "five"])]
+    check("words the text lacks, commas and capitals cost no other word its time",
+          timed_tokens("So, it is Five.", heard, 10, 20),
+          [["So,", 10, 11, False], ["it", 17, 18, False], ["is", 18, 19, False], ["Five.", 19, 20, False]])
     check("and are marked as guessed", hand_out([["a", 1, 2, False], ["b", 2, 3, True]], rows, True)[0]["words"],
           [{"text": "a", "start": 1, "end": 2}, {"text": "b", "start": 2, "end": 3, "guessed": True}])
 

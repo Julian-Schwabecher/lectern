@@ -52,15 +52,53 @@ func loadWords(_ raw: Any?) -> [TranscriptWord] {
     }
 }
 
-/// When each of the `count` words of a turn starts: JSON times when they line up with the text, otherwise spread across the turn.
+/// When each of the `count` words of a turn starts. A word keeps the time it has in the JSON, also where the text was changed around it.
+/// Only the words without one share the room between their neighbours, or the whole turn when it has no times.
 func wordStarts(_ turn: TranscriptTurn, count: Int, unclear: Bool) -> [Double] {
-    let said = unclear ? count - 1 : count
-    if said > 0, turn.words.count == said {
-        return (unclear ? [turn.start] : []) + turn.words.map(\.start)
+    // Nearly every turn is its words with a space between them. Then there is nothing to match, or to split.
+    if !unclear, turn.words.count == count, turn.text == turn.words.lazy.map(\.text).joined(separator: " ") { return turn.words.map(\.start) }
+    let body = turn.text.split(whereSeparator: \.isWhitespace).dropFirst(unclear ? 1 : 0).map(String.init)
+    var out: [Double] = unclear ? [turn.start] : []
+    guard !body.isEmpty else { return out }
+    // One entry can hold two words, "New York". Older JSON counted the mark as a word.
+    var said: [TranscriptWord] = []
+    for w in turn.words where w.text != "[unclear]" {
+        let parts = w.text.split(whereSeparator: \.isWhitespace), step = (w.end - w.start) / Double(max(1, parts.count))
+        for (i, part) in parts.enumerated() {
+            said.append(.init(text: String(part), start: w.start + Double(i) * step, end: w.start + Double(i + 1) * step))
+        }
     }
-    let end = max(turn.end, turn.start + 0.01)
-    let step = (end - turn.start) / Double(count)
-    return (0..<count).map { turn.start + Double($0) * step }
+    func plain(_ word: String) -> String {
+        let letters = word.lowercased().filter { $0.isLetter || $0.isNumber }
+        return letters.isEmpty ? word : letters
+    }
+    let written = body.map(plain), heard = said.map { plain($0.text) }
+    if written == heard { return out + said.map(\.start) }
+
+    var gone = Set<Int>(), new = Set<Int>()
+    for change in written.difference(from: heard) {
+        switch change {
+        case .remove(let i, _, _): gone.insert(i)
+        case .insert(let i, _, _): new.insert(i)
+        }
+    }
+    let same = Array(zip(body.indices.filter { !new.contains($0) }, said.indices.filter { !gone.contains($0) }))
+    var i = 0, k = 0, from = turn.start
+    for (nextWord, nextTime) in same + [(body.count, said.count)] {
+        if nextWord - i == nextTime - k {   // as many other words as were heard here: "2" for "two"
+            for n in 0..<(nextWord - i) { out.append(said[k + n].start) }
+        } else {
+            let to = nextTime < said.count ? said[nextTime].start : turn.end
+            from = min(from, to)   // times can overlap a little, and the page needs them in order
+            for n in i..<nextWord { out.append(from + (to - from) * Double(n - i) / Double(nextWord - i)) }
+        }
+        guard nextTime < said.count else { break }
+        out.append(said[nextTime].start)
+        from = said[nextTime].end
+        i = nextWord + 1
+        k = nextTime + 1
+    }
+    return out
 }
 
 /// The words of a turn, each with its start.
@@ -1469,6 +1507,12 @@ func selftestTranscript(_ json: URL, _ out: URL) {
     }
     if let first = doc.turns.first {
         lines.append("copy-first\t\(copyOf(first.text))")
+    }
+    // What the page marks at each word's time: "playing <time> <the words marked>".
+    let page = renderTranscript(doc, showingNotes: false)
+    for word in page.words {
+        guard let now = page.word(at: word.start + 0.001) else { continue }
+        lines.append(String(format: "playing\t%.2f\t%@", word.start, (page.text.string as NSString).substring(with: now)))
     }
     lines.append("contents\t" + renderTranscript(doc, showingNotes: false).anchors.map { "\($0.kind) \(clockStamp($0.time)) \($0.title)" }.joined(separator: " | "))
     lines.append("searched\t" + (cachedLectureSpokenText(lecture).split(separator: spokenTextBreak).first ?? ""))
