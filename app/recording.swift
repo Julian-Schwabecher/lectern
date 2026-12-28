@@ -153,6 +153,151 @@ func holds(_ text: String, _ word: String) -> Bool {
     return plain ?? text.contains(word)
 }
 
+/// Goes through JSON without building anything, and copies it except for the values of some keys. Strict, and it gives up
+/// on what is rare in a transcript, so that JSONSerialization alone decides what those files hold.
+private struct JSONSkipper {
+    let bytes: UnsafeBufferPointer<UInt8>
+    let skipped: [[UInt8]]
+    var i = 0
+    var kept = Data()
+    var copied = 0
+    var skipping = false
+
+    /// The JSON with null in place of each skipped value. Nil when it gave up.
+    mutating func rest() -> Data? {
+        guard next(is: "{"), value(depth: 0) else { return nil }
+        space()
+        guard i == bytes.count else { return nil }
+        kept.append(contentsOf: bytes[copied...])
+        return kept
+    }
+
+    private mutating func space() {
+        while i < bytes.count, [0x20, 0x0A, 0x0D, 0x09].contains(bytes[i]) { i += 1 }
+    }
+
+    private mutating func next(is c: Unicode.Scalar) -> Bool {
+        space()
+        return i < bytes.count && bytes[i] == UInt8(ascii: c)
+    }
+
+    private mutating func take(_ c: Unicode.Scalar) -> Bool {
+        guard next(is: c) else { return false }
+        i += 1
+        return true
+    }
+
+    private mutating func value(depth: Int) -> Bool {
+        space()
+        guard i < bytes.count, depth < 100 else { return false }
+        switch bytes[i] {
+        case UInt8(ascii: "\""): return string()
+        case UInt8(ascii: "{"):
+            i += 1
+            if take("}") { return true }
+            repeat { guard member(depth: depth) else { return false } } while take(",")
+            return take("}")
+        case UInt8(ascii: "["):
+            i += 1
+            if take("]") { return true }
+            repeat { guard value(depth: depth + 1) else { return false } } while take(",")
+            return take("]")
+        case UInt8(ascii: "t"): return word("true")
+        case UInt8(ascii: "f"): return word("false")
+        case UInt8(ascii: "n"): return word("null")
+        default: return number()
+        }
+    }
+
+    private mutating func member(depth: Int) -> Bool {
+        guard next(is: "\"") else { return false }
+        let from = i
+        guard string() else { return false }
+        let key = bytes[(from + 1)..<(i - 1)]
+        guard !key.contains(UInt8(ascii: "\\")), take(":") else { return false }
+        guard !skipping, skipped.contains(where: { $0.elementsEqual(key) }) else { return value(depth: depth + 1) }
+        kept.append(contentsOf: bytes[copied..<i])
+        kept.append(contentsOf: "null".utf8)
+        skipping = true
+        defer { skipping = false; copied = i }
+        return value(depth: depth + 1)
+    }
+
+    private mutating func string() -> Bool {
+        i += 1
+        while i < bytes.count {
+            let c = bytes[i]
+            i += 1
+            if c == UInt8(ascii: "\"") { return true }
+            guard c >= 0x20, c < 0x80 else { return false }
+            guard c == UInt8(ascii: "\\") else { continue }
+            guard i < bytes.count else { return false }
+            let escape = bytes[i]
+            i += 1
+            if escape == UInt8(ascii: "u") {
+                guard let unit = hex() else { return false }
+                // Half of a pair is refused, as JSONSerialization does.
+                guard unit >> 11 == 0x1B else { continue }
+                guard unit < 0xDC00, word("\\u"), let low = hex(), low >> 10 == 0x37 else { return false }
+            } else if !"\"\\/bfnrt".utf8.contains(escape) { return false }
+        }
+        return false
+    }
+
+    private mutating func hex() -> Int? {
+        guard i + 4 <= bytes.count else { return nil }
+        var unit = 0
+        for _ in 0..<4 {
+            guard let digit = Character(Unicode.Scalar(bytes[i])).hexDigitValue else { return nil }
+            unit = unit << 4 | digit
+            i += 1
+        }
+        return unit
+    }
+
+    /// A long number, or one with a large exponent, may be more than a Double holds, which JSONSerialization refuses.
+    private mutating func number() -> Bool {
+        let from = i
+        if bytes[i] == UInt8(ascii: "-") { i += 1 }
+        let zero = i < bytes.count && bytes[i] == UInt8(ascii: "0"), whole = digits()
+        guard whole > 0, whole == 1 || !zero else { return false }
+        if i < bytes.count, bytes[i] == UInt8(ascii: ".") {
+            i += 1
+            guard digits() > 0 else { return false }
+        }
+        if i < bytes.count, bytes[i] | 0x20 == UInt8(ascii: "e") {
+            i += 1
+            guard word("-"), digits() > 0 else { return false }
+        }
+        return i - from <= 40
+    }
+
+    private mutating func digits() -> Int {
+        let from = i
+        while i < bytes.count, bytes[i] &- 0x30 < 10 { i += 1 }
+        return i - from
+    }
+
+    private mutating func word(_ w: StaticString) -> Bool {
+        let n = w.utf8CodeUnitCount
+        guard i + n <= bytes.count, memcmp(bytes.baseAddress! + i, w.utf8Start, n) == 0 else { return false }
+        i += n
+        return true
+    }
+}
+
+/// The JSON object in a file, without what these keys hold, wherever they are in it: null is there instead, or still the
+/// value when the file has something unusual in it. Nearly all of a transcript is its words, and most readers need none.
+/// Nil for what JSONSerialization refuses, also when the damage is in a part left out.
+func transcriptJSON(_ file: URL, without keys: [String]) -> [String: Any]? {
+    guard let data = try? Data(contentsOf: file) else { return nil }
+    let rest = data.withUnsafeBytes {
+        var skipper = JSONSkipper(bytes: $0.bindMemory(to: UInt8.self), skipped: keys.map { Array($0.utf8) })
+        return skipper.rest()
+    }
+    return (try? JSONSerialization.jsonObject(with: rest ?? data)) as? [String: Any]
+}
+
 private let lectureFieldsLock = NSLock()
 private var lectureFieldsCache: [String: (stamp: FileStamp, fields: [String: Any])] = [:]
 
@@ -165,7 +310,7 @@ func lectureFields(_ file: URL) -> [String: Any] {
     lectureFieldsLock.unlock()
     if let hit, hit.stamp == stamp { return hit.fields }
     // A file that cannot be read, still downloading from iCloud say, is tried again next time.
-    guard let stamp, var fields = (try? JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: Any] else { return [:] }
+    guard let stamp, var fields = autoreleasepool(invoking: { transcriptJSON(file, without: ["turns", "all_turns"]) }) else { return [:] }
     fields["turns"] = nil
     fields["all_turns"] = nil
     lectureFieldsLock.lock()
@@ -320,8 +465,9 @@ private func spokenText(_ lecture: PipelineStatus.Lecture) -> (text: String, low
     let hit = spokenCache[lecture.json.path]
     spokenCacheLock.unlock()
     if let hit, hit.stamp == stamp { return (hit.text, hit.lowered) }
-    let d = (try? JSONSerialization.jsonObject(with: Data(contentsOf: lecture.json))) as? [String: Any] ?? [:]
-    let text = lectureSpokenText(d, markdown: lecture.transcript)
+    let text = autoreleasepool {
+        lectureSpokenText(transcriptJSON(lecture.json, without: ["words", "math_spans", "all_turns"]) ?? [:], markdown: lecture.transcript)
+    }
     let lowered = text.lowercased()
     spokenCacheLock.lock()
     spokenCache[lecture.json.path] = (stamp, text, lowered)
