@@ -1219,7 +1219,7 @@ def activity_waiting(box: Box):
     same(page(activity, "Waiting", "one.m4a"), ["b c.m4a", "Arrived just now", "For its draft", "a.m4a", "Arrived 15 min ago", "For its draft",
                                                 "x", "Draft just now", "For the accurate pass", "Failed"], "Waiting")
     same(page(activity, "Now", "Waiting"), ["a", "Accurate pass", "On the GPU host"], "Now")
-    same(page(activity, "Failed", "Accurate pass"), ["one.m4a", "Moved to Failed", "Failed", "two.wav", "Moved to Failed", "Failed",
+    same(page(activity, "Failed", "Accurate pass"), ["one.m4a", "Moved to Failed", "Try again", "two.wav", "Moved to Failed", "Try again",
                                                      "b", "The GPU host did not finish this lecture.", "Failed"], "Failed")
     same(page(activity, "The GPU host did not finish this lecture.")[1:6],
          ["Accurate pass", "GPU host unreachable, drafts wait (me@gpu), 1 out", "Run now", "Last run", "just now"], "Accurate pass")
@@ -1367,8 +1367,7 @@ RUNS = {"done": ('print("2026-12-21 10:00:00 accurate pass: upgraded 2 transcrip
         "killed": ('print("2026-12-21 10:00:00 accurate pass: 2026-09-07 10.00 Calculus (cohere, class: Calculus)")\ntime.sleep(0.3)\n'
                    "os.kill(os.getpid(), 9)", "Accurate pass failed: see the log")}
 for name, (body, says) in RUNS.items():
-    @case("windows", f"accurate-run-{name}", args=(body, says, name), known="" if name != "killed" else
-          "when the pipeline process itself dies during an accurate pass started from Activity, Activity shows the last lecture's name as if it had worked; a model process that is killed is reported as FAILED")
+    @case("windows", f"accurate-run-{name}", args=(body, says, name))
     def accurate_run(box: Box, body, says, name):
         "A pass started from Activity is shown while it runs, and then what came of it; the log has its output."
         script = box.write("stub/transcribe_meetings.py", "import atexit, json, os, sys, time\natexit.register(time.sleep, 0.2)\n"
@@ -1706,15 +1705,62 @@ def refresh_newer(box: Box):
     same(reading(dumps["1"]), "the words of one model", "the open lecture")
 
 
-@case("windows", "refresh-second-pass",
-      known="an open Final lecture keeps showing the old words when its transcript is written again, until another lecture is opened")
+@case("windows", "refresh-second-pass")
 def refresh_second_pass(box: Box):
     "An open lecture shows the words of a second accurate pass."
     dumps = open_while(box, {f"{LIMITS}.json": transcript("the words of another model", engine="cohere-asr")})
     same(reading(dumps["1"]), "the words of another model", "the open lecture")
 
 
-@case("windows", "refresh-notes", known="study notes written while their lecture is open bring no Notes tab until another lecture is opened")
+def long_lecture(box: Box, word: str, repeats: int) -> str:
+    """Forty turns of half a minute. Each starts with its number, and has this word so many times."""
+    return json.dumps({"engine": "cohere-asr", "duration": 1200, "audio": str(box.root / "long.wav"), "quality": {"rating": "good"}, "turns": [
+        {"speaker": "Instructor", "start": n * 30, "end": n * 30 + 29, "text": f"Turn {n} " + f"{word} " * repeats} for n in range(40)]})
+
+
+@case("windows", "refresh-keeps-the-place")
+def refresh_place(box: Box):
+    "When the open lecture is written again, the page stays at what was being said there and the recording plays on, also while the notes are up."
+    tone(box.root / "long.wav", 1200, volume=0)
+    box.write(f"{LIMITS}.json", long_lecture(box, "short", 20))
+    box.write(f"{LIMITS}.notes.md", "# Study notes\n")
+    changes(box, {f"{LIMITS}.json": long_lecture(box, "considerably", 60)}, {f"{LIMITS}.json": long_lecture(box, "brief", 10)})
+    dumps = drive(box, "page Lectures", "open-lecture 0", "click Play", "scroll-reader Turn 25", "dump before", "refresh", "dump longer",
+                  "click Notes", "refresh", "dump notes", "click Transcript", "dump shorter")
+    same([word in dumps[n]["reader"] for n, word in (("before", "short"), ("longer", "considerably"), ("notes", "Study notes"), ("shorter", "brief"))],
+         [True] * 4, "whether each look shows the text of its time")
+    same([re.search(r"Turn \d+", dumps[n]["readerTop"] or "")[0] for n in ("before", "longer", "shorter")], ["Turn 25"] * 3, "the turn at the top of the page")
+    same([dumps[n]["playing"] for n in dumps], [True] * 4, "whether it plays")
+    times = [dumps[n]["player"] for n in ("before", "longer", "notes", "shorter")]
+    expect(0 < times[0] and times == sorted(times), f"playback did not go on from where it was: {times}")
+
+
+@case("windows", "refresh-under-another-name")
+def refresh_renamed(box: Box):
+    "When the notes give the open lecture its topic, and so another name, it stays open at the same place and plays on."
+    tone(box.root / "long.wav", 1200, volume=0)
+    box.write(f"{LIMITS}.json", long_lecture(box, "short", 20))
+    box.write("meetings/Transcripts/Physics/2027-09-08 09.00 Physics.json", transcript("another lecture", engine="cohere-asr"))   # higher in the list
+    was = LIMITS.removeprefix("meetings/Transcripts/")
+    changes(box, {f"{LIMITS} – Rates.json": long_lecture(box, "short", 20), f"{LIMITS} – Rates.notes.md": "# Study notes\n",
+                  "meetings/renames.json": json.dumps({was: f"{was} – Rates"})}, gone=box.root / f"{LIMITS}.json")
+    dumps = drive(box, "page Lectures", "open-lecture 1", "click Play", "scroll-reader Turn 25", "dump before", "refresh", "dump after")
+    same([re.search(r"Turn \d+", dumps[n]["readerTop"] or "none")[0] if "Turn" in (dumps[n]["readerTop"] or "") else dumps[n]["readerTop"] for n in ("before", "after")],
+         ["Turn 25"] * 2, "the turn at the top of the page")
+    same((dumps["after"]["playing"], "Notes" in page(dumps["after"])), (True, True), "whether it plays, and whether it has its notes")
+
+
+@case("windows", "refresh-in-a-search")
+def refresh_searched(box: Box):
+    "A lecture opened from a search stays open when its new words no longer match."
+    box.write(f"{LIMITS}.json", transcript("the serum of one model", engine="qwen3-asr"))
+    box.write("meetings/Transcripts/Physics/2027-09-08 09.00 Physics.json", transcript("another serum", engine="cohere-asr"))
+    changes(box, {f"{LIMITS}.json": transcript("the theorem of another model", engine="cohere-asr")})
+    dumps = drive(box, "page Lectures", "search serum", "open-lecture 1", "dump 0", "refresh", "dump 1")
+    same([reading(dumps[n]) for n in "01"], ["the serum of one model", "the theorem of another model"], "the open lecture")
+
+
+@case("windows", "refresh-notes")
 def refresh_notes(box: Box):
     "An open lecture offers its study notes once they are written."
     dumps = open_while(box, {f"{LIMITS}.notes.md": "# Study notes\n"})

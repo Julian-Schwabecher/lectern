@@ -18,6 +18,7 @@ launchd already runs can reach a client without the accurate-pass venv.
 
 from __future__ import annotations
 
+import contextlib
 import difflib
 import json
 import os
@@ -496,11 +497,18 @@ def transcribe_wav(wav: Path, client: dict, prompt: str | None = None) -> list[t
     return transcribe_openai(wav, client, prompt)
 
 
-def transcribe_words(wav: Path, client: dict, prompt: str | None = None) -> list[tuple[str, float, float]]:
-    """Word timestamps for a whole recording, chunked when the file is long."""
+def transcribe_words(wav: Path, client: dict, prompt: str | None = None, kept: Path | None = None) -> list[tuple[str, float, float]]:
+    """Word timestamps for a whole recording, chunked when the file is long. `kept` is a file for the chunks that are
+    done, so that a run after one that broke off goes on from there."""
     duration = wav_duration(wav)
     if duration <= CHUNK_S + 1:
         return transcribe_wav(wav, client, prompt)
+    asked = json.dumps([client.get(k) for k in ("kind", "base_url", "model", "language")] + [prompt])
+    done: dict = {}
+    if kept:
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            before = json.loads(kept.read_text())
+            done = before["done"] if before.get("asked") == asked else {}
     chunks = []
     start = 0.0
     with tempfile.TemporaryDirectory(prefix="lectern-cloud-") as tmp:
@@ -508,9 +516,17 @@ def transcribe_words(wav: Path, client: dict, prompt: str | None = None) -> list
         n = 0
         while start < duration:
             end = min(duration, start + CHUNK_S)
-            piece = tmp / f"chunk-{n}.wav"
-            extract_wav(wav, piece, start, end)
-            words = offset_words(transcribe_wav(piece, client, prompt), start)
+            words = done.get(str(n))
+            if words is None:
+                piece = tmp / f"chunk-{n}.wav"
+                extract_wav(wav, piece, start, end)
+                words = done[str(n)] = offset_words(transcribe_wav(piece, client, prompt), start)
+                if kept:
+                    with contextlib.suppress(OSError):   # a full disk: then they are asked for again
+                        kept.parent.mkdir(parents=True, exist_ok=True)
+                        part = kept.with_suffix(".tmp")
+                        part.write_text(json.dumps({"asked": asked, "done": done}))
+                        part.replace(kept)
             chunks.append((start, end, words))
             if end >= duration:
                 break

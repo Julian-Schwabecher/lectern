@@ -496,7 +496,7 @@ def moved_in(box: Box):
     same(sort(box), {MEETING: ("Calculus", "timetable: 2 earlier Calculus recordings on Wed around 14:10")}, "the week after")
 
 
-@case("classify", "wrong-class-moved", known="a transcript moved from one class folder to another keeps its old class in the catalog and in the copies")
+@case("classify", "wrong-class-moved")
 def moved_over(box: Box):
     "A lecture filed under the wrong class and moved to the right folder is the right class from then on."
     lists(box, {c: v + f"@folder: ~/School/{c}/Lectures\n" for c, v in (("Calculus", CALCULUS), ("Physics", PHYSICS))})
@@ -508,6 +508,102 @@ def moved_over(box: Box):
     row = next(r for r in load_json(box.transcripts / "index.json")["lectures"] if r["json"].startswith("Physics/"))
     copies = {p.parent.parent.name for p in (box.home / "School").rglob(f"{WED}*")}
     same((row["class"], sorted(copies)), ("Physics", ["Physics"]), "the catalog's class, and whose course folder has the copies")
+
+
+@case("classify", "finished-lecture-moved")
+def moved_finished(box: Box):
+    "A finished lecture that is moved to another class gets that class at once in the catalog and by the next night in its file. The copies change folders, and what was corrected in one is kept."
+    lists(box, {c: v + f"@folder: ~/School/{c}/Lectures\n" for c, v in (("Calculus", CALCULUS), ("Physics", PHYSICS))})
+    held(box, CALC_SLOT)
+    sort(box, MODEL_ACCURATE="cohere2")
+    box.pipeline("--nightly", "--force", env={**RULES, **NIGHT})
+    copies = lambda: [f for f in box.files(box.home / "School") if WED in f]
+    before = copies()
+    same({f.split("/")[0] for f in before}, {"Calculus"}, "whose course folder has the copies at first")
+    mine = box.home / "School" / next(f for f in before if f.endswith(".md"))
+    mine.write_text(mine.read_text() + "The exam is on Monday.\n")
+    corrected = mine.read_text()
+    move(box, WED, "Physics")
+    j = next(p for p in (box.transcripts / "Physics").glob(f"{WED}*.json") if not p.name.endswith(".fast.json"))
+    said = j.stat().st_mtime
+    row = lambda: next(r["class"] for r in load_json(box.transcripts / "index.json")["lectures"] if r["json"].startswith("Physics/"))
+    box.pipeline("--write-index")
+    same(row(), "Physics", "the class in the catalog")
+    box.pipeline("--nightly", env={**RULES, **NIGHT})
+    same((row(), load_json(j)["class"], load_json(j.with_name(f"{j.stem}.fast.json"))["class"]), ("Physics",) * 3, "the class in the catalog, the lecture and its draft")
+    same(j.stat().st_mtime, said, "the date of the lecture, by which its notes would be written again")
+    same(copies(), [f.replace("Calculus/", "Physics/", 1) for f in before], "the copies")
+    same([p.read_text() for p in (box.meetings / "Replaced").rglob("*.md")], [corrected], "what is in Replaced")
+
+
+def finished_in(box: Box, folder: str) -> tuple:
+    """A finished lecture with its copies in Calculus's course folder: its name, and what the course folders have of it."""
+    lists(box, {c: v + f"@folder: ~/School/{c}/Lectures\n" for c, v in (("Calculus", CALCULUS), ("Physics", PHYSICS))})
+    text = json.dumps({"engine": "cohere-asr", "pipeline": 99, "math": 99, "class": "Calculus" if folder else None, "kind": "class" if folder else "unsorted",
+                       "duration": 60, "turns": [{"speaker": "Speaker 1", "start": 0, "end": 4, "text": "So it begins."}]})
+    for ext, said in ((".json", text), (".md", "# A lecture\n"), (".srt", "1\n")):
+        box.write(f"meetings/Transcripts/{folder}/{WED} Calculus{ext}", said)
+    box.pipeline("--publish-all", env=RULES)
+    return f"{WED} Calculus", lambda: sorted({f.split("/")[0] for f in box.files(box.home / "School")})
+
+
+@case("classify", "finished-unsorted-moved")
+def moved_finished_unsorted(box: Box):
+    "A finished lecture without a class that is moved into a class's folder gets that class in its file, and its copies."
+    stem, copies = finished_in(box, "")
+    same(copies(), [], "copies while it has no class")
+    move(box, stem, "Physics")
+    box.pipeline("--nightly", env={**RULES, **NIGHT})
+    d = load_json(box.transcripts / f"Physics/{stem}.json")
+    same((d["class"], d["kind"], copies()), ("Physics", "class", ["Physics"]), "class, kind, and whose course folder has copies")
+
+
+@case("classify", "copied-to-another-class")
+def copied_over(box: Box):
+    "A lecture that was copied to another class's folder, and not moved, keeps its copies in the first one's course folder."
+    stem, copies = finished_in(box, "Calculus")
+    (box.transcripts / "Physics").mkdir()
+    for f in (box.transcripts / "Calculus").glob(f"{stem}.*"):
+        shutil.copy2(f, box.transcripts / "Physics" / f.name)
+    box.pipeline("--nightly", env={**RULES, **NIGHT})
+    same((load_json(box.transcripts / f"Physics/{stem}.json")["class"], copies()), ("Physics", ["Calculus", "Physics"]), "the copy's class, and whose course folders have it")
+
+
+@case("classify", "moved-while-the-course-folder-is-away")
+def moved_away(box: Box):
+    "When the disk of the old class's course folder is not connected, the copies there go once it is back."
+    stem, copies = finished_in(box, "Calculus")
+    move(box, stem, "Physics")
+    away = (box.home / "School/Calculus").rename(box.root / "away")
+    box.pipeline("--nightly", env={**RULES, **NIGHT})
+    away.rename(box.home / "School/Calculus")
+    box.pipeline("--nightly", env={**RULES, **NIGHT})
+    same((load_json(box.transcripts / f"Physics/{stem}.json")["class"], copies()), ("Physics", ["Physics"]), "class, and whose course folder has copies")
+
+
+@case("classify", "moved-and-then-renamed")
+def moved_renamed(box: Box):
+    "A lecture that is renamed before a night has seen that it was moved leaves no copy under its old name in the old class's course folder."
+    stem, copies = finished_in(box, "Calculus")
+    move(box, stem, "Physics")
+    box.pipeline("--rename-all", env=RULES)
+    made = [p.stem for p in (box.transcripts / "Physics").glob("*.srt")]
+    expect(made != [stem], "it was not renamed, so this shows nothing")
+    same((copies(), {Path(f).stem for f in box.files(box.home / "School")}), (["Physics"], set(made)), "whose course folder has copies, and their names")
+
+
+@case("classify", "moved-into-a-folder-inside-the-class")
+def moved_inside(box: Box):
+    "A folder of your own, inside a class's folder or beside it, does not change the class. One for an event with a word list does."
+    lists(box, {**SCHOOL, "Chess Club": CHESS})
+    held(box, CALC_SLOT)
+    sort(box)
+    row = lambda: next(r["class"] for r in load_json(box.transcripts / "index.json")["lectures"] if r["stem"].startswith(WED))
+    for folder, cls in (("Calculus/Week 9", "Calculus"), ("Week 9", "Calculus"), ("Chess Club", "Chess Club")):
+        (box.transcripts / folder).mkdir(parents=True)
+        move(box, WED, folder)
+        box.pipeline("--write-index")
+        same(row(), cls, f"the class in {folder}")
 
 
 # ---------------------------------------------------------------- two recordings of one lecture

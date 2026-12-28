@@ -383,8 +383,7 @@ def install_ampersand(box: Box):
         same(installed(box), agent_plist(script), "the agent")
 
 
-@case("watchdog", "dry-run-uses-the-chosen-thresholds",
-      known="--dry-run (what Today shows) uses the default thresholds, not the ones Advanced settings… saved in the agent")
+@case("watchdog", "dry-run-uses-the-chosen-thresholds")
 def dry_run_thresholds(box: Box):
     "Today and the notifications judge by the same thresholds: the ones chosen in Advanced settings…."
     mac(box, status=(f"draft {ago(4 * 24 * 60)} 3000 a.json", f"inbox {ago(180)} a.m4a"))
@@ -392,18 +391,22 @@ def dry_run_thresholds(box: Box):
     chosen = {k: v for k, v in installed(box)["EnvironmentVariables"].items() if k != "PATH"}
     same(watch(box, env=chosen), [], "the check launchd runs")
     same(health(box), ["All good."], "what Today shows")
+    same(len(watch(box, "--dry-run", env={"DRAFT_DAYS": "3"})), 1, "problems with another threshold in the environment, which goes first")
 
 
-@case("watchdog", "waiting-for-the-night-is-not-stuck",
-      known="with Transcribe: Overnight, a recording that waits for the night is reported as stuck after two hours")
+@case("watchdog", "waiting-for-the-night-is-not-stuck")
 def waiting_for_night(box: Box):
-    "A recording that waits because the user chose to transcribe overnight is not a problem."
+    "A recording that waits because the user chose to transcribe overnight is not a problem, until a whole night has gone by."
     mac(box, status=None)
     box.env.pop("CACHES_DIR")
     tone(box.inbox / "2026-11-04 10.10 Calculus.m4a")
     box.pipeline(env={"TRANSCRIBE_WHEN": "overnight", "NIGHT_START": "0", "NIGHT_END": "0"})
     waited(box, 3)
     same(health(box), ["All good."], "what is wrong")
+    waited(box, 22)
+    same(health(box), ["All good."], "what is wrong after a day, when the night may not be over")
+    came = waited(box, 2)
+    same(health(box), [f"1 recording has waited in Meetings/Inbox since {clock(came)}."], "what is wrong after a day and a night")
 
 
 @case("watchdog", "hung-fast-pass")

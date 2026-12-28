@@ -31,6 +31,7 @@ final class SlotBlock: NSView {
         case .onNow: return "On now"
         case .recording: return "Recording"
         case .recorded(let lecture): return lecture == nil ? "Recorded, not transcribed yet" : "Recorded"
+        case .failed: return "Recorded, but not transcribed: it failed"
         case .missed: return "No recording"
         case .past: return "Over"
         case .unknown: return ""
@@ -46,6 +47,7 @@ final class SlotBlock: NSView {
         case .upcoming: break
         case .onNow, .recording: fill = 0.30
         case .recorded(let lecture): symbol = lecture == nil ? "" : "text.alignleft"
+        case .failed: symbol = "exclamationmark.triangle.fill"
         case .missed: fill = 0; outlined = true
         case .past, .unknown: fill = 0.07; faded = true
         }

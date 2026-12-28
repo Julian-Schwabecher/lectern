@@ -742,6 +742,12 @@ def draft(box: Box, hasty=False, **more):
 
 DONE = sorted([f"Processed/Calculus/{REC}.wav", "Transcripts/index.json", *(f"Transcripts/Calculus/{REC}{e}" for e in (".json", ".md", ".srt"))])
 FAILED = [f"Failed/{REC}.wav", "Transcripts/index.json"]
+WAITS = [f"Inbox/{REC}.wav", "Transcripts/index.json"]
+
+
+def blocked(box: Box) -> list[str]:
+    """What the watchdog and Today say keeps recordings in the Inbox."""
+    return [line for line in (box.caches / "meeting-transcriber.status").read_text().splitlines() if line.startswith("blocked ")]
 
 
 def openai(path, body):
@@ -824,44 +830,87 @@ def cloud_sentences(box: Box):
          [("Today", 0.5), ("we", 0.7), ("take", 0.9), ("the", 2.0), ("limit", 2.2), ("of", 2.4), ("the", 2.6), ("secant", 2.8), ("line.", 3.0)], "the words")
 
 
-for name, kind, answer, says in (
-        ("bad-key", "openai", (401, {"error": "bad key"}), 'POST {url}/audio/transcriptions failed (401): {{"error": "bad key"}}'),
+REFUSES = "blocked Campus (m-1) takes no recordings now, so they wait in the Inbox. "
+SILENT = "blocked Campus (m-1) can't be reached, so recordings wait in the Inbox. Lectern tries again every 10 minutes."
+for name, kind, answer, says, *waits in (
+        ("bad-key", "openai", (401, {"error": "bad key"}), 'POST {url}/audio/transcriptions failed (401): {{"error": "bad key"}}',
+         REFUSES + "Check its API key in Settings → Models."),
+        ("no-credit", "deepgram", (402, "pay first"), "POST {url}/listen failed (402): pay first", REFUSES + "Its account needs credit."),
         ("server-error", "deepgram", (500, "oops"), "POST {url}/listen failed (500): oops"),
         ("login-page", "openai", (200, "<html>Sign in</html>"), "POST {url}/audio/transcriptions returned non-JSON"),
         ("silence", "openai", (200, {"text": ""}), "Campus (m-1) returned no speech"),
         ("bad-times", "openai", (200, {"words": [{"word": "a", "start": "soon"}]}), "could not convert string to float: 'soon'"),
         ("no-upload", "assemblyai", (200, {}), "AssemblyAI upload returned no upload_url"),
         ("job-fails", "assemblyai", (200, {"upload_url": "u", "id": "1", "status": "error", "error": "no audio stream"}), "AssemblyAI failed: no audio stream"),
-        ("offline", "openai", None, "POST {url}/audio/transcriptions failed: [Errno 61] Connection refused")):
-    @case("tools", f"cloud-fails-{name}", args=(kind, answer, says))
-    def cloud_fails(box: Box, kind, answer, says):
-        "When the service fails the recording is kept in Failed, the log says why without the key, and a second try from the Inbox works."
+        ("offline", "openai", None, "POST {url}/audio/transcriptions failed: [Errno 61] Connection refused", SILENT)):
+    @case("tools", f"cloud-fails-{name}", args=(kind, answer, says, waits))
+    def cloud_fails(box: Box, kind, answer, says, waits):
+        "When the service cannot do a recording it is kept in Failed, and it waits in the Inbox while the service takes none at all. The log says why without the key, and a second try works."
         with Server(lambda path, body: answer) as service:
             if not answer:
                 service.http.server_close()
             assign(box, kind, service.url)
             said, _, files = draft(box, ok=None, hasty=not answer)
-        same(files, FAILED, "the Meetings folder")
-        expect(f"{REC}.wav: {says.format(url=service.url)}" in said, said)
+        same((files, blocked(box)), (WAITS if waits else FAILED, waits), "the Meetings folder, and what keeps recordings waiting")
+        expect(f"{REC}.wav{' stays in the Inbox' if waits else ''}: {says.format(url=service.url)}" in said, said)
         logs = said + (box.root / "commands.log").read_text() + "".join(p.read_text(errors="replace") for p in box.home.rglob("*") if p.is_file())
         expect(KEY not in logs, "the key is in the log")
-        same([c["argv"][1].count(f"{REC}.wav") for c in box.calls("osascript")], [1], "notifications")
+        same([c["argv"][1].count(f"{REC}.wav") for c in box.calls("osascript")], [] if waits else [1], "notifications")
         with Server({"openai": openai, "deepgram": deepgram, "assemblyai": assemblyai}[kind]) as service:
             assign(box, kind, service.url)
-            (box.meetings / f"Failed/{REC}.wav").unlink()
-            same(draft(box)[2], DONE, "the Meetings folder after the second try")
+            (box.meetings / f"Failed/{REC}.wav").unlink(missing_ok=True)
+            same((draft(box)[2], blocked(box)), (DONE, []), "the Meetings folder after the second try, and what keeps recordings waiting")
 
 
 @case("tools", "cloud-no-answer")
 def cloud_no_answer(box: Box):
-    "A service that takes the recording and never answers is given up on, and the recording is kept."
+    "A service that takes the recording and never answers is given up on, and the recording waits for the next run."
     late = threading.Event()
     with Server(lambda path, body: (late.wait(30), (200, ""))[1]) as service:
         assign(box, "deepgram", service.url)
         box.python("import cloud_clients as c, transcribe_meetings as t\nc.http_json.__kwdefaults__['timeout'] = 0.5\nsys.argv = ['transcribe_meetings.py']\nt.main()",
                    env=SETTINGS, timeout=12)
         late.set()
-    same(box.files(box.meetings), [*FAILED, "Vocab/Calculus.txt"], "the Meetings folder")
+    same((box.files(box.meetings), blocked(box)), ([*WAITS, "Vocab/Calculus.txt"], [SILENT]), "the Meetings folder, and what keeps recordings waiting")
+
+
+@case("tools", "cloud-answers-all-but-one")
+def cloud_all_but_one(box: Box):
+    "A recording the service never answers about does not keep the others waiting: the next run takes them first."
+    second = "2026-11-05 14.10 Calculus"
+
+    def answer(path, body):
+        return (503, "busy") if len(body) > 200_000 else deepgram(path, body)   # only the first recording is that long
+    with Server(answer) as service:
+        assign(box, "deepgram", service.url)
+        tone(box.inbox / f"{REC}.wav", 9)
+        tone(box.inbox / f"{second}.wav", 2)
+        same([[f for f in draft(box, hasty=True)[2] if f.startswith(("Inbox/", "Processed/"))] for _ in range(2)],
+             [[f"Inbox/{REC}.wav", f"Inbox/{second}.wav"], [f"Inbox/{REC}.wav", f"Processed/Calculus/{second}.wav"]], "the recordings after each run")
+    same(blocked(box), [SILENT], "what keeps recordings waiting")
+
+
+@case("tools", "cloud-more-than-an-hour-takes")
+def cloud_goes_on(box: Box):
+    "A long recording of which the service takes a part each time is not sent again from its start: the next runs go on from there."
+    taken: list[bytes] = []
+
+    def answer(path, body):
+        if len(taken) - answer.before >= 2:
+            return 429, "that is all for this hour"
+        taken.append(body)
+        return deepgram(path, body)
+    with Server(answer) as service:
+        assign(box, "deepgram", service.url)
+        tone(box.inbox / f"{REC}.wav", 9)
+        where = []
+        for _ in range(3):
+            answer.before = len(taken)
+            box.python("import cloud_clients as c, transcribe_meetings as t\nc.BUSY_WAITS = (0,) * len(c.BUSY_WAITS)\nc.CHUNK_S, c.CHUNK_OVERLAP_S = 2.0, 0.5\n"
+                       "sys.argv = ['transcribe_meetings.py']\nsys.exit(t.main())", env=SETTINGS)
+            where.append(next(f for f in box.files(box.meetings) if f.endswith(".wav")).split("/")[0])
+    same((where, len(taken)), (["Inbox", "Inbox", "Processed"], 6), "where the recording is after each run, and how many parts were taken in all")
+    same(box.files(box.caches / "meeting-transcriber-cloud-draft"), [], "what is kept of the answers in the end")
 
 
 @case("tools", "cloud-busy-once")

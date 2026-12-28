@@ -1001,6 +1001,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if !live().recording.isEmpty, let on = recordingSlot(), on.key == key { return .recording }
         if slot.start > now { return .upcoming }
         if let json = scan.transcripts[key] { return lecture(at: json).map { .recorded($0) } ?? .unknown }
+        if let file = scan.failed[key], !savedSlots.contains(key) { return .failed(file) }
         if scan.recorded.contains(key) || savedSlots.contains(key) { return .recorded(nil) }
         if !slotEnded(slot, now: now) { return .onNow }
         guard scan.looked.contains(key) else { return .unknown }
@@ -1034,6 +1035,24 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     @objc private func addSlidesClicked() { onAddSlides(); DispatchQueue.main.async { self.updateLive() } }
     @objc func runAccurateClicked() { onRunAccurate(); DispatchQueue.main.async { self.fillVisiblePage() } }
+    /// For a recording in Failed, by the name of its file.
+    func retryButton(_ file: String) -> NSButton {
+        let button = glassButton("Try again", target: self, action: #selector(retryClicked(_:)))
+        button.identifier = .init(file)
+        button.toolTip = "Put it back in the Inbox"
+        return button
+    }
+    @objc private func retryClicked(_ sender: NSButton) {
+        slotPopover?.close()
+        guard let name = sender.identifier?.rawValue else { return }
+        if let problem = retryFailed(meetingsDir.appendingPathComponent("Failed").appendingPathComponent(name)) {
+            let alert = NSAlert()
+            alert.messageText = "Could not try \(name) again"
+            alert.informativeText = problem
+            alert.runModal()
+        } else { sender.isEnabled = false }
+        refresh()
+    }
     @objc func transcriptsClicked() { onOpenTranscripts() }
     @objc func inboxClicked() { onOpenInbox() }
     @objc func logClicked() { onOpenLog() }
@@ -1368,10 +1387,17 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             button = glassButton("Add recording…", target: self, action: #selector(addSlotRecording(_:)))
         case .onNow where live().recording.isEmpty && !slot.className.isEmpty:
             button = glassButton("Record", symbol: "record.circle", role: .record, target: self, action: #selector(recordSlot(_:)))
+        case .failed(let file):
+            if let reason = lastStatus.failed.first(where: { $0.file.lastPathComponent == file })?.reason, !reason.isEmpty {
+                let why = wrappingLabel(reason, size: 12, color: .secondaryLabelColor)
+                why.widthAnchor.constraint(lessThanOrEqualToConstant: 280).isActive = true
+                parts.append(why)
+            }
+            button = retryButton(file)
         default: break
         }
         if let button {
-            button.identifier = .init(slot.key)
+            if button.identifier == nil { button.identifier = .init(slot.key) }
             parts.append(button)
         }
         let stack = vstack(parts, spacing: 6)
@@ -3430,6 +3456,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     /// The sidebar, and the card that follows a draft. Neither is part of the page.
     var uitestSidebar: NSTableView { sidebar }
     var uitestCard: NSView? { draftToast }
+    /// What a click on a class in the week opened. The window of a test is never on the screen, so there it is not shown over anything.
+    var uitestSlot: NSView? { current == .schedule ? slotPopover?.contentViewController?.view : nil }
 
     func uitestSelect(_ page: Page) {
         // Settings opens the way it does by hand, which also decides where the keyboard goes.
@@ -3462,6 +3490,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     func uitestPlayerTime() -> Double {
         recordings.uitestPlayerTime()
     }
+
+    func uitestPlaying() -> Bool { recordings.uitestPlaying() }
 
     func uitestLectureText() -> String {
         recordings.dumpLines().joined(separator: "\n")

@@ -615,7 +615,8 @@ private func uitestPair(_ arg: String) -> (String, String) {
 private func uitestRoots(_ main: NSWindow) -> [NSView] {
     let settings = uitestSettings(main).flatMap { $0.isVisible ? $0 : nil }
     let opened = NSApp.windows.filter { $0 !== main && $0 !== settings && $0.isVisible && $0.styleMask.contains(.titled) }
-    return ([main.attachedSheet] + opened + [settings, main]).compactMap { $0?.contentView }
+    let slot = (main.delegate as? StatusWindow)?.uitestSlot
+    return ([main.attachedSheet] + opened).compactMap { $0?.contentView } + [slot].compactMap { $0 } + [settings, main].compactMap { $0?.contentView }
 }
 
 private func uitestSettings(_ main: NSWindow) -> NSWindow? { (main.delegate as? StatusWindow)?.uitestSettings }
@@ -671,7 +672,22 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
     /// The window in front. The sidebar is left out: it says the same beside every page.
     func text() -> String { uitestTexts(uitestRoots(window).first, without: sidebar).joined(separator: "\n") }
 
+    /// The open lecture's line at the top edge of the page. Empty while its start is there.
+    func readerTop() -> String {
+        guard let reader = views.lazy.compactMap({ $0 as? TranscriptTextView }).first, let top = reader.topLine() else { return "" }
+        let text = reader.string as NSString
+        return text.substring(from: top.at).components(separatedBy: .newlines).first.map { String($0.prefix(60)) } ?? ""
+    }
+
     switch cmd {
+    case "scroll-reader":
+        guard let reader = views.lazy.compactMap({ $0 as? TranscriptTextView }).first else { return ("", "no lecture is open") }
+        let at = (reader.string as NSString).range(of: arg)
+        guard at.location != NSNotFound else { return ("", "the open lecture does not say \(arg)") }
+        reader.keep((at.location, 0), rewrapped: true)
+        reader.onScroll()   // as the wheel does: playback no longer moves the page
+        settle()
+        return (readerTop(), nil)
     case "click":
         // A class in the week, by the start of what VoiceOver says: "Calculus, Monday 10:00".
         if button(arg) == nil, let block = views.lazy.compactMap({ $0 as? SlotBlock }).first(where: { $0.accessibilityLabel()?.hasPrefix(arg) == true }) {
@@ -848,6 +864,7 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         let windows = roots.map { ["title": $0.window?.title ?? "", "text": uitestTexts($0, without: sidebar + [card].compactMap { $0 }).joined(separator: "\n")] }
         writeJSON(["windows": windows, "sidebar": list(status?.uitestSidebar), "card": uitestTexts(card).joined(separator: "\n"),
                    "reader": views.lazy.compactMap { $0 as? NSTextView }.first?.string ?? "", "rows": rows(), "list": list(table),
+                   "readerTop": readerTop(), "playing": status?.uitestPlaying() ?? false, "player": status?.uitestPlayerTime() ?? -1,
                    "dialogs": uitestDialogs, "controls": uitestControls(uitestViews(roots.first))],
                   to: out.appendingPathComponent("\(arg.isEmpty ? "dump" : arg).dump.json"))
         return ("", nil)

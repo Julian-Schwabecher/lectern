@@ -485,6 +485,16 @@ struct PipelineStatus {
         let when: Date?
         let seconds: Double?
     }
+    /// A file in Failed, and why it is there.
+    struct Failed {
+        let file: URL
+        /// Empty for one that failed before Lectern kept the reason, or that somebody put there.
+        let reason: String
+        static let job = ".lectern-import.json"
+        /// An import of a transcript without sound. It goes by the name Lectern noted for it.
+        var isImport: Bool { file.lastPathComponent.hasSuffix(Self.job) }
+        var name: String { isImport ? String(file.lastPathComponent.dropLast(Self.job.count)) : file.lastPathComponent }
+    }
     /// The lecture a pass is on, from meeting-transcriber.job (draft) or meeting-transcriber-nightly.job.
     struct CurrentJob {
         let kind: String        // draft | accurate
@@ -512,7 +522,7 @@ struct PipelineStatus {
     var inbox = 0, drafts = 0, jobs = 0
     var inboxItems: [Waiting] = []
     var draftItems: [Waiting] = []
-    var failed: [String] = []
+    var failed: [Failed] = []
     var hostDown = false
     var host = ""               // ACCURATE_HOST of the nightly agent; empty = this Mac overnight
     /// When the accurate pass last worked on a draft or was run by hand.
@@ -1132,14 +1142,39 @@ func parseStatusWait(_ text: String) -> (inbox: [PipelineStatus.Waiting], drafts
     return (inbox, accurateOff ? [] : drafts)
 }
 
+/// What the transcriber noted about the files in Failed, by name.
+private func failedNotes() -> [String: Any] {
+    (try? Data(contentsOf: cachesDir.appendingPathComponent("meeting-transcriber-failed.json")))
+        .flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
+}
+
 /// What is in Failed: recordings, and imports of a transcript without sound, which left what Lectern noted for them.
-func failedRecordings() -> [String] {
+func failedRecordings() -> [PipelineStatus.Failed] {
     let dir = meetingsDir.appendingPathComponent("Failed")
     let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-    let job = ".lectern-import.json"
+    let known = failedNotes()
     return names.filter { name in
-        !name.hasPrefix(".") && (recordingFileExts.contains((name as NSString).pathExtension.lowercased()) || name.hasSuffix(job))
-    }.map { $0.hasSuffix(job) ? String($0.dropLast(job.count)) : $0 }.sorted()
+        !name.hasPrefix(".") && (recordingFileExts.contains((name as NSString).pathExtension.lowercased()) || name.hasSuffix(PipelineStatus.Failed.job))
+    }.map { .init(file: dir.appendingPathComponent($0), reason: (known[$0] as? [String: Any])?["reason"] as? String ?? "") }.sorted { $0.name < $1.name }
+}
+
+/// Puts a recording from Failed back in the Inbox, where the next run takes it. The transcriber fetches what lies beside it
+/// in Failed: its marks, class and slides. Returns why that could not be done.
+func retryFailed(_ file: URL) -> String? {
+    // Clicked twice, or a run was quicker.
+    guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+    // In a class's folder in the Inbox it was that class.
+    var folder = inbox
+    if let known = failedNotes()[file.lastPathComponent] as? [String: Any], let was = known["folder"] as? String,
+       !was.split(separator: "/").contains("..") { folder.appendPathComponent(was, isDirectory: true) }
+    let back = folder.appendingPathComponent(file.lastPathComponent)
+    if FileManager.default.fileExists(atPath: back.path) { return "The Inbox already has a recording with this name." }
+    do {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: file, to: back)
+    } catch { return error.localizedDescription }
+    kickDraftAgent()
+    return nil
 }
 
 /// The recordings in the Inbox right now, or nil when the folder can't be read. The status file is
@@ -1527,6 +1562,26 @@ func accuratePassLine(_ raw: String) -> String? {
     return rest.prefix(1).uppercased() + rest.dropFirst()
 }
 
+/// How the nightly agent last ended, from what `launchctl list <label>` says: 0 when it went well. Nil while it runs, or when that is not known.
+func agentExit(_ said: String) -> Int32? {
+    func number(_ key: String) -> Int32? {
+        said.range(of: "\"\(key)\" = ").flatMap { Int32(said[$0.upperBound...].prefix { $0 == "-" || $0.isNumber }) }
+    }
+    return number("PID") == nil ? number("LastExitStatus") : nil
+}
+
+private func accurateAgentExit() -> Int32? {
+    let p = Process(), out = Pipe()
+    p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+    p.arguments = ["list", "com.\(NSUserName()).meeting-transcriber.nightly"]
+    p.standardOutput = out
+    p.standardError = FileHandle.nullDevice
+    guard (try? p.run()) != nil else { return nil }
+    let said = out.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    return agentExit(String(decoding: said, as: UTF8.self))
+}
+
 /// What Today says after a manual accurate pass: skips, upgrades, or the last line it wrote.
 func accuratePassSummary(_ output: String, exitCode: Int32) -> String {
     let lines = output.split(whereSeparator: \.isNewline).map(String.init)
@@ -1537,11 +1592,11 @@ func accuratePassSummary(_ output: String, exitCode: Int32) -> String {
         if upgraded == nil && skips == 0 { return fail }
     }
     if let upgraded { return upgraded }
+    if exitCode != 0 { return "Accurate pass failed: see the log" }   // its last line is about the lecture it was on
     if skips > 0 {
         return skips == 1 ? "Accurate pass finished: no audio for 1 draft" : "Accurate pass finished: no audio for \(skips) drafts"
     }
     if let last = messages.last { return last }
-    if exitCode != 0 { return "Accurate pass failed: see the log" }
     return "Accurate pass finished"
 }
 
@@ -6060,14 +6115,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         accurateWatch?.invalidate()
         accurateLockSeen = nightlyLockHeld()
         let started = Date()
+        var released: Date?
         accurateWatch = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
             let held = nightlyLockHeld()
             if held { self.accurateLockSeen = true }
             if self.accurateLockSeen && !held {
+                // launchd knows how the agent ended a moment after its lock is free.
+                let since = released ?? Date()
+                released = since
+                let exit = accurateAgentExit()
+                if exit == nil && Date().timeIntervalSince(since) < 3 { return }
                 timer.invalidate(); self.accurateWatch = nil
                 let output = self.readLog(from: logStart)
-                self.finishAccuratePass(output: output, exitCode: 0)
+                self.finishAccuratePass(output: output, exitCode: exit ?? 0)
                 return
             }
             if !self.accurateLockSeen && Date().timeIntervalSince(started) > 4 {

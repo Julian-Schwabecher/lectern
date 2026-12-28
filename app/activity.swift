@@ -116,9 +116,10 @@ final class ActivityPage: NSObject {
 
         if !s.failed.isEmpty || s.remoteJobs.contains(where: \.failed) {
             let failed = CardView()
-            for name in s.failed {
-                failed.add(clickableRow(formRow(name, subtitle: "Moved to Failed", icon: IconTile("exclamationmark.triangle.fill", color: .systemRed),
-                                                accessory: valueLabel("Failed"))) {
+            for item in s.failed {
+                let about = item.reason.isEmpty ? "Moved to Failed" : "Moved to Failed: \(item.reason)"
+                failed.add(clickableRow(formRow(item.name, subtitle: about, icon: IconTile("exclamationmark.triangle.fill", color: .systemRed),
+                                                accessory: item.isImport ? valueLabel("Failed") : owner.retryButton(item.file.lastPathComponent))) {
                     NSWorkspace.shared.open(meetingsDir.appendingPathComponent("Failed"))
                 }, separatorInset: 48)
             }

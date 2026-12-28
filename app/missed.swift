@@ -22,8 +22,10 @@ struct LibraryRecording {
     let scheduled: Date?
     /// The transcript made from it, when there is one.
     let transcript: URL?
+    /// It could not be transcribed, and lies in Failed.
+    let failed: Bool
 
-    init(url: URL, start: Date?, names: [String], sidecar: [String: String], transcript: URL? = nil) {
+    init(url: URL, start: Date?, names: [String], sidecar: [String: String], transcript: URL? = nil, failed: Bool = false) {
         self.url = url
         self.start = start
         self.names = names
@@ -31,6 +33,7 @@ struct LibraryRecording {
         starts = [start, recordingStart(fromName: url.lastPathComponent)].compactMap { $0 }
         scheduled = sidecar["scheduled_start"].flatMap(parseFlexibleDate)
         self.transcript = transcript
+        self.failed = failed
     }
 
     /// Saved by plain Record outside any class: "2026-11-04 13.57 Meeting". It says nothing about the class.
@@ -388,7 +391,7 @@ func libraryRecordings(root: URL = meetingsDir) -> [LibraryRecording] {
             if parent != name { names.append(parent) }
             names.append(url.deletingPathExtension().lastPathComponent)
             let start = sidecar["scheduled_start"].flatMap(parseFlexibleDate) ?? recordingStart(fromName: url.lastPathComponent)
-            add(LibraryRecording(url: url, start: start, names: names, sidecar: sidecar))
+            add(LibraryRecording(url: url, start: start, names: names, sidecar: sidecar, failed: name == "Failed"))
         }
     }
     let transcripts = root.appendingPathComponent("Transcripts"), real = root.resolvingSymlinksInPath()
@@ -444,6 +447,8 @@ struct ClassScan: Equatable {
     var recorded: Set<String> = []
     /// The transcript of each class that has one, by the key of its slot.
     var transcripts: [String: URL] = [:]
+    /// The file of each class whose recordings are all in Failed, by the key of its slot.
+    var failed: [String: String] = [:]
     /// Every class it looked for. Until a class is in here, nothing is known about its recording.
     var looked: Set<String> = []
 }
@@ -454,25 +459,27 @@ func scanClasses(timetable: [ClassSlot], recordings: [LibraryRecording], now: Da
     let floor = since.map { first in
         localCalendar.startOfDay(for: ([first] + recordings.compactMap(\.start)).min() ?? first)
     }
-    let missed = matched.filter { slot, recorded, wanted, _ in
+    let missed = matched.filter { slot, recorded, wanted, _, _ in
         guard !recorded, slotEnded(slot, now: now), inMissedLookback(slot, now: now) else { return false }
         if let floor, slot.start < floor { return false }
         if let folderSince, folderSince <= now, slot.start < folderSince { return false }
         return !activeRecordingCovers(active, slot: slot, wanted: wanted)
     }.map(\.slot)
     var scan = ClassScan(missed: missed)
-    for (slot, recorded, _, transcript) in matched {
+    for (slot, recorded, _, transcript, failed) in matched {
         let key = slot.key
         if recorded || slotEnded(slot, now: now) { scan.looked.insert(key) }   // a class still ahead is looked up once it is over
         if recorded { scan.recorded.insert(key) }
         scan.transcripts[key] = transcript
+        scan.failed[key] = failed
     }
     return scan
 }
 
-/// Every slot, whether a recording covers it, the names that mean its class, and the transcript of that recording.
+/// Every slot, whether a recording covers it, the names that mean its class, the transcript of that recording, and its
+/// file when it failed.
 func matchClasses(timetable: [ClassSlot], recordings: [LibraryRecording],
-                  dir: URL = vocabDir) -> [(slot: ClassSlot, recorded: Bool, wanted: [String], transcript: URL?)] {
+                  dir: URL = vocabDir) -> [(slot: ClassSlot, recorded: Bool, wanted: [String], transcript: URL?, failed: String?)] {
     let slots = mergedSlots(timetable)
     guard !slots.isEmpty else { return [] }
     var names: [String: [String]] = [:]
@@ -495,7 +502,9 @@ func matchClasses(timetable: [ClassSlot], recordings: [LibraryRecording],
         let best = found[i].filter { $0.transcript != nil }.min {
             (gap($0), $0.url.lastPathComponent) < (gap($1), $1.url.lastPathComponent)
         }
-        return (slots[i], !found[i].isEmpty, wanted[i], best?.transcript)
+        // One that waits or was transcribed says more about the class than another try at it that failed.
+        let failed = found[i].allSatisfy(\.failed) ? found[i].map(\.url.lastPathComponent).min() : nil
+        return (slots[i], !found[i].isEmpty, wanted[i], best?.transcript, failed)
     }
 }
 
