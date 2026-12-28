@@ -667,7 +667,12 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
             let path = json.deletingPathExtension().path
             return path.range(of: "/Transcripts/", options: .backwards).map { String(path[$0.upperBound...]) } ?? path
         }
-        guard let name = names[place(old)], let now = lectures.first(where: { place($0.json) == name })?.json else { return }
+        guard let name = names[place(old)] else { return }
+        guard let now = lectures.first(where: { place($0.json) == name })?.json else {
+            // The list does not have the new name yet. It opens again as soon as it does.
+            if wantedJSON == nil { wantedJSON = lectureFileURL(name + ".json") }
+            return
+        }
         if openedJSON == old { openedJSON = now }
         selectedJSON = now
     }
