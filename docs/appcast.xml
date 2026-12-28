@@ -362,7 +362,7 @@ After the update
       <title>Lectern 0.0.20</title>
       <sparkle:version>19</sparkle:version>
       <sparkle:shortVersionString>0.0.20</sparkle:shortVersionString>
-      <pubDate>Mon, 28 Dec 2026 04:53:51 +0000</pubDate>
+      <pubDate>Mon, 28 Dec 2026 05:00:18 +0000</pubDate>
       <description sparkle:format="markdown"><![CDATA[
 # Lectern 0.0.20
 
@@ -408,7 +408,7 @@ After the update
       ]]></description>
       <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.20.html</sparkle:releaseNotesLink>
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
-      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.20/Lectern-0.0.20.zip" sparkle:edSignature="aZBfcgymMp1D1EzqfLQ1TanYkXJRaP2I9I5K4kIdEK6ZTeXzoZRZqNMWR9iYV8REoFu6ssl6smZse0qnZvsMAw==" length="17834473" type="application/octet-stream" />
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.20/Lectern-0.0.20.zip" sparkle:edSignature="qDIxr+ooc7oAT4LPzHcpil7WKlaIhLMddwcnIybeoGSXNeV1D5z3+rwKfTgRVc35XaeCq62Nudz/74dUAVFkAw==" length="17834201" type="application/octet-stream" />
     </item>
   </channel>
 </rss>
