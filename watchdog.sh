@@ -29,12 +29,13 @@ LABEL="com.$U.meeting-transcriber.watchdog"
 LOG="$HOME/Library/Logs/meeting-transcriber.log"
 STATUS="${WATCHDOG_STATUS:-$HOME/Library/Caches/meeting-transcriber.status}"
 STATE="$HOME/Library/Caches/meeting-transcriber-watchdog.state"
-# --install keeps the thresholds the installed agent has (Advanced settings… in the app writes them there).
-if [[ $1 == --install && -f "$HOME/Library/LaunchAgents/$LABEL.plist" ]]; then
+# Advanced settings… in the app writes the thresholds into the installed agent. --install keeps those, and --dry-run,
+# which Today shows, judges by them. One in the environment goes first.
+if [[ $1 == (--install|--dry-run) && -f "$HOME/Library/LaunchAgents/$LABEL.plist" ]]; then
   for k in STUCK_MINUTES STALE_MINUTES DRAFT_DAYS REPEAT_HOURS; do
     [[ -n "${(P)k:-}" ]] && continue
     v="$(/usr/bin/plutil -extract "EnvironmentVariables.$k" raw "$HOME/Library/LaunchAgents/$LABEL.plist" 2>/dev/null || true)"
-    [[ -n "$v" ]] && typeset -g "$k=$v"
+    [[ $v == <->(|.<->) ]] && typeset -g "$k=$v"
   done
 fi
 STUCK_MINUTES="${STUCK_MINUTES:-120}"
