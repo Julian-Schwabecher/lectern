@@ -622,6 +622,7 @@ func runDownloadsSelftest(_ out: URL) {
     clean()
 
     d = fresh { step, _ in step == .draft ? "[[ -e twice ]] && exit 0; [[ -e once ]] && touch twice; touch once; exit 75" : "true" }
+    d.retryAfter = [1, 1, 30]   // long enough to be seen on a busy Mac
     d.want(plan)
     wait { d.trouble != nil }
     check("no answer is called the network", d.trouble == .network && d.running == nil)

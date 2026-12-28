@@ -4036,7 +4036,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                   ["Calc_transcript.docx", "Lecture 5_transcript.csv"].allSatisfy { there("\(moved)/Inbox/\($0)") && !there("\(local)/Inbox/\($0)") })
             check("what is transcribed stays", there("\(local)/\(lecture)") && !there("\(moved)/\(lecture)"))
             check("a recording that failed comes too, for Activity shows only those of the folder in use",
-                  ["m4a", "marks.json"].allSatisfy { there("\(moved)/\(failed).\($0)") && !there("\(local)/\(failed).\($0)") })
+                  wait { ["m4a", "marks.json"].allSatisfy { there("\(moved)/\(failed).\($0)") && !there("\(local)/\(failed).\($0)") } })   // they move after the Inbox
             check("the classes until now are not missed, though the new folder has no recording of them, and an old one that failed",
                   wereMissed > 0 && classScan()().missed.isEmpty)
             let changed = UserDefaults.standard.double(forKey: "folderSince")
