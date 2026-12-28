@@ -102,7 +102,7 @@ def unlike(now, want):
 
 def tree():
     return {str(p.relative_to(f.parent)): tell(p) for f in folders for p in sorted(f.rglob("*"))
-            if p.is_file() and not re.search(r"\.(lock|status|ran|job|asked)$|^meeting-transcriber\.ready$|^\.DS_Store$|notes\.failed$|-tries\.json$|^index\.json$|^\.(index\.json|meeting-transcriber[a-z.-]*)\.\d+$", p.name)}
+            if p.is_file() and not re.search(r"\.(lock|status|ran|job|asked)$|^meeting-transcriber\.ready$|^\.DS_Store$|notes\.failed$|-(tries|lectures)\.json$|^index\.json$|^\.(index\.json|meeting-transcriber[a-z.-]*)\.\d+$", p.name)}
 
 def lectures():
     return sorted(str(j.relative_to(tm.TRANSCRIPTS)) for j, _ in tm.all_lectures())
@@ -418,7 +418,7 @@ t.main()''', env=env, ok=None)
 
 
 # In how many parts, so that no case takes much longer than the others.
-for change, parts in ((new_recording, 4), (finished_overnight, 4), (study_notes, 3), (renamed, 2), (second_recording, 4), (given_a_topic, 4),
+for change, parts in ((new_recording, 4), (finished_overnight, 4), (study_notes, 3), (renamed, 3), (second_recording, 4), (given_a_topic, 4),
                       (maths, 2), (word_times, 1), (lectures_cut, 1), (redone, 1), (came_back, 1), (from_the_gpu, 4),
                       (set_aside, 1), (slides_matched, 1), (text_imported, 1)):
     hows = ["killed", "failed", "full"]
