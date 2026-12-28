@@ -83,6 +83,7 @@
 <p class="lede">See what stays on the Mac, and which optional extras send data elsewhere.</p>
 <details class="toc-inline"><summary>On this page</summary><a href="#default-everything-runs-on-this-mac">Default: everything runs on this Mac</a>
 <a href="#optional-features-that-send-data">Optional features that send data</a>
+<a href="#reporting-a-problem">Reporting a problem</a>
 <a href="#recording-permission">Recording permission</a></details>
 <p>By default, no transcription service gets your audio. Recording, transcription, speaker labels, lecture naming, and sorting all run on your Mac. Recordings and transcripts stay on it, or in your own iCloud Drive if you keep them there. The <a href="install.html">first question</a> offers iCloud Drive first. <strong>This Mac only</strong> puts them in <code>Documents/Lectern</code>, which iCloud copies too if it syncs your Documents folder. Lectern has no server of its own for those files. There is no subscription and no Lectern account.</p>
 <span id="default-everything-stays-on-this-mac"></span>
@@ -101,6 +102,10 @@
 <p>Both boxes hold for everything Lectern does: recordings, imported transcripts, the accurate pass, and commands you run in Terminal. A setting that is missing or can&#x27;t be read counts as unticked. When you untick a box while Lectern is working, the lecture Claude is reading at that moment is the last one it gets. An unticked box also holds when macOS still runs one of Lectern&#x27;s background agents with the settings it had before.</p>
 <p>In 0.0.18 two things could still reach Claude with the boxes unticked, on a Mac that has Claude Code installed: an imported transcript whose title named no class (about 1,000 words of it), and commands run in Terminal. Later versions send neither. If you still have 0.0.18, <a href="settings.html#running-a-script-by-hand">Running a script by hand</a> has the line that keeps Terminal commands on the Mac.</p>
 <p>Canvas keeps the access token in <code>~/Library/Application Support/Lectern/canvas-token.json</code>, readable only by you, and only after Canvas accepts it. Disconnect forgets the token. Word lists already written stay.</p>
+<h2 id="reporting-a-problem">Reporting a problem</h2>
+<p><strong>Report a problem…</strong> and <strong>Suggest something…</strong> in the <strong>Help</strong> menu, and the button at the bottom of <strong>Activity</strong>, open a form on GitHub in your browser. Lectern puts these facts in the link, and GitHub gets them when the page opens:</p>
+<ul><li>the version of Lectern</li><li>for a problem, also the version of macOS, the chip, and the memory, for example <code>Apple M1 Max, 64 GB</code></li></ul>
+<p>Nothing about your lectures, classes or files is in the link, nor your name, the name of your Mac, or anything from the log. Lectern itself sends nothing. The form becomes a public page on GitHub when you submit it, under the name of your GitHub account. If you close it instead, nothing is posted.</p>
 <h2 id="recording-permission">Recording permission</h2>
 <p class="note"><strong>Record responsibly.</strong> Many schools require the instructor&#x27;s permission to record a class, and some courses forbid uploading course material to AI services. Check your school&#x27;s and your instructors&#x27; rules before recording, and before turning on Claude sorting or study notes, or before assigning a cloud client.</p>
 <p>Lectern never starts a recording on its own. The record reminder is a quiet banner that asks; <strong>Record</strong> starts only if you choose it. The first microphone recording asks for microphone permission. <strong>Record system audio</strong> asks for Screen &amp; System Audio Recording. Lectern saves only that app&#x27;s audio.</p>
@@ -111,6 +116,7 @@
   <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
 <a href="#default-everything-runs-on-this-mac">Default: everything runs on this Mac</a>
 <a href="#optional-features-that-send-data">Optional features that send data</a>
+<a href="#reporting-a-problem">Reporting a problem</a>
 <a href="#recording-permission">Recording permission</a></aside>
 </div>
 <footer class="foot">

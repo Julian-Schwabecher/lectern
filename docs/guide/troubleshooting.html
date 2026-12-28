@@ -82,6 +82,7 @@
 <h1>Troubleshooting</h1>
 <p class="lede">What to check when recording, transcription, or sorting stops.</p>
 <details class="toc-inline"><summary>On this page</summary><a href="#the-log">The log</a>
+<a href="#report-a-problem-or-suggest-something">Report a problem or suggest something</a>
 <a href="#watchdog">Watchdog</a>
 <a href="#drafts-that-stay-drafts">Drafts that stay drafts</a>
 <a href="#permissions">Permissions</a>
@@ -97,6 +98,9 @@
 <p>On a new Mac nothing is processed until Lectern&#x27;s tools have arrived. <strong>Today</strong> says what is still downloading. After that, no <code>processing</code> lines while recordings sit in <code>Meetings/Inbox</code> means the agent isn&#x27;t starting: check</p>
 <pre tabindex="0"><code class="language-sh">launchctl list | grep meeting-transcriber</code></pre>
 <p>Record-reminder lines start with <code>record-reminder:</code>. Watchdog findings are <code>watchdog:</code> lines. After processing, originals move to <code>Processed/</code>. Files that fail move to <code>Failed/</code>, and you get a macOS notification either way. <strong>Activity</strong> says why each one failed, and <strong>Try again</strong> there puts it back in the Inbox.</p>
+<h2 id="report-a-problem-or-suggest-something">Report a problem or suggest something</h2>
+<p>If this page doesn&#x27;t help, choose <strong>Help → Report a problem…</strong>, or click <strong>Report a problem…</strong> at the bottom of <strong>Activity</strong>. For a wish, choose <strong>Help → Suggest something…</strong>. Each opens a form on GitHub in your browser. Lectern fills in its own version and, for a problem, your version of macOS, the chip and the memory. You see all of it in the form and can change it. Nothing is posted until you submit the form.</p>
+<p>You need a GitHub account, which is free. What you submit is public, so leave out names, and look through a part of the log before you paste it: the log has the names of your recordings and classes. <a href="privacy.html#reporting-a-problem">Privacy</a> has the details.</p>
 <h2 id="watchdog">Watchdog</h2>
 <p><code>watchdog.sh</code> runs every 30 minutes and posts a &quot;Lectern needs a look&quot; notification when:</p>
 <ul><li>an agent of the pipeline (<code>meeting-transcriber</code>, <code>.nightly</code>, and on older installs <code>voicememo-import</code> and <code>voicememo-sync</code>) isn&#x27;t loaded or its last run failed. Exit 78 means launchd could not start the program at all, as in the 2026-10-13 outage;</li><li>the fast pass hasn&#x27;t finished a run for an hour (<code>STALE_MINUTES</code>) while the Mac has been awake;</li><li>the fast pass or the accurate pass is running but has got nowhere for 6 hours, counted while the Mac is awake. Until that run ends, no new recording gets a draft, or no draft gets its accurate version. Restarting the Mac ends it;</li><li>the transcriber says what stops it: macOS doesn&#x27;t let it open the recordings folder, its speech model is not on this Mac yet, the cloud client can&#x27;t be reached or refuses its key, or the disk is full;</li><li>a recording has sat in <code>Meetings/Inbox</code> for over 2 hours (<code>STUCK_MINUTES</code>). With <strong>Transcribe: Overnight</strong> it has a day longer, because it waits for the night;</li><li>a lecture (2 minutes or longer) is still a fast draft after 3 days (<code>DRAFT_DAYS</code>): leave the Mac open and plugged in overnight, or run the accurate pass by hand with <code>./transcribe_meetings.py --nightly --force [--limit N]</code>. When a cloud client does that pass, the message names it. If the overnight model is not on this Mac yet, the message says that instead.</li></ul>
@@ -156,6 +160,7 @@ cc -O2 -w -DHAVE_STDINT_H -DPACKAGE_VERSION=&#x27;&quot;2.11.4&quot;&#x27; -Ifaa
   </main>
   <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
 <a href="#the-log">The log</a>
+<a href="#report-a-problem-or-suggest-something">Report a problem or suggest something</a>
 <a href="#watchdog">Watchdog</a>
 <a href="#drafts-that-stay-drafts">Drafts that stay drafts</a>
 <a href="#permissions">Permissions</a>
