@@ -3598,7 +3598,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let was = ticket(), now = Date()
         let slot = slotBeingRecorded()
         let until = slot.map(slotClose) ?? was.startedAt.addingTimeInterval(defaultLectureLength)
-        cutShort = until > now ? (was, source, (systemAudioBundleID, systemAudioAppName), now, why, slot, until) : nil
+        guard until > now else { cutShort = nil; return }
+        cutShort = (was: was, source: source, app: (id: systemAudioBundleID, name: systemAudioAppName), at: now, why: why, slot: slot, until: until)
     }
 
     /// Ask once somebody is back at the Mac while the class goes on.
