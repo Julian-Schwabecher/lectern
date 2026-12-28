@@ -14,7 +14,7 @@ from suites.nightly import ANSWER, LONG, NEWEST, NIGHT, NOTES_ON, STEM, accurate
 # ("failed") or from there on ("full"), or may not do that one and the next, nor that one when it tries again ("refused").
 # After each it looks at what is there, runs the command again, and looks again. After a stop that next run is stopped as well.
 SWEEP = r'''
-import errno, re, shutil, signal, time
+import errno, glob, hashlib, re, shutil, signal, time
 import transcribe_meetings as tm
 how, start, given, command = sys.argv[1], Path(sys.argv[2]), json.loads(sys.argv[3]), sys.argv[4:]
 folders, (part, parts) = [Path(p) for p in given["folders"]], given["part"]
@@ -78,6 +78,9 @@ def go(args, stop=0):
 def tell(path):
     """What is in a file, without what differs from run to run."""
     raw = path.read_bytes()
+    if path.parent.name == "meeting-transcriber-copied":   # digests, which have the time in them: whether each is of the copy that is there
+        return {name: any(hashlib.sha1(p.read_bytes()).hexdigest() == said for p in (start.parent / "school").rglob(glob.escape(name)))
+                for name, said in json.loads(raw).items()}
     if path.suffix not in (".json", ".md"):
         return len(raw) if path.suffix in (".m4a", ".wav") else raw.decode(errors="replace")
     text = raw.decode(errors="replace")
@@ -415,7 +418,7 @@ t.main()''', env=env, ok=None)
 
 
 # In how many parts, so that no case takes much longer than the others.
-for change, parts in ((new_recording, 3), (finished_overnight, 3), (study_notes, 3), (renamed, 2), (second_recording, 4), (given_a_topic, 4),
+for change, parts in ((new_recording, 4), (finished_overnight, 4), (study_notes, 3), (renamed, 2), (second_recording, 4), (given_a_topic, 4),
                       (maths, 2), (word_times, 1), (lectures_cut, 1), (redone, 1), (came_back, 1), (from_the_gpu, 4),
                       (set_aside, 1), (slides_matched, 1), (text_imported, 1)):
     hows = ["killed", "failed", "full"]

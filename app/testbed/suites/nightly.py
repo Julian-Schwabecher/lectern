@@ -2,6 +2,7 @@
 import fcntl
 import json
 import os
+import shutil
 import stat
 import threading
 import time
@@ -1127,6 +1128,42 @@ for name, other, minutes, wpm, dropped in (
         same(len(box.calls("osascript")), int(drop != new), "notifications about poor audio")
 
 
+for name, known_copy in (("", True), ("-from-an-older-lectern", False)):
+    @case("nightly", f"corrected-in-the-course-folder{name}", args=(known_copy,))
+    def corrected_copy(box: Box, known_copy: bool):
+        "What you corrected in the course folder is in Replaced after the accurate pass, once, and the log says so. A copy nobody touched is only replaced."
+        school = course(box)
+        mine, other = draft(box), draft(box, "2026-11-05 14.10 Calculus")
+        box.pipeline("--publish-all")
+        if not known_copy:
+            shutil.rmtree(box.caches / "meeting-transcriber-copied")
+        copy = school / f"{mine.stem}.md"
+        copy.write_text(copy.read_text().replace("derivative", "antiderivative"))
+        corrected = copy.read_text()
+        said = night(box).stdout
+        same([(school / f"{j.stem}.md").read_text() == j.with_suffix(".md").read_text() for j in (mine, other)], [True, True], "whether the copies are as the accurate transcripts")
+        replaced = box.meetings / "Replaced/Calculus"
+        same({f: (replaced / f).read_text() for f in box.files(replaced)}, {f"{mine.stem} (course folder).md": corrected}, "Replaced")
+        same(said.count("was corrected in"), 1, "lines about it in the log")
+        box.pipeline("--publish-all")
+        same(len(box.files(replaced)), 1, "files in Replaced after every transcript is copied again")
+
+
+@case("nightly", "corrected-before-the-name-changes")
+def corrected_renamed(box: Box):
+    "What you corrected in the course folder is kept also when the lecture gets its topic in the name, which takes the copy with the old name away."
+    school = course(box)
+    j = accurate(box)
+    box.pipeline("--publish-all")
+    copy = school / f"{j.stem}.md"
+    copy.write_text(copy.read_text() + "The exam is on Monday.\n")
+    corrected = copy.read_text()
+    box.python(f"import transcribe_meetings as t\nfrom pathlib import Path\nt.rename_lecture(Path({str(j)!r}), {j.stem + ' – Limits'!r})")
+    same(box.files(school), family(f"{j.stem} – Limits", ".md", ".json", ".srt"), "the course folder")
+    replaced = box.meetings / "Replaced/Calculus"
+    same({f: (replaced / f).read_text() for f in box.files(replaced)}, {f"{j.stem} (course folder).md": corrected}, "Replaced")
+
+
 @case("nightly", "two-recordings-and-a-correction")
 def two_recordings_corrected(box: Box):
     "When a clearer recording takes a lecture's place in the course folder, what you corrected in the copy there is in Replaced."
@@ -1136,11 +1173,15 @@ def two_recordings_corrected(box: Box):
     mine = school / f"{old.stem}.md"
     mine.write_text(mine.read_text() + "The exam is on Monday.\n")
     corrected = mine.read_text()
+    titles = mine.with_suffix(".srt")
+    titles.write_text(titles.read_text() + "\n99\n00:10:00,000 --> 00:10:05,000\nThe exam is on Monday.\n")
+    subtitles = titles.read_text()
     long_draft(box)
     night(box)
     same(box.files(school), family(STEM, ".md", ".json", ".srt"), "the course folder")
     replaced = box.meetings / "Replaced/Calculus"
-    same({f: (replaced / f).read_text() for f in box.files(replaced)}, {f"{old.stem} (course folder).md": corrected}, "Replaced")
+    same({f: (replaced / f).read_text() for f in box.files(replaced)},
+         {f"{old.stem} (course folder).md": corrected, f"{old.stem} (course folder).srt": subtitles}, "Replaced")
 
 
 @case("nightly", "two-recordings-one-unreadable")

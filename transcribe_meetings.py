@@ -240,6 +240,7 @@ NIGHT_RAN_PATH = CACHES / "meeting-transcriber-nightly.ran"  # touched when it d
 READY_PATH = CACHES / "meeting-transcriber.ready"
 SAVES = CACHES / "meeting-transcriber-saves"  # what save() is about to do, one file per save under way
 OWED_COPIES = CACHES / "meeting-transcriber-copies"  # lectures whose course folder has not got its copy yet
+MADE_COPIES = CACHES / "meeting-transcriber-copied"  # what Lectern last put in a course folder, so that a correction there shows
 OWED_NAMES = CACHES / "meeting-transcriber-names"  # finished lectures that have not been given their topic yet
 TRIES = CACHES / "meeting-transcriber-tries.json"  # drafts the accurate model on this Mac could not do, and when
 NOTES_FAILED = CACHES / "meeting-transcriber-notes.failed"  # lecture -> when Claude last failed on it
@@ -2620,8 +2621,9 @@ def publish(cls: str | None, stem: str, out_dir: Path) -> Path | None:
     course folder.
 
     iCloud Transcripts/ stays the source of truth; this is a convenience copy that
-    the accurate pass overwrites when it replaces the draft. Classes without a
-    @folder line are left in iCloud only. `.fast.json` is never copied.
+    the accurate pass overwrites when it replaces the draft. One that somebody corrected
+    there goes to Replaced/ first. Classes without a @folder line are left in iCloud
+    only. `.fast.json` is never copied.
     """
     dest = class_folder(cls)
     if not dest:
@@ -2630,8 +2632,57 @@ def publish(cls: str | None, stem: str, out_dir: Path) -> Path | None:
     rewrite_audio_path(out_dir / f"{stem}.json")
     rewrite_audio_path(out_dir / f"{stem}.fast.json")
     sources = [src for ext in PUBLISH_EXTS if (src := out_dir / f"{stem}{ext}").exists()]
-    save(*((dest / src.name, src.read_bytes(), src) for src in sources))
+    new = [(dest / src.name, src.read_bytes(), src) for src in sources]
+    aside = keep_corrected(stem, out_dir, dest, owed_copy(out_dir / f"{stem}.json"), {copy.name: digest(text) for copy, text, _ in new})
+    save(*aside, *new, (made_copies(dest, stem), json.dumps({copy.name: digest(text) for copy, text, _ in new})))
+    say_kept(stem, dest, aside)
     return dest / f"{stem}.md"
+
+
+def digest(text: bytes) -> str:
+    return hashlib.sha1(text).hexdigest()
+
+
+def made_copies(course: Path, stem: str) -> Path:
+    """The note of what Lectern last wrote for this lecture in a course folder: {file: digest}."""
+    return MADE_COPIES / f"{hashlib.sha1(str(course / stem).encode()).hexdigest()}.json"
+
+
+def say_kept(stem: str, course: Path, aside: list[tuple]) -> None:
+    for kept, *_ in aside:
+        log(f"{stem} was corrected in {course}: the corrected file is now {kept}")
+
+
+def keep_corrected(stem: str, out_dir: Path, course: Path, note: Path, new: dict[str, str] | None = None) -> list[tuple]:
+    """The steps for save() that keep what somebody corrected in a lecture's copies in the course folder, before those are
+    replaced or deleted. A copy is Lectern's own when it is as Lectern last wrote it. Without a note of that, from before
+    Lectern made one, it is when it is as the transcript was before this change, or as the draft. `note` is the
+    lecture's owed_copy(), which has the first of those, and `new` is what comes."""
+    def read(path: Path) -> dict:
+        try:
+            data = json.loads(path.read_text())
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    made, before = read(made_copies(course, stem)), read(note).get("before") or {}
+    steps, folder = [], REPLACED / (out_dir.relative_to(TRANSCRIPTS) if out_dir.is_relative_to(TRANSCRIPTS) else out_dir.name)
+    for ext in PUBLISH_EXTS:
+        copy = course / f"{stem}{ext}"
+        if not copy.exists():
+            continue
+        text = copy.read_bytes()
+        ours = {made.get(copy.name), (new or {}).get(copy.name), *before.get(copy.name, ())}
+        for path in (out_dir / f"{stem}{ext}", out_dir / f"{stem}.fast{ext}"):
+            with contextlib.suppress(OSError):
+                ours.add(digest(path.read_bytes()))
+        if digest(text) in ours or ext == ".json" and not made:   # nobody corrects that by hand, and old versions wrote it in several ways
+            continue
+        name = f"{stem} (course folder){ext}"
+        if any(p.read_bytes() == text for p in REPLACED.rglob(f"{glob.escape(stem)} (course folder)*{ext}")):
+            continue   # kept already
+        steps.append((unique_dest(folder, name), text, copy))
+    return steps
 
 
 def copied_for(j: Path, d: dict) -> str | None:
@@ -2656,14 +2707,21 @@ def owed_copy(j: Path) -> Path:
 
 def owe_copy(j: Path, cls: str | None, *old_names: str) -> list[tuple]:
     """The step for save() that writes that note, together with the change that has to be copied.
-    old_names are what the copies in the course folder are called until then."""
+    old_names are what the copies in the course folder are called until then. The note also says what the
+    lecture's files are like now, which is how the copies are when nobody has corrected them."""
     if not class_folder(cls) and not list_closed(cls):
         return []
-    try:
-        old_names = (*json.loads(owed_copy(j).read_text())["old_names"], *old_names)
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
-    return [(owed_copy(j), json.dumps({"lecture": str(j), "old_names": old_names}))]
+    before: dict[str, list[str]] = {}
+    for path in {owed_copy(j), *(owed_copy(j.with_name(f"{old}.json")) for old in old_names)}:
+        with contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError):
+            note = json.loads(path.read_text())
+            before = {k: [*before.get(k, ()), *v] for k, v in {**before, **note.get("before", {})}.items()}
+            if path == owed_copy(j):
+                old_names = (*note["old_names"], *old_names)
+    for f in (j.with_name(f"{stem}{ext}") for stem in {j.stem, *old_names} for ext in PUBLISH_EXTS):
+        with contextlib.suppress(OSError):
+            before[f.name] = [*before.get(f.name, ()), digest(f.read_bytes())]
+    return [(owed_copy(j), json.dumps({"lecture": str(j), "old_names": old_names, "before": {k: sorted(set(v)) for k, v in before.items()}}))]
 
 
 def copy_owed(j: Path, cls: str | None) -> None:
@@ -2678,7 +2736,10 @@ def copy_owed(j: Path, cls: str | None) -> None:
         old_names = json.loads(owed_copy(j).read_text())["old_names"]
     except (OSError, ValueError, KeyError, TypeError):
         return
-    save(*((folder / f"{old}{ext}", None) for old in old_names if old != j.stem for ext in PUBLISH_EXTS))
+    for old in dict.fromkeys(name for name in old_names if name != j.stem):
+        aside = keep_corrected(old, j.parent, folder, owed_copy(j))
+        save(*aside, *((folder / f"{old}{ext}", None) for ext in PUBLISH_EXTS), (made_copies(folder, old), None))
+        say_kept(old, folder, aside)
 
 
 def share(j: Path, cls: str | None, keep_note: bool = False) -> bool:
@@ -5624,9 +5685,9 @@ def pick_alternates(j: Path) -> bool:
         if overlap < 0.5 * short or short < 600 or short < 0.5 * long_:
             continue
         keep, drop, dropd = (j, o, od) if read_per_min(d) >= read_per_min(od) else (o, j, d)
-        folder, aside = class_folder(cls), REPLACED / drop.parent.relative_to(TRANSCRIPTS)
+        folder = class_folder(cls)
         try:
-            corrected = save_corrected(drop.stem, drop.parent, folder, aside)
+            corrected = keep_corrected(drop.stem, drop.parent, folder, owed_copy(drop))
         except OSError as e:
             log(f"two recordings of one lecture: {keep.stem} and {drop.stem} both stay in {folder}, "
                 f"because what may be corrected in the second can't be saved: {e}")
@@ -5636,10 +5697,10 @@ def pick_alternates(j: Path) -> bool:
         said = [(md, md.read_text().replace(
             "\n- Audio quality:", f"\n- Second recording of this lecture; the clearer one is `{keep.stem}.md`"
             "\n- Audio quality:", 1))] if md.exists() else []
-        save(*said, (drop, json.dumps(dropd, indent=2)),
-             *((folder / f"{drop.stem}{ext}", None) for ext in PUBLISH_EXTS), (owed_copy(drop), None))
+        save(*corrected, *said, (drop, json.dumps(dropd, indent=2)),
+             *((folder / f"{drop.stem}{ext}", None) for ext in PUBLISH_EXTS), (owed_copy(drop), None), (made_copies(folder, drop.stem), None))
         log(f"two recordings of one lecture: kept {keep.stem} in {folder}, {drop.stem} is the alternate"
-            + (f"; its copy with corrections is in {aside}" if corrected else ""))
+            + (f"; its copy with corrections is in {corrected[0][0].parent}" if corrected else ""))
         write_index()
         return drop == j
     return False
