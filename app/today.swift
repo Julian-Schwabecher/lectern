@@ -456,7 +456,7 @@ final class TodayPage: NSObject {
     func fill(_ s: PipelineStatus) {
         let slots = owner.slots(on: Date())
         let states = slots.map { owner.state(of: $0) }
-        let missed = owner.scan.missed.filter { Calendar.current.isDate($0.start, equalTo: Date(), toGranularity: .month) && !Calendar.current.isDateInToday($0.start) }
+        let missed = owner.scan.missed.filter { localCalendar.isDate($0.start, equalTo: Date(), toGranularity: .month) && !Calendar.current.isDateInToday($0.start) }
         let next = owner.upcomingSlots().first { !Calendar.current.isDateInToday($0.start) }
         let running = owner.live().recording.isEmpty ? "" : "recording"
         let key = [running, "\(Calendar.current.startOfDay(for: Date()))", owner.live().message, s.health.joined(), s.failed.joined(), "\(s.inbox) \(missed.count) \(owner.classNames())",

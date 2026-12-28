@@ -54,18 +54,18 @@ struct ActiveLecture {
 }
 
 func startOfMonth(_ date: Date) -> Date {
-    let cal = Calendar.current
+    let cal = localCalendar
     return cal.date(from: cal.dateComponents([.year, .month], from: date)) ?? cal.startOfDay(for: date)
 }
 
 /// First day of the previous calendar month. The month view can page back that far.
 func missedLookbackStart(_ now: Date) -> Date {
-    Calendar.current.date(byAdding: .month, value: -1, to: startOfMonth(now)) ?? startOfMonth(now)
+    localCalendar.date(byAdding: .month, value: -1, to: startOfMonth(now)) ?? startOfMonth(now)
 }
 
 /// Days from the lookback start through `now`, for the calendar read that already runs.
 func missedLookbackDayCount(_ now: Date = Date()) -> Int {
-    let days = Calendar.current.dateComponents([.day], from: missedLookbackStart(now), to: Calendar.current.startOfDay(for: now)).day ?? 31
+    let days = localCalendar.dateComponents([.day], from: missedLookbackStart(now), to: localCalendar.startOfDay(for: now)).day ?? 31
     return max(1, days)
 }
 
@@ -97,13 +97,13 @@ func slotForRecording(named name: String, in slots: [ClassSlot], now: Date = Dat
         let dt = now.timeIntervalSince($0.start)
         return dt >= -missedMatchLead && dt < 2 * 3600
     }
-    return close.max { $0.start < $1.start } ?? own.filter { Calendar.current.isDate($0.start, inSameDayAs: now) }
+    return close.max { $0.start < $1.start } ?? own.filter { localCalendar.isDate($0.start, inSameDayAs: now) }
         .min { abs($0.start.timeIntervalSince(now)) < abs($1.start.timeIntervalSince(now)) }
 }
 
 /// Whether a choice made by hand on Today still counts. It ends with the day, with its own class, and when another class starts.
 func pickHolds(_ name: String, since picked: Date, slots: [ClassSlot], now: Date = Date()) -> Bool {
-    guard Calendar.current.isDate(picked, inSameDayAs: now) else { return false }
+    guard localCalendar.isDate(picked, inSameDayAs: now) else { return false }
     return !slots.contains { slot in
         let turn = slot.className == name ? slotClose(slot) : slot.start
         return turn > picked && turn <= now
@@ -452,7 +452,7 @@ func scanClasses(timetable: [ClassSlot], recordings: [LibraryRecording], now: Da
                  since: Date? = nil, folderSince: Date? = nil, active: ActiveLecture? = nil, dir: URL = vocabDir) -> ClassScan {
     let matched = matchClasses(timetable: timetable, recordings: recordings, dir: dir)
     let floor = since.map { first in
-        Calendar.current.startOfDay(for: ([first] + recordings.compactMap(\.start)).min() ?? first)
+        localCalendar.startOfDay(for: ([first] + recordings.compactMap(\.start)).min() ?? first)
     }
     let missed = matched.filter { slot, recorded, wanted, _ in
         guard !recorded, slotEnded(slot, now: now), inMissedLookback(slot, now: now) else { return false }
@@ -503,7 +503,7 @@ func matchClasses(timetable: [ClassSlot], recordings: [LibraryRecording],
 /// `parseUploadedSchedule` keeps 14 days from its start, so the range is read in 14-day steps.
 func uploadedPastSlots(_ text: String, now: Date, nicknames: [Nickname], classes: [String: String],
                        until lastDay: Date? = nil, since firstDay: Date? = nil, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
-    let cal = Calendar.current
+    let cal = localCalendar
     var cursor = missedLookbackStart(now)
     var all: [ClassSlot] = []
     while cursor < now {

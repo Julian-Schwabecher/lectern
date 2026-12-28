@@ -71,6 +71,19 @@ func stamp(_ d: Date, _ format: String) -> String {
     stampFormatter(format).string(from: d)
 }
 
+/// The calendar for every date Lectern reads or works out: Gregorian, as the timetables and the names of the files are,
+/// in the time zone and with the first weekday of this Mac. With the Buddhist calendar of Thailand, `Calendar.current` takes
+/// 2026 for the year 1483.
+var localCalendar: Calendar {
+    let mine = Calendar.current
+    if mine.identifier == .gregorian { return mine }
+    var cal = Calendar(identifier: .gregorian)
+    cal.locale = mine.locale
+    cal.timeZone = mine.timeZone
+    cal.firstWeekday = mine.firstWeekday
+    return cal
+}
+
 /// A course code: letters then digits ("MATH101", "MATH 101", "CS110A").
 func isCourseCode(_ t: String) -> Bool {
     t.range(of: #"^[A-Z]{2,5} ?\d{2,4}[A-Z]?\d?$"#, options: .regularExpression) != nil
@@ -89,6 +102,12 @@ func isRecordableClassName(_ raw: String) -> Bool {
     return true
 }
 
+/// The lines of a word list. A file saved on Windows ends its lines with a return and a line feed, which Swift takes for one
+/// character that is not "\n", and it can begin with a byte order mark.
+func listLines(_ text: String) -> [Substring] {
+    (text.hasPrefix("\u{FEFF}") ? text.dropFirst() : text[...]).split(whereSeparator: \.isNewline)
+}
+
 /// The vocab file's `@remind:` line asks for tutorials too ("@remind: lectures, tutorials").
 func remindsTutorials(_ text: String) -> Bool {
     listLines(text).contains { $0.lowercased().hasPrefix("@remind:") && $0.lowercased().contains("tutorial") }
@@ -102,12 +121,6 @@ func tutorialClasses(_ dir: URL = vocabDir) -> Set<String> {
 }
 
 /// A vocab file with `@noclass` is a folder of recordings that isn't a course.
-/// The lines of a word list. A file saved on Windows ends its lines with a return and a line feed, which Swift takes for one
-/// character that is not "\n", and it can begin with a byte order mark.
-func listLines(_ text: String) -> [Substring] {
-    (text.hasPrefix("\u{FEFF}") ? text.dropFirst() : text[...]).split(whereSeparator: \.isNewline)
-}
-
 func vocabIsNoClass(_ text: String) -> Bool {
     listLines(text).contains { $0.trimmingCharacters(in: .whitespaces).lowercased() == "@noclass" }
 }
@@ -132,7 +145,7 @@ func vocabClasses(_ dir: URL = vocabDir) -> [String: String] {
 /// class_schedule's text ("## Thu Oct 22 (today)", then "- 14:00–15:00 · class · MATH101 lecture LEC0101 · Calculus I ·
 /// Hall 1130") → the classes to remind about: every lecture, and tutorials of classes with `@remind: lectures, tutorials`.
 func parseSchedule(_ text: String, from start: Date, classes: [String: String], tutorials: Set<String> = tutorialClasses()) -> [ClassSlot] {
-    let cal = Calendar.current
+    let cal = localCalendar
     let year = cal.component(.year, from: start)
     let md = DateFormatter(); md.locale = Locale(identifier: "en_US_POSIX"); md.dateFormat = "MMM d yyyy"
     var day: Date?
@@ -1953,7 +1966,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.scheduleSummary = { [unowned self] in
             if self.scheduleCleared && self.uploadedName == nil { return "None yet" }
             guard let name = self.uploadedName else { return self.calendarRefused ? "The Calendar app, but macOS doesn't let Lectern read it" : "Calendar" }
-            let today = Calendar.current.startOfDay(for: Date())
+            let today = localCalendar.startOfDay(for: Date())
             if let start = self.uploadedStart, today < start {
                 return "\(name) · starts \(stamp(start, "MMM d")) · \(self.slots.count) classes"
             }
@@ -2299,7 +2312,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     return []
                 }
                 review.fill(slots: week.compactMap { c in
-                    guard let start = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: c.hour, minute: 0, weekday: c.weekday), matchingPolicy: .nextTime) else { return nil }
+                    guard let start = localCalendar.nextDate(after: Date(), matching: DateComponents(hour: c.hour, minute: 0, weekday: c.weekday), matchingPolicy: .nextTime) else { return nil }
                     return ClassSlot(start: start, course: c.course, kind: "lecture", room: "Hall 1130", className: c.course == "MUS110" ? "Choir" : c.course, end: start.addingTimeInterval(3000))
                 }, source: "")
                 return change(review) == nil ? saved : "refused, saved \(saved)"
@@ -3288,7 +3301,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         var previous = loadUpload()
         // The dates of a term that is over are not those of the next timetable.
-        if let last = previous?.endDate.flatMap(scheduleDay), last < Calendar.current.startOfDay(for: Date()) { previous = nil }
+        if let last = previous?.endDate.flatMap(scheduleDay), last < localCalendar.startOfDay(for: Date()) { previous = nil }
         var up = StoredUpload(fileName: name, text: kept, startDate: previous?.startDate, endDate: previous?.endDate)
         var read = classes(of: up)
         // Nor are those of this term the dates of a timetable that begins after it.
@@ -3775,8 +3788,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     + "RRULE:FREQ=WEEKLY;COUNT=3\nLOCATION:Hall 1130\nEND:VEVENT\n"
             }
             let week = folder.appendingPathComponent("week.ics")
-            let running = max(Calendar.current.startOfDay(for: now), now.addingTimeInterval(-300))   // since last week, and nobody recorded that one
-            try? ("BEGIN:VCALENDAR\n" + lecture("MATH101", Calendar.current.date(byAdding: .day, value: -7, to: running) ?? running)
+            let running = max(localCalendar.startOfDay(for: now), now.addingTimeInterval(-300))   // since last week, and nobody recorded that one
+            try? ("BEGIN:VCALENDAR\n" + lecture("MATH101", localCalendar.date(byAdding: .day, value: -7, to: running) ?? running)
                 + lecture("PHYS110", now.addingTimeInterval(86_400)) + "END:VCALENDAR\n").write(to: week, atomically: true, encoding: .utf8)
             let taken = onboarding.stage?.take(.file(week)) == true
             check("a timetable dropped on the first scene is read",
@@ -3794,7 +3807,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                   && wait { shows("MATH101 and PHYS110.") } && !words(scheduleReview?.window.contentView).contains("CHEM110"))
             // Tomorrow's class is corrected there and back, and one is added and taken out, each followed by what a later launch reads.
             let calendar = loadUpload()?.text, tomorrow = slots.first { $0.course == "PHYS110" }?.start ?? now
-            let weekday = Calendar.current.component(.weekday, from: tomorrow), at = stamp(tomorrow, "HH:mm")
+            let weekday = localCalendar.component(.weekday, from: tomorrow), at = stamp(tomorrow, "HH:mm")
             func after(_ change: (ScheduleReviewWindow) -> String?) -> String {
                 let problem = scheduleReview.map(change) ?? "no window"
                 fetchSchedule()

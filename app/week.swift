@@ -3,7 +3,7 @@
 import Cocoa
 
 func startOfWeek(_ date: Date) -> Date {
-    Calendar.current.dateInterval(of: .weekOfYear, for: date)?.start ?? Calendar.current.startOfDay(for: date)
+    localCalendar.dateInterval(of: .weekOfYear, for: date)?.start ?? localCalendar.startOfDay(for: date)
 }
 
 /// One class in the week.
@@ -127,7 +127,7 @@ final class WeekView: NSView {
     init(week: Date, slots: [(slot: ClassSlot, state: SlotState)], onClick: @escaping (SlotBlock, SlotState) -> Void) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        let cal = Calendar.current
+        let cal = localCalendar
         days = Self.days(of: week, with: slots.map(\.slot))
         let starts = slots.map { cal.component(.hour, from: $0.slot.start) }
         let ends = slots.map { slot -> Int in
@@ -147,21 +147,21 @@ final class WeekView: NSView {
 
     /// The days this week shows.
     static func days(of week: Date, with slots: [ClassSlot]) -> [Date] {
-        let cal = Calendar.current
+        let cal = localCalendar
         return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: startOfWeek(week)) }
             .filter { day in !cal.isDateInWeekend(day) || slots.contains { cal.isDate($0.start, inSameDayAs: day) } }
     }
 
     private var dayWidth: CGFloat { (bounds.width - Self.gutter - 8) / CGFloat(max(days.count, 1)) }
     private func y(_ date: Date) -> CGFloat {
-        let cal = Calendar.current
+        let cal = localCalendar
         let minutes = CGFloat(cal.component(.hour, from: date) * 60 + cal.component(.minute, from: date))
         return Self.top + (minutes / 60 - CGFloat(hours.lowerBound)) * Self.hour
     }
 
     override func layout() {
         super.layout()
-        let cal = Calendar.current
+        let cal = localCalendar
         for (i, day) in days.enumerated() {
             let here = blocks.filter { cal.isDate($0.slot.start, inSameDayAs: day) }.sorted { $0.slot.start < $1.slot.start }
             // Classes at the same time share the column.
@@ -184,7 +184,7 @@ final class WeekView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let cal = Calendar.current
+        let cal = localCalendar
         for (i, day) in days.enumerated() {
             let x = Self.gutter + CGFloat(i) * dayWidth
             let today = cal.isDateInToday(day)
@@ -227,7 +227,7 @@ final class WeekView: NSView {
         placeNow()
     }
     func placeNow(_ now: Date = Date()) {
-        guard let i = days.firstIndex(where: { Calendar.current.isDate($0, inSameDayAs: now) }) else { nowLine.isHidden = true; return }
+        guard let i = days.firstIndex(where: { localCalendar.isDate($0, inSameDayAs: now) }) else { nowLine.isHidden = true; return }
         let at = y(now)
         nowLine.isHidden = at < Self.top || at > Self.top + CGFloat(hours.count - 1) * Self.hour
         if nowLine.superview == nil { addSubview(nowLine, positioned: .above, relativeTo: nil) }
