@@ -2069,6 +2069,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
         clearSavedCopies()
         findUnsaved()
+        watchForTermination()
         // Closing the lid ends the recording (see tick()). This covers the other way the
         // Mac can go to sleep mid-recording: save what we have first.
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -5527,7 +5528,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc func stop() {
+    /// What a recording ends with. A Mac that shuts down waits only seconds for its apps.
+    enum Ending { case stop, quit, shutdown }
+
+    @objc func stop() { endRecording(.stop) }
+
+    private func endRecording(_ ending: Ending) {
         guard isRecording, let tmp = tempURL else { return }
         systemStartID = UUID()
         closeSilentSpan()
@@ -5555,7 +5561,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Before the file lands in the Inbox: the transcriber can start on it at once, and sorts by these lists.
         let elsewhere = isElsewhere(kept)
         do {
-            let dest = try fileRecording(tmp, as: Self.fileName(kept), in: saveDir)
+            // An hour of sound takes seconds to convert, and more to copy to another disk. Within one disk it only gets
+            // another name. What has to be copied waits for the next launch, which saves it by itself.
+            if ending == .shutdown, !onSameVolume(tmp, saveDir) { throw ShuttingDown() }
+            let dest = try fileRecording(tmp, as: Self.fileName(kept), in: saveDir, convert: ending != .shutdown)
             if FileManager.default.fileExists(atPath: liveCopy(of: tmp).path) {
                 FileManager.default.createFile(atPath: savedMark(for: tmp).path, contents: Data())
             }
@@ -5566,7 +5575,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             clearWorkFiles(of: tmp)
             statusWindowCache?.recordingSaved(recordingSlot ?? recordingEventSlot())
             tempURL = nil
-            finishLiveDraft(beside: dest, of: tmp)
+            if ending == .stop {
+                finishLiveDraft(beside: dest, of: tmp)
+            } else {   // nobody would be left to hand over the draft that is still being written
+                dropLiveDraft()
+                removeLiveSidecars(of: tmp)
+                try? Data().write(to: readySidecar(for: dest))
+                kickDraftAgent()
+            }
             savedBeforeSetup()
             status = saidSaved(dest)
         } catch {
@@ -5579,6 +5595,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         silentSpans = []
         silentOpen = nil
         recordingSlot = nil
+        if ending != .stop { recordingEvent = nil; return }
         findUnsaved()
         recordingEvent = nil
         refresh()
@@ -5973,9 +5990,32 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func quit() {
-        if isRecording { stop() }
         NSApp.terminate(nil)
     }
+
+    /// Every way out but a crash: Quit here and in the Dock, an update, logout, restart and shutdown.
+    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
+        // The event that quits an app says when the whole session ends.
+        let why = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))
+        let ends = [kAELogOut, kAEReallyLogOut, kAERestart, kAEShutDown, kAEShowRestartDialog, kAEShowShutdownDialog].map { OSType($0) }
+        endRecording(why.map { ends.contains($0.typeCodeValue) || ends.contains($0.enumCodeValue) } == true ? .shutdown : .quit)
+        return .terminateNow
+    }
+
+    /// `kill`, and the last seconds of a shutdown that did not wait for the quit event.
+    private func watchForTermination() {
+        signal(SIGTERM) { _ in }   // not SIG_IGN: the programs Lectern starts would inherit that, and could not be ended
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { [weak self] in
+            self?.endRecording(.shutdown)
+            exit(0)
+        }
+        source.resume()
+        terminated = source
+    }
+    private var terminated: DispatchSourceSignal?
+
+    private struct ShuttingDown: LocalizedError { var errorDescription: String? { "the Mac was shutting down." } }
 
     /// Opens the window, records Calculus, stops, and walks Lectures and Schedule. Frames land in `folder`.
     private func recordDemo(to folder: URL) {

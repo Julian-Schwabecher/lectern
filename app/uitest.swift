@@ -426,6 +426,15 @@ extension App {
             case "wait":
                 let ms = Int(arg) ?? 100
                 RunLoop.current.run(until: Date().addingTimeInterval(Double(ms) / 1000))
+            case "quit-event":
+                // What the Dock sends, and with a reason (`rsdn` for Shut Down…) what macOS sends at the end of the session.
+                let quit = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication),
+                                                  targetDescriptor: .init(processIdentifier: getpid()),
+                                                  returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+                if !arg.isEmpty { quit.setAttribute(.init(typeCode: arg.utf8.reduce(0) { $0 << 8 + OSType($1) }), forKeyword: AEKeyword(kAEQuitReason)) }
+                _ = try? quit.sendEvent(options: .noReply, timeout: 5)
+                RunLoop.current.run(until: Date().addingTimeInterval(20))
+                problems.append("Lectern did not quit")
             case "shell":
                 // Something that happens on the disk meanwhile: `shell mv Inbox away`.
                 let p = Process()

@@ -1,5 +1,7 @@
 """Recording, end to end, with a sound file in place of the microphone: what was heard is what is saved."""
 import datetime as dt
+import os
+import signal
 import subprocess
 
 from bed import Box, case, clip, expect, ffmpeg, lecture_cases, load_json, same, tone
@@ -125,6 +127,42 @@ def failed_save(box: Box):
     clicked(box, "page Today", "open-window", "until 20 transcribing in the background")
     same(len([f for f in box.files(box.inbox) if f.endswith((".caf", ".m4a"))]), 2, "recordings in the Inbox")
     same([f for f in box.files(box.work) if f.startswith("meeting-")], [], "what is left in the work folder")
+
+
+def quits(box: Box, how: str) -> list[str]:
+    """Record, mark, and end Lectern in some way. Gives what is in the Inbox after it."""
+    before = set(box.files(box.inbox))
+    sound = tone(box.root / "tone.wav", 30)
+    end = [] if how == "SIGTERM" else [how]
+    script = box.write("script.txt", "\n".join(["case go", "page Today", "record", "mark deadline", "wait 2500", *end, "wait 20000"]) + "\n")
+    app = box.start([box.binary, "--uitest-ui", box.out / "quit", "--script", script, *SET], env={"LECTERN_FILE_MIC": sound})
+    if how == "SIGTERM":
+        part = box.until("no recording was started", lambda: next(iter(box.work.glob("meeting-*.caf")), None))
+        box.until("the recording did not grow", lambda: part.stat().st_size > 200_000 and part.with_suffix(".marks.json").exists())
+        os.kill(app.pid, signal.SIGTERM)
+    try:
+        app.wait(25)
+    except subprocess.TimeoutExpired:
+        raise AssertionError("Lectern did not quit")
+    finally:
+        box.stop(app)
+    return [f for f in box.files(box.inbox) if f not in before]
+
+
+@case("flow", "quit-saves", timeout=90)
+def quit_saves(box: Box):
+    "Quit in the Dock, logout, restart, shutdown and kill save the recording that is running, with its marks. The end of a session does not wait for ffmpeg."
+    for how, end in (("quit-event", "m4a"), ("quit-event rsdn", "caf"), ("quit-event rrst", "caf"), ("quit-event rlgo", "caf"), ("SIGTERM", "caf")):
+        if end == "caf":
+            box.write("work/runtime/bin/ffmpeg", "#!/bin/sh\nsleep 60\n").chmod(0o755)
+        new = quits(box, how)
+        sound = [f for f in new if f.endswith((".m4a", ".caf"))]
+        same([f.rsplit(".", 1)[1] for f in sound], [end], f"{how}: recordings in the Inbox")
+        expect(len(heard := loudness(box.inbox / sound[0])) > 30 and min(heard[5:25]) > 0.01, f"{how}: {len(heard) / 20:.1f} s can be heard")
+        stem = sound[0].rsplit(".", 1)[0]
+        same(sorted(f.removeprefix(stem) for f in new), sorted([f".{end}", f".{end}.ready", ".capture.json", ".marks.json"]), f"{how}: files in the Inbox")
+        same([m["label"] for m in load_json(box.inbox / f"{stem}.marks.json")["marks"]], ["deadline"], f"{how}: marks")
+        same([f for f in box.files(box.work) if f.startswith("meeting-")], [], f"{how}: what is left in the work folder")
 
 
 @case("flow", "crash-is-not-tidied-away")
