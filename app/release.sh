@@ -71,7 +71,12 @@ if [[ ! -x "$SIGN" ]]; then
   echo "Sparkle's sign_update is missing. Run app/build.sh once so the Sparkle tools are downloaded." >&2
   exit 1
 fi
-SIGNATURE="$("$SIGN" --account lectern -p "$ZIP")"
+# On a Mac without the key in its keychain, SPARKLE_KEY_FILE names a file that holds it.
+if [[ -n "${SPARKLE_KEY_FILE:-}" ]]; then
+  SIGNATURE="$("$SIGN" --ed-key-file "$SPARKLE_KEY_FILE" -p "$ZIP")"
+else
+  SIGNATURE="$("$SIGN" --account lectern -p "$ZIP")"
+fi
 LENGTH="$(stat -f %z "$ZIP")"
 DATE="$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
 URL="https://github.com/Julian-Schwabecher/lectern/releases/download/v$VERSION/Lectern-$VERSION.zip"
