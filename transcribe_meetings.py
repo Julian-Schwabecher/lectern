@@ -40,6 +40,7 @@ import shlex
 import shutil
 import signal
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -1338,6 +1339,22 @@ def audio_duration(path: Path) -> float:
     return max(probed, estimated)
 
 
+def most_seconds(path: Path) -> float | None:
+    """The most seconds a recording can hold by its size, without starting ffprobe: never less than
+    audio_duration(). Only for the CAF that Lectern records, None for any other file."""
+    try:
+        with open(path, "rb") as f:
+            head, size = f.read(52), os.fstat(f.fileno()).st_size
+    except OSError:
+        return None
+    if len(head) < 52 or head[:4] != b"caff" or head[8:12] != b"desc":
+        return None
+    rate, kind, _flags, *layout = struct.unpack(">d4s5I", head[20:52])
+    if (rate, kind, layout) != (48000, b"lpcm", [2, 1, 1, 16]):  # bytes and frames per packet, channels, bits
+        return None
+    return size / 96000.0
+
+
 def extract_wav(src: Path, dest: Path, start: float, end: float) -> float:
     """Cut [start, end] to a 16 kHz mono WAV and return its length. The pipeline's own WAV is
     copied, which saves a process per window. Anything else goes through ffmpeg, which seeks to the
@@ -1571,9 +1588,13 @@ def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None =
                     break
                 time.sleep(LIVE_POLL_S)
                 continue
+            start = max(0.0, committed - SEAM_S)
+            most = None if stopping else most_seconds(sound)
+            if most is not None and int((most - LIVE_HOLD_S - start - 2 * SEAM_S) // hop) * hop < step:
+                time.sleep(LIVE_POLL_S)  # too short whatever ffprobe would say, and this is nearly every look
+                continue
             duration = audio_duration(sound)
             ready_until = duration if stopping else max(0.0, duration - LIVE_HOLD_S)
-            start = max(0.0, committed - SEAM_S)
             whole = int((ready_until - start - 2 * SEAM_S) // hop)  # windows more audio cannot change
             if ready_until - committed > 0.4 if stopping else whole * hop >= step:
                 end = ready_until if stopping else start + whole * hop + 2 * SEAM_S
