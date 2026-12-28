@@ -8,7 +8,7 @@ Install Lectern and answer its [two questions](install.html) first. A first reco
 
 Many schools require the instructor's permission to record a class, and some courses forbid uploading course material to AI services. Check your school's and your instructors' rules before you record.
 
-Keep the lid open for a microphone recording of a class in the room. A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording.
+Keep the lid open while this Mac's own microphone records. A MacBook cuts it when the lid closes, so Lectern stops and saves that recording.
 
 With AirPods or another headset connected, Lectern still records from this Mac's microphone, or from a USB desk mic if one is plugged in, so the room is captured. **Today** names the microphone it will use.
 

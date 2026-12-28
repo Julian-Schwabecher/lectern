@@ -39,6 +39,12 @@ The menu has no status line. A message that needs seeing, such as an unsaved rec
 
 Lectern never starts a recording on its own. The Mac will not idle-sleep while a recording is running.
 
+Quitting Lectern, logging out, restarting or shutting down while a recording is running saves it first, with its marks and class. At the end of a session there is no time to convert the sound, so the recording is then a larger `.caf`. If your recordings folder is on another disk, it is saved when Lectern opens again.
+
+### Room on the disk
+
+While it records, Lectern needs about 0.4 GB an hour on the startup disk. **Today** says how much still fits when that is less than the rest of the class, or two hours, and a quarter of an hour more. With less than 20 minutes left, the menu bar shows `⚠ 18 min left` beside the time, and the warning stays on **Today** and in the menu until there is room again.
+
 ## Microphone recording
 
 **Record** on the menu bar, **Record** in the window, and the global shortcut all start a microphone recording. Use this for a class in the room.
@@ -49,7 +55,7 @@ The menu under the class on **Today** names the microphone Lectern will use, and
 
 A microphone recording is written as a `.caf` while the class is going, so the live draft can read it. **Stop & save** converts it to `.m4a` and moves it into the Inbox.
 
-Keep the lid open for a microphone recording of a class in the room. Closing the lid ends that recording; see [Audio input and the lid](#audio-input-and-the-lid).
+Keep the lid open when this Mac's own microphone records. Closing the lid ends that recording; see [Audio input and the lid](#audio-input-and-the-lid).
 
 ## System audio
 
@@ -89,12 +95,16 @@ A microphone recording uses the input chosen on **Today** or in **Settings → R
 
 **Automatic** picks the input: this Mac's built-in microphone when AirPods or another headset is connected, so a class in the room is captured, or a USB or Thunderbolt desk mic when one is plugged in. A named input is used until it is unplugged. AirPods stay the system default for playback and for other apps.
 
-Closing the lid always ends a microphone recording. A MacBook disconnects its built-in mic in hardware when the lid closes, so anything recorded after that would be digital silence. Lectern checks the lid once a second while the microphone is recording and, when it closes, stops and saves to the Inbox exactly as **Stop & save** would.
+A MacBook disconnects its built-in microphone in hardware when the lid closes, so anything recorded after that would be digital silence. Lectern checks the lid once a second while that microphone is recording and, when it closes, stops and saves to the Inbox exactly as **Stop & save** would. With the lid closed, a recording from the built-in microphone does not start: Lectern says `The lid is closed, and that switches off this Mac's own microphone.`
 
-Two further guards apply to either mode:
+A USB or Thunderbolt microphone works with the lid closed, and so does system audio. Lectern goes on recording for as long as the Mac stays awake, which it normally does with a display and power connected.
 
-- If the Mac goes to sleep for any other reason, the recording is stopped and saved first.
-- After 10 seconds of absolute silence (muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. For a microphone recording the status text says `No audio is reaching the mic: is the lid closed or the input muted?`. Silent spans are still written into the capture sidecar. There is no alert sound.
+These guards apply to either mode:
+
+- If the Mac goes to sleep, for example because its lid is closed with no display connected, the recording is stopped and saved first.
+- When the lid, sleep or an unplugged microphone ended a recording and its class is still on, Lectern asks at the top right of the screen to record the rest once you are back at the Mac. **Record** saves it under the same class, as a second recording. **Not now** ends the question.
+- After 10 seconds of absolute silence (muted or wrong microphone, or nothing playing in the chosen app) Lectern shows a silent warning. For a microphone recording the status text says `No audio is reaching the mic: is the lid closed or the input muted?`. When the microphone has stopped delivering anything at all, it says `No audio is coming from …`. Silent spans are still written into the capture sidecar. There is no alert sound.
+- When the microphone is unplugged, the recording is stopped and saved, and the status says `Microphone stopped: … was disconnected.`
 
 ### Microphone mode
 

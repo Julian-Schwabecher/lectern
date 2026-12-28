@@ -81,7 +81,7 @@ You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models a
 
 **Before your first class**
 
-- Keep the lid open. Closing it cuts the microphone, so Lectern stops and saves.
+- Keep the lid open. Closing it cuts the Mac's own microphone, so Lectern stops and saves.
 - Plug the Mac in at night. The second pass runs between 1:00 and 7:00 while the Mac is awake. A switch in setup lets it wake by itself at 1:30. Once it has started, Lectern keeps a plugged-in Mac awake until it is done or the night is over.
 - Give each class a word list. It tells Lectern which class it is hearing and fixes mishearings, such as `Toolman` → `Toulmin`. A class on your timetable gets a list with its first recording, ready for your words. Lectern can also [start the lists from Canvas](https://julian-schwabecher.github.io/lectern/guide/classes.html#canvas) (you add the misheard versions), or you can start from an [example](examples/vocab/).
 
