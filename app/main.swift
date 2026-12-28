@@ -1543,6 +1543,26 @@ func accuratePassLine(_ raw: String) -> String? {
     return rest.prefix(1).uppercased() + rest.dropFirst()
 }
 
+/// How the nightly agent last ended, from what `launchctl list <label>` says: 0 when it went well. Nil while it runs, or when that is not known.
+func agentExit(_ said: String) -> Int32? {
+    func number(_ key: String) -> Int32? {
+        said.range(of: "\"\(key)\" = ").flatMap { Int32(said[$0.upperBound...].prefix { $0 == "-" || $0.isNumber }) }
+    }
+    return number("PID") == nil ? number("LastExitStatus") : nil
+}
+
+private func accurateAgentExit() -> Int32? {
+    let p = Process(), out = Pipe()
+    p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+    p.arguments = ["list", "com.\(NSUserName()).meeting-transcriber.nightly"]
+    p.standardOutput = out
+    p.standardError = FileHandle.nullDevice
+    guard (try? p.run()) != nil else { return nil }
+    let said = out.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    return agentExit(String(decoding: said, as: UTF8.self))
+}
+
 /// What Today says after a manual accurate pass: skips, upgrades, or the last line it wrote.
 func accuratePassSummary(_ output: String, exitCode: Int32) -> String {
     let lines = output.split(whereSeparator: \.isNewline).map(String.init)
@@ -5730,14 +5750,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         accurateWatch?.invalidate()
         accurateLockSeen = nightlyLockHeld()
         let started = Date()
+        var released: Date?
         accurateWatch = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
             let held = nightlyLockHeld()
             if held { self.accurateLockSeen = true }
             if self.accurateLockSeen && !held {
+                // launchd knows how the agent ended a moment after its lock is free.
+                let since = released ?? Date()
+                released = since
+                let exit = accurateAgentExit()
+                if exit == nil && Date().timeIntervalSince(since) < 3 { return }
                 timer.invalidate(); self.accurateWatch = nil
                 let output = self.readLog(from: logStart)
-                self.finishAccuratePass(output: output, exitCode: 0)
+                self.finishAccuratePass(output: output, exitCode: exit ?? 0)
                 return
             }
             if !self.accurateLockSeen && Date().timeIntervalSince(started) > 4 {
