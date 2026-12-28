@@ -536,6 +536,19 @@ def name_accents(box: Box):
 
 @case("tools", "names-without-spaces")
 def name_spaceless(box: Box):
+@case("tools", "names-accent-not-renamed")
+def name_same_accent(box: Box):
+    "A lecture whose new name differs only in how the accent is spelled keeps its files; it does not become a second one."
+    box.json("naming.json", {"preset": "custom", "tokens": ["date", "time", "class"]})
+    box.write("meetings/Vocab/Résumé.txt", "cv\n")
+    stem = unicodedata.normalize("NFD", "2026-10-19 15.28 Résumé")
+    for ext, text in ((".json", json.dumps({"class": "Résumé", "turns": [{"text": "Hello."}]})), (".md", "# Résumé\n")):
+        box.write(f"meetings/Transcripts/Résumé/{stem}{ext}", text)
+    before = box.files(box.meetings)
+    box.python("import transcribe_meetings as t\nfrom pathlib import Path\nj = next((t.TRANSCRIPTS / 'Résumé').glob('*.json'))\nt.apply_local_name(j)\nt.rename_lecture(j, t.nfc(j.stem))\nout(1)")
+    same(box.files(box.meetings), before, "the files")
+
+
     "In a language written without spaces a topic is as long as one of so many words: it is neither turned away as one word nor kept at any length."
     long = "今日は線形代数の固有値について話します、そして行列の対角化も少しだけ説明します"
     named(box, ((["date", "content_2"], REC, "Calculus", long, "2026-10-21 今日は線形"), (["date", "content_4"], REC, "Calculus", "線形代数の固有値と対角化", "2026-10-21 線形代数の固有値"),

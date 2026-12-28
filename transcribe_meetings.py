@@ -4524,7 +4524,7 @@ def _local_name(j: Path) -> Path:
     if not topic and not wants_topic(j.stem, cls) and naming.load()["preset"] == "current":
         return j
     new = auto_name(j.stem, cls, spoken, topic)
-    return j if new == j.stem else rename_lecture(j, new)
+    return j if nfc(new) == nfc(j.stem) else rename_lecture(j, new)
 
 
 def lecture_kind(cls: str | None) -> str:
@@ -4599,7 +4599,7 @@ def rename_lecture(j: Path, new: str) -> Path:
     folder, a job waiting on ACCURATE_HOST, notices.json, the reference clips and alternates.
     Returns the new .json path."""
     old, folder = j.stem, j.parent
-    if fit_name(new, LONGEST_STEM) == old:
+    if nfc(fit_name(new, LONGEST_STEM)) == nfc(old):   # for the disk they are one name
         return j
     new = unique_stem(folder, new)
     nj = folder / f"{new}.json"
