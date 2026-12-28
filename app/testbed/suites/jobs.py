@@ -9,7 +9,7 @@ import time
 from bed import PIPELINE, RUN, Box, Skip, case, expect, load_json, same, tone
 from suites.fastpass import CALC, REC, drop, go, models_here, notices
 from suites.ui import faults
-from suites.windows import (REMOVE_LECTURE, TIMETABLE, behind, card, controls, drive, page, reader, reading, shelf, transcript, uploaded,
+from suites.windows import (REMOVE_LECTURE, TIMETABLE, behind, card, changes, controls, drive, page, reader, reading, shelf, transcript, uploaded,
                             window_title)
 
 STEPS = ["preparing", "transcribing", "naming", "labeling", "writing"]
@@ -303,6 +303,18 @@ def missed_calendar(box: Box):
     about = f"{held[0]:%a %b} {held[0].day}, 08:00 · MATH101 lecture · No recording"
     expect(about in lines, f"nothing says {about}: {lines}")
     same([lines[lines.index(about) + n] for n in (-1, 1)], ["Calculus", "Add recording…"], "around the missed class")
+
+
+@case("jobs", "missed-by-its-transcript")
+def missed_transcript(box: Box):
+    "A class whose transcript is all there is was not missed, until that transcript turns out to be of another class."
+    held, upload = weekly(box, 1, 2, 3)
+    talk = f"meetings/Transcripts/{held[0]:%Y-%m-%d %H.%M} Talk.json"
+    box.write(talk, transcript("a talk", **{"class": "Calculus"}))
+    changes(box, {}, {talk: transcript("a talk", **{"class": "Physics", "engine": "cohere-asr"})})   # the timetable's own refresh is the first
+    dumps = drive(box, *upload, "page Schedule", "dump before", "page Lectures", "dump draft", "refresh", "dump final", "page Schedule", "dump after")
+    same([missed_days(dumps[n]) for n in ("before", "after")], [[], [held[0].day]], "the marked days")
+    same(["Draft" in dumps[n]["rows"][0] for n in ("draft", "final")], [True, False], "whether its row says Draft")
 
 
 @case("jobs", "missed-outside-the-term")

@@ -349,7 +349,7 @@ private func readTranscript(_ url: URL, folder: String) -> ReadTranscript? {
     let kept = readTranscripts[url.path]
     readTranscriptsLock.unlock()
     if let kept, kept.modified == modified, kept.size == size { return kept }
-    guard let obj = transcriptJSON(url, without: ["turns", "all_turns"]) else { return nil }
+    guard let obj = lectureFields(url) else { return nil }   // the Lectures list has read it, or will
     let read = ReadTranscript(modified: modified, size: size, names: namesFromJSON(obj, folder: folder),
                               sidecar: sidecarFromJSON(obj),
                               started: (obj["started_at"] as? String).flatMap(parseFlexibleDate),

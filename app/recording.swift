@@ -370,15 +370,15 @@ private let lectureFieldsLock = NSLock()
 private var lectureFieldsCache: [String: (stamp: FileStamp, fields: [String: Any])] = [:]
 
 /// A transcript JSON without its turns, kept until the file changes. A new lecture then costs the
-/// Lectures list one file to read, not every one there is.
-func lectureFields(_ file: URL) -> [String: Any] {
+/// Lectures list one file to read, not every one there is. Nil when it cannot be read.
+func lectureFields(_ file: URL) -> [String: Any]? {
     let stamp = FileStamp(file)
     lectureFieldsLock.lock()
     let hit = lectureFieldsCache[file.path]
     lectureFieldsLock.unlock()
     if let hit, hit.stamp == stamp { return hit.fields }
     // A file that cannot be read, still downloading from iCloud say, is tried again next time.
-    guard let stamp, var fields = autoreleasepool(invoking: { transcriptJSON(file, without: ["turns", "all_turns"]) }) else { return [:] }
+    guard let stamp, var fields = autoreleasepool(invoking: { transcriptJSON(file, without: ["turns", "all_turns"]) }) else { return nil }
     fields["turns"] = nil
     fields["all_turns"] = nil
     lectureFieldsLock.lock()
@@ -492,7 +492,7 @@ func lecture(fromJSON file: URL, cls: String) -> PipelineStatus.Lecture {
     let stem = file.deletingPathExtension().lastPathComponent
     let head = recordingHeading(stem, cls: cls)
     let folder = file.deletingLastPathComponent()
-    let d = lectureFields(file)
+    let d = lectureFields(file) ?? [:]
     let info = lectureDetail(d)
     let notes = folder.appendingPathComponent("\(stem).notes.md")
     let markdown = folder.appendingPathComponent("\(stem).md")
@@ -676,18 +676,14 @@ func recordingsStamp() -> String {
 }
 
 /// Every finished transcript. Newest first. Reads Transcripts/index.json when it is there.
+/// One read at a time: the window asks twice as it opens, and the second then takes what the first has read.
 func allRecordings() -> [PipelineStatus.Lecture] {
+    recordingsCacheLock.lock()
+    defer { recordingsCacheLock.unlock() }
     let stamp = recordingsStamp()
-    recordingsCacheLock.lock()
-    if let hit = recordingsCache, hit.stamp == stamp {
-        recordingsCacheLock.unlock()
-        return hit.lectures
-    }
-    recordingsCacheLock.unlock()
+    if let hit = recordingsCache, hit.stamp == stamp { return hit.lectures }
     let lectures = recordingsFromIndex() ?? recordingsByWalking()
-    recordingsCacheLock.lock()
     recordingsCache = (stamp, lectures)
-    recordingsCacheLock.unlock()
     return lectures
 }
 
