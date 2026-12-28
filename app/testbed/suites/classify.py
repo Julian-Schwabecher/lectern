@@ -594,12 +594,12 @@ def moved_renamed(box: Box):
 
 @case("classify", "moved-into-a-folder-inside-the-class")
 def moved_inside(box: Box):
-    "A folder of your own inside a class's folder does not change the class, and one for an event does."
-    lists(box, SCHOOL)
+    "A folder of your own, inside a class's folder or beside it, does not change the class. One for an event with a word list does."
+    lists(box, {**SCHOOL, "Chess Club": CHESS})
     held(box, CALC_SLOT)
     sort(box)
     row = lambda: next(r["class"] for r in load_json(box.transcripts / "index.json")["lectures"] if r["stem"].startswith(WED))
-    for folder, cls in (("Calculus/Week 9", "Calculus"), ("Chess club", "Chess club")):
+    for folder, cls in (("Calculus/Week 9", "Calculus"), ("Week 9", "Calculus"), ("Chess Club", "Chess Club")):
         (box.transcripts / folder).mkdir(parents=True)
         move(box, WED, folder)
         box.pipeline("--write-index")

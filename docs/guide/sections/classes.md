@@ -110,7 +110,7 @@ If the timetable and the content each name a different class, the file is left u
 
 Pretending each of 42 course lectures was new: 37 sorted correctly, 5 unsorted, 0 wrong. Word lists go stale as a course moves on, while the timetable needs a couple of weeks of history per slot before it can decide. A recording made at a class's usual time that is not that class (a club meeting in the same slot) will be filed as the class unless its content clearly says otherwise; name it or move it if that happens.
 
-To move a lecture to another class, move its files (`.md`, `.json`, `.srt` and, if there are any, `.fast.*` and `.notes.md`) from `Transcripts/<Class>/` to the other class's folder. The list goes by the folder. Within about half an hour Lectern writes the new class in the `.json` and moves the copies from the old course folder to the new one.
+To move a lecture to another class, move its files (`.md`, `.json`, `.srt` and, if there are any, `.fast.*` and `.notes.md`) from `Transcripts/<Class>/` to the other class's folder. The list goes by the folder. A folder without a word list in `Vocab/` is no class, and a lecture in one keeps the class it had. Within about half an hour Lectern writes the new class in the `.json` and moves the copies from the old course folder to the new one.
 
 You can record with any name. Only one-off sessions at unusual times with little course vocabulary (for example a 9-minute logistics talk) need a class in the name.
 

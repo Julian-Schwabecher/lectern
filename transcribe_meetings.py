@@ -5144,7 +5144,8 @@ def accurate_segments(d: dict, segs: list[Segment], min_gap: float = 2.0) -> lis
 
 def draft_class(j: Path, d: dict) -> str | None:
     """The class of a lecture: the folder it is in, because moving it there is how somebody corrects the class. Its
-    JSON still names the old one then, until adopt_moved(). Directly in Transcripts/ only the JSON knows."""
+    JSON still names the old one then, until adopt_moved(). Directly in Transcripts/, and in a folder that is no
+    class's because it has no word list, only the JSON knows."""
     said = d.get("class") or None
     try:
         folders = j.relative_to(TRANSCRIPTS).parts[:-1]
@@ -5156,7 +5157,7 @@ def draft_class(j: Path, d: dict) -> str | None:
     plain = lambda name: unicodedata.normalize("NFC", str(name)).casefold()
     if not folders or said and plain(said) in map(plain, folders):  # also in a folder of its own inside the class's
         return said
-    return next((f for f in reversed(folders) if (VOCAB / f"{f}.txt").exists()), folders[-1])
+    return next((f for f in reversed(folders) if (VOCAB / f"{f}.txt").exists()), said or folders[-1])
 
 
 def adopt_moved() -> None:
