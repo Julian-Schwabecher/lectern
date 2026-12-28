@@ -419,7 +419,7 @@ t.main()''', env=env, ok=None)
 
 # In how many parts, so that no case takes much longer than the others.
 for change, parts in ((new_recording, 4), (finished_overnight, 4), (study_notes, 3), (renamed, 3), (second_recording, 4), (given_a_topic, 4),
-                      (maths, 2), (word_times, 1), (lectures_cut, 1), (redone, 1), (came_back, 1), (from_the_gpu, 4),
+                      (maths, 3), (word_times, 1), (lectures_cut, 1), (redone, 1), (came_back, 1), (from_the_gpu, 4),
                       (set_aside, 1), (slides_matched, 1), (text_imported, 1)):
     hows = ["killed", "failed", "full"]
     if change in (new_recording, finished_overnight, renamed, set_aside):
