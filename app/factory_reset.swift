@@ -8,6 +8,7 @@ func registerLecternDefaults() {
     UserDefaults.standard.register(defaults: ["reminderOn": true, "reminderMinutes": 10, "micInputUID": ""])
     UserDefaults.standard.register(defaults: MenuBarPref.defaults)
     UserDefaults.standard.register(defaults: AudioPref.defaults)
+    UserDefaults.standard.register(defaults: KeyClickPref.defaults)
     UserDefaults.standard.register(defaults: HotkeyPref.defaults)
 }
 

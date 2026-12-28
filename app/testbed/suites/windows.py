@@ -25,7 +25,7 @@ PAGES = ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "M
 CATALOG = load_json(REPO / "models.json")
 AGENT = f"com.{getpass.getuser()}.meeting-transcriber"
 PIPELINE_AGENTS = ("", ".nightly", ".watchdog")
-SETTINGS = ("audioQuality", "menuBar", "reminder", "schedule", "micInput", "appIcon")
+SETTINGS = ("audioQuality", "menuBar", "reminder", "schedule", "micInput", "appIcon", "softenTyping")
 
 
 def drive(box: Box, *steps: str, **kw) -> dict[str, dict]:
@@ -812,16 +812,16 @@ def transfer_sources(box: Box):
 
 
 SHIPPED = {"Show Lectern in the menu bar": "1", "Icon": "Microphone", "Show the red dot while recording": "1",
-           "Show the elapsed time while recording": "1", "Input": "Automatic", "Quality": "Standard (96 kbps)",
+           "Show the elapsed time while recording": "1", "Input": "Automatic", "Quality": "Standard (96 kbps)", "Soften my typing": "0",
            "Ask to record on this Mac when a class starts": "1", "Ask": "10 min after it starts"}
 CHANGED = {"Show Lectern in the menu bar": "0", "Icon": "Waveform (off)", "Show the red dot while recording": "0 (off)",
-           "Show the elapsed time while recording": "0 (off)", "Input": "Automatic", "Quality": "Compact (64 kbps)",
+           "Show the elapsed time while recording": "0 (off)", "Input": "Automatic", "Quality": "Compact (64 kbps)", "Soften my typing": "1",
            "Ask to record on this Mac when a class starts": "0", "Ask": "at the start (off)"}
 # Transcription, Claude and Classes on General. They cannot be changed before Set up… is finished.
 FROM_SETUP = {"Draft": "Soon after a recording", "Accurate pass": "This Mac", "When this Mac is asleep": "Don't wake it",
               "Sort recordings with Claude Haiku": "0", "Write study notes": "0", "Class times": "Calendar or timetable"}
 NOT_YET = {row: f"{value} (off)" for row, value in FROM_SETUP.items()}
-CHANGE = ["page Recording", "choose Quality = Compact (64 kbps)", "choose Ask = at the start",
+CHANGE = ["page Recording", "choose Quality = Compact (64 kbps)", "switch Soften my typing = on", "choose Ask = at the start",
           "switch Ask to record on this Mac when a class starts = off", "page General", "click Amber", "click Teal",
           "page Menu bar", "choose Icon = Waveform",
           "switch Show the red dot while recording = off", "switch Show the elapsed time while recording = off",
@@ -843,7 +843,7 @@ def settings_kept(box: Box):
     same(choices(dumps), {**CHANGED, **NOT_YET}, "Settings after a restart")
     same(page(dumps["General"], "App icon")[0], "Teal", "the app icon")
     same(saved_settings(box), {"audioQuality": "compact", "menuBarDotOn": False, "menuBarIcon": "waveform", "menuBarOn": False,
-                               "menuBarTimeOn": False, "reminderMinutes": 0, "reminderOn": False, "appIconColour": "teal"}, "preferences")
+                               "menuBarTimeOn": False, "reminderMinutes": 0, "reminderOn": False, "softenTyping": True, "appIconColour": "teal"}, "preferences")
     same(box.files(box.work), ["models.json"], "Lectern's own files")
 
 

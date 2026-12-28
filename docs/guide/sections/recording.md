@@ -112,6 +112,18 @@ macOS has a microphone mode for each app: Standard, Wide Spectrum, or Voice Isol
 
 When Voice Isolation is on while the microphone records, **Today** and the menu bar say so. Click **Microphone mode…** on **Today**, then pick Standard or Wide Spectrum. **Settings → Recording → Microphone mode** shows the mode and opens the same choice. Lectern cannot pick it for you, and on some versions of macOS the choice is only there while something records.
 
+### Your own typing
+
+If you take notes on the Mac that records, the microphone hears every key. **Settings → Recording → Soften my typing** turns those clicks down in a second copy of the recording, made after Stop. It is off by default and works for recordings made while it is on, from the microphone only.
+
+**Play** then uses the softened copy. The menu under the playback speed has **Soften My Typing**, which switches to the recording as it was and back.
+
+- Lectern notes when a key goes down or up. macOS does not tell it which key, and no permission is needed. The times stay in memory and are gone once the copy is made.
+- A click is turned down only where it is louder than the sound around it. A soft trace can remain, and so can a click that Lectern could not find. Typing on another laptop is not touched.
+- The recording itself is not changed, and transcripts are made from it. [Cleaning the sound](accuracy.html) has made transcripts worse so far, and this way of doing it has not been measured.
+- The copy takes as much room as the recording: about 43 MB an hour at Standard quality. It stays in `~/Library/Application Support/Lectern/Softened/` on this Mac and is not in iCloud. After you delete a recording, Lectern deletes its copy when it next starts. It keeps the copy if there is no other recording left, or if you have changed the recordings folder since; delete the file in `Softened` yourself then.
+- Without a copy, for example on another Mac or when Lectern quit too soon after Stop, the recording plays as it is.
+
 ## Shortcuts
 
 **Settings → Recording → Hotkeys** can set a global shortcut that starts a microphone recording while another app is in front. There is no global shortcut by default. Click the control, press a shortcut that includes Control, Option, or Command, and it is saved. **Clear** removes it.
