@@ -70,9 +70,11 @@ Read `status` and `ready` rather than inferring them from `engine` or from a `.f
 
 - `math`: the same turn with formulas as LaTeX in `$...$`
 - `math_spans`: `{from, to, latex}` — `from`/`to` are whitespace-token indexes into `text`
-- `math_version`: converter version
+- `math_version`: converter version. A finished transcript keeps its formulas when the converter changes
 
 The Markdown and SRT stay spoken. Lectern shows `math` as notation. Tools that want the spoken words keep reading `text`.
+
+Every lecture goes through this pass, whatever its subject, so only words that can mean one formula become one: "F equals m a" is `$F = m a$`, and "the sum from i equals one to n of i squared" is `$\sum_{i = 1}^{n} i^2$`. Where the words can be read in two ways, they stay words. That goes for numbered variables ("x one plus x two"), a root that may or may not reach past the next plus ("the square root of x plus one"), and everyday phrases such as "three times a week" or "U of T".
 
 ## Attached slides
 

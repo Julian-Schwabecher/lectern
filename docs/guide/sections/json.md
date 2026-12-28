@@ -122,7 +122,7 @@ The draft JSON, and the `.fast.json` kept after the accurate pass, have these fi
 | `speakers` | The labels used in `turns`: `Instructor` first when there is one, then the others by number |
 | `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, only the questions students ask are kept, and a co-lecturer or guest who speaks at length is kept in full |
 | `all_turns` | Every turn of a filtered lecture, including the speech `turns` left out, without `math`. Omitted when nothing was left out. The students who stay in `turns` are numbered again, so match the two by time, not by label. Other tools should read `turns` |
-| `math_version` | Version of the spoken-maths pass that went over `turns`. Omitted on files from before that pass |
+| `math_version` | Version of the spoken-maths pass that went over `turns`. Omitted on files from before that pass. A finished transcript keeps the formulas and the version it has when the pass changes |
 | `acoustics` | Peak, loudness, clipping, and rumble of the recording, as a 16 kHz WAV. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
@@ -212,7 +212,7 @@ The examples below keep one or two turns, and one word of each, so the shape is 
       "words_from": "draft"
     }
   ],
-  "math_version": 2
+  "math_version": 3
 }
 ```
 
@@ -323,7 +323,7 @@ Each `slides` entry:
       "words_from": "draft"
     }
   ],
-  "math_version": 2
+  "math_version": 3
 }
 ```
 
