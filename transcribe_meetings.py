@@ -45,6 +45,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import uuid
 import wave
 from bisect import bisect_left, bisect_right
@@ -4707,7 +4708,7 @@ def renamed(data: dict, folder: Path, stem: str) -> dict:
     """A transcript's JSON under a new name: the id stays, title, started_at and kind go by the new stem."""
     if not data.get("id"):
         return data
-    cls = data.get("class") or (folder.name if folder != TRANSCRIPTS else None)
+    cls = draft_class(folder / f"{stem}.json", data)
     data = {**data, **identity_fields(stem, cls, data), "schema_version": SCHEMA_VERSION}
     if data.get("status") not in ("draft", "draft-only", "accurate"):
         data["status"] = "accurate" if is_accurate(data) else "draft"
@@ -4726,6 +4727,7 @@ def rename_lecture(j: Path, new: str) -> Path:
         return j
     new = unique_stem(folder, new)
     nj = folder / f"{new}.json"
+    adopt(j, json.loads(j.read_text()))   # while its old copies can be found by its old name
     d = json.loads(j.read_text())
     cls = draft_class(j, d)
     steps, last, gone = [], [], []
@@ -5113,7 +5115,56 @@ def accurate_segments(d: dict, segs: list[Segment], min_gap: float = 2.0) -> lis
 
 
 def draft_class(j: Path, d: dict) -> str | None:
-    return d.get("class") or (j.parent.name if j.parent != TRANSCRIPTS else None)
+    """The class of a lecture: the folder it is in, because moving it there is how somebody corrects the class. Its
+    JSON still names the old one then, until adopt_moved(). Directly in Transcripts/ only the JSON knows."""
+    said = d.get("class") or None
+    try:
+        folders = j.relative_to(TRANSCRIPTS).parts[:-1]
+    except ValueError:  # macOS has /tmp and /var twice
+        try:
+            folders = j.resolve().relative_to(TRANSCRIPTS.resolve()).parts[:-1]
+        except (ValueError, OSError):
+            return said or j.parent.name
+    plain = lambda name: unicodedata.normalize("NFC", str(name)).casefold()
+    if not folders or said and plain(said) in map(plain, folders):  # also in a folder of its own inside the class's
+        return said
+    return next((f for f in reversed(folders) if (VOCAB / f"{f}.txt").exists()), folders[-1])
+
+
+def adopt_moved() -> None:
+    """The lectures that somebody moved to another class's folder."""
+    for j, d in all_lectures():
+        adopt(j, d)
+
+
+def adopt(j: Path, d: dict) -> None:
+    """Of a lecture that somebody moved to another class's folder: its JSON gets the new class, that one's course folder
+    gets the copies, and those in the old one go. What was corrected in one is kept."""
+    old, cls = d.get("class"), draft_class(j, d)
+    if cls == old or not cls or not old and not (VOCAB / f"{cls}.txt").exists():   # a folder of your own for what has no class
+        return
+    try:
+        was, now = class_folder(old), class_folder(cls)
+        if was and not was.is_dir() and made_copies(was, j.stem).exists():
+            return   # its disk is not connected, and the copies there have to go too: a later run does it
+        both = any(o != j and (od := read_lecture(o)) and draft_class(o, od) == old   # it was copied, not moved
+                   for o in TRANSCRIPTS.rglob(f"{glob.escape(j.stem)}.json"))
+        stale = [] if both or not was or not was.is_dir() or now and now.resolve() == was.resolve() else [
+            copy for ext in PUBLISH_EXTS if (copy := was / f"{j.stem}{ext}").exists()]
+        aside = keep_corrected(j.stem, j.parent, was, owed_copy(j)) if stale else []
+        fast, steps = j.with_name(f"{j.stem}.fast.json"), []
+        draft = read_lecture(fast)
+        for path, data in ((fast, draft), (j, d)):
+            if data:
+                kind = {k: v for k, v in (("kind", lecture_kind(cls)), ("unsorted", False)) if k in data}
+                steps.append((path, json.dumps({**data, "class": cls, **kind}, indent=2), path))
+        save(*aside, *([] if d.get("alternate_of") else owe_copy(j, cls)), *steps, *((copy, None) for copy in stale))
+        log(f"{j.stem} was moved from {old or 'no class'} to {cls}")
+        say_kept(j.stem, was, aside)
+        if not d.get("alternate_of"):
+            share(j, cls)
+    except (OSError, TypeError, ValueError) as e:  # the next run tries again
+        log(f"could not give {j.stem} the class of its folder: {e}")
 
 
 def draft_otter(j: Path) -> OtterInfo:
@@ -5746,6 +5797,7 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
     """Replace draft j with the worker's turns (aliases applied); keep the draft as .fast.*"""
     if not raw:
         raise RuntimeError("accurate pass produced no text")
+    adopt(j, json.loads(j.read_text()))   # moved since the pass began
     d = json.loads(j.read_text())
     stem, out_dir, cls = j.stem, j.parent, draft_class(j, d)
     draft_turns = draft_turns_for_accurate(d)
@@ -6315,7 +6367,7 @@ def back_to_draft(fast: dict, acc: dict, fj: Path, audio: Path | None, dest: Pat
     """Put the draft kept as fj in the place of its accurate transcript, whose files go to dest."""
     stem, out_dir = fj.name[:-len(".fast.json")], fj.parent
     j = out_dir / f"{stem}.json"
-    cls = acc.get("class") or (out_dir.name if out_dir != TRANSCRIPTS else None)
+    cls = draft_class(j, acc)
     course = class_folder(cls)
     if course:  # before anything changes: this fails while its disk is not connected, and nobody knows what was corrected there
         course.mkdir(parents=True, exist_ok=True)
@@ -6656,6 +6708,7 @@ def nightly(force: bool, audio_dirs: list[Path], limit: int | None) -> int:
     import models
     import cloud_clients
     bring_back()
+    adopt_moved()
     names_owed()
     backfill_chapters(False)
     backfill_math(False)
@@ -8290,7 +8343,7 @@ def index_lectures() -> list[dict]:
     rest.sort(key=lambda x: x[0].lower())
     lectures = []
     for stem, j, d in dated + rest:
-        cls = d.get("class") or (j.parent.name if j.parent != TRANSCRIPTS else None)
+        cls = draft_class(j, d)
         quality = d.get("quality") if isinstance(d.get("quality"), dict) else {}
         rel = lambda p: str(p.relative_to(TRANSCRIPTS)) if p.exists() else None
         try:
