@@ -247,7 +247,7 @@ has been recorded, a calendar title that names it gets the same record reminder 
 microphone and not the whole Mac mix, so a class in a browser or a call on
 headphones lands in the same Inbox. Lectern asks which app to capture. While either mode is recording, the icon turns into a red
 dot with the elapsed time; system audio also shows `Mac` beside the time, and the
-menu names the mode. **Settings → General → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open **Customize menu…** to edit which commands the menu offers. Click → **Stop & save** and the file lands in `Inbox/`, where
+menu names the mode. **Settings → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open **Customize menu…** to edit which commands the menu offers. Click → **Stop & save** and the file lands in `Inbox/`, where
 the transcriber picks it up within minutes. While recording, the menu also offers
 three marks: **Didn't follow**, **This matters**, and **Deadline**. Each mark is a
 timestamp written beside the audio as `<name>.marks.json`. The idle menu is
@@ -259,7 +259,7 @@ the lectures: **All Lectures**, one row per class with its colour and how many t
 **Unsorted**. Search is in the toolbar, and so is the red **Record** on every page but **Today**,
 which has its own. In the toolbar, Record's arrow lists the classes, and it turns into **Stop**
 while recording. Everything you set once is in **Lectern → Settings…**
-(⌘,), a window with five panes: **General**, **Recording**, **Models**, **Dictionary** and
+(⌘,), a window with six panes: **General**, **Recording**, **Menu bar**, **Models**, **Dictionary** and
 **Integrations**. On macOS 26 and later the sidebar, toolbar and buttons are Liquid
 Glass; older macOS gets the same layout in the previous look. **File → Record**
 is ⌘R, and only works while Lectern is the front app. **Settings → Recording → Hotkeys** can set a
@@ -360,8 +360,9 @@ In **Settings**:
   Mac's microphone, or a desk mic, while AirPods are connected. A named input is used
   until it is unplugged. Quality is Compact (64 kbps), Standard (96 kbps) or High
   (160 kbps).
-- **General:** the menu bar (show it, its icon, the recording
-  display, and **Customize menu…** for the idle and recording menus), **App icon** (the
+- **Menu bar:** show Lectern there or not, its icon, the recording
+  display, and **Customize menu…** for the idle and recording menus.
+- **General:** **App icon** (the
   colour in use, which opens to the nine colours, light or dark), **Rerun onboarding…**, **Set up…**, **More settings…**,
   **Advanced settings…**, **Factory reset…**, and the folders. **Rerun onboarding…**
   plays the first-launch walkthrough again, like **Help → How Lectern works…**. **Factory reset…** asks first, then puts
@@ -383,7 +384,7 @@ Installing quits the running app, which would end a recording in progress, so
 Leftover files from a crash do not count as a recording in progress.
 While recording, the menu bar shows a red dot and the elapsed time in red (the
 colour is baked into the symbol; a tinted template image came out black on the
-dark menu bar). **Settings → General → Menu bar** turns the red dot and the elapsed time
+dark menu bar). **Settings → Menu bar** turns the red dot and the elapsed time
 on or off separately. With both off, a recording still shows the red mark, and the menu still has
 **Stop & save**. The same page can hide Lectern from the menu bar, pick another
 idle icon, and edit the menus: drag buttons from **Available buttons** onto the
@@ -1628,7 +1629,7 @@ Control, Option, or Command, is refused. If another app already holds the
 shortcut, Settings says so and keeps the previous one. Lectern registers it with
 Carbon, so Accessibility permission is not needed.
 
-**Menu bar** (Settings → General) is the same kind of preference, all on by
+**Menu bar** (a pane of Settings) is the same kind of preference, all on by
 default except the icon, which starts as the microphone (`menuBarIcon`):
 `menuBarOn` shows Lectern in the menu bar; `menuBarDotOn` and `menuBarTimeOn` are
 the red dot and the elapsed time while recording; `menuBarItemRecord`,

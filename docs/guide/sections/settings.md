@@ -2,10 +2,11 @@
 
 Every setting: where it is in the app, what it does, and its default.
 
-Every setting is in the app, except three that Lectern reads only when it starts; those are under [Advanced settings…](#advanced-settings). `install.sh` takes none. **Lectern → Settings…** (⌘,) opens a window with five panes:
+Every setting is in the app, except three that Lectern reads only when it starts; those are under [Advanced settings…](#advanced-settings). `install.sh` takes none. **Lectern → Settings…** (⌘,) opens a window with six panes:
 
-- **General**: the menu bar, the app icon, **Set up…**, **More settings…**, **Advanced settings…**, factory reset, and the folders
+- **General**: the app icon, **Set up…**, **More settings…**, **Advanced settings…**, factory reset, and the folders
 - **Recording**: the microphone, the shortcut, the record reminder, and how lectures are named
+- **Menu bar**: whether Lectern is in the menu bar, its icon, what it shows while recording, and the commands in its menu
 - **Models**: which model writes the draft and which one the accurate pass. See [Models](models.html)
 - **Dictionary**: each class's word list. See [Classes and word lists](classes.html)
 - **Integrations**: Canvas, and lectures from other transcription apps. See [Import recordings](import.html)
@@ -56,7 +57,7 @@ Python and ffmpeg, the draft model, and speaker labels download first, then the 
 
 Both Claude boxes are off until you tick them, and both need the Claude Code CLI (`claude`) on this Mac. Sorting sends about 1,000 words of an unsorted transcript, and a short description of each of your classes, to Claude Haiku. Study notes send the whole transcript to Claude Sonnet. [Privacy](privacy.html) lists everything that goes with them. Check your school's rules before turning either on.
 
-## General and Recording
+## General, Recording and Menu bar {#general-and-recording}
 
 These choices are kept with the app's own preferences, not in the agents or `setup.json`.
 

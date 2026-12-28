@@ -31,15 +31,15 @@ class DropView: NSView {
 /// The pages of the window, then the panes of Settings.
 enum Page: Int, CaseIterable {
     case today, schedule, activity, lectures
-    case general, recording, models, dictionary, integrations
+    case general, recording, menuBar, models, dictionary, integrations
     static let main: [Page] = [.today, .schedule, .activity, .lectures]
-    static let settings: [Page] = [.general, .recording, .models, .dictionary, .integrations]
+    static let settings: [Page] = [.general, .recording, .menuBar, .models, .dictionary, .integrations]
     var inSettings: Bool { Self.settings.contains(self) }
     var title: String {
-        ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "Models", "Dictionary", "Integrations"][rawValue]
+        ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "Menu bar", "Models", "Dictionary", "Integrations"][rawValue]
     }
     var symbol: String {
-        ["sun.max", "calendar", "arrow.triangle.2.circlepath", "doc.text", "gearshape", "mic", "cpu", "character.book.closed", "puzzlepiece.extension"][rawValue]
+        ["sun.max", "calendar", "arrow.triangle.2.circlepath", "doc.text", "gearshape", "mic", "menubar.rectangle", "cpu", "character.book.closed", "puzzlepiece.extension"][rawValue]
     }
 }
 
@@ -2569,7 +2569,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         page.section("Hotkeys", hotkeys, footnote: hotkeyNote)
         let menuBar = CardView()
         menuBar.add(formRow("Show Lectern in the menu bar",
-                            subtitle: "The Dock icon and the main window stay. Turn this back on in Settings → General.",
+                            subtitle: "The Dock icon and the main window stay. Turn this back on in Settings → Menu bar.",
                             icon: IconTile("menubar.rectangle", color: .systemBlue), accessory: menuBarShowSwitch),
                     separatorInset: 48)
         menuBar.add(formRow("Icon", subtitle: "The idle icon. Recording can still replace it with the red dot.",
@@ -2588,7 +2588,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                             icon: IconTile("filemenu.and.selection", color: .systemIndigo),
                             accessory: glassButton("Open", target: self, action: #selector(customizeMenuBar))),
                     separatorInset: 48)
-        general.section("Menu bar", menuBar)
+        pages[.menuBar]!.section(nil, menuBar)   // the pane has its name
         let reminder = CardView()
         reminder.add(formRow("Ask to record on this Mac when a class starts", subtitle: "A banner at the top right, with no sound.",
                              icon: IconTile("bell.badge.fill", color: .systemRed), accessory: reminderSwitch), separatorInset: 48)
@@ -3203,7 +3203,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         case .schedule: fillSchedule()
         case .dictionary: fillDictionary()
         case .integrations: fillIntegrations()
-        case .general: syncSettingsControls()
+        case .general, .menuBar: syncSettingsControls()
         case .models:
             syncSettingsControls()
             syncModelsPage()
@@ -3432,7 +3432,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                 png(recordings, image.deletingLastPathComponent().appendingPathComponent("page-lectures.png"))
             } else {
                 let doc = pages[p]!.scroll.documentView!
-                png(doc, image.deletingLastPathComponent().appendingPathComponent("page-\(p.title.lowercased()).png"))
+                png(doc, image.deletingLastPathComponent().appendingPathComponent("page-\(p.title.lowercased().replacingOccurrences(of: " ", with: "-")).png"))
             }
         }
         select(first)

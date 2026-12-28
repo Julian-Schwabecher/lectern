@@ -24,8 +24,9 @@ PAGES = {
     "Lectures": ["Today we continue with", "Copy transcript"],
 }
 PANES = {   # of the Settings window
-    "General": ["Show Lectern in the menu bar", "Advanced settings…", "Factory reset…", "Folders"],
+    "General": ["App icon", "Advanced settings…", "Factory reset…", "Folders"],
     "Recording": ["Input volume", "Quality", "Microphone mode", "Record reminder", "Edit naming scheme…"],
+    "Menu bar": ["Show Lectern in the menu bar", "Show the elapsed time while recording", "Customize menu…"],
     "Models": ["Recommended for this Mac", "Cohere Transcribe 2.0 Nano", "Cloud clients", "Draft marketplace"],
     "Dictionary": ["Calculus", "derivative", "Refresh from documents"],
     "Integrations": ["Drop an export here", "Canvas URL", "Access token"],
@@ -96,8 +97,13 @@ def ui(name: str, steps: list[str], about: str, check=passed, known: str = "") -
     CASES.append(c)
 
 
+def slug(page: str) -> str:
+    """A page's name as part of a case's name."""
+    return page.lower().replace(" ", "-")
+
+
 for page, words in {**PAGES, **PANES}.items():
-    ui(f"page-{page.lower()}", [f"page {page}", *(f"sees {w}" for w in words), "snapshot page"],
+    ui(f"page-{slug(page)}", [f"page {page}", *(f"sees {w}" for w in words), "snapshot page"],
        "The page opens, says what it is for, and can be pictured.")
 
 
@@ -124,9 +130,9 @@ for page in [*PAGES, *PANES]:
     sizes = SIZES if page in PAGES else PANE_SIZES
     for size, wh in sizes.items():
         # `resize` changes the window in front, so the page comes first. It is opened again at that size.
-        ui(f"layout-{page.lower()}-{size}", [f"page {page}", f"resize {wh}", f"page {page}", "audit", f"resize {sizes['default']}"],
+        ui(f"layout-{slug(page)}-{size}", [f"page {page}", f"resize {wh}", f"page {page}", "audit", f"resize {sizes['default']}"],
            "No text is cut off, nothing overlaps or leaves the window, and every button has a name.", tidy)
-    ui(f"dark-{page.lower()}", ["appearance dark", f"page {page}", "audit", "appearance light"],
+    ui(f"dark-{slug(page)}", ["appearance dark", f"page {page}", "audit", "appearance light"],
        "In dark mode every label still stands out from the window.", tidy)
 
 ui("lecture-list", ["page Lectures", f"rows {len(LECTURES)}", *(f"row {s['id']}" for s in LECTURES)],
@@ -203,10 +209,10 @@ def run_now_without_disk(box: Box):
 @alone("settings-survive", "What is changed in Settings is still so after the app restarts.")
 def settings_survive(box: Box):
     changes = ["Show the red dot while recording = off", "Show the elapsed time while recording = off"]
-    report = click_through(box, {"change": ["page General", *(f"switch {c}" for c in changes), "page Recording",
+    report = click_through(box, {"change": ["page Menu bar", *(f"switch {c}" for c in changes), "page Recording",
                                             "choose Quality = High (160 kbps)", "choose Ask = at the start"]})["change"]
     passed(report)
-    again = click_through(box, {"again": ["page General", *(f"switched {c}" for c in changes), "page Recording",
+    again = click_through(box, {"again": ["page Menu bar", *(f"switched {c}" for c in changes), "page Recording",
                                           "chosen Quality = High (160 kbps)"]})["again"]
     passed(again)
 

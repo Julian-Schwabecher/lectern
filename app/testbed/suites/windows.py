@@ -21,7 +21,7 @@ from threading import Thread
 from bed import REPO, Box, Stuck, alone, case, expect, load_json, same, tone
 from suites.ui import faults, library, untimed
 
-PAGES = ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "Models", "Dictionary", "Integrations"]   # from General on in Settings
+PAGES = ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "Menu bar", "Models", "Dictionary", "Integrations"]   # from General on in Settings
 CATALOG = load_json(REPO / "models.json")
 AGENT = f"com.{getpass.getuser()}.meeting-transcriber"
 PIPELINE_AGENTS = ("", ".nightly", ".watchdog")
@@ -818,15 +818,16 @@ CHANGED = {"Show Lectern in the menu bar": "0", "Icon": "Waveform (off)", "Show 
            "Show the elapsed time while recording": "0 (off)", "Input": "Automatic", "Quality": "Compact (64 kbps)",
            "Ask to record on this Mac when a class starts": "0", "Ask": "at the start (off)"}
 CHANGE = ["page Recording", "choose Quality = Compact (64 kbps)", "choose Ask = at the start",
-          "switch Ask to record on this Mac when a class starts = off", "page General", "choose Icon = Waveform",
+          "switch Ask to record on this Mac when a class starts = off", "page General", "click Amber", "click Teal",
+          "page Menu bar", "choose Icon = Waveform",
           "switch Show the red dot while recording = off", "switch Show the elapsed time while recording = off",
-          "switch Show Lectern in the menu bar = off", "click Amber", "click Teal"]
-CHOICES = ["page General", "dump General", "page Recording", "dump Recording"]
+          "switch Show Lectern in the menu bar = off"]
+CHOICES = [s for name in ("General", "Recording", "Menu bar") for s in (f"page {name}", f"dump {name}")]
 
 
 def choices(dumps: dict[str, dict]) -> dict[str, str]:
-    """The switches and menus of General and Recording, after the steps in CHOICES."""
-    return {**controls(dumps["General"], "NSPopUpButton", "NSSwitch"), **controls(dumps["Recording"], "NSPopUpButton", "NSSwitch")}
+    """The switches and menus of General, Recording and Menu bar, after the steps in CHOICES."""
+    return {row: value for name in ("General", "Recording", "Menu bar") for row, value in controls(dumps[name], "NSPopUpButton", "NSSwitch").items()}
 
 
 @case("windows", "settings-kept")
@@ -855,18 +856,18 @@ def menus(dump: dict) -> list[list[str]]:
 @case("windows", "menu-editor")
 def menu_editor(box: Box):
     "A command taken off the menu leaves both menus, can be put back, and stays so after a restart; Stop & save cannot be taken off."
-    dumps = drive(box, "page General", "click Customize menu…", "dump all", "click Record", "click Open Lectern", "dump fewer", "click Done",
+    dumps = drive(box, "page Menu bar", "click Customize menu…", "dump all", "click Record", "click Open Lectern", "dump fewer", "click Done",
                   "dump closed")
     same(menus(dumps["all"]), [["Every button is on the menu."], IDLE, WHILE], "the menus at first")
     fewer = [["Record", "Open Lectern"], [s for s in IDLE if s not in ("Record", "Open Lectern")], [s for s in WHILE if s != "Open Lectern"]]
     same(menus(dumps["fewer"]), fewer, "the menus without Record and Open Lectern")
-    same(page(dumps["closed"])[:2], ["Menu bar", "Show Lectern in the menu bar"], "the page after Done")
-    again = drive(box, "page General", "click Customize menu…", "dump")["dump"]
+    same(page(dumps["closed"])[0], "Show Lectern in the menu bar", "the page after Done")
+    again = drive(box, "page Menu bar", "click Customize menu…", "dump")["dump"]
     same(menus(again), fewer, "the menus after a restart")
     removable = [c["row"] for c in again["controls"] if c["name"] == "Remove"]
     same(removable, fewer[1] + [s for s in fewer[2] if s != "Stop & save"], "commands that can be taken off")
-    drive(box, "page General", "click Customize menu…", "click Deadline")
-    last = menus(drive(box, "page General", "click Customize menu…", "dump")["dump"])
+    drive(box, "page Menu bar", "click Customize menu…", "click Deadline")
+    last = menus(drive(box, "page Menu bar", "click Customize menu…", "dump")["dump"])
     same(last, [["Record", "Deadline", "Open Lectern"], fewer[1], [s for s in fewer[2] if s != "Deadline"]], "the menus without one of the marks")
 
 
@@ -895,7 +896,7 @@ def advanced_refused(box: Box):
                   "click Advanced settings…", "dump again")
     same([next(s for s in page(dumps[n]) if s.endswith("please.")) for n in ("word", "negative", "number")],
          [f"{settle}: a whole number, please."] * 2 + ["Word list match (0–1): a number, please."], "messages")
-    same(page(dumps["closed"])[:2], ["Menu bar", "Show Lectern in the menu bar"], "the page after Cancel")
+    same(page(dumps["closed"])[:2], ["App icon", "Amber"], "the page after Cancel")
     same({k: v for k, v in controls(dumps["again"], "NSTextField").items() if v}, {}, "fields after Cancel")
     same({n: (box.root / n).read_bytes() for n in before}, before, "Lectern's files and agents")
 
@@ -947,7 +948,7 @@ def setup_unchanged(box: Box):
     drive(box, "page Recording", "switch Ask to record on this Mac when a class starts = off")
     before = configured(box)
     dumps = drive(box, "page General", "click Set up…", "click Cancel", "dump closed", "click More settings…", "click Cancel")
-    same(page(dumps["closed"])[:2], ["Menu bar", "Show Lectern in the menu bar"], "the page after Cancel")
+    same(page(dumps["closed"])[:2], ["App icon", "Amber"], "the page after Cancel")
     same(configured(box), before, "settings after Cancel")
     drive(box, *SET_UP)
     same(configured(box), before, "settings after Set up…")
@@ -1855,7 +1856,7 @@ for title, count in OPENED.items():
         set_up(box)
         for look in ("light", "dark"):
             steps = [s for n in range(1, count + 1) for s in ("click Continue", f"audit {look} {n}")][1:]
-            pane = "Recording" if title == "Edit naming scheme…" else "General"
+            pane = {"Edit naming scheme…": "Recording", "Customize menu…": "Menu bar"}.get(title, "General")
             drive(box, f"appearance {look}", f"page {pane}", f"click {title}", *steps)
         laid_out(box, count)
 
