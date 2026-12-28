@@ -110,6 +110,8 @@ If the timetable and the content each name a different class, the file is left u
 
 Pretending each of 42 course lectures was new: 37 sorted correctly, 5 unsorted, 0 wrong. Word lists go stale as a course moves on, while the timetable needs a couple of weeks of history per slot before it can decide. A recording made at a class's usual time that is not that class (a club meeting in the same slot) will be filed as the class unless its content clearly says otherwise; name it or move it if that happens.
 
+To move a lecture to another class, move its files (`.md`, `.json`, `.srt` and, if there are any, `.fast.*` and `.notes.md`) from `Transcripts/<Class>/` to the other class's folder. The list goes by the folder. Within about half an hour Lectern writes the new class in the `.json` and moves the copies from the old course folder to the new one.
+
 You can record with any name. Only one-off sessions at unusual times with little course vocabulary (for example a 9-minute logistics talk) need a class in the name.
 
 ### Haiku
@@ -139,7 +141,7 @@ A class's word list can name the folder where you keep its lectures:
 @folder: ~/School/MATH101/Lectures
 ```
 
-After the fast pass, the transcript `.md`, the current `.json`, the `.srt`, study notes, and the summary of an imported lecture are copied there. The accurate pass overwrites those copies when it upgrades the draft. The draft kept as `.fast.json` stays in `Meetings/Transcripts/` only. `Meetings/Transcripts/` remains the source of truth, so deleting a copy in the course folder loses nothing. While the folder can't be reached, because its disk is not connected, the lecture is finished without the copy, and each later run tries to make it.
+After the fast pass, the transcript `.md`, the current `.json`, the `.srt`, study notes, and the summary of an imported lecture are copied there. The accurate pass replaces those copies when it upgrades the draft. If you corrected one, your version is kept first, in `Meetings/Replaced/<Class>/` as `<name> (course folder).md`, and the log says so. The draft kept as `.fast.json` stays in `Meetings/Transcripts/` only. `Meetings/Transcripts/` remains the source of truth, so deleting a copy in the course folder loses nothing. While the folder can't be reached, because its disk is not connected, the lecture is finished without the copy, and each later run tries to make it.
 
 The line does more than copy. Only a class with `@folder` gets:
 

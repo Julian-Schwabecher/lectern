@@ -142,7 +142,7 @@ Each lecture has `<name>.json` beside `<name>.md` and `<name>.srt`, in `Meetings
 
 Until the accurate pass finishes, `<name>.json` is the fast draft. After that pass, the draft is kept as `<name>.fast.md` / `.fast.json` / `.fast.srt` and `<name>.json` is rewritten with the accurate text.
 
-After processing, originals move to `Processed/`. Files that fail move to `Failed/`.
+After processing, originals move to `Processed/`. Files that fail move to `Failed/`, and **Activity** says why.
 
 **Show file** (the folder icon above the transcript) lists the files that belong to that lecture and are still on this Mac: the transcript, the recording, notes, subtitles, JSON, and the copy in the course folder. Each item shows its path; pick one to reveal it in Finder.
 

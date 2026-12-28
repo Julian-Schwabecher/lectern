@@ -142,7 +142,7 @@ Press **Ctrl-C** or **q** to stop and save. Closing the window does the same. If
 
 **Stop & save** writes an `.m4a` named with the date, the start time, and the class or recording name, such as `2026-11-04 14.10 Calculus.m4a`. The transcriber picks it up within minutes and writes the draft. After processing, the original moves to `Processed/`. A file that fails moves to `Failed/`, and you get a macOS notification either way.
 
-**Activity** lists what is processing now, what is waiting in the Inbox or for the accurate pass, and what failed. While a draft is running, a small card at the top right of the window says so; when the draft is ready, that card offers **Open**.
+**Activity** lists what is processing now, what is waiting in the Inbox or for the accurate pass, and what failed and why. **Try again** beside a failed recording puts it back in the Inbox with everything that belongs to it. While a draft is running, a small card at the top right of the window says so; when the draft is ready, that card offers **Open**.
 
 Read the draft under **All Lectures**, or under its class in the sidebar. See [Transcripts](transcripts.html).
 

@@ -28,7 +28,7 @@ Speed is about 80 s per 47-minute lecture on an M3, so 10 hours of audio takes r
 
 The rest of the export is imported all the same. The report under the preview names each file that failed and the reason, such as `no words in Week 1.vtt`, and a transcript that failed is moved to `Meetings/Failed`. **Activity** lists it there. To try again, put it right and drop it on **Transfer / Import** once more. Text without a recording that waits in the Inbox and fails later gives a notification with the reason.
 
-When a recording fails, its transcript goes to `Meetings/Failed` with it, and follows when you move the recording back into `Inbox/`.
+When a recording fails, its transcript goes to `Meetings/Failed` with it. It follows when you click **Try again** on **Activity**, or move the recording back into `Inbox/`.
 
 ## Supported exports
 
