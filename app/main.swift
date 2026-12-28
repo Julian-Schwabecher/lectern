@@ -2501,6 +2501,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             runDownloadsSelftest(URL(fileURLWithPath: args[i + 1]))
             exit(0)
         }
+        // `--selftest-feedback <folder>`: the links of Help → Report a problem… and Suggest something…. Opens no browser.
+        if let i = args.firstIndex(of: "--selftest-feedback"), i + 1 < args.count {
+            Feedback.selftest(URL(fileURLWithPath: args[i + 1]))
+            exit(0)
+        }
         // `--selftest-math <out>`: spoken maths → LaTeX, and the notation Lectures would show.
         if let i = args.firstIndex(of: "--selftest-math"), i + 1 < args.count {
             selftestMath(URL(fileURLWithPath: args[i + 1]))
@@ -4667,7 +4672,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu("Window", window)
         NSApp.windowsMenu = bar.items.last?.submenu
         menu("Help", [item("How Lectern works…", #selector(showOnboardingTour), target: self),
-                      item("Lectern Guide", #selector(openGuide), target: self)])
+                      item("Lectern Guide", #selector(openGuide), target: self),
+                      .separator(),
+                      item("Report a problem…", #selector(Feedback.reportProblem), target: Feedback.shared),
+                      item("Suggest something…", #selector(Feedback.suggestSomething), target: Feedback.shared)])
         NSApp.helpMenu = bar.items.last?.submenu
         return bar
     }

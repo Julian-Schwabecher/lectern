@@ -2,7 +2,7 @@
 # Self-tests of Lectern.app that need no microphone or clicks: the record reminder's schedule parsing (fixtures in
 # app/testdata) and its decisions (a made-up class, a stand-in notification). Build first: app/build.sh --build-only.
 #   app/selftest.sh            → "selftest: OK" or what failed (exit 1)
-#   app/selftest.sh setup      → only that part: schedule, upload, photo, window, setup, controls, files,
+#   app/selftest.sh setup      → only that part: schedule, upload, photo, window, setup, controls, feedback, files,
 #                                transfer, cloud, canvas, marks
 set -u
 HERE="${0:A:h}"
@@ -1075,6 +1075,51 @@ else:
 PY
 )" "yes"
 fi  # part controls
+
+if part feedback; then
+# Help → Report a problem… and Suggest something…: a form on GitHub with the version, macOS and this Mac's chip and memory
+# filled in, and nothing else. What should be in it is asked of macOS and Info.plist, not of Lectern.
+LECTERN_TEST_LINKS="$OUT/links.txt" "$BIN" --selftest-feedback "$OUT/feedback"
+# Each link as GitHub reads it: the address, then every field with its value, in order.
+fields_of() {
+  /usr/bin/python3 -c '
+import sys
+from urllib.parse import parse_qsl, urlsplit
+for link in open(sys.argv[1], encoding="utf-8").read().splitlines():
+    print(urlsplit(link)._replace(query="").geturl())
+    for name, value in parse_qsl(urlsplit(link).query, keep_blank_values=True):
+        print(f"  {name}: {value}")
+' "$1"
+}
+FORM="https://github.com/Julian-Schwabecher/lectern/issues/new"
+VERSION="$(gotp CFBundleShortVersionString "$HERE/Info.plist") ($(gotp CFBundleVersion "$HERE/Info.plist"))"
+MAC="$(/usr/sbin/sysctl -n machdep.cpu.brand_string), $(( ($(/usr/sbin/sysctl -n hw.memsize) + 536870912) / 1073741824 )) GB"
+check "feedback: the Help menu has the tour, the guide, and both ways to write to the developer" \
+  "$(cat "$OUT/feedback/help.txt")" \
+  $'How Lectern works…\nLectern Guide\nReport a problem…\nSuggest something…'
+check "feedback: a problem opens its form with the version, macOS and the Mac, an idea with the version, and nothing else is in either link" \
+  "$(fields_of "$OUT/links.txt")" \
+  "$FORM
+  template: problem.yml
+  version: $VERSION
+  macos: $(/usr/bin/sw_vers -productVersion)
+  mac: $MAC
+$FORM
+  template: idea.yml
+  version: $VERSION"
+check "feedback: signs that mean something in a link arrive as they are and add no field, and what is not known is left out" \
+  "$(fields_of "$OUT/feedback/odd.txt")" \
+  "$FORM
+  template: problem.yml
+  version: 1.0+2 (3)
+  macos: 27 & 3=4
+  mac: Puce é #1?/%20, 8 GB
+$FORM
+  template: idea.yml
+  version: 1.0+2 (3)
+$FORM
+  template: problem.yml"
+fi  # part feedback
 
 if part files; then
 # One-off events: `@noclass` vocab, Inbox folder, and a file name that carries the event.

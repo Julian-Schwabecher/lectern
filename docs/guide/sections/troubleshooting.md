@@ -16,6 +16,12 @@ launchctl list | grep meeting-transcriber
 
 Record-reminder lines start with `record-reminder:`. Watchdog findings are `watchdog:` lines. After processing, originals move to `Processed/`. Files that fail move to `Failed/`, and you get a macOS notification either way. **Activity** says why each one failed, and **Try again** there puts it back in the Inbox.
 
+## Report a problem or suggest something
+
+If this page doesn't help, choose **Help → Report a problem…**, or click **Report a problem…** at the bottom of **Activity**. For a wish, choose **Help → Suggest something…**. Each opens a form on GitHub in your browser. Lectern fills in its own version and, for a problem, your version of macOS, the chip and the memory. You see all of it in the form and can change it. Nothing is posted until you submit the form.
+
+You need a GitHub account, which is free. What you submit is public, so leave out names, and look through a part of the log before you paste it: the log has the names of your recordings and classes. [Privacy](privacy.html#reporting-a-problem) has the details.
+
 ## Watchdog
 
 `watchdog.sh` runs every 30 minutes and posts a "Lectern needs a look" notification when:

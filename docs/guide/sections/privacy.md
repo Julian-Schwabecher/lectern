@@ -49,6 +49,15 @@ In 0.0.18 two things could still reach Claude with the boxes unticked, on a Mac 
 
 Canvas keeps the access token in `~/Library/Application Support/Lectern/canvas-token.json`, readable only by you, and only after Canvas accepts it. Disconnect forgets the token. Word lists already written stay.
 
+## Reporting a problem
+
+**Report a problem…** and **Suggest something…** in the **Help** menu, and the button at the bottom of **Activity**, open a form on GitHub in your browser. Lectern puts these facts in the link, and GitHub gets them when the page opens:
+
+- the version of Lectern
+- for a problem, also the version of macOS, the chip, and the memory, for example `Apple M1 Max, 64 GB`
+
+Nothing about your lectures, classes or files is in the link, nor your name, the name of your Mac, or anything from the log. Lectern itself sends nothing. The form becomes a public page on GitHub when you submit it, under the name of your GitHub account. If you close it instead, nothing is posted.
+
 ## Recording permission
 
 > **Record responsibly.** Many schools require the instructor's permission to record a class, and some courses forbid uploading course material to AI services. Check your school's and your instructors' rules before recording, and before turning on Claude sorting or study notes, or before assigning a cloud client.
