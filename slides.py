@@ -85,7 +85,7 @@ def _read_cache(cached: Path) -> list[str] | None:
 def _write_cache(cached: Path, pages: list[str]) -> None:
     """Store the pages in one step, so that a run that is stopped leaves the whole file or none.
     Without room for it the lecture still gets its markers: the pages are read again next time."""
-    part = cached.with_name(f"{cached.name}.{os.getpid()}.part")
+    part = cached.with_name(f"{cached.name}.part")   # one name, so that the next run writes over what a stopped one left
     try:
         CACHE.mkdir(parents=True, exist_ok=True)
         part.write_text(json.dumps(pages))
