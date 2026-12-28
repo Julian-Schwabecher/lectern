@@ -49,6 +49,11 @@ func micInputKind(_ device: MicInputDevice) -> MicInputKind {
     return .otherRoom
 }
 
+/// The lid switches off the microphone inside the Mac. A headset in the headphone socket is not that one.
+func lidCutsOff(_ device: MicInputDevice) -> Bool {
+    micInputKind(device) == .builtIn && device.uid != "BuiltInHeadphoneInputDevice"
+}
+
 /// Highest score first. Same kind keeps a stable name order.
 func rankedMicInputs(_ devices: [MicInputDevice]) -> [MicInputDevice] {
     devices.sorted { a, b in

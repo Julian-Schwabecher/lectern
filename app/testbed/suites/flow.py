@@ -68,9 +68,29 @@ for spec in lecture_cases():
 @case("flow", "lid-closes")
 def lid_closes(box: Box):
     "Closing the lid ends the recording, keeps what was heard, and says why."
-    report = flow(box, tone(box.root / "tone.wav", 15), ok=None, LECTERN_TEST_LID="closed")
-    expect("lid" in report["status"], f"status: {report['status']}")
-    expect(0.3 < report["savedSeconds"] < 6, f"{report['savedSeconds']:.1f} s were saved")
+    lid = box.write("lid", "open")
+    clicked(box, "page Today", "record", "wait 2500", f"shell echo closed > '{lid}'", "until 5 stopped because the lid was closed", "menu",
+            LECTERN_FILE_MIC=tone(box.root / "tone.wav", 15), LECTERN_TEST_LID=lid)
+    saved = [f for f in box.files(box.inbox) if f.endswith(".m4a")]
+    same(len(saved), 1, "recordings in the Inbox")
+    expect(1.5 < len(loudness(box.inbox / saved[0])) / 20 < 8, f"{len(loudness(box.inbox / saved[0])) / 20:.1f} s were saved")
+
+
+@case("flow", "lid-and-another-microphone")
+def lid_usb(box: Box):
+    "With the lid closed a USB microphone starts and goes on; the one in the Mac is refused, with the reason."
+    lid = box.write("lid", "open")
+    sound = tone(box.root / "tone.wav", 30)
+    clicked(box, "page Today", "record", "wait 1200", f"shell echo closed > '{lid}'", "wait 2500", "stop", "until 10 transcribing in the background",
+            "refute the lid was closed", "wait 1100", "record", "wait 1500", "stop", "until 10 transcribing in the background",
+            LECTERN_FILE_MIC=sound, LECTERN_TEST_LID=lid, LECTERN_TEST_INPUT="usb")
+    saved = [f for f in box.files(box.inbox) if f.endswith(".m4a")]
+    same(len(saved), 2, "recordings in the Inbox")
+    expect(max(len(loudness(box.inbox / f)) for f in saved) / 20 > 3, "the recording ended with the lid")
+    clicked(box, "page Today", "click Record", "until 5 The lid is closed, and that switches off this Mac's own microphone", "refute Stop & save",
+            "menu Lid closed: no microphone", LECTERN_FILE_MIC=sound, LECTERN_TEST_LID=lid)
+    same(len([f for f in box.files(box.inbox) if f.endswith((".m4a", ".caf"))]), 2, "recordings after the refusal")
+    same([f for f in box.files(box.work) if f.startswith("meeting-")], [], "what is left in the work folder")
 
 
 @case("flow", "crash-keeps-audio")

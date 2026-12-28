@@ -1786,6 +1786,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var captureInputName: String?
     private var captureInputUID: String?
     private var captureAutomatic = true
+    private var captureBuiltIn = true       // the microphone in the Mac, which the lid cuts off
     private var captureVolume: Double?
     private var silentSpans: [(start: Double, end: Double)] = []
     private var silentOpen: Double?
@@ -3411,13 +3412,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             && now <= $0.start.addingTimeInterval(reminderUntil) && asked[$0.key] == nil }
     }
 
-    /// Someone is at the Mac: input in the last 2 minutes, the lid open, the screen unlocked.
+    /// Someone is at the Mac: input in the last 2 minutes, the screen unlocked, and the lid open unless there is a microphone that works without.
     private func macInUse() -> Bool {
         if let o = inUseOverride { return o }
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         let session = CGSessionCopyCurrentDictionary() as? [String: Any]
         let locked = (session?["CGSSessionScreenIsLocked"] as? Bool) ?? false
-        return idle < idleLimit && !lidClosed() && !locked
+        return idle < idleLimit && !locked && (!lidClosed() || MicInput.selected().map(lidCutsOff) == false)
     }
 
     private func checkReminder(now: Date = Date()) {
@@ -4207,10 +4208,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             problems.append("could not write the Inbox m4a: \(error.localizedDescription)")
         }
-        if RecordSource.microphone.stopsWhenLidCloses != true {
-            problems.append("microphone recordings must still stop when the lid closes")
+        if !RecordSource.microphone.stopsWhenLidCloses(builtIn: true) {
+            problems.append("recordings from the built-in microphone must still stop when the lid closes")
         }
-        if RecordSource.systemAudio.stopsWhenLidCloses != false {
+        if RecordSource.microphone.stopsWhenLidCloses(builtIn: false) {
+            problems.append("another microphone must keep recording when the lid closes")
+        }
+        let mics = [("BuiltInMicrophoneDevice", "MacBook Pro Microphone", "bltn"), ("BuiltInHeadphoneInputDevice", "External Microphone", "bltn"),
+                    ("usb-1", "Yeti", "usb"), ("airpods", "AirPods", "blue")]
+        if mics.map({ lidCutsOff(MicInputDevice(uid: $0.0, name: $0.1, transport: $0.2, manufacturer: "")) }) != [true, false, false, false] {
+            problems.append("the lid cuts off the microphone in the Mac, and only that one")
+        }
+        if RecordSource.systemAudio.stopsWhenLidCloses(builtIn: true) {
             problems.append("system audio must keep recording when the lid closes")
         }
         let listed = SystemAudioApps.listed([
@@ -4905,7 +4914,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Settings → Audio picks the input. Automatic uses this Mac's mic, or a desk mic, while AirPods are connected.
         // `--file-mic` / LECTERN_FILE_MIC plays a saved file through this same path.
         let url = workDir.appendingPathComponent("meeting-\(UUID().uuidString).caf")
+        let shut = lidClosed()
         if let source = fileMicSource() {
+            let builtIn = env["LECTERN_TEST_INPUT"] != "usb"   // what the file stands for
+            if shut, builtIn { refuseClosedLid(); return }
             do {
                 let made = try FileMicRecorder(url: url, source: source)
                 made.realtime = !CommandLine.arguments.contains("--fast") && env["LECTERN_FILE_MIC_FAST"] != "1"
@@ -4929,6 +4941,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 captureMode = "mic"
                 captureInputName = made.deviceName
                 captureInputUID = "file-mic"
+                captureBuiltIn = builtIn
                 captureAutomatic = false
                 captureVolume = nil
                 silentSpans = []
@@ -4945,7 +4958,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             return
         }
-        let devices = MicInput.rankedCaptureDevices()
+        var devices = MicInput.rankedCaptureDevices()
+        let inTheMac = Set(MicInput.devices().filter(lidCutsOff).map(\.uid))
+        if shut {
+            if let first = devices.first, inTheMac.contains(first.uniqueID) { refuseClosedLid(); return }
+            devices.removeAll { inTheMac.contains($0.uniqueID) }   // nor as a way out when the chosen one does not start
+        }
         guard !devices.isEmpty else {
             status = "No microphone found"
             dropStart()
@@ -4990,6 +5008,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         captureMode = "mic"
         captureInputName = r.deviceName
         captureInputUID = startedUID ?? MicInput.selected()?.uid
+        captureBuiltIn = startedUID.map(inTheMac.contains) ?? true
         captureAutomatic = MicInput.chosenUID().isEmpty
         captureVolume = MicInput.inputVolume().map(Double.init)
         silentSpans = []
@@ -4998,6 +5017,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         closeBanner()   // a record reminder is answered once anything records
         startRecordingClock()
         startLiveDraft(audio: url)
+        refresh()
+    }
+
+    /// Nothing but silence would be recorded.
+    private func refuseClosedLid() {
+        status = "The lid is closed, and that switches off this Mac's own microphone. Open it, or choose another input."
+        dropStart()
         refresh()
     }
 
@@ -5198,11 +5224,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var fakeLidCloseAt: Date?   // self-test only
 
     /// True when the laptop lid is shut (IOPMrootDomain's AppleClamshellState).
-    /// LECTERN_TEST_LID=open or closed pins the answer for the test bed.
+    /// LECTERN_TEST_LID=open or closed, or a file that says so, pins the answer for the test bed.
     private func lidClosed() -> Bool {
         if let t = fakeLidCloseAt { return Date() >= t }
         if let forced = env["LECTERN_TEST_LID"], !forced.isEmpty {
-            return forced == "closed"
+            return (forced.hasPrefix("/") ? (try? String(contentsOfFile: forced, encoding: .utf8)) ?? "" : forced).hasPrefix("closed")
         }
         let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
         guard root != 0 else { return false }
@@ -5212,10 +5238,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func tick() {
-        // Closing the lid ends a microphone recording: the built-in mic is cut off with the
+        // Closing the lid ends a recording from the built-in mic: it is cut off with the
         // lid shut, and the Mac doesn't always sleep (so the sleep hook alone isn't enough).
-        // System audio is a separate mode and keeps going.
-        if recordSource?.stopsWhenLidCloses == true, recorder != nil, lidClosed() {
+        // Another microphone keeps going, and so does system audio.
+        if recordSource?.stopsWhenLidCloses(builtIn: captureBuiltIn) == true, recorder != nil, lidClosed() {
             stop()
             status += " (stopped because the lid was closed)"
             return
@@ -5780,7 +5806,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let needles = [
             "unsaved recording", "access denied", "needs permission", "No microphone",
-            "Microphone stopped", "Could not", "No app is open", "Pick an app to record",
+            "Microphone stopped", "The lid is closed", "Could not", "No app is open", "Pick an app to record",
             "No audio is reaching", "No audio is playing", "Voice Isolation is on", "FAILED", "failed",
             "did not install", "Python is missing", "transcriber is missing",
             "no app available", "System audio stopped",
@@ -5796,6 +5822,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if s.hasPrefix("System audio needs permission") { return "System audio access needed" }
         if s == "No microphone found" { return "No microphone found" }
         if s.hasPrefix("Microphone stopped") { return "Microphone stopped" }
+        if s.hasPrefix("The lid is closed") { return "Lid closed: no microphone" }
         if s == MicMode.warning { return "Voice Isolation is on" }
         if s.hasPrefix("Could not start recording") { return "Could not start recording" }
         if s.hasPrefix("Could not list apps") { return "Could not list apps" }
