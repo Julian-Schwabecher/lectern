@@ -98,6 +98,21 @@ def lid_opens(box: Box):
     same([s["course"] for s in slots] + [len({s["scheduled_start"] for s in slots})], ["MATH101", "MATH101", 1], "both belong to the same class")
 
 
+@case("flow", "rest-is-offered-beside-another-class", timeout=60)
+def rest_and_another(box: Box):
+    "The reminder of another class that was already on does not take the place of the offer to record the rest."
+    from suites.windows import drive, morning, notes, read_classes, timetable
+    lid = box.write("lid", "open")
+    start = morning()[1] - dt.timedelta(minutes=12)
+    on = f"0, {start:%H:%M}–{start + dt.timedelta(hours=1):%H:%M} · class ·"
+    with timetable(box, f"{on} MATH101 lecture L1 · Calculus · Hall 1", f"{on} PHYS110 lecture L1 · Physics · Lab 2") as (env, _):
+        env |= {"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 40), "LECTERN_TEST_LID": lid}
+        drive(box, *read_classes(box), "page Today", "open-window", "remind Record", "wait 1200", f"shell echo closed > '{lid}'",
+              "until 5 stopped because the lid was closed", f"shell echo open > '{lid}'", "remind", "remind Not now", "remind", env=env)
+    same([s.split("?")[0] for s in notes(box, "remind")],
+         ["Record the MATH101 lecture", "Record the rest of Calculus", "Record the rest of Calculus", "Record the PHYS110 lecture"], "what it asks")
+
+
 @case("flow", "lid-and-another-microphone")
 def lid_usb(box: Box):
     "With the lid closed a USB microphone starts and goes on; the one in the Mac is refused, with the reason."
@@ -259,6 +274,23 @@ def ended_while_saving(box: Box):
     saved = [f for f in box.files(box.inbox) if f.endswith(".m4a")]
     expect(len(saved) == 1 and len(loudness(box.inbox / saved[0])) > 20, f"in the Inbox: {saved}")
     same([m["label"] for m in load_json(next(box.inbox.glob("*.marks.json")))["marks"]], ["deadline"], "marks")
+    same([f for f in box.files(box.work) if f.startswith("meeting-")], [], "what is left in the work folder")
+
+
+@case("flow", "quit-while-it-saves", timeout=60)
+def quit_while_saving(box: Box):
+    "Quit while a stopped recording is still being converted waits for that, then quits."
+    box.write("work/runtime/bin/ffmpeg", f"#!/bin/sh\nsleep 3\nexec '{ffmpeg.exe}' \"$@\"\n").chmod(0o755)
+    script = box.write("script.txt", "\n".join(["case go", "page Today", "record", "wait 2000", "quit-soon 800", "stop", "wait 20000"]) + "\n")
+    app = box.start([box.binary, "--uitest-ui", box.out / "quit", "--script", script, *SET], env={"LECTERN_FILE_MIC": tone(box.root / "tone.wav", 30)})
+    try:
+        app.wait(20)
+    except subprocess.TimeoutExpired:
+        raise AssertionError("Lectern did not quit")
+    finally:
+        box.stop(app)
+    saved = [f for f in box.files(box.inbox) if f.endswith((".m4a", ".caf"))]
+    expect(len(saved) == 1 and saved[0].endswith(".m4a") and len(loudness(box.inbox / saved[0])) > 20, f"in the Inbox: {saved}")
     same([f for f in box.files(box.work) if f.startswith("meeting-")], [], "what is left in the work folder")
 
 

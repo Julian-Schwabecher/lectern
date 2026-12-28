@@ -3439,7 +3439,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard UserDefaults.standard.bool(forKey: "reminderOn"), !isRecording,
               let s = dueSlot(at: now), macInUse() else { return }
         if bannerAction != nil {
-            guard s.key != cutShort?.slot?.key else { return }
+            guard let cut = cutShort, s.key != cut.slot?.key, s.start > cut.at else { return }
             cutShort = nil   // the next class has begun
         }
         asked[s.key] = now
@@ -3496,7 +3496,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         p.orderFrontRegardless()
         banner = p
         Timer.scheduledTimer(withTimeInterval: max(5, until.timeIntervalSinceNow), repeats: false) { [weak p] _ in
-            if p != nil && self.banner === p { self.closeBanner() }
+            if p != nil && self.banner === p { self.closeBanner(); self.letUpdateInstall() }
         }
     }
 
@@ -3596,7 +3596,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             draftJobName = job?.name ?? ""
             shownDraftReady = ready.finished
             draftReadyTranscript = ready.transcript
-            if status.hasPrefix("Saved “\(ready.name)”") { status = "" }   // it says that this is still to come
+            if status.hasPrefix("Saved “\(ready.name)”"), !status.contains(Self.slidesLeft) { status = "" }   // it says that this is still to come
             // With another recording already being drafted, the news stays up for a minute first.
             draftReadyUntil = Date().addingTimeInterval(60)
             if let failed = ready.failed {
@@ -5693,7 +5693,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         converting = true
         defer {
             converting = false
-            if quitsWhenSaved { NSApp.reply(toApplicationShouldTerminate: true) }
+            if quitsWhenSaved {
+                quitsWhenSaved = false
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            }
         }
         systemStartID = UUID()
         closeSilentSpan()
@@ -5734,6 +5737,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             writeSlot(kept.slot, notThisClass: kept.notThisClass, beside: dest, elsewhere: elsewhere)
             writeCapture(beside: dest)
             let whole = moveSlideDecks(from: tmp, to: dest)
+            if !whole { appendLog("record: no room for the slides of \(dest.lastPathComponent)") }
             clearWorkFiles(of: tmp, ticket: kept, keeping: !whole)
             statusWindowCache?.recordingSaved(recordingSlot ?? recordingEventSlot())
             tempURL = nil
@@ -5766,12 +5770,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if firstEver, saved, !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) {
             statusWindow().show()
         }
-        letUpdateInstall()
+        DispatchQueue.main.async { self.letUpdateInstall() }   // this one still counts as being saved
     }
 
     /// Not while a recording is being saved, nor before the rest of a class was recorded or declined: the relaunch forgets that.
     private func letUpdateInstall() {
-        guard !isRecording, saving.isEmpty, cutShort == nil else { return }
+        guard !isRecording, !converting, saving.isEmpty, cutShort == nil else { return }
         LecternUpdates.shared.recordingFinished()
     }
 
@@ -5797,8 +5801,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return t.event == nil && listed.contains(t.name) && ensureClassVocab(t.name, course: t.slot?.course, timetable: listed)
     }
 
+    private static let slidesLeft = "There was no room for its slides"
+
     private func saidSaved(_ dest: URL, whole: Bool = true) -> String {
-        "Saved “\(dest.lastPathComponent)”" + (whole ? "" : ". There was no room for its slides: they are still in Application Support/Lectern") + (waitsFor.map { ". " + $0 } ?? "; transcribing in the background")
+        "Saved “\(dest.lastPathComponent)”" + (whole ? "" : ". \(Self.slidesLeft): they are still in Application Support/Lectern") + (waitsFor.map { ". " + $0 } ?? "; transcribing in the background")
     }
 
     private func findUnsaved() {
@@ -5861,7 +5867,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .show: NSWorkspace.shared.activateFileViewerSelecting([x.recording])
         case .trash:
             try? FileManager.default.trashItem(at: x.recording, resultingItemURL: nil)
-            clearWorkFiles(of: x.recording)
+            clearWorkFiles(of: x.recording, keeping: true)   // slides that found no room in the Inbox
             findUnsaved()
         }
     }
@@ -5878,6 +5884,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         moves.async {
             let result = Result { () throws -> (URL, Bool) in
                 let dest = try fileRecording(x.recording, as: Self.fileName(t), in: dir)
+                // Its slides can take a while to follow. Should Lectern end meanwhile, the live copy is not a recording to save.
+                if FileManager.default.fileExists(atPath: liveCopy(of: x.recording).path) {
+                    FileManager.default.createFile(atPath: savedMark(for: x.recording).path, contents: Data())
+                }
                 let whole = moveRecordingSidecars(from: x.recording, to: dest)
                 clearWorkFiles(of: x.recording, ticket: t, keeping: !whole)
                 try? Data().write(to: readySidecar(for: dest))
@@ -5892,7 +5902,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.whyUnsaved[id] = nil
                     self.statusWindowCache?.recordingSaved(t.slot)
                     self.savedBeforeSetup()
-                    if !self.isRecording { self.status = self.saidSaved(dest, whole: whole) }
+                    if !self.isRecording || !whole { self.status = self.saidSaved(dest, whole: whole) }
                 case .failure(let error):
                     var again = t   // somebody wants it saved, so the next launch tries too
                     again.stopped = true
@@ -5947,7 +5957,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var saidIsProblem: Bool {
         let s = said
         guard !s.isEmpty else { return false }
-        if s.contains("stopped because") { return true }
+        if s.contains("stopped because") || s.contains(Self.slidesLeft) { return true }
         if s.hasPrefix("Saved") { return false }
         if s.hasPrefix("Accurate pass running") || s.hasPrefix("Accurate pass already running") { return false }
         if s.hasPrefix("Accurate pass finished") { return false }
@@ -5970,7 +5980,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Short status-menu title. The full sentence stays in the window.
     private func problemMenuTitle() -> String {
         let s = said
-        if isRecording, roomWarning != nil, !saidIsProblem || (roomLeft < 60 && !s.hasPrefix("Could not write")) { return roomLeft < 60 ? "Disk full" : "Room for \(lengthInWords(roomLeft)) of sound" }
+        let soundIsLost = s.hasPrefix("Could not write") || (roomLeft >= 60 && s.hasPrefix("No audio"))
+        if isRecording, roomWarning != nil, !saidIsProblem || (roomLeft < RecordingRoom.soon && !soundIsLost) { return roomLeft < 60 ? "Disk full" : "Room for \(lengthInWords(roomLeft)) of sound" }
         if s.contains("unsaved recording") || !messageIsProblem { return "Unsaved recordings…" }
         if s.hasPrefix("Microphone access denied") { return "Microphone access needed" }
         if s.hasPrefix("System audio needs permission") { return "System audio access needed" }
@@ -5988,6 +5999,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if s.hasPrefix("No audio is playing") { return "No audio playing" }
         if s.hasPrefix("Could not write") { return "Could not write recording" }
         if s.hasPrefix("Could not save") { return "Could not save recording" }
+        if s.contains(Self.slidesLeft) { return "No room for the slides" }
         if s.contains("stopped because the lid") { return "Recording stopped: lid closed" }
         if s.contains("stopped because the Mac went to sleep") { return "Recording stopped: Mac slept" }
         if s.hasPrefix("Could not start accurate pass") || s.hasPrefix("Accurate pass failed") {
@@ -6182,8 +6194,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Stop is still converting: wait for that, unless the Mac does not.
         let shutdown = why.map { ends.contains($0.typeCodeValue) || ends.contains($0.enumCodeValue) } == true
         if converting, !shutdown {
+            // Not .terminateLater: this runs inside that wait, which could then never end.
             quitsWhenSaved = true
-            return .terminateLater
+            return .terminateCancel
         }
         endRecording(shutdown ? .shutdown : .quit)
         return .terminateNow

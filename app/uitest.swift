@@ -435,6 +435,9 @@ extension App {
                 _ = try? quit.sendEvent(options: .noReply, timeout: 5)
                 RunLoop.current.run(until: Date().addingTimeInterval(20))
                 problems.append("Lectern did not quit")
+            case "quit-soon":
+                // Quits after so many ms, whatever Lectern is waiting for by then: `quit-soon 500`, then `stop`.
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(arg) ?? 100)) { NSApp.terminate(nil) }
             case "shell":
                 // Something that happens on the disk meanwhile: `shell mv Inbox away`.
                 let p = Process()
