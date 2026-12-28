@@ -3584,12 +3584,12 @@ def backfill_math(dry_run: bool) -> int:
     """Write math / math_spans onto transcripts that were finished before spoken maths became LaTeX.
 
     Leaves turns[].text, the Markdown, and the SRT as the spoken words. Skips `.fast.json`.
-    A lecture whose math_version is already current is left as it is.
+    A lecture that has them keeps them, also when the converter has changed since.
     """
     import math_latex
     n = 0
     for j, d in all_lectures():
-        if d.get("math_version") == math_latex.MATH_VERSION:
+        if (d.get("math_version") or 0) >= math_latex.KEPT_VERSION:
             continue
         try:
             math_latex.annotate_transcript(d)

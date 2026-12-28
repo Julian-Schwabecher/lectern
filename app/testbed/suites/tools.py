@@ -1328,7 +1328,9 @@ FORMULAS = {
 PRETTY = {   # how the app draws some of them
     "x cubed plus 2x squared minus 5x plus 1": "x³ + 2x² - 5x + 1", "e to the negative x": "e^(-x)", "two to the ten": "2¹⁰", "one over x squared": "1/x²",
     "f of a plus h minus f of a over h": "(f(a + h) - f(a))/h", "delta x over delta t": "Δx/Δt", "lambda equals h over p": "λ = h/p",
-    "the limit as x goes to zero of sine x over x": "lim_(x→0) of sin(x)/x", "x is greater than or equal to zero": "x ≥ 0", "cube root of eight": "³√8"}
+    "the limit as x goes to zero of sine x over x": "lim_(x→0) of sin(x)/x", "x is greater than or equal to zero": "x ≥ 0", "cube root of eight": "³√8",
+    "F equals m a": "F = m a", "the sum from i equals one to n of i squared": "∑_(i=1)ⁿ i²", "x equals 2 plus or minus the square root of 5": "x = 2 ± √5",
+    "minus b plus or minus the square root of b squared minus four a c over two a": "(-b ± √(b² - 4a c))/(2a)", "A equals pi r squared": "A = πr²"}
 PLAIN = """testing one two three|index zero one two|the exam is in room 101 at 2|chapter 3 section 4|Room 3 at 10|on page 45|in 2026|we get two
 there are two or three ways to do this|I plan to go to the store|let's go over the plan|a three by four matrix|I did this four times|ten times|twenty five percent
 she got an A minus on the test|see you at 3|the class is at 2 to 3|between 2 and 3|from 2 to 3|over the weekend|chapter four over the break|he scored nine out of ten
@@ -1364,16 +1366,46 @@ def plain_speech(box: Box):
     same([t["math"] for t in spoken(box, PLAIN) if "math" in t], [], "sentences changed")
 
 
-for name, phrases, known in (
-        ("numbers", {"we have 1 2 3": None, "on October 22 2026": None}, "numbers in digits said one after another without a comma are glued together on the Lectures page: October 22 2026 is shown as October 222026, chapters 3 4 as chapters 34"),
-        ("capitals", {"F equals m a": "$F = m a$", "E equals m c squared": "$E = m c^2$", "Plan A and plan B": None, "vitamin C is important": None},
-         "capital letters become small ones, in formulas (F = ma reads f = ma) and in plain speech (plan b, vitamin c)"),
-        ("everyday-words", {"three times a week": None, "log in to Quercus": None, "U of T students": None, "delta airlines": None, "C plus plus": None},
-         "everyday phrases are shown as maths: three times a week reads 3 · a week and U of T reads u(t); log in is only set in italics"),
-        ("sums-and-roots", {"x one plus x two": None, "the sum from i equals one to n of i squared": r"$\sum_{i = 1}^{n} i^2$",
-                            "minus b plus or minus the square root of b squared minus four a c over two a": r"$\frac{-b \pm \sqrt{b^2 - 4a c}}{2a}$"},
-         "sums, plus or minus and numbered variables come out as other formulas: x one plus x two is shown as x 1 + x two")):
-    @case("tools", f"maths-{name}", args=(phrases,), known=known)
+SAID = {   # what is written where the words can be taken for other maths than was meant. None: the words stay.
+    "numbers": {
+        "we have 1 2 3": None, "on October 22 2026": None, "chapters 3 4 and 5": None, "call 416 555 1234": None, "we have 1 2 3 plus 4": None,
+        "twenty five squared": None, "room 12 3 plus 4": None, "chapter 4 over the break": None, "we ran three times. Two of us won": None,
+        "it takes two hundred over five": None, "x equals two thirds": "$x$ equals two thirds", "x plus two hundred": "$x$ plus two hundred",
+        "x equals 2 point 5": "$x$ equals 2 point 5", "x equals 3 4 5": "$x$ equals 3 4 5", "10x squared": "$10x^2$", "2.5 x": "$2.5x$",
+        "x to the one half": r"$x^{\frac{1}{2}}$", "3 times 10 to the negative 5": r"$3 \cdot 10^{-5}$"},
+    "capitals": {
+        "F equals m a": "$F = m a$", "E equals m c squared": "$E = m c^2$", "Plan A and plan B": None, "vitamin C is important": None,
+        "V equals I R": "$V = I R$", "I equals V over R": r"$I = \frac{V}{R}$", "F of X equals 3": "$F(X) = 3$", "P of A": "$P(A)$", "Delta T equals 5": r"$\Delta T = 5$",
+        "X squared plus Y squared": "$X^2 + Y^2$", "F equals G m M over r squared": r"$F = \frac{G m M}{r^2}$", "the limit as N goes to infinity": r"$\lim_{N \to \infty}$",
+        "3X squared": "$3X^2$", "2F of x": "$2F(x)$", "vitamin c": None, "section B at 3": None, "the T cell": None, "3D printing on a 5G network": None, "a B plus student": None,
+        "she got an A minus 2 points off": None, "the U S economy": None, "my 401K": None},
+    "everyday-words": {
+        "three times a week": None, "log in to Quercus": None, "U of T students": None, "delta airlines": None, "C plus plus": None,
+        "five times a year on average": None, "four times a really good one": None, "three times I went": None, "my wife and I plus two kids": None, "u of t": None, "U of A": None,
+        "U of T plus Waterloo": None, "log three hours": None, "log a ticket": None, "the beta version": None, "omega three fatty acids": None, "a limit 5 to 10 people": None,
+        "two to the ten people who came": None, "from 3 to the second floor": None, "3 over 2 weeks": None, "a sample with n of 10": None, "quantity five": None,
+        "no one is less than 18": None, "five less than ten": None, "a 10 k run": None, "c plus plus": None, "building b at 3": None,
+        "b times a": r"$b \cdot a$", "b times a and then c": r"$b \cdot a$ and then $c$", "u of t equals 3t": "$u(t) = 3t$", "log x": r"$\log(x)$", "delta x": r"$\Delta x$",
+        "the angle theta": r"the angle $\theta$", "one is less than five": "$1 < 5$"},
+    "sums-and-roots": {
+        "x one plus x two": None, "the sum from i equals one to n of i squared": r"$\sum_{i = 1}^{n} i^2$",
+        "minus b plus or minus the square root of b squared minus four a c over two a": r"$\frac{-b \pm \sqrt{b^2 - 4a c}}{2a}$",
+        "x equals negative b plus or minus the square root of b squared minus 4 a c all over 2 a": r"$x = \frac{-b \pm \sqrt{b^2 - 4a c}}{2a}$",
+        "x equals 2 plus or minus the square root of 5": r"$x = 2 \pm \sqrt{5}$", "10 plus or minus 2": r"$10 \pm 2$", "plus or minus 5 percent": None, "f of x plus or minus h": None,
+        "x equals 3 plus or minus the square root of 2 plus 1": None, "x equals 2 plus or minus the square root of 5 over 3": None, "5 plus or minus 1 over 2": None,
+        "the sum from k equals 0 to infinity of x to the k": r"$\sum_{k = 0}^{\infty} x^k$", "s equals the sum from i equals one to n minus one of i": r"$s = \sum_{i = 1}^{n - 1} i$",
+        "the sum as i goes from one to n of i cubed": r"$\sum_{i = 1}^{n} i^3$", "the sum from i equals one to n of i plus one": None, "the sum from i equals one to n of a sub i": None,
+        "the product from i equals one to n of i": None, "the sum from monday to friday": None, "the sum of x plus y": "the sum of $x + y$",
+        "the integral from a to b of f of x": "the integral from a to b of $f(x)$", "the derivative with respect to x of x squared": "the derivative with respect to x of $x^2$",
+        "x one over y plus z": None, "x sub one plus x sub two": None, "x sub n plus one": None, "delta x one": None, "m one v one plus m two v two": None, "I one plus I two": None,
+        "f prime of x squared": None, "a d minus b c": "a d minus $b c$", "x one plus y squared": "x one plus $y^2$",
+        "the square root of x plus one": None, "the square root of k over m": None, "the square root of x plus the square root of y": r"$\sqrt{x} + \sqrt{y}$",
+        "one over the square root of two pi": None, "the square root of three over two": r"$\frac{\sqrt{3}}{2}$", "x plus one all over two": r"$\frac{x + 1}{2}$",
+        "x to the n minus one": None, "e to the x plus c": "$e^x + c$", "e to the i pi": r"$e^{i \pi}$", "e to the x squared": None,
+        "sine of omega t": r"$\sin(\omega t)$", "sine of 2 x": r"$\sin(2x)$", "A equals pi r squared": r"$A = \pi r^2$", "f of x y": None,
+        "the derivative of x squared equals 2x": "the derivative of $x^2$ equals $2x$"}}
+for name, phrases in SAID.items():
+    @case("tools", f"maths-{name}", args=(phrases,))
     def maths_wrong(box: Box, phrases):
         "What is shown as a formula is what was said; where that is not certain the words stay."
         same({t["text"]: t.get("math") for t in spoken(box, list(phrases))}, phrases, "the formulas")
@@ -1394,16 +1426,18 @@ def shown(box: Box, phrases: list) -> list:
 @case("tools", "maths-in-the-app")
 def maths_app(box: Box):
     "The app shows the same formulas for a transcript that has not been through the maths step yet as for one that has."
-    rows = shown(box, [*FORMULAS, *PLAIN])
+    unsure = {phrase: math for group in SAID.values() for phrase, math in group.items()}
+    rows = shown(box, [*FORMULAS, *PLAIN, *unsure])
     same([r for r in rows if r[1] != r[2]], [], "lines that differ, without and with the step")
     same([r[2] for r in rows if r[0] in PLAIN], PLAIN, "ordinary sentences")
+    same([r[2] for r in rows if unsure.get(r[0], "") is None], [p for p, math in unsure.items() if math is None], "sentences that are not certain")
     same({r[0]: r[2] for r in rows if r[0] in PRETTY}, PRETTY, "formulas on the page")
 
 
-for name, phrases, want, known in (
-        ("roots", ["the nth root of two"], [("the nth root of two", "ⁿ√2")], ""),
-        ("delta", ["two f of x plus delta x"], [("2f(x + Δx)", "2f(x + Δx)")], "where the app converts the maths itself (transcripts before the maths step, turns that kept the draft's text) two f of x plus delta x is shown as 2f(x + Deltax)")):
-    @case("tools", f"maths-in-the-app-{name}", args=(phrases, want), known=known)
+for name, phrases, want in (
+        ("roots", ["the nth root of two"], [("ⁿ√2", "ⁿ√2")]),
+        ("delta", ["two f of x plus delta x"], [("2f(x + Δx)", "2f(x + Δx)")])):
+    @case("tools", f"maths-in-the-app-{name}", args=(phrases, want))
     def maths_app_odd(box: Box, phrases, want):
         "What the app draws is the formula that was said, before and after the maths step."
         same([r[1:] for r in shown(box, phrases)], want, "what the app shows")
@@ -1411,7 +1445,9 @@ for name, phrases, want, known in (
 
 @case("tools", "maths-on-old-transcripts")
 def maths_backfill(box: Box):
-    "--math adds formulas to finished transcripts once, and takes away those an older version saw in plain words; drafts, damaged files and the readable page are left alone, and a dry run changes nothing."
+    "--math adds formulas to finished transcripts once, and takes away those an older version saw in plain words; drafts, damaged files and the readable page are left alone, and a dry run changes nothing. Formulas that a later version wrote stay, so that an update does not write every lecture again."
+    box.json("meetings/Transcripts/Calculus/2026-10-20 10.00 Calculus.json", {"class": "Calculus", "math_version": 2, "turns": [
+        {"text": "F equals m a", "math": "$f = m a$", "math_spans": [{"from": 0, "to": 4, "latex": "f = m a"}]}]})
     j = box.json(f"meetings/Transcripts/Calculus/{REC}.json", {"class": "Calculus", "math_version": 1, "turns": [
         {"speaker": "Instructor", "start": 0, "end": 1, "text": "So e to the x."}, {"text": "Go over it.", "math": r"$\frac{g}{i}$.", "math_spans": [{"from": 0, "to": 3, "latex": r"\frac{g}{i}"}]}]})
     for name, text in ((f"{REC}.md", "So e to the x."), (f"{REC}.fast.json", j.read_text()), ("broken.json", "{"), ("other.json", "[]")):
