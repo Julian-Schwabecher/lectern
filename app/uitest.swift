@@ -193,6 +193,7 @@ extension App {
             if self.isRecording { self.stop() }
             // stop() clears the recorder first, then converts and moves the file.
             if self.tempURL != nil, !timedOut { return }
+            if SoftenedCopies.working > 0, !timedOut { return }
             timer.invalidate()
             self.finishUItestFlow(audio: audio, out: out, sourceSeconds: sourceSeconds,
                                   elapsed: Date().timeIntervalSince(started), className: className)

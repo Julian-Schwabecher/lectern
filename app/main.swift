@@ -1834,6 +1834,7 @@ func installPipelineAgents(_ py: String, _ meetings: String) -> Bool {
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem!
     private var recorder: LectureRecorder?
+    private var keyWatcher: KeyWatcher?
     private var systemRecorder: SystemAudioRecorder?
     private var recordSource: RecordSource?
     /// Capture facts written beside the saved audio, then copied into the transcript JSON.
@@ -2122,7 +2123,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.refresh()
         }
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) {
-            LecternUpdates.shared.isRecording = { [weak self] in self.map { $0.isRecording || $0.converting || !$0.saving.isEmpty || $0.cutShort != nil } ?? false }
+            LecternUpdates.shared.isRecording = { [weak self] in self.map { $0.isRecording || $0.converting || !$0.saving.isEmpty || $0.cutShort != nil || SoftenedCopies.working > 0 } ?? false }
+            let launched = Date()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { SoftenedCopies.tidy(recordings: meetingsDir, launched: launched) }
             LecternUpdates.shared.start()
             AppIcon.start()   // the colour chosen in Settings
         }
@@ -2456,6 +2459,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let i = args.firstIndex(of: "--selftest-mic-input"), i + 1 < args.count {
             selftestMicInput(URL(fileURLWithPath: args[i + 1]))
             return
+        }
+        // `--selftest-key-clicks <folder>`: finds and turns down made-up typing. Needs no microphone and reads no keys.
+        if let i = args.firstIndex(of: "--selftest-key-clicks"), i + 1 < args.count {
+            let folder = URL(fileURLWithPath: args[i + 1])
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let problems = keyClickSelftestProblems(folder)
+            let result = problems.isEmpty ? "OK" : "FAILED: " + problems.joined(separator: "; ")
+            try? result.write(to: folder.appendingPathComponent("key-clicks-status.txt"), atomically: true, encoding: .utf8)
+            exit(problems.isEmpty ? 0 : 1)
         }
         // `--selftest-menubar <folder>`: what the menu bar shows idle and while a recording is drawn.
         if let i = args.firstIndex(of: "--selftest-menubar"), i + 1 < args.count {
@@ -5072,6 +5084,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if CommandLine.arguments.contains("--uitest-flow") { self.stop() }
                 }
                 try made.start()
+                keyWatcher = nil
                 recorder = made; recordSource = .microphone; tempURL = url; startedAt = Date(); status = ""; silentSeconds = 0
                 captureMode = "mic"
                 captureInputName = made.deviceName
@@ -5133,6 +5146,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             refresh()
             return
         }
+        keyWatcher = KeyClickPref.on ? KeyWatcher() : nil
+        keyWatcher?.start()
         recorder = r; recordSource = .microphone; tempURL = url; startedAt = Date(); status = ""; silentSeconds = 0
         captureMode = "mic"
         captureInputName = r.deviceName
@@ -5494,7 +5509,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Mode, input, bitrate, volume, and silent spans, for the transcript JSON.
-    private func writeCapture(beside audio: URL) {
+    private func writeCapture(beside audio: URL, softened: String? = nil) {
         var input: Any = NSNull()
         if captureMode == "mic", let name = captureInputName {
             input = [
@@ -5503,13 +5518,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 "automatic": captureAutomatic,
             ] as [String: Any]
         }
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             "mode": captureMode,
             "input": input,
             "bitrate": AudioPref.bitRate,
             "volume": captureVolume ?? NSNull(),
             "silent_spans": silentSpans.map { ["start": $0.start, "end": $0.end] },
         ]
+        if let softened { payload[SoftenedCopies.field] = softened }
         guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
         try? data.write(to: captureURL(for: audio), options: .atomic)
     }
@@ -5756,9 +5772,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         systemStartID = UUID()
         closeSilentSpan()
+        var keys: [Double] = [], softened: String?
         if let r = recorder {
             r.onStopped = nil
             r.stop()
+            let pressed = keyWatcher?.stop() ?? []
+            keyWatcher = nil
+            if KeyClickPref.on { keys = r.seconds(at: pressed) }
             recorder = nil
         }
         if let s = systemRecorder {
@@ -5785,13 +5805,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // An hour of sound takes seconds to convert, and more to copy to another disk. Within one disk it only gets
             // another name. What has to be copied waits for the next launch, which saves it by itself.
             if ending == .shutdown, !onSameVolume(tmp, saveDir) { throw ShuttingDown() }
-            let dest = try fileRecording(tmp, as: Self.fileName(kept), in: saveDir, convert: ending != .shutdown)
+            let dest = try fileRecording(tmp, as: Self.fileName(kept), in: saveDir, convert: ending != .shutdown) { sound in
+                // Its typing is softened in a copy after this. Not when Lectern is being quit: nobody would be left to do it.
+                if ending == .stop, !keys.isEmpty { softened = SoftenedCopies.take(sound) }
+                if softened == nil { try? FileManager.default.removeItem(at: sound) }
+            }
             if FileManager.default.fileExists(atPath: liveCopy(of: tmp).path) {
                 FileManager.default.createFile(atPath: savedMark(for: tmp).path, contents: Data())
             }
             writeMarks(beside: dest)
             writeSlot(kept.slot, notThisClass: kept.notThisClass, beside: dest, elsewhere: elsewhere)
-            writeCapture(beside: dest)
+            writeCapture(beside: dest, softened: softened)
             let whole = moveSlideDecks(from: tmp, to: dest)
             if !whole { appendLog("record: no room for the slides of \(dest.lastPathComponent)") }
             clearWorkFiles(of: tmp, ticket: kept, keeping: !whole)
@@ -5818,6 +5842,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         silentOpen = nil
         recordingSlot = nil
         if ending != .stop { recordingEvent = nil; return }
+        if let softened {
+            SoftenedCopies.make(softened, keys: keys) { [weak self] in self?.letUpdateInstall() }
+        }
         findUnsaved()
         recordingEvent = nil
         refresh()
@@ -5831,7 +5858,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Not while a recording is being saved, nor before the rest of a class was recorded or declined: the relaunch forgets that.
     private func letUpdateInstall() {
-        guard !isRecording, !converting, saving.isEmpty, cutShort == nil else { return }
+        guard !isRecording, !converting, saving.isEmpty, cutShort == nil, SoftenedCopies.working == 0 else { return }
         LecternUpdates.shared.recordingFinished()
     }
 

@@ -495,6 +495,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     private var listedDay: Date?
     private(set) var showingNotes = false
     private var player: AVAudioPlayer?
+    private var softenedURL: URL?   // the copy of this recording with the typing turned down
     private var playerURL: URL?
     private var tick: Timer?
     /// The page keeps the word being said in view until it is scrolled by hand.
@@ -1194,7 +1195,9 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         stopPlayback()
         playerURL = url
         let shownLength = clockStamp(duration ?? 0)
-        guard let url, let p = try? AVAudioPlayer(contentsOf: url) else {
+        softenedURL = url.flatMap { SoftenedCopies.url(for: $0) }
+        let softened = KeyClickPref.play ? softenedURL.flatMap { try? AVAudioPlayer(contentsOf: $0) } : nil
+        guard let url, let p = softened ?? (try? AVAudioPlayer(contentsOf: url)) else {
             header.play.isHidden = true
             header.timeline.time = nil
             header.time.stringValue = header.hasTimeline ? clockStamp(0) : ""
@@ -1326,7 +1329,25 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
             item.state = r == ReaderPref.rate ? .on : .off
             menu.addItem(item)
         }
+        if softenedURL != nil {
+            menu.addItem(.separator())
+            let item = NSMenuItem(title: "Soften My Typing", action: #selector(softenPicked), keyEquivalent: "")
+            item.target = self
+            item.state = KeyClickPref.play ? .on : .off
+            menu.addItem(item)
+        }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+    /// The other of the two, from the same moment on.
+    @objc private func softenPicked() {
+        KeyClickPref.play.toggle()
+        guard let player, let playerURL else { return }
+        let at = player.currentTime, playing = player.isPlaying, follow = following
+        preparePlayer(playerURL, duration: header.timeline.duration, keep: false)
+        self.player?.currentTime = at
+        if playing { togglePlay() }
+        following = follow
+        updateTime(scroll: false)
     }
     @objc private func ratePicked(_ sender: NSMenuItem) {
         guard let r = sender.representedObject as? Float else { return }

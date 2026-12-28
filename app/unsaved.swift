@@ -110,7 +110,9 @@ func savingCopy(of recording: URL) -> URL {
 
 /// Put the sound of a recording into `dir` as `stem`, with a number behind it when that name is taken. An m4a, or the
 /// sound as it was recorded when none can be made or `convert` is off. When this fails, the recording is where it was.
-func fileRecording(_ recording: URL, as stem: String, in dir: URL, convert: Bool = true) throws -> URL {
+/// `letGo` gets the sound as it was recorded once its m4a is in place, and has to take it out of the work folder.
+func fileRecording(_ recording: URL, as stem: String, in dir: URL, convert: Bool = true,
+                   letGo: (URL) -> Void = { try? FileManager.default.removeItem(at: $0) }) throws -> URL {
     let fm = FileManager.default
     try fm.createDirectory(at: dir, withIntermediateDirectories: true)
     var free = stem, n = 2
@@ -124,7 +126,7 @@ func fileRecording(_ recording: URL, as stem: String, in dir: URL, convert: Bool
             try cafToM4a(sound, m4a)
             guard soundSeconds(m4a) > soundSeconds(sound) - 2 else { throw CocoaError(.fileWriteUnknown) }
             try moveWhole(m4a, to: dest)
-            try? fm.removeItem(at: sound)
+            letGo(sound)
             return dest
         } catch {
             try? fm.removeItem(at: m4a)   // what a full disk left of it

@@ -392,3 +392,48 @@ def not_audio(box: Box):
     report = flow(box, sound, "--fast", ok=None)
     same(report["ok"], False, "the flow report")
     same([f for f in box.files(box.inbox) if f.endswith(".m4a")], [], "recordings saved")
+
+
+def typed(box: Box) -> tuple:
+    "A quiet tone with a loud click every half second, and a list of when macOS would have reported the keys."
+    import array, math, random, wave
+    rng, rate = random.Random(3), 48000
+    samples = [600 * math.sin(2 * math.pi * 200 * i / rate) + rng.uniform(-60, 60) for i in range(8 * rate)]
+    at = [1 + n / 2 for n in range(12)]
+    for t in at:
+        for i in range(720):
+            samples[int(t * rate) + i] += rng.uniform(-24000, 24000) * math.exp(-i / 180)
+    sound = box.root / "typing.wav"
+    with wave.open(str(sound), "wb") as w:
+        w.setparams((1, 2, rate, 0, "NONE", ""))
+        w.writeframes(array.array("h", [int(s) for s in samples]).tobytes())
+    return sound, at, box.write("keys.txt", "\n".join(str(t + rng.uniform(0.005, 0.06)) for t in at))
+
+
+@case("flow", "typing-is-softened")
+def softened(box: Box):
+    "With Soften my typing on, a second copy has the clicks turned down. The recording keeps them, and no key time is saved."
+    sound, at, keys = typed(box)
+    report = flow(box, sound, "--fast", "-softenTyping", "YES", LECTERN_TEST_KEYS=str(keys))
+    saved = box.inbox / report["saved"].rsplit("/", 1)[-1]
+    capture = load_json(saved.with_suffix(".capture.json"))
+    same(sorted(capture), ["bitrate", "input", "mode", "silent_spans", "softened", "volume"], "what the capture file says")
+    same(box.files(box.work / "Softened"), [capture["softened"] + ".m4a"], "files of the softened copy")
+    before, after = loudness(saved), loudness(box.work / "Softened" / (capture["softened"] + ".m4a"))
+    expect(abs(len(before) - len(after)) <= 1, f"the copy is {len(after) / 20} s long, the recording {len(before) / 20} s")
+    usual = sorted(before)[len(before) // 2]
+    for t in at:
+        i = round(t * 20)
+        expect(max(before[i - 1:i + 2]) > usual * 1.5, f"the recording lost its click at {t} s")
+        above = [max(levels[i - 1:i + 2]) / usual - 1 for levels in (before, after)]
+        expect(above[1] < above[0] * 0.35, f"the click at {t} s went from {above[0]:.2f} to only {above[1]:.2f} above the rest")
+    same([f for f in box.files(box.inbox) if f.endswith((".m4a", ".caf"))], [saved.name], "recordings in the Inbox")
+
+
+@case("flow", "typing-is-left-alone")
+def not_softened(box: Box):
+    "Without the setting there is no second copy, and nothing says when keys were pressed."
+    sound, _, keys = typed(box)
+    flow(box, sound, "--fast", LECTERN_TEST_KEYS=str(keys))
+    expect(not (box.work / "Softened").exists(), "a softened copy was made")
+    expect("softened" not in load_json(next(box.inbox.glob("*.capture.json"))), "the capture file names a copy")

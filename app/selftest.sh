@@ -1056,6 +1056,8 @@ check "menu bar: a running accurate pass is not a warning" \
 
 # Microphone input: AirPods must not beat this Mac's mic; a USB desk mic wins. No recording.
 mkdir -p "$OUT/mic-input"
+"$BIN" --selftest-key-clicks "$OUT/key-clicks"
+check "typing is turned down in a copy" "$(cat "$OUT/key-clicks/key-clicks-status.txt" 2>/dev/null)" "OK"
 "$BIN" --selftest-mic-input "$OUT/mic-input"
 check "mic input: ranking prefers the room mic over AirPods" \
   "$(cat "$OUT/mic-input/mic-input-status.txt" 2>/dev/null)" "OK"

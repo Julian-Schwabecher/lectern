@@ -25,7 +25,7 @@ PAGES = {
 }
 PANES = {   # of the Settings window
     "General": ["Show Lectern in the menu bar", "Advanced settings…", "Factory reset…", "Folders"],
-    "Recording": ["Input volume", "Quality", "Microphone mode", "Record reminder", "Edit naming scheme…"],
+    "Recording": ["Input volume", "Quality", "Microphone mode", "Soften my typing", "Record reminder", "Edit naming scheme…"],
     "Models": ["Recommended for this Mac", "Cohere Transcribe 2.0 Nano", "Cloud clients", "Draft marketplace"],
     "Dictionary": ["Calculus", "derivative", "Refresh from documents"],
     "Integrations": ["Drop an export here", "Canvas URL", "Access token"],
