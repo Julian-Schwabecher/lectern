@@ -190,7 +190,52 @@ private struct MathTok {
     let punct: String
 }
 
+/// Cuts the text at white space, and the punctuation off the end of each word. Every word of every lecture comes
+/// through here, so ASCII is scanned as bytes. A mark or another character can join the ASCII one beside it, so white
+/// space only cuts here when both its neighbours are ASCII. What is between two cuts and not ASCII is read by character.
 private func mathTokenize(_ text: String) -> [MathTok] {
+    var text = text
+    return text.withUTF8 { bytes in
+        var toks: [MathTok] = []
+        var from = 0, ascii = true
+        for i in 0...bytes.count {
+            if i < bytes.count {
+                guard mathIsAsciiSpace(bytes[i]), i == 0 || bytes[i - 1] < 0x80, i + 1 == bytes.count || bytes[i + 1] < 0x80 else {
+                    if bytes[i] >= 0x80 { ascii = false }
+                    continue
+                }
+            }
+            if from < i {
+                let part = UnsafeBufferPointer(rebasing: bytes[from..<i])
+                if ascii { toks.append(mathAsciiTok(part)) } else { toks += mathTokenizeByCharacter(String(decoding: part, as: UTF8.self)) }
+            }
+            from = i + 1
+            ascii = true
+        }
+        return toks
+    }
+}
+
+private func mathIsAsciiSpace(_ c: UInt8) -> Bool { c == 0x20 || (0x09...0x0D).contains(c) }
+
+private func mathIsAsciiPunct(_ c: UInt8) -> Bool {
+    switch Unicode.Scalar(c) {
+    case ".", ",", ";", ":", "!", "?": true
+    default: false
+    }
+}
+
+/// One word in ASCII, without white space.
+private func mathAsciiTok(_ part: UnsafeBufferPointer<UInt8>) -> MathTok {
+    var end = part.count
+    while end > 0, mathIsAsciiPunct(part[end - 1]) { end -= 1 }
+    let raw = String(decoding: part, as: UTF8.self)
+    let body = end == part.count ? raw : String(decoding: part[..<end], as: UTF8.self)
+    let capitals = part.contains { (0x41...0x5A).contains($0) }
+    return MathTok(raw: raw, word: capitals ? body.lowercased() : body, said: body, punct: String(decoding: part[end...], as: UTF8.self))
+}
+
+private func mathTokenizeByCharacter(_ text: String) -> [MathTok] {
     text.split(whereSeparator: \.isWhitespace).map { part in
         let raw = String(part)
         var body = raw
@@ -1347,51 +1392,53 @@ func mathNotation(_ latex: String, _ attrs: [NSAttributedString.Key: Any]) -> NS
     return out
 }
 
+/// The text cut at its `$...$`, in order. The dollar signs of a formula are left out, and one without a partner stays in the text.
+/// A mark or another character can join the dollar sign beside it, which is none then: such a text is read by character.
+private func mathStretches(_ text: String) -> [(text: String, isMath: Bool)] {
+    var text = text
+    let found: [(text: String, isMath: Bool)]? = text.withUTF8 { bytes in
+        var out: [(text: String, isMath: Bool)] = []
+        var from = 0
+        var open: Int?
+        func add(_ range: Range<Int>, isMath: Bool) {
+            out.append((String(decoding: UnsafeBufferPointer(rebasing: bytes[range]), as: UTF8.self), isMath))
+        }
+        for i in bytes.indices where bytes[i] == 0x24 {
+            guard i == 0 || bytes[i - 1] < 0x80, i + 1 == bytes.count || bytes[i + 1] < 0x80 else { return nil }
+            guard let start = open else { open = i; continue }
+            if from < start { add(from..<start, isMath: false) }
+            add(start + 1..<i, isMath: true)
+            from = i + 1
+            open = nil
+        }
+        if from < bytes.count { add(from..<bytes.count, isMath: false) }
+        return out
+    }
+    return found ?? mathStretchesByCharacter(text)
+}
+
+private func mathStretchesByCharacter(_ text: String) -> [(text: String, isMath: Bool)] {
+    var out: [(text: String, isMath: Bool)] = []
+    var from = text.startIndex
+    while let start = text[from...].firstIndex(of: "$"), let close = text[text.index(after: start)...].firstIndex(of: "$") {
+        if from < start { out.append((String(text[from..<start]), false)) }
+        out.append((String(text[text.index(after: start)..<close]), true))
+        from = text.index(after: close)
+    }
+    if from < text.endIndex { out.append((String(text[from...]), false)) }
+    return out
+}
+
 /// Replace `$...$` with readable notation. Dollar signs never remain.
 func renderMathInText(_ text: String) -> String {
-    var out = ""
-    var i = text.startIndex
-    while i < text.endIndex {
-        if text[i] == "$" {
-            let after = text.index(after: i)
-            if after < text.endIndex, let close = text[after...].firstIndex(of: "$") {
-                let latex = String(text[after..<close])
-                out += renderLatex(latex)
-                i = text.index(after: close)
-                continue
-            }
-        }
-        out.append(text[i])
-        i = text.index(after: i)
-    }
-    return out
+    mathStretches(text).map { $0.isMath ? renderLatex($0.text) : $0.text }.joined()
 }
 
 /// `$...$` rendered in italic, the rest in the surrounding body attributes.
 func appendRenderedMath(_ out: NSMutableAttributedString, _ text: String,
                         body: [NSAttributedString.Key: Any],
                         math: [NSAttributedString.Key: Any]) {
-    var i = text.startIndex
-    var plain = ""
-    func flushPlain() {
-        if !plain.isEmpty {
-            out.append(NSAttributedString(string: plain, attributes: body))
-            plain = ""
-        }
+    for part in mathStretches(text) {
+        out.append(part.isMath ? mathNotation(part.text, math) : NSAttributedString(string: part.text, attributes: body))
     }
-    while i < text.endIndex {
-        if text[i] == "$" {
-            let after = text.index(after: i)
-            if after < text.endIndex, let close = text[after...].firstIndex(of: "$") {
-                flushPlain()
-                let latex = String(text[after..<close])
-                out.append(mathNotation(latex, math))
-                i = text.index(after: close)
-                continue
-            }
-        }
-        plain.append(text[i])
-        i = text.index(after: i)
-    }
-    flushPlain()
 }

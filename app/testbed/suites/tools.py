@@ -1531,6 +1531,24 @@ for name, phrases, want in (
         same([r[1:] for r in shown(box, phrases)], want, "what the app shows")
 
 
+# The app reads ASCII as bytes and the rest by character. "\u0301" and "\u0600" join the space or the dollar sign beside them.
+ODD = {"X SQUARED!": "X²!", "x\r\nsquared": "x²", "x\u00a0squared": "x²", "x\u2009squared\u2026 Ünlü, y cubed.": "x squared\u2026 Ünlü, y³.",
+       "x \u0301squared": "x²", "so \u0600 x squared": "so \u0600 x squared", "\u201cx squared\u201d and y squared": "\u201cx squared\u201d and y²"}
+
+
+@case("tools", "maths-odd-characters")
+def maths_odd_characters(box: Box):
+    "Accents, curly quotes and other kinds of space end a word, a formula and a dollar sign in the app where a reader sees them end."
+    box.app("--selftest-transcript", box.json("odd.json", {"turns": [{"speaker": "Instructor", "start": i, "end": i + 1, "text": p} for i, p in enumerate(ODD)]}), box.out / "page.txt")
+    page = (box.out / "page.txt").read_bytes().decode().split("preview\t", 1)[1].split("\ncopy-partial", 1)[0]
+    same([turn.split("\t", 1)[1] for turn in page.split(" | ") if "\t" in turn], list(ODD.values()), "what the app shows")
+    for name, math in {"mark": "It costs $\u0301 5, $x^2$ is \u201c$y^3$\u201d", "none": "It costs $5, x^2"}.items():
+        box.json(f"meetings/Transcripts/Calculus/2026-01-05 Calculus \u2013 {name}.json", {"turns": [{"speaker": "Instructor", "start": 0, "end": 1, "text": "It costs", "math": math}]})
+    for query, want in {"5, x² is \u201cy³\u201d": ["mark"], "costs $5, x^2": ["none"]}.items():
+        box.app("--selftest-lecture-search", query, box.out / "search.txt")
+        same([line.rsplit(" ", 1)[-1] for line in (box.out / "search.txt").read_text().splitlines()], want, f"lectures found for {query!r}")
+
+
 @case("tools", "maths-on-old-transcripts")
 def maths_backfill(box: Box):
     "--math adds formulas to finished transcripts once, and takes away those an older version saw in plain words; drafts, damaged files and the readable page are left alone, and a dry run changes nothing. Formulas that a later version wrote stay, so that an update does not write every lecture again."
