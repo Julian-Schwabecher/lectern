@@ -1335,6 +1335,26 @@ def shown(box: Box, phrases: list) -> list:
     return list(zip(phrases, *lines))
 
 
+@case("tools", "word-being-said")
+def word_being_said(box: Box):
+    "The word marked while a lecture plays has its own time, also where the text and the list of words differ."
+    said = [{"text": w, "start": a, "end": b} for w, a, b in (
+        ("So", 1, 1.5), ("New York", 2, 3), ("is", 9, 9.5), ("big.", 10, 11), ("Really", 15, 16), ("big.", 18, 19))]
+    turns = [{"speaker": "Speaker 1", "start": 1, "end": 19, "text": text, "words": words} for text, words in (
+        ("So New York is big. Really big.", said),                          # one entry with two words
+        ("So New York is very big. Really big.", said),                     # a word nobody timed
+        ("so, New York is big. Really, big", said),                         # other commas and capitals
+        ("So New York is big. Really big.", [said[0], {"text": "um", "start": 1.6, "end": 1.8}, *said[1:]]),   # as many entries as words, but others
+        ("[unclear] So New York is big. Really big.", said),
+        ("[unclear] So New York is big. Really big.", [{"text": "[unclear]", "start": 0, "end": 1}, *said]))]
+    for t in turns:
+        (box.root / "sound.wav").write_bytes(b"x")
+        box.app("--selftest-transcript", box.json("said.json", {"audio": str(box.root / "sound.wav"), "turns": [t]}), box.out / "page.txt")
+        rows = [line.split("\t") for line in (box.out / "page.txt").read_text().splitlines() if line.startswith("playing\t")]
+        marked = {word.strip(".,").lower(): float(at) for _, at, word in rows if word not in ("[unclear]", "very")}
+        same(marked, {"so": 1, "new": 2, "york": 2.5, "is": 9, "really": 15, "big": 18}, f"when the words of {t['text']!r} are marked")
+
+
 @case("tools", "maths-in-the-app")
 def maths_app(box: Box):
     "The app shows the same formulas for a transcript that has not been through the maths step yet as for one that has."
