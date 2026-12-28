@@ -1018,22 +1018,52 @@ def slides_damaged(box: Box):
     same([m for _, m in mark(box, with_decks(box, *bad, pptx(box.root / "week 7.pptx", DECK)))[0]], MARKS, "the markers")
 
 
-@case("tools", "slides-cache-cut-short", known="a text cache of a deck that was written only halfway is never made again: that deck's lecture, or every lecture of the class for a course PDF, gets no slide markers until the cache file is deleted")
+@case("tools", "slides-cache-cut-short")
 def slides_cache(box: Box):
-    "When the stored text of a deck is damaged, it is read from the deck again."
+    "When the stored text of a deck is damaged, it is read from the deck again and stored whole; a good one is used as it is."
     j = with_decks(box, pptx(box.root / "week 7.pptx", DECK))
     mark(box, j)
-    [cache] = (box.caches / "meeting-transcriber-slides").glob("*.json")
-    cache.write_text(cache.read_text()[:50])
-    same([m for _, m in mark(box, j)[0]], MARKS, "the markers")
+    folder = box.caches / "meeting-transcriber-slides"
+    [cache] = folder.iterdir()
+    whole = cache.read_text()
+    for damaged in (whole[:50], "", "null", "{}", "[1, 2]", "[]"):
+        cache.write_text(damaged)
+        same([m for _, m in mark(box, j)[0]], MARKS, f"the markers after {damaged!r}")
+        same({p.name: p.read_text() for p in folder.iterdir()}, {cache.name: whole}, f"what is stored after {damaged!r}")
+    cache.write_text(whole.replace("Rolling without", "Stored without"))
+    expect("Stored without" in mark(box, j)[0][1][1], "a good cache was not used")
 
 
-@case("tools", "slides-pdf-failed-once", known="when pdftotext fails on a PDF once, the PDF counts as empty from then on")
+@case("tools", "slides-cache-refused")
+def slides_no_cache(box: Box):
+    "When the text of a deck cannot be stored, the lecture gets its markers all the same, and nothing half is left."
+    j, folder = with_decks(box, pptx(box.root / "week 7.pptx", DECK)), box.caches / "meeting-transcriber-slides"
+    folder.mkdir(parents=True)
+    folder.chmod(0o500)
+    try:
+        same([m for _, m in mark(box, j)[0]], MARKS, "the markers")
+        same(list(folder.iterdir()), [], "what is stored")
+    finally:
+        folder.chmod(0o700)
+
+
+@case("tools", "slides-pdf-failed-once")
 def slides_pdf_once(box: Box):
-    "A PDF that could not be read is tried again the next time."
+    "A PDF that could not be read is tried again the next time, also where an earlier version stored it as empty; one that was read is not."
     j = with_decks(box, box.write("week 7.pdf", "%PDF"))
-    same(mark(box, j, **pdftotext(box, code=1))[0], [], "markers while pdftotext fails")
-    same(len(mark(box, j, **pdftotext(box, SPIN, ROLL))[0]), 2, "markers once it works")
+    works, folder = pdftotext(box, SPIN, ROLL), box.caches / "meeting-transcriber-slides"
+    for earlier in (False, True):
+        same(mark(box, j, **pdftotext(box, code=1))[0], [], "markers while pdftotext fails")
+        same(box.files(folder) if folder.exists() else [], [], "what is stored of it")
+        if earlier:
+            box.python("import slides\nslides.CACHE.mkdir(parents=True, exist_ok=True)\n(slides.CACHE / f'{slides._cache_key(Path(sys.argv[1]))}.json').write_text('[]')\nout(1)",
+                       j.with_name(f"{j.stem}.slides") / "week 7.pdf")
+        pdftotext(box, SPIN, ROLL)
+        for _ in range(2):
+            same(len(mark(box, j, **works)[0]), 2, "markers once it works")
+        for f in folder.iterdir():
+            f.unlink()
+    same(len((box.home / "pdfs").read_text().splitlines()), 4, "times pdftotext ran")
 
 
 @case("tools", "slides-course-folder")
