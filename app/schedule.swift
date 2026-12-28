@@ -2139,7 +2139,44 @@ private func expandWeekly(start: Date, rule: String, zone: TimeZone?, from: Date
     return out
 }
 
-private func parseICS(_ text: String, from start: Date, nicknames: [Nickname], classes: [String: String], until lastDay: Date? = nil) -> [ClassSlot] {
+/// An event as the calendar has it. The dates of one that repeats depend on the weeks that are asked for.
+struct CalendarEvent {
+    var summary = "", location = "", status = "", rrule = "", uid = ""
+    var when: Date?, zone: TimeZone?, until: Date?
+    var ex: [Date] = []
+}
+
+private func calendarEvents(_ text: String) -> [CalendarEvent] {
+    var out: [CalendarEvent] = []
+    for part in unfoldICS(text).components(separatedBy: "BEGIN:VEVENT").dropFirst() {
+        // The reminder of an event has a title of its own.
+        let block = replace("(?s)BEGIN:VALARM.*?END:VALARM", in: part.components(separatedBy: "END:VEVENT").first ?? part)
+        var e = CalendarEvent()
+        for raw in block.split(separator: "\n") {
+            let p = splitICSProperty(String(raw))
+            switch p.key {
+            case "SUMMARY": e.summary = p.value
+            case "LOCATION": e.location = p.value.replacingOccurrences(of: "\\", with: "")
+            case "STATUS": e.status = p.value.uppercased()
+            case "DTSTART":
+                e.when = parseICSTime(p.value, tzid: p.params["TZID"])
+                e.zone = p.value.hasSuffix("Z") ? nil : p.params["TZID"].flatMap { TimeZone(identifier: $0) }
+            case "DTEND": e.until = parseICSTime(p.value, tzid: p.params["TZID"])
+            case "RRULE": e.rrule = p.value
+            case "UID": e.uid = p.value
+            case "EXDATE":
+                for piece in p.value.split(separator: ",") {
+                    if let d = parseICSTime(String(piece), tzid: p.params["TZID"]) { e.ex.append(d) }
+                }
+            default: break
+            }
+        }
+        out.append(e)
+    }
+    return out
+}
+
+private func parseICS(_ calendar: [CalendarEvent], from start: Date, nicknames: [Nickname], classes: [String: String], until lastDay: Date? = nil) -> [ClassSlot] {
     var out: [ClassSlot] = [], unsure: [Unsure] = []
     // A term has hundreds of lectures under a few titles, and reading a title takes many patterns.
     var read: [String: FoundMeeting?] = [:]
@@ -2151,49 +2188,24 @@ private func parseICS(_ text: String, from start: Date, nicknames: [Nickname], c
         return found
     }
     let events = vocabEvents()
-    for part in unfoldICS(text).components(separatedBy: "BEGIN:VEVENT").dropFirst() {
-        // The reminder of an event has a title of its own.
-        let block = replace("(?s)BEGIN:VALARM.*?END:VALARM", in: part.components(separatedBy: "END:VEVENT").first ?? part)
-        var summary = "", location = "", status = "", rrule = "", uid = ""
-        var when: Date?, zone: TimeZone?
-        var until: Date?
-        var ex: [Date] = []
-        for raw in block.split(separator: "\n") {
-            let p = splitICSProperty(String(raw))
-            switch p.key {
-            case "SUMMARY": summary = p.value
-            case "LOCATION": location = p.value.replacingOccurrences(of: "\\", with: "")
-            case "STATUS": status = p.value.uppercased()
-            case "DTSTART":
-                when = parseICSTime(p.value, tzid: p.params["TZID"])
-                zone = p.value.hasSuffix("Z") ? nil : p.params["TZID"].flatMap { TimeZone(identifier: $0) }
-            case "DTEND": until = parseICSTime(p.value, tzid: p.params["TZID"])
-            case "RRULE": rrule = p.value
-            case "UID": uid = p.value
-            case "EXDATE":
-                for piece in p.value.split(separator: ",") {
-                    if let d = parseICSTime(String(piece), tzid: p.params["TZID"]) { ex.append(d) }
-                }
-            default: break
-            }
-        }
+    for e in calendar {
         // A deadline in a Canvas feed ends when it starts.
-        guard status != "CANCELLED", let when, !uid.hasPrefix("event-assignment") else { continue }
-        let room = location.trimmingCharacters(in: .whitespaces)
+        guard e.status != "CANCELLED", let when = e.when, !e.uid.hasPrefix("event-assignment") else { continue }
+        let room = e.location.trimmingCharacters(in: .whitespaces)
         // ACORN titles are "CIV102H1 LEC0101": the course code and the section, not a vocab nickname.
-        if until != when, let m = classOf(summary, placed: !room.isEmpty) {
+        if e.until != when, let m = classOf(e.summary, placed: !room.isEmpty) {
             let before = out.count
-            let dates = rrule.isEmpty ? [when] : expandWeekly(start: when, rule: rrule, zone: zone, from: start, until: lastDay)
-            let length = until.map { $0.timeIntervalSince(when) }
-            for d in dates where !ex.contains(where: { abs($0.timeIntervalSince(d)) < 90 }) {
+            let dates = e.rrule.isEmpty ? [when] : expandWeekly(start: when, rule: e.rrule, zone: e.zone, from: start, until: lastDay)
+            let length = e.until.map { $0.timeIntervalSince(when) }
+            for d in dates where !e.ex.contains(where: { abs($0.timeIntervalSince(d)) < 90 }) {
                 let end = length.flatMap { $0 > 0 ? d.addingTimeInterval($0) : nil }
                 out.append(ClassSlot(start: d, course: m.course, kind: m.kind, room: room.isEmpty ? m.room : room, className: m.className, end: end))
             }
-            if !m.sure { unsure.append((m.course, when, !rrule.isEmpty, before..<out.count)) }
-        } else if let slot = eventSlot(start: when, title: summary, room: room, events: events) {
-            let dates = rrule.isEmpty ? [when] : expandWeekly(start: when, rule: rrule, zone: zone, from: start, until: nil)
-            let length = until.map { $0.timeIntervalSince(when) }
-            for d in dates where !ex.contains(where: { abs($0.timeIntervalSince(d)) < 90 }) {
+            if !m.sure { unsure.append((m.course, when, !e.rrule.isEmpty, before..<out.count)) }
+        } else if let slot = eventSlot(start: when, title: e.summary, room: room, events: events) {
+            let dates = e.rrule.isEmpty ? [when] : expandWeekly(start: when, rule: e.rrule, zone: e.zone, from: start, until: nil)
+            let length = e.until.map { $0.timeIntervalSince(when) }
+            for d in dates where !e.ex.contains(where: { abs($0.timeIntervalSince(d)) < 90 }) {
                 let end = length.flatMap { $0 > 0 ? d.addingTimeInterval($0) : nil }
                 out.append(ClassSlot(start: d, course: slot.course, kind: "event", room: room, className: slot.className, end: end))
             }
@@ -2775,10 +2787,28 @@ private func gridText(_ boxes: [OcrBox], _ image: CGImage?, _ classes: [String: 
     return fillMissingCourses(lines, classes: classes).joined(separator: "\n")
 }
 
+/// The text of a timetable, with what is the same in it for all weeks. A term is read two weeks at a time, and a calendar can have hundreds of events.
+/// Make one for each time a timetable is read and don't keep it: hours without a time zone are those of where the Mac is now.
+struct UploadedText {
+    let plain: String
+    /// nil when it is not a calendar.
+    let calendar: [CalendarEvent]?
+
+    init(_ text: String) {
+        var plain = normalizeSchedule(text)
+        if plain.range(of: #"<(?:html|body|p|br|div|table|tr|h[1-6])\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
+           !plain.contains("BEGIN:VEVENT") {
+            plain = stripHTML(plain)
+        }
+        self.plain = plain
+        calendar = plain.contains("BEGIN:VEVENT") ? calendarEvents(plain) : nil
+    }
+}
+
 /// Whatever the file held, as the classes to remind about in the 14 days from `start`, or through `lastDay` if that is sooner.
 /// A start of classes still ahead opens that window on the first day.
 func parseUploadedSchedule(_ text: String, from start: Date, nicknames: [Nickname], classes: [String: String], boxes: [OcrBox] = [], image: CGImage? = nil, until lastDay: Date? = nil, since firstDay: Date? = nil, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
-    parseUpload(text, grid: gridText(boxes, image, classes), from: start, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
+    parseUpload(UploadedText(text), grid: gridText(boxes, image, classes), from: start, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
 }
 
 /// "Fall 2026", "Semester 1", "2026/27": only a term, a week or a year. The repeated groups here and in `frameLine` take each part once (`++`), or a
@@ -2868,21 +2898,17 @@ private func withoutFrame(_ text: String) -> String {
     return (over.filter { !isFrame($0) || labels.contains(label($0)) } + list + lines[(last + 1)...].filter { !isFrame($0) || labels.contains(label($0)) }).joined(separator: "\n")
 }
 
-private func parseUpload(_ text: String, grid: String?, from start: Date, nicknames: [Nickname], classes: [String: String], until lastDay: Date?, since firstDay: Date?, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
+/// `parseUploadedSchedule` for a text that is read for more than one start.
+func parseUpload(_ text: UploadedText, grid: String? = nil, from start: Date, nicknames: [Nickname], classes: [String: String], until lastDay: Date? = nil, since firstDay: Date? = nil, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
     let start = scheduleAnchor(start, start: firstDay)
-    let body = normalizeSchedule(text)
     if let grid {
         let gridSlots = dedupe(inWindow(parseLoose(grid, from: start, nicknames: nicknames, classes: classes, until: lastDay), from: start, until: lastDay))
         if !gridSlots.isEmpty { return gridSlots }
     }
-    var plain = body
-    if plain.range(of: #"<(?:html|body|p|br|div|table|tr|h[1-6])\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
-       !plain.contains("BEGIN:VEVENT") {
-        plain = stripHTML(plain)
-    }
+    var plain = text.plain
     let parsed: [ClassSlot]
-    if plain.contains("BEGIN:VEVENT") {
-        parsed = parseICS(plain, from: start, nicknames: nicknames, classes: classes, until: lastDay)
+    if let calendar = text.calendar {
+        parsed = parseICS(calendar, from: start, nicknames: nicknames, classes: classes, until: lastDay)
     } else if let json = parseJSONSchedule(plain, from: start, nicknames: nicknames, classes: classes) {
         parsed = json
     } else if plain.contains("· class ·") {
@@ -2978,9 +3004,10 @@ private func hasOwnHours(_ text: String) -> Bool {
 
 /// The last lecture of a timetable that has none to come, if it was within half a year.
 func lastLecture(in text: String, before now: Date, nicknames: [Nickname], classes: [String: String]) -> Date? {
+    let text = UploadedText(text)
     for weeks in 1...13 {
         guard let from = localCalendar.date(byAdding: .day, value: -14 * weeks, to: now) else { return nil }
-        let dates = parseUploadedSchedule(text, from: from, nicknames: nicknames, classes: classes).filter { !$0.isEvent }.map(\.start)
+        let dates = parseUpload(text, from: from, nicknames: nicknames, classes: classes).filter { !$0.isEvent }.map(\.start)
         if let last = dates.max(), last < now { return last }
     }
     return nil
@@ -2989,9 +3016,9 @@ func lastLecture(in text: String, before now: Date, nicknames: [Nickname], class
 /// The days between which a lecture that was added by hand takes place: those of the timetable's own lectures. nil when these have no end
 /// within a year, as in a weekly timetable.
 func addedTerm(_ text: String, now: Date, nicknames: [Nickname], classes: [String: String]) -> (first: Date, last: Date)? {
-    let cal = localCalendar
+    let cal = localCalendar, text = UploadedText(text)
     func lectures(_ from: Date) -> [Date] {
-        parseUploadedSchedule(text, from: from, nicknames: nicknames, classes: classes).filter { !$0.isEvent }.map(\.start)
+        parseUpload(text, from: from, nicknames: nicknames, classes: classes).filter { !$0.isEvent }.map(\.start)
     }
     guard let year = cal.date(byAdding: .year, value: 1, to: now), lectures(year).isEmpty else { return nil }
     var days: [Date] = [], from = missedLookbackStart(now)
@@ -3007,11 +3034,11 @@ func addedTerm(_ text: String, now: Date, nicknames: [Nickname], classes: [Strin
 
 /// Classes for an upload. A dated term that has not entered the next 14 days is still found, so the import can open and the start
 /// can be set.
-func uploadedScheduleSlots(_ text: String, from start: Date, nicknames: [Nickname], classes: [String: String], boxes: [OcrBox] = [], image: CGImage? = nil, until lastDay: Date? = nil, since firstDay: Date? = nil, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
+func uploadedScheduleSlots(_ text: UploadedText, from start: Date, nicknames: [Nickname], classes: [String: String], boxes: [OcrBox] = [], image: CGImage? = nil, until lastDay: Date? = nil, since firstDay: Date? = nil, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
     firstSlots(text, grid: gridText(boxes, image, classes), from: start, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
 }
 
-private func firstSlots(_ text: String, grid: String?, from start: Date, nicknames: [Nickname], classes: [String: String], until lastDay: Date? = nil, since firstDay: Date? = nil, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
+private func firstSlots(_ text: UploadedText, grid: String?, from start: Date, nicknames: [Nickname], classes: [String: String], until lastDay: Date? = nil, since firstDay: Date? = nil, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
     let cal = localCalendar
     func read(_ day: Date, since firstDay: Date?) -> [ClassSlot] {
         parseUpload(text, grid: grid, from: day, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
@@ -3039,7 +3066,7 @@ private func firstSlots(_ text: String, grid: String?, from start: Date, nicknam
 /// text as it was. nil when there is no class in it. A large picture takes seconds, so call this off the main thread.
 func timetableText(_ text: String, boxes: [OcrBox], image: CGImage?, from start: Date, nicknames: [Nickname], classes: [String: String]) -> String? {
     let grid = gridText(boxes, image, classes), text = monthFirst(normalizeSchedule(text), on: start)
-    guard !firstSlots(text, grid: grid, from: start, nicknames: nicknames, classes: classes).isEmpty else { return nil }
+    guard !firstSlots(UploadedText(text), grid: grid, from: start, nicknames: nicknames, classes: classes).isEmpty else { return nil }
     if let grid, !parseLoose(grid, from: start, nicknames: nicknames, classes: classes).isEmpty { return grid }
     return text
 }

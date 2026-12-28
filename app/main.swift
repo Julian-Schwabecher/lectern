@@ -3045,10 +3045,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// The classes of an upload, with the corrections made on the lecture schedule: those to come, and those of this month and last month.
     private func classes(of up: StoredUpload, now: Date = Date()) -> (coming: [ClassSlot], past: [ClassSlot]) {
-        let nicks = vocabNicknames(), codes = vocabClasses()
+        let nicks = vocabNicknames(), codes = vocabClasses(), text = UploadedText(up.text)
         let first = up.startDate.flatMap(scheduleDay), last = up.endDate.flatMap(scheduleDay), corrections = up.corrections ?? []
-        return (uploadedScheduleSlots(up.text, from: now, nicknames: nicks, classes: codes, until: last, since: first, corrections: corrections),
-                uploadedPastSlots(up.text, now: now, nicknames: nicks, classes: codes, until: last, since: first, corrections: corrections))
+        return (uploadedScheduleSlots(text, from: now, nicknames: nicks, classes: codes, until: last, since: first, corrections: corrections),
+                uploadedPastSlots(text, now: now, nicknames: nicks, classes: codes, until: last, since: first, corrections: corrections))
     }
 
     private func applySchedule(_ s: [ClassSlot], source: String, past: [ClassSlot]? = nil) {
