@@ -125,7 +125,8 @@ ON_A_PAGE = {
 def lists_on_a_page(box: Box):
     "What stands around a pasted timetable changes nothing in it: a heading, a total, a margin, the foot and the head of a page in the middle."
     asked = [(title, text.split("\n")) for title, text, _ in samples("lists")]
-    read = [sorted(answer.split("\n")) for answer in readings(box, ["\n".join(put(lines)) for put in (list, *ON_A_PAGE.values()) for _, lines in asked])]
+    # One run for each page: all of them in one would come close to the limit on a slow Mac.
+    read = [sorted(answer.split("\n")) for put in (list, *ON_A_PAGE.values()) for answer in readings(box, ["\n".join(put(lines)) for _, lines in asked])]
     wrong = [f"{how}: {title}: {read[len(asked) * n + i]}, not {read[i]}" for n, how in enumerate(ON_A_PAGE, 1) for i, (title, _) in enumerate(asked)
              if read[len(asked) * n + i] != read[i]]
     expect(not wrong, f"{len(wrong)} timetables are read in another way on a page.\n" + "\n".join(wrong[:8]))
@@ -190,7 +191,7 @@ def lists_word_lists(box: Box):
 
 @case("parser", "lists-after-recordings", timeout=180)
 def lists_after_recordings(box: Box):
-    "The first recording of a class gives it a word list with its code. The timetable is read again then, and says the same, whether all classes have one or only some."
+    "The first recording of a class gives it a word list with its code. The timetable says the same when it is read again, whether all classes have one or only some."
     asked = [one for one in samples("lists") if "BEGIN:VEVENT" not in one[1]]   # in a calendar every event about a known class counts
     classes = [set(re.findall(r"(?m)^\S+ \S+ ([A-Z]+\d\w*)", "\n".join(want))) for _, _, want in asked]
 

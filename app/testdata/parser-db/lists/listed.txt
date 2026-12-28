@@ -572,3 +572,1047 @@ Chess
 -----
 MWF 9:00-9:50 Calculus @ Hall 1130
 TR 11:00-12:15 Physics @ Hall 1140
+=====
+## "TBA" for the times of two classes, each over a class of an unusual subject
+word lists: BUS212 = BUS212, Principles of Marketing
+BUS 212
+Principles of Marketing
+Tom Brown
+MW 1:00 PM - 2:15 PM
+MATH 151
+Calculus I
+TBA
+Tom Brown
+KIN 216
+Physical Fitness
+Jane Smith
+MWF 9:00 AM - 9:50 AM
+PSYC 101
+Introduction to Psychology
+TBA
+Maria Garcia
+EDUC 383
+Teaching and Learning
+Wei Chen
+TR 11:00 AM - 12:15 PM
+-----
+MW 13:00-14:15 BUS212
+MWF 9:00-9:50 KIN216
+TR 11:00-12:15 EDUC383
+=====
+## A name that ends in a sign, behind the code
+word lists: C++ = C++, Cpp
+CS 110 C++ MWF 9:00 AM - 9:50 AM Hall 1130
+-----
+MWF 9:00-9:50 CS110 [C++] @ Hall 1130
+=====
+## The number of a class under its name, over the day
+word lists: Chemistry = Chemistry
+Chemistry
+14774
+Mon
+10:00 AM - 10:50 AM
+-----
+M 10:00-10:50 Chemistry
+=====
+## "Up next" over a single class
+word lists: Calculus = Calculus, Calc
+Up next
+Monday 9:00 AM - 9:50 AM
+Calculus
+-----
+M 9:00-9:50 Calculus
+=====
+## A table with the code and the room behind each time
+word lists: Nursing Care = Nursing Care, Nursing
+Group Fitness	TR 10:00 AM - 10:50 AM	KIN 216	Hall 1130
+Nursing Care	MWF 9:00 AM - 9:50 AM	NUR 220	Hall 210
+-----
+MWF 9:00-9:50 NUR220 [Nursing Care] @ Hall 210
+TR 10:00-10:50 KIN216 @ Hall 1130
+=====
+## LEC0101 and LAB0101 under classes by their names
+word lists: Calculus = Calculus; Physics = Physics
+Calculus
+MWF 9:00 AM - 9:50 AM
+LEC0101
+Physics
+R 1:00 PM - 3:50 PM
+LAB0101
+-----
+MWF 9:00-9:50 Calculus
+=====
+## The credits under each time, and only the first class has a list
+word lists: Nursing Care = Nursing Care
+Nursing Care
+Smith 169
+MWF 8:00 AM - 8:50 AM
+3 credits
+Art Appreciation
+Boyd 442
+MW 1:00 PM - 2:15 PM
+3 credits
+-----
+MWF 8:00-8:50 Nursing Care @ Smith 169
+=====
+## The name of a class with a number behind it is another class
+word lists: Calculus = Calculus, Calc, MATH151
+Mon 9:00 AM - 9:50 AM Calculus Hall 1130
+Tue 9:00 AM - 9:50 AM Calculus II Hall 1140
+-----
+M 9:00-9:50 MATH151 [Calculus] @ Hall 1130
+=====
+## A name that begins like the one in the word list, in a table
+word lists: Business = Business
+MWF	9:00 AM - 9:50 AM	Business Law	Hall 1130
+TR	11:00 AM - 12:15 PM	Business	Hall 1140
+-----
+TR 11:00-12:15 Business @ Hall 1140
+=====
+## The same with sections
+word lists: Spanish = Spanish, SPAN101
+MWF 9:00 AM - 9:50 AM Spanish Literature 001
+TR 11:00 AM - 12:15 PM Spanish 001
+-----
+TR 11:00-12:15 SPAN101 [Spanish]
+=====
+## A room that is called like a class, behind the time
+word lists: Physics = Physics, PHYS110
+MWF 9:00 AM - 9:50 AM Physics 205
+MATH 151
+TR 11:00 AM - 12:15 PM Hall 1140
+PHYS 110
+-----
+MWF 9:00-9:50 MATH151 @ Physics 205
+TR 11:00-12:15 PHYS110 [Physics] @ Hall 1140
+=====
+## A Canvas course name with commas, and a word of it is the subject of another class
+word lists: MUS 110 = MUS 110, Music, Art, and Culture
+MWF 9:00 AM - 9:50 AM MUS 110 Hall 1130
+TR 11:00 AM - 12:15 PM ART 150 Hall 1140
+-----
+MWF 9:00-9:50 MUS110 [MUS 110] @ Hall 1130
+TR 11:00-12:15 ART150 @ Hall 1140
+=====
+## The kind under each name, and the first class has no list
+word lists: Calculus = Calculus, MATH151
+English
+Lecture
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+
+Calculus
+Lecture
+TR 11:00 AM - 12:15 PM
+Hall 1140
+-----
+TR 11:00-12:15 MATH151 [Calculus] @ Hall 1140
+=====
+## Names with a section as a number, and only the first has a list
+word lists: Psychology = Psychology, PSYC100
+Psychology 001
+Hall 1130
+TR 11:00 AM - 12:15 PM
+Art 002
+Hall 1140
+MW 1:00 PM - 2:15 PM
+-----
+TR 11:00-12:15 PSYC100 [Psychology] @ Hall 1130
+=====
+## A name over a list whose times come first, rooms written like codes
+word lists: Calculus = Calculus, MATH151; Physics = Physics, PHYS110
+Jane Doe
+MWF 9:00 AM - 9:50 AM SCI 205
+Calculus
+TR 11:00 AM - 12:15 PM HUM 114
+Physics
+-----
+MWF 9:00-9:50 MATH151 [Calculus] @ SCI 205
+TR 11:00-12:15 PHYS110 [Physics] @ HUM 114
+=====
+## The credits between the name of a class and its time
+word lists: CS101 = CS101, Intro to Computing
+Intro to Computing
+3.0
+MWF 9:00 AM - 9:50 AM
+-----
+MWF 9:00-9:50 CS101
+=====
+## Work over a class with its title under its code
+word lists: BIOL110 = BIOL110, Cell Biology
+Work
+Th 5:00 PM - 6:00 PM
+BIOL 110
+Cell Biology
+TR 11:00 AM - 12:15 PM
+SCI 210
+-----
+TR 11:00-12:15 BIOL110 @ SCI 210
+=====
+## LEC0101 and TUT0101 under the times of a class by its name
+word lists: Calculus = Calculus
+Calculus
+MWF 9:00 AM - 9:50 AM
+LEC0101
+R 1:00 PM - 1:50 PM
+TUT0101
+-----
+MWF 9:00-9:50 Calculus
+=====
+## The credits and the room under each name, and only the first class has a list
+word lists: Calculus = Calculus
+Calculus
+3 credits
+SCI 205
+MWF 9:00 AM - 9:50 AM
+Chemistry
+4 credits
+SCI 206
+TR 9:30 AM - 10:45 AM
+-----
+MWF 9:00-9:50 Calculus @ SCI 205
+=====
+## The same with sections
+word lists: Calculus = Calculus
+Calculus
+101
+SCI 205
+MWF 9:00 AM - 9:50 AM
+Chemistry
+102
+SCI 206
+TR 9:30 AM - 10:45 AM
+-----
+MWF 9:00-9:50 Calculus @ SCI 205
+=====
+## The credits under each name, and only the second class has a list
+word lists: Calculus = Calculus
+English
+3 credits
+MWF 9:00 AM - 9:50 AM
+Calculus
+4 credits
+TR 11:00 AM - 12:15 PM
+Chemistry
+4 credits
+MW 1:00 PM - 2:15 PM
+-----
+TR 11:00-12:15 Calculus
+=====
+## The time first, and each class sits in a building that is called like the other's subject
+word lists: CHEM121 = CHEM121, General Chemistry; BUS212 = BUS212, Principles of Marketing
+Tue 1:00 PM - 2:15 PM
+General Chemistry
+Business Building 101
+Mo We Fr 3:30 PM - 4:45 PM
+Principles of Marketing
+Chemistry Building 205
+-----
+T 13:00-14:15 CHEM121 @ ?
+MWF 15:30-16:45 BUS212 @ ?
+=====
+## The same, and one of the buildings is called like a class of the list
+word lists: MUS105 = MUS105, Music Theory; EDUC383 = EDUC383, Teaching and Learning; PSYC101 = PSYC101, Introduction to Psychology; Physics = Physics
+Fr 11:00 AM - 12:15 PM
+Music Theory
+HUM 110
+
+Mo We 1:00 PM - 2:15 PM
+Teaching and Learning
+Education Building 1130
+
+Tue 3:30 PM - 4:45 PM
+Introduction to Psychology
+Psychology Building 306
+-----
+F 11:00-12:15 MUS105 @ ?
+MW 13:00-14:15 EDUC383 @ ?
+T 15:30-16:45 PSYC101 @ ?
+=====
+## The section behind the title, over such a building
+word lists: LAW201 = LAW201, Business Law; MATH151 = MATH151, Calculus I
+F 11:00 AM - 12:15 PM
+Business Law Section 001
+Statistics Building 101
+
+MWF 3:30 PM - 4:45 PM
+Calculus I Section 001
+Law Building 110
+-----
+F 11:00-12:15 LAW201 @ ?
+MWF 15:30-16:45 MATH151 @ ?
+=====
+## The section as a number under the title, over such a building
+word lists: LAW201 = LAW201, Business Law; CHEM121 = CHEM121, General Chemistry
+TR 3:30 PM - 4:45 PM
+Business Law
+001
+Chemistry Building 1130
+T 11:00 AM - 12:15 PM
+General Chemistry
+002
+Education Building 110
+-----
+TR 15:30-16:45 LAW201 @ ?
+T 11:00-12:15 CHEM121 @ ?
+=====
+## Such a building behind the title, all on one line
+word lists: KIN216 = KIN216, Physical Fitness; EDUC383 = EDUC383, Teaching and Learning
+Mo We Fr 10:00 AM - 10:50 AM Physical Fitness Education Building 110
+MoWeFr 1:00 PM - 2:15 PM Teaching and Learning Kinesiology Building 101
+-----
+MWF 10:00-10:50 KIN216 @ ?
+MWF 13:00-14:15 EDUC383 @ ?
+=====
+## Such a building under the name, and a class that only begins like one with a list
+word lists: Calculus = Calculus; Business = Business; Teaching and Learning = Teaching and Learning, EDUC383
+Calculus
+Science Hall 205
+MWF 9:00 AM - 9:50 AM
+Business Law
+Hall 1130
+TR 11:00 AM - 12:15 PM
+Teaching and Learning
+Education Building 1130
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 Calculus @ ?
+MW 14:00-15:15 EDUC383 [Teaching and Learning] @ ?
+=====
+## The same on one line, the time first
+word lists: Calculus = Calculus; Business = Business
+MWF 9:00 AM - 9:50 AM Calculus Science Hall 205
+TR 11:00 AM - 12:15 PM Business Law Hall 1130
+-----
+MWF 9:00-9:50 Calculus @ ?
+=====
+## The time first, then the title, "LEC 001" and a room in one piece, and only one class has a list
+word lists: STAT201 = STAT201, Statistics; Art = Art
+T 3:30 PM - 4:45 PM
+Statistics
+LEC 001
+LIB306
+MW 10:00 AM - 10:50 AM
+Academic Writing
+LEC 002
+LIB101
+F 9:00 AM - 9:50 AM
+Mechanics
+LEC 003
+LIB205
+-----
+T 15:30-16:45 STAT201 @ ?
+=====
+## A title that begins like a place, where only one class has a list
+word lists: BUS101 = BUS101, Business
+EDUC 383
+Teaching
+MWF
+9:00 AM - 9:50 AM
+KIN 216
+Theater Appreciation
+TR
+11:00 AM - 12:15 PM
+BUS 101
+Business
+MW
+1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 EDUC383
+TR 11:00-12:15 KIN216
+MW 13:00-14:15 BUS101
+=====
+## The room behind the name in a field of its own, also as a number alone
+word lists: Calculus = Calculus, Calc, MATH151; Organic Chemistry = Orgo, Organic Chemistry, CHEM241; Physics = Physics; World History = World History
+MWF 8:00-9:15	Calculus	2nd Floor
+Tue 10:30-11:45	Orgo	205
+Wed 9:00-9:50	Physics	1234
+Thu 9:00-9:50	World History	205 Olin
+-----
+MWF 8:00-9:15 MATH151 [Calculus] @ ?
+T 10:30-11:45 CHEM241 [Organic Chemistry] @ ?
+W 9:00-9:50 Physics @ ?
+R 9:00-9:50 World History @ ?
+=====
+## The number of a room behind the name: "2nd Floor", "#205", "E1-001", "12-204"
+word lists: Calculus = Calculus, Calc, MATH151; Organic Chemistry = Orgo, Organic Chemistry, CHEM241; Physics = Physics; World History = World History
+MWF 8:00-9:15 Calculus 2nd Floor
+Tue 10:30-11:45 Orgo #205
+Wed 9:00-9:50 Physics E1-001
+Thu 9:00-9:50 World History 24 Hour Room
+Fri 9:00-9:50 Organic Chemistry 12-204
+-----
+MWF 8:00-9:15 MATH151 [Calculus] @ ?
+T 10:30-11:45 CHEM241 [Organic Chemistry] @ ?
+W 9:00-9:50 Physics @ ?
+R 9:00-9:50 World History @ ?
+F 9:00-9:50 CHEM241 [Organic Chemistry] @ ?
+=====
+## "LEC0002" and its title under a class that has its room over its time
+word lists: BIOL380 = BIOL380, Cell Biology
+My Schedule
+BIOL380
+LEC0001
+Cell Biology
+TR 9:00 AM - 9:50 AM
+HLTH223
+LEC0002
+Public Health
+TECH 258
+MW 11:00 AM - 12:15 PM
+Total credits: 15
+-----
+MW 11:00-12:15 HLTH223 @ TECH 258
+TR 9:00-9:50 BIOL380
+=====
+## The same with a tutorial for each class, and rooms over some times
+word lists: GEC356 = GEC356
+My Schedule
+GEC356
+LEC0001
+TTh
+9:00 AM - 9:50 AM
+TUT0002
+SCI 135
+Wednesday
+11:00 AM - 12:15 PM
+LIN238
+LEC0001
+HUM 361
+TTh
+2:30 PM - 3:20 PM
+TUT0002
+MoWeFr
+8:00 AM - 8:50 AM
+-----
+TR 9:00-9:50 GEC356
+TR 14:30-15:20 LIN238 @ HUM 361
+=====
+## "World History" is a title and nobody's name: "HUM 338" lacks one, so it is a room
+word lists: HIST136 = HIST136, World History; KIN190 = KIN190, Physical Fitness
+KIN 190
+Physical Fitness
+Tutorial
+Tue 4:00 PM - 4:50 PM
+Wei Chen
+Lecture
+TTh 2:30 PM - 3:20 PM
+Wei Chen
+HIST 136
+World History
+Tutorial
+MWF 10:00 AM - 10:50 AM
+Tom Brown
+HUM 338
+Lecture
+Mon, Wed 11:00 AM - 12:15 PM
+Tom Brown
+HUM 192
+-----
+MW 11:00-12:15 HIST136 @ HUM 192
+TR 14:30-15:20 KIN190
+=====
+## "Garcia, Maria" under a room is no title
+word lists: ACCT227 = ACCT227, Financial Accounting; GEC275 = GEC275, Media and Society; PSYC171 = PSYC171, Introduction to Psychology
+ACCT 227
+Financial Accounting
+Tutorial
+Fri 9:00 AM - 9:50 AM
+Chen, Wei
+Lecture
+Wednesday 10:00 AM - 10:50 AM
+Chen, Wei
+PSYC 171
+Introduction to Psychology
+Tutorial
+Tue, Thu 4:00 PM - 4:50 PM
+Brown, Tom
+Lecture
+TuTh 8:00 AM - 8:50 AM
+Brown, Tom
+GEC 275
+Media and Society
+Tutorial
+MW 2:30 PM - 3:20 PM
+Olin 382
+Garcia, Maria
+Lecture
+Tue, Thu 1:00 PM - 2:15 PM
+Keller 197
+Garcia, Maria
+-----
+TR 8:00-8:50 PSYC171
+TR 13:00-14:15 GEC275 @ Keller 197
+W 10:00-10:50 ACCT227
+=====
+## The second time of a class has somebody else, who stands over its room
+word lists: CHEM329 = CHEM329, General Chemistry; HIST230 = HIST230, World History; MATH276 = MATH276, Calculus I
+CHEM 329
+General Chemistry
+Jane Smith
+TECH 193
+MWF 4:00 PM - 4:50 PM
+Maria Garcia
+TECH 368
+Mon, Wed 11:00 AM - 12:15 PM
+HIST 230
+World History
+Tom Brown
+F 8:00 AM - 8:50 AM
+MATH 276
+Calculus I
+Wei Chen
+SCI 264
+MW 5:00 PM - 5:50 PM
+-----
+MW 11:00-12:15 CHEM329 @ TECH 368
+MWF 16:00-16:50 CHEM329 @ TECH 193
+MW 17:00-17:50 MATH276 @ SCI 264
+F 8:00-8:50 HIST230
+=====
+## The days behind the hours, over a class that is called by its title
+word lists: Fashion Merchandising = Fashion Merchandising; General Chemistry = General Chemistry
+9:00 AM - 9:50 AM Monday, Wednesday, Friday
+Fashion Merchandising
+Prof. Chen
+Room 304
+8:00 AM - 9:15 AM Tuesday, Thursday
+General Chemistry
+Prof. Garcia
+Room 312
+-----
+MWF 9:00-9:50 Fashion Merchandising @ Room 304
+TR 8:00-9:15 General Chemistry @ Room 312
+=====
+## The same with each class in one line
+word lists: Music Theory = Music Theory; Calculus = Calculus
+9:00 AM - 9:50 AM Monday, Wednesday, Friday Music Theory Olin Hall 210
+11:00 AM - 12:15 PM Tue/Thu Calculus Boyd Hall 110
+-----
+MWF 9:00-9:50 Music Theory @ ?
+TR 11:00-12:15 Calculus @ ?
+=====
+## Its title first, and the days behind the hours
+word lists: Music Theory = Music Theory; Calculus = Calculus
+Music Theory 9:00 AM - 9:50 AM Monday, Wednesday, Friday Olin Hall 210
+Calculus 11:00 AM - 12:15 PM Tue/Thu Boyd Hall 110
+-----
+MWF 9:00-9:50 Music Theory @ ?
+TR 11:00-12:15 Calculus @ ?
+=====
+## Mon/Wed/Fri, and Tuesdays and Thursdays, under titles
+word lists: General Chemistry = General Chemistry; World History = World History
+General Chemistry
+Mon/Wed/Fri 12:00 PM - 12:50 PM
+Olin Hall 210
+World History
+Tuesdays and Thursdays 9:30 AM - 10:45 AM
+Boyd Hall 110
+-----
+MWF 12:00-12:50 General Chemistry @ ?
+TR 9:30-10:45 World History @ ?
+=====
+## The same with a word list for the first class only
+word lists: General Chemistry = General Chemistry
+General Chemistry
+Mon/Wed/Fri 12:00 PM - 12:50 PM
+Olin Hall 210
+World History
+Tuesdays and Thursdays 9:30 AM - 10:45 AM
+Boyd Hall 110
+-----
+MWF 12:00-12:50 General Chemistry @ ?
+=====
+## Titles under groups of days, a room over each time, and a word list for one class
+word lists: Calculus II = Calculus II
+Mon/Wed/Fri
+Calculus II
+Olin 205
+10:00 AM - 10:50 AM
+Tue/Thu
+Organic Chemistry
+Olin 210
+6:00 PM - 8:45 PM
+-----
+MWF 10:00-10:50 Calculus II @ Olin 205
+=====
+## The same with three classes, and the word list is for the second
+word lists: Calculus II = Calculus II
+Mon/Wed/Fri
+World Religions
+Keller Hall 210
+3:30 PM - 4:45 PM
+
+Calculus II
+Olin 205
+10:00 AM - 10:50 AM
+
+Tue/Thu
+Organic Chemistry
+Olin 205
+6:00 PM - 8:45 PM
+-----
+MWF 10:00-10:50 Calculus II @ Olin 205
+=====
+## Titles only, a room over each time, and a word list for the first class
+word lists: Calculus II = Calculus II
+Calculus II
+Olin 205
+MWF 10:00 AM - 10:50 AM
+Organic Chemistry
+Olin 210
+TR 6:00 PM - 8:45 PM
+-----
+MWF 10:00-10:50 Calculus II @ Olin 205
+=====
+## A last class that is held on the web, and only its title has a word list
+word lists: General Chemistry = General Chemistry
+MATH 151
+Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205
+CHEM 121 WEB
+General Chemistry
+Online
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+=====
+## Rooms like 12-204 under titles
+word lists: Nursing Practice = Nursing Practice; Health Assessment = Health Assessment
+Nursing Practice
+12-204
+MWF 9:00 AM - 9:50 AM
+Health Assessment
+12-210
+TR 9:30 AM - 10:45 AM
+-----
+MWF 9:00-9:50 Nursing Practice @ ?
+TR 9:30-10:45 Health Assessment @ ?
+=====
+## Seats under each room of classes that are called by their titles
+word lists: Nursing Practice = Nursing Practice; Health Assessment = Health Assessment
+Nursing Practice
+MWF 9:00 AM - 9:50 AM
+Room 204
+Seats: 12/40
+Health Assessment
+TR 9:30 AM - 10:45 AM
+Room 210
+Seats: 8/40
+-----
+MWF 9:00-9:50 Nursing Practice @ Room 204
+TR 9:30-10:45 Health Assessment @ Room 210
+=====
+## A list with the title of the first class, and a code over the title of the second
+word lists: Microeconomics = Microeconomics
+ECON 231
+Microeconomics
+MW 10:00 AM - 10:50 AM
+PAX 396
+Peace Studies
+TR 11:00 AM - 12:15 PM
+-----
+MW 10:00-10:50 Microeconomics
+TR 11:00-12:15 PAX396
+=====
+## The same with a room under each time
+word lists: Microeconomics = Microeconomics
+ECON 231
+Microeconomics
+MW 10:00 AM - 10:50 AM
+SCI 205
+PAX 396
+Peace Studies
+TR 11:00 AM - 12:15 PM
+SCI 210
+-----
+MW 10:00-10:50 Microeconomics @ SCI 205
+TR 11:00-12:15 PAX396 @ SCI 210
+=====
+## The same with the days behind the hours, and 001 over them
+word lists: Microeconomics = Microeconomics
+ECON 231
+Microeconomics
+001
+10:00 AM - 10:50 AM Monday, Wednesday
+PAX 396
+Peace Studies
+002
+11:00 AM - 12:15 PM Tuesday, Thursday
+-----
+MW 10:00-10:50 Microeconomics
+TR 11:00-12:15 PAX396
+=====
+## A list with the title of the first of three classes, and no rooms
+word lists: Calculus I = Calculus I
+MATH 151
+Calculus I
+MWF 9:00 AM - 9:50 AM
+KIN 216
+Motor Learning
+TR 11:00 AM - 12:15 PM
+CHEM 121
+General Chemistry
+MW 2:00 PM - 3:15 PM
+-----
+MWF 9:00-9:50 Calculus I
+TR 11:00-12:15 KIN216
+MW 14:00-15:15 CHEM121
+=====
+## A list with the title of the first of two classes, and who teaches under each time
+word lists: Calculus I = Calculus I
+MATH 151
+Calculus I
+MWF 9:00 AM - 9:50 AM
+Prof. Chen
+KIN 216
+Motor Learning
+TR 11:00 AM - 12:15 PM
+Prof. Smith
+-----
+MWF 9:00-9:50 Calculus I
+TR 11:00-12:15 KIN216
+=====
+## The hours over the days, who teaches under them, and a list with one title
+word lists: Consumer Behavior = Consumer Behavior
+MKTM 193
+Consumer Behavior
+6:00 PM-8:45 PM
+MoWeFr
+Lee Park
+THTR 206
+Introduction to Theatre
+6:00 PM-8:45 PM
+Tu
+Jane Smith
+ACCY 353
+Cost Accounting
+9:00 AM-9:50 AM
+MoWe
+Priya Nair
+-----
+MWF 18:00-20:45 Consumer Behavior
+T 18:00-20:45 THTR206
+MW 9:00-9:50 ACCY353
+=====
+## The number of each class under its room in one piece, and a list with one title
+word lists: Motor Learning = Motor Learning
+HIST 280
+World History
+Mon, Wed, Fri 10:00 AM-10:50 AM
+LIB399
+Class Number: 27797
+KIN 306
+Motor Learning
+Fri 10:00 AM-10:50 AM
+EDUC331
+Class Number: 17413
+PSYC 320
+Social Psychology
+Tue 4:00 PM-5:15 PM
+SCI139
+Class Number: 26814
+-----
+MWF 10:00-10:50 HIST280 @ ?
+F 10:00-10:50 Motor Learning @ ?
+T 16:00-17:15 PSYC320 @ ?
+=====
+## A class by its title only, and its number between the title and the time
+word lists: Motor Learning = Motor Learning; Nursing Ethics = Nursing Ethics
+Motor Learning
+Class Number: 17413
+Fri 10:00 AM-10:50 AM
+Hall 1130
+Nursing Ethics
+CRN: 26814
+Tue 4:00 PM-5:15 PM
+Hall 205
+-----
+F 10:00-10:50 Motor Learning @ Hall 1130
+T 16:00-17:15 Nursing Ethics @ Hall 205
+=====
+## The title over each code, with Enrolled and a number under it, and a list for the first title
+word lists: Teaching and Learning = Teaching and Learning
+Teaching and Learning
+EDUC 105
+Enrolled
+14620
+Hall 30
+TuTh 11:00 AM-12:15 PM
+Animal Anatomy
+VET 201
+Enrolled
+14657
+Hall 40
+TuTh 8:00 AM-9:15 AM
+Public Speaking
+RHET 110
+Enrolled
+14694
+Hall 60
+TuTh 3:30 PM-4:45 PM
+-----
+TR 11:00-12:15 Teaching and Learning @ Hall 30
+TR 8:00-9:15 VET201 @ Hall 40
+TR 15:30-16:45 RHET110 @ Hall 60
+=====
+## The title over each code, one class online, and a list for the first title
+word lists: Motor Learning = Motor Learning
+Motor Learning
+KIN 216
+F 9:00 AM-9:50 AM
+Prof. Garcia
+Online
+Nursing Ethics
+NUR 310
+F 1:00 PM-2:15 PM
+Prof. Fischer
+Hall 1130
+-----
+F 9:00-9:50 Motor Learning
+F 13:00-14:15 NUR310 @ Hall 1130
+=====
+## The title over each code, no rooms, one subject that this knows, and a list for the first title
+word lists: Peace Studies = Peace Studies
+Peace Studies
+PAX 464
+Mon, Wed, Fri 2:30 PM - 3:45 PM
+Prof. Nair
+World History
+HIST 180
+Fri 4:00 PM - 5:15 PM
+Prof. Smith
+Cost Accounting
+ACCY 230
+Mon, Wed 1:00 PM - 2:15 PM
+Prof. Chen
+-----
+MWF 14:30-15:45 Peace Studies
+F 16:00-17:15 HIST180
+MW 13:00-14:15 ACCY230
+=====
+## The title over each code, the credits under it, and a list for the first title
+word lists: Peace Studies = Peace Studies
+Peace Studies
+PAX 464
+3 credits
+Mon, Wed, Fri 2:30 PM - 3:45 PM
+Prof. Nair
+Consumer Behavior
+MKTM 180
+4 credits
+Fri 4:00 PM - 5:15 PM
+Prof. Smith
+-----
+MWF 14:30-15:45 Peace Studies
+F 16:00-17:15 MKTM180
+=====
+## Each title over a room that is written like a code, and only the first has a list
+word lists: Calculus I = Calculus I
+Calculus I
+SCI 205
+MWF 9:00 AM - 9:50 AM
+Creative Writing
+SCI 118
+TR 11:00 AM - 12:15 PM
+Data Structures
+HUM 114
+MW 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 Calculus I @ SCI 205
+=====
+## The same with who teaches at the end of each class
+word lists: Calculus I = Calculus I
+Calculus I
+SCI 205
+MWF 9:00 AM - 9:50 AM
+Prof. Smith
+Creative Writing
+SCI 118
+TR 11:00 AM - 12:15 PM
+Prof. Chen
+Data Structures
+HUM 114
+MW 1:00 PM - 2:15 PM
+Prof. Lee
+-----
+MWF 9:00-9:50 Calculus I @ SCI 205
+=====
+## The title of each class over its first time, a room under each time, and a list for both
+word lists: MATH151 = MATH151, Calculus I; PSYC101 = PSYC101, Introduction to Psychology
+Calculus I
+MW 9:00 AM - 9:50 AM
+SCI 205
+F 4:00 PM - 4:50 PM
+SCI 206
+Introduction to Psychology
+TR 11:00 AM - 12:15 PM
+SCI 210
+-----
+MW 9:00-9:50 MATH151 @ SCI 205
+F 16:00-16:50 MATH151 @ SCI 206
+TR 11:00-12:15 PSYC101 @ SCI 210
+=====
+## The title over each code and a room under each time, and a list with only the first title
+word lists: Calculus I = Calculus I
+Calculus I
+MATH 151
+MWF 9:00 AM - 9:50 AM
+SCI 205
+World History
+HIST 210
+TR 11:00 AM - 12:15 PM
+Hall 1130
+-----
+MWF 9:00-9:50 Calculus I @ SCI 205
+TR 11:00-12:15 HIST210 @ Hall 1130
+=====
+## The title over each code and the campus under each time, and a list with only the first title
+word lists: Contracts = Contracts
+Contracts
+LAW 302
+F 2:00 PM - 3:15 PM
+Main Campus
+Child Development
+CFM 317
+T 9:00 AM - 9:50 AM
+Main Campus
+-----
+F 14:00-15:15 Contracts @ ?
+=====
+## The title under each code, two rooms, and a list with only the second title
+word lists: Cost Accounting = Cost Accounting
+GEOL 143
+Physical Geology
+Room 12
+MW 4:00 PM - 6:50 PM
+Priya Nair
+SCI 210
+F 3:30 PM - 4:45 PM
+Ana Garcia
+ACCY 133
+Cost Accounting
+SCI 340
+TR 3:30 PM - 4:45 PM
+Jane Smith
+-----
+MW 16:00-18:50 GEOL143 @ Room 12
+F 15:30-16:45 GEOL143 @ SCI 210
+TR 15:30-16:45 Cost Accounting @ SCI 340
+=====
+## Numbered titles, and a list for one of them
+word lists: Composition = Composition
+1. Drawing
+MW 2:00 PM - 3:15 PM
+Olin 205
+2. Composition
+F 3:30 PM - 4:45 PM
+Boyd 110
+3. African Art
+TR 4:00 PM - 5:15 PM
+Keller 312
+-----
+F 15:30-16:45 Composition @ Boyd 110
+=====
+## ENGL 1A between two classes that have a list
+word lists: MATH151 = MATH151, Calculus I; PHYS110 = PHYS110, Mechanics
+MATH 151
+Calculus I
+SCI 205
+9:00 AM - 9:50 AM
+MWF
+Jane Smith
+ENGL 1A
+Composition
+SCI 210
+11:00 AM - 12:15 PM
+TR
+Wei Chen
+PHYS 110
+Mechanics
+SCI 220
+1:00 PM - 2:15 PM
+MW
+Tom Brown
+-----
+MWF 9:00-9:50 MATH151 @ SCI 205
+MW 13:00-14:15 PHYS110 @ SCI 220
+=====
+## A second time without days between two rooms, and a class with a room named like a course
+word lists: ART139 = ART139; CHEM460 = CHEM460; KIN447 = KIN447
+ART139
+In Person
+MWF 10:00 AM - 10:50 AM
+WEB104
+Staff
+3 credits
+TR 9:00 AM - 9:50 AM
+Hall 129
+Staff
+3 credits
+CHEM460 Organic Chemistry
+In Person
+TuTh 4:00 PM - 5:15 PM
+Hall 431
+Staff
+4 credits
+T 1:00 PM - 2:15 PM
+LIB425
+Staff
+4 credits
+KIN447 Group Fitness
+In Person
+Tue Thu 11:00 AM - 12:15 PM
+ENB 212
+Staff
+3 credits
+-----
+MWF 10:00-10:50 ART139 @ ?
+TR 9:00-9:50 ART139 @ Hall 129
+TR 16:00-17:15 CHEM460 @ Hall 431
+T 13:00-14:15 CHEM460 @ ?
+TR 11:00-12:15 KIN447 @ ENB 212
+=====
+## SCI248 over TBA is the room of a second time
+word lists: KIN311 = KIN311; NUR373 = NUR373
+Fall 2026
+KIN 311
+Physical Fitness
+4:00 PM - 4:50 PM
+Tue
+SCI264
+TBA
+1:00 PM - 2:15 PM
+Tue, Thu
+SCI248
+TBA
+
+NUR 373
+Nursing Practice
+10:00 AM - 10:50 AM
+Tue
+TBA
+9:00 AM - 9:50 AM
+F
+TBA
+-----
+T 16:00-16:50 KIN311 @ ?
+TR 13:00-14:15 KIN311 @ ?
+T 10:00-10:50 NUR373
+F 9:00-9:50 NUR373
+=====
+## Lecture (LEC) under titles that the word lists have
+word lists: Personal Health = Personal Health; World History = World History
+HPE 130
+Personal Health
+Lecture (LEC)
+GYM 110
+MWF 9:00 AM - 9:50 AM
+HIST 210
+World History
+Lecture (LEC)
+SCI 248
+TR 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 Personal Health @ GYM 110
+TR 13:00-14:15 World History @ SCI 248

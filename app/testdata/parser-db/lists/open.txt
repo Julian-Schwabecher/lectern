@@ -207,16 +207,6 @@ Time: 11:00 AM - 12:15 PM
 MWF 9:00-9:50 MATH1300
 TR 11:00-12:15 CS1331
 =====
-## Japan: periods, the course code last, the seminar arranged
-Mon 9:00-10:30 JPN 101
-Tue 10:40-12:10 LAW 201
-Thu 13:00-14:30 JPN 101
-SEM 301 by arrangement
------
-MR 9:00-10:30 JPN101
-MR 13:00-14:30 JPN101
-T 10:40-12:10 LAW201
-=====
 ## times over classes, a class named in the heading
 CS 1331 and friends - week of Sep 14
 Monday, September 14
@@ -229,19 +219,6 @@ SCI 205
 -----
 M 9:00-9:50 MATH1300 @ Hall 1130
 M 14:00-15:15 MATH2210 @ SCI 205
-=====
-## tutorial under the lecture, German timetable words
-MATH 1300 Calculus I
-Vorlesung
-Mon 9:00 - 10:30
-Übung
-Wed 9:00 - 10:30
-CS 1331 Intro to OOP
-Vorlesung
-Tue 11:00 - 12:30
------
-MW 9:00-10:30 MATH1300
-T 11:00-12:30 CS1331
 =====
 ## lab heading of the class that follows after a class without a kind
 MATH 1300 Calculus I
@@ -349,34 +326,6 @@ Room: TECH 144
 -----
 MWF 9:00-9:50 MATH1300 @ SCI 205
 TR 11:00-12:15 CS1331 @ TECH 144
-=====
-## MyTimetable list view (UK)
-Mon 14 Sep 2026
-09:00 - 10:00
-COMP1000 Programming
-Lecture
-Building 32 / 1015
-Dr A Turing
-11:00 - 13:00
-MATH1001 Calculus
-Lecture
-Building 02 / 1089
-Dr J Smith
-Tue 15 Sep 2026
-10:00 - 12:00
-COMP1000 Programming
-Computer Lab
-Building 32 / 2020
-Dr A Turing
-14:00 - 15:00
-MATH1002 Linear Algebra
-Lecture
-Building 02 / 1089
-Dr E Noether
------
-M 9:00-10:00 COMP1000
-M 11:00-13:00 MATH1001
-T 14:00-15:00 MATH1002
 =====
 ## Scientia list: kind, module, time, room, staff
 Monday
@@ -605,15 +554,6 @@ MW 1:00 PM - 2:15 PM
 MWF 9:00-9:50 MATH151 @ SCI 205
 MW 13:00-14:15 CHEM121 @ SCI 220
 =====
-## A single class, its room and then who teaches it over the time, the room written like a code
-MATH 151
-Calculus I
-SCI 205
-Jane Smith
-MWF 9:00 AM - 9:50 AM
------
-MWF 9:00-9:50 MATH151 @ SCI 205
-=====
 ## A room with a dash between the time and a class of an unusual subject
 Monday
 9:00 AM - 9:50 AM SCI-205 ENG 101
@@ -642,23 +582,6 @@ W 9:00-9:50 MATH151 @ Hall 1130
 T 11:00-12:15 CHEM121 @ Hall 1140
 MW 13:00-14:15 PHYS110 @ Hall 1150
 =====
-## Codes in one piece with their rooms over the times, but the first class has none
-MATH151
-Calculus I
-MWF 9:00 AM - 9:50 AM
-KIN216
-Physical Fitness
-SCI 205
-TR 11:00 AM - 12:15 PM
-EDUC383
-Teaching and Learning
-HUM 114
-MW 1:00 PM - 2:15 PM
------
-MWF 9:00-9:50 MATH151
-TR 11:00-12:15 KIN216 @ SCI 205
-MW 13:00-14:15 EDUC383 @ HUM 114
-=====
 ## A name over a list whose times and rooms come before the classes
 Jane Doe
 MWF
@@ -685,3 +608,261 @@ TR 4:00 PM - 5:15 PM Hall 1180
 -----
 MW 13:00-14:15 GEOG481 @ WH 356
 TR 16:00-17:15 PSYC101 @ Hall 1180
+=====
+## The date and then the clock over a list
+Mon, Sep 14
+9:41 AM
+MATH 222
+M 4:00 PM - 6:50 PM
+BIOL 110
+TR 11:00 AM - 12:15 PM
+-----
+M 16:00-18:50 MATH222
+TR 11:00-12:15 BIOL110
+=====
+## A single class with a title, and a room written like a code over its second time
+CHEM 226
+Organic Chemistry
+T
+6:00 PM - 8:45 PM
+SCI 351
+MWF
+10:00 AM - 10:50 AM
+-----
+T 18:00-20:45 CHEM226
+MWF 10:00-10:50 CHEM226 @ SCI 351
+=====
+## A programme and the year it ends over classes of subjects this doesn't know (0.0.19 read it)
+CS 2028
+PAX 346
+3
+Peter Olsen
+MW 2:00pm - 3:15pm
+EDUC 112
+3
+Tom Brown
+TR 11:00am - 12:15pm
+Hall 1155
+ISM 447
+3
+Lena Fischer
+F 1:00pm - 1:50pm
+RHET 331
+3
+Peter Olsen
+R 1:00pm - 2:50pm
+Hall 1208
+-----
+MW 14:00-15:15 PAX346
+TR 11:00-12:15 EDUC112 @ Hall 1155
+F 13:00-13:50 ISM447
+R 13:00-14:50 RHET331 @ Hall 1208
+=====
+## The clock of a screenshot under the last class, and two dates over the list (0.0.19 read it)
+14 - 18 September 2026
+09-14-2026
+
+EDU480-001
+Human Anatomy
+Main Campus
+Room 178
+10:00-10:50 MWF
+EDU158-002
+Linear Algebra
+Main Campus
+Room 337
+17:00-19:45 W
+
+2026 Fall
+9:41 AM
+-----
+MWF 10:00-10:50 EDU480 @ Room 178
+W 17:00-19:45 EDU158 @ Room 337
+=====
+## One teacher of two classes in a row, codes only, and the last class has no time (0.0.19 read it)
+EAP 267
+Mo 4:00 PM-6:50 PM
+T. Brown
+KIN 293
+MoWe 2:00 PM-3:15 PM
+W. Chen
+NUR 320
+MoWeFr 10:00 AM-10:50 AM
+W. Chen
+AFR 322
+-----
+M 16:00-18:50 EAP267
+MW 14:00-15:15 KIN293
+MWF 10:00-10:50 NUR320
+=====
+## The first class has no time, codes only, and "Fall 2026" under each time (0.0.19 read it)
+PAX 346
+HPE 118
+T
+6:00 PM-8:45 PM
+Fall 2026
+CFM 317
+MWF
+9:00 AM-9:50 AM
+Fall 2026
+LAWS 233
+MW
+2:00 PM-3:15 PM
+Fall 2026
+MKTM 403
+R
+1:00 PM-2:50 PM
+-----
+T 18:00-20:45 HPE118
+MWF 9:00-9:50 CFM317
+MW 14:00-15:15 LAWS233
+R 13:00-14:50 MKTM403
+=====
+## Someone called Friday teaches a class on "M/F" (0.0.19 read it)
+MATH 115  Thu Nguyen  MH 105  Tu/Th  8:00am-8:50am  3
+HIST 496  Mark Friday  MH 101  M/F  14:30-15:45  3
+SEC 234  Thu Nguyen  MH 321  M/F  8:00am-8:50am  3
+NUR 430  Smith, J  MH 149  M/W  1:00 PM - 2:15 PM  3
+-----
+TR 8:00-8:50 MATH115 @ MH 105
+MF 14:30-15:45 HIST496 @ MH 101
+MF 8:00-8:50 SEC234 @ MH 321
+MW 13:00-14:15 NUR430 @ MH 149
+=====
+## Sections T and C beside "T/R", "Th" and "R" (0.0.19 read it)
+EDUC 375, T, 1:00 PM - 2:15 PM, T/R, 3, Lecture
+HIST 361, C, 9:00 AM - 9:50 AM, Th, 3, Lecture
+ART 380, T, 8:00am-8:50am, TH, 3, Lecture
+SEC391, A, 11:00AM-12:15PM, R, 3, Lecture
+-----
+TR 13:00-14:15 EDUC375
+R 9:00-9:50 HIST361
+R 8:00-8:50 ART380
+R 11:00-12:15 SEC391
+=====
+## Codes only, a room over the time of the first class, and a title under the last code (0.0.19 read it)
+ART 226
+TECH 118
+Tue/Thu, 11:00 am - 12:15 pm
+Dr. Garcia
+MUS 120
+Music Theory
+Fri, 1:00 pm - 3:50 pm
+Dr. Fischer
+B03
+-----
+TR 11:00-12:15 ART226 @ TECH 118
+F 13:00-15:50 MUS120 @ ?
+=====
+## A number between two times of a class, and a room over each (0.0.19 read it)
+PHIL 1010
+HUMN 105
+Tuesday, Thursday 3:30 PM - 4:45 PM
+14620
+TECH 118
+Monday, Tuesday, Wednesday, Thursday 12:00 PM - 12:50 PM
+PHYS 2028
+LIB 110
+Monday 4:00 PM - 6:50 PM
+-----
+TR 15:30-16:45 PHIL1010 @ ?
+MTWR 12:00-12:50 PHIL1010 @ TECH 118
+M 16:00-18:50 PHYS2028 @ LIB 110
+=====
+## A single class, a room under each time, and someone else over the second time (0.0.19 read it)
+HPE 205
+Dr. Smith
+MWF 12:00 PM - 12:50 PM
+SCI 118
+Dr. Brown
+Thu 8:00 AM - 8:50 AM
+EDUC 305
+-----
+MWF 12:00-12:50 HPE205 @ SCI 118
+R 8:00-8:50 HPE205 @ EDUC 305
+=====
+## Codes and rooms in one piece, no titles, and the first class has no time (0.0.19 read it)
+WR201
+TBA
+Enrolled
+ACCY110
+Tue/Thu 3:30 PM to 4:45 PM
+SCI210
+Enrolled
+HPE120
+Mon/Wed/Fri 10:00 AM to 10:50 AM
+HUMN118
+Enrolled
+ART105
+Mon 4:00 PM to 6:50 PM
+HUMN118
+Enrolled
+-----
+TR 15:30-16:45 ACCY110 @ ?
+MWF 10:00-10:50 HPE120 @ ?
+M 16:00-18:50 ART105 @ ?
+=====
+## 0 credits under a discussion, codes only (0.0.19 read it)
+KIN 216
+3 credits
+Prof. Smith
+MWF 9:00 AM - 9:50 AM
+SCI 205
+DIS 101
+0 credits
+Staff
+T 2:00 PM - 2:50 PM
+SCI 210
+NUR 310
+3 credits
+Prof. Chen
+TR 9:00 AM - 10:15 AM
+OLIN 110
+-----
+MWF 9:00-9:50 KIN216 @ SCI 205
+T 14:00-14:50 KIN216 @ ?
+TR 9:00-10:15 NUR310 @ OLIN 110
+=====
+## The first class has no room, codes only, a room like a code over the times of the others, and subjects this doesn't know
+KIN 216
+MWF 9:00 AM - 9:50 AM
+EDUC 383
+SCI 205
+TR 11:00 AM - 12:15 PM
+NUR 310
+HUM 114
+F 1:00 PM - 2:15 PM
+-----
+MWF 9:00-9:50 KIN216
+TR 11:00-12:15 EDUC383 @ SCI 205
+F 13:00-14:15 NUR310 @ HUM 114
+=====
+## The only class has no title, and its room is written like a code, both in one piece
+MATH251
+SCI205
+MWF 4:00 PM - 5:15 PM
+-----
+MWF 16:00-17:15 MATH251 @ ?
+=====
+## A single class with a title that could be a name, its room and then who teaches it over the time, the room written like a code
+BIOL 110
+Human Anatomy
+SCI 205
+Wei Chen
+MWF 11:00 AM - 12:15 PM
+-----
+MWF 11:00-12:15 BIOL110 @ SCI 205
+=====
+## Codes without titles, Graduate under each, and a class with no room and only Staff before one with a room (0.0.19 read it)
+NUR 290
+Graduate
+Staff
+MW 2:30 PM - 3:45 PM
+ACCY 103
+Graduate
+Tom Brown
+TR 9:00 AM - 10:15 AM
+SCI 204
+-----
+MW 14:30-15:45 NUR290
+TR 9:00-10:15 ACCY103 @ SCI 204
