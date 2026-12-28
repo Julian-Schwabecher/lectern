@@ -62,7 +62,7 @@ from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name
 NEVER_AT_NIGHT = False   # the accurate pass has no hours: "Fast drafts only". An overnight draft keeps its own
 HERE = Path(__file__).resolve().parent
 AGENTS = ("meeting-transcriber.nightly", "meeting-transcriber")
-# A lecture's words go to Claude only when one of these says exactly this (More settings… → Claude): the first
+# A lecture's words go to Claude only when one of these says exactly this (Settings → General → Claude): the first
 # to sort recordings into classes, the second for study notes. Missing, empty and any other value mean off.
 CLAUDE_ON = {"CLASSIFIER": "haiku", "NOTES": "1"}
 
@@ -133,9 +133,9 @@ if __name__ == "__main__" and not any(arg.startswith("--selftest") for arg in sy
 
 def claude_allowed(setting: str) -> bool:
     """Whether a lecture's words may go to Claude for this now: "CLASSIFIER" or "NOTES". A run can take
-    hours, so a box that was unticked since it began counts too. launchd can hold on to an agent's old
+    hours, so a switch that was turned off since it began counts too. launchd can hold on to an agent's old
     settings, and an agent's file can refuse to be written, so an agent's own run needs its yes on disk,
-    and a box that More settings… saved as empty wins. What was typed for one run stands by itself, unless it is
+    and a switch that Settings saved as off wins. What was typed for one run stands by itself, unless it is
     what an agent's file says too: then nothing tells the two apart."""
     if not {"CLASSIFIER": CLASSIFIER == CLAUDE_ON["CLASSIFIER"], "NOTES": NOTES}[setting]:
         return False
@@ -2352,7 +2352,7 @@ def claude_json(setting: str, model: str, system: str, schema: dict, prompt: str
     login only, without tools, MCP servers or project settings, in an empty folder of its own;
     raises on any failure."""
     if not claude_allowed(setting):
-        raise RuntimeError("turned off in More settings…")
+        raise RuntimeError("turned off in Settings → General")
     cmd = [CLAUDE_BIN, "-p", "--model", model, "--output-format", "json",
            "--json-schema", json.dumps(schema), "--no-session-persistence",
            "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "project",
@@ -6852,7 +6852,7 @@ def setup_unanswered() -> bool:
 
 
 def drafts_only() -> bool:
-    """Fast drafts only, from More settings…: this Mac's night job has no hours, and only that job knows them. The answer is
+    """Fast drafts only, from Settings → General: this Mac's night job has no hours, and only that job knows them. The answer is
     in setup.json, and a GPU host makes it void."""
     setup, _at = saved_setup()
     return setup.get("overnight") == "skip" and not setup.get("host")
@@ -9502,7 +9502,7 @@ def main() -> int:
         return refresh_slides(named or None, dry_run)
     if do_notes:
         if not claude_allowed("NOTES"):
-            log("study notes are off, so nothing goes to Claude (Settings → General → More settings… → Claude turns them on)")
+            log("study notes are off, so nothing goes to Claude (Settings → General → Claude turns them on)")
         log(f"notes written for {notes_pass(limit or NOTES_PER_RUN)} lecture(s), {len(notes_due())} still due")
         write_index()
         return 0

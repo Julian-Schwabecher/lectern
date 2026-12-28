@@ -114,10 +114,10 @@ These features do send something. Each is off until you set it up:
 
 | Feature | What leaves your Mac | Where to set it up |
 |---|---|---|
-| Your own GPU machine | The audio and its draft, with terms from the class's word list and slides, over SSH, to a computer you run | More settings… |
+| Your own GPU machine | The audio and its draft, with terms from the class's word list and slides, over SSH, to a computer you run | Settings → General → Transcription |
 | Cloud transcription | The audio, with up to 40 terms from the class's word list and slides, to the service you pick | Settings → Models |
-| Sorting with Claude | About 1,000 words of each lecture whose name doesn't already give its class, with its name, time and length, which classes you recorded at that hour before, and each class's name, description and terms | More settings… |
-| Study notes from Claude | The transcript's text, never the audio | More settings… |
+| Sorting with Claude | About 1,000 words of each lecture whose name doesn't already give its class, with its name, time and length, which classes you recorded at that hour before, and each class's name, description and terms | Settings → General → Claude |
+| Study notes from Claude | The transcript's text, never the audio | Settings → General → Claude |
 | Canvas | Your access token, to your school's Canvas | Settings → Integrations |
 | Google Calendar, signed in to directly | A sign-in with a Google client of your own, and read-only requests for your events. A Google account in the Mac's Calendar app needs none of this | Schedule |
 

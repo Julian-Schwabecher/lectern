@@ -9,7 +9,7 @@ func accuratePlace(cloud: String?, host: String, hostDown: Bool, out: Int) -> St
     return out > 0 ? "\(place), \(out) out" : place
 }
 
-/// Fast drafts only, from More settings…: the night job of this Mac has no hours. drafts_only() in transcribe_meetings.py says the same.
+/// Fast drafts only, from Settings → General: the night job of this Mac has no hours. drafts_only() in transcribe_meetings.py says the same.
 func draftsOnly(host: String) -> Bool { host.isEmpty && nightHours() == "0 0" }
 
 /// Why there is no accurate pass, if there is none: it is switched off, or nobody has chosen a model yet, because the

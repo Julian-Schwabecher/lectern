@@ -94,15 +94,9 @@ struct Setup: Codable, Equatable {
 }
 
 enum OnboardPage {
-    static let save = 0, schedule = 1, words = 2, when = 3
-    static let host = 4, overnight = 5, claude = 6, review = 7
-    static let models = 8
-    static let count = 9
+    static let save = 0, models = 1
     /// Set up…, and a new Mac before the walkthrough: one question per page.
-    static let setupFlow = [save, models]
-    /// More settings…: everything else, then a summary. Lectern is always the Dock app with a menu bar.
-    static let moreFlow = [schedule, words, when, host, overnight, claude, review]
-    static func isSetup(_ page: Int) -> Bool { page == save || page == models }
+    static let flow = [save, models]
 }
 
 /// How far the downloads are, for the line under the walkthrough.
@@ -240,77 +234,6 @@ private final class DownloadStrip: NSView {
     }
 }
 
-// More settings… draws its radio buttons and checkboxes in the same amber as Set up….
-
-private func setupChoiceRadio(_ title: String, target: AnyObject?, action: Selector?) -> NSButton {
-    SetupRadioButton(title: title, target: target, action: action)
-}
-
-private func setupChoiceCheck(_ title: String, target: AnyObject?, action: Selector?) -> NSButton {
-    SetupCheckButton(title: title, target: target, action: action)
-}
-
-private class SetupGlyphButton: NSButton {
-    override init(frame frameRect: NSRect) { super.init(frame: frameRect) }
-    required init?(coder: NSCoder) { super.init(coder: coder) }
-
-    convenience init(title: String, target: AnyObject?, action: Selector?) {
-        self.init(frame: .zero)
-        self.title = title
-        self.target = target
-        self.action = action
-        isBordered = false
-        imagePosition = .imageLeading
-        setButtonType(glyphButtonType)
-        font = .systemFont(ofSize: 13, weight: .medium)
-    }
-
-    var glyphButtonType: NSButton.ButtonType { .radio }
-
-    override var title: String {
-        didSet { invalidateIntrinsicContentSize(); needsDisplay = true }
-    }
-    override var state: NSControl.StateValue {
-        didSet { needsDisplay = true }
-    }
-    override var isEnabled: Bool {
-        didSet { needsDisplay = true }
-    }
-    override var font: NSFont? {
-        didSet { invalidateIntrinsicContentSize(); needsDisplay = true }
-    }
-
-    override var intrinsicContentSize: NSSize {
-        let face = font ?? .systemFont(ofSize: 13, weight: .medium)
-        let text = (title as NSString).size(withAttributes: [.font: face])
-        return NSSize(width: 22 + ceil(text.width), height: max(18, ceil(text.height)))
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let side: CGFloat = 16
-        let box = NSRect(x: 0.5, y: (bounds.height - side) / 2, width: side, height: side)
-        drawGlyph(in: box)
-        let face = font ?? .systemFont(ofSize: 13, weight: .medium)
-        let color = NSColor.labelColor.withAlphaComponent(isEnabled ? 1 : 0.45)
-        let attrs: [NSAttributedString.Key: Any] = [.font: face, .foregroundColor: color]
-        let text = title as NSString
-        let size = text.size(withAttributes: attrs)
-        text.draw(at: NSPoint(x: 22, y: (bounds.height - size.height) / 2), withAttributes: attrs)
-    }
-
-    func drawGlyph(in box: NSRect) {}
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-
-    override func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds.insetBy(dx: -2, dy: -1), xRadius: 4, yRadius: 4).fill()
-    }
-    override var focusRingMaskBounds: NSRect { bounds.insetBy(dx: -2, dy: -1) }
-}
-
 /// The mark of one choice among several: an amber disc with a tick, or an empty ring. For a flipped view.
 private func drawRadioMark(in box: NSRect, on: Bool, enabled: Bool = true) {
     if on {
@@ -331,11 +254,6 @@ private func drawRadioMark(in box: NSRect, on: Bool, enabled: Bool = true) {
         ring.lineWidth = 1.2
         ring.stroke()
     }
-}
-
-private final class SetupRadioButton: SetupGlyphButton {
-    override var glyphButtonType: NSButton.ButtonType { .radio }
-    override func drawGlyph(in box: NSRect) { drawRadioMark(in: box, on: state == .on, enabled: isEnabled) }
 }
 
 /// The mark at the end of a card's row. The row is what is clicked.
@@ -371,31 +289,6 @@ private final class RowTint: NSView {
         lecternAmber.withAlphaComponent(0.14).setFill()
         shape.fill()
         NSGraphicsContext.restoreGraphicsState()
-    }
-}
-
-private final class SetupCheckButton: SetupGlyphButton {
-    override var glyphButtonType: NSButton.ButtonType { .switch }
-
-    override func drawGlyph(in box: NSRect) {
-        let rounded = NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4)
-        if state == .on {
-            lecternAmber.withAlphaComponent(isEnabled ? 1 : 0.45).setFill()
-            rounded.fill()
-            let p = NSBezierPath()
-            p.move(to: NSPoint(x: box.minX + box.width * 0.22, y: box.minY + box.height * 0.50))
-            p.line(to: NSPoint(x: box.minX + box.width * 0.42, y: box.minY + box.height * 0.70))
-            p.line(to: NSPoint(x: box.minX + box.width * 0.78, y: box.minY + box.height * 0.30))
-            p.lineWidth = 1.8
-            p.lineCapStyle = .round
-            p.lineJoinStyle = .round
-            lecternAmberInk.withAlphaComponent(isEnabled ? 1 : 0.45).setStroke()
-            p.stroke()
-        } else {
-            NSColor.secondaryLabelColor.withAlphaComponent(isEnabled ? 1 : 0.45).setStroke()
-            rounded.lineWidth = 1.2
-            rounded.stroke()
-        }
     }
 }
 
@@ -723,86 +616,6 @@ func modelName(_ id: String, accurate: Bool) -> String {
     return list.first { $0.id == id }?.name ?? id
 }
 
-func setupWarnings(_ s: Setup, cloud: CloudStore = .empty) -> [String] {
-    var lines: [String] = []
-    if !s.host.isEmpty, cloud.accurate == nil {
-        lines.append("The accurate pass copies the recording to \(s.host) over SSH.")
-    }
-    let wakes = wakeIsSet() == true
-    if s.overnight == "wake", !wakes {
-        lines.append("Waking at 1:30 replaces any other scheduled wake. macOS asks for your password.")
-    } else if s.overnight != "wake", wakes {
-        lines.append("This Mac still wakes at 1:30. macOS asks for your password to stop that.")
-    }
-    if s.meetingsDir != meetingsDir.standardizedFileURL.path {
-        lines.append("What is transcribed already stays where it is. New recordings, and any still waiting, go in the folder above.")
-    }
-    return lines
-}
-
-func reviewText(_ raw: Setup, cloud: CloudStore = .empty) -> String {
-    let s = normalizedSetup(raw)
-    var lines: [String] = []
-    switch s.save {
-    case "local": lines.append("Recordings and transcripts go in \(shortHomePath(expandPath(s.meetingsDir))). iCloud copies them too if it syncs your Documents folder.")
-    case "folder": lines.append("Recordings and transcripts go in \(shortHomePath(expandPath(s.meetingsDir))).")
-    default: lines.append("Recordings and transcripts go in \(iCloudDisplayPath(expandPath(s.meetingsDir))), backed up by iCloud.")
-    }
-    let names = s.sources.map { ["mac": "this Mac", "files": "files dropped in the Inbox"][$0] ?? $0 }
-    lines.append("Audio from \(englishList(names)).")
-    if !s.fastModel.isEmpty {
-        lines.append("Draft: \(cloud.name(cloud.draft) ?? modelName(s.fastModel, accurate: false)). Accurate pass: \(cloud.name(cloud.accurate) ?? modelName(s.accurateModel, accurate: true)).")
-    }
-    switch s.schedule {
-    case "later": lines.append("No class reminder yet.")
-    case "none": lines.append("No class schedule. Meetings only.")
-    default: lines.append("Ask to record when a class on the calendar starts.")
-    }
-    if s.useWordBank {
-        let named = s.classes.compactMap { sanitizedClassName($0.name) == nil ? nil : $0 }
-        if named.isEmpty {
-            lines.append("No class named, so no word list.")
-        } else {
-            for c in named {
-                let name = sanitizedClassName(c.name)!
-                if c.folder.isEmpty { lines.append("\(name): a word list, with no course files chosen.") }
-                else { lines.append("\(name): a word list from \(shortHomePath(expandPath(c.folder))).") }
-            }
-        }
-    } else {
-        lines.append("No word list from course files.")
-    }
-    lines.append("Lectern is the Dock app. The mic stays in the menu bar.")
-    switch s.when {
-    case "plugged": lines.append("Transcribes while this Mac is plugged in.")
-    case "overnight": lines.append("Transcribes overnight, between 1:00 and 7:00, on power.")
-    default: lines.append("Transcribes soon after a recording lands, while this Mac is awake.")
-    }
-    if let client = cloud.name(cloud.accurate) {
-        lines.append("\(client) makes the accurate version as soon as a draft is ready.")
-    } else if !s.host.isEmpty {
-        lines.append("The accurate pass runs on \(s.host). This Mac can sleep once the file has been sent.")
-    } else if s.accurateModel == "off" {
-        lines.append("No accurate pass. The draft is the transcript.")
-    } else if s.overnight == "skip" {
-        lines.append("No overnight pass on this Mac. Fast drafts only.")
-    } else if s.overnight == "wake" {
-        lines.append("Wake this Mac at 1:30 for the overnight pass.")
-    } else {
-        lines.append("The accurate pass runs on this Mac overnight, if you leave it awake and plugged in.")
-    }
-    let sort = s.claudeSort ?? agentClaudeState().sort
-    let notes = s.claudeNotes ?? agentClaudeState().notes
-    switch (sort, notes) {
-    case (true, true): lines.append("Claude sorts recordings that don't name a class, and writes study notes.")
-    case (true, false): lines.append("Claude sorts recordings that don't name a class. No study notes.")
-    case (false, true): lines.append("Claude writes study notes. Sorting stays on this Mac.")
-    default: lines.append("Nothing goes to Claude.")
-    }
-    lines.append(contentsOf: setupWarnings(s, cloud: cloud))
-    return lines.joined(separator: "\n")
-}
-
 func englishList(_ parts: [String]) -> String {
     switch parts.count {
     case 0: return "nowhere yet"
@@ -810,6 +623,19 @@ func englishList(_ parts: [String]) -> String {
     case 2: return "\(parts[0]) and \(parts[1])"
     default: return parts.dropLast().joined(separator: ", ") + ", and " + parts.last!
     }
+}
+
+/// A folder picked by hand, or nil.
+func chooseFolder(_ message: String, start: URL? = nil) -> URL? {
+    let panel = NSOpenPanel()
+    if let start { panel.directoryURL = start }
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.canCreateDirectories = true
+    panel.prompt = "Choose"
+    panel.message = message
+    NSApp.activate(ignoringOtherApps: true)
+    return panel.runModal() == .OK ? panel.url : nil
 }
 
 /// Something was recorded, dropped in, or transcribed. A calendar that was read does not count, and
@@ -1157,11 +983,10 @@ private final class TopClip: NSClipView {
     override var isFlipped: Bool { true }
 }
 
-final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
+final class OnboardingWindow: NSObject, NSWindowDelegate {
     enum Kind {
         case first      // a new Mac: two questions, then the walkthrough while the files arrive
         case setup      // Set up…: the same two questions, and Save
-        case more       // More settings…
         case tour       // How Lectern works…: only the walkthrough
     }
     let window: NSWindow
@@ -1209,8 +1034,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     private(set) var kind = Kind.setup
     private var page = 0
-    private var flow = OnboardPage.setupFlow
-    private var hostOn = false
+    private let flow = OnboardPage.flow
     private var didFinish = false
     private(set) var busy = false           // macOS is asking about the folder, or for the password
     private var problem: String?            // what the last Continue ran into, on the page it happened on
@@ -1218,10 +1042,6 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private var wantsWake = false           // the switch. It starts as the Mac is, so only a change asks for the password
     private var noWake = "leave"            // the answer with the switch off. Fast drafts only stays that
     private weak var wakeSwitch: NSSwitch?
-    private var hostField: NSTextField?
-    private var classNameFields: [NSTextField] = []
-    private var classMatchFields: [NSTextField] = []
-    private var classFolders: [String] = []
     private var inTour = false
     private var tourStep = 0
     private var tourStage: TourStage?
@@ -1340,7 +1160,6 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         setup = s
         inUse = s.completed ? s : nil
         self.kind = kind
-        hostOn = validHost(s.host)
         didFinish = false
         busy = false
         problem = nil
@@ -1350,7 +1169,25 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         wantsWake = wakeOn || (!s.completed && s.overnight == "wake")
         if kind != .tour { setup.overnight = overnightAnswer }
         if kind == .tour { prepare(OnboardPage.models) }   // its last scene depends on them, also before anyone has chosen
-        flow = kind == .more ? OnboardPage.moreFlow : OnboardPage.setupFlow
+    }
+
+    /// An answer that was changed in Settings while this window is open. Save writes all of them, so it has to have this one
+    /// too. `wakes`: what this Mac does at 1:30 from now on, when that changed with it.
+    func follow(_ change: (inout Setup) -> Void, wakes: Bool?) {
+        let night = setup.overnight
+        change(&setup)
+        if var used = inUse {
+            change(&used)
+            inUse = used
+        }
+        if let wakes { wakeOn = wakes }
+        if wakes != nil || setup.overnight != night {
+            wantsWake = wakeOn
+            noWake = setup.overnight == "skip" ? "skip" : "leave"
+            setup.overnight = overnightAnswer
+        }
+        // What the models page says depends on them. While macOS asks something, its answer draws the page.
+        if window.isVisible, !inTour, !didFinish, !busy { showPage(page) }
     }
 
     /// The switch as setup.json has it. Fast drafts only stays that, also on a Mac that still wakes, until someone turns
@@ -1364,8 +1201,8 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let turned = inTour || n != page
         if turned { problem = nil }
         leaveScene()
-        page = min(max(0, n), OnboardPage.count - 1)
-        window.title = OnboardPage.isSetup(page) ? "Set up Lectern" : "More settings"
+        page = min(max(0, n), flow.count - 1)
+        window.title = "Set up Lectern"
         prepare(page)
         // A pick rebuilds the cards. Someone using the keyboard stays on the card they chose, or on the switch.
         let onCard = window.firstResponder is ClickRow, onSwitch = window.firstResponder is NSSwitch
@@ -1388,10 +1225,6 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         stripTimer?.invalidate()
         stripTimer = nil
         strip.isHidden = true
-        hostField = nil
-        classNameFields = []
-        classMatchFields = []
-        classFolders = []
     }
 
     /// VoiceOver says nothing by itself when a page is replaced.
@@ -1431,16 +1264,6 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
                 }
             }
         }
-        if n == OnboardPage.claude {
-            let now = agentClaudeState()
-            if setup.claudeSort == nil { setup.claudeSort = now.sort }
-            if setup.claudeNotes == nil { setup.claudeNotes = now.notes }
-        }
-        if n == OnboardPage.overnight {
-            let localNight = setup.accurateModel != "off" && setup.host.isEmpty && !(setup.overnight == "wake" && cloudClients().accurate != nil)
-            let fastAtNight = setup.when == "overnight"
-            if !localNight && !fastAtNight && !wakeOn { setup.overnight = "leave" }
-        }
     }
 
     private func fit(expand: Bool = false) {
@@ -1449,8 +1272,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         body.layoutSubtreeIfNeeded()
         let bodyH = max(body.fittingSize.height, 1)
         let chrome = root.fittingSize.height - bodyScrollHeight.constant
-        let steady = inTour || didFinish || OnboardPage.isSetup(page)
-        let height = min(maxH, max(steady ? steadyHeight : 360, chrome + bodyH))
+        let height = min(maxH, max(steadyHeight, chrome + bodyH))
         // The page takes all the room above the footer, so a short page doesn't pull the footer up.
         let scroll = max(240, height - chrome)
         guard abs(scroll - bodyScrollHeight.constant) > 0.5
@@ -1480,7 +1302,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         } else if inTour {
             nextButton.title = !last ? "Continue" : (kind == .first ? "Open Lectern" : "Done")
         } else {
-            nextButton.title = !last || kind == .first ? "Continue" : (kind == .setup ? "Save" : "Finish")
+            nextButton.title = !last || kind == .first ? "Continue" : "Save"
         }
         back.isEnabled = !busy
         nextButton.isEnabled = !busy && canContinue()
@@ -1512,16 +1334,10 @@ final class OnboardingWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     private func canContinue() -> Bool {
         if didFinish { return true }
-        switch page {
-        case OnboardPage.save:
-            // The folder in use can stay, or the model could not be changed without it.
-            if setup.save == "icloud" && !iCloudOn() { return inUse?.save == "icloud" }
-            if setup.save == "folder" && setup.meetingsDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
-        case OnboardPage.host:
-            if hostOn && !validHost(hostField?.stringValue ?? setup.host) { return false }
-        default: break
-        }
-        return true
+        guard page == OnboardPage.save else { return true }
+        // The folder in use can stay, or the model could not be changed without it.
+        if setup.save == "icloud" && !iCloudOn() { return inUse?.save == "icloud" }
+        return setup.save != "folder" || !setup.meetingsDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     func plainText() -> String {
@@ -1630,43 +1446,8 @@ extension OnboardingWindow {
         return l
     }
 
-    @discardableResult
-    private func choice(_ title: String, _ detail: String, on: Bool, action: Selector, tag: Int) -> NSButton {
-        let b = setupChoiceRadio(title, target: self, action: action)
-        b.tag = tag
-        b.state = on ? .on : .off
-        b.font = .systemFont(ofSize: 13, weight: .medium)
-        let d = wrap(detail, size: 12, color: .secondaryLabelColor)
-        d.preferredMaxLayoutWidth = width - 48 - 22   // the indent
-        let indent = NSStackView()
-        indent.edgeInsets = NSEdgeInsets(top: 0, left: 22, bottom: 4, right: 0)
-        indent.addArrangedSubview(d)
-        let col = NSStackView(views: [b, indent])
-        col.orientation = .vertical
-        col.alignment = .leading
-        col.spacing = 2
-        body.addArrangedSubview(col)
-        return b
-    }
-
     private func fillPage(_ n: Int) {
-        switch n {
-        case OnboardPage.save: fillSavePage()
-        case OnboardPage.models: fillModelsPage()
-        case OnboardPage.schedule: fillSchedule()
-        case OnboardPage.words: fillWords()
-        case OnboardPage.when: fillWhen()
-        case OnboardPage.host: fillHost()
-        case OnboardPage.overnight: fillOvernight()
-        case OnboardPage.claude: fillClaude()
-        default: fillReview()
-        }
-    }
-
-    private func section(_ text: String) -> NSTextField {
-        let l = NSTextField(labelWithString: text)
-        l.font = .systemFont(ofSize: 15, weight: .semibold)
-        return l
+        if n == OnboardPage.save { fillSavePage() } else { fillModelsPage() }
     }
 
     /// Small grey text under a card.
@@ -1684,7 +1465,7 @@ extension OnboardingWindow {
     }
 
     // Two questions on a new Mac. Everything else starts at its default, and is in the app's own pages,
-    // More settings… and Advanced settings….
+    // in Settings and in Advanced settings….
 
     private func fillSavePage() {
         if kind == .first {
@@ -1777,7 +1558,7 @@ extension OnboardingWindow {
             : "Lectern has more models to choose from.")
     }
 
-    /// Fast drafts only, from More settings…: this Mac makes no overnight version, whichever model is saved for it.
+    /// Fast drafts only, from Settings → General: this Mac makes no overnight version, whichever model is saved for it.
     private var skipsNight: Bool { setup.overnight == "skip" && setup.host.isEmpty }
     /// The overnight version is made on this Mac, or the draft waits for the night. A cloud client makes the accurate one at any hour.
     private var wakeHelps: Bool { (setup.accurateModel != "off" && setup.host.isEmpty && cloudClients().accurate == nil && !skipsNight) || setup.when == "overnight" }
@@ -1868,189 +1649,6 @@ extension OnboardingWindow {
         card.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
     }
 
-    private func fillSchedule() {
-        body.addArrangedSubview(heading("Class schedule"))
-        body.addArrangedSubview(wrap("A class is a word list. If a lecture is on a calendar this Mac already has, Lectern can ask whether to record it. A photo, PDF or calendar file can be the schedule instead: upload it on the Schedule page."))
-        choice("Use my calendar", "Ask a few minutes after a lecture starts. Settings → Recording sets how long after.",
-               on: setup.schedule == "calendar", action: #selector(pickSchedule(_:)), tag: 0)
-        choice("Not yet", "Add classes when you have them. Reminders can be turned on later in Settings → Recording.",
-               on: setup.schedule == "later", action: #selector(pickSchedule(_:)), tag: 1)
-        choice("No classes", "Meetings only. No reminder before a class.",
-               on: setup.schedule == "none", action: #selector(pickSchedule(_:)), tag: 2)
-    }
-
-    private func fillWords() {
-        body.addArrangedSubview(heading("Word lists from course files"))
-        body.addArrangedSubview(wrap("Names the models don't know (Toulmin, Jourawski) get misheard. A word list per class helps Lectern tell which class a recording belongs to, and corrects the misspellings you add to it. Parakeet, Qwen3-ASR and cloud services also listen for its words. Lectern can start one from a syllabus, slides, or notes. Delete ordinary words afterwards. A word two courses share doesn't help tell them apart."))
-        let check = setupChoiceCheck("Make a word list from course files", target: self, action: #selector(toggleWords(_:)))
-        check.state = setup.useWordBank ? .on : .off
-        body.addArrangedSubview(check)
-        guard setup.useWordBank else { return }
-        if setup.classes.isEmpty { setup.classes = [SetupClass()] }
-        for (i, c) in setup.classes.enumerated() {
-            let name = textField("Class name", c.name, 160)
-            let match = textField("Nicknames, e.g. PHYS110", c.match, 200)
-            classNameFields.append(name)
-            classMatchFields.append(match)
-            classFolders.append(c.folder)
-            let row = NSStackView(views: [name, match])
-            row.spacing = 8
-            row.alignment = .centerY
-            if setup.classes.count > 1 {
-                let remove = NSButton(title: "Remove", target: self, action: #selector(removeClass(_:)))
-                remove.tag = i
-                row.addArrangedSubview(remove)
-            }
-            let pick = NSButton(title: "Course files…", target: self, action: #selector(chooseCourse(_:)))
-            pick.tag = i
-            let path = c.folder.isEmpty ? "No folder yet." : shortHomePath(expandPath(c.folder))
-            let label = wrap(path, size: 12, color: .secondaryLabelColor)
-            let files = NSStackView(views: [pick, label])
-            files.spacing = 8
-            files.alignment = .centerY
-            let col = NSStackView(views: [row, files])
-            col.orientation = .vertical
-            col.alignment = .leading
-            col.spacing = 4
-            body.addArrangedSubview(col)
-        }
-        if setup.classes.count < 8 {
-            body.addArrangedSubview(NSButton(title: "Add a class", target: self, action: #selector(addClass)))
-        }
-    }
-
-    private func textField(_ placeholder: String, _ value: String, _ width: CGFloat) -> NSTextField {
-        let t = NSTextField()
-        t.placeholderString = placeholder
-        t.stringValue = value
-        t.font = .systemFont(ofSize: 13)
-        t.delegate = self
-        t.translatesAutoresizingMaskIntoConstraints = false
-        t.widthAnchor.constraint(equalToConstant: width).isActive = true
-        return t
-    }
-
-    private func fillWhen() {
-        body.addArrangedSubview(heading("When should a recording be transcribed?"))
-        body.addArrangedSubview(wrap("This is the fast draft. The accurate pass has its own timing, on the next pages."))
-        choice("Soon", "Within a few minutes of it landing, whenever this Mac is awake.",
-               on: setup.when != "plugged" && setup.when != "overnight", action: #selector(pickWhen(_:)), tag: 0)
-        choice("Only when plugged in", "The draft waits until this Mac is on power.",
-               on: setup.when == "plugged", action: #selector(pickWhen(_:)), tag: 1)
-        choice("Overnight", "Between 1:00 and 7:00, and only on power.",
-               on: setup.when == "overnight", action: #selector(pickWhen(_:)), tag: 2)
-    }
-
-    private func fillHost() {
-        body.addArrangedSubview(heading("An always-on machine"))
-        let cloud = cloudClients(), client = cloud.name(cloud.accurate)
-        if setup.accurateModel == "off" {
-            body.addArrangedSubview(wrap("\(client.map { "\($0) makes the accurate version" } ?? "The accurate pass is off"), so there is nothing to send to another machine."))
-            hostOn = false
-            setup.host = ""
-            return
-        }
-        body.addArrangedSubview(wrap("The accurate pass can run on another computer you leave on, if it has an NVIDIA GPU. The recording is copied there over SSH, and this Mac can sleep once it has been sent. The account, the key and the model on that machine are a one-time setup."))
-        choice("This Mac", client.map { "\($0) makes the accurate version, without another machine." } ?? "The accurate pass runs here.",
-               on: !hostOn, action: #selector(pickHostMode(_:)), tag: 0)
-        choice("Another machine", "An SSH login, such as me@192.168.1.20 or me@gpu.",
-               on: hostOn, action: #selector(pickHostMode(_:)), tag: 1)
-        if hostOn {
-            let field = textField("name@host", setup.host, 280)
-            hostField = field
-            let indent = NSStackView()
-            indent.edgeInsets = NSEdgeInsets(top: 0, left: 22, bottom: 0, right: 0)
-            indent.addArrangedSubview(field)
-            body.addArrangedSubview(indent)
-        }
-    }
-
-    private func fillOvernight() {
-        body.addArrangedSubview(heading("When this Mac is asleep"))
-        let host = validHost(setup.host) ? setup.host.trimmingCharacters(in: .whitespacesAndNewlines) : ""
-        let accurateOff = setup.accurateModel == "off", cloud = cloudClients(), client = cloud.name(cloud.accurate)
-        if let client, setup.when != "overnight" {
-            body.addArrangedSubview(wrap("\(client) makes the accurate version as soon as a draft is ready, by day too. The draft runs while this Mac is awake\(setup.when == "plugged" ? " and plugged in" : ""). Nothing has to run overnight."))
-            return
-        }
-        if accurateOff && setup.when != "overnight" {
-            body.addArrangedSubview(wrap("There is no accurate pass, and the draft runs while this Mac is awake\(setup.when == "plugged" ? " and plugged in" : ""). Nothing has to run overnight."))
-            return
-        }
-        if !host.isEmpty && setup.when != "overnight" {
-            let plugged = setup.when == "plugged" ? " and plugged in" : ""
-            body.addArrangedSubview(wrap("\(host) runs the accurate pass whenever a draft is ready. This Mac can sleep once the recording has been sent. The draft still needs this Mac awake\(plugged)."))
-            return
-        }
-        if client != nil || !host.isEmpty {
-            body.addArrangedSubview(wrap(client.map { "\($0) makes the accurate version once there is a draft, and the draft waits for 1:00–7:00 on this Mac." }
-                ?? "\(host) runs the accurate pass, so this Mac can sleep after it sends the file. The draft still waits for 1:00–7:00 on this Mac."))
-            choice("Don't wake this Mac", "Lectern sets no wake. The draft runs on a night this Mac is left awake and plugged in.",
-                   on: setup.overnight != "wake", action: #selector(pickOvernight(_:)), tag: 0)
-            choice("Wake it at 1:30", "Lectern then keeps this Mac awake until the work is done, if it is plugged in. Leave the lid open to be sure. This replaces any other scheduled wake, and macOS asks for your password.",
-                   on: setup.overnight == "wake", action: #selector(pickOvernight(_:)), tag: 1)
-            return
-        }
-        if accurateOff {
-            body.addArrangedSubview(wrap("The draft is set to run overnight, between 1:00 and 7:00, and only while plugged in. A sleeping Mac can miss it."))
-        } else {
-            body.addArrangedSubview(wrap("The accurate pass runs on this Mac between 1:00 and 7:00, and only while it is plugged in. A sleeping Mac can miss it. One night awake and plugged in clears a backlog."))
-        }
-        choice("I'll leave it awake", "Lectern sets no wake. Plug it in and leave the lid open on a night you want it to catch up.",
-               on: setup.overnight != "wake" && setup.overnight != "skip", action: #selector(pickOvernight(_:)), tag: 0)
-        choice("Wake it at 1:30", "Every night, and Lectern then keeps this Mac awake until the work is done, if it is plugged in. Leave the lid open to be sure. This replaces any other scheduled wake, and macOS asks for your password.",
-               on: setup.overnight == "wake", action: #selector(pickOvernight(_:)), tag: 1)
-        if !accurateOff {
-            choice("Fast drafts only", "No second pass on this Mac.",
-                   on: setup.overnight == "skip", action: #selector(pickOvernight(_:)), tag: 2)
-        }
-    }
-
-    private func fillClaude() {
-        body.addArrangedSubview(heading("Claude (optional)"))
-        body.addArrangedSubview(wrap("Two steps can ask Claude, through the Claude Code CLI on this Mac and your own Claude account. Both are off unless you tick them. With both off, nothing leaves this Mac for Claude."))
-        claudeBox("Sort recordings with Claude Haiku",
-                  "When a recording's name and folder don't say its class, about 1,000 words of its transcript go to Claude to pick one. Without it, the timetable and the word lists sort on their own.",
-                  on: setup.claudeSort ?? false, tag: 0)
-        claudeBox("Write study notes",
-                  "After the accurate pass, the transcript goes to Claude Sonnet, which writes notes next to it.",
-                  on: setup.claudeNotes ?? false, tag: 1)
-        if claudeCLIPath() == nil {
-            body.addArrangedSubview(wrap("The Claude Code CLI isn't on this Mac yet (claude.com/claude-code). Until it is, sorting uses the timetable and word lists, and no notes are written.", size: 12, color: .systemOrange))
-        }
-    }
-
-    private func claudeBox(_ title: String, _ detail: String, on: Bool, tag: Int) {
-        let b = setupChoiceCheck(title, target: self, action: #selector(toggleClaude(_:)))
-        b.tag = tag
-        b.state = on ? .on : .off
-        b.font = .systemFont(ofSize: 13, weight: .medium)
-        let indent = NSStackView()
-        indent.edgeInsets = NSEdgeInsets(top: 0, left: 22, bottom: 4, right: 0)
-        let d = wrap(detail, size: 12, color: .secondaryLabelColor)
-        d.preferredMaxLayoutWidth = width - 48 - 22   // the indent
-        indent.addArrangedSubview(d)
-        let col = NSStackView(views: [b, indent])
-        col.orientation = .vertical
-        col.alignment = .leading
-        col.spacing = 2
-        body.addArrangedSubview(col)
-    }
-
-    @objc private func toggleClaude(_ sender: NSButton) {
-        if sender.tag == 0 { setup.claudeSort = sender.state == .on } else { setup.claudeNotes = sender.state == .on }
-    }
-
-    private func fillReview() {
-        body.addArrangedSubview(heading(didFinish ? "Done" : "Ready"))
-        let text = didFinish ? "" : reviewText(setup, cloud: cloudClients())
-        if !text.isEmpty {
-            for line in text.split(separator: "\n") {
-                body.addArrangedSubview(wrap(String(line)))
-            }
-        }
-    }
-
     func showDone(_ notes: [String]) {
         didFinish = true
         problem = nil
@@ -2065,27 +1663,13 @@ extension OnboardingWindow {
         announce()
     }
 
-    private func commitFields() {
-        if page == OnboardPage.host {
-            setup.host = hostOn ? (hostField?.stringValue ?? setup.host) : ""
-        }
-        if !classNameFields.isEmpty {
-            for i in classNameFields.indices where setup.classes.indices.contains(i) {
-                setup.classes[i].name = classNameFields[i].stringValue
-                setup.classes[i].match = classMatchFields[i].stringValue
-                setup.classes[i].folder = classFolders[i]
-            }
-        }
+    /// The hardware row the pair was picked for counts only while the pair is still that row's.
+    private func commitLevel() {
         if !setup.modelLevel.isEmpty,
            let level = loadModelCatalog()?.levels.first(where: { $0.id == setup.modelLevel }),
            level.fast != setup.fastModel || level.accurate != setup.accurateModel {
             setup.modelLevel = ""
         }
-    }
-
-    func controlTextDidChange(_ obj: Notification) {
-        commitFields()
-        refreshFooter()
     }
 
     @objc private func chooseSaveFolder() {
@@ -2140,69 +1724,6 @@ extension OnboardingWindow {
             setup.overnight = overnightAnswer
         }
         showPage(OnboardPage.models)
-    }
-
-    @objc private func pickSchedule(_ sender: NSButton) {
-        setup.schedule = ["calendar", "later", "none"][sender.tag]
-        showPage(OnboardPage.schedule)
-    }
-
-    @objc private func toggleWords(_ sender: NSButton) {
-        commitFields()
-        setup.useWordBank = sender.state == .on
-        if setup.useWordBank && setup.classes.isEmpty { setup.classes = [SetupClass()] }
-        showPage(OnboardPage.words)
-    }
-
-    @objc private func addClass() {
-        commitFields()
-        guard setup.classes.count < 8 else { return }
-        setup.classes.append(SetupClass())
-        showPage(OnboardPage.words)
-    }
-
-    @objc private func removeClass(_ sender: NSButton) {
-        commitFields()
-        if setup.classes.indices.contains(sender.tag) { setup.classes.remove(at: sender.tag) }
-        if setup.classes.isEmpty { setup.classes = [SetupClass()] }
-        showPage(OnboardPage.words)
-    }
-
-    @objc private func chooseCourse(_ sender: NSButton) {
-        commitFields()
-        guard let url = chooseFolder("Syllabus, slides, or notes for this class") else { return }
-        if setup.classes.indices.contains(sender.tag) { setup.classes[sender.tag].folder = url.path }
-        showPage(OnboardPage.words)
-    }
-
-    @objc private func pickWhen(_ sender: NSButton) {
-        setup.when = ["soon", "plugged", "overnight"][sender.tag]
-        showPage(OnboardPage.when)
-    }
-
-    @objc private func pickHostMode(_ sender: NSButton) {
-        commitFields()
-        hostOn = sender.tag == 1
-        if !hostOn { setup.host = "" }
-        showPage(OnboardPage.host)
-    }
-
-    @objc private func pickOvernight(_ sender: NSButton) {
-        setup.overnight = ["leave", "wake", "skip"][sender.tag]
-        showPage(OnboardPage.overnight)
-    }
-
-    private func chooseFolder(_ message: String, start: URL? = nil) -> URL? {
-        let panel = NSOpenPanel()
-        if let start { panel.directoryURL = start }
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.prompt = "Choose"
-        panel.message = message
-        NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK else { return nil }
-        return panel.url
     }
 
     // MARK: walkthrough
@@ -2325,7 +1846,7 @@ extension OnboardingWindow {
 
     private func escape() {
         if busy { return }
-        if inTour { leaveTour() } else if didFinish || step == 0 || OnboardPage.isSetup(page) { closeWindow() }
+        if inTour { leaveTour() } else { closeWindow() }
     }
 
     @objc private func goBack() {
@@ -2334,7 +1855,7 @@ extension OnboardingWindow {
             if tourStep > 0 { showTour(tourStep - 1) } else if kind == .first { showPage(OnboardPage.models) } else { closeWindow() }
             return
         }
-        commitFields()
+        commitLevel()
         if step == 0 { closeWindow(); return }
         showPage(flow[step - 1])
     }
@@ -2348,13 +1869,9 @@ extension OnboardingWindow {
             if tourStep < scenes.count - 1 { showTour(tourStep + 1) } else { leaveTour() }
             return
         }
-        commitFields()
+        commitLevel()
         guard canContinue() else { return }
-        switch page {
-        case OnboardPage.save: askForFolder()
-        case OnboardPage.models: askForWake()
-        default: if step < flow.count - 1 { showPage(flow[step + 1]) } else { saveMore() }
-        }
+        if page == OnboardPage.save { askForFolder() } else { askForWake() }
     }
 
     private func askForFolder() {
@@ -2391,21 +1908,8 @@ extension OnboardingWindow {
         }
     }
 
-    /// More settings… saves the rest also without the password, and says so.
-    private func saveMore() {
-        let wake = setup.overnight == "wake"
-        guard wake != wakeOn else { finish(); return }
-        setBusy(true)
-        onWake(wake) { [weak self] wrong in
-            guard let self else { return }
-            self.setBusy(false)
-            if wrong.isEmpty { self.wakeOn = wake }
-            self.finish(wrong.isEmpty ? [] : [wake ? "The 1:30 wake was not set (\(wrong))." : "This Mac still wakes at 1:30 (\(wrong))."])
-        }
-    }
-
-    private func finish(_ said: [String] = []) {
-        let notes = onFinish(setup, kind) + said
+    private func finish() {
+        let notes = onFinish(setup, kind)
         setup.completed = true
         if kind == .first { showTour(0) } else if notes.isEmpty { closeWindow() } else { showDone(notes) }
     }
@@ -2484,7 +1988,7 @@ func runOnboardingSelftest(_ out: URL) {
     save("terms.txt", courseTerms(in: fixture).joined(separator: "\n"))
 
     // MARK: pages
-    // As a new Mac, Set up… and More settings… show them, on Macs that differ. The first pages have a picture each.
+    // As a new Mac and Set up… show them, on Macs that differ. Each has a picture.
     let window = OnboardingWindow()
     var pages = "", heights: [String] = []
     func fresh() {
@@ -2548,7 +2052,6 @@ func runOnboardingSelftest(_ out: URL) {
     page("setup-models-wake-off", .setup, OnboardPage.models, setup { $0.completed = true; $0.overnight = "wake" }) { window.flip() }
     page("setup-models-wake-useless", .setup, OnboardPage.models, setup { $0.completed = true; $0.overnight = "wake"; $0.accurateModel = "off" })
     page("setup-models-gpu", .setup, OnboardPage.models, setup { $0.completed = true; $0.host = "lab@gpu" })
-    for n in OnboardPage.moreFlow { page("more-\(n)", .more, n) }
     save("pages.txt", pages)
 
     // MARK: walkthrough
@@ -2732,30 +2235,9 @@ func runOnboardingSelftest(_ out: URL) {
     check("a cloud client keeps its pass whatever is picked, and the page says so",
           shows("Groq makes the accurate version, so the sound of every lecture goes there, whatever you pick here.") && shows("nothing overnight on this Mac"))
     window.pick("Cohere Transcribe 2.0")
-    let noWake = window.isPicked("Cohere Transcribe 2.0") && window.stateOfSwitch == nil
-    window.begin(setup { $0.completed = true }, .more)
-    window.showPage(OnboardPage.overnight)
-    let byDay = shows("Groq makes the accurate version as soon as a draft is ready, by day too.") && !window.press("Wake it at 1:30")
-    window.showPage(OnboardPage.host)
-    let elsewhere = shows("Groq makes the accurate version, without another machine.") && !shows("The accurate pass runs here.")
-    window.showPage(OnboardPage.review)
-    check("it works by day, so nothing asks to wake this Mac for it", noWake && byDay && shows("Groq makes the accurate version as soon as a draft is ready."))
-    window.begin(setup { $0.completed = true; $0.accurateModel = "off" }, .more)
-    window.showPage(OnboardPage.host)
-    check("and no page says that the accurate pass runs here, or that there is none",
-          elsewhere && shows("Groq makes the accurate version, so there is nothing to send to another machine."))
-    window.begin(setup { $0.completed = true; $0.when = "overnight" }, .more)
-    window.showPage(OnboardPage.overnight)
-    check("except for a draft that waits for the night", shows("the draft waits for 1:00–7:00 on this Mac") && window.press("Wake it at 1:30"))
-    window.showPage(OnboardPage.when)
-    let soon = window.press("Soon")
-    window.showPage(OnboardPage.overnight)
-    check("a draft that no longer waits takes that wake back", soon && window.setup.overnight == "leave")
-    window.begin(setup { $0.completed = true; $0.fastModel = "cohere-nano"; $0.accurateModel = "cohere2"; $0.host = "lab@gpu" }, .more)
-    window.showPage(OnboardPage.review)
-    check("and no recording is said to go to a GPU machine that has nothing to do", shows("Accurate pass: Groq.") && !shows("over SSH"))
+    check("it works by day, so nothing asks to wake this Mac for it", window.isPicked("Cohere Transcribe 2.0") && window.stateOfSwitch == nil)
     window.cloudClients = { .empty }
-    // A Mac that still wakes: the password was refused in More settings…, or an older Lectern left the wake on.
+    // A Mac that still wakes: the password was refused in Settings, or an older Lectern left the wake on.
     window.wakesNow = { true }
     let drafts = setup { $0.completed = true; $0.overnight = "skip" }
     start(.setup, drafts)
@@ -2784,29 +2266,25 @@ func runOnboardingSelftest(_ out: URL) {
           asked == ["folder icloud with Save", "asks"] && window.stateOfSwitch == .on && !window.press("Save") && !window.press("Back") && !window.windowShouldClose(window.window))
     answer?("")
     check("and the answer finishes it", asked.suffix(2) == ["finish cohere2 wake", "closed"] && window.windowShouldClose(window.window))
-    /// The night's page of More settings…, and on to the summary.
-    func more(_ s: Setup, _ choice: String) {
-        asked = []
-        window.begin(setup { $0 = s; $0.completed = true; $0.accurateModel = "cohere2" }, .more)
-        window.showPage(OnboardPage.overnight)
-        window.press(choice)
-        window.press("Continue"); window.press("Continue")
-    }
-    more(Setup(), "Wake it at 1:30")
-    window.press("Finish")
-    let waiting = asked == ["asks"] && !window.press("Finish") && !window.windowShouldClose(window.window)
-    answer?("")
-    check("More settings… waits for the password too, before it saves", waiting && asked == ["asks", "finish cohere2 wake", "closed"])
     window.onWake = { on, done in asked.append(on ? "wake" : "don't wake"); done(wakeSays) }
-    wakeSays = "cancelled"
-    more(setup { $0.overnight = "wake" }, "I'll leave it awake")
-    window.press("Finish")
-    check("without it the rest is saved, and it says what is not",
-          asked == ["don't wake", "finish cohere2 leave"] && shows("This Mac still wakes at 1:30 (cancelled).") && window.press("Close"))
-    wakeSays = ""
-    more(setup { $0.overnight = "wake" }, "Wake it at 1:30")
-    window.press("Finish")
-    check("a wake that stays as it is asks for none", asked == ["finish cohere2 wake", "closed"])
+    // Settings can change an answer while Set up… is open.
+    start(.setup, setup { $0.completed = true })
+    window.press("Continue")
+    window.pick("Draft only")
+    window.follow({ $0.claudeNotes = true; $0.when = "plugged" }, wakes: nil)
+    window.press("Save")
+    check("what was changed in Settings meanwhile is saved too, and what was picked here stays",
+          window.setup.claudeNotes == true && window.setup.when == "plugged" && asked == ["folder icloud with Save", "finish off leave", "closed"])
+    start(.setup, setup { $0.completed = true })
+    window.press("Continue")
+    window.follow({ $0.overnight = "wake" }, wakes: true)
+    window.press("Save")
+    check("a wake that was set there is not asked for again", asked == ["folder icloud with Save", "finish cohere2 wake", "closed"])
+    start(.setup, setup { $0.completed = true; $0.overnight = "wake" })
+    window.press("Continue")
+    window.follow({ $0.overnight = "skip" }, wakes: false)
+    window.press("Save")
+    check("and Fast drafts only from there stays that", asked == ["folder icloud with Save", "finish cohere2 skip", "closed"])
 
     start(.tour, setup { $0.completed = true; $0.overnight = "skip" })
     for _ in 0..<3 { window.press("Continue") }
@@ -2932,8 +2410,7 @@ func runOnboardingSelftest(_ out: URL) {
     check("a course code is found with and without its space", vocabClasses(lists)["MATH102"] == "Calculus" && vocabClasses(lists)["MATH 102"] == "Calculus")
 
     // MARK: what surrounds them
-    let same = Set(heights.filter { !$0.hasPrefix("more-") }.compactMap { $0.split(separator: " ").last })
-    check("one height from the first page to the last scene: \(heights.filter { !$0.hasPrefix("more-") }.joined(separator: ", "))", same.count == 1)
+    check("one height from the first page to the last scene: \(heights.joined(separator: ", "))", Set(heights.compactMap { $0.split(separator: " ").last }).count == 1)
     let every = "Repeating power events:\n  wakepoweron at 1:30AM every day\n"
     check("a wake is told apart from somebody else's",
           [nightlyWake("Scheduled power events:\n [0]  wake at 12/22/2026 03:12:00 by 'com.apple.alarm'\n"), nightlyWake(every),
@@ -3016,7 +2493,6 @@ func runOnboardingSelftest(_ out: URL) {
         "empty: " + cloudDir(""),
         "root: " + iCloudDisplayPath(iCloudSaveFolder(cloud)),
         "app: " + shortHomePath(iCloudSaveFolder(home.appendingPathComponent("Library/Mobile Documents/iCloud~md~obsidian/Documents"))),
-        "review: " + reviewText({ var s = Setup(); s.save = "icloud"; s.meetingsDir = cloud.appendingPathComponent("School").path; return s }()).components(separatedBy: "\n")[0],
     ]
     try? icloudLines.joined(separator: "\n").write(to: out.appendingPathComponent("icloud.txt"), atomically: true, encoding: .utf8)
 
@@ -3041,11 +2517,6 @@ func runOnboardingSelftest(_ out: URL) {
     sample.claudeSort = true
     sample.claudeNotes = false
     sample.advanced = ["DIARIZER": "nemotron", "STUCK_MINUTES": "200"]
-    try? reviewText(sample).write(to: out.appendingPathComponent("review.txt"), atomically: true, encoding: .utf8)
-    window.begin(sample, .more)
-    window.showPage(OnboardPage.review)
-    window.dumpImage(out.appendingPathComponent("review.png"))
-
     var skip = Setup()
     skip.overnight = "skip"
     skip.host = ""
@@ -3083,4 +2554,6 @@ func runOnboardingSelftest(_ out: URL) {
         try? data.write(to: out.appendingPathComponent("expect.json"))
     }
     save("apply.txt", applySetup(sample).joined(separator: "\n"))
+
+    MoreSettings.selftest(out)
 }

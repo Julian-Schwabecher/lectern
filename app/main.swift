@@ -1855,6 +1855,14 @@ func installPipelineAgents(_ py: String, _ meetings: String) -> Bool {
     return busy || nightBusy
 }
 
+/// The 1:30 wake, for Set up… and Settings. It waits for the password, so not on the main thread.
+private func askForNightlyWake(_ on: Bool, _ done: @escaping (String) -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async {
+        let problem = setNightlyWake(on)
+        DispatchQueue.main.async { done(problem) }
+    }
+}
+
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem!
     private var recorder: LectureRecorder?
@@ -1909,12 +1917,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var onboarding: OnboardingWindow = {
         let w = OnboardingWindow()
         w.onFolder = { [unowned self] chosen, now, done in self.useSetupFolder(chosen, now: now, done) }
-        w.onWake = { on, done in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let problem = setNightlyWake(on)
-                DispatchQueue.main.async { done(problem) }
-            }
-        }
+        w.onWake = askForNightlyWake
         w.onFinish = { [unowned self] chosen, kind in self.finishSetup(chosen, kind) }
         w.readDownloads = { [unowned self] in self.setupDownloads() }
         w.onRetryDownloads = { [unowned self] in self.downloads.askAgain() }
@@ -2117,7 +2120,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onSetup = { [unowned self] in self.showSetup() }
         w.onReplayOnboarding = { [unowned self] in self.showOnboardingTour() }
         w.onMenuBarChange = { [unowned self] in self.applyMenuBar() }
-        w.onMore = { [unowned self] in self.showMoreSettings() }
+        w.more.onWake = askForNightlyWake
+        w.more.apply = { [unowned self] change, wakes in self.changeSetup(change, wakes: wakes) }
+        w.more.applyTimes = { [unowned self] times in self.changeClassTimes(times) }
         w.onAdvanced = { [unowned self] in self.showAdvanced() }
         w.onFactoryReset = { [unowned self] in self.confirmFactoryReset() }
         w.onRunAccurate = { [unowned self] in self.runAccurate() }
@@ -2832,7 +2837,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showSetup() { openSetup(loadSetup() ?? Setup()) }
     /// Help → How Lectern works, and Settings → Rerun onboarding…. Only the walkthrough.
     @objc private func showOnboardingTour() { openSetup(loadSetup() ?? Setup(), .tour) }
-    @objc private func showMoreSettings() { openSetup(loadSetup() ?? Setup(), .more) }
     @objc private func showAdvanced() { advancedWindow.show() }
 
     /// Settings → Factory reset…. Asks first, then puts every choice back to a new install.
@@ -2890,7 +2894,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let new = launchAgentEnv("meeting-transcriber", "MEETINGS_DIR").isEmpty
         let notes = install()
         if status.isEmpty, !notes.isEmpty { status = notes.joined(separator: " ") }
-        // New agents have the defaults. What was chosen before there were any, in Set up…, More settings… or Advanced
+        // New agents have the defaults. What was chosen before there were any, in Set up…, Settings or Advanced
         // settings…, reaches them now.
         if new, let s = loadSetup(), !s.meetingsDir.isEmpty { patchAgents(s) }
     }
@@ -2961,10 +2965,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let before = loadSetup(), folder = meetingsDir, pair = savedModelChoice()
         var s = normalizedSetup(chosen)
         s.completed = true
-        // The first setup doesn't ask where class times come from. More settings… then shows Not yet.
+        // The first setup doesn't ask where class times come from. Settings → General then shows Not yet.
         if kind == .first, scheduleCleared { s.schedule = "later" }
         // Nothing changed. Settings → Models can have changed the pair since setup.json was written.
-        if kind != .more, let pair, pair.fast == s.fastModel, pair.accurate == s.accurateModel, let before, before.completed, normalizedSetup(before) == s { return [] }
+        if let pair, pair.fast == s.fastModel, pair.accurate == s.accurateModel, let before, before.completed, normalizedSetup(before) == s { return [] }
         s.folderOpen = nil
         writeSetup(s)   // first: the agents' folder and the next launch are read from it
         folderIsChosen()
@@ -2976,19 +2980,46 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if kind == .first { downloads.naming = true }
         // Set up… closes, so nothing there could say that a model waits for another network.
         startDownloads(savedPlan(), anyNetwork: kind == .setup && (pair?.fast != s.fastModel || pair?.accurate != s.accurateModel))
-        // Only an answer that changed. The Schedule page has its own switch for the reminder.
-        if kind == .more, s.schedule != before?.schedule {
-            UserDefaults.standard.set(s.schedule == "calendar", forKey: "reminderOn")
-            if s.schedule == "calendar", scheduleCleared {
-                scheduleCleared = false
-                fetchSchedule()
-            }
-        }
         NSApp.setActivationPolicy(.regular)
         statusWindowCache?.noteChange()
         guard kind == .first else { return notes }
         if status.isEmpty { status = notes.joined(separator: " ") }   // the walkthrough goes on
         return []
+    }
+
+    /// One of the choices on Settings → General. It counts at once.
+    private func changeSetup(_ change: (inout Setup) -> Void, wakes: Bool?) {
+        guard let before = loadSetup(), before.completed else { return }
+        var s = before
+        // Settings → Models can have changed the pair since setup.json was written. A machine for a pass that was off then stays.
+        if let saved = savedModelChoice() {
+            s.fastModel = saved.fast
+            s.accurateModel = saved.accurate
+            s.modelLevel = saved.level ?? ""
+        }
+        change(&s)
+        s = normalizedSetup(s)
+        writeSetup(s)
+        if setupOpen { onboarding.follow(change, wakes: wakes) }
+        // Writing the jobs starts them again, so only for what they read.
+        if s.when != before.when || s.host != before.host || (s.overnight == "skip") != (before.overnight == "skip")
+            || s.claudeSort != before.claudeSort || s.claudeNotes != before.claudeNotes {
+            patchAgents(s)
+            startDownloads(savedPlan())   // the overnight tools, once that pass runs on this Mac
+        }
+        statusWindowCache?.noteChange()
+    }
+
+    /// Where class times come from, on Settings → General. Only an answer that changed: Recording has a switch of its own for the
+    /// reminder. After Clear schedule the calendar is a new answer too.
+    private func changeClassTimes(_ times: String) {
+        guard let before = loadSetup(), before.completed, times != before.schedule || (times == "calendar" && scheduleCleared) else { return }
+        UserDefaults.standard.set(times == "calendar", forKey: "reminderOn")
+        if times == "calendar", scheduleCleared {
+            scheduleCleared = false
+            fetchSchedule()
+        }
+        changeSetup({ $0.schedule = times }, wakes: nil)
     }
 
     /// Downloads stop with the app. What has arrived stays, and the next launch goes on from there.
@@ -3125,7 +3156,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { UserDefaults.standard.set(newValue, forKey: "scheduleCleared") }
     }
 
-    /// Class times have a source from now on: a timetable, or a calendar. More settings… said Not yet until then.
+    /// Class times have a source from now on: a timetable, or a calendar. Settings → General said Not yet until then.
     private func scheduleFound() {
         scheduleCleared = false
         guard var s = loadSetup(), s.schedule == "later" else { return }
@@ -3957,7 +3988,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let taken = onboarding.stage?.take(.file(week)) == true
             check("a timetable dropped on the first scene is read",
                   taken && wait { shows("Your classes are in") } && shows("MATH101 and PHYS110.") && classNames() == ["MATH101", "PHYS110"])
-            check("the reminder is on, More settings… knows, and no other window came up",
+            check("the reminder is on, Settings → General knows, and no other window came up",
                   UserDefaults.standard.bool(forKey: "reminderOn") && loadSetup()?.schedule == "calendar" && scheduleReview == nil)
             onboarding.press("Check the week…")
             let first = words(scheduleReview?.window.contentView)
@@ -4077,7 +4108,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onboarding.press("Save")
             check("a model picked in Set up… is used, also after another one was picked in Settings", other && !open && savedModelChoice()?.accurate == "off")
 
-            // Word lists from course files, chosen long ago in More settings…, and lists written by hand since.
+            // Word lists from course files, chosen long ago in setup, and lists written by hand since.
             let mine = "@match: MATH101, Calc\nsqueeze theorem\n", third = "Lectures"
             put(moved + "/Vocab/MATH101.txt", mine)
             put(moved + "/Vocab/Reading group.txt", "@noclass\n")
@@ -4256,7 +4287,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             check("jobs that were changed by hand keep their GPU machine and when they run", accurateHost() == "lab@gpu"
                   && launchAgentEnv("meeting-transcriber", "TRANSCRIBE_WHEN") == "overnight" && loadSetup()?.host == "lab@gpu")
             for file in [night, job] { try? fm.removeItem(at: file) }
-            // More settings… before the tools had arrived, so before there was a job to tell.
+            // A choice in Settings before the tools had arrived, so before there was a job to tell.
             if var s = loadSetup() {
                 s.when = "plugged"
                 writeSetup(s)
@@ -4581,7 +4612,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .separator(),
             item("Settings…", #selector(showSettingsPage), ",", target: self),
             item("Set up…", #selector(showSetup), target: self),
-            item("More settings…", #selector(showMoreSettings), target: self),
             item("Advanced settings…", #selector(showAdvanced), target: self),
             .separator(),
             item("Check for Updates…", #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
