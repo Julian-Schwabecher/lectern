@@ -51,6 +51,7 @@ A title you typed stays. Some parts of a recording's own name are dropped and so
 - **Dropped:** generic titles, meaning Voice Memos' place name ("University of Somewhere - Main Campus 27"), "New Recording 5", and the class's own names ("Calc").
 - **Kept:** a real title you gave a recording, and then no topic is added. A name that has a topic keeps it, so a later naming pass or rewritten notes will not rename the lecture again, and a topic you set by hand stays.
 - **If Qwen3-0.6B is missing or fails:** the lecture is transcribed all the same. With **Current**, a course recording is named by date, time, and class, and a Meeting or One-off by its first sentence. A scheme with Content takes those words from the first sentence too.
+- **Languages written without spaces**, such as Chinese, Japanese, and Thai: a word counts as a few letters, so a topic there is about as long as one of so many words, and it can end in the middle of a word.
 - **Unchanged:** other recordings, like a conference or unsorted ones.
 
 A rename moves the transcript's whole family of files and its course-folder copies. Old → new names are logged in `Meetings/renames.json`. To rename existing transcripts, [run these by hand](settings.html#running-a-script-by-hand). The first only lists what would change:
@@ -89,7 +90,7 @@ Otherwise the accurate pass matches the lecture, two minutes at a time, against 
 
 Words that every lecture of the class uses ("notes", "example") do not count, and a lecture needs two strong matches before it gets any markers. A lecture whose slides are not in its course folder and has no attached deck gets none, rather than wrong ones.
 
-PDF pages need `pdftotext`, which is part of poppler, a free tool. With [Homebrew](https://brew.sh) installed, run `brew install poppler` in Terminal once. PowerPoint decks work without it. The extracted text is cached in `~/Library/Caches/meeting-transcriber-slides/`. When the accurate model is Qwen3-ASR or a cloud client, it also gets the distinctive words of an attached deck as hints; Cohere takes none. A cloud client gets 40 terms in all, and the class's word list comes first. Attach or remove a deck after the transcript exists and Lectern rewrites the markers from the turns already in the JSON (`./transcribe_meetings.py --slides lecture.json`).
+PDF pages need `pdftotext`, which is part of poppler, a free tool. With [Homebrew](https://brew.sh) installed, run `brew install poppler` in Terminal once. PowerPoint decks work without it. The extracted text is cached in `~/Library/Caches/meeting-transcriber-slides/`. A deck that cannot be read is left out, the others still count, and it is tried again the next time. When the accurate model is Qwen3-ASR or a cloud client, it also gets the distinctive words of an attached deck as hints; Cohere takes none. A cloud client gets 40 terms in all, and the class's word list comes first. Attach or remove a deck after the transcript exists and Lectern rewrites the markers from the turns already in the JSON (`./transcribe_meetings.py --slides lecture.json`).
 
 ### Chapter breaks
 

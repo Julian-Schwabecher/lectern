@@ -45,6 +45,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import uuid
 import wave
 from bisect import bisect_left, bisect_right
@@ -719,7 +720,9 @@ def each_draft(new: list[Path], order=lambda j: 0):
 
 
 def speaker_hint(name: str) -> int | None:
-    m = re.search(r"(\d+)\s*(?:people|ppl|persons|speakers|spk|p\b)", name, re.I)
+    """The headcount in a name, "Game night (5 people)". Not the date or a time in it: "14.10 People and politics"."""
+    name = re.sub(r"(?<!\d)\d{4}[-_]\d{2}[-_]\d{2}(?!\d)(?:[ _]\d{2}[-.]\d{2}(?:[-.]\d{2})?(?!\d))?", " ", name)
+    m = re.search(r"(?<!\d)(?<!\d[.:])(\d+)\s*(?:people|ppl|persons|speakers|spk|p\b(?!\.?\s?m\b))", name, re.I)
     if m and 1 <= int(m.group(1)) <= 20:
         return int(m.group(1))
     return None
@@ -1996,13 +1999,18 @@ def read_list(vocab_file: Path) -> str:
     return raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "cp1252", errors="replace")
 
 
+def nfc(text: str) -> str:
+    """With each accented letter as one character. A file name can hold it as a letter and an accent."""
+    return unicodedata.normalize("NFC", text)
+
+
 def class_patterns(vocab_file: Path) -> list[str]:
-    """The class name plus any "@match: Calc, MATH101" names listed in its vocab file."""
+    """The class name plus any "@match: Calc, MATH101" names listed in its vocab file, each as nfc() spells it."""
     pats = [vocab_file.stem]
     for line in read_list(vocab_file).splitlines():
         if line.strip().lower().startswith("@match:"):
             pats += [p.strip() for p in line.split(":", 1)[1].split(",") if p.strip()]
-    return pats
+    return [nfc(p) for p in pats]
 
 
 def noclass_files() -> list[Path]:
@@ -2029,7 +2037,7 @@ def detect_class(src: Path) -> str | None:
         return src.parent.name
     # "2026-09-10 14.01 Meeting" starts with a timestamp. A course code like 14.01
     # must not match that clock time.
-    stem = import_transfer.tidy_stem(src.stem)
+    stem = nfc(import_transfer.tidy_stem(src.stem))
     timed = re.match(r"^\d{4}-\d{2}-\d{2} \d{2}\.\d{2}\s*", stem)
     if timed:
         stem = stem[timed.end():]
@@ -2037,9 +2045,9 @@ def detect_class(src: Path) -> str | None:
     slot, slot_class = load_slot(src), None
     if slot.get("kind") in ("lecture", "tutorial") and slot.get("filed") != "elsewhere" and str(slot.get("class") or "").strip():
         name = str(slot["class"]).strip()
-        slot_class = next((cls for pat, cls in candidates if pat.lower() == name.lower()),
+        slot_class = next((cls for pat, cls in candidates if pat.lower() == nfc(name).lower()),
                           name.replace("/", "-").replace(":", ".").lstrip(".")) or None
-        candidates.append((name, slot_class))
+        candidates.append((nfc(name), slot_class))
     for pat, cls in sorted(candidates, key=lambda c: -len(c[0])):  # most specific first
         if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", stem, re.I):
             return cls
@@ -3576,12 +3584,13 @@ def backfill_math(dry_run: bool) -> int:
     """Write math / math_spans onto transcripts that were finished before spoken maths became LaTeX.
 
     Leaves turns[].text, the Markdown, and the SRT as the spoken words. Skips `.fast.json`.
-    A lecture whose math_version is already current is left as it is.
+    A lecture that has them keeps them, also when the converter has changed since.
     """
     import math_latex
     n = 0
     for j, d in all_lectures():
-        if d.get("math_version") == math_latex.MATH_VERSION:
+        version = d.get("math_version")
+        if isinstance(version, int) and version >= math_latex.KEPT_VERSION:
             continue
         try:
             math_latex.annotate_transcript(d)
@@ -4312,11 +4321,10 @@ def content_title(text: str) -> str:
     text = re.sub(r"\s+", " ", text or "").strip()
     if not text:
         return ""
-    sentence = re.split(r"[.!?]\s+", text, maxsplit=1)[0]
+    import naming
+    sentence = re.split(r"[.!?\u061f\u0964]\s+|[\u3002\uff01\uff1f\uff61]", text, maxsplit=1)[0]
     sentence = _TITLE_FILLER.sub("", sentence).strip(" ,;:-")
-    words = re.findall(r"[A-Za-z0-9']+", sentence)
-    kept = [w for w in words if w.lower() not in _TITLE_STOP] or words
-    return clean_topic(" ".join(kept[:6]))
+    return clean_topic(naming.clip_words(sentence[:2000], 6, _TITLE_STOP))
 
 
 def auto_name_current(stem: str, cls: str | None, text: str = "", topic: str | None = None) -> str:
@@ -4348,9 +4356,9 @@ def typed_title(stem: str, cls: str | None) -> bool:
     if cls and course_code(cls):
         bare = lecture_name(stem, cls, None)
         generic_stem = " ".join(p for p in (m.group(1), m.group(2), cls) if p)
-        return bare != lecture_name(generic_stem, cls, None)
-    aliases = {cls.lower()} if cls else set()
-    return title.lower() not in aliases
+        return nfc(bare) != nfc(lecture_name(generic_stem, cls, None))
+    aliases = {nfc(cls).lower()} if cls else set()
+    return nfc(title).lower() not in aliases
 
 
 def scheme_fields(stem: str, cls: str | None, topic: str | None = None) -> dict[str, str]:
@@ -4398,19 +4406,20 @@ def lecture_name(stem: str, cls: str | None, topic: str | None = None) -> str:
     sec = re.search(r"\b(LEC|TUT|PRA)\d{4}\b", title)
     kind = SECTIONS[sec[1]] if sec else ""
     rest = " ".join(re.sub(r"\b[A-Z]{3}\d{3}(?:H\d)?\b|\b(?:LEC|TUT|PRA)\d{4}\b", " ", title).split())
-    if rest.lower().startswith(f"{cls.lower()} "):  # a name this function gave it earlier
-        rest = rest[len(cls) + 1:]
-    aliases = {p.lower() for p in class_patterns(VOCAB / f"{cls}.txt")} | {code.lower()}
+    if nfc(rest).lower().startswith(f"{nfc(cls).lower()} "):  # a name this function gave it earlier
+        rest = nfc(rest)[len(nfc(cls)) + 1:]
+    aliases = {p.lower() for p in class_patterns(VOCAB / f"{cls}.txt")} | {nfc(code).lower()}
     # Only a bare kind counts ("Practical", "Eng Math Tut"), not one in a title ("Guest lecture on bridges").
     bare = re.fullmatch(r"(?:(.+) )?(lecture|tut|tutorial|practical)", rest, re.I)
-    if bare and (not bare[1] or bare[1].lower() in aliases):
+    if bare and (not bare[1] or nfc(bare[1]).lower() in aliases):
         kind, rest = KINDS[bare[2].lower()], ""
-    generic = not rest or GENERIC_TITLE.fullmatch(rest) or rest.lower() in aliases
+    generic = not rest or GENERIC_TITLE.fullmatch(rest) or nfc(rest).lower() in aliases
     name = " ".join(p for p in (date, hhmm, cls, kind, "" if generic else rest, dup) if p)
     # A name keeps the topic it has (notes written again word it differently; you may have
     # set it by hand): a new one only fills a gap.
     topic = clean_topic(had or topic or "")
-    return f"{name}{TOPIC_SEP}{topic}" if generic and topic else name
+    name = f"{name}{TOPIC_SEP}{topic}" if generic and topic else name
+    return stem if nfc(name) == nfc(stem) else name  # the same name: a finished lecture is not renamed for its spelling
 
 
 def wants_topic(stem: str, cls: str | None) -> bool:
@@ -4442,8 +4451,9 @@ def local_topic(text: str) -> str | None:
     First use may download the weights. Transcription never waits on a failed namer."""
     if os.environ.get("NAMER", "1") == "0":
         return None
+    import naming
     spoken = (text or "").strip()
-    if len(spoken.split()) < 8:
+    if not naming.says_enough(spoken):
         return None
     script = HERE / "namer.py"
     py = VENV_PYTHON
@@ -4468,10 +4478,8 @@ def local_topic(text: str) -> str | None:
         return None
     lines = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip()]
     topic = clean_topic(lines[-1]) if lines else ""
-    words = re.findall(r"[A-Za-z0-9']+", topic)
-    if not (2 <= len(words) <= 6):
-        return None
-    return topic
+    longest = max(6, naming.word_count(naming.clip_words(topic, 6)))   # in Japanese it can end one letter later
+    return topic if 2 <= naming.word_count(topic) <= longest else None
 
 
 def owed_name(j: Path) -> Path:
@@ -4518,7 +4526,7 @@ def _local_name(j: Path) -> Path:
     if not topic and not wants_topic(j.stem, cls) and naming.load()["preset"] == "current":
         return j
     new = auto_name(j.stem, cls, spoken, topic)
-    return j if new == j.stem else rename_lecture(j, new)
+    return j if nfc(new) == nfc(j.stem) else rename_lecture(j, new)
 
 
 def lecture_kind(cls: str | None) -> str:
@@ -4593,7 +4601,7 @@ def rename_lecture(j: Path, new: str) -> Path:
     folder, a job waiting on ACCURATE_HOST, notices.json, the reference clips and alternates.
     Returns the new .json path."""
     old, folder = j.stem, j.parent
-    if fit_name(new, LONGEST_STEM) == old:
+    if nfc(fit_name(new, LONGEST_STEM)) == nfc(old):   # for the disk they are one name
         return j
     new = unique_stem(folder, new)
     nj = folder / f"{new}.json"

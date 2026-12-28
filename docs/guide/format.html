@@ -104,8 +104,9 @@
 <p><code>pipeline</code> is the accurate-pass version, not the format version.</p>
 <h2 id="spoken-maths">Spoken maths</h2>
 <p><code>turns[].text</code> is always what was said. After a lecture is written, Lectern may add:</p>
-<ul><li><code>math</code>: the same turn with formulas as LaTeX in <code>$...$</code></li><li><code>math_spans</code>: <code>{from, to, latex}</code> — <code>from</code>/<code>to</code> are whitespace-token indexes into <code>text</code></li><li><code>math_version</code>: converter version</li></ul>
+<ul><li><code>math</code>: the same turn with formulas as LaTeX in <code>$...$</code></li><li><code>math_spans</code>: <code>{from, to, latex}</code> — <code>from</code>/<code>to</code> are whitespace-token indexes into <code>text</code></li><li><code>math_version</code>: converter version. A finished transcript keeps its formulas when the converter changes</li></ul>
 <p>The Markdown and SRT stay spoken. Lectern shows <code>math</code> as notation. Tools that want the spoken words keep reading <code>text</code>.</p>
+<p>Every lecture goes through this pass, whatever its subject, so only words that can mean one formula become one: &quot;F equals m a&quot; is <code>$F = m a$</code>, and &quot;the sum from i equals one to n of i squared&quot; is <code>$\sum_{i = 1}^{n} i^2$</code>. Where the words can be read in two ways, they stay words. That goes for numbered variables (&quot;x one plus x two&quot;), a root or a fraction whose end is not said (&quot;the square root of x plus one&quot;, &quot;4 over 3 pi r cubed&quot;), a probability with a condition (&quot;P of A given B&quot;), and everyday phrases such as &quot;three times a week&quot; or &quot;U of T&quot;.</p>
 <h2 id="attached-slides">Attached slides</h2>
 <p>When a PDF or PowerPoint deck is attached to the recording, <code>deck</code> has the original file names. <code>slides</code> has the marker lines, from an attached deck or, after the accurate pass, from the course&#x27;s PDFs. Both keys are omitted when they do not apply.</p>
 </div>

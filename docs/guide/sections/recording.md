@@ -128,7 +128,7 @@ You can also save a QuickTime or Voice Memos recording into the Inbox folder. Co
 
 To transcribe a recording made on another device, copy the file into `Meetings/Inbox`. iPhone and iPad recording is not supported; see [iPhone and iPad](platforms.html).
 
-`5 people`, `5 speakers`, or `5p` in a recording's name tells the speaker labels how many voices to expect.
+`5 people`, `5 speakers`, or `5p` in a recording's name tells the speaker labels how many voices to expect. The date and the start time in a name are not read as a number of people.
 
 For a Discord call, record with the [Craig bot](https://craig.chat). It gives one track per person. Drop the mixed file into the Inbox.
 

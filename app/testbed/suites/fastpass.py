@@ -364,11 +364,13 @@ def headcounts(box: Box):
                     "2026-11-04 14.10 Chapter 7": None})
 
 
-@case("fastpass", "headcount-is-not-the-clock",
-      known="the minutes of the start time are read as a headcount when the title starts with People, Speakers or P")
+@case("fastpass", "headcount-is-not-the-clock")
 def headcount_clock(box: Box):
-    "The start time in a name is not a headcount."
-    headcount(box, {"2026-11-04 14.10 People and politics": None})
+    "The date or a time in a name is not a headcount, and a headcount after it still is."
+    headcount(box, {"2026-11-04 14.10 People and politics": None, "2026-11-05 14.10 P versus NP": None, "2026-11-06 14.05 Speakers corner": None,
+                    "2026-11-07 People": None, "Meeting 2026-11-08 People and politics": None, "2026_11_09 People": None, "2026-11-10 14-10 People": None,
+                    "Talk 2026-11-11 (4 people)": "4", "Seminar 14.10 people": None, "Lab at 2 p.m.": None,
+                    "2026-11-04 15.10 5 people": "5", "2026-11-04 16.10 People and politics (6 speakers)": "6"})
 
 
 # ---------------------------------------------------------------- what the recorder leaves beside a recording
@@ -703,7 +705,7 @@ def any_script(box: Box):
     same(load_json(box.transcripts / "index.json")["lectures"][0]["md"], f"{stem}.md", "the catalog")
 
 
-@case("fastpass", "named-in-another-language", known="a name made from what was said drops every letter outside plain English: prüfen becomes 'pr fen', and a Japanese sentence gives no name at all")
+@case("fastpass", "named-in-another-language")
 def named_in_german(box: Box):
     "A recording without a name gets one from what was said, spelled as it was said, in any language the draft model knows."
     box.plan("fluidaudiocli", {"text": "Heute prüfen wir gekoppelte Schwingungen. Danach Pause."})
@@ -712,13 +714,39 @@ def named_in_german(box: Box):
     same(tree(box), sorted(["Processed/2026-11-04 14.10 Meeting.m4a", *made("2026-11-04 14.10 Heute prüfen wir gekoppelte Schwingungen")]), "the Meetings folder")
 
 
-@case("fastpass", "accent-spelled-two-ways", known="a class name or @match nickname with an accent is not recognized when the file name spells the accent the other way (one character or letter plus accent)")
+@case("fastpass", "named-in-japanese")
+def named_in_japanese(box: Box):
+    "A language without spaces gives a name of a few words too, not none and not the whole sentence, and the naming model gets to read it."
+    box.plan("fluidaudiocli", {"text": "今日は線形代数の固有値について話します、そして行列の対角化も説明します。次は行列です。"})
+    drop(box, "2026-11-04 14.10 Meeting.m4a")
+    go(box)
+    name = "2026-11-04 14.10 今日は線形代数の固有値について話します"
+    same(tree(box), sorted(["Processed/2026-11-04 14.10 Meeting.m4a", *made(name)]), "the Meetings folder")
+    box.plan("venv-python", {"print": {"--topic": "固有値と対角化"}})
+    drop(box, "2026-11-05 14.10 Meeting.m4a")
+    go(box, NAMER="1")
+    same([f for f in tree(box) if "11-05" in f and f.endswith(".md")], ["Transcripts/2026-11-05 14.10 固有値と対角化.md"], "with the naming model")
+    box.plan("venv-python", {"print": {"--topic": "二次方程式の解の公式と判別式"}})   # the longest that namer.py gives
+    drop(box, "2026-11-06 14.10 Meeting.m4a")
+    go(box, NAMER="1")
+    same([f for f in tree(box) if "11-06" in f and f.endswith(".md")], ["Transcripts/2026-11-06 14.10 二次方程式の解の公式と判別式.md"], "with a long topic")
+
+
+@case("fastpass", "accent-spelled-two-ways")
 def accents(box: Box):
-    "The Mac spells é as e and an accent, other systems as one character: a recording finds its class either way."
-    drop(box, "2026-11-04 14.10 Économie.m4a")
-    go(box, classes={unicodedata.normalize("NFD", "Économie"): "marché\n"})
-    data = load_json(next(p for p in box.transcripts.rglob("2026*.json")))
-    same(unicodedata.normalize("NFC", data["class"] or "unsorted"), "Économie", "class")
+    "The Mac spells é as e and an accent, other systems as one character: a recording finds its class either way, by name or nickname, and its name is not doubled."
+    for day, (listed, file) in enumerate((("NFD", "NFC"), ("NFC", "NFD"), ("NFC", "NFC"), ("NFD", "NFD")), 1):
+        for hour, title in (("09", "Économie"), ("14", "Méca"), ("16", "Économie politique")):
+            drop(box, unicodedata.normalize(file, f"2026-11-0{day} {hour}.10 {title}.m4a"))
+        vocab = {unicodedata.normalize(listed, k): unicodedata.normalize(listed, v) for k, v in
+                 (("Économie", "marché\n"), ("Physique", "@match: Méca\n"))}
+        for old in (box.meetings / "Vocab").glob("*.txt"):
+            old.unlink()   # writing over it would keep the spelling of its name
+        go(box, classes=vocab)
+        got = [load_json(p) for p in sorted(box.transcripts.rglob(f"2026-11-0{day}*.json"), key=lambda p: p.name)]
+        same([unicodedata.normalize("NFC", d["class"] or "unsorted") for d in got], ["Économie", "Physique", "Économie"], f"classes, list {listed}, file {file}")
+        same([unicodedata.normalize("NFC", p.stem) for p in sorted(box.transcripts.rglob(f"2026-11-0{day}*.md"), key=lambda p: p.name)],
+             [f"2026-11-0{day} 09.10 Économie", f"2026-11-0{day} 14.10 Physique", f"2026-11-0{day} 16.10 Économie politique"], f"names, list {listed}, file {file}")
 
 
 for length in (200, 240, 251):
