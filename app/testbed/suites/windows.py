@@ -1078,7 +1078,7 @@ def setup_asleep(box: Box):
     install_agents(box)
     set_up(box)
     drive(box, "page General", "choose When this Mac is asleep = Wake it at 1:30", "sees This Mac wakes every night.",
-          "click Set up…", "click Continue", f"switched {WAKE} = on", f"switch {WAKE} = off", "click Save", "until 5 Menu bar",
+          "click Set up…", "click Continue", f"switched {WAKE} = on", f"switch {WAKE} = off", "click Save", "until 5 App icon",
           "chosen When this Mac is asleep = Don't wake it")
     same(load_json(box.work / "setup.json")["overnight"], "leave", "setup.json")
 
@@ -1177,7 +1177,7 @@ def setup_unfinished(box: Box):
     same((box.work / "models.json").read_text(), models, "models.json after one question")
     dumps = drive(box, "menu", "page General", "click Set up…", "picked This Mac only", "click Continue", "until 5 Which model?", f"click {NANO}",
                   "click Continue", "dump tour", "click Skip tour", "dump closed", "menu")
-    same([page(dumps[n])[0] for n in ("tour", "closed")], ["Add your timetable", "Menu bar"], "the pages after the last question, and after Skip tour")
+    same([page(dumps[n])[0] for n in ("tour", "closed")], ["Add your timetable", "App icon"], "the pages after the last question, and after Skip tour")
     same([line.split(" | ")[0] for line in notes(box, "menu")], ["Finish setting up Lectern…", "●  Record"], "the first line of the menu, before and after")
     setup = load_json(box.work / "setup.json")
     same([setup["completed"], load_json(box.work / "models.json")["accurate"]], [True, SMALL["accurate"]], "setup.json and the overnight model")
@@ -1191,7 +1191,7 @@ def tour(box: Box):
     dumps = drive(box, "page General", "click Rerun onboarding…", "dump 1", *(s for n in range(2, 6) for s in ("click Continue", f"dump {n}")),
                   "click Back", "dump back", "click Continue", "click Done", "dump closed")
     titles = [page(dumps[str(n)])[0] for n in range(1, 6)]
-    same([len(set(titles)), page(dumps["back"])[0] == titles[3], page(dumps["closed"])[0]], [5, True, "Menu bar"],
+    same([len(set(titles)), page(dumps["back"])[0] == titles[3], page(dumps["closed"])[0]], [5, True, "App icon"],
          "scenes, the one Back goes to, and the page after Done")
     same({n: (box.work / n).read_text() for n in box.files(box.work)}, before, "Lectern's own files")
 
@@ -1205,7 +1205,7 @@ def tour_after_not_now(box: Box):
     dumps = drive(box, "page General", "click Rerun onboarding…", "dump 1", *(s for n in range(2, 6) for s in ("click Continue", f"dump {n}")),
                   "sees choose Finish setting up Lectern… in the menu bar", "click Done", "dump closed")
     first, last, closed = (page(dumps[n])[0] for n in ("1", "5", "closed"))
-    same([first, last.endswith("overnight"), closed], ["Add your timetable", True, "Menu bar"], "the first scene, the last one, and the page after Done")
+    same([first, last.endswith("overnight"), closed], ["Add your timetable", True, "App icon"], "the first scene, the last one, and the page after Done")
     same((box.work / "setup.json").read_text(), before, "setup.json")
     drive(box, "page General", "click Rerun onboarding…", "sees Add your timetable", "menu Finish setting up", "sees Where should recordings go?")
 

@@ -101,7 +101,7 @@ These choices are kept with the app's own preferences, not in the agents or `set
 | `CLAUDE_BIN` | auto | Where the `claude` binary is (default `~/.local/bin/claude`, or PATH) |
 | `ACCURATE_REMOTE_DIR` | `meeting-asr` | On the GPU host, the folder under `$HOME` holding `venv/` and `jobs/` |
 | `ACCURATE_WAIT_MINUTES` | `10` | How long one run keeps collecting the jobs it sent before it hands back to the 30-minute schedule |
-| `STUCK_MINUTES` | `120` | (Watchdog) How long a recording may sit in the Inbox. With **Transcribe: Overnight**, a day longer |
+| `STUCK_MINUTES` | `120` | (Watchdog) How long a recording may sit in the Inbox. With **Draft: Overnight**, a day longer |
 | `STALE_MINUTES` | `60` | (Watchdog) How long the Mac may be awake without the fast pass finishing a run |
 | `DRAFT_DAYS` | `3` | (Watchdog) Days a lecture may stay a fast draft |
 | `REPEAT_HOURS` | `6` | (Watchdog) Hours between repeat notifications for the same problem (drafts: 24) |

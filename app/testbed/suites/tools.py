@@ -1571,7 +1571,7 @@ def maths_odd_characters(box: Box):
 
 @case("tools", "word-times-on-the-page")
 def word_times(box: Box):
-    "On the transcript page each word, and nothing beside it, has the time it was said: also after an accent or an emoji, in a turn marked [unclear], around a formula, and spread over the turn where the words of the file are not those of the text."
+    "On the transcript page each word, and nothing beside it, has the time it was said: also after an accent or an emoji, in a turn marked [unclear], around a formula, and spread over the rest of the turn for words the file has no time for."
     def turn(at: int, text: str, times: list | None = None, **more) -> dict:
         said = text.split() if times is None else times
         return {"speaker": "Instructor", "start": at, "end": at + 8, "text": text,
@@ -1587,11 +1587,11 @@ def word_times(box: Box):
     same(timed.split(" | "), [
         "10.00 So", "10.50 the", "10.50 limit", "10.75 is", "11.00 four.",
         "20.00 Le", "20.25 cafe\u0301", "20.50 d\u00e9j\u00e0", "20.75 \U0001f469\u200d\U0001f4bb", "21.00 vu,", "21.25 it\u2019s", "21.50 fine.",
-        # A lone accent belongs to the space before it, so the page has three words where the file has four.
-        "30.00 Now", "32.67 is", "35.33 next.",
+        # A lone accent belongs to the space before it, so the page has three words where the file has four. Each keeps its own time.
+        "30.00 Now", "30.50 is", "30.75 next.",
         "40.00 [unclear]", "40.00 why", "40.25 is", "40.50 that",
         "50.00 Then", "50.25 \U0001f600", "50.50 x\u00b2", "51.00 is", "51.25 e\u0301gal.",
-        "60.00 one", "62.00 two", "64.00 three", "66.00 four",
+        "60.00 one", "60.20 two", "62.80 three", "65.40 four",
         "70.00 blank", "70.50 ones",
         "80.00 no", "84.00 times"], "what each time is on")
 
