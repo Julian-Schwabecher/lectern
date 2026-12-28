@@ -638,8 +638,32 @@ func machineChip() -> String {
     guard sysctlbyname("machdep.cpu.brand_string", nil, &size, nil, 0) == 0, size > 1 else { return "This Mac" }
     var buf = [CChar](repeating: 0, count: size)
     guard sysctlbyname("machdep.cpu.brand_string", &buf, &size, nil, 0) == 0 else { return "This Mac" }
-    let trimmed = String(cString: buf).replacingOccurrences(of: "Apple ", with: "")
-    return trimmed.isEmpty ? "This Mac" : trimmed
+    let chip = String(cString: buf)
+    return chip.isEmpty ? "This Mac" : chip
+}
+
+/// The name macOS has for this model, in its two parts: "MacBook Pro" and "14-inch, Nov 2023". A Mac Studio or a virtual Mac has no second part.
+func machineName() -> (model: String, detail: String) {
+    if let name = ProcessInfo.processInfo.environment["LECTERN_TEST_MAC_NAME"] { return splitMachineName(name) }
+    let entry = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/product")
+    guard entry != 0 else { return ("This Mac", "") }
+    defer { IOObjectRelease(entry) }
+    let data = IORegistryEntryCreateCFProperty(entry, "product-name" as CFString, nil, 0)?.takeRetainedValue() as? Data
+    return splitMachineName(String(decoding: data ?? Data(), as: UTF8.self))
+}
+
+func splitMachineName(_ raw: String) -> (model: String, detail: String) {
+    let name = raw.trimmingCharacters(in: CharacterSet(charactersIn: "\0").union(.whitespaces))
+    guard !name.isEmpty else { return ("This Mac", "") }
+    guard name.hasSuffix(")"), let open = name.firstIndex(of: "(") else { return (name, "") }
+    return (name[..<open].trimmingCharacters(in: .whitespaces), String(name[name.index(after: open)...].dropLast()))
+}
+
+/// "Golden Gate 27.3". A macOS newer than this list shows its number alone.
+func machineMacOS() -> String {
+    let v = ProcessInfo.processInfo.operatingSystemVersion
+    let names = [14: "Sonoma", 15: "Sequoia", 26: "Tahoe", 27: "Golden Gate"]
+    return [names[v.majorVersion], "\(v.majorVersion).\(v.minorVersion)"].compactMap { $0 }.joined(separator: " ")
 }
 
 /// Free memory after the model is loaded. Under 4 GB left is too big for this Mac; under 6 GB is tight.
