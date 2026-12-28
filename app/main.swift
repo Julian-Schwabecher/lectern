@@ -2119,7 +2119,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onMenuBarChange = { [unowned self] in self.applyMenuBar() }
         w.onMore = { [unowned self] in self.showMoreSettings() }
         w.onAdvanced = { [unowned self] in self.showAdvanced() }
-        w.onCheckForUpdates = { LecternUpdates.shared.updaterController?.checkForUpdates(nil) }
         w.onFactoryReset = { [unowned self] in self.confirmFactoryReset() }
         w.onRunAccurate = { [unowned self] in self.runAccurate() }
         w.accurateRunning = { [unowned self] in self.accuratePassRunning() }

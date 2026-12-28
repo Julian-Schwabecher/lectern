@@ -636,7 +636,9 @@ check "status: a finished draft shows that the transcript is ready" \
   "yes yes yes"
 rm -f "$OUT/caches/meeting-transcriber.ready"
 check "status: the rest of the settings" \
-  "$(got 'Rerun onboarding…') $(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…') $(got 'Check for Updates…') $(got 'Factory reset…')" "yes yes yes yes yes yes"
+  "$(got 'Rerun onboarding…') $(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…') $(got 'Factory reset…')" "yes yes yes yes yes"
+check "status: Check for Updates is in the Lectern menu and not in Settings" \
+  "$(print -r -- "$S" | grep '^Lectern menu: ' | grep -c 'Check for Updates…') $(print -r -- "$S" | grep -v '^Lectern menu: ' | grep -c 'Check for Updates…')" "1 0"
 MENU="$(cat "$OUT/status/menu.txt" 2>/dev/null)"
 want=$'●  Record\nRecord system audio\nRecord for class\n  Calculus\n  Physics\n  Praxis\nOne-off recording\nOpen Lectern\nQuit'
 check "menu: record, system audio, open the app, quit" "$MENU" "$want"

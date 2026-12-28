@@ -107,8 +107,7 @@ After the second question the app downloads the models you chose.
 
 A released Lectern checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once
 an hour and downloads a newer GitHub release by itself. It installs when Lectern quits; after about a week without
-that, a window offers it. **Check for Updates…** in **Settings → General**, and in the Lectern menu, checks immediately
-and can install at once. The relaunch then waits until the current recording has been saved.
+that, a window offers it. **Check for Updates…** in the Lectern menu checks immediately and can install at once. The relaunch then waits until the current recording has been saved.
 The update prompt shows that version's release notes, and an up-to-date check can open the
 full notes. Write those notes in `docs/releases/<version>.md` first.
 `app/release.sh 0.0.12 11` builds `Lectern-0.0.12.zip` and `Lectern-0.0.12.dmg`, signs the zip with the Sparkle key in the login
@@ -364,7 +363,7 @@ In **Settings**:
 - **General:** the menu bar (show it, its icon, the recording
   display, and **Customize menu…** for the idle and recording menus), **App icon** (the
   colour in use, which opens to the nine colours, light or dark), **Rerun onboarding…**, **Set up…**, **More settings…**,
-  **Advanced settings…**, **Check for Updates…**, **Factory reset…**, and the folders. **Rerun onboarding…**
+  **Advanced settings…**, **Factory reset…**, and the folders. **Rerun onboarding…**
   plays the first-launch walkthrough again, like **Help → How Lectern works…**. **Factory reset…** asks first, then puts
   every setting back to how Lectern shipped. Recordings, transcripts, word lists,
   downloaded models, and the recordings folder stay.
