@@ -4130,19 +4130,29 @@ def forget_waited(name: str) -> None:
             WAITED_PATH.unlink(missing_ok=True)
 
 
-FAILED_PATH = CACHES / "meeting-transcriber-failed.json"  # {name in Failed: {"reason", "when"}}, for Activity
+FAILED_PATH = CACHES / "meeting-transcriber-failed.json"  # {name in Failed: {"reason", "folder"}}, for Activity
 
 
 def note_failed(dest: Path, e: BaseException, folder: str = "") -> None:
     """Why a file is in Failed, and in which folder of the Inbox it was, which can be its class. Of a long error the first line says what failed, and the last one why."""
     said = [line for raw in str(e).splitlines() if (line := " ".join(raw.split()))] or [type(e).__name__]
     why = " ".join(said if len(said) < 3 else (said[0], said[-1]))
+    _write_cache_json(FAILED_PATH, {**failed_notes(), dest.name: {"reason": why[:300], **({"folder": folder} if folder else {})}})
+
+
+def failed_notes() -> dict:
+    """Those of what is still in Failed. The others go: that file was tried again, or deleted."""
     try:
         known = json.loads(FAILED_PATH.read_text())
-        known = {k: v for k, v in known.items() if (FAILED / k).exists()}
+        here = {k: v for k, v in known.items() if (FAILED / k).exists()}
     except (OSError, ValueError, AttributeError):
-        known = {}
-    _write_cache_json(FAILED_PATH, {**known, dest.name: {"reason": why[:300], "when": time.time(), **({"folder": folder} if folder else {})}})
+        return {}
+    if not here:
+        with contextlib.suppress(OSError):
+            FAILED_PATH.unlink()
+    elif here != known:
+        _write_cache_json(FAILED_PATH, here)
+    return here
 
 
 def set_aside(src: Path, e: BaseException) -> None:
@@ -4158,11 +4168,11 @@ def set_aside(src: Path, e: BaseException) -> None:
             homes.append(unique_dest(FAILED, f"{fit_name(f.stem, LONGEST_STEM)}{number}{f.suffix}" if number else f.name, homes))
         unlock(*texts)
         moves = [*zip(homes[1:], texts), *recording_moves(src, dest)]
+        note_failed(dest, e, "" if src.parent == INBOX else str(src.parent.relative_to(INBOX)))
         try:
             save(*moves)
         except OSError:  # no room to write down what is about to move. Moving itself takes none
             swap([[old, new] for new, old in moves])
-        note_failed(dest, e, "" if src.parent == INBOX else str(src.parent.relative_to(INBOX)))
         move_slides(src, dest)
     except OSError as stuck:
         log(f"could not move {src.name} to Failed: {stuck}")
@@ -9393,6 +9403,7 @@ def main() -> int:
             md = process_file(src)
             forget_cloud_kept()
             forget_waited(name)
+            failed_notes()
             if not made and not files and about_the_client(reason_so_far()):
                 write_status()  # it answers again
             made.append(md)
@@ -9426,6 +9437,7 @@ def main() -> int:
             if md is None:
                 return
             made.append(md)
+            failed_notes()
             write_ready("draft", name, md)
             if not quiet:
                 notify("Lecture imported", md.stem)

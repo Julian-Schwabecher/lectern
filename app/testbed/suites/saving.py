@@ -196,7 +196,7 @@ def set_aside(box: Box, *how):
     tone(box.inbox / f"{STEM}.m4a", 2)
     box.json(f"meetings/Inbox/{STEM}.marks.json", {"marks": [{"t": 1.0, "label": "this matters"}]})
     box.write(f"meetings/Inbox/{STEM}.m4a.ready", "")
-    same(sorted(sweep(box, *how, env={"MODEL_FAST": "v2", "MODEL_ACCURATE": "off"})["files"])[:3],
+    same([f for f in sweep(box, *how, env={"MODEL_FAST": "v2", "MODEL_ACCURATE": "off"})["files"] if f.startswith("meetings/Failed/")],
          [f"meetings/Failed/{STEM}.{e}" for e in ("m4a", "m4a.ready", "marks.json")], "what is in Failed")
 
 

@@ -1219,7 +1219,7 @@ def activity_waiting(box: Box):
     same(page(activity, "Waiting", "one.m4a"), ["b c.m4a", "Arrived just now", "For its draft", "a.m4a", "Arrived 15 min ago", "For its draft",
                                                 "x", "Draft just now", "For the accurate pass", "Failed"], "Waiting")
     same(page(activity, "Now", "Waiting"), ["a", "Accurate pass", "On the GPU host"], "Now")
-    same(page(activity, "Failed", "Accurate pass"), ["one.m4a", "Moved to Failed", "Failed", "two.wav", "Moved to Failed", "Failed",
+    same(page(activity, "Failed", "Accurate pass"), ["one.m4a", "Moved to Failed", "Try again", "two.wav", "Moved to Failed", "Try again",
                                                      "b", "The GPU host did not finish this lecture.", "Failed"], "Failed")
     same(page(activity, "The GPU host did not finish this lecture.")[1:6],
          ["Accurate pass", "GPU host unreachable, drafts wait (me@gpu), 1 out", "Run now", "Last run", "just now"], "Accurate pass")

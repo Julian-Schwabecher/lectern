@@ -144,7 +144,7 @@ def failed_class(box: Box):
     box.write("meetings/Vocab/Calculus.txt", "@match: Calc, MATH101, Calculus\n")
     file = f"{now:%Y-%m-%d} 00.05 Calculus.m4a"
     tone(box.meetings / f"Failed/{file}", 1)
-    box.json("caches/meeting-transcriber-failed.json", {file: {"reason": "no speech recognised", "when": time.time()}})
+    box.json("caches/meeting-transcriber-failed.json", {file: {"reason": "no speech recognised"}})
     timetable = box.write("timetable.txt", f"{now:%A}\n00:05 - 00:10 MATH101 lecture\n")
     dumps = drive(box, "page Schedule", f"drop {TIMETABLE} = {timetable}", "until 10 Start of classes", "close", "refresh", "page Today", "until 5 Transcribing it failed", "dump today",
                   "page Schedule", f"click Calculus, {now:%A} 00:05", "until 5 no speech recognised", "dump week", "page Today", "click Try again", "until 5 Recorded, not transcribed yet", "dump again")
