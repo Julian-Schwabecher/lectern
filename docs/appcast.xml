@@ -358,5 +358,57 @@ After the update
       <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
       <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.19/Lectern-0.0.19.zip" sparkle:edSignature="mtQRmgSL+v1okg1gVhP7YY1R9YJyTTPqCDUdmWHTH2WwewQvPfPI68SHxjsnOeRvb4SQD6M2jxguVMom5TAgBg==" length="17859103" type="application/octet-stream" />
     </item>
+    <item>
+      <title>Lectern 0.0.20</title>
+      <sparkle:version>19</sparkle:version>
+      <sparkle:shortVersionString>0.0.20</sparkle:shortVersionString>
+      <pubDate>Mon, 28 Dec 2026 04:53:51 +0000</pubDate>
+      <description sparkle:format="markdown"><![CDATA[
+# Lectern 0.0.20
+
+This update repairs 30 faults. Most of them are about recordings that were hard to get back, words shown as formulas, and recordings that failed. Your recordings, transcripts, word lists and settings stay as they are.
+
+Recording
+
+- Quitting Lectern in any way, logging out, restarting or shutting down saves the running recording first. In 0.0.19 only Lectern's own Quit command did.
+- A recording that a crash left behind is listed on Today. Save brings it into the Inbox with its date, class, marks and slides. Before, you had to find the file yourself.
+- A recording that could not be saved, for example because its disk was not connected, is listed there too, with Try again. Lectern also tries again each time it opens.
+- Lectern says when the disk has little room left for a recording, before it starts and while it runs. Downloads of models leave more room.
+- If the lid, sleep or an unplugged microphone ends a recording and the class is still on, Lectern asks to record the rest once you are back at the Mac.
+- A USB microphone can record with the lid closed, as long as the Mac stays awake. The Mac's own microphone still can't.
+- Lectern says when a microphone stops sending sound or is unplugged.
+- On a Mac set to another calendar, such as the Buddhist or the Japanese one, new recordings and timetables get the right dates. Recordings that already have a wrong date in their name keep it.
+
+Transcripts and names
+
+- Ordinary words are no longer shown as formulas. "October 22 2026" was shown as "October 222026", and "three times a week" and "U of T" as maths. Where the words can be read in two ways, they now stay words.
+- Capitals in formulas stay capitals: F = ma, not f = ma.
+- This is for new transcripts. Finished ones keep the formulas they have, wrong ones too. The words that were said are in the .md and .srt files.
+- Lecture names keep letters such as é, ö and ß, and a lecture in Japanese or another language without spaces gets a name too. Lectern is still made for lectures in English.
+- A class with an accent in its name is recognized however the file name spells the accent.
+- The start time in a recording's name is no longer taken for the number of people who speak.
+- One damaged slide deck no longer costs a lecture the markers of its other decks. A deck that could not be read once is tried again.
+
+Recordings that failed, and classes
+
+- If your cloud client can't be reached or refuses your key, or the disk is full, new recordings wait in the Inbox and are tried again. In 0.0.19 they went to Failed and stayed there.
+- Activity says why a recording failed, and has Try again. Today shows that class as failed.
+- If you move a lecture's files to another class's folder in Finder, Lectern takes over the new class.
+- If you corrected the copy of a transcript in a course folder, the accurate pass keeps your version in the folder Replaced before it writes the new one.
+- A recording with a date in the future no longer waits in the Inbox until that date.
+- With Transcribe set to Overnight, a recording that waits for the night is no longer reported as stuck, and the check on Today goes by the limits you set.
+- An open lecture shows its new transcript and its study notes as soon as they are there, and stays at the same place.
+- Activity says so when an accurate pass that you started was cut off.
+- A word list saved on Windows is read line by line, so its class names and the events it leaves out count.
+
+After the update
+
+- Lectern downloads an update by itself and installs it when you choose Quit. Closing the window is not enough.
+- macOS can ask for the microphone again. Before your next class, press Record, click Allow, then stop the recording.
+      ]]></description>
+      <sparkle:releaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/0.0.20.html</sparkle:releaseNotesLink>
+      <sparkle:fullReleaseNotesLink>https://julian-schwabecher.github.io/lectern/releases/</sparkle:fullReleaseNotesLink>
+      <enclosure url="https://github.com/Julian-Schwabecher/lectern/releases/download/v0.0.20/Lectern-0.0.20.zip" sparkle:edSignature="aZBfcgymMp1D1EzqfLQ1TanYkXJRaP2I9I5K4kIdEK6ZTeXzoZRZqNMWR9iYV8REoFu6ssl6smZse0qnZvsMAw==" length="17834473" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>
