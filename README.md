@@ -144,10 +144,11 @@ These are the models’ published GPU scores, not a run of Lectern’s pipeline.
 Lectern is an early project by one student, and so far it has been measured on one student's lectures. What helps most is hearing how it does in yours: names and terms it got wrong, a lecture filed under the wrong class, or a step of the setup where you got stuck.
 
 - [Report a problem](https://github.com/Julian-Schwabecher/lectern/issues/new?template=problem.yml)
+- [Lectern read your timetable wrong](https://github.com/Julian-Schwabecher/lectern/issues/new?template=timetable.yml): every school's looks different, and yours can become a test
 - [Suggest something](https://github.com/Julian-Schwabecher/lectern/issues/new?template=idea.yml)
 - [Help out](CONTRIBUTING.md), with or without code
 
-The first two need a free GitHub account. Reports are public, so describe what went wrong, and leave out recordings and whole transcripts.
+The forms need a free GitHub account. Reports are public, so describe what went wrong, and leave out recordings, transcripts and names.
 
 If Lectern is useful to you, a star on this page helps other students find it.
 
