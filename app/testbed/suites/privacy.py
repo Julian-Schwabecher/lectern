@@ -175,7 +175,7 @@ def notes_say(box: Box):
     "Asked for study notes while they are off, Lectern says so and where to turn them on."
     lists(box)
     said = box.pipeline("--notes", env=BARE).stdout
-    expect("study notes are off, so nothing goes to Claude (Settings → General → More settings… → Claude turns them on)\n" in said, said)
+    expect("study notes are off, so nothing goes to Claude (Settings → General → Claude turns them on)\n" in said, said)
 
 
 @case("privacy", "one-door-to-claude")

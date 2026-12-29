@@ -22,6 +22,8 @@ enum SlotState {
     case upcoming, onNow, recording
     /// There is a recording of it. The lecture is nil until its transcript is written.
     case recorded(PipelineStatus.Lecture?)
+    /// Its recording could not be transcribed, and lies in Failed under this name.
+    case failed(String)
     case missed
     /// It is over, and from before Lectern was in use here.
     case past
@@ -35,6 +37,7 @@ enum SlotState {
         case .onNow: return "now"
         case .recording: return "recording"
         case .recorded(let x): return "recorded \(x.map { "\($0.json.path)\($0.topic)\($0.isFinal)" } ?? "")"
+        case .failed(let file): return "failed \(file)"
         case .missed: return "missed"
         case .past: return "past"
         case .unknown: return "unknown"
@@ -210,7 +213,7 @@ final class RecordConsole: NSObject {
             if !names.isEmpty { classes.menu?.addItem(.separator()) }
             for name in names {
                 classes.addItem(withTitle: name)
-                classes.lastItem?.image = classDot(name)
+                classes.lastItem?.image = classMark(name)
                 classes.lastItem?.keepImage()
             }
             classes.menu?.addItem(.separator())
@@ -379,7 +382,7 @@ final class RecordConsole: NSObject {
         clock.setAccessibilityLabel("Recorded so far")
         message.stringValue = l.message
         message.isHidden = l.message.isEmpty
-        micMode.isHidden = l.message != MicMode.warning
+        micMode.isHidden = !l.message.hasSuffix(MicMode.warning)
         message.textColor = textShade(light: 0xB45309, dark: 0xFFB45C)
         if now.marks.count != madeCount {
             madeCount = now.marks.count
@@ -435,8 +438,8 @@ final class RecordConsole: NSObject {
     func stopMeter() { meter?.invalidate(); meter = nil }
     /// For the tests: the bars so far, and whether more are coming.
     var levels: (bars: [CGFloat], moving: Bool) { (level.levels, meter != nil) }
-    /// A class got another colour.
-    func recolour() { for item in classes.itemArray where item.image != nil { item.image = classDot(item.title) } }
+    /// A class got another colour or icon.
+    func recolour() { for item in classes.itemArray where item.image != nil { item.image = classMark(item.title) } }
 }
 
 /// The page around the console.
@@ -456,10 +459,11 @@ final class TodayPage: NSObject {
     func fill(_ s: PipelineStatus) {
         let slots = owner.slots(on: Date())
         let states = slots.map { owner.state(of: $0) }
-        let missed = owner.scan.missed.filter { Calendar.current.isDate($0.start, equalTo: Date(), toGranularity: .month) && !Calendar.current.isDateInToday($0.start) }
+        let missed = owner.scan.missed.filter { localCalendar.isDate($0.start, equalTo: Date(), toGranularity: .month) && !Calendar.current.isDateInToday($0.start) }
         let next = owner.upcomingSlots().first { !Calendar.current.isDateInToday($0.start) }
         let running = owner.live().recording.isEmpty ? "" : "recording"
-        let key = [running, "\(Calendar.current.startOfDay(for: Date()))", owner.live().message, s.health.joined(), s.failed.joined(), "\(s.inbox) \(missed.count) \(owner.classNames())",
+        let left = owner.unsaved()
+        let key = [running, left.map { "\($0)" }.joined(), "\(Calendar.current.startOfDay(for: Date()))", owner.live().message, s.health.joined(), s.failed.map(\.name).joined(), "\(s.inbox) \(missed.count) \(owner.classNames())",
                    zip(slots, states).map { "\($0)\($1.key)" }.joined(), next.map { "\($0)" } ?? "",
                    s.currentJobs.map { "\($0.name)\($0.stage)\($0.detail)" }.joined(), "\(s.fastRunning)\(s.accurateRunning)\(owner.accurateRunning())",
                    s.lectures.prefix(4).map { "\($0.json.path)\($0.title)\($0.isFinal)" }.joined(),
@@ -470,6 +474,7 @@ final class TodayPage: NSObject {
         page.clear()
 
         if !s.allGood, s.health != ["Checking…"], !s.health.isEmpty { page.add(attention(s), after: 14) }
+        if !left.isEmpty { page.add(unsaved(left), after: 14) }
         page.add(console.card, after: 14)
         if let work = working(s) { page.add(work, after: 14) }
         page.add(spacerView(8), after: 0)
@@ -508,6 +513,24 @@ final class TodayPage: NSObject {
         return card
     }
 
+    /// Recordings that a crash or a failed save kept out of the Inbox. They stay here until they are saved.
+    private func unsaved(_ rows: [UnsavedRow]) -> NSView {
+        let card = CardView()
+        for row in rows {
+            let button = glassButton(row.action.rawValue, target: self, action: #selector(unsavedClicked(_:)))
+            button.identifier = .init(row.id)
+            button.isEnabled = row.action != .saving
+            card.add(formRow(row.title, subtitle: row.detail, icon: IconTile("waveform.badge.exclamationmark", color: .systemOrange), accessory: button,
+                             titleWeight: .medium), separatorInset: 48, minHeight: 48)
+        }
+        return card
+    }
+
+    @objc private func unsavedClicked(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue else { return }
+        owner.onUnsaved(id)
+    }
+
     /// The transcript being written, and what failed. Nothing when there is nothing to say.
     private func working(_ s: PipelineStatus) -> NSView? {
         let card = CardView()
@@ -524,7 +547,7 @@ final class TodayPage: NSObject {
         }
         if !s.failed.isEmpty {
             card.add(clickableRow(statusRow(s.failed.count == 1 ? "1 recording failed" : "\(s.failed.count) recordings failed",
-                                            s.failed.prefix(2).joined(separator: ", "), busy: false), click: open), separatorInset: 44, minHeight: 46)
+                                            s.failed.prefix(2).map(\.name).joined(separator: ", "), busy: false), click: open), separatorInset: 44, minHeight: 46)
         }
         let message = owner.live().message
         if owner.live().recording.isEmpty, !message.isEmpty { card.add(owner.messageLine(message), separatorInset: 14, minHeight: 36) }
@@ -608,6 +631,10 @@ final class TodayPage: NSObject {
             } else {
                 trailing = label("Recorded, not transcribed yet", size: 12, color: .secondaryLabelColor)
             }
+        case .failed(let file):
+            about = [about, "Transcribing it failed"].filter { !$0.isEmpty }.joined(separator: " · ")
+            trailing = owner.retryButton(file)
+            click = { [weak self] in self?.owner.select(.activity) }   // which says why
         case .missed:
             about = [about, "No recording"].filter { !$0.isEmpty }.joined(separator: " · ")
             let add = glassButton("Add recording…", target: owner, action: #selector(StatusWindow.addMissedClicked(_:)))
@@ -633,7 +660,7 @@ final class TodayPage: NSObject {
     }
 
     private func lectureRow(_ x: PipelineStatus.Lecture) -> NSView {
-        let dot = NSImageView(image: classDot(x.cls))
+        let dot = NSImageView(image: classMark(x.cls))
         dot.setContentHuggingPriority(.required, for: .horizontal)
         let title = label(x.topic, weight: .medium)
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

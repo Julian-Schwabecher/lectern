@@ -52,7 +52,7 @@ SET=(-reminderOn YES -reminderMinutes 10 -micInputUID '' -scheduleCleared NO -me
 page_text() {
   /usr/bin/python3 -c '
 import sys
-pages = ["[Today]", "[Schedule]", "[Activity]", "[Lectures]", "[General]", "[Recording]", "[Models]", "[Dictionary]", "[Integrations]"]
+pages = ["[Today]", "[Schedule]", "[Activity]", "[Lectures]", "[General]", "[Recording]", "[Menu bar]", "[Models]", "[Dictionary]", "[Integrations]"]
 lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
 want = "[" + sys.argv[2] + "]"
 start = next((i for i, line in enumerate(lines) if line == want), None)
@@ -504,7 +504,9 @@ check "status: Settings can set a global shortcut to start a recording" \
 check "status: Settings can hide the menu bar, change its icon, and open the menu editor" \
   "$(got 'Show Lectern in the menu bar') $(got '[popup] Microphone') $(got 'Show the red dot while recording') $(got 'Show the elapsed time while recording') $(got 'Customize menu…') $(got 'Drag buttons onto the idle and recording menus')" \
   "yes yes yes yes yes yes"
-check "status: setup can be opened again" "$(got 'Rerun onboarding…') $(got 'Set up…') $(got 'More settings…')" "yes yes yes"
+check "status: the menu bar has a pane of its own, and General no longer has it" \
+  "$(page_text "$OUT/status/status.txt" "Menu bar" | grep -c -E '^(Show Lectern in the menu bar|Customize menu…)$') $(page_text "$OUT/status/status.txt" General | grep -c -F 'menu bar')" "2 0"
+check "status: setup can be opened again" "$(got 'Rerun onboarding…') $(got 'Set up…')" "yes yes"
 check "status: Settings has the naming scheme editor" \
   "$(got 'Edit naming scheme') $(got 'Opens the naming scheme editor') $(got 'Open')" \
   "yes yes yes"
@@ -636,7 +638,12 @@ check "status: a finished draft shows that the transcript is ready" \
   "yes yes yes"
 rm -f "$OUT/caches/meeting-transcriber.ready"
 check "status: the rest of the settings" \
-  "$(got 'Rerun onboarding…') $(got 'More settings…') $(got 'Advanced settings…') $(got 'Set up…') $(got 'Check for Updates…') $(got 'Factory reset…')" "yes yes yes yes yes yes"
+  "$(got 'Rerun onboarding…') $(got 'Advanced settings…') $(got 'Set up…') $(got 'Factory reset…')" "yes yes yes yes"
+check "status: Check for Updates is in the Lectern menu and not in Settings" \
+  "$(print -r -- "$S" | grep '^Lectern menu: ' | grep -c 'Check for Updates…') $(print -r -- "$S" | grep -v '^Lectern menu: ' | grep -c 'Check for Updates…')" "1 0"
+check "status: Settings has when, where and at night, Claude and the classes, and no window for them" \
+  "$(got $'\nTranscription\n') $(got $'\nDraft\n') $(got 'When this Mac is asleep') $(got 'Sort recordings with Claude Haiku') $(got 'Write study notes') $(got 'Class times') $(got 'Add a class') $(got 'More settings')" \
+  "yes yes yes yes yes yes yes no"
 MENU="$(cat "$OUT/status/menu.txt" 2>/dev/null)"
 want=$'●  Record\nRecord system audio\nRecord for class\n  Calculus\n  Physics\n  Praxis\nOne-off recording\nOpen Lectern\nQuit'
 check "menu: record, system audio, open the app, quit" "$MENU" "$want"
@@ -646,8 +653,10 @@ check "status: Today's menus offer the classes, a one-off, and system audio inst
 check "status: the toolbar's Record menu offers the classes, a one-off and system audio, and the marks and slides while recording" \
   "$(print -r -- "$S" | grep '^toolbar menu')" \
   $'toolbar menu: Calculus, Physics, Praxis, One-off Recording, Record System Audio\ntoolbar menu while recording: Mark: Didn\'t follow, Mark: This matters, Mark: Deadline, Add Slides…, Stop & Save'
-check "status: a right click on a class can record it, open its words and change its colour" \
-  "$(print -r -- "$S" | grep -m1 '^class menu: ')" "class menu: Record Calculus, Word List, Colour"
+check "status: a right click on a class can record it, open its words and change its colour or icon" \
+  "$(print -r -- "$S" | grep -m1 '^class menu: ')" "class menu: Record Calculus, Word List, Colour, Icon"
+check "status: this macOS can draw every icon a class can have" \
+  "$(print -r -- "$S" | grep -m1 '^class icons this macOS')" "class icons this macOS has no picture for: "
 check "status: Today says where the sound comes from" "$(tgot '[popup] Automatic')" "yes"
 check "status: the models page is a marketplace with a pair for this Mac" \
   "$(got 'Recommended for this Mac') $(got 'Draft marketplace') $(got 'Accurate pass marketplace') $(got 'Cohere Transcribe 2.0 Nano') $(got 'Parakeet Ultra') $(got 'Qwen3-ASR 1.7B 8-bit') $(got 'Lectern downloads the models you pick.')" \
@@ -799,11 +808,10 @@ check "onboarding: an app's iCloud folder gets a Meetings folder" \
 check "onboarding: a new Mac is asked, an unfinished setup comes back, after Not now until something is recorded, an older Lectern isn't asked" \
   "$(paste -s -d '|' "$OUT/onb/launch.txt")" \
   "none: asks asks existing existing|unfinished: asks asks asks asks|not now: asks waits asks waits|finished: finished finished finished finished"
-check "onboarding: the summary names the iCloud folder" \
-  "$(sed -n 's/^review: //p' "$I")" "Recordings and transcripts go in iCloud Drive/School, backed up by iCloud."
-check "onboarding: More settings… has the rest" \
-  "$(has 'Class schedule') $(has 'Word lists from course files') $(has 'The mic stays in the menu bar') $(has 'When should a recording be transcribed?') $(has 'Only when plugged in') $(has 'An always-on machine') $(has 'When this Mac is asleep') $(has 'Wake it at 1:30') $(has 'Fast drafts only') $(has 'Claude (optional)') $(has 'Sort recordings with Claude Haiku') $(has 'Write study notes')" \
-  "yes yes yes yes yes yes yes yes yes yes yes yes"
+check "settings: when, where and at night, Claude and the classes: each choice, and what it says" \
+  "$(report "$OUT/onb/more.txt")" "OK"
+check "settings: pictures of those three" \
+  "$([[ -s "$OUT/onb/more-settings.png" && -s "$OUT/onb/more-settings-dark.png" ]] && print yes || print no)" "yes"
 check "onboarding: setup pages do not repeat Set up Lectern as a heading" \
   "$(has 'Set up Lectern')" "no"
 T="$OUT/onb/terms.txt"
@@ -834,7 +842,6 @@ check "onboarding: Claude sorts but writes no notes, on both passes" \
 check "onboarding: advanced values reach the passes and the watchdog" \
   "$(gotp EnvironmentVariables.DIARIZER "$nightp") $(gotp EnvironmentVariables.STUCK_MINUTES "$dogp") $(gotp EnvironmentVariables.STUCK_MINUTES "$fastp" 2>/dev/null || print none)" \
   "nemotron 200 none"
-check "onboarding: the summary says what goes to Claude" "$(yn 'Claude sorts recordings' "$OUT/onb/review.txt")" "y"
 check "onboarding: skip the overnight pass" \
   "$(/usr/bin/jq -r '[.nightStart, .nightEnd, .transcribeWhen, .onlyOnAC] | join(" ")' "$OUT/onb/skip.json")" \
   "0 0 soon 0"
@@ -843,11 +850,8 @@ check "onboarding: model choice" "$(/usr/bin/jq -r '[.fast, .accurate] | join(" 
 check "onboarding: setup saved" \
   "$(/usr/bin/jq -r '[.completed, .when, .appearance, .host, .classes[0].name] | join(" ")' "$OUT/onb/setup.json")" \
   "true plugged app lab@gpu Physics"
-check "onboarding: the summary names the machine, the class and when" \
-  "$(yn 'lab@gpu' "$OUT/onb/review.txt") $(yn Physics "$OUT/onb/review.txt") $(yn 'plugged in' "$OUT/onb/review.txt")" \
-  "y y y"
 check "onboarding: pictures of the pages" \
-  "$([[ -s "$OUT/onb/first-save.png" && -s "$OUT/onb/first-models.png" && -s "$OUT/onb/setup-models.png" && -s "$OUT/onb/dark-models.png" && -s "$OUT/onb/review.png" ]] && print yes || print no)" "yes"
+  "$([[ -s "$OUT/onb/first-save.png" && -s "$OUT/onb/first-models.png" && -s "$OUT/onb/setup-models.png" && -s "$OUT/onb/dark-models.png" ]] && print yes || print no)" "yes"
 check "onboarding: every button on every way through, and the timetable dropped on the walkthrough" \
   "$(report "$OUT/onb/flow.txt")" "OK"
 check "onboarding: the walkthrough starts with the timetable, and can be skipped" \
@@ -1056,6 +1060,8 @@ check "menu bar: a running accurate pass is not a warning" \
 
 # Microphone input: AirPods must not beat this Mac's mic; a USB desk mic wins. No recording.
 mkdir -p "$OUT/mic-input"
+"$BIN" --selftest-key-clicks "$OUT/key-clicks"
+check "typing is turned down in a copy" "$(cat "$OUT/key-clicks/key-clicks-status.txt" 2>/dev/null)" "OK"
 "$BIN" --selftest-mic-input "$OUT/mic-input"
 check "mic input: ranking prefers the room mic over AirPods" \
   "$(cat "$OUT/mic-input/mic-input-status.txt" 2>/dev/null)" "OK"

@@ -532,7 +532,7 @@ func canvasMatchLine(_ course: CanvasCourse) -> [String] {
 
 func existingVocabTerms(_ text: String) -> Set<String> {
     var out = Set<String>()
-    for line in text.split(separator: "\n") {
+    for line in listLines(text) {
         let s = line.trimmingCharacters(in: .whitespaces)
         if s.isEmpty || s.hasPrefix("#") || s.hasPrefix("@") { continue }
         let term = s.split(separator: ":").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? s

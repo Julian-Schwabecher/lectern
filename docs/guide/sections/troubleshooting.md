@@ -14,7 +14,7 @@ On a new Mac nothing is processed until Lectern's tools have arrived. **Today** 
 launchctl list | grep meeting-transcriber
 ```
 
-Record-reminder lines start with `record-reminder:`. Watchdog findings are `watchdog:` lines. After processing, originals move to `Processed/`. Files that fail move to `Failed/`, and you get a macOS notification either way.
+Record-reminder lines start with `record-reminder:`. Watchdog findings are `watchdog:` lines. After processing, originals move to `Processed/`. Files that fail move to `Failed/`, and you get a macOS notification either way. **Activity** says why each one failed, and **Try again** there puts it back in the Inbox.
 
 ## Watchdog
 
@@ -23,8 +23,8 @@ Record-reminder lines start with `record-reminder:`. Watchdog findings are `watc
 - an agent of the pipeline (`meeting-transcriber`, `.nightly`, and on older installs `voicememo-import` and `voicememo-sync`) isn't loaded or its last run failed. Exit 78 means launchd could not start the program at all, as in the 2026-10-13 outage;
 - the fast pass hasn't finished a run for an hour (`STALE_MINUTES`) while the Mac has been awake;
 - the fast pass or the accurate pass is running but has got nowhere for 6 hours, counted while the Mac is awake. Until that run ends, no new recording gets a draft, or no draft gets its accurate version. Restarting the Mac ends it;
-- the transcriber says what stops it: macOS doesn't let it open the recordings folder, or its speech model is not on this Mac yet;
-- a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`);
+- the transcriber says what stops it: macOS doesn't let it open the recordings folder, its speech model is not on this Mac yet, the cloud client can't be reached or refuses its key, or the disk is full;
+- a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`). With **Draft: Overnight** it has a day longer, because it waits for the night;
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave the Mac open and plugged in overnight, or run the accurate pass by hand with `./transcribe_meetings.py --nightly --force [--limit N]`. When a cloud client does that pass, the message names it. If the overnight model is not on this Mac yet, the message says that instead.
 
 For a late draft, **Run now** on **Activity** starts the accurate pass at once, with no command.
@@ -35,7 +35,7 @@ The watchdog uses only zsh and system tools, so it keeps running when Lectern's 
 
 Two commands are for a closer look. [Running a script by hand](settings.html#running-a-script-by-hand) says where to run them:
 
-- `./watchdog.sh --dry-run` prints what is wrong right now, without notifying.
+- `./watchdog.sh --dry-run` prints what is wrong right now, without notifying. It uses the thresholds you saved in **Advanced settings…**, as the watchdog itself does.
 - `./watchdog.sh --install` (re)loads only the watchdog, without re-running `install.sh`.
 
 When the accurate pass is **Off** or set to **Fast drafts only**, or the first launch's questions are not answered yet, the draft stands and the watchdog does not call a draft late. While a GPU host is unreachable or a cloud client can't be used, drafts wait; the log says why, and the watchdog speaks up after 3 days.
@@ -59,25 +59,27 @@ If the log shows `cannot read …` or `cannot make …` with the name of a folde
 
 The first **Record** asks for microphone permission, and macOS can ask again after Lectern is updated or rebuilt. **Record system audio** asks for Screen & System Audio Recording (macOS uses that setting for system audio; Lectern saves only the audio, not the screen). If permission was denied, Lectern opens that Settings pane and does not start.
 
-A message that needs seeing, such as unsaved recordings, no microphone access, no permission to record system audio, a failed save, Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item on the menu bar that opens the app.
+A message that needs seeing, such as unsaved recordings, no microphone access, no permission to record system audio, a failed save, a disk that is almost full, Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item on the menu bar that opens the app.
 
 macOS asks about the calendar when you choose **Use calendar**, so Lectern can read class times. See [Schedule and reminders](schedule.html).
 
 ## Recovering an unsaved recording
 
-A crash does not lose the lecture. If Lectern or the Mac crashes during a recording, the sound up to that moment is still in `~/Library/Application Support/Lectern/`. You can record other lectures before you get it back.
+A crash does not lose the lecture. If Lectern or the Mac crashes during a recording, the sound up to that moment is still on this Mac. The next time Lectern opens, **Today** lists that recording with its class, its date and how long it is. Click **Save**. The sound goes to the Inbox under its proper name, with its marks, class and slides, and is transcribed like any other. You can record other lectures before you do that.
 
-1. In Finder, choose **Go → Go to Folder…** and paste `~/Library/Application Support/Lectern`.
-2. Find the file that starts with `meeting-` and ends in `.caf`. A microphone recording leaves one. System audio leaves an `.m4a` that will not open and a `.live.caf` with the same sound: take the `.live.caf`.
-3. Rename it like Lectern's own recordings, for example `2026-11-04 14.10 Calculus.caf`. The name gives the transcript its date, time and class.
-4. Move it into `Meetings/Inbox/`. It is transcribed like any other recording.
-5. When the transcript is there, delete what is left of that recording. Lectern mentions it each time it opens until it is gone.
+A recording that could not be saved, for example because the disk with your recordings folder was unplugged, is listed there too, with the reason. Connect the disk or make room, then click **Try again**. Lectern also tries again by itself each time it opens. The recording stays on the list until it is saved.
 
-If the disk is full when you stop a system-audio recording, Lectern saves the `.live.caf` by itself, up to the moment the disk was full. The `.m4a` stays in the folder, because it can hold a little more. When you don't need that, delete it.
+A recording that an older version of Lectern left has no note of its class. It gets the class that was on the timetable at that time, or the name Meeting.
+
+If the disk is full when you stop a system-audio recording, or Lectern crashes during one, the `.m4a` is cut off and will not open. Lectern then saves the `.live.caf` beside it, which has the same sound. The `.m4a` stays on the list, because it can hold a little more. When you don't need that, click **Move to Trash**.
+
+### By hand
+
+The files are in `~/Library/Application Support/Lectern/`. In Finder, choose **Go → Go to Folder…** and paste that. A microphone recording is a file that starts with `meeting-` and ends in `.caf`. Rename it like Lectern's own recordings, for example `2026-11-04 14.10 Calculus.caf`, and move it into `Meetings/Inbox/`. The name gives the transcript its date, time and class.
 
 ### If only the `.m4a` is left
 
-A system-audio `.m4a` that was cut off has all the sound but no index, so players and `ffmpeg` refuse it ("moov atom not found"). A small tool in Lectern's source code can rebuild it. Put the file in Downloads as `broken.m4a`, then paste this into Terminal. If macOS offers to install its command line tools, accept, and paste it again when they are installed.
+A system-audio `.m4a` that was cut off, with no `.live.caf` beside it, is listed on **Today** with **Show in Finder**. It has all the sound but no index, so players and `ffmpeg` refuse it ("moov atom not found"). A small tool in Lectern's source code can rebuild it. Put the file in Downloads as `broken.m4a`, then paste this into Terminal. If macOS offers to install its command line tools, accept, and paste it again when they are installed.
 
 ```sh
 cd ~/Downloads
@@ -97,7 +99,7 @@ Use faad2 2.11.4, as here, and not the one from Homebrew: since version 2.12 it 
 
 A lecture is saved in one go: the new files are written in full beside the old ones, and only then take their places. Until then the draft is the lecture.
 
-- **The disk is full.** Nothing changes. A draft stays a draft, and a later accurate pass does the lecture again. A new recording waits in the Inbox while there is no room for its speech model or for what the speech tool writes. One whose sound can't be converted, or whose transcript can't be saved, moves to `Failed/` and you get a notification. Make room, and move it back into `Inbox/`. Its marks, class, slides and another app's transcript follow by themselves.
+- **The disk is full.** Nothing changes. A draft stays a draft, and a later accurate pass does the lecture again. A new recording waits in the Inbox, and **Today** says why. Make room, and a later run transcribes it. You don't have to move anything.
 - **Lectern, or the Mac, is stopped in the middle.** The next run finishes what was being saved, or starts that lecture again. You don't have to do anything. If you renamed the class's folder in the meantime, a new recording can stay out of the list for a day, and is then transcribed again.
 - **One lecture can't be done**, because its files are damaged or locked in Finder, say, or because the model hears next to nothing in it or isn't done after an hour (or three times the lecture's length, if that is longer). The log names it, its draft stays, and the others go on. The accurate pass on this Mac tries it again after the others, three times in all. Then it waits until the next night, and after that it tries every second night. **Run now** on **Activity** tries it at once.
 - **The course folder is away**, on a disk that is not connected, say. The lecture is saved in `Meetings/Transcripts/`, and each later run tries to make the copy.
@@ -118,14 +120,16 @@ A draft can have been cut off as well, and then there is nothing to put back. `-
 
 ## Silent or broken recordings
 
-**Keep the lid open while you record the microphone.** A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording. System audio is a separate mode and is not stopped by the lid.
+**Keep the lid open while this Mac's own microphone records.** A MacBook cuts it when the lid closes, so Lectern stops and saves that recording. A USB microphone and system audio go on for as long as the Mac stays awake.
 
-If the Mac goes to sleep for any other reason, either recording is stopped and saved first.
+If the Mac goes to sleep, either recording is stopped and saved first. When you are back during the same class, Lectern asks to record the rest.
 
-After 10 s of absolute silence (`averagePower` below `-100`: muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. The status text says `No audio is reaching the mic: is the lid closed or the input muted?` for a microphone recording, or `No audio is playing in …` for system audio. When the recording display is on, the menu bar shows `⚠ no audio`. Silent spans are still written into the capture sidecar. There is no alert sound.
+After 10 s of absolute silence (`averagePower` below `-100`: muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. The status text says `No audio is reaching the mic: is the lid closed or the input muted?` for a microphone recording, `No audio is coming from …` when the microphone delivers nothing at all, or `No audio is playing in …` for system audio. When the recording display is on, the menu bar shows `⚠ no audio`. Silent spans are still written into the capture sidecar. There is no alert sound.
 
 A lecture is recorded from this Mac's microphone, or a USB desk mic, even when AirPods are connected. **Today** names the input, and **Settings → Recording** has the rest of the audio choices. See [Recording](recording.html).
 
 If the lecturer is faint or cut off while people near the Mac are clear, look at **Settings → Recording → Microphone mode**. Voice Isolation keeps the voice nearest to the Mac and filters out the rest. Standard and Wide Spectrum keep the room.
 
-If a file lands in `Failed/`, the log names the error. A recording that only misses its speech model does not go there. It waits in the Inbox, and is transcribed when the model has arrived. A dropped or synced file waits `SETTLE_SECONDS` (60 by default) until it is unchanged; a recording Lectern itself saved skips that wait.
+If a file lands in `Failed/`, **Activity** says why, and so does its class on **Today** and in the week on **Schedule**. **Try again** puts the recording back in the Inbox, with its marks, class, slides and another app's transcript. Moving the file back into `Inbox/` yourself does the same.
+
+A recording does not go there for a fault that passes. While its speech model is missing, the cloud client can't be reached or refuses its key, or the disk is full, it waits in the Inbox. **Today** says what it waits for, and Lectern tries again every 10 minutes. What a cloud client has already transcribed of a long recording is kept meanwhile and not sent again. A dropped or synced file waits `SETTLE_SECONDS` (60 by default) until it is unchanged; a recording Lectern itself saved skips that wait.

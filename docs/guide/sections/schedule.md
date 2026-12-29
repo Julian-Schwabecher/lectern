@@ -10,6 +10,8 @@ A new Lectern has no class times. Give it a [timetable](#uploaded-timetable), wh
 
 Every class has one colour, in the sidebar, the lecture list, and the week. To change it, right-click the class in the sidebar and choose **Colour**.
 
+The sidebar, the lecture list, and the menus show that colour as a dot. **Icon** in the same menu puts an icon in its place, in the same colour: a function sign, an atom, a book and others. **Dot** brings the dot back.
+
 ## Calendar
 
 **Use calendar** on the Schedule page lets Lectern read the calendars in the macOS Calendar app (iCloud, Google, Exchange: whatever you have added there). macOS asks for access the first time. Lectern then reads the next 14 days at launch and every 6 hours. A class you move or cancel is followed.
@@ -60,7 +62,7 @@ While an upload is loaded it replaces the calendar. **Use calendar** forgets the
 
 Ten minutes after a lecture is due to start (10 past the hour, by default), this Mac asks whether to record it. Tutorials count only for classes that ask for them. Labs, office hours, and the like are left out.
 
-The banner stays up for 7 minutes after that delay. With the default 10-minute delay, that is 10 to 17 minutes after the class's start. If you have used the Mac in the last 2 minutes, the lid is open, the screen is unlocked, and nothing is recording, a banner in the top-right corner asks `Record the MATH101 lecture?`. A named one-off event asks `Record Career fair?`. **Record** starts recording under the class's name. **Not now**, or ignoring it, skips.
+The banner stays up for 7 minutes after that delay. With the default 10-minute delay, that is 10 to 17 minutes after the class's start. If you have used the Mac in the last 2 minutes, the lid is open (or the input is a microphone that works with it closed), the screen is unlocked, and nothing is recording, a banner in the top-right corner asks `Record the MATH101 lecture?`. A named one-off event asks `Record Career fair?`. **Record** starts recording under the class's name. **Not now**, or ignoring it, skips.
 
 The banner makes no sound, does not take the keyboard from your notes, and closes by itself at the end of the window or when a recording starts. Each class is asked about once. It is the app's own banner, not a system notification: macOS refuses notifications to this ad-hoc signed app.
 

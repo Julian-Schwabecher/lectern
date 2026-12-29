@@ -2,6 +2,8 @@
 import fcntl
 import json
 import os
+import re
+import shutil
 import stat
 import threading
 import time
@@ -963,6 +965,142 @@ def second_run(box: Box):
          "runs of the model, changed files")
 
 
+# ---------------------------------------------------------------- what is remembered of each lecture between runs
+
+
+REMEMBERED = "caches/meeting-transcriber-lectures.json"
+
+
+def catalogue(box: Box) -> list:
+    return [{k: v for k, v in l.items() if k != "updated"} for l in load_json(box.transcripts / "index.json")["lectures"]]
+
+
+def planted(box: Box, rating="planted", **more) -> str:
+    """What is remembered now, but with another quality for each lecture. It shows in the catalogue when a run goes by it."""
+    kept = load_json(box.root / REMEMBERED)
+    for _, head in kept["lectures"].values():
+        head["quality"] = {"rating": rating}
+    return json.dumps({**kept, **more})
+
+
+def said_by(run) -> list[str]:
+    """The log of a run without the times."""
+    return [line[20:] for line in run.stdout.splitlines()]
+
+
+@case("nightly", "remembered-until-the-file-changes")
+def edited(box: Box):
+    "What a run remembers of a lecture is used by the next one, but not after an edit, also one that keeps the file's size and date."
+    j = accurate(box)
+    night(box)
+    box.write(REMEMBERED, planted(box))
+    night(box)
+    same([l["quality"] for l in catalogue(box)], ["planted"], "quality while the file is as it was")
+    was, text = j.stat(), j.read_text()
+    j.write_text(text.replace('"rating": "good"', '"rating": "fair"'))
+    os.utime(j, ns=(was.st_atime_ns, was.st_mtime_ns))
+    same((j.stat().st_size, j.stat().st_mtime_ns, j.stat().st_ino), (was.st_size, was.st_mtime_ns, was.st_ino), "size, date and number of the file")
+    night(box)
+    same([l["quality"] for l in catalogue(box)], ["fair"], "quality after the edit")
+    j.unlink()
+    night(box)
+    same((catalogue(box), load_json(box.root / REMEMBERED)["lectures"]), ([], {}), "the catalogue and what is remembered, once the lecture is deleted")
+
+
+@case("nightly", "remembered-damaged")
+def remembered_damaged(box: Box):
+    "What is remembered counts for nothing when its file is damaged, or was written by another version: every lecture is read again."
+    accurate(box)
+    said = said_by(night(box))
+    right, good = catalogue(box), load_json(box.root / REMEMBERED)
+    for text in ("", '{"made_by": [', "[]", "{}", "null", json.dumps({**good, "lectures": None}), json.dumps({**good, "lectures": [1]}),
+                 json.dumps({**good, "lectures": {k: 5 for k in good["lectures"]}}),
+                 json.dumps({**good, "lectures": {k: [mark, None] for k, (mark, _) in good["lectures"].items()}}),
+                 json.dumps({**good, "lectures": {k: [mark, {}] for k, (mark, _) in good["lectures"].items()}}),
+                 planted(box, made_by=[0, *good["made_by"][1:]]), planted(box, made_by=[good["made_by"][0], 60.0, 4.0])):
+        box.write(REMEMBERED, text)
+        same((said_by(night(box)), catalogue(box)), (said, right), f"log and catalogue after {text[:200]!r}")
+        same(load_json(box.root / REMEMBERED), good, f"what is remembered after {text[:200]!r}")
+
+
+@case("nightly", "remembered-nowhere")
+def remembered_nowhere(box: Box):
+    "When what is remembered can't be saved, a night ends the same and says nothing of it."
+    course(box)
+    draft(box)
+    accurate(box, "2026-11-03 14.10 Calculus", turns=LONG)
+    for name in ("meetings", "school"):
+        (box.root / name).mkdir(exist_ok=True)
+        shutil.copytree(box.root / name, box.root / "start" / name)
+    ends = []
+    for blocked in (False, True):
+        for name in ("meetings", "school") if blocked else ():
+            shutil.rmtree(box.root / name)
+            shutil.copytree(box.root / "start" / name, box.root / name)
+        if blocked:
+            (box.root / REMEMBERED).unlink()
+            (box.root / REMEMBERED).mkdir()   # a file can't take the place of a folder
+        runs = [night(box), night(box), box.pipeline(env=NIGHT)]
+        ends.append(([[re.sub(r"\d+s\b", "…s", line) for line in said_by(r)] for r in runs], catalogue(box),
+                     {str(p.relative_to(box.root)): heard(p) for p in sorted(box.transcripts.rglob("*.json")) if p.name != "index.json"}))
+    same(ends[1], ends[0], "logs, catalogue and transcripts")
+    same([l["pass"] for l in ends[1][1]], ["accurate"] * 2, "the lectures")
+    same([f for f in os.listdir(box.caches) if "lectures" in f], [Path(REMEMBERED).name], "what is left in the caches folder")
+
+
+@case("nightly", "remembered-draft")
+def remembered_draft(box: Box):
+    "A draft that an earlier run has already seen is still a draft: the status file names it with its length, and the night finishes it."
+    j = draft(box)
+    status = lambda: [line for line in (box.caches / "meeting-transcriber.status").read_text().splitlines() if line.startswith("draft ")]
+    for run in ("first", "second"):
+        box.pipeline()
+        same(status(), [f"draft {j.stat().st_mtime:.0f} 6 Calculus/{STEM}.json"], f"the status after the {run} run")
+    said = night(box).stdout
+    box.pipeline()   # only this one writes the status
+    same((load_json(j)["status"], said.count("upgraded 1 transcript(s), 0 draft(s) left"), status()), ("accurate", 1, []), f"the lecture, the log and the status; {said}")
+
+
+@case("nightly", "remembered-and-then-moved")
+def remembered_moved(box: Box):
+    "A lecture that an earlier run has seen is moved to another class: it gets that class, and keeps every word."
+    box.write("meetings/Vocab/Physics.txt", "")
+    j = accurate(box, was=LONG, turns=LONG)
+    night(box)
+    before = load_json(j)
+    (box.transcripts / "Physics").mkdir()
+    for f in family(STEM):
+        (j.parent / f).rename(box.transcripts / "Physics" / f)
+    said = night(box).stdout
+    same(said.count(f"{STEM} was moved from Calculus to Physics"), 1, "times the log says so")
+    same(load_json(box.transcripts / f"Physics/{STEM}.json"), {**before, "class": "Physics"}, "the transcript")
+    same([(l["class"], l["json"]) for l in catalogue(box)], [("Physics", f"Physics/{STEM}.json")], "the catalogue")
+
+
+@case("nightly", "remembered-chapters-and-maths")
+def remembered_chapters(box: Box):
+    "Chapters that go missing from the page come back, a lecture whose turns can't be read is reported by every run, and maths that is due is added with every word kept."
+    j, odd = accurate(box, turns=LONG), accurate(box, "2026-11-05 14.10 Calculus", chapters=BREAKS)
+    box.json(odd.relative_to(box.root), {**load_json(odd), "turns": [{"text": "Nobody said this."}]})
+    with odd.with_suffix(".md").open("a") as f:
+        f.write("## 05:10\n\n## 10:12\n")   # so that nothing else is wrong with it
+    failed = f"chapters FAILED for {odd.stem}: 'speaker'"
+    same(said_by(night(box)).count(failed), 1, "reported by the first run")
+    page, data = j.with_suffix(".md"), load_json(j)
+    same(headings(j), ["## 05:10", "## 10:12"], "chapters")
+    whole = page.read_text()
+    page.write_text(re.sub(r"## .*\n\n?", "", whole))
+    same(headings(j), [], "chapters once they are taken out")
+    same(said_by(night(box)).count(failed), 1, "reported by the second run")
+    same((page.read_text(), load_json(j)), (whole, data), "the page and the transcript")
+    box.json(j.relative_to(box.root), {k: v for k, v in data.items() if k != "math_version"})
+    box.pipeline("--chapters")   # so that it is remembered before its maths is looked at
+    night(box)
+    same(load_json(j)["turns"], [{**t, **({"math": new["math"], "math_spans": new["math_spans"]} if "math" in new else {})}
+                                 for t, new in zip(data["turns"], load_json(j)["turns"])], "the turns with their maths")
+    same([t["math"] for t in load_json(j)["turns"] if "math" in t], ["Here is $x^2$."], "maths")
+
+
 # ---------------------------------------------------------------- long lectures
 
 
@@ -1127,20 +1265,62 @@ for name, other, minutes, wpm, dropped in (
         same(len(box.calls("osascript")), int(drop != new), "notifications about poor audio")
 
 
+for name, known_copy in (("", True), ("-from-an-older-lectern", False)):
+    @case("nightly", f"corrected-in-the-course-folder{name}", args=(known_copy,))
+    def corrected_copy(box: Box, known_copy: bool):
+        "What you corrected in the course folder is in Replaced after the accurate pass, once, and the log says so. A copy nobody touched is only replaced."
+        school = course(box)
+        mine, other = draft(box), draft(box, "2026-11-05 14.10 Calculus")
+        box.pipeline("--publish-all")
+        if not known_copy:
+            shutil.rmtree(box.caches / "meeting-transcriber-copied")
+        copy = school / f"{mine.stem}.md"
+        copy.write_text(copy.read_text().replace("derivative", "antiderivative"))
+        corrected = copy.read_text()
+        said = night(box).stdout
+        same([(school / f"{j.stem}.md").read_text() == j.with_suffix(".md").read_text() for j in (mine, other)], [True, True], "whether the copies are as the accurate transcripts")
+        replaced = box.meetings / "Replaced/Calculus"
+        same({f: (replaced / f).read_text() for f in box.files(replaced)}, {f"{mine.stem} (course folder).md": corrected}, "Replaced")
+        same(said.count("was corrected in"), 1, "lines about it in the log")
+        box.pipeline("--publish-all")
+        same(len(box.files(replaced)), 1, "files in Replaced after every transcript is copied again")
+
+
+@case("nightly", "corrected-before-the-name-changes")
+def corrected_renamed(box: Box):
+    "What you corrected in the course folder is kept also when the lecture gets its topic in the name, which takes the copy with the old name away."
+    school = course(box)
+    j = accurate(box)
+    box.pipeline("--publish-all")
+    copy = school / f"{j.stem}.md"
+    copy.write_text(copy.read_text() + "The exam is on Monday.\n")
+    corrected = copy.read_text()
+    box.python(f"import transcribe_meetings as t\nfrom pathlib import Path\nt.rename_lecture(Path({str(j)!r}), {j.stem + ' – Limits'!r})")
+    same(box.files(school), family(f"{j.stem} – Limits", ".md", ".json", ".srt"), "the course folder")
+    replaced = box.meetings / "Replaced/Calculus"
+    same({f: (replaced / f).read_text() for f in box.files(replaced)}, {f"{j.stem} (course folder).md": corrected}, "Replaced")
+
+
 @case("nightly", "two-recordings-and-a-correction")
 def two_recordings_corrected(box: Box):
     "When a clearer recording takes a lecture's place in the course folder, what you corrected in the copy there is in Replaced."
     school = course(box)
     old = accurate(box, "2026-11-04 14.12 Calculus", duration=660, quality={"rating": "good", "words_per_min": 1, "draft_share": 0.0, "why": ""})
+    was = load_json(old)
     box.pipeline("--publish-all")
     mine = school / f"{old.stem}.md"
     mine.write_text(mine.read_text() + "The exam is on Monday.\n")
     corrected = mine.read_text()
+    titles = mine.with_suffix(".srt")
+    titles.write_text(titles.read_text() + "\n99\n00:10:00,000 --> 00:10:05,000\nThe exam is on Monday.\n")
+    subtitles = titles.read_text()
     long_draft(box)
     night(box)
     same(box.files(school), family(STEM, ".md", ".json", ".srt"), "the course folder")
+    same(load_json(old), {**was, "alternate_of": STEM}, "the transcript of the other one")
     replaced = box.meetings / "Replaced/Calculus"
-    same({f: (replaced / f).read_text() for f in box.files(replaced)}, {f"{old.stem} (course folder).md": corrected}, "Replaced")
+    same({f: (replaced / f).read_text() for f in box.files(replaced)},
+         {f"{old.stem} (course folder).md": corrected, f"{old.stem} (course folder).srt": subtitles}, "Replaced")
 
 
 @case("nightly", "two-recordings-one-unreadable")

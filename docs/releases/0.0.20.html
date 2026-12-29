@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lectern 0.0.20 release notes</title>
+  <meta name="description" content="Lectern 0.0.20 release notes, released December 28, 2026. This update repairs 30 faults.">
+  <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/releases/0.0.20.html">
+  <link rel="icon" href="../images/icon-256.png">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --sans: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --serif: ui-serif, "New York", "Iowan Old Style", Palatino, Georgia, serif;
+      --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+      --page: #fbf8f1;
+      --fg: #161b29;
+      --muted: #535b6e;
+      --accent: #955000;
+      --line: rgba(22, 27, 41, .12);
+      --code: rgba(22, 27, 41, .07);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #0a0d16;
+        --fg: #f4f1ea;
+        --muted: #a5abbc;
+        --accent: #f8ba58;
+        --line: rgba(255, 255, 255, .12);
+        --code: rgba(255, 255, 255, .09);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      padding: 16px 18px 20px;
+      background: var(--page);
+      color: var(--fg);
+      font: 14px/1.5 var(--sans);
+    }
+    h1 { margin: 0 0 2px; font: 600 20px/1.2 var(--serif); letter-spacing: -.01em; }
+    h2, h3 { margin: 16px 0 6px; font-size: 15px; line-height: 1.3; }
+    .date { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+    p { margin: 0 0 10px; }
+    ul, ol { margin: 0 0 10px; padding-left: 1.2em; }
+    ol { padding-left: 1.6em; }
+    li { margin: 0 0 5px; }
+    code {
+      padding: 1px 4px; border-radius: 4px; background: var(--code);
+      font: .9em var(--mono); overflow-wrap: anywhere;
+    }
+    a { color: var(--accent); text-underline-offset: 2px; }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+    footer { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+    footer a + a { margin-left: 14px; }
+    @media (min-width: 720px) {
+      body { padding: 56px 24px 72px; font-size: 17px; line-height: 1.65; }
+      main, footer { max-width: 38rem; margin-left: auto; margin-right: auto; }
+      h1 { font-size: 36px; margin-bottom: 4px; }
+      h2 { font-size: 22px; margin: 1.8em 0 .5em; }
+      h3 { font-size: 18px; margin: 1.5em 0 .4em; }
+      .date { margin-bottom: 24px; font-size: 15px; }
+      p { margin-bottom: 14px; }
+      ul, ol { margin-bottom: 14px; }
+      li { margin-bottom: 8px; }
+      footer { margin-top: 40px; padding-top: 16px; font-size: 15px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+<h1>Lectern 0.0.20</h1>
+<p class="date"><time datetime="2026-12-28">December 28, 2026</time></p>
+<p>This update repairs 30 faults. Most of them are about recordings that were hard to get back, words shown as formulas, and recordings that failed. Your recordings, transcripts, word lists and settings stay as they are.</p>
+<h2>Recording</h2>
+<ul>
+<li>Quitting Lectern in any way, logging out, restarting or shutting down saves the running recording first. In 0.0.19 only Lectern's own Quit command did.</li>
+<li>A recording that a crash left behind is listed on Today. Save brings it into the Inbox with its date, class, marks and slides. Before, you had to find the file yourself.</li>
+<li>A recording that could not be saved, for example because its disk was not connected, is listed there too, with Try again. Lectern also tries again each time it opens.</li>
+<li>Lectern says when the disk has little room left for a recording, before it starts and while it runs. Downloads of models leave more room.</li>
+<li>If the lid, sleep or an unplugged microphone ends a recording and the class is still on, Lectern asks to record the rest once you are back at the Mac.</li>
+<li>A USB microphone can record with the lid closed, as long as the Mac stays awake. The Mac's own microphone still can't.</li>
+<li>Lectern says when a microphone stops sending sound or is unplugged.</li>
+<li>On a Mac set to another calendar, such as the Buddhist or the Japanese one, new recordings and timetables get the right dates. Recordings that already have a wrong date in their name keep it.</li>
+</ul>
+<h2>Transcripts and names</h2>
+<ul>
+<li>Ordinary words are no longer shown as formulas. "October 22 2026" was shown as "October 222026", and "three times a week" and "U of T" as maths. Where the words can be read in two ways, they now stay words.</li>
+<li>Capitals in formulas stay capitals: F = ma, not f = ma.</li>
+<li>This is for new transcripts. Finished ones keep the formulas they have, wrong ones too. The words that were said are in the .md and .srt files.</li>
+<li>Lecture names keep letters such as é, ö and ß, and a lecture in Japanese or another language without spaces gets a name too. Lectern is still made for lectures in English.</li>
+<li>A class with an accent in its name is recognized however the file name spells the accent.</li>
+<li>The start time in a recording's name is no longer taken for the number of people who speak.</li>
+<li>One damaged slide deck no longer costs a lecture the markers of its other decks. A deck that could not be read once is tried again.</li>
+</ul>
+<h2>Recordings that failed, and classes</h2>
+<ul>
+<li>If your cloud client can't be reached or refuses your key, or the disk is full, new recordings wait in the Inbox and are tried again. In 0.0.19 they went to Failed and stayed there.</li>
+<li>Activity says why a recording failed, and has Try again. Today shows that class as failed.</li>
+<li>If you move a lecture's files to another class's folder in Finder, Lectern takes over the new class.</li>
+<li>If you corrected the copy of a transcript in a course folder, the accurate pass keeps your version in the folder Replaced before it writes the new one.</li>
+<li>A recording with a date in the future no longer waits in the Inbox until that date.</li>
+<li>With Transcribe set to Overnight, a recording that waits for the night is no longer reported as stuck, and the check on Today goes by the limits you set.</li>
+<li>An open lecture shows its new transcript and its study notes as soon as they are there, and stays at the same place.</li>
+<li>Activity says so when an accurate pass that you started was cut off.</li>
+<li>A word list saved on Windows is read line by line, so its class names and the events it leaves out count.</li>
+</ul>
+<h2>After the update</h2>
+<ul>
+<li>Lectern downloads an update by itself and installs it when you choose Quit. Closing the window is not enough.</li>
+<li>macOS can ask for the microphone again. Before your next class, press Record, click Allow, then stop the recording.</li>
+</ul>
+</main>
+<footer>
+  <a href="https://julian-schwabecher.github.io/lectern/releases/">All releases</a>
+  <a href="https://julian-schwabecher.github.io/lectern/guide/index.html">Documentation</a>
+  <a href="https://julian-schwabecher.github.io/lectern/">Website</a>
+</footer>
+</body>
+</html>

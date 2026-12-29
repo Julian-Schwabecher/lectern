@@ -31,15 +31,15 @@ class DropView: NSView {
 /// The pages of the window, then the panes of Settings.
 enum Page: Int, CaseIterable {
     case today, schedule, activity, lectures
-    case general, recording, models, dictionary, integrations
+    case general, recording, menuBar, models, dictionary, integrations
     static let main: [Page] = [.today, .schedule, .activity, .lectures]
-    static let settings: [Page] = [.general, .recording, .models, .dictionary, .integrations]
+    static let settings: [Page] = [.general, .recording, .menuBar, .models, .dictionary, .integrations]
     var inSettings: Bool { Self.settings.contains(self) }
     var title: String {
-        ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "Models", "Dictionary", "Integrations"][rawValue]
+        ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "Menu bar", "Models", "Dictionary", "Integrations"][rawValue]
     }
     var symbol: String {
-        ["sun.max", "calendar", "arrow.triangle.2.circlepath", "doc.text", "gearshape", "mic", "cpu", "character.book.closed", "puzzlepiece.extension"][rawValue]
+        ["sun.max", "calendar", "arrow.triangle.2.circlepath", "doc.text", "gearshape", "mic", "menubar.rectangle", "cpu", "character.book.closed", "puzzlepiece.extension"][rawValue]
     }
 }
 
@@ -126,7 +126,7 @@ final class PageView {
     }
 }
 
-/// A row of the sidebar. A class's dot turns white while its row is selected.
+/// A row of the sidebar. A class's dot or icon turns white while its row is selected.
 final class SideCell: NSTableCellView {
     var plainImage: NSImage?
     var selectedImage: NSImage?
@@ -299,12 +299,15 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             guard let self, !self.window.isVisible, !self.window.isMiniaturized else { return }
             self.timer?.invalidate(); self.timer = nil
         }
+        watchSight(of: w.window)
         return w
     }()
     /// Nil until Settings is opened for the first time.
     private var settingsMade: SettingsWindow?
     private var timer: Timer?
     private var liveTimer: Timer?
+    /// Whether each of the two left something out because no window could be seen.
+    private var refreshOwed = false, liveOwed = false
     private(set) var lastStatus = PipelineStatus(health: ["Checking…"]) { didSet { keptLectures = nil } }
     private var keptLectures: [String: PipelineStatus.Lecture]?
     private var draftToast: NSView?
@@ -370,6 +373,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var micInputUIDs: [String] = []
     private let micVolumeSlider = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
     private let micVolumeLabel = valueLabel("—")
+    private let softenSwitch = NSSwitch()
     private let micModeLabel = valueLabel(MicMode.standard.title)
     private let audioQualityPopup = NSPopUpButton()
     private let hotkeyButton = HotkeyRecorderButton()
@@ -377,7 +381,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let hotkeyNote = wrappingLabel(" ", size: 11, color: .secondaryLabelColor)
     private var hotkeyError = ""
     private let catalog: ModelCatalog?
-    private let specNote = wrappingLabel(" ", size: 12, color: .secondaryLabelColor)
+    private let macCard = CardView()
     private let recommendCard = CardView()
     private let draftMarket = CardView()
     private let accurateMarket = CardView()
@@ -402,6 +406,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private let cloudDraftPopup = NSPopUpButton()
     private let cloudAccuratePopup = NSPopUpButton()
     private let iconPicker = AppIconPicker()
+    /// When the draft is written, the GPU machine, Claude and class times.
+    let more = MoreSettings()
     private static let delays = [0, 2, 5, 10, 15]
     private static let recordID = NSToolbarItem.Identifier("record")
     private static let searchID = NSToolbarItem.Identifier("search")
@@ -471,14 +477,14 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onRecordNew: (Bool) -> Void = { _ in }   // named after what is said, whatever class is on; true for this Mac's audio
     var onRecordEvent: (Bool) -> Void = { _ in }   // a one-off; true for this Mac's audio
     var onStop: () -> Void = {}
+    var unsaved: () -> [UnsavedRow] = { [] }
+    var onUnsaved: (String) -> Void = { _ in }
     var onMark: (String) -> Void = { _ in }
     var onAddSlides: () -> Void = {}
     var recordingSlides: () -> String = { "" }
     var onSetup: () -> Void = {}
     var onReplayOnboarding: () -> Void = {}
-    var onMore: () -> Void = {}
     var onAdvanced: () -> Void = {}
-    var onCheckForUpdates: () -> Void = {}
     var onFactoryReset: () -> Void = {}
     var onRunAccurate: () -> Void = {}
     var accurateRunning: () -> Bool = { false }
@@ -495,6 +501,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         super.init()
         window.isReleasedWhenClosed = false
         window.delegate = self
+        watchSight(of: window)
         window.minSize = NSSize(width: 780, height: 500)
         window.titlebarAppearsTransparent = true
         window.toolbarStyle = .unified
@@ -697,8 +704,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             }
         case .lectures(let cls, let count):
             title = cls.map { $0.isEmpty ? "Unsorted" : $0 } ?? "All Lectures"
-            if cls != nil { cell.selectedImage = whiteDot(size: 10) }
-            symbol = cls.map { classDot($0, size: 10) } ?? NSImage(systemSymbolName: Page.lectures.symbol, accessibilityDescription: nil)
+            if let cls { cell.selectedImage = classMark(cls, size: 10, white: true) }
+            symbol = cls.map { classMark($0, size: 10) } ?? NSImage(systemSymbolName: Page.lectures.symbol, accessibilityDescription: nil)
             if count > 0 {
                 let n = label("\(count)", size: 11, color: .secondaryLabelColor)
                 n.setAccessibilityLabel(count == 1 ? "1 lecture" : "\(count) lectures")
@@ -740,7 +747,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
     }
 
-    /// Right-click a class: record it, its words, its colour.
+    /// Right-click a class: record it, its words, its colour, its icon.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         if menu === recordItem?.menu { fillRecordMenu(menu); return }
@@ -763,17 +770,28 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let colours = NSMenu()
         for (i, colour) in ClassColours.palette.enumerated() {
             let entry = item(colour.name, #selector(pickColour(_:)), [cls, String(i)], in: colours)
-            entry.image = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
-                colour.color.setFill()
-                NSBezierPath(ovalIn: rect).fill()
-                return true
-            }
+            entry.image = symbolMark(nil, colour.color, dot: 12, roomy: false)
             entry.keepImage()
             entry.state = ClassColours.index(cls) == i ? .on : .off
         }
         let holder = NSMenuItem(title: "Colour", action: nil, keyEquivalent: "")
         holder.submenu = colours
         menu.addItem(holder)
+        let icons = NSMenu()
+        func add(_ name: String, _ symbol: String?) {
+            let entry = item(name, #selector(pickIcon(_:)), [cls, symbol ?? ""], in: icons)
+            entry.image = symbolMark(symbol, ClassColours.color(cls), dot: 10, roomy: true)
+            entry.keepImage()
+            entry.state = ClassIcons.symbol(cls) == symbol ? .on : .off
+        }
+        add("Dot", nil)
+        for group in ClassIcons.groups {
+            icons.addItem(.separator())
+            for icon in group { add(icon.name, icon.symbol) }
+        }
+        let iconHolder = NSMenuItem(title: "Icon", action: nil, keyEquivalent: "")
+        iconHolder.submenu = icons
+        menu.addItem(iconHolder)
     }
 
     @objc private func recordNamed(_ sender: NSMenuItem) {
@@ -789,11 +807,18 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func pickColour(_ sender: NSMenuItem) {
         guard let pair = sender.representedObject as? [String], let i = Int(pair[1]) else { return }
         ClassColours.set(pair[0], i)
-        redrawColours()
+        redrawMarks()
         fillVisiblePage()
     }
-    private func redrawColours() {
-        side = []   // the dots are pictures, made with the row
+    @objc private func pickIcon(_ sender: NSMenuItem) {
+        guard let pair = sender.representedObject as? [String] else { return }
+        ClassIcons.set(pair[0], pair[1].isEmpty ? nil : pair[1])
+        redrawMarks()
+        fillVisiblePage()
+    }
+    /// A class got another colour or icon.
+    private func redrawMarks() {
+        side = []   // the dots and icons are pictures, made with the row
         syncSidebar()
         today.reset()
         recordings.recolour()
@@ -910,7 +935,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             i.target = self
             i.representedObject = value
             if let value, action == #selector(recordNamed(_:)) {
-                i.image = classDot(value)
+                i.image = classMark(value)
                 i.keepImage()
             }
         }
@@ -999,6 +1024,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if !live().recording.isEmpty, let on = recordingSlot(), on.key == key { return .recording }
         if slot.start > now { return .upcoming }
         if let json = scan.transcripts[key] { return lecture(at: json).map { .recorded($0) } ?? .unknown }
+        if let file = scan.failed[key], !savedSlots.contains(key) { return .failed(file) }
         if scan.recorded.contains(key) || savedSlots.contains(key) { return .recorded(nil) }
         if !slotEnded(slot, now: now) { return .onNow }
         guard scan.looked.contains(key) else { return .unknown }
@@ -1032,6 +1058,24 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     @objc private func addSlidesClicked() { onAddSlides(); DispatchQueue.main.async { self.updateLive() } }
     @objc func runAccurateClicked() { onRunAccurate(); DispatchQueue.main.async { self.fillVisiblePage() } }
+    /// For a recording in Failed, by the name of its file.
+    func retryButton(_ file: String) -> NSButton {
+        let button = glassButton("Try again", target: self, action: #selector(retryClicked(_:)))
+        button.identifier = .init(file)
+        button.toolTip = "Put it back in the Inbox"
+        return button
+    }
+    @objc private func retryClicked(_ sender: NSButton) {
+        slotPopover?.close()
+        guard let name = sender.identifier?.rawValue else { return }
+        if let problem = retryFailed(meetingsDir.appendingPathComponent("Failed").appendingPathComponent(name)) {
+            let alert = NSAlert()
+            alert.messageText = "Could not try \(name) again"
+            alert.informativeText = problem
+            alert.runModal()
+        } else { sender.isEnabled = false }
+        refresh()
+    }
     @objc func transcriptsClicked() { onOpenTranscripts() }
     @objc func inboxClicked() { onOpenInbox() }
     @objc func logClicked() { onOpenLog() }
@@ -1052,7 +1096,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private func missedSection(footnote: String) -> (card: CardView, footnote: NSView)? {
         let missed = missedList
         guard !missed.isEmpty else { return nil }
-        let cal = Calendar.current
+        let cal = localCalendar
         let now = Date()
         let current = startOfMonth(now)
         let earliest = missedLookbackStart(now)
@@ -1099,7 +1143,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     }
 
     private func missedMonthGrid(month: Date, missed: [ClassSlot], now: Date) -> NSView {
-        let cal = Calendar.current
+        let cal = localCalendar
         let missedDays = Set(missed.map { cal.startOfDay(for: $0.start) })
         let first = startOfMonth(month)
         let dayCount = cal.range(of: .day, in: .month, for: first)?.count ?? 30
@@ -1138,14 +1182,14 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     @objc private func missedPrevMonth() {
         let month = missedMonth ?? startOfMonth(Date())
-        missedMonth = Calendar.current.date(byAdding: .month, value: -1, to: month)
+        missedMonth = localCalendar.date(byAdding: .month, value: -1, to: month)
         missedDay = nil
         refillMissedPages()
     }
 
     @objc private func missedNextMonth() {
         let month = missedMonth ?? startOfMonth(Date())
-        missedMonth = Calendar.current.date(byAdding: .month, value: 1, to: month)
+        missedMonth = localCalendar.date(byAdding: .month, value: 1, to: month)
         missedDay = nil
         refillMissedPages()
     }
@@ -1317,7 +1361,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     /// "December 21 – 25" with the way to the weeks around it. The timetable is known from last month to two weeks ahead.
     private func weekHeader(_ all: [ClassSlot]) -> NSView {
-        let cal = Calendar.current
+        let cal = localCalendar
         let this = startOfWeek(Date())
         let first = startOfWeek(max(all.first?.start ?? this, missedLookbackStart(Date())))
         let last = startOfWeek(max(all.last?.start ?? this, Date()))
@@ -1339,7 +1383,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     private func week(_ all: [ClassSlot]) -> NSView {
         let week = weekShown ?? startOfWeek(Date())
-        let here = all.filter { Calendar.current.isDate($0.start, equalTo: week, toGranularity: .weekOfYear) }
+        let here = all.filter { localCalendar.isDate($0.start, equalTo: week, toGranularity: .weekOfYear) }
         let view = WeekView(week: week, slots: here.map { ($0, state(of: $0)) }) { [weak self] block, state in self?.openSlot(block, state) }
         weekView = view
         return view
@@ -1349,7 +1393,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func nextWeek() { moveWeek(1) }
     @objc private func thisWeek() { weekShown = nil; fillSchedule() }
     private func moveWeek(_ step: Int) {
-        weekShown = Calendar.current.date(byAdding: .weekOfYear, value: step, to: weekShown ?? startOfWeek(Date()))
+        weekShown = localCalendar.date(byAdding: .weekOfYear, value: step, to: weekShown ?? startOfWeek(Date()))
         fillSchedule()
     }
 
@@ -1366,10 +1410,17 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             button = glassButton("Add recording…", target: self, action: #selector(addSlotRecording(_:)))
         case .onNow where live().recording.isEmpty && !slot.className.isEmpty:
             button = glassButton("Record", symbol: "record.circle", role: .record, target: self, action: #selector(recordSlot(_:)))
+        case .failed(let file):
+            if let reason = lastStatus.failed.first(where: { $0.file.lastPathComponent == file })?.reason, !reason.isEmpty {
+                let why = wrappingLabel(reason, size: 12, color: .secondaryLabelColor)
+                why.widthAnchor.constraint(lessThanOrEqualToConstant: 280).isActive = true
+                parts.append(why)
+            }
+            button = retryButton(file)
         default: break
         }
         if let button {
-            button.identifier = .init(slot.key)
+            if button.identifier == nil { button.identifier = .init(slot.key) }
             parts.append(button)
         }
         let stack = vstack(parts, spacing: 6)
@@ -2117,11 +2168,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             refreshNamer()
             return
         }
-        let specPad = hstack([specNote], spacing: 0)
-        specPad.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 4)
-        specNote.translatesAutoresizingMaskIntoConstraints = false
-        specNote.widthAnchor.constraint(equalTo: specPad.widthAnchor, constant: -8).isActive = true
-        page.add(specPad, after: 14)
+        page.section(nil, macCard)
         page.section("Recommended for this Mac", recommendCard, footnote: modelNote)
         page.section("Draft marketplace", draftMarket)
         page.section("Accurate pass marketplace", accurateMarket)
@@ -2267,17 +2314,47 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                        accurate: true, inUseId: accurateWaits() == nil ? ids.accurate : "", cloudOn: cloud.accurate != nil, recommendedId: rec.accurate)
     }
 
+    /// This Mac as About This Mac shows it: its picture, its name, and what decides which models fit.
+    private func macSummary(_ specs: [(name: String, value: String)]) -> NSView {
+        let name = machineName()
+        // macOS draws the model and colour this copy runs on, so a new Mac needs nothing here.
+        let picture = NSImageView(image: NSImage(named: NSImage.computerName) ?? NSImage())
+        picture.imageScaling = .scaleProportionallyUpOrDown
+        picture.setAccessibilityLabel(name.model)
+        picture.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([picture.widthAnchor.constraint(equalToConstant: 104),
+                                     picture.heightAnchor.constraint(equalToConstant: 104)])
+        var titles: [NSView] = [label(name.model, size: 20, weight: .bold)]
+        if !name.detail.isEmpty { titles.append(label(name.detail, size: 11, color: .secondaryLabelColor)) }
+        titles.forEach { $0.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal) }
+
+        let names = vstack(specs.map { label($0.name, size: 12) }, spacing: 4, align: .trailing)
+        let values = vstack(specs.map { spec in
+            let value = label(spec.value, size: 12, color: .secondaryLabelColor)
+            value.lineBreakMode = .byTruncatingMiddle
+            // A long host or client name shortens before the name of the Mac does.
+            value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            return value
+        }, spacing: 4)
+        let table = hstack([names, values], spacing: 10)
+        table.setHuggingPriority(.defaultHigh, for: .horizontal)
+        let row = hstack([picture, textColumn(titles), table], spacing: 14)
+        row.distribution = .fill
+        return row
+    }
+
     private func refreshMarket() {
         guard let catalog else { return }
         let ids = currentModelIds()
         let rec = recommendedPair(catalog)
         let host = accurateHost()
-        var spec = "\(machineChip()), \(machineMemoryGB()) GB, macOS \(machineMacOSMajor())."
+        var specs = [("Chip", machineChip()), ("Memory", "\(machineMemoryGB()) GB"), ("macOS", machineMacOS())]
         let cloud = loadCloudStore()
-        if !host.isEmpty, cloud.accurate == nil, ids.accurate != "off" { spec += " Accurate pass on \(host)." }
-        if let draft = cloudClient(id: cloud.draft) { spec += " Draft on \(draft.name)." }
-        if let accurate = cloudClient(id: cloud.accurate) { spec += " Accurate pass on \(accurate.name)." }
-        specNote.stringValue = spec
+        if !host.isEmpty, cloud.accurate == nil, ids.accurate != "off" { specs.append(("Accurate pass", "On \(host)")) }
+        if let draft = cloudClient(id: cloud.draft) { specs.append(("Draft", "On \(draft.name)")) }
+        if let accurate = cloudClient(id: cloud.accurate) { specs.append(("Accurate pass", "On \(accurate.name)")) }
+        macCard.removeAllRows()
+        macCard.add(macSummary(specs), vertical: 6)
 
         recommendCard.removeAllRows()
         let fastName = catalog.fast.first { $0.id == rec.fast }?.name ?? rec.fast
@@ -2491,6 +2568,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if #available(macOS 26, *) {
             settingsSchemePopup.bezelStyle = .glass; settingsSchemePopup.borderShape = .capsule
         }
+        softenSwitch.target = self
+        softenSwitch.action = #selector(toggleSoften)
         let audio = CardView()
         audio.add(formRow("Input", subtitle: "Automatic uses this Mac's microphone, or a desk mic, while AirPods are connected.",
                           icon: IconTile("mic.fill", color: .systemRed), accessory: micInputPopup), separatorInset: 48)
@@ -2502,6 +2581,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         audio.add(formRow("Microphone mode", subtitle: "Voice Isolation can filter out a lecturer across the room. macOS has the choice in Control Center.",
                           icon: IconTile("person.wave.2.fill", color: .systemTeal),
                           accessory: hstack([micModeLabel, glassButton("Change…", target: self, action: #selector(chooseMicMode))], spacing: 8)), separatorInset: 48)
+        audio.add(formRow("Soften my typing", subtitle: "While the microphone records, Lectern notes when keys are pressed, never which. It then saves a second copy for playback with the clicks turned down. Transcripts use the original.",
+                          icon: IconTile("keyboard", color: .systemGray), accessory: softenSwitch), separatorInset: 48)
         page.section("Audio", audio)
         let hotkeys = CardView()
         hotkeys.add(formRow("Start recording",
@@ -2512,7 +2593,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         page.section("Hotkeys", hotkeys, footnote: hotkeyNote)
         let menuBar = CardView()
         menuBar.add(formRow("Show Lectern in the menu bar",
-                            subtitle: "The Dock icon and the main window stay. Turn this back on in Settings → General.",
+                            subtitle: "The Dock icon and the main window stay. Turn this back on in Settings → Menu bar.",
                             icon: IconTile("menubar.rectangle", color: .systemBlue), accessory: menuBarShowSwitch),
                     separatorInset: 48)
         menuBar.add(formRow("Icon", subtitle: "The idle icon. Recording can still replace it with the red dot.",
@@ -2531,7 +2612,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                             icon: IconTile("filemenu.and.selection", color: .systemIndigo),
                             accessory: glassButton("Open", target: self, action: #selector(customizeMenuBar))),
                     separatorInset: 48)
-        general.section("Menu bar", menuBar)
+        pages[.menuBar]!.section(nil, menuBar)   // the pane has its name
         let reminder = CardView()
         reminder.add(formRow("Ask to record on this Mac when a class starts", subtitle: "A banner at the top right, with no sound.",
                              icon: IconTile("bell.badge.fill", color: .systemRed), accessory: reminderSwitch), separatorInset: 48)
@@ -2546,20 +2627,16 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         setup.add(formRow("Set up…", subtitle: "Where recordings go, which models, and the 1:30 wake.",
                           icon: IconTile("slider.horizontal.3", color: .systemBlue),
                           accessory: glassButton("Open", target: self, action: #selector(setupClicked))), separatorInset: 48)
-        setup.add(formRow("More settings…", subtitle: "Schedule, Claude, and when transcripts run.",
-                          icon: IconTile("ellipsis.circle.fill", color: .systemIndigo),
-                          accessory: glassButton("Open", target: self, action: #selector(moreClicked))), separatorInset: 48)
         setup.add(formRow("Advanced settings…", subtitle: "Tuning for transcription, sorting and the watchdog.",
                           icon: IconTile("wrench.and.screwdriver.fill", color: .systemGray),
                           accessory: glassButton("Open", target: self, action: #selector(advancedClicked))), separatorInset: 48)
-        setup.add(formRow("Check for Updates…", subtitle: "Install a newer Lectern from GitHub.",
-                          icon: IconTile("arrow.down.circle.fill", color: .systemGreen),
-                          accessory: glassButton("Check", target: self, action: #selector(updatesClicked))), separatorInset: 48)
         setup.add(formRow("Factory reset…", subtitle: "Put every setting back to how Lectern shipped. Recordings and transcripts stay.",
                           icon: IconTile("arrow.counterclockwise", color: .systemRed),
                           accessory: glassButton("Reset…", role: .remove, target: self, action: #selector(factoryResetClicked))),
                   separatorInset: 48)
         general.section("App icon", iconPicker.card, footnote: iconPicker.footnote)
+        more.scheduleCleared = { [weak self] in self?.scheduleCleared() ?? false }
+        more.build(in: general)
         general.section("Setup", setup)
 
         let folders = CardView()
@@ -2574,9 +2651,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     @objc func setupClicked() { onSetup() }
     @objc private func replayOnboardingClicked() { onReplayOnboarding() }
-    @objc private func moreClicked() { onMore() }
     @objc private func advancedClicked() { onAdvanced() }
-    @objc private func updatesClicked() { onCheckForUpdates() }
     @objc private func factoryResetClicked() { onFactoryReset() }
 
     /// After Settings → Factory reset…: drop typed Canvas secrets and refill every page from the defaults.
@@ -2586,7 +2661,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         canvasTokenField.stringValue = ""
         canvasURLField.stringValue = ""
         canvasNote = ""
-        redrawColours()
+        more.reset()
+        redrawMarks()
         fillAllPages()
     }
 
@@ -2610,11 +2686,13 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         syncMicInputPopup()
         syncMicVolume()
         micModeLabel.stringValue = MicMode.current.title
+        softenSwitch.state = KeyClickPref.on ? .on : .off
         if let i = AudioPref.qualities.firstIndex(where: { $0.id == AudioPref.quality }) {
             audioQualityPopup.selectItem(at: i)
         }
         syncHotKey()
         iconPicker.sync()
+        more.sync()
     }
 
     private func modelChoiceRebuildKey() -> String {
@@ -3073,6 +3151,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         micVolumeLabel.stringValue = "\(Int((micVolumeSlider.floatValue * 100).rounded()))%"
     }
 
+    @objc private func toggleSoften() { UserDefaults.standard.set(softenSwitch.state == .on, forKey: KeyClickPref.onKey) }
+
     @objc private func chooseMicMode() { MicMode.choose() }
 
     @objc private func pickAudioQuality() {
@@ -3150,7 +3230,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         case .schedule: fillSchedule()
         case .dictionary: fillDictionary()
         case .integrations: fillIntegrations()
-        case .general: syncSettingsControls()
+        case .general, .menuBar: syncSettingsControls()
         case .models:
             syncSettingsControls()
             syncModelsPage()
@@ -3208,10 +3288,30 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         if timer == nil { startRefreshing() }
     }
 
-    /// Runs while this window or Settings is open.
+    /// Runs while this window or Settings is open, and does nothing while neither can be seen.
     private func startRefreshing() {
+        refreshOwed = false
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.refresh() }
+        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            self?.refreshOwed = true
+            self?.catchUp()
+        }
+    }
+    /// Not behind another window, not in the Dock, not on another desktop: this window or Settings. As on Today, a test's
+    /// window only has to be open. LECTERN_TEST_COVERED=1, or a file that says covered, hides both in the test bed.
+    private var canBeSeen: Bool {
+        if stayingOutOfTheWay, let forced = env["LECTERN_TEST_COVERED"], !forced.isEmpty,
+           forced == "1" || (try? String(contentsOfFile: forced, encoding: .utf8))?.hasPrefix("covered") == true { return false }
+        return [window, settingsMade?.window].compactMap { $0 }.contains { $0.isVisible && (stayingOutOfTheWay || $0.occlusionState.contains(.visible)) }
+    }
+    /// What the timers owe, once a window can be seen: at their tick, or as soon as one is back.
+    private func catchUp() {
+        guard refreshOwed || liveOwed, canBeSeen else { return }
+        if liveOwed { liveOwed = false; if liveTimer != nil { updateLive() } }
+        if refreshOwed { refreshOwed = false; if timer != nil { refresh() } }
+    }
+    private func watchSight(of window: NSWindow) {
+        NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in self?.catchUp() }
     }
     /// Settings is up and the main window is not.
     var onlySettingsShown: Bool { settingsMade?.window.isVisible == true && !window.isVisible }
@@ -3228,7 +3328,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         refresh()
         startRefreshing()
         liveTimer?.invalidate()
-        liveTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.updateLive() }
+        liveTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            self?.liveOwed = true
+            self?.catchUp()
+        }
         onWindowShown()
     }
 
@@ -3322,7 +3425,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                      "console menus: " + today.console.choices,
                      "toolbar menu: " + toolbarMenu(recording: false).joined(separator: ", "),
                      "toolbar menu while recording: " + toolbarMenu(recording: true).joined(separator: ", "),
-                     "class menu: " + classMenu().joined(separator: ", ")]
+                     "class menu: " + classMenu().joined(separator: ", "),
+                     "Lectern menu: " + (NSApp.mainMenu?.items.first?.submenu?.items ?? [])
+                         .filter { !$0.isSeparatorItem }.map(\.title).joined(separator: ", "),
+                     "class icons this macOS has no picture for: " + ClassIcons.missing.joined(separator: ", ")]
         for p in Page.allCases {
             lines.append("[\(p.title)]")
             lines += pageLines(p)
@@ -3354,7 +3460,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
                 png(recordings, image.deletingLastPathComponent().appendingPathComponent("page-lectures.png"))
             } else {
                 let doc = pages[p]!.scroll.documentView!
-                png(doc, image.deletingLastPathComponent().appendingPathComponent("page-\(p.title.lowercased()).png"))
+                png(doc, image.deletingLastPathComponent().appendingPathComponent("page-\(p.title.lowercased().replacingOccurrences(of: " ", with: "-")).png"))
             }
         }
         select(first)
@@ -3378,6 +3484,20 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         fillClassMenu(menu, cls)
         return menu.items.filter { !$0.isSeparatorItem }.map(\.title)
     }
+    /// UI test: the right-click menu of a class. `pick` is a submenu and a line of it, "Icon > Atom". The answer is the
+    /// line that has the tick in that submenu now, or nil when there is no such submenu or line.
+    func uitestClassMenu(_ cls: String, _ path: [String], pick: Bool) -> String? {
+        func submenu() -> NSMenu? {
+            let menu = NSMenu()
+            fillClassMenu(menu, cls)
+            return path.first.flatMap { menu.item(withTitle: $0)?.submenu }
+        }
+        guard path.count == 2, let lines = submenu() else { return nil }
+        let line = lines.indexOfItem(withTitle: path[1])
+        guard line >= 0 else { return nil }
+        if pick { lines.performActionForItem(at: line) }
+        return submenu()?.items.filter { $0.state == .on }.map(\.title).joined(separator: ", ")
+    }
 
     /// Self-test: the Lectures page's Copy, drag and Share, and the Draft/Final badges (RecordingBrowser.selftestActions).
     func selftestLectureActions(to url: URL) {
@@ -3397,7 +3517,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             case .page(let page): return (page.title, NSImage(systemSymbolName: page.symbol, accessibilityDescription: nil), false, i == sidebar.selectedRow, 0)
             case .lectures(let cls, let count):
                 return (cls.map { $0.isEmpty ? "Unsorted" : $0 } ?? "All Lectures",
-                        cls.map { classDot($0, size: 10) } ?? NSImage(systemSymbolName: Page.lectures.symbol, accessibilityDescription: nil),
+                        cls.map { classMark($0, size: 10) } ?? NSImage(systemSymbolName: Page.lectures.symbol, accessibilityDescription: nil),
                         false, i == sidebar.selectedRow, count)
             }
         }
@@ -3428,6 +3548,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     /// The sidebar, and the card that follows a draft. Neither is part of the page.
     var uitestSidebar: NSTableView { sidebar }
     var uitestCard: NSView? { draftToast }
+    /// What a click on a class in the week opened. The window of a test is never on the screen, so there it is not shown over anything.
+    var uitestSlot: NSView? { current == .schedule ? slotPopover?.contentViewController?.view : nil }
 
     func uitestSelect(_ page: Page) {
         // Settings opens the way it does by hand, which also decides where the keyboard goes.
@@ -3460,6 +3582,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     func uitestPlayerTime() -> Double {
         recordings.uitestPlayerTime()
     }
+
+    func uitestPlaying() -> Bool { recordings.uitestPlaying() }
 
     func uitestLectureText() -> String {
         recordings.dumpLines().joined(separator: "\n")

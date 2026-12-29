@@ -152,7 +152,7 @@ run_speed() {
   MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$ROOT/transcribe_meetings.py" --write-index >/dev/null || true
   local script="$OUT/speed/script.txt"
   print -l "page Today" "page Activity" "page Lectures" "open-lecture 0" "search derivative" "search " \
-    "page Schedule" "page Dictionary" "page Models" "page Integrations" "page Recording" "page General" "page Today" \
+    "page Schedule" "page Dictionary" "page Models" "page Integrations" "page Recording" "page Menu bar" "page General" "page Today" \
     > "$script"
   local code=0
   "$BIN" --uitest-ui "$OUT/speed" --script "$script" --repeats 3 $SET || code=$?

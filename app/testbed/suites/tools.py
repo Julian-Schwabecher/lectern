@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import threading
+import unicodedata
 import wave
 import zipfile
 from hashlib import sha256
@@ -518,12 +519,49 @@ def name_kind(box: Box):
     named(box, ((["date", "course_code", "kind", "number"], f"{REC} TUT0204", "Calculus", None, "2026-10-21 MATH101 Tutorial 204"),))
 
 
-@case("tools", "names-with-accents", known="letters with an accent are cut out of topics, in the scheme, the naming model's answer and the title made from the talk: Schrödinger becomes Schr dinger")
+@case("tools", "names-with-accents")
 def name_accents(box: Box):
-    "A topic keeps its accented letters."
-    named(box, (("short-topic", REC, "Calculus", "Poincaré maps and flows", "2026-10-21 Calculus Poincaré maps and"),))
+    "A topic keeps its letters, accented or in another alphabet, and curly apostrophes, however the accent is spelled; punctuation and emoji still go."
+    named(box, (("short-topic", REC, "Calculus", "Poincaré maps and flows", "2026-10-21 Calculus Poincaré maps and"),
+                ("short-topic", REC, "Calculus", unicodedata.normalize("NFD", "Poincaré maps and flows"), "2026-10-21 Calculus Poincaré maps and"),
+                ("short-topic", REC, "Calculus", "Уравнение теплопроводности: вывод и решение", "2026-10-21 Calculus Уравнение теплопроводности вывод"),
+                ("short-topic", REC, "Calculus", "L’équation d'Euler 🎲️ (suite)", "2026-10-21 Calculus L’équation d'Euler suite"),
+                ("short-topic", REC, "Calculus", "क्षेत्रमिति और त्रिकोणमिति के सूत्र", "2026-10-21 Calculus क्षेत्रमिति और त्रिकोणमिति"),
+                (["date", "content_2"], REC, "Calculus", "intel·ligència artificial i aprenentatge", "2026-10-21 intel·ligència artificial"),
+                (["date", "content_2"], REC, "Calculus", "צה״ל וארה״ב היום", "2026-10-21 צה״ל וארה״ב")))
     same(box.python("import namer, transcribe_meetings as t\nout([namer.parse_topic('Schrödinger equation'), t.content_title('Poincaré maps and Lagrange.')])"),
          ["Schrödinger equation", "Poincaré maps Lagrange"], "the topics")
+    asked = ("élan vital", "Größe", "x_y 'quoted' X-ray", "The constant multiple rule for derivatives of scaled functions")
+    same(box.python("import namer\nout([namer.parse_topic(t) for t in json.loads(sys.argv[1])])", json.dumps(asked)),
+         ["Élan vital", None, "X y 'quoted' X ray", "The constant multiple rule for derivatives"], "what the naming model's answers become")
+
+
+@case("tools", "names-accent-not-renamed")
+def name_same_accent(box: Box):
+    "A lecture whose new name differs only in how the accent is spelled keeps its files; it does not become a second one."
+    box.json("naming.json", {"preset": "custom", "tokens": ["date", "time", "class"]})
+    box.write("meetings/Vocab/Résumé.txt", "cv\n")
+    stem = unicodedata.normalize("NFD", "2026-10-19 15.28 Résumé")
+    for ext, text in ((".json", json.dumps({"class": "Résumé", "turns": [{"text": "Hello."}]})), (".md", "# Résumé\n")):
+        box.write(f"meetings/Transcripts/Résumé/{stem}{ext}", text)
+    before = box.files(box.meetings)
+    box.python("import transcribe_meetings as t\nfrom pathlib import Path\nj = next((t.TRANSCRIPTS / 'Résumé').glob('*.json'))\nt.apply_local_name(j)\nt.rename_lecture(j, t.nfc(j.stem))\nout(1)")
+    same(box.files(box.meetings), before, "the files")
+
+
+@case("tools", "names-without-spaces")
+def name_spaceless(box: Box):
+    "In a language written without spaces a topic is as long as one of so many words: it is neither turned away as one word nor kept at any length."
+    long = "今日は線形代数の固有値について話します、そして行列の対角化も少しだけ説明します"
+    named(box, ((["date", "content_2"], REC, "Calculus", long, "2026-10-21 今日は線形"), (["date", "content_4"], REC, "Calculus", "線形代数の固有値と対角化", "2026-10-21 線形代数の固有値"),
+                (["date", "content_2"], REC, "Calculus", "シュレーディンガー方程式の解", "2026-10-21 シュレーディンガー方程式"),
+                (["date", "content"], REC, "Calculus", "線形代数", "2026-10-21 線形代数")))
+    same(box.python("""import namer, naming, transcribe_meetings as t
+long = sys.argv[1]
+out([t.content_title(long + "。次は行列です。"), t.content_title("今天我们讨论线性代数！很好"), len(t.content_title("วันนี้เราจะเรียนเรื่องสมการเชิงอนุพันธ์และการประยุกต์ใช้ในชีวิตจริง")) < 60,
+     [namer.parse_topic(x) for x in ("線形代数", "行列式", "解", long)], [naming.says_enough(x) for x in (long, "はい。", "Yes, this is it.", "one two three four five six seven eight")]])""", long),
+         ["今日は線形代数の固有値について話します", "今天我们讨论线性代数", True,
+          ["線形代数", "行列式", None, "今日は線形代数の固有値について話します"], [True, False, False, True]], "the names")
 
 
 @case("tools", "names-end-to-end")
@@ -704,6 +742,12 @@ def draft(box: Box, hasty=False, **more):
 
 DONE = sorted([f"Processed/Calculus/{REC}.wav", "Transcripts/index.json", *(f"Transcripts/Calculus/{REC}{e}" for e in (".json", ".md", ".srt"))])
 FAILED = [f"Failed/{REC}.wav", "Transcripts/index.json"]
+WAITS = [f"Inbox/{REC}.wav", "Transcripts/index.json"]
+
+
+def blocked(box: Box) -> list[str]:
+    """What the watchdog and Today say keeps recordings in the Inbox."""
+    return [line for line in (box.caches / "meeting-transcriber.status").read_text().splitlines() if line.startswith("blocked ")]
 
 
 def openai(path, body):
@@ -786,44 +830,87 @@ def cloud_sentences(box: Box):
          [("Today", 0.5), ("we", 0.7), ("take", 0.9), ("the", 2.0), ("limit", 2.2), ("of", 2.4), ("the", 2.6), ("secant", 2.8), ("line.", 3.0)], "the words")
 
 
-for name, kind, answer, says in (
-        ("bad-key", "openai", (401, {"error": "bad key"}), 'POST {url}/audio/transcriptions failed (401): {{"error": "bad key"}}'),
+REFUSES = "blocked Campus (m-1) takes no recordings now, so they wait in the Inbox. "
+SILENT = "blocked Campus (m-1) can't be reached, so recordings wait in the Inbox. Lectern tries again every 10 minutes."
+for name, kind, answer, says, *waits in (
+        ("bad-key", "openai", (401, {"error": "bad key"}), 'POST {url}/audio/transcriptions failed (401): {{"error": "bad key"}}',
+         REFUSES + "Check its API key in Settings → Models."),
+        ("no-credit", "deepgram", (402, "pay first"), "POST {url}/listen failed (402): pay first", REFUSES + "Its account needs credit."),
         ("server-error", "deepgram", (500, "oops"), "POST {url}/listen failed (500): oops"),
         ("login-page", "openai", (200, "<html>Sign in</html>"), "POST {url}/audio/transcriptions returned non-JSON"),
         ("silence", "openai", (200, {"text": ""}), "Campus (m-1) returned no speech"),
         ("bad-times", "openai", (200, {"words": [{"word": "a", "start": "soon"}]}), "could not convert string to float: 'soon'"),
         ("no-upload", "assemblyai", (200, {}), "AssemblyAI upload returned no upload_url"),
         ("job-fails", "assemblyai", (200, {"upload_url": "u", "id": "1", "status": "error", "error": "no audio stream"}), "AssemblyAI failed: no audio stream"),
-        ("offline", "openai", None, "POST {url}/audio/transcriptions failed: [Errno 61] Connection refused")):
-    @case("tools", f"cloud-fails-{name}", args=(kind, answer, says))
-    def cloud_fails(box: Box, kind, answer, says):
-        "When the service fails the recording is kept in Failed, the log says why without the key, and a second try from the Inbox works."
+        ("offline", "openai", None, "POST {url}/audio/transcriptions failed: [Errno 61] Connection refused", SILENT)):
+    @case("tools", f"cloud-fails-{name}", args=(kind, answer, says, waits))
+    def cloud_fails(box: Box, kind, answer, says, waits):
+        "When the service cannot do a recording it is kept in Failed, and it waits in the Inbox while the service takes none at all. The log says why without the key, and a second try works."
         with Server(lambda path, body: answer) as service:
             if not answer:
                 service.http.server_close()
             assign(box, kind, service.url)
             said, _, files = draft(box, ok=None, hasty=not answer)
-        same(files, FAILED, "the Meetings folder")
-        expect(f"{REC}.wav: {says.format(url=service.url)}" in said, said)
+        same((files, blocked(box)), (WAITS if waits else FAILED, waits), "the Meetings folder, and what keeps recordings waiting")
+        expect(f"{REC}.wav{' stays in the Inbox' if waits else ''}: {says.format(url=service.url)}" in said, said)
         logs = said + (box.root / "commands.log").read_text() + "".join(p.read_text(errors="replace") for p in box.home.rglob("*") if p.is_file())
         expect(KEY not in logs, "the key is in the log")
-        same([c["argv"][1].count(f"{REC}.wav") for c in box.calls("osascript")], [1], "notifications")
+        same([c["argv"][1].count(f"{REC}.wav") for c in box.calls("osascript")], [] if waits else [1], "notifications")
         with Server({"openai": openai, "deepgram": deepgram, "assemblyai": assemblyai}[kind]) as service:
             assign(box, kind, service.url)
-            (box.meetings / f"Failed/{REC}.wav").unlink()
-            same(draft(box)[2], DONE, "the Meetings folder after the second try")
+            (box.meetings / f"Failed/{REC}.wav").unlink(missing_ok=True)
+            same((draft(box)[2], blocked(box)), (DONE, []), "the Meetings folder after the second try, and what keeps recordings waiting")
 
 
 @case("tools", "cloud-no-answer")
 def cloud_no_answer(box: Box):
-    "A service that takes the recording and never answers is given up on, and the recording is kept."
+    "A service that takes the recording and never answers is given up on, and the recording waits for the next run."
     late = threading.Event()
     with Server(lambda path, body: (late.wait(30), (200, ""))[1]) as service:
         assign(box, "deepgram", service.url)
         box.python("import cloud_clients as c, transcribe_meetings as t\nc.http_json.__kwdefaults__['timeout'] = 0.5\nsys.argv = ['transcribe_meetings.py']\nt.main()",
                    env=SETTINGS, timeout=12)
         late.set()
-    same(box.files(box.meetings), [*FAILED, "Vocab/Calculus.txt"], "the Meetings folder")
+    same((box.files(box.meetings), blocked(box)), ([*WAITS, "Vocab/Calculus.txt"], [SILENT]), "the Meetings folder, and what keeps recordings waiting")
+
+
+@case("tools", "cloud-answers-all-but-one")
+def cloud_all_but_one(box: Box):
+    "A recording the service never answers about does not keep the others waiting: the next run takes them first."
+    second = "2026-11-05 14.10 Calculus"
+
+    def answer(path, body):
+        return (503, "busy") if len(body) > 200_000 else deepgram(path, body)   # only the first recording is that long
+    with Server(answer) as service:
+        assign(box, "deepgram", service.url)
+        tone(box.inbox / f"{REC}.wav", 9)
+        tone(box.inbox / f"{second}.wav", 2)
+        same([[f for f in draft(box, hasty=True)[2] if f.startswith(("Inbox/", "Processed/"))] for _ in range(2)],
+             [[f"Inbox/{REC}.wav", f"Inbox/{second}.wav"], [f"Inbox/{REC}.wav", f"Processed/Calculus/{second}.wav"]], "the recordings after each run")
+    same(blocked(box), [SILENT], "what keeps recordings waiting")
+
+
+@case("tools", "cloud-more-than-an-hour-takes")
+def cloud_goes_on(box: Box):
+    "A long recording of which the service takes a part each time is not sent again from its start: the next runs go on from there."
+    taken: list[bytes] = []
+
+    def answer(path, body):
+        if len(taken) - answer.before >= 2:
+            return 429, "that is all for this hour"
+        taken.append(body)
+        return deepgram(path, body)
+    with Server(answer) as service:
+        assign(box, "deepgram", service.url)
+        tone(box.inbox / f"{REC}.wav", 9)
+        where = []
+        for _ in range(3):
+            answer.before = len(taken)
+            box.python("import cloud_clients as c, transcribe_meetings as t\nc.BUSY_WAITS = (0,) * len(c.BUSY_WAITS)\nc.CHUNK_S, c.CHUNK_OVERLAP_S = 2.0, 0.5\n"
+                       "sys.argv = ['transcribe_meetings.py']\nsys.exit(t.main())", env=SETTINGS)
+            where.append(next(f for f in box.files(box.meetings) if f.endswith(".wav")).split("/")[0])
+    same((where, len(taken)), (["Inbox", "Inbox", "Processed"], 6), "where the recording is after each run, and how many parts were taken in all")
+    same(box.files(box.caches / "meeting-transcriber-cloud-draft"), [], "what is kept of the answers in the end")
 
 
 @case("tools", "cloud-busy-once")
@@ -1005,32 +1092,65 @@ def slides_unreadable(box: Box):
     same([m for _, m in mark(box, j, **pdftotext(box, code=1))[0]], MARKS, "the markers")
 
 
-@case("tools", "slides-damaged-deck", known="a PowerPoint file with damaged contents (a zlib error) costs the lecture the markers of its other decks too")
+@case("tools", "slides-damaged-deck")
 def slides_damaged(box: Box):
-    "A deck that is damaged inside does not keep a good one from being used."
-    bad = pptx(box.root / "bad.pptx", [(SPIN * 20,)])
-    data = bytearray(bad.read_bytes())
-    data[60:90] = b"\xff" * 30
-    bad.write_bytes(data)
-    same([m for _, m in mark(box, with_decks(box, bad, pptx(box.root / "week 7.pptx", DECK)))[0]], MARKS, "the markers")
+    "A deck that is damaged inside, in whatever way, does not keep a good one from being used."
+    whole = pptx(box.root / "whole.pptx", [(SPIN * 20,)]).read_bytes()
+    entry = whole.index(b"PK\x01\x02")   # where the list of files at the end of the archive begins
+    bad = []
+    for name, at, data in (("words", 60, b"\xff" * 30), ("checksum", entry + 16, b"\0\0\0\0"), ("packed another way", entry + 10, b"\x63\0"), ("locked", entry + 8, b"\x01\0")):
+        deck = box.root / f"{name}.pptx"
+        deck.write_bytes(whole[:at] + data + whole[at + len(data):])
+        bad.append(deck)
+    same([m for _, m in mark(box, with_decks(box, *bad, pptx(box.root / "week 7.pptx", DECK)))[0]], MARKS, "the markers")
 
 
-@case("tools", "slides-cache-cut-short", known="a text cache of a deck that was written only halfway is never made again: that deck's lecture, or every lecture of the class for a course PDF, gets no slide markers until the cache file is deleted")
+@case("tools", "slides-cache-cut-short")
 def slides_cache(box: Box):
-    "When the stored text of a deck is damaged, it is read from the deck again."
+    "When the stored text of a deck is damaged, it is read from the deck again and stored whole; a good one is used as it is."
     j = with_decks(box, pptx(box.root / "week 7.pptx", DECK))
     mark(box, j)
-    [cache] = (box.caches / "meeting-transcriber-slides").glob("*.json")
-    cache.write_text(cache.read_text()[:50])
-    same([m for _, m in mark(box, j)[0]], MARKS, "the markers")
+    folder = box.caches / "meeting-transcriber-slides"
+    [cache] = folder.iterdir()
+    whole = cache.read_text()
+    for damaged in (whole[:50], "", "null", "{}", "[1, 2]", "[]"):
+        cache.write_text(damaged)
+        same([m for _, m in mark(box, j)[0]], MARKS, f"the markers after {damaged!r}")
+        same({p.name: p.read_text() for p in folder.iterdir()}, {cache.name: whole}, f"what is stored after {damaged!r}")
+    cache.write_text(whole.replace("Rolling without", "Stored without"))
+    expect("Stored without" in mark(box, j)[0][1][1], "a good cache was not used")
 
 
-@case("tools", "slides-pdf-failed-once", known="when pdftotext fails on a PDF once, the PDF counts as empty from then on")
+@case("tools", "slides-cache-refused")
+def slides_no_cache(box: Box):
+    "When the text of a deck cannot be stored, the lecture gets its markers all the same, and nothing half is left."
+    j, folder = with_decks(box, pptx(box.root / "week 7.pptx", DECK)), box.caches / "meeting-transcriber-slides"
+    folder.mkdir(parents=True)
+    folder.chmod(0o500)
+    try:
+        same([m for _, m in mark(box, j)[0]], MARKS, "the markers")
+        same(list(folder.iterdir()), [], "what is stored")
+    finally:
+        folder.chmod(0o700)
+
+
+@case("tools", "slides-pdf-failed-once")
 def slides_pdf_once(box: Box):
-    "A PDF that could not be read is tried again the next time."
+    "A PDF that could not be read is tried again the next time, also where an earlier version stored it as empty; one that was read is not."
     j = with_decks(box, box.write("week 7.pdf", "%PDF"))
-    same(mark(box, j, **pdftotext(box, code=1))[0], [], "markers while pdftotext fails")
-    same(len(mark(box, j, **pdftotext(box, SPIN, ROLL))[0]), 2, "markers once it works")
+    works, folder = pdftotext(box, SPIN, ROLL), box.caches / "meeting-transcriber-slides"
+    for earlier in (False, True):
+        same(mark(box, j, **pdftotext(box, code=1))[0], [], "markers while pdftotext fails")
+        same(box.files(folder) if folder.exists() else [], [], "what is stored of it")
+        if earlier:
+            box.python("import slides\nslides.CACHE.mkdir(parents=True, exist_ok=True)\n(slides.CACHE / f'{slides._cache_key(Path(sys.argv[1]))}.json').write_text('[]')\nout(1)",
+                       j.with_name(f"{j.stem}.slides") / "week 7.pdf")
+        pdftotext(box, SPIN, ROLL)
+        for _ in range(2):
+            same(len(mark(box, j, **works)[0]), 2, "markers once it works")
+        for f in folder.iterdir():
+            f.unlink()
+    same(len((box.home / "pdfs").read_text().splitlines()), 4, "times pdftotext ran")
 
 
 @case("tools", "slides-course-folder")
@@ -1272,7 +1392,9 @@ FORMULAS = {
 PRETTY = {   # how the app draws some of them
     "x cubed plus 2x squared minus 5x plus 1": "x³ + 2x² - 5x + 1", "e to the negative x": "e^(-x)", "two to the ten": "2¹⁰", "one over x squared": "1/x²",
     "f of a plus h minus f of a over h": "(f(a + h) - f(a))/h", "delta x over delta t": "Δx/Δt", "lambda equals h over p": "λ = h/p",
-    "the limit as x goes to zero of sine x over x": "lim_(x→0) of sin(x)/x", "x is greater than or equal to zero": "x ≥ 0", "cube root of eight": "³√8"}
+    "the limit as x goes to zero of sine x over x": "lim_(x→0) of sin(x)/x", "x is greater than or equal to zero": "x ≥ 0", "cube root of eight": "³√8",
+    "F equals m a": "F = m a", "the sum from i equals one to n of i squared": "∑_(i=1)ⁿ i²", "x equals 2 plus or minus the square root of 5": "x = 2 ± √5",
+    "minus b plus or minus the square root of b squared minus four a c over two a": "(-b ± √(b² - 4a c))/(2a)", "A equals pi r squared": "A = πr²"}
 PLAIN = """testing one two three|index zero one two|the exam is in room 101 at 2|chapter 3 section 4|Room 3 at 10|on page 45|in 2026|we get two
 there are two or three ways to do this|I plan to go to the store|let's go over the plan|a three by four matrix|I did this four times|ten times|twenty five percent
 she got an A minus on the test|see you at 3|the class is at 2 to 3|between 2 and 3|from 2 to 3|over the weekend|chapter four over the break|he scored nine out of ten
@@ -1308,16 +1430,70 @@ def plain_speech(box: Box):
     same([t["math"] for t in spoken(box, PLAIN) if "math" in t], [], "sentences changed")
 
 
-for name, phrases, known in (
-        ("numbers", {"we have 1 2 3": None, "on October 22 2026": None}, "numbers in digits said one after another without a comma are glued together on the Lectures page: October 22 2026 is shown as October 222026, chapters 3 4 as chapters 34"),
-        ("capitals", {"F equals m a": "$F = m a$", "E equals m c squared": "$E = m c^2$", "Plan A and plan B": None, "vitamin C is important": None},
-         "capital letters become small ones, in formulas (F = ma reads f = ma) and in plain speech (plan b, vitamin c)"),
-        ("everyday-words", {"three times a week": None, "log in to Quercus": None, "U of T students": None, "delta airlines": None, "C plus plus": None},
-         "everyday phrases are shown as maths: three times a week reads 3 · a week and U of T reads u(t); log in is only set in italics"),
-        ("sums-and-roots", {"x one plus x two": None, "the sum from i equals one to n of i squared": r"$\sum_{i = 1}^{n} i^2$",
-                            "minus b plus or minus the square root of b squared minus four a c over two a": r"$\frac{-b \pm \sqrt{b^2 - 4a c}}{2a}$"},
-         "sums, plus or minus and numbered variables come out as other formulas: x one plus x two is shown as x 1 + x two")):
-    @case("tools", f"maths-{name}", args=(phrases,), known=known)
+SAID = {   # what is written where the words can be taken for other maths than was meant. None: the words stay.
+    "numbers": {
+        "we have 1 2 3": None, "on October 22 2026": None, "chapters 3 4 and 5": None, "call 416 555 1234": None, "we have 1 2 3 plus 4": None,
+        "twenty five squared": None, "room 12 3 plus 4": None, "chapter 4 over the break": None, "we ran three times. Two of us won": None,
+        "it takes two hundred over five": None, "x equals two thirds": "$x$ equals two thirds", "x plus two hundred": "$x$ plus two hundred",
+        "x equals 2 point 5": "$x$ equals 2 point 5", "x equals 3 4 5": "$x$ equals 3 4 5", "10x squared": "$10x^2$", "2.5 x": "$2.5x$",
+        "x to the one half": r"$x^{\frac{1}{2}}$", "3 times 10 to the negative 5": r"$3 \cdot 10^{-5}$"},
+    "capitals": {
+        "F equals m a": "$F = m a$", "E equals m c squared": "$E = m c^2$", "Plan A and plan B": None, "vitamin C is important": None,
+        "V equals I R": "$V = I R$", "I equals V over R": r"$I = \frac{V}{R}$", "F of X equals 3": "$F(X) = 3$", "P of A": "$P(A)$", "Delta T equals 5": r"$\Delta T = 5$",
+        "X squared plus Y squared": "$X^2 + Y^2$", "F equals G m M over r squared": r"$F = \frac{G m M}{r^2}$", "the limit as N goes to infinity": r"$\lim_{N \to \infty}$",
+        "3X squared": "$3X^2$", "2F of x": "$2F(x)$", "vitamin c": None, "section B at 3": None, "the T cell": None, "3D printing on a 5G network": None, "a B plus student": None,
+        "she got an A minus 2 points off": None, "the U S economy": None, "my 401K": None},
+    "everyday-words": {
+        "three times a week": None, "log in to Quercus": None, "U of T students": None, "delta airlines": None, "C plus plus": None,
+        "five times a year on average": None, "four times a really good one": None, "three times I went": None, "my wife and I plus two kids": None, "u of t": None, "U of A": None,
+        "U of T plus Waterloo": None, "log three hours": None, "log a ticket": None, "the beta version": None, "omega three fatty acids": None, "a limit 5 to 10 people": None,
+        "two to the ten people who came": None, "from 3 to the second floor": None, "3 over 2 weeks": None, "a sample with n of 10": None, "quantity five": None,
+        "no one is less than 18": None, "five less than ten": None, "a 10 k run": None, "c plus plus": None, "building b at 3": None,
+        "b times a": r"$b \cdot a$", "b times a and then c": r"$b \cdot a$ and then $c$", "u of t equals 3t": "$u(t) = 3t$", "log x": r"$\log(x)$", "delta x": r"$\Delta x$",
+        "the angle theta": r"the angle $\theta$", "one is less than five": "$1 < 5$"},
+    "sums-and-roots": {
+        "x one plus x two": None, "the sum from i equals one to n of i squared": r"$\sum_{i = 1}^{n} i^2$",
+        "minus b plus or minus the square root of b squared minus four a c over two a": r"$\frac{-b \pm \sqrt{b^2 - 4a c}}{2a}$",
+        "x equals negative b plus or minus the square root of b squared minus 4 a c all over 2 a": r"$x = \frac{-b \pm \sqrt{b^2 - 4a c}}{2a}$",
+        "x equals 2 plus or minus the square root of 5": r"$x = 2 \pm \sqrt{5}$", "10 plus or minus 2": r"$10 \pm 2$", "plus or minus 5 percent": None, "f of x plus or minus h": None,
+        "x equals 3 plus or minus the square root of 2 plus 1": None, "x equals 2 plus or minus the square root of 5 over 3": None, "5 plus or minus 1 over 2": None,
+        "the sum from k equals 0 to infinity of x to the k": r"$\sum_{k = 0}^{\infty} x^k$", "s equals the sum from i equals one to n minus one of i": r"$s = \sum_{i = 1}^{n - 1} i$",
+        "the sum as i goes from one to n of i cubed": r"$\sum_{i = 1}^{n} i^3$", "the sum from i equals one to n of i plus one": None, "the sum from i equals one to n of a sub i": None,
+        "the product from i equals one to n of i": None, "the sum from monday to friday": None, "the sum of x plus y": "the sum of $x + y$",
+        "the integral from a to b of f of x": "the integral from a to b of $f(x)$", "the derivative with respect to x of x squared": "the derivative with respect to x of $x^2$",
+        "x one over y plus z": None, "x sub one plus x sub two": None, "x sub n plus one": None, "delta x one": None, "m one v one plus m two v two": None, "I one plus I two": None,
+        "f prime of x squared": None, "a d minus b c": "a d minus $b c$", "x one plus y squared": "x one plus $y^2$",
+        "the square root of x plus one": None, "the square root of k over m": None, "the square root of x plus the square root of y": r"$\sqrt{x} + \sqrt{y}$",
+        "one over the square root of two pi": None, "the square root of three over two": r"$\frac{\sqrt{3}}{2}$", "x plus one all over two": r"$\frac{x + 1}{2}$",
+        "x to the n minus one": None, "e to the x plus c": "$e^x + c$", "e to the i pi": r"$e^{i \pi}$", "e to the x squared": None,
+        "sine of omega t": r"$\sin(\omega t)$", "sine of 2 x": r"$\sin(2x)$", "A equals pi r squared": r"$A = \pi r^2$", "f of x y": None,
+        "the derivative of x squared equals 2x": "the derivative of $x^2$ equals $2x$"},
+    "ranges-and-counts": {
+        "The break runs from March 3 to the ninth.": None, "From verse 3 to the seventh verse.": None, "due October 3 to the seventh": None, "Add 5 to the 10 you have.": None,
+        "We led 5 to the ninth inning.": None, "Add y to the x axis.": "Add $y$ to the $x$ axis.", "Connect x to the third pin.": "Connect $x$ to the third pin.",
+        "Electrons drop from the n equals 3 to the n equals 2 level.": "Electrons drop from the $n = 3$ to the $n = 2$ level.",
+        "Log three sessions with a tutor.": None, "The captain's log of 1805.": None, "The sin of one man.": None, "With a p of 0.03 we reject.": None,
+        "Recitation h at 2 and recitation g at 3.": None, "It happened three times one winter.": None, "They won 4 over 3 seasons.": None, "I prefer x over y.": None,
+        "One sigma and two pi bonds in a triple bond.": None, "4 n plus 2 pi electrons": None, "A squared off fight.": None, "one over n factorial": None,
+        "the x to the fourth term": "the $x^4$ term", "x to the fourth times x to the third": r"$x^4 \cdot x^3$", "x to the n plus y to the n equals z to the n": "$x^n + y^n = z^n$",
+        "6 times 10 to the 23 molecules": r"$6 \cdot 10^{23}$ molecules", "3 times 4 is 12": r"$3 \cdot 4$ is 12", "x over y": r"$\frac{x}{y}$", "two pi radians": r"$2\pi$ radians",
+        "log of 8 is": r"$\log(8)$ is", "p of 3 equals 1": "$p(3) = 1$"},
+    "where-it-ends": {
+        "x plus h all squared minus x squared all over h": r"$\frac{(x + h)^2 - x^2}{h}$", "x minus 1 all over x plus 1": None, "f of b minus f of a all over b minus a": None,
+        "f of b minus f of a over b minus a": None, "4 over 3 pi r cubed": None, "V equals 1 over 3 pi r squared h": None, "1 over 2 pi r": None, "1 over 2x": r"$\frac{1}{2x}$",
+        "f of b, minus f of a": "$f(b)$, minus $f(a)$", "x squared, minus 4, equals 0": "$x^2$, minus 4, equals 0", "so x, minus 4 x equals 3": "so $x$, minus 4 x equals 3",
+        "Now f of x plus h, minus f of x, all over h.": "Now $f(x + h)$, minus $f(x)$, all over $h$.",
+        "P of B given A times P of A over P of B": None, "P of A given B equals P of A and B over P of B": None, "P of A or B equals P of A plus P of B": None, "P of A and P of B": "$P(A)$ and $P(B)$",
+        "y equals A sine of k x minus omega t": r"$y = A \sin(k x - \omega t)$", "sine of a x plus b y": r"$\sin(a x + b y)$", "sine of x plus y over 2": None, "cosine of pi over 2 n": None,
+        "the quantity x plus h squared minus x squared over h": None, "the quantity x plus y squared": None, "P times the quantity 1 plus r to the t": None, "the quantity x plus 1": "the $(x + 1)$",
+        "log base 2 of 8 equals 3": None, "the rank of A equals 2": None, "the determinant of A minus lambda I equals 0": r"the determinant of $A - \lambda I$ equals 0",
+        "F of x plus C": None, "the absolute value of f of x minus L is less than epsilon": None, "f of x plus 2 g of x": "$f(x) + 2g(x)$", "f of x plus h": "$f(x + h)$",
+        "x to the a times x to the b equals x to the a plus b": None, "e to the minus E over k T": None, "e to the minus t over tau": r"$e^{-\frac{t}{\tau}}$",
+        "the sum from n equals 0 to infinity of x to the n over n factorial": None, "e to the i pi over 2": None,
+        "B equals mu 0 I over 2 pi r": None, "E equals q over 4 pi epsilon 0 r squared": None, "E equals q over 4 pi epsilon naught r squared": None, "omega 0 squared": None,
+        "sine theta one over sine theta two": None, "root 2 over 2": None, "x equals minus b plus or minus root b squared minus 4 a c over 2 a": None, "the root x equals 3": "the root $x = 3$"}}
+for name, phrases in SAID.items():
+    @case("tools", f"maths-{name}", args=(phrases,))
     def maths_wrong(box: Box, phrases):
         "What is shown as a formula is what was said; where that is not certain the words stay."
         same({t["text"]: t.get("math") for t in spoken(box, list(phrases))}, phrases, "the formulas")
@@ -1335,29 +1511,99 @@ def shown(box: Box, phrases: list) -> list:
     return list(zip(phrases, *lines))
 
 
+@case("tools", "word-being-said")
+def word_being_said(box: Box):
+    "The word marked while a lecture plays has its own time, also where the text and the list of words differ."
+    said = [{"text": w, "start": a, "end": b} for w, a, b in (
+        ("So", 1, 1.5), ("New York", 2, 3), ("is", 9, 9.5), ("big.", 10, 11), ("Really", 15, 16), ("big.", 18, 19))]
+    turns = [{"speaker": "Speaker 1", "start": 1, "end": 19, "text": text, "words": words} for text, words in (
+        ("So New York is big. Really big.", said),                          # one entry with two words
+        ("So New York is very big. Really big.", said),                     # a word nobody timed
+        ("so, New York is big. Really, big", said),                         # other commas and capitals
+        ("So New York is big. Really big.", [said[0], {"text": "um", "start": 1.6, "end": 1.8}, *said[1:]]),   # as many entries as words, but others
+        ("[unclear] So New York is big. Really big.", said),
+        ("[unclear] So New York is big. Really big.", [{"text": "[unclear]", "start": 0, "end": 1}, *said]))]
+    for t in turns:
+        (box.root / "sound.wav").write_bytes(b"x")
+        box.app("--selftest-transcript", box.json("said.json", {"audio": str(box.root / "sound.wav"), "turns": [t]}), box.out / "page.txt")
+        rows = [line.split("\t") for line in (box.out / "page.txt").read_text().splitlines() if line.startswith("playing\t")]
+        marked = {word.strip(".,").lower(): float(at) for _, at, word in rows if word not in ("[unclear]", "very")}
+        same(marked, {"so": 1, "new": 2, "york": 2.5, "is": 9, "really": 15, "big": 18}, f"when the words of {t['text']!r} are marked")
+
+
 @case("tools", "maths-in-the-app")
 def maths_app(box: Box):
     "The app shows the same formulas for a transcript that has not been through the maths step yet as for one that has."
-    rows = shown(box, [*FORMULAS, *PLAIN])
+    unsure = {phrase: math for group in SAID.values() for phrase, math in group.items()}
+    rows = shown(box, [*FORMULAS, *PLAIN, *unsure])
     same([r for r in rows if r[1] != r[2]], [], "lines that differ, without and with the step")
     same([r[2] for r in rows if r[0] in PLAIN], PLAIN, "ordinary sentences")
+    same([r[2] for r in rows if unsure.get(r[0], "") is None], [p for p, math in unsure.items() if math is None], "sentences that are not certain")
     same({r[0]: r[2] for r in rows if r[0] in PRETTY}, PRETTY, "formulas on the page")
 
 
-for name, phrases, want, known in (
-        ("roots", ["the nth root of two"], [("the nth root of two", "ⁿ√2")], ""),
-        ("delta", ["two f of x plus delta x"], [("2f(x + Δx)", "2f(x + Δx)")], "where the app converts the maths itself (transcripts before the maths step, turns that kept the draft's text) two f of x plus delta x is shown as 2f(x + Deltax)")):
-    @case("tools", f"maths-in-the-app-{name}", args=(phrases, want), known=known)
+for name, phrases, want in (
+        ("roots", ["the nth root of two"], [("ⁿ√2", "ⁿ√2")]),
+        ("delta", ["two f of x plus delta x"], [("2f(x + Δx)", "2f(x + Δx)")])):
+    @case("tools", f"maths-in-the-app-{name}", args=(phrases, want))
     def maths_app_odd(box: Box, phrases, want):
         "What the app draws is the formula that was said, before and after the maths step."
         same([r[1:] for r in shown(box, phrases)], want, "what the app shows")
 
 
+# The app reads ASCII as bytes and the rest by character. "\u0301" and "\u0600" join the space or the dollar sign beside them.
+ODD = {"X SQUARED!": "X²!", "x\r\nsquared": "x²", "x\u00a0squared": "x²", "x\u2009squared\u2026 Ünlü, y cubed.": "x squared\u2026 Ünlü, y³.",
+       "x \u0301squared": "x²", "so \u0600 x squared": "so \u0600 x squared", "\u201cx squared\u201d and y squared": "\u201cx squared\u201d and y²"}
+
+
+@case("tools", "maths-odd-characters")
+def maths_odd_characters(box: Box):
+    "Accents, curly quotes and other kinds of space end a word, a formula and a dollar sign in the app where a reader sees them end."
+    box.app("--selftest-transcript", box.json("odd.json", {"turns": [{"speaker": "Instructor", "start": i, "end": i + 1, "text": p} for i, p in enumerate(ODD)]}), box.out / "page.txt")
+    page = (box.out / "page.txt").read_bytes().decode().split("preview\t", 1)[1].split("\ncopy-partial", 1)[0]
+    same([turn.split("\t", 1)[1] for turn in page.split(" | ") if "\t" in turn], list(ODD.values()), "what the app shows")
+    for name, math in {"mark": "It costs $\u0301 5, $x^2$ is \u201c$y^3$\u201d", "none": "It costs $5, x^2"}.items():
+        box.json(f"meetings/Transcripts/Calculus/2026-01-05 Calculus \u2013 {name}.json", {"turns": [{"speaker": "Instructor", "start": 0, "end": 1, "text": "It costs", "math": math}]})
+    for query, want in {"5, x² is \u201cy³\u201d": ["mark"], "costs $5, x^2": ["none"]}.items():
+        box.app("--selftest-lecture-search", query, box.out / "search.txt")
+        same([line.rsplit(" ", 1)[-1] for line in (box.out / "search.txt").read_text().splitlines()], want, f"lectures found for {query!r}")
+
+
+@case("tools", "word-times-on-the-page")
+def word_times(box: Box):
+    "On the transcript page each word, and nothing beside it, has the time it was said: also after an accent or an emoji, in a turn marked [unclear], around a formula, and spread over the rest of the turn for words the file has no time for."
+    def turn(at: int, text: str, times: list | None = None, **more) -> dict:
+        said = text.split() if times is None else times
+        return {"speaker": "Instructor", "start": at, "end": at + 8, "text": text,
+                "words": [{"text": w, "start": at + i / 4, "end": at + i / 4 + 0.2} for i, w in enumerate(said)], **more}
+    turns = [turn(10, "So the limit  is\nfour."), turn(20, "Le cafe\u0301 d\u00e9j\u00e0 \U0001f469\u200d\U0001f4bb vu, it\u2019s\u00a0fine."), turn(30, "Now \u0301 is next."),
+             turn(40, "why is that", kept_draft=True), turn(50, "Then \U0001f600 x squared is e\u0301gal."), turn(60, "one two three four", ["one"]),
+             turn(70, "blank ones", ["blank", " ", "ones"])]
+    turns[0]["words"][1]["start"] = turns[0]["words"][2]["start"]   # two words at one time stay two
+    turns.append({**turn(80, "no times"), "words": [{"text": "no", "start": None}, {"text": "times", "start": "81"}]})
+    audio = box.write("meetings/Processed/a.m4a", "x")
+    box.app("--selftest-transcript", box.json("shown.json", {"audio": str(audio), "turns": turns}), box.out / "page.txt")
+    [timed] = [line.removeprefix("timed\t") for line in (box.out / "page.txt").read_text().split("\n") if line.startswith("timed\t")]
+    same(timed.split(" | "), [
+        "10.00 So", "10.50 the", "10.50 limit", "10.75 is", "11.00 four.",
+        "20.00 Le", "20.25 cafe\u0301", "20.50 d\u00e9j\u00e0", "20.75 \U0001f469\u200d\U0001f4bb", "21.00 vu,", "21.25 it\u2019s", "21.50 fine.",
+        # A lone accent belongs to the space before it, so the page has three words where the file has four. Each keeps its own time.
+        "30.00 Now", "30.50 is", "30.75 next.",
+        "40.00 [unclear]", "40.00 why", "40.25 is", "40.50 that",
+        "50.00 Then", "50.25 \U0001f600", "50.50 x\u00b2", "51.00 is", "51.25 e\u0301gal.",
+        "60.00 one", "60.20 two", "62.80 three", "65.40 four",
+        "70.00 blank", "70.50 ones",
+        "80.00 no", "84.00 times"], "what each time is on")
+
+
 @case("tools", "maths-on-old-transcripts")
 def maths_backfill(box: Box):
-    "--math adds formulas to finished transcripts once, and takes away those an older version saw in plain words; drafts, damaged files and the readable page are left alone, and a dry run changes nothing."
+    "--math adds formulas to finished transcripts once, and takes away those an older version saw in plain words; drafts, damaged files and the readable page are left alone, and a dry run changes nothing. Formulas that a later version wrote stay, so that an update does not write every lecture again."
+    box.json("meetings/Transcripts/Calculus/2026-10-20 10.00 Calculus.json", {"class": "Calculus", "math_version": 2, "turns": [
+        {"text": "F equals m a", "math": "$f = m a$", "math_spans": [{"from": 0, "to": 4, "latex": "f = m a"}]}]})
     j = box.json(f"meetings/Transcripts/Calculus/{REC}.json", {"class": "Calculus", "math_version": 1, "turns": [
         {"speaker": "Instructor", "start": 0, "end": 1, "text": "So e to the x."}, {"text": "Go over it.", "math": r"$\frac{g}{i}$.", "math_spans": [{"from": 0, "to": 3, "latex": r"\frac{g}{i}"}]}]})
+    odd = box.json("meetings/Transcripts/Calculus/2026-10-19 10.00 Calculus.json", {"class": "Calculus", "math_version": "2", "turns": [{"text": "x squared"}]})   # not by Lectern
     for name, text in ((f"{REC}.md", "So e to the x."), (f"{REC}.fast.json", j.read_text()), ("broken.json", "{"), ("other.json", "[]")):
         box.write(f"meetings/Transcripts/Calculus/{name}", text)
     before = {f: (box.meetings / f).read_bytes() for f in box.files(box.meetings)}
@@ -1365,7 +1611,7 @@ def maths_backfill(box: Box):
     same({f: (box.meetings / f).read_bytes() for f in box.files(box.meetings)}, before, "after a dry run")
     box.pipeline("--math")
     after = {f: (box.meetings / f).read_bytes() for f in box.files(box.meetings)}
-    same([f for f in after if after[f] != before.get(f)], [f"Transcripts/Calculus/{REC}.json"], "changed files")
+    same([f for f in after if after[f] != before.get(f)], [str(odd.relative_to(box.meetings)), f"Transcripts/Calculus/{REC}.json"], "changed files")
     same([(t["text"], t.get("math")) for t in load_json(j)["turns"]], [("So e to the x.", "So $e^x$."), ("Go over it.", None)], "the turns")
     same([len(t.get("math_spans", [])) for t in load_json(j)["turns"]], [1, 0], "formulas in each turn")
     expect("0 transcript(s) got maths LaTeX" in box.pipeline("--math").stdout, "the second run did it again")

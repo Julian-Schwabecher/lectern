@@ -364,11 +364,13 @@ def headcounts(box: Box):
                     "2026-11-04 14.10 Chapter 7": None})
 
 
-@case("fastpass", "headcount-is-not-the-clock",
-      known="the minutes of the start time are read as a headcount when the title starts with People, Speakers or P")
+@case("fastpass", "headcount-is-not-the-clock")
 def headcount_clock(box: Box):
-    "The start time in a name is not a headcount."
-    headcount(box, {"2026-11-04 14.10 People and politics": None})
+    "The date or a time in a name is not a headcount, and a headcount after it still is."
+    headcount(box, {"2026-11-04 14.10 People and politics": None, "2026-11-05 14.10 P versus NP": None, "2026-11-06 14.05 Speakers corner": None,
+                    "2026-11-07 People": None, "Meeting 2026-11-08 People and politics": None, "2026_11_09 People": None, "2026-11-10 14-10 People": None,
+                    "Talk 2026-11-11 (4 people)": "4", "Seminar 14.10 people": None, "Lab at 2 p.m.": None,
+                    "2026-11-04 15.10 5 people": "5", "2026-11-04 16.10 People and politics (6 speakers)": "6"})
 
 
 # ---------------------------------------------------------------- what the recorder leaves beside a recording
@@ -703,7 +705,7 @@ def any_script(box: Box):
     same(load_json(box.transcripts / "index.json")["lectures"][0]["md"], f"{stem}.md", "the catalog")
 
 
-@case("fastpass", "named-in-another-language", known="a name made from what was said drops every letter outside plain English: prüfen becomes 'pr fen', and a Japanese sentence gives no name at all")
+@case("fastpass", "named-in-another-language")
 def named_in_german(box: Box):
     "A recording without a name gets one from what was said, spelled as it was said, in any language the draft model knows."
     box.plan("fluidaudiocli", {"text": "Heute prüfen wir gekoppelte Schwingungen. Danach Pause."})
@@ -712,13 +714,39 @@ def named_in_german(box: Box):
     same(tree(box), sorted(["Processed/2026-11-04 14.10 Meeting.m4a", *made("2026-11-04 14.10 Heute prüfen wir gekoppelte Schwingungen")]), "the Meetings folder")
 
 
-@case("fastpass", "accent-spelled-two-ways", known="a class name or @match nickname with an accent is not recognized when the file name spells the accent the other way (one character or letter plus accent)")
+@case("fastpass", "named-in-japanese")
+def named_in_japanese(box: Box):
+    "A language without spaces gives a name of a few words too, not none and not the whole sentence, and the naming model gets to read it."
+    box.plan("fluidaudiocli", {"text": "今日は線形代数の固有値について話します、そして行列の対角化も説明します。次は行列です。"})
+    drop(box, "2026-11-04 14.10 Meeting.m4a")
+    go(box)
+    name = "2026-11-04 14.10 今日は線形代数の固有値について話します"
+    same(tree(box), sorted(["Processed/2026-11-04 14.10 Meeting.m4a", *made(name)]), "the Meetings folder")
+    box.plan("venv-python", {"print": {"--topic": "固有値と対角化"}})
+    drop(box, "2026-11-05 14.10 Meeting.m4a")
+    go(box, NAMER="1")
+    same([f for f in tree(box) if "11-05" in f and f.endswith(".md")], ["Transcripts/2026-11-05 14.10 固有値と対角化.md"], "with the naming model")
+    box.plan("venv-python", {"print": {"--topic": "二次方程式の解の公式と判別式"}})   # the longest that namer.py gives
+    drop(box, "2026-11-06 14.10 Meeting.m4a")
+    go(box, NAMER="1")
+    same([f for f in tree(box) if "11-06" in f and f.endswith(".md")], ["Transcripts/2026-11-06 14.10 二次方程式の解の公式と判別式.md"], "with a long topic")
+
+
+@case("fastpass", "accent-spelled-two-ways")
 def accents(box: Box):
-    "The Mac spells é as e and an accent, other systems as one character: a recording finds its class either way."
-    drop(box, "2026-11-04 14.10 Économie.m4a")
-    go(box, classes={unicodedata.normalize("NFD", "Économie"): "marché\n"})
-    data = load_json(next(p for p in box.transcripts.rglob("2026*.json")))
-    same(unicodedata.normalize("NFC", data["class"] or "unsorted"), "Économie", "class")
+    "The Mac spells é as e and an accent, other systems as one character: a recording finds its class either way, by name or nickname, and its name is not doubled."
+    for day, (listed, file) in enumerate((("NFD", "NFC"), ("NFC", "NFD"), ("NFC", "NFC"), ("NFD", "NFD")), 1):
+        for hour, title in (("09", "Économie"), ("14", "Méca"), ("16", "Économie politique")):
+            drop(box, unicodedata.normalize(file, f"2026-11-0{day} {hour}.10 {title}.m4a"))
+        vocab = {unicodedata.normalize(listed, k): unicodedata.normalize(listed, v) for k, v in
+                 (("Économie", "marché\n"), ("Physique", "@match: Méca\n"))}
+        for old in (box.meetings / "Vocab").glob("*.txt"):
+            old.unlink()   # writing over it would keep the spelling of its name
+        go(box, classes=vocab)
+        got = [load_json(p) for p in sorted(box.transcripts.rglob(f"2026-11-0{day}*.json"), key=lambda p: p.name)]
+        same([unicodedata.normalize("NFC", d["class"] or "unsorted") for d in got], ["Économie", "Physique", "Économie"], f"classes, list {listed}, file {file}")
+        same([unicodedata.normalize("NFC", p.stem) for p in sorted(box.transcripts.rglob(f"2026-11-0{day}*.md"), key=lambda p: p.name)],
+             [f"2026-11-0{day} 09.10 Économie", f"2026-11-0{day} 14.10 Physique", f"2026-11-0{day} 16.10 Économie politique"], f"names, list {listed}, file {file}")
 
 
 for length in (200, 240, 251):
@@ -789,12 +817,51 @@ def ready_marker(box: Box):
     same(tree(box), sorted([f"Processed/Calculus/{REC}.m4a", *made(f"Calculus/{REC}")]), "the Meetings folder")
 
 
-@case("fastpass", "dated-in-the-future", known="a recording dated in the future counts as still arriving and stays in the Inbox until that date; after two hours the watchdog says that it is waiting")
+@case("fastpass", "dated-in-the-future")
 def future_date(box: Box):
     "A recorder whose clock is a day ahead does not keep its recording in the Inbox."
     drop(box, age=-86400)
-    go(box)
+    go(box, SETTLE_SECONDS="2")
     same(box.files(box.inbox), [], "still in the Inbox")
+
+
+@case("fastpass", "still-arriving-from-the-future")
+def future_arriving(box: Box):
+    "A recording dated in the future that is still being copied is not taken before the whole of it is there."
+    whole = tone(box.root / "source.wav", 8).read_bytes()
+    arriving, ahead = box.inbox / f"{REC}.wav", (time.time() + 86400,) * 2
+
+    def copy():
+        for at in range(0, len(whole), len(whole) // 20):
+            with open(arriving, "ab") as f:
+                f.write(whole[at:at + len(whole) // 20])
+            os.utime(arriving, ahead)
+            time.sleep(0.2)
+    copying = threading.Thread(target=copy)
+    copying.start()
+    box.until("the copy did not start", arriving.exists)
+    go(box, SETTLE_SECONDS="3")
+    copying.join()
+    same(box.files(box.inbox), [], "still in the Inbox")
+    same((box.meetings / f"Processed/Calculus/{REC}.wav").read_bytes() == whole, True, "the whole file was there when it was taken")
+
+
+@case("fastpass", "written-to-while-the-inbox-is-read")
+def written_meanwhile(box: Box):
+    "A recording that grows between the start of a run and the look at its date is still arriving, and is left alone."
+    drop(box, age=600)
+    ready = box.python("""import time, transcribe_meetings as t
+real = t.inbox_entries
+def entries():
+    found = list(real())
+    time.sleep(0.05)
+    for p in found:
+        with open(p, "ab") as f: f.write(b"more")
+    return found
+t.inbox_entries = entries
+files, wait = t.pending_files()
+out([[p.name for p in files], wait > 0])""", env={"SETTLE_SECONDS": "60"})
+    same(ready, [[], True], "what is ready, and whether the run waits for the rest")
 
 
 ALWAYS, NEVER = {"NIGHT_START": "0", "NIGHT_END": "24"}, {"NIGHT_START": "0", "NIGHT_END": "0"}   # so the clock decides nothing
@@ -815,7 +882,8 @@ for name, runs, ac, env in (("soon-on-battery", True, False, {"TRANSCRIBE_WHEN":
             same(tree(box), sorted([f"Processed/Calculus/{REC}.m4a", *made(f"Calculus/{REC}")]), "the Meetings folder")
         else:
             same(tree(box), [f"Inbox/{REC}.m4a", "Transcripts/index.json"], "the Meetings folder")
-            same(status(box), [f"inbox {(box.inbox / f'{REC}.m4a').stat().st_ctime:.0f} {REC}.m4a", "accurate off"], "what the watchdog reads")
+            night = ["overnight"] if env["TRANSCRIBE_WHEN"] == "overnight" else []
+            same(status(box), [*night, f"inbox {(box.inbox / f'{REC}.m4a').stat().st_ctime:.0f} {REC}.m4a", "accurate off"], "what the watchdog reads")
         same((len(box.calls("fluidaudiocli")) > 0, len(notices(box))), (runs, int(runs)), "models used, notifications")
 
 
@@ -890,16 +958,26 @@ SIDES = {"marks": {"marks": [{"t": 1, "label": "deadline"}]}, "slot": SLOT, "cap
 OFFLINE = {"HTTPS_PROXY": "http://127.0.0.1:9"}
 
 
-@case("fastpass", "cloud-client-refuses",
-      known="while the cloud client for drafts refuses the key or can't be reached, every new recording goes to Failed instead of waiting in the Inbox")
+@case("fastpass", "cloud-client-refuses")
 def cloud_client_refuses(box: Box):
-    "While the cloud client for drafts takes nothing, a recording waits in the Inbox."
-    # Until then `tools cloud-fails-bad-key`, `cloud-fails-offline` and `cloud-no-answer` want what happens now, which is Failed.
-    drop(box)
-    with Cloud(box, [401]):
+    "While the cloud client for drafts takes nothing, recordings wait in the Inbox with everything beside them. It is asked once a run, and nothing notifies. Then they are done."
+    beside = drop_all(box)
+    drop(box, "2026-11-05 14.10 Calculus.m4a")
+    why = "blocked Deepgram (nova-3) takes no recordings now, so they wait in the Inbox. Check its API key in Settings → Models."
+    with Cloud(box, [401, 401, TALK]) as service:
         box.json("work/cloud-clients.json", {**load_json(box.work / "cloud-clients.json"), "draft": "dg", "accurate": None})
+        for n in (1, 2):
+            go(box)
+            same(tree(box), sorted([f"Inbox/{f}" for f in beside] + ["Inbox/2026-11-05 14.10 Calculus.m4a", "Transcripts/index.json"]), f"the Meetings folder after run {n}")
+            same((len(service.asked), status(box)[0], notices(box)), (n, why, []), f"times asked, the status and the notifications after run {n}")
+        # On battery this Mac may not transcribe. It tries nothing, so the reason is still the same.
+        box.plan("pmset", {"ac": False})
+        go(box, TRANSCRIBE_WHEN="plugged")
+        same((len(service.asked), status(box)[0]), (2, why), "times asked and the status on battery")
         go(box)
-    same([f for f in tree(box) if not f.startswith("Transcripts/")], [f"Inbox/{REC}.m4a"], "where the recording is")
+    same([f for f in tree(box) if f.startswith(("Inbox/", "Failed/"))], [], "left in the Inbox, or failed")
+    same(lecture(box, f"Calculus/{REC}")["marks"][0]["label"], "deadline", "the mark made in class")
+    expect(not any(line.startswith("blocked") for line in status(box)), f"the status still says it is blocked: {status(box)}")
 
 
 def drop_all(box: Box) -> dict[str, bytes]:
@@ -937,6 +1015,8 @@ for name, fast, plan, why, *part in (("model-breaks", "v2", {"fail": {"transcrib
         same((load_json(box.transcripts / "index.json")["lectures"], status(box), box.calls("launchctl")), ([], ["accurate off"], []),
              "the catalog, what the watchdog reads, and the accurate pass")
         same({f: (box.meetings / "Failed" / f).read_bytes() for f in beside}, beside, "the files in Failed")
+        same({f: d["reason"] for f, d in load_json(box.caches / "meeting-transcriber-failed.json").items()},
+             {f"{REC}.m4a": why.replace("\\n", " ").replace('\\"', '"')}, "the reason Activity shows")
         for f in (box.meetings / "Failed").iterdir():
             if all_of_it or f.name == f"{REC}.m4a":
                 f.rename(box.inbox / f.name)
@@ -1036,6 +1116,32 @@ def disk_full(box: Box):
     (box.meetings / f"Failed/{REC}.m4a").rename(box.inbox / f"{REC}.m4a")
     go(box, fast="cohere-nano")
     same(tree(box), sorted([f"Processed/Calculus/{REC}.m4a", *made(f"Calculus/{REC}")]), "the Meetings folder after the second try")
+
+
+for name, breaks in (("the-sound", "command_failed(['ffmpeg', '-i'], subprocess.CompletedProcess([], 1, '', 'audio.wav: No space left on device'))"),
+                     ("the-transcript", "OSError(errno.ENOSPC, 'No space left on device')")):
+    @case("fastpass", f"no-room-for-{name}", args=(name, breaks))
+    def no_room(box: Box, name: str, breaks: str):
+        "While the disk is full, recordings wait in the Inbox with everything beside them and the status says why. Nothing goes to Failed, and nothing notifies."
+        models_here(box)
+        beside = drop_all(box)
+        drop(box, "2026-11-05 14.10 Calculus.m4a")
+        box.write("meetings/Vocab/Calculus.txt", CALC)
+        box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+        box.plan("fluidaudiocli", {"text": TALK})
+        for _ in range(2):
+            box.python(f"""import errno, subprocess
+import transcribe_meetings as t
+def full(*_, **__):
+    raise t.{breaks}
+t.{'to_wav' if name == 'the-sound' else 'save'} = full
+sys.argv[0] = "transcribe_meetings.py"
+t.main()""".replace("t.OSError", "OSError"), env={"CLASSIFIER": "rules", "NOTES": "0", "DIARIZER": "pyannote", "EMBED_BIN": "/usr/bin/false"})
+        same(tree(box), sorted([f"Inbox/{f}" for f in beside] + ["Inbox/2026-11-05 14.10 Calculus.m4a", "Transcripts/index.json"]), "the Meetings folder")
+        same((status(box)[0], notices(box)), ("blocked This Mac's disk is too full to transcribe, so recordings wait in the Inbox.", []), "the status, and notifications")
+        (box.inbox / "2026-11-05 14.10 Calculus.m4a").unlink()
+        works_now(box, "v2", beside)
+        expect(not any(line.startswith("blocked") for line in status(box)), f"the status still says it is blocked: {status(box)}")
 
 
 @case("fastpass", "locked-in-finder")

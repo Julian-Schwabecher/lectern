@@ -19,7 +19,7 @@ While a lecture is recording, Lectern writes a PCM CAF that can be read before y
 
 Those live words land in `Meetings/live-draft.json` so other tools can follow the class as it happens. Speakers and turns wait for the full recording. After Stop, Lectern finishes the tail of the live draft. There is no switch for the live draft. [Advanced settings…](settings.html#advanced-settings) says how to start Lectern without it; the draft then starts after Stop.
 
-Keep the lid open for a microphone recording. A MacBook cuts its built-in microphone when the lid closes, so Lectern stops and saves that recording. See [Recording](recording.html).
+Keep the lid open while this Mac's own microphone records. A MacBook cuts it when the lid closes, so Lectern stops and saves that recording. See [Recording](recording.html).
 
 ## Fast draft
 
@@ -35,7 +35,7 @@ Last, the same pass labels who spoke when, with pyannote community-1 by default,
 
 The header of the Markdown file says **Fast draft**. You also get `.srt` subtitles and `.json`. On a lecture, the draft keeps only those sentences of a student that ask something. The accurate pass still rereads every speaker. A recording Lectern itself saved skips the 60-second Inbox settle wait. Dropped files still wait until they have been unchanged that long.
 
-The fast pass starts soon after a recording lands, on battery too. **More settings…** changes when transcription runs. Speed on an M3 is about 80 seconds per 47-minute lecture, so 10 hours of audio takes roughly 20 minutes.
+The fast pass starts soon after a recording lands, on battery too. **Draft** in **Settings → General** changes when transcription runs. Speed on an M3 is about 80 seconds per 47-minute lecture, so 10 hours of audio takes roughly 20 minutes.
 
 **Activity** in the Lectern window shows the draft while it is being written, and anything still waiting in the Inbox. The running job lists the steps: preparing the audio, transcribing, sorting the class when the name does not already say it, naming the lecture, labeling speakers, matching slides when a deck is attached, and writing the transcript. The accurate pass lists preparing, labeling speakers, rereading the draft, and writing. A card at the top right of the window names the current step, and says when that draft transcript is ready.
 
@@ -43,13 +43,13 @@ The fast pass starts soon after a recording lands, on battery too. **More settin
 
 The draft is meant to be useful the same day. The accurate pass is a second, heavier reread. On this Mac it runs between 01:00 and 07:00, while the Mac is awake and on AC power. A second launchd job, `com.$USER.meeting-transcriber.nightly`, checks every 30 minutes and at 1:30.
 
-The Mac has to be awake for that pass. The switch in Set up…, or **Wake it at 1:30** in More settings…, asks macOS to wake this Mac for it. One night awake and plugged in clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog says so. The pass stops at 07:00, or when you unplug, and picks up where it left off the next night.
+The Mac has to be awake for that pass. The switch in Set up…, or **Wake it at 1:30** in Settings → General, asks macOS to wake this Mac for it. One night awake and plugged in clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog says so. The pass stops at 07:00, or when you unplug, and picks up where it left off the next night.
 
 While that pass has a lecture to work on, Lectern keeps this Mac awake, as long as it is on power. The display can still sleep. Once the pass is done, the night is over or you unplug the Mac, it sleeps as usual again. **Run now** does the same at any hour, and so does a draft that is set to run overnight. While a GPU machine does the work, this Mac can sleep.
 
 On a night that matters, leave the lid open. A Mac on power may keep working with the lid shut, but macOS puts it to sleep when it gets too warm.
 
-A plugged-in Mac that sleeps can also start the pass without the 1:30 wake, because macOS wakes it for a moment now and then. To let it sleep through the night, unplug it or choose **Fast drafts only** in More settings…. A draft that is set to run overnight still keeps it awake for the few minutes it takes.
+A plugged-in Mac that sleeps can also start the pass without the 1:30 wake, because macOS wakes it for a moment now and then. To let it sleep through the night, unplug it or choose **Fast drafts only** in Settings → General. A draft that is set to run overnight still keeps it awake for the few minutes it takes.
 
 On this Mac the default accurate model is Cohere Transcribe 2.0, through mlx-audio. An 8 GB Mac uses Cohere Transcribe 2.0 Nano for that pass instead. The pass works in this order:
 
@@ -100,7 +100,7 @@ If you attached a PDF or PowerPoint deck to that recording, Lectern matches the 
 
 ## A GPU machine
 
-You can name your own Linux machine with an NVIDIA GPU in More settings… → **An always-on machine** → **Another machine**. The accurate pass then runs there whenever a draft is waiting, including during the day. The Mac hands the job off and can sleep.
+You can name your own Linux machine with an NVIDIA GPU in Settings → General → **Accurate pass** → **Another machine**. The accurate pass then runs there whenever a draft is waiting, including during the day. The Mac hands the job off and can sleep.
 
 Each run of the nightly agent first collects finished jobs, then sends every draft that has no job yet: the original recording, the segment list, the worker, and a small runner script. That takes about 25 seconds per lecture. The fast pass starts the agent as soon as it has made a draft, and a run keeps collecting for up to 10 minutes. A lecture's accurate version usually arrives a few minutes after the recording. The 30-minute schedule is the fallback.
 
@@ -117,7 +117,7 @@ uv pip install --python ~/meeting-asr/venv/bin/python 'transformers[torch,audio]
 ~/meeting-asr/venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('CohereLabs/cohere-transcribe-2.0')"
 ```
 
-Then authorize the Mac's key on it (`ssh-copy-id me@gpu-box`) and name it in More settings…, for example `me@gpu-box`. Jobs in progress are listed in `~/Library/Caches/meeting-transcriber-remote/`, and on the host in `~/meeting-asr/jobs/`.
+Then authorize the Mac's key on it (`ssh-copy-id me@gpu-box`) and name it in Settings → General, for example `me@gpu-box`. Jobs in progress are listed in `~/Library/Caches/meeting-transcriber-remote/`, and on the host in `~/meeting-asr/jobs/`.
 
 A cloud client assigned to the accurate pass also rereads each draft whenever a draft is waiting, the same way a GPU host does. The audio then goes to that API. See [Models](models.html).
 

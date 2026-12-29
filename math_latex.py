@@ -7,6 +7,12 @@ render the notation and still seek to the original words.
 
     python3 math_latex.py transcript.json          annotate that JSON in place
     python3 math_latex.py --text "x squared"       print the converted line
+
+Every lecture comes through here, whatever its subject, so a formula is written only where the
+words leave no doubt. "Three times a week", "U of T", "x one plus x two" and a square root that may
+or may not reach past the next plus stay as they were said.
+
+The app has the same rules in app/math.swift, for transcripts without `math`. Change both together.
 """
 
 from __future__ import annotations
@@ -17,7 +23,10 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-MATH_VERSION = 2
+MATH_VERSION = 3
+# A finished lecture keeps the formulas that this version or a later one wrote. The nightly run would
+# otherwise write every old transcript again after a change here. The app shows them from it on too.
+KEPT_VERSION = 2
 
 _PUNCT = re.compile(r"^(.*?)([.,;:!?]+)?$")
 _NUM_VAR = re.compile(r"^(\d+(?:\.\d+)?)([A-Za-z])$")
@@ -26,11 +35,23 @@ _LETTER = re.compile(r"^[A-Za-z]$")
 
 # Isolated letters that are English words unless the surrounding tokens are maths.
 _ENGLISH_LETTERS = {"a", "i"}
+# What follows "a" or "i" when it is a variable: "b times a is", not "three times a week".
+_AFTER_A = {
+    "squared", "cubed", "plus", "minus", "times", "over", "divided", "equals", "equal", "is", "less",
+    "greater", "to", "raised", "all", "and", "or", "are", "so", "then", "in", "we", "which", "if", "for",
+    "that", "because", "but", "when", "where", "as", "from", "by", "with", "on", "at", "of", "will",
+    "would", "was", "goes", "gives", "becomes", "here", "okay", "ok", "right",
+}
+_AFTER_I = {
+    "squared", "cubed", "plus", "minus", "times", "over", "divided", "equals", "equal", "is", "less",
+    "greater", "to", "raised", "all", "and", "or", "from", "goes",
+}
+_AFTER_CAPITAL_I = {"squared", "cubed", "plus", "minus", "times", "over", "divided", "equals", "is", "raised"}
 _DETERMINER_NOUNS = {
     "function", "functions", "number", "numbers", "product", "lot", "bit",
     "few", "couple", "limit", "rule", "proof", "graph", "line", "lines",
     "point", "constant", "variable", "factor", "term", "root", "roots",
-    "power", "fraction", "minute", "second", "hour", "day",
+    "power", "fraction", "minute", "second", "hour", "day", "off", "away",
 }
 
 _GREEK = {
@@ -57,11 +78,101 @@ _ORDINALS = {
     "first": "1", "second": "2", "third": "3", "fourth": "4", "fifth": "5",
     "sixth": "6", "seventh": "7", "eighth": "8", "ninth": "9", "tenth": "10",
 }
+_FRACTIONS = {**{w: n for w, n in _ORDINALS.items() if w not in {"first", "second"}}, "half": "2", "quarter": "4"}
 _NUMBER_WORDS = {
     "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
     "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
     "eleven": "11", "twelve": "12",
 }
+
+# A number before one of these is only the start of a number: "two hundred", "five point three", "two thirds".
+_NUMBER_GOES_ON = {
+    "hundred", "thousand", "million", "billion", "trillion", "dozen", "point", "half", "halves", "quarter",
+    "quarters", "thirds", "fourths", "fifths", "sixths", "sevenths", "eighths", "ninths", "tenths",
+    "hundredths", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+}
+# ... and one after these is only the end of it: "twenty five".
+_NUMBER_BEFORE = {
+    "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "thirty",
+    "forty", "fifty", "sixty", "seventy", "eighty", "ninety", "hundred", "thousand", "million", "billion",
+    "trillion", "point",
+}
+# A mark on the letter before it, which has no notation here: "x sub one", "f prime of x".
+_LETTER_MARKS = {"sub", "subscript", "prime", "inverse", "nought", "naught", "hat", "bar", "tilde", "dot", "star"}
+# The letter or number after these is a name: "vitamin c", "section b at 3", "chapter 4 over the break".
+_LABELS = {
+    "plan", "plans", "vitamin", "vitamins", "option", "options", "section", "sections", "group", "groups",
+    "type", "types", "grade", "grades", "part", "parts", "question", "questions", "appendix", "exhibit",
+    "figure", "figures", "table", "tables", "building", "room", "rooms", "hepatitis", "team", "teams",
+    "class", "version", "item", "items", "chapter", "chapters", "page", "pages", "week", "weeks", "unit",
+    "units", "lecture", "lectures", "problem", "problems", "exercise", "exercises", "step", "steps",
+    "slide", "slides", "lab", "day", "level", "phase", "stage", "block",
+    "gate", "platform", "recitation", "seat", "seed", "session", "verse", "verses",
+}
+_UNITS = {
+    "second", "seconds", "minute", "minutes", "hour", "hours", "day", "days", "week", "weeks", "month",
+    "months", "year", "years", "semester", "semesters", "weekend", "weekends", "percent", "degree",
+    "degrees", "point", "points", "dollar", "dollars", "people", "students", "mile", "miles", "kilometers",
+    "kilometres", "page", "pages", "bucks", "times",
+}
+# "Go from b to the second floor" has no power in it.
+_COUNTED = _UNITS | {
+    "floor", "row", "column", "one", "ones", "half", "person", "question", "problem", "part", "chapter",
+    "section", "line", "group", "team", "time", "level", "step", "slide", "edition", "item", "class",
+    "lecture", "grade", "round", "place", "quarter", "generation", "student", "other", "others", "thing",
+    "things", "case", "cases", "example", "examples", "side", "end", "option", "party", "period", "stage",
+}
+# These name a formula that ends before the equals sign: "the derivative of x squared equals 2x".
+_MADE_OF = {
+    "antiderivative", "average", "conjugate", "cube", "curl", "degree", "derivative", "derivatives",
+    "determinant", "dimension", "divergence", "expectation", "gradient", "integral", "inverse", "limit",
+    "magnitude", "mean", "median", "modulus", "norm", "probability", "rank", "reciprocal", "square", "trace",
+    "transpose", "variance",
+}
+# The number after a month is a day: "from March 3 to the ninth".
+_MONTHS = {
+    "april", "august", "december", "february", "january", "july", "june", "march", "may", "november",
+    "october", "september",
+}
+# The "to" after one of these is its own: "add y to the x axis", "go from b to the fourth".
+_TO_VERBS = {
+    "add", "added", "adding", "adds", "applied", "apply", "attach", "attached", "change", "changed", "changes",
+    "changing", "compare", "compared", "compares", "comparing", "connect", "connected", "connects", "from",
+    "go", "goes", "going", "map", "mapped", "maps", "move", "moved", "moves", "moving", "relate", "relates",
+    "send", "sends", "sent", "went",
+}
+# "X to the y axis" is no power.
+_AXES = {
+    "axes", "axis", "chord", "chromosome", "chromosomes", "component", "coordinate", "coordinates",
+    "direction", "key", "node", "note", "plane", "position", "string", "vertex",
+}
+# Pi is a kind of these, and the number before it counts them: "two pi bonds".
+_PI_NOUNS = {
+    "bond", "bonding", "bonds", "day", "days", "electron", "electrons", "meson", "mesons", "orbital",
+    "orbitals", "system", "systems",
+}
+# "P of A given B": what is inside the brackets goes on after the first letter.
+_EVENTS = {
+    "e", "expectation", "p", "pr", "probability",
+}
+# "I prefer x over y" divides nothing.
+_CHOICES = {
+    "choose", "chooses", "chose", "chosen", "favor", "favors", "favour", "favours", "pick", "picked", "picks",
+    "prefer", "preferred", "prefers",
+}
+# A root of an equation, not of the number after it: "the root x".
+_ONE_ROOT = {
+    "a", "double", "each", "every", "first", "one", "other", "second", "that", "the", "third", "this",
+}
+_SUMS = {"sum", "summation", "product"}
+# Greek letters that are plain words too: "the beta version", "delta airlines", "omega three".
+_GREEK_WORDS = {"alpha", "beta", "gamma", "delta", "sigma", "omega", "pi"}
+# Letters that stand for something without a formula around them, after a number (3x, not 5k) and before "of" and a number.
+_AFTER_NUMBER = set("hnrtuvwxyz")
+_FUNCTION_LETTERS = set("fghprsvxy")
+_FUNCTIONS_AT = {"f", "g", "h", "sine", "sin", "cosine", "cos", "tangent"}
+# Put in a formula that can be read in two ways. It is never shown.
+_UNSURE = "\0"
 
 _STOP = {
     "the", "a", "an", "of", "and", "or", "to", "in", "on", "for", "with", "is",
@@ -79,12 +190,25 @@ _STOP = {
     "goes", "go", "get", "got", "make", "see", "look", "take", "say",
     "said", "says", "want", "need", "know", "think", "called", "what's",
 }
+# What can follow a number that ends a formula. Any other word is what the number counts:
+# "log 3 entries", "4 over 3 seasons", "up to the fourth string".
+_GOES_ON = (_STOP - {"of", "after", "another", "other", "more", "most", "same", "such"}) | {
+    "becomes", "cubed", "d", "divided", "dt", "dx", "dy", "equal", "equals", "evaluated", "factorial", "gives",
+    "means", "minus", "over", "plus", "raised", "right", "squared", "term", "terms", "times",
+}
+
+# Only these, a letter and a number matter to _spans_in as the next word. Nearly every word of a lecture is another one.
+_STARTERS = _SUMS | set(_GREEK) | set(_FUNCS) | set(_NUMBER_WORDS) | {
+    "the", "minus", "negative", "square", "cube", "nth", "absolute", "limit", "quantity", "d", "dx", "dy", "root",
+    "given", "and", "or", "intersect", "union",
+}
 
 
 @dataclass
 class Tok:
     raw: str
-    word: str
+    word: str   # in small letters, to compare
+    said: str   # as it is written
     punct: str
     index: int
 
@@ -101,41 +225,22 @@ def tokenize(text: str) -> list[Tok]:
     for i, raw in enumerate(text.split()):
         m = _PUNCT.match(raw)
         body, punct = (m.group(1), m.group(2) or "") if m else (raw, "")
-        toks.append(Tok(raw=raw, word=body.lower(), punct=punct, index=i))
+        toks.append(Tok(raw=raw, word=body.lower(), said=body, punct=punct, index=i))
     return toks
 
 
-def _is_number(tok: Tok) -> bool:
-    return bool(_NUMBER.match(tok.word) or _NUM_VAR.match(tok.word) or tok.word in _NUMBER_WORDS)
+def _is_plain_number(tok: Tok | None) -> bool:
+    return tok is not None and bool(_NUMBER.match(tok.word) or tok.word in _NUMBER_WORDS)
 
 
 def _is_letter(tok: Tok) -> bool:
     return bool(_LETTER.match(tok.word))
 
 
-def _is_var(tok: Tok, *, math_context: bool = False) -> bool:
-    if _NUM_VAR.match(tok.word):
-        return True
-    if not _is_letter(tok):
-        return False
-    if tok.word in _ENGLISH_LETTERS:
-        return math_context
-    return True
-
-
 def _atom_latex(tok: Tok) -> str | None:
-    m = _NUM_VAR.match(tok.word)
-    if m:
-        return m.group(1) + m.group(2)
-    if _NUMBER.match(tok.word):
-        return tok.word
-    if tok.word in _NUMBER_WORDS:
-        return _NUMBER_WORDS[tok.word]
-    if tok.word in _GREEK:
-        return _GREEK[tok.word]
-    if _is_var(tok, math_context=True):
-        return tok.word
-    return None
+    if _NUM_VAR.match(tok.word) or _NUMBER.match(tok.word) or _is_letter(tok):
+        return tok.said
+    return _NUMBER_WORDS.get(tok.word) or _GREEK.get(tok.word)
 
 
 _RELOPS = (
@@ -154,8 +259,11 @@ _RELOPS = (
 
 
 class Parser:
-    def __init__(self, toks: list[Tok]):
+    """Reads the words between two punctuation marks."""
+
+    def __init__(self, toks: list[Tok], paused: bool = False):
         self.toks = toks
+        self.paused = paused  # something was said before the first word
         self.n = len(toks)
         # What parse_factor found at each word. A minus is tried before it is read, so
         # without this every one inside another doubles the work.
@@ -174,79 +282,137 @@ class Parser:
                 return None
         return i + len(words)
 
+    def is_letter(self, i: int) -> bool:
+        t = self.peek(i)
+        return t is not None and _is_letter(t)
+
+    def is_number(self, i: int) -> bool:
+        return _is_plain_number(self.peek(i))
+
+    def is_variable(self, i: int) -> bool:
+        """This letter stands for something. "a" can also be the article and "I" the speaker, "x" before a
+        number can be a numbered variable, and one before "prime" or "sub" goes on."""
+        if not self.is_letter(i) or self.is_number(i + 1) or self.word(i + 1) in _LETTER_MARKS:
+            return False
+        if self.match_words(i + 1, ("double", "prime")) or self.match_words(i + 1, ("plus", "plus")):
+            return False
+        if self.word(i) not in _ENGLISH_LETTERS or i + 1 == self.n:
+            return True
+        after = _AFTER_A if self.word(i) == "a" else _AFTER_CAPITAL_I if self.toks[i].said == "I" else _AFTER_I
+        return (self.word(i + 1) in after or self.is_letter(i + 1) or bool(_NUM_VAR.match(self.word(i + 1)))
+                or self.word(i + 1) in _FUNCS or self.word(i + 1) in _GREEK)
+
+    def is_marked(self, i: int) -> bool:
+        """The letter here goes on: "x one", "mu 0", "epsilon naught", "theta dot"."""
+        return self.is_number(i + 1) or self.word(i + 1) in _LETTER_MARKS
+
+    def is_whole_number(self, i: int, fraction: bool = False) -> bool:
+        """This number is said in one word. With fraction, "one fourth" may follow, which the caller reads."""
+        if not self.is_number(i) or self.is_number(i + 1):
+            return False
+        nxt = self.word(i + 1)
+        if nxt in _NUMBER_GOES_ON and not (fraction and nxt in _FRACTIONS):
+            return False
+        return not (nxt == "and" and self.word(i + 2) in {"a", "one"} and self.word(i + 3) in _FRACTIONS)
+
     def starts_function(self, i: int) -> bool:
         w = self.word(i)
         if w in _FUNCS:
             return True
-        tok = self.peek(i)
-        if tok and _is_letter(tok) and self.word(i + 1) in {"of", "at"} and i + 2 < self.n:
-            return True
-        if _NUM_VAR.match(w) and self.word(i + 1) == "of" and i + 2 < self.n:
-            return True
-        return False
+        if i + 2 >= self.n or not (self.is_letter(i) or _NUM_VAR.match(w)):
+            return False
+        return self.word(i + 1) == "of" or (self.word(i + 1) == "at" and w[-1] in _FUNCTIONS_AT)
 
     def parse_delta(self, i: int) -> tuple[str, int] | None:
         if self.word(i) != "delta":
             return None
-        nxt = self.peek(i + 1)
-        if nxt and _is_letter(nxt):
-            return rf"\Delta {nxt.word}", i + 2
+        if self.is_variable(i + 1):
+            return rf"\Delta {self.toks[i + 1].said}", i + 2
+        if self.is_letter(i + 1) and self.word(i + 1) not in _ENGLISH_LETTERS:
+            return None  # "delta x one"
+        if self.is_marked(i):
+            return None
         return r"\Delta", i + 1
 
-    def parse_atom(self, i: int) -> tuple[str, int] | None:
+    def parse_atom(self, i: int, fraction: bool = False) -> tuple[str, int] | None:
         if i >= self.n:
             return None
-        d = self.parse_delta(i)
-        if d:
-            return d
-        t = self.toks[i]
-        if t.word in _ENGLISH_LETTERS:
-            nxt = self.word(i + 1)
-            if nxt in _DETERMINER_NOUNS:
-                return None
-            # "a squared" is maths; "a function" is not.
-            if nxt not in {"squared", "cubed", "plus", "minus", "times", "over",
-                           "equals", "divided", "to", "raised"} and not (
-                    self.peek(i + 1) and (_is_var(self.toks[i + 1], math_context=True)
-                                          or _NUMBER.match(self.word(i + 1)))):
-                # still allow "a" as a variable when a previous maths token is implied by caller
-                if nxt not in {"squared", "cubed"}:
-                    return t.word, i + 1
-        latex = _atom_latex(t)
+        if self.word(i) == "delta":
+            return self.parse_delta(i)
+        if self.is_letter(i) and not self.is_variable(i):
+            return None
+        if self.is_number(i) and not self.is_whole_number(i, fraction):
+            return None
+        if self.word(i) in _GREEK and self.is_marked(i):
+            return None
+        latex = _atom_latex(self.toks[i])
         if latex is not None:
             return latex, i + 1
-        if t.word in _FUNCS and t.word not in _FUNCS_NEED_OF and self.word(i + 1) not in {"of", "at"}:
-            if self.peek(i + 1) and (self.parse_atom(i + 1) or self.starts_function(i + 1)):
-                return None  # "sine x" is handled as a function application
-            return _FUNCS[t.word], i + 1
+        if self.word(i) in _FUNCS and self.word(i + 1) in {"squared", "cubed"}:
+            return _FUNCS[self.word(i)], i + 1
         return None
 
-    def parse_exponent(self, i: int) -> tuple[str, int] | None:
+    def parse_exponent(self, i: int, named: bool = False) -> tuple[str, int] | None:
         """Exponent after 'to the power of' / 'raised to': n, 1/n, -1/4, m."""
         j = i
         sign = ""
         if self.word(j) in {"negative", "minus"}:
             sign = "-"
             j += 1
-        left = self.parse_atom(j)
+        left = self.parse_atom(j, fraction=True)
         # one over n, 1 over n
         if left and self.word(left[1]) == "over":
             right = self.parse_atom(left[1] + 1)
             if right:
-                body = rf"\frac{{{left[0]}}}{{{right[0]}}}"
-                return (sign + body if sign else body), right[1]
+                # "x to the n over n factorial", "e to the minus E over k T": where the exponent ends is not said.
+                sure = (sign or self.word(i - 1) in {"power", "of"} or left[0] == "1"
+                        or (self.is_number(j) and self.is_number(left[1] + 1)))
+                more = not sure or self._joins_product(right[1]) or self.word(right[1]) == "factorial"
+                return rf"{sign}\frac{{{left[0]}}}{{{right[0]}}}" + (_UNSURE if more else ""), right[1]
         # "one fourth" / "negative one fourth"
-        if left and self.word(left[1]) in _ORDINALS:
-            den = _ORDINALS[self.word(left[1])]
-            body = rf"\frac{{{left[0]}}}{{{den}}}"
-            return (sign + body if sign else body), left[1] + 1
-        if self.word(j) in _ORDINALS:
-            return (sign + _ORDINALS[self.word(j)]), j + 1
-        if left:
-            return (sign + left[0] if sign else left[0]), left[1]
+        if left and self.is_number(j) and self.word(left[1]) in _FRACTIONS:
+            return rf"{sign}\frac{{{left[0]}}}{{{_FRACTIONS[self.word(left[1])]}}}", left[1] + 1
+        named = named or self.word(i - 1) in {"power", "of"}
+        if self.word(j) in _ORDINALS or self.is_number(j):  # "x to the fourth", "two to the ten"
+            exp = _ORDINALS.get(self.word(j)) or (left[0] if left else "")
+            k = j + 1
+            if self.word(j) in _ORDINALS and self.word(k) == "power":
+                named, k = True, k + 1
+            if not exp or (not named and (not self._ends_exponent(k) or (exp == "1" and not sign))):
+                return None
+            return sign + exp, k
+        if left and (named or not (self.word(left[1]) in _AXES or self._is_counted(left[1]))):
+            return sign + left[0], left[1]
         return None
 
-    def _apply_powers(self, latex: str, j: int) -> tuple[str, int]:
+    def _is_counted(self, k: int) -> bool:
+        """"To the second floor", "to the ten times a week", but not "to the ten times x"."""
+        return self.word(k) in _COUNTED and not (self.word(k) == "times" and self.parse_factor(k + 1))
+
+    def _ends_exponent(self, k: int) -> bool:
+        """The number before this word can be an exponent, and is not a place or a count: "to the fourth string"."""
+        w = self.word(k)
+        if self._is_counted(k):
+            return False
+        return (k >= self.n or w in _GOES_ON or w in _GREEK or w in _FUNCS or self.is_letter(k)
+                or bool(_NUM_VAR.match(w)))
+
+    def _goes_to(self, start: int, j: int) -> bool:
+        """The "to" at j is not a power of what began at start: "from March 3 to the ninth"."""
+        prev, before = self.word(start - 1), self.word(start - 2)
+        if prev in _TO_VERBS or before in _TO_VERBS:
+            return True
+        if self.is_number(start) and (prev in _MONTHS or prev in _LABELS):
+            return True
+        # "from the n equals 3 to the n equals 2 level"
+        return prev == "equals" and before == self.word(j + 2) and self.match_relop(j + 3) is not None
+
+    def _ends_alone(self, k: int) -> bool:
+        """One letter that nothing belongs to: the y of "e to the x plus y", not of "x to the n plus y to the n"."""
+        return (self.is_letter(k) and self.word(k) != "c" and not self._can_juxtapose(k + 1)
+                and self.word(k + 1) not in {"to", "raised", "squared", "cubed", "times", "of", "at"})
+
+    def _apply_powers(self, latex: str, j: int, start: int) -> tuple[str, int]:
         while j < self.n:
             w = self.word(j)
             if w == "squared":
@@ -267,7 +433,7 @@ class Parser:
                     k += 1
                     if self.word(k) == "of":
                         k += 1
-                exp_at = k
+                exp_at = None if k == j + 2 and self._goes_to(start, j) else k
             elif w == "raised" and self.word(j + 1) == "to":
                 k = j + 2
                 if self.word(k) == "the":
@@ -278,49 +444,81 @@ class Parser:
                         k += 1
                 exp_at = k
             if exp_at is not None:
-                exp = self.parse_exponent(exp_at)
+                exp = self.parse_exponent(exp_at, named=latex == "10" and self.word(start - 1) == "times")  # 6 times 10 to the 23 atoms
                 if exp:
-                    latex = _power(latex, exp[0])
-                    j = exp[1]
+                    power, j = exp
+                    natural = latex == "e"
+                    if natural:  # "e to the i pi", "e to the minus r t"
+                        power, j = self._with_factors(power, j)
+                    # "x to the n minus one" has the one in the exponent, "e to the x plus c" does not.
+                    op = self._take_op(j) if self.is_letter(j - 1) else None
+                    more = (self._joins_product(j) or self.word(j) in {"squared", "cubed"}
+                            or (op and (self.is_number(j + 1) or self._ends_alone(op[1])))
+                            or (natural and self._take_div(j) is not None))
+                    latex = _power(latex, power) + (_UNSURE if more else "")
                     continue
             break
         return latex, j
 
-    def parse_sqrt(self, i: int) -> tuple[str, int] | None:
-        j = i
-        if self.word(j) == "the":
-            j += 1
+    def root_starts(self, i: int) -> tuple[str, int] | None:
+        """The root sign and where the words under it begin."""
+        j = i + 1 if self.word(i) == "the" else i
         if self.word(j) == "square" and self.word(j + 1) in {"root", "roots"}:
             # plural "square roots" with no argument stays English
             if self.word(j + 1) == "roots" and self.word(j + 2) != "of":
                 return None
-            k = j + 2
-            if self.word(k) == "of":
-                k += 1
-            inner = self.parse_factor(k)
-            if not inner:
-                return None
-            return rf"\sqrt{{{inner[0]}}}", inner[1]
-        if self.word(j) == "cube" and self.word(j + 1) == "root":
-            k = j + 2
-            if self.word(k) == "of":
-                k += 1
-            inner = self.parse_factor(k)
-            if not inner:
-                return None
-            return rf"\sqrt[3]{{{inner[0]}}}", inner[1]
-        if self.word(j) in {"nth", "n"} and self.word(j + 1) in {"th", "root"}:
-            k = j + 1
-            if self.word(k) == "th":
-                k += 1
-            if self.word(k) == "root":
-                k += 1
-                if self.word(k) == "of":
-                    k += 1
-                inner = self.parse_factor(k)
-                if inner:
-                    return rf"\sqrt[n]{{{inner[0]}}}", inner[1]
-        return None
+            sign, k = r"\sqrt", j + 2
+        elif self.word(j) == "cube" and self.word(j + 1) == "root":
+            sign, k = r"\sqrt[3]", j + 2
+        elif self.word(j) == "nth" and self.word(j + 1) == "root":
+            sign, k = r"\sqrt[n]", j + 2
+        elif self.word(j) == "n" and self.word(j + 1) == "th" and self.word(j + 2) == "root":
+            sign, k = r"\sqrt[n]", j + 3
+        else:
+            return None
+        return sign, k + 1 if self.word(k) == "of" else k
+
+    def parse_sqrt(self, i: int) -> tuple[str, int] | None:
+        root = self.root_starts(i)
+        inner = root and self.parse_factor(root[1])
+        if not inner:
+            return None
+        latex, j = rf"{root[0]}{{{inner[0]}}}", inner[1]
+        # How far the root reaches is not said: "the square root of x plus one", "... of k over m".
+        op = self._take_op(j)
+        more = self._can_juxtapose(j) or self.word(j) == "times" or (op and not self.root_starts(op[1]))
+        div = self._take_div(j)
+        if div is not None and not (inner[0].isdigit() and self.is_number(div)):
+            more = True
+        return latex + (_UNSURE if more else ""), j
+
+    def parse_sigma(self, i: int) -> tuple[str, int] | None:
+        """The sum from i equals one to n of i squared; the sum as i goes from one to n of i squared."""
+        j = i + 1 if self.word(i) == "the" else i
+        if self.word(j) not in {"sum", "summation"}:
+            return None
+        if self.word(j + 1) == "from" and self.is_letter(j + 2):
+            var, rel = j + 2, self.match_relop(j + 3)
+            low = rel[1] if rel and rel[0] == "=" else None
+        elif self.word(j + 1) == "as" and self.is_letter(j + 2) and self.match_words(j + 3, ("goes", "from")):
+            var, low = j + 2, j + 5
+        else:
+            return None
+        start = self.parse_atom(low) if low else None
+        if not start or self.word(start[1]) != "to":
+            return None
+        end = (r"\infty", start[1] + 2) if self.word(start[1] + 1) == "infinity" else self.parse_atom(start[1] + 1)
+        while end and self.word(end[1]) in {"plus", "minus"}:
+            more = self.parse_atom(end[1] + 1)
+            end = more and (f"{end[0]} {'+' if self.word(end[1]) == 'plus' else '-'} {more[0]}", more[1])
+        if not end or self.word(end[1]) != "of":
+            return None
+        body = self.parse_term(end[1] + 1)
+        if not body:
+            return None
+        # Whether "of i squared plus one" ends before the plus is not said.
+        more = self._take_op(body[1]) or self._take_div(body[1]) is not None
+        return (rf"\sum_{{{self.toks[var].said} = {start[0]}}}^{{{end[0]}}} {body[0]}" + (_UNSURE if more else ""), body[1])
 
     def parse_abs(self, i: int) -> tuple[str, int] | None:
         j = i
@@ -367,15 +565,15 @@ class Parser:
         trig = w in _FUNCS
         if trig:
             name = _FUNCS[w]
-        elif m and m.group(2).lower() not in _ENGLISH_LETTERS:
-            coeff, name = m.group(1), m.group(2)
-        elif self.peek(i) and _is_letter(self.toks[i]):
-            name = w
+        elif m and m.group(2) not in _ENGLISH_LETTERS:
+            coeff, name = m.group(1), self.toks[i].said[-1]
+        elif self.is_letter(i):
+            name = self.toks[i].said
         else:
             return None
         j = i + 1
-        if self.word(j) in {"of", "at"}:
-            arg = self.parse_arg(j + 1)
+        if self.word(j) == "of" or (self.word(j) == "at" and (w if trig else w[-1]) in _FUNCTIONS_AT):
+            arg = self.parse_arg(j + 1, product=trig)
             if not arg:
                 return None
             body, k = arg
@@ -385,7 +583,8 @@ class Parser:
                 if div is not None:
                     den = self.parse_factor(div)
                     if den:
-                        body = rf"\frac{{{body}}}{{{den[0]}}}"
+                        more = self._joins_product(den[1])  # "cosine of pi over 2 n"
+                        body = rf"\frac{{{body}}}{{{den[0]}}}" + (_UNSURE if more else "")
                         k = den[1]
             core = f"{name}({body})"
             return (f"{coeff}{core}" if coeff else core), k
@@ -393,11 +592,13 @@ class Parser:
         if trig and w not in _FUNCS_NEED_OF:
             arg = self.parse_factor(j)
             if arg:
-                return f"{name}({arg[0]})", arg[1]
+                body, k = self._with_factors(*arg)
+                return f"{name}({body})", k
         return None
 
-    def parse_arg(self, i: int) -> tuple[str, int] | None:
-        """Argument of f of … . 'negative x' stays inside; a following function does not."""
+    def parse_arg(self, i: int, product: bool) -> tuple[str, int] | None:
+        """Argument of f of … . 'negative x' stays inside; a following function does not.
+        With product, "omega t" is one argument."""
         sign = ""
         j = i
         if self.word(j) in {"negative", "minus"}:
@@ -406,17 +607,28 @@ class Parser:
         first = self.parse_factor(j)
         if not first:
             return None
-        latex, j = first
+        latex, j = self._with_factors(*first) if product else first
+        if self._joins_product(j):
+            latex += _UNSURE  # "f of x y"
         if sign:
             latex = f"-{latex}" if not latex.startswith("-") else latex
         while j < self.n and self.word(j) in {"plus", "minus"}:
-            if self.starts_function(j + 1) or self.word(j + 1) in _FUNCS:
+            if self.starts_function(j + 1) or (self.starts_function(j + 2) and self._can_juxtapose(j + 2)):
+                break  # "f of x plus 2 g of x"
+            if self.match_words(j, ("plus", "or", "minus")):
+                latex += _UNSURE  # inside the brackets or after them
                 break
             op = "+" if self.word(j) == "plus" else "-"
             nxt = self.parse_factor(j + 1)
+            if nxt and product:
+                nxt = self._with_factors(*nxt)  # "k x minus omega t"
             if not nxt:
                 break
             if self.word(nxt[1]) in {"times", "over", "divided"}:
+                latex += _UNSURE if product else ""  # "sine of x plus y over 2"
+                break
+            if nxt[1] == j + 2 and self.word(j + 1) in {"c", "k", "l"}:
+                latex += _UNSURE  # "F of x plus C" adds it to the function, "f of x plus h" does not
                 break
             latex = f"{latex} {op} {nxt[0]}"
             j = nxt[1]
@@ -434,15 +646,19 @@ class Parser:
             sign = "-"
             j += 1
         got = None
-        for trial in (self.parse_deriv, self.parse_abs, self.parse_sqrt, self.parse_func, self.parse_atom):
+        for trial in (self.parse_deriv, self.parse_abs, self.parse_sqrt, self.parse_sigma, self.parse_func, self.parse_atom):
             got = trial(j)
             if got:
                 break
         if not got and self.word(j) == "quantity":
-            inner = self.parse_relation(j + 1)
-            got = inner and (rf"({inner[0]})", inner[1])
+            inner = self.parse_arith(j + 1)
+            if inner and ("+" in inner[0] or "-" in inner[0]):
+                # Where the quantity ends is not said: "x plus h squared", "x plus one over two".
+                more = (any(s in inner[0] for s in ("^", r"\cdot", r"\frac")) or self._take_div(inner[1]) is not None
+                        or self.word(inner[1]) == "times")
+                got = rf"({inner[0]})" + (_UNSURE if more else ""), inner[1]
         if got:
-            latex, k = self._apply_powers(got[0], got[1])
+            latex, k = self._apply_powers(got[0], got[1], j)
             got = sign + latex, k
         self.factors[i] = got or None
         return self.factors[i]
@@ -472,30 +688,32 @@ class Parser:
                 nxt = self.parse_factor(j)
                 if not nxt:
                     break
-                rhs = nxt[0]
-                if latex[-1:].isdigit() and (rhs[:1].isalpha() or rhs.startswith("\\") or rhs[:1].isdigit()):
-                    latex = f"{latex}{rhs}"
-                else:
-                    latex = f"{latex} {rhs}"
+                latex = _product(latex, nxt[0])
                 j = nxt[1]
                 continue
             break
         return latex, j
 
     def _can_juxtapose(self, j: int) -> bool:
+        """The word here is multiplied with the one before it: 2x, m a, 2 pi r. Two numbers never are."""
         if j <= 0 or j >= self.n:
             return False
         left, right = self.toks[j - 1], self.toks[j]
-        if left.punct:
+        if not (_is_plain_number(left) or _is_letter(left) or _NUM_VAR.match(left.word) or left.word in _GREEK):
             return False
-        if right.word in _STOP and right.word not in _ENGLISH_LETTERS:
-            return False
-        if (_NUMBER.match(left.word) or left.word in _NUMBER_WORDS or _is_var(left, math_context=True)):
-            if self.starts_function(j) or _is_var(right, math_context=True) or right.word in _FUNCS:
-                return True
-            if _NUMBER.match(right.word) or _NUM_VAR.match(right.word):
-                return True
-        return False
+        return self.starts_function(j) or self.is_variable(j) or right.word in _GREEK
+
+    def _joins_product(self, j: int) -> bool:
+        """The letter here belongs to the exponent or argument before it. A function or a "d x" starts anew."""
+        return self._can_juxtapose(j) and not self.starts_function(j) and self.word(j) != "d"
+
+    def _with_factors(self, latex: str, j: int) -> tuple[str, int]:
+        while self._joins_product(j):
+            nxt = self.parse_factor(j)
+            if not nxt:
+                break
+            latex, j = _product(latex, nxt[0]), nxt[1]
+        return latex, j
 
     def parse_denom(self, i: int) -> tuple[str, int] | None:
         first = self.parse_term(i)
@@ -527,7 +745,7 @@ class Parser:
             latex = _power(f"({latex})", "2" if self.word(j + 1) == "squared" else "3")
             j += 2
         elif self.word(j) in {"squared", "cubed"}:
-            latex, j = self._apply_powers(latex, j)
+            latex, j = self._apply_powers(latex, j, i)
         return latex, j
 
     def _take_div(self, j: int) -> int | None:
@@ -536,6 +754,15 @@ class Parser:
         if self.word(j) == "divided" and self.word(j + 1) == "by":
             return j + 2
         return None
+
+    def _take_op(self, j: int) -> tuple[str, int] | None:
+        if self.match_words(j, ("plus", "or", "minus")):
+            return r"\pm", j + 3
+        return {"plus": ("+", j + 1), "minus": ("-", j + 1)}.get(self.word(j))
+
+    def _take_whole_div(self, j: int) -> int | None:
+        """"All over two a": what is divided is everything before it."""
+        return j + 2 if self.word(j) == "all" and self.word(j + 1) == "over" else None
 
     def parse_sum(self, i: int) -> tuple[str, int] | None:
         first = self.parse_term(i)
@@ -548,56 +775,96 @@ class Parser:
             j += 2
         parts = [latex0]
         ops: list[str] = []
+        divided: list[int] = []  # the parts that are a fraction
+        grouped = False
         # term-level fractions: "x squared over a squared"
-        div = self._take_div(j)
-        if div is not None:
-            den = self.parse_denom(div)
-            if den:
-                parts[-1] = rf"\frac{{{parts[-1]}}}{{{den[0]}}}"
-                j = den[1]
-        while j < self.n and self.word(j) in {"plus", "minus"}:
-            nxt = self.parse_term(j + 1)
-            if not nxt:
+        j = self._divide_last(parts, divided, j)
+        while True:
+            while j < self.n:
+                op = self._take_op(j)
+                if not op:
+                    break
+                if op[0] == r"\pm":
+                    both = self.parse_plus_minus(_joined(parts, ops), op[1])
+                    if both:
+                        return both
+                    if self.word(op[1]) == "root":
+                        return _joined(parts, ops) + _UNSURE, j
+                    break
+                nxt = self.parse_term(op[1])
+                if not nxt:
+                    break
+                ops.append(op[0])
+                parts.append(nxt[0])
+                j = self._divide_last(parts, divided, nxt[1])
+            latex = _joined(parts, ops)
+            # "a plus b all squared"
+            if self.word(j) != "all" or self.word(j + 1) not in {"squared", "cubed"}:
                 break
-            ops.append("+" if self.word(j) == "plus" else "-")
-            term, j = nxt
-            parts.append(term)
-            div = self._take_div(j)
-            if div is not None:
-                den = self.parse_denom(div)
-                if den:
-                    parts[-1] = rf"\frac{{{parts[-1]}}}{{{den[0]}}}"
-                    j = den[1]
-        latex = parts[0]
-        for op, part in zip(ops, parts[1:]):
-            latex = f"{latex} {op} {part}"
-        # "a plus b all squared"
-        if self.word(j) == "all" and self.word(j + 1) in {"squared", "cubed"}:
-            latex = _power(f"({latex})", "2" if self.word(j + 1) == "squared" else "3")
+            latex = _power(f"({latex})", "2" if self.word(j + 1) == "squared" else "3") + (_UNSURE if grouped else "")
             j += 2
+            if not self._take_op(j):
+                break
+            # "x plus h all squared minus x squared"
+            parts, ops, divided, grouped = [latex], [], [], True
+        if len(divided) == 1 and 0 < divided[0] < len(parts) - 1:
+            latex += _UNSURE  # "x plus one over x plus two"
         # "four x plus one divided by …" — division after a sum belongs to the whole sum
-        div = self._take_div(j)
-        if div is not None and ops:
-            den = self.parse_denom(div)
-            if den:
-                latex = rf"\frac{{{latex}}}{{{den[0]}}}"
-                j = den[1]
+        div = self._take_div(j) if ops else None
+        whole = self._take_whole_div(j)
+        den = self.parse_denom(div or whole) if div or whole else None
+        if den:
+            # "x minus one all over x plus one": where what is under the bar ends is not said
+            latex = rf"\frac{{{latex}}}{{{den[0]}}}" + (_UNSURE if whole and self._take_op(den[1]) else "")
+            j = den[1]
         elif ops and parts[-1].startswith(r"\frac") and not any(p.startswith(r"\frac") for p in parts[:-1]):
             latex, j = self._lift_last_fraction(parts, ops, j)
         latex, j = self._lift_difference_quotient(latex, j)
         return latex, j
 
+    def _divide_last(self, parts: list[str], divided: list[int], j: int) -> int:
+        """Puts the last part over what follows "over", and returns where that ends."""
+        div = self._take_div(j)
+        den = self.parse_denom(div) if div is not None else None
+        if not den:
+            return j
+        # "4 over 3 pi r cubed" has r cubed beside the fraction, "1 over 2 pi r" has r under it.
+        more = _NUMBER.match(parts[-1].lstrip("-")) and self.is_number(div) and self._can_juxtapose(div + 1)
+        parts[-1] = rf"\frac{{{parts[-1]}}}{{{den[0]}}}" + (_UNSURE if more else "")
+        divided.append(len(parts) - 1)
+        return den[1]
+
+    def parse_plus_minus(self, before: str, i: int) -> tuple[str, int] | None:
+        """What follows "plus or minus". The roots of a quadratic are read as one fraction with the whole
+        sum under the root. Any other sum or division after it can be read in two ways."""
+        root = self.root_starts(i)
+        first = self.parse_term(root[1] if root else i)
+        if not first:
+            return None
+        inner, j = first
+        op = self._take_op(j) if root else None
+        summed = False
+        while op and op[0] != r"\pm":
+            nxt = self.parse_term(op[1])
+            if not nxt:
+                return before + _UNSURE, j
+            inner, j, summed = f"{inner} {op[0]} {nxt[0]}", nxt[1], True
+            op = self._take_op(j)
+        latex = rf"{before} \pm " + (rf"{root[0]}{{{inner}}}" if root else inner)
+        div, whole = self._take_div(j), self._take_whole_div(j)
+        den = self.parse_denom(div or whole) if div or whole else None
+        negative = before.startswith("-")
+        sure = (den or not summed) and (whole or not den or negative) and not (den and self._take_op(den[1]))
+        if den:
+            latex, j = rf"\frac{{{latex}}}{{{den[0]}}}", den[1]
+        return latex + ("" if sure else _UNSURE), j
+
     def _lift_last_fraction(self, parts: list[str], ops: list[str], j: int) -> tuple[str, int]:
         last = parts[-1]
         m = re.match(r"\\frac\{(.+)\}\{(.+)\}$", last)
         if not m:
-            latex = parts[0]
-            for op, part in zip(ops, parts[1:]):
-                latex = f"{latex} {op} {part}"
-            return latex, j
-        head = parts[0]
-        for op, part in zip(ops[:-1], parts[1:-1]):
-            head = f"{head} {op} {part}"
+            return _joined(parts, ops), j
+        head = _joined(parts[:-1], ops[:-1])
         return rf"\frac{{{head} {ops[-1]} {m.group(1)}}}{{{m.group(2)}}}", j
 
     def _lift_difference_quotient(self, latex: str, j: int) -> tuple[str, int]:
@@ -642,15 +909,16 @@ class Parser:
         if self.word(j) != "limit":
             return None
         j += 1
-        if self.word(j) == "as":
+        said = self.word(j) == "as"  # "limit x to 3" sets a bound
+        if said:
             j += 1
-        var = self.parse_delta(j) or self.parse_atom(j)
+        var = None if self.is_number(j) else self.parse_atom(j)
         if not var:
             return None
         body, j = var
         if self.word(j) == "goes" and self.word(j + 1) == "to":
             j += 2
-        elif self.word(j) == "to":
+        elif said and self.word(j) == "to":
             j += 1
         else:
             return None
@@ -665,95 +933,165 @@ class Parser:
         return rf"\lim_{{{body} \to {dest_latex}}}", j
 
 
+def _joined(parts: list[str], ops: list[str]) -> str:
+    return parts[0] + "".join(f" {op} {part}" for op, part in zip(ops, parts[1:]))
+
+
+def _product(left: str, right: str) -> str:
+    tight = left[-1:].isdigit() and (right[:1].isalpha() or right.startswith("\\"))
+    return f"{left}{right}" if tight else f"{left} {right}"
+
+
 def _power(base: str, exp: str) -> str:
-    if base.startswith("(") and base.endswith(")"):
-        return f"{base}^{exp}" if len(exp) == 1 else f"{base}^{{{exp}}}"
-    if len(base) == 1 or (len(base) == 2 and base[0].isdigit()):
-        return f"{base}^{exp}" if len(exp) == 1 else f"{base}^{{{exp}}}"
-    if base.startswith("\\") and "{" not in base and "(" not in base:
-        return f"{base}^{exp}" if len(exp) == 1 else f"{base}^{{{exp}}}"
-    if base.startswith("-") and len(base) == 2:
-        return f"({base})^{exp}" if len(exp) == 1 else f"({base})^{{{exp}}}"
-    return f"({base})^{exp}" if len(exp) == 1 else f"({base})^{{{exp}}}"
+    exp = exp if len(exp) == 1 else f"{{{exp}}}"
+    bare = (len(base) == 1 or (base.startswith("(") and base.endswith(")")) or _NUM_VAR.match(base)
+            or _NUMBER.match(base) or (base.startswith("\\") and "{" not in base and "(" not in base))
+    return f"{base}^{exp}" if bare else f"({base})^{exp}"
 
 
-def _needs_parens(body: str) -> bool:
-    return any(c in body for c in " +-=") or r"\cdot" in body or r"\frac" in body
-
-
-def _math_enough(toks: list[Tok], start: int, end: int, latex: str) -> bool:
-    if end <= start:
+def _may_start(p: Parser, i: int) -> bool:
+    """Whether a formula can begin at this word, going by the words before it."""
+    w, nxt, prev, before = p.word(i), p.word(i + 1), p.word(i - 1), p.word(i - 2)
+    if w in _STOP and w not in {"the"} and w not in _ENGLISH_LETTERS:
         return False
-    words = [toks[k].word for k in range(start, end)]
-    n = end - start
-    markers = {
-        "squared", "cubed", "plus", "minus", "times", "over", "equals", "divided",
-        "root", "square", "cube", "sine", "cosine", "tangent", "sin", "cos", "tan",
-        "log", "ln", "delta", "limit", "derivative", "dx", "of", "to",
-    }
-    if n == 1:
-        w = words[0]
-        # standalone variable or number-with-variable: x, 3x, y
-        if w in _ENGLISH_LETTERS or w in _STOP:
+    if w in _ENGLISH_LETTERS and nxt not in {"squared", "cubed", "plus", "minus", "times", "over", "equals",
+                                             "divided", "to", "raised", "is"}:
+        return False
+    if prev in {"sub", "subscript", "base"}:
+        return False
+    if w == "minus" and i == 0 and p.paused:
+        return False      # "f of b, minus f of a" takes it away from what came before the pause
+    if prev in _LABELS and nxt not in {"equals", "squared", "cubed"} and (p.is_letter(i) or p.is_number(i)):
+        return False
+    if p.is_number(i):
+        # The end of a longer number, or of a numbered variable.
+        if p.is_number(i - 1) or p.is_letter(i - 1) or prev in _NUMBER_BEFORE or prev in _GREEK:
             return False
-        if _NUM_VAR.match(w) or w in _GREEK or w in _FUNCS:
-            return True
-        if _LETTER.match(w) and w not in _ENGLISH_LETTERS:
-            return True
+        if w == "one" and nxt in {"is", "equals", "less", "greater"} and prev not in {"", "say", "so", "and", "that"}:
+            return False  # "no one is less than …"
+    if w in set("abcdef") and nxt in {"plus", "minus"} and prev in {"a", "an"}:
+        return False      # "she got an A minus"
+    if w == "minus" and (p.is_letter(i - 1) or p.is_number(i - 1) or (prev == "or" and before == "plus")):
+        return False      # it takes something away from what was not read
+    limits = {"to", "over", "from"}
+    if p.is_letter(i) and nxt == "of" and prev in limits and w not in _FUNCTIONS_AT:
+        return False      # "the integral from a to b of f of x"
+    if prev == "of" and p.word(i - 3) not in limits and (p.is_letter(i - 2) or before in _LETTER_MARKS or before in _FUNCS):
+        return False      # what is inside the brackets of a function that was not read
+    return True
+
+
+def _is_formula(p: Parser, start: int, end: int, latex: str) -> bool:
+    """Whether what was read as a formula is one, and not everyday words that can be read that way."""
+    toks = p.toks[start:end]
+    words = [t.word for t in toks]
+    first, nxt = toks[0], p.word(end)
+    small = first.said == first.word
+    prev = p.word(start - 1)
+    if len(toks) == 1:
+        if _NUM_VAR.match(first.word):
+            return small and first.word[-1] in _AFTER_NUMBER
+        if _is_letter(first):
+            return small and first.word not in _ENGLISH_LETTERS and (first.word in _AFTER_NUMBER or not p.is_number(start - 1))
+        return first.word in _GREEK and first.word not in _GREEK_WORDS
+    if first.said == "I" and "=" not in latex and "^" not in latex:
+        return False      # "my wife and I plus two kids"
+    if nxt == "factorial" or (words[-1] == "pi" and nxt in _PI_NOUNS):
+        return False      # "one over n factorial", "two pi bonds"
+    if words[0] in _FUNCS and prev.endswith(("'s", "\u2019s")):
+        return False      # "the captain's log of 1805"
+    if len(toks) == 3 and words[1] == "over" and _CHOICES & {prev, p.word(start - 2), p.word(start - 3)}:
         return False
-    if any(w in markers or w in _FUNCS or w in _GREEK or w in {
-        "equal", "less", "greater", "absolute", "negative", "raised", "all",
-    } for w in words):
-        return True
-    if any(op in latex for op in (r"\frac", r"\sqrt", r"\Delta", "^", "=", "<", ">", r"\leq", r"\geq", "|")):
-        return True
-    if "(" in latex:
-        return True
-    return n >= 2 and all(_atom_latex(toks[k]) or toks[k].word in {"times", "plus"} for k in range(start, end))
+    numbers = [_is_plain_number(t) for t in toks]
+    letters = [_is_letter(t) for t in toks]
+    greek = [w in _GREEK for w in words]
+    if all(a or b for a, b in zip(letters, greek)):
+        if words[0] == "delta":
+            return len(toks) == 2 and letters[1]
+        return any(letters) and all(t.said == t.word for t in toks) and not (_GREEK_WORDS - {"pi"}) & set(words)
+    if numbers[0] and all(a or b for a, b in zip(letters[1:], greek[1:])):
+        return first.word != "one" and all(t.said == t.word and (t.word in _AFTER_NUMBER or t.word == "pi") for t in toks[1:])
+    if letters[0] and words[1] == "of":
+        if first.word == "u" and "=" not in latex:
+            return False  # "U of T"
+        if len(toks) == 3 and letters[2] and not small and toks[2].said != toks[2].word:
+            return first.word in {"f", "g", "h", "p"}
+        if len(toks) == 3 and numbers[2]:
+            return first.word in _FUNCTION_LETTERS and prev not in {"a", "an"}  # "a p of 0.03" is its value
+    counted = not any(letters) and not any(greek) and not any(_NUM_VAR.match(w) for w in words)
+    plain = "^" not in latex and r"\sqrt" not in latex and end < p.n and nxt not in _GOES_ON
+    if counted and (nxt in _UNITS or plain) and ({"over", "times"} | set(_FUNCS)) & set(words):
+        return False      # "we did 3 over 2 weeks", "log three entries", "the sin of one man"
+    if nxt in _UNITS and first.word == "a" and numbers[-1]:
+        return False      # "a minus five degree day"
+    than = {"less", "greater", "than", "or", "equal", "to"}
+    if {"less", "greater"} & set(words) and "is" not in words and all(n or w in than for n, w in zip(numbers, words)):
+        return False      # "five less than ten"
+    if prev in {"over", "times", "by", "minus"} and ({"plus", "minus"} & set(words) or set(latex) & set("=<>")
+                                                     or r"\leq" in latex or r"\geq" in latex):
+        return False      # it divides by, or takes away, the first of them only
+    return True
 
 
 def find_spans(text: str) -> list[Span]:
     toks = tokenize(text)
-    p = Parser(toks)
+    spans: list[Span] = []
+    at = 0
+    for i, tok in enumerate(toks):
+        if tok.punct or i + 1 == len(toks):  # a formula ends at the latest where the speaker paused
+            spans += [Span(at + s.start, at + s.end, s.latex) for s in _spans_in(toks[at:i + 1], at > 0)]
+            at = i + 1
+    return spans
+
+
+def _made_of(p: Parser, i: int) -> bool:
+    """A formula here ends before the equals sign: "the rank of A equals 2", "log base 2 of 8 equals 3"."""
+    if p.word(i - 1) != "of":
+        return False
+    return p.word(i - 2) in _MADE_OF or p.word(i - 3) == "base" or p.word(i - 4) == "respect"
+
+
+def _event_goes_on(p: Parser, k: int) -> bool:
+    """The brackets of a probability were not closed before this word: "P of A given B", "P of A and B"."""
+    w = p.word(k)
+    if w == "given":
+        return any(p.word(m) in _EVENTS and p.word(m + 1) == "of" for m in range(max(k - 6, 0), k - 1))
+    return (w in {"and", "or", "intersect", "union"} and p.is_letter(k - 1) and p.word(k - 2) == "of"
+            and p.word(k - 3) in _EVENTS and p.is_letter(k + 1) and p.word(k + 2) != "of")
+
+
+def _breaks_off(p: Parser, k: int) -> bool:
+    """What is multiplied here has a mark or a number that was not read: "4 pi epsilon 0"."""
+    left, w = p.word(k - 1), p.word(k)
+    return ((p.is_letter(k) and w not in _ENGLISH_LETTERS or w in _GREEK) and p.is_marked(k)
+            and (p.is_letter(k - 1) or p.is_number(k - 1) or bool(_NUM_VAR.match(left)) or left in _GREEK))
+
+
+def _spans_in(toks: list[Tok], paused: bool) -> list[Span]:
+    p = Parser(toks, paused)
     spans: list[Span] = []
     i = 0
-    while i < len(toks):
-        # Don't start math on a stop-word, except "the limit", "square root", "d by dx"
-        w = toks[i].word
-        nxt = toks[i + 1].word if i + 1 < len(toks) else ""
-        start_ok = (
-            w not in _STOP
-            or w in {"square", "the", "d", "limit", "absolute"}
-            or w in _FUNCS
-            or (w in _ENGLISH_LETTERS and nxt in {
-                "squared", "cubed", "plus", "minus", "times", "over", "equals",
-                "divided", "to", "raised", "is",
-            })
-        )
-        parsed = None
-        if start_ok:
-            parsed = p.parse_limit(i) or p.parse_expr(i)
-        if parsed:
-            latex, end = parsed
-            # drop trailing punctuation tokens that the parser didn't consume as math;
-            # parser works on words, so end is after the last math token
-            if _math_enough(toks, i, end, latex) and end > i:
-                spans.append(Span(i, end, latex))
-                i = end
-                continue
-        i += 1
-    return _merge_spans(spans)
-
-
-def _merge_spans(spans: list[Span]) -> list[Span]:
-    if not spans:
-        return []
-    out = [spans[0]]
-    for s in spans[1:]:
-        if s.start < out[-1].end:
+    while i < p.n:
+        if p.word(i) not in _STARTERS and not _is_letter(toks[i]) and _atom_latex(toks[i]) is None:
+            i += 1
             continue
-        out.append(s)
-    return out
+        parsed = None
+        if _may_start(p, i):
+            read = p.parse_arith if _made_of(p, i) else p.parse_expr
+            parsed = p.parse_limit(i) or read(i)
+        if parsed and _UNSURE in parsed[0] or _event_goes_on(p, parsed[1] if parsed else i):
+            break  # and the rest of it would be half a formula
+        if parsed and parsed[1] - i > 1 and _breaks_off(p, parsed[1]):
+            break
+        if (not parsed and p.word(i) == "root" and (p.is_number(i + 1) or p.word(i - 1) not in _ONE_ROOT)
+                and p.parse_factor(i + 1)):
+            break  # "root 2 over 2"
+        if parsed and _is_formula(p, i, parsed[1], parsed[0]):
+            spans.append(Span(i, parsed[1], parsed[0]))
+        elif not parsed and p.word(i) in _SUMS and p.word(i + 1) in {"from", "over", "as"}:
+            break
+        i = parsed[1] if parsed else i + 1
+    return spans
 
 
 def apply_spans(text: str, spans: list[Span]) -> str:

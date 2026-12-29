@@ -7,13 +7,13 @@ import CoreGraphics
 import CoreMedia
 import ScreenCaptureKit
 
-/// Microphone recordings stop when the lid closes, because a MacBook cuts the built-in mic
-/// in hardware. System audio is a separate mode: closing the lid does not end it.
+/// A recording from the microphone in a MacBook stops when the lid closes, because that cuts it off in hardware. One from
+/// another microphone goes on, and so does system audio.
 enum RecordSource: String {
     case microphone
     case systemAudio
 
-    var stopsWhenLidCloses: Bool { self == .microphone }
+    func stopsWhenLidCloses(builtIn: Bool) -> Bool { self == .microphone && builtIn }
 }
 
 /// Recording settings from the Audio card in Settings.

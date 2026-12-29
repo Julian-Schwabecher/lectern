@@ -9,7 +9,7 @@ func accuratePlace(cloud: String?, host: String, hostDown: Bool, out: Int) -> St
     return out > 0 ? "\(place), \(out) out" : place
 }
 
-/// Fast drafts only, from More settings…: the night job of this Mac has no hours. drafts_only() in transcribe_meetings.py says the same.
+/// Fast drafts only, from Settings → General: the night job of this Mac has no hours. drafts_only() in transcribe_meetings.py says the same.
 func draftsOnly(host: String) -> Bool { host.isEmpty && nightHours() == "0 0" }
 
 /// Why there is no accurate pass, if there is none: it is switched off, or nobody has chosen a model yet, because the
@@ -116,9 +116,10 @@ final class ActivityPage: NSObject {
 
         if !s.failed.isEmpty || s.remoteJobs.contains(where: \.failed) {
             let failed = CardView()
-            for name in s.failed {
-                failed.add(clickableRow(formRow(name, subtitle: "Moved to Failed", icon: IconTile("exclamationmark.triangle.fill", color: .systemRed),
-                                                accessory: valueLabel("Failed"))) {
+            for item in s.failed {
+                let about = item.reason.isEmpty ? "Moved to Failed" : "Moved to Failed: \(item.reason)"
+                failed.add(clickableRow(formRow(item.name, subtitle: about, icon: IconTile("exclamationmark.triangle.fill", color: .systemRed),
+                                                accessory: item.isImport ? valueLabel("Failed") : owner.retryButton(item.file.lastPathComponent))) {
                     NSWorkspace.shared.open(meetingsDir.appendingPathComponent("Failed"))
                 }, separatorInset: 48)
             }

@@ -193,6 +193,7 @@ extension App {
             if self.isRecording { self.stop() }
             // stop() clears the recorder first, then converts and moves the file.
             if self.tempURL != nil, !timedOut { return }
+            if SoftenedCopies.working > 0, !timedOut { return }
             timer.invalidate()
             self.finishUItestFlow(audio: audio, out: out, sourceSeconds: sourceSeconds,
                                   elapsed: Date().timeIntervalSince(started), className: className)
@@ -384,13 +385,30 @@ extension App {
             case "search":
                 window.uitestSelect(.lectures)
                 window.uitestSearch(arg)
+                window.recordings.uitestFinishSearch()
+                note = window.uitestLectureText()
+            case "start-search":
+                // The steps after it see the list as it is while the lectures are read: nothing here lets the main thread go on.
+                window.uitestSearch(arg)
+                note = window.uitestLectureText()
+            case "finish-search":
+                window.recordings.uitestFinishSearch()
                 note = window.uitestLectureText()
             case "find":
                 if !window.uitestFind(arg) { problems.append("the toolbar has no search field") }
+                window.recordings.uitestFinishSearch()
                 note = window.uitestPageText()
             case "class":
                 if !window.uitestClass(arg) { problems.append("the sidebar has no \(arg.isEmpty ? "All Lectures" : arg)") }
+                window.recordings.uitestFinishSearch()
                 note = window.uitestLectureText()
+            case "class-choose", "class-chosen":
+                // The right-click menu of a class: `class-choose Calculus = Icon > Atom` picks, `class-chosen …` checks the tick.
+                let (cls, line) = uitestPair(arg)
+                let path = line.components(separatedBy: " > ")
+                let ticked = window.uitestClassMenu(cls, path, pick: cmd == "class-choose")
+                if ticked != path.last { problems.append("\(cls)'s menu has \(ticked ?? "nothing") for \(line)") }
+                note = ticked ?? ""
             case "open-lecture":
                 window.uitestSelect(.lectures)
                 window.uitestOpenLecture(row: Int(arg) ?? 0)
@@ -426,6 +444,26 @@ extension App {
             case "wait":
                 let ms = Int(arg) ?? 100
                 RunLoop.current.run(until: Date().addingTimeInterval(Double(ms) / 1000))
+            case "quit-event":
+                // What the Dock sends, and with a reason (`rsdn` for Shut Down…) what macOS sends at the end of the session.
+                let quit = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication),
+                                                  targetDescriptor: .init(processIdentifier: getpid()),
+                                                  returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+                if !arg.isEmpty { quit.setAttribute(.init(typeCode: arg.utf8.reduce(0) { $0 << 8 + OSType($1) }), forKeyword: AEKeyword(kAEQuitReason)) }
+                _ = try? quit.sendEvent(options: .noReply, timeout: 5)
+                RunLoop.current.run(until: Date().addingTimeInterval(20))
+                problems.append("Lectern did not quit")
+            case "quit-soon":
+                // Quits after so many ms, whatever Lectern is waiting for by then: `quit-soon 500`, then `stop`.
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(arg) ?? 100)) { NSApp.terminate(nil) }
+            case "shell":
+                // Something that happens on the disk meanwhile: `shell mv Inbox away`.
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/bin/sh")
+                p.arguments = ["-c", arg]
+                try? p.run()
+                p.waitUntilExit()
+                if p.terminationStatus != 0 { problems.append("exit \(p.terminationStatus)") }
             case "record-menu":
                 // The menu beside Record in the toolbar. The note is what it says.
                 let titles = window.toolbarMenu()
@@ -466,6 +504,7 @@ extension App {
                 // What the 15 s timer does while the window is on screen.
                 window.fillNow(readPipelineStatus())
                 RunLoop.current.run(until: Date().addingTimeInterval(0.06))
+                window.recordings.uitestFinishSearch()
             default:
                 let (said, problem) = uitestControl(cmd, arg, window: window.window, out: out)
                 note = said
@@ -595,7 +634,8 @@ private func uitestPair(_ arg: String) -> (String, String) {
 private func uitestRoots(_ main: NSWindow) -> [NSView] {
     let settings = uitestSettings(main).flatMap { $0.isVisible ? $0 : nil }
     let opened = NSApp.windows.filter { $0 !== main && $0 !== settings && $0.isVisible && $0.styleMask.contains(.titled) }
-    return ([main.attachedSheet] + opened + [settings, main]).compactMap { $0?.contentView }
+    let slot = (main.delegate as? StatusWindow)?.uitestSlot
+    return ([main.attachedSheet] + opened).compactMap { $0?.contentView } + [slot].compactMap { $0 } + [settings, main].compactMap { $0?.contentView }
 }
 
 private func uitestSettings(_ main: NSWindow) -> NSWindow? { (main.delegate as? StatusWindow)?.uitestSettings }
@@ -619,6 +659,22 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         }
     }
     func rows() -> [String] { list(table).filter { !$0.hasPrefix("# ") } }
+    /// The words a search shows in each row of the list, with the bold ones «like this».
+    func found() -> [String] {
+        guard let table else { return [] }
+        return (0..<table.numberOfRows).flatMap { row in
+            uitestViews(table.view(atColumn: 0, row: row, makeIfNecessary: true)).compactMap { view -> String? in
+                guard let text = (view as? NSTextField)?.attributedStringValue, text.length > 0 else { return nil }
+                var said = "", bold = false
+                text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { font, range, _ in
+                    let strong = (font as? NSFont) == NSFont.systemFont(ofSize: 11, weight: .bold)
+                    said += (strong ? "«" : "") + text.attributedSubstring(from: range).string + (strong ? "»" : "")
+                    bold = bold || strong
+                }
+                return bold ? said : nil
+            }
+        }
+    }
     /// "Use #3" is the third button called Use, from the top.
     func button(_ asked: String) -> NSButton? {
         var name = asked, nth = 1
@@ -651,7 +707,22 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
     /// The window in front. The sidebar is left out: it says the same beside every page.
     func text() -> String { uitestTexts(uitestRoots(window).first, without: sidebar).joined(separator: "\n") }
 
+    /// The open lecture's line at the top edge of the page. Empty while its start is there.
+    func readerTop() -> String {
+        guard let reader = views.lazy.compactMap({ $0 as? TranscriptTextView }).first, let top = reader.topLine() else { return "" }
+        let text = reader.string as NSString
+        return text.substring(from: top.at).components(separatedBy: .newlines).first.map { String($0.prefix(60)) } ?? ""
+    }
+
     switch cmd {
+    case "scroll-reader":
+        guard let reader = views.lazy.compactMap({ $0 as? TranscriptTextView }).first else { return ("", "no lecture is open") }
+        let at = (reader.string as NSString).range(of: arg)
+        guard at.location != NSNotFound else { return ("", "the open lecture does not say \(arg)") }
+        reader.keep((at.location, 0), rewrapped: true)
+        reader.onScroll()   // as the wheel does: playback no longer moves the page
+        settle()
+        return (readerTop(), nil)
     case "click":
         // A class in the week, by the start of what VoiceOver says: "Calculus, Monday 10:00".
         if button(arg) == nil, let block = views.lazy.compactMap({ $0 as? SlotBlock }).first(where: { $0.accessibilityLabel()?.hasPrefix(arg) == true }) {
@@ -827,7 +898,8 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         let roots = uitestRoots(window), card = status?.uitestCard
         let windows = roots.map { ["title": $0.window?.title ?? "", "text": uitestTexts($0, without: sidebar + [card].compactMap { $0 }).joined(separator: "\n")] }
         writeJSON(["windows": windows, "sidebar": list(status?.uitestSidebar), "card": uitestTexts(card).joined(separator: "\n"),
-                   "reader": views.lazy.compactMap { $0 as? NSTextView }.first?.string ?? "", "rows": rows(), "list": list(table),
+                   "reader": views.lazy.compactMap { $0 as? NSTextView }.first?.string ?? "", "rows": rows(), "list": list(table), "found": found(),
+                   "readerTop": readerTop(), "playing": status?.uitestPlaying() ?? false, "player": status?.uitestPlayerTime() ?? -1,
                    "dialogs": uitestDialogs, "controls": uitestControls(uitestViews(roots.first))],
                   to: out.appendingPathComponent("\(arg.isEmpty ? "dump" : arg).dump.json"))
         return ("", nil)

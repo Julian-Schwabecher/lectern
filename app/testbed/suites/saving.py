@@ -14,7 +14,7 @@ from suites.nightly import ANSWER, LONG, NEWEST, NIGHT, NOTES_ON, STEM, accurate
 # ("failed") or from there on ("full"), or may not do that one and the next, nor that one when it tries again ("refused").
 # After each it looks at what is there, runs the command again, and looks again. After a stop that next run is stopped as well.
 SWEEP = r'''
-import errno, re, shutil, signal, time
+import errno, glob, hashlib, re, shutil, signal, time
 import transcribe_meetings as tm
 how, start, given, command = sys.argv[1], Path(sys.argv[2]), json.loads(sys.argv[3]), sys.argv[4:]
 folders, (part, parts) = [Path(p) for p in given["folders"]], given["part"]
@@ -78,6 +78,9 @@ def go(args, stop=0):
 def tell(path):
     """What is in a file, without what differs from run to run."""
     raw = path.read_bytes()
+    if path.parent.name == "meeting-transcriber-copied":   # digests, which have the time in them: whether each is of the copy that is there
+        return {name: any(hashlib.sha1(p.read_bytes()).hexdigest() == said for p in (start.parent / "school").rglob(glob.escape(name)))
+                for name, said in json.loads(raw).items()}
     if path.suffix not in (".json", ".md"):
         return len(raw) if path.suffix in (".m4a", ".wav") else raw.decode(errors="replace")
     text = raw.decode(errors="replace")
@@ -99,7 +102,7 @@ def unlike(now, want):
 
 def tree():
     return {str(p.relative_to(f.parent)): tell(p) for f in folders for p in sorted(f.rglob("*"))
-            if p.is_file() and not re.search(r"\.(lock|status|ran|job|asked)$|^meeting-transcriber\.ready$|^\.DS_Store$|notes\.failed$|-tries\.json$|^index\.json$|^\.(index\.json|meeting-transcriber[a-z.-]*)\.\d+$", p.name)}
+            if p.is_file() and not re.search(r"\.(lock|status|ran|job|asked)$|^meeting-transcriber\.ready$|^\.DS_Store$|notes\.failed$|-(tries|lectures)\.json$|^index\.json$|^\.(index\.json|meeting-transcriber[a-z.-]*)\.\d+$", p.name)}
 
 def lectures():
     return sorted(str(j.relative_to(tm.TRANSCRIPTS)) for j, _ in tm.all_lectures())
@@ -193,7 +196,7 @@ def set_aside(box: Box, *how):
     tone(box.inbox / f"{STEM}.m4a", 2)
     box.json(f"meetings/Inbox/{STEM}.marks.json", {"marks": [{"t": 1.0, "label": "this matters"}]})
     box.write(f"meetings/Inbox/{STEM}.m4a.ready", "")
-    same(sorted(sweep(box, *how, env={"MODEL_FAST": "v2", "MODEL_ACCURATE": "off"})["files"])[:3],
+    same([f for f in sweep(box, *how, env={"MODEL_FAST": "v2", "MODEL_ACCURATE": "off"})["files"] if f.startswith("meetings/Failed/")],
          [f"meetings/Failed/{STEM}.{e}" for e in ("m4a", "m4a.ready", "marks.json")], "what is in Failed")
 
 
@@ -415,8 +418,8 @@ t.main()''', env=env, ok=None)
 
 
 # In how many parts, so that no case takes much longer than the others.
-for change, parts in ((new_recording, 3), (finished_overnight, 3), (study_notes, 3), (renamed, 2), (second_recording, 4), (given_a_topic, 4),
-                      (maths, 2), (word_times, 1), (lectures_cut, 1), (redone, 1), (came_back, 1), (from_the_gpu, 4),
+for change, parts in ((new_recording, 4), (finished_overnight, 4), (study_notes, 3), (renamed, 3), (second_recording, 4), (given_a_topic, 4),
+                      (maths, 3), (word_times, 1), (lectures_cut, 1), (redone, 1), (came_back, 1), (from_the_gpu, 4),
                       (set_aside, 1), (slides_matched, 1), (text_imported, 1)):
     hows = ["killed", "failed", "full"]
     if change in (new_recording, finished_overnight, renamed, set_aside):

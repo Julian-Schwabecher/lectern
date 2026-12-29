@@ -22,8 +22,10 @@ struct LibraryRecording {
     let scheduled: Date?
     /// The transcript made from it, when there is one.
     let transcript: URL?
+    /// It could not be transcribed, and lies in Failed.
+    let failed: Bool
 
-    init(url: URL, start: Date?, names: [String], sidecar: [String: String], transcript: URL? = nil) {
+    init(url: URL, start: Date?, names: [String], sidecar: [String: String], transcript: URL? = nil, failed: Bool = false) {
         self.url = url
         self.start = start
         self.names = names
@@ -31,6 +33,7 @@ struct LibraryRecording {
         starts = [start, recordingStart(fromName: url.lastPathComponent)].compactMap { $0 }
         scheduled = sidecar["scheduled_start"].flatMap(parseFlexibleDate)
         self.transcript = transcript
+        self.failed = failed
     }
 
     /// Saved by plain Record outside any class: "2026-11-04 13.57 Meeting". It says nothing about the class.
@@ -54,18 +57,18 @@ struct ActiveLecture {
 }
 
 func startOfMonth(_ date: Date) -> Date {
-    let cal = Calendar.current
+    let cal = localCalendar
     return cal.date(from: cal.dateComponents([.year, .month], from: date)) ?? cal.startOfDay(for: date)
 }
 
 /// First day of the previous calendar month. The month view can page back that far.
 func missedLookbackStart(_ now: Date) -> Date {
-    Calendar.current.date(byAdding: .month, value: -1, to: startOfMonth(now)) ?? startOfMonth(now)
+    localCalendar.date(byAdding: .month, value: -1, to: startOfMonth(now)) ?? startOfMonth(now)
 }
 
 /// Days from the lookback start through `now`, for the calendar read that already runs.
 func missedLookbackDayCount(_ now: Date = Date()) -> Int {
-    let days = Calendar.current.dateComponents([.day], from: missedLookbackStart(now), to: Calendar.current.startOfDay(for: now)).day ?? 31
+    let days = localCalendar.dateComponents([.day], from: missedLookbackStart(now), to: localCalendar.startOfDay(for: now)).day ?? 31
     return max(1, days)
 }
 
@@ -97,13 +100,13 @@ func slotForRecording(named name: String, in slots: [ClassSlot], now: Date = Dat
         let dt = now.timeIntervalSince($0.start)
         return dt >= -missedMatchLead && dt < 2 * 3600
     }
-    return close.max { $0.start < $1.start } ?? own.filter { Calendar.current.isDate($0.start, inSameDayAs: now) }
+    return close.max { $0.start < $1.start } ?? own.filter { localCalendar.isDate($0.start, inSameDayAs: now) }
         .min { abs($0.start.timeIntervalSince(now)) < abs($1.start.timeIntervalSince(now)) }
 }
 
 /// Whether a choice made by hand on Today still counts. It ends with the day, with its own class, and when another class starts.
 func pickHolds(_ name: String, since picked: Date, slots: [ClassSlot], now: Date = Date()) -> Bool {
-    guard Calendar.current.isDate(picked, inSameDayAs: now) else { return false }
+    guard localCalendar.isDate(picked, inSameDayAs: now) else { return false }
     return !slots.contains { slot in
         let turn = slot.className == name ? slotClose(slot) : slot.start
         return turn > picked && turn <= now
@@ -346,8 +349,7 @@ private func readTranscript(_ url: URL, folder: String) -> ReadTranscript? {
     let kept = readTranscripts[url.path]
     readTranscriptsLock.unlock()
     if let kept, kept.modified == modified, kept.size == size { return kept }
-    guard let data = try? Data(contentsOf: url),
-          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+    guard let obj = lectureFields(url) else { return nil }   // the Lectures list has read it, or will
     let read = ReadTranscript(modified: modified, size: size, names: namesFromJSON(obj, folder: folder),
                               sidecar: sidecarFromJSON(obj),
                               started: (obj["started_at"] as? String).flatMap(parseFlexibleDate),
@@ -388,7 +390,7 @@ func libraryRecordings(root: URL = meetingsDir) -> [LibraryRecording] {
             if parent != name { names.append(parent) }
             names.append(url.deletingPathExtension().lastPathComponent)
             let start = sidecar["scheduled_start"].flatMap(parseFlexibleDate) ?? recordingStart(fromName: url.lastPathComponent)
-            add(LibraryRecording(url: url, start: start, names: names, sidecar: sidecar))
+            add(LibraryRecording(url: url, start: start, names: names, sidecar: sidecar, failed: name == "Failed"))
         }
     }
     let transcripts = root.appendingPathComponent("Transcripts"), real = root.resolvingSymlinksInPath()
@@ -444,6 +446,8 @@ struct ClassScan: Equatable {
     var recorded: Set<String> = []
     /// The transcript of each class that has one, by the key of its slot.
     var transcripts: [String: URL] = [:]
+    /// The file of each class whose recordings are all in Failed, by the key of its slot.
+    var failed: [String: String] = [:]
     /// Every class it looked for. Until a class is in here, nothing is known about its recording.
     var looked: Set<String> = []
 }
@@ -452,27 +456,29 @@ func scanClasses(timetable: [ClassSlot], recordings: [LibraryRecording], now: Da
                  since: Date? = nil, folderSince: Date? = nil, active: ActiveLecture? = nil, dir: URL = vocabDir) -> ClassScan {
     let matched = matchClasses(timetable: timetable, recordings: recordings, dir: dir)
     let floor = since.map { first in
-        Calendar.current.startOfDay(for: ([first] + recordings.compactMap(\.start)).min() ?? first)
+        localCalendar.startOfDay(for: ([first] + recordings.compactMap(\.start)).min() ?? first)
     }
-    let missed = matched.filter { slot, recorded, wanted, _ in
+    let missed = matched.filter { slot, recorded, wanted, _, _ in
         guard !recorded, slotEnded(slot, now: now), inMissedLookback(slot, now: now) else { return false }
         if let floor, slot.start < floor { return false }
         if let folderSince, folderSince <= now, slot.start < folderSince { return false }
         return !activeRecordingCovers(active, slot: slot, wanted: wanted)
     }.map(\.slot)
     var scan = ClassScan(missed: missed)
-    for (slot, recorded, _, transcript) in matched {
+    for (slot, recorded, _, transcript, failed) in matched {
         let key = slot.key
         if recorded || slotEnded(slot, now: now) { scan.looked.insert(key) }   // a class still ahead is looked up once it is over
         if recorded { scan.recorded.insert(key) }
         scan.transcripts[key] = transcript
+        scan.failed[key] = failed
     }
     return scan
 }
 
-/// Every slot, whether a recording covers it, the names that mean its class, and the transcript of that recording.
+/// Every slot, whether a recording covers it, the names that mean its class, the transcript of that recording, and its
+/// file when it failed.
 func matchClasses(timetable: [ClassSlot], recordings: [LibraryRecording],
-                  dir: URL = vocabDir) -> [(slot: ClassSlot, recorded: Bool, wanted: [String], transcript: URL?)] {
+                  dir: URL = vocabDir) -> [(slot: ClassSlot, recorded: Bool, wanted: [String], transcript: URL?, failed: String?)] {
     let slots = mergedSlots(timetable)
     guard !slots.isEmpty else { return [] }
     var names: [String: [String]] = [:]
@@ -495,23 +501,25 @@ func matchClasses(timetable: [ClassSlot], recordings: [LibraryRecording],
         let best = found[i].filter { $0.transcript != nil }.min {
             (gap($0), $0.url.lastPathComponent) < (gap($1), $1.url.lastPathComponent)
         }
-        return (slots[i], !found[i].isEmpty, wanted[i], best?.transcript)
+        // One that waits or was transcribed says more about the class than another try at it that failed.
+        let failed = found[i].allSatisfy(\.failed) ? found[i].map(\.url.lastPathComponent).min() : nil
+        return (slots[i], !found[i].isEmpty, wanted[i], best?.transcript, failed)
     }
 }
 
 /// Reconstruct this calendar month and the previous one from an uploaded timetable.
-/// `parseUploadedSchedule` keeps 14 days from its start, so the range is read in 14-day steps.
-func uploadedPastSlots(_ text: String, now: Date, nicknames: [Nickname], classes: [String: String],
+/// `parseUpload` keeps 14 days from its start, so the range is read in 14-day steps.
+func uploadedPastSlots(_ text: UploadedText, now: Date, nicknames: [Nickname], classes: [String: String],
                        until lastDay: Date? = nil, since firstDay: Date? = nil, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
-    let cal = Calendar.current
+    let cal = localCalendar
     var cursor = missedLookbackStart(now)
     var all: [ClassSlot] = []
     while cursor < now {
-        all += parseUploadedSchedule(text, from: cursor, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
+        all += parseUpload(text, from: cursor, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
         guard let next = cal.date(byAdding: .day, value: 14, to: cursor) else { break }
         cursor = next
     }
-    all += parseUploadedSchedule(text, from: now, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
+    all += parseUpload(text, from: now, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
     return mergedSlots(all).filter { slotEnded($0, now: now) && inMissedLookback($0, now: now) }
 }
 

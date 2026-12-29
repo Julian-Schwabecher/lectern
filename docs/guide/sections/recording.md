@@ -35,9 +35,15 @@ While either mode is recording, the menu bar icon turns into a red dot with the 
 
 The menu has no status line. A message that needs seeing, such as an unsaved recording, no microphone access, no permission to record system audio, a failed save, Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item that opens the app.
 
-**Settings → General → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open **Customize menu…** to edit which commands the menu offers. **Stop & save** stays on the recording menu even if every other item is off. If **Open Lectern** is off the menu, the Dock icon and the app window still open Lectern. The rest of those choices are on [Settings](settings.html).
+**Settings → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open **Customize menu…** to edit which commands the menu offers. **Stop & save** stays on the recording menu even if every other item is off. If **Open Lectern** is off the menu, the Dock icon and the app window still open Lectern. The rest of those choices are on [Settings](settings.html).
 
 Lectern never starts a recording on its own. The Mac will not idle-sleep while a recording is running.
+
+Quitting Lectern, logging out, restarting or shutting down while a recording is running saves it first, with its marks and class. At the end of a session there is no time to convert the sound, so the recording is then a larger `.caf`. If your recordings folder is on another disk, it is saved when Lectern opens again.
+
+### Room on the disk
+
+While it records, Lectern needs about 0.4 GB an hour on the startup disk. **Today** says how much still fits when that is less than the rest of the class, or two hours, and a quarter of an hour more. With less than 20 minutes left, the menu bar shows `⚠ 18 min left` beside the time, and the warning stays on **Today** and in the menu until there is room again.
 
 ## Microphone recording
 
@@ -49,7 +55,7 @@ The menu under the class on **Today** names the microphone Lectern will use, and
 
 A microphone recording is written as a `.caf` while the class is going, so the live draft can read it. **Stop & save** converts it to `.m4a` and moves it into the Inbox.
 
-Keep the lid open for a microphone recording of a class in the room. Closing the lid ends that recording; see [Audio input and the lid](#audio-input-and-the-lid).
+Keep the lid open when this Mac's own microphone records. Closing the lid ends that recording; see [Audio input and the lid](#audio-input-and-the-lid).
 
 ## System audio
 
@@ -89,18 +95,34 @@ A microphone recording uses the input chosen on **Today** or in **Settings → R
 
 **Automatic** picks the input: this Mac's built-in microphone when AirPods or another headset is connected, so a class in the room is captured, or a USB or Thunderbolt desk mic when one is plugged in. A named input is used until it is unplugged. AirPods stay the system default for playback and for other apps.
 
-Closing the lid always ends a microphone recording. A MacBook disconnects its built-in mic in hardware when the lid closes, so anything recorded after that would be digital silence. Lectern checks the lid once a second while the microphone is recording and, when it closes, stops and saves to the Inbox exactly as **Stop & save** would.
+A MacBook disconnects its built-in microphone in hardware when the lid closes, so anything recorded after that would be digital silence. Lectern checks the lid once a second while that microphone is recording and, when it closes, stops and saves to the Inbox exactly as **Stop & save** would. With the lid closed, a recording from the built-in microphone does not start: Lectern says `The lid is closed, and that switches off this Mac's own microphone.`
 
-Two further guards apply to either mode:
+A USB or Thunderbolt microphone works with the lid closed, and so does system audio. Lectern goes on recording for as long as the Mac stays awake, which it normally does with a display and power connected.
 
-- If the Mac goes to sleep for any other reason, the recording is stopped and saved first.
-- After 10 seconds of absolute silence (muted or wrong microphone, closed lid, or nothing playing in the chosen app) Lectern shows a silent warning. For a microphone recording the status text says `No audio is reaching the mic: is the lid closed or the input muted?`. Silent spans are still written into the capture sidecar. There is no alert sound.
+These guards apply to either mode:
+
+- If the Mac goes to sleep, for example because its lid is closed with no display connected, the recording is stopped and saved first.
+- When the lid, sleep or an unplugged microphone ended a recording and its class is still on, Lectern asks at the top right of the screen to record the rest once you are back at the Mac. **Record** saves it under the same class, as a second recording. **Not now** ends the question.
+- After 10 seconds of absolute silence (muted or wrong microphone, or nothing playing in the chosen app) Lectern shows a silent warning. For a microphone recording the status text says `No audio is reaching the mic: is the lid closed or the input muted?`. When the microphone has stopped delivering anything at all, it says `No audio is coming from …`. Silent spans are still written into the capture sidecar. There is no alert sound.
+- When the microphone is unplugged, the recording is stopped and saved, and the status says `Microphone stopped: … was disconnected.`
 
 ### Microphone mode
 
 macOS has a microphone mode for each app: Standard, Wide Spectrum, or Voice Isolation. Voice Isolation is made for calls: it keeps the voice nearest to the Mac and filters out everything else. In a class that can remove the lecturer, who is across the room.
 
 When Voice Isolation is on while the microphone records, **Today** and the menu bar say so. Click **Microphone mode…** on **Today**, then pick Standard or Wide Spectrum. **Settings → Recording → Microphone mode** shows the mode and opens the same choice. Lectern cannot pick it for you, and on some versions of macOS the choice is only there while something records.
+
+### Your own typing
+
+If you take notes on the Mac that records, the microphone hears every key. **Settings → Recording → Soften my typing** turns those clicks down in a second copy of the recording, made after Stop. It is off by default and works for recordings made while it is on, from the microphone only.
+
+**Play** then uses the softened copy. The menu under the playback speed has **Soften My Typing**, which switches to the recording as it was and back.
+
+- Lectern notes when a key goes down or up. macOS does not tell it which key, and no permission is needed. The times stay in memory and are gone once the copy is made.
+- A click is turned down only where it is louder than the sound around it. A soft trace can remain, and so can a click that Lectern could not find. Typing on another laptop is not touched.
+- The recording itself is not changed, and transcripts are made from it. [Cleaning the sound](accuracy.html) has made transcripts worse so far, and this way of doing it has not been measured.
+- The copy takes as much room as the recording: about 43 MB an hour at Standard quality. It stays in `~/Library/Application Support/Lectern/Softened/` on this Mac and is not in iCloud. After you delete a recording, Lectern deletes its copy when it next starts. It keeps the copy if there is no other recording left, or if you have changed the recordings folder since; delete the file in `Softened` yourself then.
+- Without a copy, for example on another Mac or when Lectern quit too soon after Stop, the recording plays as it is.
 
 ## Shortcuts
 
@@ -118,7 +140,7 @@ You can also save a QuickTime or Voice Memos recording into the Inbox folder. Co
 
 To transcribe a recording made on another device, copy the file into `Meetings/Inbox`. iPhone and iPad recording is not supported; see [iPhone and iPad](platforms.html).
 
-`5 people`, `5 speakers`, or `5p` in a recording's name tells the speaker labels how many voices to expect.
+`5 people`, `5 speakers`, or `5p` in a recording's name tells the speaker labels how many voices to expect. The date and the start time in a name are not read as a number of people.
 
 For a Discord call, record with the [Craig bot](https://craig.chat). It gives one track per person. Drop the mixed file into the Inbox.
 
@@ -142,7 +164,7 @@ Press **Ctrl-C** or **q** to stop and save. Closing the window does the same. If
 
 **Stop & save** writes an `.m4a` named with the date, the start time, and the class or recording name, such as `2026-11-04 14.10 Calculus.m4a`. The transcriber picks it up within minutes and writes the draft. After processing, the original moves to `Processed/`. A file that fails moves to `Failed/`, and you get a macOS notification either way.
 
-**Activity** lists what is processing now, what is waiting in the Inbox or for the accurate pass, and what failed. While a draft is running, a small card at the top right of the window says so; when the draft is ready, that card offers **Open**.
+**Activity** lists what is processing now, what is waiting in the Inbox or for the accurate pass, and what failed and why. **Try again** beside a failed recording puts it back in the Inbox with everything that belongs to it. While a draft is running, a small card at the top right of the window says so; when the draft is ready, that card offers **Open**.
 
 Read the draft under **All Lectures**, or under its class in the sidebar. See [Transcripts](transcripts.html).
 

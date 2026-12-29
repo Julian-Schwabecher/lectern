@@ -6,7 +6,7 @@
 #   - the app loads its own launchd agents and the watchdog, keeping settings already saved
 # After the app is built, Lectern itself installs its private Python and ffmpeg, and downloads
 # the models it needs. Homebrew and the system Python are left alone.
-# Every choice lives in the app: Set up… (folder, models), More settings… (timing, GPU machine,
+# Every choice lives in the app: Set up… (folder, models), Settings (timing, GPU machine,
 # Claude) and Advanced settings… (tuning). The app also installs the accurate pass's tools (install-accurate.sh)
 # when Set up… asks for them.
 # Re-running it is safe: an agent that exists keeps its settings; only its program paths are refreshed.
@@ -40,7 +40,7 @@ fi
 echo
 echo "Lectern is installed. It is the app in the Dock and the microphone in the menu bar."
 echo "  Set up…              where recordings go, the models, and the 1:30 wake"
-echo "  More settings…       when to transcribe, a GPU machine, Claude, class schedule, word lists"
+echo "  Settings → General   when to transcribe, a GPU machine, Claude, class schedule, word lists"
 echo "  Advanced settings…   speaker labels, sorting thresholds, the watchdog"
 if [[ -n "$MEETINGS_DIR" ]]; then
   echo "  Recordings: $MEETINGS_DIR/Inbox   Log: $LOG"

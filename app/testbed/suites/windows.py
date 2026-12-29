@@ -21,11 +21,11 @@ from threading import Thread
 from bed import REPO, Box, Stuck, alone, case, expect, load_json, same, tone
 from suites.ui import faults, library, untimed
 
-PAGES = ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "Models", "Dictionary", "Integrations"]   # from General on in Settings
+PAGES = ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "Menu bar", "Models", "Dictionary", "Integrations"]   # from General on in Settings
 CATALOG = load_json(REPO / "models.json")
 AGENT = f"com.{getpass.getuser()}.meeting-transcriber"
 PIPELINE_AGENTS = ("", ".nightly", ".watchdog")
-SETTINGS = ("audioQuality", "menuBar", "reminder", "schedule", "micInput", "appIcon")
+SETTINGS = ("audioQuality", "menuBar", "reminder", "schedule", "micInput", "appIcon", "softenTyping")
 
 
 def drive(box: Box, *steps: str, **kw) -> dict[str, dict]:
@@ -172,6 +172,25 @@ def models_use(box: Box):
         same([in_use(dumps[str(i)], "Draft marketplace", "Accurate pass marketplace"),
               in_use(dumps[str(i)], "Accurate pass marketplace", "Cloud clients")], [[name] for name in pair], f"in use after click {i + 1}")
     same(load_json(box.work / "models.json"), {"fast": CATALOG["fast"][-1]["id"], "accurate": "off"}, "models.json")
+
+
+@case("windows", "models-this-mac")
+def models_this_mac(box: Box):
+    "The page starts with the Mac it runs on: its name in one line or two, then its chip, memory and macOS, and who else does a pass."
+    sysctl = lambda key: subprocess.check_output(["/usr/sbin/sysctl", "-n", key], text=True).strip()
+    major, minor = (sysctl("kern.osproductversion") + ".0").split(".")[:2]
+    names = {"14": "Sonoma ", "15": "Sequoia ", "26": "Tahoe ", "27": "Golden Gate "}
+    specs = ["Chip", "Memory", "macOS", sysctl("machdep.cpu.brand_string"), f"{round(int(sysctl('hw.memsize')) / 2**30)} GB",
+             f"{names.get(major, '')}{major}.{minor}"]
+    top = lambda dump: (lines := page(dump))[:lines.index("Recommended for this Mac")]
+    own = top(drive(box, "page Models", "dump")["dump"])
+    same([own[-6:], len(own) in (7, 8), all(own)], [specs, True, True], f"the card of this Mac: {own}")
+    for name, lines in {"MacBook Pro (14-inch, Nov 2023)": ["MacBook Pro", "14-inch, Nov 2023"], "Mac Studio": ["Mac Studio"],
+                        "Apple Virtual Machine 1": ["Apple Virtual Machine 1"], "": ["This Mac"]}.items():
+        same(top(drive(box, "page Models", "dump", env={"LECTERN_TEST_MAC_NAME": name})["dump"]), [*lines, *specs], f"the card of {name!r}")
+    clients(box, accurate="c1")
+    dump = drive(box, "page Models", "choose Draft = Lab (Not checked)", "dump", env={"LECTERN_TEST_MAC_NAME": "Mac Studio"})["dump"]
+    same(top(dump), ["Mac Studio", *specs[:3], "Draft", "Accurate pass", *specs[3:], "On Lab", "On Groq"], "the card with two cloud clients")
 
 
 @case("windows", "models-memory")
@@ -793,33 +812,38 @@ def transfer_sources(box: Box):
 
 
 SHIPPED = {"Show Lectern in the menu bar": "1", "Icon": "Microphone", "Show the red dot while recording": "1",
-           "Show the elapsed time while recording": "1", "Input": "Automatic", "Quality": "Standard (96 kbps)",
+           "Show the elapsed time while recording": "1", "Input": "Automatic", "Quality": "Standard (96 kbps)", "Soften my typing": "0",
            "Ask to record on this Mac when a class starts": "1", "Ask": "10 min after it starts"}
 CHANGED = {"Show Lectern in the menu bar": "0", "Icon": "Waveform (off)", "Show the red dot while recording": "0 (off)",
-           "Show the elapsed time while recording": "0 (off)", "Input": "Automatic", "Quality": "Compact (64 kbps)",
+           "Show the elapsed time while recording": "0 (off)", "Input": "Automatic", "Quality": "Compact (64 kbps)", "Soften my typing": "1",
            "Ask to record on this Mac when a class starts": "0", "Ask": "at the start (off)"}
-CHANGE = ["page Recording", "choose Quality = Compact (64 kbps)", "choose Ask = at the start",
-          "switch Ask to record on this Mac when a class starts = off", "page General", "choose Icon = Waveform",
+# Transcription, Claude and Classes on General. They cannot be changed before Set up… is finished.
+FROM_SETUP = {"Draft": "Soon after a recording", "Accurate pass": "This Mac", "When this Mac is asleep": "Don't wake it",
+              "Sort recordings with Claude Haiku": "0", "Write study notes": "0", "Class times": "Calendar or timetable"}
+NOT_YET = {row: f"{value} (off)" for row, value in FROM_SETUP.items()}
+CHANGE = ["page Recording", "choose Quality = Compact (64 kbps)", "switch Soften my typing = on", "choose Ask = at the start",
+          "switch Ask to record on this Mac when a class starts = off", "page General", "click Amber", "click Teal",
+          "page Menu bar", "choose Icon = Waveform",
           "switch Show the red dot while recording = off", "switch Show the elapsed time while recording = off",
-          "switch Show Lectern in the menu bar = off", "click Amber", "click Teal"]
-CHOICES = ["page General", "dump General", "page Recording", "dump Recording"]
+          "switch Show Lectern in the menu bar = off"]
+CHOICES = [s for name in ("General", "Recording", "Menu bar") for s in (f"page {name}", f"dump {name}")]
 
 
 def choices(dumps: dict[str, dict]) -> dict[str, str]:
-    """The switches and menus of General and Recording, after the steps in CHOICES."""
-    return {**controls(dumps["General"], "NSPopUpButton", "NSSwitch"), **controls(dumps["Recording"], "NSPopUpButton", "NSSwitch")}
+    """The switches and menus of General, Recording and Menu bar, after the steps in CHOICES."""
+    return {row: value for name in ("General", "Recording", "Menu bar") for row, value in controls(dumps[name], "NSPopUpButton", "NSSwitch").items()}
 
 
 @case("windows", "settings-kept")
 def settings_kept(box: Box):
     "Every switch and menu in Settings is saved as it is changed and shown again after a restart; what it turns off is greyed out."
-    same(choices(drive(box, *CHOICES)), SHIPPED, "Settings on a new Mac")
+    same(choices(drive(box, *CHOICES)), {**SHIPPED, **NOT_YET}, "Settings on a new Mac")
     drive(box, *CHANGE)
     dumps = drive(box, *CHOICES)
-    same(choices(dumps), CHANGED, "Settings after a restart")
+    same(choices(dumps), {**CHANGED, **NOT_YET}, "Settings after a restart")
     same(page(dumps["General"], "App icon")[0], "Teal", "the app icon")
     same(saved_settings(box), {"audioQuality": "compact", "menuBarDotOn": False, "menuBarIcon": "waveform", "menuBarOn": False,
-                               "menuBarTimeOn": False, "reminderMinutes": 0, "reminderOn": False, "appIconColour": "teal"}, "preferences")
+                               "menuBarTimeOn": False, "reminderMinutes": 0, "reminderOn": False, "softenTyping": True, "appIconColour": "teal"}, "preferences")
     same(box.files(box.work), ["models.json"], "Lectern's own files")
 
 
@@ -836,18 +860,18 @@ def menus(dump: dict) -> list[list[str]]:
 @case("windows", "menu-editor")
 def menu_editor(box: Box):
     "A command taken off the menu leaves both menus, can be put back, and stays so after a restart; Stop & save cannot be taken off."
-    dumps = drive(box, "page General", "click Customize menu…", "dump all", "click Record", "click Open Lectern", "dump fewer", "click Done",
+    dumps = drive(box, "page Menu bar", "click Customize menu…", "dump all", "click Record", "click Open Lectern", "dump fewer", "click Done",
                   "dump closed")
     same(menus(dumps["all"]), [["Every button is on the menu."], IDLE, WHILE], "the menus at first")
     fewer = [["Record", "Open Lectern"], [s for s in IDLE if s not in ("Record", "Open Lectern")], [s for s in WHILE if s != "Open Lectern"]]
     same(menus(dumps["fewer"]), fewer, "the menus without Record and Open Lectern")
-    same(page(dumps["closed"])[:2], ["Menu bar", "Show Lectern in the menu bar"], "the page after Done")
-    again = drive(box, "page General", "click Customize menu…", "dump")["dump"]
+    same(page(dumps["closed"])[0], "Show Lectern in the menu bar", "the page after Done")
+    again = drive(box, "page Menu bar", "click Customize menu…", "dump")["dump"]
     same(menus(again), fewer, "the menus after a restart")
     removable = [c["row"] for c in again["controls"] if c["name"] == "Remove"]
     same(removable, fewer[1] + [s for s in fewer[2] if s != "Stop & save"], "commands that can be taken off")
-    drive(box, "page General", "click Customize menu…", "click Deadline")
-    last = menus(drive(box, "page General", "click Customize menu…", "dump")["dump"])
+    drive(box, "page Menu bar", "click Customize menu…", "click Deadline")
+    last = menus(drive(box, "page Menu bar", "click Customize menu…", "dump")["dump"])
     same(last, [["Record", "Deadline", "Open Lectern"], fewer[1], [s for s in fewer[2] if s != "Deadline"]], "the menus without one of the marks")
 
 
@@ -876,7 +900,7 @@ def advanced_refused(box: Box):
                   "click Advanced settings…", "dump again")
     same([next(s for s in page(dumps[n]) if s.endswith("please.")) for n in ("word", "negative", "number")],
          [f"{settle}: a whole number, please."] * 2 + ["Word list match (0–1): a number, please."], "messages")
-    same(page(dumps["closed"])[:2], ["Menu bar", "Show Lectern in the menu bar"], "the page after Cancel")
+    same(page(dumps["closed"])[:2], ["App icon", "Amber"], "the page after Cancel")
     same({k: v for k, v in controls(dumps["again"], "NSTextField").items() if v}, {}, "fields after Cancel")
     same({n: (box.root / n).read_bytes() for n in before}, before, "Lectern's files and agents")
 
@@ -900,7 +924,7 @@ def advanced_saved(box: Box):
     same([agent(box, name) for name in PIPELINE_AGENTS], [{}, {}, {}], "the agents after Use defaults")
 
 
-# ---------------------------------------------------------------- Set up…, More settings…, the walkthrough
+# ---------------------------------------------------------------- Set up…, the choices on General, the walkthrough
 
 
 def configured(box: Box) -> dict:
@@ -913,48 +937,57 @@ def configured(box: Box) -> dict:
 # Where to save, then the model and whether to wake at night.
 SET_UP = ["page General", "click Set up…", "click Continue", "click Save"]
 WAKE = "Would you like this Mac to wake at 1:30 am?"
+SORT, STUDY = "Sort recordings with Claude Haiku", "Write study notes"
 SMALL = CATALOG["levels"][0]
 NANO = next(m["name"] for m in CATALOG["accurate"] if m["id"] == SMALL["accurate"])
 
 
 @case("windows", "setup-unchanged")
 def setup_unchanged(box: Box):
-    "Going through Set up… and More settings… without touching anything changes nothing, whatever was chosen before."
+    "Going through Set up… and looking at the choices on General without touching anything changes nothing, whatever was chosen before."
     install_agents(box, CLASSIFIER="haiku", NOTES="1", SETTLE_SECONDS="30", ONLY_ON_AC="1", TRANSCRIBE_WHEN="plugged", NIGHT_START="1",
                    NIGHT_END="7", ACCURATE_HOST="me@gpu")
     set_up(box, when="plugged", host="me@gpu", claudeSort=True, claudeNotes=True, advanced={"SETTLE_SECONDS": "30"}, fastModel="v2",
            accurateModel="qwen06", schedule="none")
     box.json("work/models.json", {"fast": "v2", "accurate": "qwen06"})
     drive(box, "page Recording", "switch Ask to record on this Mac when a class starts = off")
-    before = configured(box)
-    dumps = drive(box, "page General", "click Set up…", "click Cancel", "dump closed", "click More settings…", "click Cancel")
-    same(page(dumps["closed"])[:2], ["Menu bar", "Show Lectern in the menu bar"], "the page after Cancel")
-    same(configured(box), before, "settings after Cancel")
+    before, setup = configured(box), load_json(box.work / "setup.json")
+    dumps = drive(box, "page General", "click Set up…", "click Cancel", "dump closed", "chosen Draft = Only when plugged in",
+                  "chosen Accurate pass = Another machine", f"switched {SORT} = on", f"switched {STUDY} = on", "chosen Class times = No classes",
+                  "choose Draft = Only when plugged in", "choose Accurate pass = Another machine", "choose Class times = No classes")
+    same(page(dumps["closed"])[:2], ["App icon", "Amber"], "the page after Cancel")
+    same(controls(dumps["closed"], "NSTextField")["Accurate pass"], "me@gpu", "the login")
+    same(configured(box), before, "settings after Cancel and the same choices")
+    now = load_json(box.work / "setup.json")   # with what was left out in it, as it ships
+    same({k: now[k] for k in setup if k != "meetingsDir"}, {k: v for k, v in setup.items() if k != "meetingsDir"}, "setup.json")
     drive(box, *SET_UP)
     same(configured(box), before, "settings after Set up…")
-    drive(box, "page General", "click More settings…", *["click Continue"] * (OPENED["More settings…"] - 1), "click Finish")
-    same(configured(box), before, "settings after More settings…")
 
 
 @case("windows", "setup-claude-never-ticked")
 def setup_claude(box: Box):
-    "More settings… shows both Claude boxes empty when Lectern's agents don't mention Claude, and Finish leaves it off."
+    "General shows both Claude switches off when Lectern's agents don't mention Claude, and another choice there does not turn it on."
     install_agents(box)
     set_up(box, when="soon", accurateModel="qwen06", schedule="none")
-    dumps = drive(box, "page General", "click More settings…", *["click Continue"] * (OPENED["More settings…"] - 1), "dump review", "click Finish")
-    expect("Nothing goes to Claude." in page(dumps["review"]), f"the last page: {page(dumps['review'])}")
-    same([{k: agent(box, name).get(k) for k in ("CLASSIFIER", "NOTES")} for name in ("", ".nightly")], [{"CLASSIFIER": "rules", "NOTES": "0"}] * 2, "the agents")
+    drive(box, "page General", f"switched {SORT} = off", f"switched {STUDY} = off", "choose Draft = Only when plugged in", f"switched {SORT} = off",
+          f"switched {STUDY} = off")
+    claude = lambda: [{k: agent(box, name).get(k) for k in ("CLASSIFIER", "NOTES")} for name in ("", ".nightly")]
+    expect(all(a["CLASSIFIER"] != "haiku" and a["NOTES"] != "1" for a in claude()), f"the agents: {claude()}")
+    drive(box, "page General", f"switch {SORT} = on", f"switch {STUDY} = on")
+    same(claude(), [{"CLASSIFIER": "haiku", "NOTES": "1"}] * 2, "the agents with both on")
+    drive(box, "page General", f"switch {SORT} = off", f"switch {STUDY} = off")
+    same(claude(), [{"CLASSIFIER": "rules", "NOTES": "0"}] * 2, "the agents with both off again")
 
 
 @case("windows", "setup-claude-in-one-agent")
 def setup_claude_one_agent(box: Box):
-    "More settings… says that Claude writes study notes when only the overnight agent has it on: that is the one that sends them."
+    "General says that Claude writes study notes when only the overnight agent has it on: that is the one that sends them."
     install_agents(box)
     (box.agents / f"{AGENT}.nightly.plist").write_bytes(
         plistlib.dumps({"Label": AGENT + ".nightly", "EnvironmentVariables": {"MEETINGS_DIR": str(box.meetings), "NOTES": "1"}}))
     set_up(box, when="soon", accurateModel="qwen06", schedule="none")
-    dumps = drive(box, "page General", "click More settings…", *["click Continue"] * (OPENED["More settings…"] - 1), "dump review")
-    expect("Claude writes study notes. Sorting stays on this Mac." in page(dumps["review"]), f"the last page: {page(dumps['review'])}")
+    drive(box, "page General", f"switched {STUDY} = on", f"switched {SORT} = off", f"switch {STUDY} = off")
+    same([agent(box, name).get("NOTES") for name in ("", ".nightly")], ["0", "0"], "study notes in the agents once it is off")
 
 
 @case("windows", "setup-outdated")
@@ -990,28 +1023,78 @@ def setup_keeps_models(box: Box):
 
 @case("windows", "setup-choices")
 def setup_choices(box: Box):
-    "What is picked in the setup windows reaches models.json and the agents once Save or Finish is clicked, not after Cancel."
+    "What is picked in Set up… counts once Save is clicked, not after Cancel. What is picked on General reaches setup.json and the agents at once."
     install_agents(box, CLASSIFIER="rules", NOTES="0")
     set_up(box)
     before = configured(box)
     pick = ["page General", "click Set up…", "click Continue", f"click {NANO}", f"picked {NANO}"]
-    drive(box, *pick, "click Back", "click Cancel", "click More settings…", "click No classes", "click Cancel")
+    drive(box, *pick, "click Back", "click Cancel")
     same(configured(box), before, "settings after Cancel")
     drive(box, *pick, "click Save")
     models = {"fast": SMALL["fast"], "accurate": SMALL["accurate"], "level": SMALL["id"]}
     same(load_json(box.work / "models.json"), models, "models.json")
-    dumps = drive(box, "page General", "click More settings…", "click No classes", "click Continue", "click Continue",
-                  "click Only when plugged in", "click Continue", "click This Mac", "click Continue", "click Fast drafts only", "click Continue",
-                  "click Write study notes", "click Continue", "dump review", "click Finish")
-    same(page(dumps["review"], "Ready", "Back"),
-         [f"Recordings and transcripts go in {before['folder']}.", "Audio from this Mac and files dropped in the Inbox.",
-          f"Draft: {NANO}. Accurate pass: {NANO}.", "No class schedule. Meetings only.", "No word list from course files.",
-          "Lectern is the Dock app. The mic stays in the menu bar.", "Transcribes while this Mac is plugged in.",
-          "No overnight pass on this Mac. Fast drafts only.", "Claude writes study notes. Sorting stays on this Mac."], "the last page")
+    drive(box, "page General", "choose Class times = No classes", "choose Draft = Only when plugged in", "choose When this Mac is asleep = Fast drafts only",
+          "sees No second pass on this Mac.", f"switch {STUDY} = on", "chosen Draft = Only when plugged in", "chosen Class times = No classes")
     claude = {"CLASSIFIER": "rules", "NOTES": "1"}
-    same(configured(box), {"models": models, "folder": before["folder"], "reminder": False, "agents": [
+    after = {"models": models, "folder": before["folder"], "reminder": False, "agents": [
         {**claude, "ONLY_ON_AC": "1", "TRANSCRIBE_WHEN": "plugged"},
-        {**claude, "ACCURATE_HOST": "", "NIGHT_START": "0", "NIGHT_END": "0"}, {"CLASSIFIER": "rules", "NOTES": "0"}]}, "settings after Finish")
+        {**claude, "ACCURATE_HOST": "", "NIGHT_START": "0", "NIGHT_END": "0"}, {"CLASSIFIER": "rules", "NOTES": "0"}]}
+    same(configured(box), after, "settings after the choices")
+    saved = load_json(box.work / "setup.json")
+    same({k: saved.get(k) for k in ("when", "overnight", "schedule", "claudeNotes")},
+         {"when": "plugged", "overnight": "skip", "schedule": "none", "claudeNotes": True}, "setup.json")
+    drive(box, *SET_UP)
+    same(configured(box), after, "settings after Set up… again")
+
+
+@case("windows", "setup-choices-first")
+def setup_choices_first(box: Box):
+    "Before Set up… is finished the choices on General cannot be changed, and the page says why."
+    set_up(box, completed=False)
+    dumps = drive(box, "page General", "sees Finish Set up… below first.", "disabled Add a class", "dump")
+    found = controls(dumps["dump"], "NSPopUpButton", "NSSwitch")
+    same([found[row].endswith("(off)") for row in ("Draft", "Accurate pass", "Class times", SORT, STUDY)], [True] * 5, "which are off")
+
+
+@case("windows", "setup-machine")
+def setup_machine(box: Box):
+    "Another machine counts once its login is one. Until then, and after This Mac, the accurate pass stays here."
+    install_agents(box)
+    set_up(box, accurateModel="qwen06")
+    box.json("work/models.json", {"fast": "v2", "accurate": "qwen06"})
+    host = lambda: agent(box, ".nightly").get("ACCURATE_HOST", "")
+    drive(box, "page General", "choose Accurate pass = Another machine", "sees Type its SSH login", "type name@host = not a login", "sees That is no SSH login yet.")
+    same(host(), "", "the machine after a bad login")
+    drive(box, "page General", "chosen Accurate pass = This Mac", "choose Accurate pass = Another machine", "type name@host = lab@gpu",
+          "sees copied to lab@gpu over SSH", "sees lab@gpu runs the accurate pass whenever a draft is ready.")
+    same([host(), load_json(box.work / "setup.json")["host"]], ["lab@gpu"] * 2, "the machine")
+    drive(box, "page General", "chosen Accurate pass = Another machine", "choose Accurate pass = This Mac")
+    same([host(), load_json(box.work / "setup.json")["host"]], ["", ""], "the machine after This Mac")
+
+
+@case("windows", "setup-asleep")
+def setup_asleep(box: Box):
+    "The wake that is chosen on General is the one Set up… shows, and the other way round."
+    install_agents(box)
+    set_up(box)
+    drive(box, "page General", "choose When this Mac is asleep = Wake it at 1:30", "until 5 This Mac wakes every night.",
+          "click Set up…", "click Continue", f"switched {WAKE} = on", f"switch {WAKE} = off", "click Save", "until 5 App icon",
+          "chosen When this Mac is asleep = Don't wake it")
+    same(load_json(box.work / "setup.json")["overnight"], "leave", "setup.json")
+
+
+@case("windows", "setup-word-lists")
+def setup_word_lists(box: Box):
+    "A word list can be started for a class from General. One that is there stays as it is."
+    install_agents(box)
+    set_up(box)
+    box.write("meetings/Vocab/Calculus.txt", "@match: Calc\nlimit\n")
+    drive(box, "page General", "click Add a class", "disabled Make word lists", "type Class name = Physics", "type Nicknames, e.g. PHYS110 = PHYS110",
+          "enabled Make word lists", "click Make word lists", "wait 800", "refute Make word lists")
+    expect("PHYS110" in (box.meetings / "Vocab/Physics.txt").read_text(), "no nickname in the new list")
+    drive(box, "page General", "click Add a class", "type Class name = Calculus", "click Make word lists", "wait 800", "refute Make word lists",
+          "click Add a class", "click Remove", "refute Make word lists")
+    same((box.meetings / "Vocab/Calculus.txt").read_text(), "@match: Calc\nlimit\n", "the list that was there")
 
 
 @case("windows", "setup-another-folder")
@@ -1094,7 +1177,7 @@ def setup_unfinished(box: Box):
     same((box.work / "models.json").read_text(), models, "models.json after one question")
     dumps = drive(box, "menu", "page General", "click Set up…", "picked This Mac only", "click Continue", "until 5 Which model?", f"click {NANO}",
                   "click Continue", "dump tour", "click Skip tour", "dump closed", "menu")
-    same([page(dumps[n])[0] for n in ("tour", "closed")], ["Add your timetable", "Menu bar"], "the pages after the last question, and after Skip tour")
+    same([page(dumps[n])[0] for n in ("tour", "closed")], ["Add your timetable", "App icon"], "the pages after the last question, and after Skip tour")
     same([line.split(" | ")[0] for line in notes(box, "menu")], ["Finish setting up Lectern…", "●  Record"], "the first line of the menu, before and after")
     setup = load_json(box.work / "setup.json")
     same([setup["completed"], load_json(box.work / "models.json")["accurate"]], [True, SMALL["accurate"]], "setup.json and the overnight model")
@@ -1108,7 +1191,7 @@ def tour(box: Box):
     dumps = drive(box, "page General", "click Rerun onboarding…", "dump 1", *(s for n in range(2, 6) for s in ("click Continue", f"dump {n}")),
                   "click Back", "dump back", "click Continue", "click Done", "dump closed")
     titles = [page(dumps[str(n)])[0] for n in range(1, 6)]
-    same([len(set(titles)), page(dumps["back"])[0] == titles[3], page(dumps["closed"])[0]], [5, True, "Menu bar"],
+    same([len(set(titles)), page(dumps["back"])[0] == titles[3], page(dumps["closed"])[0]], [5, True, "App icon"],
          "scenes, the one Back goes to, and the page after Done")
     same({n: (box.work / n).read_text() for n in box.files(box.work)}, before, "Lectern's own files")
 
@@ -1122,7 +1205,7 @@ def tour_after_not_now(box: Box):
     dumps = drive(box, "page General", "click Rerun onboarding…", "dump 1", *(s for n in range(2, 6) for s in ("click Continue", f"dump {n}")),
                   "sees choose Finish setting up Lectern… in the menu bar", "click Done", "dump closed")
     first, last, closed = (page(dumps[n])[0] for n in ("1", "5", "closed"))
-    same([first, last.endswith("overnight"), closed], ["Add your timetable", True, "Menu bar"], "the first scene, the last one, and the page after Done")
+    same([first, last.endswith("overnight"), closed], ["Add your timetable", True, "App icon"], "the first scene, the last one, and the page after Done")
     same((box.work / "setup.json").read_text(), before, "setup.json")
     drive(box, "page General", "click Rerun onboarding…", "sees Add your timetable", "menu Finish setting up", "sees Where should recordings go?")
 
@@ -1155,7 +1238,7 @@ def factory_reset(box: Box):
                   *CHOICES, "page Models", "page Today")
     same({n: (box.root / n).read_bytes() for n in box.files() if n.startswith(kept)}, before, "recordings, transcripts, word lists and downloads")
     same(box.files(box.work), ["2026-12-01 10.00.caf", "models.json", "setup.json"], "Lectern's own files")
-    same([choices(dumps), page(dumps["General"], "App icon")[0], saved_settings(box)], [SHIPPED, "Amber", {}], "Settings")
+    same([choices(dumps), page(dumps["General"], "App icon")[0], saved_settings(box)], [{**SHIPPED, **FROM_SETUP}, "Amber", {}], "Settings")
     same(load_json(box.root / "naming.json"), {"preset": "current"}, "the naming scheme")
     shipped = {"CLASSIFIER": "rules", "NOTES": "0"}
     same([{k: v for k, v in agent(box, n).items() if k in keys} for n, keys in
@@ -1219,7 +1302,7 @@ def activity_waiting(box: Box):
     same(page(activity, "Waiting", "one.m4a"), ["b c.m4a", "Arrived just now", "For its draft", "a.m4a", "Arrived 15 min ago", "For its draft",
                                                 "x", "Draft just now", "For the accurate pass", "Failed"], "Waiting")
     same(page(activity, "Now", "Waiting"), ["a", "Accurate pass", "On the GPU host"], "Now")
-    same(page(activity, "Failed", "Accurate pass"), ["one.m4a", "Moved to Failed", "Failed", "two.wav", "Moved to Failed", "Failed",
+    same(page(activity, "Failed", "Accurate pass"), ["one.m4a", "Moved to Failed", "Try again", "two.wav", "Moved to Failed", "Try again",
                                                      "b", "The GPU host did not finish this lecture.", "Failed"], "Failed")
     same(page(activity, "The GPU host did not finish this lecture.")[1:6],
          ["Accurate pass", "GPU host unreachable, drafts wait (me@gpu), 1 out", "Run now", "Last run", "just now"], "Accurate pass")
@@ -1252,8 +1335,10 @@ def attention_unsaved(box: Box):
     for name in names:
         tone(box.work / name, 2)
     box.write("work/empty.caf", "")
-    lines = page(drive(box, "page Today", "dump")["dump"], "Record", "Classes")
-    same(lines[-1], "2 unsaved recording(s) in Application Support/Lectern: see “Recovering an unsaved recording” in Help", "the message under Record")
+    lines = page(drive(box, "page Today", "dump", "menu")["dump"], "", "Record")
+    same([n for n in lines if n.startswith(("Recording, ", "2 s")) or n == "Save"],
+         [w for day in ("Tue Dec 1, 10:00", "Wed Dec 2, 11:00") for w in (f"Recording, {day}", "2 s · Not saved yet: Lectern was cut off while it recorded", "Save")],
+         "what Today offers")
     expect(all((box.work / n).stat().st_size > 1000 for n in names), "an unsaved recording was touched")
 
 
@@ -1365,8 +1450,7 @@ RUNS = {"done": ('print("2026-12-21 10:00:00 accurate pass: upgraded 2 transcrip
         "killed": ('print("2026-12-21 10:00:00 accurate pass: 2026-09-07 10.00 Calculus (cohere, class: Calculus)")\ntime.sleep(0.3)\n'
                    "os.kill(os.getpid(), 9)", "Accurate pass failed: see the log")}
 for name, (body, says) in RUNS.items():
-    @case("windows", f"accurate-run-{name}", args=(body, says, name), known="" if name != "killed" else
-          "when the pipeline process itself dies during an accurate pass started from Activity, Activity shows the last lecture's name as if it had worked; a model process that is killed is reported as FAILED")
+    @case("windows", f"accurate-run-{name}", args=(body, says, name))
     def accurate_run(box: Box, body, says, name):
         "A pass started from Activity is shown while it runs, and then what came of it; the log has its output."
         script = box.write("stub/transcribe_meetings.py", "import atexit, json, os, sys, time\natexit.register(time.sleep, 0.2)\n"
@@ -1466,6 +1550,22 @@ def lecture_read(box: Box):
                                            "Back 15 seconds", "Play", "Forward 15 seconds", "00:00", "1:01:40", "1×"], "what is above the text")
     same(about[about.index("Chapters"):], ["Chapters", "00:00", "Limits", "1:00:00", "Continuity", "Your marks", "00:02", "This matters",
                                            "1:00:01", "Deadline", "Questions", "00:04", "[unclear] why is that"], "the contents beside the text")
+
+
+@case("windows", "lecture-slides-without-audio")
+def lecture_slides_without_audio(box: Box):
+    "A lecture whose recording is gone shows the slides beside its transcript, and one whose recording comes back shows those beside the recording."
+    limits(box)
+    box.json(f"{LIMITS}.slides.json", {"files": [{"name": "week 2.pdf", "stored": "week 2.pdf"}]})
+    box.write(f"{LIMITS}.slides/week 2.pdf", "slides")
+    audio, away = box.meetings / "Processed/2026-09-07 10.00 Calculus.m4a", box.root / "away.m4a"
+    file = box.root / f"{LIMITS}.json"
+    # The search leaves this lecture alone in the list. The list is one step behind both times: it still names the recording
+    # that is gone, and then none although it is back.
+    dumps = drive(box, "page Lectures", "search continuous", "open-lecture 0", "dump with", f"shell mv '{audio}' '{away}'; touch '{file}'", "open-lecture 0", "dump without",
+                  "refresh", f"shell mv '{away}' '{audio}'; touch '{file}'", "open-lecture 0", "dump back")
+    same({name: [line.split("Slides: ")[1] for line in page(dump) if " · Slides: " in line] for name, dump in dumps.items()},
+         {"with": ["week 1.pdf"], "without": ["week 2.pdf"], "back": ["week 1.pdf"]}, "the slides named above the text")
 
 
 @case("windows", "lecture-seek")
@@ -1581,6 +1681,18 @@ def lecture_list(box: Box):
     same([window_title(dumps[c]) for c in ("Unsorted", "Physics")], ["Unsorted", "Physics"], "the title of the window")
 
 
+@case("windows", "class-icon")
+def class_icon(box: Box):
+    "A class can have an icon in place of its dot, apart from its colour and from other classes; a saved one this version does not know is a dot."
+    for name in ("Calculus", "Physics", "Chess"):
+        box.write(f"meetings/Transcripts/{name}/2026-09-08 10.00 {name}.json", transcript("hello"))
+    preset(box, "classIcons", "-dict", "Physics", "atom", "Chess", "no.such.symbol")
+    drive(box, "page Lectures", "class-chosen Calculus = Icon > Dot", "class-chosen Physics = Icon > Atom", "class-chosen Chess = Icon > Dot",
+          "class-choose Calculus = Icon > Function", "class-choose Calculus = Colour > Teal", "class-chosen Calculus = Icon > Function",
+          "class-chosen Physics = Icon > Atom", "open-lecture 0", "picture icons", "page Today", "picture today",
+          "class-choose Physics = Icon > Dot", "class-chosen Calculus = Icon > Function", "class-chosen Calculus = Colour > Teal")
+
+
 def shelf(box: Box) -> list[str]:
     """Four lectures, newest first as in the list, each with words of its own."""
     names = [f"Calculus/2026-09-0{day} 10.00 Calculus" for day in (8, 7, 6, 5)]
@@ -1689,6 +1801,17 @@ def refresh(box: Box):
     expect("Waiting" not in page(dumps["none waiting"]), f"Activity still has something waiting: {page(dumps['none waiting'])}")
 
 
+@case("windows", "refresh-waits-while-covered")
+def refresh_covered(box: Box):
+    "A window that nobody can see is not kept up to date every 15 s, and catches up as soon as it can be seen again."
+    old, new = (box.root / f"meetings/Transcripts/Physics/2026-09-0{n} 09.00 Physics.json" for n in (7, 8))
+    box.write(str(old), transcript("the old lecture"))
+    later, sight = box.write("later.json", transcript("the new lecture")), box.write("sight", "seen")
+    dumps = drive(box, "page Lectures", "open-window", f"shell echo covered > '{sight}'", "wait 1200", f"shell mv '{later}' '{new}'",
+                  "wait 16000", "dump covered", f"shell echo seen > '{sight}'", "wait 6000", "dump seen", env={"LECTERN_TEST_COVERED": sight})
+    same([len(dumps[n]["rows"]) for n in ("covered", "seen")], [1, 2], "lectures in the list")
+
+
 def open_while(box: Box, *arrives: dict[str, str]) -> dict[str, dict]:
     """A finished lecture is open while files arrive: {"0": before, "1": after the first ones, …}"""
     box.write(f"{LIMITS}.json", transcript("the words of one model", engine="qwen3-asr"))
@@ -1704,15 +1827,146 @@ def refresh_newer(box: Box):
     same(reading(dumps["1"]), "the words of one model", "the open lecture")
 
 
-@case("windows", "refresh-second-pass",
-      known="an open Final lecture keeps showing the old words when its transcript is written again, until another lecture is opened")
+@case("windows", "refresh-second-pass")
 def refresh_second_pass(box: Box):
     "An open lecture shows the words of a second accurate pass."
     dumps = open_while(box, {f"{LIMITS}.json": transcript("the words of another model", engine="cohere-asr")})
     same(reading(dumps["1"]), "the words of another model", "the open lecture")
 
 
-@case("windows", "refresh-notes", known="study notes written while their lecture is open bring no Notes tab until another lecture is opened")
+def long_lecture(box: Box, word: str, repeats: int) -> str:
+    """Forty turns of half a minute. Each starts with its number, and has this word so many times."""
+    return json.dumps({"engine": "cohere-asr", "duration": 1200, "audio": str(box.root / "long.wav"), "quality": {"rating": "good"}, "turns": [
+        {"speaker": "Instructor", "start": n * 30, "end": n * 30 + 29, "text": f"Turn {n} " + f"{word} " * repeats} for n in range(40)]})
+
+
+@case("windows", "refresh-keeps-the-place")
+def refresh_place(box: Box):
+    "When the open lecture is written again, the page stays at what was being said there and the recording plays on, also while the notes are up."
+    tone(box.root / "long.wav", 1200, volume=0)
+    box.write(f"{LIMITS}.json", long_lecture(box, "short", 20))
+    box.write(f"{LIMITS}.notes.md", "# Study notes\n")
+    changes(box, {f"{LIMITS}.json": long_lecture(box, "considerably", 60)}, {f"{LIMITS}.json": long_lecture(box, "brief", 10)})
+    dumps = drive(box, "page Lectures", "open-lecture 0", "click Play", "scroll-reader Turn 25", "dump before", "refresh", "dump longer",
+                  "click Notes", "refresh", "dump notes", "click Transcript", "dump shorter")
+    same([word in dumps[n]["reader"] for n, word in (("before", "short"), ("longer", "considerably"), ("notes", "Study notes"), ("shorter", "brief"))],
+         [True] * 4, "whether each look shows the text of its time")
+    same([re.search(r"Turn \d+", dumps[n]["readerTop"] or "")[0] for n in ("before", "longer", "shorter")], ["Turn 25"] * 3, "the turn at the top of the page")
+    same([dumps[n]["playing"] for n in dumps], [True] * 4, "whether it plays")
+    times = [dumps[n]["player"] for n in ("before", "longer", "notes", "shorter")]
+    expect(0 < times[0] and times == sorted(times), f"playback did not go on from where it was: {times}")
+
+
+@case("windows", "refresh-under-another-name")
+def refresh_renamed(box: Box):
+    "When the notes give the open lecture its topic, and so another name, it stays open at the same place and plays on."
+    tone(box.root / "long.wav", 1200, volume=0)
+    box.write(f"{LIMITS}.json", long_lecture(box, "short", 20))
+    box.write("meetings/Transcripts/Physics/2027-09-08 09.00 Physics.json", transcript("another lecture", engine="cohere-asr"))   # higher in the list
+    was = LIMITS.removeprefix("meetings/Transcripts/")
+    changes(box, {f"{LIMITS} – Rates.json": long_lecture(box, "short", 20), f"{LIMITS} – Rates.notes.md": "# Study notes\n",
+                  "meetings/renames.json": json.dumps({was: f"{was} – Rates"})}, gone=box.root / f"{LIMITS}.json")
+    dumps = drive(box, "page Lectures", "open-lecture 1", "click Play", "scroll-reader Turn 25", "dump before", "refresh", "dump after")
+    same([re.search(r"Turn \d+", dumps[n]["readerTop"] or "none")[0] if "Turn" in (dumps[n]["readerTop"] or "") else dumps[n]["readerTop"] for n in ("before", "after")],
+         ["Turn 25"] * 2, "the turn at the top of the page")
+    same((dumps["after"]["playing"], "Notes" in page(dumps["after"])), (True, True), "whether it plays, and whether it has its notes")
+
+
+@case("windows", "refresh-in-a-search")
+def refresh_searched(box: Box):
+    "A lecture opened from a search stays open when its new words no longer match."
+    box.write(f"{LIMITS}.json", transcript("the serum of one model", engine="qwen3-asr"))
+    box.write("meetings/Transcripts/Physics/2027-09-08 09.00 Physics.json", transcript("another serum", engine="cohere-asr"))
+    changes(box, {f"{LIMITS}.json": transcript("the theorem of another model", engine="cohere-asr")})
+    dumps = drive(box, "page Lectures", "search serum", "open-lecture 1", "dump 0", "refresh", "dump 1")
+    same([reading(dumps[n]) for n in "01"], ["the serum of one model", "the theorem of another model"], "the open lecture")
+
+
+@case("windows", "odd-transcripts")
+def odd_transcripts(box: Box):
+    "The list and the search leave out the words of a transcript without reading less strictly: damage in there still counts, and an unusual file is read whole."
+    word = '{"text": "w", "start": 0.12}'
+    whole = '{"class": "Calculus", "all_turns": [], "turns": [{"text": "a needle here", "words": [%s]}], "duration": 3000}'
+    read = {"plain": whole % word, "pair": whole % r'{"text": "\ud835\udc65 \" ]}"}', "accent": whole % '{"text": "é"}', "comma": whole % f"{word},",
+            "exponent": whole % "1e5, 1e-5", "mark": "\ufeff" + whole % word, "escaped key": (whole % word).replace('"words"', r'"w\u006frds"').replace('"turns"', r'"t\u0075rns"'),
+            "twice": (whole % word).replace('"duration"', '"turns": [{"text": "a needle too"}], "duration": 3000, "duration"')}
+    refused = {"cut short": (whole % word)[:70], "two commas": whole % f"{word},,", "no colon": whole % '{"text" "w"}', "zero": whole % "01", "minus": whole % "1-2", "too large": whole % "1e999", "too small": whole % "1e-9999",
+               "half a pair": whole % r'"\ud835"', "escape": whole % r'"\q"', "line break": whole % '"\n"', "after the end": whole % word + "}", "deep": whole % ("[" * 600 + "]" * 600),
+               "empty": "", "a list": f"[{whole % word}]"}
+    for name, text in (read | refused).items():
+        box.write(f"meetings/Transcripts/Calculus/2026-09-07 10.00 Calculus – {name}.json", text)
+    dumps = drive(box, "page Lectures", "dump all", "search needle", "dump found")
+    names = {n: [row.split(" | ")[0] for row in dumps[n]["rows"] if n == "found" or row.endswith("50 min")] for n in dumps}
+    same(len(dumps["all"]["rows"]), len(read | refused), "how many are listed")
+    same(sorted(names["all"]), sorted(read), "listed with their length")
+    same(sorted(names["found"]), sorted(read), "found by a word said in them")
+
+
+def odd_letters(box: Box, texts: dict[str, dict]) -> None:
+    """A lecture each, newest first: {its topic: its turn}."""
+    for n, (topic, turn) in enumerate(texts.items()):
+        box.json(f"meetings/Transcripts/Calculus/2026-09-{20 - n:02d} 10.00 Calculus – {topic}.json",
+                 {"engine": "cohere-asr", "turns": [{"speaker": "A", "start": 0, "end": 1, **turn}]})
+
+
+@case("windows", "search-words-around-the-match")
+def search_words(box: Box):
+    "A search shows the words around the first match with the match in bold, also after letters that get longer or shorter in lower case."
+    long = "one two three four five six seven eight "
+    odd_letters(box, {
+        "plain": {"text": f"{long}Derivative of x {long * 4}"},
+        "longer": {"text": f"İİİİ {long}DERIVATIVE of it"},            # İ is two letters in lower case
+        "shorter": {"text": f"300 \u212a, 2 \u2126, 5 \u212b {long}derivative of it"},   # the signs for kelvin, ohm and angstrom
+        "accents": {"text": f"Bézier’s naïve cafe\u0301 {long}derivative’s"},
+        "maths": {"text": "Nothing else", "math": "The rate $\\frac{d}{dx} x^2$ is a derivative"},
+        "sharp": {"text": "Die Straße und die Gasse"},
+        "ligature": {"text": "The \ufb01nal field"},
+    })
+    dumps = drive(box, "page Lectures", "search derivative", "dump derivative", "search ss", "dump ss", "search fi", "dump fi",
+                  "search é", "dump accent", "search frac", "dump frac", "search ;", "dump none")
+    # What the plain search of the whole text showed, before there was a faster one.
+    same(dumps["derivative"]["found"], [
+        "…five six seven eight «Derivative» of x one two three four five six seven eight one two three four five six seven eight one ",
+        "…five six seven eight «DERIVATIVE» of it",
+        "…five six seven eight «derivative» of it",
+        "…five six seven eight «derivative»’s",
+        "…rate d/dx x² is a «derivative»"], "derivative")
+    same(dumps["ss"]["found"], ["Die Stra«ß»e und die Gasse"], "ss")
+    same(dumps["fi"]["found"][-1], "The «\ufb01»nal field", "fi")
+    same(dumps["accent"]["found"], ["B«é»zier’s naïve cafe\u0301 one two three four five six seven eight derivative’s"], "é")
+    same(dumps["frac"]["found"], ["…The rate $\\«frac»{d}{dx} x^2$ is a derivative"], "frac")
+    same(dumps["none"]["found"], [], "a semicolon")
+
+
+@case("windows", "search-while-reading")
+def search_while_reading(box: Box):
+    "Until the lectures are read a search lists those with the word in their title, and what was open stays open. Then come the rest."
+    odd_letters(box, {"open": {"text": "serum here"}, "other": {"text": "nothing"}, "serum": {"text": "a theorem"}, "last": {"text": "serum there"}})
+    dumps = drive(box, "page Lectures", "open-lecture 1", "dump before", "start-search serum", "dump early", "finish-search", "dump late")
+    same([[line.split(" | ")[0] for line in dumps[n]["list"]] for n in ("early", "late")],
+         [["# Searching…", "serum"], ["# 3 lectures", "open", "serum", "last"]], "the list")
+    same([dumps[n]["found"] for n in ("early", "late")], [[], ["«serum» here", "«serum» there"]], "the words in the rows")
+    same([reading(dumps[n]) for n in ("before", "early", "late")], ["nothing", "nothing", "serum here"], "the open lecture")
+
+
+@case("windows", "search-typed-on")
+def search_typed_on(box: Box):
+    "What was typed last is what is found, though the lectures were still being read for something else. A list with no title to show stays as it was."
+    odd_letters(box, {"one": {"text": "the serum"}, "two": {"text": "the theorem"}, "three": {"text": "the theorem again"}})
+    dumps = drive(box, "page Lectures", "open-lecture 2", "dump before", "start-search serum", "start-search ", "wait 500", "dump late")
+    same((dumps["late"]["list"], reading(dumps["late"])), (dumps["before"]["list"], "the theorem again"), "the list after the search was cleared")
+    # This one takes about a second to read, so the second search comes in the middle of it.
+    box.json("meetings/Transcripts/Calculus/2026-09-01 10.00 Calculus – long.json", {"engine": "cohere-asr", "turns": [
+        {"speaker": "A", "start": n, "end": n + 1, "text": "so we go on with this " * 250} for n in range(300)]})
+    dumps = drive(box, "page Lectures", "open-lecture 2", "dump before", "start-search serum", "dump early", "start-search theorem", "dump typed on", "finish-search", "dump late")
+    same(dumps["early"]["list"], dumps["before"]["list"], "the list while the lectures are read")
+    expect(dumps["typed on"]["list"][0] != "# 2 lectures", "the lectures were read before the second search, so this says nothing about it")
+    same([line.split(" | ")[0] for line in dumps["late"]["list"]], ["# 2 lectures", "two", "three"], "the list")
+    same(dumps["late"]["found"], ["the «theorem»", "the «theorem» again"], "the words in the rows")
+    same(reading(dumps["late"]), "the theorem again", "the open lecture")
+
+
+@case("windows", "refresh-notes")
 def refresh_notes(box: Box):
     "An open lecture offers its study notes once they are written."
     dumps = open_while(box, {f"{LIMITS}.notes.md": "# Study notes\n"})
@@ -1722,7 +1976,7 @@ def refresh_notes(box: Box):
 # ---------------------------------------------------------------- the windows Settings opens
 
 
-OPENED = {"Set up…": 2, "More settings…": 7, "Rerun onboarding…": 5, "Advanced settings…": 1, "Edit naming scheme…": 1, "Customize menu…": 1}
+OPENED = {"Set up…": 2, "Rerun onboarding…": 5, "Advanced settings…": 1, "Edit naming scheme…": 1, "Customize menu…": 1}
 
 
 def laid_out(box: Box, count: int) -> None:
@@ -1741,9 +1995,20 @@ for title, count in OPENED.items():
         set_up(box)
         for look in ("light", "dark"):
             steps = [s for n in range(1, count + 1) for s in ("click Continue", f"audit {look} {n}")][1:]
-            pane = "Recording" if title == "Edit naming scheme…" else "General"
+            pane = {"Edit naming scheme…": "Recording", "Customize menu…": "Menu bar"}.get(title, "General")
             drive(box, f"appearance {look}", f"page {pane}", f"click {title}", *steps)
         laid_out(box, count)
+
+
+@case("windows", "layout-choices")
+def choices_layout(box: Box):
+    "The same holds for the choices on General: with a class being added, with a login that is none, and with another machine."
+    set_up(box)
+    for look in ("light", "dark"):
+        drive(box, f"appearance {look}", "page General", "click Add a class", f"audit {look} 1",
+              "choose Accurate pass = Another machine", "type name@host = not a login", f"audit {look} 2",
+              "type name@host = student@workstation.physics.example.edu", f"audit {look} 3", "choose Accurate pass = This Mac")
+    laid_out(box, 3)
 
 
 @case("windows", "layout-first-setup")
@@ -1785,7 +2050,8 @@ def menu_warning(box: Box):
     "The menu bar menu warns about a recording that the lid cut short, and not about one that was stopped."
     sound = tone(box.root / "tone.wav", 20)
     drive(box, "page Today", "record", "wait 1200", "stop", "menu", env={"LECTERN_FILE_MIC": sound})
-    drive(box, "page Today", "record", "wait 2500", "menu", env={"LECTERN_FILE_MIC": sound, "LECTERN_TEST_LID": "closed"})
+    lid = box.write("lid", "open")
+    drive(box, "page Today", "record", "wait 1200", f"shell echo closed > '{lid}'", "wait 1500", "menu", env={"LECTERN_FILE_MIC": sound, "LECTERN_TEST_LID": lid})
     idle = "●  Record | Record system audio | One-off recording"
     same(notes(box, "menu"), [f"{idle} | Open Lectern | Quit", f"{idle} | ⚠  Recording stopped: lid closed | Open Lectern | Quit"], "the menu")
 
@@ -1841,6 +2107,8 @@ def damaged_files(box: Box):
     pages = [s for name in PAGES for s in (f"page {name}", f"dump {name}")]
     set_up(box)
     new = drive(box, *pages)
+    set_up(box, completed=False)   # nothing says any more that Set up… was finished, and General says what waits for it
+    new |= drive(box, "page General", "dump General")
     clients(box)
     files = [f"work/{n}.json" for n in ("models", "setup", "cloud-clients", "cloud-keys", "canvas", "canvas-token", "classes", "class-list",
                                         "schedule-upload")] + ["naming.json"]

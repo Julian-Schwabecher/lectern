@@ -49,6 +49,11 @@ func micInputKind(_ device: MicInputDevice) -> MicInputKind {
     return .otherRoom
 }
 
+/// The lid switches off the microphone inside the Mac. A headset in the headphone socket is not that one.
+func lidCutsOff(_ device: MicInputDevice) -> Bool {
+    micInputKind(device) == .builtIn && device.uid != "BuiltInHeadphoneInputDevice"
+}
+
 /// Highest score first. Same kind keeps a stable name order.
 func rankedMicInputs(_ devices: [MicInputDevice]) -> [MicInputDevice] {
     devices.sorted { a, b in
@@ -157,13 +162,20 @@ enum MicInput {
 
 /// How loud the sound is, in dB: the last buffer, and the loudest one since somebody last looked. A microphone hands over
 /// a hundred buffers a second and Today draws ten bars, so without the second a syllable between two bars would not show.
+/// When no more buffers come it is silent: the last one would otherwise count for the rest of the lecture.
 /// Kept under the lock of its recorder.
 struct SoundLevel {
-    private(set) var now: Float = -160
+    private var last: Float = -160
     private var loudest: Float?
+    private var at = ProcessInfo.processInfo.systemUptime
+
+    /// How long nothing has come, not even silence.
+    var gap: TimeInterval { ProcessInfo.processInfo.systemUptime - at }
+    var now: Float { gap < 1 ? last : -160 }
 
     mutating func heard(_ db: Float) {
-        now = db
+        last = db
+        at = ProcessInfo.processInfo.systemUptime
         loudest = max(loudest ?? db, db)
     }
 
@@ -185,6 +197,11 @@ struct WriteFault {
     var current: String? { ProcessInfo.processInfo.systemUptime - at < 5 ? text : nil }
 }
 
+struct MicDisconnected: LocalizedError {
+    let name: String
+    var errorDescription: String? { "\(name) was disconnected." }
+}
+
 /// The microphone recorder, or a file standing in for it. Both write the same 48 kHz CAF.
 protocol LectureRecorder: AnyObject {
     var deviceName: String { get }
@@ -193,9 +210,13 @@ protocol LectureRecorder: AnyObject {
     func takeLevel() -> Float
     var currentTime: TimeInterval { get }
     var writeError: String? { get }
+    /// Seconds since the microphone last delivered anything. A muted one still delivers silence.
+    var gap: TimeInterval { get }
     var onStopped: ((Error?) -> Void)? { get set }
     func start() throws
     func stop()
+    /// Where in the recording these moments of the Mac's clock are.
+    func seconds(at host: [Double]) -> [Double]
 }
 
 /// Records one microphone to a 48 kHz mono PCM CAF, metering like `AVAudioRecorder`.
@@ -213,6 +234,7 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
     private var accepting = false
     private var level = SoundLevel()
     private var framesWritten: Int64 = 0
+    private var clock = RecordingClock()
     private var lastWriteError: WriteFault?
     private var processingFormat: AVAudioFormat
 
@@ -258,6 +280,18 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
         NotificationCenter.default.addObserver(
             self, selector: #selector(sessionFailed(_:)),
             name: Self.runtimeErrorNotification, object: session)
+        // A session goes on without a word when its microphone is unplugged.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(deviceGone(_:)), name: AVCaptureDevice.wasDisconnectedNotification, object: nil)
+        uid = device.uniqueID
+    }
+    private var uid = ""
+
+    @objc private func deviceGone(_ note: Notification) {
+        guard (note.object as? AVCaptureDevice)?.uniqueID == uid else { return }
+        lock.lock(); let was = accepting; accepting = false; lock.unlock()
+        guard was else { return }
+        DispatchQueue.main.async { self.onStopped?(MicDisconnected(name: self.deviceName)) }
     }
 
     deinit {
@@ -286,9 +320,14 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
         return lastWriteError?.current
     }
 
+    var gap: TimeInterval {
+        lock.lock(); defer { lock.unlock() }
+        return level.gap
+    }
+
     func start() throws {
         try sessionQueue.sync {
-            lock.lock(); accepting = true; level = SoundLevel(); lastWriteError = nil; framesWritten = 0; lock.unlock()
+            lock.lock(); accepting = true; level = SoundLevel(); lastWriteError = nil; framesWritten = 0; clock = RecordingClock(); lock.unlock()
             session.startRunning()
             if !session.isRunning {
                 lock.lock(); accepting = false; lock.unlock()
@@ -318,13 +357,22 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
             let converted = try convert(pcm, to: processingFormat)
             try file.write(from: converted)
             let db = Self.powerDB(converted)
+            // The microphone's clock is its own, and runs a little faster or slower than the Mac's.
+            var heard = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+            if let own = session.synchronizationClock { heard = CMSyncConvertTime(heard, from: own, to: CMClockGetHostTimeClock()) }
             lock.lock()
             level.heard(db)
+            clock.heard(at: heard.seconds, seconds: Double(framesWritten) / 48_000)
             framesWritten += Int64(converted.frameLength)
             lock.unlock()
         } catch {
             lock.lock(); lastWriteError = WriteFault(error); lock.unlock()
         }
+    }
+
+    func seconds(at host: [Double]) -> [Double] {
+        lock.lock(); defer { lock.unlock() }
+        return host.compactMap { clock.seconds(at: $0) }
     }
 
     @objc private func sessionFailed(_ note: Notification) {
@@ -521,6 +569,11 @@ final class FileMicRecorder: NSObject, LectureRecorder {
         return lastWriteError?.current
     }
 
+    var gap: TimeInterval {
+        lock.lock(); defer { lock.unlock() }
+        return level.gap
+    }
+
     var fileDidFinish: Bool {
         lock.lock(); defer { lock.unlock() }
         return finishedFile
@@ -545,6 +598,12 @@ final class FileMicRecorder: NSObject, LectureRecorder {
         }
     }
 
+    /// A file is not typed over. The test bed says where its keys are.
+    func seconds(at host: [Double]) -> [Double] {
+        guard let list = env["LECTERN_TEST_KEYS"], let text = try? String(contentsOfFile: list, encoding: .utf8) else { return [] }
+        return text.split(whereSeparator: \.isWhitespace).compactMap { Double($0) }
+    }
+
     private func feed() {
         let reader: AVAudioFile
         do {
@@ -554,7 +613,7 @@ final class FileMicRecorder: NSObject, LectureRecorder {
             return
         }
         let chunk: AVAudioFrameCount = 4096
-        let begun = ProcessInfo.processInfo.systemUptime
+        var begun = ProcessInfo.processInfo.systemUptime
         var played = 0.0
         /// Wait until the next piece is due. A pause as long as each piece would add up, because on a busy Mac every
         /// pause lasts longer than asked, and a lecture would take twice its time.
@@ -567,6 +626,13 @@ final class FileMicRecorder: NSObject, LectureRecorder {
         while true {
             lock.lock(); let go = accepting; lock.unlock()
             guard go else { return }
+            // A microphone that stops delivering sound, or is unplugged, while such a file says so, for the test bed.
+            if let gone = env["LECTERN_TEST_MIC_GONE"], let how = try? String(contentsOfFile: gone, encoding: .utf8) {
+                if how.hasPrefix("unplugged") { fail(MicDisconnected(name: "The USB microphone")); return }
+                Thread.sleep(forTimeInterval: 0.1)
+                begun += 0.1
+                continue
+            }
             guard let input = AVAudioPCMBuffer(pcmFormat: reader.processingFormat, frameCapacity: chunk) else {
                 fail(NSError(domain: "lectern", code: 32,
                              userInfo: [NSLocalizedDescriptionKey: "could not read \(source.lastPathComponent)"]))

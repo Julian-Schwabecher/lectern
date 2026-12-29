@@ -18,11 +18,13 @@ Pages are compared with the transcript by TF-IDF cosine similarity, plain Python
 
 PDF pages need pdftotext (poppler, from Homebrew). PPTX pages are read from the slide XML,
 so a PowerPoint deck still matches when poppler is missing. Extracted text is cached per
-file in ~/Library/Caches/meeting-transcriber-slides/.
+file in ~/Library/Caches/meeting-transcriber-slides/. A file that can't be read is left out,
+and tried again the next time.
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import math
@@ -69,23 +71,47 @@ def _cache_key(path: Path) -> str:
     return hashlib.sha1(f"{path}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()
 
 
+def _read_cache(cached: Path) -> list[str] | None:
+    """The stored pages, or None when they have to be read from the file again: nothing is stored,
+    it was written only halfway, or it is the empty list that a failed pdftotext once left there."""
+    try:
+        pages = json.loads(cached.read_text())
+    except (OSError, ValueError):
+        return None
+    whole = isinstance(pages, list) and pages and all(isinstance(p, str) for p in pages)
+    return pages if whole else None
+
+
+def _write_cache(cached: Path, pages: list[str]) -> None:
+    """Store the pages in one step, so that a run that is stopped leaves the whole file or none.
+    Without room for it the lecture still gets its markers: the pages are read again next time."""
+    part = cached.with_name(f"{cached.name}.part")   # one name, so that the next run writes over what a stopped one left
+    try:
+        CACHE.mkdir(parents=True, exist_ok=True)
+        part.write_text(json.dumps(pages))
+        os.replace(part, cached)
+    except OSError:
+        with contextlib.suppress(OSError):
+            part.unlink()
+
+
 def _cached_pages(path: Path, extract) -> list[str]:
-    key = _cache_key(path)
-    cached = CACHE / f"{key}.json"
-    if cached.exists():
-        return json.loads(cached.read_text())
-    pages = extract()
-    CACHE.mkdir(parents=True, exist_ok=True)
-    cached.write_text(json.dumps(pages))
+    cached = CACHE / f"{_cache_key(path)}.json"
+    pages = _read_cache(cached)
+    if pages is None:
+        pages = extract()
+        if pages:
+            _write_cache(cached, pages)
     return pages
 
 
 def pdf_pages(pdf: Path) -> list[str]:
-    """Text of each page, cached by path + size + modification time."""
+    """Text of each page, cached by path + size + modification time. Raises when pdftotext fails."""
     def extract() -> list[str]:
         exe = shutil.which("pdftotext") or "/opt/homebrew/bin/pdftotext"
-        p = subprocess.run([exe, "-q", str(pdf), "-"], capture_output=True, text=True, timeout=120)
-        return p.stdout.split("\f") if p.returncode == 0 else []
+        p = subprocess.run([exe, "-q", str(pdf), "-"], capture_output=True, encoding="utf-8", errors="replace",
+                           timeout=120, check=True)
+        return p.stdout.split("\f")
     return _cached_pages(pdf, extract)
 
 
@@ -213,7 +239,7 @@ class Pages:
             for name, path in decks:
                 try:
                     pages = deck_pages(path)
-                except (OSError, subprocess.SubprocessError, zipfile.BadZipFile):
+                except Exception:  # damaged inside, locked, no such tool: the other decks still count
                     continue
                 self.items += [(name, i, t) for i, t in enumerate(pages, 1) if len(words(t)) >= 8]
         elif course:
@@ -223,7 +249,7 @@ class Pages:
                         continue
                     try:
                         pages = pdf_pages(pdf)
-                    except (OSError, subprocess.SubprocessError):
+                    except Exception:
                         continue
                     self.items += [(pdf.name, i, t) for i, t in enumerate(pages, 1) if len(words(t)) >= 8]
         df = Counter(w for _, _, t in self.items for w in set(words(t)))

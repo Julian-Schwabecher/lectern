@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lectern release notes</title>
-  <meta name="description" content="What changed in every version of Lectern, newest first. The latest is 0.0.19, released December 24, 2026.">
+  <meta name="description" content="What changed in every version of Lectern, newest first. The latest is 0.0.20, released December 28, 2026.">
   <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/releases/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Lectern">
   <meta property="og:url" content="https://julian-schwabecher.github.io/lectern/releases/">
   <meta property="og:title" content="Lectern release notes">
-  <meta property="og:description" content="What changed in every version of Lectern, newest first. The latest is 0.0.19, released December 24, 2026.">
+  <meta property="og:description" content="What changed in every version of Lectern, newest first. The latest is 0.0.20, released December 28, 2026.">
   <meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -124,11 +124,58 @@
     <h1>Release notes</h1>
     <p class="lede">What changed in each version of Lectern, newest first.</p>
   </div>
+  <article class="release" id="v0.0.20">
+    <div class="meta">
+      <h2><a href="0.0.20.html"><span class="sr">Lectern </span>0.0.20</a></h2>
+      <time datetime="2026-12-28">December 28, 2026</time>
+      <span class="tag">Latest</span>
+    </div>
+    <div class="notes">
+<p>This update repairs 30 faults. Most of them are about recordings that were hard to get back, words shown as formulas, and recordings that failed. Your recordings, transcripts, word lists and settings stay as they are.</p>
+<h4>Recording</h4>
+<ul>
+<li>Quitting Lectern in any way, logging out, restarting or shutting down saves the running recording first. In 0.0.19 only Lectern's own Quit command did.</li>
+<li>A recording that a crash left behind is listed on Today. Save brings it into the Inbox with its date, class, marks and slides. Before, you had to find the file yourself.</li>
+<li>A recording that could not be saved, for example because its disk was not connected, is listed there too, with Try again. Lectern also tries again each time it opens.</li>
+<li>Lectern says when the disk has little room left for a recording, before it starts and while it runs. Downloads of models leave more room.</li>
+<li>If the lid, sleep or an unplugged microphone ends a recording and the class is still on, Lectern asks to record the rest once you are back at the Mac.</li>
+<li>A USB microphone can record with the lid closed, as long as the Mac stays awake. The Mac's own microphone still can't.</li>
+<li>Lectern says when a microphone stops sending sound or is unplugged.</li>
+<li>On a Mac set to another calendar, such as the Buddhist or the Japanese one, new recordings and timetables get the right dates. Recordings that already have a wrong date in their name keep it.</li>
+</ul>
+<h4>Transcripts and names</h4>
+<ul>
+<li>Ordinary words are no longer shown as formulas. "October 22 2026" was shown as "October 222026", and "three times a week" and "U of T" as maths. Where the words can be read in two ways, they now stay words.</li>
+<li>Capitals in formulas stay capitals: F = ma, not f = ma.</li>
+<li>This is for new transcripts. Finished ones keep the formulas they have, wrong ones too. The words that were said are in the .md and .srt files.</li>
+<li>Lecture names keep letters such as é, ö and ß, and a lecture in Japanese or another language without spaces gets a name too. Lectern is still made for lectures in English.</li>
+<li>A class with an accent in its name is recognized however the file name spells the accent.</li>
+<li>The start time in a recording's name is no longer taken for the number of people who speak.</li>
+<li>One damaged slide deck no longer costs a lecture the markers of its other decks. A deck that could not be read once is tried again.</li>
+</ul>
+<h4>Recordings that failed, and classes</h4>
+<ul>
+<li>If your cloud client can't be reached or refuses your key, or the disk is full, new recordings wait in the Inbox and are tried again. In 0.0.19 they went to Failed and stayed there.</li>
+<li>Activity says why a recording failed, and has Try again. Today shows that class as failed.</li>
+<li>If you move a lecture's files to another class's folder in Finder, Lectern takes over the new class.</li>
+<li>If you corrected the copy of a transcript in a course folder, the accurate pass keeps your version in the folder Replaced before it writes the new one.</li>
+<li>A recording with a date in the future no longer waits in the Inbox until that date.</li>
+<li>With Transcribe set to Overnight, a recording that waits for the night is no longer reported as stuck, and the check on Today goes by the limits you set.</li>
+<li>An open lecture shows its new transcript and its study notes as soon as they are there, and stays at the same place.</li>
+<li>Activity says so when an accurate pass that you started was cut off.</li>
+<li>A word list saved on Windows is read line by line, so its class names and the events it leaves out count.</li>
+</ul>
+<h4>After the update</h4>
+<ul>
+<li>Lectern downloads an update by itself and installs it when you choose Quit. Closing the window is not enough.</li>
+<li>macOS can ask for the microphone again. Before your next class, press Record, click Allow, then stop the recording.</li>
+</ul>
+    </div>
+  </article>
   <article class="release" id="v0.0.19">
     <div class="meta">
       <h2><a href="0.0.19.html"><span class="sr">Lectern </span>0.0.19</a></h2>
       <time datetime="2026-12-24">December 24, 2026</time>
-      <span class="tag">Latest</span>
     </div>
     <div class="notes">
 <p>This update has a new window, and overnight transcripts with far fewer wrong words. Your recordings, transcripts, word lists and settings stay as they are.</p>
