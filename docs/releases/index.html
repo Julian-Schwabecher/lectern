@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lectern release notes</title>
-  <meta name="description" content="What changed in every version of Lectern, newest first. The latest is 0.0.20, released December 28, 2026.">
+  <meta name="description" content="What changed in every version of Lectern, newest first. The latest is 0.0.21, released December 29, 2026.">
   <link rel="canonical" href="https://julian-schwabecher.github.io/lectern/releases/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Lectern">
   <meta property="og:url" content="https://julian-schwabecher.github.io/lectern/releases/">
   <meta property="og:title" content="Lectern release notes">
-  <meta property="og:description" content="What changed in every version of Lectern, newest first. The latest is 0.0.20, released December 28, 2026.">
+  <meta property="og:description" content="What changed in every version of Lectern, newest first. The latest is 0.0.21, released December 29, 2026.">
   <meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -124,11 +124,48 @@
     <h1>Release notes</h1>
     <p class="lede">What changed in each version of Lectern, newest first.</p>
   </div>
+  <article class="release" id="v0.0.21">
+    <div class="meta">
+      <h2><a href="0.0.21.html"><span class="sr">Lectern </span>0.0.21</a></h2>
+      <time datetime="2026-12-29">December 29, 2026</time>
+      <span class="tag">Latest</span>
+    </div>
+    <div class="notes">
+<p>This update repairs how Lectern reads timetables: 0.0.19 and 0.0.20 left out some classes or put them on the wrong day. Lectern also does less work in the background and opens faster. Your recordings, transcripts, word lists and settings stay as they are.</p>
+<h4>Timetables</h4>
+<ul>
+<li>A class that is called by its name in a word list is no longer left out when its section stands beside it, as in "Calculus Section 001 MWF 9:00".</li>
+<li>"F2F", "P/F" or "F/T" between the days and the time no longer moves a class. "MWF F2F 9:00 AM" was on Friday only.</li>
+<li>A timetable with codes and titles on lines of their own keeps its classes after Make word lists.</li>
+<li>A timetable that has only the titles of its classes is read much more reliably.</li>
+<li>One class that is online, or has no time yet, no longer upsets the others. Rooms written like a course code, such as SCI 205, are taken for rooms more often.</li>
+<li>Some rare layouts are still misread. If a list has only course codes with a word like "Graduate" under each, the class after one without a room and a teacher's name can be missing.</li>
+</ul>
+<h4>New</h4>
+<ul>
+<li>Soften my typing, in Settings, Recording, makes a second copy of a microphone recording with the clicks of your own keys turned down, for playback. It is off by default. The recording itself is not changed, and transcripts are made from it.</li>
+<li>A class can have an icon in its colour instead of a dot.</li>
+<li>The menu bar has its own pane in Settings, and what was under More settings is now in General. Check for Updates is in the Lectern menu only.</li>
+<li>The Models page shows your Mac with its chip, memory and macOS.</li>
+</ul>
+<h4>Faster</h4>
+<ul>
+<li>With many lectures, the window opens faster and needs much less memory, and a search no longer holds it up.</li>
+<li>Lectern does less while its window is covered or closed, while it records, and at night when there is nothing to transcribe.</li>
+<li>The highlighted word keeps its place better in a transcript that you corrected by a few words.</li>
+</ul>
+<h4>After the update</h4>
+<ul>
+<li>Lectern reads the timetable you added again by itself. Look over your week on the Schedule page. If a class is missing or wrong, import the timetable again.</li>
+<li>Lectern downloads an update by itself and installs it when you choose Quit. Closing the window is not enough.</li>
+<li>macOS can ask for the microphone again. Before your next class, press Record, click Allow, then stop the recording.</li>
+</ul>
+    </div>
+  </article>
   <article class="release" id="v0.0.20">
     <div class="meta">
       <h2><a href="0.0.20.html"><span class="sr">Lectern </span>0.0.20</a></h2>
       <time datetime="2026-12-28">December 28, 2026</time>
-      <span class="tag">Latest</span>
     </div>
     <div class="notes">
 <p>This update repairs 30 faults. Most of them are about recordings that were hard to get back, words shown as formulas, and recordings that failed. Your recordings, transcripts, word lists and settings stay as they are.</p>
