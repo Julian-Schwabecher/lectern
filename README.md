@@ -59,7 +59,7 @@ Lectern records your lectures, transcribes them on your own Mac and files them b
 
 - **Read it the same day.** Lectern writes the draft while it records, so it is ready a few minutes after you stop, with a label for each speaker. From students, a lecture's transcript keeps only the questions; the rest stays in the JSON file.
 - **Find it under the right class.** Each lecture gets a title and is filed for you, or left unsorted if Lectern can't tell. In one student's semester, 37 of 42 were filed correctly and 5 were left unsorted.
-- **Wake up to a better version.** While your Mac charges overnight, a slower second pass replaces the draft. What it isn't sure of is marked `[unclear]`, so you know where to listen again.
+- **Wake up to a better version.** While your Mac charges overnight, a slower second pass replaces the draft. Where it can't follow a sentence, the draft's words stay and are marked `[unclear]`, so you know where to listen again. Other mistakes aren't marked.
 - **See what you missed.** Classes without a recording are marked on a calendar. Add a classmate's recording and it is transcribed like your own.
 
 ### When you study
@@ -123,9 +123,9 @@ These features do send something. Each is off until you set it up:
 
 ## How accurate is it?
 
-It depends mostly on the room and on how close you sit. On 17 real lectures (11.4 hours), recorded from a student's seat, this many words in a hundred were wrong:
+It depends mostly on the room and on how close you sit. There is no human transcript to measure against yet. On 17 real lectures (11.4 hours), recorded from a student's seat, this many words in a hundred differed from what most of five speech models heard on the room's own microphone:
 
-| | Words wrong |
+| | Words that differ |
 |---|---|
 | Draft, a few minutes after class | 12.3% |
 | Second pass on a Mac with 16 GB of memory or more | 9.2% |
@@ -133,7 +133,7 @@ It depends mostly on the room and on how close you sit. On 17 real lectures (11.
 
 So on an 8 GB Mac the second pass gets about as many words wrong as the draft, and **Draft only** is a fair choice in setup.
 
-Take these as a rough guide. They are measured against what most of five speech models heard on the room's own microphone, which nobody has checked by ear, and the second pass was scored on a GPU machine. Four of the lectures were also run on a Mac with the 16 GB model and came out about the same (5.0% against 5.1%). The [accuracy notes](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) have the method, the models' published scores and what was tried on the sound.
+Take these as a rough guide. Nobody has checked the five models' text by ear, and one of the five is the model of the 16 GB second pass. Nearly all the lectures are from two courses. Stretches where only the laptop heard someone speak are left out; with them it is 15.9% for the draft and 13.3% for the 16 GB second pass. The second pass was scored on a GPU machine. Four of the lectures were also run on a Mac with the 16 GB model and came out about the same (5.0% against 5.1%). The [accuracy notes](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) have the method, the models' published scores and what was tried on the sound.
 
 ## How it works
 
