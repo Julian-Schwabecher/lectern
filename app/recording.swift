@@ -37,31 +37,99 @@ func jsonSeconds(_ any: Any?) -> Double? {
     return nil
 }
 
+/// A lecture has ten thousand words. They are read as the parser left them: a Swift dictionary for each takes longer than the parsing.
 func loadWords(_ raw: Any?) -> [TranscriptWord] {
-    guard let arr = raw as? [[String: Any]] else { return [] }
+    guard let arr = raw as? [NSDictionary] else { return [] }
+    let textKey = "text" as NSString, startKey = "start" as NSString, endKey = "end" as NSString
     return arr.compactMap { w in
-        let text = (w["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let start = jsonSeconds(w["start"]) else { return nil }
-        return TranscriptWord(text: text, start: start, end: jsonSeconds(w["end"]) ?? start)
+        var text = w.object(forKey: textKey) as? String ?? ""
+        // Most words have a plain letter or a full stop at each end, and nothing to trim.
+        if let first = text.utf8.first, let last = text.utf8.last, !(0x21...0x7E).contains(first) || !(0x21...0x7E).contains(last) {
+            text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard !text.isEmpty, let start = (w.object(forKey: startKey) as? NSNumber)?.doubleValue else { return nil }
+        return TranscriptWord(text: text, start: start, end: (w.object(forKey: endKey) as? NSNumber)?.doubleValue ?? start)
     }
 }
 
-/// Word starts for a turn: JSON times when they line up with the text, otherwise spread across the turn.
+/// When each of the `count` words of a turn starts. A word keeps the time it has in the JSON, also where the text was changed around it.
+/// Only the words without one share the room between their neighbours, or the whole turn when it has no times.
+func wordStarts(_ turn: TranscriptTurn, count: Int, unclear: Bool) -> [Double] {
+    // Nearly every turn is its words with a space between them. Then there is nothing to match, or to split.
+    if !unclear, turn.words.count == count, turn.text == turn.words.lazy.map(\.text).joined(separator: " ") { return turn.words.map(\.start) }
+    let body = turn.text.split(whereSeparator: \.isWhitespace).dropFirst(unclear ? 1 : 0).map(String.init)
+    var out: [Double] = unclear ? [turn.start] : []
+    guard !body.isEmpty else { return out }
+    // One entry can hold two words, "New York". Older JSON counted the mark as a word.
+    var said: [TranscriptWord] = []
+    for w in turn.words where w.text != "[unclear]" {
+        let parts = w.text.split(whereSeparator: \.isWhitespace), step = (w.end - w.start) / Double(max(1, parts.count))
+        for (i, part) in parts.enumerated() {
+            said.append(.init(text: String(part), start: w.start + Double(i) * step, end: w.start + Double(i + 1) * step))
+        }
+    }
+    func plain(_ word: String) -> String {
+        let letters = word.lowercased().filter { $0.isLetter || $0.isNumber }
+        return letters.isEmpty ? word : letters
+    }
+    let written = body.map(plain), heard = said.map { plain($0.text) }
+    if written == heard { return out + said.map(\.start) }
+
+    var gone = Set<Int>(), new = Set<Int>()
+    for change in written.difference(from: heard) {
+        switch change {
+        case .remove(let i, _, _): gone.insert(i)
+        case .insert(let i, _, _): new.insert(i)
+        }
+    }
+    let same = Array(zip(body.indices.filter { !new.contains($0) }, said.indices.filter { !gone.contains($0) }))
+    var i = 0, k = 0, from = turn.start
+    for (nextWord, nextTime) in same + [(body.count, said.count)] {
+        if nextWord - i == nextTime - k {   // as many other words as were heard here: "2" for "two"
+            for n in 0..<(nextWord - i) { out.append(said[k + n].start) }
+        } else {
+            let to = nextTime < said.count ? said[nextTime].start : turn.end
+            from = min(from, to)   // times can overlap a little, and the page needs them in order
+            for n in i..<nextWord { out.append(from + (to - from) * Double(n - i) / Double(nextWord - i)) }
+        }
+        guard nextTime < said.count else { break }
+        out.append(said[nextTime].start)
+        from = said[nextTime].end
+        i = nextWord + 1
+        k = nextTime + 1
+    }
+    return out
+}
+
+/// The words of a turn, each with its start.
 func timedWords(_ turn: TranscriptTurn) -> [(text: String, start: Double)] {
     let tokens = turn.text.split(whereSeparator: \.isWhitespace).map(String.init)
-    guard !tokens.isEmpty else { return [] }
-    var body = tokens
-    var prefix: [(text: String, start: Double)] = []
-    if body.first == "[unclear]" {
-        prefix.append(("[unclear]", turn.start))
-        body.removeFirst()
+    return Array(zip(tokens, wordStarts(turn, count: tokens.count, unclear: tokens.first == "[unclear]"))).map { (text: $0.0, start: $0.1) }
+}
+
+/// Where the words of a text are, as `split(whereSeparator: \.isWhitespace)` finds them.
+func wordRanges(_ text: String) -> [NSRange] {
+    var ranges: [NSRange] = []
+    var at = 0, from: Int?
+    func endWord() {
+        guard let first = from else { return }
+        ranges.append(NSRange(location: first, length: at - first))
+        from = nil
     }
-    if !body.isEmpty, turn.words.count == body.count {
-        return prefix + zip(body, turn.words).map { (text: $0.0, start: $0.1.start) }
+    // In plain ASCII a byte is a letter. Elsewhere an accent can belong to the space before it.
+    if text.utf8.allSatisfy({ $0 < 0x80 }) {
+        for byte in text.utf8 {
+            if byte == 0x20 || (0x09...0x0D).contains(byte) { endWord() } else if from == nil { from = at }
+            at += 1
+        }
+    } else {
+        for ch in text {
+            if ch.isWhitespace { endWord() } else if from == nil { from = at }
+            at += ch.utf16.count
+        }
     }
-    let end = max(turn.end, turn.start + 0.01)
-    let step = (end - turn.start) / Double(tokens.count)
-    return tokens.enumerated().map { i, t in (t, turn.start + Double(i) * step) }
+    endWord()
+    return ranges
 }
 
 struct TranscriptMark {
@@ -153,19 +221,164 @@ func holds(_ text: String, _ word: String) -> Bool {
     return plain ?? text.contains(word)
 }
 
+/// Goes through JSON without building anything, and copies it except for the values of some keys. Strict, and it gives up
+/// on what is rare in a transcript, so that JSONSerialization alone decides what those files hold.
+private struct JSONSkipper {
+    let bytes: UnsafeBufferPointer<UInt8>
+    let skipped: [[UInt8]]
+    var i = 0
+    var kept = Data()
+    var copied = 0
+    var skipping = false
+
+    /// The JSON with null in place of each skipped value. Nil when it gave up.
+    mutating func rest() -> Data? {
+        guard next(is: "{"), value(depth: 0) else { return nil }
+        space()
+        guard i == bytes.count else { return nil }
+        kept.append(contentsOf: bytes[copied...])
+        return kept
+    }
+
+    private mutating func space() {
+        while i < bytes.count, [0x20, 0x0A, 0x0D, 0x09].contains(bytes[i]) { i += 1 }
+    }
+
+    private mutating func next(is c: Unicode.Scalar) -> Bool {
+        space()
+        return i < bytes.count && bytes[i] == UInt8(ascii: c)
+    }
+
+    private mutating func take(_ c: Unicode.Scalar) -> Bool {
+        guard next(is: c) else { return false }
+        i += 1
+        return true
+    }
+
+    private mutating func value(depth: Int) -> Bool {
+        space()
+        guard i < bytes.count, depth < 100 else { return false }
+        switch bytes[i] {
+        case UInt8(ascii: "\""): return string()
+        case UInt8(ascii: "{"):
+            i += 1
+            if take("}") { return true }
+            repeat { guard member(depth: depth) else { return false } } while take(",")
+            return take("}")
+        case UInt8(ascii: "["):
+            i += 1
+            if take("]") { return true }
+            repeat { guard value(depth: depth + 1) else { return false } } while take(",")
+            return take("]")
+        case UInt8(ascii: "t"): return word("true")
+        case UInt8(ascii: "f"): return word("false")
+        case UInt8(ascii: "n"): return word("null")
+        default: return number()
+        }
+    }
+
+    private mutating func member(depth: Int) -> Bool {
+        guard next(is: "\"") else { return false }
+        let from = i
+        guard string() else { return false }
+        let key = bytes[(from + 1)..<(i - 1)]
+        guard !key.contains(UInt8(ascii: "\\")), take(":") else { return false }
+        guard !skipping, skipped.contains(where: { $0.elementsEqual(key) }) else { return value(depth: depth + 1) }
+        kept.append(contentsOf: bytes[copied..<i])
+        kept.append(contentsOf: "null".utf8)
+        skipping = true
+        defer { skipping = false; copied = i }
+        return value(depth: depth + 1)
+    }
+
+    private mutating func string() -> Bool {
+        i += 1
+        while i < bytes.count {
+            let c = bytes[i]
+            i += 1
+            if c == UInt8(ascii: "\"") { return true }
+            guard c >= 0x20, c < 0x80 else { return false }
+            guard c == UInt8(ascii: "\\") else { continue }
+            guard i < bytes.count else { return false }
+            let escape = bytes[i]
+            i += 1
+            if escape == UInt8(ascii: "u") {
+                guard let unit = hex() else { return false }
+                // Half of a pair is refused, as JSONSerialization does.
+                guard unit >> 11 == 0x1B else { continue }
+                guard unit < 0xDC00, word("\\u"), let low = hex(), low >> 10 == 0x37 else { return false }
+            } else if !"\"\\/bfnrt".utf8.contains(escape) { return false }
+        }
+        return false
+    }
+
+    private mutating func hex() -> Int? {
+        guard i + 4 <= bytes.count else { return nil }
+        var unit = 0
+        for _ in 0..<4 {
+            guard let digit = Character(Unicode.Scalar(bytes[i])).hexDigitValue else { return nil }
+            unit = unit << 4 | digit
+            i += 1
+        }
+        return unit
+    }
+
+    /// A long number, or one with a large exponent, may be more or less than a Double holds, which JSONSerialization refuses.
+    private mutating func number() -> Bool {
+        let from = i
+        if bytes[i] == UInt8(ascii: "-") { i += 1 }
+        let zero = i < bytes.count && bytes[i] == UInt8(ascii: "0"), whole = digits()
+        guard whole > 0, whole == 1 || !zero else { return false }
+        if i < bytes.count, bytes[i] == UInt8(ascii: ".") {
+            i += 1
+            guard digits() > 0 else { return false }
+        }
+        if i < bytes.count, bytes[i] | 0x20 == UInt8(ascii: "e") {
+            i += 1
+            guard word("-"), (1...2).contains(digits()) else { return false }
+        }
+        return i - from <= 40
+    }
+
+    private mutating func digits() -> Int {
+        let from = i
+        while i < bytes.count, bytes[i] &- 0x30 < 10 { i += 1 }
+        return i - from
+    }
+
+    private mutating func word(_ w: StaticString) -> Bool {
+        let n = w.utf8CodeUnitCount
+        guard i + n <= bytes.count, memcmp(bytes.baseAddress! + i, w.utf8Start, n) == 0 else { return false }
+        i += n
+        return true
+    }
+}
+
+/// The JSON object in a file, without what these keys hold, wherever they are in it: null is there instead, or still the
+/// value when the file has something unusual in it. Nearly all of a transcript is its words, and most readers need none.
+/// Nil for what JSONSerialization refuses, also when the damage is in a part left out.
+func transcriptJSON(_ file: URL, without keys: [String]) -> [String: Any]? {
+    guard let data = try? Data(contentsOf: file) else { return nil }
+    let rest = data.withUnsafeBytes {
+        var skipper = JSONSkipper(bytes: $0.bindMemory(to: UInt8.self), skipped: keys.map { Array($0.utf8) })
+        return skipper.rest()
+    }
+    return (try? JSONSerialization.jsonObject(with: rest ?? data)) as? [String: Any]
+}
+
 private let lectureFieldsLock = NSLock()
 private var lectureFieldsCache: [String: (stamp: FileStamp, fields: [String: Any])] = [:]
 
 /// A transcript JSON without its turns, kept until the file changes. A new lecture then costs the
-/// Lectures list one file to read, not every one there is.
-func lectureFields(_ file: URL) -> [String: Any] {
+/// Lectures list one file to read, not every one there is. Nil when it cannot be read.
+func lectureFields(_ file: URL) -> [String: Any]? {
     let stamp = FileStamp(file)
     lectureFieldsLock.lock()
     let hit = lectureFieldsCache[file.path]
     lectureFieldsLock.unlock()
     if let hit, hit.stamp == stamp { return hit.fields }
     // A file that cannot be read, still downloading from iCloud say, is tried again next time.
-    guard let stamp, var fields = (try? JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: Any] else { return [:] }
+    guard let stamp, var fields = autoreleasepool(invoking: { transcriptJSON(file, without: ["turns", "all_turns"]) }) else { return nil }
     fields["turns"] = nil
     fields["all_turns"] = nil
     lectureFieldsLock.lock()
@@ -279,7 +492,7 @@ func lecture(fromJSON file: URL, cls: String) -> PipelineStatus.Lecture {
     let stem = file.deletingPathExtension().lastPathComponent
     let head = recordingHeading(stem, cls: cls)
     let folder = file.deletingLastPathComponent()
-    let d = lectureFields(file)
+    let d = lectureFields(file) ?? [:]
     let info = lectureDetail(d)
     let notes = folder.appendingPathComponent("\(stem).notes.md")
     let markdown = folder.appendingPathComponent("\(stem).md")
@@ -309,42 +522,87 @@ func lengthLabel(_ seconds: Double) -> String {
     return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
 }
 
+/// What was said in a lecture as a search looks at it.
+struct SpokenText {
+    let text, lowered: String
+    /// How many bytes from the start each letter has its place in both, and none is also found as plain letters: "ß" is, as "ss".
+    let plain: Int
+
+    init(_ text: String) {
+        self.text = text
+        lowered = text.lowercased()
+        var bytes = 0, known: Set<Unicode.Scalar> = []
+        for c in text.unicodeScalars {
+            if !c.isASCII, !known.contains(c) {
+                let folded = String(c).folding(options: .caseInsensitive, locale: nil)
+                if c.properties.lowercaseMapping.utf8.count != UTF8.width(c) || folded.unicodeScalars.contains(where: \.isASCII) { break }
+                known.insert(c)
+            }
+            bytes += UTF8.width(c)
+        }
+        plain = bytes
+    }
+
+    /// `text.range(of: query, options: .caseInsensitive)`, which takes a millisecond for a lecture. Plain letters are
+    /// looked for as bytes, as in `holds`. Where that could find another place, the slow way decides.
+    func firstMatch(_ query: String) -> Range<String.Index>? {
+        if !query.isEmpty, query.utf8.allSatisfy({ $0 < 0x80 && !";`\r\n".utf8.contains($0) }) {
+            var lowered = lowered, word = query.lowercased()
+            let (sure, bytes): (Bool, Range<Int>?) = lowered.withUTF8 { t in
+                word.withUTF8 { w in
+                    guard let base = t.baseAddress, let hit = memmem(base, t.count, w.baseAddress!, w.count) else {
+                        return (plain == text.utf8.count, nil)
+                    }
+                    let from = UnsafeRawPointer(hit) - UnsafeRawPointer(base), to = from + w.count
+                    return (to <= plain && (from == 0 || t[from - 1] < 0x80) && (to == t.count || t[to] < 0x80), from..<to)
+                }
+            }
+            if sure {
+                return bytes.map { text.utf8.index(text.startIndex, offsetBy: $0.lowerBound)..<text.utf8.index(text.startIndex, offsetBy: $0.upperBound) }
+            }
+        }
+        return text.range(of: query, options: .caseInsensitive)
+    }
+}
+
 /// Spoken search text is built only when Lectures search needs it, then kept until the JSON changes.
 private let spokenCacheLock = NSLock()
-private var spokenCache: [String: (stamp: FileStamp?, text: String, lowered: String)] = [:]
+private var spokenCache: [String: (stamp: FileStamp?, said: SpokenText)] = [:]
 
-private func spokenText(_ lecture: PipelineStatus.Lecture) -> (text: String, lowered: String) {
-    if !lecture.spoken.isEmpty { return (lecture.spoken, lecture.spoken.lowercased()) }
+/// With `read: false` nil for a lecture that was not read since its JSON changed.
+func spokenText(_ lecture: PipelineStatus.Lecture, read: Bool = true) -> SpokenText? {
+    if !lecture.spoken.isEmpty { return SpokenText(lecture.spoken) }
     let stamp = FileStamp(lecture.json)
     spokenCacheLock.lock()
     let hit = spokenCache[lecture.json.path]
     spokenCacheLock.unlock()
-    if let hit, hit.stamp == stamp { return (hit.text, hit.lowered) }
-    let d = (try? JSONSerialization.jsonObject(with: Data(contentsOf: lecture.json))) as? [String: Any] ?? [:]
-    let text = lectureSpokenText(d, markdown: lecture.transcript)
-    let lowered = text.lowercased()
+    if let hit, hit.stamp == stamp { return hit.said }
+    guard read else { return nil }
+    let said = SpokenText(autoreleasepool {
+        lectureSpokenText(transcriptJSON(lecture.json, without: ["words", "math_spans", "all_turns"]) ?? [:], markdown: lecture.transcript)
+    })
     spokenCacheLock.lock()
-    spokenCache[lecture.json.path] = (stamp, text, lowered)
+    spokenCache[lecture.json.path] = (stamp, said)
     spokenCacheLock.unlock()
-    return (text, lowered)
+    return said
 }
 
-func cachedLectureSpokenText(_ lecture: PipelineStatus.Lecture) -> String { spokenText(lecture).text }
+func cachedLectureSpokenText(_ lecture: PipelineStatus.Lecture) -> String { spokenText(lecture)?.text ?? "" }
 
-/// Reads what a search needs of every lecture on all cores, so the first key press is not one long wait.
-func prepareLectureSearch(_ lectures: [PipelineStatus.Lecture]) {
-    let cores = ProcessInfo.processInfo.activeProcessorCount, done = DispatchGroup()
+/// Reads what a search needs of these lectures on all cores, off the main thread. `done` runs on the main thread.
+func prepareLectureSearch(_ lectures: [PipelineStatus.Lecture], done: @escaping () -> Void) {
+    let cores = ProcessInfo.processInfo.activeProcessorCount, left = DispatchGroup()
     for core in 0..<min(cores, lectures.count) {
-        done.enter()
+        left.enter()
         let t = Thread {
             for i in stride(from: core, to: lectures.count, by: cores) { _ = spokenText(lectures[i]) }
-            done.leave()
+            left.leave()
         }
         t.stackSize = 8 << 20   // as on the main thread, because a long formula nests deep
         t.qualityOfService = .userInitiated
         t.start()
     }
-    done.wait()
+    left.notify(queue: .main, execute: done)
 }
 
 /// The catalog at Transcripts/index.json, when the pipeline has written one.
@@ -418,18 +676,14 @@ func recordingsStamp() -> String {
 }
 
 /// Every finished transcript. Newest first. Reads Transcripts/index.json when it is there.
+/// One read at a time: the window asks twice as it opens, and the second then takes what the first has read.
 func allRecordings() -> [PipelineStatus.Lecture] {
+    recordingsCacheLock.lock()
+    defer { recordingsCacheLock.unlock() }
     let stamp = recordingsStamp()
-    recordingsCacheLock.lock()
-    if let hit = recordingsCache, hit.stamp == stamp {
-        recordingsCacheLock.unlock()
-        return hit.lectures
-    }
-    recordingsCacheLock.unlock()
+    if let hit = recordingsCache, hit.stamp == stamp { return hit.lectures }
     let lectures = recordingsFromIndex() ?? recordingsByWalking()
-    recordingsCacheLock.lock()
     recordingsCache = (stamp, lectures)
-    recordingsCacheLock.unlock()
     return lectures
 }
 
@@ -465,11 +719,12 @@ func lectureSpokenText(_ d: [String: Any], markdown: URL) -> String {
 }
 
 /// Lectures search: title, date, class, and the words that were spoken. Only what a row shows: it leaves out "Audio good".
-func lectureMatchesSearch(_ lecture: PipelineStatus.Lecture, query: String) -> Bool {
+/// With `read: false` the words count only if they have been read already.
+func lectureMatchesSearch(_ lecture: PipelineStatus.Lecture, query: String, read: Bool = true) -> Bool {
     let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     if q.isEmpty { return true }
     let heading = [lecture.title, lecture.when, lecture.cls, lecture.detail == "Second recording" ? lecture.detail : ""].joined(separator: " ")
-    return holds(heading.lowercased() + " " + spokenText(lecture).lowered, q)
+    return holds(heading.lowercased() + " " + (spokenText(lecture, read: read)?.lowered ?? ""), q)
 }
 
 func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
@@ -614,35 +869,29 @@ func addTurnSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
                    body: [NSAttributedString.Key: Any], timed: Bool) {
     let speech = body.merging(turnAttributes(turn, kind: "speech")) { _, new in new }
     if !turn.mathSpans.isEmpty {
-        let tokens = turn.text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let tokens = turn.text.split(whereSeparator: \.isWhitespace)
         let mathFont = NSFont.systemFont(ofSize: (body[.font] as? NSFont)?.pointSize ?? 14)
         var mathAttrs = speech
         mathAttrs[.font] = NSFontManager.shared.convert(mathFont, toHaveTrait: .italicFontMask)
-        addTurnMathSpeech(out, turn, tokens: tokens, times: timedWords(turn), speech: speech, math: mathAttrs, timed: timed)
+        addTurnMathSpeech(out, turn, tokens: tokens, times: timed ? wordStarts(turn, count: tokens.count, unclear: tokens.first == "[unclear]") : [],
+                          speech: speech, math: mathAttrs, timed: timed)
         return
     }
     // Added whole, with the times set on it after: adding every word by itself takes three times as long.
     let said = NSMutableAttributedString(string: turn.text, attributes: speech)
     if timed {
-        var starts = timedWords(turn).makeIterator()
-        var at = 0, from: Int?
-        func endWord() {
-            guard let first = from, let word = starts.next() else { return }
-            said.addAttribute(transcriptTimeKey, value: NSNumber(value: word.start), range: NSRange(location: first, length: at - first))
-            from = nil
+        let words = wordRanges(turn.text)
+        let unclear = words.first?.length == 9 && turn.text.drop(while: \.isWhitespace).hasPrefix("[unclear]")
+        for (word, start) in zip(words, wordStarts(turn, count: words.count, unclear: unclear)) {
+            said.addAttribute(transcriptTimeKey, value: NSNumber(value: start), range: word)
         }
-        for ch in turn.text {
-            if ch.isWhitespace { endWord() } else if from == nil { from = at }
-            at += ch.utf16.count
-        }
-        endWord()
     }
     out.append(said)
 }
 
 /// Maths turn: spoken words stay the seek targets; each formula is one notation run.
 func addTurnMathSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
-                       tokens: [String], times: [(text: String, start: Double)],
+                       tokens: [Substring], times: [Double],
                        speech: [NSAttributedString.Key: Any], math: [NSAttributedString.Key: Any],
                        timed: Bool) {
     var i = 0
@@ -666,7 +915,7 @@ func addTurnMathSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
             let sp = spans[si]
             var attrs = math
             if timed, i < times.count {
-                attrs[transcriptTimeKey] = NSNumber(value: times[i].start)
+                attrs[transcriptTimeKey] = NSNumber(value: times[i])
             } else if timed {
                 attrs[transcriptTimeKey] = NSNumber(value: turn.start)
             }
@@ -677,7 +926,7 @@ func addTurnMathSpeech(_ out: NSMutableAttributedString, _ turn: TranscriptTurn,
             continue
         }
         let token = tokens[i].utf16.count
-        if timed, i < times.count { starts.append((NSRange(location: length, length: token), times[i].start)) }
+        if timed, i < times.count { starts.append((NSRange(location: length, length: token), times[i])) }
         said += tokens[i]
         length += token
         i += 1
@@ -1258,7 +1507,7 @@ func selftestLectureSearch(_ query: String, _ out: URL) {
     try? titles.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
 }
 
-/// `--selftest-transcript <json> <out>`: each word and the time a click on it would start from.
+/// `--selftest-transcript <json> <out>`: each word and the time a click on it would start from, and the same for what is timed on the page.
 func selftestTranscript(_ json: URL, _ out: URL) {
     let lecture = PipelineStatus.Lecture(when: "", title: json.deletingPathExtension().lastPathComponent, detail: "",
                                          rating: nil, transcript: json.deletingPathExtension().appendingPathExtension("md"),
@@ -1271,11 +1520,13 @@ func selftestTranscript(_ json: URL, _ out: URL) {
         }
     }
     let attr = transcriptAttributed(doc, showingNotes: false)
-    var timed = 0
-    attr.enumerateAttribute(transcriptTimeKey, in: NSRange(location: 0, length: attr.length)) { value, _, _ in
-        if value != nil { timed += 1 }
+    var timed: [String] = []
+    attr.enumerateAttribute(transcriptTimeKey, in: NSRange(location: 0, length: attr.length)) { value, range, _ in
+        guard let time = (value as? NSNumber)?.doubleValue else { return }
+        timed.append(String(format: "%.2f ", time) + (attr.string as NSString).substring(with: range))
     }
-    lines.append("timed-runs \(timed)")
+    lines.append("timed-runs \(timed.count)")
+    lines.append("timed\t\(timed.joined(separator: " | "))")
     lines.append("preview\t\(attr.string.replacingOccurrences(of: "\n", with: " | "))")
     let ns = attr.string as NSString
     func copyOf(_ needle: String) -> String {
@@ -1297,6 +1548,12 @@ func selftestTranscript(_ json: URL, _ out: URL) {
     }
     if let first = doc.turns.first {
         lines.append("copy-first\t\(copyOf(first.text))")
+    }
+    // What the page marks at each word's time: "playing <time> <the words marked>".
+    let page = renderTranscript(doc, showingNotes: false)
+    for word in page.words {
+        guard let now = page.word(at: word.start + 0.001) else { continue }
+        lines.append(String(format: "playing\t%.2f\t%@", word.start, (page.text.string as NSString).substring(with: now)))
     }
     lines.append("contents\t" + renderTranscript(doc, showingNotes: false).anchors.map { "\($0.kind) \(clockStamp($0.time)) \($0.title)" }.joined(separator: " | "))
     lines.append("searched\t" + (cachedLectureSpokenText(lecture).split(separator: spokenTextBreak).first ?? ""))

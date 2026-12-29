@@ -40,6 +40,7 @@ import shlex
 import shutil
 import signal
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -61,7 +62,7 @@ from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name
 NEVER_AT_NIGHT = False   # the accurate pass has no hours: "Fast drafts only". An overnight draft keeps its own
 HERE = Path(__file__).resolve().parent
 AGENTS = ("meeting-transcriber.nightly", "meeting-transcriber")
-# A lecture's words go to Claude only when one of these says exactly this (More settings… → Claude): the first
+# A lecture's words go to Claude only when one of these says exactly this (Settings → General → Claude): the first
 # to sort recordings into classes, the second for study notes. Missing, empty and any other value mean off.
 CLAUDE_ON = {"CLASSIFIER": "haiku", "NOTES": "1"}
 
@@ -132,9 +133,9 @@ if __name__ == "__main__" and not any(arg.startswith("--selftest") for arg in sy
 
 def claude_allowed(setting: str) -> bool:
     """Whether a lecture's words may go to Claude for this now: "CLASSIFIER" or "NOTES". A run can take
-    hours, so a box that was unticked since it began counts too. launchd can hold on to an agent's old
+    hours, so a switch that was turned off since it began counts too. launchd can hold on to an agent's old
     settings, and an agent's file can refuse to be written, so an agent's own run needs its yes on disk,
-    and a box that More settings… saved as empty wins. What was typed for one run stands by itself, unless it is
+    and a switch that Settings saved as off wins. What was typed for one run stands by itself, unless it is
     what an agent's file says too: then nothing tells the two apart."""
     if not {"CLASSIFIER": CLASSIFIER == CLAUDE_ON["CLASSIFIER"], "NOTES": NOTES}[setting]:
         return False
@@ -553,6 +554,84 @@ def all_lectures() -> Iterator[tuple[Path, dict]]:
         d = read_lecture(j)
         if d is not None:
             yield j, d
+
+
+# A 75-minute transcript is 2 MB of JSON, and every run asks each of them a few small things. Those are kept between runs.
+HEADS_VERSION = 1   # raise it when a head gets other contents, or chapter_breaks() other rules: what is kept is void then
+BULK = ("turns", "all_turns", "math", "math_spans")
+_heads: dict[str, list] = {}   # {transcript: [what stat() said of it, its head]}
+_heads_file: Path | None = None   # where _heads came from
+_heads_changed = False
+
+
+def known_heads() -> dict[str, list]:
+    """The heads this run or an earlier one has read. A file that is damaged or from another version counts as none."""
+    global _heads, _heads_file, _heads_changed
+    path = CACHES / "meeting-transcriber-lectures.json"
+    if path != _heads_file:
+        _heads, _heads_file, _heads_changed = {}, path, False
+        with contextlib.suppress(OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+            kept = json.loads(path.read_text())
+            if kept["made_by"] == [HEADS_VERSION, CHAPTER_EVERY, CHAPTER_GAP]:
+                _heads = {j: [mark, head] for j, (mark, head) in kept["lectures"].items() if head["turns"] == [] and "breaks" in head}
+    return _heads
+
+
+def lecture_head(j: Path) -> dict | None:
+    """read_lecture() with the lists in BULK left empty, and "breaks": how many chapter breaks its turns give, None if
+    they can't be read. Only for looking: it is shared, and saved in the transcript's place it would cost the text.
+    A file that was changed is read again. Its date alone does not tell: save(), sync and people keep that."""
+    global _heads_changed
+    def mark() -> list | None:
+        try:
+            st = j.stat()
+        except OSError:
+            return None
+        return [st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_flags]   # the flags: iCloud took its contents away
+    heads, now = known_heads(), mark()
+    known = heads.get(str(j))
+    if known and known[0] == now:
+        return known[1]
+    d = read_lecture(j)
+    if d is None:
+        return None
+    try:
+        breaks = len(chapter_breaks(turns_from_json(d)))
+    except Exception:  # not written by Lectern: backfill_chapters() says so
+        breaks = None
+    head = {**{k: [] if k in BULK else v for k, v in d.items()}, "breaks": breaks}
+    if now and mark() == now:  # not changed while it was read
+        heads[str(j)] = [now, head]
+        _heads_changed = True
+    return head
+
+
+def lecture_heads() -> Iterator[tuple[Path, dict]]:
+    """all_lectures() with only the head of each."""
+    global _heads_changed
+    heads, seen = known_heads(), set()
+    for j in sorted(TRANSCRIPTS.rglob("*.json")) if TRANSCRIPTS.is_dir() else []:
+        if j.name.endswith(".fast.json") or j.name.startswith("."):
+            continue
+        head = lecture_head(j)
+        if head is not None:
+            seen.add(str(j))
+            yield j, head
+    gone = heads.keys() - seen
+    if gone and not away():
+        for j in gone:
+            heads.pop(j, None)
+        _heads_changed = True
+    if _heads_changed and heads is _heads:
+        tmp = _heads_file.with_name(f".{_heads_file.name}.{os.getpid()}")
+        try:
+            tmp.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps({"made_by": [HEADS_VERSION, CHAPTER_EVERY, CHAPTER_GAP], "lectures": heads}) + "\n")
+            tmp.replace(_heads_file)
+            _heads_changed = False
+        except OSError:  # the next run reads them again, and nothing else is lost
+            with contextlib.suppress(OSError):
+                tmp.unlink()
 
 
 # ---------------------------------------------------------------- data
@@ -1260,6 +1339,22 @@ def audio_duration(path: Path) -> float:
     return max(probed, estimated)
 
 
+def most_seconds(path: Path) -> float | None:
+    """The most seconds a recording can hold by its size, without starting ffprobe: never less than
+    audio_duration(). Only for the CAF that Lectern records, None for any other file."""
+    try:
+        with open(path, "rb") as f:
+            head, size = f.read(52), os.fstat(f.fileno()).st_size
+    except OSError:
+        return None
+    if len(head) < 52 or head[:4] != b"caff" or head[8:12] != b"desc":
+        return None
+    rate, kind, _flags, *layout = struct.unpack(">d4s5I", head[20:52])
+    if (rate, kind, layout) != (48000, b"lpcm", [2, 1, 1, 16]):  # bytes and frames per packet, channels, bits
+        return None
+    return size / 96000.0
+
+
 def extract_wav(src: Path, dest: Path, start: float, end: float) -> float:
     """Cut [start, end] to a 16 kHz mono WAV and return its length. The pipeline's own WAV is
     copied, which saves a process per window. Anything else goes through ffmpeg, which seeks to the
@@ -1493,9 +1588,13 @@ def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None =
                     break
                 time.sleep(LIVE_POLL_S)
                 continue
+            start = max(0.0, committed - SEAM_S)
+            most = None if stopping else most_seconds(sound)
+            if most is not None and int((most - LIVE_HOLD_S - start - 2 * SEAM_S) // hop) * hop < step:
+                time.sleep(LIVE_POLL_S)  # too short whatever ffprobe would say, and this is nearly every look
+                continue
             duration = audio_duration(sound)
             ready_until = duration if stopping else max(0.0, duration - LIVE_HOLD_S)
-            start = max(0.0, committed - SEAM_S)
             whole = int((ready_until - start - 2 * SEAM_S) // hop)  # windows more audio cannot change
             if ready_until - committed > 0.4 if stopping else whole * hop >= step:
                 end = ready_until if stopping else start + whole * hop + 2 * SEAM_S
@@ -2253,7 +2352,7 @@ def claude_json(setting: str, model: str, system: str, schema: dict, prompt: str
     login only, without tools, MCP servers or project settings, in an empty folder of its own;
     raises on any failure."""
     if not claude_allowed(setting):
-        raise RuntimeError("turned off in More settings…")
+        raise RuntimeError("turned off in Settings → General")
     cmd = [CLAUDE_BIN, "-p", "--model", model, "--output-format", "json",
            "--json-schema", json.dumps(schema), "--no-session-persistence",
            "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "project",
@@ -3617,6 +3716,18 @@ def refresh_slides(paths: list[Path] | None = None, dry_run: bool = False) -> in
     return 0
 
 
+def chapters_settled(head: dict, md_path: Path) -> bool:
+    """Whether backfill_chapters() has nothing to do or to say here, which it can tell without the turns."""
+    if head["breaks"] is None:
+        return False
+    try:
+        existing = chapters_from_json(head)
+        md_heads = [line[3:] for line in md_path.read_text().splitlines() if line.startswith("## ")]
+        return md_heads == [h for _, h in sorted(existing.items())] if existing else not head["breaks"]
+    except Exception:  # it says what is wrong
+        return False
+
+
 def backfill_chapters(dry_run: bool) -> int:
     """Write chapter breaks onto accurate transcripts that were finished before chapters existed.
 
@@ -3625,12 +3736,17 @@ def backfill_chapters(dry_run: bool) -> int:
     when the JSON has them and the Markdown does not: then the headings are copied in.
     """
     n = skipped = 0
-    for j, d in all_lectures():
-        if not is_accurate(d):
+    for j, head in lecture_heads():
+        if not is_accurate(head):
             continue
         md_path = j.with_suffix(".md")
         if not md_path.exists():
             skipped += 1
+            continue
+        if chapters_settled(head, md_path):
+            continue
+        d = read_lecture(j)
+        if d is None:  # deleted meanwhile
             continue
         try:
             turns = turns_from_json(d)
@@ -3677,9 +3793,12 @@ def backfill_math(dry_run: bool) -> int:
     """
     import math_latex
     n = 0
-    for j, d in all_lectures():
-        version = d.get("math_version")
+    for j, head in lecture_heads():
+        version = head.get("math_version")
         if isinstance(version, int) and version >= math_latex.KEPT_VERSION:
+            continue
+        d = read_lecture(j)
+        if d is None:  # deleted meanwhile
             continue
         try:
             math_latex.annotate_transcript(d)
@@ -5012,7 +5131,7 @@ def fast_pass_allowed() -> bool:
 def drafts() -> list[Path]:
     """Transcript .json files still holding the fast Parakeet draft, oldest first."""
     out = []
-    for j, d in all_lectures():
+    for j, d in lecture_heads():
         with contextlib.suppress(OSError):
             if is_draft(d):
                 out.append((j.stat().st_mtime, j))
@@ -5179,15 +5298,24 @@ def draft_class(j: Path, d: dict) -> str | None:
 
 def adopt_moved() -> None:
     """The lectures that somebody moved to another class's folder."""
-    for j, d in all_lectures():
-        adopt(j, d)
+    for j, head in lecture_heads():
+        if new_class(j, head) and (d := read_lecture(j)):
+            adopt(j, d)
+
+
+def new_class(j: Path, d: dict) -> str | None:
+    """The class of the folder a lecture was moved to, or None if it was not."""
+    old, cls = d.get("class"), draft_class(j, d)
+    if cls == old or not cls or not old and not (VOCAB / f"{cls}.txt").exists():   # a folder of your own for what has no class
+        return None
+    return cls
 
 
 def adopt(j: Path, d: dict) -> None:
     """Of a lecture that somebody moved to another class's folder: its JSON gets the new class, that one's course folder
     gets the copies, and those in the old one go. What was corrected in one is kept."""
-    old, cls = d.get("class"), draft_class(j, d)
-    if cls == old or not cls or not old and not (VOCAB / f"{cls}.txt").exists():   # a folder of your own for what has no class
+    old, cls = d.get("class"), new_class(j, d)
+    if not cls:
         return
     try:
         was, now = class_folder(old), class_folder(cls)
@@ -5769,7 +5897,7 @@ def pick_alternates(j: Path) -> bool:
     if not span or not class_folder(cls) or not class_folder(cls).is_dir() or "quality" not in d:
         return False  # without the disk the folder is on, nobody can see what was corrected there
     for o in sorted(j.parent.glob("*.json")):
-        od = None if o == j or o.name.endswith(".fast.json") else read_lecture(o)
+        od = None if o == j or o.name.endswith(".fast.json") else lecture_head(o)
         if od is None:
             continue
         ospan = recorded_span(o, od)
@@ -5780,6 +5908,9 @@ def pick_alternates(j: Path) -> bool:
         # Both lecture-length and alike: a 7 s scrap that started the same minute as the
         # lecture (Calculus 10-15) must not be able to push the lecture out of the folder.
         if overlap < 0.5 * short or short < 600 or short < 0.5 * long_:
+            continue
+        od = read_lecture(o)
+        if od is None:  # deleted meanwhile
             continue
         keep, drop, dropd = (j, o, od) if read_per_min(d) >= read_per_min(od) else (o, j, d)
         folder = class_folder(cls)
@@ -6100,7 +6231,8 @@ def nightly_cloud(audio_dirs: list[Path], limit: int | None, force: bool = False
     tried = {f: f.stat().st_mtime for f in CLOUD_ANSWERS.glob("*.json")}
     order = lambda j: tried.get(answers_file(j), 0.0)
     waiting = sorted(drafts(), key=order)
-    unread = [j for j in TRANSCRIPTS.rglob("*.json") if read_lecture(j) is None] if tried else []  # iCloud is fetching it, say
+    read = {j for j, _ in lecture_heads()} if tried else ()
+    unread = [j for j in TRANSCRIPTS.rglob("*.json") if j not in read] if tried else []  # iCloud is fetching it, say
     gone = tried.keys() - {answers_file(j) for j in [*waiting, *unread]}  # finished some other way, renamed or deleted
     for old in gone if not away() else ():
         old.unlink(missing_ok=True)
@@ -6518,7 +6650,7 @@ def lost_lectures() -> Iterator[tuple[Path, dict | None, bool]]:
     as .fast.json, and whether it is certain that they were lost. Up to 0.0.18 a run that was stopped, or
     found the disk full, while it saved left them so. Certain is a .json that is cut off, or a finished
     version without one. Where nothing but .fast.* is, someone may as well have deleted the lecture."""
-    listed = dict(all_lectures())
+    listed = dict(lecture_heads())
     ids = {d.get("id") for d in listed.values()} - {None}
     sounds = {resolve_audio_path(d["audio"]) for d in listed.values() if isinstance(d.get("audio"), str)}
     every = TRANSCRIPTS.rglob("[!.]*.json") if TRANSCRIPTS.is_dir() else ()
@@ -6603,7 +6735,7 @@ def notes_due() -> list[Path]:
     """Accurate transcripts of course lectures (10 min+) without notes, or with notes older than
     the transcript, newest lecture first."""
     due = []
-    for j, d in all_lectures():
+    for j, d in lecture_heads():
         notes = j.with_name(f"{j.stem}.notes.md")
         with contextlib.suppress(OSError, TypeError):  # deleted meanwhile, or not written by Lectern
             if is_accurate(d) and accurate_version(d) >= 3 and class_folder(draft_class(j, d)) \
@@ -6720,7 +6852,7 @@ def setup_unanswered() -> bool:
 
 
 def drafts_only() -> bool:
-    """Fast drafts only, from More settings…: this Mac's night job has no hours, and only that job knows them. The answer is
+    """Fast drafts only, from Settings → General: this Mac's night job has no hours, and only that job knows them. The answer is
     in setup.json, and a GPU host makes it void."""
     setup, _at = saved_setup()
     return setup.get("overnight") == "skip" and not setup.get("host")
@@ -8382,7 +8514,7 @@ def lecture_pass(d: dict) -> str:
 
 def index_lectures() -> list[dict]:
     """Current lectures for Transcripts/index.json. .fast.json is left out."""
-    found = [(j.stem, j, d) for j, d in all_lectures() if j != TRANSCRIPTS / "index.json"]
+    found = [(j.stem, j, d) for j, d in lecture_heads() if j != TRANSCRIPTS / "index.json"]
     dated = [x for x in found if re.match(r"^\d{4}-\d{2}-\d{2}", x[0])]
     rest = [x for x in found if not re.match(r"^\d{4}-\d{2}-\d{2}", x[0])]
     dated.sort(key=lambda x: x[0], reverse=True)
@@ -8489,8 +8621,9 @@ def write_status(blocked: str = "") -> None:
             if name.startswith(".") or Path(name).suffix.lower() not in AUDIO_EXTS or not p.is_file():
                 continue
             lines.append(f"inbox {p.stat().st_ctime:.0f} {p.relative_to(INBOX).with_name(name)}")
-        for j in drafts():
-            duration = (read_lecture(j) or {}).get("duration") or 0
+        waiting, heads = drafts(), dict(lecture_heads())
+        for j in waiting:
+            duration = heads.get(j, {}).get("duration") or 0
             lines.append(f"draft {j.stat().st_mtime:.0f} {duration:.0f} {j.relative_to(TRANSCRIPTS)}")
         import models
         import cloud_clients
@@ -9369,7 +9502,7 @@ def main() -> int:
         return refresh_slides(named or None, dry_run)
     if do_notes:
         if not claude_allowed("NOTES"):
-            log("study notes are off, so nothing goes to Claude (Settings → General → More settings… → Claude turns them on)")
+            log("study notes are off, so nothing goes to Claude (Settings → General → Claude turns them on)")
         log(f"notes written for {notes_pass(limit or NOTES_PER_RUN)} lecture(s), {len(notes_due())} still due")
         write_index()
         return 0

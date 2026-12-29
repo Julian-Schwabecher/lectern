@@ -5,8 +5,8 @@
 <h1 align="center">Lectern</h1>
 
 <p align="center">
-  <b>Lecture transcription that runs on your MacBook.</b><br>
-  Record a class from the menu bar. Get a speaker-labelled draft minutes after class, and a more careful transcript overnight, sorted into the right class.
+  <b>The lecture recorder for students with a MacBook.</b><br>
+  Record class from the menu bar and read it a few minutes later. Before the exam, search the whole semester and replay the part you didn't follow.
 </p>
 
 <p align="center">
@@ -44,30 +44,40 @@
   </picture>
 </p>
 
-Lectern is for students who bring a MacBook to class. The same Mac records the lecture and transcribes it, so no transcription service gets your audio. It is free and open source, and you don't need an account. It is [Mac only](https://julian-schwabecher.github.io/lectern/guide/platforms.html) for now.
+Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no account, no subscription and no limit on minutes. It is made for lectures in English ([other languages](https://julian-schwabecher.github.io/lectern/guide/models.html#languages)) and is [Mac only](https://julian-schwabecher.github.io/lectern/guide/platforms.html) for now.
 
-## What it does
+## What it does for you
+
+### Before the semester
+
+- **Add your timetable once.** Drop in a screenshot, a PDF or your school's `.ics` file. Lectern then names each recording after its class and knows when to remind you.
+- **Start from Canvas.** Lectern can [collect the terms of each course](https://julian-schwabecher.github.io/lectern/guide/classes.html#canvas) from its Canvas documents, which helps it tell your classes apart.
 
 ### In class
 
-- Record from the menu bar, the window or a keyboard shortcut you set. For an online class, record one app's sound instead of the microphone.
-- Forgot to start? Ten minutes into a class on your timetable, a silent banner offers to record it.
-- Mark a moment as *Didn't follow*, *This matters* or *Deadline*.
+- **Record in one click**, from the menu bar or with a keyboard shortcut you set. Your notes stay in front.
+- **Get a reminder if you forget.** Ten minutes into a class, a silent banner offers to record it.
+- **Mark the moment** as *Didn't follow*, *This matters* or *Deadline*, and find it again later.
+- **Add the slides**, and the transcript shows which page each part was about. (PDFs need `brew install poppler`; PowerPoint works without it.)
+- **Take class online.** Record the sound of one app, such as your browser or a call, instead of the microphone.
+- **Keep what you recorded.** Lectern warns you when no sound arrives or the disk is filling up. If you close the lid, it saves, and offers to record the rest if class is still on when you open it.
 
 ### After class
 
-- The draft is written while you record, so it is ready soon after you stop. It shows who spoke.
-- Each lecture gets a title and is filed under its class, or left unsorted if Lectern can't tell. In one student's semester, 37 of 42 were filed correctly and 5 were left unsorted.
-- Overnight, while the Mac is plugged in, a slower second pass replaces the draft. What it isn't sure of is marked `[unclear]`.
+- **Read it the same day.** Lectern writes the draft while it records, so it is ready a few minutes after you stop, with a label for each speaker. From students, a lecture's transcript keeps only the questions; the rest stays in the JSON file.
+- **Find it under the right class.** Each lecture gets a title and is filed for you, or left unsorted if Lectern can't tell. In one student's semester, 37 of 42 were filed correctly and 5 were left unsorted.
+- **Wake up to a better version.** While your Mac charges overnight, a slower second pass replaces the draft. Where it can't follow a sentence, the draft's words stay and are marked `[unclear]`, so you know where to listen again. Other mistakes aren't marked.
+- **See what you missed.** Classes without a recording are marked on a calendar. Add a classmate's recording and it is transcribed like your own.
 
 ### When you study
 
-- Click a word to hear it. Search every lecture by what was said.
-- After the second pass, see who is the instructor and jump to the questions students asked. This needs a class word list that names a [course folder](https://julian-schwabecher.github.io/lectern/guide/classes.html#copies-in-course-folders). Drafts, and classes without one, show Speaker 1, Speaker 2 and so on.
-- Spoken maths is shown as notation: "x squared" becomes x².
-- Attach the slides to see which page each part was about. (PDFs need `brew install poppler`.)
-- Add recordings you already have, or [import](https://julian-schwabecher.github.io/lectern/guide/import.html) from Otter, Zoom, Teams and other apps.
-- Everything is saved as plain files in a folder you choose: `.srt` subtitles, JSON, and Markdown like this:
+- **Search every lecture** by what was said.
+- **Click a word to hear it**, skip back 15 seconds, or change the speed.
+- **Jump around a long lecture** by its chapters, your marks and the questions students asked.\*
+- **Read maths as maths.** "x squared" is shown as x².
+- **Get study notes and flashcards.**\* A summary, key terms, formulas, deadlines and Anki cards, written by Claude from the transcript. This is [off until you turn it on](https://julian-schwabecher.github.io/lectern/guide/transcripts.html#study-notes) and needs Claude Code on your Mac.
+- **Bring your old lectures**, as audio or video files or as [exports](https://julian-schwabecher.github.io/lectern/guide/import.html) from Otter, Zoom, Teams and other apps.
+- **Keep everything.** Each lecture is saved as plain files in a folder you choose: subtitles (`.srt`), JSON, and Markdown that opens in any notes app:
 
 ```markdown
 # 2026-11-04 14.10 Calculus – Limits and continuity
@@ -76,6 +86,8 @@ Lectern is for students who bring a MacBook to class. The same Mac records the l
 **Student 1** [04:12]: Does the squeeze theorem need both bounds to be continuous?
 **Instructor** [04:18]: Good question. No, only that they have the same limit at that point…
 ```
+
+\* The list of questions, the Instructor and Student labels, and study notes need a [course folder](#before-your-first-class) for the class. They come with the second pass, and so do the chapters.
 
 ## Install
 
@@ -86,29 +98,49 @@ You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models a
 3. Choose where recordings go (iCloud Drive or only this Mac) and which model to use. A short walkthrough then shows how Lectern works while it downloads what it needs. You can already record, and transcripts start once the first 0.6 GB is there. Lectern leaves Homebrew and the system Python alone. From then on it opens at login.
 4. Drop your timetable on the walkthrough's first picture, or later on the window: a screenshot, a PDF or an `.ics` file. Recordings are then named after your classes, and you get the reminders. Lectern can also read your [calendar](https://julian-schwabecher.github.io/lectern/guide/schedule.html#calendar), for classes that have a word list.
 
-**Before your first class**
+### Before your first class
 
-- Keep the lid open. Closing it cuts the Mac's own microphone, so Lectern stops and saves.
-- Plug the Mac in at night. The second pass runs between 1:00 and 7:00 while the Mac is awake. A switch in setup lets it wake by itself at 1:30. Once it has started, Lectern keeps a plugged-in Mac awake until it is done or the night is over.
-- Give each class a word list. It tells Lectern which class it is hearing and fixes mishearings, such as `Toolman` → `Toulmin`. A class on your timetable gets a list with its first recording, ready for your words. Lectern can also [start the lists from Canvas](https://julian-schwabecher.github.io/lectern/guide/classes.html#canvas) (you add the misheard versions), or you can start from an [example](examples/vocab/).
+> [!IMPORTANT]
+> Ask before you record. Many schools require the instructor's permission, and some courses forbid uploading course material to AI services. Check both before you record, and before you turn on cloud transcription or Claude.
+
+- **Keep the lid open.** Closing it cuts the Mac's own microphone, so Lectern stops and saves.
+- **Plug the Mac in at night.** The second pass runs between 1:00 and 7:00 while the Mac is awake. A switch in setup lets it wake by itself at 1:30. Once it has started, Lectern keeps a plugged-in Mac awake until it is done or the night is over.
+- **Teach it your course's words.** Each class has a word list, a text file that Lectern starts with the first recording of a class on your timetable. Add the names it gets wrong and how it misheard them, and it corrects them from then on. There are [examples](examples/vocab/) to copy.
+- **Give each class a course folder.** An `@folder:` line in its word list unlocks the features marked \* above, and puts a copy of each transcript there. A word list with one correction and a folder looks like this:
+
+```
+Toulmin: Toolman, Tolman
+@folder: ~/School/MATH101/Lectures
+```
 
 ## Privacy
 
-Recording, transcription, speaker labels and sorting all happen on your Mac. The files go in the folder you chose. Unless you change it, that is your own iCloud Drive, so Apple syncs them. **This Mac only** means `Documents/Lectern`, which iCloud copies too if it syncs your Documents. By default, Lectern itself goes online only to download models and tools and to check for updates.
+Recording, transcription, speaker labels and sorting all happen on your Mac, so no transcription service gets your lectures. The files go in the folder you chose. Unless you change it, that is your own iCloud Drive, so Apple syncs them. **This Mac only** means `Documents/Lectern`, which iCloud copies too if it syncs your Documents. By default, Lectern itself goes online only to download models and tools and to check for updates.
 
 These features do send something. Each is off until you set it up:
 
 | Feature | What leaves your Mac | Where to set it up |
 |---|---|---|
-| Your own GPU machine | The audio and its draft, with terms from the class's word list and slides, over SSH, to a computer you run | More settings… |
+| Your own GPU machine | The audio and its draft, with terms from the class's word list and slides, over SSH, to a computer you run | Settings → General → Transcription |
 | Cloud transcription | The audio, with up to 40 terms from the class's word list and slides, to the service you pick | Settings → Models |
-| Sorting with Claude | About 1,000 words of each lecture whose name doesn't already give its class, with its name, time and length, which classes you recorded at that hour before, and each class's name, description and terms | More settings… |
-| Study notes from Claude | The transcript's text, never the audio | More settings… |
+| Sorting with Claude | About 1,000 words of each lecture whose name doesn't already give its class, with its name, time and length, which classes you recorded at that hour before, and each class's name, description and terms | Settings → General → Claude |
+| Study notes from Claude | The transcript's text, never the audio | Settings → General → Claude |
 | Canvas | Your access token, to your school's Canvas | Settings → Integrations |
 | Google Calendar, signed in to directly | A sign-in with a Google client of your own, and read-only requests for your events. A Google account in the Mac's Calendar app needs none of this | Schedule |
 
-> [!IMPORTANT]
-> Ask before you record. Many schools require the instructor's permission, and some courses forbid uploading course material to AI services. Check both before you record, and before you turn on cloud transcription or Claude.
+## How accurate is it?
+
+It depends mostly on the room and on how close you sit. There is no human transcript to measure against yet. On 17 real lectures (11.4 hours), recorded from a student's seat, this many words in a hundred differed from what most of five speech models heard on the room's own microphone:
+
+| | Words that differ |
+|---|---|
+| Draft, a few minutes after class | 12.3% |
+| Second pass on a Mac with 16 GB of memory or more | 9.2% |
+| Second pass on a Mac with 8 GB | 12.5% |
+
+So on an 8 GB Mac the second pass gets about as many words wrong as the draft, and **Draft only** is a fair choice in setup.
+
+Take these as a rough guide. Nobody has checked the five models' text by ear, and one of the five is the model of the 16 GB second pass. Nearly all the lectures are from two courses. Stretches where only the laptop heard someone speak are left out; with them it is 15.9% for the draft and 13.3% for the 16 GB second pass. The second pass was scored on a GPU machine. Four of the lectures were also run on a Mac with the 16 GB model and came out about the same (5.0% against 5.1%). The [accuracy notes](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) have the method, the models' published scores and what was tried on the sound.
 
 ## How it works
 
@@ -116,28 +148,7 @@ These features do send something. Each is off until you set it up:
   <img src="docs/images/pipeline.png" width="980" alt="Pipeline diagram: a Calculus lecture enters as audio, Cohere Nano drafts the words, Qwen names the lecture, pyannote adds speaker labels, then the draft waits overnight. Cohere Transcribe 2.0 rereads it, and the Calculus word list corrects epsilon delta to epsilon-delta.">
 </p>
 
-[How transcription works](https://julian-schwabecher.github.io/lectern/guide/pipeline.html) explains each step. If you have a Linux machine with an NVIDIA GPU, it can run the second pass as soon as the draft is ready.
-
-## Accuracy
-
-Drafts use [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano). The second pass uses the full [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0), or Nano again on an 8 GB Mac. Both are open models, and you can pick [others](https://julian-schwabecher.github.io/lectern/guide/models.html).
-
-Below are their published word error rates: the share of words a transcript gets wrong, leaves out or adds.[^wer] 2% is about two words in a hundred.
-
-| Test | What the recordings are like | Cohere 2.0 | Nano |
-|---|---|---|---|
-| TED-LIUM 3[^ted] | TED talks: one prepared speaker, close to the microphone | 1.88% | 2.00% |
-| AMI[^ami] | Meetings: people talking freely, each wearing a headset microphone | 6.52% | 7.70% |
-| Far-field ASR[^far] | Sentences read aloud, with the echo and noise of simulated rooms such as offices and classrooms | 8.13% | 12.95% |
-
-A lecture is like the TED talks in content and like the far-field test in sound, and it can be harder than both. The far-field score averages four conditions, from close up (3.6%, Nano 4.0%) to the noisiest rooms (16.3%, Nano 27.6%).
-
-These are the models’ published GPU scores, not a run of Lectern’s pipeline. On 17 real lectures (11.4 hours, recorded from a student’s seat) the draft gets 12.3% of the words wrong and the accurate pass with Cohere 2.0 gets 9.2%. In version 0.0.18 that was 13.5% and 15.2%. This is measured against what most of five speech models heard on the room’s own microphone, which nobody has checked by ear. The accurate pass was scored on a GPU machine; four of the lectures were also run on a Mac and came out about the same (5.0% against 5.1%). The [accuracy notes](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) say how that was measured, what was tried on the sound, and how to score a model on your clips.
-
-[^wer]: Capitals, punctuation and fillers such as "um" don't count. Rules: Srivastav et al., [Open ASR Leaderboard](https://arxiv.org/abs/2510.06961), 2026, and Mack et al., [cohere-transcribe-2.0](https://arxiv.org/abs/2612.19230), 2026.
-[^ted]: Hernandez et al., [TED-LIUM 3](https://doi.org/10.1007/978-3-319-99579-3_21), 2018. Scores: [Mack et al., 2026](https://arxiv.org/abs/2612.19230), Table 14.
-[^ami]: Carletta et al., [The AMI Meeting Corpus](https://doi.org/10.1007/11677482_3), 2006, cut into short clips as in Gandhi et al., [ESB](https://arxiv.org/abs/2210.13352), 2022. Scores: [Open ASR Leaderboard](https://huggingface.co/spaces/hf-audio/open_asr_leaderboard).
-[^far]: Saini et al., [FFASR](https://arxiv.org/abs/2609.38897), 2026. The test audio is kept secret, and the leaderboard scores the models itself. Scores: [Mack et al., 2026](https://arxiv.org/abs/2612.19230), Table 17.
+[How transcription works](https://julian-schwabecher.github.io/lectern/guide/pipeline.html) explains each step, and [Models](https://julian-schwabecher.github.io/lectern/guide/models.html) lists the models you can pick. If you have a Linux machine with an NVIDIA GPU, it can run the second pass as soon as the draft is ready.
 
 ## Feedback
 

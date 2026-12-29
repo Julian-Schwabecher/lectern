@@ -90,6 +90,7 @@
 <a href="#marks">Marks</a>
 <a href="#audio-input-and-the-lid">Audio input and the lid</a>
 <a class="sub" href="#microphone-mode">Microphone mode</a>
+<a class="sub" href="#your-own-typing">Your own typing</a>
 <a href="#shortcuts">Shortcuts</a>
 <a href="#dropped-files">Dropped files</a>
 <a class="sub" href="#recording-from-terminal">Recording from Terminal</a>
@@ -109,7 +110,7 @@
 <p>Under the card are today&#x27;s classes in order. A class that was recorded opens its transcript. A class that ended with no recording offers <strong>Add recording…</strong>, for a classmate&#x27;s file. Lectern does not start that recording on its own. See <a href="schedule.html">Schedule and reminders</a>.</p>
 <p>While either mode is recording, the menu bar icon turns into a red dot with the elapsed time. System audio also shows <code>Mac</code> beside the time, and the menu names the mode. Click the icon, then <strong>Stop &amp; save</strong>. The file lands in <code>Inbox/</code>.</p>
 <p>The menu has no status line. A message that needs seeing, such as an unsaved recording, no microphone access, no permission to record system audio, a failed save, Voice Isolation, or a recording cut short by the lid, appears as a ⚠ item that opens the app.</p>
-<p><strong>Settings → General → Menu bar</strong> can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open <strong>Customize menu…</strong> to edit which commands the menu offers. <strong>Stop &amp; save</strong> stays on the recording menu even if every other item is off. If <strong>Open Lectern</strong> is off the menu, the Dock icon and the app window still open Lectern. The rest of those choices are on <a href="settings.html">Settings</a>.</p>
+<p><strong>Settings → Menu bar</strong> can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open <strong>Customize menu…</strong> to edit which commands the menu offers. <strong>Stop &amp; save</strong> stays on the recording menu even if every other item is off. If <strong>Open Lectern</strong> is off the menu, the Dock icon and the app window still open Lectern. The rest of those choices are on <a href="settings.html">Settings</a>.</p>
 <p>Lectern never starts a recording on its own. The Mac will not idle-sleep while a recording is running.</p>
 <p>Quitting Lectern, logging out, restarting or shutting down while a recording is running saves it first, with its marks and class. At the end of a session there is no time to convert the sound, so the recording is then a larger <code>.caf</code>. If your recordings folder is on another disk, it is saved when Lectern opens again.</p>
 <h3 id="room-on-the-disk">Room on the disk</h3>
@@ -145,6 +146,10 @@
 <h3 id="microphone-mode">Microphone mode</h3>
 <p>macOS has a microphone mode for each app: Standard, Wide Spectrum, or Voice Isolation. Voice Isolation is made for calls: it keeps the voice nearest to the Mac and filters out everything else. In a class that can remove the lecturer, who is across the room.</p>
 <p>When Voice Isolation is on while the microphone records, <strong>Today</strong> and the menu bar say so. Click <strong>Microphone mode…</strong> on <strong>Today</strong>, then pick Standard or Wide Spectrum. <strong>Settings → Recording → Microphone mode</strong> shows the mode and opens the same choice. Lectern cannot pick it for you, and on some versions of macOS the choice is only there while something records.</p>
+<h3 id="your-own-typing">Your own typing</h3>
+<p>If you take notes on the Mac that records, the microphone hears every key. <strong>Settings → Recording → Soften my typing</strong> turns those clicks down in a second copy of the recording, made after Stop. It is off by default and works for recordings made while it is on, from the microphone only.</p>
+<p><strong>Play</strong> then uses the softened copy. The menu under the playback speed has <strong>Soften My Typing</strong>, which switches to the recording as it was and back.</p>
+<ul><li>Lectern notes when a key goes down or up. macOS does not tell it which key, and no permission is needed. The times stay in memory and are gone once the copy is made.</li><li>A click is turned down only where it is louder than the sound around it. A soft trace can remain, and so can a click that Lectern could not find. Typing on another laptop is not touched.</li><li>The recording itself is not changed, and transcripts are made from it. <a href="accuracy.html">Cleaning the sound</a> has made transcripts worse so far, and this way of doing it has not been measured.</li><li>The copy takes as much room as the recording: about 43 MB an hour at Standard quality. It stays in <code>~/Library/Application Support/Lectern/Softened/</code> on this Mac and is not in iCloud. After you delete a recording, Lectern deletes its copy when it next starts. It keeps the copy if there is no other recording left, or if you have changed the recordings folder since; delete the file in <code>Softened</code> yourself then.</li><li>Without a copy, for example on another Mac or when Lectern quit too soon after Stop, the recording plays as it is.</li></ul>
 <h2 id="shortcuts">Shortcuts</h2>
 <p><strong>Settings → Recording → Hotkeys</strong> can set a global shortcut that starts a microphone recording while another app is in front. There is no global shortcut by default. Click the control, press a shortcut that includes Control, Option, or Command, and it is saved. <strong>Clear</strong> removes it.</p>
 <p>The same shortcut stops and saves if a recording is already running. A shortcut that is only a modifier, or a key with no Control, Option, or Command, is refused. If another app already holds the shortcut, Settings says so and keeps the previous one. Lectern registers it with Carbon, so Accessibility permission is not needed.</p>
@@ -182,6 +187,7 @@
 <a href="#marks">Marks</a>
 <a href="#audio-input-and-the-lid">Audio input and the lid</a>
 <a class="sub" href="#microphone-mode">Microphone mode</a>
+<a class="sub" href="#your-own-typing">Your own typing</a>
 <a href="#shortcuts">Shortcuts</a>
 <a href="#dropped-files">Dropped files</a>
 <a class="sub" href="#recording-from-terminal">Recording from Terminal</a>

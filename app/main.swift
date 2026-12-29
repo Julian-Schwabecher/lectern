@@ -1855,9 +1855,18 @@ func installPipelineAgents(_ py: String, _ meetings: String) -> Bool {
     return busy || nightBusy
 }
 
+/// The 1:30 wake, for Set up… and Settings. It waits for the password, so not on the main thread.
+private func askForNightlyWake(_ on: Bool, _ done: @escaping (String) -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async {
+        let problem = setNightlyWake(on)
+        DispatchQueue.main.async { done(problem) }
+    }
+}
+
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem!
     private var recorder: LectureRecorder?
+    private var keyWatcher: KeyWatcher?
     private var systemRecorder: SystemAudioRecorder?
     private var recordSource: RecordSource?
     /// Capture facts written beside the saved audio, then copied into the transcript JSON.
@@ -1909,12 +1918,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var onboarding: OnboardingWindow = {
         let w = OnboardingWindow()
         w.onFolder = { [unowned self] chosen, now, done in self.useSetupFolder(chosen, now: now, done) }
-        w.onWake = { on, done in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let problem = setNightlyWake(on)
-                DispatchQueue.main.async { done(problem) }
-            }
-        }
+        w.onWake = askForNightlyWake
         w.onFinish = { [unowned self] chosen, kind in self.finishSetup(chosen, kind) }
         w.readDownloads = { [unowned self] in self.setupDownloads() }
         w.onRetryDownloads = { [unowned self] in self.downloads.askAgain() }
@@ -2117,9 +2121,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onSetup = { [unowned self] in self.showSetup() }
         w.onReplayOnboarding = { [unowned self] in self.showOnboardingTour() }
         w.onMenuBarChange = { [unowned self] in self.applyMenuBar() }
-        w.onMore = { [unowned self] in self.showMoreSettings() }
+        w.more.onWake = askForNightlyWake
+        w.more.apply = { [unowned self] change, wakes in self.changeSetup(change, wakes: wakes) }
+        w.more.applyTimes = { [unowned self] times in self.changeClassTimes(times) }
         w.onAdvanced = { [unowned self] in self.showAdvanced() }
-        w.onCheckForUpdates = { LecternUpdates.shared.updaterController?.checkForUpdates(nil) }
         w.onFactoryReset = { [unowned self] in self.confirmFactoryReset() }
         w.onRunAccurate = { [unowned self] in self.runAccurate() }
         w.accurateRunning = { [unowned self] in self.accuratePassRunning() }
@@ -2146,7 +2151,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.refresh()
         }
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) {
-            LecternUpdates.shared.isRecording = { [weak self] in self.map { $0.isRecording || $0.converting || !$0.saving.isEmpty || $0.cutShort != nil } ?? false }
+            LecternUpdates.shared.isRecording = { [weak self] in self.map { $0.isRecording || $0.converting || !$0.saving.isEmpty || $0.cutShort != nil || SoftenedCopies.working > 0 } ?? false }
+            let launched = Date()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { SoftenedCopies.tidy(recordings: meetingsDir, launched: launched) }
             LecternUpdates.shared.start()
             AppIcon.start()   // the colour chosen in Settings
         }
@@ -2480,6 +2487,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let i = args.firstIndex(of: "--selftest-mic-input"), i + 1 < args.count {
             selftestMicInput(URL(fileURLWithPath: args[i + 1]))
             return
+        }
+        // `--selftest-key-clicks <folder>`: finds and turns down made-up typing. Needs no microphone and reads no keys.
+        if let i = args.firstIndex(of: "--selftest-key-clicks"), i + 1 < args.count {
+            let folder = URL(fileURLWithPath: args[i + 1])
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let problems = keyClickSelftestProblems(folder)
+            let result = problems.isEmpty ? "OK" : "FAILED: " + problems.joined(separator: "; ")
+            try? result.write(to: folder.appendingPathComponent("key-clicks-status.txt"), atomically: true, encoding: .utf8)
+            exit(problems.isEmpty ? 0 : 1)
         }
         // `--selftest-menubar <folder>`: what the menu bar shows idle and while a recording is drawn.
         if let i = args.firstIndex(of: "--selftest-menubar"), i + 1 < args.count {
@@ -2838,7 +2854,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func showSetup() { openSetup(loadSetup() ?? Setup()) }
     /// Help → How Lectern works, and Settings → Rerun onboarding…. Only the walkthrough.
     @objc private func showOnboardingTour() { openSetup(loadSetup() ?? Setup(), .tour) }
-    @objc private func showMoreSettings() { openSetup(loadSetup() ?? Setup(), .more) }
     @objc private func showAdvanced() { advancedWindow.show() }
 
     /// Settings → Factory reset…. Asks first, then puts every choice back to a new install.
@@ -2896,7 +2911,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let new = launchAgentEnv("meeting-transcriber", "MEETINGS_DIR").isEmpty
         let notes = install()
         if status.isEmpty, !notes.isEmpty { status = notes.joined(separator: " ") }
-        // New agents have the defaults. What was chosen before there were any, in Set up…, More settings… or Advanced
+        // New agents have the defaults. What was chosen before there were any, in Set up…, Settings or Advanced
         // settings…, reaches them now.
         if new, let s = loadSetup(), !s.meetingsDir.isEmpty { patchAgents(s) }
     }
@@ -2967,10 +2982,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let before = loadSetup(), folder = meetingsDir, pair = savedModelChoice()
         var s = normalizedSetup(chosen)
         s.completed = true
-        // The first setup doesn't ask where class times come from. More settings… then shows Not yet.
+        // The first setup doesn't ask where class times come from. Settings → General then shows Not yet.
         if kind == .first, scheduleCleared { s.schedule = "later" }
         // Nothing changed. Settings → Models can have changed the pair since setup.json was written.
-        if kind != .more, let pair, pair.fast == s.fastModel, pair.accurate == s.accurateModel, let before, before.completed, normalizedSetup(before) == s { return [] }
+        if let pair, pair.fast == s.fastModel, pair.accurate == s.accurateModel, let before, before.completed, normalizedSetup(before) == s { return [] }
         s.folderOpen = nil
         writeSetup(s)   // first: the agents' folder and the next launch are read from it
         folderIsChosen()
@@ -2982,19 +2997,46 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if kind == .first { downloads.naming = true }
         // Set up… closes, so nothing there could say that a model waits for another network.
         startDownloads(savedPlan(), anyNetwork: kind == .setup && (pair?.fast != s.fastModel || pair?.accurate != s.accurateModel))
-        // Only an answer that changed. The Schedule page has its own switch for the reminder.
-        if kind == .more, s.schedule != before?.schedule {
-            UserDefaults.standard.set(s.schedule == "calendar", forKey: "reminderOn")
-            if s.schedule == "calendar", scheduleCleared {
-                scheduleCleared = false
-                fetchSchedule()
-            }
-        }
         NSApp.setActivationPolicy(.regular)
         statusWindowCache?.noteChange()
         guard kind == .first else { return notes }
         if status.isEmpty { status = notes.joined(separator: " ") }   // the walkthrough goes on
         return []
+    }
+
+    /// One of the choices on Settings → General. It counts at once.
+    private func changeSetup(_ change: (inout Setup) -> Void, wakes: Bool?) {
+        guard let before = loadSetup(), before.completed else { return }
+        var s = before
+        // Settings → Models can have changed the pair since setup.json was written. A machine for a pass that was off then stays.
+        if let saved = savedModelChoice() {
+            s.fastModel = saved.fast
+            s.accurateModel = saved.accurate
+            s.modelLevel = saved.level ?? ""
+        }
+        change(&s)
+        s = normalizedSetup(s)
+        writeSetup(s)
+        if setupOpen { onboarding.follow(change, wakes: wakes) }
+        // Writing the jobs starts them again, so only for what they read.
+        if s.when != before.when || s.host != before.host || (s.overnight == "skip") != (before.overnight == "skip")
+            || s.claudeSort != before.claudeSort || s.claudeNotes != before.claudeNotes {
+            patchAgents(s)
+            startDownloads(savedPlan())   // the overnight tools, once that pass runs on this Mac
+        }
+        statusWindowCache?.noteChange()
+    }
+
+    /// Where class times come from, on Settings → General. Only an answer that changed: Recording has a switch of its own for the
+    /// reminder. After Clear schedule the calendar is a new answer too.
+    private func changeClassTimes(_ times: String) {
+        guard let before = loadSetup(), before.completed, times != before.schedule || (times == "calendar" && scheduleCleared) else { return }
+        UserDefaults.standard.set(times == "calendar", forKey: "reminderOn")
+        if times == "calendar", scheduleCleared {
+            scheduleCleared = false
+            fetchSchedule()
+        }
+        changeSetup({ $0.schedule = times }, wakes: nil)
     }
 
     /// Downloads stop with the app. What has arrived stays, and the next launch goes on from there.
@@ -3050,10 +3092,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// The classes of an upload, with the corrections made on the lecture schedule: those to come, and those of this month and last month.
     private func classes(of up: StoredUpload, now: Date = Date()) -> (coming: [ClassSlot], past: [ClassSlot]) {
-        let nicks = vocabNicknames(), codes = vocabClasses()
+        let nicks = vocabNicknames(), codes = vocabClasses(), text = UploadedText(up.text)
         let first = up.startDate.flatMap(scheduleDay), last = up.endDate.flatMap(scheduleDay), corrections = up.corrections ?? []
-        return (uploadedScheduleSlots(up.text, from: now, nicknames: nicks, classes: codes, until: last, since: first, corrections: corrections),
-                uploadedPastSlots(up.text, now: now, nicknames: nicks, classes: codes, until: last, since: first, corrections: corrections))
+        return (uploadedScheduleSlots(text, from: now, nicknames: nicks, classes: codes, until: last, since: first, corrections: corrections),
+                uploadedPastSlots(text, now: now, nicknames: nicks, classes: codes, until: last, since: first, corrections: corrections))
     }
 
     private func applySchedule(_ s: [ClassSlot], source: String, past: [ClassSlot]? = nil) {
@@ -3131,7 +3173,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         set { UserDefaults.standard.set(newValue, forKey: "scheduleCleared") }
     }
 
-    /// Class times have a source from now on: a timetable, or a calendar. More settings… said Not yet until then.
+    /// Class times have a source from now on: a timetable, or a calendar. Settings → General said Not yet until then.
     private func scheduleFound() {
         scheduleCleared = false
         guard var s = loadSetup(), s.schedule == "later" else { return }
@@ -3963,7 +4005,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let taken = onboarding.stage?.take(.file(week)) == true
             check("a timetable dropped on the first scene is read",
                   taken && wait { shows("Your classes are in") } && shows("MATH101 and PHYS110.") && classNames() == ["MATH101", "PHYS110"])
-            check("the reminder is on, More settings… knows, and no other window came up",
+            check("the reminder is on, Settings → General knows, and no other window came up",
                   UserDefaults.standard.bool(forKey: "reminderOn") && loadSetup()?.schedule == "calendar" && scheduleReview == nil)
             onboarding.press("Check the week…")
             let first = words(scheduleReview?.window.contentView)
@@ -4083,7 +4125,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onboarding.press("Save")
             check("a model picked in Set up… is used, also after another one was picked in Settings", other && !open && savedModelChoice()?.accurate == "off")
 
-            // Word lists from course files, chosen long ago in More settings…, and lists written by hand since.
+            // Word lists from course files, chosen long ago in setup, and lists written by hand since.
             let mine = "@match: MATH101, Calc\nsqueeze theorem\n", third = "Lectures"
             put(moved + "/Vocab/MATH101.txt", mine)
             put(moved + "/Vocab/Reading group.txt", "@noclass\n")
@@ -4262,7 +4304,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             check("jobs that were changed by hand keep their GPU machine and when they run", accurateHost() == "lab@gpu"
                   && launchAgentEnv("meeting-transcriber", "TRANSCRIBE_WHEN") == "overnight" && loadSetup()?.host == "lab@gpu")
             for file in [night, job] { try? fm.removeItem(at: file) }
-            // More settings… before the tools had arrived, so before there was a job to tell.
+            // A choice in Settings before the tools had arrived, so before there was a job to tell.
             if var s = loadSetup() {
                 s.when = "plugged"
                 writeSetup(s)
@@ -4587,7 +4629,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .separator(),
             item("Settings…", #selector(showSettingsPage), ",", target: self),
             item("Set up…", #selector(showSetup), target: self),
-            item("More settings…", #selector(showMoreSettings), target: self),
             item("Advanced settings…", #selector(showAdvanced), target: self),
             .separator(),
             item("Check for Updates…", #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
@@ -5104,6 +5145,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if CommandLine.arguments.contains("--uitest-flow") { self.stop() }
                 }
                 try made.start()
+                keyWatcher = nil
                 recorder = made; recordSource = .microphone; tempURL = url; startedAt = Date(); status = ""; silentSeconds = 0
                 captureMode = "mic"
                 captureInputName = made.deviceName
@@ -5165,6 +5207,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             refresh()
             return
         }
+        keyWatcher = KeyClickPref.on ? KeyWatcher() : nil
+        keyWatcher?.start()
         recorder = r; recordSource = .microphone; tempURL = url; startedAt = Date(); status = ""; silentSeconds = 0
         captureMode = "mic"
         captureInputName = r.deviceName
@@ -5484,12 +5528,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func readRoom() {
         guard Date().timeIntervalSince(roomRead) >= 10 else { return }
         roomRead = Date()
-        roomLeft = secondsThatFit()
         // To the end of the class, or two hours, and a quarter of an hour more.
         let begun = isRecording ? startedAt ?? Date() : Date()
         let slot = isRecording ? slotBeingRecorded() : slotOnNow(slots)
         let end = max(slot.map(slotClose) ?? .distantPast, begun.addingTimeInterval(defaultLectureLength))
-        roomWarning = RecordingRoom.warning(fits: roomLeft, needed: max(0, end.timeIntervalSinceNow) + 15 * 60)
+        let needed = max(0, end.timeIntervalSinceNow) + 15 * 60
+        // What macOS would clear away is only ever more, and another process has to work it out. So it is asked for when
+        // what is free without it could be too little.
+        let plain = env["LECTERN_TEST_FREE"]?.isEmpty == false ? nil
+            : (try? URL(fileURLWithPath: lecternSupportDir.path).resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity
+        roomLeft = plain.map { secondsThatFit(free: Int64($0)) } ?? 0
+        if roomLeft < max(needed, RecordingRoom.soon) { roomLeft = secondsThatFit() }
+        roomWarning = RecordingRoom.warning(fits: roomLeft, needed: needed)
     }
 
     /// Sidecar beside the audio: `lecture.m4a` → `lecture.marks.json`.
@@ -5526,7 +5576,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Mode, input, bitrate, volume, and silent spans, for the transcript JSON.
-    private func writeCapture(beside audio: URL) {
+    private func writeCapture(beside audio: URL, softened: String? = nil) {
         var input: Any = NSNull()
         if captureMode == "mic", let name = captureInputName {
             input = [
@@ -5535,13 +5585,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 "automatic": captureAutomatic,
             ] as [String: Any]
         }
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             "mode": captureMode,
             "input": input,
             "bitrate": AudioPref.bitRate,
             "volume": captureVolume ?? NSNull(),
             "silent_spans": silentSpans.map { ["start": $0.start, "end": $0.end] },
         ]
+        if let softened { payload[SoftenedCopies.field] = softened }
         guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
         try? data.write(to: captureURL(for: audio), options: .atomic)
     }
@@ -5788,9 +5839,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         systemStartID = UUID()
         closeSilentSpan()
+        var keys: [Double] = [], softened: String?
         if let r = recorder {
             r.onStopped = nil
             r.stop()
+            let pressed = keyWatcher?.stop() ?? []
+            keyWatcher = nil
+            if KeyClickPref.on { keys = r.seconds(at: pressed) }
             recorder = nil
         }
         if let s = systemRecorder {
@@ -5817,13 +5872,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // An hour of sound takes seconds to convert, and more to copy to another disk. Within one disk it only gets
             // another name. What has to be copied waits for the next launch, which saves it by itself.
             if ending == .shutdown, !onSameVolume(tmp, saveDir) { throw ShuttingDown() }
-            let dest = try fileRecording(tmp, as: Self.fileName(kept), in: saveDir, convert: ending != .shutdown)
+            let dest = try fileRecording(tmp, as: Self.fileName(kept), in: saveDir, convert: ending != .shutdown) { sound in
+                // Its typing is softened in a copy after this. Not when Lectern is being quit: nobody would be left to do it.
+                if ending == .stop, !keys.isEmpty { softened = SoftenedCopies.take(sound) }
+                if softened == nil { try? FileManager.default.removeItem(at: sound) }
+            }
             if FileManager.default.fileExists(atPath: liveCopy(of: tmp).path) {
                 FileManager.default.createFile(atPath: savedMark(for: tmp).path, contents: Data())
             }
             writeMarks(beside: dest)
             writeSlot(kept.slot, notThisClass: kept.notThisClass, beside: dest, elsewhere: elsewhere)
-            writeCapture(beside: dest)
+            writeCapture(beside: dest, softened: softened)
             let whole = moveSlideDecks(from: tmp, to: dest)
             if !whole { appendLog("record: no room for the slides of \(dest.lastPathComponent)") }
             clearWorkFiles(of: tmp, ticket: kept, keeping: !whole)
@@ -5850,6 +5909,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         silentOpen = nil
         recordingSlot = nil
         if ending != .stop { recordingEvent = nil; return }
+        if let softened {
+            SoftenedCopies.make(softened, keys: keys) { [weak self] in self?.letUpdateInstall() }
+        }
         findUnsaved()
         recordingEvent = nil
         refresh()
@@ -5863,7 +5925,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Not while a recording is being saved, nor before the rest of a class was recorded or declined: the relaunch forgets that.
     private func letUpdateInstall() {
-        guard !isRecording, !converting, saving.isEmpty, cutShort == nil else { return }
+        guard !isRecording, !converting, saving.isEmpty, cutShort == nil, SoftenedCopies.working == 0 else { return }
         LecternUpdates.shared.recordingFinished()
     }
 

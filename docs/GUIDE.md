@@ -22,13 +22,13 @@ one. To see your old lectures in Lectern again, move the files from each old fol
 finds a folder with the same name there, such as a class's, don't choose **Replace**: that deletes the new one with
 everything in it. The lectures can take about ten minutes to show up. Then look at the word lists in
 the new `Vocab` folder: if your own words are missing, copy your old lists over them. Apart from that
-folder, the audio leaves the Mac only if you name a GPU machine in More settings… (`ACCURATE_HOST`):
+folder, the audio leaves the Mac only if you name a GPU machine in Settings → General (`ACCURATE_HOST`):
 then the accurate pass runs there, and the audio goes there over SSH. A cloud client
 in **Settings → Models** is the other way audio can leave: the pass you assign it to is
 sent to that API, and speaker labels still run on this Mac.
 
 Two optional steps call out, and both are off unless you tick them on the Claude page of
-More settings…: sorting a recording into its class with Claude Haiku (`CLASSIFIER=haiku`: about
+Settings → General: sorting a recording into its class with Claude Haiku (`CLASSIFIER=haiku`: about
 1,000 words of the transcript and a short description of each class go to Claude through the
 Claude Code CLI, `claude -p`, and only for recordings whose folder and file name don't already
 name a class), and study notes (`NOTES=1`: the whole transcript goes to Claude). The guide's
@@ -107,8 +107,7 @@ After the second question the app downloads the models you chose.
 
 A released Lectern checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once
 an hour and downloads a newer GitHub release by itself. It installs when Lectern quits; after about a week without
-that, a window offers it. **Check for Updates…** in **Settings → General**, and in the Lectern menu, checks immediately
-and can install at once. The relaunch then waits until the current recording has been saved.
+that, a window offers it. **Check for Updates…** in the Lectern menu checks immediately and can install at once. The relaunch then waits until the current recording has been saved.
 The update prompt shows that version's release notes, and an up-to-date check can open the
 full notes. Write those notes in `docs/releases/<version>.md` first.
 `app/release.sh 0.0.12 11` builds `Lectern-0.0.12.zip` and `Lectern-0.0.12.dmg`, signs the zip with the Sparkle key in the login
@@ -145,14 +144,14 @@ Everything else is a choice in the app (the **Lectern** menu, or **Settings → 
   only Lectern's own tools come, and the draft model once something is recorded; there is no accurate pass until the
   questions are answered or a model is picked in **Settings → Models**.
 - **Help → How Lectern works…** plays the walkthrough again. It changes nothing.
-- **More settings…**: a class schedule, word lists from course files, when to
-  transcribe, a GPU machine, the same wake, and Claude. Finishing it downloads anything those
-  choices still need.
+- **Settings → General** has the rest: when to transcribe, a GPU machine, the same wake, Claude,
+  where class times come from, and word lists from course files. A change counts at once, and
+  what it still needs downloads in the background.
 - **Advanced settings…**: speaker labels, sorting thresholds, Claude's models and timeouts, the
   GPU machine's folder, the watchdog's thresholds. See [Settings](#settings).
 
 Re-running `install.sh` is safe: an agent that exists keeps its settings, and only its program
-paths are refreshed. Choices saved in Set up… or More settings… before the agents existed are applied to them.
+paths are refreshed. Choices saved in Set up… or Settings before the agents existed are applied to them.
 
 The log is in `~/Library/Logs/meeting-transcriber.log`. On a new Mac nothing is
 processed until Lectern's tools have arrived; **Today** says what is still downloading. After that, no `processing` lines
@@ -176,7 +175,7 @@ notification when:
   the Mac open and plugged in overnight, or run the accurate pass by hand (below). When a
   cloud client does that pass, the message names it. If the overnight model isn't on this Mac
   yet, the message says that instead. With the accurate pass off, or **Fast drafts only** in
-  More settings…, no draft is late;
+  Settings → General, no draft is late;
 - the transcriber says what stops it: macOS doesn't let it open the recordings folder, or its
   speech model isn't on this Mac yet.
 
@@ -248,7 +247,7 @@ has been recorded, a calendar title that names it gets the same record reminder 
 microphone and not the whole Mac mix, so a class in a browser or a call on
 headphones lands in the same Inbox. Lectern asks which app to capture. While either mode is recording, the icon turns into a red
 dot with the elapsed time; system audio also shows `Mac` beside the time, and the
-menu names the mode. **Settings → General → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open **Customize menu…** to edit which commands the menu offers. Click → **Stop & save** and the file lands in `Inbox/`, where
+menu names the mode. **Settings → Menu bar** can hide Lectern from the menu bar, change the idle icon, turn the red dot or the time off, and open **Customize menu…** to edit which commands the menu offers. Click → **Stop & save** and the file lands in `Inbox/`, where
 the transcriber picks it up within minutes. While recording, the menu also offers
 three marks: **Didn't follow**, **This matters**, and **Deadline**. Each mark is a
 timestamp written beside the audio as `<name>.marks.json`. The idle menu is
@@ -257,10 +256,10 @@ Schedule, settings, folders, the log and running the accurate pass by hand are i
 
 **Open Lectern** opens the app. The sidebar has **Today**, **Schedule** and **Activity**, then
 the lectures: **All Lectures**, one row per class with its colour and how many there are, and
-**Unsorted**. Search is in the toolbar, and so is the red **Record** on every page but **Today**,
+**Unsorted**. Right-click a class to change its **Colour**, or to give it an **Icon** in place of the dot. Search is in the toolbar, and so is the red **Record** on every page but **Today**,
 which has its own. In the toolbar, Record's arrow lists the classes, and it turns into **Stop**
 while recording. Everything you set once is in **Lectern → Settings…**
-(⌘,), a window with five panes: **General**, **Recording**, **Models**, **Dictionary** and
+(⌘,), a window with six panes: **General**, **Recording**, **Menu bar**, **Models**, **Dictionary** and
 **Integrations**. On macOS 26 and later the sidebar, toolbar and buttons are Liquid
 Glass; older macOS gets the same layout in the previous look. **File → Record**
 is ⌘R, and only works while Lectern is the front app. **Settings → Recording → Hotkeys** can set a
@@ -361,10 +360,11 @@ In **Settings**:
   Mac's microphone, or a desk mic, while AirPods are connected. A named input is used
   until it is unplugged. Quality is Compact (64 kbps), Standard (96 kbps) or High
   (160 kbps).
-- **General:** the menu bar (show it, its icon, the recording
-  display, and **Customize menu…** for the idle and recording menus), **App icon** (the
-  colour in use, which opens to the nine colours, light or dark), **Rerun onboarding…**, **Set up…**, **More settings…**,
-  **Advanced settings…**, **Check for Updates…**, **Factory reset…**, and the folders. **Rerun onboarding…**
+- **Menu bar:** show Lectern there or not, its icon, the recording
+  display, and **Customize menu…** for the idle and recording menus.
+- **General:** **App icon** (the
+  colour in use, which opens to the nine colours, light or dark), **Rerun onboarding…**, when to transcribe and on which machine
+  (**Transcription**), **Claude**, **Classes**, **Set up…**, **Advanced settings…**, **Factory reset…**, and the folders. **Rerun onboarding…**
   plays the first-launch walkthrough again, like **Help → How Lectern works…**. **Factory reset…** asks first, then puts
   every setting back to how Lectern shipped. Recordings, transcripts, word lists,
   downloaded models, and the recordings folder stay.
@@ -384,7 +384,7 @@ Installing quits the running app, which would end a recording in progress, so
 Leftover files from a crash do not count as a recording in progress.
 While recording, the menu bar shows a red dot and the elapsed time in red (the
 colour is baked into the symbol; a tinted template image came out black on the
-dark menu bar). **Settings → General → Menu bar** turns the red dot and the elapsed time
+dark menu bar). **Settings → Menu bar** turns the red dot and the elapsed time
 on or off separately. With both off, a recording still shows the red mark, and the menu still has
 **Stop & save**. The same page can hide Lectern from the menu bar, pick another
 idle icon, and edit the menus: drag buttons from **Available buttons** onto the
@@ -762,7 +762,7 @@ After the accurate pass, two more things change:
   [--dry-run]` does that now.
 
 - **Study notes**, `<name>.notes.md`, copied to the course folder next to the transcript.
-  Off unless you tick **Write study notes** in More settings… (`NOTES=1`). Then every lecture of
+  Off unless you turn on **Write study notes** in Settings → General (`NOTES=1`). Then every lecture of
   10 minutes or longer in a class with an `@folder:` line gets them after the accurate pass.
   `notes.py` asks Claude (`claude -p`, Sonnet, your claude.ai login) to turn the transcript into
   notes, using only what it says, with words that were probably misheard marked (?):
@@ -1317,7 +1317,7 @@ Every recording is transcribed twice:
    next night.
 
 The Mac has to be awake for the accurate pass. To wake it every night, turn on the switch
-in Set up…, or choose **Wake it at 1:30** in More settings… (it runs `pmset repeat wakeorpoweron MTWRFSU 01:30:00`
+in Set up…, or choose **Wake it at 1:30** in Settings → General (it runs `pmset repeat wakeorpoweron MTWRFSU 01:30:00`
 and asks for your password). One night awake and plugged in
 clears more than a week of lectures. If drafts are still waiting after 3 days, the watchdog
 says so.
@@ -1331,7 +1331,7 @@ to sleep when it gets too warm.
 
 A plugged-in Mac that sleeps can also start the pass without the 1:30 wake, because macOS wakes it
 for a moment now and then. To let it sleep through the night, unplug it or choose **Fast drafts
-only** in More settings…. A draft that is set to run overnight still keeps it awake for the few
+only** in Settings → General. A draft that is set to run overnight still keeps it awake for the few
 minutes it takes.
 
 **Run now** on **Activity** starts it at any hour, plugged in or not. The command below does the
@@ -1375,8 +1375,8 @@ uv venv --python 3.12 ~/meeting-asr/venv
 uv pip install --python ~/meeting-asr/venv/bin/python 'transformers[torch,audio]>=5.27.0' soundfile numpy
 ~/meeting-asr/venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('CohereLabs/cohere-transcribe-2.0')"
 ```
-Then authorize the Mac's key on it (`ssh-copy-id me@gpu-box`) and name it in More settings… →
-**An always-on machine** → Another machine (`me@gpu-box`). That writes `ACCURATE_HOST` into
+Then authorize the Mac's key on it (`ssh-copy-id me@gpu-box`) and name it in Settings → General →
+**Accurate pass** → Another machine (`me@gpu-box`). That writes `ACCURATE_HOST` into
 the nightly agent and reloads it.
 Jobs in progress are listed in `~/Library/Caches/meeting-transcriber-remote/`, and on the
 host in `~/meeting-asr/jobs/`.
@@ -1392,8 +1392,7 @@ scoring runs in the bench venv on the GPU host (`~/meeting-asr/bench-venv`: `dat
 
 - **Public sets with human transcripts.** `bench/prep_sets.py ted_long ami_sdm` saves:
   - the 11 TED-LIUM 3 test talks whole (148 min, lecture-like);
-  - 250 random AMI meeting clips from a single distant microphone (20 min, like a laptop at
-    the back of a hall).
+  - 250 random AMI meeting clips from a single distant microphone (20 min).
 - **Your own lectures.** Six 3-minute reference clips live in `iCloud Drive/Meetings/Reference/`,
   from clear to very noisy audio. Each `.md` holds the current transcript of its clip:
   - fix it by ear and set `status: done`;
@@ -1431,7 +1430,9 @@ A three-model majority vote never beat the best single model on either set, so t
 doesn't vote.
 
 On 17 real lectures (11.4 h, recorded from a student's seat), against what most of five speech
-models heard on the room's own microphone (2026-12-21):
+models heard on the room's own microphone (2026-12-21). Nobody has checked that by ear, one of the
+five is Cohere 2.0, and nearly all the lectures are from two courses, so read the differences, not
+the levels:
 
 | | 0.0.18 | 0.0.19 | Difference in points (95% interval) |
 |---|---|---|---|
@@ -1439,8 +1440,11 @@ models heard on the room's own microphone (2026-12-21):
 | Accurate pass, Cohere 2.0 | 15.2% | 9.2% | −6.0 (−8.5 to −4.4) |
 | Accurate pass, Cohere Nano (on 8 GB Macs) | 18.8% | 12.5% | −6.4 (−7.5 to −5.2) |
 
-[Accuracy](guide/sections/accuracy.md) says how that was measured, what cleaning the sound does
-(nothing good), and what the distance to the lecturer costs.
+80 of 1,883 stretches, where only the laptop heard someone speak, are left out. With them the draft
+gets 15.9% wrong and the accurate pass with Cohere 2.0 13.3%.
+
+[Accuracy](guide/sections/accuracy.md) says how that was measured, what is still missing, what
+cleaning the sound did, and what the distance to the lecturer costs in a simulated hall.
 
 ## Models
 
@@ -1596,15 +1600,16 @@ again.
 | Which model? (and Settings → Models) | `models.json` choice; `ASR_MODEL` / `ACCURATE_MODEL` only without one | the pair recommended for this Mac |
 | Cloud clients (Settings → Models) | `cloud-clients.json` | none: both passes stay on this Mac |
 
-**More settings…** (Lectern menu, or Settings → General):
+**Transcription** and **Claude** in Settings → General. A change counts at once. One about when, where, or
+Claude starts the jobs again, so a pass that is running can start over:
 
 | In the app | Variable | Default |
 |---|---|---|
-| When should a recording be transcribed? | `ONLY_ON_AC`, `TRANSCRIBE_WHEN` | soon, on battery too |
-| An always-on machine | `ACCURATE_HOST` | empty: this Mac, overnight |
+| Draft | `ONLY_ON_AC`, `TRANSCRIBE_WHEN` | soon, on battery too |
+| Accurate pass | `ACCURATE_HOST` | empty: this Mac, overnight |
 | When this Mac is asleep | `NIGHT_START` / `NIGHT_END` (`0`/`0` = fast drafts only, `22`/`5` = over midnight), the 1:30 wake | `1` / `7`, no wake |
-| Claude → Sort recordings with Claude Haiku | `CLASSIFIER` | `rules`: timetable and word lists only, nothing leaves the Mac. Ticked: `haiku`, falling back to the rules |
-| Claude → Write study notes | `NOTES` | `0`. Ticked: `1`, for lectures of 10 minutes or longer in a class with an `@folder:` line |
+| Claude → Sort recordings with Claude Haiku | `CLASSIFIER` | `rules`: timetable and word lists only, nothing leaves the Mac. On: `haiku`, falling back to the rules |
+| Claude → Write study notes | `NOTES` | `0`. On: `1`, for lectures of 10 minutes or longer in a class with an `@folder:` line |
 
 **App icon** (Settings → General) is kept with the app's own preferences
 (`appIconColour`, `appIconLook`), not in the agents or `setup.json`: Amber, and Automatic on
@@ -1612,7 +1617,7 @@ macOS 26 and later.
 
 **Factory reset…** (Settings → General) asks first, then puts every setting back
 to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming
-scheme, Set up…, More settings…, Advanced settings…, the app icon, the recommended
+scheme, Set up…, Transcription, Claude, Classes, Advanced settings…, the app icon, the recommended
 models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar
 sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime,
 and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**.
@@ -1629,7 +1634,7 @@ Control, Option, or Command, is refused. If another app already holds the
 shortcut, Settings says so and keeps the previous one. Lectern registers it with
 Carbon, so Accessibility permission is not needed.
 
-**Menu bar** (Settings → General) is the same kind of preference, all on by
+**Menu bar** (a pane of Settings) is the same kind of preference, all on by
 default except the icon, which starts as the microphone (`menuBarIcon`):
 `menuBarOn` shows Lectern in the menu bar; `menuBarDotOn` and `menuBarTimeOn` are
 the red dot and the elapsed time while recording; `menuBarItemRecord`,
@@ -1713,7 +1718,7 @@ to Claude: only `CLASSIFIER=haiku` and `NOTES=1`, written exactly like that, tur
 a missing setting counted as ticked.
 
 The two agents go by the same rule on their own runs, and look again before each lecture they send:
-launchd can hold on to settings from before a change. A box that More settings… saved as empty wins
+launchd can hold on to settings from before a change. A switch that Settings saved as off wins
 over an agent's file that still says yes, and then `NOTES=1` typed for one run is not enough either:
 tick the box first.
 
@@ -1804,7 +1809,7 @@ Otherwise the class is worked out after the fast pass, by the rules below. They 
 lists only, and nothing leaves the Mac. With Claude Haiku turned on, it decides when it can be reached, and the
 rules when it can't.
 
-#### Haiku (opt-in: More settings… → Claude, `CLASSIFIER=haiku`)
+#### Haiku (opt-in: Settings → General → Claude, `CLASSIFIER=haiku`)
 
 `claude -p --model haiku` is given each class's name, `@about:` description and
 first 25 terms, the recording's title, start time and length, the weekly-slot history

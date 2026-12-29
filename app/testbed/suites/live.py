@@ -74,8 +74,8 @@ FAST = {"LIVE_CHUNK_S": 2, "LIVE_POLL_S": 0.05, "LIVE_HOLD_S": 0.5, "MODEL_FAST"
 class Lecture:
     """A recording that grows, and the live worker that follows it."""
 
-    def __init__(self, box: Box, seconds: int, early: float = 0, pitches: int = 100, **env):
-        self.box, self.seconds = box, seconds
+    def __init__(self, box: Box, seconds: int, early: float = 0, pitches: int = 100, rate: int = 48000, **env):
+        self.box, self.seconds, self.rate = box, seconds, rate
         self.audio, self.cache = box.work / "meeting-7c2e.caf", box.work / "meeting-7c2e.draft.json"
         self.stop, self.publish = box.work / "meeting-7c2e.stop", box.meetings / "live-draft.json"
         ear = box.write("ear", EAR)
@@ -83,10 +83,10 @@ class Lecture:
         whole = box.root / "whole.caf"
         at = f"(t+{early})"   # every beep that much before its second
         pitch = f"300+100*mod(floor({at})+floor({at}/{pitches}),{pitches})"   # one further each time round, or it would be a loop
-        ffmpeg("-f", "lavfi", "-i", f"aevalsrc='if(lt(mod({at},1),0.6),0.5*sin(2*PI*({pitch})*t),0)':d={seconds}:s=48000",
+        ffmpeg("-f", "lavfi", "-i", f"aevalsrc='if(lt(mod({at},1),0.6),0.5*sin(2*PI*({pitch})*t),0)':d={seconds}:s={rate}",
                "-c:a", "pcm_s16le", whole)
         self.sound = whole.read_bytes()
-        self.header = len(self.sound) - seconds * 96000
+        self.header = len(self.sound) - seconds * rate * 2
         self.grow(0.2)
         self.worker = box.start([RUN.python, PIPELINE, "--live", self.audio, "--cache", self.cache, "--stop-file", self.stop,
                                  "--publish", self.publish, "--title", "Calculus", "--class", "Calculus",
@@ -94,7 +94,7 @@ class Lecture:
 
     def grow(self, to: float) -> None:
         with open(self.audio, "ab") as f:
-            f.write(self.sound[self.audio.stat().st_size:self.header + int(to * 48000) * 2])
+            f.write(self.sound[self.audio.stat().st_size:self.header + int(to * self.rate) * 2])
 
     def drafted(self, to: float, reaches: float) -> dict:
         """Grow the recording and wait until the draft has caught up."""
@@ -157,6 +157,33 @@ def usual_windows(box: Box):
     same(told(data), words, "words after Stop")
     same([k for k, w in enumerate(data["words"]) if abs(w["start"] - k) > 0.15], [], "words with a wrong time")
     same((box.plans / "clips.log").read_text().split(), ["35.0"] * 3 + ["10.0"], "the windows")
+
+
+@case("live", "asks-ffprobe-only-when-it-matters")
+def asks_seldom(box: Box):
+    "While a recording is too short for the next window, no ffprobe is started to find that out. A file of another kind is still asked for its length."
+    asked = box.plans / "ffprobe.log"
+    probe = box.write("ffprobe", f'#!/bin/sh\necho x >> "{asked}"\nexec "{ffmpeg.exe.replace("ffmpeg", "ffprobe")}" "$@"\n')
+    probe.chmod(0o755)
+    times = lambda: len(asked.read_text().split())
+    lecture = Lecture(box, 12, FFPROBE=probe)
+    box.until("the worker did not start", lecture.publish.exists)
+    lecture.grow(7.3)   # the first window needs 7.5 s
+    time.sleep(1)   # it looks every 0.05 s
+    same(times(), 1, "times ffprobe was started, the one before the first look included")
+    same(told(lecture.drafted(7.6, 4.5)), all_words(5), "words after 7.6 s")
+    before = times()
+    lecture.grow(9.3)
+    time.sleep(1)
+    same(times(), before, "times ffprobe was started, once the first window was drafted")
+    lecture.grow(12)
+    same(told(lecture.end()), all_words(12), "words after Stop")
+    lecture.publish.unlink()
+    lecture.stop.unlink()
+    lecture.audio.unlink()
+    other = Lecture(box, 8, rate=24000, FFPROBE=probe)   # half the bytes a second, so its size would say 4 s
+    same(told(other.drafted(8, 4.5)), all_words(5), "words of a recording at 24 kHz")
+    other.end()
 
 
 @case("live", "a-word-at-the-cut")

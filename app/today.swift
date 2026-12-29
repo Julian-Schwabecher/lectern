@@ -213,7 +213,7 @@ final class RecordConsole: NSObject {
             if !names.isEmpty { classes.menu?.addItem(.separator()) }
             for name in names {
                 classes.addItem(withTitle: name)
-                classes.lastItem?.image = classDot(name)
+                classes.lastItem?.image = classMark(name)
                 classes.lastItem?.keepImage()
             }
             classes.menu?.addItem(.separator())
@@ -438,8 +438,8 @@ final class RecordConsole: NSObject {
     func stopMeter() { meter?.invalidate(); meter = nil }
     /// For the tests: the bars so far, and whether more are coming.
     var levels: (bars: [CGFloat], moving: Bool) { (level.levels, meter != nil) }
-    /// A class got another colour.
-    func recolour() { for item in classes.itemArray where item.image != nil { item.image = classDot(item.title) } }
+    /// A class got another colour or icon.
+    func recolour() { for item in classes.itemArray where item.image != nil { item.image = classMark(item.title) } }
 }
 
 /// The page around the console.
@@ -660,7 +660,7 @@ final class TodayPage: NSObject {
     }
 
     private func lectureRow(_ x: PipelineStatus.Lecture) -> NSView {
-        let dot = NSImageView(image: classDot(x.cls))
+        let dot = NSImageView(image: classMark(x.cls))
         dot.setContentHuggingPriority(.required, for: .horizontal)
         let title = label(x.topic, weight: .medium)
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

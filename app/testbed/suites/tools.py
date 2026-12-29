@@ -1511,6 +1511,26 @@ def shown(box: Box, phrases: list) -> list:
     return list(zip(phrases, *lines))
 
 
+@case("tools", "word-being-said")
+def word_being_said(box: Box):
+    "The word marked while a lecture plays has its own time, also where the text and the list of words differ."
+    said = [{"text": w, "start": a, "end": b} for w, a, b in (
+        ("So", 1, 1.5), ("New York", 2, 3), ("is", 9, 9.5), ("big.", 10, 11), ("Really", 15, 16), ("big.", 18, 19))]
+    turns = [{"speaker": "Speaker 1", "start": 1, "end": 19, "text": text, "words": words} for text, words in (
+        ("So New York is big. Really big.", said),                          # one entry with two words
+        ("So New York is very big. Really big.", said),                     # a word nobody timed
+        ("so, New York is big. Really, big", said),                         # other commas and capitals
+        ("So New York is big. Really big.", [said[0], {"text": "um", "start": 1.6, "end": 1.8}, *said[1:]]),   # as many entries as words, but others
+        ("[unclear] So New York is big. Really big.", said),
+        ("[unclear] So New York is big. Really big.", [{"text": "[unclear]", "start": 0, "end": 1}, *said]))]
+    for t in turns:
+        (box.root / "sound.wav").write_bytes(b"x")
+        box.app("--selftest-transcript", box.json("said.json", {"audio": str(box.root / "sound.wav"), "turns": [t]}), box.out / "page.txt")
+        rows = [line.split("\t") for line in (box.out / "page.txt").read_text().splitlines() if line.startswith("playing\t")]
+        marked = {word.strip(".,").lower(): float(at) for _, at, word in rows if word not in ("[unclear]", "very")}
+        same(marked, {"so": 1, "new": 2, "york": 2.5, "is": 9, "really": 15, "big": 18}, f"when the words of {t['text']!r} are marked")
+
+
 @case("tools", "maths-in-the-app")
 def maths_app(box: Box):
     "The app shows the same formulas for a transcript that has not been through the maths step yet as for one that has."
@@ -1529,6 +1549,51 @@ for name, phrases, want in (
     def maths_app_odd(box: Box, phrases, want):
         "What the app draws is the formula that was said, before and after the maths step."
         same([r[1:] for r in shown(box, phrases)], want, "what the app shows")
+
+
+# The app reads ASCII as bytes and the rest by character. "\u0301" and "\u0600" join the space or the dollar sign beside them.
+ODD = {"X SQUARED!": "X²!", "x\r\nsquared": "x²", "x\u00a0squared": "x²", "x\u2009squared\u2026 Ünlü, y cubed.": "x squared\u2026 Ünlü, y³.",
+       "x \u0301squared": "x²", "so \u0600 x squared": "so \u0600 x squared", "\u201cx squared\u201d and y squared": "\u201cx squared\u201d and y²"}
+
+
+@case("tools", "maths-odd-characters")
+def maths_odd_characters(box: Box):
+    "Accents, curly quotes and other kinds of space end a word, a formula and a dollar sign in the app where a reader sees them end."
+    box.app("--selftest-transcript", box.json("odd.json", {"turns": [{"speaker": "Instructor", "start": i, "end": i + 1, "text": p} for i, p in enumerate(ODD)]}), box.out / "page.txt")
+    page = (box.out / "page.txt").read_bytes().decode().split("preview\t", 1)[1].split("\ncopy-partial", 1)[0]
+    same([turn.split("\t", 1)[1] for turn in page.split(" | ") if "\t" in turn], list(ODD.values()), "what the app shows")
+    for name, math in {"mark": "It costs $\u0301 5, $x^2$ is \u201c$y^3$\u201d", "none": "It costs $5, x^2"}.items():
+        box.json(f"meetings/Transcripts/Calculus/2026-01-05 Calculus \u2013 {name}.json", {"turns": [{"speaker": "Instructor", "start": 0, "end": 1, "text": "It costs", "math": math}]})
+    for query, want in {"5, x² is \u201cy³\u201d": ["mark"], "costs $5, x^2": ["none"]}.items():
+        box.app("--selftest-lecture-search", query, box.out / "search.txt")
+        same([line.rsplit(" ", 1)[-1] for line in (box.out / "search.txt").read_text().splitlines()], want, f"lectures found for {query!r}")
+
+
+@case("tools", "word-times-on-the-page")
+def word_times(box: Box):
+    "On the transcript page each word, and nothing beside it, has the time it was said: also after an accent or an emoji, in a turn marked [unclear], around a formula, and spread over the rest of the turn for words the file has no time for."
+    def turn(at: int, text: str, times: list | None = None, **more) -> dict:
+        said = text.split() if times is None else times
+        return {"speaker": "Instructor", "start": at, "end": at + 8, "text": text,
+                "words": [{"text": w, "start": at + i / 4, "end": at + i / 4 + 0.2} for i, w in enumerate(said)], **more}
+    turns = [turn(10, "So the limit  is\nfour."), turn(20, "Le cafe\u0301 d\u00e9j\u00e0 \U0001f469\u200d\U0001f4bb vu, it\u2019s\u00a0fine."), turn(30, "Now \u0301 is next."),
+             turn(40, "why is that", kept_draft=True), turn(50, "Then \U0001f600 x squared is e\u0301gal."), turn(60, "one two three four", ["one"]),
+             turn(70, "blank ones", ["blank", " ", "ones"])]
+    turns[0]["words"][1]["start"] = turns[0]["words"][2]["start"]   # two words at one time stay two
+    turns.append({**turn(80, "no times"), "words": [{"text": "no", "start": None}, {"text": "times", "start": "81"}]})
+    audio = box.write("meetings/Processed/a.m4a", "x")
+    box.app("--selftest-transcript", box.json("shown.json", {"audio": str(audio), "turns": turns}), box.out / "page.txt")
+    [timed] = [line.removeprefix("timed\t") for line in (box.out / "page.txt").read_text().split("\n") if line.startswith("timed\t")]
+    same(timed.split(" | "), [
+        "10.00 So", "10.50 the", "10.50 limit", "10.75 is", "11.00 four.",
+        "20.00 Le", "20.25 cafe\u0301", "20.50 d\u00e9j\u00e0", "20.75 \U0001f469\u200d\U0001f4bb", "21.00 vu,", "21.25 it\u2019s", "21.50 fine.",
+        # A lone accent belongs to the space before it, so the page has three words where the file has four. Each keeps its own time.
+        "30.00 Now", "30.50 is", "30.75 next.",
+        "40.00 [unclear]", "40.00 why", "40.25 is", "40.50 that",
+        "50.00 Then", "50.25 \U0001f600", "50.50 x\u00b2", "51.00 is", "51.25 e\u0301gal.",
+        "60.00 one", "60.20 two", "62.80 three", "65.40 four",
+        "70.00 blank", "70.50 ones",
+        "80.00 no", "84.00 times"], "what each time is on")
 
 
 @case("tools", "maths-on-old-transcripts")

@@ -215,6 +215,8 @@ protocol LectureRecorder: AnyObject {
     var onStopped: ((Error?) -> Void)? { get set }
     func start() throws
     func stop()
+    /// Where in the recording these moments of the Mac's clock are.
+    func seconds(at host: [Double]) -> [Double]
 }
 
 /// Records one microphone to a 48 kHz mono PCM CAF, metering like `AVAudioRecorder`.
@@ -232,6 +234,7 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
     private var accepting = false
     private var level = SoundLevel()
     private var framesWritten: Int64 = 0
+    private var clock = RecordingClock()
     private var lastWriteError: WriteFault?
     private var processingFormat: AVAudioFormat
 
@@ -324,7 +327,7 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
 
     func start() throws {
         try sessionQueue.sync {
-            lock.lock(); accepting = true; level = SoundLevel(); lastWriteError = nil; framesWritten = 0; lock.unlock()
+            lock.lock(); accepting = true; level = SoundLevel(); lastWriteError = nil; framesWritten = 0; clock = RecordingClock(); lock.unlock()
             session.startRunning()
             if !session.isRunning {
                 lock.lock(); accepting = false; lock.unlock()
@@ -354,13 +357,22 @@ final class MicRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate,
             let converted = try convert(pcm, to: processingFormat)
             try file.write(from: converted)
             let db = Self.powerDB(converted)
+            // The microphone's clock is its own, and runs a little faster or slower than the Mac's.
+            var heard = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+            if let own = session.synchronizationClock { heard = CMSyncConvertTime(heard, from: own, to: CMClockGetHostTimeClock()) }
             lock.lock()
             level.heard(db)
+            clock.heard(at: heard.seconds, seconds: Double(framesWritten) / 48_000)
             framesWritten += Int64(converted.frameLength)
             lock.unlock()
         } catch {
             lock.lock(); lastWriteError = WriteFault(error); lock.unlock()
         }
+    }
+
+    func seconds(at host: [Double]) -> [Double] {
+        lock.lock(); defer { lock.unlock() }
+        return host.compactMap { clock.seconds(at: $0) }
     }
 
     @objc private func sessionFailed(_ note: Notification) {
@@ -584,6 +596,12 @@ final class FileMicRecorder: NSObject, LectureRecorder {
             file = nil
             converter = nil
         }
+    }
+
+    /// A file is not typed over. The test bed says where its keys are.
+    func seconds(at host: [Double]) -> [Double] {
+        guard let list = env["LECTERN_TEST_KEYS"], let text = try? String(contentsOfFile: list, encoding: .utf8) else { return [] }
+        return text.split(whereSeparator: \.isWhitespace).compactMap { Double($0) }
     }
 
     private func feed() {

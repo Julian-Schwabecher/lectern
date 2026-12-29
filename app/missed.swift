@@ -349,8 +349,7 @@ private func readTranscript(_ url: URL, folder: String) -> ReadTranscript? {
     let kept = readTranscripts[url.path]
     readTranscriptsLock.unlock()
     if let kept, kept.modified == modified, kept.size == size { return kept }
-    guard let data = try? Data(contentsOf: url),
-          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+    guard let obj = lectureFields(url) else { return nil }   // the Lectures list has read it, or will
     let read = ReadTranscript(modified: modified, size: size, names: namesFromJSON(obj, folder: folder),
                               sidecar: sidecarFromJSON(obj),
                               started: (obj["started_at"] as? String).flatMap(parseFlexibleDate),
@@ -509,18 +508,18 @@ func matchClasses(timetable: [ClassSlot], recordings: [LibraryRecording],
 }
 
 /// Reconstruct this calendar month and the previous one from an uploaded timetable.
-/// `parseUploadedSchedule` keeps 14 days from its start, so the range is read in 14-day steps.
-func uploadedPastSlots(_ text: String, now: Date, nicknames: [Nickname], classes: [String: String],
+/// `parseUpload` keeps 14 days from its start, so the range is read in 14-day steps.
+func uploadedPastSlots(_ text: UploadedText, now: Date, nicknames: [Nickname], classes: [String: String],
                        until lastDay: Date? = nil, since firstDay: Date? = nil, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
     let cal = localCalendar
     var cursor = missedLookbackStart(now)
     var all: [ClassSlot] = []
     while cursor < now {
-        all += parseUploadedSchedule(text, from: cursor, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
+        all += parseUpload(text, from: cursor, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
         guard let next = cal.date(byAdding: .day, value: 14, to: cursor) else { break }
         cursor = next
     }
-    all += parseUploadedSchedule(text, from: now, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
+    all += parseUpload(text, from: now, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
     return mergedSlots(all).filter { slotEnded($0, now: now) && inMissedLookback($0, now: now) }
 }
 

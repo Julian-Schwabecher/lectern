@@ -202,10 +202,11 @@ final class ReaderHeader: NSView {
         let tabsSize = tabs.isHidden ? .zero : tabs.fittingSize
         let badgeSize = badge.isHidden ? .zero : badge.fittingSize
         // Without that choice the buttons fit on the same line, unless the pane is very narrow.
-        let metaNeeds = (dot.isHidden ? 0 : 14) + ceil(meta.fittingSize.width) + 2 + (badgeSize.width > 0 ? badgeSize.width + 8 : 0)
+        let mark = dot.image?.size.width ?? 9   // a dot, or a class's icon
+        let metaNeeds = (dot.isHidden ? 0 : mark + 5) + ceil(meta.fittingSize.width) + 2 + (badgeSize.width > 0 ? badgeSize.width + 8 : 0)
         let oneLine = !wide && tabsSize.width == 0 && metaNeeds + actionsWidth + 4 <= column.width
         var x = left
-        if !dot.isHidden { put(dot, NSRect(x: x, y: y + 5, width: 9, height: 9)); x += 14 }
+        if !dot.isHidden { put(dot, NSRect(x: x, y: y + 9.5 - mark / 2, width: mark, height: mark)); x += mark + 5 }
         let metaRoom = right - x - (wide && tabsSize.width > 0 ? tabsSize.width + 12 : 0) - (badgeSize.width > 0 ? badgeSize.width + 8 : 0)
         let metaWidth = min(ceil(meta.fittingSize.width) + 2, max(metaRoom, 0))
         put(meta, NSRect(x: x, y: y + 1, width: metaWidth, height: 17))
@@ -495,11 +496,19 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     private var listedDay: Date?
     private(set) var showingNotes = false
     private var player: AVAudioPlayer?
+    private var softenedURL: URL?   // the copy of this recording with the typing turned down
     private var playerURL: URL?
     private var tick: Timer?
     /// The page keeps the word being said in view until it is scrolled by hand.
     private var following = false
     private var query = ""
+    /// The search the rows are of. An earlier one than `query` while the lectures for that are being read.
+    private var listedQuery = ""
+    /// The words around the match in each row, from the first time a row needs them until the list is filled again.
+    private var snippets: [URL: NSAttributedString?] = [:]
+    /// The list is not filled yet because lectures are being read: whether it will keep the open one (`applyFilter`).
+    private var waiting: Bool?
+    private var reading = false
     /// The class whose lectures are listed, or nil for all of them. "" is the lectures without a class.
     private(set) var classFilter: String?
     private let table = NSTableView()
@@ -677,7 +686,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         selectedJSON = now
     }
 
-    /// A class got another colour.
+    /// A class got another colour or icon.
     func recolour() {
         guard !lectures.isEmpty else { return }
         openedStamp = nil
@@ -735,9 +744,18 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     /// With `keepOpen` the open lecture stays in what a search found, also when its new words no longer match: nobody searched again.
     private func applyFilter(keepSelection: Bool, keepOpen: Bool = false) {
         let inClass = lectures.filter { classFilter == nil || $0.cls == classFilter }
-        if !query.isEmpty { prepareLectureSearch(inClass) }
+        let unread = query.isEmpty ? [] : inClass.filter { spokenText($0, read: false) == nil }
+        guard unread.isEmpty else {
+            waiting = keepOpen && waiting != false
+            if !keepOpen { fillMeanwhile(inClass) }
+            readForSearch(unread)
+            return
+        }
+        waiting = nil
         shown = inClass.filter { lectureMatchesSearch($0, query: query) || keepOpen && $0.json == openedJSON }
         rows = []
+        listedQuery = query
+        snippets = [:]
         let now = Date()
         var heading = ""
         if !query.isEmpty, !shown.isEmpty {
@@ -755,6 +773,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         // reloadData moves the selection to the first lecture and reports it like a click.
         filling = true
         defer { filling = false }
+        table.allowsEmptySelection = false
         table.reloadData()
         guard let keep else {
             if !query.isEmpty, wantedJSON == nil { wantedJSON = selectedJSON }   // open again once the search has it
@@ -770,6 +789,41 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         table.scrollRowToVisible(row == 1 ? 0 : row)   // the first lecture with its heading
         if shown[keep].json == wantedJSON { wantedJSON = nil }
         open(shown[keep], fresh: shown[keep].json != selectedJSON)
+    }
+
+    /// One read at a time, however fast someone types. After it the list is filled for the search there is by then.
+    private func readForSearch(_ unread: [PipelineStatus.Lecture]) {
+        guard !reading else { return }
+        reading = true
+        prepareLectureSearch(unread) { [weak self] in
+            guard let self else { return }
+            self.reading = false
+            if let keepOpen = self.waiting { self.applyFilter(keepSelection: true, keepOpen: keepOpen) }
+        }
+    }
+
+    /// While lectures are read: those whose title matches, and those that were read before. The reader stays as it is.
+    /// The list too when there are none yet, unless it is of another class.
+    private func fillMeanwhile(_ inClass: [PipelineStatus.Lecture]) {
+        let found = inClass.filter { lectureMatchesSearch($0, query: query, read: false) }
+        guard !found.isEmpty || shown.contains(where: { classFilter != nil && $0.cls != classFilter }) else { return }
+        shown = found
+        rows = [.header("Searching…")] + found.indices.map { .lecture($0) }
+        listedQuery = query
+        snippets = [:]
+        filling = true
+        defer { filling = false }
+        table.allowsEmptySelection = true   // the open lecture may not be among them
+        table.reloadData()
+        empty.isHidden = true
+        split.isHidden = false
+        guard let open = found.firstIndex(where: { $0.json == selectedJSON }) else {
+            table.deselectAll(nil)
+            table.scrollRowToVisible(0)
+            return
+        }
+        table.selectRowIndexes(IndexSet(integer: tableRow(open)), byExtendingSelection: false)
+        table.scrollRowToVisible(open == 0 ? 0 : tableRow(open))
     }
 
     private func tableRow(_ index: Int) -> Int {
@@ -843,9 +897,16 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
 
     /// The words around the first match in what was said. Nil when nothing is searched for, or only the title matches.
     private func snippet(_ lecture: PipelineStatus.Lecture) -> NSAttributedString? {
-        guard !query.isEmpty else { return nil }
-        let text = cachedLectureSpokenText(lecture)
-        guard let hit = text.range(of: query, options: .caseInsensitive) else { return nil }
+        guard !listedQuery.isEmpty else { return nil }
+        if let made = snippets[lecture.json] { return made }
+        let made = makeSnippet(lecture)
+        snippets.updateValue(made, forKey: lecture.json)
+        return made
+    }
+
+    private func makeSnippet(_ lecture: PipelineStatus.Lecture) -> NSAttributedString? {
+        guard let said = spokenText(lecture, read: waiting == nil), let hit = said.firstMatch(listedQuery) else { return nil }
+        let text = said.text
         // A little before the match and more after it, cut between words.
         var from = text.index(hit.lowerBound, offsetBy: -24, limitedBy: text.startIndex) ?? text.startIndex
         if from != text.startIndex, let space = text[from..<hit.lowerBound].firstIndex(of: " ") { from = text.index(after: space) }
@@ -909,7 +970,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         if classFilter == nil { bits.insert(x.cls.isEmpty ? "Unsorted" : x.cls, at: 0) }
         let sub = label(bits.filter { !$0.isEmpty }.joined(separator: " · "), size: 11, color: .secondaryLabelColor)
         sub.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let dot = NSImageView(image: classDot(x.cls, size: 8))
+        let dot = NSImageView(image: classMark(x.cls, size: 8))
         dot.setContentHuggingPriority(.required, for: .horizontal)
         let line = hstack(classFilter == nil ? [dot, sub] : [sub], spacing: 5)
         if x.rating == "poor" {   // as a sign: the words would be the first thing cut off
@@ -1008,7 +1069,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         header.title.toolTip = doc.title
         header.badge.set(final: lecture.isFinal)
         header.badge.isHidden = false
-        header.dot.image = classDot(lecture.cls)
+        header.dot.image = classMark(lecture.cls)
         var meta = [lecture.cls.isEmpty ? "Unsorted" : lecture.cls, doc.when, doc.duration.map(lengthLabel) ?? "", beyondBadge(doc.detail)]
         if lecture.topic == lecture.cls { meta.removeFirst() }
         let deck = attachedSlideNames(beside: lectureSlideAnchor(lecture))
@@ -1194,7 +1255,9 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         stopPlayback()
         playerURL = url
         let shownLength = clockStamp(duration ?? 0)
-        guard let url, let p = try? AVAudioPlayer(contentsOf: url) else {
+        softenedURL = url.flatMap { SoftenedCopies.url(for: $0) }
+        let softened = KeyClickPref.play ? softenedURL.flatMap { try? AVAudioPlayer(contentsOf: $0) } : nil
+        guard let url, let p = softened ?? (try? AVAudioPlayer(contentsOf: url)) else {
             header.play.isHidden = true
             header.timeline.time = nil
             header.time.stringValue = header.hasTimeline ? clockStamp(0) : ""
@@ -1326,7 +1389,25 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
             item.state = r == ReaderPref.rate ? .on : .off
             menu.addItem(item)
         }
+        if softenedURL != nil {
+            menu.addItem(.separator())
+            let item = NSMenuItem(title: "Soften My Typing", action: #selector(softenPicked), keyEquivalent: "")
+            item.target = self
+            item.state = KeyClickPref.play ? .on : .off
+            menu.addItem(item)
+        }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+    /// The other of the two, from the same moment on.
+    @objc private func softenPicked() {
+        KeyClickPref.play.toggle()
+        guard let player, let playerURL else { return }
+        let at = player.currentTime, playing = player.isPlaying, follow = following
+        preparePlayer(playerURL, duration: header.timeline.duration, keep: false)
+        self.player?.currentTime = at
+        if playing { togglePlay() }
+        following = follow
+        updateTime(scroll: false)
     }
     @objc private func ratePicked(_ sender: NSMenuItem) {
         guard let r = sender.representedObject as? Float else { return }
@@ -1591,6 +1672,12 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     }
 
     func uitestSearch(_ text: String) { setQuery(text) }
+
+    /// Waits until the list is filled for the search there is now.
+    func uitestFinishSearch() {
+        while waiting != nil { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
+        window?.contentView?.layoutSubtreeIfNeeded()
+    }
 
     func uitestOpenRow(_ index: Int) {
         guard shown.indices.contains(index) else { return }

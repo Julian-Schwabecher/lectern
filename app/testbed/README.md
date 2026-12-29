@@ -102,7 +102,7 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 
 | Step | What it does |
 |---|---|
-| `page Today`, `page Models` | Opens a page of the sidebar (Today, Schedule, Activity, Lectures) and closes Settings, or opens a pane of Settings (General, Recording, Models, Dictionary, Integrations) in front of it. |
+| `page Today`, `page Models` | Opens a page of the sidebar (Today, Schedule, Activity, Lectures) and closes Settings, or opens a pane of Settings (General, Recording, Menu bar, Models, Dictionary, Integrations) in front of it. |
 | `click Upload schedule…`, `enabled Record`, `disabled Record` | Presses a button, or checks that it can be pressed. `Use #3` is the third one with that name. |
 | `click Calculus, Monday 11:00`, `click Notes`, `picked Notes` | Clicks a class in the week, or a tab, or checks which tab shows. |
 | `click Draft only`, `picked Draft only` | Clicks a choice in Set up…, or checks that it is the one picked. |
@@ -113,14 +113,16 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `answer Reset`, `dialog text` | Names the button that closes the next dialog (it is cancelled otherwise), or checks what the dialog of the step before said. |
 | `fill Time = 14:00` | What the field or menu with this name gets in the next dialog, before its button is pressed. |
 | `sees text`, `refute text`, `until 5 text` | The page, sheet or window in front says this, or will within 5 seconds; `refute`: no window does. The sidebar does not count: it says the same beside every page. |
-| `open-window` | Opens the window as a click on the Dock icon does, still out of sight. It then keeps itself up to date and shows the draft card. |
+| `open-window` | Opens the window as a click on the Dock icon does, still out of sight. It then keeps itself up to date and shows the draft card. With `LECTERN_TEST_COVERED=1`, or a file that says `covered`, it lies behind another window: the timers wait until the file says something else. |
 | `refresh` | What the window does every 15 seconds while it is open. |
 | `remind`, `remind Record` | Asks about the class that is on, if it is time to, and presses a button of the banner. |
 | `menu`, `menu Deadline` | The menu of the menu bar item, and picks a line of it. |
 | `record-menu`, `record-menu Calculus` | The menu beside Record in the toolbar, and that it has this line. |
 | `rows 4`, `row text` | How many rows the list has, or that one of them says this. Headings such as Yesterday are not rows. |
 | `class Calculus`, `class Unsorted`, `class ` | The lectures of one class, those of none, or all of them. |
+| `class-choose Calculus = Icon > Atom`, `class-chosen …` | Picks from the menu a right click on a class opens, or checks which line has the tick. |
 | `search text`, `find text` | Searches on Lectures, or in the toolbar from whatever page is up. |
+| `start-search text`, `finish-search` | Searches on Lectures without waiting for the lectures to be read, and waits for that. What is between them sees the list of that moment. |
 | `open-lecture 0`, `seek-word` | Opens a lecture, and clicks one of its words. |
 | `scroll-reader text` | Scrolls the open lecture until this text is at the top edge. A `dump` says what is there in `readerTop`, and whether the recording plays. |
 | `sweep-list` | Drags the edge of the list over all its widths and checks the rows at each. |
@@ -131,7 +133,7 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `level moving`, `level still` | Whether the sound level on Today is drawing new bars. The note says how many there are, and how many are loud. |
 | `close` | The red button of the window in front, for any window but the main one. |
 | `resize 720x480`, `appearance dark` | The size of the window in front, and the look of every window. It is light until then. A window on screen gets no taller than the screen. The note says the size it took. |
-| `snapshot name`, `picture name`, `dump name` | A picture of the page or of the window in front, always light, or every word and control as JSON: the windows from the front, the sidebar, the draft card, the list with its headings, and the text of the open lecture. |
+| `snapshot name`, `picture name`, `dump name` | A picture of the page or of the window in front, always light, or every word and control as JSON: the windows from the front, the sidebar, the draft card, the list with its headings, the words a search found in each row («bold»), and the text of the open lecture. |
 | `hidden` | Checks that no window of this was or is on the screen, and that it has no focus and no place in the Dock. |
 | `audit name` | Layout faults of the window in front as JSON, with its title: text cut off or too faint, things that overlap or leave the window, buttons without a name. |
 
