@@ -550,7 +550,7 @@
   .tale .btn { margin-top: 1.25rem; }
   .scr, .rail { display: none; }
 
-  .told .track { position: relative; height: 560vh; margin-top: 24px; }
+  .told .track { position: relative; height: 580vh; margin-top: 24px; }
   .told .pane { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; overflow: clip; isolation: isolate; --gap: clamp(28px, 4vw, 64px);
                 display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 21rem) minmax(0, 1fr); column-gap: var(--gap); padding: 88px max(28px, (100vw - 1360px) / 2) 22px; }
   .skies, .skies i { position: absolute; inset: 0; z-index: -1; }
@@ -563,13 +563,15 @@
     .skies .day-2 { background: linear-gradient(180deg, var(--page) 0%, #2b2145 52%, #74455f 88%, #a3604f 100%); }
   }
   .told .tale { position: relative; display: block; margin: 0; }
-  .told .tale li { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; opacity: 0; visibility: hidden; color: var(--fg); }
+  .told .tale li { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; opacity: 0; visibility: hidden; transform: translateY(26px); color: var(--fg); transition: opacity .22s, transform .22s, visibility 0s .22s; }
+  .told .tale li.on { opacity: 1; visibility: visible; transform: none; transition: opacity .4s .12s, transform .6s .12s cubic-bezier(.2, .8, .3, 1), visibility 0s; }
+  .told .tale li.past { transform: translateY(-26px); }
   .told .scr { display: block; position: relative; align-self: center; justify-self: center; width: min(100%, (100svh - 190px) * 1.5946); aspect-ratio: 1180 / 740; overflow: hidden; border-radius: 16px; background: #1c1c1e;
                box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 2px 6px rgba(10, 13, 22, .2), 0 50px 90px -34px rgba(10, 13, 22, .62); transform-origin: 50% 0; will-change: transform; }
   .cam { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1180 / 740; transform-origin: 0 0; will-change: transform; }
   .cam video { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; visibility: hidden; border-radius: 0; box-shadow: none; }
   .cam video.was { opacity: 1; visibility: visible; z-index: 1; }
-  .cam video.on { opacity: 1; visibility: visible; z-index: 2; transition: opacity .45s ease; }
+  .cam video.on { opacity: 1; visibility: visible; z-index: 2; transition: opacity .3s ease; }
   .scr button { position: absolute; right: 12px; bottom: 12px; z-index: 3; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; background: rgba(13, 17, 28, .78); color: #fff; font-size: 1.25rem; }
   .scr button:hover { background: #0d111c; }
   .told .rail { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 18px; }
@@ -970,7 +972,7 @@
     <h2 id="watch-h">One class, from Record to the midterm.</h2>
     <p class="sub">This is the app itself, filmed. The lectures are made up, the professor's voice is computer-generated, and waiting is cut out.</p>
   </div>
-  <!-- The script at the end pins this and plays each film when the page reaches it. -->
+  <!-- The script at the end pins this. Scrolling then drives the films. -->
   <div class="wrap" id="story">
     <div class="track"><div class="pane">
         <div class="skies" aria-hidden="true"><i class="day-1"></i><i class="day-2"></i><i class="dark"></i></div>
@@ -1648,7 +1650,8 @@ cd lectern
     setInterval(beat, 1000);
   })();
 
-  // The story. The page's place decides which film is on, and the sky. The film itself plays at its own speed.
+  // The story. Scrolling drives the films: down pushes them on, up winds them back, and at rest the one that is on plays to its end.
+  // A film always gets to its end before the next one comes, only faster for somebody in a hurry. Everything else follows the film.
   (function () {
     var story = d.getElementById('story'), net = navigator.connection || {};
     if (still || !hasIO || !window.requestAnimationFrame || net.saveData) return;
@@ -1660,7 +1663,8 @@ cd lectern
     var track = story.querySelector('.track'), pane = story.querySelector('.pane'), scr = story.querySelector('.scr'), cam = story.querySelector('.cam');
     var items = all('.tale li', story), films = all('video', story), rail = all('.rail button', story), skies = all('.skies i', story);
     var b = scr.querySelector('button'), sound = d.getElementById('story-sound'), N = films.length;
-    var now = -1, next = -1, since = 0, near = false, running = false, last = 0, p = 0, view = null, held = false;
+    var SHARE = [1, 1.15, 1.15, 1, 1.7], sum = SHARE.reduce(function (a, b) { return a + b; });   // how much of the scrolling each one gets
+    var now = -1, near = false, running = false, last = 0, p = 0, was = 0, back = 0, seenAt = 0, sky = 0, view = null, held = false;
     story.classList.remove('wrap'); story.classList.add('told');
     each(films, function (v) { v.controls = false; v.muted = true; v.tabIndex = -1; cam.appendChild(v); v.addEventListener('loadeddata', function () { v.removeAttribute('poster'); if (!v.currentTime) v.currentTime = .001; }, { once: true }); });
     films[0].classList.add('on');
@@ -1676,16 +1680,21 @@ cd lectern
       sound.querySelector('span').textContent = on && now === N - 1 && !v.muted ? 'Turn sound off' : 'Play it with sound';
     };
     var play = function () { var q = films[now].play(); if (q && q.catch) q.catch(face); };
-    var put = function (i) {
+    var long = function (v) { return v.duration || 4; };
+    var put = function (i, end) {
       each(films, function (v, k) {
         v.classList.toggle('was', k === now); v.classList.toggle('on', k === i);
         if (k !== i) { v.pause(); v.muted = true; }
       });
-      now = i; held = false;
-      if (films[i].readyState) films[i].currentTime = 0;
-      play();
+      now = i; held = false; seenAt = last;
+      if (films[i].readyState) films[i].currentTime = end ? long(films[i]) - .05 : 0;
+      each(items, function (el, k) { el.classList.toggle('on', k === i); el.classList.toggle('past', k < i); });
       each(rail, function (r, k) { if (k === i) r.setAttribute('aria-current', 'step'); else r.removeAttribute('aria-current'); });
+      face();
     };
+    // From how far the page is, 0 to 1, to the film and how far into it, as 2.4. And the way back.
+    var part = function (x) { x *= sum; for (var k = 0; k < N - 1 && x >= SHARE[k]; k++) x -= SHARE[k]; return k + Math.min(1, x / SHARE[k]); };
+    var place = function (i, f) { for (var x = f * SHARE[i], k = 0; k < i; k++) x += SHARE[k]; return x / sum; };
     each(films, function (v) { each(['play', 'pause', 'ended', 'volumechange'], function (n) { v.addEventListener(n, face); }); });
     b.addEventListener('click', function () {
       var v = films[now]; if (!v) return;
@@ -1694,13 +1703,15 @@ cd lectern
     sound.addEventListener('click', function () {
       var v = films[N - 1];
       if (now !== N - 1) put(N - 1);
+      v.playbackRate = 1;
       if (!v.muted && !v.paused) { v.muted = true; return; }
       held = false; v.muted = false; v.currentTime = 2; play();   // just before the click on the word
     });
     each(rail, function (r, i) {
       r.addEventListener('click', function () {
         var box = track.getBoundingClientRect();
-        window.scrollTo(0, window.pageYOffset + box.top + (i + .45) / N * (box.height - pane.offsetHeight));
+        window.scrollTo(0, window.pageYOffset + box.top + place(i, .04) * (box.height - pane.offsetHeight));
+        put(i); p = was = i + .04;
       });
     });
 
@@ -1708,34 +1719,47 @@ cd lectern
       if (!near) { running = false; return; }
       requestAnimationFrame(frame);
       var dt = Math.min(.1, (t - last) / 1000 || 0), box = track.getBoundingClientRect(), H = pane.offsetHeight; last = t;
-      var into = clamp(1 - box.top / H), to = clamp(-box.top / (box.height - H)) * N;
-      p += (to - p) * (1 - Math.exp(-dt * 14)); if (Math.abs(to - p) > 1.5 || Math.abs(to - p) < .001) p = to;
-      var i = Math.min(N - 1, Math.floor(p)), out = box.bottom < H * .45;
-      // A quick flick past a part does not start its film.
-      if (i !== next) { next = i; since = t; }
-      if (i !== now && into > .5 && !out && t - since > 90) put(i);
-      var v = films[now];
-      if (v && !v.paused && (into < .3 || out)) v.pause();
-      else if (v && v.paused && !v.ended && !held && into > .5 && !out && v.currentTime > 0 && v.muted) play();
-
-      each(items, function (el, k) {
-        var from = k === 0 ? 1 : (p - k) / .12, till = k === N - 1 ? 1 : (k + 1 - p) / .12, a = soft(Math.min(from, till));
-        el.style.opacity = a; el.style.visibility = a > .01 ? 'visible' : 'hidden';
-        el.style.transform = 'translateY(' + ((k + .5 - p) * 46).toFixed(1) + 'px)';
-      });
-      each(rail, function (r, k) { r.style.setProperty('--p', clamp(p - k).toFixed(3)); });
-      var night = soft((p - 2.72) / .5);
-      var sky = [soft(into * 1.2 - .1), soft((p - 1.5) / 1.1), night];
+      var into = clamp(1 - box.top / H), out = box.bottom < H * .45;
+      p = part(clamp(-box.top / (box.height - H)));
+      var moved = p - was; was = p; if (Math.abs(moved) > .0004) back = moved < 0 ? t : 0;
+      if (now < 0 && into > .6) { put(Math.floor(Math.min(p, N - .001))); }
+      var v = films[now], at = Math.min(N - 1, Math.floor(p)), far = 0;
+      if (v && v.readyState) {
+        var D = long(v), s = v.currentTime, f = p - at, loud = !v.muted && !v.paused;
+        if (Math.abs(at - now) > 1) { put(at); v = films[now]; }           // a jump, not a scroll
+        else if (back) {                                                   // winding back
+          if (at < now && s < .08) { put(at, true); v = films[now]; }
+          else {
+            var aim = at < now ? 0 : at > now ? D : clamp((f - .06) / .7) * D;
+            if (aim < s - .02) { if (!v.paused) v.pause(); if (!v.seeking) v.currentTime = Math.max(aim, s - Math.max(.02, (s - aim) * (1 - Math.exp(-dt * 9)))); }
+            else if (t - back > 450) back = 0;
+          }
+        } else {
+          far = (at > now ? D : at < now ? 0 : clamp((f - .06) / .7) * D) - s;
+          var done = v.ended || s > D - .06;
+          if (at > now && done && t - seenAt > 350) { put(at); v = films[now]; }
+          else if (into < .3 || out) { if (!v.paused) v.pause(); }
+          else if (!done && !(held && far < .05)) {
+            v.playbackRate = loud ? 1 : Math.round(Math.min(5, (held ? 0 : 1) + Math.max(0, far) * 2.4) * 4) / 4 || .5;
+            if (v.paused && into > .6) play();
+          } else if (held && !v.paused) v.pause();
+        }
+      }
+      var film = v ? now + clamp(v.currentTime / long(v)) : 0;             // everything below follows the film, not the page
+      sky += (film - sky) * (1 - Math.exp(-dt * 6));
+      each(rail, function (r, k) { r.style.setProperty('--p', clamp(film - k).toFixed(3)); });
+      var night = soft((sky - 2.72) / .4);
+      var see = [soft(into * 1.2 - .1), soft((sky - 1.5) / 1.1), night];
       each(skies, function (el, k) {   // one that is clear, or behind a full one, is not drawn
-        el.style.opacity = sky[k]; el.style.visibility = sky[k] > 0 && !(sky[k + 1] >= 1) && !(sky[k + 2] >= 1) ? 'visible' : 'hidden';
+        el.style.opacity = see[k]; el.style.visibility = see[k] > 0 && !(see[k + 1] >= 1) && !(see[k + 2] >= 1) ? 'visible' : 'hidden';
       });
-      if (v && t - since > 700) each(films, function (f) { f.classList.remove('was'); });
+      if (v && t - seenAt > 500) each(films, function (f) { f.classList.remove('was'); });
       pane.classList.toggle('night', night > .5);
 
       var W = scr.clientWidth, tall = scr.clientHeight > W * .8, keys = (tall ? TALL : WIDE)[Math.max(0, now)], s = v ? v.currentTime : 0, aim = keys[0];
       each(keys, function (k) { if (s >= k[0]) aim = k; });
       if (!view || view.tall !== tall) { view = aim.slice(1); view.tall = tall; }
-      var ease = 1 - Math.exp(-dt * 5);
+      var ease = 1 - Math.exp(-dt * 5 * Math.max(1, v ? v.playbackRate * .7 : 1));
       for (var j = 0; j < 3; j++) view[j] += (aim[j + 1] - view[j]) * ease;
       var u = W / view[2];
       cam.style.transform = 'translate(' + (-view[0] * u).toFixed(2) + 'px,' + (-view[1] * u).toFixed(2) + 'px) scale(' + (1180 / view[2]).toFixed(5) + ')';
