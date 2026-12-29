@@ -1078,7 +1078,7 @@ def setup_asleep(box: Box):
     install_agents(box)
     set_up(box)
     drive(box, "page General", "choose When this Mac is asleep = Wake it at 1:30", "until 5 This Mac wakes every night.",
-          "click Set up…", "click Continue", f"switched {WAKE} = on", f"switch {WAKE} = off", "click Save", "until 5 App icon",
+          "click Set up…", "click Continue", f"switched {WAKE} = on", f"switch {WAKE} = off", "click Save", "until 5 Waking it replaces any other scheduled wake",
           "chosen When this Mac is asleep = Don't wake it")
     same(load_json(box.work / "setup.json")["overnight"], "leave", "setup.json")
 
