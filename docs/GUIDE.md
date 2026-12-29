@@ -1392,8 +1392,7 @@ scoring runs in the bench venv on the GPU host (`~/meeting-asr/bench-venv`: `dat
 
 - **Public sets with human transcripts.** `bench/prep_sets.py ted_long ami_sdm` saves:
   - the 11 TED-LIUM 3 test talks whole (148 min, lecture-like);
-  - 250 random AMI meeting clips from a single distant microphone (20 min, like a laptop at
-    the back of a hall).
+  - 250 random AMI meeting clips from a single distant microphone (20 min).
 - **Your own lectures.** Six 3-minute reference clips live in `iCloud Drive/Meetings/Reference/`,
   from clear to very noisy audio. Each `.md` holds the current transcript of its clip:
   - fix it by ear and set `status: done`;
@@ -1431,7 +1430,9 @@ A three-model majority vote never beat the best single model on either set, so t
 doesn't vote.
 
 On 17 real lectures (11.4 h, recorded from a student's seat), against what most of five speech
-models heard on the room's own microphone (2026-12-21):
+models heard on the room's own microphone (2026-12-21). Nobody has checked that by ear, one of the
+five is Cohere 2.0, and nearly all the lectures are from two courses, so read the differences, not
+the levels:
 
 | | 0.0.18 | 0.0.19 | Difference in points (95% interval) |
 |---|---|---|---|
@@ -1439,8 +1440,11 @@ models heard on the room's own microphone (2026-12-21):
 | Accurate pass, Cohere 2.0 | 15.2% | 9.2% | −6.0 (−8.5 to −4.4) |
 | Accurate pass, Cohere Nano (on 8 GB Macs) | 18.8% | 12.5% | −6.4 (−7.5 to −5.2) |
 
-[Accuracy](guide/sections/accuracy.md) says how that was measured, what cleaning the sound does
-(nothing good), and what the distance to the lecturer costs.
+80 of 1,883 stretches, where only the laptop heard someone speak, are left out. With them the draft
+gets 15.9% wrong and the accurate pass with Cohere 2.0 13.3%.
+
+[Accuracy](guide/sections/accuracy.md) says how that was measured, what is still missing, what
+cleaning the sound did, and what the distance to the lecturer costs in a simulated hall.
 
 ## Models
 
