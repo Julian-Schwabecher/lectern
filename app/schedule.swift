@@ -1336,6 +1336,8 @@ private func tornColumns(_ rows: [(line: String, isCourse: Bool, isTime: Bool, b
 /// A list with each class and its times on lines of their own, as one line for each meeting. The class comes first ("MATH 101 Calculus
 /// I", then "MWF 10:00-10:50" and "Hall 1130"), or its time does. Where some line has both, the text stays as it is, so this only
 /// changes what gives nothing, or gives the room for the class.
+// Not optimized: Swift 6.3.2 (Xcode 26) loses `rows` in here and the app crashes. Swift 6.4.4 doesn't.
+@_optimize(none)
 private func oneLineEach(_ text: String, from start: Date, nicknames: [Nickname], classes: [String: String]) -> String {
     enum Part { case course, time, days, kind, place, dates, stranger, other, note }
     struct Row { var line: String; var time: ClockSpan?; var course: CourseCode?; var part = Part.other; var days = 0; var bare = false, last = false, isTerm = false, isTitle = false, isNumber = false, isOutside = false }
