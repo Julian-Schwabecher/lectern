@@ -536,6 +536,19 @@
   .foot a:hover { color: var(--fg); text-decoration: underline; }
   .legal { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line-strong); color: var(--dim); font-size: .875rem; }
 
+  /* ---------- the films ---------- */
+  .films { display: flex; flex-wrap: wrap; gap: 8px; margin: 1.75rem 0 1rem; }
+  .films a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--fg); font-size: .9375rem; font-weight: 550; text-decoration: none; }
+  .films a small { margin-left: .5em; color: var(--dim); font-size: .875rem; font-weight: 400; }
+  .films a:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+  .films a[aria-current] { background: var(--fg); border-color: var(--fg); color: var(--page); } .films a[aria-current] small { color: inherit; }
+  .film { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid var(--line-strong); background: #0a0d16; box-shadow: var(--shadow); }
+  .film video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+  .film.tall { max-width: 30rem; margin-inline: auto; } .film.tall video { aspect-ratio: 4 / 5; }
+  .film button { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 84px; height: 84px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+                 background: linear-gradient(180deg, #fff, #ebe6da); color: #10141f; box-shadow: 0 14px 44px -8px rgba(10, 13, 22, .7); }
+  .film button .i { font-size: 2.25rem; }
+
   @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   @media (forced-colors: active) {
@@ -621,6 +634,7 @@
     .under { color: var(--muted); }
     .nav, .skip, .sky, canvas, .stage::after, .end::after, .under button, .do, .copy { display: none; }
     .dark-band { background: none; }
+    #watch { display: none; }
     .hero, .end { padding-block: 24px; } .stage { padding-bottom: 0; } section, section.follow { padding: 24px 0; }
     em.serif { background: none; color: inherit; }
     .src pre { background: none; color: inherit; }
@@ -905,6 +919,24 @@
       <button type="button" id="demo-ctl" hidden><svg aria-hidden="true" class="i f"><use href="#i-pause"/></svg><span>Pause</span></button></div>
   </div>
 </div>
+
+<section id="watch" aria-labelledby="watch-h">
+  <div class="wrap">
+    <h2 id="watch-h">Find the sentence. Hear it again.</h2>
+    <p class="sub">Your professor said something about the midterm. Search for it, click the word, and listen.</p>
+    <!-- Links to the films. The script at the end plays them here instead. data-tall is the upright one, for a phone. -->
+    <div class="films" role="group" aria-label="Films">
+      <a href="images/film-sentence.mp4" aria-current="true" data-poster="images/film-sentence.jpg" data-about="With sound, 19 seconds. A sentence from a lecture is found with a search and played from the word that is clicked.">Find a sentence <small>0:19, sound</small></a>
+      <a href="images/film-class.mp4" data-poster="images/film-class.jpg" data-about="No sound, 27 seconds. Record at the start of class, mark what matters, stop, read the draft, and search for it before the midterm.">One class, start to finish <small>0:27</small></a>
+      <a href="images/film-quick.mp4" data-poster="images/film-quick.jpg" data-tall="images/film-phone.mp4" data-tall-poster="images/film-phone.jpg" data-about="No sound. Recording, marking, searching and playing, in short.">Quick look</a>
+    </div>
+    <div class="film" id="film">
+      <video controls playsinline preload="none" width="1920" height="1080" src="images/film-sentence.mp4" poster="images/film-sentence.jpg" aria-label="Find a sentence" aria-describedby="film-about"></video>
+      <button type="button" hidden aria-label="Play the film"><svg aria-hidden="true" class="i f"><use href="#i-play"/></svg></button>
+    </div>
+    <p class="cap"><span id="film-about">With sound, 19 seconds. A sentence from a lecture is found with a search and played from the word that is clicked.</span> This is the app itself, filmed. The lectures are made up, the professor's voice is computer-generated, and waiting is cut out.</p>
+  </div>
+</section>
 
 <section id="how" aria-labelledby="how-h">
   <span id="transcript"></span>
@@ -1548,6 +1580,32 @@ cd lectern
       es.forEach(function (e) { seen = e.intersectionRatio >= .3 || !!e.rootBounds && e.intersectionRect.height > e.rootBounds.height / 2; });
     }, { threshold: [.05, .1, .2, .3] }).observe(desk);
     setInterval(beat, 1000);
+  })();
+
+  // The films. Nothing loads or plays before somebody asks for it.
+  (function () {
+    var box = d.getElementById('film'), v = box.querySelector('video'), b = box.querySelector('button'), picks = all('.films a');
+    var small = window.matchMedia ? matchMedia('(max-width: 620px)') : {};
+    var play = function () { var p = v.play(); if (p && p.catch) p.catch(function () { b.hidden = false; }); };
+    b.hidden = false;
+    b.addEventListener('click', function () { play(); v.focus({ preventScroll: true }); });
+    v.addEventListener('play', function () { b.hidden = true; });
+    v.addEventListener('ended', function () { b.hidden = false; });
+    each(picks, function (a) {
+      a.addEventListener('click', function (e) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        var tall = small.matches && a.getAttribute('data-tall');
+        each(picks, function (x) { x.removeAttribute('aria-current'); });
+        a.setAttribute('aria-current', 'true');
+        box.classList.toggle('tall', !!tall);
+        v.poster = tall ? a.getAttribute('data-tall-poster') : a.getAttribute('data-poster');
+        v.src = tall || a.getAttribute('href');
+        v.setAttribute('aria-label', a.firstChild.nodeValue.trim());
+        d.getElementById('film-about').textContent = a.getAttribute('data-about');
+        play();
+      });
+    });
   })();
 
   // The waveform on the horizon moves for five seconds, then rests.
