@@ -536,18 +536,63 @@
   .foot a:hover { color: var(--fg); text-decoration: underline; }
   .legal { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--line-strong); color: var(--dim); font-size: .875rem; }
 
-  /* ---------- the films ---------- */
-  .films { display: flex; flex-wrap: wrap; gap: 8px; margin: 1.75rem 0 1rem; }
-  .films a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 18px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--fg); font-size: .9375rem; font-weight: 550; text-decoration: none; }
-  .films a small { margin-left: .5em; color: var(--dim); font-size: .875rem; font-weight: 400; }
-  .films a:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
-  .films a[aria-current] { background: var(--fg); border-color: var(--fg); color: var(--page); } .films a[aria-current] small { color: inherit; }
-  .film { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid var(--line-strong); background: #0a0d16; box-shadow: var(--shadow); }
-  .film video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
-  .film.tall { max-width: 30rem; margin-inline: auto; } .film.tall video { aspect-ratio: 4 / 5; }
-  .film button { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 84px; height: 84px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
-                 background: linear-gradient(180deg, #fff, #ebe6da); color: #10141f; box-shadow: 0 14px 44px -8px rgba(10, 13, 22, .7); }
-  .film button .i { font-size: 2.25rem; }
+  /* ---------- one class, told as the page scrolls ----------
+     Without the script, and for people who want less motion, it is a list of five short films with controls. */
+  #watch { padding-bottom: 0; }
+  #watch > .wrap { width: min(1360px, 100% - 56px); }
+  .story-end { padding: clamp(28px, 4vw, 48px) 0 0; }
+  .tale { display: grid; gap: 56px; margin-top: 40px; }
+  .tale li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: 18px 40px; }
+  .tale video { display: block; width: 100%; height: auto; aspect-ratio: 1180 / 740; border-radius: 12px; background: #1c1c1e; box-shadow: var(--shadow); }
+  .tale .tm { display: block; color: var(--accent); font-size: 1rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tale h3 { margin-top: .4rem; font-weight: 700; font-size: clamp(1.625rem, 3.3vw, 3rem); line-height: 1.06; letter-spacing: -.03em; }
+  .tale p { margin-top: .875rem; max-width: 26em; color: var(--muted); font-size: clamp(1rem, 1.35vw, 1.1875rem); line-height: 1.5; text-wrap: pretty; }
+  .tale .btn { margin-top: 1.25rem; }
+  .scr, .rail { display: none; }
+
+  .told .track { position: relative; height: 560vh; margin-top: 24px; }
+  .told .pane { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; overflow: clip; isolation: isolate; --gap: clamp(28px, 4vw, 64px);
+                display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 21rem) minmax(0, 1fr); column-gap: var(--gap); padding: 88px max(28px, (100vw - 1360px) / 2) 22px; }
+  .skies, .skies i { position: absolute; inset: 0; z-index: -1; }
+  .skies i { opacity: 0; will-change: opacity; }
+  .skies .day-1 { background: linear-gradient(180deg, var(--page) 0%, #dcebf3 62%, #f6e3bf 100%); }
+  .skies .day-2 { background: linear-gradient(180deg, var(--page) 0%, #f7dfc0 48%, #eeb18a 82%, #d98a7c 100%); }
+  .skies .dark { background: linear-gradient(180deg, #0a0d16 0%, #0d1328 40%, #171d42 78%, #2a2657 100%); }
+  @media (prefers-color-scheme: dark) {
+    .skies .day-1 { background: linear-gradient(180deg, var(--page) 0%, #10233a 55%, #2b4a63 100%); }
+    .skies .day-2 { background: linear-gradient(180deg, var(--page) 0%, #2b2145 52%, #74455f 88%, #a3604f 100%); }
+  }
+  .told .tale { position: relative; display: block; margin: 0; }
+  .told .tale li { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; opacity: 0; visibility: hidden; color: var(--fg); }
+  .told .scr { display: block; position: relative; align-self: center; justify-self: center; width: min(100%, (100svh - 190px) * 1.5946); aspect-ratio: 1180 / 740; overflow: hidden; border-radius: 16px; background: #1c1c1e;
+               box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 2px 6px rgba(10, 13, 22, .2), 0 50px 90px -34px rgba(10, 13, 22, .62); transform-origin: 50% 0; will-change: transform; }
+  .cam { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1180 / 740; transform-origin: 0 0; will-change: transform; }
+  .cam video { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; visibility: hidden; border-radius: 0; box-shadow: none; }
+  .cam video.was { opacity: 1; visibility: visible; z-index: 1; }
+  .cam video.on { opacity: 1; visibility: visible; z-index: 2; transition: opacity .45s ease; }
+  .scr button { position: absolute; right: 12px; bottom: 12px; z-index: 3; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; background: rgba(13, 17, 28, .78); color: #fff; font-size: 1.25rem; }
+  .scr button:hover { background: #0d111c; }
+  .told .rail { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 18px; }
+  .rail button { position: relative; min-height: 44px; padding: 12px 0 0; border: 0; background: none; color: var(--muted); font-size: .875rem; font-weight: 550; text-align: left; cursor: pointer; }
+  .rail button[aria-current] { color: var(--fg); }
+  .rail i { position: absolute; left: 0; right: 0; top: 4px; height: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--fg) 18%, transparent); }
+  .rail i::after { content: ""; position: absolute; inset: 0; border-radius: 2px; background: var(--bar); transform: scaleX(var(--p, 0)); transform-origin: 0 0; }
+  .told .dawn { height: 34vh; background: linear-gradient(180deg, #2a2657 0%, #624284 26%, #d6705c 52%, #f6b070 70%, var(--page) 100%); }
+  @media (max-width: 860px) {
+    #watch > .wrap { width: calc(100% - 36px); }
+    .tale li { grid-template-columns: minmax(0, 1fr); }
+    .told .pane { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); padding: 80px 14px 12px; }
+    .told .scr { order: -1; width: min(100%, 100svh - 390px); aspect-ratio: 1; }
+    .told .tale li { justify-content: flex-start; padding: 22px 6px 0; }
+    .told .rail { margin-top: 8px; gap: 5px; } .rail button { font-size: .8125rem; text-align: center; }
+    .told .dawn { height: 24vh; }
+  }
+  @media (max-width: 960px) and (max-height: 540px) {   /* a phone on its side */
+    .told .pane { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto; padding: 62px 20px 4px; }
+    .told .scr { order: 0; width: auto; height: calc(100svh - 124px); aspect-ratio: 1; }
+    .told .tale li { justify-content: center; padding: 0; } .tale h3 { font-size: 1.5rem; } .tale p { margin-top: .5rem; font-size: .9375rem; } .tale .btn { margin-top: .75rem; min-height: 44px; }
+    .told .rail { margin-top: 4px; }
+  }
 
   @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
@@ -922,20 +967,41 @@
 
 <section id="watch" aria-labelledby="watch-h">
   <div class="wrap">
-    <h2 id="watch-h">Find the sentence. Hear it again.</h2>
-    <p class="sub">Your professor said something about the midterm. Search for it, click the word, and listen.</p>
-    <!-- Links to the films. The script at the end plays them here instead. data-tall is the upright one, for a phone. -->
-    <div class="films" role="group" aria-label="Films">
-      <a href="images/film-sentence.mp4" aria-current="true" data-poster="images/film-sentence.jpg" data-about="With sound, 19 seconds. A sentence from a lecture is found with a search and played from the word that is clicked.">Find a sentence <small>0:19, sound</small></a>
-      <a href="images/film-class.mp4" data-poster="images/film-class.jpg" data-about="No sound, 27 seconds. Record at the start of class, mark what matters, stop, read the draft, and search for it before the midterm.">One class, start to finish <small>0:27</small></a>
-      <a href="images/film-quick.mp4" data-poster="images/film-quick.jpg" data-tall="images/film-phone.mp4" data-tall-poster="images/film-phone.jpg" data-about="No sound. Recording, marking, searching and playing, in short.">Quick look</a>
-    </div>
-    <div class="film" id="film">
-      <video controls playsinline preload="none" width="1920" height="1080" src="images/film-sentence.mp4" poster="images/film-sentence.jpg" aria-label="Find a sentence" aria-describedby="film-about"></video>
-      <button type="button" hidden aria-label="Play the film"><svg aria-hidden="true" class="i f"><use href="#i-play"/></svg></button>
-    </div>
-    <p class="cap"><span id="film-about">With sound, 19 seconds. A sentence from a lecture is found with a search and played from the word that is clicked.</span> This is the app itself, filmed. The lectures are made up, the professor's voice is computer-generated, and waiting is cut out.</p>
+    <h2 id="watch-h">One class, from Record to the midterm.</h2>
+    <p class="sub">This is the app itself, filmed. The lectures are made up, the professor's voice is computer-generated, and waiting is cut out.</p>
   </div>
+  <!-- The script at the end pins this and plays each film when the page reaches it. -->
+  <div class="wrap" id="story">
+    <div class="track"><div class="pane">
+        <div class="skies" aria-hidden="true"><i class="day-1"></i><i class="day-2"></i><i class="dark"></i></div>
+        <ol class="tale" role="list">
+          <li>
+            <div><span class="tm">10:01 a.m.</span><h3>Class starts. Press Record.</h3><p>With your timetable in Lectern, the recording is filed under Calculus by itself.</p></div>
+            <video controls muted playsinline preload="none" width="1180" height="740" src="images/story-record.mp4" poster="images/story-record.jpg" aria-label="Pressing Record at the start of a class"></video>
+          </li>
+          <li>
+            <div><span class="tm">10:14 a.m.</span><h3>“Write it down.” So you mark it.</h3><p>The words come in while the class goes on. One click keeps the moment.</p></div>
+            <video controls muted playsinline preload="none" width="1180" height="740" src="images/story-mark.mp4" poster="images/story-mark.jpg" aria-label="Marking a moment while the live transcript comes in"></video>
+          </li>
+          <li>
+            <div><span class="tm">10:50 a.m.</span><h3>Press Stop. Read it minutes later.</h3><p>Most of the draft was written while you were still listening.</p></div>
+            <video controls muted playsinline preload="none" width="1180" height="740" src="images/story-draft.mp4" poster="images/story-draft.jpg" aria-label="Pressing Stop, and the draft arriving"></video>
+          </li>
+          <li>
+            <div><span class="tm">That night</span><h3>What did they say about the midterm?</h3><p>Search every lecture you recorded, all at once.</p></div>
+            <video controls muted playsinline preload="none" width="1180" height="740" src="images/story-search.mp4" poster="images/story-search.jpg" aria-label="Searching all lectures for the word midterm"></video>
+          </li>
+          <li>
+            <div><span class="tm">Found it</span><h3>Click the word. Hear it again.</h3><p>The recording plays from that word, and your mark is right below it.</p><button class="btn" id="story-sound" type="button" hidden><svg aria-hidden="true" class="i"><use href="#i-speaker"/></svg><span>Play it with sound</span></button></div>
+            <video controls muted playsinline preload="none" width="1180" height="740" src="images/story-hear.mp4" poster="images/story-hear.jpg" aria-label="Playing the lecture from the word that is clicked"></video>
+          </li>
+        </ol>
+        <div class="scr"><div class="cam"></div><button type="button" aria-label="Pause"><svg aria-hidden="true" class="i f"><use href="#i-pause"/></svg></button></div>
+        <div class="rail" role="group" aria-label="Parts of the story"><button type="button"><i></i>Record</button><button type="button"><i></i>Mark</button><button type="button"><i></i>Read</button><button type="button"><i></i>Search</button><button type="button"><i></i>Hear</button></div>
+    </div></div>
+    <div class="dawn" aria-hidden="true"></div>
+  </div>
+  <div class="wrap story-end"><p class="cap">Rather watch than scroll? <a href="images/film-class.mp4">The whole class as one film</a> (27 seconds, no sound), or <a href="images/film-sentence.mp4">just the search</a> (19 seconds, with sound).</p></div>
 </section>
 
 <section id="how" aria-labelledby="how-h">
@@ -1582,30 +1648,112 @@ cd lectern
     setInterval(beat, 1000);
   })();
 
-  // The films. Nothing loads or plays before somebody asks for it.
+  // The story. The page's place decides which film is on, and the sky. The film itself plays at its own speed.
   (function () {
-    var box = d.getElementById('film'), v = box.querySelector('video'), b = box.querySelector('button'), picks = all('.films a');
-    var small = window.matchMedia ? matchMedia('(max-width: 620px)') : {};
-    var play = function () { var p = v.play(); if (p && p.catch) p.catch(function () { b.hidden = false; }); };
-    b.hidden = false;
-    b.addEventListener('click', function () { play(); v.focus({ preventScroll: true }); });
-    v.addEventListener('play', function () { b.hidden = true; });
-    v.addEventListener('ended', function () { b.hidden = false; });
-    each(picks, function (a) {
-      a.addEventListener('click', function (e) {
-        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-        e.preventDefault();
-        var tall = small.matches && a.getAttribute('data-tall');
-        each(picks, function (x) { x.removeAttribute('aria-current'); });
-        a.setAttribute('aria-current', 'true');
-        box.classList.toggle('tall', !!tall);
-        v.poster = tall ? a.getAttribute('data-tall-poster') : a.getAttribute('data-poster');
-        v.src = tall || a.getAttribute('href');
-        v.setAttribute('aria-label', a.firstChild.nodeValue.trim());
-        d.getElementById('film-about').textContent = a.getAttribute('data-about');
-        play();
+    var story = d.getElementById('story'), net = navigator.connection || {};
+    if (still || !hasIO || !window.requestAnimationFrame || net.saveData) return;
+    // Where the camera is: [second of the film, left, top, width], in points of the 1180 x 740 window.
+    var WIDE = [[[0, 0, 0, 1180], [.5, 330, 50, 740]], [[0, 338, 58, 724], [.8, 342, 60, 716]], [[0, 338, 58, 724], [2.1, 338, 226, 724]],
+                [[0, 216, 0, 964], [1.5, 216, 44, 560]], [[0, 216, 44, 560], [1.1, 484, 122, 520]]];
+    var TALL = [[[0, 408, 50, 640], [.9, 640, 50, 410]], [[0, 345, 40, 700], [2, 350, 112, 440]], [[0, 392, 40, 660], [2.1, 392, 100, 640]],
+                [[0, 740, 0, 440], [1.5, 216, 44, 340]], [[0, 216, 44, 340], [1.1, 488, 130, 442]]];
+    var track = story.querySelector('.track'), pane = story.querySelector('.pane'), scr = story.querySelector('.scr'), cam = story.querySelector('.cam');
+    var items = all('.tale li', story), films = all('video', story), rail = all('.rail button', story), skies = all('.skies i', story);
+    var b = scr.querySelector('button'), sound = d.getElementById('story-sound'), N = films.length;
+    var now = -1, next = -1, since = 0, near = false, running = false, last = 0, p = 0, view = null, held = false;
+    story.classList.remove('wrap'); story.classList.add('told');
+    each(films, function (v) { v.controls = false; v.muted = true; v.tabIndex = -1; cam.appendChild(v); v.addEventListener('loadeddata', function () { v.removeAttribute('poster'); if (!v.currentTime) v.currentTime = .001; }, { once: true }); });
+    films[0].classList.add('on');
+    sound.hidden = false;
+
+    var clamp = function (x) { return Math.max(0, Math.min(1, x)); };
+    var soft = function (x) { x = clamp(x); return x * x * (3 - 2 * x); };
+    var face = function () {
+      var v = films[now], on = v && !v.paused && !v.ended;
+      b.querySelector('use').setAttribute('href', on ? '#i-pause' : v && v.ended ? '#i-again' : '#i-play');
+      b.querySelector('.i').classList.toggle('f', !(v && v.ended));
+      b.setAttribute('aria-label', on ? 'Pause' : v && v.ended ? 'Play again' : 'Play');
+      sound.querySelector('span').textContent = on && now === N - 1 && !v.muted ? 'Turn sound off' : 'Play it with sound';
+    };
+    var play = function () { var q = films[now].play(); if (q && q.catch) q.catch(face); };
+    var put = function (i) {
+      each(films, function (v, k) {
+        v.classList.toggle('was', k === now); v.classList.toggle('on', k === i);
+        if (k !== i) { v.pause(); v.muted = true; }
+      });
+      now = i; held = false;
+      if (films[i].readyState) films[i].currentTime = 0;
+      play();
+      each(rail, function (r, k) { if (k === i) r.setAttribute('aria-current', 'step'); else r.removeAttribute('aria-current'); });
+    };
+    each(films, function (v) { each(['play', 'pause', 'ended', 'volumechange'], function (n) { v.addEventListener(n, face); }); });
+    b.addEventListener('click', function () {
+      var v = films[now]; if (!v) return;
+      if (v.paused || v.ended) { held = false; play(); } else { held = true; v.pause(); }
+    });
+    sound.addEventListener('click', function () {
+      var v = films[N - 1];
+      if (now !== N - 1) put(N - 1);
+      if (!v.muted && !v.paused) { v.muted = true; return; }
+      held = false; v.muted = false; v.currentTime = 2; play();   // just before the click on the word
+    });
+    each(rail, function (r, i) {
+      r.addEventListener('click', function () {
+        var box = track.getBoundingClientRect();
+        window.scrollTo(0, window.pageYOffset + box.top + (i + .45) / N * (box.height - pane.offsetHeight));
       });
     });
+
+    var frame = function (t) {
+      if (!near) { running = false; return; }
+      requestAnimationFrame(frame);
+      var dt = Math.min(.1, (t - last) / 1000 || 0), box = track.getBoundingClientRect(), H = pane.offsetHeight; last = t;
+      var into = clamp(1 - box.top / H), to = clamp(-box.top / (box.height - H)) * N;
+      p += (to - p) * (1 - Math.exp(-dt * 14)); if (Math.abs(to - p) > 1.5 || Math.abs(to - p) < .001) p = to;
+      var i = Math.min(N - 1, Math.floor(p)), out = box.bottom < H * .45;
+      // A quick flick past a part does not start its film.
+      if (i !== next) { next = i; since = t; }
+      if (i !== now && into > .5 && !out && t - since > 90) put(i);
+      var v = films[now];
+      if (v && !v.paused && (into < .3 || out)) v.pause();
+      else if (v && v.paused && !v.ended && !held && into > .5 && !out && v.currentTime > 0 && v.muted) play();
+
+      each(items, function (el, k) {
+        var from = k === 0 ? 1 : (p - k) / .12, till = k === N - 1 ? 1 : (k + 1 - p) / .12, a = soft(Math.min(from, till));
+        el.style.opacity = a; el.style.visibility = a > .01 ? 'visible' : 'hidden';
+        el.style.transform = 'translateY(' + ((k + .5 - p) * 46).toFixed(1) + 'px)';
+      });
+      each(rail, function (r, k) { r.style.setProperty('--p', clamp(p - k).toFixed(3)); });
+      var night = soft((p - 2.72) / .5);
+      var sky = [soft(into * 1.2 - .1), soft((p - 1.5) / 1.1), night];
+      each(skies, function (el, k) {   // one that is clear, or behind a full one, is not drawn
+        el.style.opacity = sky[k]; el.style.visibility = sky[k] > 0 && !(sky[k + 1] >= 1) && !(sky[k + 2] >= 1) ? 'visible' : 'hidden';
+      });
+      if (v && t - since > 700) each(films, function (f) { f.classList.remove('was'); });
+      pane.classList.toggle('night', night > .5);
+
+      var W = scr.clientWidth, tall = scr.clientHeight > W * .8, keys = (tall ? TALL : WIDE)[Math.max(0, now)], s = v ? v.currentTime : 0, aim = keys[0];
+      each(keys, function (k) { if (s >= k[0]) aim = k; });
+      if (!view || view.tall !== tall) { view = aim.slice(1); view.tall = tall; }
+      var ease = 1 - Math.exp(-dt * 5);
+      for (var j = 0; j < 3; j++) view[j] += (aim[j + 1] - view[j]) * ease;
+      var u = W / view[2];
+      cam.style.transform = 'translate(' + (-view[0] * u).toFixed(2) + 'px,' + (-view[1] * u).toFixed(2) + 'px) scale(' + (1180 / view[2]).toFixed(5) + ')';
+      var up = 1 - soft(into);
+      scr.style.transform = up > .001 ? 'perspective(1500px) rotateX(' + (up * 26).toFixed(2) + 'deg) scale(' + (1 - up * .14).toFixed(4) + ')' : 'none';
+    };
+    new IntersectionObserver(function (es) {
+      near = es[es.length - 1].isIntersecting;
+      if (near && !running) { running = true; requestAnimationFrame(frame); }
+      if (!near && films[now]) films[now].pause();
+    }).observe(track);
+    var ahead = new IntersectionObserver(function (es) {   // the films load when they are a screen away
+      if (!es.some(function (e) { return e.isIntersecting; })) return;
+      ahead.disconnect(); each(films, function (v) { v.preload = 'auto'; v.load(); });
+    }, { rootMargin: '100% 0px' });
+    ahead.observe(track);
+    d.addEventListener('visibilitychange', function () { if (d.hidden && films[now]) films[now].pause(); });
+    face();
   })();
 
   // The waveform on the horizon moves for five seconds, then rests.
