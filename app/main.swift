@@ -535,6 +535,7 @@ struct PipelineStatus {
     var readyDraft: ReadyDraft?
     var fastRunning = false
     var accurateRunning = false
+    var accurateOpening = false     // it runs, and macOS may still be asking about the folder
     var allGood: Bool { health == ["All good."] }
 }
 
@@ -1342,8 +1343,9 @@ func readPipelineStatus() -> PipelineStatus {
     s.jobs = remote.jobs.filter { !$0.failed }.count
     s.host = accurateHost()
     s.lectures = allRecordings()
-    s.fastRunning = fastLockHeld()
+    s.fastRunning = fastLockHeld() && !opensFolder(fastLockPath())
     s.accurateRunning = nightlyLockHeld()
+    s.accurateOpening = opensFolder(nightlyLockPath())
     s.currentJobs = readCurrentJobs()
     s.readyDraft = readReadyDraft()
     return s
@@ -1500,6 +1502,35 @@ func fastLockPath() -> String {
 }
 
 func fastLockHeld() -> Bool { lockHeld(fastLockPath()) }
+
+/// The pass with this lock is still opening the recordings folder, for longer than `seconds`. macOS may be asking about
+/// it, and there is no draft before the answer. watchdog.sh says so after half a minute. The file counts while it is locked.
+func opensFolder(_ lock: String, longerThan seconds: TimeInterval = 0) -> Bool {
+    let mark = (lock as NSString).deletingPathExtension + ".opening"
+    guard lockHeld(mark), let since = (try? FileManager.default.attributesOfItem(atPath: mark))?[.modificationDate] as? Date else { return false }
+    return Date().timeIntervalSince(since) >= seconds
+}
+
+/// Why nothing can be transcribed now, as the last draft pass wrote it down. nil when it could.
+func draftsBlocked() -> String? {
+    let file = cachesDir.appendingPathComponent("meeting-transcriber.status")
+    return (try? String(contentsOf: file, encoding: .utf8))?.split(separator: "\n").first { $0.hasPrefix("blocked ") }.map { String($0.dropFirst(8)) }
+}
+
+/// What a draft waits for when everything it needs is here, or nil when it starts now. The hours are those of
+/// transcribe_meetings.py, which asks the same before it looks at a recording.
+func draftWaits(hour: Int = Calendar.current.component(.hour, from: Date()), mains: Bool = onMainsPower()) -> String? {
+    let agent = "meeting-transcriber"
+    let when = launchAgentEnv(agent, "TRANSCRIBE_WHEN")
+    if when.isEmpty { return nil }   // no agent yet
+    if draftsBlocked() != nil || opensFolder(fastLockPath(), longerThan: 30) || !agentLoaded("com.\(NSUserName()).\(agent)") {
+        return "It waits. Today says why, under Needs attention."
+    }
+    if when == "overnight" {
+        return mains && (1..<7).contains(hour) ? nil : "It is transcribed tonight between 1:00 and 7:00, while this Mac is awake and plugged in."
+    }
+    return !mains && (when == "plugged" || launchAgentEnv(agent, "ONLY_ON_AC") == "1") ? "It is transcribed when this Mac is plugged in." : nil
+}
 
 /// A lecture name has a dot in its time ("14.10 Limits"), so only a real file ending is dropped.
 func jobDisplayName(_ path: String) -> String {
@@ -2960,7 +2991,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let whenAnswered = "It is transcribed when you have chosen where recordings go."
     private var waitsForDownload: Bool { downloads.plan != nil && !downloads.draftsReady }
     /// What the recording that was just saved waits for, or nil when it is transcribed now.
-    private var waitsFor: String? { folderPending ? Self.whenAnswered : waitsForDownload ? Self.whenDownloaded : nil }
+    private var waitsFor: String? { folderPending ? Self.whenAnswered : waitsForDownload ? Self.whenDownloaded : draftWaits() }
 
     /// Takes that out of what the app said last. It can go on: "(stopped because the lid was closed)".
     private func unsay(_ sentence: String, _ instead: String = "") {
@@ -4301,7 +4332,22 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             toolsArrived(freshJob)
             check("that Python is missing is not said any more when it is here", status.isEmpty)
             check("Advanced settings… from before there were jobs reach them", launchAgentEnv("meeting-transcriber", "SETTLE_SECONDS") == "90")
-            try? fm.removeItem(at: job)
+            // What a recording that was just saved is said to wait for.
+            let blocked = cachesDir.appendingPathComponent("meeting-transcriber.status")
+            func saved(_ when: String, _ hour: Int, _ mains: Bool) -> String {
+                (["EnvironmentVariables": ["TRANSCRIBE_WHEN": when]] as NSDictionary).write(to: job, atomically: true)
+                return draftWaits(hour: hour, mains: mains) ?? "now"
+            }
+            let waits = [saved("soon", 14, false), saved("plugged", 14, true), saved("plugged", 14, false), saved("overnight", 3, true),
+                         saved("overnight", 3, false), saved("overnight", 14, true)].map { $0.hasPrefix("It is transcribed tonight") ? "tonight" : $0 }
+            check("a saved recording waits for power or for the night only when that was chosen: \(waits)",
+                  waits == ["now", "now", "It is transcribed when this Mac is plugged in.", "now", "tonight", "tonight"])
+            _ = saved("soon", 14, true)
+            let free = saidSaved(job)
+            try? Data("# a run\nblocked macOS does not let the transcriber open it.\n".utf8).write(to: blocked)
+            check("and is not said to be transcribed while macOS keeps the folder closed", free.hasSuffix("; transcribing in the background")
+                  && saidSaved(job).hasSuffix("”. It waits. Today says why, under Needs attention."))
+            for file in [blocked, job] { try? fm.removeItem(at: file) }
 
         case "later":
             // iCloud Drive was turned on in between.
