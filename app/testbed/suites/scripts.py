@@ -1209,7 +1209,7 @@ def icloud_schema(box: Box):
     "The schema for Apple has the record types of the link with their fields, and nothing that opens the public database."
     text = re.sub(r"//.*", "", (APP / "cloudkit-schema.ckdb").read_text())
     same(re.sub(r"RECORD TYPE \w+ \([^()]*\);", "", text).split(), ["DEFINE", "SCHEMA"], "what is not a record type")
-    types = {name: dict(line.split(None, 1) for line in body.replace("\n", " ").split(",")) for name, body in re.findall(r"RECORD TYPE (\w+) \(([^()]*)\);", text)}
+    types = {name: dict(line.strip().split(None, 1) for line in body.split(",")) for name, body in re.findall(r"RECORD TYPE (\w+) \(([^()]*)\);", text)}
     same(types, {
         "Recording": {"schema": "INT64", "attempt": "INT64", "audio": "ASSET", "size": "INT64", "fileName": "ENCRYPTED STRING", "inboxFolder": "ENCRYPTED STRING",
                       "slot": "ENCRYPTED STRING", "marks": "ENCRYPTED STRING", "startedAt": "ENCRYPTED TIMESTAMP", "timeZone": "ENCRYPTED STRING", "duration": "ENCRYPTED DOUBLE"},
