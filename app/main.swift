@@ -1527,8 +1527,11 @@ func pipelinePython() -> String? {
 /// Said by a tool that was asked for before the private Python is here.
 let noPythonYet = "Lectern's Python is missing. Lectern downloads it after it opens, which takes a few minutes and needs the network."
 
+/// On an Intel Mac the speech engine is part of it. install-runtime.sh puts that there last, so without it the installer
+/// was cut off, or is an older one.
 func runtimeReady() -> Bool {
-    FileManager.default.isExecutableFile(atPath: runtimePython())
+    (!intelMac || (try? runtimeDir().appendingPathComponent("python/lib/python3.12/site-packages/sherpa_onnx").resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true)
+        && FileManager.default.isExecutableFile(atPath: runtimePython())
         && FileManager.default.isExecutableFile(atPath: runtimeDir().appendingPathComponent("bin/ffmpeg").path)
         && FileManager.default.isExecutableFile(atPath: runtimeDir().appendingPathComponent("bin/ffprobe").path)
 }
@@ -4010,8 +4013,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         func savesIn(_ path: String) -> Bool {
             sameFolder(meetingsDir, home.appendingPathComponent(path)) && meetingsFolders.allSatisfy { there("\(path)/\($0)") }
         }
+        /// A new Mac has no ffmpeg before the tools are here, and a recording then stays the sound as it was recorded.
+        let asRecorded = fm.isExecutableFile(atPath: ffmpegBinary()) ? ".m4a" : ".caf"
         func recordings(_ path: String) -> [String] {
-            ((try? fm.contentsOfDirectory(atPath: home.appendingPathComponent(path + "/Inbox").path)) ?? []).filter { $0.hasSuffix(".m4a") }
+            ((try? fm.contentsOfDirectory(atPath: home.appendingPathComponent(path + "/Inbox").path)) ?? []).filter { $0.hasSuffix(".m4a") || $0.hasSuffix(asRecorded) }
         }
         var open: Bool { onboarding.window.isVisible }
         /// Changes whenever one of these files is written, also with the same words in it.

@@ -201,6 +201,7 @@ private final class DownloadStrip: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     /// `width` is the strip's own. A page that was never on screen has no layout to ask.
+    /// A label keeps 4 points of it empty, and without them counted a line that just fits gets one row and needs two.
     func show(_ d: SetupDownloads, width: CGFloat) {
         now.stringValue = d.draftsReady || d.ready ? "Ready to record and transcribe." : "You can record now."
         if d.ready {
@@ -224,12 +225,12 @@ private final class DownloadStrip: NSView {
         retry.title = d.held ? "Download now" : "Try again"
         retry.isHidden = !stopped
         clear.isActive = stopped
-        next.preferredMaxLayoutWidth = width - 28 - (stopped ? retry.fittingSize.width + 8 : 0)
+        next.preferredMaxLayoutWidth = width - 28 - 4 - (stopped ? retry.fittingSize.width + 8 : 0)
     }
 
     /// The message is longer than its two lines. The self-test shows every message there is.
     var cut: Bool {
-        let room = NSSize(width: next.preferredMaxLayoutWidth - 4, height: .greatestFiniteMagnitude)
+        let room = NSSize(width: next.preferredMaxLayoutWidth, height: .greatestFiniteMagnitude)
         return next.attributedStringValue.boundingRect(with: room, options: .usesLineFragmentOrigin).height > next.fittingSize.height + 1
     }
 }
@@ -2118,6 +2119,12 @@ func runOnboardingSelftest(_ out: URL) {
             if window.stripCut { cut.append(line) }
         }
     }
+    // Text is a little wider or narrower on another macOS, so a line has to do at every width around its own.
+    let strip = DownloadStrip(), longest = downloadSentence(night: true, .disk(4_816_000_000), free: 990_000_000)
+    for width in 490...530 {
+        strip.show(SetupDownloads(failed: true, line: longest), width: CGFloat(width))
+        if strip.cut { cut.append("\(width) wide") }
+    }
     save("cut.txt", cut.joined(separator: "\n"))
     window.readDownloads = { SetupDownloads(ready: true) }
     scene("tour-all-here", TourScene.filed)
@@ -2638,6 +2645,36 @@ func runIntelSelftest(_ out: URL) {
                           night: night, now: at("2026-11-05 09:00"), wakes: true)
     check("in place of the watchdog's line, beside its others", two.count == 2 && two[0] == "The log is stale." && two[1].hasPrefix("2 recordings were not") && !two[1].contains("Settings"), two)
     check("a recording of today leaves it alone", nightHealth(["All good."], [waiting("2026-11-05 08:00")], night: night, now: at("2026-11-05 09:00"), wakes: false) == ["All good."])
+
+    // MARK: the tools
+    if env["WORK_DIR"] != nil {
+        let fm = FileManager.default, runtime = runtimeDir()
+        for tool in ["python/bin/python3", "bin/ffmpeg", "bin/ffprobe"] {
+            let file = runtime.appendingPathComponent(tool)
+            try? fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            fm.createFile(atPath: file.path, contents: Data("#!/bin/sh\n".utf8), attributes: [.posixPermissions: 0o755])
+        }
+        let engine = runtime.appendingPathComponent("python/lib/python3.12/site-packages/sherpa_onnx")
+        check("without the speech engine the tools are ready only on Apple Silicon", runtimeReady() == !intelMac)
+        try? fm.createDirectory(at: engine.deletingLastPathComponent(), withIntermediateDirectories: true)
+        fm.createFile(atPath: engine.path, contents: nil)
+        check("a file of that name is not the engine", runtimeReady() == !intelMac)
+        try? fm.removeItem(at: engine)
+        try? fm.createDirectory(at: engine, withIntermediateDirectories: true)
+        check("with it they are ready on both", runtimeReady())
+        try? fm.removeItem(at: runtime.appendingPathComponent("bin/ffprobe"))
+        check("and not without ffprobe", !runtimeReady())
+        try? fm.removeItem(at: runtime)
+        let d = Downloads()
+        d.toolsReady = { false }
+        d.onDisk = { _, _, _ in 0 }
+        d.freeBytes = { 2_400_000_000 }
+        d.isOnline = { true }
+        d.command = { _, _, _ in let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/true"); return p }
+        d.want(DownloadPlan(fast: "v2", accurate: "off", upTo: .tools))
+        check("unpacked they take 426 MB on an Intel Mac, and 2 GB stay free", d.trouble == (intelMac ? .disk(2_426_000_000) : nil), d.trouble as Any)
+        d.stop()
+    }
 
     // MARK: what is chosen
     var old = Setup()

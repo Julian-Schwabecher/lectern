@@ -68,7 +68,7 @@ print("\n".join(lines[start:end]))
 }
 yn() { grep -F -q "$1" "$2" && print y || print n }
 want() { /usr/bin/jq -r ".$1" "$E"; }
-gotp() { /usr/bin/plutil -extract "$1" raw "$2"; }
+gotp() { local v; v="$(/usr/bin/plutil -extract "$1" raw "$2")" && print -r -- "$v"; }   # on macOS 15 what is wrong comes out as a value
 
 # The checks run in parts that do not depend on each other. All of them run unless part names are given;
 # app/testbed.sh runs the parts side by side. A new check goes inside a part, never between two.
