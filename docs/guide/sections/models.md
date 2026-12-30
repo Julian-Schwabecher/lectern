@@ -93,7 +93,7 @@ The draft and the accurate pass each stay **On this Mac** until you assign a cli
 
 Words from the class's word list go along with each request, so that the service can spell them.
 
-For OpenAI, Lectern uses `gpt-transcribe`. That model doesn't say when each word was spoken. So for a draft, Lectern takes the times from this Mac's own draft: the one made while you record or, when there is none, one it makes then. The text is OpenAI's.
+For OpenAI, Lectern uses `gpt-transcribe`. That model doesn't say when each word was spoken. So for a draft, Lectern takes the times from this Mac's own draft: the one made while you record or, when there is none, one it makes then. The text is OpenAI's. Where OpenAI leaves out a long stretch that this Mac heard, Lectern sends that piece once more, in two halves. What is still missing then stays as this Mac heard it.
 
 Lectern used `whisper-1` for OpenAI before. OpenAI shuts it down on February 26, 2027, so a client saved with it is moved to `gpt-transcribe` when the new version of Lectern starts. Clients on other servers keep their model, also when it is called `whisper-1`.
 

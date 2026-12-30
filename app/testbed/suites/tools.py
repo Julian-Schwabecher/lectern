@@ -943,6 +943,22 @@ def cloud_gpt_long(box: Box):
     same((local_runs(box).count("transcribe"), box.files(box.caches / "meeting-transcriber-cloud-draft")), (1, []), "runs of the draft model, and what is kept in the end")
 
 
+@case("tools", "cloud-gpt-stops-early")
+def cloud_gpt_short(box: Box):
+    "An answer that stops early is asked for again in halves, and what is still missing then stays as this Mac heard it."
+    here = [[f"w{i}", round(i * 0.5, 1), round(i * 0.5 + 0.4, 1), 0.9] for i in range(120)]
+    with Server(gpt(lambda body: "w0 w1 w2" if len(service.seen) < 3 else "")) as service:
+        assign(box, "openai", service.url, "gpt-transcribe")
+        tone(box.inbox / f"{REC}.wav", 60)
+        box.plan("fluidaudiocli", {"words": here})
+        said, made, files = draft(box)
+    same((files, len(service.seen)), (DONE, 3), "the Meetings folder, and the requests")
+    words = {w["text"].lower(): w["start"] for t in made["turns"] for w in t["words"]}
+    same([w for w, *_ in here if w not in words], [], "words that are missing")
+    same([words["w10"], words["w119"]], [5.0, 59.5], "their times")
+    expect("left out" in said, said)
+
+
 @case("tools", "cloud-gpt-accurate-pass")
 def cloud_gpt_accurate(box: Box):
     "The accurate pass asks OpenAI's model without times in the form it takes, and keeps the times of the draft."

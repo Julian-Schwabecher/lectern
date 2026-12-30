@@ -1254,10 +1254,8 @@ CLOUD_CLIENTS="$OUT/cloud/cloud-clients.json" WORK_DIR="$OUT/cloud" "$BIN" --sel
 check "cloud: a saved OpenAI client moves from whisper-1 to gpt-transcribe, and nothing else in the file changes" \
   "$(/usr/bin/jq -S -c . "$OUT/cloud/saved/openai.json" 2>&1)" \
   "$(/usr/bin/jq -S -c '.clients[0].model = "gpt-transcribe" | .clients[1].model = "gpt-transcribe"' "$OUT/cloud/before/openai.json")"
-for f in other-model other-server broken no-name; do
-  check "cloud: a clients file with nothing to move, or that cannot be read, is left as it is ($f)" \
-    "$(cmp "$OUT/cloud/before/$f.json" "$OUT/cloud/saved/$f.json" 2>&1 && print same)" "same"
-done
+check "cloud: a clients file with nothing to move, or that cannot be read, is left as it is" \
+  "$(for f in other-model other-server broken no-name; do cmp "$OUT/cloud/before/$f.json" "$OUT/cloud/saved/$f.json" 2>&1 && print -n "$f "; done)" "other-model other-server broken no-name "
 check "cloud: a saved client can be assigned, then removed" \
   "$(cat "$OUT/cloud/cloud.txt" 2>/dev/null)" \
   $'clients: Campus Whisper · whisper-1\ndraft: Campus Whisper\naccurate: this Mac\nkey stored: yes\nkey in clients file: no\nready: Ready\naccurate after assign: Campus Whisper\nafter remove: 0 none none'

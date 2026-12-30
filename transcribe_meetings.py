@@ -1259,6 +1259,27 @@ def lay_on(words: list[Word], text: str, start: float, end: float) -> list[Word]
     return realign([Word(w.text, min(max(w.start, start), end), min(max(w.end, start), end)) for w in words], text, (start, end))
 
 
+LOST_WORDS = 40    # so many words in a row that a client leaves out are lost, not left out: about 15 s of speech
+LOST_AGAIN = 10    # and so many when it is asked again, about a piece it is known to have lost some of
+TEXT_CHUNK_S = 300.0  # a text without times can stop at the model's longest answer, which ten minutes of fast speech can reach
+
+
+def lost(words: list[Word], text: str, least: int = LOST_WORDS) -> list[tuple[int, int, int]]:
+    """Where a client's text lacks much of what this Mac heard: words[a:b] belong before text.split()[c]. A text as long
+    as what was heard lacks nothing, however little of it matches: this Mac can have misheard, or not know the language."""
+    def length(said: str) -> int:   # a Chinese or Japanese letter says as much as three of ours
+        return sum(3 if "\u3040" <= ch <= "\u9fff" or "\uac00" <= ch <= "\ud7a3" else 1 for ch in said if ch.isalnum())
+
+    heard = length(" ".join(w.text for w in words))
+    short = heard - length(text)
+    sm = difflib.SequenceMatcher(None, [_norm(w.text) for w in words], [_norm(t) for t in text.split()], autojunk=False)
+    # What the client did write there stays, and stands for as many words of this Mac's. It can also be all that was said
+    # there, so then more of the text has to be missing.
+    gaps = [(a + d - c, b, d) for op, a, b, c, d in sm.get_opcodes()
+            if op != "equal" and (b - a) - (d - c) >= least and (c == d or short >= 0.15 * heard)]
+    return [(a, b, c) for a, b, c in gaps if length(" ".join(w.text for w in words[a:b])) <= 1.25 * short]
+
+
 def transcribe_text_only(wav: Path, client: dict, prompt: str | None, vocab: Path | None, live: list[Word] | None) -> list[Word]:
     """The draft by a client that gives no times: its text, at the times of this Mac's own draft, `live` if there is one.
     What this Mac heard is kept with the client's answers, so the next run cuts at the same places and asks for the rest."""
@@ -1279,8 +1300,10 @@ def transcribe_text_only(wav: Path, client: dict, prompt: str | None, vocab: Pat
     keep = {"asked": asked, "heard": [[w.text, w.start, w.end] for w in here], "done": done}
     cloud_clients.write_kept(kept, keep)
     words: list[Word] = []
+    most = min(cloud_clients.CHUNK_S, TEXT_CHUNK_S)
     with tempfile.TemporaryDirectory(prefix="lectern-cloud-") as tmp:
-        for start, end in pieces(here, duration, cloud_clients.CHUNK_S):
+        def read(start: float, end: float) -> tuple[list[Word], str]:
+            """What this Mac heard in a piece, and what the client writes for it."""
             key = f"{start:.3f}-{end:.3f}"
             if key not in done:
                 piece = wav
@@ -1290,8 +1313,30 @@ def transcribe_text_only(wav: Path, client: dict, prompt: str | None, vocab: Pat
                 done[key] = cloud_clients.transcribe_text(piece, client, prompt)
                 cloud_clients.write_kept(kept, keep)
             # Piece by piece: a whole lecture takes long to match, and a word could go to another piece.
-            said = lay_on([w for w in here if start <= middle(w) < end or middle(w) == end == duration], done[key], start, end)
-            words += realign(said, apply_aliases(" ".join(w.text for w in said), vocab)) if vocab and said else said
+            return [w for w in here if start <= middle(w) < end or middle(w) == end == duration], done[key]
+
+        parts = []
+        for start, end in pieces(here, duration, most):
+            heard, text = read(start, end)
+            if not lost(heard, text):
+                parts.append((start, end, heard, text, LOST_WORDS))
+                continue
+            # An answer that stops early or skips a stretch. Asked in halves, the client may write it all.
+            # They meet in the longest pause in the middle third.
+            third = (end - start) / 3
+            pauses = [(b.start - a.end, (a.end + b.start) / 2) for a, b in zip(heard, heard[1:])]
+            cut = max((p for p in pauses if start + third <= p[1] <= end - third), default=(0.0, (start + end) / 2))[1]
+            parts += [(a, b, *read(a, b), LOST_AGAIN) for a, b in ((start, cut), (cut, end))]
+        if not any(text.strip() for *_, text, _ in parts):
+            return []
+        for start, end, heard, text, least in parts:
+            said = text.split()
+            for a, b, c in reversed(lost(heard, text, least)):  # what is still missing stays as this Mac heard it
+                log(f"draft: {cloud_clients.client_label(client)} left out {b - a} words from {heard[a].start:.0f} s on, "
+                    "so those are this Mac's own")
+                said[c:c] = [w.text for w in heard[a:b]]
+            laid = lay_on(heard, " ".join(said), start, end)
+            words += realign(laid, apply_aliases(" ".join(w.text for w in laid), vocab)) if vocab and laid else laid
     return words
 
 
@@ -3502,6 +3547,15 @@ def _text_only_problems() -> list[str]:
     check("nothing written", W("um", 1), " ", 0, 9, [])
     check("words that overlap, and one past the end", in_order([Word("b", 1.0, 3.0), Word("a", 0.0, 2.0), Word("c", 3.5, 9.0)], 4.0), "a b c", 0, 4,
           [("a", 0, 1, False), ("b", 1, 3, False), ("c", 3.5, 4, False)])
+    heard = W(" ".join(f"w{i}" for i in range(200)), 0)
+    text = " ".join(w.text for w in heard)
+    for name, said, want in (("everything", text, []), ("an answer that stops early", text[:text.index(" w150")], [(150, 200, 150)]),
+                             ("nothing at all", "", [(0, 200, 0)]), ("a few words less", text.replace(" w7", " "), []),
+                             ("a word of its own at the end", text[:text.index(" w150")] + " so", [(151, 200, 151)]),
+                             ("other words, but one", " ".join(["x"] * 150 + ["w9"] + ["yyy"] * 150), []),
+                             ("Japanese, heard as English", " ".join(["w0", "講義" * 80, "w199"]), [])):
+        if (got := lost(heard, said)) != want:
+            problems.append(f"lost words with {name}: want {want}, got {got}")
     for name, here, duration, want in (
             ("a short recording", W("we start", 1), 600.0, [(0.0, 600.0)]),
             ("nobody heard", [], 1000.0, [(0.0, 450.0), (450.0, 1000.0)]),
