@@ -80,7 +80,9 @@ public sealed class WordText : FrameworkElement
     /// <summary>A box behind these letters, on each line they are on.</summary>
     private void Behind(DrawingContext draw, int at, int length, string brush, string? edge)
     {
-        var pen = edge is null ? null : new Pen(Theme.Get(edge), 1.5);
+        // High contrast has one colour for text, so it gets a frame there and not a colour behind it.
+        var contrast = Theme.HighContrast;
+        var pen = contrast ? new Pen(Theme.Get(brush), edge is null && brush == "FoundBackBrush" ? 1 : 2.5) : edge is null ? null : new Pen(Theme.Get(edge), 1.5);
         Rect? line = null;
         for (var i = at; i < at + length; i++)
         {
@@ -94,7 +96,7 @@ public sealed class WordText : FrameworkElement
         void Draw()
         {
             if (line is not { } l) return;
-            draw.DrawRoundedRectangle(Theme.Get(brush), pen, new(l.Left - 1, l.Top + 1, l.Width + 2, Math.Max(1, l.Height - 2)), 3, 3);
+            draw.DrawRoundedRectangle(contrast ? null : Theme.Get(brush), pen, new(l.Left - 1, l.Top + 1, l.Width + 2, Math.Max(1, l.Height - 2)), 3, 3);
         }
     }
 

@@ -189,7 +189,7 @@ public sealed class MainWindow : Window, IShell
 
     public void OpenLecture(Lecture lecture, double? at = null)
     {
-        if (Current != PageKey.Lectures) ShowLectures(null);
+        if (Current != PageKey.Lectures || (Library.Class is { } cls && cls != (lecture.Class ?? ""))) ShowLectures(null);
         Library.Open(lecture, at);
     }
 

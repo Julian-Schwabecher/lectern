@@ -237,6 +237,7 @@
                 <ControlTemplate TargetType="ListBoxItem">
                     <Border x:Name="Box" Background="{TemplateBinding Background}" CornerRadius="4" SnapsToDevicePixels="True">
                         <Grid>
+                            <Border x:Name="Line" BorderThickness="2" CornerRadius="4" BorderBrush="{DynamicResource SelectedLineBrush}" Visibility="Collapsed" />
                             <Border x:Name="Bar" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" VerticalAlignment="Center"
                                     Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
                             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
@@ -250,6 +251,7 @@
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource SelectedBackBrush}" />
                             <Setter Property="Foreground" Value="{DynamicResource SelectedTextBrush}" />
                             <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Line" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Box" Property="Background" Value="Transparent" />
@@ -268,12 +270,13 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="Box" Background="Transparent" CornerRadius="6" MaxWidth="800">
+                    <Border x:Name="Box" Background="Transparent" CornerRadius="6" MaxWidth="800" BorderThickness="1" BorderBrush="Transparent">
                         <ContentPresenter />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource SelectedLineBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

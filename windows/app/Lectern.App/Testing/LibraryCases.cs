@@ -25,9 +25,9 @@ public static partial class UiTest
         }),
         new("reader-wide", async s =>
         {
-            // The size it opens with the first time.
+            // Windows makes no window larger than GitHub's small screen, so the room comes from the closed menu.
             if (s.Small) return;
-            (s.Window.Width, s.Window.Height) = (1360, 840);
+            await s.Press("Show or hide names");
             await Squeeze(s);
             s.Check(s.Says("Chapters") && s.Says("Your marks") && s.Says("Questions"), "the contents are beside it");
             var contents = s.All<ListBox>().First(l => Stage.NameOf(l) == "Contents");

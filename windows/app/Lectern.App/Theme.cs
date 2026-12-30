@@ -53,7 +53,7 @@ public static class Theme
     [
         ("RecordBrush", 0xFFC42B1C, 0xFFE5484D, () => SystemColors.HighlightColor),
         ("RecordHoverBrush", 0xFFB02618, 0xFFEC5D5E, () => SystemColors.HighlightColor),
-        ("OnRecordBrush", 0xFFFFFFFF, 0xFFFFFFFF, () => SystemColors.HighlightTextColor),
+        ("OnRecordBrush", 0xFFFFFFFF, 0xFFFFFFFF, () => SystemColors.WindowTextColor),
         ("RecordTextBrush", 0xFFC42B1C, 0xFFFF8F88, () => SystemColors.WindowTextColor),
         ("MattersBrush", 0xFF7C3AED, 0xFFB794F6, () => SystemColors.WindowTextColor),
         ("MattersBackBrush", 0x147C3AED, 0x24B794F6, () => SystemColors.WindowColor),
@@ -65,7 +65,9 @@ public static class Theme
         ("StudentBackBrush", 0x121D5FBF, 0x1C8AB8FF, () => SystemColors.WindowColor),
         ("SaidBackBrush", 0x40F97316, 0x66F97316, () => SystemColors.HighlightColor),
         ("FoundBackBrush", 0x66FACC15, 0x59CA8A04, () => SystemColors.HighlightColor),
-        ("SelectedBackBrush", 0x14C2410C, 0x24FF9A5C, () => SystemColors.HighlightColor),
+        // A picked row has texts in colours of their own, so high contrast frames it instead of filling it.
+        ("SelectedBackBrush", 0x14C2410C, 0x24FF9A5C, () => SystemColors.WindowColor),
+        ("SelectedLineBrush", 0x00000000, 0x00000000, () => SystemColors.HighlightColor),
         ("SelectedTextBrush", 0xE4000000, 0xFFFFFFFF, () => SystemColors.HighlightTextColor),
         ("PaneBrush", 0xFFFBFBFB, 0xFF272727, () => SystemColors.WindowColor),
         ("PaneSolidBrush", 0xFFF3F3F3, 0xFF202020, () => SystemColors.WindowColor),

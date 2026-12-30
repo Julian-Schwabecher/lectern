@@ -108,7 +108,7 @@ public sealed class LibraryPage : Grid
             started = true;
             if (reader.Lecture is null && rows.OfType<Lecture>().FirstOrDefault() is { } first) Open(first, null);
         }
-        if (rows.Count == 0) Empty(Icons.Sound, "No lectures yet", $"Record {(string.IsNullOrEmpty(Class) ? "a class" : Class)}, or drop a recording on this window. Its transcript shows up here a few minutes later.");
+        if (rows.Count == 0) Empty(Icons.Lectures, "No lectures yet", $"Record {(string.IsNullOrEmpty(Class) ? "a class" : Class)}, or drop a recording on this window. Its transcript shows up here a few minutes later.");
         else Empty(Icons.Lectures, "Pick a lecture", "");
         Fit();
     }
