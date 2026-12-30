@@ -155,7 +155,7 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `level moving`, `level still` | Whether the sound level on Today is drawing new bars. The note says how many there are, and how many are loud. |
 | `account start` | Starts the controller of the account as a launch does, with the stand-in server. It needs an `account-server.json` in the support folder. |
 | `account set email=a@example.com \| key=1 \| account=1` | What the stand-in has: who is signed in, this Mac's key, whose key the account has, `lectures`, `waiting`, `unreadable`, `missing`, `note`, `agreed=yes` when uploading was agreed to, `in-use=yes` for a lecture that can't be deleted now, how many seconds a pass `takes`, `person=no` for a refused Touch ID, and `fail pass=offline` for the next answer of a call. |
-| `account asked hello, pass` | What was asked of the stand-in since the last of these steps, all of it. `account asked-all` takes any order, and `account asked-any` forgets it. |
+| `account asked hello, pass` | What was asked of the stand-in since the last of these steps, all of it. It waits up to 8 seconds for that. `account asked-all` takes any order, and `account asked-any` forgets it. |
 | `account real`, `account code <file>` | The real client, key and engine with made-up lectures, for `fakes/account_server.py`. The second waits for a file with the code that the server sent, and enters it. |
 | `account real-disk 7` | The same with the lectures of this sandbox, as a launch has it. The number is the key that a new account gets. |
 | `account status trouble \| says=… \| email=…` | Shows a status with nothing behind it (`UItestAccount.show`). |

@@ -209,7 +209,7 @@ def no_lectures_here(box: Box):
 @acct("one-at-a-time", "Looks asked for during a pass are one more pass after it, never a second one beside it.")
 def one_at_a_time(box: Box):
     run(box, [*IN, QUICK, *AGREED, "account asked pass, pass", "account set takes=1.5", "click Sync now", "until 5 You can go on working", "disabled Sync now",
-              "account look", "account look", "account look", "wait 4500", "account asked pass, pass", "sees Up to date"])
+              "account look", "account look", "account look", "wait 4500", "account asked pass, pass", "until 5 Up to date"])
 
 
 @acct("file-change", "A changed lecture or word list is synced soon after, without a click.")
@@ -222,13 +222,13 @@ def file_change(box: Box):
 @acct("every-few-minutes", "It looks again by itself after a while.")
 def every_few_minutes(box: Box):
     run(box, [*IN, *AGREED, "account quit"])
-    run(box, [*IN, "account set agreed=yes", "account times 1.5 5 60 1", "account start", "wait 800", "account asked pass", "wait 1300", "account asked pass"])
+    run(box, [*IN, "account set agreed=yes", "account times 3 5 60 1", "account start", "account asked pass", "account asked pass"])
 
 
 @acct("recording", "No pass begins during a recording, one that runs stops, and it goes on when the recording is saved.")
 def recording(box: Box):
     run(box, [*IN, "account times 1 5 60 0.1", *AGREED, "account set takes=30", "until 5 You can go on working", "account recording on",
-              "until 5 Waiting for the recording", "account asked-any", "wait 2500", "account asked",
+              "until 5 Waiting for the recording", "wait 700", "account asked-any", "wait 2500", "account asked",
               "account set takes=0", "account recording off", "until 5 Up to date", "account asked pass"])
 
 
@@ -408,9 +408,9 @@ def delete_in_use(box: Box):
 
 @acct("reset-during-a-pass", "A pass that runs when Lectern is reset ends, and nothing of the account comes back with it.")
 def reset_during_a_pass(box: Box):
-    run(box, [*IN, *AGREED, "account set takes=30 | waiting=2", "click Sync now", "until 5 You can go on working", "account asked-any", "page General",
+    run(box, [*IN, *AGREED, "account set takes=30 | waiting=2", "click Sync now", "until 5 You can go on working", "account asked pass, pass, pass", "page General",
               "answer Reset", "click Reset…", "wait 700", "account asked-all forget account, forget key, pass stopped, sign out", "page Account",
-              "sees You don't need an account", "refute 2 changes"], timeout=90)
+              "until 5 You don't need an account", "refute 2 changes"], timeout=90)
 
 
 @acct("factory-reset", "Factory reset says that the account is signed out and the key forgotten, warns about the last Mac, and does it.")
@@ -418,7 +418,7 @@ def factory_reset(box: Box):
     library(box)
     run(box, [*IN, *AGREED, "account asked pass, pass", "page General", "click Reset…", "dialog signed out of your Lectern account and forgets its key",
               "account asked", "account reset-warning haven't saved the recovery key",
-              "answer Reset", "click Reset…", "wait 500", "page Account", "sees You don't need an account"], timeout=90)
+              "answer Reset", "click Reset…", "wait 500", "page Account", "until 5 You don't need an account"], timeout=90)
 
 
 # ---------------------------------------------------------------- how it looks

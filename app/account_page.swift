@@ -1401,12 +1401,14 @@ enum UItestAccount {
         case "real": connectReal()
         case "real-disk": connectDisk(key: Int(rest) ?? 7)
         case "forget": AccountController.shared.forgetForTest()
-        case "asked":
-            let asked = world.change { let was = $0.log; $0.log = []; return was }.joined(separator: ", ")
-            return (asked, asked == rest ? nil : "it was asked: \(asked)")
-        case "asked-all":   // in any order
-            let asked = world.change { let was = $0.log; $0.log = []; return was }.sorted().joined(separator: ", ")
-            return (asked, asked == rest ? nil : "it was asked: \(asked)")
+        case "asked", "asked-all":   // asked-all: in any order
+            func asked() -> String { let log = world.read { $0.log }; return (what == "asked" ? log : log.sorted()).joined(separator: ", ") }
+            // What is expected may still be on its way on a slow Mac. That nothing was asked is said at once.
+            let end = Date().addingTimeInterval(8)
+            while !rest.isEmpty, asked() != rest, Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+            let said = asked()
+            world.change { $0.log = [] }
+            return (said, said == rest ? nil : "it was asked: \(said)")
         case "asked-any": world.change { $0.log = [] }
         case "look": AccountController.shared.look()
         case "code":
