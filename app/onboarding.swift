@@ -37,11 +37,13 @@ struct Setup: Codable, Equatable {
     var claudeNotes: Bool? = nil
     /// Advanced settings…: environment variables set on top of the defaults (see advancedKnobs).
     var advanced: [String: String] = [:]
+    /// The version for Intel Macs wrote this. false: these are answers for Apple Silicon again (comeFromIntel).
+    var intel: Bool? = nil
 
     private enum CodingKeys: String, CodingKey {
         case completed, save, meetingsDir, sources, fastModel, accurateModel, modelLevel
         case schedule, useWordBank, classes, appearance, when, overnight, host
-        case claudeSort, claudeNotes, advanced, notNow, folderOpen
+        case claudeSort, claudeNotes, advanced, notNow, folderOpen, intel
     }
 
     init() {}
@@ -67,6 +69,7 @@ struct Setup: Codable, Equatable {
         advanced = try c.decodeIfPresent([String: String].self, forKey: .advanced) ?? [:]
         notNow = try c.decodeIfPresent(Bool.self, forKey: .notNow)
         folderOpen = try c.decodeIfPresent(Bool.self, forKey: .folderOpen)
+        intel = try c.decodeIfPresent(Bool.self, forKey: .intel)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -90,6 +93,7 @@ struct Setup: Codable, Equatable {
         if !advanced.isEmpty { try c.encode(advanced, forKey: .advanced) }
         try c.encodeIfPresent(notNow, forKey: .notNow)
         try c.encodeIfPresent(folderOpen, forKey: .folderOpen)
+        try c.encodeIfPresent(intelMac ? true : intel, forKey: .intel)
     }
 }
 
@@ -2747,6 +2751,46 @@ func runIntelSelftest(_ out: URL) {
         leave(mark: true, host: "lab@gpu", accurate: "cohere-nano")
         comeFromIntel()
         check("and another machine keeps its model", answers()[2] == "cohere-nano" && answers()[4] == "cohere-nano" && loadSetup()?.host == "lab@gpu", answers())
+        writeModelChoice(fast: "v2", accurate: "qwen06", level: nil)
+        comeFromIntel()
+        check("only once: what is chosen after that stays", savedModelChoice()?.accurate == "qwen06", answers())
+
+        leave(mark: true, host: "lab@gpu", accurate: "cohere-nano")
+        writeModelChoice(fast: "v2", accurate: "cohere2", level: nil)
+        comeFromIntel()
+        check("the model chosen last for that machine is the one that stays", answers()[2] == "cohere2" && answers()[4] == "cohere2", answers())
+
+        // Before there were jobs: only setup.json tells.
+        func early(completed: Bool, models: Bool) {
+            leave(mark: true)
+            for file in [draft, night].map({ launchAgentsDir.appendingPathComponent("com.\(NSUserName()).\($0).plist") }) + [modelChoiceURL()] {
+                try? FileManager.default.removeItem(at: file)
+            }
+            if models { writeModelChoice(fast: "v2", accurate: "off", level: nil) }
+            guard var s = loadSetup() else { return }
+            (s.completed, s.intel) = (completed, true)
+            writeSetup(s)
+            comeFromIntel()
+        }
+        early(completed: true, models: true)
+        check("also when the tools had not arrived yet", Array(answers().prefix(5)) == ["soon", pair.fast, pair.accurate, pair.fast, pair.accurate], answers())
+        early(completed: false, models: false)
+        check("questions that are still open get no answers from the other version", Array(answers().prefix(5)) == ["soon", "", "", "?", "?"], answers())
+        early(completed: false, models: true)
+        check("nor does the Models page", savedModelChoice()?.fast == pair.fast && savedModelChoice()?.accurate == pair.accurate, answers())
+
+        // A transcript is being made: its job is left alone until that is done.
+        leave(mark: true)
+        try? FileManager.default.createDirectory(at: cachesDir, withIntermediateDirectories: true)
+        let lock = open(cachesDir.appendingPathComponent("meeting-transcriber.lock").path, O_RDWR | O_CREAT, 0o644)
+        let locked = flock(lock, LOCK_EX | LOCK_NB) == 0
+        comeFromIntel()
+        check("during a transcript its job stays as it is", locked && answers() == ["soon", pair.fast, pair.accurate, pair.fast, pair.accurate, "overnight", "1", "1", "1"], answers())
+        if var s = loadSetup() { s.when = "plugged"; writeSetup(s) }
+        close(lock)
+        comeFromIntel()
+        check("and gets the answers of that moment when it is done", answers() == ["plugged", pair.fast, pair.accurate, pair.fast, pair.accurate, "plugged", "1", "", ""], answers())
+
         leave(mark: false)
         comeFromIntel()
         check("whoever chose the night on Apple Silicon keeps it", answers() == ["overnight", "v2", "off", "v2", "off", "overnight", "1", "", ""], answers())

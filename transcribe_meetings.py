@@ -1275,9 +1275,17 @@ def onnx_threads() -> int:
     return min(8, int(said)) if said.isdigit() and int(said) else max(1, (os.cpu_count() or 2) // 2)
 
 
+_checked: set[str] = set()  # the models this run has read once. MODELS_CHECKED=1: a test's models are only as long as the real ones
+
+
 def onnx_folder(name: str) -> Path:
-    """The folder with these models, downloaded on first use."""
+    """The folder with these models, downloaded on first use. A damaged one can still load and hear other words, so each run
+    that needs them reads them once, which takes seconds, and fetches what is bad again."""
     import models
+    if name not in _checked and not os.environ.get("MODELS_CHECKED"):
+        if bad := models.onnx_damaged(name):
+            log(f"{name} is damaged ({', '.join(bad)}), so it is downloaded again")
+        _checked.add(name)
     if not models.onnx_ready(name):
         log(f"downloading {name}")
     try:
@@ -1311,20 +1319,28 @@ def renew_engine() -> None:
         for info in home.glob("lib/python3.*/site-packages/sherpa_onnx-*.dist-info"):
             shutil.rmtree(info)
         done = subprocess.run(["/bin/zsh", HERE / "install-runtime.sh"], capture_output=True, text=True, timeout=1800,
-                              env={**os.environ, "LECTERN_SUPPORT": str(runtime.app_support())})
+                              env={**os.environ, "LECTERN_SUPPORT": str(runtime.app_support()), "DURING_A_RUN": "1"})
         log(f"{ENGINE} was installed again" if done.returncode == 0 else f"{ENGINE} could not be installed again: {done.stderr.strip()[-500:]}")
     except (OSError, subprocess.TimeoutExpired) as e:
         log(f"{ENGINE} could not be installed again: {e}")
+
+
+# How long the engine may say nothing before it is taken for stuck and ended. Far more than the slowest Mac needs, and
+# a Mac that sleeps meanwhile doesn't count.
+STARTS_IN_S = 900
+CLIP_IN_S = 900
+SPEAKERS_IN_S = 3600
 
 
 class OnnxEngine:
     """intel_engine.py at work. Its first line is READY: an end before that says nothing about the recording."""
 
     def __init__(self, *args: str | Path) -> None:
+        self.stuck = ""
         self.said = tempfile.TemporaryFile("w+", errors="replace")
         self.proc = subprocess.Popen([sys.executable, HERE / "intel_engine.py", *map(str, args), "--threads", str(onnx_threads())],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.said, text=True, errors="replace")
-        if self.proc.stdout.readline().strip() != "READY":
+        if self.answer(STARTS_IN_S).strip() != "READY":
             import intel_engine
             why = self.last_words()
             log(f"{ENGINE} does not start: {why}")
@@ -1334,11 +1350,25 @@ class OnnxEngine:
             renew_engine()
             raise EngineUnavailable(ENGINE_MISSING if missing else ENGINE_BROKEN)
 
+    def answer(self, within: float) -> str:
+        """Its next line, or "" when it has ended. One that is stuck would keep every other recording waiting, so it is ended too."""
+        def end() -> None:
+            self.stuck = f"no answer for {within / 60:g} minutes"
+            self.proc.kill()
+        timer = threading.Timer(within, end)
+        timer.daemon = True
+        timer.start()
+        try:
+            line = self.proc.stdout.readline()
+        finally:
+            timer.cancel()
+        return "" if self.stuck else line
+
     def last_words(self) -> str:
         """How it ended, and what it printed about that."""
         self.close()
         self.said.seek(0)
-        return "\n".join([f"exit {self.proc.returncode}", *self.said.read().strip().splitlines()[-15:]])
+        return "\n".join([self.stuck or f"exit {self.proc.returncode}", *self.said.read().strip().splitlines()[-15:]])
 
     def close(self) -> None:
         with contextlib.suppress(OSError):
@@ -1365,7 +1395,7 @@ class OnnxSession:
             with contextlib.suppress(OSError):
                 self.engine.proc.stdin.write(f"{wav}\n")
                 self.engine.proc.stdin.flush()
-                line = self.engine.proc.stdout.readline()
+                line = self.engine.answer(CLIP_IN_S)
             if line:
                 break
             why = self.engine.last_words()
@@ -1407,7 +1437,7 @@ def diarize_onnx(wav: Path, num_speakers: int | None) -> list[Segment]:
     engine = OnnxEngine("diarize", wav, "--model", onnx_folder("speaker-diarization"),
                         *(["--speakers", str(num_speakers)] if num_speakers else []))
     try:
-        for line in engine.proc.stdout:
+        while line := engine.answer(SPEAKERS_IN_S):
             said = json.loads(line)
             if "segments" in said:
                 return [Segment(who, float(start), float(end)) for who, start, end in said["segments"]]

@@ -7,6 +7,7 @@
      "error": 440, "dies": 440,          a clip with this pitch is an error, or ends the process
      "dies_once": true,                  the first clip ends the process
      "speakers_die": true,
+     "hangs": "once",                    the first clip never ends; "always": none does; "speakers": those don't; "models": it never starts
      "sleep": 1}                         seconds each clip takes
 """
 import os
@@ -26,6 +27,8 @@ def load(*files):
     for f in files:
         if not os.path.exists(f):
             raise FileNotFoundError(f)
+    if P.get("hangs") == "models":
+        time.sleep(600)
     if P.get("missing") == "models":
         os._exit(255)   # as the library does with a file it can't read
 
@@ -48,6 +51,8 @@ class OfflineRecognizer:
     def decode_stream(self, stream):
         before, sound = called("sherpa_onnx"), stream.sound
         time.sleep(P.get("sleep", 0))
+        if P.get("hangs") == "always" or P.get("hangs") == "once" and not before:
+            time.sleep(600)
         if P.get("dies_once") and not before or P.get("dies") and pitch(sound) == P["dies"]:
             os._exit(139)
         if P.get("error") and pitch(sound) == P["error"]:
@@ -81,6 +86,8 @@ class OfflineSpeakerDiarization:
     def process(self, sound, callback=None):
         sys.argv.append(f"clusters={self.asked}")
         called("sherpa_onnx-speakers")
+        if P.get("hangs") == "speakers":
+            time.sleep(600)
         if P.get("speakers_die"):
             os._exit(139)
         callback and callback(1, 2)

@@ -1102,6 +1102,31 @@ for name, intel, other in (("apple-silicon", False, 0x07), ("intel", True, 0x0C)
         same(len(downloads(box)), first, "downloads: what was kept is used again")
 
 
+@case("install", "runtime-waits-for-a-transcript")
+def runtime_waits(box: Box):
+    "The other version's Python is replaced only when its transcript is done, and never by a run that has it in use."
+    command = runtime(box)
+    box.run(command)
+    folder = box.home / "Library/Application Support/Lectern/runtime"
+    python, lock = folder / "python/bin/python3", box.caches / "meeting-transcriber.lock"
+    good, other = python.read_bytes(), bytes([0xCF, 0xFA, 0xED, 0xFE, 0x07, 0, 0, 1]) + b"a program"
+    python.write_bytes(other)
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        same((box.run(command, env={"DURING_A_RUN": "1"}, ok=False).returncode, python.read_bytes() == other), (1, True), "started by that transcript: the exit status, and whether Python stayed")
+        waiting = box.start(command)
+        end = time.monotonic() + 20
+        while time.monotonic() < end and not (folder / "cache/unpack/python/bin/python3").exists():
+            time.sleep(0.05)
+        time.sleep(1.5)
+        same((waiting.poll(), python.read_bytes() == other), (None, True), "during the transcript: the installer, and whether Python stayed")
+    same((waiting.wait(timeout=20), python.read_bytes() == good), (0, True), "after it: the exit status, and whether Python was replaced")
+    works(box)
+    with lock.open("w") as free:
+        fcntl.flock(free, fcntl.LOCK_EX | fcntl.LOCK_NB)   # raises if the installer kept it
+
+
 def sherpa_breaks(box: Box, how: str):
     "Whatever stops the installation of sherpa-onnx, no half of it can be imported, Python and ffmpeg stay, and the next run puts it right."
     command = runtime(box, intel=True)

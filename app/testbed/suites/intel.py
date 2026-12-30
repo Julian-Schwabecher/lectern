@@ -20,7 +20,7 @@ from suites.scripts import HOUR, ago, clock, health, mac
 from suites.tools import REC as CLOUD_REC, Server, assign, gpt
 
 INTEL = {"LECTERN_INTEL": "1", "PYTHONPATH": str(FAKES / "intel"), "ONNX_THREADS": "3", "SETTLE_SECONDS": "0", "NAMER": "1",
-         "CLASSIFIER": "rules", "NOTES": "0", "EMBED_BIN": "/usr/bin/false", "AWAKE_CHECK": "0.1"}
+         "CLASSIFIER": "rules", "NOTES": "0", "EMBED_BIN": "/usr/bin/false", "AWAKE_CHECK": "0.1", "MODELS_CHECKED": "1"}
 LATER = "2026-11-05 14.10 Calculus"
 OTHERS = "meeting-transcriber"
 
@@ -236,6 +236,85 @@ def damaged_model(box: Box):
     same(status(box)[0], "blocked A speech model on this Mac was damaged, so Lectern downloads it again. Recordings wait in the Inbox until then.", "what the watchdog reads")
     expect("is damaged (bad.onnx)" in run.stdout, run.stdout)
     same(tree(box), [f"Inbox/{BAD}", "Transcripts/index.json"], "the Meetings folder")
+
+
+@case("intel", "damaged-model-that-loads")
+def damaged_model_loads(box: Box):
+    "A damaged model can load and hear other words. It is read before it is used, and fetched again in the same run; without a network the recording waits."
+    good, name = b"as it was downloaded", "parakeet-tdt-0.6b-v2"
+    files = {n: ("someone/a-model/resolve/abc123/" + n, len(good), sha256(good).hexdigest())
+             for n in ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")}
+    voices = {n: files["tokens.txt"] for n in ("segmentation.onnx", "embedding.onnx")}
+    for folder, there in ((name, files), ("speaker-diarization", voices)):
+        for n in there:
+            box.write(f"fluid-models/{folder}/onnx/{n}", good.decode())
+    bad = box.root / f"fluid-models/{name}/onnx/encoder.int8.onnx"
+    bad.write_bytes(b"\0" * len(good))
+    box.plan("sherpa_onnx", {"text": TALK})
+    drop(box)
+    code = f"import models\nmodels.ONNX_FILES = {({name: files, 'speaker-diarization': voices})!r}\n"
+    offline = go(box, here=False, code=code, MODELS_CHECKED=None)
+    same((bad.exists(), box.calls("sherpa_onnx"), tree(box)), (False, [], [f"Inbox/{BAD}", "Transcripts/index.json"]), "without a network: the file, models used, and the Meetings folder")
+    expect(f"{name} is damaged (encoder.int8.onnx)" in offline.stdout, offline.stdout)
+    bad.write_bytes(b"\0" * len(good))
+    fetch = f"def fetch(url, dest, size, sha=None):\n    if not dest.exists(): dest.write_bytes({good!r})\nt._hf_download = fetch\nsys.modules['transcribe_meetings']._hf_download = fetch"
+    go(box, here=False, code=code + fetch, MODELS_CHECKED=None)
+    same((bad.read_bytes(), box.files(box.inbox)), (good, []), "the file and the Inbox after a run with a network")
+    same(" ".join(t["text"] for t in lecture(box, f"Calculus/{REC}")["turns"]), TALK, "the words")
+
+
+@case("intel", "model-that-cannot-be-read")
+def model_unreadable(box: Box):
+    "A model that can't be read just now is not a damaged one: only a disk that fails deletes it."
+    box.write("fluid-models/x/onnx/a", "good")
+    said = box.python("""import errno
+from pathlib import Path
+import models
+models.ONNX_FILES = {"x": {"a": ("w", 4, "0")}}
+real = Path.open
+def fails(code):
+    def opened(self, *a, **k):
+        raise OSError(code, "no")
+    Path.open = opened
+    try:
+        return models.onnx_damaged("x"), (models.onnx_dir("x") / "a").exists()
+    finally:
+        Path.open = real
+out([fails(errno.EMFILE), fails(errno.EACCES), fails(errno.EIO)])""", env=INTEL)
+    same(said, [[[], True], [[], True], [["a"], False]], "what is called damaged, and whether the file stays")
+
+
+HURRY = "t.STARTS_IN_S = t.CLIP_IN_S = t.SPEAKERS_IN_S = 3"
+
+
+@case("intel", "engine-hangs-once")
+def hangs_once(box: Box):
+    "An engine that is stuck is ended and started again, and the recording loses nothing."
+    box.plan("sherpa_onnx", {"text": TALK, "hangs": "once"})
+    drop(box)
+    run = go(box, code=HURRY)
+    same(" ".join(t["text"] for t in lecture(box, f"Calculus/{REC}")["turns"]), TALK, "the words")
+    expect("the speech engine stopped, and starts again: no answer for 0.05 minutes" in run.stdout, run.stdout)
+
+
+for name, reason in (("always", "the speech engine stopped: no answer for 0.05 minutes"), ("speakers", "the speaker labels failed: no answer for 0.05 minutes")):
+    @case("intel", f"engine-hangs-{name}", args=(name, reason))
+    def hangs(box: Box, name, reason):
+        "A recording the engine gets stuck on every time goes to Failed and says so."
+        box.plan("sherpa_onnx", {"text": TALK, "hangs": name})
+        drop(box)
+        go(box, code=HURRY)
+        same(load_json(box.caches / "meeting-transcriber-failed.json")[BAD]["reason"], reason, "the reason")
+
+
+@case("intel", "engine-never-starts")
+def never_starts(box: Box):
+    "An engine that gets stuck on its start is no recording's fault: they wait."
+    box.plan("sherpa_onnx", {"hangs": "models"})
+    drop(box)
+    go(box, code=HURRY + "\nimport models\nmodels.onnx_damaged = lambda folder: []")
+    same(tree(box), [f"Inbox/{BAD}", "Transcripts/index.json"], "the Meetings folder")
+    expect("does not start" in status(box)[0], status(box))
 
 
 @case("intel", "engine-renewed")

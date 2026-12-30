@@ -2060,23 +2060,34 @@ private func askForNightlyWake(_ on: Bool, _ done: @escaping (String) -> Void) {
 }
 
 /// The version for Intel Macs was here before this one, on this Mac or on the one it was set up from. Its answers would keep
-/// a Mac with Apple Silicon to one transcript a night, so the time and the models become what a new install gets. Once: its
-/// mark in the job goes last, so that being quit halfway changes nothing.
+/// a Mac with Apple Silicon to one transcript a night, so the time and the models become what a new install gets. Its mark is
+/// in setup.json, which can be there before any job, and in the job, which goes last: being quit halfway changes nothing.
 func comeFromIntel() {
-    let job = "meeting-transcriber"
-    guard !intelMac, launchAgentEnv(job, "LECTERN_INTEL") == "1" else { return }
-    if var s = loadSetup() {
-        s.when = "soon"
-        if s.completed, let catalog = loadModelCatalog() {
-            let pair = recommendedPair(catalog, host: s.host)
-            let accurate = s.host.isEmpty ? pair.accurate : s.accurateModel   // that machine's model was a choice
-            (s.fastModel, s.accurateModel, s.modelLevel) = (pair.fast, accurate, pair.level)
-            writeModelChoice(fast: pair.fast, accurate: accurate, level: pair.level.isEmpty || accurate != pair.accurate ? nil : pair.level)
+    let job = "meeting-transcriber", night = "meeting-transcriber.nightly"
+    guard !intelMac else { return }
+    let inJob = launchAgentEnv(job, "LECTERN_INTEL") == "1"
+    var setup = loadSetup()
+    // Once: a choice made here since then stays, also while the job still has its mark.
+    if setup?.intel ?? inJob, let catalog = loadModelCatalog() {
+        let chosen = savedModelChoice()   // Settings → Models can have changed the pair since setup.json was written
+        let host = accurateHost().isEmpty ? setup?.host ?? "" : accurateHost()
+        let pair = recommendedPair(catalog, host: host)
+        let kept = host.isEmpty ? nil : [chosen?.accurate, setup?.accurateModel].compactMap { $0 }.first { !$0.isEmpty }   // that machine's model was a choice
+        let accurate = kept ?? pair.accurate, level = accurate == pair.accurate ? pair.level : ""
+        if chosen != nil || setup?.completed == true { writeModelChoice(fast: pair.fast, accurate: accurate, level: level.isEmpty ? nil : level) }
+        if var s = setup {
+            // Questions that are still open recommend what fits this Mac.
+            (s.fastModel, s.accurateModel, s.modelLevel) = s.completed ? (pair.fast, accurate, level) : ("", kept ?? "", "")
+            (s.when, s.host, s.intel) = ("soon", host, false)
+            writeSetup(s)
+            setup = s
         }
-        writeSetup(s)
     }
-    _ = patchLaunchAgent("meeting-transcriber.nightly", updates: [:], removing: ["LECTERN_INTEL"], inbox: nil)
-    _ = patchLaunchAgent(job, updates: ["TRANSCRIBE_WHEN": "soon", "ONLY_ON_AC": "0"], removing: ["LECTERN_INTEL"], inbox: nil)
+    // A new job ends the one at work. toolsArrived() comes back: the tools wait for that transcript as well.
+    guard inJob, !lockHeld(cachesDir.appendingPathComponent("meeting-transcriber.lock").path), !lockHeld(nightlyLockPath()) else { return }
+    let now = pipelineChoices(setup ?? Setup())
+    _ = patchLaunchAgent(night, updates: [:], removing: ["LECTERN_INTEL"], inbox: nil)
+    _ = patchLaunchAgent(job, updates: ["TRANSCRIBE_WHEN": now.transcribeWhen, "ONLY_ON_AC": now.onlyOnAC], removing: ["LECTERN_INTEL"], inbox: nil)
 }
 
 /// The Intel version on a Mac with Apple Silicon: say once that there is another one.
@@ -3328,6 +3339,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// read from its agent, so the plan can be a different one now.
     private func toolsArrived(_ install: () -> [String] = refreshPipelineAgents) {
         if status == noPythonYet { status = "" }
+        comeFromIntel()   // what had to wait for a transcript when Lectern opened
         installPipeline(install)
         if loadSetup()?.completed == true { startDownloads(savedPlan()) }
     }

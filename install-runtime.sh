@@ -74,6 +74,22 @@ foreign() {
   if [[ -n "$INTEL" ]]; then [[ "$head" == cffaedfe0c000001 ]]; else [[ "$head" == cffaedfe07000001 ]]; fi
 }
 
+# The other version of Lectern can be in the middle of a transcript when this one opens, with that Python. It is replaced once
+# that is done, and no other starts meanwhile. DURING_A_RUN: that transcript started this, so it would wait for itself.
+RUNS=()
+wait_for_transcripts() {
+  local lock fd
+  [[ -z "${DURING_A_RUN:-}" ]] || { echo "install-runtime: not during a transcript" >&2; exit 1; }
+  for lock in "${CACHES_DIR:-$HOME/Library/Caches}"/meeting-transcriber{,-nightly}.lock; do
+    [[ -f "$lock" ]] || continue
+    if ! zsystem flock -t 0 -f fd "$lock" 2>/dev/null; then
+      echo "install-runtime: waiting for the transcript in progress"
+      zsystem flock -t 86400 -f fd "$lock"
+    fi
+    RUNS+=($fd)
+  done
+}
+
 # CPython 3.12.16 from python-build-standalone, kept inside Lectern's folder.
 PY_NAME="cpython-3.12.16+20261215-$PY_ARCH-apple-darwin-install_only_stripped.tar.gz"
 PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-$PY_ARCH-apple-darwin-install_only_stripped.tar.gz"
@@ -85,8 +101,10 @@ if [[ ! -x "$PYTHON" ]] || foreign "$PYTHON"; then
   tar -xzf "$CACHE/$PY_NAME" -C "$CACHE/unpack"
   "$CACHE/unpack/python/bin/python3" -c 'import json, sqlite3, ssl' \
     || { echo "install-runtime: Python did not unpack" >&2; exit 1; }
+  if [[ -e "$PYTHON" ]]; then wait_for_transcripts; fi
   rm -rf "$RUNTIME/python"
   mv "$CACHE/unpack/python" "$RUNTIME/python"
+  for fd in $RUNS; do zsystem flock -u $fd; done
   rm -rf "$CACHE/unpack"
   "$PYTHON" -m ensurepip --upgrade >/dev/null
 fi
