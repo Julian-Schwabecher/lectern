@@ -358,7 +358,7 @@ def agents_left_alone(box: Box):
 
 @case("install", "agents-loaded-again")
 def agents_loaded_again(box: Box):
-    "An agent that is not loaded any more is loaded when Lectern opens. When macOS refuses, because it was turned off in Login Items, that is asked once each time."
+    "An agent that is not loaded any more is loaded when Lectern opens. When macOS refuses, that is asked once each time."
     launchd(box)
     app_agents(box)
     loaded = box.home / "loaded"

@@ -1691,7 +1691,7 @@ func agentLoaded(_ label: String) -> Bool {
     (launchctl("print", "gui/\(getuid())/\(label)") ?? 0) == 0
 }
 
-/// Asks once. macOS says no when somebody turned the agent off in Login Items, and that is their choice.
+/// Asks once. On macOS 27.2 this also loads an agent that is turned off in Login Items (seen 2026-12-30).
 private func loadAgent(_ plist: URL) -> Bool {
     (launchctl("bootstrap", "gui/\(getuid())", plist.path) ?? 0) == 0
 }
@@ -5363,6 +5363,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .notDetermined:
             let asked = Self.micAsked()
             status = asked
+            statusWindow().show(.today)   // the only page that shows it, and nothing is recorded before the answer
             statusWindowCache?.noteChange()
             AVCaptureDevice.requestAccess(for: .audio) { ok in
                 DispatchQueue.main.async {
