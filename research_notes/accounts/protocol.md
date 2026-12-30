@@ -74,9 +74,13 @@ Settled while the server was built:
 
 The Mac calls `hello` again and tries its key on `key_check`.
 
-- **The key fits:** the server was restored from a backup, which gives everyone a new `epoch` with the same `key_check`. The Mac reads everything again from `seq` 0 and keeps what it remembers. A record with a lower `rev` than the Mac remembers is an older version: the Mac sends its own again, and repeats its deletions. Nothing on the Mac is deleted or replaced by an older version.
+- **The key fits:** the server was restored from a backup, which gives everyone a new `epoch` with the same `key_check`. The Mac reads everything again from `seq` 0 and keeps what it remembers. A record with a lower `rev` than the Mac remembers is usually an older version: the Mac sends its own again, and repeats its deletions. But another Mac may have changed the record since the restore, so `rev` alone doesn't decide. The Mac compares `write_id`s with those it remembers, and keeps both versions when it can't tell. Nothing on the Mac is deleted or replaced by an older version.
 - **It doesn't:** another Mac has reset the account. This Mac stops and asks for the new recovery key.
 
 ## Sealing
 
 AES-GCM with CryptoKit. The person's key is 32 random bytes, and separate keys for ids, for `key_check` and for records are derived from it with HKDF. Each version of a record gets a random key of its own, which is stored with it, locked with the person's key. The record's `id` and `rev` are authenticated with it, so the server can't swap records or pass one version off as another.
+
+## Errors of the server
+
+A body `{code, message}` with: 401 `signed_out` or `wrong_apikey`, 403 `wrong_code` or `not_allowed`, 413 for a request that is too big, 429 `too_many_requests` with `Retry-After`, 503 `unavailable`. 502, 503 and 504 mean: try again later.
