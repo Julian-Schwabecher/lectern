@@ -16,7 +16,8 @@ public sealed class SettingsPage : ContentControl
 
     private readonly IShell shell;
     private readonly StackPanel column = new() { MaxWidth = 860, Margin = new(24, 4, 24, 24) };
-    private readonly List<Action> fills = [];
+    // What follows Settings, and what follows the engine too: that one says a lot while it downloads.
+    private readonly List<Action> fills = [], engineFills = [];
     private bool filling;
     private Window? window;
 
@@ -34,8 +35,8 @@ public sealed class SettingsPage : ContentControl
 
         var s = shell.S;
         Action<Settings>? saved = null;
-        this.Live(a => { saved = _ => a(); s.Settings.Changed += saved; s.Engine.Changed += a; },
-            a => { s.Settings.Changed -= saved; s.Engine.Changed -= a; }, Fill);
+        this.Live(a => { saved = _ => a(); s.Settings.Changed += saved; }, _ => s.Settings.Changed -= saved, Fill);
+        this.Live(a => s.Engine.Changed += a, a => s.Engine.Changed -= a, () => Run(engineFills));
         // The microphone can be allowed, or another plugged in, while Lectern is in the background.
         EventHandler back = (_, _) => Fill();
         Loaded += (_, _) => { window = Window.GetWindow(this); if (window is not null) window.Activated += back; };
@@ -44,10 +45,12 @@ public sealed class SettingsPage : ContentControl
 
     private Settings Now => shell.S.Settings.Current;
 
-    private void Fill()
+    private void Fill() => Run(fills.Concat(engineFills));
+
+    private void Run(IEnumerable<Action> these)
     {
         filling = true;
-        foreach (var fill in fills) fill();
+        foreach (var fill in these) fill();
         filling = false;
     }
 
@@ -178,7 +181,7 @@ public sealed class SettingsPage : ContentControl
         {
             if (!filling && accurate.SelectedItem is ComboBoxItem { Tag: string id }) Save(x => x with { AccurateModel = id, WakeAtNight = id != "off" && x.WakeAtNight });
         };
-        fills.Add(() =>
+        engineFills.Add(() =>
         {
             Models(draft, draftRow, engine.DraftModels(), Now.DraftModel, false);
             Models(accurate, accurateRow, engine.AccurateModels(), Now.AccurateModel, true);
@@ -188,7 +191,7 @@ public sealed class SettingsPage : ContentControl
         var bar = new ProgressBar { Width = 120, Height = 4, Maximum = 1 };
         AutomationProperties.SetName(bar, "Download");
         var fetch = Ui.Button("Download", () => _ = Download());
-        fills.Add(() =>
+        engineFills.Add(() =>
         {
             var now = engine.Download;
             var missing = engine.DraftModels().Where(m => m.Id == Now.DraftModel).Concat(engine.AccurateModels().Where(m => m.Id == Now.AccurateModel))
@@ -227,11 +230,11 @@ public sealed class SettingsPage : ContentControl
             hours, waking);
     }
 
-    private static ComboBox Hours(string name, Action<int> pick)
+    private ComboBox Hours(string name, Action<int> pick)
     {
         var box = new ComboBox { Width = 90 }.Named(name);
         for (var h = 0; h < 24; h++) box.Items.Add($"{h:00}:00");
-        box.SelectionChanged += (_, _) => { if (box.IsEnabled && box.IsLoaded && box.SelectedIndex >= 0) pick(box.SelectedIndex); };
+        box.SelectionChanged += (_, _) => { if (!filling && box.SelectedIndex >= 0) pick(box.SelectedIndex); };
         return box;
     }
 

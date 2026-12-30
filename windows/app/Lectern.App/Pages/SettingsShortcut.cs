@@ -17,6 +17,7 @@ internal sealed class ShortcutField : Button
 
     public ShortcutField()
     {
+        SetResourceReference(StyleProperty, typeof(Button));   // a subclass doesn't get Windows' look by itself
         MinHeight = 32;
         MinWidth = 140;
         Click += (_, _) => Listen();

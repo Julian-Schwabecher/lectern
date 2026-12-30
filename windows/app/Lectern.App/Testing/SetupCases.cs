@@ -177,6 +177,24 @@ public static partial class UiTest
             }
             finally { MicrophoneAccess.Pretend = Microphone.Allowed; }
         }),
+        new("settings-download-failed", async s =>
+        {
+            s.Fakes.Engine.ModelsReady = false;
+            s.Fakes.Engine.Download = new(false, null, 0.3, "The connection was lost.");
+            await ToSettings(s);
+            Scroll(s, "Transcription");
+            var before = s.Fakes.Engine.Done.Count;
+            await s.Press("Try again");
+            s.Check(s.Fakes.Engine.Done.Count == before + 1, "Try again starts the download");
+        }),
+        new("settings-night-hours", async s =>
+        {
+            await ToSettings(s);
+            s.All<ComboBox>().Single(b => Stage.NameOf(b) == "Night hours, from").SelectedIndex = 22;
+            await Stage.Settle();
+            s.Check(s.Fakes.Settings.Current is { NightStart: 22, NightEnd: 7 }, "a picked hour is saved");
+            Scroll(s, "Transcription");
+        }),
         new("settings-downloading", async s =>
         {
             s.Fakes.Settings.Set(x => x with { AccurateModel = "off", RecordShortcut = "Ctrl+Alt+R" });

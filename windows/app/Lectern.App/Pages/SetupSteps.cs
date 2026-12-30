@@ -67,7 +67,7 @@ public sealed partial class SetupPage
     private FrameworkElement Folder()
     {
         var usual = SetupFolder.Usual;
-        var here = Choice("setup-folder", "This PC", $"In {usual}. OneDrive copies it too if it syncs your Documents folder.");
+        var here = Choice("setup-folder", "This PC", "In your Documents folder. OneDrive copies it too if it syncs Documents.");
         var other = Choice("setup-folder", "Another folder…", "Dropbox, Google Drive, an external disk, or any other folder.");
         var saving = new Row(Icons.Folder, "Saving to", folder);
         var state = new StackPanel { Margin = new(0, 12, 0, 0) };
@@ -220,7 +220,7 @@ public sealed partial class SetupPage
         if (failure.Parent is Panel old) old.Children.Remove(failure);
         return Column(Heading("Microphone and starting"), Lead("Then Lectern is ready when a class is."),
             Ui.Card(mic, new Row(Icons.Power, "Start Lectern when you sign in", "So it can remind you to record, without its window opening.", flip),
-                new Row(Icons.Record, "In the notification area", "Click Lectern's icon to record, also when the window is closed. Right-click it for marks, Settings and Quit.")),
+                new Row(Icons.Up, "In the notification area", "Click Lectern's icon to record, also when the window is closed. Right-click it for marks, Settings and Quit.")),
             failure);
     }
 
@@ -258,7 +258,7 @@ public sealed partial class SetupPage
         var ids = Chosen().Select(m => m.Id).ToHashSet();
         var ready = !now.Running && error is null
             && shell.S.Engine.DraftModels().Concat(shell.S.Engine.AccurateModels()).Where(m => ids.Contains(m.Id)).All(m => m.Ready);
-        readyTitle.Text = ready ? "Ready to record" : "You can record now";
+        readyTitle.Text = ready ? "Ready to record" : "Almost ready";
         readyText.Text = ready ? "Lectern records and writes transcripts on this PC."
             : "You can record now. Transcripts are written when this is done.";
         progressBox.Visibility = now.Running || (!ready && error is null) ? Visibility.Visible : Visibility.Collapsed;
