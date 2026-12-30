@@ -61,9 +61,9 @@ struct CloudPreset {
 
 let cloudPresets: [CloudPreset] = [
     CloudPreset(id: "openai", title: "OpenAI", kind: "openai",
-                baseURL: "https://api.openai.com/v1", model: "whisper-1",
+                baseURL: "https://api.openai.com/v1", model: "gpt-transcribe",
                 host: "api.openai.com",
-                sent: "Audio for an assigned pass goes to OpenAI. Speaker labels stay on this Mac."),
+                sent: "Audio for an assigned pass goes to OpenAI. Speaker labels stay on this Mac. For a draft, this Mac also makes its own, because this model gives no times."),
     CloudPreset(id: "groq", title: "Groq", kind: "openai",
                 baseURL: "https://api.groq.com/openai/v1", model: "whisper-large-v3",
                 host: "api.groq.com",
@@ -113,6 +113,36 @@ func saveCloudStore(_ store: CloudStore) {
     enc.outputFormatting = [.prettyPrinted, .sortedKeys]
     guard let data = try? enc.encode(store) else { return }
     try? data.write(to: url, options: .atomic)
+}
+
+/// OpenAI shuts whisper-1 down on February 26, 2027, so a client saved with it there gets the model that replaces it.
+/// Another server can go by that name for its own model, and keeps it. The JSON itself is changed, so that nothing
+/// else in the file is lost. A file Lectern cannot read is left as it is.
+func moveOldCloudModels(in url: URL = cloudClientsURL()) {
+    guard let data = try? Data(contentsOf: url),
+          (try? JSONDecoder().decode(CloudStore.self, from: data)) != nil,
+          var file = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+          var clients = file["clients"] as? [[String: Any]] else { return }
+    var moved = false
+    for i in clients.indices where clients[i]["model"] as? String == "whisper-1" {
+        guard clients[i]["kind"] as? String == "openai",
+              let address = clients[i]["base_url"] as? String, isOpenAIAddress(address) else { continue }
+        clients[i]["model"] = "gpt-transcribe"
+        moved = true
+    }
+    guard moved else { return }
+    file["clients"] = clients
+    guard let out = try? JSONSerialization.data(withJSONObject: file, options: [.prettyPrinted, .sortedKeys]) else { return }
+    try? out.write(to: url, options: .atomic)
+}
+
+/// https://api.openai.com/v1, also with a slash at the end or capitals in the host.
+func isOpenAIAddress(_ address: String) -> Bool {
+    guard let url = URLComponents(string: address.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
+    var path = url.path
+    while path.hasSuffix("/") { path.removeLast() }
+    return url.scheme?.lowercased() == "https" && url.host?.lowercased() == "api.openai.com"
+        && (url.port == nil || url.port == 443) && path == "/v1"
 }
 
 func loadCloudKeys() -> [String: String] {
@@ -275,7 +305,7 @@ private func pickCloudProvider(current: CloudPreset, editing: Bool) -> CloudPres
     stack.alignment = .leading
     stack.spacing = 8
     stack.translatesAutoresizingMaskIntoConstraints = false
-    let holder = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: 88))
+    let holder = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: 104))
     holder.addSubview(stack)
     NSLayoutConstraint.activate([
         stack.leadingAnchor.constraint(equalTo: holder.leadingAnchor),
@@ -421,7 +451,8 @@ func assignCloudClient(role: String, id: String?) {
     saveCloudStore(store)
 }
 
-/// `--selftest-cloud <folder>`: save a client, assign it, and write what the Models page would list.
+/// `--selftest-cloud <folder>`: save a client, assign it, and write what the Models page would list. Each file in
+/// <folder>/saved is a clients file from before, and is treated as a launch treats the real one.
 func selftestCloudClients(_ folder: URL) {
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let client = CloudClient(id: "testhost01", name: "Campus Whisper", kind: "openai",
@@ -441,6 +472,10 @@ func selftestCloudClients(_ folder: URL) {
     ]
     assignCloudClient(role: "accurate", id: client.id)
     lines.append("accurate after assign: \(cloudClient(id: loadCloudStore().accurate)?.name ?? "this Mac")")
+    let saved = folder.appendingPathComponent("saved")
+    for file in (try? FileManager.default.contentsOfDirectory(atPath: saved.path)) ?? [] {
+        moveOldCloudModels(in: saved.appendingPathComponent(file))
+    }
     try? lines.joined(separator: "\n").write(to: folder.appendingPathComponent("cloud.txt"), atomically: true, encoding: .utf8)
     try? cloudSetupGuide().joined(separator: "\n").write(to: folder.appendingPathComponent("setup.txt"), atomically: true, encoding: .utf8)
 }

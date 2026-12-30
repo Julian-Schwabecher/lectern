@@ -1,0 +1,9 @@
+[Unit]
+Description=Lectern accounts: run the daily backup at 04:50, or after the next start if the PC was off
+
+[Timer]
+OnCalendar=*-*-* 04:50:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

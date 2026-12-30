@@ -17,7 +17,7 @@ from suites.fastpass import ALWAYS, CALC, NEVER, REC, TALK, cohere_ready, drop, 
 from suites.nightly import NIGHT, Cloud
 from suites.nightly import draft as finished_draft
 from suites.scripts import HOUR, ago, clock, health, mac
-from suites.tools import Server
+from suites.tools import Server, assign, gpt
 
 INTEL = {"LECTERN_INTEL": "1", "PYTHONPATH": str(FAKES / "intel"), "ONNX_THREADS": "3", "SETTLE_SECONDS": "0", "NAMER": "1",
          "CLASSIFIER": "rules", "NOTES": "0", "EMBED_BIN": "/usr/bin/false", "AWAKE_CHECK": "0.1"}
@@ -330,6 +330,21 @@ def night_agent_cloud(box: Box):
         nightly(box, **NEVER)
     same((load_json(j)["status"], load_json(j)["turns"][0]["text"]), ("accurate", "Today we define the derivatives."), "the lecture")
     same((box.calls("sherpa_onnx-speakers"), box.calls("sherpa_onnx")), ([], []), "models used")
+
+
+@case("intel", "cloud-draft-without-times")
+def cloud_draft(box: Box):
+    "The draft of a cloud client waits for the night as well. One that gives no times gets those of this Mac's own engine."
+    box.plan("sherpa_onnx", {"text": "Today we define the derivative."})
+    with Server(gpt(lambda body: "Today we define the derivatives.")) as service:
+        assign(box, "openai", service.url, "gpt-transcribe")
+        go(box, **NEVER)
+        same((service.seen, box.calls("sherpa_onnx"), (box.inbox / f"{REC}.wav").exists()), ([], [], True), "by day")
+        go(box)
+    data = lecture(box, f"Calculus/{REC}")
+    same((data["engine"], [(w["text"], w["start"]) for t in data["turns"] for w in t["words"]]),
+         ("cloud", [("Today", 0), ("we", 0.4), ("define", 0.8), ("the", 1.2), ("derivatives.", 1.6)]), "the transcript")
+    untouched(box)
 
 
 @case("intel", "gpu-host-gets-a-draft")
