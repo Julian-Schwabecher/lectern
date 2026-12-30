@@ -55,7 +55,7 @@ def go(box: Box, *args, fast: str = "v2", accurate: str = "off", classes: dict |
 # Read by the pipeline's Python before anything else: what macOS does with the Meetings folder. "asks" holds the first look
 # into it until <root>/answer is there.
 PRIVACY = """
-import errno, os, time
+import errno, os, pathlib, time
 def kept(real):
     def call(path=".", *args, **more):
         if isinstance(path, (str, os.PathLike)) and (os.fspath(path) + "/").startswith(os.environ["MEETINGS_DIR"] + "/"):
@@ -74,7 +74,10 @@ def there(path):
     except OSError:
         return False
 for name in os.environ["MACOS_KEEPS"].split():
+    # As a static method where pathlib keeps it in a class (Python 3.9), or it would be handed that class as well.
     setattr(os, name, kept(getattr(os, name)))
+    if hasattr(pathlib, "_NormalAccessor") and hasattr(pathlib._NormalAccessor, name):
+        setattr(pathlib._NormalAccessor, name, staticmethod(getattr(os, name)))
 """
 LISTING, EVERYTHING = "listdir scandir", "listdir scandir mkdir stat"
 
