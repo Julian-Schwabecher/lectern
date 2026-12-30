@@ -941,6 +941,18 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
             uitestHideOthers(window)
         }
         return ("", nil)
+    case "gone":
+        // gone 5 text: waits up to 5 s until no window says the words any more.
+        let parts = arg.split(separator: " ", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let limit = Double(parts[0]) else { return ("", "gone needs SECONDS TEXT") }
+        let end = Date().addingTimeInterval(limit)
+        func said() -> String { uitestRoots(window).flatMap { uitestTexts($0, without: sidebar) }.joined(separator: "\n") }
+        while said().localizedCaseInsensitiveContains(parts[1]) {
+            if Date() > end { return (said(), "after \(parts[0]) s something still says \(parts[1])") }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            uitestHideOthers(window)
+        }
+        return ("", nil)
     case "hidden":
         // The promise of uitestStayOutOfTheWay: whoever is using the Mac sees nothing of this and keeps the focus.
         let seen = uitestSeen + NSApp.windows.filter { $0.isVisible && $0.alphaValue > 0 }.map(uitestWindowName)

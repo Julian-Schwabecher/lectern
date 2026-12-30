@@ -181,7 +181,7 @@ def lost_answer(box: Box):
 def asks_first(box: Box):
     library(box)
     run(box, [*IN, "account times 0.3 0.1 60 0.1", "account start", "page Account", "until 5 Upload 3 lectures?", "sees Nothing is uploaded until you say yes",
-              "account asked pass", f"shell touch '{box.transcripts}/Calculus/new'", "wait 1200", "click Not now", "refute Not now",
+              "account asked pass", f"shell touch '{box.transcripts}/Calculus/new'", "wait 1200", "click Not now", "gone 5 Not now",
               "sees Upload 3 lectures?", "wait 600", "account asked", "page Lectures", "delete-everywhere none", "page Account",
               "click Upload", "until 5 Up to date", "account quit"])
     run(box, [*IN, "account set agreed=yes", "account start", "page Account", "until 5 Up to date", "refute Upload", "account asked pass",

@@ -222,11 +222,13 @@ def cut_off(box: Box):
         a.every = b.every = 3                          # it has to go on by itself, without a click
         server.fault("put", "no_answer_after", times=2, skip=1)
         sign_in(a, EMAIL, *new()[:-len(DONE)], "until 60 Up to date")
+        server.fault("changes", "cut", times=1)
+        server.limits(changes_bytes=1)                 # one lecture a second, so that a kill comes in the middle on a slow Mac too
+        server.fault("changes", "slow", times=0, seconds=1)
         sign_in(b, EMAIL, *SECOND, "wait 50")          # quits while the first lectures arrive
         def there() -> int:
             return len([j for j in b.box.transcripts.rglob("*.json") if j.name != "index.json"])
         cut = []
-        server.fault("changes", "cut", times=1)
         for n in (1, 3, 6, 9, 12):                     # the moment that so many lectures are there
             if there() >= n:
                 continue
@@ -237,6 +239,8 @@ def cut_off(box: Box):
                 b.box.stop(app)
             cut.append(there())
         expect(sum(0 < n < len(first) for n in cut) >= 2, f"hardly a kill came in the middle, so this shows nothing: {cut} lectures after each")
+        server.clear()
+        server.limits(changes_bytes=8 << 20)
         b.box.pipeline(ok=None)                        # the next run finishes what a save had begun
         b.open(*YES); a.sync(); b.sync()
         same(b.lectures(), first, "Mac B in the end")
