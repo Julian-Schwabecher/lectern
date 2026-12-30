@@ -636,12 +636,12 @@ private func looksLikeCourse(_ text: String) -> Bool {
     return false
 }
 
-private func lineScore(_ lines: [String]) -> Int {
+private func lineScore(_ lines: [String], isCourse: (String) -> Bool) -> Int {
     var score = 0
     var courses = 0
     for line in lines {
         if let t = startTime(in: line), (7...21).contains(t.h) { score += 3 } else { score -= 6 }
-        if looksLikeCourse(line) {
+        if isCourse(line) {
             courses += 1
             score += 10
         }
@@ -761,15 +761,17 @@ private final class DocumentBox: @unchecked Sendable {
 /// The weekly lines of a photographed timetable. Visual cells win when they can be found;
 /// otherwise a document table, then the older reading that clusters OCR boxes by column.
 func timetableLines(_ items: [OcrBox], image: CGImage?) -> [String]? {
-    var candidates: [(lines: [String], score: Int)] = []
+    var candidates: [[String]] = []
     if let image, let lines = visualCellLines(items, image: image) {
-        candidates.append((lines, lineScore(lines)))
+        candidates.append(lines)
     }
     if #available(macOS 26.0, *), let image, let lines = cachedDocumentTableLines(image) {
-        candidates.append((lines, lineScore(lines)))
+        candidates.append(lines)
     }
     if let lines = gridLines(items, image: image) {
-        candidates.append((lines, lineScore(lines)))
+        candidates.append(lines)
     }
-    return candidates.max(by: { $0.score < $1.score })?.lines
+    // "18.06" and "MATH 1A" count as courses where no line has a usual code.
+    let isCourse = candidates.joined().contains(where: looksLikeCourse) ? looksLikeCourse : hasOtherCode
+    return candidates.map { (lines: $0, score: lineScore($0, isCourse: isCourse)) }.max { $0.score < $1.score }?.lines
 }

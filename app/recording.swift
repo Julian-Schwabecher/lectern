@@ -480,8 +480,8 @@ func lectureFileURL(_ path: String) -> URL {
 }
 
 /// From the file name. A name with only the day takes the time from the transcript.
-private func lectureStart(_ stem: String, _ d: [String: Any]) -> Date? {
-    if let named = recordingStart(fromName: stem) { return named }
+private func lectureStart(_ stem: String, _ d: [String: Any], cls: String) -> Date? {
+    if !hasCodeForTime(stem, cls: cls), let named = recordingStart(fromName: stem) { return named }
     return ["scheduled_start", "started_at"].compactMap { (d[$0] as? String).flatMap(parseFlexibleDate) }.first {
         stem.hasPrefix(stamp($0, "yyyy-MM-dd")) && $0 != localCalendar.startOfDay(for: $0)
     }
@@ -501,7 +501,7 @@ func lecture(fromJSON file: URL, cls: String) -> PipelineStatus.Lecture {
                  notes: fm.fileExists(atPath: notes.path) ? notes : nil,
                  json: file, cls: cls, audio: audioURL(from: d),
                  spoken: "", isFinal: transcriptIsFinal(d),
-                 start: lectureStart(stem, d), seconds: jsonSeconds(d["duration"]))
+                 start: lectureStart(stem, d, cls: cls), seconds: jsonSeconds(d["duration"]))
 }
 
 extension PipelineStatus.Lecture {
