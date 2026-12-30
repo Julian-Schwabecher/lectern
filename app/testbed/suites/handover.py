@@ -259,7 +259,7 @@ def imported(box: Box):
     lecture(box, "Calculus/2026-09-08 09.10 Calculus – Limits", "Typed by hand.", engine="import")
     lecture(box, "Calculus/2026-09-08 09.12 Calculus – Again", "Also typed.", engine="import", alternate_of="2026-09-08 09.10 Calculus – Limits")
     lecture(box, "Calculus/2026-09-09 09.10 Calculus – Series", "Heard.", final=False)
-    dump = drive(box, "page Lectures", "hand-over Calculus", "until 5 Drag it into", "switch Again = on", "dump", "click Save…", "sees Saved:", env=env)["dump"]
+    dump = drive(box, "page Lectures", "hand-over Calculus", "until 5 Drag it into", "until 5 Again", "switch Again = on", "dump", "click Save…", "sees Saved:", env=env)["dump"]
     text = (folder / "Calculus.txt").read_text()
     same(listed(text), ["1. 2026-09-08 09:10, Limits, imported", "2. 2026-09-08 09:12, Again, imported, second recording", "3. 2026-09-09 09:10, Series, draft"], "the list at the top")
     same([text.count("Transcript: a draft"), text.count("Transcript: imported from another app")], [1, 2], "what is said over the lectures")
