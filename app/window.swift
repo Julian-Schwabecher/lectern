@@ -1776,13 +1776,13 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         let source = transferSource
         let pairings = transferPairingsFile()
         DispatchQueue.global(qos: .userInitiated).async {
-            let (report, error) = importTransfer(paths: paths, source: source, pairings: pairings, later: later)
+            let (report, error, files) = importTransfer(paths: paths, source: source, pairings: pairings, later: later)
             DispatchQueue.main.async {
                 self.transferBusy = false
                 if error.isEmpty {
                     self.transferReport = report
                     self.transferNote = "Import finished."
-                    (NSApp.delegate as? App)?.imported(into: folder)
+                    (NSApp.delegate as? App)?.imported(files, into: folder)
                     kickDraftAgent()
                 } else {
                     self.transferNote = error

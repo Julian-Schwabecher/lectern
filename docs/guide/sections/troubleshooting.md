@@ -66,7 +66,7 @@ While the question about python3 is open, nothing is transcribed. After half a m
 
 If **Today** says `macOS does not let the transcriber open …`, or the log shows `Operation not permitted` on that folder, open System Settings → Privacy & Security → Files & Folders and turn on the folder for python3 (it may be shown as python3.12). If it is not listed there, or that does not help, go to Full Disk Access next to it, click **+**, press Command-Shift-G, paste `~/Library/Application Support/Lectern/runtime/python/bin/python3`, press Return, and click **Open**. You don't have to restart anything. The transcriber tries again when you go back to Lectern, and every 10 minutes.
 
-If **Today** says `meeting-transcriber is not loaded`, quit Lectern and open it again: it loads its background jobs when it opens. If that does not help, they are turned off in System Settings → General → Login Items & Extensions. Turn them on there (they may be shown as python3), then open Lectern again.
+If **Today** says `meeting-transcriber is not loaded`, look in System Settings → General → Login Items & Extensions. If Lectern's background jobs are off there (they may be shown as python3), turn them on: Lectern leaves them off until you do. Then quit Lectern and open it again. It loads its background jobs when it opens.
 
 If the log shows `cannot read …` or `cannot make …` with the name of a folder, Lectern could not open or make your recordings folder. The rest of the line says why: macOS keeps the folder closed, or the disk it is on is not connected. Until that is put right, new recordings wait, the accurate pass is skipped, and no lecture is taken off your list. While a disk is not connected, Lectern can't show the lectures on it. They are back once you connect it.
 

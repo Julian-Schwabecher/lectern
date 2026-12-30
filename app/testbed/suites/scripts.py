@@ -67,8 +67,8 @@ STATUS = "home/Library/Caches/meeting-transcriber.status"
 STATE = "home/Library/Caches/meeting-transcriber-watchdog.state"
 DRAFT_NOTE = "after 3 days: the accurate pass needs the Mac awake on power 01:00-07:00. If it had that, the log says what went wrong."
 MODEL_NOTE = "after 3 days: the overnight model is not on this Mac yet. Open Lectern to see why."
-UNLOADED = ("meeting-transcriber is not loaded. Quit Lectern and open it again. If that does not help, turn on Lectern's background items (they may be shown as "
-            "python3) in System Settings → General → Login Items & Extensions, then open Lectern again.")
+UNLOADED = ("meeting-transcriber is not loaded. If Lectern's background items (they may be shown as python3) are off in System Settings → General → "
+            "Login Items & Extensions, turn them on. Then quit Lectern and open it again.")
 ASKS = ("macOS may be asking whether python3 (it may be shown as python3.12) may open iCloud Drive/Meetings. Look for that question, also behind other windows, "
         "and click Allow. If there is none, the folder is slow to open.")
 HOUR = 3600
@@ -371,6 +371,28 @@ def agents_loaded_again(box: Box):
     for _ in range(2):
         same(app_agents(box), ["print", "bootstrap", "print nightly"], "opened again while macOS refuses")
     expect(not fast.exists(), "it was loaded all the same, so this checks nothing")
+
+
+@case("install", "agents-turned-off")
+def agents_turned_off(box: Box):
+    "An agent that somebody turned off in Login Items stays off when Lectern opens, also when an update changes it, and is loaded once it is on again."
+    launchd(box)
+    app_agents(box)
+    plist = next(p for p in box.agents.iterdir() if p.name.endswith("transcriber.plist"))
+    off, loaded = box.home / "off", box.home / "loaded" / plist.stem
+    off.mkdir()
+    (off / plist.stem).touch()
+    box.env["LECTERN_TEST_TURNED_OFF"] = str(off)
+    loaded.unlink()   # as macOS does
+    same(app_agents(box), ["print", "print nightly"], "opened again")
+    old = plistlib.loads(plist.read_bytes())
+    old["StartCalendarInterval"] = {"Hour": 5}
+    plist.write_bytes(plistlib.dumps(old))
+    same(app_agents(box, "setup"), ["bootout", "print nightly", "print", "print nightly"], "changed, and Set up…")
+    expect(not loaded.exists(), "it was loaded all the same")
+    expect(plistlib.loads(plist.read_bytes())["StartCalendarInterval"] != {"Hour": 5}, "its file is not up to date")
+    (off / plist.stem).unlink()
+    same(app_agents(box), ["print", "bootstrap", "print nightly"], "turned on again")
 
 
 @case("install", "agents-second-try")

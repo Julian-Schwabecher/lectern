@@ -220,10 +220,10 @@ help, go to Full Disk Access next to it, click **+**, press Command-Shift-G, pas
 **Open**. You don't have to restart anything. The transcriber tries again when you go back to
 Lectern, and every 10 minutes.
 
-If **Today** says `meeting-transcriber is not loaded`, quit Lectern and open it again: it loads its
-background jobs when it opens. If that does not help, they are turned off in System Settings →
-General → Login Items & Extensions. Turn them on there (they may be shown as python3), then open
-Lectern again.
+If **Today** says `meeting-transcriber is not loaded`, look in System Settings → General → Login
+Items & Extensions. If Lectern's background jobs are off there (they may be shown as python3), turn
+them on: Lectern leaves them off until you do. Then quit Lectern and open it again. It loads its
+background jobs when it opens.
 
 ## Recording
 

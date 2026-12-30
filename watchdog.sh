@@ -48,7 +48,7 @@ HUNG_HOURS=6
 OPEN_SECONDS=30
 # What to do about macOS. The names it shows are in these two sentences only.
 ASKS="macOS may be asking whether python3 (it may be shown as python3.12) may open %s. Look for that question, also behind other windows, and click Allow. If there is none, the folder is slow to open."
-UNLOADED="Quit Lectern and open it again. If that does not help, turn on Lectern's background items (they may be shown as python3) in System Settings → General → Login Items & Extensions, then open Lectern again."
+UNLOADED="If Lectern's background items (they may be shown as python3) are off in System Settings → General → Login Items & Extensions, turn them on. Then quit Lectern and open it again."
 FAST=com.$U.meeting-transcriber
 AGENTS=($FAST $FAST.nightly com.$U.voicememo-import com.$U.voicememo-sync)
 

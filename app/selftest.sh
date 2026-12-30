@@ -880,7 +880,7 @@ check "downloads: a cut model goes on where it stopped, and a recording without 
 # those are its own.
 FIRST="$OUT/first"
 OWN="$(gotp CFBundleIdentifier "${BIN:h:h}/Info.plist")"
-mkdir -p "$FIRST"/{a,c,d,e,f,g,h,i,j,k}"/Library/Mobile Documents/com~apple~CloudDocs"
+mkdir -p "$FIRST"/{a,c,d,e,f,g,h,i,j,k,l,m}"/Library/Mobile Documents/com~apple~CloudDocs"
 forget() { [[ "$OWN" == com.lectern.(selftest|testbed).* ]] && /usr/bin/defaults delete "$OWN" >/dev/null 2>&1 }
 launch() {
   local h="$FIRST/$1"
@@ -915,6 +915,10 @@ forget
 check "first launch: what version 0.0.18 recorded still goes along after Not now" "$(launch j older-not-now)" "done"
 forget
 check "first launch: this Mac's recordings follow every change of the folder" "$(launch k changes)" "done"
+forget
+check "first launch: beside another Mac's recordings, only this Mac's go along" "$(launch l shared-own)" "done"
+forget
+check "first launch: also one from before the first answer" "$(launch m shared-first)" "done"
 forget
 
 # Advanced settings…: the rows, a bad number refused, and a save into setup.json and the agents.

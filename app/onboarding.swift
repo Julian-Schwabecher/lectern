@@ -1509,7 +1509,8 @@ extension OnboardingWindow {
         }
         if let old = folderWithRecordings(), !sameFolder(old, resolvedMeetingsDirectory(normalizedSetup(setup))) {
             note("What is transcribed already stays where it is. New recordings, and any still waiting, go in the new folder.")
-        } else if let kept = folderThatKeeps(), !sameFolder(kept.folder, resolvedMeetingsDirectory(normalizedSetup(setup))) {
+        }
+        if let kept = folderThatKeeps(), !sameFolder(kept.folder, resolvedMeetingsDirectory(normalizedSetup(setup))) {
             note(kept.said)
         }
     }
