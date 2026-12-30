@@ -74,7 +74,10 @@ def true(yes, what: str) -> None:
 def until(ask, seconds: float, what: str):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        got = ask()
+        try:
+            got = ask()
+        except PermissionError:   # Windows says so of a file at the moment another one takes its place
+            got = None
         if got:
             return got
         time.sleep(0.05)
