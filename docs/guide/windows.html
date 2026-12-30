@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0d16" media="(prefers-color-scheme: dark)">
+<title>Windows · Lectern</title>
+<meta name="description" content="A test version for Windows 10 and 11: what it does, how to install it, and what it leaves out.">
+<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/windows.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Lectern">
+<meta property="og:title" content="Windows · Lectern">
+<meta property="og:description" content="A test version for Windows 10 and 11: what it does, how to install it, and what it leaves out.">
+<meta property="og:url" content="https://julian-schwabecher.github.io/lectern/guide/windows.html">
+<meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lectern, a lecture recorder and transcriber for the Mac">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../images/icon-256.png">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<!-- Shared frame. Section source: sections/windows.md. Rebuild with python3 tools/build_docs.py -->
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav class="site" aria-label="Site">
+    <a href="../index.html">Website</a>
+    <a href="index.html">Docs</a>
+    <a href="../releases/index.html">Release notes</a>
+    <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+  </nav>
+  <div class="search" role="search">
+    <input id="q" type="search" role="combobox" aria-label="Search the docs" aria-autocomplete="list" aria-expanded="false" aria-controls="results" aria-keyshortcuts="/" placeholder="Search docs" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <kbd class="hint" aria-hidden="true">/</kbd>
+    <div class="results" id="results-box" tabindex="-1" hidden>
+      <div id="results" role="listbox" aria-label="Search results"></div>
+      <p class="r-empty" id="r-empty" hidden></p>
+    </div>
+  </div>
+  <a class="dl" href="../index.html#install">Download</a>
+</header>
+<p class="sr-only" id="search-status" role="status" aria-live="polite"></p>
+<div class="shell">
+  <nav class="side" id="side" aria-label="Docs"><p class="side-label">Docs</p>
+<a href="index.html">Overview</a>
+<p class="side-label">Start</p>
+<a href="install.html">Install</a>
+<a href="first-recording.html">First recording</a>
+<p class="side-label">Use</p>
+<a href="recording.html">Recording</a>
+<a href="classes.html">Classes and word lists</a>
+<a href="schedule.html">Schedule and reminders</a>
+<a href="import.html">Import recordings</a>
+<a href="transcripts.html">Transcripts</a>
+<p class="side-label">Understand</p>
+<a href="pipeline.html">How transcription works</a>
+<a href="privacy.html">Privacy</a>
+<a href="accuracy.html">Accuracy</a>
+<a href="models.html">Models</a>
+<p class="side-label">Reference</p>
+<a href="settings.html">Settings</a>
+<a href="json.html">Transcript JSON</a>
+<a href="format.html">Transcript format</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="uninstall.html">Uninstall</a>
+<a href="platforms.html">iPhone and iPad</a>
+<a href="windows.html" aria-current="page">Windows</a>
+<div class="side-site">
+<p class="side-label">Lectern</p>
+<a href="../index.html">Website</a>
+<a href="../releases/index.html">Release notes</a>
+<a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+<a href="../index.html#install">Download</a>
+</div></nav>
+  <main class="main" id="main">
+    <p class="kicker">Reference · How-to</p>
+<div class="article">
+<h1>Windows</h1>
+<p class="lede">A test version of Lectern for Windows 10 and 11: what it does, how to install it, and what it leaves out.</p>
+<details class="toc-inline"><summary>On this page</summary><a href="#what-it-is">What it is</a>
+<a href="#install">Install</a>
+<a class="sub" href="#windows-warns-about-the-installer">Windows warns about the installer</a>
+<a href="#what-this-version-leaves-out">What this version leaves out</a>
+<a href="#where-things-are">Where things are</a>
+<a href="#uninstall">Uninstall</a></details>
+<p class="note"><strong>This is a test version.</strong> It has no release yet and is not on the download page. Keep a second recording of a lecture you can&#x27;t do without.</p>
+<h2 id="what-it-is">What it is</h2>
+<p>The same idea as on the Mac, with its own window and the same engine behind it. Lectern sits in the corner of the taskbar, records a lecture with one click, writes a draft within minutes, and files it by class. Recording and transcription happen on your PC.</p>
+<p>The Meetings folder has the same layout and files on both, so a Mac and a PC can use one synced folder. Let only one of them transcribe it.</p>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Table: What it is"><table><thead><tr><th scope="col"><span class="sr-only">Item</span></th><th scope="col">Needs</th></tr></thead><tbody><tr><td>Windows</td><td>Windows 11, or Windows 10 version 2004 and later</td></tr><tr><td>Processor</td><td>64-bit, Intel or AMD</td></tr><tr><td>Disk</td><td>about 1 GB for Lectern, about 0.6 GB for the draft&#x27;s model</td></tr><tr><td>Accurate pass</td><td>an NVIDIA graphics card with 4 GB of memory, better 8 GB, and about 10 GB of disk</td></tr></tbody></table></div>
+<p>Without such a card the draft is the transcript, unless another machine or a cloud service makes the accurate pass. See <a href="pipeline.html">How transcription works</a>.</p>
+<h2 id="install">Install</h2>
+<p>There is no download for everyone yet. Until there is, <a href="https://github.com/Julian-Schwabecher/lectern/tree/main/windows#build-the-installer" rel="noopener noreferrer">build the installer</a> from the source, or take it from a run of the <a href="https://github.com/Julian-Schwabecher/lectern/actions/workflows/windows-tests.yml" rel="noopener noreferrer">Windows tests</a>, which needs a GitHub account.</p>
+<ol><li>Open <code>Lectern-Setup</code>. It asks for no administrator password and installs for your account only.</li><li>Windows warns you, because the installer is not signed. The next part says what to do.</li><li>Lectern opens, asks where recordings go, and downloads the model.</li></ol>
+<p>To update, run the newer installer. It closes Lectern first. If a recording is running, it asks, and saves the recording before it goes on.</p>
+<h3 id="windows-warns-about-the-installer">Windows warns about the installer</h3>
+<p>Lectern has no code-signing certificate, so Windows can&#x27;t tell who made it. What you see depends on the PC:</p>
+<ul><li><strong>&quot;Windows protected your PC&quot;</strong> is SmartScreen. Click <strong>More info</strong>, then <strong>Run anyway</strong>. It can come back with each new version, because Windows judges every unsigned file by itself. Your browser may also want you to confirm that it should keep the file.</li><li><strong>A message from Smart App Control</strong> is stricter. That part of Windows 11 is on by itself on many newer PCs. It stops unsigned programs it doesn&#x27;t know, and <a href="https://support.microsoft.com/en-us/windows/smart-app-control-frequently-asked-questions-285ea03d-fa88-4d56-882e-6698afdb7003" rel="noopener noreferrer">Microsoft offers no exception for a single app</a>. This version of Lectern does not run there. Turning Smart App Control off would help, but it protects the whole PC, and some PCs need a reset to turn it on again. We don&#x27;t advise it for the sake of a test version.</li><li><strong>A PC from a school or employer</strong> may refuse unsigned programs altogether. Only its administrators can change that.</li></ul>
+<p>Click <strong>Run anyway</strong> only on an installer from this project&#x27;s own GitHub pages.</p>
+<h2 id="what-this-version-leaves-out">What this version leaves out</h2>
+<p>These are on the Mac and not on Windows:</p>
+<ul><li>Canvas and Google Calendar.</li><li>Reading a timetable from a picture or a PDF. Lectern takes an <code>.ics</code> file, or you type the class times in.</li><li>Changing the menu bar, choosing an app icon, and icons for classes.</li><li>The tour and the demo.</li><li>Taking key clicks out of a recording.</li><li>Updating itself. Lectern for Windows does not look for new versions.</li></ul>
+<p>Some more may be missing in a given build. The <a href="https://github.com/Julian-Schwabecher/lectern/tree/main/windows" rel="noopener noreferrer">list of what is done</a> is kept with the source.</p>
+<h2 id="where-things-are">Where things are</h2>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Table: Where things are"><table><thead><tr><th scope="col">Folder</th><th scope="col">What is in it</th></tr></thead><tbody><tr><td><code>Documents\Lectern</code></td><td>recordings, transcripts and word lists, unless you chose another folder</td></tr><tr><td><code>%LOCALAPPDATA%\Lectern</code></td><td>settings, models, the log, Lectern&#x27;s own Python and ffmpeg, and a recording that was never saved</td></tr><tr><td><code>%LOCALAPPDATA%\Programs\Lectern</code></td><td>the app</td></tr></tbody></table></div>
+<p>Paste a path into the address bar of File Explorer to open it. Lectern leaves any Python you have alone.</p>
+<h2 id="uninstall">Uninstall</h2>
+<p>Open <strong>Settings → Apps → Installed apps</strong>, find Lectern, and choose <strong>Uninstall</strong>. That removes the app, its Python and ffmpeg, the accurate pass&#x27;s tools and its scheduled tasks. It asks whether the speech models and the settings should go too.</p>
+<p>Recordings, transcripts and word lists stay where they are. A recording that was never saved stays too, in <code>%LOCALAPPDATA%\Lectern\Recording</code>. Models of the accurate pass may remain in <code>%USERPROFILE%\.cache\huggingface</code>, which other programs use as well.</p>
+</div>
+    <nav class="pager" aria-label="Previous and next"><a href="platforms.html"><span>Previous</span>iPhone and iPad</a></nav>
+  </main>
+  <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
+<a href="#what-it-is">What it is</a>
+<a href="#install">Install</a>
+<a class="sub" href="#windows-warns-about-the-installer">Windows warns about the installer</a>
+<a href="#what-this-version-leaves-out">What this version leaves out</a>
+<a href="#where-things-are">Where things are</a>
+<a href="#uninstall">Uninstall</a></aside>
+</div>
+<footer class="foot">
+  <p>Lectern documentation</p>
+  <p><a href="../index.html">Website</a> · <a href="../releases/index.html">Release notes</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a> · <a href="https://github.com/Julian-Schwabecher/lectern/issues">Report a problem</a></p>
+</footer>
+<script src="docs.js" data-search="search.js" defer></script>
+</body>
+</html>
