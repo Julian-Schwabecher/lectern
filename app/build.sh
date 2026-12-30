@@ -4,6 +4,7 @@
 # points its launchd agents at that copy.
 #   --login       also start it at every login
 #   --build-only  compile and sign, don't install
+#   --check-signing  build nothing, only see whether the certificate and the provisioning profile fit (app/sign.sh)
 #   --when-idle   if a recording is in progress, wait for it to finish before installing
 # Installing quits the running app, which would end a recording, so without
 # --when-idle the script refuses to install while one is in progress.
@@ -18,6 +19,10 @@ OLD_SUPPORT="$SUPPORT/MeetingRecorder"
 NEW_SUPPORT="$SUPPORT/Lectern"
 OUT="$HERE/build/Lectern.app"
 DEST="$HOME/Applications/Lectern.app"
+
+# Before the long part, not after it.
+"$HERE/sign.sh" --check "$BUNDLE_ID"
+[[ "$MODE" != "--check-signing" ]] || exit 0
 
 rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources/Pipeline" "$OUT/Contents/Frameworks"

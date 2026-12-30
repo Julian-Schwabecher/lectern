@@ -1,0 +1,39 @@
+// What the link to the iPhone and iPad keeps in iCloud, in CloudKit's schema language:
+// https://developer.apple.com/documentation/cloudkit/integrating-a-text-based-schema-into-your-workflow
+// app/NOTARIZING.md says how it gets to Apple. Once it is deployed to Production, nothing here can be renamed, removed or given
+// another type. A field can be added.
+// There is no GRANT: those are about the public database, and without one nobody can use these types there. Everything is in the
+// person's own private database. No field is QUERYABLE, because the link reads the whole zone and never searches.
+DEFINE SCHEMA
+
+    // Written by the iPhone or iPad. It is there until a Mac has the audio.
+    RECORD TYPE Recording (
+        schema      INT64,
+        attempt     INT64,
+        audio       ASSET,
+        size        INT64,
+        fileName    STRING,
+        inboxFolder STRING,
+        slot        STRING,
+        marks       STRING,
+        startedAt   TIMESTAMP,
+        timeZone    STRING,
+        duration    DOUBLE
+    );
+
+    // Written by the Mac that took the recording: how far it is, and its transcript.
+    RECORD TYPE Result (
+        attempt     INT64,
+        state       STRING,
+        transcript  ASSET,
+        path        STRING,
+        message     STRING,
+        updatedAt   TIMESTAMP,
+        mac         STRING
+    );
+
+    // Written by each Mac that has the link on.
+    RECORD TYPE Mac (
+        name        STRING,
+        seenAt      TIMESTAMP
+    );
