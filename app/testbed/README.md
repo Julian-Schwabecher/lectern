@@ -30,6 +30,7 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `feedback` | What Report a problem… hands to the browser: the version, macOS and the Mac, and nothing about a lecture or a person. |
 | `live` | The draft during a recording: every word once, a crash, the lid, a full stop. |
 | `fastpass` | The first draft: turns, subtitles, word lists, import, power settings, and what happens when something breaks. |
+| `intel` | A Mac with an Intel processor: recordings are worked through at night and on power only, by an engine of its own (`fakes/intel` stands in for it), and nothing of that on Apple Silicon. |
 | `questions` | What stays in a lecture transcript when students speak, and how loud the models hear a quiet recording. |
 | `classify` | Which class a recording is filed under: name, folder, time slot, content, Claude. |
 | `privacy` | That nothing is sent to Claude, by any way there is, unless its box is ticked. |

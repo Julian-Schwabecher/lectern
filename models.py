@@ -96,8 +96,9 @@ def macos_major() -> int:
         return 99
 
 
-def activate() -> None:
-    """Read the choice file and the one-run overrides. Safe to call again."""
+def activate(host: str = "") -> None:
+    """Read the choice file and the one-run overrides. Safe to call again. `host` does the accurate pass, when the caller
+    knows of one."""
     global fast_id, accurate_id, running_fast, warnings
     warnings = []
     fast_models, acc_models = _table("fast"), _table("accurate")
@@ -134,7 +135,7 @@ def activate() -> None:
     accurate_id = chosen.get("accurate")
     if onnx_engine():   # the choice can come from a Mac with Apple Silicon, and ASR_MODEL is one of its models
         fast_id = fast_id or load_catalog()["default_fast"]
-        accurate_id = accurate_id if gpu_host() else "off"
+        accurate_id = accurate_id if host or gpu_host() else "off"
     running_fast = None
     if fast_id:
         running_fast, warn = resolve_fast(fast_id)
@@ -376,7 +377,7 @@ def _delete_unreferenced_hf_blobs(hub: Path) -> None:
 def _choice_ids(fast: str | None, accurate: str | None, host: str = "") -> tuple[str, str]:
     cat = load_catalog() or {}
     if fast is None or accurate is None:
-        activate()
+        activate(host)
     fast_id_now = fast or running_fast or os.environ.get("ASR_MODEL") or cat.get("default_fast") or "cohere-nano"
     if fast_id_now not in _table("fast") and (onnx_engine() or fast_id_now not in FAST_DIRS):
         fast_id_now = cat.get("default_fast") or "cohere-nano"
