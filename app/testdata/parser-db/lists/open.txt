@@ -1262,3 +1262,14 @@ MWF 11:00-12:00 18.06 @ ?
 15-112 Lec 1 TR 02:00PM 03:20PM DH 2210
 -----
 TR 14:00-15:20 15-112 @ ?
+=====
+## A last class with a dash on one line
+MATH 101 Calculus
+MWF 9:00 AM - 9:50 AM
+PHYS 110 Mechanics
+TR 11:00 AM - 12:15 PM
+15-112 Programming MWF 1:00 PM - 1:50 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+MWF 13:00-13:50 15-112 @ ?
