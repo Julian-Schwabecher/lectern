@@ -269,7 +269,27 @@ class CohereCUDAModel:
         return out
 
 
+class CohereCPUModel:
+    """A PC without an NVIDIA card: transcribe.cpp reads the model's .gguf file on the processor."""
+
+    def __init__(self):
+        from pathlib import Path
+        import intel_engine
+        self.engine = intel_engine.Gguf(intel_engine.gguf(Path(os.environ["ACCURATE_FOLDER"])), int(os.environ.get("ONNX_THREADS") or 4))
+
+    def transcribe(self, clips, hotwords, penalty=None):
+        if penalty:  # it has no such option, and the same call would loop again
+            return [(None, None)] * len(clips)
+        out = []
+        for clip in clips:
+            text, words, whole = self.engine.read(clip)
+            out.append((text, [{"text": w, "start": a, "end": b} for w, a, b, _ in words] or None) if whole else (None, None))
+        return out
+
+
 def load_accurate_model():
+    if BACKEND == "cpu":
+        return CohereCPUModel()
     if COHERE:
         return CohereCUDAModel() if BACKEND == "cuda" else CohereMLXModel()
     return CUDAModel() if BACKEND == "cuda" else MLXModel()
@@ -848,12 +868,24 @@ def selftest():
     return 1 if problems else 0
 
 
+def sound_of(wav_path):
+    """A 16 kHz mono WAV of 16 bits as numbers from -1 to 1. Lectern's own Python has no soundfile."""
+    import wave
+    import numpy as np
+    with wave.open(wav_path, "rb") as w:
+        assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (SR, 1, 2), f"expected {SR} Hz mono audio of 16 bits, got {w.getparams()}"
+        return np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype("float32") / 32768
+
+
 def main():
-    import soundfile as sf
     wav_path, seg_path, out_path = sys.argv[1:4]
     spec = json.load(open(seg_path))
-    audio, sr = sf.read(wav_path, dtype="float32")
-    assert sr == SR, f"expected {SR} Hz audio, got {sr}"
+    if BACKEND == "cpu":
+        audio = sound_of(wav_path)
+    else:
+        import soundfile as sf
+        audio, sr = sf.read(wav_path, dtype="float32")
+        assert sr == SR, f"expected {SR} Hz audio, got {sr}"
     audio = loud_enough(audio)
 
     model = load_accurate_model()

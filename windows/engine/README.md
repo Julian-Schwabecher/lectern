@@ -1,6 +1,6 @@
 # The engine on Windows
 
-The same Python as on the Mac. What Windows does differently is in `osdep.py`; its speech engine is sherpa-onnx.
+The same Python as on the Mac. What Windows does differently is in `osdep.py`; its speech engines are transcribe.cpp and sherpa-onnx.
 This page is the contract between the app (`Lectern.Core`) and the engine: which commands there are, what they print, and
 which files they leave.
 
@@ -93,11 +93,12 @@ process ended with another code than 0 there is no usable cache: leave it out. T
 `download` also takes the draft model's id by itself: `download --draft v2`. `--fast ID` and `--accurate ID` ask or fetch for another choice than the saved one.
 
     {"gpu": {"name": "NVIDIA GeForce RTX 3060", "memory_gb": 12.0} or null,
-     "fast":     [{"id", "name", "description", "download_bytes", "ready", "fits", "why_not", "selected", "recommended"}],
+     "fast":     [{"id", "name", "description", "download_bytes", "ready", "fits", "why_not", "needs_tools", "selected", "recommended"}],
      "accurate": [the same; the first is "off"]}
 
-`fits` is false when this PC can't run it, and `why_not` says so in a sentence. On a PC without a suitable NVIDIA GPU everything but `off` is
-like that, unless a GPU host is set.
+`fits` is false when this PC can't run it, and `why_not` says so in a sentence. On a PC without a suitable NVIDIA GPU that is so for `cohere2` and
+`cohere-nano`, unless a GPU host is set; `cohere2-cpu` runs on every PC. `needs_tools` says whether the model needs `<support>\venv`
+(`install_accurate.py`). `cohere2-cpu` does not: never install those 3.5 GB for it.
 
 `download --progress` prints one JSON object per line, at most two a second:
 
@@ -120,7 +121,8 @@ Never copy into the Inbox by hand what the preview paired: the pairs would lose 
 
 ## Speech and speaker labels
 
-Both run in `intel_engine.py` (sherpa-onnx on the processor), below normal priority, on as many threads as the processor has cores, 8 at most.
+Both run in `intel_engine.py` on the processor, below normal priority, on as many threads as it has cores, 8 at most: Cohere Nano in
+transcribe.cpp, Parakeet and the speaker labels in sherpa-onnx.
 Drafts are made by day. The live draft takes half of the threads, 4 at most.
 
 Measured on a Ryzen 9 5900X that was busy with other things, with 4 threads:

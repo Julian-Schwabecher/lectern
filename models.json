@@ -190,8 +190,17 @@
     ]
   },
   "windows": {
-    "default_fast": "ultra",
+    "default_fast": "cohere-nano",
     "fast": [
+      {
+        "id": "cohere-nano",
+        "menu": "14 languages, Cohere Nano",
+        "name": "Cohere Transcribe 2.0 Nano",
+        "ram_gb": 1.0,
+        "disk_mb": 528,
+        "for": "any PC",
+        "blurb": "The best draft on any PC, and the one the Mac makes: on 17 real lectures recorded from a student's seat it got 12.2% of the words wrong. English, Arabic, Chinese, French, German, Japanese, and eight more."
+      },
       {
         "id": "ultra",
         "menu": "Parakeet Ultra",
@@ -199,7 +208,7 @@
         "ram_gb": 1.5,
         "disk_mb": 672,
         "for": "Windows",
-        "blurb": "The better one with a distant microphone: on 17 real lectures recorded from a student's seat it got 26.6% of the words wrong, v2 got 32.8%. English and 24 other European languages."
+        "blurb": "English and 24 other European languages. Less exact than Cohere Nano where the microphone is far away."
       },
       {
         "id": "v2",
@@ -208,7 +217,7 @@
         "ram_gb": 1.5,
         "disk_mb": 662,
         "for": "Windows",
-        "blurb": "English only. A little better than Ultra on a clear recording: 3.7% against 4.4% of the words wrong in a lecture with a good microphone."
+        "blurb": "English only. Less exact than Cohere Nano where the microphone is far away."
       }
     ],
     "accurate": [
@@ -231,6 +240,17 @@
         "for": "an NVIDIA card with 8 GB",
         "cuda": "CohereLabs/cohere-transcribe-2.0",
         "blurb": "14 languages. Takes about 5 GB of the graphics card's memory while it runs. On 17 real lectures it got 9.2% of the words wrong."
+      },
+      {
+        "id": "cohere2-cpu",
+        "menu": "Cohere 2.0 on the processor",
+        "name": "Cohere Transcribe 2.0 on the processor",
+        "ram_gb": 2.7,
+        "disk_mb": 2352,
+        "vram_gb": 0,
+        "for": "a PC without an NVIDIA card",
+        "cpu": "handy-computer/cohere-transcribe-2.0-gguf",
+        "blurb": "The model of the standard choice without a graphics card, and just as exact. An hour of lecture keeps the processor busy for 12 minutes or more, at night. On 17 real lectures it got 9.2% of the words wrong."
       },
       {
         "id": "cohere-nano",
