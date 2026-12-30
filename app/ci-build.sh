@@ -43,8 +43,8 @@ if [[ -f "$KEPT" ]]; then
 fi
 
 rm -rf "$HERE/build"
-# What is not in the key can't be read during the build. Homebrew is not in it either.
-RULES='(version 1)(allow default)(deny file-read* (subpath "/opt/homebrew")'
+# What is not in the key can't be read or listed during the build, only seen to be there. Homebrew is not in it either.
+RULES='(version 1)(allow default)(deny file-read-data (subpath "/opt/homebrew")'
 for name in ${(f)"$("$HERE/build.sh" --not-inputs)"}; do
   [[ "$name" == app/build ]] || RULES+="(subpath \"$ROOT/$name\")"
 done
