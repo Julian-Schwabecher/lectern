@@ -55,7 +55,7 @@ def models_dry(box: Box):
 @case("pipeline", "python39")
 def python39(box: Box):
     "Every pipeline module still imports on the system Python, which install checks and self-tests use."
-    modules = ["accurate_worker", "cloud_clients", "import_transfer", "math_latex", "models", "namer", "naming",
-               "notes", "runtime", "slides", "transcribe_meetings"]
+    modules = ["accurate_worker", "cloud_clients", "import_transfer", "intel_engine", "math_latex", "models", "namer",
+               "naming", "notes", "runtime", "slides", "transcribe_meetings"]
     same(box.python(f"import importlib\nout([m for m in {modules!r} if not importlib.import_module(m)])",
                     python="/usr/bin/python3"), [], "modules that did not import")

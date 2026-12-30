@@ -113,7 +113,7 @@ def model_ids(box: Box):
         source = path.read_text()
         named["fast"] += re.findall(r'\b(?:fast|fastModel|"ASR_MODEL")\s*[:=!]=?\s*(?:macos < 14 \? )?"([\w.-]+)"', source)
         named["accurate"] += re.findall(r'\b(?:accurate|accurateModel)\s*[:=!]=?\s*"([\w.-]+)"', source)
-        named["level"] += re.findall(r'levels\.first \{ \$0\.id == "([^"]+)"', source)
+        named["level"] += re.findall(r'levels\.first(?:\(where:)? ?\{ \$0\.id == "([^"]+)"', source)
         named["text"] += re.findall(r'text\?\.first \{ \$0\.id == "([^"]+)"', source)
     for kind, known in (("fast", FAST), ("accurate", ACCURATE), ("level", LEVELS), ("text", TEXT)):
         expect(named[kind], f"no {kind} id found in the app's source; has it moved?")

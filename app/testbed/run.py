@@ -7,7 +7,8 @@
     app/testbed.sh --failed            what failed the last time it ran
     app/testbed.sh --all               also the suites that need the models or the microphone
     app/testbed.sh --coverage          and list the code no case reaches
-    app/testbed.sh --part 1/3          a third of the work, so that three Macs share a run
+    app/testbed.sh --part 1/3          a third of the work, so that several Macs share a run
+    app/testbed.sh --without-linux     leave out what a Linux machine runs in the same run on GitHub
     app/testbed.sh --times <folder>    learn how long each case takes from GitHub's reports
     app/testbed.sh --list
 """
@@ -41,6 +42,7 @@ from bed import CACHE, CASES, RESULTS, RUN, Box, Case, judge, row, running  # no
 OPTIONAL = {"transcribe", "accuracy", "hardware"}
 STATE = RESULTS / "state.json"      # the latest result of every case, across runs
 SUMMARY = RESULTS / "summary.json"  # this run
+ON_LINUX = {"saving"}               # the suites that need neither the app nor macOS
 TIMES = bed.BED / "times.json"      # how many seconds each case takes on GitHub's Macs, see --times
 
 
@@ -132,7 +134,8 @@ def learn_times(folder: Path) -> str:
     """Write times.json anew from every summary.json in a folder: the middle time of each case there is."""
     seen: dict[str, list[int]] = {}
     for path in sorted(folder.rglob("summary.json")):
-        for r in json.loads(path.read_text())["results"]:
+        said = json.loads(path.read_text())
+        for r in said["results"] if said.get("system") != "linux" else []:   # the times are a Mac's
             seen.setdefault(r["id"], []).append(r["ms"])
     known, times = known_times(), {}
     for c in CASES:
@@ -291,7 +294,8 @@ def main() -> int:
     parser.add_argument("--failed", action="store_true", help="rerun what failed the last time it ran")
     parser.add_argument("--known", action="store_true", help="the known bugs")
     parser.add_argument("--list", action="store_true")
-    parser.add_argument("--part", help="1/3 for the first of three Macs that share a run")
+    parser.add_argument("--part", help="1/3 for the first of three machines that share a run")
+    parser.add_argument("--without-linux", action="store_true", help="leave out the cases that a Linux machine runs in the same run on GitHub")
     parser.add_argument("--times", type=Path, metavar="FOLDER", help="write times.json from the reports of GitHub's runs in this folder")
     parser.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 2))
     parser.add_argument("--build", action="store_true", help="build the app first when the code is newer")
@@ -312,6 +316,11 @@ def main() -> int:
         # What failed may be in the suite that no longer loads, so --failed keeps every broken one.
         broken = [r for r in broken if args.failed or r["suite"] in args.targets]
     chosen = select(args, state, {r["suite"] for r in broken})
+    if bed.LINUX:
+        if other := sorted({c.suite for c in chosen} - ON_LINUX):
+            sys.exit(f"On Linux only these suites run: {', '.join(sorted(ON_LINUX))}. Not {', '.join(other)}.")
+    if args.without_linux:
+        chosen = [c for c in chosen if not c.linux]
     if args.part:
         chosen = share(chosen, args.part)
     if args.list:
@@ -331,7 +340,7 @@ def main() -> int:
         print("Nothing to run.")
         return 0
 
-    why = stale_build()
+    why = "" if bed.LINUX else stale_build()
     if why and args.build:
         subprocess.run([str(bed.APP / "build.sh"), "--build-only"], check=True)
     elif why and not (args.stale_ok and RUN.binary.exists()):
@@ -347,8 +356,9 @@ def main() -> int:
     RUN.folder = Path(tempfile.mkdtemp(prefix="lectern-bed-")).resolve()
     RUN.python = args.python or bed.pipeline_python()
     RUN.keep = args.keep
-    RUN.guard = RUN.folder / "guard.sb"
-    RUN.guard.write_text(bed.guard_profile())
+    if not bed.LINUX:
+        RUN.guard = RUN.folder / "guard.sb"
+        RUN.guard.write_text(bed.guard_profile())
     recorder = None
     source = bed.BUILT_APP
     if args.coverage:
@@ -359,13 +369,15 @@ def main() -> int:
         RUN.python, RUN.env = recorder.python, recorder.env
     else:
         bed.compile_python()
-    RUN.binary = bed.clone_app(RUN.folder, source=source)
+    if not bed.LINUX:
+        RUN.binary = bed.clone_app(RUN.folder, source=source)
 
     started = time.monotonic()
-    report, watch = Report(), GuardWatch()
+    report, watch = Report(), None if bed.LINUX else GuardWatch()
     report.add(broken)
     try:
-        watch.connect()
+        if watch:
+            watch.connect()
         batches: dict = {}
         for c in chosen:
             if c.batch:
@@ -388,14 +400,16 @@ def main() -> int:
                         job.cancel()
                     bed.stop_everything()
                     raise
-        report.add([watch.verdict()])
+        if watch:
+            report.add([watch.verdict()])
         if recorder:
             recorder.report()
     finally:
-        watch.close()
-        bed.forget_workers()
+        if watch:
+            watch.close()
+            bed.forget_workers()
         if args.keep:
-            RUN.guard.unlink(missing_ok=True)   # by which the next run would know the folder, and clear it away
+            (RUN.folder / "guard.sb").unlink(missing_ok=True)   # by which the next run would know the folder, and clear it away
             print(f"sandboxes: {RUN.folder}")
         else:
             shutil.rmtree(RUN.folder, ignore_errors=True)
@@ -407,7 +421,7 @@ def finish(rows: list[dict], state: dict, seconds: float) -> int:
     rows.sort(key=lambda r: (r["suite"], r["id"]))
     count = {s: sum(r["status"] == s for r in rows) for s in ("ok", "fail", "known", "skip")}
     now = datetime.now().isoformat(timespec="seconds")
-    summary = {"ok": not count["fail"], "at": now, "seconds": round(seconds, 1), "total": len(rows), **count, "results": rows}
+    summary = {"ok": not count["fail"], "at": now, "system": sys.platform, "seconds": round(seconds, 1), "total": len(rows), **count, "results": rows}
     SUMMARY.write_text(json.dumps(summary, indent=2) + "\n")
     # A run of one suite must not forget what failed in the others, so the latest row of each case is kept.
     known_ids = {c.id for c in CASES}

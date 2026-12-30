@@ -59,7 +59,10 @@ test("backup, restore, and what is removed", async () => {
 
   // Put back for real: everyone gets a new epoch and signs in again.
   const before = await s.all(stays);
+  const { key_check } = await s.ok(stays, "hello");
   await s.put(stays, newId(), 0);
+  // Changed after the backup, so its rev is ahead of the one that comes back
+  assert.equal((await s.put(stays, before[0].id, 1)).rev, 2);
   assert.notEqual((await s.runWithInput("no\n", "restore", join(folder, second))).code, 0);
   assert.equal((await s.all(stays)).length, 6);
   assert.notEqual((await s.runWithInput("replace\n", "restore", join(s.home, "cut.gpg"))).code, 0);
@@ -71,13 +74,18 @@ test("backup, restore, and what is removed", async () => {
   assert.deepEqual(await s.traces(goes.id, goes.email), []);
   const again = await s.signIn(stays.email);
   assert.equal(again.id, stays.id);
-  const { epoch } = await s.ok(again, "hello");
+  const { epoch, key_check: sameCheck } = await s.ok(again, "hello");
+  assert.equal(sameCheck, key_check);
   assert.notEqual(epoch, stays.epoch);
   again.epoch = epoch;
   const restoredRecords = await s.all(again);
   assert.deepEqual(restoredRecords, before);
   assert.equal(JSON.stringify(restoredRecords), JSON.stringify(before));
   assert.equal((await s.put(again, newId(), 0)).seq, 6);
+  // A record has the rev it had in the backup, and goes on from there.
+  assert.equal(restoredRecords[0].rev, 1);
+  assert.deepEqual(await s.put(again, before[0].id, 2), { status: "conflict", rev: 1, seq: 1 });
+  assert.deepEqual(await s.put(again, before[0].id, 1), { status: "saved", rev: 2, seq: 7 });
   // The barriers came back too.
   await assert.rejects(s.sql("set role authenticated; select * from lectern.record"), /permission denied/);
   await assert.rejects(s.sql("set role anon; select public.hello()"), /permission denied/);

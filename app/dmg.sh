@@ -3,6 +3,7 @@
 #   app/dmg.sh 0.0.15
 # Writes app/build/Lectern-$VERSION.dmg and app/build/Lectern.dmg.
 # Build first: app/build.sh --build-only
+# LECTERN_ARCH=x86_64 takes the version for Intel Macs, and writes Lectern-Intel-$VERSION.dmg and Lectern-Intel.dmg.
 # With LECTERN_SIGN_IDENTITY the image is signed and notarized as well, and the app in it has to be stapled already.
 #   --continue   keep an image that Apple has already, and only finish it, if it holds the app that is built now
 set -euo pipefail
@@ -17,17 +18,21 @@ IDENTITY="${LECTERN_SIGN_IDENTITY:--}"
 if [[ -z "$VERSION" ]]; then
   VERSION="$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$HERE/Info.plist")"
 fi
-APP="$HERE/build/Lectern.app"
+ARCH="${LECTERN_ARCH:-$([[ "$(/usr/sbin/sysctl -in sysctl.proc_translated)" == 1 ]] && echo arm64 || uname -m)}"
+INTEL=""
+if [[ "$ARCH" == x86_64 ]]; then INTEL=1; fi
+APP="$HERE/build/${INTEL:+intel/}Lectern.app"
+NAME="Lectern${INTEL:+-Intel}"
 if [[ ! -d "$APP" ]]; then
   echo "Build Lectern.app first: app/build.sh --build-only" >&2
   exit 1
 fi
-if [[ ! -x "$APP/Contents/MacOS/fluidaudiocli" ]]; then
+if [[ -z "$INTEL" && ! -x "$APP/Contents/MacOS/fluidaudiocli" ]]; then
   echo "Lectern.app is missing fluidaudiocli. Run install-agents.sh, then build again." >&2
   exit 1
 fi
 # Only the patched one says when it could not read a piece. Without that, lost words pass for silence.
-if ! grep -q 'serve failed for' "$APP/Contents/MacOS/fluidaudiocli"; then
+if [[ -z "$INTEL" ]] && ! grep -q 'serve failed for' "$APP/Contents/MacOS/fluidaudiocli"; then
   echo "The fluidaudiocli in Lectern.app lacks patches/fluidaudio-cohere-serve.patch. Delete vendor/FluidAudio/.build/release/fluidaudiocli, then build again. If that says the patch did not apply, FluidAudio has changed and the patch has to follow." >&2
   exit 1
 fi
@@ -43,9 +48,9 @@ if [[ "$IDENTITY" != "-" ]]; then
 fi
 
 STAGE="$(mktemp -d)"
-DMG_RW="$HERE/build/Lectern-$VERSION.rw.dmg"
-DMG="$HERE/build/Lectern-$VERSION.dmg"
-STABLE="$HERE/build/Lectern.dmg"
+DMG_RW="$HERE/build/$NAME-$VERSION.rw.dmg"
+DMG="$HERE/build/$NAME-$VERSION.dmg"
+STABLE="$HERE/build/$NAME.dmg"
 cleanup() { rm -rf "$STAGE" "$DMG_RW"; }
 trap cleanup EXIT
 

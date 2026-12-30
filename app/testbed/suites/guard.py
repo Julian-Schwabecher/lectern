@@ -1,13 +1,14 @@
 """The bed's promise that a run leaves this Mac alone. If these fail, no other result can be trusted."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-from bed import REAL_HOME, REAL_SUPPORT, RESULTS, Box, Case, case, checked, expect, judge, load_json, row, same, Skip, Stuck
+from bed import REAL_HOME, REAL_SUPPORT, REPO, RESULTS, Box, Case, case, checked, expect, judge, load_json, row, same, Skip, Stuck
 
 
 @case("guard", "real-home-is-read-only")
@@ -138,6 +139,19 @@ def parts(box: Box):
         except SystemExit:
             continue
         raise AssertionError(f"--part {wrong} was accepted")
+
+
+@case("guard", "linux-cases")
+def linux_cases(box: Box):
+    "What the Macs leave to Linux on GitHub is in a suite that runs there, and the workflow runs each of those suites."
+    import run
+    left = {c.suite for c in run.CASES if c.linux}
+    same((bool(left), sorted(left - run.ON_LINUX)), (True, []), "suites with such cases that do not run on Linux")
+    text = (REPO / ".github/workflows/mac-tests.yml").read_text()
+    ran = re.search(r"run\.py (.+?) --part", text)
+    jobs = re.split(r"^  (?=\w+:$)", text, flags=re.M)
+    same([j.split(":")[0] for j in jobs if "| tee \"$REPORTS" in j and "shell: bash -eo pipefail" not in j], [], "jobs that are green when their tests fail")
+    same(sorted(ran[1].split()) if ran else None, sorted(run.ON_LINUX), "the suites that the workflow runs on Linux")
 
 
 @case("guard", "odd-sandbox")

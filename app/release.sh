@@ -1,19 +1,21 @@
 #!/bin/zsh
-# Build a Lectern release zip and DMG, have Apple notarize them, sign the zip with the Sparkle key in the login
-# keychain, and add it to docs/appcast.xml. Write the notes first in docs/releases/<version>.md.
+# Build a Lectern release zip and DMG, for Apple Silicon and for Intel Macs, have Apple notarize them, sign the zips with
+# the Sparkle key in the login keychain, and add each to its own feed: docs/appcast.xml and docs/appcast-intel.xml. Write the notes first in docs/releases/<version>.md.
 #   app/release.sh 0.0.12 11
 # LECTERN_SIGN_IDENTITY names the Developer ID Application identity, LECTERN_NOTARY_PROFILE the notarytool profile.
 # LECTERN_PROVISIONING_PROFILE is the path of the Developer ID provisioning profile. Without it the release has no link to the iPhone and iPad.
 # app/NOTARIZING.md says how to get all three.
 #   --continue        go on with the app that is built, after Apple took too long: no new build, no second upload
 #   --not-notarized   a release with the ad-hoc signature, for as long as there is no Developer ID
+# LECTERN_RELEASE_ARCHS="arm64" makes only the one for Apple Silicon, "x86_64" only the one for Intel Macs. Then it has to be
+# set for --continue too.
 # Then, in this order, so that the feed never names a file that is not there:
-#   1. Commit app/Info.plist, docs/appcast.xml and docs/releases. Push the commit to the branch mac-tests/<version>,
-#      not to main, and wait for the Mac tests: a push to another branch starts none.
+#   1. Commit app/Info.plist, docs/appcast.xml, docs/appcast-intel.xml and docs/releases. Push the commit to the branch
+#      mac-tests/<version>, not to main, and wait for the Mac tests: a push to another branch starts none.
 #   2. Publish the files, with the tag on that commit (without --target it lands on the main of before):
-#        gh release create "v$VERSION" "app/build/Lectern-$VERSION.zip" "app/build/Lectern-$VERSION.dmg" "app/build/Lectern.dmg" --target "$(git rev-parse HEAD)" --title "Lectern $VERSION" --notes-file "docs/releases/$VERSION.md"
+#        gh release create "v$VERSION" "app/build/Lectern-$VERSION.zip" "app/build/Lectern-$VERSION.dmg" "app/build/Lectern.dmg" "app/build/Lectern-Intel-$VERSION.zip" "app/build/Lectern-Intel-$VERSION.dmg" "app/build/Lectern-Intel.dmg" --target "$(git rev-parse HEAD)" --title "Lectern $VERSION" --notes-file "docs/releases/$VERSION.md"
 #      Add --draft for the first notarized release, and test it as app/NOTARIZING.md says before step 3.
-#   3. Push the same commit to main. GitHub Pages then serves the new feed.
+#   3. Push the same commit to main. GitHub Pages then serves the new feeds.
 # GitHub lists same-day releases by version, so each new short version must be
 # greater than the last published one.
 set -euo pipefail
@@ -33,6 +35,17 @@ if [[ -z "$VERSION" || -z "$BUILD" || $# -gt 2 ]]; then
   exit 1
 fi
 
+# Both versions have the same bundle ID and the same Sparkle key, so a zip in the wrong feed would be installed.
+typeset -A APPS NAMES FEEDS
+APPS=(arm64 "$HERE/build/Lectern.app" x86_64 "$HERE/build/intel/Lectern.app")
+NAMES=(arm64 Lectern x86_64 Lectern-Intel)
+FEEDS=(arm64 appcast.xml x86_64 appcast-intel.xml)
+SITE="https://julian-schwabecher.github.io/lectern"
+ARCHS=(${=LECTERN_RELEASE_ARCHS:-arm64 x86_64})
+for arch in $ARCHS; do
+  [[ -n "${APPS[$arch]:-}" ]] || { echo "LECTERN_RELEASE_ARCHS is arm64, x86_64 or both, not $arch." >&2; exit 1; }
+done
+
 NOTES_MD="$ROOT/docs/releases/$VERSION.md"
 if [[ ! -f "$NOTES_MD" ]]; then
   echo "Write the release notes first: docs/releases/$VERSION.md" >&2
@@ -40,7 +53,8 @@ if [[ ! -f "$NOTES_MD" ]]; then
 fi
 
 # The notes, the version and the build number are looked at before any file changes.
-python3 - "$NOTES_MD" "$ROOT/docs/appcast.xml" "$VERSION" "$BUILD" << 'PY'
+for arch in $ARCHS; do
+python3 - "$NOTES_MD" "$ROOT/docs/${FEEDS[$arch]}" "$VERSION" "$BUILD" << 'PY'
 import re
 import sys
 from pathlib import Path
@@ -62,13 +76,13 @@ def numbers(version):
 listed = re.findall(r"<sparkle:version>(\d+)</sparkle:version>\s*<sparkle:shortVersionString>([\d.]+)<", Path(feed).read_text(encoding="utf-8"))
 for old_build, old in listed:
     if int(build) == int(old_build) or numbers(version) == numbers(old):
-        raise SystemExit(f"appcast already lists build {old_build} ({old}). If it is not published yet, take its item out of docs/appcast.xml and run this again.")
+        raise SystemExit(f"{Path(feed).name} already lists build {old_build} ({old}). If it is not published yet, take its item out of docs/{Path(feed).name} and run this again.")
     if int(build) < int(old_build) or numbers(version) < numbers(old):
         raise SystemExit(f"{version} ({build}) is not newer than {old} ({old_build}), so no Lectern would install it")
 PY
+done
 
 # So are the certificate, the login at Apple and the Sparkle key: the build takes long, and a release can't do without them.
-APP="$HERE/build/Lectern.app"
 if [[ -n "$NOTARIZE" ]]; then
   IDENTITY="${LECTERN_SIGN_IDENTITY:-}"
   if [[ -z "$IDENTITY" || "$IDENTITY" == "-" ]]; then
@@ -115,22 +129,27 @@ elif ! security find-generic-password -a lectern -s https://sparkle-project.org 
   exit 1
 fi
 if [[ -n "$CONTINUE" ]]; then
+  for arch in $ARCHS; do
+  APP="${APPS[$arch]}"
   BUILT="$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist" 2>/dev/null) ($(/usr/bin/plutil -extract CFBundleVersion raw "$APP/Contents/Info.plist" 2>/dev/null))" || BUILT="missing"
   if [[ "$BUILT" != "$VERSION ($BUILD)" ]]; then
-    echo "There is nothing to continue: app/build/Lectern.app is $BUILT, not $VERSION ($BUILD). Run this without --continue." >&2
+    echo "There is nothing to continue: ${APP#$ROOT/} is $BUILT, not $VERSION ($BUILD). Run this without --continue." >&2
     exit 1
   fi
+  done
 fi
 
-DMG="$HERE/build/Lectern-$VERSION.dmg"
-FEED_BEFORE=""
-# Whatever stops the release, the feed is as it was.
+FEEDS_BEFORE=""
+# Whatever stops the release, both feeds are as they were.
 stopped() {
-  local code=$?
+  local code=$? arch with_apple=""
   [[ $code -ne 0 ]] || return 0
-  [[ -z "$FEED_BEFORE" ]] || cp "$FEED_BEFORE" "$ROOT/docs/appcast.xml"
-  if [[ $code -ne 65 && -n "$NOTARIZE" && -f "$APP.submission" ]]; then   # 65: Apple refused it, so it needs a new build
-    echo "The release is not finished, and docs/appcast.xml is as it was. To go on without a new build: app/release.sh --continue $VERSION $BUILD" >&2
+  for arch in $ARCHS; do
+    [[ -z "$FEEDS_BEFORE" ]] || cp "$FEEDS_BEFORE/${FEEDS[$arch]}" "$ROOT/docs/${FEEDS[$arch]}"
+    [[ ! -f "${APPS[$arch]}.submission" ]] || with_apple=1
+  done
+  if [[ $code -ne 65 && -n "$NOTARIZE" && -n "$with_apple" ]]; then   # 65: Apple refused it, so it needs a new build
+    echo "The release is not finished, and the update feeds are as they were. To go on without a new build: app/release.sh --continue $VERSION $BUILD" >&2
   fi
 }
 trap stopped EXIT
@@ -141,8 +160,28 @@ trap 'exit 143' TERM
 /usr/bin/plutil -replace CFBundleVersion -string "$BUILD" "$HERE/Info.plist"
 
 if [[ -z "$CONTINUE" ]]; then
-  rm -f "$APP.submission" "$DMG.submission"
-  "$HERE/build.sh" --build-only
+  for arch in $ARCHS; do
+    rm -f "${APPS[$arch]}.submission" "$HERE/build/${NAMES[$arch]}-$VERSION.dmg.submission"
+    LECTERN_ARCH="$arch" "$HERE/build.sh" --build-only
+  done
+fi
+
+# What Gatekeeper on another Mac will say. "accepted" alone is also the answer where Gatekeeper is off.
+gatekeeper() {
+  local said
+  said="$(spctl "$@" 2>&1)" && [[ "$said" == *"source=Notarized Developer ID"* ]] && return 0
+  print -r -- "$said" >&2
+  echo "Gatekeeper does not take ${@[-1]:t} as notarized." >&2
+  return 1
+}
+
+typeset -A SIGNATURES
+for arch in $ARCHS; do
+APP="${APPS[$arch]}"
+NAME="${NAMES[$arch]}"
+if [[ "$(/usr/bin/plutil -extract SUFeedURL raw "$APP/Contents/Info.plist")" != "$SITE/${FEEDS[$arch]}" ]]; then
+  echo "${APP#$ROOT/} does not get its updates from ${FEEDS[$arch]}, so it is not the version for $arch." >&2
+  exit 1
 fi
 if [[ -n "$NOTARIZE" ]]; then
   "$HERE/check-signature.sh" "$APP"
@@ -156,20 +195,12 @@ if [[ -n "$NOTARIZE" ]]; then
 fi
 
 # From here on the app has its ticket, so the zip and the disk image hold it too. Nothing may change the app any more.
-ZIP="$HERE/build/Lectern-$VERSION.zip"
+ZIP="$HERE/build/$NAME-$VERSION.zip"
+DMG="$HERE/build/$NAME-$VERSION.dmg"
 rm -f "$ZIP"
 # ditto keeps the symlinks inside Sparkle.framework. A zip that follows them breaks the signature.
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
-"$HERE/dmg.sh" ${CONTINUE:+--continue} "$VERSION"
-
-# What Gatekeeper on another Mac will say. "accepted" alone is also the answer where Gatekeeper is off.
-gatekeeper() {
-  local said
-  said="$(spctl "$@" 2>&1)" && [[ "$said" == *"source=Notarized Developer ID"* ]] && return 0
-  print -r -- "$said" >&2
-  echo "Gatekeeper does not take ${@[-1]:t} as notarized." >&2
-  return 1
-}
+LECTERN_ARCH="$arch" "$HERE/dmg.sh" ${CONTINUE:+--continue} "$VERSION"
 if [[ -n "$NOTARIZE" ]]; then
   gatekeeper -a -vvv -t exec "$APP"
   gatekeeper -a -t open --context context:primary-signature -v "$DMG"
@@ -184,19 +215,25 @@ if [[ ! -x "$SIGN" ]]; then
 fi
 # On a Mac without the key in its keychain, SPARKLE_KEY_FILE names a file that holds it.
 if [[ -n "${SPARKLE_KEY_FILE:-}" ]]; then
-  SIGNATURE="$("$SIGN" --ed-key-file "$SPARKLE_KEY_FILE" -p "$ZIP")"
+  SIGNATURES[$arch]="$("$SIGN" --ed-key-file "$SPARKLE_KEY_FILE" -p "$ZIP")"
 else
-  SIGNATURE="$("$SIGN" --account lectern -p "$ZIP")"
+  SIGNATURES[$arch]="$("$SIGN" --account lectern -p "$ZIP")"
 fi
-LENGTH="$(stat -f %z "$ZIP")"
-DATE="$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
-URL="https://github.com/Julian-Schwabecher/lectern/releases/download/v$VERSION/Lectern-$VERSION.zip"
-NOTES_URL="https://julian-schwabecher.github.io/lectern/releases/$VERSION.html"
-FULL_NOTES_URL="https://julian-schwabecher.github.io/lectern/releases/"
+done
 
-cp "$ROOT/docs/appcast.xml" "$HERE/build/appcast.before.xml"
-FEED_BEFORE="$HERE/build/appcast.before.xml"
-python3 - "$ROOT/docs/appcast.xml" "$VERSION" "$BUILD" "$DATE" "$URL" "$SIGNATURE" "$LENGTH" \
+# Only now, with every file made and signed, are the feeds written.
+DATE="$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')"
+NOTES_URL="$SITE/releases/$VERSION.html"
+FULL_NOTES_URL="$SITE/releases/"
+
+mkdir -p "$HERE/build/feeds.before"
+for arch in $ARCHS; do cp "$ROOT/docs/${FEEDS[$arch]}" "$HERE/build/feeds.before/"; done
+FEEDS_BEFORE="$HERE/build/feeds.before"
+for arch in $ARCHS; do
+ZIP="$HERE/build/${NAMES[$arch]}-$VERSION.zip"
+URL="https://github.com/Julian-Schwabecher/lectern/releases/download/v$VERSION/${ZIP:t}"
+LENGTH="$(stat -f %z "$ZIP")"
+python3 - "$ROOT/docs/${FEEDS[$arch]}" "$VERSION" "$BUILD" "$DATE" "$URL" "${SIGNATURES[$arch]}" "$LENGTH" \
   "$NOTES_MD" "$NOTES_URL" "$FULL_NOTES_URL" << 'PY'
 import sys
 from pathlib import Path
@@ -223,16 +260,17 @@ item = f"""    <item>
 """
 needle = "  </channel>"
 if needle not in text:
-    raise SystemExit("appcast.xml has no channel close tag")
+    raise SystemExit(f"{path} has no channel close tag")
 Path(path).write_text(text.replace(needle, item + needle, 1), encoding="utf-8")
 print(f"signed {url}")
-print(f"appcast updated for {version} ({build})")
+print(f"{Path(path).name} updated for {version} ({build})")
 print(f"release notes {notes_url}")
 PY
+done
 
 # docs/releases/<version>.html and the list of releases, from the notes and the dates in the feed. To build them
 # all again, run python3 tools/build_releases.py alone. The feed must not name a page that is not there.
 if ! python3 "$ROOT/tools/build_releases.py" || [[ ! -f "$ROOT/docs/releases/$VERSION.html" ]]; then
-  echo "The page docs/releases/$VERSION.html could not be built, so docs/appcast.xml is as it was. Repair that and run this again." >&2
+  echo "The page docs/releases/$VERSION.html could not be built, so the update feeds are as they were. Repair that and run this again." >&2
   exit 1
 fi

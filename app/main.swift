@@ -623,10 +623,28 @@ struct ModelCatalog: Decodable {
     let accurate: [ModelOption]
     let levels: [HardwareLevel]
     let text: [ModelOption]?
+    /// The models of an Intel Mac, which has another engine and one pass.
+    var intel: IntelModels? = nil
     enum CodingKeys: String, CodingKey {
         case defaultFast = "default_fast"
         case defaultAccurate = "default_accurate"
-        case fast, accurate, levels, text
+        case fast, accurate, levels, text, intel
+    }
+
+    struct IntelModels: Decodable {
+        let defaultFast: String
+        let fast: [ModelOption]
+        enum CodingKeys: String, CodingKey {
+            case defaultFast = "default_fast"
+            case fast
+        }
+    }
+
+    /// What an Intel Mac can choose from. The accurate models are then only for a GPU host, and no size of Mac has one.
+    func forIntel(host: String) -> ModelCatalog {
+        let models = intel?.fast ?? fast.filter { ["cohere-nano", "v2"].contains($0.id) }
+        return ModelCatalog(defaultFast: intel?.defaultFast ?? defaultFast, defaultAccurate: host.isEmpty ? "off" : defaultAccurate,
+                            fast: models, accurate: accurate, levels: levels.filter { $0.memoryGB == nil }, text: text, intel: intel)
     }
 }
 
@@ -642,7 +660,8 @@ func modelChoiceURL() -> URL {
 
 func loadModelCatalog() -> ModelCatalog? {
     guard let data = try? Data(contentsOf: modelCatalogURL()) else { return nil }
-    return try? JSONDecoder().decode(ModelCatalog.self, from: data)
+    let catalog = try? JSONDecoder().decode(ModelCatalog.self, from: data)
+    return intelMac ? catalog?.forIntel(host: accurateHost()) : catalog
 }
 
 func machineMemoryGB() -> Int {
@@ -698,6 +717,8 @@ func savedModelChoice() -> (fast: String, accurate: String, level: String?)? {
     guard let data = try? Data(contentsOf: modelChoiceURL()),
           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let fast = obj["fast"] as? String, let accurate = obj["accurate"] as? String else { return nil }
+    // An older choice can name a model or a pass that an Intel Mac doesn't have.
+    if intelMac { return (listedDraftModel(fast), accurateHost().isEmpty ? "off" : accurate, nil) }
     return (fast, accurate, obj["level"] as? String)
 }
 
@@ -1050,12 +1071,18 @@ struct RecommendedPair {
 func recommendedPair(_ catalog: ModelCatalog, host: String = accurateHost(), gb: Int = machineMemoryGB()) -> RecommendedPair {
     let macos = machineMacOSMajor()
     if !host.isEmpty {
-        let level = catalog.levels.first { $0.id == "gpu8" } ?? catalog.levels[0]
+        guard let level = catalog.levels.first(where: { $0.id == "gpu8" }) ?? catalog.levels.first else {
+            return RecommendedPair(fast: catalog.defaultFast, accurate: catalog.defaultAccurate, level: "", reason: "")
+        }
         let fast = macos < 14 ? "v2" : level.fast
         return RecommendedPair(
             fast: fast, accurate: level.accurate, level: level.id,
             reason: "The accurate pass runs on \(host). Cohere Transcribe 2.0 is the default on a GPU with 8 GB; Nano if that GPU has 4 GB."
         )
+    }
+    if intelMac {
+        return RecommendedPair(fast: catalog.defaultFast, accurate: "off", level: "",
+                               reason: "An Intel Mac makes one transcript, at night. By day it only records.")
     }
     let levelId = thisMacLevelId(catalog.levels, gb: gb) ?? (gb >= 16 ? "16" : "8")
     let level = catalog.levels.first { $0.id == levelId } ?? catalog.levels[0]
@@ -1390,6 +1417,15 @@ func diskIsConnected(_ dir: URL) -> Bool {
     return parts.count < 3 || parts[1] != "Volumes" || FileManager.default.fileExists(atPath: "/Volumes/\(parts[2])")
 }
 
+/// The watchdog waits a day before it speaks of a recording in the Inbox. An Intel Mac's page says it the morning after, and
+/// what that Mac needs.
+func nightHealth(_ health: [String], _ inbox: [PipelineStatus.Waiting], night: Night = .saved(), now: Date = Date(),
+                 wakes: Bool = loadSetup()?.overnight == "wake") -> [String] {
+    let late = inbox.filter { $0.when.map { night.missed($0, now) } == true }.count
+    guard let line = night.missedLine(late, wakes: wakes) else { return health }
+    return health.filter { $0 != "All good." && !$0.contains("waited in Meetings/Inbox") } + [line]
+}
+
 func readPipelineStatus() -> PipelineStatus {
     var s = PipelineStatus()
     s.health = watchdogLines()
@@ -1402,6 +1438,7 @@ func readPipelineStatus() -> PipelineStatus {
     }
     if let now = inboxRecordings(known: s.inboxItems) { s.inboxItems = now }
     s.inbox = s.inboxItems.count
+    if intelMac { s.health = nightHealth(s.health, s.inboxItems) }
     s.failed = failedRecordings()
     let ran = cachesDir.appendingPathComponent("meeting-transcriber-nightly.ran")
     s.lastRun = (try? FileManager.default.attributesOfItem(atPath: ran.path))?[.modificationDate] as? Date
@@ -1480,8 +1517,15 @@ func draftModelFolder(_ id: String) -> String {
     }
 }
 
+/// The model an Intel Mac uses: `id`, or its usual one when `id` is a model of the other kind of Mac.
+func listedDraftModel(_ id: String) -> String {
+    guard let catalog = loadModelCatalog(), !catalog.fast.contains(where: { $0.id == id }) else { return id }
+    return catalog.defaultFast
+}
+
 /// The draft that actually downloads on this Mac. Redux needs macOS 15; Cohere Nano needs 14.
 func resolvedDraftModelId(_ id: String) -> String {
+    if intelMac { return listedDraftModel(id) }
     guard let option = loadModelCatalog()?.fast.first(where: { $0.id == id }),
           let need = option.minMacOS, machineMacOSMajor() < need else { return id }
     return id == "redux" ? "v3" : "v2"
@@ -1525,10 +1569,21 @@ func pipelinePython() -> String? {
 /// Said by a tool that was asked for before the private Python is here.
 let noPythonYet = "Lectern's Python is missing. Lectern downloads it after it opens, which takes a few minutes and needs the network."
 
+/// On an Intel Mac the speech engine is part of it. install-runtime.sh puts that there last, so without it the installer
+/// was cut off, or is an older one.
 func runtimeReady() -> Bool {
-    FileManager.default.isExecutableFile(atPath: runtimePython())
-        && FileManager.default.isExecutableFile(atPath: runtimeDir().appendingPathComponent("bin/ffmpeg").path)
-        && FileManager.default.isExecutableFile(atPath: runtimeDir().appendingPathComponent("bin/ffprobe").path)
+    (!intelMac || (try? runtimeDir().appendingPathComponent("python/lib/python3.12/site-packages/sherpa_onnx").resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true)
+        && runsHere(runtimePython())
+        && runsHere(runtimeDir().appendingPathComponent("bin/ffmpeg").path)
+        && runsHere(runtimeDir().appendingPathComponent("bin/ffprobe").path)
+}
+
+/// A program, and not one for the other kind of Mac: those stay when Lectern is moved to a new Mac, or its version for Intel
+/// Macs is replaced. install-runtime.sh reads the same and replaces them.
+func runsHere(_ path: String) -> Bool {
+    guard FileManager.default.isExecutableFile(atPath: path) else { return false }
+    let head = (try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)).read(upToCount: 8)).map { [UInt8]($0) } ?? []
+    return head != [0xcf, 0xfa, 0xed, 0xfe, intelMac ? 0x0c : 0x07, 0, 0, 1]
 }
 
 func pipelinePATH() -> String {
@@ -1555,7 +1610,7 @@ func lockHeld(_ path: String) -> Bool {
     let fd = open(path, O_RDONLY)
     if fd < 0 { return false }
     defer { close(fd) }
-    return flock(fd, LOCK_EX | LOCK_NB) != 0
+    return flock(fd, LOCK_SH | LOCK_NB) != 0   // the account shares it while it writes a lecture, and is no pass
 }
 
 /// The nightly accurate pass holds this while it runs, including a run launchd started.
@@ -1785,7 +1840,12 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
     if envVars.isEmpty { envVars = defaults }
     for (k, v) in defaults where envVars[k] == nil { envVars[k] = v }
     envVars["PATH"] = pipelinePATH()
-    envVars["FLUIDAUDIO_BIN"] = fluidBinary()
+    envVars["FLUIDAUDIO_BIN"] = intelMac ? nil : fluidBinary()   // an Intel Mac has another engine
+    if intelMac, suffix == "meeting-transcriber" {   // also over what an older file says: by day this Mac only records
+        envVars["TRANSCRIBE_WHEN"] = "overnight"
+        envVars["ONLY_ON_AC"] = "1"
+    }
+    envVars["LECTERN_INTEL"] = intelMac ? "1" : nil   // for Python, and for comeFromIntel()
     envVars["VENV_PYTHON"] = venvPython()
     envVars["FFMPEG"] = ffmpegBinary()
     envVars["FFPROBE"] = runtimeTool("ffprobe", fallbacks: ["/opt/homebrew/bin/ffprobe", "/usr/local/bin/ffprobe", "/usr/bin/ffprobe"])
@@ -1805,7 +1865,7 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
         root["WatchPaths"] = [inbox]
         root["RunAtLoad"] = true
     }
-    let tracked = ["PATH": envVars["PATH"]!, "FLUIDAUDIO_BIN": envVars["FLUIDAUDIO_BIN"]!,
+    let tracked = ["PATH": envVars["PATH"]!, "FLUIDAUDIO_BIN": envVars["FLUIDAUDIO_BIN"], "LECTERN_INTEL": envVars["LECTERN_INTEL"],
                    "VENV_PYTHON": envVars["VENV_PYTHON"]!, "FFMPEG": envVars["FFMPEG"]!,
                    "FFPROBE": envVars["FFPROBE"]!, "LECTERN_SUPPORT": envVars["LECTERN_SUPPORT"]!]
     let unchanged: Bool = {
@@ -1814,6 +1874,7 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
               (old["StartCalendarInterval"] as? [String: Int]) == nightlyWakeTime else { return false }
         let have = stringEnv(old["EnvironmentVariables"])
         if tracked.contains(where: { have[$0.key] != $0.value }) { return false }
+        if intelMac, ["TRANSCRIBE_WHEN", "ONLY_ON_AC"].contains(where: { have[$0] != envVars[$0] }) { return false }
         if watch { return (old["WatchPaths"] as? [String]) == [inbox] }
         return true
     }()
@@ -1962,7 +2023,7 @@ func refreshPipelineAgents() -> [String] {
     let busy = installPipelineAgents(py, meetings)
     installWatchdog()
     var notes: [String] = []
-    if !FileManager.default.isExecutableFile(atPath: fluidBinary()) {
+    if !intelMac, !FileManager.default.isExecutableFile(atPath: fluidBinary()) {
         notes.append("The draft model is missing from the Lectern app.")
     }
     if busy {
@@ -1996,6 +2057,50 @@ private func askForNightlyWake(_ on: Bool, _ done: @escaping (String) -> Void) {
         let problem = setNightlyWake(on)
         DispatchQueue.main.async { done(problem) }
     }
+}
+
+/// The version for Intel Macs was here before this one, on this Mac or on the one it was set up from. Its answers would keep
+/// a Mac with Apple Silicon to one transcript a night, so the time and the models become what a new install gets. Its mark is
+/// in setup.json, which can be there before any job, and in the job, which goes last: being quit halfway changes nothing.
+func comeFromIntel() {
+    let job = "meeting-transcriber", night = "meeting-transcriber.nightly"
+    guard !intelMac else { return }
+    let inJob = launchAgentEnv(job, "LECTERN_INTEL") == "1"
+    var setup = loadSetup()
+    // Once: a choice made here since then stays, also while the job still has its mark.
+    if setup?.intel ?? inJob, let catalog = loadModelCatalog() {
+        let chosen = savedModelChoice()   // Settings → Models can have changed the pair since setup.json was written
+        let host = accurateHost().isEmpty ? setup?.host ?? "" : accurateHost()
+        let pair = recommendedPair(catalog, host: host)
+        let kept = host.isEmpty ? nil : [chosen?.accurate, setup?.accurateModel].compactMap { $0 }.first { !$0.isEmpty }   // that machine's model was a choice
+        let accurate = kept ?? pair.accurate, level = accurate == pair.accurate ? pair.level : ""
+        if chosen != nil || setup?.completed == true { writeModelChoice(fast: pair.fast, accurate: accurate, level: level.isEmpty ? nil : level) }
+        if var s = setup {
+            // Questions that are still open recommend what fits this Mac.
+            (s.fastModel, s.accurateModel, s.modelLevel) = s.completed ? (pair.fast, accurate, level) : ("", kept ?? "", "")
+            (s.when, s.host, s.intel) = ("soon", host, false)
+            writeSetup(s)
+            setup = s
+        }
+    }
+    // A new job ends the one at work. toolsArrived() comes back: the tools wait for that transcript as well.
+    guard inJob, !lockHeld(cachesDir.appendingPathComponent("meeting-transcriber.lock").path), !lockHeld(nightlyLockPath()) else { return }
+    let now = pipelineChoices(setup ?? Setup())
+    _ = patchLaunchAgent(night, updates: [:], removing: ["LECTERN_INTEL"], inbox: nil)
+    _ = patchLaunchAgent(job, updates: ["TRANSCRIBE_WHEN": now.transcribeWhen, "ONLY_ON_AC": now.onlyOnAC], removing: ["LECTERN_INTEL"], inbox: nil)
+}
+
+/// The Intel version on a Mac with Apple Silicon: say once that there is another one.
+private func offerOtherVersion() {
+    guard let notice = otherVersionNotice() else { return }
+    UserDefaults.standard.set(true, forKey: "otherVersionSaid")
+    let alert = NSAlert()
+    alert.messageText = notice.title
+    alert.informativeText = notice.detail
+    alert.addButton(withTitle: "Open download page")
+    alert.addButton(withTitle: "Not now")
+    NSApp.activate(ignoringOtherApps: true)
+    if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(downloadPage) }
 }
 
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -2215,6 +2320,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         w.liveDraftLine = { [unowned self] in
             guard self.isRecording else { return "" }
+            if intelMac { return "This Mac transcribes it \(Night.saved().when())." }
             let committed = self.readLiveDraft().committed
             if committed > 0 { return "Drafted \(clockStamp(committed)) of this lecture" }
             return self.liveWorker?.isRunning == true ? "Transcribing finished stretches while the class is going."
@@ -2530,6 +2636,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             runOnboardingSelftest(URL(fileURLWithPath: args[i + 1]))
             exit(0)
         }
+        // `--selftest-intel <folder>`: what an Intel Mac does and says instead. With LECTERN_INTEL=0 only the rules.
+        if let i = args.firstIndex(of: "--selftest-intel"), i + 1 < args.count {
+            runIntelSelftest(URL(fileURLWithPath: args[i + 1]))
+            exit(0)
+        }
         // `--selftest-first-launch <folder> <finish|again|not-now|later>`: a new Mac's first launches, in a home folder
         // of their own. Needs a copy with its own bundle ID: see selftest.sh.
         if let i = args.firstIndex(of: "--selftest-first-launch"), i + 2 < args.count {
@@ -2710,6 +2821,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Feedback.selftest(URL(fileURLWithPath: args[i + 1]))
             exit(0)
         }
+        // The optional account's own checks (account_client.swift, account_sync_tests.swift, account_shelf.swift).
+        for (flag, check) in [("--selftest-account-client", accountClientSelftest), ("--selftest-account-sync", accountSyncSelftest),
+                              ("--selftest-account-shelf", accountShelfSelftest)] {
+            if let i = args.firstIndex(of: flag), i + 1 < args.count { exit(check(URL(fileURLWithPath: args[i + 1]))) }
+        }
         // `--selftest-math <out>`: spoken maths → LaTeX, and the notation Lectures would show.
         if let i = args.firstIndex(of: "--selftest-math"), i + 1 < args.count {
             selftestMath(URL(fileURLWithPath: args[i + 1]))
@@ -2812,6 +2928,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApp.terminate(nil)
             return
         }
+        offerOtherVersion()
         // Classes from before Lectern was on this Mac are not missed ones.
         if UserDefaults.standard.object(forKey: "missedSince") == nil {
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "missedSince")
@@ -2821,12 +2938,18 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         migrateLecternSupport()
         moveOldCloudModels()   // before the pipeline and the Models page read them
         installLoginItem()
+        comeFromIntel()      // before setup.json and the models are read
         decideOnboarding()   // before the agents: a new install has no folder for them yet
         if runtimeReady() { installPipeline() }
         if loadSetup()?.completed == true {
             // The model that names lectures comes right after these tools, so a first setup has not come to it yet.
             downloads.naming = !accurateToolsReady()
             startDownloads(savedPlan(), recheck: true)
+        }
+        accountParts = .real
+        MainActor.assumeIsolated {
+            AccountController.shared.busy = { [unowned self] in self.isRecording || self.converting || !self.mayLook }
+            AccountController.shared.start()
         }
         startReminders(test: args.contains("--test-reminder"))
         startDraftWatch()
@@ -3154,9 +3277,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.informativeText = factoryResetQuestion(phoneLinkOn: phoneLinkUse.status().isOn)
         alert.addButton(withTitle: "Reset")
         alert.addButton(withTitle: "Cancel")
+        if let account = MainActor.assumeIsolated({ AccountController.shared.resetWarning }) { alert.informativeText += " " + account }
         if #available(macOS 11, *) { alert.buttons.first?.hasDestructiveAction = true }
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
+        MainActor.assumeIsolated { AccountController.shared.forgetThisMac() }
         applyFactoryReset()
     }
 
@@ -3226,6 +3351,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// read from its agent, so the plan can be a different one now.
     private func toolsArrived(_ install: () -> [String] = refreshPipelineAgents) {
         if status == noPythonYet { status = "" }
+        comeFromIntel()   // what had to wait for a transcript when Lectern opened
         installPipeline(install)
         if loadSetup()?.completed == true { startDownloads(savedPlan()) }
     }
@@ -3236,8 +3362,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if mayLook, inboxRecordings(known: [])?.isEmpty == false { kickDraftAgent() }
     }
 
-    private static let whenDownloaded = "It is transcribed when the downloads are done."
-    private static let whenAnswered = "It is transcribed when you have chosen where recordings go."
+    private static let whenDownloaded = intelMac ? "It is transcribed at night, once the downloads are done." : "It is transcribed when the downloads are done."
+    private static let whenAnswered = intelMac ? "It is transcribed the night after you have chosen where recordings go." : "It is transcribed when you have chosen where recordings go."
     private var waitsForDownload: Bool { downloads.plan != nil && !downloads.draftsReady }
     /// What the recording that was just saved waits for, or nil when it is transcribed now.
     private var waitsFor: String? { folderPending ? Self.whenAnswered : waitsForDownload ? Self.whenDownloaded : draftWaits() }
@@ -3322,6 +3448,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         change(&s)
         s = normalizedSetup(s)
+        // An Intel Mac has an accurate pass only while another machine does it, so that choice comes and goes with the machine.
+        if intelMac, !s.fastModel.isEmpty, s.accurateModel != before.accurateModel || s.host != before.host {
+            writeModelChoice(fast: s.fastModel, accurate: s.accurateModel, level: nil)
+        }
         writeSetup(s)
         if setupOpen { onboarding.follow(change, wakes: wakes) }
         // Writing the jobs starts them again, so only for what they read.
@@ -4021,6 +4151,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private static let draftIsReady = intelMac ? "Transcript ready" : "Draft transcript ready"
+    private static let draftFailed = intelMac ? "Transcript failed" : "Draft failed"
+
     private func checkDraftJob() {
         let jobs = readCurrentJobs(), job = jobs.first { $0.kind == "draft" }
         let ready = readReadyDraft()
@@ -4046,9 +4179,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // With another recording already being drafted, the news stays up for a minute first.
             draftReadyUntil = Date().addingTimeInterval(60)
             if let failed = ready.failed {
-                showDraftPopup(title: "Draft failed", body: "\(jobDisplayName(ready.name)): \(failed)", openTitle: nil)
+                showDraftPopup(title: Self.draftFailed, body: "\(jobDisplayName(ready.name)): \(failed)", openTitle: nil)
             } else {
-                showDraftPopup(title: "Draft transcript ready", body: ready.title, openTitle: "Open")
+                showDraftPopup(title: Self.draftIsReady, body: ready.title, openTitle: "Open")
             }
             statusWindowCache?.noteChange()
             appendLog("draft-ready: \(ready.failed == nil ? ready.title : "failed \(ready.name)")")
@@ -4056,7 +4189,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if let job {
             sawDraftJob = true
-            let showingNews = draftPopupTitle == "Draft transcript ready" || draftPopupTitle == "Draft failed"
+            let showingNews = [Self.draftIsReady, Self.draftFailed].contains(draftPopupTitle)
             if showingNews, Date() < draftReadyUntil { return }
             if draftJobName != job.name {
                 draftJobName = job.name
@@ -4064,7 +4197,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             if dismissedDraftRun != job.name {
                 let stage = jobStageTitle(job.stage)
-                let title = stage.isEmpty ? "Drafting transcript" : stage
+                let title = stage.isEmpty ? (intelMac ? "Transcribing" : "Drafting transcript") : stage
                 let body = job.detail.isEmpty ? jobDisplayName(job.name) : "\(jobDisplayName(job.name)) · \(job.detail)"
                 let changed = draftPopupTitle != title || draftPopupBody != body
                 showDraftPopup(title: title, body: body, openTitle: nil)
@@ -4076,8 +4209,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // The job ended and no ready file arrived: drop the running popup.
             sawDraftJob = false
             draftJobName = ""
-            if draftPopupOpen == nil, !draftPopupTitle.isEmpty, draftPopupTitle != "Draft transcript ready",
-               draftPopupTitle != "Draft failed" {
+            if draftPopupOpen == nil, !draftPopupTitle.isEmpty, ![Self.draftIsReady, Self.draftFailed].contains(draftPopupTitle) {
                 closeDraftPopup(dismiss: false)
             }
         }
@@ -4111,7 +4243,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func closeDraftPopup(dismiss: Bool) {
         if dismiss {
-            if draftPopupOpen != nil || draftPopupTitle == "Draft failed" || draftPopupTitle == "Draft transcript ready" {
+            if draftPopupOpen != nil || [Self.draftIsReady, Self.draftFailed].contains(draftPopupTitle) {
                 dismissedDraftReady = shownDraftReady
             } else if !draftJobName.isEmpty {
                 dismissedDraftRun = draftJobName
@@ -4213,6 +4345,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let reallySynced = isSynced
         isSynced = { _ in true }
         func shows(_ text: String) -> Bool { onboarding.plainText().contains(text) }
+        let modelPage = intelMac ? "Transcripts are made at night" : "Which model?"
         func check(_ name: String, _ ok: Bool) {
             say("\(ok ? "ok" : "FAILED") \(name)" + (ok ? "" : ": \(onboarding.plainText().replacingOccurrences(of: "\n", with: " | "))"))
         }
@@ -4227,8 +4360,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         func savesIn(_ path: String) -> Bool {
             sameFolder(meetingsDir, home.appendingPathComponent(path)) && meetingsFolders.allSatisfy { there("\(path)/\($0)") }
         }
+        /// A new Mac has no ffmpeg before the tools are here, and a recording then stays the sound as it was recorded.
+        let asRecorded = fm.isExecutableFile(atPath: ffmpegBinary()) ? ".m4a" : ".caf"
         func recordings(_ path: String) -> [String] {
-            ((try? fm.contentsOfDirectory(atPath: home.appendingPathComponent(path + "/Inbox").path)) ?? []).filter { $0.hasSuffix(".m4a") }
+            ((try? fm.contentsOfDirectory(atPath: home.appendingPathComponent(path + "/Inbox").path)) ?? []).filter { $0.hasSuffix(".m4a") || $0.hasSuffix(asRecorded) }
         }
         var open: Bool { onboarding.window.isVisible }
         /// Changes whenever one of these files is written, also with the same words in it.
@@ -4303,7 +4438,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onboarding.pick("This Mac only")
             onboarding.press("Continue")
             check("the chosen folder is made, and only that one",
-                  wait { shows("Which model?") } && savesIn(local) && !there(cloud + "/Meetings"))
+                  wait { shows(modelPage) } && savesIn(local) && !there(cloud + "/Meetings"))
             check("the jobs can be written, and setup isn't finished by then", makesJobs() && loadSetup()?.completed == false && loadSetup()?.save == "local")
             onboarding.press("Continue")
             let saved = loadSetup()
@@ -4380,7 +4515,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showSetup()
             check("Set up… starts with the answers there are", open && onboarding.setup.save == "local" && shows("Cancel"))
             onboarding.press("Continue")
-            check("Save with nothing changed writes nothing", wait { shows("Which model?") } && onboarding.press("Save") && !open && written() == before)
+            check("Save with nothing changed writes nothing", wait { shows(modelPage) } && onboarding.press("Save") && !open && written() == before)
             showOnboardingTour()
             check("the replay asks for no timetable where there is one", open && shows("Change yours on the Schedule page.") && onboarding.stage?.onFile == nil)
             for _ in 0..<4 { onboarding.press("Continue") }
@@ -4389,7 +4524,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showSetup()
             onboarding.pick("iCloud Drive")
             onboarding.press("Continue")
-            check("another folder is tried before it is saved", wait { shows("Which model?") } && there(cloud + "/Meetings/Inbox") && savesIn(local))
+            check("another folder is tried before it is saved", wait { shows(modelPage) } && there(cloud + "/Meetings/Inbox") && savesIn(local))
             onboarding.cancel()
             check("and gone again after Esc", !open && !there(cloud + "/Meetings") && savesIn(local) && written() == before)
             showSetup()
@@ -4417,7 +4552,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onboarding.pick("iCloud Drive")
             check("the page says what another folder means for the recordings there are", quiet && shows(goesAlong))
             onboarding.press("Continue")
-            _ = wait { shows("Which model?") }
+            _ = wait { shows(modelPage) }
             onboarding.pick("Draft only")
             onboarding.press("Save")
             check("Save moves on to the new folder, and takes along what still waits, with what belongs to it",
@@ -4440,7 +4575,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             writeModelChoice(fast: loadSetup()?.fastModel ?? "", accurate: "cohere2", level: nil)
             showSetup()
             onboarding.press("Continue")
-            let other = wait { shows("Which model?") } && onboarding.setup.accurateModel == "cohere2"
+            let other = wait { shows(modelPage) } && onboarding.setup.accurateModel == (intelMac ? "off" : "cohere2")
             onboarding.pick("Draft only")
             onboarding.press("Save")
             check("a model picked in Set up… is used, also after another one was picked in Settings", other && !open && savedModelChoice()?.accurate == "off")
@@ -4542,22 +4677,24 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             draftModelArrived()
             check("only the part about the download goes", status == "Saved “b.m4a”. (stopped because the lid was closed)")
             status = ""
-            downloads.isMetered = { true }
-            downloads.overnightToolsReady = { true }
-            downloads.want(DownloadPlan(fast: "cohere-nano", accurate: "cohere2"))
-            let held = wait { downloads.stoppedBy == .metered } && statusWindow().downloadWaits() && statusWindow().live().message.hasPrefix("The overnight model waits")
-            statusWindow().select(.activity)
-            check("Activity says that a model waits, where Run now would find none", words(statusWindow().window.contentView).contains("The overnight model waits, because this Mac is on a hotspot"))
-            let waits = accurateModelWaits
-            let groq = CloudClient(id: "c", name: "Groq", kind: "openai", baseURL: "https://127.0.0.1", model: "whisper-large-v3", language: "")
-            saveCloudStore(CloudStore(accurate: groq.id, clients: [groq]))
-            statusWindow().select(.activity)
-            check("a cloud service that does the pass waits for no model", waits && !accurateModelWaits && !words(statusWindow().window.contentView).contains("The overnight model waits"))
-            saveCloudStore(.empty)
-            status = "Accurate pass skipped: its model is not on this Mac"
-            statusWindow().onDownloadNow()
-            check("a model that waits for another network than a hotspot comes when asked", held && wait { downloads.allReady } && !statusWindow().downloadWaits())
-            check("and that the pass was skipped without it is not said any more: \(status)", status.isEmpty)
+            if !intelMac {   // no accurate model comes to an Intel Mac
+                downloads.isMetered = { true }
+                downloads.overnightToolsReady = { true }
+                downloads.want(DownloadPlan(fast: "cohere-nano", accurate: "cohere2"))
+                let held = wait { downloads.stoppedBy == .metered } && statusWindow().downloadWaits() && statusWindow().live().message.hasPrefix("The overnight model waits")
+                statusWindow().select(.activity)
+                check("Activity says that a model waits, where Run now would find none", words(statusWindow().window.contentView).contains("The overnight model waits, because this Mac is on a hotspot"))
+                let waits = accurateModelWaits
+                let groq = CloudClient(id: "c", name: "Groq", kind: "openai", baseURL: "https://127.0.0.1", model: "whisper-large-v3", language: "")
+                saveCloudStore(CloudStore(accurate: groq.id, clients: [groq]))
+                statusWindow().select(.activity)
+                check("a cloud service that does the pass waits for no model", waits && !accurateModelWaits && !words(statusWindow().window.contentView).contains("The overnight model waits"))
+                saveCloudStore(.empty)
+                status = "Accurate pass skipped: its model is not on this Mac"
+                statusWindow().onDownloadNow()
+                check("a model that waits for another network than a hotspot comes when asked", held && wait { downloads.allReady } && !statusWindow().downloadWaits())
+                check("and that the pass was skipped without it is not said any more: \(status)", status.isEmpty)
+            }
             downloads.command = { _, _, _ in shell("sleep 67") }
             downloads.want(DownloadPlan(fast: "v2"))
             let busy = downloads.running == .draft
@@ -4610,7 +4747,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             _ = saved("soon", 14, true)
             let free = saidSaved(job)
             try? Data("# a run\nblocked macOS does not let the transcriber open it.\n".utf8).write(to: blocked)
-            check("and is not said to be transcribed while macOS keeps the folder closed", free.hasSuffix("; transcribing in the background")
+            check("and is not said to be transcribed while macOS keeps the folder closed", free.hasSuffix(intelMac ? "; transcribed \(Night.saved().when())" : "; transcribing in the background")
                   && saidSaved(job).hasSuffix("”. It waits. Today says why, under Needs attention."))
             for file in [blocked, job] { try? fm.removeItem(at: file) }
 
@@ -4632,7 +4769,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let told = shows(goesAlong)
             onboarding.press("Continue")
             check("another folder is said to take the recording along, and does",
-                  told && wait { shows("Which model?") && recordings(cloud + "/Meetings") == waiting } && recordings(local).isEmpty)
+                  told && wait { shows(modelPage) && recordings(cloud + "/Meetings") == waiting } && recordings(local).isEmpty)
             status = "Accurate pass skipped: no model is chosen yet. Choose Finish setting up Lectern… in the menu bar."
             onboarding.press("Continue")
             check("a pass that was skipped because no model was chosen says so no longer", !status.contains("skipped"))
@@ -4647,7 +4784,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 writeSetup(s)
             }
             toolsArrived(freshJob)
-            check("what was chosen before the jobs were there reaches them", launchAgentEnv("meeting-transcriber", "TRANSCRIBE_WHEN") == "plugged")
+            check("what was chosen before the jobs were there reaches them", launchAgentEnv("meeting-transcriber", "TRANSCRIBE_WHEN") == (intelMac ? "overnight" : "plugged"))
 
         case "early":
             // Lectern 0.0.18 read the calendar on its first launch, and setup was never finished.
@@ -4702,7 +4839,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let told = shows(goesAlong)
             onboarding.press("Continue")
             check("and the recording goes where the answer says",
-                  told && wait { shows("Which model?") && recordings(local) == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
+                  told && wait { shows(modelPage) && recordings(local) == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
             check("nothing waits for an answer any more, and the words of the lecture are not left behind: \(status)",
                   makesJobs() && !statusWindow().folderWaits() && !status.contains("chosen") && !statusWindow().live().message.contains("chosen")
                       && !activityPage().contains("Where should recordings go?") && loadSetup()?.folderOpen == nil && wait { !there(cloud + "/Meetings/live-draft.json") })
@@ -4732,7 +4869,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let told = shows(goesAlong)
             onboarding.press("Continue")
             check("and both recordings go where the answer says",
-                  told && wait { shows("Which model?") && recordings(local) == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
+                  told && wait { shows(modelPage) && recordings(local) == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
             check("and can be transcribed", makesJobs() && !statusWindow().folderWaits() && loadSetup()?.folderOpen == nil)
 
         case "older":
@@ -4743,7 +4880,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onboarding.pick("This Mac only")
             onboarding.press("Continue")
             check("and what that version recorded goes where the answer says",
-                  wait { shows("Which model?") && recordings(local).sorted() == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
+                  wait { shows(modelPage) && recordings(local).sorted() == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
 
         case "shared", "shared-later", "shared-own", "shared-first":
             // A new account, or a second Mac, with the iCloud Drive of a Mac that is at work.
@@ -4763,7 +4900,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             func goesOn(_ path: String) -> Bool {
                 let told = shows(goesAlong)
                 onboarding.press("Continue")
-                return !told && wait { shows("Which model?") } && savesIn(path)
+                return !told && wait { shows(modelPage) } && savesIn(path)
             }
             decideOnboarding()
             if part == "shared" {
@@ -4783,7 +4920,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     onboarding.setup.meetingsDir = ""
                     onboarding.pick(row)
                     onboarding.press("Continue")
-                    return wait { shows("Which model?") } && savesIn(path) && untouched() && mine.allSatisfy { recordings(path).contains($0) }
+                    return wait { shows(modelPage) } && savesIn(path) && untouched() && mine.allSatisfy { recordings(path).contains($0) }
                 }
                 var mine: [String] = []
                 if part == "shared-own" {
@@ -4867,7 +5004,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             func arrive(_ path: String, _ from: String) -> Bool {
                 onboarding.press("Continue")
-                return wait { shows("Which model?") && recordings(path).sorted() == mine } && recordings(from).isEmpty && savesIn(path)
+                return wait { shows(modelPage) && recordings(path).sorted() == mine } && recordings(from).isEmpty && savesIn(path)
             }
             switch part {
             case "updated-local":
@@ -4887,11 +5024,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let told = shows(stay) && !shows(goesAlong)
                 onboarding.press("Continue")
                 check("after an update, what waits in iCloud Drive may be another Mac's: it stays, and the page and the status say so: \(status)",
-                      !before && told && wait { shows("Which model?") } && status == stay && recordings(shared).sorted() == mine && recordings(local).isEmpty && savesIn(local))
+                      !before && told && wait { shows(modelPage) } && status == stay && recordings(shared).sorted() == mine && recordings(local).isEmpty && savesIn(local))
                 onboarding.press("Back")
                 choose(shared)
                 onboarding.press("Continue")
-                check("which is not said any more when that folder is chosen after all: \(status)", wait { shows("Which model?") } && savesIn(shared) && status.isEmpty)
+                check("which is not said any more when that folder is chosen after all: \(status)", wait { shows(modelPage) } && savesIn(shared) && status.isEmpty)
             case "older-not-now":
                 beforeTheQuestion(mine)
                 setMeetingsDirectory(initialMeetingsDirectory())
@@ -4924,11 +5061,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 moves.async { hold.wait() }
                 choose(local)
                 onboarding.press("Continue")
-                let first = wait { shows("Which model?") }
+                let first = wait { shows(modelPage) }
                 onboarding.press("Back")
                 choose(other)
                 onboarding.press("Continue")
-                let second = wait { shows("Which model?") }
+                let second = wait { shows(modelPage) }
                 hold.signal()
                 check("and when the first move is still under way", first && second && wait { recordings(other).sorted() == mine } && recordings(local).isEmpty && recordings(shared).isEmpty)
             }
@@ -5333,7 +5470,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case #selector(stopFromMenu): return isRecording
         case #selector(markDidntFollow), #selector(markThisMatters), #selector(markDeadline):
             return isRecording
-        case #selector(runAccurate): return !accuratePassRunning()
+        case #selector(runAccurate): return !onlyTranscript() && !accuratePassRunning()
         case #selector(findInTranscript(_:)), #selector(biggerText), #selector(smallerText), #selector(defaultText):
             return reader != nil
         case #selector(copyLecture):   // it copies the text that is showing
@@ -6248,7 +6385,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func startLiveDraft(audio: URL) {
         stopLiveDraft(wait: false)
         if CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") }) { return }
-        if env["LIVE_DRAFT"] == "0" { return }
+        if intelMac || env["LIVE_DRAFT"] == "0" { return }   // an Intel Mac transcribes at night only
         guard runtimeReady() else { return }
         let py = runtimePython()
         let cache = workDir.appendingPathComponent(audio.deletingPathExtension().lastPathComponent + ".draft.json")
@@ -6518,7 +6655,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let slidesLeft = "There was no room for its slides"
 
     private func saidSaved(_ dest: URL, whole: Bool = true) -> String {
-        "Saved “\(dest.lastPathComponent)”" + (whole ? "" : ". \(Self.slidesLeft): they are still in Application Support/Lectern") + (waitsFor.map { ". " + $0 } ?? "; transcribing in the background")
+        "Saved “\(dest.lastPathComponent)”" + (whole ? "" : ". \(Self.slidesLeft): they are still in Application Support/Lectern") + (waitsFor.map { ". " + $0 } ?? (intelMac ? "; transcribed \(Night.saved().when())" : "; transcribing in the background"))
     }
 
     private func findUnsaved() {
@@ -6863,7 +7000,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         e["PATH"] = pipelinePATH()
         e["FFMPEG"] = ffmpegBinary()
         e["PYTHONUNBUFFERED"] = "1"
-        e["FLUIDAUDIO_BIN"] = e["FLUIDAUDIO_BIN"] ?? fluidBinary()
+        if !intelMac { e["FLUIDAUDIO_BIN"] = e["FLUIDAUDIO_BIN"] ?? fluidBinary() }
         e["MEETINGS_DIR"] = e["MEETINGS_DIR"] ?? meetingsDir.path
         p.environment = e
         accurateOutput = ""

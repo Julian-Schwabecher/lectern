@@ -2,6 +2,105 @@
 // It is the page to open when something seems stuck. On an ordinary day the sidebar's spinner is all there is to see of it.
 import Cocoa
 
+// MARK: an Intel Mac
+// The draft and the accurate pass need Apple Silicon. On an Intel Mac another engine makes one transcript, and that takes
+// this Mac so long that it only happens at night. Python asks the same question in runtime.intel_mac().
+
+/// LECTERN_INTEL=1 or 0 stands in for the other kind of Mac in a test.
+let intelMac: Bool = {
+    switch ProcessInfo.processInfo.environment["LECTERN_INTEL"] {
+    case "1": return true
+    case "0": return false
+    default:
+        #if arch(x86_64)
+        return true
+        #else
+        return false
+        #endif
+    }
+}()
+
+/// The hours in which an Intel Mac transcribes: what its draft job has, or 1 to 7. As in_night_window() in transcribe_meetings.py.
+struct Night: Equatable {
+    var start = 1, end = 7
+
+    static func saved() -> Night {
+        func hour(_ key: String, _ usual: Int) -> Int {
+            Int(launchAgentEnv("meeting-transcriber", key)).flatMap { (0...24).contains($0) ? $0 : nil } ?? usual
+        }
+        return Night(start: hour("NIGHT_START", 1), end: hour("NIGHT_END", 7))
+    }
+
+    var from: String { "\(start % 24):00" }
+    /// "between 1:00 and 7:00"
+    var hours: String { "between \(from) and \(end % 24):00" }
+
+    func isOn(_ now: Date, _ calendar: Calendar = .current) -> Bool {
+        let hour = calendar.component(.hour, from: now)
+        return start > end ? hour >= start || hour < end : (start..<end).contains(hour)
+    }
+
+    /// When a recording that waits is transcribed, after "Transcribed " or on its own with a capital.
+    func when(_ now: Date = Date(), plugged: Bool = onMainsPower()) -> String {
+        if !isOn(now) { return "tonight, from \(from), when this Mac is plugged in" }
+        return plugged ? "tonight, in turn" : "tonight, as soon as this Mac is plugged in"
+    }
+
+    /// A whole night has gone by since then, so this Mac was asleep, on battery, or busy with others.
+    func missed(_ arrived: Date, _ now: Date = Date(), _ calendar: Calendar = .current) -> Bool {
+        guard start != end,
+              let over = calendar.nextDate(after: now, matching: DateComponents(hour: end % 24, minute: 0), matchingPolicy: .nextTime, direction: .backward),
+              let began = calendar.nextDate(after: over, matching: DateComponents(hour: start % 24, minute: 0), matchingPolicy: .nextTime, direction: .backward)
+        else { return false }
+        return arrived <= began
+    }
+
+    /// What Today and Activity say about those recordings under Needs attention. `wakes`: this Mac wakes for the night.
+    func missedLine(_ count: Int, wakes: Bool) -> String? {
+        guard count > 0 else { return nil }
+        let one = count == 1
+        return "\(one ? "1 recording was" : "\(count) recordings were") not transcribed last night. This Mac has to be awake and plugged in \(hours). "
+            + (one ? "It is tried again tonight." : "They are tried again tonight. If this Mac was awake, the night was too short for all of them.")
+            + (wakes ? "" : " Settings → General can wake it at 1:30.")
+    }
+}
+
+/// "Tonight, …" at the start of a line.
+func capitalized(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
+
+/// Nothing goes over an Intel Mac's transcript again: no GPU host and no cloud client does an accurate pass.
+func onlyTranscript(host: String = accurateHost()) -> Bool {
+    intelMac && host.isEmpty && cloudClient(id: loadCloudStore().accurate) == nil
+}
+
+/// An Intel Mac's answers. It has one time to transcribe and no accurate pass of its own, whatever an older file says.
+func onThisKindOfMac(_ setup: Setup, intel: Bool = intelMac) -> Setup {
+    guard intel else { return setup }
+    var s = setup
+    s.when = "overnight"
+    if s.overnight == "skip" { s.overnight = "leave" }
+    if s.host.isEmpty, !s.accurateModel.isEmpty { s.accurateModel = "off" }
+    if intelMac, !s.fastModel.isEmpty { s.fastModel = listedDraftModel(s.fastModel) }
+    return s
+}
+
+/// The Intel app also runs on Apple Silicon, through Rosetta, and then transcribes only at night for no reason. Said once.
+let runsTranslated: Bool = {
+    var on: Int32 = 0, size = MemoryLayout<Int32>.size
+    return sysctlbyname("sysctl.proc_translated", &on, &size, nil, 0) == 0 && on == 1
+}()
+
+let downloadPage = URL(string: "https://julian-schwabecher.github.io/lectern/")!
+
+/// The words, or nil when they were said before or this is the right version.
+func otherVersionNotice(translated: Bool = runsTranslated, said: Bool = UserDefaults.standard.bool(forKey: "otherVersionSaid")) -> (title: String, detail: String)? {
+    guard translated, !said else { return nil }
+    return ("There is a faster Lectern for this Mac",
+            "This is the version for Intel Macs, which transcribes only at night. This Mac has Apple Silicon, and the version for that has a draft ready a few minutes after class. Your recordings and settings stay.")
+}
+
+// MARK: the accurate pass
+
 /// Where the accurate pass runs, and when. A cloud client does it before the GPU host or this Mac would.
 func accuratePlace(cloud: String?, host: String, hostDown: Bool, out: Int) -> String {
     if let cloud { return "On \(cloud), as soon as a draft is ready" }
@@ -16,6 +115,7 @@ func draftsOnly(host: String) -> Bool { host.isEmpty && nightHours() == "0 0" }
 /// questions of the first launch are still open (setup_unanswered() in transcribe_meetings.py says the same).
 func noAccuratePass(host: String) -> (title: String, detail: String)? {
     let chosen = savedModelChoice()?.accurate
+    if intelMac, host.isEmpty { return ("None on this Mac", "The transcript made at night is the only one. A GPU host or a cloud client can make a more accurate one: see Settings.") }
     if chosen == "off" { return ("Off", "The draft is the transcript.") }
     if draftsOnly(host: host) { return ("Fast drafts only", "The accurate version is made only when you press Run now.") }
     guard chosen == nil, host.isEmpty, let setup = loadSetup(), !setup.completed, setup.host.isEmpty, !accurateToolsReady() else { return nil }
@@ -38,6 +138,7 @@ final class ActivityPage: NSObject {
     func fill(_ s: PipelineStatus) {
         page.clear()
         let l = owner.live()
+        let night = Night.saved(), waitsUntil = night.when()
         let recording = !l.recording.isEmpty
         passShown = passState()
         let accurateOn = s.accurateRunning || owner.accurateRunning()
@@ -67,11 +168,11 @@ final class ActivityPage: NSObject {
         if recording {
             let elapsed = valueLabel(l.recording)
             elapsed.identifier = .init("elapsed")
-            now.add(formRow("Live draft", subtitle: owner.liveDraftLine(),
+            now.add(formRow(intelMac ? "Recording" : "Live draft", subtitle: owner.liveDraftLine(),
                             icon: IconTile("waveform", color: .systemTeal), accessory: elapsed), separatorInset: 48, minHeight: 48)
         }
         for job in s.currentJobs {
-            let kind = job.kind == "accurate" ? "Accurate pass" : "Draft"
+            let kind = job.kind == "accurate" ? "Accurate pass" : intelMac ? "Transcript" : "Draft"
             let started = job.started.map { "Started \(ago($0))" } ?? "Running"
             let stage = jobStageTitle(job.stage)
             now.add(formRow(jobDisplayName(job.name), subtitle: "\(kind) · \(started)", icon: tile(accurate: job.kind == "accurate"),
@@ -79,7 +180,7 @@ final class ActivityPage: NSObject {
             if !job.stages.isEmpty { now.add(steps(job), separatorInset: 48, vertical: 10, horizontal: 14) }
         }
         if s.currentJobs.isEmpty, s.fastRunning {
-            now.add(formRow("Draft pass", subtitle: "The transcriber is running.", icon: tile(accurate: false),
+            now.add(formRow(intelMac ? "Tonight's recordings" : "Draft pass", subtitle: "The transcriber is running.", icon: tile(accurate: false),
                             accessory: valueLabel("Processing")), separatorInset: 48)
         } else if s.currentJobs.isEmpty, accurateOn, !s.accurateOpening {
             now.add(formRow("Accurate pass", subtitle: cloud.map { "On \($0)" } ?? (s.host.isEmpty ? "On this Mac" : "On the GPU host (\(s.host))"), icon: tile(accurate: true),
@@ -90,7 +191,8 @@ final class ActivityPage: NSObject {
                             accessory: valueLabel("On the GPU host")), separatorInset: 48, minHeight: 48)
         }
         if now.isEmpty {
-            now.add(formRow("Nothing is processing", subtitle: "A recording shows up here while its transcript is being written.",
+            now.add(formRow("Nothing is processing", subtitle: intelMac ? "This Mac transcribes at night, \(night.hours), while it is awake and plugged in."
+                                : "A recording shows up here while its transcript is being written.",
                             icon: IconTile("checkmark", color: .systemGreen)), separatorInset: 48, minHeight: 48)
         }
         page.section("Now", now)
@@ -98,8 +200,12 @@ final class ActivityPage: NSObject {
         let waiting = CardView()
         for item in s.inboxItems {
             if s.currentJobs.contains(where: { $0.kind == "draft" && jobDisplayName($0.name) == jobDisplayName(item.name) }) { continue }
-            let row = formRow(URL(fileURLWithPath: item.name).lastPathComponent, subtitle: item.when.map { "Arrived \(ago($0))" } ?? "In the Inbox",
-                              icon: IconTile("tray.fill", color: .systemIndigo), accessory: valueLabel("For its draft"))
+            let late = intelMac && item.when.map { night.missed($0) } == true
+            let about = !intelMac ? item.when.map { "Arrived \(ago($0))" } ?? "In the Inbox"
+                : (late ? "Not transcribed last night. Next try " + waitsUntil : capitalized(waitsUntil))
+            let row = formRow(URL(fileURLWithPath: item.name).lastPathComponent, subtitle: about,
+                              icon: late ? IconTile("exclamationmark.triangle.fill", color: .systemOrange) : IconTile("tray.fill", color: .systemIndigo),
+                              accessory: valueLabel(intelMac ? (late ? "Missed a night" : "For tonight") : "For its draft"))
             waiting.add(clickableRow(row) { [weak self] in self?.owner.onOpenInbox() }, separatorInset: 48)
         }
         let written = s.draftItems.isEmpty ? [:] : lecturesByDraftName(s.lectures)
@@ -133,16 +239,17 @@ final class ActivityPage: NSObject {
         let pass = CardView()
         let none = cloud == nil ? noAccuratePass(host: s.host) : nil
         let about = none?.title ?? accuratePlace(cloud: cloud, host: s.host, hostDown: s.hostDown, out: s.jobs)
-        let run = glassButton(accurateOn ? "Running…" : "Run now", target: owner, action: #selector(StatusWindow.runAccurateClicked))
-        run.isEnabled = !accurateOn
+        // An Intel Mac has nothing to run here itself.
+        let run: NSButton? = none != nil && intelMac ? nil : glassButton(accurateOn ? "Running…" : "Run now", target: owner, action: #selector(StatusWindow.runAccurateClicked))
+        run?.isEnabled = !accurateOn
         pass.add(formRow(about, subtitle: none?.detail, icon: IconTile("sparkles", color: s.hostDown && cloud == nil ? .systemRed : .systemPurple), accessory: run),
                  separatorInset: 48, minHeight: 48)
         let message = passMessage()
         if !message.isEmpty { pass.add(owner.messageLine(message), separatorInset: 48, minHeight: 36) }
         // A pass from before Lectern kept this time leaves its transcripts, but not when it ran.
         let never = s.lectures.contains(where: \.isFinal) ? "Not known" : "Never"
-        pass.add(formRow("Last run", icon: IconTile("clock.fill", color: .systemGray), accessory: valueLabel(s.lastRun.map { ago($0) } ?? never)), separatorInset: 48)
-        page.section("Accurate pass", pass, footnote: wrappingLabel("A second look at each draft. It also writes the final names and the notes.",
+        if run != nil { pass.add(formRow("Last run", icon: IconTile("clock.fill", color: .systemGray), accessory: valueLabel(s.lastRun.map { ago($0) } ?? never)), separatorInset: 48) }
+        page.section("Accurate pass", pass, footnote: wrappingLabel(intelMac ? "A second look at each transcript, on another machine." : "A second look at each draft. It also writes the final names and the notes.",
                                                                      size: 11, color: .secondaryLabelColor))
 
         page.add(hstack([glassButton("Transcripts", symbol: "folder", target: owner, action: #selector(StatusWindow.transcriptsClicked)),

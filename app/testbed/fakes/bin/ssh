@@ -15,6 +15,7 @@ import time
 sys.path.insert(0, __file__.rsplit("/", 2)[0])
 from fake import called, plan
 
+# For bash, which is also what /bin/sh is on a Mac: the sh of Ubuntu has no %q.
 TOOLS = r"""setsid() { shift; { printf '%q ' "$@"; echo; } >> "$HOME/processes"; }
 pgrep() { { sed 's/\\//g' "$HOME/processes" 2>/dev/null; echo "$REMOTE_SHELL"; } | grep -qE -- "$2"; }
 """
@@ -31,6 +32,6 @@ for part, (code, message) in P.get("fail", {}).items():
     if part in command:
         print(message, file=sys.stderr)
         sys.exit(code)
-code = subprocess.run(["/bin/sh", "-c", TOOLS + command], cwd=home, stdin=subprocess.DEVNULL, env={
+code = subprocess.run(["/bin/bash", "-c", TOOLS + command], cwd=home, stdin=subprocess.DEVNULL, env={
     "HOME": home, "PATH": os.environ["PATH"], "REMOTE_SHELL": "sh -c " + command}).returncode
 sys.exit(255 if P.get("drop") and P["drop"] in command else code)
