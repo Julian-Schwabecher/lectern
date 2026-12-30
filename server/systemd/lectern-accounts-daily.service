@@ -1,0 +1,6 @@
+[Unit]
+Description=Lectern accounts: daily encrypted backup, and removal of those older than 7 days
+
+[Service]
+Type=oneshot
+ExecStart=%h/srv/lectern-accounts/app/lectern-server daily

@@ -1,0 +1,218 @@
+#!/usr/bin/env bash
+# Runs the server for Lectern's accounts. See README.md.
+set -euo pipefail
+umask 077
+
+here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+home=${LECTERN_SERVER_HOME:-$HOME/srv/lectern-accounts}
+backups=${LECTERN_BACKUPS:-$HOME/backups/lectern-accounts}
+project=${LECTERN_PROJECT:-lectern-accounts}
+secrets=$home/secrets.env
+limits=${LECTERN_LIMITS:-$here/config/limits.env}
+
+die() { echo "$*" >&2; exit 1; }
+compose() { docker compose -p "$project" --env-file "$limits" --env-file "$secrets" -f "$here/compose.yml" "$@"; }
+# The admin of the database, through its socket in the container.
+sql() { compose exec -T db psql -X -q -v ON_ERROR_STOP=1 -U supabase_admin -h /var/run/postgresql -d postgres "$@"; }
+secret() { sed -n "s/^$1=//p" "$secrets"; }
+
+init() {
+  [[ -e $secrets ]] && { echo "Secrets exist already: $secrets"; return; }
+  mkdir -p "$home"
+  chmod 700 "$home"
+  local node
+  node=$(sed -n 's/^ *image: \(node:.*\)/\1/p' "$here/compose.yml")
+  docker run --rm --network none -i "$node" node --input-type=module - < "$here/gateway/keys.mjs" > "$secrets.part"
+  echo "TAILNET_LOGINS=" >> "$secrets.part"
+  mv "$secrets.part" "$secrets"
+  echo "New secrets: $secrets"
+}
+
+migrate() {
+  sql <<'SQL'
+set client_min_messages = warning;
+set role postgres;
+create schema if not exists supabase_migrations;
+create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text);
+SQL
+  local file version name
+  for file in "$here"/migrations/*.sql; do
+    name=$(basename "$file" .sql); version=${name%%_*}; name=${name#*_}
+    [[ $version =~ ^[0-9]{14}$ && $name =~ ^[a-z0-9_]+$ ]] || die "Not a migration's name: $file"
+    [[ -z $(sql -At -c "select 1 from supabase_migrations.schema_migrations where version = '$version'") ]] || continue
+    # As the role that a hosted Supabase would use, which is not a superuser
+    { echo "set role postgres;"; cat "$file"; echo "insert into supabase_migrations.schema_migrations (version, name) values ('$version', '$name');"; } \
+      | sql --single-transaction
+    echo "Migrated: $name"
+  done
+}
+
+start() {
+  [[ -e $secrets ]] || die "Run '$0 init' first."
+  # Compose doesn't notice a change in a mounted file. This makes it replace the gateway then.
+  GATEWAY_VERSION=$(cat "$here"/gateway/* | sha256sum | cut -c1-16)
+  export GATEWAY_VERSION
+  compose up -d --wait --wait-timeout 180 --remove-orphans --quiet-pull
+  migrate
+}
+
+encrypt() { gpg_with --symmetric --cipher-algo AES256 --compress-algo none --output "$1"; }
+decrypt() { gpg_with --decrypt "$1"; }
+# With a keyring of its own, so that the user's stays untouched
+gpg_with() {
+  local ring status=0
+  ring=$(mktemp -d)
+  GNUPGHOME=$ring gpg --batch --quiet --no-tty --pinentry-mode loopback --passphrase-fd 3 "$@" 3< <(secret BACKUP_KEY) || status=$?
+  GNUPGHOME=$ring gpgconf --kill all 2>/dev/null || true
+  rm -rf "${ring:?}"
+  return $status
+}
+
+backup() {
+  mkdir -p "$backups"
+  chmod 700 "$backups"
+  # One at a time, and none while a restore runs: the lock lasts until this script ends.
+  exec 9> "$home/backup.lock"
+  flock 9
+  local out
+  # To the millisecond: restore makes a backup first, which must never replace the one it restores.
+  out=$backups/lectern-$(date -u +%Y%m%dT%H%M%S.%3NZ).dump.gpg
+  [[ ! -e $out && ! -e $out.part ]] || die "There is a backup of this moment already: $out"
+  compose exec -T db pg_dump -U supabase_admin -h /var/run/postgresql -d postgres -Fc --compress=zstd:1 \
+    -n auth -n lectern -n public -n supabase_migrations --exclude-table-data=lectern.calls < /dev/null | encrypt "$out.part"
+  # Reads the whole file back, so that a cut or damaged one is noticed today.
+  decrypt "$out.part" | compose exec -T db sh -c 'pg_restore --list && cat > /dev/null' > "$out.list.part"
+  grep -q 'TABLE DATA lectern record' "$out.list.part" || die "The new backup can't be read: $out.part"
+  rm -f "${out:?}.list.part"
+  mv "$out.part" "$out"
+  echo "Backup: $out ($(du -h "$out" | cut -f1))"
+}
+
+# A deleted account has to be gone from the backups after 7 days. The job runs once a day and
+# not to the second, so a file goes in the run in which it is about 7 days old, not the next.
+prune() {
+  find "$backups" -maxdepth 1 -type f -name 'lectern-*' -mmin +$((7 * 24 * 60 - 120)) -print -delete
+}
+
+daily() {
+  local failed=0
+  # Also when the new backup fails: the promise is about deleted accounts, not about having copies.
+  [[ ! -d $backups ]] || prune || failed=1
+  # Addresses that asked for a code and never used it, and what deleted records left on the disk
+  sql -c "delete from auth.users where email_confirmed_at is null and last_sign_in_at is null and created_at < now() - interval '1 day'" \
+      -c "vacuum lectern.record" -c "vacuum auth.users" || failed=1
+  "$0" backup || failed=1
+  return $failed
+}
+
+# Replaces what is in the database of $project with a backup, all or nothing: the commit is only
+# sent when the whole backup has arrived, and without it psql leaves everything as it was.
+load() {
+  { cat <<'SQL'
+set client_min_messages = warning;
+begin;
+drop schema if exists lectern cascade;
+drop schema if exists supabase_migrations cascade;
+drop schema if exists auth cascade;
+drop schema if exists public cascade;
+SQL
+    decrypt "$1" | compose exec -T db pg_restore -f - || exit 1
+    echo "alter role authenticated set statement_timeout = '30s';"
+    echo "commit;"
+  } | sql > /dev/null
+}
+
+newest() { find "$backups" -maxdepth 1 -name 'lectern-*.dump.gpg' | sort | tail -1; }
+
+summary() {
+  sql -At -F ' ' <<'SQL'
+select 'people', count(*) from auth.users;
+select 'accounts', count(*) from lectern.account;
+select 'records', count(*) from lectern.record;
+select 'accounts with wrong counters', count(*) from lectern.account a where
+  a.bytes_used <> (select coalesce(sum(octet_length(r.body)), 0) from lectern.record r where r.user_id = a.user_id) or
+  a.last_seq < (select coalesce(max(r.seq), 0) from lectern.record r where r.user_id = a.user_id);
+select 'digest of the records', md5(coalesce(string_agg(
+  concat_ws(' ', r.user_id, r.id, r.rev, r.seq, r.write_id, r.deleted, md5(r.body)), ',' order by r.user_id, r.id), '')) from lectern.record r;
+SQL
+}
+
+# Loads a backup into a database made for this and removed afterwards.
+restore_test() {
+  local file=${1:-$(newest)} scratch status=0
+  [[ -f $file ]] || die "No backup to test."
+  echo "Backup: $file"
+  decrypt "$file" > /dev/null || die "The backup is damaged, or made with another key."
+  scratch=$(mktemp -d)
+  key=$(secret BACKUP_KEY)
+  LECTERN_SERVER_HOME=$scratch LECTERN_PROJECT=lectern-restore-test-$$ BACKUP_KEY_TO_TEST=$key "$0" load-into-scratch "$file" || status=$?
+  rm -rf "${scratch:?}"
+  (( status == 0 )) || die "The backup could NOT be restored."
+  echo "The backup can be restored."
+}
+
+# Only called by restore_test, with a home and a project of its own.
+load_into_scratch() {
+  [[ $project == lectern-restore-test-* && ! -e $secrets ]] || die "Not a scratch database."
+  init > /dev/null
+  trap 'compose down -v --timeout 1 > /dev/null 2>&1' EXIT
+  sed -i "s/^BACKUP_KEY=.*/BACKUP_KEY=$BACKUP_KEY_TO_TEST/" "$secrets"
+  compose up -d --wait --wait-timeout 180 --quiet-pull db 2> /dev/null
+  load "$1"
+  local found
+  found=$(summary)
+  echo "$found"
+  grep -qx 'accounts with wrong counters 0' <<< "$found"
+}
+
+# Puts a backup in the place of the real data.
+restore() {
+  local file=${1:-} answer
+  [[ -f $file ]] || die "Usage: $0 restore FILE"
+  echo "This replaces everything on the server ($project) with $file."
+  read -r -p "Type 'replace' to go on: " answer
+  [[ $answer == replace ]] || die "Nothing changed."
+  decrypt "$file" > /dev/null || die "Nothing changed. The backup is damaged, or made with another key."
+  backup
+  compose stop gateway auth rest
+  load "$file"
+  # The counters went back to an earlier time. With the old epoch a Mac would skip the numbers it
+  # has seen and miss what is written now, so everyone gets a new one, and signs in again.
+  sql -c "update lectern.account set epoch = gen_random_uuid()" -c "delete from auth.sessions"
+  start
+  summary
+}
+
+install_here() {
+  [[ $here != "$home/app" ]] || die "Run this from the repository."
+  mkdir -p "$home/app" "$HOME/.config/systemd/user"
+  chmod 700 "$home"
+  # Copied over what is there: a running container keeps the folders it has mounted.
+  cp -R "$here"/{README.md,compose.yml,lectern-server,config,db,gateway,migrations,systemd} "$home/app/"
+  chmod -R u=rwX,go=rX "$home/app"
+  install -m 644 "$here"/systemd/* "$HOME/.config/systemd/user/"
+  systemctl --user daemon-reload
+  systemctl --user enable --now lectern-accounts-daily.timer
+  echo "Installed in $home/app"
+}
+
+case ${1:-} in
+  init) init ;;
+  install) install_here ;;
+  start) start ;;
+  restart) compose restart; start ;;
+  stop) compose stop ;;
+  status) compose ps --all; summary; [[ ! -d $backups ]] || ls -l "$backups" ;;
+  logs) shift; compose logs "$@" ;;
+  sql) shift; sql "$@" ;;
+  compose) shift; compose "$@" ;;
+  backup) backup ;;
+  prune) prune ;;
+  daily) daily ;;
+  summary) summary ;;
+  restore-test) restore_test "${2:-}" ;;
+  load-into-scratch) load_into_scratch "$2" ;;
+  restore) restore "${2:-}" ;;
+  test) shift; exec node "$here/tests/run.mjs" "$@" ;;
+  *) die "Usage: $0 init|install|start|stop|restart|status|logs|sql|backup|prune|daily|restore-test|restore|test" ;;
+esac
