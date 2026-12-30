@@ -54,13 +54,14 @@ def fetch(item: str, folder: Path) -> list[Path]:
     return out
 
 
-def sound(files: list[Path]) -> bytes:
-    """One reader's files as 16-bit sound, without the notice each begins and ends with, all at one level."""
+def sound(files: list[Path], minutes: float) -> bytes:
+    """One reader's files as 16-bit sound, without the notice each begins with, all at one level."""
     parts = []
     for f in files:
-        raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(f), "-af", "loudnorm=I=-23:TP=-3", "-ac", "1",
-                              "-ar", str(RATE), "-f", "s16le", "-"], capture_output=True, check=True).stdout
-        parts.append(raw[25 * RATE * 2:-15 * RATE * 2])
+        cut = ["ffmpeg", "-nostdin", "-hide_banner", "-ss", "25", "-t", str(minutes * 60), "-i", str(f), "-ac", "1", "-ar", str(RATE)]
+        said = subprocess.run([*cut, "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True, check=True).stderr
+        louder = -23 - float(re.search(r"mean_volume: (\S+) dB", said)[1])
+        parts.append(subprocess.run([*cut, "-af", f"volume={louder}dB", "-f", "s16le", "-"], capture_output=True, check=True).stdout)
     return b"".join(parts)
 
 
@@ -74,7 +75,7 @@ def write(path: Path, pieces: list[bytes]) -> None:
 def make(folder: Path, minutes: float) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(6) as pool:
-        voices = dict(zip(READERS, pool.map(lambda item: sound(fetch(item, folder)), READERS)))
+        voices = dict(zip(READERS, pool.map(lambda item: sound(fetch(item, folder), minutes if item == MAIN else 12), READERS)))
     dice, at = random.Random(7), dict.fromkeys(READERS, 0)
 
     def take(who: str, seconds: float) -> bytes:
@@ -181,13 +182,6 @@ def compare(ref: list, found: list) -> dict:
 
 def one(job: tuple) -> dict:
     wav, model, embedding, threads, shift, apart = job
-    if embedding:
-        folder = Path(model) / f"with-{Path(embedding).stem}"
-        folder.mkdir(exist_ok=True)
-        for name, target in (("segmentation.onnx", Path(model) / "segmentation.onnx"), ("embedding.onnx", Path(embedding))):
-            if not (folder / name).exists():
-                (folder / name).symlink_to(target.resolve())
-        model = folder
     intel_engine.WINDOW_SHIFT, intel_engine.SPEAKERS_APART = shift, apart
     began = time.monotonic()
     engine = intel_engine.diarizer(Path(model), threads, None)
@@ -297,6 +291,13 @@ def main() -> int:
         (make if a.command == "make" else say)(Path(a.what), a.minutes)
         return 0
     if a.command == "speakers":
+        if a.embedding:   # another model for the voices, beside the same one for who speaks when
+            folder = Path(a.model) / f"with-{Path(a.embedding).stem}"
+            folder.mkdir(exist_ok=True)
+            for name, target in (("segmentation.onnx", Path(a.model) / "segmentation.onnx"), ("embedding.onnx", Path(a.embedding))):
+                (folder / name).unlink(missing_ok=True)
+                (folder / name).symlink_to(target.resolve())
+            a.model = folder
         jobs = [(a.what, a.model, a.embedding, n, s, x) for n in threads for s in a.shift for x in a.apart]
         with ProcessPoolExecutor(a.at_once, max_tasks_per_child=1) as pool:   # each in a new process, for its peak memory
             for got in pool.map(one, jobs):
