@@ -2368,7 +2368,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             print(installPipelineAgents(runtimePython(), initialMeetingsDirectory().path) ? "busy" : "written")
             // `--selftest-agents setup`: and then what finishing Set up… with the defaults does to them.
             if args.contains("setup") {
-                var s = Setup()
+                var s = Setup()   // for the folder they work in already
+                s.save = isInICloudDrive(initialMeetingsDirectory()) ? "icloud" : "folder"
                 s.meetingsDir = initialMeetingsDirectory().path
                 patchAgents(s)
             }
