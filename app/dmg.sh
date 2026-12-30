@@ -4,7 +4,7 @@
 # Writes app/build/Lectern-$VERSION.dmg and app/build/Lectern.dmg.
 # Build first: app/build.sh --build-only
 # With LECTERN_SIGN_IDENTITY the image is signed and notarized as well, and the app in it has to be stapled already.
-#   --continue   keep an image that Apple has already, and only finish it
+#   --continue   keep an image that Apple has already, and only finish it, if it holds the app that is built now
 set -euo pipefail
 HERE="${0:A:h}"
 CONTINUE=""
@@ -37,6 +37,9 @@ if [[ "$IDENTITY" != "-" ]]; then
     echo "Lectern.app has no ticket from Apple yet. Notarize it first: app/notarize.sh app/build/Lectern.app" >&2
     exit 1
   fi
+  # Which app this is. The image is kept with the one it was made from: a new build can have the same version.
+  CDHASH="$(codesign -d --verbose=3 "$APP" 2>&1 | sed -n 's/^CDHash=//p')"
+  [[ -n "$CDHASH" ]] || { echo "The signature of Lectern.app can't be read." >&2; exit 1; }
 fi
 
 STAGE="$(mktemp -d)"
@@ -53,7 +56,9 @@ finish() {
   echo "Wrote $STABLE"
 }
 rm -f "$STABLE"
-if [[ -n "$CONTINUE" && "$IDENTITY" != "-" && -f "$DMG" && -f "$DMG.submission" ]]; then
+if [[ -n "$CONTINUE" && "$IDENTITY" != "-" && -f "$DMG" && -f "$DMG.submission" && "$(cat "$DMG.cdhash" 2>/dev/null)" != "$CDHASH" ]]; then
+  echo "$DMG was made from another build of Lectern.app, so it is made again."
+elif [[ -n "$CONTINUE" && "$IDENTITY" != "-" && -f "$DMG" && -f "$DMG.submission" ]]; then
   if ! xcrun stapler validate "$DMG" >/dev/null 2>&1; then
     "$HERE/notarize.sh" --submission "$(<"$DMG.submission")" "$DMG"
   fi
@@ -64,7 +69,7 @@ fi
 ditto "$APP" "$STAGE/Lectern.app"
 ln -s /Applications "$STAGE/Applications"
 
-rm -f "$DMG_RW" "$DMG" "$DMG.submission"
+rm -f "$DMG_RW" "$DMG" "$DMG.submission" "$DMG.cdhash"
 hdiutil create -volname "Lectern" -srcfolder "$STAGE" -ov -format UDRW -fs HFS+ "$DMG_RW" >/dev/null
 
 MOUNT="$(mktemp -d)"
@@ -97,6 +102,7 @@ if [[ "$IDENTITY" == "-" ]]; then
   echo "This disk image is not signed or notarized: LECTERN_SIGN_IDENTITY is not set."
 else
   codesign --force --sign "$IDENTITY" --timestamp "$DMG"
+  print -r -- "$CDHASH" > "$DMG.cdhash"
   "$HERE/notarize.sh" "$DMG"
 fi
 finish

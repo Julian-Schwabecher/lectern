@@ -47,6 +47,7 @@ fi
 [[ -z "$CHECK" ]] || exit 0
 
 if [[ -n "$ID" ]]; then
+  ARRIVED=1
   print -r -- "$ID" > "$FILE.submission"
   xcrun notarytool wait "$ID" --keychain-profile "$PROFILE" --timeout "$WAIT" || true   # Apple is asked for the result below
 else
@@ -60,11 +61,16 @@ else
     ditto -c -k --sequesterRsrc --keepParent "$FILE" "$UPLOAD"
   fi
   echo "Uploading ${FILE:t} to Apple, then waiting up to $WAIT."
-  # In its normal form, not JSON: this one names the id as soon as the upload is done, so it is known when the wait fails.
+  # In its normal form, not JSON: this one tells how far it got, so the id is known when only the wait fails.
+  # Apple gives the id before the upload, so it is kept only once the file has arrived.
+  ARRIVED=""
   xcrun notarytool submit "$UPLOAD" --keychain-profile "$PROFILE" --wait --timeout "$WAIT" | while IFS= read -r line; do
     print -ru2 -- "$line"
     if [[ -z "$ID" && "$line" =~ "id: *($UUID)" ]]; then
       ID="$match[1]"
+    fi
+    if [[ -n "$ID" && "$line" == *"Successfully uploaded file"* ]]; then
+      ARRIVED=1
       print -r -- "$ID" > "$FILE.submission"
     fi
   done || true
@@ -76,6 +82,11 @@ fi
 
 # The exit status of a wait does not tell a refusal from an approval, so the result is read from Apple's record.
 RESULT="$(xcrun notarytool info "$ID" --keychain-profile "$PROFILE" --output-format plist | /usr/bin/plutil -extract status raw -o - -)" || RESULT="unknown"
+# Apple says "In Progress" of an upload that broke off as well, and would for ever. Only a verdict shows that it did arrive.
+if [[ -z "$ARRIVED" && "$RESULT" != (Accepted|Invalid|Rejected) ]]; then
+  echo "The upload of ${FILE:t} broke off, so Apple does not have all of it. Run this again to upload it again." >&2
+  exit 1
+fi
 case "$RESULT" in
   Accepted) ;;
   Invalid|Rejected)

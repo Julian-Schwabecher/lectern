@@ -7,6 +7,7 @@ Pipeline per file:
   FluidAudio `cohere-transcribe` (Cohere Transcribe 2.0 Nano, word timestamps)
   or FluidAudio `transcribe` (Parakeet TDT, word timestamps)
   FluidAudio diarizer (`process` = pyannote community-1, or `nemotron3-diarize`)
+  (a Mac with an Intel processor does both with intel_engine.py, and only at night)
   merge words with speaker turns, then split sentences into paragraphs
   and subtitle cues -> Markdown / SRT / JSON in Transcripts/
   move original into Processed/
@@ -29,6 +30,7 @@ import fcntl
 import filecmp
 import glob
 import hashlib
+import importlib.util
 import io
 import json
 import math
@@ -60,7 +62,7 @@ from typing import Iterator
 # the app's signature, and macOS checks it when an update is first opened, after the agents have already run from it.
 sys.dont_write_bytecode = True
 import import_transfer
-from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name
+from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name, intel_mac, onnx_engine
 
 NEVER_AT_NIGHT = False   # the accurate pass has no hours: "Fast drafts only". An overnight draft keeps its own
 HERE = Path(__file__).resolve().parent
@@ -93,6 +95,12 @@ def take_the_apps_settings() -> None:
         # That agent's own run, or a live draft with its settings. The nightly agent's hours are the
         # accurate pass's, 0 to 0 for never, and a draft made overnight would wait for good.
         leave |= {"NIGHT_START", "NIGHT_END"}
+    if intel_mac() and "--nightly" not in sys.argv:   # there a run by hand keeps the draft's hours as well
+        leave |= {"NIGHT_START", "NIGHT_END"}
+        with contextlib.suppress(Exception):
+            own = agent_settings("meeting-transcriber") or {}
+            for name in {"NIGHT_START", "NIGHT_END"} & own.keys():
+                os.environ.setdefault(name, str(own[name]))
     damaged = False
     for agent in AGENTS:
         try:
@@ -222,7 +230,8 @@ SETTLE_SECONDS = int(os.environ.get("SETTLE_SECONDS", "60"))
 # soon (whenever this Mac is awake), plugged (AC only), overnight (the night window, on AC).
 # A file named on the command line is transcribed either way.
 ONLY_ON_AC = os.environ.get("ONLY_ON_AC", "0") == "1"
-TRANSCRIBE_WHEN = os.environ.get("TRANSCRIBE_WHEN", "soon")
+# With an Intel processor it is always overnight, whatever the agent of an older Lectern or of another Mac says.
+TRANSCRIBE_WHEN = "overnight" if intel_mac() else os.environ.get("TRANSCRIBE_WHEN", "soon")
 # How close a heard word must be to a vocab term before it is swapped (0-1).
 # Lower = more aggressive; FluidAudio's default over-replaces ordinary words.
 VOCAB_MIN_SIM = os.environ.get("VOCAB_MIN_SIM", "0.85")
@@ -292,6 +301,16 @@ class RemoteUnavailable(Exception):
 class ModelUnavailable(Exception):
     """A speech model is not on this Mac yet and could not be fetched. The recording is fine, so it
     stays in the Inbox for the next run instead of going to Failed."""
+
+
+class EngineUnavailable(Exception):
+    """sherpa-onnx is not on this Mac, or does not start. That is about no recording, so they all wait. Its text is what
+    the app and the watchdog show."""
+
+
+ENGINE = "Lectern's speech engine"
+ENGINE_MISSING = f"{ENGINE} is not on this Mac yet, so recordings wait in the Inbox. Open Lectern, which installs it."
+ENGINE_BROKEN = f"{ENGINE} does not start, so recordings wait in the Inbox. Details are in the log."
 
 
 # How the bundled speech tool prints a model it could not download (DownloadError, URLError, a full disk).
@@ -1070,8 +1089,8 @@ def bare(w: Word) -> str:
 
 
 def windows(start: float, end: float) -> list[tuple[float, float]]:
-    """The windows a stretch of a recording is heard in. Parakeet cuts and joins its own."""
-    if ASR_MODEL not in COHERE_FAST:
+    """The windows a stretch of a recording is heard in. FluidAudio's Parakeet cuts and joins its own."""
+    if ASR_MODEL not in COHERE_FAST and not onnx_engine():
         return [(start, end)]
     out = [(start, min(end, start + WINDOW_S))]
     while out[-1][1] < end:
@@ -1197,6 +1216,124 @@ def transcribe_cohere(wav: Path, vocab: Path | None = None) -> list[Word]:
     return words
 
 
+# A Mac with an Intel processor: the models run in intel_engine.py, a process of its own, as fluidaudiocli is one.
+
+
+def onnx_threads() -> int:
+    """One for each real core. A second one on the same core only gets in its way."""
+    if os.environ.get("ONNX_THREADS"):
+        return max(1, int(os.environ["ONNX_THREADS"]))
+    said = subprocess.run(["sysctl", "-n", "hw.physicalcpu"], capture_output=True, text=True).stdout.strip()
+    return min(8, int(said)) if said.isdigit() and int(said) else max(1, (os.cpu_count() or 2) // 2)
+
+
+def onnx_folder(name: str) -> Path:
+    """The folder with these models, downloaded on first use."""
+    import models
+    if not models.onnx_ready(name):
+        log(f"downloading {name}")
+    try:
+        return models.onnx_model(name)
+    except Exception as e:  # models.py knows this module by another name, and so its ModelUnavailable too
+        raise ModelUnavailable(str(e)) from e
+
+
+class OnnxEngine:
+    """intel_engine.py at work. Its first line is READY: an end before that says nothing about the recording."""
+
+    def __init__(self, *args: str | Path) -> None:
+        self.said = tempfile.TemporaryFile("w+", errors="replace")
+        self.proc = subprocess.Popen([sys.executable, HERE / "intel_engine.py", *map(str, args), "--threads", str(onnx_threads())],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.said, text=True, errors="replace")
+        if self.proc.stdout.readline().strip() != "READY":
+            import intel_engine
+            why = self.last_words()
+            log(f"{ENGINE} does not start: {why}")
+            raise EngineUnavailable(ENGINE_MISSING if self.proc.returncode == intel_engine.NO_ENGINE else ENGINE_BROKEN)
+
+    def last_words(self) -> str:
+        """How it ended, and what it printed about that."""
+        self.close()
+        self.said.seek(0)
+        return "\n".join([f"exit {self.proc.returncode}", *self.said.read().strip().splitlines()[-15:]])
+
+    def close(self) -> None:
+        with contextlib.suppress(OSError):
+            self.proc.stdin.close()
+        try:
+            self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+        self.proc.stdout.close()
+
+
+class OnnxSession:
+    """Keeps the speech model loaded from clip to clip. A clip it dies on is tried once more by a new process."""
+
+    def __init__(self) -> None:
+        import models
+        self.args = "serve", "--model", onnx_folder(models.FAST_DIRS[ASR_MODEL])
+        self.engine = OnnxEngine(*self.args)
+
+    def transcribe(self, wav: Path, _out_json: Path | None = None) -> list[Word]:
+        for last_try in (False, True):
+            line = ""
+            with contextlib.suppress(OSError):
+                self.engine.proc.stdin.write(f"{wav}\n")
+                self.engine.proc.stdin.flush()
+                line = self.engine.proc.stdout.readline()
+            if line:
+                break
+            why = self.engine.last_words()
+            if last_try:
+                raise RuntimeError(f"the speech engine stopped: {why}")
+            log(f"the speech engine stopped, and starts again: {why}")
+            self.engine = OnnxEngine(*self.args)
+        said = json.loads(line)
+        if "error" in said:
+            raise RuntimeError(f"the speech engine failed: {said['error']}")
+        return [Word(text, start, end, confidence=word_confidence(sure)) for text, start, end, sure in said["words"]]
+
+    def close(self) -> None:
+        self.engine.close()
+
+
+def transcribe_onnx(wav: Path, vocab: Path | None = None) -> list[Word]:
+    with wave.open(str(wav), "rb") as w:
+        length = w.getnframes() / w.getframerate()
+    session = OnnxSession()
+    try:
+        with tempfile.TemporaryDirectory(prefix="meeting-draft-") as tmp:
+            listen, parts, done = listener(session, wav, Path(tmp)), len(windows(0.0, length)), 0
+
+            def counted(start: float, end: float) -> list[Word]:
+                nonlocal done
+                words, done = listen(start, end), done + 1
+                job_detail(f"{done} of {parts}")
+                return words
+            words = hear(counted, 0.0, length)
+    finally:
+        session.close()
+    if vocab:
+        words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
+    return words
+
+
+def diarize_onnx(wav: Path, num_speakers: int | None) -> list[Segment]:
+    engine = OnnxEngine("diarize", wav, "--model", onnx_folder("speaker-diarization"),
+                        *(["--speakers", str(num_speakers)] if num_speakers else []))
+    try:
+        for line in engine.proc.stdout:
+            said = json.loads(line)
+            if "segments" in said:
+                return [Segment(who, float(start), float(end)) for who, start, end in said["segments"]]
+            job_detail(f"{said['done']} of {said['of']}")
+        raise RuntimeError(f"the speaker labels failed: {engine.last_words()}")
+    finally:
+        engine.close()
+
+
 CLOUD_DRAFTS = CACHES / "meeting-transcriber-cloud-draft"  # what a client has read of a long recording whose draft is not saved yet
 _cloud_kept: Path | None = None  # that of the recording at hand
 
@@ -1225,18 +1362,140 @@ def forget_cloud_kept() -> None:
     _cloud_kept = None
 
 
-def transcribe_cloud(wav: Path, vocab: Path | None = None) -> list[Word]:
+def in_order(words: list[Word], end: float) -> list[Word]:
+    """The same words one after the other, none before the start or after the `end` of the recording."""
+    words = sorted((Word(w.text, min(max(w.start, 0.0), end), min(max(w.end, 0.0), end)) for w in words), key=lambda w: w.start)
+    for w, after in zip(words, [*words[1:], Word("", end, end)]):
+        w.end = max(w.start, min(w.end, after.start))
+    return words
+
+
+def pieces(words: list[Word], duration: float, most: float) -> list[tuple[float, float]]:
+    """Where to cut a recording of which a client gives the text alone: each piece at most `most` seconds, up to the
+    longest pause in the second half of that. The end of a sentence counts like half a second more."""
+    out, start = [], 0.0
+    gaps = [(0.0, words[0].start if words else duration, True)]
+    gaps += [(w.end, after.start, _sentence_end(w.text)) for w, after in zip(words, [*words[1:], Word("", duration, duration)])]
+    while duration - start > most:
+        last = min(start + most, duration - most / 60)  # what is left is not too short to be heard
+        best, cut = -1.0, last
+        for a, b, ended in gaps:
+            a, b = max(a, start + most / 2), min(b, last)
+            if b >= a and b - a + ended / 2 > best:
+                best, cut = b - a + ended / 2, (a + b) / 2
+        out.append((start, cut))
+        start = cut
+    return [*out, (start, duration)]
+
+
+def lay_on(words: list[Word], text: str, start: float, end: float) -> list[Word]:
+    """The text a client gave for the piece from `start` to `end`, at the times of the words this Mac heard there."""
+    said = text.split()
+    if not said:
+        return []
+    if not words:
+        step = (end - start) / len(said)
+        return [Word(t, start + i * step, min(end, start + (i + 1) * step), True) for i, t in enumerate(said)]
+    return realign([Word(w.text, min(max(w.start, start), end), min(max(w.end, start), end)) for w in words], text, (start, end))
+
+
+LOST_WORDS = 40    # so many words in a row that a client leaves out are lost, not left out: about 15 s of speech
+LOST_AGAIN = 10    # and so many when it is asked again, about a piece it is known to have lost some of
+TEXT_CHUNK_S = 300.0  # a text without times can stop at the model's longest answer, which ten minutes of fast speech can reach
+
+
+def lost(words: list[Word], text: str, least: int = LOST_WORDS) -> list[tuple[int, int, int]]:
+    """Where a client's text lacks much of what this Mac heard: words[a:b] belong before text.split()[c]. A text as long
+    as what was heard lacks nothing, however little of it matches: this Mac can have misheard, or not know the language."""
+    def length(said: str) -> int:   # a Chinese or Japanese letter says as much as three of ours
+        return sum(3 if "\u3040" <= ch <= "\u9fff" or "\uac00" <= ch <= "\ud7a3" else 1 for ch in said if ch.isalnum())
+
+    heard = length(" ".join(w.text for w in words))
+    short = heard - length(text)
+    sm = difflib.SequenceMatcher(None, [_norm(w.text) for w in words], [_norm(t) for t in text.split()], autojunk=False)
+    # What the client did write there stays, and stands for as many words of this Mac's. It can also be all that was said
+    # there, so then more of the text has to be missing.
+    gaps = [(a + d - c, b, d) for op, a, b, c, d in sm.get_opcodes()
+            if op != "equal" and (b - a) - (d - c) >= least and (c == d or short >= 0.15 * heard)]
+    return [(a, b, c) for a, b, c in gaps if length(" ".join(w.text for w in words[a:b])) <= 1.25 * short]
+
+
+def transcribe_text_only(wav: Path, client: dict, prompt: str | None, vocab: Path | None, live: list[Word] | None) -> list[Word]:
+    """The draft by a client that gives no times: its text, at the times of this Mac's own draft, `live` if there is one.
+    What this Mac heard is kept with the client's answers, so the next run cuts at the same places and asks for the rest."""
+    import cloud_clients
+    kept, asked, duration = cloud_kept(wav), cloud_clients.asked_for(client, prompt), cloud_clients.wav_duration(wav)
+    before = cloud_clients.read_kept(kept)
+    done = before["done"] if before.get("asked") == asked else {}
+    if "heard" in before:
+        here = [Word(*w) for w in before["heard"]]
+    else:
+        log(f"draft: {cloud_clients.client_label(client)} gives no times, so they come from {'the live draft' if live else ASR_MODEL}")
+        try:
+            here = in_order(live or transcribe(wav, wav.with_name("asr.json"), here=True), duration)
+        except RuntimeError as e:
+            if not re.search("noSpeechDetected|returned no word timestamps", str(e)):
+                raise
+            here = []  # the client may hear more
+    keep = {"asked": asked, "heard": [[w.text, w.start, w.end] for w in here], "done": done}
+    cloud_clients.write_kept(kept, keep)
+    words: list[Word] = []
+    most = min(cloud_clients.CHUNK_S, TEXT_CHUNK_S)
+    with tempfile.TemporaryDirectory(prefix="lectern-cloud-") as tmp:
+        def read(start: float, end: float) -> tuple[list[Word], str]:
+            """What this Mac heard in a piece, and what the client writes for it."""
+            key = f"{start:.3f}-{end:.3f}"
+            if key not in done:
+                piece = wav
+                if end - start < duration:
+                    piece = Path(tmp) / "piece.wav"
+                    extract_wav(wav, piece, start, end)
+                done[key] = cloud_clients.transcribe_text(piece, client, prompt)
+                cloud_clients.write_kept(kept, keep)
+            # Piece by piece: a whole lecture takes long to match, and a word could go to another piece.
+            return [w for w in here if start <= middle(w) < end or middle(w) == end == duration], done[key]
+
+        parts = []
+        for start, end in pieces(here, duration, most):
+            heard, text = read(start, end)
+            if not lost(heard, text):
+                parts.append((start, end, heard, text, LOST_WORDS))
+                continue
+            # An answer that stops early or skips a stretch. Asked in halves, the client may write it all.
+            # They meet in the longest pause in the middle third.
+            third = (end - start) / 3
+            pauses = [(b.start - a.end, (a.end + b.start) / 2) for a, b in zip(heard, heard[1:])]
+            cut = max((p for p in pauses if start + third <= p[1] <= end - third), default=(0.0, (start + end) / 2))[1]
+            parts += [(a, b, *read(a, b), LOST_AGAIN) for a, b in ((start, cut), (cut, end))]
+        if not any(text.strip() for *_, text, _ in parts):
+            return []
+        for start, end, heard, text, least in parts:
+            said = text.split()
+            for a, b, c in reversed(lost(heard, text, least)):  # what is still missing stays as this Mac heard it
+                log(f"draft: {cloud_clients.client_label(client)} left out {b - a} words from {heard[a].start:.0f} s on, "
+                    "so those are this Mac's own")
+                said[c:c] = [w.text for w in heard[a:b]]
+            laid = lay_on(heard, " ".join(said), start, end)
+            words += realign(laid, apply_aliases(" ".join(w.text for w in laid), vocab)) if vocab and laid else laid
+    return words
+
+
+def transcribe_cloud(wav: Path, vocab: Path | None = None, live: list[Word] | None = None) -> list[Word]:
     import cloud_clients
     client = cloud_clients.active("draft")
     if not client:
         raise RuntimeError("no cloud client is assigned to the draft")
     prompt = ", ".join(vocab_terms(vocab)[:40]) if vocab else None
     log(f"draft: sending {wav.name} to {cloud_clients.client_label(client)}")
-    raw = cloud_clients.transcribe_words(wav, client, prompt, kept=cloud_kept(wav))
-    words = [Word(text, start, end) for text, start, end in raw if text]
+    timed = cloud_clients.has_times(client)
+    if timed:
+        raw = cloud_clients.transcribe_words(wav, client, prompt, kept=cloud_kept(wav))
+        words = [Word(text, start, end) for text, start, end in raw if text]
+    else:
+        words = transcribe_text_only(wav, client, prompt, vocab, live)
     if not words:
         raise RuntimeError(f"{cloud_clients.client_label(client)} returned no speech")
-    if vocab:
+    if vocab and timed:
         words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
     return words
 
@@ -1251,11 +1510,15 @@ def word_confidence(raw) -> float | None:
         return None
 
 
-def transcribe(wav: Path, out_json: Path, vocab: Path | None = None, here: bool = False) -> list[Word]:
-    """The draft of a recording, by the client assigned to it, or `here` in any case."""
+def transcribe(wav: Path, out_json: Path, vocab: Path | None = None, here: bool = False,
+               live: list[Word] | None = None) -> list[Word]:
+    """The draft of a recording, by the client assigned to it, or `here` in any case. A client without times takes those
+    of the `live` draft."""
     import cloud_clients
     if cloud_clients.active("draft") and not here:
-        return transcribe_cloud(wav, vocab)
+        return transcribe_cloud(wav, vocab, live)
+    if onnx_engine():
+        return transcribe_onnx(wav, vocab)
     if ASR_MODEL in COHERE_FAST:
         return transcribe_cohere(wav, vocab)
     cmd = [FLUIDAUDIO, "transcribe", wav, "--model-version", ASR_MODEL,
@@ -1556,6 +1819,9 @@ def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None =
     """Transcribe finished chunks at full speed, then sleep until more audio arrives. It ends with the
     app that started it: after a crash nobody writes the stop file, and the speech model would stay loaded."""
     app = os.getppid()
+    if intel_mac():
+        log("live draft: not on a Mac with an Intel processor, which transcribes at night")
+        return 0
     if not fast_pass_allowed():
         log("live draft: skipped until this Mac is allowed to transcribe")
         return 0
@@ -3018,8 +3284,13 @@ def _norm(w: str) -> str:
     return re.sub(r"[^\w']", "", w.lower())
 
 
-def realign(words: list[Word], text: str) -> list[Word]:
-    """Map a corrected transcript back onto timed words (changed spans share the old timing)."""
+MISSED_S = 2.0  # a word that one model missed takes no more: the rest of a longer gap is silence
+
+
+def realign(words: list[Word], text: str, edges: tuple[float, float] | None = None) -> list[Word]:
+    """Map a corrected transcript back onto timed words (changed spans share the old timing).
+    With `edges`, the stretch that `text` was said in, the words may miss some of it. So where more was
+    said than fits in the old timing, it reaches into the silence beside it, up to MISSED_S a word."""
     new = text.split()
     if not new or [w.text for w in words] == new:
         return words
@@ -3036,16 +3307,27 @@ def realign(words: list[Word], text: str) -> list[Word]:
                 start, end = words[i1].start, words[i2 - 1].end
             else:  # pure insertion: zero-width, at the previous word's end or before the first word
                 start = end = out[-1].end if out else words[i1].start if i1 < len(words) else 0.0
+            if edges and end - start < 0.15 * (j2 - j1):  # faster than anyone speaks
+                before = words[i1 - 1].end if i1 else edges[0]
+                after = words[i2].start if i2 < len(words) else edges[1]
+                if i1 == i2 < len(words) and (not i1 or _sentence_end(new[j1 - 1])):
+                    start = end = after  # a new sentence: the pause comes before it
+                room = start - before + after - end
+                more = min(room, MISSED_S * (j2 - j1 - (i2 - i1)))
+                if more > 0:
+                    start, end = max(before, start - more * (start - before) / room), min(after, end + more * (after - end) / room)
             step = (end - start) / (j2 - j1)
             # The new words share a measured span, but their own times were not heard.
             # The draft score belonged to the old wording.
-            out += [Word(new[j], start + k * step, start + (k + 1) * step, True)
+            out += [Word(new[j], start + k * step, min(end, start + (k + 1) * step), True)
                     for k, j in enumerate(range(j1, j2))]
         # "delete": drop the old words
     return out
 
 
 def diarize(wav: Path, workdir: Path, num_speakers: int | None) -> list[Segment]:
+    if onnx_engine():
+        return diarize_onnx(wav, num_speakers)
     here = with_model(lambda m: m.diarizer_ready(DIARIZER), 40)
     if DIARIZER == "nemotron":
         rttm = workdir / "diar.rttm"
@@ -3401,6 +3683,53 @@ def subtitle_cues(turns: list[Turn]) -> list[tuple[float, float, str]]:
     return ordered
 
 
+def _text_only_problems() -> list[str]:
+    """A client's text without times, laid on the words this Mac heard."""
+    problems: list[str] = []
+
+    def W(said: str, start: float, step: float = 0.5) -> list[Word]:
+        return [Word(t, start + i * step, start + (i + 1) * step) for i, t in enumerate(said.split())]
+
+    def check(name: str, here: list[Word], text: str, start: float, end: float, want: list[tuple]) -> None:
+        got = [(w.text, round(w.start, 2), round(w.end, 2), w.guessed) for w in lay_on(here, text, start, end)]
+        if got != want:
+            problems.append(f"{name}: want {want}, got {got}")
+
+    check("the same words", W("we start", 5), "We start.", 0, 10, [("We", 5, 5.5, False), ("start.", 5.5, 6, False)])
+    check("a stretch this Mac missed", W("we", 1) + W("limit", 4.5), "We take the exact limit", 0, 10,
+          [("We", 1, 1.5, False), ("take", 1.5, 2.5, True), ("the", 2.5, 3.5, True), ("exact", 3.5, 4.5, True), ("limit", 4.5, 5, False)])
+    check("missed after the last word", W("we", 1), "we take it", 0, 4, [("we", 1, 1.5, False), ("take", 1.5, 2.75, True), ("it", 2.75, 4, True)])
+    check("missed before the first word", W("start", 301), "So start", 300, 400, [("So", 300, 301, True), ("start", 301, 301.5, False)])
+    check("a sentence after a long silence", W("done.", 1) + W("start", 100), "Done. So start", 0, 200,
+          [("Done.", 1, 1.5, False), ("So", 98, 100, True), ("start", 100, 100.5, False)])
+    check("no room between two words", W("we start", 1), "we now start", 0, 9, [("we", 1, 1.5, False), ("now", 1.5, 1.5, True), ("start", 1.5, 2, False)])
+    check("one word heard of a missed stretch", W("a", 1) + W("um", 3, 0.2) + W("b", 5), "a x y z b", 0, 9,
+          [("a", 1, 1.5, False), ("x", 1.5, 2.67, True), ("y", 2.67, 3.83, True), ("z", 3.83, 5, True), ("b", 5, 5.5, False)])
+    check("a word the client did not write", W("we um start", 1), "we start", 0, 9, [("we", 1, 1.5, False), ("start", 2, 2.5, False)])
+    check("nothing heard here", [], "we start", 10, 14, [("we", 10, 12, True), ("start", 12, 14, True)])
+    check("nothing written", W("um", 1), " ", 0, 9, [])
+    check("words that overlap, and one past the end", in_order([Word("b", 1.0, 3.0), Word("a", 0.0, 2.0), Word("c", 3.5, 9.0)], 4.0), "a b c", 0, 4,
+          [("a", 0, 1, False), ("b", 1, 3, False), ("c", 3.5, 4, False)])
+    heard = W(" ".join(f"w{i}" for i in range(200)), 0)
+    text = " ".join(w.text for w in heard)
+    for name, said, want in (("everything", text, []), ("an answer that stops early", text[:text.index(" w150")], [(150, 200, 150)]),
+                             ("nothing at all", "", [(0, 200, 0)]), ("a few words less", text.replace(" w7", " "), []),
+                             ("a word of its own at the end", text[:text.index(" w150")] + " so", [(151, 200, 151)]),
+                             ("other words, but one", " ".join(["x"] * 150 + ["w9"] + ["yyy"] * 150), []),
+                             ("Japanese, heard as English", " ".join(["w0", "講義" * 80, "w199"]), [])):
+        if (got := lost(heard, said)) != want:
+            problems.append(f"lost words with {name}: want {want}, got {got}")
+    for name, here, duration, want in (
+            ("a short recording", W("we start", 1), 600.0, [(0.0, 600.0)]),
+            ("nobody heard", [], 1000.0, [(0.0, 450.0), (450.0, 1000.0)]),
+            ("the longest pause", W("a " * 800, 0) + W("b " * 780, 410) + W("c " * 780, 801), 1200.0, [(0.0, 405.0), (405.0, 800.5), (800.5, 1200.0)]),
+            ("the end of a sentence", W("a " * 799 + "over. " + "b " * 1000, 0), 900.0, [(0.0, 400.0), (400.0, 900.0)]),
+            ("a little too long", W("a " * 1202, 0), 601.0, [(0.0, 300.0), (300.0, 601.0)])):
+        if (got := pieces(here, duration, 600.0)) != want:
+            problems.append(f"pieces with {name}: want {want}, got {got}")
+    return problems
+
+
 def split_selftest() -> int:
     """Checks the sentence, paragraph and subtitle split on made-up word times."""
     def W(text, start, end):
@@ -3463,6 +3792,7 @@ def split_selftest() -> int:
     before = realign([W("we", 16.0, 16.2), W("start.", 16.3, 16.8)], "So we start.")
     if [(w.text, w.start) for w in before] != [("So", 16.0), ("we", 16.0), ("start.", 16.3)]:
         problems.append(f"a word before the draft's first one is not there: {before}")
+    problems += _text_only_problems()
     clear_a = [W("Clear", 0.0, 0.3), W("opening.", 0.3, 0.8)]
     failed = [W("Muffled", 0.9, 1.3), W("words.", 1.3, 1.7)]
     clear_b = [W("Clear", 1.8, 2.1), W("closing.", 2.1, 2.6)]
@@ -4228,6 +4558,8 @@ def why_it_waits(e: BaseException) -> str:
     """Why no recording can be transcribed now, when that is what this error says: the next run may do it. Empty when
     it is about the recording. A model that is missing is the caller's to explain."""
     import cloud_clients
+    if isinstance(e, EngineUnavailable):
+        return str(e)
     if isinstance(e, cloud_clients.Unavailable):
         client = " ".join(cloud_clients.client_label(cloud_clients.active("draft")).split()) or "The cloud client"
         if isinstance(e, cloud_clients.NoReply):
@@ -4774,7 +5106,7 @@ def overnight_tools_ready() -> bool:
 def local_topic(text: str) -> str | None:
     """A 2-6 word topic from Qwen3-0.6B, or None when the model is missing or fails.
     First use may download the weights. Transcription never waits on a failed namer."""
-    if os.environ.get("NAMER", "1") == "0":
+    if onnx_engine() or os.environ.get("NAMER", "1") == "0":   # it needs MLX: then the name comes from the text
         return None
     import naming
     spoken = (text or "").strip()
@@ -5066,14 +5398,14 @@ def _process_file(src: Path) -> Path:
         job_stage("transcribing")
         wait_for_draft_cache(src)
         import cloud_clients
-        words = None if cloud_clients.active("draft") else load_draft_cache(src, duration)
-        if words:
+        words = load_draft_cache(src, duration)
+        if words and not cloud_clients.active("draft"):
             log(f"using the live draft cache for {src.name} ({len(words)} words)")
             job_stage("transcribing", "Using the live draft")
             if vocab:
                 words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
         else:
-            words = transcribe(wav, tmp / "asr.json", vocab)
+            words = transcribe(wav, tmp / "asr.json", vocab, live=words)
         if not words:
             raise RuntimeError("no speech recognised")
         if cls is None:
@@ -5629,7 +5961,9 @@ def prepare(j: Path, audio: Path, tmp: Path) -> float:
     to_wav(audio, wav)
     heard = {**d, "turns": draft_turns_for_accurate(d)}
     job_stage("labeling")
-    segs = diarize(wav, tmp, speaker_hint(Path(d["source"]).stem))
+    # The speakers stay the draft's. This only finds speech the draft has no words for, and is not worth an Intel
+    # processor's hours, which can be by day here.
+    segs = [] if intel_mac() else diarize(wav, tmp, speaker_hint(Path(d["source"]).stem))
     vocab = build_vocab(draft_class(j, d), tmp / "vocab.txt", draft_otter(j).keywords or [])
     # An attached deck is this lecture's slides, so its terms always hint the accurate model.
     # Course-folder terms stay behind SLIDE_TERMS until the reference clips show they help.
@@ -6778,7 +7112,9 @@ def notes_due() -> list[Path]:
     for j, d in lecture_heads():
         notes = j.with_name(f"{j.stem}.notes.md")
         with contextlib.suppress(OSError, TypeError):  # deleted meanwhile, or not written by Lectern
-            if is_accurate(d) and accurate_version(d) >= 3 and class_folder(draft_class(j, d)) \
+            # With an Intel processor what the night made is the transcript, unless another machine makes a better one.
+            done = is_accurate(d) and accurate_version(d) >= 3 or onnx_engine() and is_draft(d) and d.get("status") == "draft-only"
+            if done and class_folder(draft_class(j, d)) \
                     and d.get("duration", 0) >= 600 and not d.get("alternate_of") \
                     and (not notes.exists() or notes.stat().st_mtime < j.stat().st_mtime):
                 due.append(j)
@@ -7112,14 +7448,16 @@ def fill_turn_words(turn: dict, source: list[Word] | None) -> list[dict] | None:
 
 def hear_words(audio: Path) -> list[Word] | None:
     """Draft-model word times for a recording already on disk. Does not rewrite the transcript."""
-    if not FLUIDAUDIO.exists():
+    if not onnx_engine() and not FLUIDAUDIO.exists():
         log(f"word times: FluidAudio CLI missing, cannot hear {audio.name}")
         return None
     try:
         with tempfile.TemporaryDirectory(prefix="meeting-words-") as tmp:
             wav = Path(tmp) / "audio.wav"
             to_wav(audio, wav)
-            words = transcribe(wav, Path(tmp) / "asr.json")
+            import cloud_clients
+            client = cloud_clients.active("draft")
+            words = transcribe(wav, Path(tmp) / "asr.json", here=bool(client) and not cloud_clients.has_times(client))
             return words or None
     except Exception as e:
         log(f"word times: could not hear {audio.name}: {e}")
@@ -7588,6 +7926,16 @@ def downloads_selftest() -> int:
             check(f"{name}: what ran", (root / "calls").read_text().split(), tool)
             check(f"{name}: what the status says", [ln for ln in status if ln.startswith("blocked ")], note)
             check(f"{name}: no word about the night", "accurate off" in status, False)
+        # A client that gives no times needs this Mac's own draft for them. Its address leads nowhere: it is not asked.
+        shutil.rmtree(model.parents[1])
+        (root / "clients.json").write_text(json.dumps({"draft": "c", "clients": [
+            {"id": "c", "name": "Client", "kind": "openai", "base_url": "http://127.0.0.1:9/v1", "model": "gpt-transcribe"}]}))
+        (root / "cloud-keys.json").write_text('{"c": "k"}')
+        (inbox / "a.m4a").write_bytes(b"x")
+        (root / "says").write_text(offline)
+        check("a client without times, and no speech model", ([ln for ln in whole_run()[1] if ln.startswith("blocked ")], [p.name for p in inbox.iterdir()]), ([f"blocked {waits}"], ["a.m4a"]))
+        (root / "clients.json").unlink()
+        put(model)
         # The model arrives after a run that had to wait for it.
         shutil.rmtree(model.parents[1])
         (inbox / "a.m4a").write_bytes(b"x")
@@ -8628,6 +8976,8 @@ def reason_so_far() -> str:
         return ""
     if said.startswith("The speech model is not on this Mac yet"):
         holds = bool(models.download_status(draft_only=True)["missing"])
+    elif said.startswith(ENGINE):
+        holds = said != ENGINE_MISSING or importlib.util.find_spec("sherpa_onnx") is None
     else:   # write_status finds out for itself what macOS keeps closed
         holds = said.startswith("This Mac's disk is too full") or about_the_client(said)
     return said if holds and any(p.suffix.lower() in AUDIO_EXTS for p in inbox_entries()) else ""
@@ -8638,7 +8988,9 @@ def write_status(blocked: str = "") -> None:
     Drive): what still sits in the Inbox and which transcripts are still drafts. Lines are
     "inbox <arrived> <name>" and "draft <written> <seconds of audio> <name>", times in epoch
     seconds. The importer keeps each memo's own dates, so arrival is the inode change time.
-    "blocked <sentence>" says why nothing can be transcribed right now, and "overnight" that recordings wait for the night."""
+    "blocked <sentence>" says why nothing can be transcribed right now, and "overnight" that recordings wait for the night.
+    "night <first hour> <last hour> <when a recording was last done>" is a Mac with an Intel processor, whose nights can be
+    too short for all of them."""
     try:
         lines = [f"# {datetime.now():%Y-%m-%d %H:%M:%S} transcribe_meetings.py, read by watchdog.sh"]
         try:
@@ -8655,6 +9007,9 @@ def write_status(blocked: str = "") -> None:
             lines.append(f"blocked {blocked}")
         if TRANSCRIBE_WHEN == "overnight":
             lines.append("overnight")
+        if intel_mac():
+            last = READY_PATH.stat().st_mtime if READY_PATH.exists() else 0
+            lines.append(f"night {NIGHT_START} {NIGHT_END} {last:.0f}")
         for p in candidates:
             name = p.name[1:-len(".icloud")] if p.name.startswith(".") and p.name.endswith(".icloud") \
                 else p.name
@@ -8738,6 +9093,12 @@ def job_stage(stage: str, detail: str = "") -> None:
     else:
         _current_job.pop("detail", None)
     _flush_job()
+
+
+def job_detail(detail: str) -> None:
+    """How far this step is. The watchdog, too, sees by it that the pass gets somewhere."""
+    if _current_job is not None:
+        job_stage(_current_job["stage"], detail)
 
 
 def _flush_job() -> None:
@@ -9393,7 +9754,7 @@ def main() -> int:
         log(("accurate pass skipped: " if "--nightly" in sys.argv else "") + f"cannot make {e.filename}: {e.strerror}."
             + (closed_by_macos(e) or " Is its disk connected, and may you write to it?"))
         return 1
-    if not FLUIDAUDIO.exists():
+    if not onnx_engine() and not FLUIDAUDIO.exists():
         log(f"FluidAudio CLI not found at {FLUIDAUDIO}; run install.sh")
         return 1
 
@@ -9584,7 +9945,7 @@ def main() -> int:
             forget_cloud_kept()
             forget_waited(name)
             failed_notes()
-            if not made and not files and about_the_client(reason_so_far()):
+            if not made and not files and ((why := reason_so_far()).startswith(ENGINE) or about_the_client(why)):
                 write_status()  # it answers again
             made.append(md)
             write_ready("draft", src.name, md)
@@ -9673,9 +10034,17 @@ def main() -> int:
         targets, wait = pending_files()
         waited = waited_tries()
         targets = sorted((src for src in targets if src not in stuck), key=lambda src: waited.get(str(src.relative_to(INBOX)), 0))
-        if targets and TRANSCRIBE_WHEN == "overnight":
+        if targets and TRANSCRIBE_WHEN == "overnight" and not intel_mac():
             awake.hold()
         for src in targets:
+            if intel_mac():   # one takes long there. What has begun may go on past the end of the night, with this Mac awake
+                if not fast_pass_allowed():
+                    log(f"the night is over, or this Mac is not on power: {len(targets) - targets.index(src)} recording(s) wait for the next one")
+                    hand_over()
+                    write_status()
+                    write_index()
+                    return 0
+                awake.hold(force=True)
             handle(src)
             if waits_for:  # it is the same for the others. The next run tries again, in 10 minutes
                 write_status(waits_for[0])
