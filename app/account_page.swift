@@ -1370,7 +1370,7 @@ enum UItestAccount {
     }
 
     /// As a launch has it, with the lectures of this folder. Only the key is made up, and the Trash is a folder.
-    private static func connectDisk() {
+    private static func connectDisk(key: Int) {
         var place = ShelfPlace.lectern()
         place.trashItem = { item in
             let trash = lecternSupportDir.appendingPathComponent("Trash")
@@ -1379,7 +1379,7 @@ enum UItestAccount {
         }
         let shelf = LecternShelf(place)
         accountParts = .with(shelf, delete: { try shelf.deleteEverywhere($0) }, exportInto: { LecternShelf(.lectern(meetings: $0)) })
-        accountParts.newKey = { AccountStandIn.key(7) }
+        accountParts.newKey = { AccountStandIn.key(key) }
         thisMac()
     }
 
@@ -1391,7 +1391,7 @@ enum UItestAccount {
         switch what {
         case "start": AccountController.shared.start()
         case "real": connectReal()
-        case "real-disk": connectDisk()
+        case "real-disk": connectDisk(key: Int(rest) ?? 7)
         case "forget": AccountController.shared.forgetForTest()
         case "asked":
             let asked = world.change { let was = $0.log; $0.log = []; return was }.joined(separator: ", ")

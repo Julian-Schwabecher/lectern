@@ -28,6 +28,8 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `flow` | A real lecture clip played into the recorder, from Record to the saved file. |
 | `jobs` | Activity, Today and the draft card during a real run, and the Missed calendar. |
 | `account_page` | Settings → Account: creating, signing in, the recovery key, every state, when Lectern syncs, export, signing out, deleting, and that nothing is asked of a server without an account. The server is a stand-in inside the app. |
+| `account_client`, `account_sync`, `account_shelf` | The account's parts: the server's calls and the key, what goes where, and the lectures' files. |
+| `account_macs` | Two Macs with one account, and two people: everything real but the server and the Keychain. |
 | `feedback` | What Report a problem… hands to the browser: the version, macOS and the Mac, and nothing about a lecture or a person. |
 | `live` | The draft during a recording: every word once, a crash, the lid, a full stop. |
 | `fastpass` | The first draft: turns, subtitles, word lists, import, power settings, and what happens when something breaks. |
@@ -139,6 +141,7 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `account set email=a@example.com \| key=1 \| account=1` | What the stand-in has: who is signed in, this Mac's key, whose key the account has, `lectures`, `waiting`, `unreadable`, `missing`, `note`, `agreed=yes` when uploading was agreed to, `in-use=yes` for a lecture that can't be deleted now, how many seconds a pass `takes`, `person=no` for a refused Touch ID, and `fail pass=offline` for the next answer of a call. |
 | `account asked hello, pass` | What was asked of the stand-in since the last of these steps, all of it. `account asked-all` takes any order, and `account asked-any` forgets it. |
 | `account real`, `account code <file>` | The real client, key and engine with made-up lectures, for `fakes/account_server.py`. The second waits for a file with the code that the server sent, and enters it. |
+| `account real-disk 7` | The same with the lectures of this sandbox, as a launch has it. The number is the key that a new account gets. |
 | `account status trouble \| says=… \| email=…` | Shows a status with nothing behind it (`UItestAccount.show`). |
 | `account times 300 10 60 1` | Seconds between two looks, after a change, before a new code, and between two checks for a recording. |
 | `account look`, `account recording on`, `account quit`, `account forget`, `account panes 7`, `account reset-warning text` | Looks as the timer does, a recording begins or ends, Lectern quits, everything starts over, how many panes Settings shows, and what Factory reset says. |
