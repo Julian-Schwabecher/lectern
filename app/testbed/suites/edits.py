@@ -235,10 +235,11 @@ def after_a_redo(box: Box):
 def in_the_window(box: Box):
     "A click on a speaker's name gives it another one, on the page and in the files, and gives the label back. A name that can't be used is refused with the reason, and a student who got a name is still shown as one."
     j = draft(box, turns=[TALKS[0], {**TALKS[1], "speaker": "Student 1", "text": "Why is that zero?"}, TALKS[2]], duration=50)
-    dumps = drive(box, "page Lectures", "open-lecture 0", "name-speaker 1 = Alex", "dump named", "refused-speaker 1 = Mark", "refused-speaker 1 = ",
-                  "name-speaker 0 = Dr. Ode", "dump both", "name-speaker 1 = (own)", "dump back")
+    dumps = drive(box, "page Lectures", "open-lecture 0", "name-speaker 1 = Alex", "dump named", "refused-speaker 1 = Mark", "name-speaker 1 = (nothing)", "dump emptied",
+                  "refused-speaker 1 = (nothing)", "name-speaker 1 = Alex", "name-speaker 0 = Dr. Ode", "dump both", "name-speaker 1 = (own)", "dump back")
     names = lambda dump: [line for line in reader(dump) if not line[:1].isdigit()]
     same(names(dumps["named"]), ["Speaker 1", "Alex", "Speaker 1"], "the page after the first name")
+    same(names(dumps["emptied"]), ["Speaker 1", "Student 1", "Speaker 1"], "the page after the name was emptied")
     same(names(dumps["both"]), ["Dr. Ode", "Alex", "Dr. Ode"], "the page after the second")
     same(names(dumps["back"]), ["Dr. Ode", "Student 1", "Dr. Ode"], "the page after the label came back")
     same(who(j), ["Dr. Ode (Speaker 1)", "Student 1", "Dr. Ode (Speaker 1)"], "the JSON")

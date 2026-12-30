@@ -415,7 +415,7 @@ extension App {
                 note = window.uitestLectureText()
             case "name-speaker", "refused-speaker":   // name-speaker 1 = Alex · name-speaker 1 = (its own label) · name-speaker 1 (leaves the small window open)
                 let parts = arg.components(separatedBy: " = ")
-                let said = window.uitestNameSpeaker(Int(parts[0]) ?? 0, parts.count > 1 && parts[1] != "(own)" ? parts[1] : nil, reset: parts.last == "(own)")
+                let said = window.uitestNameSpeaker(Int(parts[0]) ?? 0, parts.count > 1 && parts[1] != "(own)" ? parts[1].replacingOccurrences(of: "(nothing)", with: "") : nil, reset: parts.last == "(own)")
                 note = said
                 if said.isEmpty == (cmd == "refused-speaker") { problems.append("naming the speaker of turn \(arg): “\(said)”") }
             case "forget-names":
