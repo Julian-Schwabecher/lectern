@@ -896,3 +896,38 @@ Mon 9:00 AM 2.10 Limits
 Tue 9:00 AM 2.11 Continuity
 -----
 -
+=====
+## A mix of usual codes and dashed ones
+15-112 Programming
+MWF 10:00 AM - 10:50 AM
+DH 2210
+ENGL 210 Writing
+TR 1:00 PM - 2:15 PM
+BH 136
+-----
+MWF 10:00-10:50 15-112 @ DH 2210
+TR 13:00-14:15 ENGL210 @ BH 136
+=====
+## The three kinds together
+15-112 Programming
+MWF 10:00 AM - 10:50 AM
+SCI 205
+18.06 Linear Algebra
+TR 1:00 PM - 2:15 PM
+Hall 1130
+MATH 1A Calculus
+MW 4:00 PM - 5:15 PM
+Olin 110
+-----
+MWF 10:00-10:50 15-112 @ SCI 205
+TR 13:00-14:15 18.06 @ Hall 1130
+MW 16:00-17:15 MATH1A @ Olin 110
+=====
+## A colon behind the code
+18.06: MWF 11:00-11:50, 26-100
+15-112: TR 13:00-14:15, DH 2210
+MATH 1A: MW 15:00-16:15, Hall 1A
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 13:00-14:15 15-112 @ DH 2210
+MW 15:00-16:15 MATH1A @ ?

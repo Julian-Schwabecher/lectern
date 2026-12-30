@@ -4547,7 +4547,7 @@ struct UploadedText {
 
 // ---------------------------------------------------------------- codes of another shape
 
-// "MATH 1A" and "18.06" are read by lending them a usual code: where a timetable has one, "MATH 151" stands in its place while the timetable is read, and what is
+// "MATH 1A", "18.06" and "15-112" are read by lending them a usual code: where a timetable has one, "MATH 151" stands in its place while the timetable is read, and what is
 // found gets its own code back. A timetable without such a code never comes here.
 
 /// A code of another shape, and where it stands.
@@ -4597,6 +4597,11 @@ private func dottedCodes(in line: String) -> [(range: NSRange, code: String)] {
     numbers(#"(?<![\w.:/$€£#-])[1-9]\d?[A-Z]{0,3}\.(?:\d{2,4}|[A-Z]{1,2}\d{2,3})[A-Z]{0,2}(?![\w%]|[./]\d|:\d(?!\d\d\b))"#, in: line)
 }
 
+/// The codes with a dash, "15-112". A section can stand behind one, "15-112-01", and its twin, "15-213/15-513". "412-555-0142" is a phone number.
+private func dashedCodes(in line: String) -> [(range: NSRange, code: String)] {
+    numbers(#"(?<![\w.:/$€£#-])\d{2}-\d{3}[A-Z]?(?:/\d{2}-\d{3}[A-Z]?)?(?![\w%]|-\d{3}|[./]\d|:\d(?!\d\d\b))"#, in: line)
+}
+
 private func numbers(_ pattern: String, in line: String) -> [(range: NSRange, code: String)] {
     guard let re = regex(pattern) else { return [] }
     let ns = line as NSString
@@ -4606,7 +4611,10 @@ private func numbers(_ pattern: String, in line: String) -> [(range: NSRange, co
 }
 
 /// All codes of other shapes on a line.
-private func otherCodes(in line: String) -> [(range: NSRange, code: String)] { oneDigitCodes(in: line) + dottedCodes(in: line) }
+private func otherCodes(in line: String) -> [(range: NSRange, code: String)] { oneDigitCodes(in: line) + dottedCodes(in: line) + dashedCodes(in: line) }
+
+/// For a line read from a picture.
+func hasOtherCode(_ line: String) -> Bool { !otherCodes(in: line).isEmpty }
 
 /// The lines of a timetable, and what they say about a code of another shape on one of them.
 private struct CodePage {
@@ -4889,7 +4897,7 @@ extension CodePage {
     }
 }
 
-/// The classes of a timetable whose codes have a dot. Where all of them could be hours or days, each has to have its own time.
+/// The classes of a timetable whose codes have a dot, or a dash. Where all of them could be hours or days, each has to have its own time.
 private func numberClasses(_ text: [String], _ codes: (String) -> [(range: NSRange, code: String)]) -> Set<String> {
     guard text.contains(where: { !codes($0).isEmpty }) else { return [] }
     var page = CodePage(text, codes)
@@ -4919,7 +4927,7 @@ private func classesOfTitles(_ titles: [String]) -> Set<String> {
     }
     let found = inPlace(oneDigitCodes).map(\.code), others = Set(found.filter { !isKnownSubject(subject(of: $0)) })
     // "9.30 Dentist" is no class. "18.06 lec" is one, and so is what comes every week.
-    let numbers = inPlace(dottedCodes)
+    let numbers = inPlace(dottedCodes) + inPlace(dashedCodes)
     let classes = numbers.filter { one in
         has(one.code, "[A-Z]") || has(one.after, sectionAfter) || has(one.after, #"(?i)^\W*(?:lec|rec|lab|dis|recitation|discussion)\b"#) || numbers.filter { $0.code == one.code }.count > 1
     }
@@ -4932,9 +4940,9 @@ private func typedCode(_ line: String) -> String? {
     return isOtherCode(code) ? code.filter { !$0.isWhitespace } : nil
 }
 
-/// "MATH1A", "PWR 1" and "18.06", but not "WEEK 1".
+/// "MATH1A", "PWR 1", "18.06" and "15-112", but not "WEEK 1".
 private func isOtherCode(_ code: String) -> Bool {
-    isOneDigitCourseCode(code) && !isCounted(subject(of: code)) || isNumberCourseCode(code) && code.contains(".")
+    isOneDigitCourseCode(code) && !isCounted(subject(of: code)) || isNumberCourseCode(code)
 }
 
 /// The usual codes that stand for others while a timetable is read.
@@ -5010,7 +5018,7 @@ private struct StandIns {
 private func standIns(_ texts: [String], calendar: [CalendarEvent]? = nil, nicknames: [Nickname] = [], corrections: [ScheduleCorrection] = []) -> StandIns? {
     var written: Set<String> = []
     if let calendar { written = classesOfTitles(calendar.flatMap { [String](repeating: $0.summary, count: $0.rrule.isEmpty ? 1 : 2) }) } else {
-        for text in texts where has(text, #"[A-Za-z]{2}[ \t-]*[1-9][A-Z]{0,2}\b|\b\d{1,2}[A-Z]{0,3}\.[\dA-Z]"#) && !text.contains("· class ·") { written.formUnion(otherClasses(text)) }
+        for text in texts where has(text, #"[A-Za-z]{2}[ \t-]*[1-9][A-Z]{0,2}\b|\b\d{1,2}[A-Z]{0,3}\.[\dA-Z]|\b\d\d-\d{3}"#) && !text.contains("· class ·") { written.formUnion(otherClasses(text)) }
     }
     // A class that a word list calls "Math 1", without a code, is read by that name.
     written = written.filter { code in !nicknames.contains { $0.code.isEmpty && plainName($0.word) == code && plainName($0.className) != code && $0.word != $0.word.uppercased() } }
@@ -5030,7 +5038,7 @@ private func otherClasses(_ text: String) -> Set<String> {
     }
     // A line this long is no class (parseLoose).
     var lines = text.components(separatedBy: "\n").filter { $0.utf16.count < 4000 }, found: Set<String> = []
-    for kind in [oneDigitClasses, { numberClasses($0, dottedCodes) }] {
+    for kind in [oneDigitClasses, { numberClasses($0, dottedCodes) }, { numberClasses($0, dashedCodes) }] {
         let classes = kind(lines)
         // For the next kind these are usual codes.
         if !classes.isEmpty { lines = StandIns(classes, [], in: lines, more: []).lent(lines.joined(separator: "\n")).components(separatedBy: "\n") }

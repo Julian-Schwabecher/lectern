@@ -21418,3 +21418,435 @@ TR 9:30-11:00
 -----
 MWF 11:00-12:00 18.06
 TR 9:30-11:00 8.02
+=====
+## a dash: number and section, then the title (Carnegie Mellon)
+15-112 1
+Fundamentals of Programming and Computer Science
+TR 2:00 PM - 3:20 PM
+DH 2210
+12.0 units
+21-120 A
+Differential and Integral Calculus
+MWF 10:00 AM - 10:50 AM
+WEH 7500
+10.0 units
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+=====
+## a dash: the columns of the schedule of classes, with a room (Carnegie Mellon)
+Course	Title	Units	Lec/Sec	Days	Begin	End	Bldg/Room	Location
+15-112	Fundamentals of Programming	12.0	Lec 1	TR	02:00PM	03:20PM	DH 2210	Pittsburgh, Pennsylvania
+21-127	Concepts of Mathematics	12.0	Lec 2	MWF	11:00AM	11:50AM	GHC 4401	Pittsburgh, Pennsylvania
+-----
+TR 14:00-15:20 15-112 @ ?
+MWF 11:00-11:50 21-127 @ ?
+=====
+## a dash: no room, only the campus, as the page of today has it (Carnegie Mellon)
+Course	Title	Units	Lec/Sec	Days	Begin	End	Location
+48-105	Architecture Fundamentals	15.0	Lec	MWF	02:00PM	04:50PM	Pittsburgh, Pennsylvania
+76-101	Interpretation and Argument	9.0	A	TR	11:00AM	12:20PM	Pittsburgh, Pennsylvania
+-----
+MWF 14:00-16:50 48-105 @ ?
+TR 11:00-12:20 76-101 @ ?
+=====
+## a dash: the semester schedule of a student, title over number and section (Carnegie Mellon)
+Title / Number & Section	Instructor	Dates	Times	Bldg/Room
+Fundamentals of Programming and Computer Science
+15-112 1	Robin Varley	T Th	2:00PM to 3:20PM	DH 2210
+Differential and Integral Calculus
+21-120 A	Dana Imani	M W F	10:00AM to 10:50AM	WEH 7500
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+=====
+## a dash: a calendar file with the title before the number (Carnegie Mellon)
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:Fundamentals of Programming and Computer Science :: 15-112 1
+LOCATION:DH 2210
+DTSTART;TZID=America/Toronto:20260915T140000
+DTEND;TZID=America/Toronto:20260915T152000
+RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261205T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:Principles of Imperative Computation :: 15-122 C
+LOCATION:WEH 5310
+DTSTART;TZID=America/Toronto:20260918T110000
+DTEND;TZID=America/Toronto:20260918T115000
+RRULE:FREQ=WEEKLY;BYDAY=FR;UNTIL=20261205T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+F 11:00-11:50 15-122 @ WEH 5310
+=====
+## a dash: a calendar file with "Lec 2" behind the number (Carnegie Mellon)
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:15-122 Lec 2
+DESCRIPTION:Principles of Imperative Computation
+LOCATION:DH 2315
+DTSTART;TZID=America/Toronto:20260915T093000
+DTEND;TZID=America/Toronto:20260915T105000
+RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261205T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+TR 9:30-10:50 15-122 @ DH 2315
+=====
+## a dash: the page of a course, its lecture and a recitation (Carnegie Mellon)
+15-213 Introduction to Computer Systems
+Lecture: Tue, Thu 12:30 PM-01:50 PM, GHC 4401
+Recitation A: Fri 10:00 AM-10:50 AM, DH 2105
+12 units
+-----
+TR 12:30-13:50 15-213 @ GHC 4401
+F 10:00-10:50 15-213 @ DH 2105
+=====
+## a dash: a section over its day and its room (Carnegie Mellon)
+15-213 Section A
+Fri 10:00 AM-10:50 AM
+DH 2105
+21-241 Section 2
+MWF 1:00 PM-1:50 PM
+PH 100
+-----
+F 10:00-10:50 15-213 @ DH 2105
+MWF 13:00-13:50 21-241 @ PH 100
+=====
+## a dash: a class in one line each
+15-112 Lec 1 TR 2:00 PM - 3:20 PM DH 2210
+15-112 A WF 9:00 AM - 9:50 AM WEH 4625
+21-120 Lec 2 MWF 10:00 AM - 10:50 AM WEH 7500
+76-101 K TR 11:00 AM - 12:20 PM PH A18B
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+WF 9:00-9:50 15-112 @ WEH 4625
+MWF 10:00-10:50 21-120 @ WEH 7500
+TR 11:00-12:20 76-101 @ PH A18B
+=====
+## a dash: under headings for the days
+Monday
+10:00 AM - 10:50 AM 21-120 WEH 7500
+1:00 PM - 1:50 PM 33-121 DH 1212
+Tuesday
+2:00 PM - 3:20 PM 15-112 DH 2210
+Wednesday
+10:00 AM - 10:50 AM 21-120 WEH 7500
+-----
+MW 10:00-10:50 21-120 @ WEH 7500
+M 13:00-13:50 33-121 @ DH 1212
+T 14:00-15:20 15-112 @ DH 2210
+=====
+## a dash: a day of a calendar, each field on its own line
+Tuesday
+15-112 Lecture
+2:00 PM - 3:20 PM
+DH 2210
+76-101
+11:00 AM - 12:20 PM
+BH A51
+Friday
+15-112 Recitation
+9:00 AM - 9:50 AM
+WEH 4625
+-----
+T 14:00-15:20 15-112 @ DH 2210
+T 11:00-12:20 76-101 @ BH A51
+F 9:00-9:50 15-112 @ WEH 4625
+=====
+## a dash: a table with commas
+Course,Title,Section,Days,Start Time,End Time,Room
+15-112,Fundamentals of Programming,1,TR,2:00 PM,3:20 PM,DH 2210
+21-120,Calculus,A,MWF,10:00 AM,10:50 AM,WEH 7500
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+=====
+## a dash: a calendar as a table with commas
+Subject,Start Date,Start Time,End Date,End Time,Location
+15-112 Lecture,09/15/2026,2:00 PM,09/15/2026,3:20 PM,DH 2210
+21-120 Lecture,09/14/2026,10:00 AM,09/14/2026,10:50 AM,WEH 7500
+-----
+T 14:00-15:20 15-112 @ DH 2210
+M 10:00-10:50 21-120 @ WEH 7500
+=====
+## a dash: a mail with the phone of an office
+Your schedule for Fall 2026:
+15-112 TR 2:00 PM - 3:20 PM DH 2210
+21-120 MWF 10:00 AM - 10:50 AM WEH 7500
+Questions? Call 412-555-0142 or 555-0100, Mon-Fri 9-5.
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+=====
+## a dash: hours with a dash and no minutes
+15-112 Fundamentals of Programming
+TR 2-3:20pm
+DH 2210
+70-100 Global Business
+MW 12-1:20pm
+TEP 1403
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MW 12:00-13:20 70-100 @ TEP 1403
+=====
+## a dash: a half semester course with its dates (Carnegie Mellon)
+Course	Section	Days	Time	Room	Dates
+94-801	A1	TR	3:30 PM - 4:50 PM	HBH 1204	08/24/2026 - 10/16/2026
+95-702	B1	MW	5:00 PM - 6:20 PM	HBH A301	08/24/2026 - 10/16/2026
+-----
+TR 15:30-16:50 94-801 @ HBH 1204
+MW 17:00-18:20 95-702 @ HBH A301
+=====
+## a dash: a final exam between the classes
+15-112 Lec 1 TR 2:00 PM - 3:20 PM DH 2210
+15-112 Final Exam Monday, December 14, 2026 1:00 PM - 4:00 PM PH 100
+21-120 Lec 1 MWF 10:00 AM - 10:50 AM WEH 7500
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+=====
+## a dash: a lab beside the lecture
+09-105 Introduction to Modern Chemistry
+Lecture
+MWF 9:00 AM - 9:50 AM
+DH 2210
+09-221 Laboratory I
+Lab
+T 1:00 PM - 4:50 PM
+DH 1302
+-----
+MWF 9:00-9:50 09-105 @ DH 2210
+=====
+## a dash: rooms and codes of the same shape on one page
+15-112 Fundamentals of Programming
+TR 2:00 PM - 3:20 PM
+26-100
+21-120 Calculus
+MWF 10:00 AM - 10:50 AM
+10-250
+-----
+TR 14:00-15:20 15-112 @ ?
+MWF 10:00-10:50 21-120 @ ?
+=====
+## a dash: a chat
+got my schedule!
+15-112 tue thu 2pm-3:20pm DH 2210
+21-120 mon wed fri 10am-10:50am WEH 7500
+80-100 mon wed 1pm-1:50pm PH 100
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+MW 13:00-13:50 80-100 @ PH 100
+=====
+## a dash: title under the number, room called by its building's name
+15-122
+Principles of Imperative Computation
+Lecture 2
+TR 9:30 AM - 10:50 AM
+Doherty Hall 2315
+76-101
+Interpretation and Argument
+Section K
+MW 11:00 AM - 12:20 PM
+Baker Hall 235
+-----
+TR 9:30-10:50 15-122 @ ?
+MW 11:00-12:20 76-101 @ ?
+=====
+## a dash: a class that also has two other numbers (Carnegie Mellon)
+15-213/15-513 Introduction to Computer Systems
+TR 12:30 PM - 1:50 PM
+GHC 4401
+21-241 Matrices and Linear Transformations
+MWF 1:00 PM - 1:50 PM
+PH 100
+-----
+TR 12:30-13:50 15-213 @ GHC 4401
+MWF 13:00-13:50 21-241 @ PH 100
+=====
+## a dash: dates of the term with a dash around the classes
+Fall 2026: 08-24 to 12-04
+15-112 Fundamentals of Programming 12.0 units
+TR 2:00 PM - 3:20 PM
+DH 2210
+21-120 Calculus 10.0 units
+MWF 10:00 AM - 10:50 AM
+WEH 7500
+Total 22.0 units
+-----
+TR 14:00-15:20 15-112 @ ?
+MWF 10:00-10:50 21-120 @ ?
+=====
+## No rooms, dashed codes
+15-112 Programming
+MWF 10:00 AM - 10:50 AM
+21-127 Concepts of Mathematics
+MWF 12:00 PM - 12:50 PM
+76-101 Writing
+TR 9:30 AM - 10:50 AM
+-----
+MWF 10:00-10:50 15-112
+MWF 12:00-12:50 21-127
+TR 9:30-10:50 76-101
+=====
+## A section with a dash behind the dashed code
+15-112-01 Programming
+MWF 10:00 AM - 10:50 AM
+DH 2210
+21-127-02 Concepts
+TR 1:00 PM - 2:20 PM
+WEH 7500
+-----
+MWF 10:00-10:50 15-112 @ DH 2210
+TR 13:00-14:20 21-127 @ WEH 7500
+=====
+## Times first, dashed codes and dashed rooms
+MWF 11:00 AM - 11:50 AM
+15-112
+26-100
+TR 2:00 PM - 3:15 PM
+21-127
+32-123
+-----
+MWF 11:00-11:50 15-112 @ ?
+TR 14:00-15:15 21-127 @ ?
+=====
+## Commas, dashed codes with a section
+Course,Section,Days,Time,Location
+15-112,A,MWF,10:00 AM - 10:50 AM,DH 2210
+76-101,B,TR,1:00 PM - 2:15 PM,BH 136
+-----
+MWF 10:00-10:50 15-112 @ DH 2210
+TR 13:00-14:15 76-101 @ BH 136
+=====
+## Room 15-112 is not the class 15-122
+15-122 MW 9:00-10:20 15-112
+-----
+MW 9:00-10:20 15-122 @ ?
+=====
+## Labels under a dashed code
+15-112 Programming
+Section: A
+Units: 12.0
+Days: MWF
+Time: 10:00 AM - 10:50 AM
+Room: DH 2210
+-----
+MWF 10:00-10:50 15-112 @ DH 2210
+=====
+## A heading, a total and page numbers around dashed codes
+Fall 2026 Schedule, Week 1
+15-112 MWF 10:00 AM - 10:50 AM DH 2210
+33-121 TR 11:00 AM - 12:20 PM DH 2315
+Total units: 24.0
+Page 1/2
+-----
+MWF 10:00-10:50 15-112 @ DH 2210
+TR 11:00-12:20 33-121 @ DH 2315
+=====
+## Office hours in the hours 15-16 under a dashed class
+15-112 MWF 10:00-10:50 DH 2210
+21-127 TR 13:00-14:15 WEH 7500
+Office hours: Tue 15-16, GHC 4401
+-----
+MWF 10:00-10:50 15-112 @ DH 2210
+TR 13:00-14:15 21-127 @ WEH 7500
+=====
+## A dashed code as a date might be, with dates under it
+08-101 Drawing
+08/24/2026 - 12/11/2026
+MWF 8:00 AM - 8:50 AM
+CFA 206
+09-105 Chemistry
+08/24/2026 - 12/11/2026
+TR 9:30 AM - 10:50 AM
+DH 2210
+-----
+MWF 8:00-8:50 08-101 @ CFA 206
+TR 9:30-10:50 09-105 @ DH 2210
+=====
+## Bars between the fields of dashed codes
+15-112 | MWF | 10:00 AM - 10:50 AM | DH 2210
+21-127 | TR | 1:00 PM - 2:15 PM | WEH 7500
+-----
+MWF 10:00-10:50 15-112 @ DH 2210
+TR 13:00-14:15 21-127 @ WEH 7500
+=====
+## Two sections of a dashed class at different hours, both of them kept
+15-112 Lecture 1 MW 10:00-10:50 DH 2210
+15-112 Lecture 2 MW 15:00-15:50 DH 2315
+-----
+MW 10:00-10:50 15-112 @ DH 2210
+MW 15:00-15:50 15-112 @ DH 2315
+=====
+## 15-112 from 15.00 to 16.00 under days
+Monday
+15.00-16.00 15-112 DH 2210
+16.00-17.00 15-122 DH 2315
+Wednesday
+15.00-16.00 15-112 DH 2210
+-----
+MW 15:00-16:00 15-112 @ DH 2210
+M 16:00-17:00 15-122 @ DH 2315
+=====
+## A dash: titles, times and rooms under them
+15-112 Fundamentals of Programming
+TR 2:00 PM - 3:20 PM
+DH 2210
+21-120 Differential and Integral Calculus
+MWF 10:00 AM - 10:50 AM
+WEH 7500
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+=====
+## A dash: bare codes, sections behind them, and all in one line
+15-112-01 TR 14:00-15:20 DH 2210
+21-120 A MWF 10:00-10:50 WEH 7500
+76-101 MW 9:00-9:50
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+MW 9:00-9:50 76-101
+=====
+## A dash: a class that has two numbers
+15-213/15-513 Introduction to Computer Systems
+TR 12:30 PM - 1:50 PM
+-----
+TR 12:30-13:50 15-213
+=====
+## Rooms with a dash behind the times of classes that go by their names
+Calculus Mon 9:00-10:00 26-100
+Physics Tue 11:00-12:00 32-123
+-----
+-
+=====
+## Rooms with a dash under the times of ordinary classes
+MATH 101
+MWF 11:00-12:00
+26-100
+PHYS 110
+TR 9:30-11:00
+32-123
+-----
+MWF 11:00-12:00 MATH101
+TR 9:30-11:00 PHYS110
+=====
+## A dash: days over the times, codes under the times
+Monday
+10:00-10:50
+21-120
+WEH 7500
+Tuesday
+14:00-15:20
+15-112
+DH 2210
+-----
+M 10:00-10:50 21-120 @ WEH 7500
+T 14:00-15:20 15-112 @ DH 2210
