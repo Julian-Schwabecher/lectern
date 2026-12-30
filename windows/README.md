@@ -58,9 +58,15 @@ replaced, which a second run mends.
 
 ### The accurate pass
 
-Its tools are torch for NVIDIA cards and what the model needs, a download of 2 GB and 3.5 GB on the disk, so they are not in the installer.
+On the processor (`cohere2-cpu`) it needs only its model: transcribe.cpp is in the installer. On an NVIDIA card
+its tools are torch and what the model needs, a download of 2 GB and 3.5 GB on the disk, so they are not in the installer.
 `runtime\python\python.exe engine\install_accurate.py` makes `%LOCALAPPDATA%\Lectern\venv` from `engine\accurate-cuda.txt`. It can be stopped at any
 time and goes on in the middle of a file. Its exit codes and progress lines are at the top of `setup/install_accurate.py`.
+
+### Credits
+
+`setup/build.py` writes `licences\README.txt` with the credits of every speech model (`MODEL_CREDITS`). CC BY 4.0 asks for them, so a model that is
+added to `models.json` needs its line there and in the guide's [Windows page](../docs/guide/sections/windows.md). Settings → About opens the file.
 
 ## Tests
 

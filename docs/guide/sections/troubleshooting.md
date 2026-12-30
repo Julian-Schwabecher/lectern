@@ -30,6 +30,7 @@ You need a GitHub account, which is free. What you submit is public, so leave ou
 - the fast pass hasn't finished a run for an hour (`STALE_MINUTES`) while the Mac has been awake;
 - the fast pass or the accurate pass is running but has got nowhere for 6 hours, counted while the Mac is awake. Until that run ends, no new recording gets a draft, or no draft gets its accurate version. Restarting the Mac ends it;
 - the transcriber says what stops it: macOS doesn't let it open the recordings folder, its speech model is not on this Mac yet, the cloud client can't be reached or refuses its key, or the disk is full;
+- the recordings folder has been opening for more than half a minute. macOS may be asking whether python3 may open it: see [Permissions](#permissions);
 - a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`). With **Draft: Overnight** it has a day longer, because it waits for the night;
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave the Mac open and plugged in overnight, or run the accurate pass by hand with `./transcribe_meetings.py --nightly --force [--limit N]`. When a cloud client does that pass, the message names it. If the overnight model is not on this Mac yet, the message says that instead.
 
@@ -59,7 +60,13 @@ It tries again by itself, and the drafts wait for it. One lecture that fails thr
 
 ## Permissions
 
-The app and its transcriber are two programs, and macOS can ask about the recordings folder for each: once for Lectern, once for python3. Click **Allow** for both. If **Today** says `macOS does not let the transcriber open …`, or the log shows `Operation not permitted` on that folder, open System Settings → Privacy & Security → Full Disk Access, click **+**, press Command-Shift-G, paste `~/Library/Application Support/Lectern/runtime/python/bin/python3`, press Return, and click **Open**.
+The app and its transcriber are two programs, and macOS can ask about the recordings folder for each: once for Lectern, once for python3 (it may be shown as python3.12). Click **Allow** for both.
+
+While the question about python3 is open, nothing is transcribed. After half a minute **Today** says `macOS may be asking whether python3 … may open` your folder. Look for the question, also behind other windows. After **Allow** the same run goes on, with every recording that waits. If there is no question, the folder is only slow to open, for example on a disk that was asleep or while iCloud fetches it.
+
+If **Today** says `macOS does not let the transcriber open …`, or the log shows `Operation not permitted` on that folder, open System Settings → Privacy & Security → Files & Folders and turn on the folder for python3 (it may be shown as python3.12). If it is not listed there, or that does not help, go to Full Disk Access next to it, click **+**, press Command-Shift-G, paste `~/Library/Application Support/Lectern/runtime/python/bin/python3`, press Return, and click **Open**. You don't have to restart anything. The transcriber tries again when you go back to Lectern, and every 10 minutes.
+
+If **Today** says `meeting-transcriber is not loaded`, look in System Settings → General → Login Items & Extensions. If Lectern's background jobs are off there (they may be shown as python3), turn them on: Lectern leaves them off until you do. Then quit Lectern and open it again. It loads its background jobs when it opens.
 
 If the log shows `cannot read …` or `cannot make …` with the name of a folder, Lectern could not open or make your recordings folder. The rest of the line says why: macOS keeps the folder closed, or the disk it is on is not connected. Until that is put right, new recordings wait, the accurate pass is skipped, and no lecture is taken off your list. While a disk is not connected, Lectern can't show the lectures on it. They are back once you connect it.
 
@@ -138,4 +145,22 @@ If the lecturer is faint or cut off while people near the Mac are clear, look at
 
 If a file lands in `Failed/`, **Activity** says why, and so does its class on **Today** and in the week on **Schedule**. **Try again** puts the recording back in the Inbox, with its marks, class, slides and another app's transcript. Moving the file back into `Inbox/` yourself does the same.
 
-A recording does not go there for a fault that passes. While its speech model is missing, the cloud client can't be reached or refuses its key, or the disk is full, it waits in the Inbox. **Today** says what it waits for, and Lectern tries again every 10 minutes. What a cloud client has already transcribed of a long recording is kept meanwhile and not sent again. A dropped or synced file waits `SETTLE_SECONDS` (60 by default) until it is unchanged; a recording Lectern itself saved skips that wait.
+A recording does not go there for a fault that passes. While its speech model is missing, the cloud client can't be reached or refuses its key, or the disk is full, it waits in the Inbox. **Today** says what it waits for, and Lectern tries again every 10 minutes. What a cloud client has already transcribed of a long recording is kept meanwhile and not sent again. This Mac's own draft, which OpenAI's `gpt-transcribe` needs for the times, is kept too. A dropped or synced file waits `SETTLE_SECONDS` (60 by default) until it is unchanged; a recording Lectern itself saved skips that wait.
+
+## The link to your iPhone and iPad
+
+When the link is on and can't work, its card in **Settings → Integrations → iPhone and iPad** shows **The link does not work now**, with what is wrong:
+
+- **No network, or iCloud doesn't answer.** Lectern tries again by itself. Nothing is lost.
+- **This Mac is not signed in to iCloud.** Sign in under System Settings.
+- **iCloud is not allowed on this Mac**, by a profile or Screen Time. Lift that restriction, or ask whoever manages this Mac.
+- **Your iCloud storage is full.** This Mac can't answer your iPhone or iPad, so it takes no new recordings from iCloud either. They stay there. Free up or buy storage, and the link goes on by itself.
+- **This Mac's disk is full.** Recordings stay in iCloud until there is room.
+- **The recordings folder can't be reached**, on an unplugged disk, say. Recordings stay in iCloud until it is back.
+- **iCloud isn't set up for this build of Lectern.** Update Lectern.
+
+Other things to check:
+
+- **The switch is grey.** A copy you build yourself can't have the link. See [iPhone and iPad](settings.html#iphone-and-ipad).
+- **The link turned itself off.** Another Apple Account is signed in on this Mac, and the card says so. Turn it on again to use that account's iCloud.
+- **A recording doesn't arrive.** Is Lectern open, and the switch on? Does the card say that a recording waits? Click **Check now**. Is the same Apple Account signed in on your iPhone or iPad and on this Mac? With two Macs that have the link on, the other one may have taken it.

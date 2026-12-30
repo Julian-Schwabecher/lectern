@@ -57,6 +57,7 @@
 <a href="schedule.html">Schedule and reminders</a>
 <a href="import.html">Import recordings</a>
 <a href="transcripts.html">Transcripts</a>
+<a href="study-tools.html">Study tools</a>
 <p class="side-label">Understand</p>
 <a href="pipeline.html">How transcription works</a>
 <a href="privacy.html">Privacy</a>
@@ -87,13 +88,14 @@
 <a class="sub" href="#windows-warns-about-the-installer">Windows warns about the installer</a>
 <a href="#what-this-version-leaves-out">What this version leaves out</a>
 <a href="#where-things-are">Where things are</a>
+<a href="#the-speech-models">The speech models</a>
 <a href="#uninstall">Uninstall</a></details>
 <p class="note"><strong>This is a test version.</strong> It has no release yet and is not on the download page. Keep a second recording of a lecture you can&#x27;t do without.</p>
 <h2 id="what-it-is">What it is</h2>
 <p>The same idea as on the Mac, with its own window and the same engine behind it. Lectern sits in the corner of the taskbar, records a lecture with one click, writes a draft within minutes, and files it by class. Recording and transcription happen on your PC.</p>
 <p>The Meetings folder has the same layout and files on both, so a Mac and a PC can use one synced folder. Let only one of them transcribe it.</p>
-<div class="table-wrap" role="region" tabindex="0" aria-label="Table: What it is"><table><thead><tr><th scope="col"><span class="sr-only">Item</span></th><th scope="col">Needs</th></tr></thead><tbody><tr><td>Windows</td><td>Windows 11, or Windows 10 version 2004 and later</td></tr><tr><td>Processor</td><td>64-bit, Intel or AMD</td></tr><tr><td>Disk</td><td>about 1 GB for Lectern, about 0.6 GB for the draft&#x27;s model</td></tr><tr><td>Accurate pass</td><td>an NVIDIA graphics card with 4 GB of memory, better 8 GB, and about 10 GB of disk</td></tr></tbody></table></div>
-<p>Without such a card the draft is the transcript, unless another machine or a cloud service makes the accurate pass. See <a href="pipeline.html">How transcription works</a>.</p>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Table: What it is"><table><thead><tr><th scope="col"><span class="sr-only">Item</span></th><th scope="col">Needs</th></tr></thead><tbody><tr><td>Windows</td><td>Windows 11, or Windows 10 version 2004 and later</td></tr><tr><td>Processor</td><td>64-bit, Intel or AMD</td></tr><tr><td>Disk</td><td>about 1 GB for Lectern, about 0.6 GB for the draft&#x27;s model</td></tr><tr><td>Accurate pass</td><td>on any PC: 3 GB of free memory and 2.4 GB of disk. On an NVIDIA graphics card with 4 GB of memory, better 8 GB: about 10 GB of disk</td></tr></tbody></table></div>
+<p>An hour of lecture takes a processor with four free cores about 3 minutes for the draft and about 12 minutes for the accurate pass, which runs at night. Older laptops take longer. On the <a href="accuracy.html">17 lectures of the accuracy test</a> the draft got 12.2% of the words wrong and the accurate pass on the processor 9.3%, about as many as on the Mac. An NVIDIA card makes the accurate pass quicker, not more exact. See <a href="pipeline.html">How transcription works</a>.</p>
 <h2 id="install">Install</h2>
 <p>There is no download for everyone yet. Until there is, <a href="https://github.com/Julian-Schwabecher/lectern/tree/main/windows#build-the-installer" rel="noopener noreferrer">build the installer</a> from the source, or take it from a run of the <a href="https://github.com/Julian-Schwabecher/lectern/actions/workflows/windows-tests.yml" rel="noopener noreferrer">Windows tests</a>, which needs a GitHub account.</p>
 <ol><li>Open <code>Lectern-Setup</code>. It asks for no administrator password and installs for your account only.</li><li>Windows warns you, because the installer is not signed. The next part says what to do.</li><li>Lectern opens, asks where recordings go, and downloads the model.</li></ol>
@@ -109,6 +111,9 @@
 <h2 id="where-things-are">Where things are</h2>
 <div class="table-wrap" role="region" tabindex="0" aria-label="Table: Where things are"><table><thead><tr><th scope="col">Folder</th><th scope="col">What is in it</th></tr></thead><tbody><tr><td><code>Documents\Lectern</code></td><td>recordings, transcripts and word lists, unless you chose another folder</td></tr><tr><td><code>%LOCALAPPDATA%\Lectern</code></td><td>settings, models, the log, Lectern&#x27;s own Python and ffmpeg, and a recording that was never saved</td></tr><tr><td><code>%LOCALAPPDATA%\Programs\Lectern</code></td><td>the app</td></tr></tbody></table></div>
 <p>Paste a path into the address bar of File Explorer to open it. Lectern leaves any Python you have alone.</p>
+<h2 id="the-speech-models">The speech models</h2>
+<p>Lectern downloads its models from Hugging Face. <strong>Settings → About → Speech models</strong> opens the credits, which are also in <code>licences\README.txt</code> beside the app.</p>
+<ul><li><strong>Cohere Transcribe 2.0 and 2.0 Nano</strong> by <a href="https://huggingface.co/CohereLabs" rel="noopener noreferrer">Cohere and Cohere Labs</a>, Apache 2.0. Without an NVIDIA card: converted to GGUF with 8-bit weights by handy-computer.</li><li><strong>Parakeet Ultra</strong> by <a href="https://huggingface.co/moondream/parakeet-ultra" rel="noopener noreferrer">Moondream</a>, made from <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" rel="noopener noreferrer">Parakeet TDT 0.6B v3</a> by NVIDIA, <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer">CC BY 4.0</a>. Changed: converted to ONNX with 8-bit weights by the sherpa-onnx project.</li><li><strong>Parakeet TDT 0.6B v2</strong> by <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2" rel="noopener noreferrer">NVIDIA</a>, <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer">CC BY 4.0</a>. Changed: converted to GGUF with 8-bit weights by handy-computer.</li><li><strong>WeSpeaker ResNet34-LM</strong>, trained on VoxCeleb, by the <a href="https://github.com/wenet-e2e/wespeaker" rel="noopener noreferrer">WeSpeaker project</a>, <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener noreferrer">CC BY 4.0</a>. Changed: converted to ONNX.</li><li><strong>pyannote segmentation 3.0</strong> by <a href="https://huggingface.co/pyannote/segmentation-3.0" rel="noopener noreferrer">pyannote</a>, MIT.</li></ul>
 <h2 id="uninstall">Uninstall</h2>
 <p>Open <strong>Settings → Apps → Installed apps</strong>, find Lectern, and choose <strong>Uninstall</strong>. That removes the app, its Python and ffmpeg, the accurate pass&#x27;s tools and its scheduled tasks. It asks whether the speech models and the settings should go too.</p>
 <p>Recordings, transcripts and word lists stay where they are. A recording that was never saved stays too, in <code>%LOCALAPPDATA%\Lectern\Recording</code>. Models of the accurate pass may remain in <code>%USERPROFILE%\.cache\huggingface</code>, which other programs use as well.</p>
@@ -121,6 +126,7 @@
 <a class="sub" href="#windows-warns-about-the-installer">Windows warns about the installer</a>
 <a href="#what-this-version-leaves-out">What this version leaves out</a>
 <a href="#where-things-are">Where things are</a>
+<a href="#the-speech-models">The speech models</a>
 <a href="#uninstall">Uninstall</a></aside>
 </div>
 <footer class="foot">

@@ -29,6 +29,8 @@ Cohere Transcribe 2.0 Nano runs on the Neural Engine. It hears at most 35 second
 
 Now and then the model gets stuck in a window and writes one phrase over and over. It then hears the two halves of that window on their own. If a half gets stuck as well, one copy of the phrase stays. (A phrase someone really says at least four times in a row can be cut to one copy too.) And sometimes the model writes nothing although someone speaks, mostly in a very noisy recording. So a stretch of more than 10 seconds without a word is heard once more, with 10 seconds before and after it.
 
+A [cloud client](models.html#cloud-clients) assigned to the draft writes the words instead. OpenAI's model gives no times, so they come from the live draft, or from a draft this Mac makes just for them. The text is OpenAI's.
+
 When the words are there, Lectern sorts the recording into a class, unless its name or folder already says which. Then Qwen3-0.6B, a small model that also runs on this Mac, reads the words and writes a short topic for the file name. Lectern downloads that model by itself, at the latest when the first lecture needs a name, which can hold up that one draft for up to 10 minutes. With **Draft only**, or when a GPU machine does the accurate pass, click **Download** under **Lecture naming** in **Settings → Models** instead. Without the model, a lecture is finished without a topic.
 
 Last, the same pass labels who spoke when, with pyannote community-1 by default, or NVIDIA Nemotron 3 if you pick that in Advanced settings…. A headcount in the file name, such as `Game night (5 people)`, helps those labels.
@@ -76,7 +78,7 @@ This turns them back into drafts for the next accurate pass:
 ./transcribe_meetings.py --redo-all
 ```
 
-Until the next accurate pass those lectures show their draft again. The old versions go to `Meetings/Replaced/v<N>/`, with any names or corrections you typed into them: those are not carried over. A copy in the course folder that you changed goes there too, as `<name> (course folder).md`, and so does a copy of the study notes. With study notes turned on, new ones are written after the accurate pass, 4 lectures per run. You can stop the command and start it again. It is for all lectures at once: with a lecture's name or `--limit` it changes nothing.
+Until the next accurate pass those lectures show their draft again. The old versions go to `Meetings/Replaced/v<N>/`, with any names or corrections you typed into the files: those are not carried over. Names and corrections you made in Lectern are. A copy in the course folder that you changed goes there too, as `<name> (course folder).md`, and so does a copy of the study notes. With study notes turned on, new ones are written after the accurate pass, 4 lectures per run. You can stop the command and start it again. It is for all lectures at once: with a lecture's name or `--limit` it changes nothing.
 
 Add `--audio-dir DIR` when the recordings are somewhere else, such as a voice-memo folder. A transcript stays as it is when its recording is gone or can't be read, when the file with that name is not as long as the transcript, or when its course folder is on a disk that is not connected. While the accurate pass is **Off**, the command changes nothing. With **Fast drafts only**, the lectures stay drafts until you press **Run now** on **Activity**.
 

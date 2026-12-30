@@ -86,6 +86,8 @@ def installed(exe: Path, log: Path) -> None:
                  RUNTIME / "bin/ffmpeg.exe", RUNTIME / "version.txt", APP / "licences/ffmpeg.txt", APP / "licences/pypdf.txt"):
         check(f"{path.name} is there", path.is_file())
     check("nothing is left of the unpacking", not list(SUPPORT.glob("runtime.*")))
+    credits = (APP / "licences/README.txt").read_text("utf-8")
+    check("the speech models are credited", all(w in credits for w in ("Moondream", "NVIDIA", "WeSpeaker", "Cohere", "pyannote", "CC BY 4.0")))
     link = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Lectern.lnk"
     check("the Start menu has it", link.is_file())
     code = "import ssl, sqlite3, ctypes, venv, ensurepip, numpy, sherpa_onnx, transcribe_cpp, pypdf; print(sherpa_onnx.__version__, numpy.__version__)"

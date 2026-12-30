@@ -57,6 +57,7 @@
 <a href="schedule.html">Schedule and reminders</a>
 <a href="import.html">Import recordings</a>
 <a href="transcripts.html">Transcripts</a>
+<a href="study-tools.html">Study tools</a>
 <p class="side-label">Understand</p>
 <a href="pipeline.html">How transcription works</a>
 <a href="privacy.html">Privacy</a>
@@ -91,7 +92,7 @@
 <a href="#updates">Updates</a>
 <a href="#if-install-stops">If install stops</a></details>
 <h2 id="requirements">Requirements</h2>
-<p>Lectern runs on a Mac with Apple Silicon (M1 or later) and macOS 14 or later. There is no iPhone or iPad app for now; see <a href="platforms.html">iPhone and iPad</a>.</p>
+<p>Lectern runs on a Mac with Apple Silicon (M1 or later) and macOS 14 or later. Lectern itself doesn&#x27;t run on an iPhone or iPad, but recordings from yours can <a href="platforms.html">come through iCloud</a>.</p>
 <p>Lectern brings its own Python and ffmpeg and keeps them in its own folder. Homebrew and the system Python stay as they are. You do not need a Hugging Face token.</p>
 <p>How much it downloads depends on the model you choose. About 0.6 GB of that comes first, and is all the first transcript needs.</p>
 <div class="table-wrap" role="region" tabindex="0" aria-label="Table: Requirements"><table><thead><tr><th scope="col">Which model?</th><th scope="col">Recommended for</th><th scope="col">Download</th></tr></thead><tbody><tr><td>Cohere Transcribe 2.0</td><td>a Mac with 16 GB of memory or more</td><td>about 5.4 GB</td></tr><tr><td>Cohere Transcribe 2.0 Nano</td><td>a Mac with 8 GB</td><td>about 2 GB</td></tr><tr><td>Draft only</td><td>when the draft is enough</td><td>about 0.6 GB</td></tr></tbody></table></div>
@@ -108,10 +109,11 @@
 cd lectern
 ./install.sh</code></pre>
 <p><code>install.sh</code> takes no options. It checks for the Command Line Tools, builds the transcriber into the app, and installs <strong>Lectern.app</strong> in <code>~/Applications</code>. A second run keeps the settings already saved.</p>
+<p>A copy you build yourself can&#x27;t have the <a href="settings.html#iphone-and-ipad">link to your iPhone and iPad</a>: iCloud lets in only an app signed by the developer account that owns the storage. Its switch is disabled.</p>
 <span id="first-launch-and-set-up"></span>
 <h2 id="first-launch">First launch</h2>
 <p>Lectern asks two questions. Everything else starts at its default, and you can change it later.</p>
-<ol><li><strong>Where should recordings go?</strong> Recordings and transcripts go in the same folder. <strong>iCloud Drive</strong> is <code>iCloud Drive/Meetings</code>: iCloud keeps a copy too, and it uses your iCloud storage. <strong>This Mac only</strong> is <code>Documents/Lectern</code>. <strong>Another folder</strong> can be any folder, on an external disk too. If macOS asks to let Lectern or python3 use the folder, click <strong>Allow</strong>. python3 writes the transcripts.</li><li><strong>Which model?</strong> The one recommended for this Mac is highlighted, and each choice shows the size of its download. <strong>Draft only</strong> makes no overnight version. The overnight version is made only while this Mac is awake and plugged in, so the page also offers to wake it at 1:30 am. That switch is off until you turn it on. If you do, macOS asks for your password when you click <strong>Continue</strong>, and the wake replaces any other scheduled wake.</li></ol>
+<ol><li><strong>Where should recordings go?</strong> Recordings and transcripts go in the same folder. <strong>iCloud Drive</strong> is <code>iCloud Drive/Meetings</code>: iCloud keeps a copy too, and it uses your iCloud storage. <strong>This Mac only</strong> is <code>Documents/Lectern</code>. <strong>Another folder</strong> can be any folder, on an external disk too. If macOS asks to let Lectern or python3 (it may be shown as python3.12) use the folder, click <strong>Allow</strong>. It can ask for both. python3 writes the transcripts.</li><li><strong>Which model?</strong> The one recommended for this Mac is highlighted, and each choice shows the size of its download. <strong>Draft only</strong> makes no overnight version. The overnight version is made only while this Mac is awake and plugged in, so the page also offers to wake it at 1:30 am. That switch is off until you turn it on. If you do, macOS asks for your password when you click <strong>Continue</strong>, and the wake replaces any other scheduled wake.</li></ol>
 <p>After the second question the downloads start, and a short walkthrough shows how Lectern works: your timetable, a recording, the draft, the class folders, and the overnight version. Drop a screenshot of your timetable on its first picture, or the <code>.ics</code> file from your school, and Lectern knows your classes. You can also do that later on the <a href="schedule.html">Schedule</a> page.</p>
 <p>You don&#x27;t have to wait for the downloads. You can record at once, and a line under the pictures says how far they are. A recording made before they are done waits in the Inbox and is transcribed as soon as Lectern has what it needs. One made before you answer the first question is transcribed once Lectern knows where recordings go. A file you import before that waits too.</p>
 <p><strong>Skip tour</strong>, or <strong>Open Lectern</strong> on the last picture, opens Lectern&#x27;s window. To record, click the microphone in the menu bar, or <strong>Record</strong> in that window.</p>

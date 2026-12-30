@@ -11,6 +11,7 @@ import Darwin
 /// taken and no sound. The windows still open, so what is in them can be checked. True when this is a test run.
 func uitestStayOutOfTheWay() -> Bool {
     guard CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) else { return false }
+    phoneLinkUse = UItestPhoneLink.use
     func swap(_ type: AnyClass, _ real: Selector, _ quiet: Selector) {
         guard let a = class_getInstanceMethod(type, real), let b = class_getInstanceMethod(type, quiet) else { return }
         method_exchangeImplementations(a, b)
@@ -90,6 +91,27 @@ private extension NSMenu {
 
 private extension NSSharingServicePicker {
     @objc func quietShow(relativeTo _: NSRect, of _: NSView, preferredEdge _: NSRectEdge) {}
+}
+
+/// Stands in for the link to the iPhone and iPad, so that a click on its switch in a test never reaches iCloud.
+enum UItestPhoneLink {
+    /// What the card shows. nil: what the link of this copy says about itself.
+    static var shown: PhoneLinkStatus?
+    static var asked: [String] = []
+    /// What turning it off answers. nil: iCloud never does.
+    static var says: String? = ""
+    static let use = PhoneLinkUse(
+        status: { shown ?? PhoneLinkController.shared.status },
+        turnOn: { asked.append("on"); shown = PhoneLinkStatus(phase: .starting) },
+        turnOff: { done in
+            asked.append(UserDefaults.standard.bool(forKey: PhoneLinkNames.onKey) ? "off" : "off without its key")
+            guard let says else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {   // as iCloud, not at once
+                shown = PhoneLinkStatus()
+                done(says)
+            }
+        },
+        check: { asked.append("check") })
 }
 
 /// `--uitest-ui`: a script is clicking through the windows.
@@ -409,10 +431,21 @@ extension App {
                 let ticked = window.uitestClassMenu(cls, path, pick: cmd == "class-choose")
                 if ticked != path.last { problems.append("\(cls)'s menu has \(ticked ?? "nothing") for \(line)") }
                 note = ticked ?? ""
+            case "hand-over":
+                // `hand-over Calculus` from the right-click menu of the class, `hand-over 0` from that of a lecture, `hand-over toolbar`.
+                if !window.uitestHandOver(arg) { problems.append("Hand Over Lectures… is not there for \(arg)") }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.06))
             case "open-lecture":
                 window.uitestSelect(.lectures)
                 window.uitestOpenLecture(row: Int(arg) ?? 0)
                 note = window.uitestLectureText()
+            case "name-speaker", "refused-speaker":   // name-speaker 1 = Alex · name-speaker 1 = (its own label) · name-speaker 1 (leaves the small window open)
+                let parts = arg.components(separatedBy: " = ")
+                let said = window.uitestNameSpeaker(Int(parts[0]) ?? 0, parts.count > 1 && parts[1] != "(own)" ? parts[1].replacingOccurrences(of: "(nothing)", with: "") : nil, reset: parts.last == "(own)")
+                note = said
+                if said.isEmpty == (cmd == "refused-speaker") { problems.append("naming the speaker of turn \(arg): “\(said)”") }
+            case "forget-names":
+                window.uitestForgetNames()
             case "seek-word":
                 window.uitestSelect(.lectures)
                 if let t = window.uitestSeekWord() {
@@ -420,6 +453,17 @@ extension App {
                     note = String(format: "seek %.2f player %.2f", t, at)
                     if abs(at - t) > 0.3 { problems.append("a click on the word at \(t) s left the player at \(at) s") }
                 } else { problems.append("no word to click after the first second, or no audio") }
+            case "correct":
+                // `correct words` is the pencil beside them, `correct words = Put Back What Lectern Heard` a line of the right-click menu.
+                let (words, line) = uitestPair(arg)
+                if let menu = window.uitestCorrect(words, menu: line.isEmpty ? nil : line) {
+                    note = menu.joined(separator: " | ")
+                    if !line.isEmpty, !menu.contains(line) { problems.append("the menu has no \(line)") }
+                } else { problems.append("the open lecture does not say \(words)") }
+            case "retype":
+                let (old, new) = uitestPair(arg)
+                if !window.uitestRetype(old, new) { problems.append("no open paragraph says \(old)") }
+                else if window.uitestEditorFits() == false { problems.append("the field lies over the next paragraph") }
             case "sweep-list":
                 let found = window.uitestSweepList()
                 problems += found.prefix(5)
@@ -453,6 +497,26 @@ extension App {
                 _ = try? quit.sendEvent(options: .noReply, timeout: 5)
                 RunLoop.current.run(until: Date().addingTimeInterval(20))
                 problems.append("Lectern did not quit")
+            case "phone-link":
+                // What the card about the iPhone and iPad shows: `phone-link working | checked=300 | waiting=2`. See phoneLinkStatus(fromTest:).
+                // `phone-link itself` goes back to what the link says.
+                let s = phoneLinkStatus(fromTest: arg)
+                if s == nil, arg != "itself" { problems.append("no such status") }
+                UItestPhoneLink.shown = s
+                window.phoneLinkChanged()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.06))
+            case "phone-link-answers":
+                // What turning it off will answer: nothing to say, a sentence, or `never`, for an iCloud that doesn't.
+                UItestPhoneLink.says = arg == "never" ? nil : arg
+                phoneLinkPatience = 0.5
+            case "phone-link-asked":
+                // What the card has asked of the link so far: `phone-link-asked on, check, off`.
+                note = UItestPhoneLink.asked.joined(separator: ", ")
+                if note != arg { problems.append("the link was asked: \(note)") }
+            case "phone-link-started":
+                // A launch for a test does not start the link. `phone-link-started now` does what any other launch does, with the real one.
+                if arg == "now" { startPhoneLink(); RunLoop.current.run(until: Date().addingTimeInterval(1)) }
+                else if phoneLink != nil { problems.append("a test run started the link") }
             case "quit-soon":
                 // Quits after so many ms, whatever Lectern is waiting for by then: `quit-soon 500`, then `stop`.
                 DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(arg) ?? 100)) { NSApp.terminate(nil) }
@@ -500,6 +564,9 @@ extension App {
                 // As a click on the Dock icon does: the window is on screen (with nothing to see) and keeps itself up to date.
                 window.show()
                 RunLoop.current.run(until: Date().addingTimeInterval(0.06))
+            case "close-main":
+                // The red button of the main window. What else is open stays, and keeps itself up to date.
+                window.window.close()
             case "timetable":
                 // The classes that were kept, which a test copy otherwise leaves alone.
                 readSavedSchedule()
@@ -791,7 +858,7 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         let (name, value) = uitestPair(arg)
         // A date beside its checkbox: `type End of classes = 2026-12-18`.
         if let picker = views.compactMap({ $0 as? NSDatePicker }).first(where: { picker in
-            picker.superview.map { uitestViews($0) }?.contains { ($0 as? NSButton).map { uitestSame($0.title, name) } == true } == true
+            uitestSame(picker.accessibilityLabel() ?? "", name) || picker.superview.map { uitestViews($0) }?.contains { ($0 as? NSButton).map { uitestSame($0.title, name) } == true } == true
         }) {
             guard picker.isEnabled else { return ("", "\(name) is disabled") }
             guard let day = scheduleDay(value) else { return ("", "\(value) is no date") }
@@ -824,6 +891,14 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         target.onDrop(URL(fileURLWithPath: path))
         settle()
         return ("", nil)
+    case "drag-out":
+        // What a drag of the file in Hand Over Lectures gives to another app, copied into this folder. The note is their names.
+        guard let tile = views.lazy.compactMap({ $0 as? HandOverTile }).first else { return ("", "there is no file to drag") }
+        guard tile.ready else { return ("", "the file can't be dragged now") }
+        let files = tile.files()
+        settle()
+        for file in files { try? FileManager.default.copyItem(at: file, to: URL(fileURLWithPath: arg).appendingPathComponent(file.lastPathComponent)) }
+        return (files.map(\.lastPathComponent).joined(separator: " | "), nil)
     case "answer":
         uitestAnswer = arg
         return ("", nil)

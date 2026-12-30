@@ -45,7 +45,7 @@ COMPANION_EXTS = {
 }
 SKIP_JSON_SUFFIXES = (
     ".marks.json", ".slot.json", ".capture.json", ".draft.json", ".slides.json",
-    ".lectern-import.json",
+    ".origin.json", ".lectern-import.json",
 )
 SKIP_NAMES = {".ds_store", "thumbs.db", "desktop.ini", "recording.conf", "playback.m3u", "zoomver.tag"}
 
@@ -1799,7 +1799,8 @@ def land(lec: dict, inbox: Path, source: str = "auto") -> dict:
             break
         n += 1
     at = {key: str(dests[Path(lec[key])]) if lec.get(key) else None for key in ("audio", "transcript", "summary")}
-    row = {"title": lec["title"], "date": lec.get("date"), "source": lec.get("source"), **at, "text_only": not audio}
+    row = {"title": lec["title"], "date": lec.get("date"), "source": lec.get("source"), **at, "text_only": not audio,
+           "files": [p.name for p in filter(None, (*dests.values(), job))]}
     done: list[Path] = []
     try:
         for p, dest in sorted(dests.items(), key=lambda kv: kv[0] == audio):  # the recording last: it is taken as soon as it is there

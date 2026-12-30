@@ -56,7 +56,7 @@ PRESETS = {
         "name": "OpenAI",
         "kind": "openai",
         "base_url": "https://api.openai.com/v1",
-        "model": "whisper-1",
+        "model": "gpt-transcribe",
     },
     "groq": {
         "name": "Groq",
@@ -184,6 +184,13 @@ def client_label(client: dict | None) -> str:
     name = (client.get("name") or "").strip() or client.get("id") or "cloud"
     model = (client.get("model") or "").strip()
     return f"{name} ({model})" if model else name
+
+
+def has_times(client: dict) -> bool:
+    """Whether the client's model says when each word was said. OpenAI's models after whisper-1 give the text alone, and
+    refuse to be asked for more. That goes by the name, on every server: gpt-transcribe, openai/gpt-4o-transcribe."""
+    return (client.get("kind") or "openai") != "openai" or not re.match(
+        r"(?:.*/)?gpt-.*transcribe", (client.get("model") or "").strip(), re.IGNORECASE)
 
 
 # ---------------------------------------------------------------- HTTP
@@ -407,12 +414,21 @@ def transcribe_openai(wav: Path, client: dict, prompt: str | None = None,
     audio = wav.read_bytes()
     language = (client.get("language") or "en").strip() or "en"
     model = (client.get("model") or "whisper-1").strip() or "whisper-1"
+    lists = not has_times(client) and not model.lower().rpartition("/")[2].startswith("gpt-4o")
 
     def ask(form: str, *units: str) -> list[tuple[str, float, float]]:
-        fields = [("model", model), ("language", language), ("response_format", form),
-                  *(("timestamp_granularities[]", unit) for unit in units)]
-        if prompt:
-            fields.append(("prompt", prompt[:800]))
+        if lists:  # gpt-transcribe refuses "language", and any request with one odd keyword
+            fields = [("model", model), ("response_format", form), ("languages[]", language)]
+            terms: list[str] = []
+            for term in (prompt or "").split(", "):
+                if term.strip() and not re.search(r"[<>\r\n]", term) and len(", ".join([*terms, term])) <= 800:
+                    terms.append(term)
+            fields += [("keywords[]", term) for term in terms]
+        else:
+            fields = [("model", model), ("language", language), ("response_format", form),
+                      *(("timestamp_granularities[]", unit) for unit in units)]
+            if prompt:
+                fields.append(("prompt", prompt[:800]))
         body, ctype = multipart(fields, [("file", wav.name, audio, "audio/wav")])
         headers = {"Authorization": f"Bearer {client['api_key']}", "Content-Type": ctype}
         payload = http_json(_openai_url(client), method="POST", headers=headers, data=body)
@@ -422,8 +438,10 @@ def transcribe_openai(wav: Path, client: dict, prompt: str | None = None,
             raise RuntimeError(f"POST {_openai_url(client)} returned no transcript: {str(payload)[:200]}")
         return words_from_openai(payload, wav_duration(wav))
 
-    # "json" is the form every model has, but it comes without times: OpenAI's models after
-    # whisper-1 have no other. Some compatible servers reject timestamp_granularities.
+    if not has_times(client):
+        return ask("json")
+    # "json" is the form every model has, but it comes without times. Some compatible servers
+    # reject timestamp_granularities.
     tries = (("verbose_json", "word", "segment") if timed else ("json",)), ("verbose_json",)
     errors = []
     for form in tries:
@@ -502,18 +520,38 @@ def transcribe_wav(wav: Path, client: dict, prompt: str | None = None) -> list[t
     return transcribe_openai(wav, client, prompt)
 
 
+def read_kept(kept: Path | None) -> dict:
+    """What a run that broke off has left in `kept`."""
+    with contextlib.suppress(OSError, ValueError):
+        before = json.loads(kept.read_text()) if kept else {}
+        if isinstance(before, dict):
+            return before
+    return {}
+
+
+def write_kept(kept: Path | None, data: dict) -> None:
+    if kept:
+        with contextlib.suppress(OSError):   # a full disk: then they are asked for again
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            part = kept.with_suffix(".tmp")
+            part.write_text(json.dumps(data))
+            part.replace(kept)
+
+
+def asked_for(client: dict, prompt: str | None) -> str:
+    """What an answer depends on besides the sound. With another model or other words the old answers are void."""
+    return json.dumps([client.get(k) for k in ("kind", "base_url", "model", "language")] + [prompt])
+
+
 def transcribe_words(wav: Path, client: dict, prompt: str | None = None, kept: Path | None = None) -> list[tuple[str, float, float]]:
     """Word timestamps for a whole recording, chunked when the file is long. `kept` is a file for the chunks that are
     done, so that a run after one that broke off goes on from there."""
     duration = wav_duration(wav)
     if duration <= CHUNK_S + 1:
         return transcribe_wav(wav, client, prompt)
-    asked = json.dumps([client.get(k) for k in ("kind", "base_url", "model", "language")] + [prompt])
-    done: dict = {}
-    if kept:
-        with contextlib.suppress(OSError, ValueError, AttributeError):
-            before = json.loads(kept.read_text())
-            done = before["done"] if before.get("asked") == asked else {}
+    asked = asked_for(client, prompt)
+    before = read_kept(kept)
+    done: dict = before["done"] if before.get("asked") == asked else {}
     chunks = []
     start = 0.0
     with tempfile.TemporaryDirectory(prefix="lectern-cloud-") as tmp:
@@ -526,12 +564,7 @@ def transcribe_words(wav: Path, client: dict, prompt: str | None = None, kept: P
                 piece = tmp / f"chunk-{n}.wav"
                 extract_wav(wav, piece, start, end)
                 words = done[str(n)] = offset_words(transcribe_wav(piece, client, prompt), start)
-                if kept:
-                    with contextlib.suppress(OSError):   # a full disk: then they are asked for again
-                        kept.parent.mkdir(parents=True, exist_ok=True)
-                        part = kept.with_suffix(".tmp")
-                        part.write_text(json.dumps({"asked": asked, "done": done}))
-                        part.replace(kept)
+                write_kept(kept, {"asked": asked, "done": done})
             chunks.append((start, end, words))
             if end >= duration:
                 break
@@ -647,6 +680,7 @@ def selftest() -> int:
     said: bytes | None = None  # in place of the transcript
     timeless = False           # the service has no answers with times
     forms: list[bytes] = []
+    sent: list[tuple[str, str]] = []  # the fields of the last form, without the sound
     boosted: list[str] = []    # the terms of the last AssemblyAI job
     hang = threading.Event()
 
@@ -658,6 +692,7 @@ def selftest() -> int:
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(length)
             asked.append(self.path)
+            sent[:] = [(name.decode(), value.decode()) for name, value in re.findall(rb'name="([^"]+)"\r\n\r\n(.*?)\r\n--', body, re.S)]
             if trouble:
                 status, wait, *body = trouble.pop(0)
                 self.send_response(status)
@@ -677,7 +712,7 @@ def selftest() -> int:
             if said is not None:
                 payload = said
             elif self.path.startswith("/v1/audio/transcriptions"):
-                if b"whisper-1" not in body or b"RIFF" not in body:
+                if not re.search(rb"whisper-1|gpt-\S*transcribe", body) or b"RIFF" not in body:
                     self.send_response(400)
                     self.end_headers()
                     return
@@ -848,6 +883,26 @@ def selftest() -> int:
             check("a model without times has the text", outcome(lambda: transcribe_text(wav, draft))[0], "Cloud lecture")
             check("and no draft", outcome(lambda: transcribe_words(wav, draft))[:2], ("RuntimeError", 2))
             timeless = False
+            for kind, model, want in (("openai", "gpt-transcribe", False), ("openai", "gpt-4o-mini-transcribe", False), (None, " GPT-Transcribe-2026", False),
+                                      ("openai", "openai/gpt-4o-transcribe", False), ("openai", "whisper-1", True), ("openai", None, True),
+                                      ("openai", "my-transcribe", True), ("openai", "gpt-audio", True), ("deepgram", "gpt-transcribe", True)):
+                check(f"{kind} {model} has times", has_times({"kind": kind, "model": model}), want)
+            check("the model of a new OpenAI client, and of one's own server", [PRESETS[p]["model"] for p in ("openai", "custom")], ["gpt-transcribe", "whisper-1"])
+            terms = "Poincaré map, a<b, , R&D, two\nlines"
+            whisper = [("model", "whisper-1"), ("language", "en"), ("response_format", "json"), ("prompt", terms)]
+            for model, want in (("gpt-transcribe", [("model", "gpt-transcribe"), ("response_format", "json"), ("languages[]", "en"),
+                                                    ("keywords[]", "Poincaré map"), ("keywords[]", "R&D")]),
+                                ("gpt-4o-transcribe", [("model", "gpt-4o-transcribe"), *whisper[1:]]), ("whisper-1", whisper)):
+                client = {**draft, "model": model}
+                check(f"a text by {model}", outcome(lambda: transcribe_text(wav, client, terms)) + (sent[:],), ("Cloud lecture", 1, [], want))
+                if model != "whisper-1":
+                    outcome(lambda: transcribe_words(wav, client, terms))
+                    check(f"{model} is never asked for times", sent, want)
+                    trouble[:] = [(400, None)] * 99
+                    check(f"{model} refuses", outcome(lambda: transcribe_words(wav, client, terms))[:2], ("RuntimeError", 1))
+                    trouble.clear()
+            outcome(lambda: transcribe_text(wav, {**draft, "model": "gpt-transcribe"}, ", ".join(["x" * 900, *["y" * 98] * 20])))
+            check("no more keywords than 800 characters", [value for name, value in sent if name == "keywords[]"], ["y" * 98] * 8)
             for model, name, want in (("nova-3", "keyterm", ["Poincaré map", "R&D"]), ("nova-2-general", "keywords", ["R&D"])):
                 outcome(lambda: transcribe_text(wav, {**accurate, "model": model}, "Poincaré map, R&D"))
                 got = parse_qs(urlparse(asked[0]).query)

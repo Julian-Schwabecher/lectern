@@ -93,6 +93,13 @@ PAGES = [
         "blurb": "Read, search, copy, and find the files Lectern writes for each lecture.",
     },
     {
+        "slug": "study-tools",
+        "title": "Study tools",
+        "group": "Use",
+        "kind": "How-to",
+        "blurb": "Hand a class's lectures to Gemini Notebook, ChatGPT, or Claude in one file.",
+    },
+    {
         "slug": "pipeline",
         "title": "How transcription works",
         "group": "Understand",
@@ -160,7 +167,7 @@ PAGES = [
         "title": "iPhone and iPad",
         "group": "Reference",
         "kind": "Explanation",
-        "blurb": "There is no iPhone or iPad app for now; copy a file from another device into the Inbox.",
+        "blurb": "Lectern itself runs on a Mac. How a recording from another device gets there, and what was removed.",
     },
     {
         "slug": "windows",

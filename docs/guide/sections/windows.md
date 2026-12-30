@@ -15,9 +15,9 @@ The Meetings folder has the same layout and files on both, so a Mac and a PC can
 | Windows | Windows 11, or Windows 10 version 2004 and later |
 | Processor | 64-bit, Intel or AMD |
 | Disk | about 1 GB for Lectern, about 0.6 GB for the draft's model |
-| Accurate pass | an NVIDIA graphics card with 4 GB of memory, better 8 GB, and about 10 GB of disk |
+| Accurate pass | on any PC: 3 GB of free memory and 2.4 GB of disk. On an NVIDIA graphics card with 4 GB of memory, better 8 GB: about 10 GB of disk |
 
-Without such a card the draft is the transcript, unless another machine or a cloud service makes the accurate pass. See [How transcription works](pipeline.html).
+An hour of lecture takes a processor with four free cores about 3 minutes for the draft and about 12 minutes for the accurate pass, which runs at night. Older laptops take longer. On the [17 lectures of the accuracy test](accuracy.html) the draft got 12.2% of the words wrong and the accurate pass on the processor 9.3%, about as many as on the Mac. An NVIDIA card makes the accurate pass quicker, not more exact. See [How transcription works](pipeline.html).
 
 ## Install
 
@@ -61,6 +61,16 @@ Some more may be missing in a given build. The [list of what is done](https://gi
 | `%LOCALAPPDATA%\Programs\Lectern` | the app |
 
 Paste a path into the address bar of File Explorer to open it. Lectern leaves any Python you have alone.
+
+## The speech models
+
+Lectern downloads its models from Hugging Face. **Settings → About → Speech models** opens the credits, which are also in `licences\README.txt` beside the app.
+
+- **Cohere Transcribe 2.0 and 2.0 Nano** by [Cohere and Cohere Labs](https://huggingface.co/CohereLabs), Apache 2.0. Without an NVIDIA card: converted to GGUF with 8-bit weights by handy-computer.
+- **Parakeet Ultra** by [Moondream](https://huggingface.co/moondream/parakeet-ultra), made from [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: converted to ONNX with 8-bit weights by the sherpa-onnx project.
+- **Parakeet TDT 0.6B v2** by [NVIDIA](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: converted to GGUF with 8-bit weights by handy-computer.
+- **WeSpeaker ResNet34-LM**, trained on VoxCeleb, by the [WeSpeaker project](https://github.com/wenet-e2e/wespeaker), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: converted to ONNX.
+- **pyannote segmentation 3.0** by [pyannote](https://huggingface.co/pyannote/segmentation-3.0), MIT.
 
 ## Uninstall
 

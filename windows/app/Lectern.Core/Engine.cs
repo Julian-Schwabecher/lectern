@@ -504,7 +504,7 @@ public sealed class Engine : IEngine, IDisposable
         return code switch
         {
             0 => null,
-            4 => "The tools for the accurate pass are here, but they find no NVIDIA card they can use. Update its driver, or choose Draft only.",
+            4 => "The tools for the accurate pass are here, but they find no NVIDIA card they can use. Update its driver, or choose the model that runs on the processor.",
             28 => "The disk is too full for the tools of the accurate pass.",
             75 => "Nothing answers. Check the network, then try again.",
             _ => "The tools for the accurate pass could not be installed. The log says why.",

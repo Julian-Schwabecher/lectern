@@ -164,7 +164,16 @@ public static partial class UiTest
             await Stage.Settle();
             s.Check(!s.Fakes.Settings.Current.ClaudeNotes, "off again without a question");
         }),
-        new("settings-about", async s => { await ToSettings(s); Scroll(s, "About"); }),
+        new("settings-about", async s =>
+        {
+            await ToSettings(s);
+            Scroll(s, "About");
+            var (before, opened) = (Open.Instead, "");
+            Open.Instead = x => opened = x;
+            await s.Press("Show credits");
+            Open.Instead = before;
+            s.Check(opened.EndsWith(@"\licences\README.txt", StringComparison.Ordinal), "the credits of the speech models");
+        }),
         new("settings-problems", async s =>
         {
             MicrophoneAccess.Pretend = Microphone.Denied;

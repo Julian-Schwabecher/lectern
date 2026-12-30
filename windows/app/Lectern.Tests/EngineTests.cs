@@ -201,6 +201,27 @@ public sealed class EngineTests : IDisposable
     }
 
     [UnixFact]
+    public async Task AModelForTheProcessorNeedsNoTools()
+    {
+        Folders.Put(Path.Combine(_f.Paths.Engine, "install_accurate.py"));
+        File.WriteAllText(Path.Combine(_f.Paths.Engine, "models.json"), """{"windows": {"fast": [], "accurate": [{"id": "cohere2-cpu", "name": "Cohere", "disk_mb": 2352, "cpu": "a/b"}]}}""");
+        var marker = Path.Combine(_f.Paths.Support, "tools");
+        Script.Put(_f.Paths.Python(), $$"""
+            case "$1 $2" in
+              *"models.py choices") echo '{"fast": [], "accurate": [{"id": "cohere2-cpu", "download_bytes": 0, "ready": true, "fits": true}]}' ;;
+              *"models.py download") echo '{"finished": true}' ;;
+              *install_accurate.py*) touch "{{marker}}" ;;
+            esac
+            """);
+        _settings.Save(new() { AccurateModel = "cohere2-cpu", SetUp = true });
+        var engine = Engine();
+        await engine.RefreshModelsAsync();
+        Assert.Equal([("cohere2-cpu", true, 0)], engine.AccurateModels().Select(m => (m.Id, m.Ready, m.DownloadBytes)));
+        await engine.DownloadAsync();
+        Assert.False(File.Exists(marker));
+    }
+
+    [UnixFact]
     public async Task RunNowOnActivityIsTheAccuratePass()
     {
         var marker = Path.Combine(_f.Paths.Support, "started");

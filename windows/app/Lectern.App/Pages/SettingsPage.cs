@@ -313,6 +313,8 @@ public sealed class SettingsPage : ContentControl
             new Row(Icons.Retry, "Setup", "Where recordings go, which model, and the microphone.", Ui.Button("Set up again…", shell.ShowSetup)),
             new Row(Icons.Document, "Logs", "What Lectern did, for when something goes wrong.",
                 Ui.Button("Open log folder", () => Try(() => Open.Folder(logs), "The log folder can't be opened"))),
+            new Row(Icons.Document, "Speech models", "By Cohere, NVIDIA, Moondream, WeSpeaker and pyannote. Who made what, and under which licence.",
+                Ui.Button("Show credits", () => Open.Link(Path.Combine(AppContext.BaseDirectory, "licences", "README.txt")))),
             new Row(Icons.Link, "Website", "julian-schwabecher.github.io/lectern", Ui.Button("Open website", () => Open.Link(Website))),
             new Row("\uED15", "Something not working?", "Opens Lectern's page on GitHub in your browser.", Ui.Button("Report a problem", () => Open.Link(Problems))));
     }

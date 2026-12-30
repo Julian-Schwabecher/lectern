@@ -167,8 +167,8 @@ public sealed class FakeEngine : IEngine
 
     public IReadOnlyList<ModelChoice> DraftModels() =>
     [
-        new("cohere-nano", "Cohere Nano", "The best quick draft in our tests.", 626_000_000, ModelsReady, true),
-        new("v2", "Parakeet v2", "Faster on an older PC, with more mistakes.", 480_000_000, false, true),
+        new("cohere-nano", "Cohere Nano", "The best draft on any PC.", 528_000_000, ModelsReady, true),
+        new("v2", "Parakeet v2", "English only, with more mistakes.", 730_000_000, false, true),
     ];
     public IReadOnlyList<ModelChoice> AccurateModels() =>
     [

@@ -25,7 +25,9 @@ the new `Vocab` folder: if your own words are missing, copy your old lists over 
 folder, the audio leaves the Mac only if you name a GPU machine in Settings → General (`ACCURATE_HOST`):
 then the accurate pass runs there, and the audio goes there over SSH. A cloud client
 in **Settings → Models** is the other way audio can leave: the pass you assign it to is
-sent to that API, and speaker labels still run on this Mac.
+sent to that API, and speaker labels still run on this Mac. The
+[link to your iPhone and iPad](#recordings-from-your-iphone-or-ipad), off until you turn it on,
+stores data in your private iCloud database, whichever recordings folder you chose.
 
 Two optional steps call out, and both are off unless you tick them on the Claude page of
 Settings → General: sorting a recording into its class with Claude Haiku (`CLASSIFIER=haiku`: about
@@ -67,9 +69,10 @@ Models run on the Apple Neural Engine through [FluidAudio](https://github.com/Fl
 Lectern downloads them in the background after the first launch's two questions. No Hugging Face
 token needed.
 
-**Mac only, for now.** Lectern is built around one MacBook that records and transcribes.
-A [test version for Windows](https://julian-schwabecher.github.io/lectern/guide/windows.html) is being made. iPhone and iPad aren't supported at the moment: see
-[Not supported for now](#not-supported-for-now-iphone-and-ipad).
+**Lectern runs on a Mac.** It is built around one MacBook that records and transcribes. A recording
+from your iPhone or iPad can come through your private iCloud: see
+[iPhone and iPad](#iphone-and-ipad). A
+[test version for Windows](https://julian-schwabecher.github.io/lectern/guide/windows.html) is being made.
 
 ## Install (once, on the Mac)
 
@@ -89,6 +92,9 @@ git clone https://github.com/Julian-Schwabecher/lectern.git
 cd lectern
 ./install.sh
 ```
+
+A copy you build yourself can't have the [link to your iPhone and iPad](#recordings-from-your-iphone-or-ipad):
+iCloud lets in only an app signed by the developer account that owns the storage. Its switch is disabled.
 
 `install.sh` has no options. It builds the app:
 - checks for the Command Line Tools
@@ -179,7 +185,9 @@ notification when:
   yet, the message says that instead. With the accurate pass off, or **Fast drafts only** in
   Settings → General, no draft is late;
 - the transcriber says what stops it: macOS doesn't let it open the recordings folder, or its
-  speech model isn't on this Mac yet.
+  speech model isn't on this Mac yet;
+- the recordings folder has been opening for more than half a minute. macOS may be asking whether
+  python3 may open it (below).
 
 A problem has to turn up on two checks in a row before it notifies, so the first check
 after a wake doesn't fire before the transcriber has caught up. After that it repeats at
@@ -195,17 +203,33 @@ The file going stale is itself a warning.
 When the transcriber can't open the recordings folder, it leaves `Transcripts/index.json`, the list of
 lectures, as it was, and skips the accurate pass, so that finished work waiting on a GPU host or from a
 cloud client is not taken for that of deleted drafts. When it can't make the folder, the log says
-`cannot make …` and why: macOS keeps it closed (Full Disk Access, below), or its disk is not connected.
+`cannot make …` and why: macOS keeps it closed (see below), or its disk is not connected.
 While a disk is not connected, Lectern can't show the lectures on it. They are back once you connect it.
 
 - `./watchdog.sh --dry-run` prints what is wrong right now, without notifying.
 - `./watchdog.sh --install` (re)loads only the watchdog, without re-running `install.sh`.
 
-The app and its transcriber are two programs, and macOS can ask about the recordings folder for each:
-once for Lectern, once for python3. Click **Allow** for both. If **Today** says `macOS does not let the
-transcriber open …`, or the log shows `Operation not permitted` on that folder, open System
-Settings → Privacy & Security → Full Disk Access, click **+**, press Command-Shift-G, paste
-`~/Library/Application Support/Lectern/runtime/python/bin/python3`, press Return, and click **Open**.
+The app and its transcriber are two programs, and macOS can ask about the recordings folder for
+each: once for Lectern, once for python3 (it may be shown as python3.12). Click **Allow** for both.
+
+While the question about python3 is open, nothing is transcribed. After half a minute **Today** says
+`macOS may be asking whether python3 … may open` your folder. Look for the question, also behind
+other windows. After **Allow** the same run goes on, with every recording that waits. If there is no
+question, the folder is only slow to open, for example on a disk that was asleep or while iCloud
+fetches it.
+
+If **Today** says `macOS does not let the transcriber open …`, or the log shows `Operation not
+permitted` on that folder, open System Settings → Privacy & Security → Files & Folders and turn on
+the folder for python3 (it may be shown as python3.12). If it is not listed there, or that does not
+help, go to Full Disk Access next to it, click **+**, press Command-Shift-G, paste
+`~/Library/Application Support/Lectern/runtime/python/bin/python3`, press Return, and click
+**Open**. You don't have to restart anything. The transcriber tries again when you go back to
+Lectern, and every 10 minutes.
+
+If **Today** says `meeting-transcriber is not loaded`, look in System Settings → General → Login
+Items & Extensions. If Lectern's background jobs are off there (they may be shown as python3), turn
+them on: Lectern leaves them off until you do. Then quit Lectern and open it again. It loads its
+background jobs when it opens.
 
 ## Recording
 
@@ -315,7 +339,8 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
   in the transcript jumps there, and clicking a word plays from that word. **Contents** (⌃⌘C)
   lists the chapters, your marks, and the questions students asked; click one to go there.
   Copying a selection writes the
-  speaker and timestamp with the text, as `**Instructor** [00:00]: …`. **Show file** lists the files that
+  speaker and timestamp with the text, as `**Instructor** [00:00]: …`. Click a speaker's name to
+  change it. **Show file** lists the files that
   belong to that lecture and are still on this Mac: the transcript, the recording, notes,
   subtitles, JSON, and the copy in the course folder. Each item shows its path; pick one
   to reveal it in Finder.
@@ -329,6 +354,18 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
   (Mail, Messages, AirDrop, Notes and so on). Dragging a row out of the list drops the
   transcript's `.md` file into Finder, an editor or a chat; a recording with no `.md` drags
   its JSON.
+
+  **Hand Over Lectures…** puts several lectures of a class into one `.txt` for Gemini Notebook,
+  ChatGPT or Claude. It is in the right-click menu of a class and of a lecture, in the
+  **Lecture** menu, and beside the search field on the lecture pages. Pick the class, the dates
+  and the lectures, then drag the file out, or use **Save…** or **Share…**. Each lecture starts
+  with its class, date and title, and keeps its times, marks and slide markers. Drafts are
+  marked. Recordings without a transcript, and lectures of these dates that you didn't pick,
+  are listed at the top. **One file per lecture** makes one `.txt` for each. A file that would
+  come near the 500,000 words Gemini Notebook takes is split between two lectures. The
+  transcripts themselves are not changed. These tools run in the cloud, and some courses
+  forbid uploading; a note says so before the first file. Lectern itself sends nothing. The
+  steps for each tool are in [the guide](https://julian-schwabecher.github.io/lectern/guide/study-tools.html).
 
 Drop audio or video anywhere on the window to put it in the Inbox, or choose it with **File →
 Add Recording or Timetable…** (⌘O); a photo, PDF, or calendar file is read as a timetable.
@@ -356,7 +393,8 @@ In **Settings**:
   check the preview, then import. **Canvas** takes the school's address and an access token (Canvas: Account → Settings →
   New Access Token), lists the classes that token can see, and writes a word list per class
   from the syllabus, files and pages. A word two classes share is left out.
-  The class list can collapse. **Remove** drops a Canvas course that is not a class.
+  The class list can collapse. **Remove** drops a Canvas course that is not a class. **iPhone and iPad**
+  has one switch, off until you turn it on: [Recordings from your iPhone or iPad](#recordings-from-your-iphone-or-ipad).
 - **Recording:** the audio input, its volume, recording quality, the microphone mode, a global shortcut that starts a
   recording, whether this Mac asks to record when a class starts,
   how long after the start it asks (10 minutes by default), and **Naming scheme**
@@ -371,7 +409,7 @@ In **Settings**:
   (**Transcription**), **Claude**, **Classes**, **Set up…**, **Advanced settings…**, **Factory reset…**, and the folders. **Rerun onboarding…**
   plays the first-launch walkthrough again, like **Help → How Lectern works…**. **Factory reset…** asks first, then puts
   every setting back to how Lectern shipped. Recordings, transcripts, word lists,
-  downloaded models, and the recordings folder stay.
+  downloaded models, and the recordings folder stay. It first turns off the link to your iPhone and iPad.
 
 The menu has no status line. A message that needs seeing, such as unsaved recordings, no
 microphone access, no permission to record system audio, a failed save, a disk that is almost full,
@@ -547,6 +585,72 @@ common audio or video format works: m4a, mp3, wav, mp4, mov, and so on.
 
 Record with the [Craig bot](https://craig.chat). It gives one track per
 person, and you can drop the mixed file into the Inbox.
+
+### Recordings from your iPhone or iPad
+
+**Settings → Integrations → iPhone and iPad** has one switch, **Recordings from your iPhone or iPad**,
+off until you turn it on. While it is off, Lectern makes no call to iCloud for it at all.
+
+While it is on, a recording from your iPhone or iPad waits in your private iCloud database until this
+Mac has it. Lectern looks when it opens, when the Mac wakes, when it comes to the front, and about
+every 2 minutes, only while Lectern is open. **Check now** looks at once. It puts the recording in the
+Inbox (a one-off in its own folder there), with its class and marks, and it is transcribed like any
+other recording. When the audio is safely in the Inbox, it is deleted from iCloud. The state of the
+recording (taken, being transcribed, draft, final, or failed with the reason) and its transcript go
+back through iCloud. They are updated when the accurate pass finishes, or when the lecture is
+transcribed again or renamed. The card shows when iCloud last answered, the recording on its way, and
+how many wait in iCloud.
+
+- Turning it off removes this Mac from iCloud. Recordings that still wait stay in iCloud, and
+  transcripts already sent stay until you delete the lecture on your iPhone or iPad. Recordings this
+  Mac already has stay on it.
+- After a change of the recordings folder, new recordings go to the new folder's Inbox. The link
+  doesn't use iCloud Drive, so it doesn't matter whether that folder is in it.
+- If another Apple Account is signed in on the Mac, the link turns itself off and the card says so.
+  Turn it on again to use the new account's iCloud.
+- With two Macs that have it on, one of them takes each recording.
+- A copy you build yourself can't have it: the switch is disabled there. It takes a build that is
+  signed for it.
+
+**What is stored** in your private iCloud database:
+
+- A recording that waits for this Mac: the audio with its file name, start time and time zone,
+  length, class slot in the timetable, and marks. This Mac deletes it once it has the recording.
+- Then its state and the transcript (JSON), written by this Mac with a number that stands for this
+  Mac, until you delete the lecture on your iPhone or iPad.
+- This Mac's name and when it was last seen, written at most once a day. This Mac deletes them when
+  you turn the link off.
+
+It takes up your iCloud space, and Lectern's makers can't read it. Apple holds it as it holds
+your other iCloud data: encrypted in transit and on Apple's servers, with Apple holding the keys. If
+you use Advanced Data Protection, all that says something about you or your classes is end-to-end
+encrypted, and Apple can't read it: the audio, the transcripts, file names, start times, lengths, the
+class, marks, and this Mac's name. What stays readable is how big a recording is, how far it is, when
+that changed or a Mac was last seen, and the numbers that stand for recordings and Macs.
+
+To delete all of it, get the recordings that still wait onto this Mac first, turn the link off, then
+open **System Settings → your name → iCloud → Storage** (**Manage…**) **→ Lectern** and delete it. If
+the link is still on somewhere, that device writes its part again. Recordings that still wait are lost
+when you delete, unless your iPhone or iPad still has them.
+
+If you ever reset the encrypted data of your Apple Account, nobody can read what was there before.
+Lectern then deletes it and starts again. What is on this Mac stays.
+
+**When it does not work**, the card says **The link does not work now**, with what is wrong:
+
+- No network, or iCloud doesn't answer: Lectern tries again by itself, and nothing is lost.
+- Not signed in to iCloud on this Mac: sign in under System Settings.
+- iCloud is not allowed on this Mac, by a profile or Screen Time: lift that restriction, or ask
+  whoever manages this Mac.
+- Your iCloud storage is full: this Mac can't answer your iPhone or iPad, so it takes no new recordings
+  from iCloud either. They stay there. Free up or buy storage, and the link goes on by itself.
+- This Mac's disk is full, or the recordings folder can't be reached, on an unplugged disk, say: the
+  recordings stay in iCloud until there is room, or the folder is back.
+- iCloud isn't set up for this build of Lectern: update Lectern.
+
+If a recording doesn't arrive, check that Lectern is open and the switch is on, look whether the card
+says that one waits, click **Check now**, and check that your iPhone or iPad and this Mac use the same
+Apple Account.
 
 ### Record reminder
 
@@ -793,7 +897,21 @@ After the accurate pass, two more things change:
   - Piecing together the better stretches of each is left until there are real pairs to
     tune it on.
 
-To rename speakers, find/replace `Speaker 2` → `Alex`. You also get `.srt`
+To name a speaker, click the name in Lectern and type another. It changes in the `.md`, the `.srt`
+and the `.json`, and in the course folder's copies, and it counts for that lecture only. Two
+speakers can have one name, for when one person was heard as two. To go back, click the name again
+and choose **Use “Speaker 2”**, or empty the field.
+
+The accurate pass keeps the names, also one you give while it runs. It can number the speakers in
+another way, so Lectern finds each person again by when they talked. Where that is not certain,
+because two people became one voice, say, it names nobody, and a line above the transcript tells
+you which name to set again.
+
+What you change in the `.md` by hand stays when you name a speaker in Lectern: notes, fixed words,
+and a name you changed in a single line. The accurate pass still writes a new `.md`, and keeps
+yours as `.fast.md`. An `.srt` you changed is kept in `Meetings/Replaced/edited/` first.
+
+You also get `.srt`
 (subtitles) and `.json`. Other services should read the JSON; see
 [The transcript JSON](#the-transcript-json). While a lecture is still
 recording, the same tools can read `Meetings/live-draft.json`. Each turn lists `words` with `text`,
@@ -807,6 +925,45 @@ and a `marks` entry in the `.json` (`t` in seconds, `label`, and `turn`).
 After processing, originals move to `Processed/`. Files that fail move to
 `Failed/`, and you get a macOS notification either way. A recording that only misses its speech
 model waits in the Inbox until the model has arrived.
+
+### Correct a paragraph
+
+Open the lecture on **Lectures**, point at a paragraph and click the pencil beside it. A right
+click on the paragraph and **Lecture → Correct Paragraph…** (⌘E) do the same. Type the right
+words, then press Return or **Save**. Esc leaves the paragraph as it was. The recording can play
+while you type (⌥⌘P).
+
+The new text goes into the `.md`, the `.srt` and the `.json`, and into the copies in the course
+folder. In the `.md` only that paragraph's line changes, so what you wrote there by hand stays.
+Clicking a word still plays it: words you did not touch keep their times, and new ones share the
+time of what they replaced.
+
+- **Undo:** press **Undo** on the card that appears, or ⌘Z. Later, right-click the paragraph and
+  choose **Put Back What Lectern Heard**.
+- **The accurate pass keeps your correction.** Only the words you changed are carried over. The
+  rest of the paragraph is what the accurate pass heard, which may be better than the draft. It
+  does not matter whether you save before the pass, while it runs, or after it. If the accurate
+  version says something else at that place, Lectern does not guess. It keeps your correction in
+  the JSON and tells you above the transcript. The draft with your correction stays beside it as
+  `.fast.*`.
+- **Maths:** you correct the words as they were said, such as `x squared`. The formula is made
+  again from them.
+- **`[unclear]`:** delete the mark when you have listened and the sentence is right. Leave it,
+  and it stays.
+- **Not in the app:** a paragraph can't be deleted, split or joined, and study notes are not
+  written again after a correction.
+
+#### Add the word to the class's word list
+
+When you replaced a misheard term, the card also offers it to the class's word list, so that
+later lectures get it right. It shows the exact line, such as `Fourier: fury a`, and adds
+nothing until you click. Lectures you already have stay as they are.
+
+- **Not offered:** a sentence you rewrote, a change of punctuation or capitals, another form of
+  the same word, and one ordinary word for another ("there" for "their").
+- **An ordinary word is never offered as a mishearing.** Where "fury" stood for "Fourier", the
+  card offers only `Fourier`, because every later "fury" would be replaced too. With several
+  ordinary words, such as "for year", it warns you and lets you choose.
 
 ### If Lectern is stopped, or the disk is full, while it saves
 
@@ -990,13 +1147,15 @@ fields:
 | `accurate_model` | Accurate-pass choice: a catalogue id such as `cohere2`, `off` when that pass is off, or a cloud client's name and model. On a draft this is the pass that will run |
 | `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
 | `audio` | Meetings-relative path to the recording after processing (`Processed/…`), or an absolute path when the file was transcribed in place outside Meetings. Older files may still hold an absolute path. `null` if no path was stored |
-| `speakers` | The labels used in `turns`: `Instructor` first when there is one, then the others by number |
+| `speakers` | The names used in `turns`: `Instructor` first when there is one, then the others by number. A name somebody gave stands where Lectern's own label would |
 | `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, only the questions students ask are kept, and a co-lecturer or guest who speaks at length is kept in full |
 | `all_turns` | Every turn of a filtered lecture, including the speech `turns` left out, without `math`. Omitted when nothing was left out. The students who stay in `turns` are numbered again, so match the two by time, not by label. Other tools should read `turns` |
 | `math_version` | Version of the spoken-maths pass that went over `turns`. Omitted on files from before that pass |
+| `unplaced_edits` | Names given in Lectern that the accurate pass could not put on one speaker for certain. Each has `do` (`name`), `name`, and `spans`, the `[start, end]` times at which that person talked. Omitted when there are none |
 | `acoustics` | Peak, loudness, clipping, and rumble of the recording, as a 16 kHz WAV. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
+| `origin` | Which recording from your iPhone or iPad this is. It stays through the accurate pass, renames and redos. Omitted for any other recording |
 | `deck` | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
 | `slides` | Slide markers, when an attached deck matched. Course PDFs are matched only on the accurate pass. Omitted when there are none |
 
@@ -1030,11 +1189,19 @@ Each mark:
 | `volume` | Input volume from 0 to 1 when the microphone has a volume control. `null` otherwise |
 | `silent_spans` | Stretches quieter than the silence threshold, each with `start` and `end` in seconds |
 
+`origin`:
+
+| Field | Meaning |
+|---|---|
+| `id` | The recording's UUID on the iPhone or iPad. Not the `id` of the transcript |
+| `attempt` | `1`, and one more each time the recording was sent again |
+
 Each turn:
 
 | Field | Meaning |
 |---|---|
 | `speaker` | Who spoke, matching an entry in `speakers` |
+| `label` | Lectern's own label for this voice, such as `Speaker 2`, when somebody gave it a name in Lectern. `speaker` is then that name. Two voices can have one name. Omitted when nobody did |
 | `start` | When the turn starts, in seconds |
 | `end` | When the turn ends, in seconds |
 | `text` | What was said. Spoken maths stays in this field |
@@ -1123,6 +1290,12 @@ Each `chapters` entry:
 | `heading` | The Markdown heading, such as `12:34` |
 
 An accurate turn keeps `words`. When a Cohere model ran, those times are the accurate model's own, and `confidence` is `null` because it gives no score. When the accurate model returned text only, the draft's times are kept, aligned onto the new text if the model replaced the draft. A word whose text stayed the same keeps the draft's `confidence`. A rewritten word has `confidence: null`, because that score belonged to the old wording. A word whose time was filled in, not measured, has `guessed: true`. A sentence the accurate pass was unsure about stays its own turn, with `kept_draft: true`, and its `text` starts with `[unclear] `. Neighbouring clear sentences stay in their paragraphs. A turn whose words an alias rewrote has `alias: true`. Those two keys are omitted when they are false.
+
+A paragraph that was corrected in the app has `was`: its `text` and `words` as Lectern had them,
+and `kept_draft` if it had that. `text` and `words` are the corrected ones. A word that was
+typed has `guessed: true` and `confidence: null`. `unplaced_edits` at the top level then can
+also hold corrections, as `{"do": "text", "seen": {"start", "end", "speaker", "text"}, "text"}`:
+`seen` is the paragraph as it was, and `text` what it was corrected to.
 
 `quality`:
 
@@ -1218,8 +1391,8 @@ if the draft had none. `slides` appears only when markers were found.
 `chapters` appears when the accurate pass cut a break. `marks` appears when
 a mark was made while recording. `capture` appears when the recorder wrote
 how the file was made. `deck` appears when a PDF or PowerPoint deck was
-attached to the recording. `alternate_of` appears only on the second
-recording of a lecture.
+attached to the recording. `origin` appears on a recording from your iPhone
+or iPad. `alternate_of` appears only on the second recording of a lecture.
 
 Other tools should read `status` and `ready` rather than infer them from
 `engine` or from a `.fast.json` beside the file. `asr_model` is the draft
@@ -1308,7 +1481,7 @@ Every recording is transcribed twice:
    from an older version back into a draft, so all of them get the improvement. The old
    versions go to `Meetings/Replaced/v<N>/`, with what you typed into them, a changed copy from
    the course folder (`<name> (course folder).md`) and a copy of the study notes. With study notes
-   turned on, new ones are written, 4 lectures per run. The command can be stopped and started again.
+   turned on, new ones are written, 4 lectures per run. Names given in Lectern go along. The command can be stopped and started again.
    `--dry-run` lists the lectures first, and `--audio-dir DIR` also looks for recordings in another
    folder. It is for all lectures at once: with a lecture's name or `--limit` it changes nothing.
    A transcript stays as it is when its recording is gone or can't be read, when the file with that
@@ -1623,7 +1796,8 @@ macOS 26 and later.
 to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming
 scheme, Set up…, Transcription, Claude, Classes, Advanced settings…, the app icon, the recommended
 models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar
-sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime,
+sign-in). It first turns off the [link to your iPhone and iPad](#recordings-from-your-iphone-or-ipad),
+the same way the switch does. Recordings, transcripts, word lists, downloaded models, the private runtime,
 and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**.
 
 **Hotkeys** (Settings → Recording) is the same kind of preference. There is no
@@ -1734,17 +1908,21 @@ To transcribe a file by hand, without moving it anywhere:
 If this Mac wakes at 1:30 for Lectern, turn that switch off in **Set up…** first. Without Lectern,
 open Terminal and run `sudo pmset repeat cancel`. It asks for your login password and removes every repeating wake.
 
+If the [link to your iPhone and iPad](#recordings-from-your-iphone-or-ipad) is on, turn it off first, in
+**Settings → Integrations**. That removes this Mac from iCloud. Otherwise this Mac's name stays there.
+
 Open Terminal, paste this, and press Return:
 
 ```sh
-for p in $(find ~/Library/LaunchAgents -name 'com.*.meeting-recorder.plist' -o -name "com.$USER.meeting-transcriber*.plist" -o -name "com.$USER.voicememo-*.plist"); do
+for p in $(find ~/Library/LaunchAgents -name com.julian.lectern.plist -o -name 'com.*.meeting-recorder.plist' -o -name "com.$USER.meeting-transcriber*.plist" -o -name "com.$USER.voicememo-*.plist"); do
   launchctl bootout gui/$(id -u) "$p"; rm "$p"
 done
 osascript -e 'quit app "Lectern"' -e 'quit app "MeetingRecorder"'
 rm -rf /Applications/Lectern.app ~/Applications/Lectern.app ~/Applications/MeetingRecorder.app ~/Applications/VoiceMemoImporter.app
 ```
-Your recordings and transcripts stay where Set up… put them. These stay too; delete them if you
-want nothing left:
+Your recordings and transcripts stay where Set up… put them. What the link to your iPhone and iPad put
+in iCloud can stay too; [this says how to delete it](#recordings-from-your-iphone-or-ipad). These
+stay as well; delete them if you want nothing left:
 
 - `~/Library/Application Support/Lectern/`: the app's choices, its private Python and ffmpeg, the
   accurate pass's tools, cloud client keys, and the Canvas and Google sign-ins. A recording that was
@@ -1752,7 +1930,7 @@ want nothing left:
 - `~/Library/Logs/meeting-transcriber.log`, and in `~/Library/Caches/` everything that starts with
   `meeting-transcriber` or `lectern`.
 - In `~/Library/Preferences/`, `Caches/`, `HTTPStorages/` and `WebKit/`, the items with
-  `meeting-recorder` in their names: the app's own preferences.
+  `com.julian.lectern` or `meeting-recorder` in their names: the app's own preferences.
 - The models. **Settings → Models** removes only those the current choice does not use. The rest are
   in `~/Library/Application Support/FluidAudio/Models/` and, in `~/.cache/huggingface/hub/`, in the
   folders with `cohere-transcribe`, `Qwen3-ASR` or `Qwen3-0.6B` in their names.
@@ -1792,6 +1970,9 @@ part of the term.
 
 **Only list misheard versions that would never be a correct word in that class.** For example,
 list "Toolman", never "stability", because they are always replaced.
+
+The app can write such a line for you: [correct the word in a transcript](#correct-a-paragraph), and it
+offers to add it.
 
 A term with nothing after it, such as `civility`, helps Lectern tell which class a recording
 belongs to. What else it does depends on the model. Cohere, the default for both passes, takes no
@@ -2059,9 +2240,10 @@ first and ends up in `Processed`. `--preview-import` prints what would be paired
 Speed is about 80 s per 47-minute lecture on an M3, so 10 hours of audio takes
 roughly 20 minutes.
 
-## Not supported for now: iPhone and iPad
+## iPhone and iPad
 
-Lectern is built around one MacBook that records and transcribes. Earlier versions had two
+Lectern itself runs only on a Mac. [Recordings from your iPhone or iPad](#recordings-from-your-iphone-or-ipad)
+can come through your private iCloud, once you turn that on. Earlier versions had two
 iPhone/iPad pieces, both removed in December 2026 and kept only in the git history:
 
 - **The Voice Memos importer** (`importer/`, `VoiceMemoImporter.app`), which copied memos
