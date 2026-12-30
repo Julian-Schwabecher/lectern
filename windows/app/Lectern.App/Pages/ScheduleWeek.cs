@@ -37,7 +37,7 @@ internal sealed record Slot(Session Session, string Kind, SlotState State, Lectu
 
 internal sealed class ScheduleWeek : Grid
 {
-    private const double Hour = 56, Gutter = 44, Narrowest = 86, Lane = 66;
+    private const double Hour = 56, Gutter = 44, Narrowest = 86, Lane = 84;
 
     private readonly IShell shell;
     private readonly ScheduleState state;
@@ -84,7 +84,7 @@ internal sealed class ScheduleWeek : Grid
         Children.Add(bar.At(0, 1));
         Children.Add(heads.At(0, 2));
         Children.Add(scroll.At(0, 3));
-        body.SizeChanged += (_, e) => { if (e.WidthChanged) Fill(); };
+        scroll.SizeChanged += (_, e) => { if (e.WidthChanged) Fill(); };
         PreviewKeyDown += Arrows;
     }
 
@@ -122,8 +122,10 @@ internal sealed class ScheduleWeek : Grid
         var days = Enumerable.Range(0, 7).Select(i => monday.AddDays(i))
             .Where((d, i) => i < 5 || slots.Any(x => x.Session.Start.Date == d)).ToList();
         var widths = days.Select(d => Math.Max(Narrowest, Lay(slots, d).Select(g => g.Lanes).DefaultIfEmpty(1).Max() * Lane)).ToList();
-        var width = body.ActualWidth;
-        var list = width > 0 && width < Gutter + widths.Sum();
+        // From the outside: days that are too wide would widen the body, and a scroll bar that comes and goes must not
+        // switch between grid and list for ever.
+        var width = Math.Min(body.MaxWidth, scroll.ActualWidth - 48 - 14);
+        var list = scroll.ActualWidth > 0 && width < Gutter + widths.Sum();
 
         // Nothing new: leave the focus and the scroll position alone.
         var next = string.Join("\n", [$"{monday} {Clock.Today} {empty} {list} {state.Reading} {state.Failed}", .. slots.Select(x => $"{x}")]);

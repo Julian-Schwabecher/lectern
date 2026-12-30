@@ -172,21 +172,26 @@ internal sealed class ScheduleEditor : ContentControl
         return line;
     }
 
+    /// <summary>The rows with a meeting each, as they are seen.</summary>
+    private IEnumerable<Grid> Rows() => list.Children.OfType<Border>().SelectMany(card => ((StackPanel)card.Child).Children.OfType<Grid>()).Where(g => g.Tag is int);
+
     /// <summary>After the list was made again, the focus goes back to where the work was.</summary>
     private void Focus(int at, string what)
     {
         UpdateLayout();
-        var line = list.Children.OfType<Border>().SelectMany(card => ((StackPanel)card.Child).Children.OfType<Grid>()).FirstOrDefault(g => g.Tag is int i && i == at);
+        var line = Rows().FirstOrDefault(g => (int)g.Tag == at);
         var button = line?.Children.OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b).StartsWith(what));
         (button ?? add).Focus();
     }
 
     private void Remove(int at)
     {
+        var place = Rows().TakeWhile(g => (int)g.Tag != at).Count();
         Draft.Times.RemoveAt(at);
         Draft.Dirty = true;
         Fill();
-        Focus(Math.Min(at, Draft.Times.Count - 1), "Remove");
+        var rows = Rows().ToList();
+        Focus(rows.Count == 0 ? -1 : (int)rows[Math.Min(place, rows.Count - 1)].Tag, "Remove");
     }
 
     // MARK: the form
@@ -214,13 +219,14 @@ internal sealed class ScheduleEditor : ContentControl
             new() { Margin = new(0, 0, 0, 12), Children = { Ui.Text(label, "Quiet").With(new(0, 0, 0, 4)), control.Named(label) } };
         static Grid Pair(StackPanel left, StackPanel right) =>
             new() { ColumnDefinitions = { new(), new() { Width = new(12) }, new() }, Children = { left, right.At(2) } };
+        // Three lines, so that what is wrong still shows under them in a small window.
         var form = new StackPanel
         {
-            MinWidth = 312,
+            Width = 360,
             Children =
             {
-                Field("Class", cls), Pair(Field("Weekday", day), Field("Kind", kind)), Pair(Field("Starts", start), Field("Ends", end)),
-                Ui.Text("A time like 14:00 or 2 pm.", "Quiet").With(new(0, -6, 0, 12)), Field("Room", room),
+                Pair(Field("Class", cls), Field("Room", room)), Pair(Field("Weekday", day), Field("Kind", kind)),
+                Pair(Field("Starts", start), Field("Ends", end)), Ui.Text("A time like 14:00 or 2 pm.", "Quiet").With(new(0, -6, 0, 0)),
             },
         };
 

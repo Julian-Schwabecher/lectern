@@ -104,8 +104,10 @@ public sealed class SchedulePage : ContentControl, ITicks
     private void Leave(bool saved)
     {
         state.Draft = null;
-        if (saved && shell.S.Schedule.Between(Clock.Now, Clock.Now.AddDays(120)).FirstOrDefault() is { } next)
-            state.Week = next.Start >= ScheduleWeek.Monday(Clock.Today).AddDays(7) ? ScheduleWeek.Monday(next.Start) : null;
+        var monday = ScheduleWeek.Monday(Clock.Today);
+        if (saved)   // a term that is still ahead: its first week
+            state.Week = shell.S.Schedule.Between(monday, monday.AddDays(7)).Count == 0
+                && shell.S.Schedule.Between(Clock.Now, Clock.Now.AddDays(200)).FirstOrDefault() is { } next ? ScheduleWeek.Monday(next.Start) : null;
         Show();
     }
 }

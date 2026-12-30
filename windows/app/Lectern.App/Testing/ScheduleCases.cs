@@ -65,6 +65,8 @@ public static partial class UiTest
             s.Check(s.Says("Is this your week?") && s.Says("2 lectures, 1 lab") && s.Says("3 lectures"), "the classes that were found");
             await s.Press("Remove Calculus, Monday 14:10");
             s.Check(s.Fakes.Schedule.Times == had, "nothing is saved before Save");
+            s.All<ScheduleEditor>().Single().UpdateLayout();
+            foreach (var scroll in s.All<ScrollViewer>()) scroll.ScrollToTop();
         }),
         new("schedule-edit", async s =>
         {
@@ -116,6 +118,13 @@ public static partial class UiTest
                 new("Philosophy", DayOfWeek.Tuesday, new(9, 10), new(10, 0), "Library Annex", "Seminar", null, null),
                 new("Programming", DayOfWeek.Saturday, new(10, 0), new(12, 0), "Lab 2", "Lab", null, null)]);
             await Week(s);
+            if (s.Small) return;
+            s.Window.Width = 640;
+            await Stage.Settle();
+            s.Check(s.Says("Monday, Oct 12"), "a narrower window turns the week into a list");
+            s.Window.Width = 1180;
+            await Stage.Settle();
+            s.Check(s.Says("Mon 12") && !s.Says("Monday, Oct 12"), "and back into a grid");
         }),
     ];
 
