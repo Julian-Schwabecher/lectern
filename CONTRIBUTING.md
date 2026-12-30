@@ -32,6 +32,8 @@ app/testbed.sh --build parser          # builds if the code is newer, then runs 
 app/testbed.sh --build 'windows-menu*' # or the cases with these names
 ```
 
+`LECTERN_ARCH=x86_64 app/build.sh --build-only` builds the version for Intel Macs, in `app/build/intel`, also on Apple Silicon. On an Intel Mac that is what you get without it. The tests are for Apple Silicon; **Intel build** on GitHub runs a part of them on an Intel Mac.
+
 The first build downloads Sparkle. The tests use stand-ins for the speech models and run apart from your own Lectern and its files. The [test bed's README](app/testbed/README.md) says what each suite covers and how to add a case.
 
 `./install.sh` is different: it replaces the Lectern in `~/Applications` and starts it at login.

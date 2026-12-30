@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Lectern's private tools: CPython 3.12 and static ffmpeg/ffprobe in
 # ~/Library/Application Support/Lectern/runtime. The app runs this after it is
-# built. Nothing is installed into Homebrew, /usr/local, or the system Python.
+# built. On an Intel Mac the speech engine, sherpa-onnx, goes into that Python too. Nothing is installed into Homebrew, /usr/local, or the system Python.
 # Re-running is safe.
 set -euo pipefail
 
@@ -19,9 +19,27 @@ PYTHON="$RUNTIME/python/bin/python3"
 FFMPEG="$RUNTIME/bin/ffmpeg"
 FFPROBE="$RUNTIME/bin/ffprobe"
 
-if [[ "$(uname -m)" != "arm64" ]]; then
-  echo "install-runtime: Lectern's private tools are built for Apple Silicon." >&2
-  exit 1
+# LECTERN_INTEL=1 or 0 says which kind of Mac this is, for tests. runtime.intel_mac() goes by the same.
+case "${LECTERN_INTEL:-}" in
+  1) INTEL=1 ;;
+  0) INTEL="" ;;
+  *) if [[ "$(uname -m)" == x86_64 ]]; then INTEL=1; else INTEL=""; fi ;;
+esac
+
+# What is downloaded, by SHA-256. The sums are the publishers' own: SHA256SUMS of the Python release, the .sha256 beside
+# each ffmpeg zip, and PyPI.
+if [[ -n "$INTEL" ]]; then
+  PY_ARCH=x86_64
+  PY_SHA="c6383b7e07bfda82bde259e716b1a66b57e794601bc883c4a60a14d5685fa995"
+  FF_BASE="https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1"
+  FFMPEG_SHA="35b3d82cccc2c1d644d49d15f5e57eb913a08ef68f798042c90eecec62c51f1e"
+  FFPROBE_SHA="41ca7b7cba7992e33f1da3f1bf54db8ec103a4d387b1bfac3162062e8b1074ad"
+else
+  PY_ARCH=aarch64
+  PY_SHA="608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255"
+  FF_BASE="https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1"
+  FFMPEG_SHA="1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1"
+  FFPROBE_SHA="6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd"
 fi
 
 mkdir -p "$CACHE" "$RUNTIME/bin"
@@ -47,9 +65,8 @@ fetch() {
 }
 
 # CPython 3.12.16 from python-build-standalone, kept inside Lectern's folder.
-PY_NAME="cpython-3.12.16+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz"
-PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz"
-PY_SHA="608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255"
+PY_NAME="cpython-3.12.16+20261215-$PY_ARCH-apple-darwin-install_only_stripped.tar.gz"
+PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-$PY_ARCH-apple-darwin-install_only_stripped.tar.gz"
 if [[ ! -x "$PYTHON" ]]; then
   fetch "$PY_URL" "$CACHE/$PY_NAME" "$PY_SHA"
   # Unpacked and tried next to its place, then moved: quitting halfway must not leave half a Python there.
@@ -64,8 +81,7 @@ if [[ ! -x "$PYTHON" ]]; then
   "$PYTHON" -m ensurepip --upgrade >/dev/null
 fi
 
-# Static Apple Silicon ffmpeg 9.1. Used only from Lectern's folder.
-FF_BASE="https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1"
+# Static ffmpeg 9.1. Used only from Lectern's folder.
 install_static() {
   local name="$1" sha="$2" dest="$RUNTIME/bin/$1"
   if [[ -x "$dest" ]]; then
@@ -82,10 +98,41 @@ install_static() {
   xattr -dr com.apple.quarantine "$unpacked" 2>/dev/null || true
   mv -f "$unpacked" "$dest"
 }
-install_static ffmpeg 1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1
-install_static ffprobe 6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd
+install_static ffmpeg "$FFMPEG_SHA"
+install_static ffprobe "$FFPROBE_SHA"
+
+# sherpa-onnx 2.0.4, which turns speech into text on an Intel Mac: the Python module, and the libraries it loads.
+SHERPA=2.0.4
+SHERPA_WHEEL="sherpa_onnx-$SHERPA-cp312-cp312-macosx_10_15_x86_64.whl"
+SHERPA_URL="https://files.pythonhosted.org/packages/ea/bc/db78d24df15d6115af2411db17e2d01bd6fb792203c23388c723e91c7887/$SHERPA_WHEEL"
+SHERPA_SHA="dbb49c69ee015104d1369d0a420e0b67d3b62b8ce450ac796f48af7f3662216f"
+SHERPA_CORE_WHEEL="sherpa_onnx_core-$SHERPA-py3-none-macosx_10_15_x86_64.whl"
+SHERPA_CORE_URL="https://files.pythonhosted.org/packages/45/a3/2f56430a1ee89285ff7777d340a1ea243cec3344e72d2c57b8987477fdb2/$SHERPA_CORE_WHEEL"
+SHERPA_CORE_SHA="aa987e6d3bc75b09608cb15b77d6310f5ca68e20c0ed0fd47cf973b1b3f852ca"
+install_sherpa() {
+  local site="$RUNTIME/python/lib/python3.12/site-packages" new="$CACHE/sherpa.unpack" old="$CACHE/sherpa.old" info
+  # sherpa_onnx goes there last, so if it is there, all of it is. The version is in the name beside it.
+  if [[ -d "$site/sherpa_onnx" && -d "$site/sherpa_onnx-$SHERPA.dist-info" ]]; then
+    return 0
+  fi
+  fetch "$SHERPA_URL" "$CACHE/$SHERPA_WHEEL" "$SHERPA_SHA"
+  fetch "$SHERPA_CORE_URL" "$CACHE/$SHERPA_CORE_WHEEL" "$SHERPA_CORE_SHA"
+  rm -rf "$new" "$old"
+  # Unpacked and tried next to its place, as Python is. Nothing comes from the network here.
+  "$PYTHON" -m pip install --quiet --disable-pip-version-check --no-index --no-deps --target "$new" \
+    "$CACHE/$SHERPA_WHEEL" "$CACHE/$SHERPA_CORE_WHEEL" \
+    && PYTHONPATH="$new" "$PYTHON" -c 'import sherpa_onnx; sherpa_onnx.OfflineRecognizer' \
+    || { echo "install-runtime: sherpa-onnx did not unpack" >&2; exit 1; }
+  if [[ -d "$site/sherpa_onnx" ]]; then mv "$site/sherpa_onnx" "$old"; fi
+  rm -rf "$site"/sherpa_onnx(|_core)-*.dist-info(N) "$old"
+  for info in "$new"/*.dist-info; do mv "$info" "$site/"; done
+  mv "$new/sherpa_onnx" "$site/sherpa_onnx"
+  rm -rf "$new"
+}
+if [[ -n "$INTEL" ]]; then install_sherpa; fi
 
 "$PYTHON" -c 'import sys; assert sys.version_info >= (3, 12)'
 "$FFMPEG" -version >/dev/null
 "$FFPROBE" -version >/dev/null
+if [[ -n "$INTEL" ]]; then "$PYTHON" -c 'import sherpa_onnx'; fi
 echo "install-runtime: $(date '+%Y-%m-%d %H:%M:%S') Python and ffmpeg are in $RUNTIME"

@@ -1,0 +1,125 @@
+# Builds the Lectern for Intel Macs on a real Intel Mac of GitHub's, installs its tools for real, and starts it. Mac tests
+# (mac-tests.yml) has the full test bed, on Apple Silicon. Nothing is published here.
+#   gh run list --workflow intel-build.yml
+#   gh run download <run-id>             the app, the logs and reports
+name: Intel build
+
+on:
+  push:
+    branches: [main, "t3/**intel**"]
+    paths:
+      - "app/**"
+      - "*.py"
+      - "*.sh"
+      - "models.json"
+      - "tools/**"
+      - "docs/appcast*.xml"
+      - ".github/workflows/intel-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intel-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and start on an Intel Mac
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      REPORTS: ${{ github.workspace }}/ci-reports
+      APP: app/build/intel/Lectern.app
+      LECTERN_SUPPORT: ${{ github.workspace }}/ci-support
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare the Mac
+        run: |
+          mkdir -p "$REPORTS"
+          sudo systemsetup -settimezone America/Toronto >/dev/null 2>&1 || true
+          # The newest Xcode here: the default one is older, and Lectern needs the SDK of macOS 26.
+          XCODE="$(ls -d /Applications/Xcode_*.app | sort -t_ -k2 -V | tail -1)"
+          sudo xcode-select -s "$XCODE"
+          sw_vers; uname -m; echo "$XCODE"; swiftc --version; xcrun --show-sdk-version; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+
+      # Two things that don't need each other: the compiler, and the downloads.
+      - name: Build, and install the private Python, ffmpeg and sherpa-onnx
+        id: build
+        run: |
+          (time ./install-runtime.sh) > "$REPORTS/runtime.log" 2>&1 & RUNTIME=$!
+          app/build.sh --build-only 2>&1 | tee "$REPORTS/build.log" | grep -E 'error:|^Built|install-agents' || true
+          test -x "$APP/Contents/MacOS/Lectern"
+          wait $RUNTIME || { cat "$REPORTS/runtime.log"; exit 1; }
+          tail -8 "$REPORTS/runtime.log"
+
+      - name: Every program in the app is for Intel
+        run: |
+          count=0 bad=0
+          while IFS= read -r -d '' file; do
+            [[ "$(file -b --mime-type "$file")" == *application/x-mach-binary* ]] || continue
+            count=$((count + 1))
+            archs="$(lipo -archs "$file")"
+            [[ " $archs " == *" x86_64 "* ]] || { echo "not for Intel: $file ($archs)"; bad=1; }
+          done < <(find "$APP" -type f -print0)
+          echo "$count programs and libraries"
+          [[ $count -ge 6 && $bad -eq 0 ]]
+          [[ ! -e "$APP/Contents/MacOS/fluidaudiocli" ]]
+          [[ "$(plutil -extract SUFeedURL raw "$APP/Contents/Info.plist")" == */appcast-intel.xml ]]
+          codesign --verify --deep --strict "$APP"
+
+      - name: The installed tools work, and a second run changes nothing
+        run: |
+          BIN="$LECTERN_SUPPORT/runtime"
+          "$BIN/python/bin/python3" -c 'import platform, sherpa_onnx; print(platform.machine(), platform.python_version(), sherpa_onnx.version); sherpa_onnx.OfflineRecognizer'
+          "$BIN/bin/ffmpeg" -hide_banner -loglevel error -f lavfi -i "sine=duration=2" -ac 1 -ar 16000 "$RUNNER_TEMP/tone.wav"
+          "$BIN/bin/ffprobe" -v error -show_entries format=duration -of csv=p=0 "$RUNNER_TEMP/tone.wav" | tee /dev/stderr | grep -q '^2\.0'
+          ./install-runtime.sh | tee "$REPORTS/runtime-again.log"
+          ! grep -q downloading "$REPORTS/runtime-again.log"
+
+      # The scripts and tests that look for a build take the one for Apple Silicon.
+      - name: The app starts and checks itself
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          ditto "$APP" app/build/Lectern.app
+          env -u LECTERN_SUPPORT app/selftest.sh setup 2>&1 | tee "$REPORTS/selftest.log" | tail -40
+
+      - name: Test bed
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          export PATH="$LECTERN_SUPPORT/runtime/bin:$PATH"
+          env -u LECTERN_SUPPORT app/testbed.sh install package updates feedback signing-ad-hoc signing-with-a-certificate 2>&1 | tee "$REPORTS/testbed.log"
+
+      - name: Sizes and failed checks
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent "$APP" Lectern-Intel.zip
+          {
+            echo "| | bytes |"; echo "|---|---|"
+            echo "| app, zipped | $(stat -f %z Lectern-Intel.zip) |"
+            for file in "$LECTERN_SUPPORT"/runtime/cache/*.*; do echo "| ${file##*/} | $(stat -f %z "$file") |"; done
+            echo "| runtime on the disk, without the downloads | $(( $(du -sk "$LECTERN_SUPPORT/runtime" | cut -f1) - $(du -sk "$LECTERN_SUPPORT/runtime/cache" | cut -f1) )) KB |"
+            echo; echo "### Failed checks"; echo '```'
+            grep -hE '^(FAIL|FAILED)|FAILED$|^testbed:' "$REPORTS"/*.log || echo "none"
+            echo '```'
+          } | tee "$REPORTS/sizes.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the app and the reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intel-build
+          path: |
+            ci-reports
+            Lectern-Intel.zip
+            app/testbed/results/summary.json
+            app/testbed/results/failures
+          retention-days: 7
+          if-no-files-found: ignore
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}

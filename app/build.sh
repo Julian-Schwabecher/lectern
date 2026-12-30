@@ -7,16 +7,28 @@
 #   --when-idle   if a recording is in progress, wait for it to finish before installing
 # Installing quits the running app, which would end a recording, so without
 # --when-idle the script refuses to install while one is in progress.
+# LECTERN_ARCH=x86_64 builds the version for Intel Macs, in app/build/intel, and LECTERN_ARCH=arm64 the one for Apple
+# Silicon, in app/build. Without it, it is the one for this Mac.
 set -euo pipefail
 HERE="${0:A:h}"
 ROOT="${HERE:h}"
 # The bundle ID is what macOS remembers microphone and calendar access by: keep it the same across rebuilds.
 BUNDLE_ID="${BUNDLE_ID:-com.$USER.meeting-recorder}"
 MODE="${1:-}"
+# A Terminal that runs in Rosetta says x86_64 on a Mac with Apple Silicon.
+MAC="$([[ "$(/usr/sbin/sysctl -in sysctl.proc_translated)" == 1 ]] && echo arm64 || uname -m)"
+ARCH="${LECTERN_ARCH:-$MAC}"
+[[ "$ARCH" == (arm64|x86_64) ]] || { echo "LECTERN_ARCH is arm64 or x86_64, not $ARCH." >&2; exit 1; }
+if [[ "$ARCH" != "$MAC" && "$MODE" != "--build-only" ]]; then
+  echo "This Mac is $MAC, so the Lectern for $ARCH is not installed on it. Add --build-only to build it." >&2
+  exit 1
+fi
+INTEL=""
+if [[ "$ARCH" == x86_64 ]]; then INTEL=1; fi
 SUPPORT="$HOME/Library/Application Support"
 OLD_SUPPORT="$SUPPORT/MeetingRecorder"
 NEW_SUPPORT="$SUPPORT/Lectern"
-OUT="$HERE/build/Lectern.app"
+OUT="$HERE/build/${INTEL:+intel/}Lectern.app"
 DEST="$HOME/Applications/Lectern.app"
 
 rm -rf "$OUT"
@@ -35,6 +47,7 @@ if [[ ! -d "$SPARKLE_DIR/Sparkle.framework" ]]; then
 fi
 # The released app has to launch on macOS 14, not only on the Mac that built it.
 MACOS_TARGET=arm64-apple-macos14.0
+if [[ -n "$INTEL" ]]; then MACOS_TARGET=x86_64-apple-macos14.0; fi
 swiftc -target "$MACOS_TARGET" -O -framework Cocoa -framework AVFoundation -framework EventKit \
   -framework Vision -framework PDFKit -framework ImageIO -framework UniformTypeIdentifiers \
   -framework ScreenCaptureKit -framework CoreMedia -framework CoreGraphics -framework CoreAudio \
@@ -49,6 +62,10 @@ cp "$HERE/Info.plist" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleExecutable -string Lectern "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleName -string Lectern "$OUT/Contents/Info.plist"
+# The two versions have the same bundle ID, and only their feeds keep one from being updated to the other.
+if [[ -n "$INTEL" ]]; then
+  /usr/bin/plutil -replace SUFeedURL -string "https://julian-schwabecher.github.io/lectern/appcast-intel.xml" "$OUT/Contents/Info.plist"
+fi
 cp "$HERE/icon/Lectern.icns" "$OUT/Contents/Resources/Lectern.icns"
 # The other colours of the icon, for the picker in Settings (icon_picker.swift)
 mkdir -p "$OUT/Contents/Resources/Icons"
@@ -57,14 +74,17 @@ cp "$HERE/icon/palettes.tsv" "$OUT/Contents/Resources/Icons/palettes.tsv"
 for f in transcribe_meetings.py import_transfer.py accurate_worker.py models.py namer.py naming.py notes.py math_latex.py slides.py cloud_clients.py runtime.py models.json watchdog.sh install-accurate.sh install-runtime.sh accurate-tools.txt; do
   cp "$ROOT/$f" "$OUT/Contents/Resources/Pipeline/$f"
 done
+# Speech on an Intel Mac. It is in both versions: transcribe_meetings.py names it, and is the same file in both.
+if [[ -f "$ROOT/intel_engine.py" ]]; then cp "$ROOT/intel_engine.py" "$OUT/Contents/Resources/Pipeline/"; fi
 chmod +x "$OUT/Contents/Resources/Pipeline/watchdog.sh" "$OUT/Contents/Resources/Pipeline/install-accurate.sh" \
   "$OUT/Contents/Resources/Pipeline/install-runtime.sh" \
   "$OUT/Contents/Resources/Pipeline/transcribe_meetings.py"
+# FluidAudio needs the Neural Engine, so the version for Intel Macs is without it.
 FLUID="$ROOT/vendor/FluidAudio/.build/release/fluidaudiocli"
-if [[ ! -x "$FLUID" && -d "$ROOT/vendor/FluidAudio" ]]; then
+if [[ -z "$INTEL" && ! -x "$FLUID" && -d "$ROOT/vendor/FluidAudio" ]]; then
   "$ROOT/install-agents.sh"   # builds it, with the patch the draft needs
 fi
-if [[ -x "$FLUID" ]]; then
+if [[ -z "$INTEL" && -x "$FLUID" ]]; then
   cp "$FLUID" "$OUT/Contents/MacOS/fluidaudiocli"
   chmod +x "$OUT/Contents/MacOS/fluidaudiocli"
 fi
