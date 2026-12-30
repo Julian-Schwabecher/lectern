@@ -2,6 +2,7 @@
 
 How to get from an Apple Developer membership to a release that opens on any Mac without **Privacy & Security**.
 Do the steps in order. Steps 1 to 4 are done once, step 5 before the first release, and 6 to 8 are the release itself.
+[The link to your iPhone and iPad](#the-link-to-your-iphone-and-ipad) needs a few steps more, once, before the first release that has it.
 Checked against Apple's pages on 30 December 2026.
 
 Without `LECTERN_SIGN_IDENTITY`, `app/build.sh` signs ad hoc, and needs none of this.
@@ -78,8 +79,11 @@ export LECTERN_NOTARY_PROFILE="lectern-notary"
 The 40 characters name exactly one certificate. The certificate's name works as well, until you have two with the same name, as you do
 after a renewal. Neither value is a secret, but the name is yours, so keep both out of this repository.
 
-Release from the same macOS account as before. The app's bundle ID contains its name, and with another ID macOS and Sparkle take
-Lectern for a different app.
+A third one, `LECTERN_PROVISIONING_PROFILE`, is for [the link to your iPhone and iPad](#the-link-to-your-iphone-and-ipad). Without it, everything
+else works.
+
+The app's bundle ID is `com.julian.lectern`, in `app/Info.plist`. Don't change it again: macOS keeps the settings and permissions by it, and
+Apple's profiles name it. Up to 0.0.21 it was `com.julian.meeting-recorder`; `app/bundle_id.swift` takes over those settings.
 
 ## 5. Try it without releasing
 
@@ -183,11 +187,147 @@ those too.
 
 Push it, look at the website, and close the issue: `gh issue close 17`.
 
+## The link to your iPhone and iPad
+
+Lectern can take recordings from your iPhone and iPad through iCloud, but only in a build that Apple lets use your iCloud container. A
+certificate is not enough for that: the app needs a **provisioning profile** too, and without one macOS
+[ends it at launch](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles#Entitlements-on-macOS)
+if it asks for iCloud. So without a profile the scripts leave iCloud out: that build works as before and says in Settings that it has no link.
+
+Do this once, after step 5 and before the first release that has the link. Building, signing and opening Lectern create no App ID,
+container or profile. You do, here.
+
+| | | Can it be undone? |
+|---|---|---|
+| A | Register the App ID | Yes |
+| B | **Create the container** | **No, never** |
+| C | Assign the container to the App ID | Yes |
+| D | Put the schema into Development | Yes, until E |
+| | Try it in Development | Yes |
+| E | **Deploy the schema to Production** | **No**, you can only add to it |
+| F | Make the Developer ID profile | Yes, until a release has it |
+
+### A. Register the App ID
+
+It can be [deleted again](https://developer.apple.com/help/account/identifiers/delete-an-app-id/). It has to be the bundle ID of the
+Lectern you release, exactly. After a build:
+
+```sh
+plutil -extract CFBundleIdentifier raw app/build/Lectern.app/Contents/Info.plist
+```
+
+It is `com.julian.lectern`, in `app/Info.plist`.
+
+1. In [Identifiers](https://developer.apple.com/account/resources/identifiers/list), click **+** and choose
+   [**App IDs**, then **App**](https://developer.apple.com/help/account/identifiers/register-an-app-id/).
+2. Choose **Explicit** and enter the bundle ID.
+3. Under **Capabilities**, turn on **iCloud**, with CloudKit. Nothing else: Lectern uses no push notifications.
+
+If the site doesn't accept the ID, stop here, before step B. With another bundle ID, macOS and Sparkle take Lectern for a different app.
+
+### B. Create the container
+
+**A container can [never be deleted or renamed](https://developer.apple.com/documentation/cloudkit/enabling-cloudkit-in-your-app#Create-your-container).**
+Its name is in one place, `app/Info.plist`. Look at it now and be sure that you want to keep it:
+
+```sh
+plutil -extract LecternCloudContainer raw app/Info.plist
+```
+
+The container may be in the list already, if it was made for your iPhone or iPad first. Then go on with C. Otherwise, in
+[Identifiers](https://developer.apple.com/account/resources/identifiers/list/cloudContainer), click **+**, choose
+[**iCloud Containers**](https://developer.apple.com/help/account/identifiers/create-an-icloud-container/), and copy the name from the
+Terminal. A typing mistake stays there for good. If the name is taken, change it in `app/Info.plist`, and
+wherever else it is set, before you register another.
+
+### C. Assign it to the App ID
+
+Open the App ID, click **Edit** (or **Configure**) next to **iCloud**, choose this container and save. Whatever sends the recordings needs the same
+container. [Profiles made before a change like this become invalid](https://developer.apple.com/help/account/identifiers/enable-app-capabilities/),
+so make them afterwards.
+
+### D. Put the schema into Development
+
+A container has two separate environments. In **Development** the record types can still be changed. **Production** is what a released app uses, and
+[it makes no record types by itself](https://developer.apple.com/documentation/cloudkit/ckcontainer#Testing-Your-Code-Using-the-Development-Container).
+A Developer ID build only uses Production, so it can't create them. They are in `app/cloudkit-schema.ckdb`, and
+[`cktool`](https://developer.apple.com/icloud/ck-tool/), which comes with the full Xcode, brings them to Development:
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+CONTAINER="$(plutil -extract LecternCloudContainer raw app/Info.plist)"
+xcrun cktool save-token --type management      # opens the CloudKit Console, where you make the token
+xcrun cktool import-schema --validate --team-id "<your Team ID>" --container-id "$CONTAINER" --environment development --file app/cloudkit-schema.ckdb
+```
+
+Or make the three types by hand in the [CloudKit Console](https://icloud.developer.apple.com), with
+[exactly these names and types](https://developer.apple.com/documentation/cloudkit/inspecting-and-editing-an-icloud-container-s-schema).
+Those that say `ENCRYPTED` have to be the encrypted types, like **Encrypted String**: Apple
+[can't convert a field](https://developer.apple.com/documentation/cloudkit/encrypting-user-data) later, and the app that sends the recordings has to
+write the same ones encrypted.
+Until step E, **Reset Environment** in the Console takes it all back, along with every record in Development.
+
+### Try it in Development
+
+You can skip this: E and F are enough for a build that works. But a mistake in the schema can only be put right before E, so do the first real
+test here. It needs a build signed for development, because a Developer ID profile is only for Production.
+
+1. Make an **Apple Development** certificate (Xcode: **Settings → Accounts → Manage Certificates → +**), and
+   [register this Mac](https://developer.apple.com/help/account/devices/register-a-single-device/) with its **Provisioning UDID** from System Information.
+2. In [Profiles](https://developer.apple.com/account/resources/profiles/list), click **+** and make a
+   [**macOS App Development**](https://developer.apple.com/help/account/provisioning-profiles/create-a-development-provisioning-profile/) profile
+   for the App ID, with that certificate and this Mac. On a Mac that is not in the profile, the app doesn't open.
+3. Build with it, in a Terminal window of its own, so that these settings don't reach a release:
+
+   ```sh
+   export LECTERN_SIGN_IDENTITY="<the 40 characters of the Apple Development certificate>"
+   export LECTERN_PROVISIONING_PROFILE="$HOME/Downloads/<the development profile>.provisionprofile"
+   export LECTERN_CLOUD_ENVIRONMENT=Development
+   app/build.sh --build-only
+   ```
+
+4. Quit the Lectern you use and open `app/build/Lectern.app`. It is the same app to macOS: it has the same settings and the same recordings,
+   and macOS may ask for the microphone again. Turn on the link and send a recording from your iPhone or iPad. That side has to use
+   Development too: what is in Production and what is in Development never see each other.
+5. Look at the record types in the Console. Development adds a field by itself when an app saves one that is not in the schema. If there is one
+   more than in `app/cloudkit-schema.ckdb`, or one that is encrypted there and not in the Console, find out why before you go on.
+6. Turn the link off in this build before you quit it, and open your own Lectern again.
+
+### E. Deploy the schema to Production
+
+In the [CloudKit Console](https://icloud.developer.apple.com), choose the container and then
+[**Deploy Schema Changes**](https://developer.apple.com/documentation/cloudkit/deploying-an-icloud-container-s-schema). It copies the types, not
+the records. **After this, no type or field can be removed, renamed or given another type.** New ones can be added, in Development first, and have
+to be deployed before a release that uses them.
+
+### F. Make the Developer ID profile
+
+In [Profiles](https://developer.apple.com/account/resources/profiles/list), click **+**, choose **Developer ID** under **Distribution**, then
+the App ID and the Developer ID Application certificate from step 2. Download it, and keep it outside this repository: it holds your name
+and your Team ID. It is not a secret, because every copy of Lectern has it inside.
+
+```sh
+export LECTERN_PROVISIONING_PROFILE="$HOME/<folder>/<the Developer ID profile>.provisionprofile"
+app/build.sh --check-signing      # builds nothing, and says what is wrong with the profile
+app/build.sh --build-only
+app/check-signature.sh app/build/Lectern.app
+```
+
+The last line has to say that Lectern can link to the iPhone and iPad. Set this variable, with the two from step 4, in every Terminal window you release
+from. `app/release.sh` warns you when it is missing, but goes on: that release has no link.
+
+Then open this build and send a recording from your iPhone or iPad, with both sides in Production, before you publish. Notarization doesn't check whether the profile
+fits, and Lectern would not open at all if it didn't.
+
 ## Every year
 
 - **The certificate.** Those from G2 are [valid for one year](https://developer.apple.com/help/account/certificates/replace-developer-id-certificates),
   says Apple; the first one was for 13 months. Keychain Access shows the date.
   Make the next one before it ends, as in step 2, and change `LECTERN_SIGN_IDENTITY`. Don't revoke the old one.
+- **The provisioning profile**, if you have one. It lasts [18 years](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/),
+  so it doesn't end with the certificate, but it only fits the certificates it holds. After you make a new certificate,
+  [edit the profile](https://developer.apple.com/help/account/provisioning-profiles/edit-download-or-delete-profiles/), choose the new one, download it again,
+  and change `LECTERN_PROVISIONING_PROFILE`. `app/sign.sh` stops if you forget.
 - **The membership.** Renew it, and accept Apple's new agreements when it asks: notarization can stop until you do.
 
 What happens to copies that are already out:
@@ -196,6 +336,7 @@ What happens to copies that are already out:
 |---|---|---|
 | The certificate expires | [Still installs and opens](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/), because it was valid when Lectern was signed | Need a new certificate |
 | The membership expires | [Still installs and opens](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) | Not possible until you renew |
+| The provisioning profile expires, after 18 years | [No longer opens](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/), if it was signed with one | Need a new profile |
 | The certificate is revoked | [No longer installs or opens](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) | Need a new certificate |
 
 So revoke only if someone else has the key. Apple does that on request: product-security@apple.com.

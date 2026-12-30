@@ -18,14 +18,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
-from bed import REPO, Box, Stuck, alone, case, expect, load_json, same, tone
+from bed import REPO, Box, Skip, Stuck, alone, case, expect, load_json, same, tone
 from suites.ui import faults, library, untimed
 
 PAGES = ["Today", "Schedule", "Activity", "Lectures", "General", "Recording", "Menu bar", "Models", "Dictionary", "Integrations"]   # from General on in Settings
 CATALOG = load_json(REPO / "models.json")
 AGENT = f"com.{getpass.getuser()}.meeting-transcriber"
 PIPELINE_AGENTS = ("", ".nightly", ".watchdog")
-SETTINGS = ("audioQuality", "menuBar", "reminder", "schedule", "micInput", "appIcon", "softenTyping")
+SETTINGS = ("audioQuality", "menuBar", "reminder", "schedule", "micInput", "appIcon", "softenTyping", "phoneLink")
 
 
 def drive(box: Box, *steps: str, **kw) -> dict[str, dict]:
@@ -447,7 +447,9 @@ for code in ("MATH1A", "18.06", "21M.301", "6.S081", "15-112"):
             dumps = drive(box, *read_classes(box), "page Today", "dump today", "page Lectures", f"class {code}", "rows 1", "open-lecture 0", "dump lectures", env=env)
         today = page(dumps["today"], "Schedule")
         expect(any(code in line for line in today) and not any("No recording" in line for line in today[today.index(code):]), f"Today: {today}")
-        same(dumps["lectures"]["list"], ["# Today", "01 | Draft | 09:00 · 1 s"], "its row on Lectures, with the time of the class")
+        rows = dumps["lectures"]["list"]   # a busy Mac stops the recording of 1.2 s later, so 2 s is right too
+        same([re.sub(r" · [12] s$", " · 1 or 2 s", row) for row in rows], ["# Today", "01 | Draft | 09:00 · 1 or 2 s"],
+             "its row on Lectures, with the time of the class")
 
 
 for name, earlier, made in (("recording", "Processed/Calculus/2026-09-07 10.00 MATH101.m4a", False),
@@ -1243,8 +1245,75 @@ def tour_after_not_now(box: Box):
     drive(box, "page General", "click Rerun onboarding…", "sees Add your timetable", "menu Finish setting up", "sees Where should recordings go?")
 
 
+# ---------------------------------------------------------------- the link to the iPhone and iPad
+
+PHONE_SWITCH = "Recordings from your iPhone or iPad"
+
+
+def phone(dump: dict) -> list[str]:
+    return page(dump, "iPhone and iPad", "Canvas")
+
+
+@case("windows", "phone-link-card")
+def phone_link_card(box: Box):
+    "The switch turns the link on and off, Check now asks iCloud, and turning it off says what stays there or what could not be done."
+    dumps = drive(box, "page Integrations", "phone-link off", f"switched {PHONE_SWITCH} = off", "refute Check now",
+                  f"switch {PHONE_SWITCH} = on", "sees iCloud has not answered yet", "disabled Check now",
+                  "phone-link working | checked=0 | arriving=2026-11-04 14.10 Calculus.m4a | waiting=2", "dump on", "click Check now",
+                  "phone-link trouble | says=This Mac is offline.", f"switched {PHONE_SWITCH} = on", "sees The link does not work now", "click Check now",
+                  f"switch {PHONE_SWITCH} = off", "sees Turning off", "refute Check now", "until 5 The link is off, and this Mac is no longer in your iCloud",
+                  f"switched {PHONE_SWITCH} = off", "phone-link-asked on, check, check, off without its key",
+                  f"switch {PHONE_SWITCH} = on", "refute no longer in your iCloud",
+                  "phone-link-answers This Mac could not be removed from your iCloud.", f"switch {PHONE_SWITCH} = off",
+                  "until 5 This Mac could not be removed from your iCloud.", "refute no longer in your iCloud", f"switched {PHONE_SWITCH} = off",
+                  "phone-link off | note=Another Apple Account is signed in, so the link was turned off.", "sees Another Apple Account is signed in")
+    same(phone(dumps["on"])[:-1], [PHONE_SWITCH, "They arrive in the Inbox while Lectern is open. Their transcripts go back.",
+                                   "iCloud", "iCloud last answered just now.", "Check now", "On its way to this Mac",
+                                   "2026-11-04 14.10 Calculus.m4a", "Waiting in iCloud", "2 recordings"], "the card while it works")
+
+
+@case("windows", "phone-link-typing")
+def phone_link_typing(box: Box):
+    "News from the link does not redraw the page: what is being typed for Canvas stays, and so does an export that was dropped."
+    box.write("export/Calc_otter_ai.txt", "Limits first.")
+    box.write("export/Calc_otter_ai.mp3", "x")
+    dumps = drive(box, "page Integrations", "phone-link starting", f"drop Drop an export here = {box.root / 'export'}", "until 20 1 lecture recognised",
+                  "type Canvas URL = https://canvas.exa", "type Access token = half a tok", "phone-link working | checked=0 | waiting=1", "sees 1 recording",
+                  "phone-link trouble | says=This Mac is offline.", "sees This Mac is offline.", "dump", "sees 1 lecture recognised")
+    same(controls(dumps["dump"], "NSTextField", "NSSecureTextField"), {"Canvas URL": "https://canvas.exa", "Access token": "half a tok"}, "the form")
+
+
+@case("windows", "phone-link-this-build")
+def phone_link_this_build(box: Box):
+    "A test run never starts the link. A build that is not signed for iCloud starts as ever, also when the link was on, and says why it can't have it."
+    signed = subprocess.run(["/usr/bin/codesign", "-d", "--entitlements", "-", "--xml", box.binary], capture_output=True).stdout
+    if b"icloud" in signed:
+        raise Skip("this build is signed for iCloud, and no test may reach it")
+    preset(box, "phoneLinkOn", "-bool", "YES")
+    dumps = drive(box, "wait 500", "phone-link-started", "page Integrations", "phone-link-started now", "refresh", "page Integrations",
+                  "refute Check now", "refute Off until you turn it on", "dump", "page Today", "enabled Record")
+    card, switches = phone(dumps["dump"]), [c for c in dumps["dump"]["controls"] if c["row"] == PHONE_SWITCH and c["kind"] == "NSSwitch"]
+    same([len(card), card[0], [c["enabled"] for c in switches]], [2, PHONE_SWITCH, [False]], "the card")
+    expect(len(card[1]) > 20, f"it does not say why: {card}")
+
+
 # ---------------------------------------------------------------- Factory reset…
 
+
+@case("windows", "factory-reset-phone-link")
+def reset_phone_link(box: Box):
+    "Factory reset turns the link off while its settings are still there, then resets. It does not wait for an iCloud that never answers, and says so."
+    preset(box, "phoneLinkOn", "-bool", "YES")
+    drive(box, "page Recording", "choose Quality = High (160 kbps)", "phone-link working | checked=0", "page General", "answer Reset", "click Reset…",
+          "dialog The link to your iPhone and iPad is turned off, and this Mac is removed from your iCloud.", "phone-link-asked off",
+          "page Recording", "chosen Quality = High (160 kbps)", "until 5 Standard (96 kbps)", "phone-link-asked off",
+          "page Integrations", f"switched {PHONE_SWITCH} = off", "sees Off until you turn it on")
+    same(saved_settings(box), {"scheduleCleared": True, "scheduleIsNew": True}, "Settings, as on a new Mac")
+    preset(box, "phoneLinkOn", "-bool", "YES")
+    drive(box, "phone-link working | checked=0", "phone-link-answers never", "page Recording", "choose Quality = High (160 kbps)", "page General",
+          "answer Reset", "click Reset…", "page Recording", "until 5 Standard (96 kbps)", "page Integrations", "phone-link off",
+          "sees iCloud did not answer, so this Mac can still be listed in your iCloud", "page General", "click Reset…", "dialog Factory reset Lectern?",
+          "phone-link-asked off")
 
 @case("windows", "factory-reset")
 def factory_reset(box: Box):

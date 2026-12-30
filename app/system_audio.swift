@@ -56,7 +56,7 @@ enum SystemAudioApps {
     static let lastKey = "systemAudioApp"
     /// Lectern itself, including the old bundle id, is never a capture target.
     static var excludedBundleIDs: Set<String> {
-        var ids: Set<String> = ["com.example.meeting-recorder"]
+        var ids: Set<String> = Set([lecternBundleID] + oldLecternBundleIDs)
         if let id = Bundle.main.bundleIdentifier, !id.isEmpty { ids.insert(id) }
         return ids
     }

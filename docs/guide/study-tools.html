@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0d16" media="(prefers-color-scheme: dark)">
+<title>Study tools · Lectern</title>
+<meta name="description" content="Hand a class&#x27;s lectures to Gemini Notebook, ChatGPT, or Claude in one file.">
+<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/study-tools.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Lectern">
+<meta property="og:title" content="Study tools · Lectern">
+<meta property="og:description" content="Hand a class&#x27;s lectures to Gemini Notebook, ChatGPT, or Claude in one file.">
+<meta property="og:url" content="https://julian-schwabecher.github.io/lectern/guide/study-tools.html">
+<meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lectern, a lecture recorder and transcriber for the Mac">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../images/icon-256.png">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<!-- Shared frame. Section source: sections/study-tools.md. Rebuild with python3 tools/build_docs.py -->
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav class="site" aria-label="Site">
+    <a href="../index.html">Website</a>
+    <a href="index.html">Docs</a>
+    <a href="../releases/index.html">Release notes</a>
+    <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+  </nav>
+  <div class="search" role="search">
+    <input id="q" type="search" role="combobox" aria-label="Search the docs" aria-autocomplete="list" aria-expanded="false" aria-controls="results" aria-keyshortcuts="/" placeholder="Search docs" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <kbd class="hint" aria-hidden="true">/</kbd>
+    <div class="results" id="results-box" tabindex="-1" hidden>
+      <div id="results" role="listbox" aria-label="Search results"></div>
+      <p class="r-empty" id="r-empty" hidden></p>
+    </div>
+  </div>
+  <a class="dl" href="../index.html#install">Download</a>
+</header>
+<p class="sr-only" id="search-status" role="status" aria-live="polite"></p>
+<div class="shell">
+  <nav class="side" id="side" aria-label="Docs"><p class="side-label">Docs</p>
+<a href="index.html">Overview</a>
+<p class="side-label">Start</p>
+<a href="install.html">Install</a>
+<a href="first-recording.html">First recording</a>
+<p class="side-label">Use</p>
+<a href="recording.html">Recording</a>
+<a href="classes.html">Classes and word lists</a>
+<a href="schedule.html">Schedule and reminders</a>
+<a href="import.html">Import recordings</a>
+<a href="transcripts.html">Transcripts</a>
+<a href="study-tools.html" aria-current="page">Study tools</a>
+<p class="side-label">Understand</p>
+<a href="pipeline.html">How transcription works</a>
+<a href="privacy.html">Privacy</a>
+<a href="accuracy.html">Accuracy</a>
+<a href="models.html">Models</a>
+<p class="side-label">Reference</p>
+<a href="settings.html">Settings</a>
+<a href="json.html">Transcript JSON</a>
+<a href="format.html">Transcript format</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="uninstall.html">Uninstall</a>
+<a href="platforms.html">iPhone and iPad</a>
+<div class="side-site">
+<p class="side-label">Lectern</p>
+<a href="../index.html">Website</a>
+<a href="../releases/index.html">Release notes</a>
+<a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+<a href="../index.html#install">Download</a>
+</div></nav>
+  <main class="main" id="main">
+    <p class="kicker">Use · How-to</p>
+<div class="article">
+<h1>Study tools</h1>
+<p class="lede">Put a class&#x27;s lectures into Gemini Notebook, ChatGPT or Claude, to ask questions or make a quiz.</p>
+<details class="toc-inline"><summary>On this page</summary><a href="#make-the-file">Make the file</a>
+<a href="#use-it">Use it in each tool</a>
+<a class="sub" href="#gemini-notebook">Gemini Notebook</a>
+<a class="sub" href="#chatgpt">ChatGPT</a>
+<a class="sub" href="#claude">Claude</a>
+<a href="#what-the-makers-do-with-your-file">What the makers do with your file</a></details>
+<p>Lectern makes no quizzes, cards or summaries of its own. It puts the transcripts of a class into one text file, and you upload that to the tool you already use.</p>
+<p><strong>These tools run in the cloud.</strong> The file holds the words of your lecturer and of students who spoke, with any names you gave them. Some courses forbid uploading such material, so check the rules of yours first. Lectern itself sends nothing: it only makes the file, and what happens to it is up to you.</p>
+<h2 id="make-the-file">Make the file</h2>
+<ol><li>Open <strong>Hand Over Lectures…</strong>: right-click a class in the sidebar, or use the button beside the search field on the lecture pages, or the <strong>Lecture</strong> menu. Right-click a single lecture to start with only that one ticked.</li><li>Choose the class. Set <strong>From</strong> and <strong>to</strong> for a few weeks of it, and untick lectures you don&#x27;t want.</li><li>Drag the file from the blue box into the tool&#x27;s page. <strong>Save…</strong> and <strong>Share…</strong> do the same without dragging.</li></ol>
+<p>The first time, a note reminds you that these tools run in the cloud.</p>
+<img src="../images/hand-over.png" width="560" height="640" loading="lazy" alt="The Hand Over Lectures window: a class, a range of dates, a list of lectures with checkboxes, two of them drafts and one without a transcript, and the file to drag.">
+<p>The file is plain text (<code>.txt</code>), because all three tools take that. Your transcripts stay as they are. If you correct a transcript later, make the file again.</p>
+<p><strong>What is in it.</strong> A list of the lectures comes first. Then each lecture has its class, date and title, and the whole transcript with its times, marks and slide markers. A time such as <code>[12:34]</code> is the place in the recording: ask the tool to name the date and time with its answers, then open that lecture in Lectern and listen.</p>
+<p><strong>What is not in it.</strong> Recordings without a transcript can&#x27;t be ticked, and the window says why. They are listed at the top of the file, with the lectures of these dates that you didn&#x27;t pick, so the tool knows what it doesn&#x27;t have. A lecture with the <strong>Draft</strong> badge is included and marked, but has more mistakes than a final one. A transcript you imported from another app is marked as imported. Study notes are not included.</p>
+<p><strong>Make</strong> has a second choice, <strong>One file per lecture</strong>. In Gemini Notebook that lets you turn single lectures on and off. The other tools limit how many files you can upload, so one file for all is the better choice there.</p>
+<p>A very long class becomes two or more files, because Gemini Notebook takes at most 500,000 words in one.</p>
+<h2 id="use-it">Use it in each tool</h2>
+<p>These steps and limits are from the makers&#x27; own help pages, read on 30 December 2026. They change often. The links go to the current ones.</p>
+<h3 id="gemini-notebook">Gemini Notebook</h3>
+<ol><li>Open a notebook and choose <strong>Add sources</strong> on the left. Add the file.</li><li>For a quiz, choose <strong>Quizzes</strong> in the <strong>Studio</strong> panel. The pencil there lets you say what it should be about, for example &quot;only the lectures from 8 to 19 September&quot;.</li><li>With one file per lecture, you can also tick single lectures in the <strong>Source</strong> panel.</li></ol>
+<p>A free account takes 50 sources in a notebook, each up to 500,000 words. See <a href="https://support.google.com/gemininotebook/answer/16215270" rel="noopener noreferrer">adding sources</a> and <a href="https://support.google.com/gemininotebook/answer/16958963" rel="noopener noreferrer">quizzes</a>.</p>
+<h3 id="chatgpt">ChatGPT</h3>
+<ol><li>Choose <strong>+</strong> in the message box, then <strong>Add photos &amp; files</strong>. Add the file.</li><li>Ask for what you want, for example: &quot;Make a 10-question quiz on the lectures from 8 to 19 September. After each answer, name the date and time it comes from.&quot;</li></ol>
+<p>A free account takes 3 uploads a day. To use the file in more than one chat, put it in a project: a free account takes 5 files in each. See <a href="https://help.openai.com/en/articles/8555545-file-uploads-faq" rel="noopener noreferrer">file uploads</a> and <a href="https://help.openai.com/en/articles/10169521-projects-in-chatgpt" rel="noopener noreferrer">projects</a>.</p>
+<h3 id="claude">Claude</h3>
+<ol><li>Choose <strong>+</strong> in the lower left corner of the chat box, then <strong>Add files or photos</strong>. Add the file.</li><li>Ask as in ChatGPT.</li></ol>
+<p>If Claude says the file is too long for a chat, hand over fewer weeks. To use the file in more than one chat, put it in a project: a free account can have five. See <a href="https://support.claude.com/en/articles/8241126-uploading-files-to-claude" rel="noopener noreferrer">uploading files</a> and <a href="https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects" rel="noopener noreferrer">projects</a>.</p>
+<h2 id="what-the-makers-do-with-your-file">What the makers do with your file</h2>
+<p>The makers say whether they train their models on what you upload, and where you can turn that off:</p>
+<ul><li><strong>Google:</strong> <a href="https://support.google.com/gemininotebook/answer/17004255" rel="noopener noreferrer">Privacy in Gemini Notebook</a></li><li><strong>OpenAI:</strong> <a href="https://help.openai.com/en/articles/10169521-projects-in-chatgpt" rel="noopener noreferrer">Projects in ChatGPT</a>, at &quot;Improve the model for everyone&quot;</li><li><strong>Anthropic:</strong> <a href="https://www.anthropic.com/privacy" rel="noopener noreferrer">Privacy policy</a></li></ul>
+<p>An account from your school can have other rules.</p>
+</div>
+    <nav class="pager" aria-label="Previous and next"><a href="transcripts.html"><span>Previous</span>Transcripts</a><a class="next" href="pipeline.html"><span>Next</span>How transcription works</a></nav>
+  </main>
+  <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
+<a href="#make-the-file">Make the file</a>
+<a href="#use-it">Use it in each tool</a>
+<a class="sub" href="#gemini-notebook">Gemini Notebook</a>
+<a class="sub" href="#chatgpt">ChatGPT</a>
+<a class="sub" href="#claude">Claude</a>
+<a href="#what-the-makers-do-with-your-file">What the makers do with your file</a></aside>
+</div>
+<footer class="foot">
+  <p>Lectern documentation</p>
+  <p><a href="../index.html">Website</a> · <a href="../releases/index.html">Release notes</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a> · <a href="https://github.com/Julian-Schwabecher/lectern/issues">Report a problem</a></p>
+</footer>
+<script src="docs.js" data-search="search.js" defer></script>
+</body>
+</html>

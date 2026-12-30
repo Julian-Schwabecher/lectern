@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import array
+import fcntl
 import json
 import os
 import plistlib
@@ -49,6 +50,54 @@ def go(box: Box, *args, fast: str = "v2", accurate: str = "off", classes: dict |
                    env={"CLASSIFIER": "rules", "NOTES": "0", "DIARIZER": "pyannote", "EMBED_BIN": "/usr/bin/false",
                         **{k: v for k, v in more.items() if k.isupper()}},
                    **{"timeout": 40, **{k: v for k, v in more.items() if not k.isupper()}})
+
+
+# Read by the pipeline's Python before anything else: what macOS does with the Meetings folder. "asks" holds the first look
+# into it until <root>/answer is there.
+PRIVACY = """
+import errno, os, pathlib, time
+def kept(real):
+    def call(path=".", *args, **more):
+        if isinstance(path, (str, os.PathLike)) and (os.fspath(path) + "/").startswith(os.environ["MEETINGS_DIR"] + "/"):
+            answer = os.path.join(os.environ["BED_PLANS"], "answer")
+            if os.environ["MACOS"] == "asks":
+                while not there(answer):
+                    time.sleep(0.05)
+            if os.environ["MACOS"] == "refuses" or open(answer).read() == "no":
+                raise PermissionError(errno.EPERM, "Operation not permitted", os.fspath(path))
+        return real(path, *args, **more)
+    return call
+real_stat = os.stat
+def there(path):
+    try:
+        return bool(real_stat(path))
+    except OSError:
+        return False
+for name in os.environ["MACOS_KEEPS"].split():
+    # As a static method where pathlib keeps it in a class (Python 3.9), or it would be handed that class as well.
+    setattr(os, name, kept(getattr(os, name)))
+    if hasattr(pathlib, "_NormalAccessor") and hasattr(pathlib._NormalAccessor, name):
+        setattr(pathlib._NormalAccessor, name, staticmethod(getattr(os, name)))
+"""
+LISTING, EVERYTHING = "listdir scandir", "listdir scandir mkdir stat"
+
+
+def privacy(box: Box, does: str, keeps: str = LISTING) -> dict:
+    """The settings for a run whose Python macOS keeps out of the Meetings folder, or asks about it."""
+    box.write("privacy/sitecustomize.py", PRIVACY)
+    return {"PYTHONPATH": str(box.root / "privacy"), "MACOS": does, "MACOS_KEEPS": keeps}
+
+
+def held(path: Path) -> bool:
+    """Whether a run has its lock on this file."""
+    try:
+        with open(path) as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except FileNotFoundError:
+        return False
+    except BlockingIOError:
+        return True
+    return False
 
 
 def tree(box: Box) -> list[str]:
@@ -136,7 +185,7 @@ def two_speakers(box: Box):
 - Length: 00:02  ·  Transcribed NOW
 - Fast draft (Parakeet v2); the accurate pass is off, so this is the transcript
 - Left out: 1 words from other speakers that were not questions (kept in the JSON as `all_turns`)
-- Speakers (2) — find/replace “Speaker N” to add names:
+- Speakers (2) — click a name in Lectern to change it:
   - **Speaker 1** (00:05 talking) — first said: “Welcome back. Any questions?”
   - **Speaker 2** (00:01 talking) — first said: “Is it graded?”
 
@@ -1305,14 +1354,79 @@ def meetings_folder_out_of_reach(box: Box, closed: bool):
     else:
         disk.chmod(0o555)
     try:
-        done = go(box, MEETINGS_DIR=str(disk / "Meetings"), ok=False)
+        done = go(box, MEETINGS_DIR=str(disk / "Meetings"), ok=closed)   # what macOS keeps closed is said in the status file
     finally:
         os.chflags(disk, 0)
         disk.chmod(0o755)
     said = (done.stdout + done.stderr).strip().splitlines()
     same(len(said), 1, f"lines: {said}")
     expect(f"cannot make {disk}/Meetings" in said[0], said[0])
-    same("Full Disk Access" in said[0], closed, said[0])
+    same(("Files & Folders" in said[0], "Full Disk Access" in said[0]), (closed, closed), said[0])
+    same([line.startswith("blocked macOS does not let the transcriber open") for line in status(box)] if closed else (box.caches / "meeting-transcriber.status").exists(),
+         [True, False] if closed else False, "the status file")
+
+
+@case("fastpass", "macos-refuses-the-listing", args=(LISTING,))
+@case("fastpass", "macos-refuses-everything", args=(EVERYTHING,))
+def macos_refuses(box: Box, keeps: str):
+    "When macOS keeps this Python out of the Meetings folder, both agents end well, the status file says which switch helps, and the next run after that starts over."
+    drop(box)
+    env = privacy(box, "refuses", keeps)
+    go(box, **env)
+    said = [line for line in status(box) if line.startswith("blocked ")]
+    same(len(said), 1, f"reasons in {status(box)}")
+    words = ["macOS does not let the transcriber open ", "Files & Folders", "python3 (it may be shown as python3.", "Full Disk Access"]
+    at = [said[0].find(w) for w in words]
+    expect(-1 not in at and at == sorted(at), f"the reason: {said[0]}")
+    night = go(box, "--nightly", accurate="cohere2", **env)
+    expect("accurate pass skipped: cannot " in night.stdout, night.stdout)
+    same([line for line in status(box) if line.startswith("blocked ")], said, "the reason after the accurate pass")
+    same(box.files(box.inbox), [f"{REC}.m4a"], "the Inbox")
+    go(box)
+    same((tree(box), [line for line in status(box) if line.startswith("blocked ")]),
+         (sorted([f"Processed/Calculus/{REC}.m4a", *made(f"Calculus/{REC}")]), []), "the Meetings folder and the reasons, once it may")
+
+
+@case("fastpass", "a-refusal-by-hand")
+def refusal_by_hand(box: Box):
+    "A command somebody types still fails when macOS keeps the folder closed."
+    said = go(box, "--rename-all", ok=False, **privacy(box, "refuses", EVERYTHING))
+    expect("cannot make " in said.stdout, said.stdout)
+
+
+@case("fastpass", "macos-asks", args=("yes", LISTING))
+@case("fastpass", "macos-asks-and-no", args=("no", LISTING))
+@case("fastpass", "macos-asks-before-the-folders", args=("yes", EVERYTHING))
+def macos_asks(box: Box, answer: str, keeps: str):
+    "While macOS asks about the Meetings folder, a locked file names that folder. After the answer the same run goes on, and the file is gone."
+    mark = box.caches / "meeting-transcriber.opening"
+    drop(box)
+    box.write("meetings/Vocab/Calculus.txt", CALC)
+    box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+    run = box.start([RUN.python, PIPELINE], env={"CLASSIFIER": "rules", "NOTES": "0", "EMBED_BIN": "/usr/bin/false", **privacy(box, "asks", keeps)})
+    box.until("no file says that the folder is being opened", lambda: held(mark) and mark.read_text())
+    same(mark.read_text(), f"{box.meetings}\n", "the folder it names")
+    go(box)   # a second run changes nothing about the first one's question
+    expect(held(mark) and run.poll() is None, "the first run is not waiting any more")
+    box.write("plans/answer", answer)
+    box.until("the run did not end after the answer", lambda: run.poll() is not None, 40)
+    same((run.returncode, mark.exists()), (0, False), "how it ended, and whether the file is still there")
+    if answer == "no":
+        same([line.split(" open ")[0] for line in status(box) if line.startswith("blocked ")], ["blocked macOS does not let the transcriber"], "the reason")
+    else:
+        same(tree(box), sorted([f"Processed/Calculus/{REC}.m4a", *made(f"Calculus/{REC}")]), "the Meetings folder")
+
+
+@case("fastpass", "killed-while-macos-asks")
+def killed_while_asking(box: Box):
+    "The file of a run that was killed over the question is not locked any more, and the next run clears it away."
+    mark = box.caches / "meeting-transcriber.opening"
+    run = box.start([RUN.python, PIPELINE], env=privacy(box, "asks"))
+    box.until("no file says that the folder is being opened", lambda: held(mark))
+    box.stop(run)
+    same((mark.exists(), held(mark)), (True, False), "the file is there, and locked")
+    go(box)
+    same(mark.exists(), False, "the file after the next run")
 
 
 @case("fastpass", "course-folder")
