@@ -13,7 +13,6 @@ public class LiveDraftTests : IDisposable
     string Engine(int code)
     {
         var p = _place.Paths;
-        Directory.CreateDirectory(Path.GetDirectoryName(p.Python())!);
         Directory.CreateDirectory(Path.Combine(p.Support, "runtime"));
         Directory.CreateDirectory(p.Engine);
         Directory.CreateDirectory(p.Inbox);
