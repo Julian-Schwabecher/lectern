@@ -3,6 +3,7 @@
 # keychain, and add it to docs/appcast.xml. Write the notes first in docs/releases/<version>.md.
 #   app/release.sh 0.0.12 11
 # LECTERN_SIGN_IDENTITY names the Developer ID Application identity, LECTERN_NOTARY_PROFILE the notarytool profile.
+# app/NOTARIZING.md says how to get both.
 #   --continue        go on with the app that is built, after Apple took too long: no new build, no second upload
 #   --not-notarized   a release with the ad-hoc signature, for as long as there is no Developer ID
 # Then, in this order, so that the feed never names a file that is not there:
@@ -10,6 +11,7 @@
 #      and wait for the Mac tests.
 #   2. Publish the files, with the tag on that commit (without --target it lands on the main of before):
 #        gh release create "v$VERSION" "app/build/Lectern-$VERSION.zip" "app/build/Lectern-$VERSION.dmg" "app/build/Lectern.dmg" --target "$(git rev-parse HEAD)" --title "Lectern $VERSION" --notes-file "docs/releases/$VERSION.md"
+#      Add --draft for the first notarized release, and test it as app/NOTARIZING.md says before step 3.
 #   3. Push the same commit to main. GitHub Pages then serves the new feed.
 # GitHub lists same-day releases by version, so each new short version must be
 # greater than the last published one.

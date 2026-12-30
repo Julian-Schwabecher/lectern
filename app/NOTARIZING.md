@@ -119,18 +119,27 @@ people who can write to the repository see a draft, so you can test the real dow
    must not send you to **Privacy & Security**.
 3. Record something, and wait for the transcript.
 
-Then publish it: `gh release edit "v$VERSION" --draft=false --latest`. Only after that push the commit to main, which puts the new version in
-the feed.
+**The update from 0.0.21, before anyone is offered it.** Publish the files, but not as the latest release: the website's download and the
+feed still have the old version then. `gh release edit "v$VERSION" --draft=false --latest=false`
 
-**The update from 0.0.21, right after the feed is live.** On a Mac with 0.0.21, installed and used:
+On a Mac with 0.0.21, installed and used:
 
-1. Choose **Lectern → Check for Updates…** and install it. Lectern has to come back by itself, without a message that blocks it.
+1. Let that one Lectern read the feed from the branch you pushed, with the branch's name in place of `<branch>`:
+
+   ```sh
+   ID="$(plutil -extract CFBundleIdentifier raw /Applications/Lectern.app/Contents/Info.plist)"
+   defaults write "$ID" SUFeedURL "https://raw.githubusercontent.com/Julian-Schwabecher/lectern/<branch>/docs/appcast.xml"
+   ```
+
+   Choose **Lectern → Check for Updates…** and install it. Lectern has to come back by itself, without a message that blocks it.
+   Then give it the public feed again: `defaults delete "$ID" SUFeedURL`
 2. Record from the microphone, and system audio if you use it. macOS may ask for permission once more, because the signature is a
    different one.
 3. Look at **Today** after the draft and after the night: the background jobs have to run too.
 
-If the update fails, take the new item out of `docs/appcast.xml` and push that, so that no other Lectern gets it. Then repair it and release a
-higher version.
+If both tests are good, `gh release edit "v$VERSION" --latest`, and push the commit to main. That puts the new version in the feed.
+
+If one fails, don't push to main: no other Lectern gets the update. Delete that release, repair it and release a higher version.
 
 ## 8. Change the text, and close the issue
 
