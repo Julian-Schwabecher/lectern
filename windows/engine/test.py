@@ -483,6 +483,8 @@ def failed_and_again():
     answer = json.loads(box.run("--retry", bad.name, "never there.m4a", code=1, stderr=subprocess.DEVNULL))
     same((answer["moved"], [f["name"] for f in answer["failed"]], bad.exists()), ([bad.name], ["never there.m4a"], True), "--retry")
     os.remove(bad)
+    for left in (box.meetings / "Failed").iterdir():   # what lay beside it, and is fetched when it is read again
+        left.unlink()
 
     # A transcript without sound that could not be imported comes back with what belongs to it.
     failed = box.meetings / "Failed"
