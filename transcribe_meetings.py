@@ -918,6 +918,11 @@ def is_accurate(d: dict) -> bool:
     return d.get("engine") in ACCURATE_ENGINES
 
 
+def made_elsewhere(d: dict) -> bool:
+    """Whether this lecture came from another Mac by the account (account_shelf.py). That Mac has the recording and finishes it."""
+    return isinstance(d.get("account"), dict) and d["account"].get("elsewhere") is True
+
+
 def accurate_engine(model: str | None) -> str:
     return "cohere-asr" if model and "cohere-transcribe-2" in model.lower() else "qwen3-asr"
 
@@ -5173,7 +5178,7 @@ def drafts() -> list[Path]:
     out = []
     for j, d in lecture_heads():
         with contextlib.suppress(OSError):
-            if is_draft(d):
+            if is_draft(d) and not made_elsewhere(d):
                 out.append((j.stat().st_mtime, j))
     tries = failed_tries()  # those come last, so that one lecture does not keep the others waiting
     return sorted([j for _, j in sorted(out)], key=lambda j: tries.get(str(j), {}).get("last", 0))
@@ -5351,11 +5356,12 @@ def new_class(j: Path, d: dict) -> str | None:
     return cls
 
 
-def adopt(j: Path, d: dict) -> None:
+def adopt(j: Path, d: dict, to: str | None = "") -> None:
     """Of a lecture that somebody moved to another class's folder: its JSON gets the new class, that one's course folder
-    gets the copies, and those in the old one go. What was corrected in one is kept."""
-    old, cls = d.get("class"), new_class(j, d)
-    if not cls:
+    gets the copies, and those in the old one go. What was corrected in one is kept. `to` is the class where the folder
+    does not tell it, None for no class."""
+    old, cls = d.get("class"), new_class(j, d) if to == "" else to
+    if not cls and to == "" or cls == old:
         return
     try:
         was, now = class_folder(old), class_folder(cls)
@@ -5370,10 +5376,10 @@ def adopt(j: Path, d: dict) -> None:
         draft = read_lecture(fast)
         for path, data in ((fast, draft), (j, d)):
             if data:
-                kind = {k: v for k, v in (("kind", lecture_kind(cls)), ("unsorted", False)) if k in data}
+                kind = {k: v for k, v in (("kind", lecture_kind(cls)), ("unsorted", not cls)) if k in data}
                 steps.append((path, json.dumps({**data, "class": cls, **kind}, indent=2), path))
         save(*aside, *([] if d.get("alternate_of") else owe_copy(j, cls)), *steps, *((copy, None) for copy in stale))
-        log(f"{j.stem} was moved from {old or 'no class'} to {cls}")
+        log(f"{j.stem} was moved from {old or 'no class'} to {cls or 'no class'}")
         say_kept(j.stem, was, aside)
         if not d.get("alternate_of"):
             share(j, cls)
@@ -6779,7 +6785,7 @@ def notes_due() -> list[Path]:
         notes = j.with_name(f"{j.stem}.notes.md")
         with contextlib.suppress(OSError, TypeError):  # deleted meanwhile, or not written by Lectern
             if is_accurate(d) and accurate_version(d) >= 3 and class_folder(draft_class(j, d)) \
-                    and d.get("duration", 0) >= 600 and not d.get("alternate_of") \
+                    and d.get("duration", 0) >= 600 and not d.get("alternate_of") and not made_elsewhere(d) \
                     and (not notes.exists() or notes.stat().st_mtime < j.stat().st_mtime):
                 due.append(j)
     return sorted(due, key=lambda p: p.stem, reverse=True)
@@ -9334,6 +9340,24 @@ def questions_selftest() -> int:
     return 0
 
 
+def take_lock(lock) -> bool:
+    """The lock of a pass. False when another run has it. The account's sync shares it for as long as it writes one lecture,
+    and a run that starts then waits for that: launchd would not start it again for this recording."""
+    for _ in range(3000):
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            pass
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        time.sleep(0.01)
+    return False
+
+
 def main() -> int:
     if "--selftest-semantic" in sys.argv:
         return semantic_selftest()
@@ -9508,9 +9532,7 @@ def main() -> int:
     lock_path = NIGHT_LOCK_PATH if is_nightly or rewrites else LOCK_PATH
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     lock = open(lock_path, "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
+    if not take_lock(lock):
         if rewrites:
             log("the accurate pass is running; try again when it has finished")
             return 1

@@ -1513,7 +1513,7 @@ func lockHeld(_ path: String) -> Bool {
     let fd = open(path, O_RDONLY)
     if fd < 0 { return false }
     defer { close(fd) }
-    return flock(fd, LOCK_EX | LOCK_NB) != 0
+    return flock(fd, LOCK_SH | LOCK_NB) != 0   // the account shares it while it writes a lecture, and is no pass
 }
 
 /// The nightly accurate pass holds this while it runs, including a run launchd started.
