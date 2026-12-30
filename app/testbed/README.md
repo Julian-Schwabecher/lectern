@@ -9,12 +9,12 @@ app/testbed.sh 'flow-*' ui-page-models these cases
 app/testbed.sh --failed                what failed the last time it ran
 app/testbed.sh --all                   also the suites that need the speech models or the microphone
 app/testbed.sh --coverage              and list the code no case reaches
-app/testbed.sh --part 1/3              a third of the work, so that three Macs share a run
+app/testbed.sh --part 1/3              a third of the work, so that several Macs share a run
 app/testbed.sh --known                 the bugs that cases have found and that are not fixed yet
 app/testbed.sh --list
 ```
 
-It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmpeg`. The first build downloads Sparkle, and the first `--coverage` coverage.py. The lecture clips come from `python3 app/testdata/lectures/fetch.py`; without them the cases that play a clip are skipped, and the report counts them. GitHub runs all of it on three of its own Macs, without the clips, for `main` and for every pull request that is ready for review; the top of `.github/workflows/mac-tests.yml` says how to start it for another branch.
+It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmpeg`. The first build downloads Sparkle, and the first `--coverage` coverage.py. The lecture clips come from `python3 app/testdata/lectures/fetch.py`; without them the cases that play a clip are skipped, and the report counts them. GitHub runs all of it on two of its own Macs and two Linux machines, without the clips, for `main` and for every pull request that is ready for review; the top of `.github/workflows/mac-tests.yml` says how to start it for another branch.
 
 A pull request that changes nothing the tests read starts no Mac. `.github/mac-tests-needed.sh` has the list of those paths: a case that reads one of them has to take it off.
 
@@ -82,6 +82,12 @@ Everything runs in the time zone of Toronto, wherever the Mac is. `TZ=Asia/Tokyo
 gh run download <run-id> -D /tmp/reports/<run-id>
 app/testbed.sh --times /tmp/reports
 ```
+
+### What runs on Linux
+
+At most 5 of GitHub's Macs work at a time for all branches, so the sweeps of `saving`, which stop Lectern at each change it makes on the disk, run on Linux. They are Python only, and the pipeline runs there unchanged: `fakes/linux/sitecustomize.py` stands in for the few calls that only macOS has. The Macs leave out the cases marked `linux=True` (`--without-linux`) and keep a part of each kind of sweep, for the disk of a Mac. On your own Mac everything runs.
+
+On Linux nothing refuses a write outside the sandbox, so `guard-real-files` speaks for the Macs only. To move another suite there, add it to `ON_LINUX` in `run.py` and to the workflow, and mark its cases. To try it on a Linux machine with `ffmpeg` and `zsh`: `python3 app/testbed/run.py saving`.
 
 ## How a case is kept apart from this Mac
 

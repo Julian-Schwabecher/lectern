@@ -431,4 +431,6 @@ for change, parts in ((new_recording, 4), (finished_overnight, 4), (study_notes,
     for how in hows:
         for part in range(1, parts + 1):
             name = f"{change.__name__.replace('_', '-')}-{how}" + (f"-{part}" if parts > 1 else "")
-            case("saving", name, args=(how, (part, parts)), timeout=150)(change)
+            # GitHub's Linux machines run these. A first draft and a night also stay on the Macs, whose disks and Python are Lectern's.
+            kept = part == 1 and change in (new_recording, finished_overnight)
+            case("saving", name, args=(how, (part, parts)), timeout=150, linux=not kept)(change)

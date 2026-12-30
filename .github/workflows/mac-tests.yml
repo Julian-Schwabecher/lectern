@@ -8,6 +8,7 @@
 # A pull request that changes nothing the tests read needs no Mac (.github/mac-tests-needed.sh).
 #   gh run watch                         follow the run
 #   gh run download <run-id>             the logs, reports and window pictures
+# The cases that need neither the app nor macOS (`linux=True` in app/testbed/suites) run on Linux, of which there are more.
 # Not here: anything that needs the speech models, a microphone, or the lecture clips.
 name: Mac tests
 
@@ -52,18 +53,19 @@ jobs:
     needs: needed
     # Only a clear "false" keeps the Macs out. Without a pull request the question is not asked, and if it breaks, they run.
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.needed.outputs.run != 'false' }}
-    # Three Macs share the test bed, so a push has its answer in the time of one part.
-    name: Build and test (${{ matrix.part }} of 3)
+    # Two Macs share the test bed, so a push has its answer in the time of one part, and two runs fit side by side.
+    name: Build and test (${{ matrix.part }} of 2)
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2]
     # Not xcode-27: on GitHub's macOS 27 image Apple's accurate text recognition fails on every picture
     # (checked 2026-12-21), and the timetable photo tests need it.
     runs-on: macos-26
     timeout-minutes: 45
     env:
       REPORTS: ${{ github.workspace }}/ci-reports
+      SWEEP_REPORT: ${{ github.workspace }}/ci-reports/sweeps.txt   # in how many places each save was disturbed
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
@@ -110,7 +112,7 @@ jobs:
       - name: Test bed
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         # These Macs have 3 cores. Left to itself the bed takes half of a Mac's cores, for the person who is working on it.
-        run: app/testbed.sh --part ${{ matrix.part }}/3 --jobs 3 2>&1 | tee "$REPORTS/testbed.log"
+        run: app/testbed.sh --without-linux --part ${{ matrix.part }}/2 --jobs 3 2>&1 | tee "$REPORTS/testbed.log"
 
       - name: Recording a file through the mic recorder
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -145,10 +147,61 @@ jobs:
       run:
         shell: bash -eo pipefail {0}
 
+  linux:
+    needs: needed
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.needed.outputs.run != 'false' }}
+    name: Saving on Linux (${{ matrix.part }} of 2)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    runs-on: ubuntu-24.04   # its Python is 3.12, like Lectern's own
+    timeout-minutes: 30
+    env:
+      REPORTS: ${{ github.workspace }}/ci-reports
+      SWEEP_REPORT: ${{ github.workspace }}/ci-reports/sweeps.txt
+      TZ: America/Toronto
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare the machine
+        run: |
+          mkdir -p "$REPORTS"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg zsh
+          /usr/bin/python3 --version; nproc
+
+      - name: Test bed
+        run: /usr/bin/python3 app/testbed/run.py saving --part ${{ matrix.part }}/2 --jobs "$(nproc)" 2>&1 | tee "$REPORTS/testbed.log"
+
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "### Failed checks"
+            echo '```'
+            grep -hE '^(FAIL|FAILED)|FAILED$|^testbed:' "$REPORTS"/*.log || echo "none"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports-linux-${{ matrix.part }}
+          path: |
+            ci-reports
+            app/testbed/results/summary.json
+            app/testbed/results/failures
+          retention-days: 7
+          if-no-files-found: ignore
+
   # One name that always reports, for a branch rule: the parts have no result of their own when no Mac was needed.
   result:
     name: Mac tests result
-    needs: [needed, test]
+    needs: [needed, test, linux]
     if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -156,6 +209,7 @@ jobs:
       - env:
           RUN: ${{ needs.needed.outputs.run }}
           TEST: ${{ needs.test.result }}
+          LINUX: ${{ needs.linux.result }}
         run: |
-          echo "Macs needed: ${RUN:-yes}. Tests: $TEST."
-          [[ "$TEST" == success || ( "$RUN" == false && "$TEST" == skipped ) ]]
+          echo "Macs needed: ${RUN:-yes}. On the Macs: $TEST. On Linux: $LINUX."
+          [[ "$TEST $LINUX" == "success success" || ( "$RUN" == false && "$TEST $LINUX" == "skipped skipped" ) ]]
