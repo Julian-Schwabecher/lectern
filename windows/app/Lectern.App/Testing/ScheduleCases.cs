@@ -82,7 +82,15 @@ public static partial class UiTest
         }),
         new("schedule-form", async s =>
         {
-            await Week(s);
+            var page = await Week(s);
+            var whole = s.Fakes.Schedule.Times.Count;
+            await page.Add(@"C:\Users\Sam\Downloads\timetable.pdf");
+            await Stage.Settle();
+            await s.Press("Remove Calculus, Monday 14:10");
+            await s.Press("Save");
+            s.Check(s.Fakes.Schedule.Times.Count == whole - 1, "Save replaces the times with what was checked");
+            var added = new ScheduleDraft(Fakes.Sample.Times, review: true) { Replace = false };
+            s.Check(added.Result(s.Fakes.Schedule.Times).Count == whole, "Add to them keeps no time twice");
             var count = s.Fakes.Schedule.Times.Count;
             await s.Press("Edit times…");
             await s.Press("Change Calculus, Monday 14:10");
