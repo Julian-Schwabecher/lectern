@@ -70,6 +70,8 @@ def ours() -> list[str]:
 
 def tasks() -> dict[str, bool]:
     """Lectern's scheduled tasks, and whether each is on."""
+    if WINE:
+        return {}
     listed = run("powershell", "-NoProfile", "-Command",
                  r"Get-ScheduledTask -TaskPath '\Lectern\*' -ErrorAction SilentlyContinue |"
                  " ForEach-Object { $_.TaskName + '=' + $_.State }").stdout
@@ -194,6 +196,9 @@ def words(text: str) -> list[str]:
 
 def with_app(clip: Path, says: str, work: Path) -> None:
     """A recording that lands in the Inbox becomes a transcript, the way the scheduled task does it."""
+    print("The installed app")
+    done = run(APP / "Lectern.exe", "--selftest", env=BARE, timeout=300)
+    check("--selftest passes", done.returncode == 0, (done.stdout + done.stderr)[-1500:])
     print("From the Inbox to a transcript")
     meetings = work / "Meetings"
     (meetings / "Inbox").mkdir(parents=True)
