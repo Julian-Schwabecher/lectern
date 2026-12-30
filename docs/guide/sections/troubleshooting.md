@@ -141,7 +141,7 @@ When the link is on and can't work, its card in **Settings → Integrations → 
 - **No network, or iCloud doesn't answer.** Lectern tries again by itself. Nothing is lost.
 - **This Mac is not signed in to iCloud.** Sign in under System Settings.
 - **iCloud is not allowed on this Mac**, by a profile or Screen Time. Lift that restriction, or ask whoever manages this Mac.
-- **Your iCloud storage is full.** The state and transcripts can't go back. Free up or buy storage. Recordings that wait still arrive.
+- **Your iCloud storage is full.** This Mac can't answer your iPhone or iPad, so it takes no new recordings from iCloud either. They stay there. Free up or buy storage, and the link goes on by itself.
 - **This Mac's disk is full.** Recordings stay in iCloud until there is room.
 - **The recordings folder can't be reached**, on an unplugged disk, say. Recordings stay in iCloud until it is back.
 - **iCloud isn't set up for this build of Lectern.** Update Lectern.

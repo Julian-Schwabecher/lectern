@@ -223,7 +223,12 @@ final class PhoneLinkEngine: @unchecked Sendable {
             } catch PhoneCloudError.missing {
                 there.recordings[r.id] = nil   // letGo sees to it
                 return true
-            } catch PhoneCloudError.changed { soon = true; return false }   // sent again just now
+            } catch PhoneCloudError.changed { soon = true; return false   // sent again just now
+            } catch let e as PhoneCloudError where e == .offline || Self.isAboutOne(e) {
+                // Not the end of the pass: one long recording on a weak network must not hold up the others. Without any network the next call ends it.
+                try Task.checkCancellation()
+                return try putOff(ticket, Self.sentence(e), longest: e == .offline ? 900 : Self.longest)
+            }
             try at("downloaded")
             let size = (try? FileManager.default.attributesOfItem(atPath: place.path)[.size] as? NSNumber)?.int64Value
             guard size == r.size else {
@@ -310,11 +315,11 @@ final class PhoneLinkEngine: @unchecked Sendable {
     }
 
     /// It stays claimed and in iCloud, and is tried again: at once the first time, and less and less often after that.
-    private func putOff(_ ticket: PhoneTicket, _ why: String) throws -> Bool {
+    private func putOff(_ ticket: PhoneTicket, _ why: String, longest: TimeInterval = longest) throws -> Bool {
         trouble = why
         guard var e = memory.entries[ticket.id] else { return false }
         e.tries = min(e.tries + 1, 20)
-        e.tryAfter = e.tries == 1 ? nil : clock().addingTimeInterval(min(120 * pow(2, Double(e.tries - 1)), Self.longest))
+        e.tryAfter = e.tries == 1 ? nil : clock().addingTimeInterval(min(120 * pow(2, Double(e.tries - 1)), longest))
         e.why = why
         memory.entries[ticket.id] = e
         try remember()
@@ -588,7 +593,7 @@ final class PhoneLinkEngine: @unchecked Sendable {
         case .signedOut: return "This Mac isn't signed in to iCloud. Sign in under System Settings → Apple Account, and the link goes on by itself."
         case .restricted: return "iCloud isn't allowed on this Mac, by Screen Time or by whoever manages it."
         case .accountChanged: return "The Apple Account of this Mac is changing. Lectern looks again in a moment."
-        case .cloudFull: return "Your iCloud storage is full, so this Mac can't answer your iPhone or iPad. Make some room, and the link goes on by itself."
+        case .cloudFull: return "Your iCloud storage is full, so this Mac can't answer your iPhone or iPad, and new recordings wait in iCloud. Make some room, and the link goes on by itself."
         case .diskFull: return "This Mac's disk is full. Your recordings stay in iCloud until there is room."
         case .changed, .missing: return "Something in iCloud changed at the same moment. Lectern looks again by itself."
         case .zoneMissing: return "The place for your recordings in iCloud keeps disappearing. Lectern tries again by itself."
@@ -656,6 +661,7 @@ final class PhoneLinkController {
     private let accountChanged: Notification.Name?, every: TimeInterval
     private var engine: PhoneLinkEngine?
     private var work: Task<Void, Never>?, again = false, stopped = false
+    private var pass: Task<Void, Never>?   // `work`, while it is a pass and not the turning off
     private var timer: Timer?, folderTimer: Timer?, observer: NSObjectProtocol?
     private var failures = 0, notBefore = Date.distantPast, turnings = 0
 
@@ -704,6 +710,7 @@ final class PhoneLinkController {
         rest()
         status = PhoneLinkStatus(phase: .off)
         before?.cancel()
+        pass = nil
         turnings += 1
         let turning = turnings
         work = Task { @MainActor [weak self] in
@@ -744,15 +751,21 @@ final class PhoneLinkController {
                 self.status = PhoneLinkStatus(phase: self.status.phase, checked: s.checked, arriving: s.arriving, waiting: s.waiting, note: self.status.note)
             }
         }
-        work = Task { @MainActor [weak self] in
+        pass = Task { @MainActor [weak self] in
             // A download can take minutes, and macOS slows down an app that nobody looks at.
             let busy = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Getting recordings from iCloud")
             let out = try? await e.sync(now: now)
             ProcessInfo.processInfo.endActivity(busy)
             // Turned off meanwhile: turnOff waits for this, and has said already how things are.
             guard let self, self.engine === e else { return }
-            self.work = nil
-            guard let out, !self.stopped else { return }
+            (self.work, self.pass) = (nil, nil)
+            guard !self.stopped else { return }
+            guard let out else {   // cut off, because the folder is another one now
+                self.status.arriving = nil
+                self.again = false
+                self.later(min(2, self.every))
+                return
+            }
             if out.turnedOff {
                 self.defaults.set(false, forKey: PhoneLinkNames.onKey)
                 self.rest()
@@ -768,6 +781,18 @@ final class PhoneLinkController {
             } else {
                 self.later(out.wait ?? min(self.every * pow(2, Double(max(0, min(self.failures, 6) - 1))), 1800))
             }
+        }
+        work = pass
+    }
+
+    /// The recordings folder is another one now. A pass under way still puts everything into the one from before, so it is cut off. `done` is
+    /// called once nothing goes there any more.
+    func folderMoved(_ done: @escaping () -> Void) {
+        guard let work else { done(); return }
+        pass?.cancel()
+        Task { @MainActor in
+            await work.value
+            done()
         }
     }
 

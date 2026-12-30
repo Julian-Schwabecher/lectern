@@ -2673,8 +2673,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private(set) var phoneLink: PhoneLinkController?
     /// The recording that was on its way when the link last said so.
     private var phoneArriving: String?
-    /// The recordings folder was changed while one was on its way. It can still land in the old folder's Inbox, where no job looks.
-    private var phoneFoldersBefore: [URL] = []
 
     /// With the link off this asks iCloud nothing.
     func startPhoneLink() {
@@ -2701,9 +2699,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // started as after every other arrival. It ends at once when there is nothing.
             kickDraftAgent()
             savedBeforeSetup()   // after Not now nobody has fetched what a draft needs
-            let before = phoneFoldersBefore
-            phoneFoldersBefore = []
-            before.forEach { moveWaiting(from: $0) }
             statusWindowCache?.noteChange()
         }
         statusWindowCache?.phoneLinkChanged()
@@ -2889,7 +2884,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func folderChanged(from old: URL, _ made: [URL] = []) {
         if !sameFolder(old, meetingsDir) {
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "folderSince")
-            if phoneArriving != nil { phoneFoldersBefore.append(old) }
+            // One from the iPhone or iPad can still land in the old Inbox, where no job looks. So that is emptied again after it.
+            phoneLink?.folderMoved { [weak self] in self?.moveWaiting(from: old) }
         }
         moveWaiting(from: old, made)
     }

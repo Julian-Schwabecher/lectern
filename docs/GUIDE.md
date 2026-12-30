@@ -582,14 +582,15 @@ how many wait in iCloud.
 
 - A recording that waits for this Mac: the audio with its file name, start time and time zone,
   length, class slot in the timetable, and marks. This Mac deletes it once it has the recording.
-- Then its state and the transcript (JSON), written by this Mac, until you delete the lecture on your
-  iPhone or iPad.
+- Then its state and the transcript (JSON), written by this Mac with a number that stands for this
+  Mac, until you delete the lecture on your iPhone or iPad.
 - This Mac's name and when it was last seen, written at most once a day. This Mac deletes them when
   you turn the link off.
 
 It takes up your iCloud space, and Lectern's makers can't read it. Apple holds it as it holds
 your other iCloud data: encrypted in transit and on Apple's servers, with Apple holding the keys. If
-you use Advanced Data Protection, it is end-to-end encrypted, and Apple can't read it either.
+you use Advanced Data Protection, the audio and the transcripts are end-to-end encrypted, and Apple
+can't read them. The rest is not: file names, times, the class, marks, and this Mac's name.
 
 To delete all of it, get the recordings that still wait onto this Mac first, turn the link off, then
 open **System Settings → your name → iCloud → Storage** (**Manage…**) **→ Lectern** and delete it. If
@@ -602,8 +603,8 @@ when you delete, unless your iPhone or iPad still has them.
 - Not signed in to iCloud on this Mac: sign in under System Settings.
 - iCloud is not allowed on this Mac, by a profile or Screen Time: lift that restriction, or ask
   whoever manages this Mac.
-- Your iCloud storage is full: the state and transcripts can't go back until you free up or buy
-  storage. Recordings that wait still arrive.
+- Your iCloud storage is full: this Mac can't answer your iPhone or iPad, so it takes no new recordings
+  from iCloud either. They stay there. Free up or buy storage, and the link goes on by itself.
 - This Mac's disk is full, or the recordings folder can't be reached, on an unplugged disk, say: the
   recordings stay in iCloud until there is room, or the folder is back.
 - iCloud isn't set up for this build of Lectern: update Lectern.

@@ -19,6 +19,7 @@
 //   {"offlineAfter": 3}              three more calls are answered, and none after them
 //   {"lostAnswer": ["saveResult"]}   the next call of this name does its work, and the caller hears that there is no network. Once
 //   {"partialDownload": 1000}        a download brings only this many bytes, and says nothing about it
+//   {"breaksOff": ["<UUID>"]}        the download of this one ends without a network each time, and everything else works
 //   {"cloudFull": true}              nothing can be saved, only deleted
 //   {"busy": 90}                     every call is asked to come back in 90 seconds
 //   {"fail": "notSetUp"}             every call fails with this: notSetUp, restricted, accountChanged, diskFull, offline
@@ -37,7 +38,7 @@ final class PhoneCloudFake: PhoneCloud, @unchecked Sendable {
     }
 
     struct Faults: Codable {
-        var offlineAfter: Int?, lostAnswer: [String]?, partialDownload: Int?, cloudFull: Bool?, busy: Double?, fail: String?
+        var offlineAfter: Int?, lostAnswer: [String]?, partialDownload: Int?, breaksOff: [String]?, cloudFull: Bool?, busy: Double?, fail: String?
     }
     private struct Recording: Codable {
         var schema: Int?, attempt: Int, size: Int64, fileName: String, inboxFolder: String?, slot: String?, marks: String?
@@ -141,6 +142,7 @@ final class PhoneCloudFake: PhoneCloud, @unchecked Sendable {
             guard let now = readRecording(recording.id) else { throw PhoneCloudError.missing }
             guard now.attempt == recording.attempt else { throw PhoneCloudError.changed }
             guard !FileManager.default.fileExists(atPath: target.path) else { throw PhoneCloudError.other("There is a file already where the audio should go.") }
+            if faults.breaksOff?.contains(recording.id) == true { throw PhoneCloudError.offline }
             var audio = try Data(contentsOf: file("Recording", recording.id + ".audio"))
             if let n = faults.partialDownload { audio = audio.prefix(n) }
             try audio.write(to: target)
@@ -344,7 +346,7 @@ private final class PhoneLinkTests: @unchecked Sendable {
 
     /// In parts, so that the test bed can run them side by side.
     var parts: [(String, () -> Void)] {
-        [("arrives", { self.arrives(); self.twoMacs(); self.twoCopies(); self.notWhole(); self.shut(); self.sentAgain(); self.newer() }),
+        [("arrives", { self.arrives(); self.twoMacs(); self.twoCopies(); self.notWhole(); self.breaksOff(); self.shut(); self.sentAgain(); self.newer() }),
          ("crashes", { self.crashes("") }), ("crashes-damaged", { self.crashes(" with its memory damaged") }), ("crashes-twice", { self.crashes(" and cut off there twice") }),
          ("network", { self.lostAnswers(); self.wentOffline() }),
          ("results", { self.progress(); self.deletedOnTheDevice(); self.zoneDeleted(); self.damaged() }),
@@ -503,7 +505,8 @@ private final class PhoneLinkTests: @unchecked Sendable {
             w.cloud.faults = .init(offlineAfter: n)
             let out = w.sync()
             through = out?.status.phase == .working
-            if !through, out?.status.phase != .trouble(PhoneLinkEngine.sentence(.offline)) || out?.failed != true { wrong.append("\(n): \(String(describing: out))") }
+            let onlyThatOne = w.cloud.calls.last?.hasPrefix("download") == true   // put off, and no reason to look less often
+            if !through, out?.status.phase != .trouble(PhoneLinkEngine.sentence(.offline)) || (out?.failed != true && !onlyThatOne) { wrong.append("\(n): \(String(describing: out))") }
             if !safe(w, a, sound) { wrong.append("\(n): the audio is gone") }
             w.cloud.faults = .init()
             w.sync()
@@ -586,6 +589,21 @@ private final class PhoneLinkTests: @unchecked Sendable {
         w.sync()
         check(said == .trouble(PhoneLinkEngine.otherCopy) && calls.0 == calls.1, "a second running copy does nothing and says why", "\(String(describing: said))")
         same(w.shelf.audios, ["\(a)-1.m4a"], "and the first one is not disturbed")
+    }
+
+    /// The first one keeps breaking off. The others and the answers don't wait for it.
+    func breaksOff() {
+        let w = world()
+        w.cloud.phoneSends(a, audio: sound)
+        w.cloud.phoneSends(b, audio: sound2)
+        w.cloud.faults = .init(breaksOff: [a])
+        check(w.trouble().contains("can't be reached") && w.shelf.audios == ["\(b)-1.m4a"] && w.there.recordings.count == 1, "one that breaks off does not hold up the next one", "\(w.shelf.audios)")
+        w.shelf.says[PhoneTicket(id: b, attempt: 1)] = .transcribing
+        w.sync()
+        same(w.there.results[b]?.state, .transcribing, "nor the answers")
+        w.cloud.faults = .init()
+        w.now += 1000; w.sync()
+        same(w.shelf.audios, ["\(a)-1.m4a", "\(b)-1.m4a"], "and it arrives when the network holds")
     }
 
     func notWhole() {
@@ -934,6 +952,27 @@ private final class PhoneLinkTests: @unchecked Sendable {
         same(w.cloud.calls.count, n, "and is not asked again before the time it said")
         w.cloud.faults = .init()
         until("then it goes on") { c.status.phase == .working }
+
+        // The recordings folder becomes another one while the first of two is on its way. The app then empties the old Inbox.
+        let other = PhoneShelfFake(w.root.appendingPathComponent("other")), d = "0B8E1F7A-3C55-4B0E-9C1D-444444444444", old = w.shelf.audios.count
+        var now: PhoneShelf = w.shelf, emptied: Int?
+        c.shelf = { now }
+        w.cloud.before = { if $0 == "download" { Thread.sleep(forTimeInterval: 0.3) } }
+        let had = w.cloud.calls.count
+        w.cloud.phoneSends(a, attempt: 2, audio: sound)
+        w.cloud.phoneSends(d, audio: sound2)
+        until("two are on their way") { w.cloud.calls.dropFirst(had).contains { $0.hasPrefix("download") } }
+        now = other
+        c.folderMoved {
+            emptied = w.shelf.audios.count - old
+            for n in w.shelf.audios where n.hasPrefix(d) || n.hasPrefix("\(self.a)-2") {
+                try? FileManager.default.moveItem(at: w.shelf.root.appendingPathComponent("Inbox/\(n)"), to: other.root.appendingPathComponent("Inbox/\(n)"))
+            }
+        }
+        until("both are in the new folder") { other.audios == ["\(self.a)-2.m4a", "\(d)-1.m4a"].sorted() && w.there.recordings.isEmpty }
+        check(emptied.map { $0 <= 1 } == true && w.shelf.audios.count == old, "and none came to the old one after it was emptied", "\(emptied ?? -1) \(w.shelf.audios)")
+        w.cloud.before = { _ in }
+        c.shelf = { w.shelf }
 
         // The app quits in the middle of a download, and starts again.
         w.cloud.phoneSends(b, attempt: 2, audio: sound2)

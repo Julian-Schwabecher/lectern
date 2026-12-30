@@ -58,12 +58,12 @@ Canvas keeps the access token in `~/Library/Application Support/Lectern/canvas-t
 | What is stored | When it is removed |
 |---|---|
 | A recording that waits for this Mac: the audio with its file name, start time and time zone, length, class slot in the timetable, and marks | This Mac deletes it once it has the recording |
-| Then the state of the recording and its transcript (JSON), written by this Mac | When you delete the lecture on your iPhone or iPad |
+| Then the state of the recording and its transcript (JSON), written by this Mac, with a number that stands for this Mac | When you delete the lecture on your iPhone or iPad |
 | This Mac's name and when it was last seen, written at most once a day | This Mac deletes them when you turn the link off |
 
 The link does not use iCloud Drive. The transcripts go back through iCloud even if your recordings folder is **This Mac only**.
 
-It is your own private database. It takes up your iCloud space, and Lectern's makers can't read it. Apple holds it as it holds your other iCloud data: encrypted in transit and on Apple's servers, with Apple holding the keys. If you use Advanced Data Protection, it is end-to-end encrypted, and Apple can't read it either.
+It is your own private database. It takes up your iCloud space, and Lectern's makers can't read it. Apple holds it as it holds your other iCloud data: encrypted in transit and on Apple's servers, with Apple holding the keys. If you use [Advanced Data Protection](https://support.apple.com/guide/security/sec973254c5f/web), the audio and the transcripts are end-to-end encrypted, and Apple can't read them. The rest is not: file names, times, the class, marks, and this Mac's name.
 
 To delete all of it:
 

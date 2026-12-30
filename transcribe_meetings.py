@@ -4189,6 +4189,10 @@ def load_origin(audio: Path | None) -> dict | None:
     except (OSError, ValueError):
         log(f"could not read which recording from the iPhone or iPad {audio.name} is")
         return None
+    # A crash can leave this file without its recording, and then another one can get the name.
+    size = data.get("size") if isinstance(data, dict) else None
+    if isinstance(size, int) and audio.is_file() and audio.stat().st_size != size:
+        return None
     return origin_of(data)
 
 
@@ -7647,6 +7651,12 @@ def capture_selftest() -> int:
             origin_sidecar(audio).write_text(json.dumps(said))
             if load_origin(audio) != want:
                 problems.append(f"origin {said}: {load_origin(audio)}")
+        origin_sidecar(audio).write_text(json.dumps({"id": "6F96", "attempt": 1, "size": audio.stat().st_size + 1}))
+        if load_origin(audio) is not None:
+            problems.append("a recording of another size passes for the one from the iPhone or iPad")
+        origin_sidecar(audio).write_text(json.dumps({"id": "6F96", "attempt": 1, "size": audio.stat().st_size}))
+        if load_origin(audio) != {"id": "6F96", "attempt": 1}:
+            problems.append(f"origin with its size: {load_origin(audio)}")
         dest = Path(tmp) / "Processed" / "lecture.m4a"
         dest.parent.mkdir()
         save(*recording_moves(audio, dest))

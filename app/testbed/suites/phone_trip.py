@@ -148,3 +148,20 @@ def crash_then_transcribed(box: Box):
     drafts(box)
     cloud.look()
     same((cloud.recordings(), audio(box), cloud.result()["state"]), ([], [f"Processed/Calculus/{STEM}.m4a"], "draft"), "after the restart")
+
+
+@case("phone_trip", "name-taken-after-a-crash", timeout=180)
+def name_taken(box: Box):
+    "Lectern stopped between the side files and the audio, and this Mac's own recording of the same class took the name. Both recordings are kept, each as what it is."
+    cloud = setup(box)
+    phone, own = sound(box, "phone"), sound(box, "own", 9, 660)
+    cloud.send(audio=phone)
+    box.json(f"meetings/Inbox/{STEM}.origin.json", {"id": ONE, "attempt": 1, "size": len(phone)})
+    (box.inbox / f"{STEM}.m4a").write_bytes(own)
+    drafts(box)   # before the link looks again
+    same([load_json(j).get("origin") for j in box.transcripts.rglob("*Calculus.json")], [None], "the Mac's own recording passes for the other one")
+    cloud.look()
+    drafts(box)
+    cloud.look()
+    same((round(sent_back(cloud)["duration"]), cloud.recordings()), (6, []), "the transcript that went back")
+    same(sorted((box.meetings / f).read_bytes() for f in audio(box)), sorted([phone, own]), "both recordings")

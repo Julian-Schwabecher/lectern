@@ -172,13 +172,13 @@ actor PhoneCloudKit: PhoneCloud {
 
     func account() async throws -> String {
         do {
-            switch try await container.accountStatus() {
+            switch try await container.configuredWith(configuration: Self.patience(60), body: { try await $0.accountStatus() }) {
             case .available: break
             case .restricted: throw PhoneCloudError.restricted
             case .noAccount, .temporarilyUnavailable: throw PhoneCloudError.signedOut
             default: throw PhoneCloudError.offline
             }
-            let id = try await container.userRecordID().recordName
+            let id = try await container.configuredWith(configuration: Self.patience(60), body: { try await $0.userRecordID().recordName })
             if id != signedIn { forget(); signedIn = id }   // what is known is about another person's zone
             return id
         } catch { throw phoneCloudError(error) }

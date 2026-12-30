@@ -236,7 +236,7 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
         for folder in [inbox] + (try folders(in: inbox)) {
             let list = try listing(folder)
             for side in list.sides where side.ticket == ticket && side.audio == nil {
-                for ending in [".marks.json", ".slot.json", Self.origin] { unlink(folder.appendingPathComponent(side.stem + ending).path) }
+                for ending in side.isOthers ? [Self.origin] : [".marks.json", ".slot.json", Self.origin] { unlink(folder.appendingPathComponent(side.stem + ending).path) }
             }
             for name in list.names where name.hasPrefix(Self.hidden) && name.hasSuffix("-side.nosync") { unlink(folder.appendingPathComponent(name).path) }
         }
@@ -318,7 +318,11 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
     }
 
     static func folderName(_ raw: String) -> String? {
-        let name = cleaned(raw, longest: 100)
+        var name = cleaned(raw, longest: 100)
+        // A folder that is called like a file is not looked into.
+        if isRecordingFile(URL(fileURLWithPath: name)) || name.lowercased().hasSuffix(".json"), let dot = name.lastIndex(of: ".") {
+            name.replaceSubrange(dot...dot, with: " ")
+        }
         return name.isEmpty ? nil : name
     }
 
@@ -341,7 +345,8 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
         }
         func json(_ value: Any) -> Data? { try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes]) }
         var out: [(ending: String, data: Data)] = []
-        if let data = json(["id": ticket.id, "attempt": ticket.attempt] as [String: Any]) { out.append((origin, data)) }
+        // The size too: after a crash, a recording of this Mac can have come to lie under the name that was meant for this one.
+        if let data = json(["id": ticket.id, "attempt": ticket.attempt, "size": r.size] as [String: Any]) { out.append((origin, data)) }
         var slot: [String: String] = [:]
         for key in ["class", "course", "kind", "room", "scheduled_start"] {
             guard let value = object(r.slot)?[key] as? String else { continue }
@@ -431,7 +436,7 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
         kept = kept.filter { seen.contains($0.key) || !$0.key.hasPrefix(transcripts.path + "/") }
 
         // The Inbox before Failed and Processed, which is the way a recording goes.
-        let waiting = try ([inbox] + folders(in: inbox)).map(listing), job = drafting()
+        let places = try [inbox] + folders(in: inbox), waiting = try places.map(listing), job = drafting()
         let failed = try listing(root.appendingPathComponent("Failed", isDirectory: true))
         let processed = root.appendingPathComponent("Processed", isDirectory: true)
         let done = try ([processed] + folders(in: processed)).map(listing)
@@ -449,8 +454,8 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
         // The recording has moved, and its side files have not yet: after Try again they are in Failed until the next run fetches them,
         // and in Processed when somebody put it back by hand. A recording with a ticket of its own is another one.
         for side in (done + [failed]).flatMap(\.sides) where side.audio == nil && found.held[side.ticket] == nil {
-            for folder in waiting {
-                guard let audio = folder.audio.first(where: { Self.stem($0) == side.stem }), !folder.sides.contains(where: { $0.stem == side.stem }) else { continue }
+            for (folder, place) in zip(waiting, places) {
+                guard let audio = folder.audio.first(where: { Self.stem($0) == side.stem }), fits(audio, in: place, side.size), !folder.sides.contains(where: { $0.stem == side.stem }) else { continue }
                 found.held[side.ticket] = inInbox(audio)
             }
             if found.held[side.ticket] == nil, let audio = isBeingSaved(side.file) { found.held[side.ticket] = inInbox(audio) }
@@ -484,7 +489,8 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
 
     /// One folder with recordings: which they are, and whose side files are there.
     private struct Listing {
-        struct Side { var ticket: PhoneTicket, stem: String, file: URL, audio: String?, changed: Double }
+        /// `audio` is the recording it is about. One of another size has only its name: that is `isOthers`.
+        struct Side { var ticket: PhoneTicket, stem: String, file: URL, audio: String?, changed: Double, size: Int64?, isOthers: Bool }
         var names: [String] = []    // as they would be with their contents here
         var audio: [String] = []
         var sides: [Side] = []
@@ -510,9 +516,17 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
                 if exists(file) || away.contains(name) { out.unread = true }
                 continue
             }
-            if let ticket = read.ticket { out.sides.append(.init(ticket: ticket, stem: stem, file: file, audio: sound[stem], changed: read.mark.moved)) }
+            guard let ticket = read.ticket else { continue }
+            let isOthers = sound[stem].map { !fits($0, in: folder, read.size) } ?? false
+            out.sides.append(.init(ticket: ticket, stem: stem, file: file, audio: isOthers ? nil : sound[stem], changed: read.mark.moved, size: read.size, isOthers: isOthers))
         }
         return out
+    }
+
+    /// Whether this can be the recording a side file is about. One whose contents are in iCloud under another name has no size to compare.
+    private func fits(_ audio: String, in folder: URL, _ wanted: Int64?) -> Bool {
+        guard let wanted, let has = size(of: folder.appendingPathComponent(audio)) else { return true }
+        return has == wanted
     }
 
     // MARK: reading
@@ -530,7 +544,7 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
     }
 
     private struct Read {
-        var mark: Mark, ticket: PhoneTicket? = nil, ready = false, alternate = false, isTranscript = false
+        var mark: Mark, ticket: PhoneTicket? = nil, size: Int64? = nil, ready = false, alternate = false, isTranscript = false
     }
 
     private static let firstTicket = 1_798_588_800.0   // December 30, 2026
@@ -563,6 +577,7 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
            let all = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
             if let said = isSide ? all : all["origin"] as? [String: Any], let id = said["id"] as? String, let attempt = said["attempt"] as? Int {
                 read.ticket = PhoneTicket(id: id.uppercased(), attempt: attempt)
+                read.size = (said["size"] as? NSNumber)?.int64Value
             }
             read.isTranscript = all["turns"] is [Any]
             read.ready = all["ready"] as? Bool ?? false
@@ -765,7 +780,7 @@ func phoneInboxSelftest(_ folder: URL) -> Int32 {
         check("it arrives", arrive(recording("\(day) Calculus.m4a", slot: slot, marks: marks), shelf).isEmpty)
         let stem = "Inbox/\(day) Calculus"
         check("with its side files: \(files(root))", files(root) == ["\(stem).m4a", "\(stem).marks.json", "\(stem).origin.json", "\(stem).slot.json"])
-        check("the ticket", lines(root.appendingPathComponent("\(stem).origin.json")) == #"{"attempt":1,"id":"\#(id)"}"#)
+        check("the ticket", lines(root.appendingPathComponent("\(stem).origin.json")) .hasPrefix(#"{"attempt":1,"id":"\#(id)","size":"#))
         check("the class", lines(root.appendingPathComponent("\(stem).slot.json")) == slot)
         check("the marks: \(lines(root.appendingPathComponent("\(stem).marks.json")))", lines(root.appendingPathComponent("\(stem).marks.json")) == #"{"marks":[{"label":"deadline","t":1.5}]}"#)
         check("the same ticket is put once", arrive(recording("\(day) Calculus.m4a"), shelf).isEmpty && files(root).filter { $0.hasSuffix(".m4a") }.count == 1)
@@ -857,6 +872,11 @@ func phoneInboxSelftest(_ folder: URL) -> Int32 {
         write(#"{"id": "\#(id)", "attempt": 9}"#, root, "Inbox/a (2).origin.json")
         check("unless the one in the Inbox is another one", state(r, shelf) == "nowhere" && (try? shelf.has(ticket(r))) == false)
         try? fm.removeItem(at: root.appendingPathComponent("Failed")); try? fm.removeItem(at: root.appendingPathComponent("Inbox/a (2).origin.json"))
+        try? fm.removeItem(at: root.appendingPathComponent("Inbox/a (2).m4a"))
+        // A crash left its side files, and then a recording of this Mac took the name.
+        write("the Mac's own", root, "Inbox/a.m4a"); write(#"{"id": "\#(id)", "attempt": 1, "size": \#(r.size)}"#, root, "Inbox/a.origin.json")
+        check("a recording of another size is not this one", state(r, shelf) == "nowhere" && (try? shelf.has(ticket(r))) == false)
+        try? fm.removeItem(at: root.appendingPathComponent("Inbox/a.m4a")); try? fm.removeItem(at: root.appendingPathComponent("Inbox/a.origin.json"))
         write("sound", root, "Processed/Calculus/a.m4a"); write(side, root, "Processed/Calculus/a.origin.json")
         check("just moved to Processed, its transcript is about to come", state(r, shelf) == "transcribing")
         for (path, text) in [("a.fast.json", lecture(#""ready": true"#)), ("index.json", lecture(#""ready": true"#)), (".b.json", lecture(#""ready": true"#)), ("c.json", "{"),
