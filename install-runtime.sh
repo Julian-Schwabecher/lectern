@@ -64,10 +64,20 @@ fetch() {
   mv "$dest.part" "$dest"
 }
 
+# A program for the other kind of Mac: Lectern was moved to a new Mac, or its version for Intel Macs was replaced by the one
+# for Apple Silicon. It may even start, through Rosetta, but has to be replaced. Read from the file: lipo comes only with
+# the Command Line Tools. runsHere() in main.swift reads the same.
+foreign() {
+  local head
+  [[ -f "$1" ]] || return 1
+  head="$(od -An -tx1 -N8 "$1" | tr -d ' \n')"
+  if [[ -n "$INTEL" ]]; then [[ "$head" == cffaedfe0c000001 ]]; else [[ "$head" == cffaedfe07000001 ]]; fi
+}
+
 # CPython 3.12.16 from python-build-standalone, kept inside Lectern's folder.
 PY_NAME="cpython-3.12.16+20261215-$PY_ARCH-apple-darwin-install_only_stripped.tar.gz"
 PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-$PY_ARCH-apple-darwin-install_only_stripped.tar.gz"
-if [[ ! -x "$PYTHON" ]]; then
+if [[ ! -x "$PYTHON" ]] || foreign "$PYTHON"; then
   fetch "$PY_URL" "$CACHE/$PY_NAME" "$PY_SHA"
   # Unpacked and tried next to its place, then moved: quitting halfway must not leave half a Python there.
   rm -rf "$CACHE/unpack"
@@ -84,7 +94,7 @@ fi
 # Static ffmpeg 9.1. Used only from Lectern's folder.
 install_static() {
   local name="$1" sha="$2" dest="$RUNTIME/bin/$1"
-  if [[ -x "$dest" ]]; then
+  if [[ -x "$dest" ]] && ! foreign "$dest"; then
     return 0
   fi
   fetch "$FF_BASE/$name.zip" "$CACHE/$name.zip" "$sha"

@@ -1531,9 +1531,17 @@ let noPythonYet = "Lectern's Python is missing. Lectern downloads it after it op
 /// was cut off, or is an older one.
 func runtimeReady() -> Bool {
     (!intelMac || (try? runtimeDir().appendingPathComponent("python/lib/python3.12/site-packages/sherpa_onnx").resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true)
-        && FileManager.default.isExecutableFile(atPath: runtimePython())
-        && FileManager.default.isExecutableFile(atPath: runtimeDir().appendingPathComponent("bin/ffmpeg").path)
-        && FileManager.default.isExecutableFile(atPath: runtimeDir().appendingPathComponent("bin/ffprobe").path)
+        && runsHere(runtimePython())
+        && runsHere(runtimeDir().appendingPathComponent("bin/ffmpeg").path)
+        && runsHere(runtimeDir().appendingPathComponent("bin/ffprobe").path)
+}
+
+/// A program, and not one for the other kind of Mac: those stay when Lectern is moved to a new Mac, or its version for Intel
+/// Macs is replaced. install-runtime.sh reads the same and replaces them.
+func runsHere(_ path: String) -> Bool {
+    guard FileManager.default.isExecutableFile(atPath: path) else { return false }
+    let head = (try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)).read(upToCount: 8)).map { [UInt8]($0) } ?? []
+    return head != [0xcf, 0xfa, 0xed, 0xfe, intelMac ? 0x0c : 0x07, 0, 0, 1]
 }
 
 func pipelinePATH() -> String {
@@ -1736,6 +1744,7 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
         envVars["TRANSCRIBE_WHEN"] = "overnight"
         envVars["ONLY_ON_AC"] = "1"
     }
+    envVars["LECTERN_INTEL"] = intelMac ? "1" : nil   // for Python, and for comeFromIntel()
     envVars["VENV_PYTHON"] = venvPython()
     envVars["FFMPEG"] = ffmpegBinary()
     envVars["FFPROBE"] = runtimeTool("ffprobe", fallbacks: ["/opt/homebrew/bin/ffprobe", "/usr/local/bin/ffprobe", "/usr/bin/ffprobe"])
@@ -1755,7 +1764,7 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
         root["WatchPaths"] = [inbox]
         root["RunAtLoad"] = true
     }
-    let tracked = ["PATH": envVars["PATH"]!, "FLUIDAUDIO_BIN": envVars["FLUIDAUDIO_BIN"],
+    let tracked = ["PATH": envVars["PATH"]!, "FLUIDAUDIO_BIN": envVars["FLUIDAUDIO_BIN"], "LECTERN_INTEL": envVars["LECTERN_INTEL"],
                    "VENV_PYTHON": envVars["VENV_PYTHON"]!, "FFMPEG": envVars["FFMPEG"]!,
                    "FFPROBE": envVars["FFPROBE"]!, "LECTERN_SUPPORT": envVars["LECTERN_SUPPORT"]!]
     let unchanged: Bool = {
@@ -1941,6 +1950,26 @@ private func askForNightlyWake(_ on: Bool, _ done: @escaping (String) -> Void) {
         let problem = setNightlyWake(on)
         DispatchQueue.main.async { done(problem) }
     }
+}
+
+/// The version for Intel Macs was here before this one, on this Mac or on the one it was set up from. Its answers would keep
+/// a Mac with Apple Silicon to one transcript a night, so the time and the models become what a new install gets. Once: its
+/// mark in the job goes last, so that being quit halfway changes nothing.
+func comeFromIntel() {
+    let job = "meeting-transcriber"
+    guard !intelMac, launchAgentEnv(job, "LECTERN_INTEL") == "1" else { return }
+    if var s = loadSetup() {
+        s.when = "soon"
+        if s.completed, let catalog = loadModelCatalog() {
+            let pair = recommendedPair(catalog, host: s.host)
+            let accurate = s.host.isEmpty ? pair.accurate : s.accurateModel   // that machine's model was a choice
+            (s.fastModel, s.accurateModel, s.modelLevel) = (pair.fast, accurate, pair.level)
+            writeModelChoice(fast: pair.fast, accurate: accurate, level: pair.level.isEmpty || accurate != pair.accurate ? nil : pair.level)
+        }
+        writeSetup(s)
+    }
+    _ = patchLaunchAgent("meeting-transcriber.nightly", updates: [:], removing: ["LECTERN_INTEL"], inbox: nil)
+    _ = patchLaunchAgent(job, updates: ["TRANSCRIBE_WHEN": "soon", "ONLY_ON_AC": "0"], removing: ["LECTERN_INTEL"], inbox: nil)
 }
 
 /// The Intel version on a Mac with Apple Silicon: say once that there is another one.
@@ -2723,6 +2752,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         migrateLecternSupport()
         moveOldCloudModels()   // before the pipeline and the Models page read them
         installLoginItem()
+        comeFromIntel()      // before setup.json and the models are read
         decideOnboarding()   // before the agents: a new install has no folder for them yet
         if runtimeReady() { installPipeline() }
         if loadSetup()?.completed == true {

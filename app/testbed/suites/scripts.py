@@ -967,6 +967,23 @@ def runtime_intel_later(box: Box):
     same(len(downloads(box)), 5, "downloads")
 
 
+for name, intel, other in (("apple-silicon", False, 0x07), ("intel", True, 0x0C)):
+    @case("install", f"runtime-{name}-after-the-other", args=(intel, other))
+    def runtime_other_mac(box: Box, intel, other):
+        "Python and ffmpeg for the other kind of Mac, left by the other version of Lectern or a move to a new Mac, are replaced. Those for this one stay."
+        command = runtime(box, intel=intel)
+        box.run(command)
+        first, folder = len(downloads(box)), box.home / "Library/Application Support/Lectern/runtime"
+        tools = [folder / f for f in ("python/bin/python3", "bin/ffmpeg", "bin/ffprobe")]
+        good = [f.read_bytes() for f in tools]
+        for file in tools:
+            file.write_bytes(bytes([0xCF, 0xFA, 0xED, 0xFE, other, 0, 0, 1]) + b"a program")
+        box.run(command)
+        works(box, *(SHERPA if intel else ()))
+        same([f.read_bytes() for f in tools], good, "the programs")
+        same(len(downloads(box)), first, "downloads: what was kept is used again")
+
+
 def sherpa_breaks(box: Box, how: str):
     "Whatever stops the installation of sherpa-onnx, no half of it can be imported, Python and ffmpeg stay, and the next run puts it right."
     command = runtime(box, intel=True)

@@ -2662,6 +2662,16 @@ func runIntelSelftest(_ out: URL) {
         try? fm.removeItem(at: engine)
         try? fm.createDirectory(at: engine, withIntermediateDirectories: true)
         check("with it they are ready on both", runtimeReady())
+        for tool in ["python/bin/python3", "bin/ffmpeg", "bin/ffprobe"] {
+            let file = runtime.appendingPathComponent(tool), script = try? Data(contentsOf: file)
+            var ready: [Bool] = []
+            for processor: UInt8 in [0x07, 0x0c] {   // Intel, Apple Silicon
+                fm.createFile(atPath: file.path, contents: Data([0xcf, 0xfa, 0xed, 0xfe, processor, 0, 0, 1, 3, 0]), attributes: [.posixPermissions: 0o755])
+                ready.append(runtimeReady())
+            }
+            check("and with \(tool) for this kind of Mac only", ready == [intelMac, !intelMac], ready)
+            fm.createFile(atPath: file.path, contents: script, attributes: [.posixPermissions: 0o755])
+        }
         try? fm.removeItem(at: runtime.appendingPathComponent("bin/ffprobe"))
         check("and not without ffprobe", !runtimeReady())
         try? fm.removeItem(at: runtime)
@@ -2695,6 +2705,40 @@ func runIntelSelftest(_ out: URL) {
     check("the faster version is mentioned once, and only under Rosetta",
           otherVersionNotice(translated: true, said: false) != nil && otherVersionNotice(translated: true, said: true) == nil && otherVersionNotice(translated: false, said: false) == nil)
 
+    // MARK: from the version for Intel Macs to this one
+    if !intelMac, env["LAUNCH_AGENTS_DIR"] != nil, env["SETUP_FILE"] != nil, env["MODEL_CONFIG"] != nil, let catalog = loadModelCatalog() {
+        let draft = "meeting-transcriber", night = "meeting-transcriber.nightly"
+        func answers() -> [String] {
+            let s = loadSetup()
+            return [s?.when, s?.fastModel, s?.accurateModel, savedModelChoice()?.fast, savedModelChoice()?.accurate].map { $0 ?? "?" }
+                + ["TRANSCRIBE_WHEN", "ONLY_ON_AC", "LECTERN_INTEL"].map { launchAgentEnv(draft, $0) } + [launchAgentEnv(night, "LECTERN_INTEL")]
+        }
+        func leave(mark: Bool, host: String = "", accurate: String = "off") {
+            for name in [draft, night] {
+                try? FileManager.default.removeItem(at: launchAgentsDir.appendingPathComponent("com.\(NSUserName()).\(name).plist"))
+            }
+            _ = installPipelineAgents("/usr/bin/python3", out.path)
+            for name in [draft, night] {
+                _ = patchLaunchAgent(name, updates: ["TRANSCRIBE_WHEN": "overnight", "ONLY_ON_AC": "1"].merging(mark ? ["LECTERN_INTEL": "1"] : [:]) { $1 }, inbox: nil)
+            }
+            var s = Setup()
+            (s.completed, s.when, s.fastModel, s.accurateModel, s.host) = (true, "overnight", "v2", accurate, host)
+            writeSetup(s)
+            writeModelChoice(fast: "v2", accurate: accurate, level: nil)
+        }
+        let pair = recommendedPair(catalog, host: "")
+        leave(mark: true)
+        comeFromIntel()
+        check("after the version for Intel Macs, the time and the models are a new install's",
+              answers() == ["soon", pair.fast, pair.accurate, pair.fast, pair.accurate, "soon", "0", "", ""], answers())
+        leave(mark: true, host: "lab@gpu", accurate: "cohere-nano")
+        comeFromIntel()
+        check("and another machine keeps its model", answers()[2] == "cohere-nano" && answers()[4] == "cohere-nano" && loadSetup()?.host == "lab@gpu", answers())
+        leave(mark: false)
+        comeFromIntel()
+        check("whoever chose the night on Apple Silicon keeps it", answers() == ["overnight", "v2", "off", "v2", "off", "overnight", "1", "", ""], answers())
+    }
+
     guard intelMac, env["LAUNCH_AGENTS_DIR"] != nil, env["SETUP_FILE"] != nil, env["MODEL_CONFIG"] != nil else {
         try? lines.joined(separator: "\n").write(to: out.appendingPathComponent("intel.txt"), atomically: true, encoding: .utf8)
         return
@@ -2706,7 +2750,7 @@ func runIntelSelftest(_ out: URL) {
     let nightly = ["overnight", "1", ""]
     try? FileManager.default.removeItem(at: job)
     _ = installPipelineAgents("/usr/bin/python3", out.path)
-    check("a new install transcribes at night", timing() == nightly, timing())
+    check("a new install transcribes at night, and says for which Mac it is", timing() == nightly && launchAgentEnv("meeting-transcriber", "LECTERN_INTEL") == "1", timing())
     _ = patchLaunchAgent("meeting-transcriber", updates: ["TRANSCRIBE_WHEN": "soon", "ONLY_ON_AC": "0", "FLUIDAUDIO_BIN": "/x", "DIARIZER": "nemotron", "NIGHT_START": "23"], inbox: nil)
     _ = installPipelineAgents("/usr/bin/python3", out.path)
     check("so does one that is there already, with its other settings",

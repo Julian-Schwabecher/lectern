@@ -311,6 +311,8 @@ class EngineUnavailable(Exception):
 ENGINE = "Lectern's speech engine"
 ENGINE_MISSING = f"{ENGINE} is not on this Mac yet, so recordings wait in the Inbox. Open Lectern, which installs it."
 ENGINE_BROKEN = f"{ENGINE} does not start, so recordings wait in the Inbox. Details are in the log."
+ENGINE_DAMAGED = "A speech model on this Mac was damaged, so Lectern downloads it again. Recordings wait in the Inbox until then."
+ENGINE_RENEWED = CACHES / "meeting-transcriber-engine.renewed"  # when sherpa-onnx was last installed again
 
 
 # How the bundled speech tool prints a model it could not download (DownloadError, URLError, a full disk).
@@ -984,6 +986,8 @@ def _hf_download(url: str, dest: Path, size: int, sha256: str | None = None) -> 
         if digest.hexdigest() != sha256:
             part.unlink()
             raise ModelUnavailable(f"{dest.name} arrived damaged")
+    with part.open("rb+") as f:
+        to_disk(f)   # its length is all that is looked at later, and after a power cut that can be right with nothing in it
     part.replace(dest)
 
 
@@ -1238,6 +1242,37 @@ def onnx_folder(name: str) -> Path:
         raise ModelUnavailable(str(e)) from e
 
 
+def damaged_models(args: tuple) -> bool:
+    """Whether the models an engine was given are damaged. Nobody can remove or change them in the app, so this has to."""
+    import models
+    folder = Path(args[args.index("--model") + 1]).parent.name
+    if bad := models.onnx_damaged(folder):
+        log(f"{folder} is damaged ({', '.join(bad)}), so it is downloaded again")
+    return bool(bad)
+
+
+def renew_engine() -> None:
+    """sherpa-onnx once more from the downloads the installer keeps, at most once a night, for the next run: its folder
+    counts as ready, whatever is in it. Only in Lectern's own Python, and what is there stays until the new one works."""
+    import runtime
+    home = runtime.runtime_dir() / "python"
+    if home.resolve() not in Path(sys.executable).resolve().parents:
+        return
+    with contextlib.suppress(OSError):
+        if time.time() - ENGINE_RENEWED.stat().st_mtime < 20 * 3600:
+            return
+    try:
+        ENGINE_RENEWED.parent.mkdir(parents=True, exist_ok=True)
+        ENGINE_RENEWED.touch()
+        for info in home.glob("lib/python3.*/site-packages/sherpa_onnx-*.dist-info"):
+            shutil.rmtree(info)
+        done = subprocess.run(["/bin/zsh", HERE / "install-runtime.sh"], capture_output=True, text=True, timeout=1800,
+                              env={**os.environ, "LECTERN_SUPPORT": str(runtime.app_support())})
+        log(f"{ENGINE} was installed again" if done.returncode == 0 else f"{ENGINE} could not be installed again: {done.stderr.strip()[-500:]}")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log(f"{ENGINE} could not be installed again: {e}")
+
+
 class OnnxEngine:
     """intel_engine.py at work. Its first line is READY: an end before that says nothing about the recording."""
 
@@ -1249,7 +1284,11 @@ class OnnxEngine:
             import intel_engine
             why = self.last_words()
             log(f"{ENGINE} does not start: {why}")
-            raise EngineUnavailable(ENGINE_MISSING if self.proc.returncode == intel_engine.NO_ENGINE else ENGINE_BROKEN)
+            missing = self.proc.returncode == intel_engine.NO_ENGINE
+            if not missing and damaged_models(args):
+                raise EngineUnavailable(ENGINE_DAMAGED)
+            renew_engine()
+            raise EngineUnavailable(ENGINE_MISSING if missing else ENGINE_BROKEN)
 
     def last_words(self) -> str:
         """How it ended, and what it printed about that."""

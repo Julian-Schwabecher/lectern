@@ -208,7 +208,7 @@ for name, how, said in (("missing", "import", "is not on this Mac yet, so record
         box.plan("sherpa_onnx", {"missing": how})
         drop(box), drop(box, GOOD)
         blocked = f"blocked Lectern's speech engine {said}"
-        go(box)
+        go(box, code="import models\nmodels.onnx_damaged = lambda folder: []")
         same(status(box)[0], blocked, "what the watchdog reads")
         if how == "models":   # by day the run looks whether the package is there, and here it is
             go(box, **NEVER)
@@ -217,6 +217,54 @@ for name, how, said in (("missing", "import", "is not on this Mac yet, so record
         box.plan("sherpa_onnx", {"text": TALK})
         go(box)
         same((box.files(box.inbox), [s for s in status(box) if s.startswith("blocked")]), ([], []), "the Inbox after the next night, and what is blocked")
+
+
+@case("intel", "damaged-model")
+def damaged_model(box: Box):
+    "When the engine doesn't start because a model has the right length and the wrong contents, that file is deleted, so that the next run fetches it. A good one stays, and so do the recordings."
+    good = b"as it was downloaded"
+    box.plan("sherpa_onnx", {"missing": "models"})
+    drop(box)
+    folder = box.root / "fluid-models/parakeet-tdt-0.6b-v2/onnx"
+    box.write(str((folder / "good.onnx").relative_to(box.root)), good.decode())
+    box.write(str((folder / "bad.onnx").relative_to(box.root)), "\0" * len(good))
+    box.write("fluid-models/speaker-diarization/onnx/good.onnx", good.decode())
+    files = {n: ("someone/a-model/resolve/abc123/" + n, len(good), sha256(good).hexdigest()) for n in ("good.onnx", "bad.onnx")}
+    listed = {"parakeet-tdt-0.6b-v2": files, "speaker-diarization": {"good.onnx": files["good.onnx"]}}
+    run = go(box, here=False, code=f"import models\nmodels.ONNX_FILES = {listed!r}")
+    same(box.files(folder), ["good.onnx"], "the model's files")
+    same(status(box)[0], "blocked A speech model on this Mac was damaged, so Lectern downloads it again. Recordings wait in the Inbox until then.", "what the watchdog reads")
+    expect("is damaged (bad.onnx)" in run.stdout, run.stdout)
+    same(tree(box), [f"Inbox/{BAD}", "Transcripts/index.json"], "the Meetings folder")
+
+
+@case("intel", "engine-renewed")
+def engine_renewed(box: Box):
+    "An engine that doesn't start with good models is installed again, once a night, and only in Lectern's own Python."
+    site = "support/runtime/python/lib/python3.12/site-packages"
+    box.write("pipeline/install-runtime.sh", 'print "$LECTERN_SUPPORT" >> "$LECTERN_SUPPORT/installs"\n')
+    box.write("support/runtime/python/bin/python3", "")
+    say = f"""import sys
+from pathlib import Path
+import transcribe_meetings as t
+t.HERE = Path({str(box.root / 'pipeline')!r})
+def renew(python):
+    sys.executable = str(python)
+    t.renew_engine()
+    return (t.ENGINE_RENEWED.exists(), len(list(Path({str(box.root / site)!r}).glob('*.dist-info'))))
+real = sys.executable
+"""
+    def info():
+        box.write(f"{site}/sherpa_onnx-2.0.4.dist-info/METADATA", "x")
+        box.write(f"{site}/sherpa_onnx_core-2.0.4.dist-info/METADATA", "x")
+    info()
+    own = box.root / "support/runtime/python/bin/python3"
+    env = {**INTEL, "LECTERN_SUPPORT": str(box.root / "support")}
+    same(box.python(say + "out(renew(real))", env=env), [False, 2], "with another Python: whether it was tried, and what says that the engine is there")
+    same(box.python(say + f"out(renew({str(own)!r}))", env=env), [True, 1], "with Lectern's own")
+    info()
+    same(box.python(say + f"out(renew({str(own)!r}))", env=env), [True, 2], "a second time in the same night")
+    same((box.root / "support/installs").read_text().splitlines(), [str(box.root / "support")], "the installs")
 
 
 @case("intel", "missing-model")
