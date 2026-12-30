@@ -23145,3 +23145,295 @@ Tue 6:00 PM - 7:00 PM soccer, Field 2
 Wed 5:00 PM - 6:00 PM work, Gate 1A
 -----
 -
+=====
+## A title that ends in a number before its code, with tabs
+Physics 1	PHYS 2425	MWF	9:00 AM - 9:50 AM
+Spanish 1	SPAN 1411	TR	11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 PHYS2425 @ ?
+TR 11:00-12:15 SPAN1411 @ ?
+=====
+## A title that ends in a number before its code, with tabs: in capitals on one line
+SPANISH 1 SPAN 1411 MWF 9:00 AM - 9:50 AM
+FRENCH 1 FREN 1411 TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 SPAN1411 @ ?
+TR 11:00-12:15 FREN1411 @ ?
+=====
+## A title that ends in a number before its code, with tabs: with the code in brackets
+PHYSICS 1 (PHYS 2425) MWF 9:00 AM - 9:50 AM
+SPANISH 1 (SPAN 1411) TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 PHYS2425 @ ?
+TR 11:00-12:15 SPAN1411 @ ?
+=====
+## A title that ends in a number before its code, with tabs: in a table with commas
+Class,Code,Days,Time
+Physics 1,PHYS 2425,MWF,9:00 AM - 9:50 AM
+Spanish 1,SPAN 1411,TR,11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 PHYS2425 @ ?
+TR 11:00-12:15 SPAN1411 @ ?
+=====
+## The title over the time and the code under it
+PHYSICS 1
+MWF 9:00 AM - 9:50 AM
+PHYS 2425
+SPANISH 1
+TR 11:00 AM - 12:15 PM
+SPAN 1411
+-----
+MWF 9:00-9:50 PHYS2425 @ ?
+TR 11:00-12:15 SPAN1411 @ ?
+=====
+## The title over the time and the code under it: in a calendar
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:Physics 1 PHYS 2425
+DTSTART;TZID=America/Toronto:20260914T100000
+DTEND;TZID=America/Toronto:20260914T105000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:Spanish 1 SPAN 1411
+DTSTART;TZID=America/Toronto:20260915T130000
+DTEND;TZID=America/Toronto:20260915T135000
+RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261201T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+MW 10:00-10:50 PHYS2425
+TR 13:00-13:50 SPAN1411
+=====
+## A room with one digit before the code
+SCI 5 MATH 101 MWF 9:00 AM - 9:50 AM
+SCI 6 PHYS 110 TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A room with one digit before the code: under a day
+Monday
+9:00 - 9:50 SCI 5 MATH 101
+Tuesday
+11:00 - 12:15 SCI 6 PHYS 110
+-----
+M 9:00-9:50 MATH101 @ ?
+T 11:00-12:15 PHYS110 @ ?
+=====
+## A registrar's number with a dash before the code
+12-345 MATH 101 Calculus MWF 9:00 AM - 9:50 AM Hall 2
+23-456 PHYS 110 Mechanics TR 11:00 AM - 12:15 PM Hall 3
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A registrar's number with a dash before the code: with tabs
+12-345	MATH 101	Calculus	MWF	9:00 AM - 9:50 AM	Hall 2
+23-456	PHYS 110	Mechanics	TR	11:00 AM - 12:15 PM	Hall 3
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A registrar's number with a dash before the code: with lines between
+12-345 | MATH 101 | Calculus | MWF | 9:00 AM - 9:50 AM
+23-456 | PHYS 110 | Mechanics | TR | 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A registrar's number with a dash before the code: under the heads Class and Subject
+Class,Subject,Title,Days,Time
+12-345,MATH 101,Calculus,MWF,9:00 AM - 9:50 AM
+23-456,PHYS 110,Mechanics,TR,11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A registrar's number with a dash before the code: under the heads Code and Course
+Code	Course	Title	Days	Time
+12-345	MATH 101	Calculus	MWF	9:00 AM - 9:50 AM
+23-456	PHYS 110	Mechanics	TR	11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A registrar's number with a dash before the code: with a room under each time
+24-001 PHYS 2425 University Physics
+MWF 9:00 AM - 9:50 AM
+SCI 205
+24-002 SPAN 1411 Beginning Spanish
+TR 11:00 AM - 12:15 PM
+LIB 118
+-----
+MWF 9:00-9:50 PHYS2425 @ SCI 205
+TR 11:00-12:15 SPAN1411 @ LIB 118
+=====
+## A number with a dot before the code
+2.105 MATH 101 MWF 9:00 AM - 9:50 AM
+2.106 PHYS 110 TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A room with a dash before a subject nobody knows
+MWF 9:00 AM - 9:50 AM 26-100 KIN 216
+TR 11:00 AM - 12:15 PM 12-205 QRS 205
+-----
+MWF 9:00-9:50 KIN216 @ ?
+TR 11:00-12:15 QRS205 @ ?
+=====
+## The hours of a help room under the classes, dash
+MATH 101 Calculus
+MWF 9:00 AM - 9:50 AM
+PHYS 110 Mechanics
+TR 11:00 AM - 12:15 PM
+26-100 Tutoring Center open Monday 9:00 AM - 5:00 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## The hours of a library under the classes, dash
+MATH 101 Calculus
+MWF 9:00 AM - 9:50 AM
+PHYS 110 Mechanics
+TR 11:00 AM - 12:15 PM
+12-205 Physics Library open Monday 1:00 PM - 5:00 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## The hours of a help room under the classes, one digit
+MATH 101 Calculus
+MWF 9:00 AM - 9:50 AM
+PHYS 110 Mechanics
+TR 11:00 AM - 12:15 PM
+MATH 1A Help Room open Monday 1:00 PM - 5:00 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A calendar with hours in the titles
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:9.30 Gym
+DTSTART;TZID=America/Toronto:20260914T090000
+DTEND;TZID=America/Toronto:20260914T095000
+RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:18.30 Band practice
+DTSTART;TZID=America/Toronto:20260914T180000
+DTEND;TZID=America/Toronto:20260914T185000
+RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:3
+SUMMARY:10.15 Bus home
+DTSTART;TZID=America/Toronto:20260915T100000
+DTEND;TZID=America/Toronto:20260915T105000
+RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:4
+SUMMARY:Dinner (6.30)
+DTSTART;TZID=America/Toronto:20260915T170000
+DTEND;TZID=America/Toronto:20260915T175000
+RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:5
+SUMMARY:Gym - 7.30
+DTSTART;TZID=America/Toronto:20260916T070000
+DTEND;TZID=America/Toronto:20260916T075000
+RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:6
+SUMMARY:Meeting - 2.105
+DTSTART;TZID=America/Toronto:20260916T140000
+DTEND;TZID=America/Toronto:20260916T145000
+RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:7
+SUMMARY:Chess club (12-205)
+DTSTART;TZID=America/Toronto:20260917T160000
+DTEND;TZID=America/Toronto:20260917T165000
+RRULE:FREQ=WEEKLY;BYDAY=TH;UNTIL=20261201T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+-
+=====
+## A calendar with a number behind what is no class
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:SOCCER 2
+DTSTART;TZID=America/Toronto:20260914T170000
+DTEND;TZID=America/Toronto:20260914T175000
+RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:DORM 3
+DTSTART;TZID=America/Toronto:20260915T190000
+DTEND;TZID=America/Toronto:20260915T195000
+RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:3
+SUMMARY:LUNCH 2
+DTSTART;TZID=America/Toronto:20260916T120000
+DTEND;TZID=America/Toronto:20260916T125000
+RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:4
+SUMMARY:GAME 1
+DTSTART;TZID=America/Toronto:20260917T180000
+DTEND;TZID=America/Toronto:20260917T185000
+RRULE:FREQ=WEEKLY;BYDAY=TH;UNTIL=20261201T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+-
+=====
+## Hours and teams in a calendar beside a class
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:MATH 101 Lecture
+DTSTART;TZID=America/Toronto:20260914T100000
+DTEND;TZID=America/Toronto:20260914T105000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:SOCCER 2
+DTSTART;TZID=America/Toronto:20260915T170000
+DTEND;TZID=America/Toronto:20260915T175000
+RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:3
+SUMMARY:9.30 Gym
+DTSTART;TZID=America/Toronto:20260918T090000
+DTEND;TZID=America/Toronto:20260918T095000
+RRULE:FREQ=WEEKLY;BYDAY=FR;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:4
+SUMMARY:Meeting - 2.105
+DTSTART;TZID=America/Toronto:20260916T140000
+DTEND;TZID=America/Toronto:20260916T145000
+RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20261201T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+MW 10:00-10:50 MATH101

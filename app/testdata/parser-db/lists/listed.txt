@@ -1617,3 +1617,35 @@ TR 1:00 PM - 2:15 PM
 -----
 MWF 9:00-9:50 Personal Health @ GYM 110
 TR 13:00-14:15 World History @ SCI 248
+=====
+## A word list called MATH151 beside a class with a dot
+word lists: MATH151 = MATH151, Calculus
+18.06 Linear Algebra
+MWF 9:00 AM - 9:50 AM
+2-190
+Calculus
+TR 11:00 AM - 12:15 PM
+4-370
+-----
+MWF 9:00-9:50 18.06 @ ?
+TR 11:00-12:15 MATH151 @ ?
+=====
+## A word list called MATH 151 Calculus beside a class with a dot
+word lists: MATH 151 Calculus = MATH 151 Calculus, Calculus
+18.06 Linear Algebra
+MWF 9:00 AM - 9:50 AM
+2-190
+Calculus
+TR 11:00 AM - 12:15 PM
+4-370
+-----
+MWF 9:00-9:50 18.06 @ ?
+TR 11:00-12:15 MATH 151 Calculus @ ?
+=====
+## Titles with a number before their codes, with word lists
+word lists: Physics = Physics, PHYS 2425; Spanish = Spanish, SPAN 1411
+PHYSICS 1 PHYS 2425 MWF 9:00 AM - 9:50 AM
+SPANISH 1 SPAN 1411 TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 PHYS2425 [Physics] @ ?
+TR 11:00-12:15 SPAN1411 [Spanish] @ ?
