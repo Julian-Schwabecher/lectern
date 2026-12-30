@@ -54,10 +54,11 @@ struct AccountParts {
     /// Which group of a new key has to be typed, of so many.
     var pickGroup: (Int) -> Int = { Int.random(in: 0..<$0) }
 
-    /// What a launch uses. Until the shelf is connected there are no accounts, whatever the file says. With it:
-    ///     let shelf = LecternShelf()
-    ///     return .with(shelf, delete: shelf.deleteEverywhere, exportInto: { folder in a LecternShelf whose `meetings` is this folder })
-    static var real: AccountParts { AccountParts(secrets: accountSecrets()) }
+    /// What a launch uses.
+    static var real: AccountParts {
+        let shelf = LecternShelf()
+        return .with(shelf, delete: { try shelf.deleteEverywhere($0) }, exportInto: { LecternShelf(.lectern(meetings: $0)) })
+    }
 
     static func with(_ shelf: AccountShelf, delete: @escaping @Sendable (AccountRef) throws -> Bool,
                      exportInto: @escaping @Sendable (URL) -> AccountShelf) -> AccountParts {
@@ -1368,6 +1369,20 @@ enum UItestAccount {
         thisMac()
     }
 
+    /// As a launch has it, with the lectures of this folder. Only the key is made up, and the Trash is a folder.
+    private static func connectDisk() {
+        var place = ShelfPlace.lectern()
+        place.trashItem = { item in
+            let trash = lecternSupportDir.appendingPathComponent("Trash")
+            try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: item, to: trash.appendingPathComponent(item.lastPathComponent))
+        }
+        let shelf = LecternShelf(place)
+        accountParts = .with(shelf, delete: { try shelf.deleteEverywhere($0) }, exportInto: { LecternShelf(.lectern(meetings: $0)) })
+        accountParts.newKey = { AccountStandIn.key(7) }
+        thisMac()
+    }
+
     /// `account <what>`: see app/testbed/README.md.
     static func step(_ arg: String) -> (String, String?) {
         let parts = arg.split(separator: " ", maxSplits: 1).map(String.init)
@@ -1376,6 +1391,7 @@ enum UItestAccount {
         switch what {
         case "start": AccountController.shared.start()
         case "real": connectReal()
+        case "real-disk": connectDisk()
         case "forget": AccountController.shared.forgetForTest()
         case "asked":
             let asked = world.change { let was = $0.log; $0.log = []; return was }.joined(separator: ", ")
