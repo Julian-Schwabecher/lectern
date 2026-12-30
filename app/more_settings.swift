@@ -37,7 +37,8 @@ final class MoreSettings: NSObject, NSTextFieldDelegate {
 
     private enum When { static let ids = ["soon", "plugged", "overnight"], titles = ["Soon after a recording", "Only when plugged in", "Overnight"] }
     private enum Times { static let ids = ["calendar", "later", "none"], titles = ["Calendar or timetable", "Not yet", "No classes"] }
-    private static let here = "This Mac", elsewhere = "Another machine"
+    private static let atNight = "Transcripts"      // the row an Intel Mac has where others choose when the draft is written
+    private static let here = intelMac ? "None" : "This Mac", elsewhere = "Another machine"
     private static let sleeps = "Don't wake it", wakes = "Wake it at 1:30", drafts = "Fast drafts only"
     private static let most = 8     // classes at a time
 
@@ -106,13 +107,14 @@ final class MoreSettings: NSObject, NSTextFieldDelegate {
         place.detachesHiddenViews = true
         let night = hstack([sleepPopup])
         night.detachesHiddenViews = true
-        add("Draft", to: transcription, IconTile("hare.fill", color: .systemTeal), whenPopup)
+        if intelMac { add(Self.atNight, to: transcription, IconTile("moon.fill", color: .systemTeal), valueLabel("At night")) }
+        else { add("Draft", to: transcription, IconTile("hare.fill", color: .systemTeal), whenPopup) }
         add("Accurate pass", to: transcription, IconTile("sparkles", color: .systemPurple), place)
         add("When this Mac is asleep", to: transcription, IconTile("alarm.fill", color: .systemIndigo), night)
         add("Sort recordings with Claude Haiku", to: claude, IconTile("tray.2.fill", color: .systemOrange), sortSwitch)
         add("Write study notes", to: claude, IconTile("note.text", color: .systemYellow), notesSwitch)
         about["Sort recordings with Claude Haiku"]?.stringValue = "When a recording's name and folder don't say its class, about 1,000 words of its transcript go to Claude to pick one. Without it, the timetable and the word lists sort on their own."
-        about["Write study notes"]?.stringValue = "After the accurate pass, the transcript goes to Claude Sonnet, which writes notes next to it."
+        about["Write study notes"]?.stringValue = "After the accurate pass\(intelMac ? ", which another machine has to do for an Intel Mac" : ""), the transcript goes to Claude Sonnet, which writes notes next to it."
         fillClasses()
         page.section("Transcription", transcription, footnote: transcriptionNote)
         page.section("Claude", claude, footnote: claudeNote)
@@ -184,7 +186,9 @@ final class MoreSettings: NSObject, NSTextFieldDelegate {
         put(about["Draft"], ["Within a few minutes of a recording landing, whenever this Mac is awake.",
                                        "The draft waits until this Mac is on power.",
                                        "Between 1:00 and 7:00, and only on power."][whenPopup.indexOfSelectedItem])
-        let store = cloudClients(), client = store.name(store.accurate), off = accurateModel(s) == "off"
+        if intelMac { put(about[Self.atNight], "An Intel Mac records by day and transcribes at night, \(Night.saved().hours), while it is awake and plugged in. A lecture's transcript is there the next morning.") }
+        // On an Intel Mac it is off because no other machine does it, and this is where one is named.
+        let store = cloudClients(), client = store.name(store.accurate), off = accurateModel(s) == "off" && !(intelMac && s.host.isEmpty)
         let host = off ? "" : s.host
         showHost(host, off: off, client: client)
         showSleep(s, host: host, off: off, client: client)
@@ -225,7 +229,7 @@ final class MoreSettings: NSObject, NSTextFieldDelegate {
         hostField.isHidden = off || !away
         hostPopup.selectItem(withTitle: away ? Self.elsewhere : Self.here)
         if hostTyped == nil, hostField.currentEditor() == nil, hostField.stringValue != host { hostField.stringValue = host }
-        let place = host.isEmpty ? "on this Mac" : "on \(host)"
+        let place = !host.isEmpty ? "on \(host)" : intelMac ? "off" : "on this Mac"
         let text: String
         if off {
             text = "\(client.map { "\($0) makes the accurate version" } ?? "The accurate pass is off"), so there is nothing to send to another machine."
@@ -239,6 +243,8 @@ final class MoreSettings: NSObject, NSTextFieldDelegate {
             text = away ? "\(client) makes the accurate version, so nothing is sent to \(host)." : "\(client) makes the accurate version, without another machine."
         } else if away {
             text = "The recording is copied to \(host) over SSH, and this Mac can sleep once it has been sent. The account, the key and the model on that machine are a one-time setup."
+        } else if intelMac {
+            text = "The transcript made at night is the only one. Another computer that you leave on can make a more accurate version, if it has an NVIDIA GPU."
         } else {
             text = "It runs on this Mac. Another computer that you leave on can do it instead, if it has an NVIDIA GPU."
         }
@@ -247,7 +253,7 @@ final class MoreSettings: NSObject, NSTextFieldDelegate {
 
     private func showSleep(_ s: Setup, host: String, off: Bool, client: String?) {
         let wakes = wakesNow(s), overnight = s.when == "overnight", plugged = s.when == "plugged" ? " and plugged in" : ""
-        let local = client == nil && host.isEmpty && !off   // the accurate version is made on this Mac, at night
+        let local = client == nil && host.isEmpty && !off && !intelMac   // the accurate version is made on this Mac, at night
         let password = " Waking it replaces any other scheduled wake, and macOS asks for your password."
         let kept = "Lectern keeps this Mac awake until the work is done, if it is plugged in. Leave the lid open to be sure."
         let titles = [Self.sleeps, Self.wakes] + (local ? [Self.drafts] : [])
@@ -260,7 +266,10 @@ final class MoreSettings: NSObject, NSTextFieldDelegate {
         let skips = local && s.overnight == "skip"
         sleepPopup.selectItem(withTitle: skips ? Self.drafts : wakes ? Self.wakes : Self.sleeps)
         var text: String
-        if !local && !overnight {
+        if intelMac {
+            text = wakes ? "This Mac wakes every night at 1:30 to transcribe. \(kept)"
+                : "A Mac that is asleep makes no transcripts. Leave it awake and plugged in at night, or let it wake at 1:30." + password
+        } else if !local && !overnight {
             if let client {
                 text = "\(client) makes the accurate version as soon as a draft is ready, by day too. The draft runs while this Mac is awake\(plugged). Nothing has to run overnight."
             } else if off {
@@ -320,7 +329,14 @@ final class MoreSettings: NSObject, NSTextFieldDelegate {
             hostOpen = false
             hostField.stringValue = host
             wakeProblem = ""
-            if host != load()?.host { save { $0.host = host }; return }
+            if host != load()?.host {
+                save {
+                    $0.host = host
+                    // The pass was off for want of a machine, so it gets that machine's model.
+                    if intelMac, $0.accurateModel == "off" { $0.accurateModel = loadModelCatalog().map { recommendedPair($0, host: host).accurate } ?? "cohere2" }
+                }
+                return
+            }
         }
         sync()
     }
@@ -596,5 +612,47 @@ extension MoreSettings {
         check("then the row says what came of it", more.drafted.isEmpty && says("Word lists from course files", "Physics: 12 words.") && more.addButton.isEnabled)
 
         try? lines.joined(separator: "\n").write(to: out.appendingPathComponent("more.txt"), atomically: true, encoding: .utf8)
+    }
+}
+
+extension MoreSettings {
+    /// The same card on an Intel Mac: more-intel.txt.
+    static func selftestIntel(_ out: URL) {
+        var saved = Setup(), asked: [String] = [], lines: [String] = []
+        saved.completed = true
+        saved.fastModel = "v2"
+        saved = onThisKindOfMac(saved)
+        saved.accurateModel = "off"
+        let more = MoreSettings(), page = PageView()
+        more.load = { saved }
+        more.apply = { change, _ in change(&saved); saved = normalizedSetup(saved); asked.append("save") }
+        more.readWake = { $0(saved.overnight == "wake") }
+        more.onWake = { on, done in asked.append(on ? "wake" : "don't wake"); done("") }
+        more.cloudClients = { .empty }
+        more.accurateModel = { $0.accurateModel }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 1120), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        page.scroll.frame = NSRect(x: 0, y: 0, width: 700, height: 1120)
+        window.contentView = page.scroll
+        more.build(in: page)
+        func check(_ name: String, _ ok: Bool) { lines.append("\(ok ? "ok" : "FAILED") \(name)\(ok ? "" : ": \(asked) \(more.about.mapValues(\.stringValue))")") }
+        func says(_ row: String, _ text: String) -> Bool { more.about[row]?.stringValue.contains(text) == true }
+        let sleep = "When this Mac is asleep", host = "Accurate pass"
+        check("when it transcribes is a statement, not a menu", more.whenPopup.superview == nil && more.about["Draft"] == nil && says(atNight, "transcribes at night, between"))
+        check("no pass on this Mac is offered", more.hostPopup.itemTitles == ["None", elsewhere] && more.hostPopup.titleOfSelectedItem == "None" && says(host, "is the only one"))
+        check("the wake is, and Fast drafts only is not", more.sleepPopup.itemTitles == [sleeps, wakes] && !more.sleepPopup.isHidden && says(sleep, "A Mac that is asleep makes no transcripts."))
+        more.sleepPopup.selectItem(withTitle: wakes)
+        more.pickSleep()
+        check("the wake is saved", asked == ["wake", "save"] && saved.overnight == "wake" && says(sleep, "wakes every night at 1:30"))
+        more.hostPopup.selectItem(withTitle: elsewhere)
+        more.pickHost()
+        more.hostField.stringValue = "lab@gpu"
+        more.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: more.hostField))
+        more.saveHost()
+        check("another machine gets a model for its pass", saved.host == "lab@gpu" && saved.accurateModel == "cohere2" && says(host, "copied to lab@gpu"))
+        more.hostPopup.selectItem(withTitle: "None")
+        more.pickHost()
+        check("and None ends it", saved.host == "" && saved.accurateModel == "off" && saved.when == "overnight" && says(host, "is the only one"))
+        try? lines.joined(separator: "\n").write(to: out.appendingPathComponent("more-intel.txt"), atomically: true, encoding: .utf8)
     }
 }

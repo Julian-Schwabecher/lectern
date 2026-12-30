@@ -46,7 +46,7 @@ func factoryResetSetup() -> Setup {
         s.accurateModel = rec.accurate
         s.modelLevel = rec.level
     }
-    return s
+    return onThisKindOfMac(s)
 }
 
 /// Advanced knobs live on the agents until they are removed. A default setup leaves those keys as they were.
@@ -54,7 +54,7 @@ func resetLecternAgentsToDefaults() {
     let pipelineKeys = advancedKnobs.filter { !$0.watchdog }.map(\.key)
     let watchdogKeys = advancedKnobs.filter(\.watchdog).map(\.key)
     _ = patchLaunchAgent("meeting-transcriber",
-                         updates: ["CLASSIFIER": "rules", "NOTES": "0", "ONLY_ON_AC": "0", "TRANSCRIBE_WHEN": "soon"],
+                         updates: ["CLASSIFIER": "rules", "NOTES": "0", "ONLY_ON_AC": intelMac ? "1" : "0", "TRANSCRIBE_WHEN": intelMac ? "overnight" : "soon"],
                          removing: pipelineKeys, inbox: nil)
     _ = patchLaunchAgent("meeting-transcriber.nightly",
                          updates: ["CLASSIFIER": "rules", "NOTES": "0", "ACCURATE_HOST": "", "NIGHT_START": "1", "NIGHT_END": "7"],
@@ -205,7 +205,7 @@ func runFactoryResetSelftest(_ out: URL) {
     flag("word list stays", fm.fileExists(atPath: vocab.path))
     flag("classifier rules", launchAgentEnv("meeting-transcriber", "CLASSIFIER") == "rules")
     flag("notes off", launchAgentEnv("meeting-transcriber", "NOTES") == "0")
-    flag("transcribe soon", launchAgentEnv("meeting-transcriber", "TRANSCRIBE_WHEN") == "soon")
+    flag("transcribe soon", launchAgentEnv("meeting-transcriber", "TRANSCRIBE_WHEN") == (intelMac ? "overnight" : "soon"))
     flag("settle default", launchAgentEnv("meeting-transcriber", "SETTLE_SECONDS").isEmpty)
     flag("host empty", launchAgentEnv("meeting-transcriber.nightly", "ACCURATE_HOST").isEmpty)
     flag("night default", launchAgentEnv("meeting-transcriber.nightly", "NIGHT_START") == "1"

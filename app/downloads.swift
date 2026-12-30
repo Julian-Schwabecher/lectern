@@ -6,7 +6,7 @@ import Cocoa
 import IOKit.ps
 import Network
 
-/// The models this Mac should have.
+/// The models this Mac should have. An Intel Mac needs only the first two steps.
 struct DownloadPlan: Equatable {
     var fast = ""
     var accurate = "off"
@@ -14,7 +14,7 @@ struct DownloadPlan: Equatable {
     /// The last step to take. Before the models are chosen that is the tools.
     var upTo = DownloadStep.overnight
     /// The overnight pass runs on this Mac, so it needs its tools and its model here.
-    var overnightHere: Bool { upTo == .overnight && accurate != "off" && host.isEmpty }
+    var overnightHere: Bool { upTo == .overnight && accurate != "off" && host.isEmpty && !intelMac }
 }
 
 enum DownloadStep: Int, CaseIterable {
@@ -41,7 +41,7 @@ struct DownloadPart: Equatable {
 private let megabyte: Int64 = 1_000_000
 /// Measured downloads that are not in the model catalogue: Python with ffmpeg and ffprobe, the
 /// speaker labels, mlx-audio with what it needs (615 MB once installed), and the lecture namer.
-private let toolsSize = 80 * megabyte, speakersSize = 36 * megabyte
+private let toolsSize = (intelMac ? 95 : 80) * megabyte, speakersSize = 36 * megabyte
 private let overnightToolsSize = 106 * megabyte, namerSize = 351 * megabyte
 private let overnightToolsInstalled = 750 * megabyte
 /// What a download leaves free: four hours of recording, which is about 0.4 GB an hour until it is saved.
@@ -190,7 +190,7 @@ private func downloadCommand(_ step: DownloadStep, _ plan: DownloadPlan, naming:
             + (naming && step == .overnight && plan.overnightHere ? ["--namer"] : [])
         e["MODEL_CATALOG"] = modelCatalogURL().path
         e["MODEL_CONFIG"] = modelChoiceURL().path
-        e["FLUIDAUDIO_BIN"] = fluidBinary()
+        if !intelMac { e["FLUIDAUDIO_BIN"] = fluidBinary() }
         e["VENV_PYTHON"] = venvPython()
         e["DIARIZER"] = currentDiarizer()
         e["ACCURATE_HOST"] = plan.host
@@ -305,7 +305,7 @@ final class Downloads {
         if !toolsReady() { return .tools }
         if plan.upTo == .tools { return nil }
         if !done.contains(.draft) { return .draft }
-        if plan.upTo == .draft { return nil }
+        if plan.upTo == .draft || intelMac { return nil }   // an Intel Mac has no pass after that one
         if plan.overnightHere, !overnightToolsReady() { return .overnightTools }
         return done.contains(.overnight) ? nil : .overnight
     }

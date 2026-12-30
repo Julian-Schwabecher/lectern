@@ -386,6 +386,12 @@ final class RecordConsole: NSObject {
         }
         let deck = owner.recordingSlides()
         slides.stringValue = deck.isEmpty ? "No slides added. A PDF or PowerPoint helps with names and formulas." : deck
+        if intelMac {
+            draftHead.stringValue = "Transcript"
+            draft.stringValue = "Made at night on this Mac: \(Night.saved().when())."
+            draft.textColor = .secondaryLabelColor
+            return
+        }
         draftHead.stringValue = now.drafted > 0 ? "Live transcript, up to \(clockStamp(now.drafted))" : "Live transcript"
         draft.stringValue = !now.words.isEmpty ? now.words
             : now.drafting ? "The first words show up here after about two minutes." : "No live transcript this time. The recording is transcribed later."
@@ -458,7 +464,7 @@ final class TodayPage: NSObject {
         let left = owner.unsaved()
         let key = [running, left.map { "\($0)" }.joined(), "\(Calendar.current.startOfDay(for: Date()))", owner.live().message, s.health.joined(), s.failed.map(\.name).joined(), "\(s.inbox) \(missed.count) \(owner.classNames())",
                    zip(slots, states).map { "\($0)\($1.key)" }.joined(), next.map { "\($0)" } ?? "",
-                   s.currentJobs.map { "\($0.name)\($0.stage)\($0.detail)" }.joined(), "\(s.fastRunning)\(s.accurateRunning)\(owner.accurateRunning())",
+                   s.currentJobs.map { "\($0.name)\($0.stage)\($0.detail)" }.joined(), nightWaits(s), "\(s.fastRunning)\(s.accurateRunning)\(owner.accurateRunning())",
                    s.lectures.prefix(4).map { "\($0.json.path)\($0.title)\($0.isFinal)" }.joined(),
                    "\(owner.calendarRefused()) \(owner.hasUpload()) \(StatusWindow.reminderTime())"].joined(separator: "\n")
         console.sync()
@@ -534,9 +540,14 @@ final class TodayPage: NSObject {
             card.add(clickableRow(statusRow(jobDisplayName(job.name), step + (stage.isEmpty ? "Processing" : stage) + (job.detail.isEmpty ? "" : " · \(job.detail)"),
                                             busy: true), click: open), separatorInset: 44, minHeight: 46)
         } else if s.fastRunning {
-            card.add(clickableRow(statusRow("Drafting transcript", "The draft pass is running.", busy: true), click: open), separatorInset: 44, minHeight: 46)
+            card.add(clickableRow(statusRow(intelMac ? "Transcribing" : "Drafting transcript", intelMac ? "Tonight's recordings, one after the other." : "The draft pass is running.", busy: true), click: open), separatorInset: 44, minHeight: 46)
         } else if s.accurateRunning || owner.accurateRunning() {
             card.add(clickableRow(statusRow("Accurate pass", "Listening to the recordings again.", busy: true), click: open), separatorInset: 44, minHeight: 46)
+        }
+        let waits = nightWaits(s)
+        if !waits.isEmpty {
+            card.add(clickableRow(formRow(s.inbox == 1 ? "1 recording waits for the night" : "\(s.inbox) recordings wait for the night", subtitle: waits,
+                                          icon: IconTile("moon.fill", color: .systemIndigo)), click: open), separatorInset: 48, minHeight: 48)
         }
         if !s.failed.isEmpty {
             card.add(clickableRow(statusRow(s.failed.count == 1 ? "1 recording failed" : "\(s.failed.count) recordings failed",
@@ -545,6 +556,11 @@ final class TodayPage: NSObject {
         let message = owner.live().message
         if owner.live().recording.isEmpty, !message.isEmpty { card.add(owner.messageLine(message), separatorInset: 14, minHeight: 36) }
         return card.isEmpty ? nil : card
+    }
+
+    /// When an Intel Mac gets to what is in the Inbox, or "" while it works on it and when there is nothing.
+    private func nightWaits(_ s: PipelineStatus) -> String {
+        intelMac && s.inbox > 0 && s.currentJob == nil && !s.fastRunning ? capitalized(Night.saved().when()) : ""
     }
 
     private func statusRow(_ title: String, _ detail: String, busy: Bool) -> NSView {
@@ -622,7 +638,7 @@ final class TodayPage: NSObject {
                 trailing = lecture.isFinal ? nil : TranscriptBadge(final: false)
                 click = { [weak self] in self?.owner.openLecture(lecture.json) }
             } else {
-                trailing = label("Recorded, not transcribed yet", size: 12, color: .secondaryLabelColor)
+                trailing = label(intelMac ? "Transcribed tonight" : "Recorded, not transcribed yet", size: 12, color: .secondaryLabelColor)
             }
         case .failed(let file):
             about = [about, "Transcribing it failed"].filter { !$0.isEmpty }.joined(separator: " · ")
