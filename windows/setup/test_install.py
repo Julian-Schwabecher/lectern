@@ -51,8 +51,8 @@ def setup(exe: Path, log: Path) -> int:
 def uninstall(log: Path, *more: str) -> int:
     """The uninstaller goes on for a moment in a copy of itself."""
     code = run(APP / "unins000.exe", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={log}", *more).returncode
-    for _ in range(60):
-        if code or not (APP / "unins000.exe").exists():
+    for _ in range(120):   # its own file goes first, and Lectern's Python after that
+        if code or not (APP / "unins000.exe").exists() and log.exists() and "Log closed." in log.read_text("utf-8", "replace"):
             break
         time.sleep(0.5)
     time.sleep(1)
