@@ -247,7 +247,7 @@ func assignedLectureSlots(_ items: [[String: Any]], picks: [LecturePick], classe
               let pick = wanted.first(where: { $0.eventId == series }),
               let startText = (e["start"] as? [String: Any])?["dateTime"] as? String,
               let start = iso.date(from: startText) else { continue }
-        let course = classes.first(where: { $0.value == pick.className })?.key ?? pick.className
+        let course = classes.filter { $0.value == pick.className && isCourseCode($0.key) && !$0.key.contains(" ") }.keys.min() ?? pick.className
         let room = ((e["location"] as? String) ?? "").trimmingCharacters(in: .whitespaces)
         let end = ((e["end"] as? [String: Any])?["dateTime"] as? String).flatMap { iso.date(from: $0) }
         out.append(ClassSlot(start: start, course: course, kind: pick.kind, room: room, className: pick.className, end: end))

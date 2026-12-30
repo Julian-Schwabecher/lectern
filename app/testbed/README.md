@@ -118,6 +118,7 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `fill Time = 14:00` | What the field or menu with this name gets in the next dialog, before its button is pressed. |
 | `sees text`, `refute text`, `until 5 text` | The page, sheet or window in front says this, or will within 5 seconds; `refute`: no window does. The sidebar does not count: it says the same beside every page. |
 | `open-window` | Opens the window as a click on the Dock icon does, still out of sight. It then keeps itself up to date and shows the draft card. With `LECTERN_TEST_COVERED=1`, or a file that says `covered`, it lies behind another window: the timers wait until the file says something else. |
+| `timetable` | Reads the classes that were kept, which a test copy otherwise leaves alone. |
 | `refresh` | What the window does every 15 seconds while it is open. |
 | `remind`, `remind Record` | Asks about the class that is on, if it is time to, and presses a button of the banner. |
 | `menu`, `menu Deadline` | The menu of the menu bar item, and picks a line of it. |

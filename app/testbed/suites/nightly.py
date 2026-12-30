@@ -1265,6 +1265,20 @@ for name, other, minutes, wpm, dropped in (
         same(len(box.calls("osascript")), int(drop != new), "notifications about poor audio")
 
 
+@case("nightly", "two-lectures-a-day-of-a-number-code")
+def two_lectures_number_code(box: Box):
+    "Two lectures of 18.06 on one day are not two recordings of one: the 18.06 in their names is no hour, and both stay in the course folder."
+    school = box.home / "School/18.06/Lectures"
+    school.mkdir(parents=True)
+    box.write("meetings/Vocab/18.06.txt", "@match: 18.06\n@folder: ~/School/18.06/Lectures\neigenvalue\n")
+    said = {"rating": "good", "words_per_min": 100, "draft_share": 0.0, "why": ""}
+    both = [accurate(box, f"2026-11-04 18.06 0{n}", "18.06", duration=3000, quality=said) for n in (4, 5)]
+    box.pipeline("--publish-all")
+    box.python("import transcribe_meetings as t\nout(t.pick_alternates(Path(sys.argv[1])))", both[1])
+    same([load_json(j).get("alternate_of") for j in both], [None, None], "alternates")
+    same(box.files(school), sorted(f for j in both for f in family(j.stem, ".md", ".json", ".srt")), "the course folder")
+
+
 for name, known_copy in (("", True), ("-from-an-older-lectern", False)):
     @case("nightly", f"corrected-in-the-course-folder{name}", args=(known_copy,))
     def corrected_copy(box: Box, known_copy: bool):

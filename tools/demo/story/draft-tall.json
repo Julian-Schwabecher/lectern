@@ -1,0 +1,39 @@
+{
+  "width": 1440,
+  "height": 1440,
+  "unit": 0.75,
+  "bare": true,
+  "flat": true,
+  "drift": 0,
+  "crf": 23,
+  "whole": 60,
+  "shots": [
+    {
+      "take": "record",
+      "from": "stop+0.4",
+      "to": "stop+2.25",
+      "camera": [
+        [
+          "0",
+          "392 40 660"
+        ]
+      ]
+    },
+    {
+      "take": "record",
+      "from": "draft-0.6",
+      "to": "open+0.75",
+      "fade": 0.3,
+      "camera": [
+        [
+          "0",
+          "392 40 660"
+        ],
+        [
+          "+0.55",
+          "392 100 640"
+        ]
+      ]
+    }
+  ]
+}

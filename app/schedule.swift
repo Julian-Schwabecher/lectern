@@ -47,7 +47,7 @@ func weeklyKey(_ s: ClassSlot) -> String {
 }
 
 private func plainName(_ name: String) -> String { plainCourseCode(name.uppercased().filter { !$0.isWhitespace }) }
-private func isAnyCode(_ name: String) -> Bool { isCourseCode(name) || isLongCourseCode(name) }
+private func isAnyCode(_ name: String) -> Bool { isCourseCode(name) || isLongCourseCode(name) || isOtherCode(name) }
 
 /// A lecture as the class that the timetable has under its code, or under its name when it has none. "PHYS 110 Physics" is the Physics whose word list has
 /// no code, and so is a "PHYS110" that someone types.
@@ -4518,7 +4518,8 @@ func scheduleAnchor(_ now: Date, start firstDay: Date?) -> Date {
 /// A weekly grid in a picture, as lines. They are the same for every start, and a large picture takes seconds.
 private func gridText(_ boxes: [OcrBox], _ image: CGImage?, _ classes: [String: String]) -> String? {
     guard !boxes.isEmpty, let lines = timetableLines(boxes, image: image) else { return nil }
-    return fillMissingCourses(lines, classes: classes).joined(separator: "\n")
+    guard let lent = standIns(UploadedText(plain: lines.joined(separator: "\n"), calendar: nil), from: Date(), nicknames: [], classes: classes) else { return fillMissingCourses(lines, classes: classes).joined(separator: "\n") }
+    return lent.returned(fillMissingCourses(lines.map { lent.lent($0) }, classes: lent.lent(classes)).joined(separator: "\n"))
 }
 
 /// The text of a timetable, with what is the same in it for all weeks. A term is read two weeks at a time, and a calendar can have hundreds of events.
@@ -4527,6 +4528,7 @@ struct UploadedText {
     let plain: String
     /// nil when it is not a calendar.
     let calendar: [CalendarEvent]?
+    fileprivate let kept = KeptCodes()
 
     init(_ text: String) {
         var plain = normalizeSchedule(text)
@@ -4537,6 +4539,850 @@ struct UploadedText {
         self.plain = plain
         calendar = plain.contains("BEGIN:VEVENT") ? calendarEvents(plain) : nil
     }
+
+    fileprivate init(plain: String, calendar: [CalendarEvent]?) {
+        self.plain = plain
+        self.calendar = calendar
+    }
+}
+
+// ---------------------------------------------------------------- codes of another shape
+
+// "MATH 1A", "18.06" and "15-112" are read by lending them a usual code: where a timetable has one, "MATH 151" stands in its place while the timetable is read, and what is
+// found gets its own code back. A timetable without such a code never comes here.
+
+/// A code of another shape, and where it stands.
+private struct Spot { var line: Int; var range: NSRange; var code: String; var isInPlace = true }
+
+/// Subjects of six letters and more, and a few short ones, that have classes with one digit: "PHYSICS 7A".
+private let longSubjects = Set("""
+    PHYSICS HISTORY ENGLISH FRENCH SPANISH GERMAN ITALIAN CHINESE JAPANESE KOREAN RUSSIAN ARABIC HEBREW LATIN GREEK COMPSCI BIOLOGY MUSIC DANCE THEATER ANTHRO \
+    ASTRON PHILOS POLSCI POLISCI LINGUIS RHETOR CLASSICS SOCIOL ARTHIST SLAVIC INTEGBI MCELLBI MATSCI INDENG ELENG CIVENG MECENG BIOENG PLANTBI NUCENG ETHSTD \
+    AFRICAM LEGALST MEDIAST LIFESCI HUMBIO SYMSYS EE ME CEE LIGN COGS BILD PSTAT
+    """.split(separator: " ").map(String.init))
+/// Words before one digit that are no subject, besides those before a longer number: "PART 2", "LT 1", "ZOOM 1".
+private let countedWords: Set<String> = ["PART", "PAGE", "PHASE", "STAGE", "STEP", "TEST", "EXAM", "QUIZ", "CALC", "DAY", "DAYS", "WEEKS", "MODULE", "TOPIC", "ZOOM", "DOOR", "GRADE", "TRACK", "LOT", "BAY",
+                                         "ZONE", "WING", "PIER", "BUS", "ROUTE", "LINE", "SHIFT", "TEAM", "CLUB", "POOL", "STUDIO", "CLASS", "GRP", "GR", "SET", "CH", "VOL", "NO", "NR", "LT", "LH", "LR", "AUD",
+                                         "SR", "CR", "BOX", "LAB", "LABS", "DIS", "REC", "DISC", "OPT", "OPTION", "AREA", "REQ", "PRIORITY", "RANK", "AM", "PM", "AT", "IN", "TO", "OF", "OR", "AND", "THE", "FOR",
+                                         "CREDIT", "UNITS", "ROW", "SEAT", "FL", "BLK", "PERIOD", "PER", "SESSION", "CYCLE", "WK", "TBA", "TBD", "NOTE", "ITEM", "VERSION", "COHORT", "STREAM", "SCHOOL"]
+
+private func isKnownSubject(_ letters: String) -> Bool { subjects.contains(letters) || longSubjects.contains(letters) }
+
+/// "WEEK 1", "HALL 1A", "LEC 1" and "MWF 9" are no classes.
+private func isCounted(_ letters: String) -> Bool {
+    countedWords.contains(letters) || placeWords.contains(letters) || sectionWords.contains(letters) || monthWords.contains(letters) || dayWords.contains(letters) || longWords.contains(letters)
+        || weekdayToken(letters) != nil || isTerm(letters, "26") || has(letters, "^(?:MO|TU|WE|TH|FR|SA|SU|[MTWRF])+$")
+}
+
+/// What stands right behind a number that is an hour, a number of credits or one of several: "9 - 9:50 AM", "3 units", "1 of 2".
+private func isAmount(_ after: String) -> Bool {
+    if has(after, #"(?i)^(?:\s?[ap]\.?m\b|\s?-?\s?(?:credits?|cr|units?|hours?|hrs?|pts|points|seats?|students?|gpa)\b|\s?(?:of|/)\s?\d|\s?(?:%|°))"#) { return true }
+    // "MATH 1 - 9:00 AM - 9:50 AM" has its whole time behind the dash.
+    guard let range = firstMatch(#"(?i)^\s?(?:-|to)\s?((?!0)\d{1,2}(?:[:.]\d\d|\s?[ap]\.?m\b|(?![\w-])).*)"#, after) else { return false }
+    return endTime(in: range[1]) == nil
+}
+
+/// The codes with one digit on a line: "MATH 1A", "CHEM 1AL", "MATH1", "Math 1A". Their number can be in the next column, and a section behind a dot.
+private func oneDigitCodes(in line: String) -> [(range: NSRange, code: String)] {
+    guard let re = regex(#"(?<![\w&./:-])([A-Z]{2,8}|[A-Z][a-z]{2,7})(?: ?|-|(?:\t| +)(?=\d[A-Z]))([1-9](?!AM\b|PM\b|ST\b|ND\b|RD\b|TH\b)[A-Z]{0,2})(?![\w'’]|/\d|(?<![A-Z])\.\d|:\d(?!\d\d\b)|,\d(?![\d:/-]))"#) else { return [] }
+    let ns = line as NSString
+    return re.matches(in: line, range: NSRange(location: 0, length: ns.length)).compactMap { m in
+        let word = ns.substring(with: m.range(at: 1)), letters = word.uppercased()
+        guard word == letters || isKnownSubject(letters), !isCounted(letters), !isAmount(ns.substring(from: NSMaxRange(m.range))) else { return nil }
+        return (m.range, letters + ns.substring(with: m.range(at: 2)))
+    }
+}
+
+/// The codes with a dot on a line, "18.06", "21M.301" and "6.S081", and what else is written that way and is no hour, date or number of credits.
+private func dottedCodes(in line: String) -> [(range: NSRange, code: String)] {
+    numbers(#"(?<![\w.:/$€£#-])[1-9]\d?[A-Z]{0,3}\.(?:\d{2,4}|[A-Z]{1,2}\d{2,3})[A-Z]{0,2}(?![\w%]|[./]\d|:\d(?!\d\d\b))"#, in: line)
+}
+
+/// The codes with a dash, "15-112". A section can stand behind one, "15-112-01", and its twin, "15-213/15-513". "412-555-0142" is a phone number.
+private func dashedCodes(in line: String) -> [(range: NSRange, code: String)] {
+    numbers(#"(?<![\w.:/$€£#-])\d{2}-\d{3}[A-Z]?(?:/\d{2}-\d{3}[A-Z]?)?(?![\w%]|-\d{3}|[./]\d|:\d(?!\d\d\b))"#, in: line)
+}
+
+private func numbers(_ pattern: String, in line: String) -> [(range: NSRange, code: String)] {
+    guard let re = regex(pattern) else { return [] }
+    let ns = line as NSString
+    return re.matches(in: line, range: NSRange(location: 0, length: ns.length)).map(\.range).filter {
+        !isAmount(ns.substring(from: NSMaxRange($0))) && !has(ns.substring(to: $0.location), #"(?i)(?<!\d)\d{1,2}\s?(?:[ap]\.?m\.?)?\s?(?:-|to)\s?$"#)
+    }.map { ($0, String(ns.substring(with: $0).prefix { $0 != "/" })) }
+}
+
+/// All codes of other shapes on a line.
+private func otherCodes(in line: String) -> [(range: NSRange, code: String)] { oneDigitCodes(in: line) + dottedCodes(in: line) + dashedCodes(in: line) }
+
+/// For a line read from a picture.
+func hasOtherCode(_ line: String) -> Bool { !otherCodes(in: line).isEmpty }
+
+/// The lines of a timetable, and what they say about a code of another shape on one of them.
+private struct CodePage {
+    var lines: [String]                 // without the codes in question
+    var spots: [Spot] = []              // those that stand where a class does
+    var others: [Spot] = []             // and the rest, with no usual code of a known subject before them
+    var times: [Bool], days: [Bool]
+    var usual: [CourseCode?] = []       // the usual codes that stand where a class does
+    var isUnderDays: [Bool]             // a row of a grid with the days over its columns
+    var isDated: [Bool]                 // a day or a date
+    var from = 0                        // the first line under the head of the page
+    var isTimesFirst = false, isByName = false, hasTimeEach = false     // see `settle`
+
+    init(_ text: [String], _ find: (String) -> [(range: NSRange, code: String)]) {
+        let found = text.map(find)
+        lines = zip(text, found).map { blanked($0, $1.map(\.range)) }
+        times = lines.map { clockSpan(in: $0) != nil }
+        days = lines.map { !weekdaySpans($0).isEmpty }
+        isDated = zip(lines, days).map { $1 || has($0, "(?i)" + writtenDate) }
+        let heads = columnNames(lines)
+        isUnderDays = heads.map { $0.filter { weekdayToken($0) != nil }.count > 1 }
+        usual = lines.enumerated().map { i, line in
+            courseCode(in: line, classes: [:]).flatMap { isPlaceOfClass($0.range, in: line, under: heads[i]) ? $0 : nil }
+        }
+        for (i, codes) in found.enumerated() {
+            for one in codes {
+                let before = usual[i].flatMap { $0.range.location < one.range.location ? $0 : nil }
+                if before == nil, isPlaceOfClass(one.range, in: lines[i], under: heads[i]) { spots.append(Spot(line: i, range: one.range, code: one.code)) }
+                else if before.map({ !isKnownSubject(subject(of: $0.code)) }) ?? (heads[i].isEmpty && courseCode(in: (lines[i] as NSString).substring(to: one.range.location), classes: [:]) == nil) {
+                    others.append(Spot(line: i, range: one.range, code: one.code, isInPlace: false))
+                }
+            }
+        }
+        let first = lines.indices.first { times[$0] || hasClass($0) } ?? lines.count
+        from = (lines[..<first].lastIndex { has($0, frameLine) || weekdayHeading($0) != nil } ?? -1) + 1
+        settle()
+    }
+
+    /// What the whole timetable says, once for the numbers that it has now.
+    mutating func settle() {
+        isTimesFirst = areTimesFirst
+        isByName = areNamesFirst
+        hasTimeEach = isTimeUnderEach
+    }
+
+    func isBlank(_ i: Int) -> Bool { !has(lines[i], #"\w"#) }
+    func hasSpot(_ i: Int) -> Bool { spots.contains { $0.line == i } }
+    /// A class of a subject this knows, or a code of another shape.
+    func hasClass(_ i: Int) -> Bool { hasSpot(i) || usual[i].map { isKnownSubject(subject(of: $0.code)) } == true }
+    /// Words that could be the name of a class: no code, day, time or place.
+    func isName(_ i: Int) -> Bool {
+        !hasSpot(i) && usual[i] == nil && has(replace(meetingWords, in: scrub(lines[i])), "[A-Za-z]{3}") && !has(lines[i], frameLine) && !isOnlyPlace(lines[i])
+    }
+}
+
+/// For each line of a table the names of its columns, from the last line over it that has nothing else.
+private func columnNames(_ lines: [String]) -> [[String]] {
+    var names: [String] = []
+    return lines.map { line in
+        let cells = tableCells(line)
+        guard cells.count > 2 else { return [] }
+        if !has(line, #"\d"#), cells.filter({ has($0, columnName) || weekdayToken($0) != nil }).count * 2 > cells.count { names = cells; return [] }
+        return names.count == cells.count || cells.count > names.count / 2 && line.contains("\t") ? names : []
+    }
+}
+
+private func tableCells(_ line: String) -> [String] {
+    let mark: Character = line.contains("\t") ? "\t" : line.contains("|") ? "|" : ","
+    var cells = [""], isQuoted = false
+    for c in line {
+        if c == "\"" { isQuoted.toggle() } else if c == mark, !isQuoted { cells.append("") } else { cells[cells.count - 1].append(c) }
+    }
+    return cells
+}
+
+/// Whether what stands here can name the class: it is first on its line, behind a day, a time or "Course:", or in the column of the classes.
+private func isPlaceOfClass(_ range: NSRange, in line: String, under names: [String]) -> Bool {
+    let before = (line as NSString).substring(to: range.location), column = tableCells(before).count - 1
+    if column < names.count {
+        let name = names[column].trimmingCharacters(in: .whitespaces)
+        if weekdayToken(name) != nil || has(name, #"(?i)^\W*(?:course|module|subject|catalog|paper)\b(?!.*(?:title|section|credits?|units?))|\bnumber & section\b|^\W*(?:class|code|title|name|summary|event|what)\W*$"#) { return true }
+        if has(name, #"\w"#) { return false }
+    }
+    if has(before, roomLabel) || has(before, #"(?i)\b(?:section|sect?|crn)\b\.?\s*[:#]?\s*$"#) { return false }
+    if has(before, courseLabel) { return true }
+    if !has(replace(wordsBefore, in: scrub(before)), "[A-Za-z]{2}") { return true }
+    // "Calculus (MATH 1A)", "Calculus - MATH 1A"
+    return has(before, #"[A-Za-z]{3}.*(?:[(\[]| - )$"#) && clockSpan(in: before) == nil && !isOnlyPlace(before)
+}
+
+extension CodePage {
+    /// A title or a section stands behind the code on its line.
+    func isTitled(_ spot: Spot) -> Bool {
+        let before = (lines[spot.line] as NSString).substring(to: spot.range.location)
+        return has(before, #"[A-Za-z]{3}.*[(\[-]\s*$"#) || isTitledBehind(spot)
+    }
+    func isTitledBehind(_ spot: Spot) -> Bool {
+        let after = (lines[spot.line] as NSString).substring(from: NSMaxRange(spot.range))
+        if has(after, sectionAfter) { return true }
+        return has(scrub(after), "[A-Za-z]{3}") && !isOnlyPlace(after) && !has(after, #"(?i)^\W*(?:or|and|required|recommended|prereq\w*)\b"#)
+    }
+
+    /// The line with the time of this code: its own, or the first one under it before the next class.
+    func timeUnder(_ spot: Spot) -> Int? {
+        if times[spot.line] { return spot.line }
+        for i in lines.indices.dropFirst(spot.line + 1) { if hasClass(i) { return nil } else if times[i] { return i } }
+        return nil
+    }
+    /// The last time over it, when no class stands between them.
+    func timeOver(_ spot: Spot) -> Int? {
+        for i in lines[..<spot.line].indices.reversed() { if hasClass(i) { return nil } else if times[i] { return i } }
+        return nil
+    }
+    /// Another class, or a name, stands over it in the same group: under the last time, or under the head of the page.
+    func isSecond(_ spot: Spot, orName: Bool = false) -> Bool {
+        for i in lines[..<spot.line].indices.reversed() where i >= from {
+            if times[i] || weekdayHeading(lines[i]) != nil { return false }
+            if usual[i] != nil && !isRoom(i) || hasSpot(i) || orName && isName(i) { return true }
+        }
+        return false
+    }
+
+    /// "SCI 205" and "Reed 104" right under a time, where the codes stand over theirs.
+    func isRoom(_ i: Int) -> Bool {
+        guard !hasClass(i), !isTimesFirst, let over = lines[..<i].indices.last(where: { !isBlank($0) }) else { return false }
+        return times[over] || days[over]
+    }
+    /// The code is first on its line, and its time stands behind it there.
+    func isBeforeTime(_ spot: Spot) -> Bool {
+        clockSpan(in: lines[spot.line]).map { $0.range.location > spot.range.location } == true && !has((lines[spot.line] as NSString).substring(to: spot.range.location), "[A-Za-z]")
+    }
+
+    /// The times stand over their classes, and nothing but a room is under the last one of those.
+    private var areTimesFirst: Bool {
+        guard let time = times.firstIndex(of: true), spots.contains(where: { timeUnder($0) == nil }) else { return false }
+        return !lines[...time].indices.contains { hasSpot($0) || usual[$0] != nil }
+    }
+    /// The classes go by their names, so what stands under a time is its room. "Alex Doe" over the first time only is whose timetable it is.
+    private var areNamesFirst: Bool {
+        guard isTimesFirst, let time = times.firstIndex(of: true), (from...max(from, time)).contains(where: isName) else { return false }
+        let all = lines.indices.filter { times[$0] }
+        return zip(all, all.dropFirst()).allSatisfy { ($0..<$1).contains(where: isName) || $0 + 1 == $1 }
+    }
+
+    /// The code names a class here, and is no room: "CHEM 5" can be one under or behind a time.
+    func isClass(_ spot: Spot) -> Bool {
+        if isTitled(spot) { return true }
+        if times[spot.line] {
+            let isBehind = clockSpan(in: lines[spot.line]).map { $0.range.location < spot.range.location } == true
+            return !isBehind || !isSecond(spot, orName: true)
+        }
+        if isTimesFirst {
+            let next = lines.indices.dropFirst(spot.line + 1).first { !isBlank($0) }
+            return !isByName && timeOver(spot) != nil && !isSecond(spot) && next.map { !hasClass($0) || times[$0] } != false
+        }
+        return timeUnder(spot) != nil && !isSecond(spot)
+    }
+
+    /// "Physics 1A" is the title behind or under "8.01", and beside usual codes "Chem 1A" is a room where it has neither a title nor its own line with the time.
+    func isWordOfOther(_ spot: Spot, of text: [String]) -> Bool {
+        let line = text[spot.line] as NSString
+        guard has(line.substring(with: spot.range), "^[A-Z][a-z]") else { return false }
+        func hasNumber(_ part: String) -> Bool { !(dottedCodes(in: part) + dashedCodes(in: part)).isEmpty }
+        let before = line.substring(to: spot.range.location)
+        if hasNumber(before) || !has(before, #"\w"#) && lines[..<spot.line].last(where: { has($0, #"\w"#) }).map({ hasNumber($0) && clockSpan(in: $0) == nil }) == true { return true }
+        return hasUsualClass && !isTitled(spot) && !times[spot.line]
+    }
+
+    /// "Physics 2A" under "PHYS 1100" is its title, and behind "Room:" a code is a room.
+    func isTitle(_ spot: Spot, of text: [String]) -> Bool {
+        let line = text[spot.line] as NSString
+        if has(line.substring(to: spot.range.location), roomLabel) { return true }
+        if has(line.substring(with: spot.range), "^[A-Z][a-z]") { return isSecond(spot) }
+        return lines[..<spot.line].indices.last { !isBlank($0) }.flatMap { usual[$0] }.map { $0.code.prefix(3) == spot.code.prefix(3) } == true && isSecond(spot)
+    }
+
+    /// It could be the room of the time right over it, "SCI 5": alone on its line, and other times have something under them.
+    func isUnderTime(_ spot: Spot) -> Bool {
+        guard !times[spot.line], !isTitled(spot), !isTimesFirst, let over = lines[..<spot.line].indices.last(where: { !isBlank($0) }), let last = lines.indices.last(where: { !isBlank($0) && !has(lines[$0], frameLine) }) else { return false }
+        return (times[over] || days[over]) && weekdayHeading(lines[over]) == nil && !times[last] && !days[last]
+    }
+}
+
+/// The classes of a timetable whose codes have one digit. "PWR 1", of a subject this doesn't know, needs a second class like it.
+private func oneDigitClasses(_ text: [String]) -> Set<String> {
+    guard text.contains(where: { !oneDigitCodes(in: $0).isEmpty }) else { return [] }
+    var page = CodePage(text, oneDigitCodes)
+    page.spots = page.spots.filter { !page.isWordOfOther($0, of: text) }
+    page.others = page.others.filter { !page.isWordOfOther($0, of: text) }
+    page.settle()
+    func isLettered(_ spot: Spot) -> Bool { has(spot.code, #"\d[A-Z]"#) }
+    func isKnown(_ spot: Spot) -> Bool { isKnownSubject(subject(of: spot.code)) }
+    /// "Math 1" is mostly the name of a class: as a code it begins a line that has the time too.
+    func isWord(_ spot: Spot) -> Bool { !isLettered(spot) && has((text[spot.line] as NSString).substring(with: spot.range), "^[A-Z][a-z]") }
+    /// "EWRT 1A Composition MW 1:30 PM" says all of a class in one line.
+    func isWhole(_ spot: Spot) -> Bool { isLettered(spot) && page.isTitled(spot) && page.isBeforeTime(spot) }
+    let classes = page.spots.filter(page.isClass)
+    // With a letter behind its digit a code of a known subject is hardly a room, and where it is one the rest tells it from a class, as "MATH 151".
+    let lettered = page.isByName ? [] : (page.spots + page.others).filter { isKnown($0) && isLettered($0) && !page.isTitle($0, of: text) }
+    let known = Set((classes.filter { isKnown($0) && !isWord($0) } + lettered + classes.filter { !isKnown($0) && isWhole($0) }).map(\.code))
+    let others = Set(classes.filter { isKnown($0) ? isWord($0) && page.isBeforeTime($0) : $0.code.count < 9 && !page.isUnderTime($0) && (page.timeUnder($0) ?? page.timeOver($0)) != nil }.map(\.code))
+    return known.union(others).count > 1 ? known.union(others) : known
+}
+
+/// "18.06" and "9.40" could be an hour or a day too, and "21M.301", "6.1010" and "2.75" could not.
+private func couldBeWhen(_ code: String) -> Bool {
+    guard let m = firstMatch(#"^(\d{1,2})\.(\d\d)$"#, code), let a = Int(m[1]), let b = Int(m[2]) else { return false }
+    return a < 24 && b < 60 || a < 32 && b < 13
+}
+
+extension CodePage {
+    /// A usual code stands where a class does. Then a number with a dot or a dash is rather a room or an hour. "DH 2210" under or behind the time of
+    /// such a number is its room, and so is "CHEM 210" between the number and its time.
+    var hasUsualClass: Bool {
+        guard let first = spots.map(\.line).min() else { return false }
+        return usual.indices.contains { i in
+            // "SUNY 2026", "FA26 Schedule"
+            guard let code = usual[i], !(i < from || has(code.code, #"20[23]\d$"#) || isTerm(subject(of: code.code), String(code.code.filter(\.isNumber)))) || times[i], !spots.contains(where: { $0.line == i && $0.range.location < code.range.location }) else { return false }
+            let spot = Spot(line: i, range: code.range, code: code.code), titled = isTitledBehind(spot)
+            if !titled, !times[i], isSecond(spot) || timeUnder(spot) == nil && isUnder(i, orDays: true) { return false }
+            // "BSIT 201 Section A" over a whole timetable is a group of students.
+            return isKnownSubject(subject(of: code.code)) || i < first && (usual.compactMap { $0 }.count > 1 || spots.filter(isTitled).count < 2) || titled && !isRoom(i)
+        }
+    }
+
+    /// The last class has its time on its line or under it. Where it has none, the times could stand over their classes.
+    var endsWithTime: Bool {
+        lines.indices.last(where: isClassLine).map { times[$0...].contains(true) } == true
+    }
+
+    /// Beside usual codes a number is a class with its own title and time, "15-112 Programming" over "TR 2:00", or first on a line like theirs, "15-112 TR 2:00".
+    func isSure(_ spot: Spot) -> Bool {
+        let line = lines[spot.line] as NSString, after = line.substring(from: NSMaxRange(spot.range))
+        /// "DH 2210" behind the number and its time is the room.
+        func isRoomBehind(_ code: CourseCode) -> Bool { !isKnownSubject(subject(of: code.code)) && isBeforeTime(spot) && clockSpan(in: lines[spot.line]).map { $0.range.location < code.range.location } == true }
+        guard let time = timeUnder(spot), !(spot.line...time).contains(where: { i in usual[i].map { i != spot.line || !isRoomBehind($0) } == true }), !isBelowClass(spot), !isUnderName(spot), !has(line.substring(to: spot.range.location), #"\w"#) else { return false }
+        if has(replace(meetingWords, in: scrub(after)), "[A-Za-z]{4}"), !isOnlyPlace(after) { return true }
+        return isBeforeTime(spot) && usual.indices.contains { i in usual[i].map { isBeforeTime(Spot(line: i, range: $0.range, code: $0.code)) } == true }
+    }
+
+    /// Another class stands over it, and no time between them. "DH 2210" is the room of the one before.
+    func isBelowClass(_ spot: Spot) -> Bool {
+        lines[..<spot.line].indices.last { times[$0] || isClassLine($0) }.map { !times[$0] } == true
+    }
+    func isClassLine(_ i: Int) -> Bool { hasClass(i) || usual[i].map { isTitledBehind(Spot(line: i, range: $0.range, code: $0.code)) } == true }
+
+    /// "Calculus" stands right over it. The name of a student does so on every page.
+    func isUnderName(_ spot: Spot) -> Bool {
+        guard let over = lines[..<spot.line].indices.last(where: { !isBlank($0) }), over >= from, isName(over) else { return false }
+        return lines.filter { $0 == lines[over] }.count == 1
+    }
+
+    /// The line right over this one has a time.
+    func isUnder(_ i: Int, orDays: Bool = false) -> Bool {
+        lines[..<i].indices.last { !isBlank($0) }.map { times[$0] || orDays && days[$0] } == true
+    }
+
+    /// The number of the registrar, a section or a room: "CRN 12-345", "12-345 MATH 101 Calculus" and "9:00 - 9:50 26-100 KIN 216". Right behind it is the class.
+    func isBeforeCode(_ spot: Spot) -> Bool {
+        let line = lines[spot.line] as NSString, end = NSMaxRange(spot.range)
+        if has(line.substring(to: spot.range.location), #"(?i)\bcrn\W*$"#) { return true }
+        guard let code = courseCode(in: line.substring(from: end), classes: [:]), !buildings.contains(subject(of: code.code)) else { return false }
+        return !has(line.substring(with: NSRange(location: end, length: code.range.location)), #"\w"#)
+    }
+
+    /// Three numbers and more, each another one with its own time under it: none of them is the room of the one before.
+    var isTimeUnderEach: Bool { spots.count > 2 && Set(spots.map(\.code)).count == spots.count && spots.allSatisfy { timeUnder($0) != nil } }
+
+    /// The number names a class with a time, and is not the room of one.
+    func isNumberClass(_ spot: Spot) -> Bool {
+        guard (timeUnder(spot) ?? (isTimesFirst ? timeOver(spot) : nil)) != nil, isClass(spot) else { return false }
+        if spots.contains(where: { $0.line == spot.line && $0.range.location < spot.range.location }), tableCells(lines[spot.line]).count < 3 { return false }
+        return isTitled(spot) || times[spot.line] || !isUnderTime(spot) || hasTimeEach
+    }
+
+    /// Each number that is alone on its line has a name over it, "Calculus", "2.105" and then the time, and no other line can be the room.
+    func areRoomsOfNames(_ classes: [Spot]) -> Bool {
+        classes.allSatisfy { spot in
+            guard !isTitled(spot), !times[spot.line], let over = lines[..<spot.line].indices.last(where: { !isBlank($0) }), isName(over), let time = timeUnder(spot) else { return false }
+            return lines.indices.dropFirst(time + 1).first { !isBlank($0) }.map { isOnlyPlace(lines[$0]) || usual[$0] != nil } != true
+        }
+    }
+
+    /// What is a class beside these: one with a title and no time, "6.1010 Programming" and "TBA", and where they stand behind their times each number that does.
+    func others(like classes: [Spot]) -> [Spot] {
+        func isBehindTime(_ spot: Spot) -> Bool { clockSpan(in: lines[spot.line]).map { $0.range.location < spot.range.location } == true }
+        let areBehind = classes.contains(where: isBehindTime)
+        /// "8.02-001"
+        func hasSection(_ spot: Spot) -> Bool { has((lines[spot.line] as NSString).substring(from: NSMaxRange(spot.range)), #"^-\d{3}\b"#) }
+        return spots.filter { isTitled($0) && (!couldBeWhen($0.code) || hasSection($0) || isTimesFirst && timeOver($0) == nil) || areBehind && isBehindTime($0) }
+    }
+
+    /// "Monday 14.09", "14.09 Mon 9:00 Calculus", and "14.09" over "Mon 9:00 Calculus"
+    func isDate(_ spot: Spot) -> Bool {
+        let line = lines[spot.line] as NSString, before = line.substring(to: spot.range.location)
+        func hasWords(_ text: String) -> Bool { has(replace(meetingWords, in: scrub(text)), "[A-Za-z]{4}") && !isOnlyPlace(text) }
+        func beginsWithDay(_ text: String) -> Bool { weekdaySpans(text).first.map { $0.days.count == 1 && !has((text as NSString).substring(to: $0.range.location), #"\w"#) } == true }
+        if weekdaySpans(before).contains(where: { $0.days.count == 1 && !has((before as NSString).substring(from: NSMaxRange($0.range)), #"\w"#) }) { return true }
+        let after = line.substring(from: NSMaxRange(spot.range))
+        if has(after, #"\w"#) { return beginsWithDay(after) && hasWords(after) }
+        return lines.indices.dropFirst(spot.line + 1).first { !isBlank($0) }.map { times[$0] && beginsWithDay(lines[$0]) && hasWords(lines[$0]) } == true
+    }
+
+    /// The dates among the numbers. "Mon 18.06" and "Tue 18.06" are no dates, as no year has both.
+    var dates: [Spot] {
+        func parts(_ spot: Spot) -> [Int] { spot.code.split(separator: ".").compactMap { Int($0) } }
+        let all = spots.filter { couldBeWhen($0.code) && isDate($0) }, dates = all.filter { parts($0)[1] < 13 }
+        let written = dates.compactMap { spot -> (day: Int, month: Int, weekday: Int)? in
+            let line = lines[spot.line]
+            guard let weekday = (weekdaySpans(line).first ?? lines.indices.dropFirst(spot.line + 1).first { !isBlank($0) }.flatMap { weekdaySpans(lines[$0]).first })?.days.first else { return nil }
+            return (parts(spot)[0], parts(spot)[1], weekday)
+        }
+        let calendar = Calendar(identifier: .gregorian)
+        /// The year of classes that begin in August.
+        func fits(_ year: Int) -> Bool {
+            written.allSatisfy { one in
+                guard let date = calendar.date(from: DateComponents(year: one.month < 8 ? year + 1 : year, month: one.month, day: one.day)) else { return false }
+                return calendar.component(.day, from: date) == one.day && calendar.component(.weekday, from: date) == one.weekday
+            }
+        }
+        return (2020...2047).contains(where: fits) ? all : all.filter { parts($0)[1] > 12 }
+    }
+
+    /// The timetable says that "18.06" is no hour and no day: its class has a day of the week or a date, and a time besides.
+    func isNoTime(_ spot: Spot) -> Bool {
+        guard timeUnder(spot) ?? timeOver(spot) != nil else { return false }
+        if isUnderDays[spot.line] { return true }
+        // Its own lines go from the class before it to the one behind it.
+        let first = spots.last { $0.line < spot.line }.map { $0.line + 1 } ?? 0, last = spots.first { $0.line > spot.line }?.line ?? lines.count
+        return (min(first, spot.line)..<max(last, spot.line + 1)).contains { isDated[$0] }
+            || lines[..<spot.line].indices.contains { !times[$0] && isDated[$0] }
+    }
+}
+
+/// The classes of a timetable whose codes have a dot, or a dash. Where all of them could be hours or days, each has to have its own time.
+private func numberClasses(_ text: [String], _ codes: (String) -> [(range: NSRange, code: String)]) -> Set<String> {
+    guard text.contains(where: { !codes($0).isEmpty }) else { return [] }
+    var page = CodePage(text, codes)
+    // "3.00" and "1.50" are numbers of credits, and "9.00 Introduction to Psychology" a class.
+    let dates = page.dates.map(\.line)
+    page.spots = page.spots.filter { spot in !(has(spot.code, #"\.(?:0+|50)$"#) && !page.isTitled(spot) || couldBeWhen(spot.code) && dates.contains(spot.line) || page.isBeforeCode(spot)) }
+    page.settle()
+    var classes = page.spots.filter(page.isNumberClass)
+    guard !classes.isEmpty, !page.areRoomsOfNames(classes) else { return [] }
+    if page.hasUsualClass { return !page.endsWithTime ? [] : Set(classes.filter { page.isSure($0) && (!couldBeWhen($0.code) || page.isNoTime($0)) }.map(\.code)) }
+    if classes.allSatisfy({ couldBeWhen($0.code) }) {
+        classes = classes.filter(page.isNoTime)
+        if classes.allSatisfy({ has($0.code, "[05]$") }), page.spots.contains(where: { page.timeUnder($0) == nil && !page.isUnderTime($0) }) { return [] }
+    }
+    return classes.isEmpty ? [] : Set((classes + page.others(like: classes)).map(\.code))
+}
+
+private func subject(of code: String) -> String { String(code.prefix { $0.isLetter }) }
+
+/// A usual code is the class of a title, "Physics 1 PHYS 2425". "DH 2210" behind "15-112 Lecture" is its room.
+private func hasUsualCode(_ title: String) -> Bool {
+    guard let code = courseCode(in: title, classes: [:]) else { return false }
+    let letters = subject(of: code.code), before = (title as NSString).substring(to: code.range.location)
+    return isKnownSubject(letters) && letters != "SCI" || otherCodes(in: before).contains { !has((before as NSString).substring(from: NSMaxRange($0.range)), #"\w"#) }
+}
+
+/// The same for the titles of a calendar or a JSON file, "MATH 1A Lecture". `count` is 2 for what comes every week, and `isCourse` says that "course" is written before it.
+private func classesOfTitles(_ titles: [(text: String, count: Int, isCourse: Bool)]) -> Set<String> {
+    typealias Found = (code: String, isFirst: Bool, isSure: Bool, count: Int)
+    let titles = titles.filter { !hasUsualCode($0.text) }
+    func inPlace(_ find: (String) -> [(range: NSRange, code: String)]) -> [Found] {
+        titles.flatMap { title in
+            find(title.text).compactMap { one -> Found? in
+                let before = (title.text as NSString).substring(to: one.range.location), after = (title.text as NSString).substring(from: NSMaxRange(one.range))
+                let isFirst = !has(withoutKind(before + "x"), #"\w\w"#)
+                guard isFirst || has(before, #"[(\[]$| (?:-|::?) $"#) else { return nil }
+                let hasKind = has(after, sectionAfter) || has(after, #"(?i)^\W*(?:lec|rec|lab|dis|recitation|discussion|seminar)\b"#) || isFirst && has(before, "[A-Za-z]{3}") || has(before, " :: $")
+                return (one.code, isFirst, hasKind || isFirst && title.isCourse, title.count)
+            }
+        }
+    }
+    // "SOCCER 2" is a team, and "PWR 1 Lecture" a class.
+    let digits = inPlace(oneDigitCodes).filter { isKnownSubject(subject(of: $0.code)) || $0.isSure }
+    // "9.30 Gym" and "Chess club (12-205)" are no classes, also when they come every week. "18.06 Lecture" is one, and then "8.02 Physics" is too. So are two
+    // titles that begin with a number which is no hour, and "6.S081 Operating Systems" alone.
+    let numbers = inPlace(dottedCodes) + inPlace(dashedCodes), sure = Set(numbers.filter(\.isSure).map(\.code))
+    let likely = Set(numbers.filter { one in one.isFirst && !isLikeHour(one.code) && numbers.filter { $0.code == one.code }.map(\.count).reduce(0, +) > 1 }.map(\.code))
+    let lettered = likely.filter { has($0, "[A-Z]") }
+    return Set(digits.map(\.code)).union(sure).union(sure.isEmpty && likely.count < 2 ? lettered : likely)
+}
+
+/// "9.30" and "18.15", as people write hours. "18.06" is none of those.
+private func isLikeHour(_ code: String) -> Bool { couldBeWhen(code) && has(code, "[05]$") }
+
+/// "Monday 14:00 MATH1A lecture": a class as it is typed in, or as a correction keeps it.
+private func typedCode(_ line: String) -> String? {
+    guard let code = firstMatch(#"(?i)^\w+day \d{1,2}:\d\d(?: am)? (\S+(?: \S+)?) (?:lecture|tutorial)$"#, line)?[1] else { return nil }
+    return isOtherCode(code) ? code.filter { !$0.isWhitespace } : nil
+}
+
+/// "MATH1A", "PWR 1", "18.06" and "15-112", but not "WEEK 1".
+private func isOtherCode(_ code: String) -> Bool {
+    isOneDigitCourseCode(code) && !isCounted(subject(of: code)) || isNumberCourseCode(code)
+}
+
+/// The usual codes that stand for others while a timetable is read.
+private struct StandIns {
+    var codes: [String: String] = [:]   // "MATH1A": "MATH151"
+    var written: Set<String> = []       // those that are on the timetable itself, and not only in a correction
+
+    /// `texts` are the timetable, and `more` what else can have a usual code.
+    init(_ written: Set<String>, _ typed: Set<String>, in texts: [String], more: [String]) {
+        self.written = written
+        let all = written.union(typed).sorted()
+        guard !all.isEmpty else { return }
+        let taken = Set((texts + more).flatMap { matches(#"(?<!\d)\d{3}(?!\d)"#, $0) })
+        var free = (151...999).lazy.map(String.init).filter { !taken.contains($0) }.makeIterator()
+        for code in all {
+            let letters = subject(of: code)
+            guard let number = free.next() else { return }
+            codes[code] = (subjects.contains(letters) ? letters : "MATH") + number
+        }
+    }
+
+    /// A text with the stand-ins. A blank stays, as rooms are told apart from classes by it.
+    func lent(_ text: String, all: Bool = false) -> String {
+        text.components(separatedBy: "\n").map { line in
+            // "MATH-001A-03" is a section of MATH 1A.
+            let line = codes.keys.reduce(line) { line, code in line.contains("0") && code.first?.isLetter == true ? replace("\\b(\(subject(of: code))[ -]?)0{1,2}(?=\(code.drop { $0.isLetter })\\b)", in: line, with: "$1") : line }
+            let out = NSMutableString(string: line)
+            for one in otherCodes(in: line).sorted(by: { $0.range.location > $1.range.location }) {
+                guard all || written.contains(one.code), let code = codes[one.code] else { continue }
+                let letters = subject(of: code), was = (line as NSString).substring(with: one.range), gap = was.contains("\t") ? "\t" : has(was, #"[ -]|^\d"#) ? " " : ""
+                out.replaceCharacters(in: one.range, with: letters + gap + code.dropFirst(letters.count))
+            }
+            return out as String
+        }.joined(separator: "\n")
+    }
+
+    func lent(_ nicknames: [Nickname]) -> [Nickname] { nicknames.map { (lent($0.word, all: true), $0.className, lent($0.code, all: true), $0.tutorials) } }
+    func lent(_ classes: [String: String]) -> [String: String] {
+        codes.reduce(into: classes) { out, one in if let name = classes[one.key] { out[one.value] = name } }
+    }
+    /// A one-off event with such a code in its name ("CS 1 Review") keeps it: its word list has it that way.
+    func lent(_ calendar: [CalendarEvent]) -> [CalendarEvent] {
+        let events = vocabEvents()
+        return calendar.map { e in
+            var e = e
+            if eventMeeting(title: e.summary, events: events) == nil, !hasUsualCode(e.summary) { e.summary = lent(e.summary) }
+            return e
+        }
+    }
+    func lent(_ c: ScheduleCorrection) -> ScheduleCorrection {
+        var c = c
+        c.wrong = c.wrong.map { $0.split(separator: " ").map { codes[String($0)] ?? String($0) }.joined(separator: " ") }
+        c.right = c.right.map { lent($0, all: true) }
+        c.names = c.names?.map { lent($0, all: true) }
+        c.newNames = c.newNames?.map { lent($0, all: true) }
+        return c
+    }
+
+    /// What was read, with its own codes again.
+    func returned(_ text: String) -> String {
+        codes.reduce(text) { text, one in
+            let letters = one.key.prefix { $0.isLetter }, stand = one.value.prefix { $0.isLetter }, number = one.value.dropFirst(stand.count)
+            guard text.contains(number) else { return text }
+            return replace("\\b\(stand) \(number)\\b", in: replace("\\b\(one.value)\\b", in: text, with: one.key), with: letters.isEmpty ? one.key : "\(letters) \(one.key.dropFirst(letters.count))")
+        }
+    }
+    func returned(_ slots: [ClassSlot]) -> [ClassSlot] {
+        // A class comes again each week.
+        var known: [String: String] = [:]
+        func own(_ text: String) -> String {
+            if let one = known[text] { return one }
+            let one = returned(text)
+            known[text] = one
+            return one
+        }
+        return slots.map { ClassSlot(start: $0.start, course: own($0.course), kind: $0.kind, room: own($0.room), className: own($0.className), end: $0.end) }
+    }
+}
+
+/// The codes of another shape that a timetable was found to have. It is asked for every two weeks of a term, and the answer is the same for all.
+private final class KeptCodes: @unchecked Sendable {
+    private let lock = NSLock()
+    private var codes: [String: Set<String>] = [:]
+
+    func codes(for key: String, _ find: () -> Set<String>) -> Set<String> {
+        lock.lock(); defer { lock.unlock() }
+        if let known = codes[key] { return known }
+        let found = find()
+        codes[key] = found
+        return found
+    }
+}
+
+/// The stand-ins for a timetable, or nil for one without such codes, which is nearly every one.
+private func standIns(_ text: UploadedText, grid: String? = nil, from start: Date, nicknames: [Nickname], classes: [String: String], corrections: [ScheduleCorrection] = []) -> StandIns? {
+    let key = [grid ?? "", nicknames.map { "\($0.word)=\($0.className)=\($0.code)" }.joined(separator: "|"), classes.map { "\($0)=\($1)" }.sorted().joined(separator: "|")].joined(separator: "\n")
+    let written = text.kept.codes(for: key) {
+        let found = writtenCodes([grid, text.plain].compactMap { $0 }, calendar: text.calendar, nicknames: nicknames)
+        return found.isEmpty || text.calendar != nil ? found : harmless(found, in: text, grid: grid, from: start, nicknames: nicknames, classes: classes)
+    }
+    let typed = Set(corrections.compactMap { $0.right.flatMap(typedCode) } + corrections.compactMap { $0.wrong?.split(separator: " ").dropFirst(2).first.map(String.init) }.filter(isOtherCode))
+    guard !written.isEmpty || !typed.isEmpty else { return nil }
+    return StandIns(written, typed: typed, for: text, grid: grid, nicknames: nicknames, classes: classes, corrections: corrections)
+}
+
+extension StandIns {
+    /// A class of the word lists called "MATH151" keeps its name, so no stand-in has its number.
+    init(_ written: Set<String>, typed: Set<String> = [], for text: UploadedText, grid: String?, nicknames: [Nickname], classes: [String: String], corrections: [ScheduleCorrection] = []) {
+        var more = nicknames.flatMap { [$0.word, $0.code, $0.className] }
+        for (code, name) in classes { more += [code, name] }
+        for event in vocabEvents() { more += [event.word, event.eventName] }
+        for c in corrections { more += [c.wrong ?? "", c.right ?? ""] + (c.names ?? []) + (c.newNames ?? []) }
+        self.init(written, typed, in: [grid, text.plain].compactMap { $0 }, more: more)
+    }
+
+    /// The classes of these two weeks, read with the stand-ins.
+    func read(_ text: UploadedText, grid: String?, from start: Date, nicknames: [Nickname], classes: [String: String], until lastDay: Date? = nil, since firstDay: Date? = nil, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
+        returned(readUpload(UploadedText(plain: lent(text.plain), calendar: text.calendar.map(lent)), grid: grid.map { lent($0) }, from: start, nicknames: lent(nicknames), classes: lent(classes),
+                            until: lastDay, since: firstDay, corrections: corrections.map(lent)))
+    }
+}
+
+/// The codes among these that cost no class with a usual code: read without them, the timetable has no class that is gone with them. "SCI 5 MATH 101" is
+/// MATH 101 in the room SCI 5. Those at the time of a class that is gone go first, and where that doesn't bring it back, all do.
+private func harmless(_ found: Set<String>, in text: UploadedText, grid: String?, from start: Date, nicknames: [Nickname], classes: [String: String]) -> Set<String> {
+    let starts = firstDays(of: [grid, text.plain].compactMap { $0 }.joined(separator: "\n"), from: start), lines = [grid, text.plain].compactMap { $0 }.joined(separator: "\n").components(separatedBy: "\n")
+    let before = starts.flatMap { readUpload(text, grid: grid, from: $0, nicknames: nicknames, classes: classes, until: nil, since: nil, corrections: []) }
+    guard !before.isEmpty else { return found }
+    let usual = Set(before.map(\.course))
+    // Only looked for when a class is gone, as a long timetable has many codes.
+    lazy var rooms = areAllRooms(usual, of: found, in: lines) ? usual : roomsUnderTitles(found, in: lines).union(untimedCodes(usual, beside: found, in: lines))
+    var known: [String: Bool] = [:]
+    func isNone(_ code: String) -> Bool {
+        if let isIt = known[code] { return isIt }
+        known[code] = rooms.contains(code) || isNoClass(code, beside: found, in: lines)
+        return known[code]!
+    }
+    var codes = found
+    for _ in 0..<3 {
+        let lent = StandIns(codes, for: text, grid: grid, nicknames: nicknames, classes: classes)
+        let after = Dictionary(grouping: starts.flatMap { lent.read(text, grid: grid, from: $0, nicknames: nicknames, classes: classes) }, by: \.start)
+        /// The new codes at the time of a class that is gone or has one of them for its room. nil where it is as it was.
+        func fault(_ s: ClassSlot) -> Set<String>? {
+            let now = after[s.start] ?? []
+            if let same = now.first(where: { $0.course == s.course && $0.className == s.className || s.className != s.course && $0.className == s.className }) {
+                let inRoom = Set(otherCodes(in: same.room).map(\.code)).intersection(codes)
+                return inRoom.isEmpty || same.room == s.room ? nil : inRoom
+            }
+            let new = Set(now.map(\.course)).intersection(codes)
+            // "TECH 144" is the room of MATH 1A, as MATH 1A can be none.
+            if !new.isEmpty, new.allSatisfy(isDigitClass), !isKnownSubject(subject(of: s.course)) || buildings.contains(subject(of: s.course)) { return nil }
+            return isNone(s.course) ? nil : new
+        }
+        let faults = before.compactMap(fault)
+        if faults.isEmpty { return codes }
+        let bad = faults.reduce(into: Set<String>()) { $0.formUnion($1) }
+        if bad.isEmpty { return [] }
+        codes.subtract(bad)
+        if codes.isEmpty { return [] }
+    }
+    return []
+}
+
+/// Buildings, none of them a usual subject as POS is, that are written right behind a number with a dash: "2:00 PM - 3:20 PM 15-112 DH 2210". "26-100 KIN 216" is a room and a class.
+private let buildings: Set<String> = ["SCI", "DH", "WEH", "GHC", "BH", "HH", "SH", "MM", "CFA", "HBH", "TEP", "NSH"]
+
+/// "MATH1A", which is never a room.
+private func isDigitClass(_ code: String) -> Bool { has(code, #"^[A-Z]+\d[A-Z]"#) && isKnownSubject(subject(of: code)) }
+
+/// The places of a code in a text, "DH 2210" for DH2210.
+private func places(of code: String, in line: String) -> [NSRange] {
+    let letters = subject(of: code), number = code.dropFirst(letters.count)
+    guard line.contains(number), let re = regex("(?<!\\w)\(letters)[ -]?\(number)(?!\\w)") else { return [] }
+    return re.matches(in: line, range: NSRange(location: 0, length: (line as NSString).length)).map(\.range)
+}
+
+/// What stands behind a code is its title, and no kind of meeting or place.
+private func isTitle(_ after: String) -> Bool { has(replace(meetingWords, in: scrub(after)), "[A-Za-z]{4}") && !isOnlyPlace(after) }
+
+/// The code on this line is the room of the class over it: "15-112", "TR 2:00" and "LH 102" without a time of its own, "15-112 Programming" and "LH 102", or
+/// "MATH 1A", "Calculus" and "HUMN 112". "26-100" right over "KIN 216" is a room itself, but MATH 1A never is. `isKnown`: the code is of a subject this knows.
+private func isUnderClass(_ i: Int, isKnown: Bool, _ found: Set<String>, in lines: [String]) -> Bool {
+    func number(_ line: String) -> (range: NSRange, code: String)? { otherCodes(in: line).first { found.contains($0.code) } }
+    func isName(_ line: String) -> Bool { isTitle(line) && clockSpan(in: line) == nil && weekdaySpans(line).isEmpty && courseCode(in: line, classes: [:]) == nil }
+    if let one = number(lines[i]) { return !isKnown || isDigitClass(one.code) }
+    guard let over = lines[..<i].lastIndex(where: { number($0) != nil }), let one = number(lines[over]) else { return false }
+    let isSure = isDigitClass(one.code)
+    if isKnown, !isSure { return false }
+    if lines[over..<i].contains(where: { clockSpan(in: $0) != nil }) {
+        return !lines[(i + 1)...].prefix { number($0) == nil }.contains { clockSpan(in: $0) != nil }
+    }
+    if isTitle((lines[over] as NSString).substring(from: NSMaxRange(one.range))) { return true }
+    // The next name under the code would be its own title.
+    return isSure && lines[over..<i].contains(where: isName) && !(isKnown && lines[(i + 1)...].first { has($0, #"\w"#) }.map(isName) == true)
+}
+
+/// "SCI 110" alone on its line has the time under it, and nothing stands under that: a class. As the room of "18.06" over it, it would have the time above
+/// it, and the second time its own room.
+private func hasLastTime(_ i: Int, _ place: NSRange, _ found: Set<String>, in lines: [String]) -> Bool {
+    guard !has((lines[i] as NSString).replacingCharacters(in: place, with: ""), #"\w"#) else { return false }
+    let under = lines[(i + 1)...].prefix { line in !otherCodes(in: line).contains { found.contains($0.code) } }.filter { has($0, #"\w"#) }
+    guard let time = under.first, clockSpan(in: time) != nil else { return false }
+    return !under.dropFirst().contains { clockSpan(in: $0) == nil && (isOnlyPlace($0) || courseCode(in: $0, classes: [:]) != nil) }
+}
+
+/// The class that was read with a usual code is none, now that the class of its line is known: "DIS 104", "MW 110", "Physics II 12.0 units", "MATH-001A" for
+/// MATH1A, and the room of a class, "15-112" over its time and "DH 2210".
+private func isNoClass(_ code: String, beside found: Set<String>, in lines: [String]) -> Bool {
+    let letters = subject(of: code), isBuilding = buildings.contains(letters), isKnown = isKnownSubject(letters) && !isBuilding
+    if isCounted(letters) || has(letters, "^I{1,3}$") || found.contains(letters + code.dropFirst(letters.count).drop { $0 == "0" }) { return true }
+    // "PHYSICS 1A" is a title of PHYS 2425.
+    if isKnown, found.contains(where: { subject(of: $0).prefix(3) == letters.prefix(3) }) { return false }
+    return lines.indices.allSatisfy { i in
+        let line = lines[i]
+        return places(of: code, in: line).allSatisfy { place in
+            let before = (line as NSString).substring(to: place.location), after = (line as NSString).substring(from: NSMaxRange(place))
+            if let last = otherCodes(in: before).last(where: { found.contains($0.code) }) {
+                let between = (before as NSString).substring(from: NSMaxRange(last.range))
+                // "SCI 5 SCI 110" is a room and its class.
+                if buildings.contains(subject(of: last.code)), !has(between, #"\w"#) { return false }
+                if clockSpan(in: between) != nil { return !isKnown || isUnderClass(i, isKnown: true, found, in: lines) }
+                // "CS 2A TECH 144", as CS 2A is no room.
+                if isKnown || !has(between, #"\w"#) && !isBuilding && !has(last.code, #"^[A-Z]+\d[A-Z]"#) { return false }
+            }
+            if isBuilding, otherCodes(in: after).contains(where: { found.contains($0.code) }) { return true }
+            return !isTitle(after) && (isBuilding ? !hasLastTime(i, place, found, in: lines) : isUnderClass(i, isKnown: isKnown, found, in: lines))
+        }
+    }
+}
+
+/// All classes that were read with a usual code are rooms: each stands under the time of a class of another shape that has a title, "18.06 Linear Algebra",
+/// "MWF 9:00", "CHEM 205", and no time is under it.
+private func areAllRooms(_ codes: Set<String>, of found: Set<String>, in lines: [String]) -> Bool {
+    var hasTitle = false, hasTime = false, isRoomLast = false, rooms = 0
+    for line in lines {
+        if let one = otherCodes(in: line).first(where: { found.contains($0.code) }) {
+            let after = (line as NSString).substring(from: NSMaxRange(one.range))
+            (hasTitle, hasTime, isRoomLast) = (isTitle(after), clockSpan(in: after) != nil, false)
+        } else if codes.contains(where: { !places(of: $0, in: line).isEmpty }) {
+            guard hasTitle, hasTime, codes.allSatisfy({ code in places(of: code, in: line).allSatisfy { !isTitle((line as NSString).substring(from: NSMaxRange($0))) } }) else { return false }
+            isRoomLast = true
+            rooms += 1
+        } else if clockSpan(in: line) != nil {
+            // A second time has its own room under it, or MATH 101 is a class over its time.
+            if isRoomLast { return false }
+            hasTime = true
+        }
+    }
+    return rooms > 0
+}
+
+/// The rooms of a timetable that has a code, its title, a room and a time for each class, the first with a code of another shape: "15-112", "Programming",
+/// "HUMN 112", "MWF 9:00". None if a single class has another order, or if the name of a class could be under one of the rooms.
+private func roomsUnderTitles(_ found: Set<String>, in lines: [String]) -> Set<String> {
+    var rooms: Set<String> = [], heads: Set<String> = [], isOpen = false, hasTitle = false, room: Int?, count = 0
+    for (i, line) in lines.enumerated() {
+        var rest = line
+        let number = otherCodes(in: line).first { found.contains($0.code) }
+        if let code = number?.code ?? courseCode(in: line, classes: [:])?.code {
+            let range = number?.range ?? places(of: code, in: line).first ?? NSRange(location: 0, length: 0)
+            rest = (line as NSString).substring(from: NSMaxRange(range))
+            if number == nil, isOpen {
+                guard hasTitle, room == nil, clockSpan(in: line) == nil, !isTitle(rest) else { return [] }
+                (room, count) = (i, count + 1)
+                rooms.insert(code)
+                continue
+            }
+            // The first class has the other shape, and each class has its time before the next one.
+            if isOpen || heads.isEmpty && number == nil { return [] }
+            heads.insert(code)
+            (isOpen, hasTitle, room) = (true, isTitle(rest), nil)
+        }
+        if clockSpan(in: rest) != nil { isOpen = false } else if isOpen, isTitle(rest), weekdaySpans(rest).isEmpty {
+            if room == i - 1, !has(rest, personLine) { return [] }
+            hasTitle = true
+        }
+    }
+    return count > 1 && !isOpen ? rooms.subtracting(heads) : []
+}
+
+/// A code or a time of a timetable, in the order they are written.
+private struct Mark {
+    let line: Int, place: Int, code: String?, isNew: Bool, isTitled: Bool
+}
+
+private func marks(_ usual: Set<String>, _ found: Set<String>, in lines: [String]) -> [Mark] {
+    // By their numbers, as a long timetable has too many codes to look for each on every line.
+    let codes = Dictionary(grouping: usual) { String($0.dropFirst(subject(of: $0).count)) }
+    return lines.enumerated().flatMap { i, line -> [Mark] in
+        let numbers = Set(line.split { !$0.isLetter && !$0.isNumber }.map { $0.drop { $0.isLetter } }.map(String.init))
+        func mark(_ range: NSRange, _ code: String, isNew: Bool) -> Mark {
+            Mark(line: i, place: range.location, code: code, isNew: isNew, isTitled: isTitle((line as NSString).substring(from: NSMaxRange(range))))
+        }
+        let new = otherCodes(in: line).filter { found.contains($0.code) }.map { mark($0.range, $0.code, isNew: true) }
+        let old = numbers.flatMap { codes[$0] ?? [] }.flatMap { code in places(of: code, in: line).map { mark($0, code, isNew: false) } }
+        let time = clockSpan(in: line).map { Mark(line: i, place: $0.range.location, code: nil, isNew: false, isTitled: false) }
+        return (new + old + (time.map { [$0] } ?? [])).sorted { $0.place < $1.place }
+    }
+}
+
+/// The usual codes that have no time of their own beside classes of another shape that have one: "TECH 144" in "2:00pm", "10-301 Lecture", "Intro to OOP",
+/// "TECH 144", and "PSYC 1101 Psychology", "Online" under the last class. Only where a class of another shape stands at a time alone, so that these are no rooms.
+private func untimedCodes(_ usual: Set<String>, beside found: Set<String>, in lines: [String]) -> Set<String> {
+    let all = marks(usual, found, in: lines), isTimeFirst = all.first.map { $0.code == nil } == true
+    var groups: [[Mark]] = []
+    for (i, mark) in all.enumerated() {
+        let isTime = mark.code == nil, last = groups.last ?? [], isTimed = last.contains { $0.code == nil }
+        // Behind its time a class has only its room, and that has no time and no title.
+        let isRoom = !mark.isTitled && (i + 1 == all.count || all[i + 1].code != nil)
+        let isNext = isTimeFirst ? isTime : !isTime && isTimed && !isRoom
+        if groups.isEmpty || isNext { groups.append([mark]) } else { groups[groups.count - 1].append(mark) }
+    }
+    guard groups.contains(where: { group in group.contains { $0.code == nil } && group.contains(where: \.isNew) && group.allSatisfy { $0.code == nil || $0.isNew } }) else { return [] }
+    /// What stands between two codes.
+    func between(_ a: Mark, _ b: Mark) -> String {
+        let end = (lines[b.line] as NSString).substring(to: b.place), start = a.place + a.code!.utf16.count
+        if a.line == b.line { return (end as NSString).substring(from: min(start, b.place)) }
+        return ([(lines[a.line] as NSString).substring(from: min(start, lines[a.line].utf16.count))] + lines[(a.line + 1)..<b.line] + [end]).joined(separator: "\n")
+    }
+    var out = usual
+    for group in groups {
+        let isTimed = group.contains { $0.code == nil }
+        for (i, mark) in group.enumerated() where mark.code != nil && !mark.isNew {
+            let over = group[..<i].last { $0.isNew }
+            // "26-100" right before "KIN 216" is the room of a class.
+            let isBeside = over.map { !has(between($0, mark), "[A-Za-z]{3}") } ?? false
+            let isRoom = over != nil && !isBeside && !mark.isTitled
+            if isTimed ? !isRoom : isTimeFirst { out.remove(mark.code!) }
+        }
+    }
+    return out
+}
+
+/// Days from which two weeks have classes of each part of a timetable: the days that are written in it, or just `start`.
+private func firstDays(of text: String, from start: Date) -> [Date] {
+    let lines = text.components(separatedBy: "\n"), most = max(1, min(12, 6000 / max(1, lines.count)))
+    let days = Set(lines.compactMap { has($0, "(?i)" + writtenDate) ? explicitDate(in: $0, from: start) : nil }).sorted()
+    let firsts = days.reduce(into: [Date]()) { out, day in if out.last.map({ day.timeIntervalSince($0) >= 13 * 86_400 }) != false { out.append(day) } }
+    guard !firsts.isEmpty else { return [start] }
+    return firsts.count <= most ? firsts : (0..<most).map { firsts[$0 * firsts.count / most] }
+}
+
+/// The codes of another shape that seem to be classes of a timetable.
+private func writtenCodes(_ texts: [String], calendar: [CalendarEvent]?, nicknames: [Nickname]) -> Set<String> {
+    var written: Set<String> = []
+    if let calendar { written = classesOfTitles(calendar.map { ($0.summary, $0.rrule.isEmpty ? 1 : 2, false) }) } else {
+        for text in texts where has(text, #"[A-Za-z]{2}[ \t-]*[1-9][A-Z]{0,2}\b|\b\d{1,2}[A-Z]{0,3}\.[\dA-Z]|\b\d\d-\d{3}"#) && !text.contains("· class ·") { written.formUnion(otherClasses(text)) }
+    }
+    // A class that a word list calls "Math 1", without a code, is read by that name.
+    return written.filter { code in !nicknames.contains { $0.code.isEmpty && plainName($0.word) == code && plainName($0.className) != code && $0.word != $0.word.uppercased() } }
+}
+
+private func otherClasses(_ text: String) -> Set<String> {
+    if let code = typedCode(text.trimmingCharacters(in: .whitespacesAndNewlines)) { return [code] }
+    if has(text, #"^\s*[\[{]"#) {
+        let titles = regex(#""(title|summary|course|class|name|code)"\s*:\s*"([^"\n]*)""#)?.matches(in: text, range: NSRange(text.startIndex..., in: text)).map { m in
+            ((text as NSString).substring(with: m.range(at: 2)), 1, has((text as NSString).substring(with: m.range(at: 1)), "^c"))
+        } ?? []
+        return classesOfTitles(titles)
+    }
+    // A line this long is no class (parseLoose).
+    var lines = text.components(separatedBy: "\n").filter { $0.utf16.count < 4000 }, found: Set<String> = []
+    for kind in [oneDigitClasses, { numberClasses($0, dottedCodes) }, { numberClasses($0, dashedCodes) }] {
+        let classes = kind(lines)
+        // For the next kind these are usual codes.
+        if !classes.isEmpty { lines = StandIns(classes, [], in: lines, more: []).lent(lines.joined(separator: "\n")).components(separatedBy: "\n") }
+        found.formUnion(classes)
+    }
+    return found
 }
 
 /// Whatever the file held, as the classes to remind about in the 14 days from `start`, or through `lastDay` if that is sooner.
@@ -4641,6 +5487,14 @@ private func withoutFrame(_ text: String) -> String {
 
 /// `parseUploadedSchedule` for a text that is read for more than one start.
 func parseUpload(_ text: UploadedText, grid: String? = nil, from start: Date, nicknames: [Nickname], classes: [String: String], until lastDay: Date? = nil, since firstDay: Date? = nil, corrections: [ScheduleCorrection] = []) -> [ClassSlot] {
+    guard let lent = standIns(text, grid: grid, from: start, nicknames: nicknames, classes: classes, corrections: corrections) else {
+        return readUpload(text, grid: grid, from: start, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
+    }
+    return lent.read(text, grid: grid, from: start, nicknames: nicknames, classes: classes, until: lastDay, since: firstDay, corrections: corrections)
+}
+
+/// The same for a timetable whose codes are all usual ones.
+private func readUpload(_ text: UploadedText, grid: String?, from start: Date, nicknames: [Nickname], classes: [String: String], until lastDay: Date?, since firstDay: Date?, corrections: [ScheduleCorrection]) -> [ClassSlot] {
     let start = scheduleAnchor(start, start: firstDay)
     if let grid {
         let gridSlots = dedupe(inWindow(parseLoose(grid, from: start, nicknames: nicknames, classes: classes, until: lastDay), from: start, until: lastDay))
@@ -4808,7 +5662,8 @@ private func firstSlots(_ text: UploadedText, grid: String?, from start: Date, n
 func timetableText(_ text: String, boxes: [OcrBox], image: CGImage?, from start: Date, nicknames: [Nickname], classes: [String: String]) -> String? {
     let grid = gridText(boxes, image, classes), text = monthFirst(normalizeSchedule(text), on: start)
     guard !firstSlots(UploadedText(text), grid: grid, from: start, nicknames: nicknames, classes: classes).isEmpty else { return nil }
-    if let grid, !parseLoose(grid, from: start, nicknames: nicknames, classes: classes).isEmpty { return grid }
+    let lent = grid.flatMap { standIns(UploadedText(plain: $0, calendar: nil), from: start, nicknames: nicknames, classes: classes) }
+    if let grid, !parseLoose(lent?.lent(grid) ?? grid, from: start, nicknames: lent?.lent(nicknames) ?? nicknames, classes: lent?.lent(classes) ?? classes).isEmpty { return grid }
     return text
 }
 

@@ -1,0 +1,43 @@
+# A lecture is recorded and marked, its draft comes in, and the mark is found in it.
+# The first lecture a copy opens takes a moment to draw.
+page Lectures
+open-lecture 1
+wait 1500
+film record = 1180x740
+timetable
+page Today
+stage @FX@/begin.json
+wait 2000
+part start
+aim Record
+record
+wait 14000
+part later
+stage @FX@/before.json
+wait 1300
+part heard
+stage @FX@/after.json
+wait 1500
+part mark
+aim This matters
+click This matters
+wait 1800
+part stop
+stage @FX@/end.json
+wait 1100
+aim Stop & save
+stop
+wait 1500
+part draft
+shell mkdir -p "@FX@/meetings/Transcripts/Calculus" && mv "@FX@"/later/Calculus/* "@FX@/meetings/Transcripts/Calculus/"
+refresh
+wait 1500
+part open
+aim The chain rule
+click The chain rule
+wait 1200
+part find
+aim This matters
+click 12:45
+wait 3500
+cut

@@ -31,15 +31,20 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-dark.png">
-    <img src="docs/images/window-light.png" width="900" alt="Lectern's window with a sample calculus lecture: the transcript with a student's question, notation and a mark, and beside it the lecture's chapters, marks and questions">
-  </picture>
+  <a href="https://julian-schwabecher.github.io/lectern/images/lectern-tour.mp4"><img src="docs/images/lectern-search.gif" width="900" alt="A search for “midterm” finds six lectures. One is opened at the sentence with that word, under it the mark “This matters” from class, and a click on a word plays the lecture from there, with each word lit up as it is said"></a><br>
+  <a href="https://julian-schwabecher.github.io/lectern/images/lectern-tour.mp4">Watch the whole tour</a> (half a minute, no sound), or just <a href="https://julian-schwabecher.github.io/lectern/images/lectern-record.mp4">recording a class</a> or <a href="https://julian-schwabecher.github.io/lectern/images/lectern-search.mp4">searching</a>. On <a href="https://julian-schwabecher.github.io/lectern/#watch">the website</a> it plays as you scroll.
 </p>
 
 Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no account, no subscription and no limit on minutes. It is made for lectures in English ([other languages](https://julian-schwabecher.github.io/lectern/guide/models.html#languages)) and is [Mac only](https://julian-schwabecher.github.io/lectern/guide/platforms.html) for now.
 
 ## What it does for you
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-dark.png">
+    <img src="docs/images/window-light.png" width="900" alt="Lectern's window with a sample calculus lecture: the transcript with a student's question, notation and a mark, and beside it the lecture's chapters, marks and questions">
+  </picture>
+</p>
 
 ### Before the semester
 
