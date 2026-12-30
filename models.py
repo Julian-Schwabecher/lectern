@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import contextlib
 import errno
-import fcntl
 import json
 import os
 import platform
@@ -37,6 +36,8 @@ import tempfile
 import time
 import wave
 from pathlib import Path
+
+import osdep
 
 # Before Lectern's own files are read: Python would keep a compiled copy of each beside it, inside the app. That breaks
 # the app's signature, and macOS checks it when an update is first opened, after the agents have already run from it.
@@ -54,6 +55,8 @@ _catalog = None
 
 def app_support() -> Path:
     """Lectern's files. A folder left from before the rename is used until the app moves it."""
+    if osdep.WINDOWS:
+        return osdep.app_support()
     new = Path.home() / "Library/Application Support/Lectern"
     old = Path.home() / "Library/Application Support/MeetingRecorder"
     if new.exists() or not old.exists():
@@ -750,7 +753,7 @@ def download_lock(folder: Path | None = None):
     folder = folder or fluidaudio_models_dir()
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / ".lectern-download.lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        osdep.lock(lock, wait=True)
         yield
 
 
@@ -988,7 +991,7 @@ def _download_accurate(accurate: str, host: str) -> None:
     if accurate_ready(accurate, host):
         print(f"accurate model {accurate} already downloaded")
         return
-    py = Path(os.environ.get("VENV_PYTHON") or (app_support() / "venv/bin/python"))
+    py = Path(os.environ.get("VENV_PYTHON") or osdep.venv_python(app_support() / "venv"))
     if not py.is_file():
         print(f"accurate model {accurate} waits for the accurate pass tools")
         return

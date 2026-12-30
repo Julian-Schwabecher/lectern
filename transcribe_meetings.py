@@ -22,10 +22,8 @@ from __future__ import annotations
 
 import array
 import contextlib
-import ctypes
 import difflib
 import errno
-import fcntl
 import filecmp
 import glob
 import hashlib
@@ -33,7 +31,6 @@ import io
 import json
 import math
 import os
-import plistlib
 import random
 import re
 import shlex
@@ -59,6 +56,9 @@ from typing import Iterator
 # Before Lectern's own files are read: Python would keep a compiled copy of each beside it, inside the app. That breaks
 # the app's signature, and macOS checks it when an update is first opened, after the agents have already run from it.
 sys.dont_write_bytecode = True
+import osdep
+if __name__ == "__main__":
+    osdep.begin()
 import import_transfer
 from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name
 
@@ -73,13 +73,7 @@ CLAUDE_ON = {"CLASSIFIER": "haiku", "NOTES": "1"}
 def agent_settings(agent: str) -> dict | None:
     """What Lectern wrote into one of its launch agents, or None when it has no such agent. Raises when the
     file can't be read."""
-    agents = Path(os.environ.get("LAUNCH_AGENTS_DIR") or Path.home() / "Library/LaunchAgents")
-    user = os.environ.get("USER") or Path.home().name
-    try:
-        plist = plistlib.loads((agents / f"com.{user}.{agent}.plist").read_bytes())
-    except FileNotFoundError:
-        return None
-    return dict(plist.get("EnvironmentVariables") or {})
+    return osdep.agent_settings(agent)
 
 
 def take_the_apps_settings() -> None:
@@ -142,8 +136,7 @@ def claude_allowed(setting: str) -> bool:
     what an agent's file says too: then nothing tells the two apart."""
     if not {"CLASSIFIER": CLASSIFIER == CLAUDE_ON["CLASSIFIER"], "NOTES": NOTES}[setting]:
         return False
-    user = os.environ.get("USER") or Path.home().name
-    said_yes = set(SAID_YES[setting]) | {agent for agent in AGENTS if os.environ.get("XPC_SERVICE_NAME") == f"com.{user}.{agent}"}
+    said_yes = set(SAID_YES[setting]) | {agent for agent in AGENTS if osdep.is_agent(agent)}
     if not said_yes <= set(agents_that_say_yes()[setting]):
         return False
     try:
@@ -155,6 +148,8 @@ def claude_allowed(setting: str) -> bool:
 
 def app_support() -> Path:
     """Lectern's files. A folder left from before the rename is used until the app moves it."""
+    if osdep.WINDOWS:
+        return osdep.app_support()
     new = Path.home() / "Library/Application Support/Lectern"
     old = Path.home() / "Library/Application Support/MeetingRecorder"
     if new.exists() or not old.exists():
@@ -176,8 +171,8 @@ def _venv_python() -> Path:
     if os.environ.get("VENV_PYTHON"):
         candidates.append(Path(os.environ["VENV_PYTHON"]))
     candidates += [
-        app_support() / "venv/bin/python",
-        HERE / "vendor/venv/bin/python",
+        osdep.venv_python(app_support() / "venv"),
+        osdep.venv_python(HERE / "vendor/venv"),
     ]
     for candidate in candidates:
         if candidate.exists():
@@ -188,7 +183,7 @@ def _venv_python() -> Path:
 MEETINGS_DIR = Path(
     os.environ.get(
         "MEETINGS_DIR",
-        Path.home() / "Library/Mobile Documents/com~apple~CloudDocs/Meetings",
+        osdep.meetings_dir(),
     )
 ).expanduser()
 INBOX = MEETINGS_DIR / "Inbox"
@@ -232,7 +227,7 @@ AUDIO_EXTS = {
     ".opus", ".webm", ".mp4", ".mov", ".3gp", ".amr", ".wma", ".mka", ".qta",
 }
 
-CACHES = Path(os.environ.get("CACHES_DIR") or Path.home() / "Library/Caches").expanduser()
+CACHES = Path(os.environ.get("CACHES_DIR") or osdep.caches_dir()).expanduser()
 LOCK_PATH = CACHES / "meeting-transcriber.lock"
 NIGHT_LOCK_PATH = CACHES / "meeting-transcriber-nightly.lock"
 ASKED_PATH = CACHES / "meeting-transcriber-nightly.asked"  # touched when the draft pass wants the accurate one
@@ -307,13 +302,7 @@ def log(msg: str) -> None:
 
 
 def notify(title: str, body: str) -> None:
-    def said(text: str) -> str:
-        """As AppleScript writes a text. It knows no \\u2013: a dash or an accent stays as it is."""
-        text = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-        return '"' + re.sub(r"[\x00-\x1f\x7f]+", " ", text) + '"'
-
-    script = f"display notification {said(body)} with title {said(title)}"
-    subprocess.run(["osascript", "-e", script], capture_output=True)
+    osdep.notify(title, body)
 
 
 def run(cmd: list[str | Path], timeout: float | None = None) -> subprocess.CompletedProcess:
@@ -340,22 +329,13 @@ def command_failed(cmd: list[str], proc: subprocess.CompletedProcess) -> Excepti
 
 
 def on_ac_power() -> bool:
-    out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout
-    return "AC Power" in out
+    return osdep.on_ac_power()
 
 
 def on_limited_network() -> bool:
-    """A phone's hotspot, or Low Data Mode. macOS marks the connection, and ifconfig shows the mark. What the overnight
-    pass needs is gigabytes, so the night job waits for another network, as the app does."""
-    def says(*cmd: str) -> str:
-        try:
-            return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
-        except (OSError, subprocess.TimeoutExpired):
-            return ""
-
-    used = re.search(r"^Network interfaces: (.+)$", says("scutil", "--nwi"), re.M)
-    real = [name for name in used[1].split() if not name.startswith(("utun", "ipsec"))] if used else []  # not the VPN
-    return bool(real) and re.search(r"[<,](?:EXPENSIVE|(?:ULTRA_)?CONSTRAINED)\b", says("ifconfig", "-v", real[0])) is not None
+    """A phone's hotspot, or Low Data Mode. What the overnight pass needs is gigabytes, so the night job waits for
+    another network, as the app does."""
+    return osdep.on_limited_network()
 
 
 # ---------------------------------------------------------------- saving
@@ -366,20 +346,14 @@ def on_limited_network() -> bool:
 # was stopped (Force Quit, a crash, a flat battery) is finished by the next one, in finish_saves().
 
 
-def to_disk(f) -> None:
-    """Have what was written to f so far survive a power cut."""
-    f.flush()
-    try:
-        fcntl.fcntl(f, fcntl.F_FULLFSYNC)
-    except OSError:  # a network disk can't
-        os.fsync(f.fileno())
+to_disk = osdep.to_disk
 
 
 def move(source: Path | str, target: Path | str) -> None:
     try:
-        Path(source).replace(target)
+        osdep.replace(source, target)
     except OSError as e:
-        if e.errno != errno.EXDEV:
+        if e.errno != errno.EXDEV and getattr(e, "winerror", 0) != 17:   # Windows' own word for it
             raise
         shutil.move(source, target)  # to another disk
 
@@ -399,7 +373,7 @@ def swap(moves: list, parts: list = ()) -> None:
             waits(source, target)
     for source, target in moves:
         if source is None:
-            Path(target).unlink(missing_ok=True)
+            osdep.delete(target)
         elif waits(source, target):
             move(source, target)
 
@@ -418,7 +392,7 @@ def forget_plan(plan: Path, parts: list, f) -> None:
     with contextlib.suppress(OSError):
         os.write(f.fileno(), b"over\n")
         for path in parts:
-            Path(path).unlink(missing_ok=True)
+            osdep.delete(path)
         plan.unlink()
 
 
@@ -435,8 +409,8 @@ def save(*steps: tuple) -> None:
     if len(set(named)) < len(named):
         raise ValueError(f"a file is in two steps of one save: {named}")
     for p in named:  # said before anything has changed: it would be refused halfway, now and in every later run
-        if os.path.lexists(p) and os.lstat(p).st_flags & stat.UF_IMMUTABLE:
-            raise PermissionError(f"{Path(p).name} is locked in Finder")
+        if os.path.lexists(p) and osdep.is_locked(p):
+            raise PermissionError(f"{Path(p).name} {osdep.LOCKED_IN}")
     name = f"{time.time_ns():x}{uuid.uuid4().hex[:4]}"  # so finish_saves() takes them in the order they were made
     parts, moves = [], []
     for n, (target, new, *_dated) in enumerate(steps):
@@ -451,7 +425,7 @@ def save(*steps: tuple) -> None:
     SAVES.mkdir(parents=True, exist_ok=True)
     plan = SAVES / name
     # Locked for as long as this save is at work, so that no other run takes it for one that was stopped.
-    with open(os.open(plan, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_EXLOCK, 0o644), "w") as f:
+    with osdep.new_locked(plan) as f:
         try:
             f.write(json.dumps({"parts": parts, "moves": moves, "all_new": all_new}) + "\n")
             to_disk(f)
@@ -493,12 +467,12 @@ def finish_saves() -> None:
     run tries again for a day. Then a new recording goes back to the Inbox, to be done once more."""
     for plan in sorted(SAVES.iterdir()) if SAVES.is_dir() else []:
         try:
-            f = open(plan, "r+")
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            f = osdep.open_shared(plan, "r+")
+            osdep.lock(f)
         except OSError:  # another run is at work on it, or has just finished it
             continue
         with f:
-            if not plan.exists():
+            if not plan.exists() or osdep.just_made(plan):
                 continue
             try:
                 todo, _, state = f.read().partition("\n")
@@ -590,7 +564,7 @@ def lecture_head(j: Path) -> dict | None:
             st = j.stat()
         except OSError:
             return None
-        return [st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_flags]   # the flags: iCloud took its contents away
+        return [st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, osdep.file_flags(st)]   # the flags: iCloud took its contents away
     heads, now = known_heads(), mark()
     known = heads.get(str(j))
     if known and known[0] == now:
@@ -630,7 +604,7 @@ def lecture_heads() -> Iterator[tuple[Path, dict]]:
         try:
             tmp.parent.mkdir(parents=True, exist_ok=True)
             tmp.write_text(json.dumps({"made_by": [HEADS_VERSION, CHAPTER_EVERY, CHAPTER_GAP], "lectures": heads}) + "\n")
-            tmp.replace(_heads_file)
+            osdep.replace(tmp, _heads_file)
             _heads_changed = False
         except OSError:  # the next run reads them again, and nothing else is lost
             with contextlib.suppress(OSError):
@@ -687,7 +661,7 @@ class StayAwake:
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.over: threading.Event | None = None    # set by release(), which ends the watch
-        self.tool: subprocess.Popen | None = None   # caffeinate, while it holds
+        self.tool = None   # what osdep.keep_awake() gave, while it holds
         self.force, self.until = False, 0.0
 
     def hold(self, force: bool = False) -> None:
@@ -709,10 +683,7 @@ class StayAwake:
             if not self.tool:
                 return
             if handover:
-                # In a session of its own, or launchd ends it with this run. Without a moment in which both hold, a
-                # Mac with its lid shut would be asleep at once.
-                self._caffeinate("-t", str(int(handover)), start_new_session=True)
-                time.sleep(2)
+                osdep.stay_up(handover)
             self._let_go("the pass is done" + (f", and the next one has {handover:.0f} s to start" if handover else ""))
 
     def _watch(self, over: threading.Event) -> None:
@@ -729,14 +700,10 @@ class StayAwake:
             if why:
                 self._let_go(why)
             elif not self.tool or self.tool.poll() is not None:
-                self.tool = self._caffeinate("-w", str(os.getpid()))
+                self.tool = osdep.keep_awake()
                 log("keeping this Mac awake while the pass works")
         except OSError as e:  # the pass goes on without it
             log(f"could not keep this Mac awake: {e}")
-
-    def _caffeinate(self, *args: str, **kw) -> subprocess.Popen:
-        return subprocess.Popen(["caffeinate", "-i", "-s", *args], stdin=subprocess.DEVNULL,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
 
     def _let_go(self, why: str) -> None:
         if self.tool:
@@ -838,15 +805,7 @@ def measure_acoustics(wav: Path) -> dict:
         sr = w.getframerate() or 16000
         rc = 1.0 / (2.0 * math.pi * 80.0)
         alpha = rc / (rc + 1.0 / sr)
-        # An hour is 58 million samples: a Python loop takes 5 s for it, macOS's vDSP a third of one.
-        # What the high-pass y[n] = alpha * (y[n-1] + x[n] - x[n-1]) removes from x is itself a filter,
-        # r[n] = (1 - alpha) * x[n] + alpha * r[n-1]. vDSP_deq22D wants the two samples before a block
-        # in front of it, so both buffers start with two spare places.
-        vdsp = ctypes.CDLL("/System/Library/Frameworks/Accelerate.framework/Accelerate")
-        low_pass = (ctypes.c_double * 5)(1.0 - alpha, 0.0, 0.0, -alpha, 0.0)
-        x, r = (ctypes.c_double * (sr + 2))(), (ctypes.c_double * (sr + 2))()
-        x_new, r_new = ctypes.byref(x, 16), ctypes.byref(r, 16)
-        one, out = ctypes.c_long(1), ctypes.c_double()
+        sums = osdep.SoundSums(alpha, sr)
         while True:
             raw = w.readframes(sr)
             if not raw:
@@ -854,20 +813,13 @@ def measure_acoustics(wav: Path) -> dict:
             count, odd = divmod(len(raw), 2)
             if odd:
                 raise ValueError("the WAV ends in the middle of a sample")
-            size = ctypes.c_ulong(count)
-            vdsp.vDSP_vflt16D(raw, one, x_new, one, size)
-            vdsp.vDSP_maxmgvD(x_new, one, ctypes.byref(out), size)
-            loudest = int(out.value)
+            loudest, squares, rumbles = sums.add(raw)
             peak = max(peak, loudest)
             if loudest >= 32767:
                 samples = array.array("h", raw)
                 clipped += sum(samples.count(rail) for rail in (32767, -32767, -32768))
-            vdsp.vDSP_svesqD(x_new, one, ctypes.byref(out), size)
-            sumsq += out.value
-            vdsp.vDSP_deq22D(x, one, low_pass, r, one, size)
-            vdsp.vDSP_svesqD(r_new, one, ctypes.byref(out), size)
-            rumble_sq += out.value
-            x[0], x[1], r[0], r[1] = x[count], x[count + 1], r[count], r[count + 1]
+            sumsq += squares
+            rumble_sq += rumbles
             n += count
     if n == 0:
         return {"peak_dbfs": -120.0, "loudness_dbfs": -120.0,
@@ -965,7 +917,7 @@ def _hf_download(url: str, dest: Path, size: int, sha256: str | None = None) -> 
         if digest.hexdigest() != sha256:
             part.unlink()
             raise ModelUnavailable(f"{dest.name} arrived damaged")
-    part.replace(dest)
+    osdep.replace(part, dest)
 
 
 def cohere_model_dir(kind: str) -> Path:
@@ -1324,7 +1276,7 @@ def decoded_duration(path: Path) -> float:
     its picture's, and a file that was cut off still has the one of the whole. Pauses in its time
     stamps don't count, and two recordings joined in one file count both."""
     out = subprocess.run([ffmpeg_bin(), "-nostdin", "-v", "error", "-y", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000",
-                          "-f", "s16le", "-progress", "pipe:1", "-nostats", "/dev/null"], capture_output=True, text=True).stdout
+                          "-f", "s16le", "-progress", "pipe:1", "-nostats", os.devnull], capture_output=True, text=True).stdout
     sizes = re.findall(r"^total_size=(\d+)", out or "", re.M)
     return int(sizes[-1]) / 32000 if sizes else 0.0
 
@@ -1483,7 +1435,7 @@ def atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text)
-    tmp.replace(path)
+    osdep.replace(tmp, path)
 
 
 def live_publish_payload(audio: Path, words: list[Word], committed: float, duration: float,
@@ -1555,7 +1507,7 @@ def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None =
                started_at: str | None = None) -> int:
     """Transcribe finished chunks at full speed, then sleep until more audio arrives. It ends with the
     app that started it: after a crash nobody writes the stop file, and the speech model would stay loaded."""
-    app = os.getppid()
+    app = osdep.Parent()
     if not fast_pass_allowed():
         log("live draft: skipped until this Mac is allowed to transcribe")
         return 0
@@ -1579,7 +1531,7 @@ def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None =
         publish_now(audio_duration(audio) if audio.exists() else 0.0, False)
         while True:
             stopping = stop_file.exists()
-            if not stopping and (app == 1 or os.getppid() != app):
+            if not stopping and app.gone():
                 log(f"live draft: Lectern is gone, so the draft of {audio.name} ends here")
                 if publish is not None:
                     clear_live_publish(publish)
@@ -2372,7 +2324,7 @@ def claude_json(setting: str, model: str, system: str, schema: dict, prompt: str
     raises on any failure."""
     if not claude_allowed(setting):
         raise RuntimeError("turned off in Settings → General")
-    cmd = [CLAUDE_BIN, "-p", "--model", model, "--output-format", "json",
+    cmd = [*osdep.claude_command(CLAUDE_BIN), "-p", "--model", model, "--output-format", "json",
            "--json-schema", json.dumps(schema), "--no-session-persistence",
            "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "project",
            "--system-prompt", system, "--tools", ""]
@@ -2384,12 +2336,11 @@ def claude_json(setting: str, model: str, system: str, schema: dict, prompt: str
     # Own process group, so a timeout takes the CLI's child processes down with it;
     # otherwise they keep the pipes open and the timeout overruns (141 s seen for 90).
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True, cwd=cwd, env=env,
-                            start_new_session=True)
+                            stderr=subprocess.PIPE, text=True, cwd=cwd, env=env, **osdep.own_group())
     try:
         stdout, _ = proc.communicate(prompt, timeout=timeout)
     except subprocess.TimeoutExpired:
-        os.killpg(proc.pid, signal.SIGKILL)
+        osdep.end_with_children(proc)
         proc.wait()
         raise RuntimeError(f"no answer within {timeout} s") from None
     out = json.loads(stdout)
@@ -2399,7 +2350,7 @@ def claude_json(setting: str, model: str, system: str, schema: dict, prompt: str
 
 
 CLAUDE_BIN = (os.environ.get("CLAUDE_BIN") or shutil.which("claude")
-              or str(Path.home() / ".local/bin/claude"))
+              or str(Path.home() / ".local/bin" / ("claude.exe" if osdep.WINDOWS else "claude")))
 CLASSIFIER_MODEL = os.environ.get("CLASSIFIER_MODEL", "haiku")
 # Below this confidence the answer is treated as "don't know" and the file stays unsorted.
 CLASSIFIER_MIN_CONFIDENCE = float(os.environ.get("CLASSIFIER_MIN_CONFIDENCE", "0.7"))
@@ -2998,7 +2949,7 @@ OtterInfo = import_transfer.CompanionInfo
 
 # Extra folders to look in for companion transcripts (e.g. when audio and text
 # were exported separately). Set with --otter-dir / --import-dir or OTTER_DIRS=dir1:dir2.
-OTTER_DIRS = [Path(d).expanduser() for d in os.environ.get("OTTER_DIRS", "").split(":") if d]
+OTTER_DIRS = [Path(d).expanduser() for d in os.environ.get("OTTER_DIRS", "").split(os.pathsep) if d]
 IMPORT_SOURCE = os.environ.get("IMPORT_SOURCE", "auto")
 
 
@@ -4204,9 +4155,7 @@ def unlock(*files: Path) -> None:
     """Take Finder's lock off files that are about to be moved. A copy of a locked file is locked too."""
     for f in files:
         with contextlib.suppress(OSError):
-            flags = f.stat().st_flags
-            if flags & stat.UF_IMMUTABLE:
-                os.chflags(f, flags & ~stat.UF_IMMUTABLE)
+            osdep.unlock(f)
 
 
 def recording_moves(src: Path, dest: Path) -> list[tuple]:
@@ -4261,7 +4210,7 @@ def note_waited(src: Path) -> None:
     """The next run takes the other recordings first. A service can fail to answer because of what is in one of them,
     and that one must not keep the rest waiting."""
     kept = {k: v for k, v in waited_tries().items() if (INBOX / k).exists()}
-    _write_cache_json(WAITED_PATH, {**kept, str(src.relative_to(INBOX)): time.time()})
+    _write_cache_json(WAITED_PATH, {**kept, src.relative_to(INBOX).as_posix(): time.time()})
 
 
 def forget_waited(name: str) -> None:
@@ -4314,7 +4263,7 @@ def set_aside(src: Path, e: BaseException) -> None:
             homes.append(unique_dest(FAILED, f"{fit_name(f.stem, LONGEST_STEM)}{number}{f.suffix}" if number else f.name, homes))
         unlock(*texts)
         moves = [*zip(homes[1:], texts), *recording_moves(src, dest)]
-        note_failed(dest, e, "" if src.parent == INBOX else str(src.parent.relative_to(INBOX)))
+        note_failed(dest, e, "" if src.parent == INBOX else src.parent.relative_to(INBOX).as_posix())
         try:
             save(*moves)
         except OSError:  # no room to write down what is about to move. Moving itself takes none
@@ -4541,12 +4490,18 @@ def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
 LONGEST_STEM = MAX_NAME - len(".otter-summary.txt") - len(" (999)")  # so that each of a lecture's files has room for its ending
 
 
+def longest_stem(folder: Path) -> int:
+    return LONGEST_STEM - MAX_NAME + osdep.longest_name(folder)
+
+
 def unique_dest(folder: Path, name: str, taken: list[Path] = ()) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
+    if osdep.WINDOWS:   # a path can be too long there although the name is not
+        name = fit_name(Path(name).stem, longest_stem(folder)) + Path(name).suffix
     dest = folder / name
     n = 2
     while dest.exists() or dest in taken:
-        dest = folder / f"{fit_name(Path(name).stem, LONGEST_STEM)} ({n}){Path(name).suffix}"
+        dest = folder / f"{fit_name(Path(name).stem, longest_stem(folder))} ({n}){Path(name).suffix}"
         n += 1
     return dest
 
@@ -4559,7 +4514,7 @@ def naming() -> Iterator[None]:
     with open(CACHES / "meeting-transcriber-names.lock", "a") as f:
         for _ in range(600):
             try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                osdep.lock(f)
                 break
             except OSError:
                 time.sleep(0.1)
@@ -4568,7 +4523,7 @@ def naming() -> Iterator[None]:
 
 def unique_stem(folder: Path, stem: str) -> str:
     """This name, or one with a number where a lecture in the folder has it."""
-    stem = fit_name(stem, LONGEST_STEM)
+    stem = fit_name(osdep.possible_name(stem), longest_stem(folder))
     out, n = stem, 2
     while any((folder / f"{out}{ext}").exists() for ext in (".md", ".json", ".fast.json")):
         out, n = f"{stem} ({n})", n + 1
@@ -4768,13 +4723,13 @@ def venv_ready() -> bool:
 
 def overnight_tools_ready() -> bool:
     """The venv has the overnight pass's tools too. Download beside Lecture naming makes one without them."""
-    return venv_ready() and any(VENV_PYTHON.parent.parent.glob("lib/python*/site-packages/mlx_audio"))
+    return venv_ready() and osdep.site_packages(VENV_PYTHON.parent.parent, "transformers" if osdep.WINDOWS else "mlx_audio")
 
 
 def local_topic(text: str) -> str | None:
     """A 2-6 word topic from Qwen3-0.6B, or None when the model is missing or fails.
     First use may download the weights. Transcription never waits on a failed namer."""
-    if os.environ.get("NAMER", "1") == "0":
+    if osdep.WINDOWS or os.environ.get("NAMER", "1") == "0":   # the small model that finds one runs on MLX
         return None
     import naming
     spoken = (text or "").strip()
@@ -4927,7 +4882,7 @@ def rename_lecture(j: Path, new: str) -> Path:
     folder, a job waiting on ACCURATE_HOST, notices.json, the reference clips and alternates.
     Returns the new .json path."""
     old, folder = j.stem, j.parent
-    if nfc(fit_name(new, LONGEST_STEM)) == nfc(old):   # for the disk they are one name
+    if nfc(fit_name(osdep.possible_name(new), longest_stem(folder))) == nfc(old):   # for the disk they are one name
         return j
     new = unique_stem(folder, new)
     nj = folder / f"{new}.json"
@@ -4968,7 +4923,7 @@ def rename_lecture(j: Path, new: str) -> Path:
                 steps.append((page, page.read_text().replace(f"the clearer one is `{old}.md`", f"the clearer one is `{new}.md`", 1)))
     fix_json(NOTICES, lambda ns: sum(n.update(lecture=new) or 1 for n in ns if n.get("lecture") == old))
     fix_json(READY_PATH, lambda r: r.get("transcript") == str(j) and not r.update(transcript=str(nj), title=new))
-    rel_old, rel_new = str(folder.relative_to(TRANSCRIPTS) / old), str(folder.relative_to(TRANSCRIPTS) / new)
+    rel_old, rel_new = ((folder.relative_to(TRANSCRIPTS) / name).as_posix() for name in (old, new))
     fix_json(MEETINGS_DIR / "Reference/clips.json",
              lambda cs: sum(c.update(lecture=rel_new) or 1 for c in cs if c.get("lecture") == rel_old))
     try:
@@ -5504,13 +5459,13 @@ def process_import_job(job: Path) -> Path | None:
         return Path(p) if os.path.exists(p) else job.with_name(Path(p).name)   # Path.exists fails on a folder it may not look into
 
     try:
-        held = open(job)
+        held = osdep.open_shared(job)
     except FileNotFoundError:
         return None
     files = [job]
     with held:
         try:
-            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            osdep.lock(held)
         except BlockingIOError:
             return None
         except OSError:
@@ -5539,7 +5494,7 @@ def process_import_job(job: Path) -> Path | None:
                 name, end = job.name[:-len(import_transfer.IMPORT_JOB_SUFFIX)], import_transfer.IMPORT_JOB_SUFFIX
                 FAILED.mkdir(parents=True, exist_ok=True)
                 dest = next(p for p in (FAILED / f"{name}{n}{end}" for n in ("", *(f" ({k})" for k in range(2, 9999)))) if not p.exists())
-                job.replace(dest)
+                osdep.replace(job, dest)
                 note_failed(dest, why)
             except OSError as e:
                 log(f"could not move {job.name} to Failed: {e}")
@@ -6383,7 +6338,7 @@ def submit(j: Path, audio: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
         tmp = Path(tmp)
         duration = prepare(j, audio, tmp)
-        (tmp / "run.sh").write_text(runner_script())
+        (tmp / "run.sh").write_text(runner_script(), newline="\n")   # a shell there reads it
         ssh("mkdir", "-p", on_host(rdir))
         try:
             scp(HERE / "accurate_worker.py", tmp / "segments.json", tmp / "run.sh", f"{ACCURATE_HOST}:{rdir}/")
@@ -7504,7 +7459,7 @@ def downloads_selftest() -> int:
                 with with_model(lambda _models: answers.pop(0), 0):
                     with (models.fluidaudio_models_dir() / ".lectern-download.lock").open("w") as other:
                         try:
-                            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            osdep.lock(other)
                         except BlockingIOError:
                             return True
                         return False
@@ -8266,13 +8221,11 @@ def redo_selftest() -> int:
                     break
 
             # By hand in Terminal, where only the app's agent says what was chosen.
-            agents, user = root / "agents", os.environ.get("USER") or Path.home().name
-            agents.mkdir()
-            (agents / f"com.{user}.meeting-transcriber.nightly.plist").write_bytes(plistlib.dumps({"EnvironmentVariables": {
-                "MEETINGS_DIR": str(root / "chosen"), "NOTES": "0", "FFMPEG": "the app's own"}}))
+            agents = root / "agents"
             for name in ("MEETINGS_DIR", "NOTES", "FFMPEG"):
                 os.environ.pop(name, None)
             os.environ.update(LAUNCH_AGENTS_DIR=str(agents), CACHES_DIR=str(root))
+            osdep.write_agent_settings(AGENTS[0], {"MEETINGS_DIR": str(root / "chosen"), "NOTES": "0", "FFMPEG": "the app's own"})
             for typed, want in (({}, "chosen"), ({"MEETINGS_DIR": str(root / "typed")}, "typed")):
                 told = subprocess.run([sys.executable, "-B", __file__, "--redo-all", "--dry-run"], env={**os.environ, "HOME": str(root), "FLUIDAUDIO_BIN": __file__, **typed},
                                       capture_output=True, text=True)
@@ -8283,7 +8236,7 @@ def redo_selftest() -> int:
                 problems.append("by hand, lectures would go to Claude although the app says no")
 
             # The app's choices "Overnight" for the draft and "Fast drafts only" after it.
-            night, day = (agents / f"com.{user}.meeting-transcriber{name}.plist" for name in (".nightly", ""))
+            night, day = AGENTS
             off = {"NOTES": "0", "CLASSIFIER": "rules"}
             both = {night: {**off, "NIGHT_START": "0", "NIGHT_END": "0"}, day: {**off, "TRANSCRIBE_WHEN": "overnight", "ONLY_ON_AC": "1"}}
             damaged = b"<plist><dict><key>"
@@ -8294,10 +8247,10 @@ def redo_selftest() -> int:
                     ("by hand, with a damaged one", {**both, night: damaged}, {}, (*off.values(), None, None)),
                     ("by hand, with both damaged", {night: damaged, day: damaged}, {}, (*off.values(), None, None)),
                     ("by hand, without agents", {}, {}, (None,) * 4)):
-                for path in (night, day):
-                    path.unlink(missing_ok=True)
-                for path, settings in files.items():
-                    path.write_bytes(settings if settings is damaged else plistlib.dumps({"EnvironmentVariables": settings}))
+                for agent in (night, day):
+                    osdep.agent_file(agent).unlink(missing_ok=True)
+                for agent, settings in files.items():
+                    osdep.agent_file(agent).write_bytes(damaged) if settings is damaged else osdep.write_agent_settings(agent, settings)
                 for name in ("NOTES", "CLASSIFIER", "NIGHT_START", "NIGHT_END", "TRANSCRIBE_WHEN", "ONLY_ON_AC"):
                     os.environ.pop(name, None)
                 os.environ.update(given)
@@ -8540,11 +8493,9 @@ def kick_accurate_pass() -> None:
     """Start the nightly agent now (a no-op while it is running: that run sees ASKED_PATH and picks the
     new drafts up), so with ACCURATE_HOST or a cloud client a new draft goes out within a minute, not at
     the next 30-minute run. Without either, the nightly run just returns outside its night window."""
-    user = os.environ.get("USER") or Path.home().name
     with contextlib.suppress(OSError):
         ASKED_PATH.touch()
-    subprocess.run(["launchctl", "kickstart", f"gui/{os.getuid()}/com.{user}.meeting-transcriber.nightly"],
-                   capture_output=True)
+    osdep.kick("meeting-transcriber.nightly")
 
 
 def lecture_pass(d: dict) -> str:
@@ -8563,7 +8514,7 @@ def index_lectures() -> list[dict]:
     for stem, j, d in dated + rest:
         cls = draft_class(j, d)
         quality = d.get("quality") if isinstance(d.get("quality"), dict) else {}
-        rel = lambda p: str(p.relative_to(TRANSCRIPTS)) if p.exists() else None
+        rel = lambda p: p.relative_to(TRANSCRIPTS).as_posix() if p.exists() else None
         try:
             updated = int(j.stat().st_mtime)
         except OSError:  # deleted or renamed meanwhile
@@ -8571,7 +8522,7 @@ def index_lectures() -> list[dict]:
         entry = {
             "stem": stem,
             "class": cls,
-            "json": str(j.relative_to(TRANSCRIPTS)),
+            "json": j.relative_to(TRANSCRIPTS).as_posix(),
             "md": rel(j.with_suffix(".md")),
             "srt": rel(j.with_suffix(".srt")),
             "pass": lecture_pass(d),
@@ -8606,7 +8557,7 @@ def write_index() -> None:
         data["lectures"] = index_lectures()
         tmp = path.with_name(f".{path.name}.{os.getpid()}")
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-        tmp.replace(path)
+        osdep.replace(tmp, path)
     except Exception as e:  # never fail a run over the catalog
         log(f"could not write {TRANSCRIPTS / 'index.json'}: {e}")
 
@@ -8660,11 +8611,11 @@ def write_status(blocked: str = "") -> None:
                 else p.name
             if name.startswith(".") or Path(name).suffix.lower() not in AUDIO_EXTS or not p.is_file():
                 continue
-            lines.append(f"inbox {p.stat().st_ctime:.0f} {p.relative_to(INBOX).with_name(name)}")
+            lines.append(f"inbox {p.stat().st_ctime:.0f} {p.relative_to(INBOX).with_name(name).as_posix()}")
         waiting, heads = drafts(), dict(lecture_heads())
         for j in waiting:
             duration = heads.get(j, {}).get("duration") or 0
-            lines.append(f"draft {j.stat().st_mtime:.0f} {duration:.0f} {j.relative_to(TRANSCRIPTS)}")
+            lines.append(f"draft {j.stat().st_mtime:.0f} {duration:.0f} {j.relative_to(TRANSCRIPTS).as_posix()}")
         import models
         import cloud_clients
         client = cloud_clients.active("accurate")
@@ -8676,7 +8627,7 @@ def write_status(blocked: str = "") -> None:
             lines.append("accurate waits")  # for its tools or its model, unless another machine does it
         tmp = STATUS_PATH.with_name(f".{STATUS_PATH.name}.{os.getpid()}")
         tmp.write_text("\n".join(lines) + "\n")
-        tmp.replace(STATUS_PATH)
+        osdep.replace(tmp, STATUS_PATH)
     except Exception as e:  # never fail a run over this; a stale file makes the watchdog speak up
         log(f"could not write {STATUS_PATH}: {e}")
 
@@ -8686,7 +8637,7 @@ def _write_cache_json(path: Path, data: dict) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(f".{path.name}.{os.getpid()}")
         tmp.write_text(json.dumps(data, ensure_ascii=False) + "\n")
-        tmp.replace(path)
+        osdep.replace(tmp, path)
     except Exception as e:  # never fail a run over a status file the window reads
         log(f"could not write {path}: {e}")
 
@@ -9509,7 +9460,7 @@ def main() -> int:
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     lock = open(lock_path, "w")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        osdep.lock(lock)
     except BlockingIOError:
         if rewrites:
             log("the accurate pass is running; try again when it has finished")
@@ -9578,7 +9529,7 @@ def main() -> int:
     def handle(src: Path) -> None:
         global _cloud_kept
         _cloud_kept = None
-        name = str(src.relative_to(INBOX)) if INBOX in src.parents else src.name
+        name = src.relative_to(INBOX).as_posix() if INBOX in src.parents else src.name
         try:
             md = process_file(src)
             forget_cloud_kept()
@@ -9672,7 +9623,7 @@ def main() -> int:
             imported(job.name[:-len(import_transfer.IMPORT_JOB_SUFFIX)], lambda: process_import_job(job))
         targets, wait = pending_files()
         waited = waited_tries()
-        targets = sorted((src for src in targets if src not in stuck), key=lambda src: waited.get(str(src.relative_to(INBOX)), 0))
+        targets = sorted((src for src in targets if src not in stuck), key=lambda src: waited.get(src.relative_to(INBOX).as_posix(), 0))
         if targets and TRANSCRIBE_WHEN == "overnight":
             awake.hold()
         for src in targets:
