@@ -33,6 +33,7 @@ static class SelfTest
             {
                 var r = services.Recorder;
                 r.StartAsync(new("Physics", null)).Wait();
+                Wait(() => r.Status.State != RecorderState.Starting, 20);   // the state follows when the first sound is there
                 Check("a recording starts", r.Status.State == RecorderState.Recording, r.Status.Warning);
                 Thread.Sleep(3000);
                 Check("the level moves", r.Status.Level > 0.3, $"{r.Status.Level:0.00}");
