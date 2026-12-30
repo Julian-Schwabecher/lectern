@@ -1,21 +1,33 @@
+diff --git a/SECURITY.md b/SECURITY.md
+index b2ecdda..8b1e62b 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -21,7 +21,6 @@ For example:
+ 
+ These are known and are not reports:
+ 
+-- Lectern is not notarized by Apple, so macOS blocks it the first time it is opened.
+ - Recordings and transcripts are plain files. Anyone who can use your Mac account can read them.
+ 
+ Anything else that goes wrong belongs in [the problem form](https://github.com/Julian-Schwabecher/lectern/issues/new?template=problem.yml).
 diff --git a/README.md b/README.md
-index b61e045..76ec85a 100644
+index b926e39..b458c3c 100644
 --- a/README.md
 +++ b/README.md
-@@ -87,7 +87,7 @@ Lectern records your lectures, transcribes them on your own Mac and files them b
+@@ -99,7 +99,7 @@ Lectern records your lectures, transcribes them on your own Mac and files them b
  You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models are a one-time download: about 2 GB on a Mac with 8 GB of memory, 5.4 GB with 16 GB or more.
  
  1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**.
--2. Open Lectern. macOS blocks it the first time, because it is not notarized by Apple. Close the message (don't move Lectern to the Trash), open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. See [Apple's instructions](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
+-2. Open Lectern. macOS blocks it the first time, because it is not notarized: Apple hasn't checked it. Close the message (don't move Lectern to the Trash), open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** and enter your password. The button is there for about an hour. If it is gone, open Lectern again and it comes back. See [Apple's instructions](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
 +2. Open Lectern. The first time, macOS says that it was downloaded from the Internet and asks if you want to open it. Click **Open**.
  3. Choose where recordings go (iCloud Drive or only this Mac) and which model to use. A short walkthrough then shows how Lectern works while it downloads what it needs. You can already record, and transcripts start once the first 0.6 GB is there. Lectern leaves Homebrew and the system Python alone. From then on it opens at login.
  4. Drop your timetable on the walkthrough's first picture, or later on the window: a screenshot, a PDF or an `.ics` file. Recordings are then named after your classes, and you get the reminders. Lectern can also read your [calendar](https://julian-schwabecher.github.io/lectern/guide/schedule.html#calendar), for classes that have a word list.
  
 diff --git a/docs/GUIDE.md b/docs/GUIDE.md
-index 90b30a7..5702b14 100644
+index a96b873..c4b6b00 100644
 --- a/docs/GUIDE.md
 +++ b/docs/GUIDE.md
-@@ -75,9 +75,9 @@ from your iPhone or iPad can come through your private iCloud: see
+@@ -77,9 +77,9 @@ from your iPhone or iPad can come through your private iCloud: see
  
  Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**. Open that copy.
  
@@ -28,7 +40,7 @@ index 90b30a7..5702b14 100644
  
  The first launch asks two questions: where recordings go, and which model. A short walkthrough then shows how
  Lectern works, while its private Python and ffmpeg and the models download. You can record meanwhile.
-@@ -633,8 +633,7 @@ labs, office hours and the like are left out.
+@@ -709,8 +709,7 @@ labs, office hours and the like are left out.
    now**, or ignoring it, skips. It makes no sound, doesn't take the keyboard
    from your notes, and closes by itself at the end of the window or when a
    recording starts. Each class is asked about once. (It's the app's own banner,
@@ -39,7 +51,7 @@ index 90b30a7..5702b14 100644
  - Tests: `app/build.sh --build-only && app/selftest.sh` (schedule parsing on
    `app/testdata/`, the reminder windows, December → January, the reminder's decisions
 diff --git a/docs/guide/sections/install.md b/docs/guide/sections/install.md
-index 861a567..994ea0b 100644
+index 9a909a3..cf3313c 100644
 --- a/docs/guide/sections/install.md
 +++ b/docs/guide/sections/install.md
 @@ -22,15 +22,18 @@ The models are described on [Models](models.html). On an 8 GB Mac one model does
@@ -65,7 +77,7 @@ index 861a567..994ea0b 100644
  
  ### Build from source
  
-@@ -77,7 +80,7 @@ To check now, choose **Lectern → Check for Updates…** in the menu bar. The p
+@@ -79,7 +82,7 @@ To check now, choose **Lectern → Check for Updates…** in the menu bar. The p
  
  ## If install stops
  
@@ -88,10 +100,10 @@ index d181997..2cac2cb 100644
  **Settings → Recording → Record reminder** can turn **Ask to record on this Mac when a class starts** off. **Ask** can be at the start, or 2, 5, 10, or 15 minutes after it starts. The default is 10 minutes after it starts.
  
 diff --git a/docs/index.html b/docs/index.html
-index 49cc125..181cc53 100644
+index 395d495..49a4571 100644
 --- a/docs/index.html
 +++ b/docs/index.html
-@@ -757,7 +757,7 @@
+@@ -758,7 +758,7 @@
        <button class="btn" data-send type="button"><svg aria-hidden="true" class="i"><use href="#i-up"/></svg><span>Send this to my Mac</span></button>
        <a class="btn quiet" href="https://github.com/Julian-Schwabecher/lectern">Source on GitHub</a>
      </div>
@@ -100,21 +112,21 @@ index 49cc125..181cc53 100644
    </div>
  
    <div class="stage">
-@@ -1241,11 +1241,11 @@ civility</pre></div>
+@@ -1242,11 +1242,11 @@ civility</pre></div>
        <h2 id="install-h" tabindex="-1">Get Lectern</h2>
        <ol class="steps" role="list">
          <li><b>Download it</b>, open the disk image and drag Lectern into Applications.</li>
--        <li id="open-it"><b>Open it. macOS will block it the first time.</b> Apple hasn't checked Lectern, so your Mac says it can't verify it. Close that message, go to System Settings → Privacy &amp; Security, scroll down, click Open Anyway and enter your password. The button is there for about an hour. <a href="https://support.apple.com/en-us/102445">Apple's instructions</a></li>
+-        <li id="open-it"><b>Open it. macOS will block it the first time.</b> Apple hasn't checked Lectern, so your Mac says it can't verify it. Close that message, go to System Settings → Privacy &amp; Security, scroll down, click Open Anyway and enter your password. The button is there for about an hour. If it is gone, open Lectern again and it comes back. <a href="https://support.apple.com/en-us/102445">Apple's instructions</a></li>
 +        <li id="open-it"><b>Open it.</b> The first time, your Mac says that Lectern was downloaded from the Internet and asks if you want to open it. Click Open. Apple has checked it for malware.</li>
          <li><b>Answer two questions:</b> where recordings go, and which model to use (it suggests one for your Mac). The models then download in the background, so be on good Wi-Fi. Meanwhile a short tour shows how Lectern works.</li>
          <li><b>Click the microphone in the menu bar and choose Record.</b> Say a few sentences, choose Stop &amp; save, and read the result under All Lectures. Classes and a timetable can wait.</li>
        </ol>
--      <p class="after">Something not working? The <a href="guide/install.html">full install guide</a> covers the first-open warning and downloads that stop.</p>
-+      <p class="after">Something not working? The <a href="guide/install.html">full install guide</a> covers downloads that stop, and what to do if macOS won't open Lectern.</p>
+-      <p class="after">Something not working? The <a href="guide/install.html">full install guide</a> covers the first-open warning and downloads that stop. If you are still stuck, <a href="https://github.com/Julian-Schwabecher/lectern/issues/new?template=problem.yml">report it</a>, with a free GitHub account.</p>
++      <p class="after">Something not working? The <a href="guide/install.html">full install guide</a> covers downloads that stop, and what to do if macOS won't open Lectern. If you are still stuck, <a href="https://github.com/Julian-Schwabecher/lectern/issues/new?template=problem.yml">report it</a>, with a free GitHub account.</p>
      </div>
      <div>
        <div class="get">
-@@ -1328,7 +1328,7 @@ cd lectern
+@@ -1346,7 +1346,7 @@ cd lectern
        <button class="btn" data-send type="button"><svg aria-hidden="true" class="i"><use href="#i-up"/></svg><span>Send this to my Mac</span></button>
        <a class="btn quiet" href="guide/index.html">Read the docs</a>
      </div>
