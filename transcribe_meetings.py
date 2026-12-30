@@ -547,8 +547,8 @@ _changing = 0   # how often this run is inside changing()
 @contextlib.contextmanager
 def changing(wait: float = 60, must: bool = False) -> Iterator[None]:
     """From reading a finished transcript until it is saved changed, no other run does the same: people change names and
-    words while the accurate pass works, and one of the two would be lost. Hold it for as short as can be, because
-    somebody may be waiting. After `wait` seconds it goes on without, or raises Busy if it `must` have it."""
+    words while the accurate pass works, and one of the two would be lost. A save that was stopped halfway is finished
+    first, or it would undo this one later. Hold it for as short as can be, because somebody may be waiting. After `wait` seconds it goes on without, or raises Busy if it `must` have it."""
     global _changing
     if _changing:
         _changing += 1
@@ -572,6 +572,7 @@ def changing(wait: float = 60, must: bool = False) -> Iterator[None]:
                 time.sleep(0.05)
         _changing = 1
         try:
+            finish_saves()
             yield
         finally:
             _changing = 0
@@ -4499,7 +4500,6 @@ def edit_lecture(j: Path, edit: dict) -> dict:
     """Make one edit from the app: {"do": "name", "id": the lecture's, "turn": 3, "seen": {"start", "speaker", "text"},
     "name": "Alex"}. Returns {"ok": True, "path"}, or why nothing was changed: "changed" when the transcript is no
     longer what the person saw, "gone", "busy", or "refused" with what to tell them in "say"."""
-    finish_saves()   # one that was stopped is finished first, or it would undo this one later
     try:
         with changing(20, must=True):
             d, wanted = read_lecture(j), edit.get("id")
@@ -6719,10 +6719,14 @@ def accurate_version(acc: dict) -> int:
 
 
 @changing()
-def back_to_draft(fast: dict, acc: dict, fj: Path, audio: Path | None, dest: Path) -> None:
-    """Put the draft kept as fj in the place of its accurate transcript, whose files go to dest."""
+def back_to_draft(fj: Path, version: int, audio: Path | None, dest: Path) -> bool:
+    """Put the draft kept as fj in the place of its accurate transcript, whose files go to dest. False, and nothing
+    changed, when that is no longer the one that this version of the pass made."""
     stem, out_dir = fj.name[:-len(".fast.json")], fj.parent
     j = out_dir / f"{stem}.json"
+    fast, acc = read_lecture(fj), read_lecture(j)   # as they are now: somebody may have changed a name since
+    if not fast or not acc or not is_accurate(acc) or accurate_version(acc) != version:
+        return False
     cls = draft_class(j, acc)
     course = class_folder(cls)
     if course:  # before anything changes: this fails while its disk is not connected, and nobody knows what was corrected there
@@ -6745,6 +6749,7 @@ def back_to_draft(fast: dict, acc: dict, fj: Path, audio: Path | None, dest: Pat
     # Its date is now, not when the draft was made: the watchdog counts the days from here.
     save(*kept, *files, *owe_copy(j, cls), (j, fj.read_bytes() if draft == fast else json.dumps(draft, indent=2)), (fj, None))
     share(j, cls)
+    return True
 
 
 def redo_damaged(dry_run: bool, older: bool = False, audio_dirs: list[Path] | None = None) -> int:
@@ -6789,8 +6794,9 @@ def redo_damaged(dry_run: bool, older: bool = False, audio_dirs: list[Path] | No
             continue
         log(f"{'would redo' if dry_run else 'redo'} {name}: {why}")
         try:
-            if not dry_run:
-                back_to_draft(fast, acc, fj, audio, REPLACED / (f"v{v}" if older else "") / out_dir.relative_to(TRANSCRIPTS))
+            if not dry_run and not back_to_draft(fj, v, audio, REPLACED / (f"v{v}" if older else "") / out_dir.relative_to(TRANSCRIPTS)):
+                log(f"kept {name}: it was changed meanwhile")
+                continue
         except OSError as e:  # in iCloud only, say, or a course folder on a disk that is not connected
             if fj.exists():
                 log(f"could not redo {name}: {e}")
