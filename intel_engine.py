@@ -136,20 +136,20 @@ class Gguf:
         return said.text.strip(), words, whole
 
 
-def hear(engine, path: str) -> list[list]:
-    """The words of one short WAV."""
+def hear(engine, path: str) -> tuple[list[list], bool]:
+    """The words of one short WAV, and whether the model got to its end."""
     sound = samples(path)
     if len(sound) < RATE // 10:   # the model fails on less than a few frames, and nobody says anything in it
-        return []
+        return [], True
     if isinstance(engine, Gguf):
-        return engine.read(sound)[1]   # one that was cut off leaves a hole, which the caller has heard again
+        return engine.read(sound)[1:]
     stream = engine.create_stream()
     stream.accept_waveform(RATE, sound)
     engine.decode_stream(stream)
     said = stream.result
     if len(said.timestamps) != len(said.tokens):
         raise RuntimeError("the model gave no times for its words")
-    return join_tokens(said.tokens, said.timestamps, said.durations, said.ys_log_probs)
+    return join_tokens(said.tokens, said.timestamps, said.durations, said.ys_log_probs), True
 
 
 def serve(folder: Path, threads: int) -> int:
@@ -161,7 +161,8 @@ def serve(folder: Path, threads: int) -> int:
         if not path:
             continue
         try:
-            say({"words": hear(engine, path)})
+            words, whole = hear(engine, path)
+            say({"words": words, **({} if whole else {"cut_off": True})})
         except Exception as e:  # the next clip may be fine
             say({"error": f"{type(e).__name__}: {e}"})
     return 0

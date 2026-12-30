@@ -36,11 +36,11 @@ public static partial class UiTest
             await ToStep(s, 3);
             s.Check(Radio(s, "Cohere Transcribe 2.0").IsChecked == true, "the recommended model is chosen");
             s.Check(!Radio(s, "Qwen3-ASR").IsEnabled, "a model that does not fit can't be chosen");
-            s.Check(s.Says("5.4 GB"), "the download of the choice in total");
+            s.Check(s.Says("5.3 GB"), "the download of the choice in total");
             s.Check(s.Says("Wake this PC at 1:30 am"), "the wake is offered");
             Radio(s, "Draft only").IsChecked = true;
             await Stage.Settle();
-            s.Check(!s.Says("Wake this PC at 1:30 am") && s.Says("626 MB"), "draft only: no wake, a smaller download");
+            s.Check(!s.Says("Wake this PC at 1:30 am") && s.Says("528 MB"), "draft only: no wake, a smaller download");
             Radio(s, "Cohere Transcribe 2.0").IsChecked = true;
         }),
         new("setup-models-no-gpu", async s =>

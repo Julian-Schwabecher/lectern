@@ -1120,16 +1120,25 @@ def hear(listen, start: float, end: float, again: bool = False) -> list[Word]:
     return words
 
 
+class CutOff(list):
+    """The words of a clip whose end the model never got to. transcribe.cpp stops a model that is stuck on a phrase and
+    leaves the copies out, so the words themselves don't show it."""
+
+
+def is_stuck(words: list[Word]) -> bool:
+    return isinstance(words, CutOff) or bool(loop_copies(words))
+
+
 def unstuck(listen, start: float, end: float) -> list[Word]:
     """One window's words. Where the model got stuck on a phrase, the words before it are at wrong
     times too, since the times are fitted to the text. So each half is heard on its own. One it gets
     stuck in as well counts as not heard, together with as much of the other as makes a hole that
     listen_again() tries once more. A window too short for that stays as it is."""
     words = listen(start, end)
-    if ASR_MODEL in COHERE_FAST and loop_copies(words):
+    if ASR_MODEL in COHERE_FAST and is_stuck(words):
         half = (start + end) / 2
         first, second = listen(start, half + SEAM_S), listen(half - SEAM_S, end)
-        stuck = bool(loop_copies(first)), bool(loop_copies(second))
+        stuck = is_stuck(first), is_stuck(second)
         hole = HOLE_S + 2 * SEAM_S  # the windows beside this one and the other half fill up to 4 s of it
         if not any(stuck):
             return join_words(first, second, half)
@@ -1190,8 +1199,8 @@ def listener(session: AsrSession, audio: Path, tmp: Path):
     """`listen(a, b)`: the words said between two moments of a recording, at its own times."""
     def listen(start: float, end: float) -> list[Word]:
         extract_wav(audio, tmp / "clip.wav", start, end)
-        return [Word(w.text, w.start + start, w.end + start, w.guessed, w.confidence)
-                for w in session.transcribe(tmp / "clip.wav", tmp / "asr.json")]
+        words = session.transcribe(tmp / "clip.wav", tmp / "asr.json")
+        return type(words)(Word(w.text, w.start + start, w.end + start, w.guessed, w.confidence) for w in words)
     return listen
 
 
@@ -1288,7 +1297,8 @@ class OnnxSession:
         said = json.loads(line)
         if "error" in said:
             raise RuntimeError(f"the speech engine failed: {said['error']}")
-        return [Word(text, start, end, confidence=word_confidence(sure)) for text, start, end, sure in said["words"]]
+        words = [Word(text, start, end, confidence=word_confidence(sure)) for text, start, end, sure in said["words"]]
+        return CutOff(words) if said.get("cut_off") else words
 
     def close(self) -> None:
         self.engine.close()
@@ -2084,6 +2094,12 @@ def _draft_problems() -> list[str]:
         got = said(listen_again(hear(twice, 0.0, end), twice, 0.0, end))
         if got != said([w for w in truth if w.end < end]):
             problems.append(f"stuck in {bad}: lost {[w.text for w in truth if w.end < end and w.text not in got]}, last words {got[-3:]}")
+
+        def cut(a: float, b: float) -> list[Word]:
+            return CutOff(w for w in listen(a, b) if w.start <= a + 20) if (a, b) in bad else listen(a, b)
+        got = said(listen_again(hear(cut, 0.0, end), cut, 0.0, end))
+        if got != said([w for w in truth if w.end < end]):
+            problems.append(f"cut off in {bad}: lost {[w.text for w in truth if w.end < end and w.text not in got]}, last words {got[-3:]}")
 
     def hopeless(a: float, b: float) -> list[Word]:
         return listen(a, b, stuck=(a,) if 80 < a < 130 else ())
