@@ -7,6 +7,7 @@ Pipeline per file:
   FluidAudio `cohere-transcribe` (Cohere Transcribe 2.0 Nano, word timestamps)
   or FluidAudio `transcribe` (Parakeet TDT, word timestamps)
   FluidAudio diarizer (`process` = pyannote community-1, or `nemotron3-diarize`)
+  (a Mac with an Intel processor does both with intel_engine.py, and only at night)
   merge words with speaker turns, then split sentences into paragraphs
   and subtitle cues -> Markdown / SRT / JSON in Transcripts/
   move original into Processed/
@@ -29,6 +30,7 @@ import fcntl
 import filecmp
 import glob
 import hashlib
+import importlib.util
 import io
 import json
 import math
@@ -60,7 +62,7 @@ from typing import Iterator
 # the app's signature, and macOS checks it when an update is first opened, after the agents have already run from it.
 sys.dont_write_bytecode = True
 import import_transfer
-from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name
+from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name, intel_mac, onnx_engine
 
 NEVER_AT_NIGHT = False   # the accurate pass has no hours: "Fast drafts only". An overnight draft keeps its own
 HERE = Path(__file__).resolve().parent
@@ -93,6 +95,12 @@ def take_the_apps_settings() -> None:
         # That agent's own run, or a live draft with its settings. The nightly agent's hours are the
         # accurate pass's, 0 to 0 for never, and a draft made overnight would wait for good.
         leave |= {"NIGHT_START", "NIGHT_END"}
+    if intel_mac() and "--nightly" not in sys.argv:   # there a run by hand keeps the draft's hours as well
+        leave |= {"NIGHT_START", "NIGHT_END"}
+        with contextlib.suppress(Exception):
+            own = agent_settings("meeting-transcriber") or {}
+            for name in {"NIGHT_START", "NIGHT_END"} & own.keys():
+                os.environ.setdefault(name, str(own[name]))
     damaged = False
     for agent in AGENTS:
         try:
@@ -222,7 +230,8 @@ SETTLE_SECONDS = int(os.environ.get("SETTLE_SECONDS", "60"))
 # soon (whenever this Mac is awake), plugged (AC only), overnight (the night window, on AC).
 # A file named on the command line is transcribed either way.
 ONLY_ON_AC = os.environ.get("ONLY_ON_AC", "0") == "1"
-TRANSCRIBE_WHEN = os.environ.get("TRANSCRIBE_WHEN", "soon")
+# With an Intel processor it is always overnight, whatever the agent of an older Lectern or of another Mac says.
+TRANSCRIBE_WHEN = "overnight" if intel_mac() else os.environ.get("TRANSCRIBE_WHEN", "soon")
 # How close a heard word must be to a vocab term before it is swapped (0-1).
 # Lower = more aggressive; FluidAudio's default over-replaces ordinary words.
 VOCAB_MIN_SIM = os.environ.get("VOCAB_MIN_SIM", "0.85")
@@ -292,6 +301,16 @@ class RemoteUnavailable(Exception):
 class ModelUnavailable(Exception):
     """A speech model is not on this Mac yet and could not be fetched. The recording is fine, so it
     stays in the Inbox for the next run instead of going to Failed."""
+
+
+class EngineUnavailable(Exception):
+    """sherpa-onnx is not on this Mac, or does not start. That is about no recording, so they all wait. Its text is what
+    the app and the watchdog show."""
+
+
+ENGINE = "Lectern's speech engine"
+ENGINE_MISSING = f"{ENGINE} is not on this Mac yet, so recordings wait in the Inbox. Open Lectern, which installs it."
+ENGINE_BROKEN = f"{ENGINE} does not start, so recordings wait in the Inbox. Details are in the log."
 
 
 # How the bundled speech tool prints a model it could not download (DownloadError, URLError, a full disk).
@@ -1070,8 +1089,8 @@ def bare(w: Word) -> str:
 
 
 def windows(start: float, end: float) -> list[tuple[float, float]]:
-    """The windows a stretch of a recording is heard in. Parakeet cuts and joins its own."""
-    if ASR_MODEL not in COHERE_FAST:
+    """The windows a stretch of a recording is heard in. FluidAudio's Parakeet cuts and joins its own."""
+    if ASR_MODEL not in COHERE_FAST and not onnx_engine():
         return [(start, end)]
     out = [(start, min(end, start + WINDOW_S))]
     while out[-1][1] < end:
@@ -1197,6 +1216,124 @@ def transcribe_cohere(wav: Path, vocab: Path | None = None) -> list[Word]:
     return words
 
 
+# A Mac with an Intel processor: the models run in intel_engine.py, a process of its own, as fluidaudiocli is one.
+
+
+def onnx_threads() -> int:
+    """One for each real core. A second one on the same core only gets in its way."""
+    if os.environ.get("ONNX_THREADS"):
+        return max(1, int(os.environ["ONNX_THREADS"]))
+    said = subprocess.run(["sysctl", "-n", "hw.physicalcpu"], capture_output=True, text=True).stdout.strip()
+    return min(8, int(said)) if said.isdigit() and int(said) else max(1, (os.cpu_count() or 2) // 2)
+
+
+def onnx_folder(name: str) -> Path:
+    """The folder with these models, downloaded on first use."""
+    import models
+    if not models.onnx_ready(name):
+        log(f"downloading {name}")
+    try:
+        return models.onnx_model(name)
+    except Exception as e:  # models.py knows this module by another name, and so its ModelUnavailable too
+        raise ModelUnavailable(str(e)) from e
+
+
+class OnnxEngine:
+    """intel_engine.py at work. Its first line is READY: an end before that says nothing about the recording."""
+
+    def __init__(self, *args: str | Path) -> None:
+        self.said = tempfile.TemporaryFile("w+", errors="replace")
+        self.proc = subprocess.Popen([sys.executable, HERE / "intel_engine.py", *map(str, args), "--threads", str(onnx_threads())],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.said, text=True, errors="replace")
+        if self.proc.stdout.readline().strip() != "READY":
+            import intel_engine
+            why = self.last_words()
+            log(f"{ENGINE} does not start: {why}")
+            raise EngineUnavailable(ENGINE_MISSING if self.proc.returncode == intel_engine.NO_ENGINE else ENGINE_BROKEN)
+
+    def last_words(self) -> str:
+        """How it ended, and what it printed about that."""
+        self.close()
+        self.said.seek(0)
+        return "\n".join([f"exit {self.proc.returncode}", *self.said.read().strip().splitlines()[-15:]])
+
+    def close(self) -> None:
+        with contextlib.suppress(OSError):
+            self.proc.stdin.close()
+        try:
+            self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+        self.proc.stdout.close()
+
+
+class OnnxSession:
+    """Keeps the speech model loaded from clip to clip. A clip it dies on is tried once more by a new process."""
+
+    def __init__(self) -> None:
+        import models
+        self.args = "serve", "--model", onnx_folder(models.FAST_DIRS[ASR_MODEL])
+        self.engine = OnnxEngine(*self.args)
+
+    def transcribe(self, wav: Path, _out_json: Path | None = None) -> list[Word]:
+        for last_try in (False, True):
+            line = ""
+            with contextlib.suppress(OSError):
+                self.engine.proc.stdin.write(f"{wav}\n")
+                self.engine.proc.stdin.flush()
+                line = self.engine.proc.stdout.readline()
+            if line:
+                break
+            why = self.engine.last_words()
+            if last_try:
+                raise RuntimeError(f"the speech engine stopped: {why}")
+            log(f"the speech engine stopped, and starts again: {why}")
+            self.engine = OnnxEngine(*self.args)
+        said = json.loads(line)
+        if "error" in said:
+            raise RuntimeError(f"the speech engine failed: {said['error']}")
+        return [Word(text, start, end, confidence=word_confidence(sure)) for text, start, end, sure in said["words"]]
+
+    def close(self) -> None:
+        self.engine.close()
+
+
+def transcribe_onnx(wav: Path, vocab: Path | None = None) -> list[Word]:
+    with wave.open(str(wav), "rb") as w:
+        length = w.getnframes() / w.getframerate()
+    session = OnnxSession()
+    try:
+        with tempfile.TemporaryDirectory(prefix="meeting-draft-") as tmp:
+            listen, parts, done = listener(session, wav, Path(tmp)), len(windows(0.0, length)), 0
+
+            def counted(start: float, end: float) -> list[Word]:
+                nonlocal done
+                words, done = listen(start, end), done + 1
+                job_detail(f"{done} of {parts}")
+                return words
+            words = hear(counted, 0.0, length)
+    finally:
+        session.close()
+    if vocab:
+        words = realign(words, apply_aliases(" ".join(w.text for w in words), vocab))
+    return words
+
+
+def diarize_onnx(wav: Path, num_speakers: int | None) -> list[Segment]:
+    engine = OnnxEngine("diarize", wav, "--model", onnx_folder("speaker-diarization"),
+                        *(["--speakers", str(num_speakers)] if num_speakers else []))
+    try:
+        for line in engine.proc.stdout:
+            said = json.loads(line)
+            if "segments" in said:
+                return [Segment(who, float(start), float(end)) for who, start, end in said["segments"]]
+            job_detail(f"{said['done']} of {said['of']}")
+        raise RuntimeError(f"the speaker labels failed: {engine.last_words()}")
+    finally:
+        engine.close()
+
+
 CLOUD_DRAFTS = CACHES / "meeting-transcriber-cloud-draft"  # what a client has read of a long recording whose draft is not saved yet
 _cloud_kept: Path | None = None  # that of the recording at hand
 
@@ -1256,6 +1393,8 @@ def transcribe(wav: Path, out_json: Path, vocab: Path | None = None, here: bool 
     import cloud_clients
     if cloud_clients.active("draft") and not here:
         return transcribe_cloud(wav, vocab)
+    if onnx_engine():
+        return transcribe_onnx(wav, vocab)
     if ASR_MODEL in COHERE_FAST:
         return transcribe_cohere(wav, vocab)
     cmd = [FLUIDAUDIO, "transcribe", wav, "--model-version", ASR_MODEL,
@@ -1556,6 +1695,9 @@ def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None =
     """Transcribe finished chunks at full speed, then sleep until more audio arrives. It ends with the
     app that started it: after a crash nobody writes the stop file, and the speech model would stay loaded."""
     app = os.getppid()
+    if intel_mac():
+        log("live draft: not on a Mac with an Intel processor, which transcribes at night")
+        return 0
     if not fast_pass_allowed():
         log("live draft: skipped until this Mac is allowed to transcribe")
         return 0
@@ -3046,6 +3188,8 @@ def realign(words: list[Word], text: str) -> list[Word]:
 
 
 def diarize(wav: Path, workdir: Path, num_speakers: int | None) -> list[Segment]:
+    if onnx_engine():
+        return diarize_onnx(wav, num_speakers)
     here = with_model(lambda m: m.diarizer_ready(DIARIZER), 40)
     if DIARIZER == "nemotron":
         rttm = workdir / "diar.rttm"
@@ -4228,6 +4372,8 @@ def why_it_waits(e: BaseException) -> str:
     """Why no recording can be transcribed now, when that is what this error says: the next run may do it. Empty when
     it is about the recording. A model that is missing is the caller's to explain."""
     import cloud_clients
+    if isinstance(e, EngineUnavailable):
+        return str(e)
     if isinstance(e, cloud_clients.Unavailable):
         client = " ".join(cloud_clients.client_label(cloud_clients.active("draft")).split()) or "The cloud client"
         if isinstance(e, cloud_clients.NoReply):
@@ -4774,7 +4920,7 @@ def overnight_tools_ready() -> bool:
 def local_topic(text: str) -> str | None:
     """A 2-6 word topic from Qwen3-0.6B, or None when the model is missing or fails.
     First use may download the weights. Transcription never waits on a failed namer."""
-    if os.environ.get("NAMER", "1") == "0":
+    if onnx_engine() or os.environ.get("NAMER", "1") == "0":   # it needs MLX: then the name comes from the text
         return None
     import naming
     spoken = (text or "").strip()
@@ -6778,7 +6924,9 @@ def notes_due() -> list[Path]:
     for j, d in lecture_heads():
         notes = j.with_name(f"{j.stem}.notes.md")
         with contextlib.suppress(OSError, TypeError):  # deleted meanwhile, or not written by Lectern
-            if is_accurate(d) and accurate_version(d) >= 3 and class_folder(draft_class(j, d)) \
+            # With an Intel processor what the night made is the transcript, unless another machine makes a better one.
+            done = is_accurate(d) and accurate_version(d) >= 3 or onnx_engine() and is_draft(d) and d.get("status") == "draft-only"
+            if done and class_folder(draft_class(j, d)) \
                     and d.get("duration", 0) >= 600 and not d.get("alternate_of") \
                     and (not notes.exists() or notes.stat().st_mtime < j.stat().st_mtime):
                 due.append(j)
@@ -7112,7 +7260,7 @@ def fill_turn_words(turn: dict, source: list[Word] | None) -> list[dict] | None:
 
 def hear_words(audio: Path) -> list[Word] | None:
     """Draft-model word times for a recording already on disk. Does not rewrite the transcript."""
-    if not FLUIDAUDIO.exists():
+    if not onnx_engine() and not FLUIDAUDIO.exists():
         log(f"word times: FluidAudio CLI missing, cannot hear {audio.name}")
         return None
     try:
@@ -8628,6 +8776,8 @@ def reason_so_far() -> str:
         return ""
     if said.startswith("The speech model is not on this Mac yet"):
         holds = bool(models.download_status(draft_only=True)["missing"])
+    elif said.startswith(ENGINE):
+        holds = said != ENGINE_MISSING or importlib.util.find_spec("sherpa_onnx") is None
     else:   # write_status finds out for itself what macOS keeps closed
         holds = said.startswith("This Mac's disk is too full") or about_the_client(said)
     return said if holds and any(p.suffix.lower() in AUDIO_EXTS for p in inbox_entries()) else ""
@@ -8638,7 +8788,9 @@ def write_status(blocked: str = "") -> None:
     Drive): what still sits in the Inbox and which transcripts are still drafts. Lines are
     "inbox <arrived> <name>" and "draft <written> <seconds of audio> <name>", times in epoch
     seconds. The importer keeps each memo's own dates, so arrival is the inode change time.
-    "blocked <sentence>" says why nothing can be transcribed right now, and "overnight" that recordings wait for the night."""
+    "blocked <sentence>" says why nothing can be transcribed right now, and "overnight" that recordings wait for the night.
+    "night <first hour> <last hour> <when a recording was last done>" is a Mac with an Intel processor, whose nights can be
+    too short for all of them."""
     try:
         lines = [f"# {datetime.now():%Y-%m-%d %H:%M:%S} transcribe_meetings.py, read by watchdog.sh"]
         try:
@@ -8655,6 +8807,9 @@ def write_status(blocked: str = "") -> None:
             lines.append(f"blocked {blocked}")
         if TRANSCRIBE_WHEN == "overnight":
             lines.append("overnight")
+        if intel_mac():
+            last = READY_PATH.stat().st_mtime if READY_PATH.exists() else 0
+            lines.append(f"night {NIGHT_START} {NIGHT_END} {last:.0f}")
         for p in candidates:
             name = p.name[1:-len(".icloud")] if p.name.startswith(".") and p.name.endswith(".icloud") \
                 else p.name
@@ -8738,6 +8893,12 @@ def job_stage(stage: str, detail: str = "") -> None:
     else:
         _current_job.pop("detail", None)
     _flush_job()
+
+
+def job_detail(detail: str) -> None:
+    """How far this step is. The watchdog, too, sees by it that the pass gets somewhere."""
+    if _current_job is not None:
+        job_stage(_current_job["stage"], detail)
 
 
 def _flush_job() -> None:
@@ -9393,7 +9554,7 @@ def main() -> int:
         log(("accurate pass skipped: " if "--nightly" in sys.argv else "") + f"cannot make {e.filename}: {e.strerror}."
             + (closed_by_macos(e) or " Is its disk connected, and may you write to it?"))
         return 1
-    if not FLUIDAUDIO.exists():
+    if not onnx_engine() and not FLUIDAUDIO.exists():
         log(f"FluidAudio CLI not found at {FLUIDAUDIO}; run install.sh")
         return 1
 
@@ -9584,7 +9745,7 @@ def main() -> int:
             forget_cloud_kept()
             forget_waited(name)
             failed_notes()
-            if not made and not files and about_the_client(reason_so_far()):
+            if not made and not files and ((why := reason_so_far()).startswith(ENGINE) or about_the_client(why)):
                 write_status()  # it answers again
             made.append(md)
             write_ready("draft", src.name, md)
@@ -9673,9 +9834,17 @@ def main() -> int:
         targets, wait = pending_files()
         waited = waited_tries()
         targets = sorted((src for src in targets if src not in stuck), key=lambda src: waited.get(str(src.relative_to(INBOX)), 0))
-        if targets and TRANSCRIBE_WHEN == "overnight":
+        if targets and TRANSCRIBE_WHEN == "overnight" and not intel_mac():
             awake.hold()
         for src in targets:
+            if intel_mac():   # one takes long there. What has begun may go on past the end of the night, with this Mac awake
+                if not fast_pass_allowed():
+                    log(f"the night is over, or this Mac is not on power: {len(targets) - targets.index(src)} recording(s) wait for the next one")
+                    hand_over()
+                    write_status()
+                    write_index()
+                    return 0
+                awake.hold(force=True)
             handle(src)
             if waits_for:  # it is the same for the others. The next run tries again, in 10 minutes
                 write_status(waits_for[0])
