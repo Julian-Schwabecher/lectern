@@ -355,6 +355,8 @@ def main() -> int:
         recorder = coverage_run.Recorder()
         source = recorder.app
         RUN.python, RUN.env = recorder.python, recorder.env
+    else:
+        bed.compile_python()
     RUN.binary = bed.clone_app(RUN.folder, source=source)
 
     started = time.monotonic()
