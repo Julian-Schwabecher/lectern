@@ -89,11 +89,13 @@ Setup is two steps. First pick the provider. Lectern fills in that service's usu
 
 The list is `~/Library/Application Support/Lectern/cloud-clients.json`. The keys sit beside it in `cloud-keys.json` (mode 0600).
 
-The draft and the accurate pass each stay **On this Mac** until you assign a client. An assigned draft sends the recording to that client, a long one in ten-minute pieces, and still labels speakers here. It goes there after **Stop**: the words that appear while you record come from the draft model on this Mac. An assigned accurate pass sends the recording in pieces of up to 30 seconds whenever a draft is waiting, the same way a GPU host does. [How transcription works](pipeline.html) says what happens when the service is busy or refuses. Picking a local model for that pass puts it back on this Mac.
+The draft and the accurate pass each stay **On this Mac** until you assign a client. An assigned draft sends the recording to that client, a long one in pieces of up to ten minutes, and still labels speakers here. It goes there after **Stop**: the words that appear while you record come from the draft model on this Mac. An assigned accurate pass sends the recording in pieces of up to 30 seconds whenever a draft is waiting, the same way a GPU host does. [How transcription works](pipeline.html) says what happens when the service is busy or refuses. Picking a local model for that pass puts it back on this Mac.
 
 Words from the class's word list go along with each request, so that the service can spell them.
 
-For OpenAI, Lectern fills in `whisper-1`, which OpenAI plans to shut down on February 26, 2027. Its newer models `gpt-transcribe` and `gpt-4o-transcribe` don't say when each word was spoken. They can do the accurate pass, but not the draft.
+For OpenAI, Lectern uses `gpt-transcribe`. That model doesn't say when each word was spoken. So for a draft, Lectern takes the times from this Mac's own draft: the one made while you record or, when there is none, one it makes then. The text is OpenAI's. Where OpenAI leaves out a long stretch that this Mac heard, Lectern sends that piece once more, in two halves. What is still missing then stays as this Mac heard it.
+
+Lectern used `whisper-1` for OpenAI before. OpenAI shuts it down on February 26, 2027, so a client saved with it is moved to `gpt-transcribe` when the new version of Lectern starts. Clients on other servers keep their model, also when it is called `whisper-1`.
 
 The audio leaves the Mac for the assigned pass. Check your school's rules before turning a client on. See [Privacy](privacy.html).
 
