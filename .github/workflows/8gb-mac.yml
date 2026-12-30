@@ -1,0 +1,92 @@
+# A measurement on a branch of its own: Lectern's accurate pass with the 8-bit model on a Mac with about 7 GB.
+name: 8 GB Mac check
+on:
+  push:
+    branches: ["test/8gb-mac"]
+permissions:
+  contents: read
+concurrency:
+  group: 8gb-mac
+  cancel-in-progress: true
+jobs:
+  measure:
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          mkdir -p out sound models
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sysctl vm.swapusage; df -h /
+          brew install --quiet uv
+          uv venv --python 3.13 venv
+          uv pip install --python venv/bin/python -c accurate-tools.txt mlx-audio soundfile sentencepiece mlx-lm
+          uv venv --python 3.13 tools
+          uv pip install --python tools/bin/python soundfile pyarrow huggingface_hub numpy
+      - name: Does the graphics chip work
+        continue-on-error: true
+        run: |
+          venv/bin/python -c "
+          import mlx.core as mx
+          print(mx.metal.is_available(), mx.device_info())
+          a = mx.random.normal((2048, 2048)); b = (a @ a).sum(); mx.eval(b); print('gpu sum', b.item())"
+      - name: Models
+        run: |
+          get() { # folder, repo, commit, sha256 of the weights
+            for f in config.json generation_config.json processor_config.json special_tokens_map.json tokenizer.json tokenizer_config.json chat_template.jinja alignment_tokenizer/tokenizer.json alignment_tokenizer/tokenizer_config.json model.safetensors; do
+              curl -fsSL --retry 5 --create-dirs -o "models/$1/$f" "https://huggingface.co/$2/resolve/$3/$f"
+            done
+            echo "$4  models/$1/model.safetensors" | shasum -a 256 -c -
+          }
+          get cohere-transcribe-2.0-8bit mlx-community/cohere-transcribe-2.0-8bit 062c60e1cbad7fdb2591235b569fb8ba6b709f8b e9b0b6e871d69f3a79567a335775d1db33cf88c5cfec6f90f2f0f2bdb43f8571
+          get cohere-transcribe-2.0-nano CohereLabs/cohere-transcribe-2.0-nano d99838e261282b5198596c33d7a106ca66230ff0 4b59b6cec716eb988ac7e2e519293d42c5ddd6c615f58914849508f6d2bedc14
+          get cohere-transcribe-2.0 CohereLabs/cohere-transcribe-2.0 e7a14c47621a0b2f905fe22e42f601ac0e218201 fa297096a0ca09110b7d21c89a8987ed5e8bfbd377809221dd45f0da11319e30
+          du -sh models/*; df -h /
+      - name: Sound
+        run: tools/bin/python sound.py sound
+      - name: 8-bit, two minutes
+        id: short
+        continue-on-error: true
+        timeout-minutes: 15
+        run: /usr/bin/time -l venv/bin/python probe.py full8-short models/cohere-transcribe-2.0-8bit sound/ES2004b.wav out/full8-short.json 120 2>&1 | tee out/full8-short.log
+      - name: 8-bit without the graphics chip, two minutes
+        if: ${{ steps.short.outcome == 'failure' }}
+        continue-on-error: true
+        timeout-minutes: 25
+        run: PROBE_CPU=1 /usr/bin/time -l venv/bin/python probe.py full8-cpu models/cohere-transcribe-2.0-8bit sound/ES2004b.wav out/full8-cpu.json 120 2>&1 | tee out/full8-cpu.log
+      - name: Nano, 15 minutes
+        if: ${{ steps.short.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 15
+        run: /usr/bin/time -l venv/bin/python probe.py nano models/cohere-transcribe-2.0-nano sound/ES2004b.wav out/nano.json 2>&1 | tee out/nano.log
+      - name: 8-bit, 15 minutes
+        if: ${{ steps.short.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 20
+        run: /usr/bin/time -l venv/bin/python probe.py full8 models/cohere-transcribe-2.0-8bit sound/ES2004b.wav out/full8.json 2>&1 | tee out/full8.log
+      - name: 8-bit, 45 minutes
+        if: ${{ steps.short.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 30
+        run: /usr/bin/time -l venv/bin/python probe.py full8-long models/cohere-transcribe-2.0-8bit sound/long.wav out/full8-long.json 2>&1 | tee out/full8-long.log
+      - name: Full size, 15 minutes
+        if: ${{ steps.short.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 20
+        run: /usr/bin/time -l venv/bin/python probe.py full models/cohere-transcribe-2.0 sound/ES2004b.wav out/full.json 2>&1 | tee out/full.log
+      - name: Keep the numbers
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: numbers
+          path: out
+          retention-days: 7
