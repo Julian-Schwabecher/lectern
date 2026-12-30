@@ -41,7 +41,14 @@ What a later version could learn. Those marked `open.txt` have a sample there.
 **Course codes**
 
 - Codes with a space or a letter in the subject are shortened: `COMP SCI 300` gives SCI300, `MATH UN1201` UN1201, `CSCI-UA 101` UA101.
-- Codes that are left out: `MATH-M 211`, `C S 312`, `COMS W1004`, `18.06`, `15-112`, `21M.301`, `4CCS1PRP`, `CSSE1001_S2_2026`, `FIT1045_CL_S2_DAY`, `159.101`, `252-0027-00L`, `CS-A1110`, `2IP90`, `1803ICT`, `CSE1OOF`, Ontario's codes with the letter O (`GLC2O1`), and one-digit numbers (`MATH 1A`).
+- Codes that are left out: `MATH-M 211`, `C S 312`, `COMS W1004`, `15112` (`15-112` without its dash), `CC.801`, `6.UAT`, `601.226`, `COMPSCI C8`, `4CCS1PRP`, `CSSE1001_S2_2026`, `FIT1045_CL_S2_DAY`, `159.101`, `252-0027-00L`, `CS-A1110`, `2IP90`, `1803ICT`, `CSE1OOF`, and Ontario's codes with the letter O (`GLC2O1`).
+- One digit behind a subject that the reader doesn't know (`PWR 1`), where no other class of the timetable has a code with one digit, and it isn't a line with its title and its time (`EWRT 1A Composition MW 1:30 PM`): it could be a room or a week, and is left out.
+- A number with a dot or a dash (`18.06`, `15-112`) beside classes with a usual code (`ENGL 101`), where it has neither its own title nor its own line with the time: it could be a room, and is left out. So is a single `18.06` with neither a day nor a date.
+- A number between a class and its time (`MATH 101 Calculus`, then `12-345 MWF 9:00`) gives a wrong room, "Calculus 12" (`open.txt`).
+- Sections of a book behind a time (`Mon 9:00 AM 2.10 Limits`) are taken for classes (`open.txt`).
+- `Math 1` in small letters is read as a code only at the start of a line with its time, where another class has one digit too. `Math 1A` is read anywhere.
+- A section of a lab with a number of three digits (`CHEM 1AL LAB 112`, `CHEM 101 LAB 112`) is taken for a lecture in the room Lab 112 (`open.txt`).
+- Capitals at the end of a title before a digit (`CALC WITH APPLI 1`) are taken for the room (`open.txt`).
 - Codes with other letters than A to Z are left out: `BİL 101`, `MÜH 104`.
 - An unknown four-digit subject in brackets behind its title, in a list with several lines per class.
 - A room in a building that is called like a subject the reader knows (`PHYS 205`), on a line of its own between a class and its time. With two or more classes it is read where they have titles or a line for their section or their credits over the room, or an empty line between them. With nothing but the two codes over each time (`MATH 151`, then `PHYS 205`), or only with who teaches under the room, it is taken for the class, and so it is on a timetable with a single class, also with a title (`CS 436`, `Data Structures`, `CS 210`). The same goes for a class of an unusual subject (`QRS 205`, then `MATH 120`).
@@ -58,6 +65,7 @@ What a later version could learn. Those marked `open.txt` have a sample there.
 
 **Days and times**
 
+- Hours as MIT writes them, with any code: `MWF10`, `MW9.30-11`, `MWF 11-12`, `W EVE (7-10 PM)`, and a start and an end without a dash, `02:00PM 03:20PM` (`open.txt`).
 - `09h00`, `Mon 9-10`, `Mon 14-15`, and `9.30` alone.
 - Dates with dots, and names of days in other languages. `M-TH` is read as Monday to Thursday.
 - Days in short behind the time and before the class: `9:00am-9:50am We, Fr MATH 101` keeps only the first, and `9:00am-9:50am Fr MATH 101` gives nothing.

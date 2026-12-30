@@ -866,3 +866,399 @@ SCI 204
 -----
 MW 14:30-15:45 NUR290
 TR 9:00-10:15 ACCY103 @ SCI 204
+=====
+## one digit: days with spaces between them, in a table (UC Santa Barbara)
+Course ID	Title	Enroll Code	Instructor	Days	Time	Location
+MATH      3A	CALC WITH APPLI 1	29517	QUINN A	T R	8:00 am - 9:15 am	GIRV 2124
+CHEM      1A	GENERAL CHEMISTRY	07412	MARSH B	M W F	9:00 am - 9:50 am	BUCHN1820
+-----
+TR 8:00-9:15 MATH3A @ GIRV 2124
+MWF 9:00-9:50 CHEM1A @ ?
+=====
+## one digit: a lab whose section has three digits, in one line
+CHEM 1AL LAB 112 Tu 2:00PM - 4:59PM Latimer 105
+-----
+-
+=====
+## Opening hours and a plan with sections of a book, no class
+Mon 9:00 AM 2.10 Limits
+Tue 9:00 AM 2.11 Continuity
+-----
+-
+=====
+## Numbers of the registrar before the times of usual classes
+MATH 101 Calculus
+12-345 MWF 9:00-9:50
+PHYS 110 Mechanics
+12-399 TR 11:00-12:15
+-----
+MWF 9:00-9:50 MATH101
+TR 11:00-12:15 PHYS110
+=====
+## 15-112 in the hours 15-16
+Mon 15-16 15-112 DH 2210
+Wed 15-16 15-112 DH 2210
+-----
+MW 15:00-16:00 15-112 @ DH 2210
+=====
+## 18.06 with dotted hours and a dashed room
+18.06 MW 9.30-11 26-100
+-----
+MW 9:30-11:00 18.06 @ 26-100
+=====
+## Two meetings of a dotted class
+18.06 Linear Algebra
+MWF 11:00 AM - 11:50 AM
+26-100
+T 3:00 PM - 3:50 PM
+2-132
+-----
+MWF 11:00-11:50 18.06 @ 26-100
+T 15:00-15:50 18.06 @ 2-132
+=====
+## Days as headings, dashed codes and hours without minutes
+Monday
+10-11 15-112 DH 2210
+15-16 21-127 WEH 7500
+Wednesday
+10-11 15-112 DH 2210
+-----
+MW 10:00-11:00 15-112 @ DH 2210
+M 15:00-16:00 21-127 @ WEH 7500
+=====
+## The same number as a class and as its room
+26-100 MWF 9:00-9:50 26-100
+-----
+MWF 9:00-9:50 26-100 @ 26-100
+=====
+## Room 5B and SCI 5
+KIN 216
+Exercise Physiology
+MW 12-1
+Room 5B
+NUTR 251
+Nutrition
+TR 15-16
+SCI 5
+-----
+MW 12:00-13:00 KIN216 @ Room 5B
+TR 15:00-16:00 NUTR251 @ SCI 5
+=====
+## Lecture 1 and LEC 1 above the hours
+ACCT 2101
+Accounting 1
+Lecture 1
+Mon 15-16
+Building 7
+FINA 3000
+Corporate Finance
+LEC 1
+Wed 12-1
+Olin 3
+-----
+M 15:00-16:00 ACCT2101 @ Building 7
+W 12:00-13:00 FINA3000 @ Olin 3
+=====
+## floor behind the room number
+ARCH 2010
+Design Studio 2
+MW 13:00-15:45
+Room 210, Floor 3
+ARTH 1100
+Art History 1
+TR 11:00-12:15
+Room 14, Level 2
+-----
+MW 13:00-15:45 ARCH2010 @ ?
+TR 11:00-12:15 ARTH1100 @ ?
+=====
+## title line with Year 2 and Term 1 under it
+NURS 2100
+Nursing Practice 2
+Year 2, Term 1
+Fri 9:00-11:50
+2.105
+BIOL 2401
+Anatomy and Physiology 1
+Year 2, Term 1
+MW 15-16
+SCI 5
+-----
+F 9:00-11:50 NURS2100 @ 2.105
+MW 15:00-16:00 BIOL2401 @ SCI 5
+=====
+## single class with Part 2 in its title and a dashed room
+ENGL 2320
+British Literature, Part 2
+Tue Thu 12-1
+4-370
+-----
+TR 12:00-13:00 ENGL2320 @ 4-370
+=====
+## times first, room with level behind it
+MW 16:00-17:15
+COMM 1100 Public Speaking
+Level 2, Room 204
+TR 9:30-10:45
+THEA 1100 Acting 1
+Floor 3, Studio 2
+-----
+MW 16:00-17:15 COMM1100 @ ?
+TR 9:30-10:45 THEA1100 @ ?
+=====
+## times first, date with dots over the list
+Schedule from 14.09
+9:00-9:50 MWF
+POLS 1101 American Government
+Building 7
+12-1 TR
+PHYS 110 Astronomy, Part 2
+26-100
+-----
+MWF 9:00-9:50 POLS1101 @ Building 7
+TR 12:00-13:00 PHYS110 @ 26-100
+=====
+## day headings with month and day in dots
+Monday, 09.14
+8:00-8:50 ACCT 2101 Olin 3
+12-1 MKTG 3000 Building 7
+Tuesday, 09.15
+15-16 MGMT 3100 SCI 5
+-----
+M 8:00-8:50 ACCT2101 @ Olin 3
+M 12:00-13:00 MKTG3000 @ Building 7
+T 15:00-16:00 MGMT3100 @ SCI 5
+=====
+## day headings with block numbers
+Wednesday
+Block 4
+12-1
+MATH 1314
+2.105
+Friday
+Block 4
+12-1
+GOVT 2305
+26-100
+-----
+W 12:00-13:00 MATH1314 @ 2.105
+F 12:00-13:00 GOVT2305 @ 26-100
+=====
+## day headings, floor and level with the rooms
+Monday
+10:00-11:00
+MUSC 1310 Harmony 1
+Floor 3, Room 12
+Wednesday
+10:00-11:00
+DANC 1241 Ballet 1
+Level 2, Studio 1
+-----
+M 10:00-11:00 MUSC1310 @ ?
+W 10:00-11:00 DANC1241 @ ?
+=====
+## price of a book under the list
+STAT 3300 MW 15-16 2.105
+ECON 3010 TR 12-1 SCI-205
+Course pack: $18.06
+-----
+MW 15:00-16:00 STAT3300 @ 2.105
+TR 12:00-13:00 ECON3010 @ SCI-205
+=====
+## times first, Term 1 and Year 2 under the room
+10:15-11:45 Mon
+ARCH 1301 History of Building 2
+Room 1A
+Year 2
+13:15-14:45 Thu
+ARCH 1302 Drawing Studio 1
+SCI 5
+Year 2
+-----
+M 10:15-11:45 ARCH1301 @ Room 1A
+R 13:15-14:45 ARCH1302 @ SCI 5
+=====
+## grade average and list version under a two-line list
+My timetable v2.10
+PSYC 2314 TR 9.30-10.45 4-370
+COMM 1307 MWF 12-1 Room 1A
+Current GPA 3.75
+Page 2/2
+-----
+TR 9:30-10:45 PSYC2314 @ 4-370
+MWF 12:00-13:00 COMM1307 @ Room 1A
+=====
+## Code first with a bare hour range 12-1 as the class time
+FREN 101 MWF 12-1 Olin 3
+ART 120 TR 15-16 SCI 5
+-----
+MWF 12:00-13:00 FREN101 @ ?
+TR 15:00-16:00 ART120 @ ?
+=====
+## Rooms like SCI 5 over the times
+MATH 1300 Calculus I
+SCI 5
+MWF 9:00 AM - 9:50 AM
+CS 1331 Intro to OOP
+TECH 4B
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 5
+TR 11:00-12:15 CS1331 @ TECH 4B
+=====
+## Times first, then the dotted room, then the class
+MWF 9:00 AM - 9:50 AM
+2.105
+MATH 1300 Calculus I
+TR 11:00 AM - 12:15 PM
+1.06
+CS 1331 Intro to OOP
+-----
+MWF 9:00-9:50 MATH1300 @ 2.105
+TR 11:00-12:15 CS1331 @ 1.06
+=====
+## one digit: the text results of the schedule of classes (UC Irvine)
+Math     2A        CALCULUS I
+CCode Typ Sec Unt Instructor   Modality         Time     Place
+44310 LEC A   4   VARGA, L.    In-Person        MWF 4:00- 4:50p PSLH 120
+44311 DIS A1  0   OKAFOR, N.   In-Person        Tu11:00-11:50  DBH 1240
+-----
+MWF 16:00-16:50 MATH2A @ ?
+T 11:00-11:50 MATH2A @ ?
+=====
+## one digit: each field of a section on its own line (UCLA)
+MATH 3A - Calculus for Life Sciences Students
+Lec 1
+MWF
+8am-8:50am
+Mathematical Sciences 4210A
+4.0
+Hartley, V.
+Dis 1A
+T
+8am-8:50am
+Boelter Hall 5318
+0.0
+Petrov, Z.G.
+-----
+MWF 8:00-8:50 MATH3A @ ?
+T 8:00-8:50 MATH3A @ ?
+=====
+## a dot: number, title, teacher, hours, room, each on its own line (MIT mathematics)
+18.03
+Differential Equations
+Varley, Morgan
+MWF 1-2
+26-100
+18.06
+Linear Algebra
+Orme, Taylor
+MWF 11-12
+54-100
+-----
+MWF 13:00-14:00 18.03 @ ?
+MWF 11:00-12:00 18.06 @ ?
+=====
+## a dot: the same as a table with tabs (MIT mathematics)
+18.06	Linear Algebra	Orme, Taylor	MWF 11-12	54-100
+18.100A	Real Analysis	Imani, Dana	TR 9:30-11	2-190
+18.701	Algebra I	Varley, Morgan	MW 1-2:30	4-370
+-----
+MWF 11:00-12:00 18.06 @ ?
+TR 9:30-11:00 18.100A @ ?
+MW 13:00-14:30 18.701 @ ?
+=====
+## a dot: an entry of the subject listing, the hours stuck to the days (MIT)
+18.06 Linear Algebra
+Prereq: Calculus II (GIR)
+Units: 4-0-8
+Lecture: MWF10 (26-100) Recitation: T9 (2-131) +final
+-----
+MWF 10:00 18.06 @ ?
+T 9:00 18.06 @ ?
+=====
+## a dot: an entry with a dot in its hours too (MIT)
+6.1000 Introduction to Programming
+Prereq: None
+Units: 4-0-8
+Lecture: MW3-4.30 (26-100) Recitation: F10 (5-134) +final
+-----
+MW 15:00-16:30 6.1000 @ ?
+F 10:00 6.1000 @ ?
+=====
+## a dot: a subject with a letter in front of the dot, and a lab (MIT)
+21M.301 Harmony and Counterpoint I
+(Subject meets with 21M.541)
+Units: 3-3-6
+Lecture: MW11-12.30 (4-162) Lab: F2 (4-270)
+-----
+MW 11:00-12:30 21M.301 @ ?
+=====
+## a dot: three subjects of the listing (MIT)
+18.06 Linear Algebra
+Units: 4-0-8
+Lecture: MWF11 (54-100)
+8.02 Physics II
+Units: 5-0-7
+Lecture: TR9.30-11 (26-152)
+21M.301 Harmony and Counterpoint I
+Units: 3-3-6
+Lecture: MW2-3.30 (4-162)
+-----
+MWF 11:00 18.06 @ ?
+TR 9:30-11:00 8.02 @ ?
+MW 14:00-15:30 21M.301 @ ?
+=====
+## a dot: the registrar's classroom schedule with lines of dots (MIT)
+1.018 (4 0 8) FUNDAMENTALS OF ECOLOGY
+LEC . . . . . MW10.30-12. . . . . . . . . . . . . 48-327
+R02 . . . . . F11 . . . . . . . . . . . . . . . . 48-327
+QUIZ. . . . . *SUBJECT HAS FINAL EXAMINATION
+-----
+MW 10:30-12:00 1.018 @ ?
+F 11:00 1.018 @ ?
+=====
+## a dot: an evening class (MIT)
+15.390 New Enterprises
+Units: 2-0-10
+Lecture: W EVE (7-10 PM) (32-123)
+-----
+W 19:00-22:00 15.390 @ ?
+=====
+## a dash: a lecture and the recitation under it, with its cells empty (Carnegie Mellon)
+Course	Title	Units	Lec/Sec	Days	Begin	End	Bldg/Room
+15-122	Principles of Imperative Computation	12.0	Lec 1	TR	09:30AM	10:50AM	DH 2315
+			C	F	11:00AM	11:50AM	WEH 5310
+-----
+TR 9:30-10:50 15-122 @ ?
+F 11:00-11:50 15-122 @ ?
+=====
+## short hours beside a number code, in one line, 1
+18.06 Linear Algebra MWF 11-12 54-100
+-----
+MWF 11:00-12:00 18.06 @ ?
+=====
+## short hours beside a number code, in one line, 2
+18.06 Lecture: MWF10 (26-100)
+-----
+MWF 10:00 18.06 @ ?
+=====
+## short hours beside a number code, in one line, 3
+8.02 Lecture: TR9.30-11 (26-152)
+-----
+TR 9:30-11:00 8.02 @ ?
+=====
+## short hours beside a number code, in one line, 4
+6.1000 LEC MW3-4.30 26-100
+-----
+MW 15:00-16:30 6.1000 @ ?
+=====
+## short hours beside a number code, in one line, 5
+18.06	Linear Algebra	Orme, Taylor	MWF 11-12	54-100
+-----
+MWF 11:00-12:00 18.06 @ ?
+=====
+## short hours beside a number code, in one line, 6
+15-112 Lec 1 TR 02:00PM 03:20PM DH 2210
+-----
+TR 14:00-15:20 15-112 @ ?
