@@ -99,6 +99,35 @@ def names(box: Box):
                     json.dumps(list(want))), want, "class by file name")
 
 
+@case("classify", "names-number-codes")
+def number_codes(box: Box):
+    "A class called 18.06, 15-112 or MATH1A is found by its code, not by an hour, a date or a longer number, and MATH 1A and MATH1A are one name."
+    lists(box, {c: f"@match: {c}\n" for c in ("18.06", "14.01", "21M.301", "6.S081", "15-112", "MATH1")} | {"Honors": "@match: MATH 1A\n", "Calc 1": "@match: Precalc\n"})
+    want = {
+        "2026-11-04 18.06 18.06": "18.06", "2026-11-04 14.10 18.06 – Eigenvalues": "18.06", "18.06_lecture 3": "18.06", "18.06L3": "18.06",
+        "2026-11-04 18.06 Meeting": None, "2026-11-04 14.01 Meeting": None, "2026-11-04 14.01": None, "Recording 18.06.2026": None, "18.0651": None,
+        "2026-11-04 14.10 21M.301": "21M.301", "21m.301 week 2": "21M.301", "21M.3010": None, "6.S081 lab talk": "6.S081",
+        "2026-11-04 14.10 15-112": "15-112", "15-1125": None, "115-112": None,
+        "2026-11-04 14.10 MATH1": "MATH1", "MATH 1 review": "MATH1", "2026-11-04 14.10 MATH1A": "Honors", "Math 1A": "Honors",
+        "2026-11-04 14.10 MATH101": "Calculus", "MATH102": None, "MATH1B": None, "calc 1 week 3": "Calc 1",
+    }
+    same(box.python("from transcribe_meetings import detect_class\n"
+                    "out({n: detect_class(Path('/tmp') / (n + '.m4a')) for n in json.loads(sys.argv[1])})",
+                    json.dumps(list(want))), want, "class by file name")
+
+
+@case("classify", "slot-of-a-number-code")
+def slot_of_number_code(box: Box):
+    "Lectures named 2026-10-21 18.06 04 were not recorded at 18:06, so an evening recording is not sorted into 18.06 by them."
+    lists(box, {"18.06": "@match: 18.06\neigenvalue\n"})
+    held(box, {"18.06": ["2026-10-21 14.10", "2026-10-28 14.10"]})
+    folder = box.transcripts / "18.06"
+    for n, old in enumerate(sorted(folder.glob("*.json"))):
+        old.rename(folder / f"{old.name[:10]} 18.06 0{n + 1}.json")
+    evening = "2026-11-04 18.10 Meeting.m4a"
+    same(sort(box, evening), {evening: (None, f"timetable: nothing recorded before on Wed around 18:10; {NO_TERMS}")}, "class and reason")
+
+
 @case("classify", "name-and-folder-first")
 def name_first(box: Box):
     "A class in the file name beats slot and content, the Inbox folder beats the name, and Claude is not asked."

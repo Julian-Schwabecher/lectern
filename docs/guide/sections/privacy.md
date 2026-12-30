@@ -21,7 +21,7 @@ With the defaults, every step from the microphone to the transcript runs on this
 
 Lectern downloads the models the current choice needs. That download is the model files, and it needs no Hugging Face token. A released Lectern also checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once an hour for a newer GitHub release. Those checks fetch an update feed. They do not send recordings.
 
-A new Lectern doesn't look at your calendar. When you choose **Use calendar**, it reads the calendars in the macOS Calendar app, and macOS asks you first. The exception is a Mac with a Google Calendar MCP sign-in in `~/.config/google-calendar-mcp/`: there Lectern reads your primary Google Calendar through Google's API, from the first launch on. That is a calendar read, used for names and reminders.
+A new Lectern doesn't look at your calendar. When you choose **Use calendar**, it reads the calendars in the macOS Calendar app, and macOS asks you first. On a Mac with a Google Calendar MCP sign-in in `~/.config/google-calendar-mcp/`, **Use calendar** reads that Google account through Google's API instead. Up to version 0.0.21, Lectern read it from the first launch on. A Mac where it already does keeps doing so, until you choose **Clear schedule** on **Schedule**. The calendar is used for names and reminders.
 
 ## Optional features that send data
 
@@ -49,6 +49,15 @@ Both boxes hold for everything Lectern does: recordings, imported transcripts, t
 In 0.0.18 two things could still reach Claude with the boxes unticked, on a Mac that has Claude Code installed: an imported transcript whose title named no class (about 1,000 words of it), and commands run in Terminal. Later versions send neither. If you still have 0.0.18, [Running a script by hand](settings.html#running-a-script-by-hand) has the line that keeps Terminal commands on the Mac.
 
 Canvas keeps the access token in `~/Library/Application Support/Lectern/canvas-token.json`, readable only by you, and only after Canvas accepts it. Disconnect forgets the token. Word lists already written stay.
+
+## Reporting a problem
+
+**Report a problem…** and **Suggest something…** in the **Help** menu, and the button at the bottom of **Activity**, open a form on GitHub in your browser. The link says which form to open, and these facts. GitHub gets them when the page opens, before you submit anything:
+
+- the version of Lectern, for example `0.0.21 (20)`
+- for a problem, also the version of macOS, the chip, and the memory, for example `27.3` and `Apple M1 Max, 64 GB`
+
+Nothing about your lectures, classes or files is in the link, nor your name, the name of your Mac, or anything from the log. Lectern itself sends nothing, and nothing is posted until you submit the form. It becomes a public page on GitHub then, under the name of your GitHub account.
 
 ## Recording permission
 

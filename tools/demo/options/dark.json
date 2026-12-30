@@ -1,0 +1,65 @@
+{
+  "icon": "../../../app/icon/lectern-1024.png",
+  "drift": 0.02,
+  "shots": [
+    {
+      "take": "record",
+      "from": "start-0.1",
+      "to": "start+2.2",
+      "camera": [
+        [
+          "0",
+          "330 50 740"
+        ]
+      ],
+      "caption": "Record it.",
+      "speed": 1.2
+    },
+    {
+      "take": "record",
+      "from": "heard+0.3",
+      "to": "mark+2.1",
+      "camera": [
+        [
+          "0",
+          "338 58 724"
+        ]
+      ],
+      "caption": "Mark it.",
+      "speed": 1.5
+    },
+    {
+      "take": "study",
+      "from": "search+0.6",
+      "to": "open+0.1",
+      "camera": [
+        [
+          "0",
+          "216 50 560"
+        ]
+      ],
+      "caption": "Find it.",
+      "speed": 1.25
+    },
+    {
+      "take": "study",
+      "from": "play-0.5",
+      "to": "play+3.0",
+      "camera": [
+        [
+          "0",
+          "484 122 520"
+        ]
+      ],
+      "caption": "Hear it."
+    },
+    {
+      "card": "Lectern",
+      "under": "Free and open source, for Mac",
+      "address": "julian-schwabecher.github.io/lectern",
+      "small": "macOS 14 or later, Apple silicon",
+      "seconds": 2.2,
+      "fade": 0.3
+    }
+  ]
+}

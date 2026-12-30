@@ -148,6 +148,7 @@ final class ActivityPage: NSObject {
         page.add(hstack([glassButton("Transcripts", symbol: "folder", target: owner, action: #selector(StatusWindow.transcriptsClicked)),
                          glassButton("Inbox", symbol: "tray", target: owner, action: #selector(StatusWindow.inboxClicked)),
                          glassButton("Log", symbol: "list.bullet.rectangle", target: owner, action: #selector(StatusWindow.logClicked)),
+                         glassButton("Report a problem…", symbol: "exclamationmark.bubble", target: Feedback.shared, action: #selector(Feedback.reportProblem)),
                          spacer()], spacing: 8))
     }
 

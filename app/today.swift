@@ -265,7 +265,7 @@ final class RecordConsole: NSObject {
         guard Date().timeIntervalSince(sourcesRead) > 4 else { return }
         sourcesRead = Date()
         let devices = MicInput.devices().sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        let automatic = (MicInput.preferred()?.name).map { "Automatic (\($0))" } ?? "Automatic"
+        let automatic = (Film.microphone ?? MicInput.preferred()?.name).map { "Automatic (\($0))" } ?? "Automatic"
         let titles = [automatic] + devices.map(\.name) + ["System audio from one app"]
         if source.itemArray.filter({ !$0.isSeparatorItem }).map(\.title) != titles {
             source.removeAllItems()
@@ -315,13 +315,6 @@ final class RecordConsole: NSObject {
 
     /// What the two menus offer, for the self-test.
     var choices: String { (classes.itemArray + source.itemArray).filter { !$0.isSeparatorItem }.map(\.title).joined(separator: ", ") }
-
-    /// The lander demo picks a class the way a click does.
-    func choose(_ name: String) {
-        guard classes.indexOfItem(withTitle: name) >= 0 else { return }
-        classes.selectItem(withTitle: name)
-        classPicked()
-    }
 
     // MARK: recording
 

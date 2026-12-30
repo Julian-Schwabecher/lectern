@@ -41,7 +41,7 @@ swiftc -target "$MACOS_TARGET" -O -framework Cocoa -framework AVFoundation -fram
   -framework Carbon -framework CryptoKit -framework Network \
   -F "$SPARKLE_DIR" -framework Sparkle \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
-  "$HERE/main.swift" "$HERE/window.swift" "$HERE/glass.swift" "$HERE/onboarding.swift" "$HERE/tour.swift" "$HERE/downloads.swift" \
+  "$HERE/main.swift" "$HERE/window.swift" "$HERE/glass.swift" "$HERE/onboarding.swift" "$HERE/tour.swift" "$HERE/downloads.swift" "$HERE/feedback.swift" \
   "$HERE/schedule.swift" "$HERE/schedule_ocr.swift" "$HERE/schedule_review.swift" "$HERE/missed.swift" "$HERE/advanced.swift" "$HERE/demo.swift" \
   "$HERE/recording.swift" "$HERE/library.swift" "$HERE/today.swift" "$HERE/activity.swift" "$HERE/week.swift" "$HERE/settings_window.swift" "$HERE/more_settings.swift" "$HERE/class_colour.swift" "$HERE/math.swift" "$HERE/system_audio.swift" "$HERE/mic_input.swift" "$HERE/key_clicks.swift" "$HERE/live_draft.swift" "$HERE/unsaved.swift" "$HERE/update.swift" "$HERE/icon_picker.swift" "$HERE/menu_bar.swift" "$HERE/menu_bar_editor.swift" "$HERE/cloud_clients.swift" "$HERE/canvas.swift" "$HERE/hotkey.swift" "$HERE/dictionary.swift" "$HERE/naming_scheme.swift" "$HERE/google_calendar.swift" "$HERE/transfer.swift" "$HERE/factory_reset.swift" "$HERE/slides.swift" "$HERE/uitest.swift" \
   -o "$OUT/Contents/MacOS/Lectern"
@@ -67,25 +67,12 @@ fi
 if [[ -x "$FLUID" ]]; then
   cp "$FLUID" "$OUT/Contents/MacOS/fluidaudiocli"
   chmod +x "$OUT/Contents/MacOS/fluidaudiocli"
-  codesign --force --sign - "$OUT/Contents/MacOS/fluidaudiocli" >/dev/null
 fi
 # On-device sentence embedding, for sorting a recording into a class.
 swiftc -target "$MACOS_TARGET" -O -framework NaturalLanguage -o "$OUT/Contents/MacOS/embed" "$ROOT/tools/embed.swift"
-codesign --force --sign - "$OUT/Contents/MacOS/embed" >/dev/null
-# Sparkle's nested helpers, signed before the framework and the app. ditto, not cp, keeps the framework symlinks.
+# ditto, not cp, keeps the framework symlinks.
 ditto "$SPARKLE_DIR/Sparkle.framework" "$OUT/Contents/Frameworks/Sparkle.framework"
-SPARKLE_FW="$OUT/Contents/Frameworks/Sparkle.framework/Versions/B"
-for nested in \
-  "$SPARKLE_FW/XPCServices/Downloader.xpc" \
-  "$SPARKLE_FW/XPCServices/Installer.xpc" \
-  "$SPARKLE_FW/Autoupdate" \
-  "$SPARKLE_FW/Updater.app" \
-  "$OUT/Contents/Frameworks/Sparkle.framework"
-do
-  codesign --force --sign - "$nested" >/dev/null
-done
-# Ad-hoc signature gives the app a stable identifier (macOS re-asks for the mic after a rebuild).
-codesign --force --sign - --identifier "$BUNDLE_ID" "$OUT" >/dev/null
+"$HERE/sign.sh" "$OUT"
 [[ "$MODE" == "--build-only" ]] && { echo "Built $OUT"; exit 0; }
 
 # A live recording keeps its work file open. Closed leftovers from a crash, including

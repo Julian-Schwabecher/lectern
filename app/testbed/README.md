@@ -27,6 +27,7 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `windows` | What the controls do: models, cloud clients, naming, the menu, the schedule, Set up…, Factory reset, the reminder, and files that change while the window is open. |
 | `flow` | A real lecture clip played into the recorder, from Record to the saved file. |
 | `jobs` | Activity, Today and the draft card during a real run, and the Missed calendar. |
+| `feedback` | What Report a problem… hands to the browser: the version, macOS and the Mac, and nothing about a lecture or a person. |
 | `live` | The draft during a recording: every word once, a crash, the lid, a full stop. |
 | `fastpass` | The first draft: turns, subtitles, word lists, import, power settings, and what happens when something breaks. |
 | `questions` | What stays in a lecture transcript when students speak, and how loud the models hear a quiet recording. |
@@ -39,6 +40,8 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `pipeline` | The self-tests of the pipeline's own modules. |
 | `tools` | Models and downloads, cloud clients, imports from other apps, naming schemes, maths, slides. |
 | `imports` | Transcripts as Zoom, Teams, Otter and other apps write them: the words, names and times read from each, which recording each belongs to, and what happens to one that fails. |
+| `updates` | That the pipeline writes nothing into the app, so its signature stays valid. |
+| `signing` | How the app is signed without a certificate, and that `check-signature.sh` refuses what Apple would. |
 | `watchdog`, `install`, `package` | The watchdog's reports, the install scripts and `record-meeting`, and what is inside the built app. |
 | `guard` | The bed itself: nothing is written to this Mac, nothing shows on its screen, and no broken case or suite passes unnoticed. |
 | `transcribe`, `accuracy`, `hardware` | Only with `--all` or by name: the real speech models, how many words they get wrong, and the microphone. |
@@ -113,6 +116,7 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `fill Time = 14:00` | What the field or menu with this name gets in the next dialog, before its button is pressed. |
 | `sees text`, `refute text`, `until 5 text` | The page, sheet or window in front says this, or will within 5 seconds; `refute`: no window does. The sidebar does not count: it says the same beside every page. |
 | `open-window` | Opens the window as a click on the Dock icon does, still out of sight. It then keeps itself up to date and shows the draft card. With `LECTERN_TEST_COVERED=1`, or a file that says `covered`, it lies behind another window: the timers wait until the file says something else. |
+| `timetable` | Reads the classes that were kept, which a test copy otherwise leaves alone. |
 | `refresh` | What the window does every 15 seconds while it is open. |
 | `remind`, `remind Record` | Asks about the class that is on, if it is time to, and presses a button of the banner. |
 | `menu`, `menu Deadline` | The menu of the menu bar item, and picks a line of it. |

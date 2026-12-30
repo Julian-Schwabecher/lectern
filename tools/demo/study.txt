@@ -1,0 +1,26 @@
+# Before the midterm: search the semester, open a lecture, play a sentence.
+shell mkdir -p "@FX@/meetings/Transcripts/Calculus" && mv "@FX@"/later/Calculus/* "@FX@/meetings/Transcripts/Calculus/"
+refresh
+film study = 1180x740
+page Lectures
+open-lecture 3
+wait 400
+open-lecture 1
+wait 1500
+part search
+aim Search
+keys midterm
+finish-search
+part found
+wait 2200
+part open
+aim The chain rule
+open-lecture 0
+wait 250
+glide 92 0.9
+wait 350
+part play
+aim word: That
+seek @SAID@
+wait 5500
+cut

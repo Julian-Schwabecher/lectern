@@ -500,13 +500,17 @@ extension App {
                 // As a click on the Dock icon does: the window is on screen (with nothing to see) and keeps itself up to date.
                 window.show()
                 RunLoop.current.run(until: Date().addingTimeInterval(0.06))
+            case "timetable":
+                // The classes that were kept, which a test copy otherwise leaves alone.
+                readSavedSchedule()
+                window.fillNow(readPipelineStatus())
             case "refresh":
                 // What the 15 s timer does while the window is on screen.
                 window.fillNow(readPipelineStatus())
                 RunLoop.current.run(until: Date().addingTimeInterval(0.06))
                 window.recordings.uitestFinishSearch()
             default:
-                let (said, problem) = uitestControl(cmd, arg, window: window.window, out: out)
+                let (said, problem) = filmStep(cmd, arg, status: window, out: out) ?? uitestControl(cmd, arg, window: window.window, out: out)
                 note = said
                 if let problem { problems.append(problem) }
             }
@@ -580,7 +584,7 @@ private func uitestHideOthers(_ main: NSWindow) {
 private func uitestWindowName(_ window: NSWindow) -> String { window.title.isEmpty ? "a window without a title" : window.title }
 
 /// Every view that is showing, front window first, but none of `left` or what is in them.
-private func uitestViews(_ root: NSView?, without left: [NSView] = []) -> [NSView] {
+func uitestViews(_ root: NSView?, without left: [NSView] = []) -> [NSView] {
     guard let root, !root.isHidden, root.alphaValue > 0, !left.contains(root) else { return [] }
     return [root] + root.subviews.flatMap { uitestViews($0, without: left) }
 }
@@ -601,7 +605,7 @@ private func uitestTexts(_ root: NSView?, without left: [NSView] = []) -> [Strin
 }
 
 /// What a control is called: its title, else its tooltip, else what VoiceOver says.
-private func uitestName(_ view: NSView) -> String {
+func uitestName(_ view: NSView) -> String {
     if let button = view as? NSButton, !(view is NSPopUpButton), !button.title.isEmpty { return button.title }
     if let tip = view.toolTip, !tip.isEmpty { return tip }
     return view.accessibilityLabel() ?? ""

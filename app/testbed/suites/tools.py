@@ -507,6 +507,40 @@ def name_table(box: Box):
          "Calculus/2026-10-26 10.00 Calculus.json"))
 
 
+@case("tools", "names-of-number-codes")
+def name_number_codes(box: Box):
+    "A class called 18.06 gets the same names as MATH101: named again they stay as they are, and its code is never taken for the time."
+    codes = ("MATH101", "MATH1A", "18.06", "14.01", "21M.301", "6.S081", "15-112")
+    for c in codes:
+        box.write(f"meetings/Vocab/{c}.txt", f"@match: {c}\n")
+        for day in ("05", "07", "12"):
+            box.json(f"meetings/Transcripts/{c}/2026-10-{day} 10.00 {c}.json", {})
+    box.write("meetings/Vocab/Linear Algebra.txt", "@match: 18.06\n@folder: /tmp/school/18.06/Lectures\n")
+    got = box.python("""
+import naming, transcribe_meetings as t
+def named(preset, stem, cls, topic="Chain rule"):
+    naming.config_path().write_text(json.dumps({"preset": preset}))
+    return t.auto_name(stem, cls, "", topic)
+rows = {}
+for c in json.loads(sys.argv[1]):
+    time = f"2026-10-19 18.06 {c}"
+    first = [named(p, time, c) for p in ("current", "course-number", "short-topic")]
+    rows[c] = [first, [named("current", n, c, None) for n in first], [t.identity_fields(n, c)["started_at"][11:16] for n in first],
+               [t.lecture_name(n, c) for n in first]]
+rows["again"] = [named("course-number", n, "Linear Algebra", None) for n in ("2026-10-19 18.06 04", "2026-10-19 18.06 Linear Algebra")]
+from pathlib import Path
+joined = [f"2026-10-19 14.10{end}" for end in ("_foo", "-foo", ", x", ".22 x")]
+rows["joined"] = [[t.lecture_started_at(n, "MATH101")[11:16], t.lecture_title(n, "MATH101"), str(t.recorded_span(Path(f"/tmp/MATH101/{n}.json"), {})[0])[11:16]] for n in joined]
+rows["generic"] = [named("current", f"2026-10-19 18.06{n}", "18.06", None) for n in (" Meeting", " 18.06 (2)", " TUT0204")]
+out(rows)""", json.dumps(codes))
+    for c in codes:
+        names = [f"2026-10-19 18.06 {c} – Chain rule", f"2026-10-19 {c} 04", f"2026-10-19 {c} Chain rule"]
+        same(got[c], [names, names, ["18:06", "00:00", "00:00"], names], f"the names in {c}, the same named again, and their start")
+    same(got["again"], ["2026-10-19 Linear Algebra 18.06 04", "2026-10-19 18.06 01"], "a class whose course folder is 18.06")
+    same(got["joined"], [["14:10", title, "14:10"] for title in ("_foo", "-foo", ", x", ".22 x")], "a time with no blank behind it")
+    same(got["generic"][:2], ["2026-10-19 18.06 18.06", "2026-10-19 18.06 18.06 (2)"], "names that say the time")
+
+
 @case("tools", "names-number-with-slides", known="the lecture number counts a slides list that lies beside a transcript as one more lecture; that happens only for lectures whose audio is gone, since a deck is otherwise kept with the audio")
 def number_with_slides(box: Box):
     "The lecture number counts lectures, not the files that lie beside them."

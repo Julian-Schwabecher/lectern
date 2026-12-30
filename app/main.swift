@@ -89,6 +89,18 @@ func isCourseCode(_ t: String) -> Bool {
     t.range(of: #"^[A-Z]{2,5} ?\d{2,4}[A-Z]?\d?$"#, options: .regularExpression) != nil
 }
 
+/// A course code with one digit: "MATH1", "MATH 1A", "CHEM 1AL". Many other words stand before one ("WEEK 1", "CALC 1"), so who asks
+/// has to rule those out.
+func isOneDigitCourseCode(_ t: String) -> Bool {
+    t.range(of: #"^[A-Z]{2,8} ?[1-9][A-Z]{0,2}$"#, options: .regularExpression) != nil
+}
+
+/// A course code that begins with a number and keeps its dot or dash: "18.06", "21M.301", "6.S081", "15-112". A time, a date, a room
+/// and a number of credits can be written like one, so who asks has to rule those out.
+func isNumberCourseCode(_ t: String) -> Bool {
+    t.range(of: #"^(?:[1-9]\d?[A-Z]{0,3}\.(?:\d{2,4}|[A-Z]{1,2}\d{2,3})[A-Z]{0,2}|\d{2}-\d{3}[A-Z]?)$"#, options: .regularExpression) != nil
+}
+
 /// Names Record for class can offer: timetable or vocab classes, not Canvas hubs,
 /// orientation modules, or titles too long to scan in the status menu.
 func isRecordableClassName(_ raw: String) -> Bool {
@@ -125,18 +137,22 @@ func vocabIsNoClass(_ text: String) -> Bool {
     listLines(text).contains { $0.trimmingCharacters(in: .whitespaces).lowercased() == "@noclass" }
 }
 
-/// Course code → the vocab class whose `@match:` names it (MATH101 → Calculus).
+/// Course code → the vocab class whose `@match:` names it (MATH101 → Calculus). "MATH 1A" can also be the name of the file.
 func vocabClasses(_ dir: URL = vocabDir) -> [String: String] {
     var out: [String: String] = [:]
     for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") && !f.hasPrefix("_") {
         guard let text = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8),
-              !vocabIsNoClass(text),
-              let line = listLines(text).first(where: { $0.hasPrefix("@match:") }) else { continue }
+              !vocabIsNoClass(text) else { continue }
+        let name = String(f.dropLast(4))
+        if isOneDigitCourseCode(name), case let code = name.replacingOccurrences(of: " ", with: ""), out[code] == nil { out[code] = name }
+        guard let line = listLines(text).first(where: { $0.hasPrefix("@match:") }) else { continue }
         for token in line.dropFirst(7).split(separator: ",") {
             var t = token.trimmingCharacters(in: .whitespaces)
+            // As it is written: "Calc 1" is a name, and no course CALC1.
+            if isOneDigitCourseCode(t) || isNumberCourseCode(t) { for code in [t, t.replacingOccurrences(of: " ", with: "")] { out[code] = name } }
             if t.range(of: "^[A-Z][a-z]", options: .regularExpression) != nil { t = t.uppercased() }   // Math 101
             // A timetable's codes are read in one piece, so MATH 101 is found as MATH101 too.
-            if isCourseCode(t) { for code in [t, t.replacingOccurrences(of: " ", with: "")] { out[code] = String(f.dropLast(4)) } }
+            if isCourseCode(t) { for code in [t, t.replacingOccurrences(of: " ", with: "")] { out[code] = name } }
         }
     }
     return out
@@ -176,7 +192,8 @@ func parseSchedule(_ text: String, from start: Date, classes: [String: String], 
 }
 
 /// The vocab classes' `@match:` words with their class, course code and whether tutorials count:
-/// ("Calc", "Calculus", "MATH101", true), longest first.
+/// ("Calc", "Calculus", "MATH101", true), longest first. A class whose list has only "18.06" or "MATH 1A" goes by its name, as it did
+/// before those were read as codes: vocabClasses knows it by them.
 private let vocabNickCacheLock = NSLock()
 private var vocabNickCache: [String: (stamp: Date, value: [(word: String, className: String, code: String, tutorials: Bool)])] = [:]
 
@@ -1117,9 +1134,20 @@ func watchdogLines() -> [String] {
     return lines.isEmpty ? ["The watchdog printed nothing"] : lines
 }
 
+/// "2026-10-19 18.06 04" is lecture 4 of the class 18.06, and not one at 18:06. Before the class or a title that says nothing it
+/// is the time: "2026-10-19 18.06 18.06". As stem_parts in transcribe_meetings.py.
+func hasCodeForTime(_ stem: String, cls: String) -> Bool {
+    let clock = String(stem.dropFirst(11).prefix(5)), rest = stem.dropFirst(17).lowercased()
+    guard !cls.isEmpty, clock.count == 5, clock.dropFirst(2).first == ".", !rest.hasPrefix(cls.lowercased()), !rest.hasPrefix(clock),
+          clock == cls || clock == classCourseFolder(cls)?.deletingLastPathComponent().lastPathComponent else { return false }
+    let title = rest.components(separatedBy: " – ")[0], noTitle = #"^(?:meeting|one-off|one off|(?:new )?recording(?: \d+)?|\(\d+\)|university of\b.*|.*\bcampus(?: \d+)?|.*otter_ai.*)$"#
+    return title.range(of: noTitle, options: .regularExpression) == nil
+}
+
 /// "2026-11-04 17.14 CS – Recursion" in Transcripts/CS → ("Wed Nov 4, 17:14", "CS – Recursion").
 func lectureHeading(_ stem: String, cls: String) -> (when: String, title: String)? {
-    guard let m = stem.range(of: #"^\d{4}-\d{2}-\d{2}( \d{2}\.\d{2})?"#, options: .regularExpression) else { return nil }
+    let date = hasCodeForTime(stem, cls: cls) ? #"^\d{4}-\d{2}-\d{2}"# : #"^\d{4}-\d{2}-\d{2}( \d{2}\.\d{2})?"#
+    guard let m = stem.range(of: date, options: .regularExpression) else { return nil }
     let parts = stem[m].split(separator: " ").map(String.init)
     guard let day = stampFormatter("yyyy-MM-dd").date(from: parts[0]) else { return nil }
     let when = stamp(day, "EEE MMM d") + (parts.count > 1 ? ", " + parts[1].replacingOccurrences(of: ".", with: ":") : "")
@@ -2517,6 +2545,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             runDownloadsSelftest(URL(fileURLWithPath: args[i + 1]))
             exit(0)
         }
+        // `--selftest-feedback <folder>`: the links of Help → Report a problem… and Suggest something…. Opens no browser.
+        if let i = args.firstIndex(of: "--selftest-feedback"), i + 1 < args.count {
+            Feedback.selftest(URL(fileURLWithPath: args[i + 1]))
+            exit(0)
+        }
         // `--selftest-math <out>`: spoken maths → LaTeX, and the notation Lectures would show.
         if let i = args.firstIndex(of: "--selftest-math"), i + 1 < args.count {
             selftestMath(URL(fileURLWithPath: args[i + 1]))
@@ -2627,11 +2660,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         startReminders(test: args.contains("--test-reminder"))
         startDraftWatch()
-        // `--record-demo <folder>`: drive the window through a short session and write PNG frames.
-        // Used to film the GitHub lander; fixtures come from the environment, as in the self-tests.
-        if let i = args.firstIndex(of: "--record-demo"), i + 1 < args.count {
-            recordDemo(to: URL(fileURLWithPath: args[i + 1]))
-        }
     }
 
     /// A new Mac gets the setup window, also when iCloud brought recordings from another one. An unfinished setup
@@ -2652,11 +2680,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         s?.meetingsDir.isEmpty == false || !launchAgentEnv("meeting-transcriber", "MEETINGS_DIR").isEmpty
     }
 
-    /// Nobody has said where class times come from: no upload, no Google sign-in, and macOS has never been asked
+    /// Nobody has said where class times come from: no upload, no Google sign-in in Lectern, and macOS has never been asked
     /// about the calendar. Start with none. macOS asks when someone picks the calendar, not over the first launch.
+    /// The sign-in of a Google Calendar MCP is no answer: it was made for another program. Use calendar is what reads it.
     /// An update makes macOS forget what it was told, so class times that were read before count as an answer too.
     private func startWithoutSchedule(neverAsked: Bool = EKEventStore.authorizationStatus(for: .event) == .notDetermined) {
-        guard neverAsked, loadUpload() == nil, !googleCalendarConnected(workDir: workDir),
+        guard neverAsked, loadUpload() == nil, !FileManager.default.fileExists(atPath: lecternGoogleTokenURL(workDir).path),
               !FileManager.default.fileExists(atPath: slotsFile.path) else { return }
         scheduleCleared = true
         UserDefaults.standard.set(true, forKey: "scheduleIsNew")   // and nobody cleared one
@@ -3060,17 +3089,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Class names taken from the current schedule. Record for class reads this, not the word lists.
     private var classListFile: URL { workDir.appendingPathComponent("class-list.json") }
 
-    private func startReminders(test: Bool) {
-        if test {
-            showBanner(ClassSlot(start: Date(), course: "MATH101", kind: "lecture", room: "Hall 1130", className: "Calculus"), test: true)
-        }
-        // the last schedule, so reminders work before (or without) the first fetch
+    /// The last schedule, so reminders work before (or without) the first fetch.
+    func readSavedSchedule() {
         if let d = try? Data(contentsOf: slotsFile), let s = try? JSONDecoder().decode([ClassSlot].self, from: d) {
             slots = s
             writeClassList(s)
         }
         pastSlots = decodeSlots(pastSlotsFile)
         rememberPastSlots()
+    }
+
+    private func startReminders(test: Bool) {
+        if test {
+            showBanner(ClassSlot(start: Date(), course: "MATH101", kind: "lecture", room: "Hall 1130", className: "Calculus"), test: true)
+        }
+        readSavedSchedule()
         fetchSchedule()
         reminderTimers = [
             Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in self.fetchSchedule() },
@@ -4318,6 +4351,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try? fm.removeItem(at: slotsFile)
             startWithoutSchedule(neverAsked: true)
             check("a calendar that was read before an update stays the source of class times", kept && scheduleCleared)
+            let mcp = googleCalendarDir.appendingPathComponent("tokens.json"), own = lecternGoogleTokenURL(workDir)
+            if !useGoogleCalendar {
+                try? fm.createDirectory(at: googleCalendarDir, withIntermediateDirectories: true)
+                try? Data("{}".utf8).write(to: mcp)
+                scheduleCleared = false
+                startWithoutSchedule(neverAsked: true)
+                check("the Google sign-in of another program is not read until someone asks for the calendar", useGoogleCalendar && scheduleCleared)
+                try? fm.removeItem(at: mcp)
+            }
+            try? Data("{}".utf8).write(to: own)
+            scheduleCleared = false
+            startWithoutSchedule(neverAsked: true)
+            check("a Google sign-in in Lectern is an answer", !scheduleCleared)
+            try? fm.removeItem(at: own)
+            scheduleCleared = true
             decideOnboarding()
             check("nothing is said about recordings while there are none", open && !shows(goesAlong))
             /// A text without a recording, imported as Integrations does it.
@@ -4709,7 +4757,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu("Window", window)
         NSApp.windowsMenu = bar.items.last?.submenu
         menu("Help", [item("How Lectern works…", #selector(showOnboardingTour), target: self),
-                      item("Lectern Guide", #selector(openGuide), target: self)])
+                      item("Lectern Guide", #selector(openGuide), target: self),
+                      .separator(),
+                      item("Report a problem…", #selector(Feedback.reportProblem), target: Feedback.shared),
+                      item("Suggest something…", #selector(Feedback.suggestSomething), target: Feedback.shared)])
         NSApp.helpMenu = bar.items.last?.submenu
         return bar
     }
@@ -6365,65 +6416,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var terminated: DispatchSourceSignal?
 
     private struct ShuttingDown: LocalizedError { var errorDescription: String? { "the Mac was shutting down." } }
-
-    /// Opens the window, records Calculus, stops, and walks Lectures and Schedule. Frames land in `folder`.
-    private func recordDemo(to folder: URL) {
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let window = statusWindow()
-        NSApp.appearance = NSAppearance(named: .aqua)
-        window.window.appearance = NSAppearance(named: .aqua)
-        window.show(.today)
-        window.window.setContentSize(NSSize(width: 1080, height: 720))
-        window.window.center()
-        window.demoScrollTop()
-
-        let fps = 12.0
-        var frame = 0
-        var elapsed = 0.0
-        var startedMic = false
-
-        func snap() {
-            window.window.displayIfNeeded()
-            guard let image = snapshotDemoFrame(window: window.window, statusButton: item.button, sidebar: window.demoSidebar()) else { return }
-            let url = folder.appendingPathComponent(String(format: "frame-%04d.png", frame))
-            try? image.write(to: url)
-            frame += 1
-        }
-
-        func beginTake() {
-            Timer.scheduledTimer(withTimeInterval: 1.0 / fps, repeats: true) { timer in
-                elapsed += 1.0 / fps
-                // 0.0–1.4 today, 1.4 pick Calculus, 2.2 record, 6.4 stop, 7.4 lectures, 10.0 schedule, 12.4 today
-                if elapsed >= 1.4 && elapsed < 1.4 + 1.0 / fps { window.demoChooseClass("Calculus") }
-                if elapsed >= 2.2 && !startedMic {
-                    startedMic = true
-                    window.demoRecord()
-                }
-                if elapsed >= 6.4 && self.isRecording { window.demoStop() }
-                if elapsed >= 7.4 && elapsed < 7.4 + 1.0 / fps { window.show(.lectures); window.demoScrollTop() }
-                if elapsed >= 10.0 && elapsed < 10.0 + 1.0 / fps { window.show(.schedule); window.demoScrollTop() }
-                if elapsed >= 12.4 && elapsed < 12.4 + 1.0 / fps { window.show(.today); window.demoScrollTop() }
-                snap()
-                if elapsed >= 14.2 {
-                    timer.invalidate()
-                    if self.isRecording { self.stop() }
-                    NSApp.terminate(nil)
-                }
-            }
-        }
-
-        // Give the first pipeline read a moment, and the mic prompt if this build has not been allowed yet.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-            switch AVCaptureDevice.authorizationStatus(for: .audio) {
-            case .notDetermined:
-                AVCaptureDevice.requestAccess(for: .audio) { _ in
-                    DispatchQueue.main.async { beginTake() }
-                }
-            default:
-                beginTake()
-            }
-        }
-    }
 }
 
 // App lives on the main thread; the reminder's network fetch hands its result back with DispatchQueue.main.
