@@ -58,7 +58,7 @@ replaced, which a second run mends.
 
 ### The accurate pass
 
-Its tools are torch for NVIDIA cards and what the model needs, about 3 GB, so they are not in the installer.
+Its tools are torch for NVIDIA cards and what the model needs, a download of 2 GB and 3.5 GB on the disk, so they are not in the installer.
 `runtime\python\python.exe engine\install_accurate.py` makes `%LOCALAPPDATA%\Lectern\venv` from `engine\accurate-cuda.txt`. It can be stopped at any
 time and goes on in the middle of a file. Its exit codes and progress lines are at the top of `setup/install_accurate.py`.
 
