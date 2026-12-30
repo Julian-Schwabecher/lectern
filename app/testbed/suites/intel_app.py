@@ -84,7 +84,8 @@ def while_it_records(box: Box):
     expect(line.startswith("Made at night on this Mac: tonight"), f"Today: {line}")
     expect(said(dumps["activity"], "Recording").startswith("This Mac transcribes it tonight"), f"Activity: {page(dumps['activity'])}")
     expect("Live draft" not in page(dumps["activity"]), "a live draft is named")
-    expect(any("; transcribed tonight" in s for s in page(dumps["saved"])), f"after Stop & save: {page(dumps['saved'])}")
+    # By day it is a sentence of its own, with the hours; in the night "; transcribed tonight, in turn".
+    expect(any("transcribed tonight" in s for s in page(dumps["saved"])), f"after Stop & save: {page(dumps['saved'])}")
     same([p for p in box.files(box.work) if p.endswith((".draft.json", ".stop"))] + [p for p in box.files(box.meetings) if "live-draft" in p], [], "files of a live draft")
 
 
