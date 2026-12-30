@@ -67,25 +67,12 @@ fi
 if [[ -x "$FLUID" ]]; then
   cp "$FLUID" "$OUT/Contents/MacOS/fluidaudiocli"
   chmod +x "$OUT/Contents/MacOS/fluidaudiocli"
-  codesign --force --sign - "$OUT/Contents/MacOS/fluidaudiocli" >/dev/null
 fi
 # On-device sentence embedding, for sorting a recording into a class.
 swiftc -target "$MACOS_TARGET" -O -framework NaturalLanguage -o "$OUT/Contents/MacOS/embed" "$ROOT/tools/embed.swift"
-codesign --force --sign - "$OUT/Contents/MacOS/embed" >/dev/null
-# Sparkle's nested helpers, signed before the framework and the app. ditto, not cp, keeps the framework symlinks.
+# ditto, not cp, keeps the framework symlinks.
 ditto "$SPARKLE_DIR/Sparkle.framework" "$OUT/Contents/Frameworks/Sparkle.framework"
-SPARKLE_FW="$OUT/Contents/Frameworks/Sparkle.framework/Versions/B"
-for nested in \
-  "$SPARKLE_FW/XPCServices/Downloader.xpc" \
-  "$SPARKLE_FW/XPCServices/Installer.xpc" \
-  "$SPARKLE_FW/Autoupdate" \
-  "$SPARKLE_FW/Updater.app" \
-  "$OUT/Contents/Frameworks/Sparkle.framework"
-do
-  codesign --force --sign - "$nested" >/dev/null
-done
-# Ad-hoc signature gives the app a stable identifier (macOS re-asks for the mic after a rebuild).
-codesign --force --sign - --identifier "$BUNDLE_ID" "$OUT" >/dev/null
+"$HERE/sign.sh" "$OUT"
 [[ "$MODE" == "--build-only" ]] && { echo "Built $OUT"; exit 0; }
 
 # A live recording keeps its work file open. Closed leftovers from a crash, including
