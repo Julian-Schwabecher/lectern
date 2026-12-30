@@ -2142,6 +2142,22 @@ def class_patterns(vocab_file: Path) -> list[str]:
     return [nfc(p) for p in pats]
 
 
+# As isOneDigitCourseCode and isNumberCourseCode in app/main.swift: "MATH 1A", and "18.06", "21M.301", "6.S081", "15-112".
+_ONE_DIGIT_CODE = re.compile(r"[A-Z]{2,8} ?[1-9][A-Z]{0,2}")
+_NUMBER_CODE = re.compile(r"[1-9]\d?[A-Z]{0,3}\.(?:\d{2,4}|[A-Z]{1,2}\d{2,3})[A-Z]{0,2}|\d{2}-\d{3}[A-Z]?")
+
+
+def names_class(pat: str, stem: str) -> bool:
+    """Whether a class name or @match name starts a word in a file name. MATH1 is not in "MATH101" or "MATH1A", nor 18.06 in
+    "18.06.2026", and MATH 1A is also written MATH1A. The app has the same rule (textNamesClass)."""
+    name, end = re.escape(pat), ""
+    if _ONE_DIGIT_CODE.fullmatch(pat):
+        name, end = re.sub(r"^([A-Z]+) ?", r"\1 ?", pat), r"(?![A-Za-z0-9])"
+    elif _NUMBER_CODE.fullmatch(pat):
+        end = r"(?!\.?\d)"
+    return re.search(rf"(?<![A-Za-z0-9]){name}{end}", stem, re.I) is not None
+
+
 def noclass_files() -> list[Path]:
     """Vocab files for a folder that isn't a course (`@noclass`): a career fair, a conference."""
     if not VOCAB.is_dir():
@@ -2178,13 +2194,13 @@ def detect_class(src: Path) -> str | None:
                           name.replace("/", "-").replace(":", ".").lstrip(".")) or None
         candidates.append((nfc(name), slot_class))
     for pat, cls in sorted(candidates, key=lambda c: -len(c[0])):  # most specific first
-        if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", stem, re.I):
+        if names_class(pat, stem):
             return cls
     if slot_class:
         return slot_class
     events = [(pat, f.stem) for f in noclass_files() for pat in class_patterns(f)]
     for pat, name in sorted(events, key=lambda c: -len(c[0])):
-        if re.search(rf"(?<![A-Za-z0-9]){re.escape(pat)}", stem, re.I):
+        if names_class(pat, stem):
             return name
     return None
 
@@ -2294,7 +2310,7 @@ def stem_start(stem: str) -> datetime | None:
 def transcript_start(j: Path) -> datetime | None:
     """Start time of an existing transcript: from its name, else its Otter header."""
     t = stem_start(j.stem)
-    if t:
+    if t and not has_code_for_time(j.stem, j.parent.name):
         return t
     for extra in (".otter.txt", ".import.txt"):
         companion = j.with_name(j.stem + extra)
@@ -4597,6 +4613,26 @@ def course_code(cls: str | None) -> str | None:
     return cls
 
 
+def stem_parts(stem: str, cls: str | None) -> tuple[str, str | None, str] | None:
+    """"2026-10-19 15.28 Physics – Torque" -> its date, its time and the rest. In "2026-10-19 18.06 04", lecture 4 of the
+    class 18.06, that is no time. It is one before the class or a title that says nothing: "2026-10-19 18.06 18.06"."""
+    m = re.match(r"(\d{4}-\d{2}-\d{2})(?: (\d{2}\.\d{2}))?(?= |$)\s*(.*)$", stem)
+    if not m:
+        return None
+    day, hhmm, rest = m.groups()
+    title = rest.partition(TOPIC_SEP)[0].strip()
+    if (hhmm and cls and not nfc(rest).lower().startswith((nfc(cls).lower(), hhmm)) and hhmm in (cls, course_code(cls))
+            and not (title and GENERIC_TITLE.fullmatch(title))):
+        return day, None, f"{hhmm} {rest}".strip()
+    return day, hhmm, rest
+
+
+def has_code_for_time(stem: str, cls: str | None) -> bool:
+    """Whether what looks like the time in a name is the code of its class: "2026-10-19 18.06 04". Not so in "2026-10-19 14.10_a"."""
+    parts = stem_parts(stem, cls)
+    return bool(parts and not parts[1] and re.match(r"\d{4}-\d{2}-\d{2} \d{2}\.\d{2}(?= |$)", stem))
+
+
 def clean_topic(topic: str) -> str:
     t = re.sub(r'[\\/:*?"<>|#^\[\]]', " ", topic)  # not safe in file names or Obsidian links
     t = " ".join(t.split()).strip(" .-–")
@@ -4617,8 +4653,8 @@ def content_title(text: str) -> str:
 def auto_name_current(stem: str, cls: str | None, text: str = "", topic: str | None = None) -> str:
     """Course recordings keep lecture_name(). A generic Meeting or One-off name is replaced
     from a notes title, or a short title taken from the transcript."""
-    m = re.match(r"(\d{4}-\d{2}-\d{2})(?: (\d{2}\.\d{2}))?(?= |$)\s*(.*)$", stem)
-    title = (m.group(3) if m else stem) or ""
+    m = stem_parts(stem, cls)
+    title = m[2] if m else stem
     title, _, had = title.partition(TOPIC_SEP)
     generic = not title.strip() or bool(GENERIC_TITLE.fullmatch(title.strip()))
     guessed = topic or (content_title(text) if generic and not had else None)
@@ -4626,7 +4662,7 @@ def auto_name_current(stem: str, cls: str | None, text: str = "", topic: str | N
         return lecture_name(stem, cls, guessed)
     if not m or not generic:
         return stem
-    date, hhmm = m.group(1), m.group(2)
+    date, hhmm, _ = m
     picked = clean_topic(had or guessed or "")
     parts = [date, hhmm, picked]
     return " ".join(p for p in parts if p) or stem
@@ -4634,15 +4670,15 @@ def auto_name_current(stem: str, cls: str | None, text: str = "", topic: str | N
 
 def typed_title(stem: str, cls: str | None) -> bool:
     """True when the recording already has a real title Julian typed."""
-    m = re.match(r"(\d{4}-\d{2}-\d{2})(?: (\d{2}\.\d{2}))?(?= |$)\s*(.*)$", stem)
+    m = stem_parts(stem, cls)
     if not m:
         return bool(stem.strip())
-    title = (m.group(3) or "").partition(TOPIC_SEP)[0].strip()
+    title = m[2].partition(TOPIC_SEP)[0].strip()
     if not title or GENERIC_TITLE.fullmatch(title):
         return False
     if cls and course_code(cls):
         bare = lecture_name(stem, cls, None)
-        generic_stem = " ".join(p for p in (m.group(1), m.group(2), cls) if p)
+        generic_stem = " ".join(p for p in (m[0], m[1], cls) if p)
         return nfc(bare) != nfc(lecture_name(generic_stem, cls, None))
     aliases = {nfc(cls).lower()} if cls else set()
     return nfc(title).lower() not in aliases
@@ -4650,8 +4686,8 @@ def typed_title(stem: str, cls: str | None) -> bool:
 
 def scheme_fields(stem: str, cls: str | None, topic: str | None = None) -> dict[str, str]:
     import naming
-    m = re.match(r"(\d{4}-\d{2}-\d{2})(?: (\d{2}\.\d{2}))?(?= |$)\s*(.*)$", stem)
-    date, hhmm, title = (m.group(1), m.group(2) or "", m.group(3) or "") if m else ("", "", stem)
+    m = stem_parts(stem, cls)
+    date, hhmm, title = (m[0], m[1] or "", m[2]) if m else ("", "", stem)
     title = title.partition(TOPIC_SEP)[0]
     sec = re.search(r"\b(LEC|TUT|PRA)\d{4}\b", title or stem)
     kind = SECTIONS[sec[1]] if sec else ""
@@ -4674,8 +4710,8 @@ def auto_name(stem: str, cls: str | None, text: str = "", topic: str | None = No
         return auto_name_current(stem, cls, text, topic)
     if typed_title(stem, cls):
         return auto_name_current(stem, cls, text, None)
-    m = re.match(r"(\d{4}-\d{2}-\d{2})(?: (\d{2}\.\d{2}))?(?= |$)\s*(.*)$", stem)
-    had = ((m.group(3) if m else "") or "").partition(TOPIC_SEP)[2]
+    m = stem_parts(stem, cls)
+    had = (m[2] if m else "").partition(TOPIC_SEP)[2]
     guessed = topic or had or content_title(text) or None
     return naming.apply(stem, cls, guessed, scheme_fields(stem, cls, guessed), scheme)
 
@@ -4683,10 +4719,10 @@ def auto_name(stem: str, cls: str | None, text: str = "", topic: str | None = No
 def lecture_name(stem: str, cls: str | None, topic: str | None = None) -> str:
     """The name for a course recording's transcript (see above); other recordings keep theirs."""
     code = course_code(cls)
-    m = re.match(r"(\d{4}-\d{2}-\d{2})(?: (\d{2}\.\d{2}))?(?= |$)\s*(.*)$", stem)
+    m = stem_parts(stem, cls)
     if not code or not m:
         return stem
-    date, hhmm, title = m.groups()
+    date, hhmm, title = m
     title, _, had = title.partition(TOPIC_SEP)
     dup = re.search(r" \(\d+\)$", title)  # Otter's "LEC0101 (2)": keep, or it swaps with the first
     title, dup = (title[:dup.start()], dup[0].strip()) if dup else (title, "")
@@ -4825,19 +4861,20 @@ def lecture_kind(cls: str | None) -> str:
     return "one-off"
 
 
-def lecture_title(stem: str) -> str:
+def lecture_title(stem: str, cls: str | None = None) -> str:
     """The readable name: the stem without its date and start time."""
     m = re.match(r"^\d{4}-\d{2}-\d{2}(?: \d{2}\.\d{2})?\s*", stem)
-    title = stem[m.end():].strip() if m else stem
+    title = stem_parts(stem, cls)[2].strip() if has_code_for_time(stem, cls) else stem[m.end():].strip() if m else stem
     return title or stem
 
 
-def lecture_started_at(stem: str) -> str | None:
+def lecture_started_at(stem: str, cls: str | None = None) -> str | None:
     """Local start from the stem, `2026-11-04T14:10:00`, or null when the stem has no date."""
     m = re.match(r"^(\d{4}-\d{2}-\d{2})(?: (\d{2})\.(\d{2}))?", stem)
     if not m:
         return None
-    day, hour, minute = m.group(1), m.group(2) or "00", m.group(3) or "00"
+    timed = not has_code_for_time(stem, cls)
+    day, hour, minute = m.group(1), timed and m.group(2) or "00", timed and m.group(3) or "00"
     return f"{day}T{hour}:{minute}:00"
 
 
@@ -4861,8 +4898,8 @@ def identity_fields(stem: str, cls: str | None, previous: dict | None = None) ->
     previous = previous or {}
     kept = previous.get("id")
     lecture_id = kept if isinstance(kept, str) and kept.strip() else str(uuid.uuid4())
-    fields = {"id": lecture_id, "title": lecture_title(stem),
-              "started_at": lecture_started_at(stem), "kind": lecture_kind(cls)}
+    fields = {"id": lecture_id, "title": lecture_title(stem, cls),
+              "started_at": lecture_started_at(stem, cls), "kind": lecture_kind(cls)}
     for key in ("schema_version", "status", "ready", "accurate_model"):
         if key in previous:
             fields[key] = previous[key]
@@ -5900,7 +5937,7 @@ def draft_turns_for_accurate(d: dict) -> list[dict]:
 def recorded_span(j: Path, d: dict) -> tuple[datetime, datetime] | None:
     """Start (from the "YYYY-MM-DD HH.MM" file name) and end of a recording."""
     m = re.match(r"(\d{4}-\d{2}-\d{2} \d{2}\.\d{2})", j.stem)
-    if not m:
+    if not m or has_code_for_time(j.stem, draft_class(j, d)):
         return None
     start = datetime.strptime(m[1], "%Y-%m-%d %H.%M")
     return start, start + timedelta(seconds=d.get("duration") or 0)
@@ -6829,7 +6866,7 @@ def write_notes(j: Path) -> None:
     course = f"{class_folder(cls).parent.name} ({cls})"
     t0 = time.time()
     when = re.match(r"\d{4}-\d{2}-\d{2}(?: \d{2}\.\d{2})?", j.stem)
-    label = when[0] if when else j.stem
+    label = when[0][:10] if has_code_for_time(j.stem, cls) else when[0] if when else j.stem
     ans = notes.build(d, course, label, lambda system, schema, prompt: claude_json(
         "NOTES", NOTES_MODEL, system, schema, prompt, NOTES_TIMEOUT, "notes"))
     try:

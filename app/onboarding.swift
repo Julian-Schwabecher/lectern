@@ -742,6 +742,7 @@ func courseTerms(in text: String, limit: Int = 40) -> [String] {
             if courseStop.contains(core) { return }
             let whole = words[0].trimmingCharacters(in: .punctuationCharacters)
             if let code, code.firstMatch(in: whole, range: NSRange(whole.startIndex..., in: whole)) != nil { return }
+            if isOneDigitCourseCode(whole) || isNumberCourseCode(whole) { return }
             if !whole.contains("-") && core.count < 8 { return }
         }
         let key = cores.joined(separator: " ")
@@ -2417,6 +2418,23 @@ func runOnboardingSelftest(_ out: URL) {
     check("a list somebody wrote stays as it is",
           (try? String(contentsOf: lists.appendingPathComponent("Calculus.txt"), encoding: .utf8)) == "@match: Calc, MATH 102\nlimit\n")
     check("a course code is found with and without its space", vocabClasses(lists)["MATH102"] == "Calculus" && vocabClasses(lists)["MATH 102"] == "Calculus")
+
+    // MARK: classes called MATH1A, 18.06 or 15-112
+    let codes = out.appendingPathComponent("codes/Vocab"), outline = "Eigenvalues\n15-112\nCOMPSCI1A\n18.06\nDiagonalization of a matrix\n"
+    try? fm.createDirectory(at: codes, withIntermediateDirectories: true)
+    for (name, match) in ["Honors": "MATH 1A", "Calculus": "Calc 1, CS 1, MATH101", "Calc 1": "Precalc", "18.06": "Linear", "Fundamentals": "15-112, Python", "CHEM 1B": "Chemistry"] { save("codes/Vocab/\(name).txt", "@match: \(match)\n") }
+    let known = vocabClasses(codes), codeOf = Dictionary(vocabNicknames(codes).map { ($0.className, $0.code) }, uniquingKeysWith: { a, _ in a })
+    check("the word list of a class with such a code is found by it: \(known)", known["MATH1A"] == "Honors" && known["MATH 1A"] == "Honors" && known["15-112"] == "Fundamentals" && known["CHEM1B"] == "CHEM 1B"
+          && known["MATH101"] == "Calculus" && known["CALC1"] == nil && known["18.06"] == nil)
+    check("only a usual code is the code of its class, the others go by its name: \(codeOf)", codeOf == ["Honors": "", "Calculus": "MATH101", "Calc 1": "", "18.06": "", "Fundamentals": "", "CHEM 1B": ""])
+    let hourly = [["recurringEventId": "a", "summary": "Lecture", "start": ["dateTime": "2026-10-19T18:06:00Z"]] as [String: Any]]
+    check("an event picked for a class gets its usual code", Set((0..<20).map { _ in assignedLectureSlots(hourly, picks: [LecturePick(eventId: "a", calendarId: "", title: "Lecture", className: "Calculus", kind: "lecture", source: "google")], classes: vocabClasses(codes), source: "google").map(\.course) }) == [["MATH101"]])
+    let read1 = ["2026-10-19 18.06 04", "2026-10-19 18.06 18.06 – Rank", "2026-10-19 18.06 Meeting", "2026-10-19 18.06 – Rank", "2026-10-19 15.28 18.06"].map { lectureHeading($0, cls: "18.06").map { "\($0.when) | \($0.title)" } ?? "-" }
+    check("the code in a lecture's name is not its time: \(read1)", read1 == ["Mon Oct 19 | 18.06 – 04", "Mon Oct 19, 18:06 | 18.06 – Rank", "Mon Oct 19, 18:06 | 18.06 – Meeting", "Mon Oct 19 | 18.06 – Rank", "Mon Oct 19, 15:28 | 18.06"])
+    let names = [("2026-11-04 18.06 Physics", "18.06"), ("2026-11-04 14.10 18.06", "18.06"), ("18.06.2026", "18.06"), ("Lecture 15-112", "15-112"), ("2026-11-04 14.10 MATH101", "MATH1"), ("MATH1A", "MATH1"), ("Math 1A week 2", "MATH1A"), ("MATH1A", "MATH 1A"), ("Calculus", "Calc")]
+        .map { textNamesClass($0.0, words: [$0.1]) }
+    check("a recording is of the class its name has, not of a code like its hour: \(names)", names == [false, true, false, true, false, false, true, true, true])
+    check("a code is no word to listen for: \(courseTerms(in: outline))", courseTerms(in: outline) == ["Eigenvalues", "Diagonalization of a matrix"])
 
     // MARK: what surrounds them
     check("one height from the first page to the last scene: \(heights.joined(separator: ", "))", Set(heights.compactMap { $0.split(separator: " ").last }).count == 1)
