@@ -113,7 +113,8 @@ def text_token(value: str) -> str:
 
 def clean_text_value(value: str) -> str:
     value = value.replace("/", " ").replace(":", " ").replace("\n", " ").replace("\r", " ")
-    return osdep.possible_name(value) if value.strip() else value
+    core = value.rstrip(" .")   # what stands between two parts may end with a space, only the whole name may not
+    return osdep.possible_name(core) + value[len(core):] if core else value
 
 
 def is_separator_text(value: str) -> bool:

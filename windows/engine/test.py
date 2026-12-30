@@ -258,7 +258,8 @@ def documents_and_power():
 @case()
 def self_tests():
     "The engine's own tests, those that need no program of the Mac's."
-    names = ("split", "index", "json", "slides", "acoustics", "live", "naming", "confidence", "chapters", "backfill-words", "math", "questions")
+    names = ("split", "index", "json", "slides", "acoustics", "live", "naming", "confidence", "chapters", "backfill-words", "math", "questions",
+             "publish", "redo", "transfer", "accurate", "capture")
     box = Box("selftests", LECTERN_GPU="NVIDIA GeForce RTX 3060,12288,591.44,8.6")
 
     def one(name: str) -> str:

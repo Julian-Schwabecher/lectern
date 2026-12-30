@@ -90,7 +90,7 @@ process ended with another code than 0 there is no usable cache: leave it out. T
 | `PY ENGINE\models.py inventory --json` | what is on the disk: `{"total_bytes", "unused_bytes", "items": [{"id", "name", "role", "status", "bytes", "can_remove"}]}` |
 | `PY ENGINE\models.py remove <id> --json` | deletes one that is not in use |
 
-`--fast ID` and `--accurate ID` ask or fetch for another choice than the saved one.
+`download` also takes the draft model's id by itself: `download --draft v2`. `--fast ID` and `--accurate ID` ask or fetch for another choice than the saved one.
 
     {"gpu": {"name": "NVIDIA GeForce RTX 3060", "memory_gb": 12.0} or null,
      "fast":     [{"id", "name", "description", "download_bytes", "ready", "fits", "why_not", "selected", "recommended"}],
@@ -118,7 +118,40 @@ PATH is a file, folder or zip. Both print one JSON object. The preview changes n
 The import copies into the Inbox and prints `{"landed": […], "skipped": […], "failed": [{"title", "why"}]}`; start a draft pass when something landed.
 Never copy into the Inbox by hand what the preview paired: the pairs would lose each other.
 
+## Speech and speaker labels
+
+Both run in `intel_engine.py` (sherpa-onnx on the processor), below normal priority, on as many threads as the processor has cores, 8 at most.
+Drafts are made by day. The live draft takes half of the threads, 4 at most.
+
+Measured on a Ryzen 9 5900X that was busy with other things, with 4 threads:
+
+| | Time for an hour of sound | Memory | Wrong words, 17 lectures from a student's seat | Wrong words, one lecture with a good microphone |
+|---|---|---|---|---|
+| Parakeet Ultra (what a PC starts with) | 3 min | 1.4 GB | 26.6% | 4.4% |
+| Parakeet v2 | 3 min | 1.4 GB | 32.8% | 3.7% |
+| Speaker labels | 9.5 min | 1.4 GB for 90 min | | |
+
+Cohere Transcribe Nano, the Mac's draft model, does not work in sherpa-onnx 2.0.4 and gives no word times there.
+
+## The accurate pass
+
+On this PC it needs an NVIDIA card from 2018 or later (GTX 16, RTX 20 and up), driver 580 or later, and 4 GB of its memory for Cohere Nano or 8 GB for
+Cohere 2.0. `choices` works that out. Peaks on an RTX 3090: 1.6 GB and 4.9 GB. Without such a card the choice is `off`, unless there is a GPU host.
+
+1. `install_accurate.py` makes `<support>\venv` from `accurate-cuda.txt`, in which every package has its hash.
+2. `models.py download --overnight --progress` fetches the model into `Models\hub`. The two can run at the same time.
+3. The nightly agent does the rest: `accurate_worker.py` runs in that venv and is not let onto the internet.
+
+Until both are there a nightly pass says so in the log and ends. It fetches a missing model itself, not missing tools.
+`LECTERN_GPU="GeForce RTX 3060,12288,591.44,8.6"` (name, MB, driver, architecture) or `none` stands in for the card in a test.
+
 ## Installing
 
-The private Python (3.12, x64) gets `requirements.txt` in this folder with `pip install --require-hashes --only-binary :all:`. The accurate pass on this PC is a venv of its own, made only when
-someone chooses it: see "The accurate pass" below.
+The private Python (3.12, x64) has `sherpa_onnx`, `sherpa_onnx_core` and `numpy` in it, and `pypdf` for slides in a PDF: without that a PDF is kept and
+gets no slide markers. `windows/setup/build.py` puts them there with their hashes.
+
+## Testing
+
+    runtime\python\python.exe windows\engine\test.py [word…]
+
+Everything with the real models and Windows' own voices, on GitHub at every push. `--list` says what there is.
