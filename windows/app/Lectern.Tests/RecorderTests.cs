@@ -487,9 +487,11 @@ public class RecorderSilenceTests : RecorderTestBase
     {
         var r = New();
         await r.StartAsync(new(null, new("app:1:player", "Player", true)));
+        var clock = Stopwatch.StartNew();
         _devices.Last.Say(0.2);
         await Task.Delay(2500);
-        Assert.InRange(r.Status.Elapsed.TotalSeconds, 1.8, 2.8);
+        var recorded = r.Status.Elapsed.TotalSeconds;
+        Assert.InRange(recorded, 1.8, clock.Elapsed.TotalSeconds + 0.3);   // a busy PC waits longer than it was told, and the silence is as long
         await r.StopAsync();
         Assert.Equal("system_audio", (string)Json(".capture.json")["mode"]!);
         Assert.Null(Json(".capture.json")["input"]);
