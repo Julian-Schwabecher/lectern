@@ -5347,7 +5347,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if system { startSystemAudio() } else { start() }
     }
 
-    private static let micAsked = "macOS asks whether Lectern may use the microphone. Click Allow to start recording."
+    /// macOS shows one question at a time. While the transcriber's is open, the one about the microphone is not to be seen.
+    private static func micAsked() -> String {
+        opensFolder(fastLockPath(), longerThan: 2) || opensFolder(nightlyLockPath(), longerThan: 2)
+            ? "Nothing is recorded yet. First answer macOS's question about \(transcriberProgram), then Allow the microphone."
+            : "macOS asks whether Lectern may use the microphone. Click Allow to start recording."
+    }
 
     private func start() {
         if fileMicSource() != nil { beginRecording(); return }
@@ -5355,11 +5360,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: beginRecording()
         case .notDetermined:
-            status = Self.micAsked
+            let asked = Self.micAsked()
+            status = asked
             statusWindowCache?.noteChange()
             AVCaptureDevice.requestAccess(for: .audio) { ok in
                 DispatchQueue.main.async {
-                    if self.status == Self.micAsked { self.status = "" }
+                    if self.status == asked { self.status = "" }
                     ok ? self.beginRecording() : self.micDenied()
                 }
             }
