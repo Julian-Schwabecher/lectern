@@ -4,6 +4,8 @@ Which models Lectern uses for the draft and the accurate pass, and how to change
 
 Lectern picks a draft model and an accurate model for this Mac's memory, macOS, and whether a GPU host is named. You can keep that pair, or choose another row in **Settings → Models**. Cloud clients are optional, and they send audio off the Mac. Lectern is made for lectures in English; see [Languages](#languages).
 
+An Intel Mac has one speech model, Parakeet v2, and no accurate pass of its own. The models and sizes on this page are for Apple Silicon; [Lectern on an Intel Mac](intel.html) has the others.
+
 ## Recommended pair
 
 The default is Cohere Transcribe 2.0 Nano for the draft and Cohere Transcribe 2.0 for the accurate pass. Parakeet and Qwen3-ASR stay in the marketplace. Lectern needs macOS 14 or later, which is also what the Nano draft needs.

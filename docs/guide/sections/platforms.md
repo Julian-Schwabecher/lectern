@@ -4,9 +4,9 @@ Lectern is Mac only for now; copy a file from another device into the Inbox.
 
 ## Mac only, for now
 
-Lectern is built around one MacBook that records and transcribes. There is no iPhone or iPad app at the moment. Recording, the live draft, speaker labels, and the accurate pass all run on that Mac. See [Install](install.html) for the Mac you need: Apple Silicon, macOS 14 or later.
+Lectern is built around one MacBook that records and transcribes. There is no iPhone or iPad app at the moment. Recording, the live draft, speaker labels, and the accurate pass all run on that Mac. See [Install](install.html) for the Mac you need: Apple Silicon with macOS 14 or later. An Intel Mac has [a version of its own](intel.html), which transcribes only at night and has no live draft or accurate pass.
 
-You need the Mac awake to record and to write the fast draft. The overnight accurate pass also needs the Mac plugged in, unless another machine runs that pass. See [How transcription works](pipeline.html).
+You need the Mac awake to record and to transcribe. The overnight accurate pass also needs the Mac plugged in, unless another machine runs that pass. See [How transcription works](pipeline.html).
 
 ## What was removed
 

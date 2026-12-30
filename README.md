@@ -15,6 +15,7 @@
 
 <p align="center">
   For lectures in English, on a Mac with an M1 chip or newer.<br>
+  Intel Mac? <a href="https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern-Intel.dmg">Download the version for Intel</a>, which <a href="https://julian-schwabecher.github.io/lectern/guide/intel.html">transcribes only at night</a>.<br>
   macOS blocks it the first time you open it. <a href="#install">How to get past that</a>
 </p>
 
@@ -32,7 +33,7 @@
 
 <p align="center">
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple">
-  <img alt="Apple Silicon required" src="https://img.shields.io/badge/Apple%20Silicon-required-black">
+  <img alt="Apple Silicon or Intel" src="https://img.shields.io/badge/Mac-Apple%20Silicon%20or%20Intel-black">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
   <img alt="Transcribed on your Mac" src="https://img.shields.io/badge/transcribed-on%20your%20Mac-2ea44f">
 </p>
@@ -43,6 +44,8 @@
 </p>
 
 Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no account, no subscription and no limit on minutes. It is made for lectures in English ([other languages](https://julian-schwabecher.github.io/lectern/guide/models.html#languages)) and is [Mac only](https://julian-schwabecher.github.io/lectern/guide/platforms.html) for now.
+
+What follows is about Macs with Apple Silicon. On an Intel Mac, Lectern records by day and transcribes once, at night: [what is different there](https://julian-schwabecher.github.io/lectern/guide/intel.html).
 
 ## What it does for you
 
@@ -96,7 +99,12 @@ Lectern records your lectures, transcribes them on your own Mac and files them b
 
 ## Install
 
-You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models are a one-time download: about 2 GB on a Mac with 8 GB of memory, 5.4 GB with 16 GB or more.
+You need a Mac with macOS 14 or later. **Apple menu → About This Mac** shows its version and its chip.
+
+- **Apple M1 or later:** take Lectern.dmg, below.
+- **Intel:** take [Lectern-Intel.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern-Intel.dmg) instead, and read [Lectern on an Intel Mac](https://julian-schwabecher.github.io/lectern/guide/intel.html). It records by day and makes its transcripts at night, while the Mac is awake, plugged in and open. It downloads about 0.8 GB.
+
+On Apple Silicon the models are a one-time download: about 2 GB on a Mac with 8 GB of memory, 5.4 GB with 16 GB or more.
 
 1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**.
 2. Open Lectern. macOS blocks it the first time, because it is not notarized: Apple hasn't checked it. Close the message (don't move Lectern to the Trash), open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** and enter your password. The button is there for about an hour. If it is gone, open Lectern again and it comes back. See [Apple's instructions](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
@@ -172,7 +180,7 @@ If Lectern is useful to you, a star on this page helps other students find it.
 
 | To | Read |
 |---|---|
-| Get started | [Install](https://julian-schwabecher.github.io/lectern/guide/install.html) · [First recording](https://julian-schwabecher.github.io/lectern/guide/first-recording.html) |
+| Get started | [Install](https://julian-schwabecher.github.io/lectern/guide/install.html) · [Intel Mac](https://julian-schwabecher.github.io/lectern/guide/intel.html) · [First recording](https://julian-schwabecher.github.io/lectern/guide/first-recording.html) |
 | Use it every day | [Recording](https://julian-schwabecher.github.io/lectern/guide/recording.html) · [Classes and word lists](https://julian-schwabecher.github.io/lectern/guide/classes.html) · [Schedule and reminders](https://julian-schwabecher.github.io/lectern/guide/schedule.html) · [Import recordings](https://julian-schwabecher.github.io/lectern/guide/import.html) · [Transcripts](https://julian-schwabecher.github.io/lectern/guide/transcripts.html) |
 | Know how it works | [How transcription works](https://julian-schwabecher.github.io/lectern/guide/pipeline.html) · [Models](https://julian-schwabecher.github.io/lectern/guide/models.html) · [Accuracy](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) · [Privacy](https://julian-schwabecher.github.io/lectern/guide/privacy.html) |
 | Look something up | [Settings](https://julian-schwabecher.github.io/lectern/guide/settings.html) · [Troubleshooting](https://julian-schwabecher.github.io/lectern/guide/troubleshooting.html) · [Uninstall](https://julian-schwabecher.github.io/lectern/guide/uninstall.html) |
@@ -182,7 +190,7 @@ The whole guide is also [one Markdown file](docs/GUIDE.md).
 
 ## Build from source
 
-Install Apple's Command Line Tools with `xcode-select --install`, then:
+Install Apple's Command Line Tools with `xcode-select --install`. Lectern needs Swift 6.3, which comes with version 26.4 of the tools and needs macOS 26.2. An Intel Mac on macOS 14 or 15 has to use the download. Then:
 
 ```sh
 git clone https://github.com/Julian-Schwabecher/lectern.git
@@ -194,7 +202,7 @@ This puts Lectern in `~/Applications`. The tests run with `app/testbed.sh --buil
 
 ## Credits
 
-Lectern is built on [FluidAudio](https://github.com/FluidInference/FluidAudio), [mlx-audio](https://github.com/Blaizzy/mlx-audio) and [Sparkle](https://sparkle-project.org). It runs [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0), [Qwen3](https://huggingface.co/Qwen/Qwen3-0.6B) and [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) (Apache 2.0), and [pyannote community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) and [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0). Their licences apply to those parts.
+Lectern is built on [FluidAudio](https://github.com/FluidInference/FluidAudio), [mlx-audio](https://github.com/Blaizzy/mlx-audio) and [Sparkle](https://sparkle-project.org). It runs [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0), [Qwen3](https://huggingface.co/Qwen/Qwen3-0.6B) and [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) (Apache 2.0), and [pyannote community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) and [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC BY 4.0). On an Intel Mac it runs with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) instead of FluidAudio and mlx-audio, and uses [NVIDIA Parakeet v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) (CC BY 4.0), [pyannote segmentation 3.0](https://huggingface.co/pyannote/segmentation-3.0) (MIT) and [WeSpeaker's ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM), trained on VoxCeleb (CC BY 4.0). Their licences apply to those parts.
 
 ## License
 

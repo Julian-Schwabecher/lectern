@@ -30,7 +30,7 @@ You need a GitHub account, which is free. What you submit is public, so leave ou
 - the fast pass hasn't finished a run for an hour (`STALE_MINUTES`) while the Mac has been awake;
 - the fast pass or the accurate pass is running but has got nowhere for 6 hours, counted while the Mac is awake. Until that run ends, no new recording gets a draft, or no draft gets its accurate version. Restarting the Mac ends it;
 - the transcriber says what stops it: macOS doesn't let it open the recordings folder, its speech model is not on this Mac yet, the cloud client can't be reached or refuses its key, or the disk is full;
-- a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`). With **Draft: Overnight** it has a day longer, because it waits for the night;
+- a recording has sat in `Meetings/Inbox` for over 2 hours (`STUCK_MINUTES`). With **Draft: Overnight**, and on an [Intel Mac](intel.html), it has a day longer, because it waits for the night;
 - a lecture (2 minutes or longer) is still a fast draft after 3 days (`DRAFT_DAYS`): leave the Mac open and plugged in overnight, or run the accurate pass by hand with `./transcribe_meetings.py --nightly --force [--limit N]`. When a cloud client does that pass, the message names it. If the overnight model is not on this Mac yet, the message says that instead.
 
 For a late draft, **Run now** on **Activity** starts the accurate pass at once, with no command.

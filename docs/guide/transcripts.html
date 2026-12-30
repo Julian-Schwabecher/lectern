@@ -50,6 +50,7 @@
 <a href="index.html">Overview</a>
 <p class="side-label">Start</p>
 <a href="install.html">Install</a>
+<a href="intel.html">Lectern on an Intel Mac</a>
 <a href="first-recording.html">First recording</a>
 <p class="side-label">Use</p>
 <a href="recording.html">Recording</a>
@@ -139,7 +140,7 @@
 <h3 id="marks">Marks</h3>
 <p>A mark made while recording is its own line in the <code>.md</code> (<code>**Mark** [mm:ss]: didn&#x27;t follow</code>) and the <code>.srt</code> (<code>Mark: didn&#x27;t follow</code>, in time order with the speech cues). The three marks are <strong>Didn&#x27;t follow</strong>, <strong>This matters</strong>, and <strong>Deadline</strong>. See <a href="recording.html">Recording</a>.</p>
 <h3 id="study-notes">Study notes</h3>
-<p>Study notes are <code>&lt;name&gt;.notes.md</code>, copied to the course folder next to the transcript. They stay off unless you turn on <strong>Write study notes</strong> in <strong>Settings → General</strong>. Then every lecture of 10 minutes or longer in a class with an <code>@folder:</code> line gets them after the accurate pass. Lectern asks Claude (<code>claude -p</code>, Sonnet, your claude.ai login) to turn the transcript into notes, using only what it says, with words that were probably misheard marked (?):</p>
+<p>Study notes are <code>&lt;name&gt;.notes.md</code>, copied to the course folder next to the transcript. They stay off unless you turn on <strong>Write study notes</strong> in <strong>Settings → General</strong>. Then every lecture of 10 minutes or longer in a class with an <code>@folder:</code> line gets them after the accurate pass, or on an <a href="intel.html">Intel Mac</a> after the night&#x27;s transcript. Lectern asks Claude (<code>claude -p</code>, Sonnet, your claude.ai login) to turn the transcript into notes, using only what it says, with words that were probably misheard marked (?):</p>
 <ul><li>a summary; key terms with the definitions given in class; formulas in LaTeX;</li><li><strong>logistics</strong> (deadlines, tests, labs, what to prepare, room or time changes), each with the words used and when they were said;</li><li>questions students asked and the answers; Anki cloze cards (<code>{{c1::…}}</code>).</li></ul>
 <p>At most 4 lectures are done per run. Logistics also go into <code>Meetings/notices.json</code>. Those from lectures of the last 7 days send a notification. Claude gets the whole transcript with its speakers and times, the slide markers, and the course name and date, never the audio. A 50-minute lecture takes about 25 s.</p>
 <p>To write the notes that are still missing now:</p>

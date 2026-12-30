@@ -1,10 +1,14 @@
 # Install
 
-Download Lectern on an Apple Silicon Mac, answer two questions, and record.
+Download Lectern on your Mac, answer two questions, and record.
 
 ## Requirements
 
-Lectern runs on a Mac with Apple Silicon (M1 or later) and macOS 14 or later. There is no iPhone or iPad app for now; see [iPhone and iPad](platforms.html).
+Lectern runs on a Mac with Apple Silicon (M1 or later) and macOS 14 or later. **Apple menu → About This Mac** shows the chip and the version of macOS.
+
+If it shows an Intel processor, take [Lectern-Intel.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern-Intel.dmg) instead. That version records by day and transcribes only at night. It has one model, about 0.8 GB with its tools, so the table below is not for it. Read [Lectern on an Intel Mac](intel.html) next to this page.
+
+There is no iPhone or iPad app for now; see [iPhone and iPad](platforms.html).
 
 Lectern brings its own Python and ffmpeg and keeps them in its own folder. Homebrew and the system Python stay as they are. You do not need a Hugging Face token.
 
@@ -34,7 +38,7 @@ If **Open Anyway** is gone, try to open Lectern again, and the button comes back
 
 ### Build from source
 
-To build from source instead, install Apple's [Xcode Command Line Tools](https://developer.apple.com/xcode/resources/), then:
+To build from source instead, install Apple's [Xcode Command Line Tools](https://developer.apple.com/xcode/resources/). Lectern needs Swift 6.3 or later, which comes with version 26.4 of the tools and needs macOS 26.2; `swift --version` shows yours. Then:
 
 ```sh
 git clone https://github.com/Julian-Schwabecher/lectern.git
@@ -77,7 +81,7 @@ To check now, choose **Lectern → Check for Updates…** in the menu bar. The p
 
 ## If install stops
 
-**macOS says Lectern can't be opened.** Allow it under **System Settings → Privacy & Security**, as in step 3 of [Install](#install).
+**macOS says Lectern can't be opened.** On an Intel Mac, check that you have [the version for Intel](intel.html#which-download). Otherwise allow it under **System Settings → Privacy & Security**, as in step 3 of [Install](#install).
 
 **A download stops.** Lectern tries again by itself and goes on where it stopped. **Try again** under the walkthrough does it at once. Downloads also stop when Lectern quits, and go on at the next launch. Until they are done, the walkthrough and **Today** say what is missing:
 
@@ -85,7 +89,7 @@ To check now, choose **Lectern → Check for Updates…** in the menu bar. The p
 - `Transcripts need … of free space, and this Mac has ….` Free some space. Until then, recordings wait in the Inbox.
 - `The overnight model needs … of free space, and this Mac has ….` Free some space, or choose a smaller model in **Set up…**. Recording and drafts work meanwhile.
 - `The overnight model waits, because this Mac is on a hotspot or in Low Data Mode.` Lectern saves the biggest download for another network, and until then drafts stay. It comes by itself on another network, or when Low Data Mode is off. **Download now**, under the walkthrough and beside this line on **Today**, fetches it at once. So does choosing another model in **Set up…**, or another accurate model in **Settings → Models**.
-- `Lectern could not download …, and tries again by itself. Details are in the log.` The log is `~/Library/Logs/meeting-transcriber.log`, or **File → Open Log**. If it says `Lectern's private tools are built for Apple Silicon.`, this Mac is not an M1 or later.
+- `Lectern could not download …, and tries again by itself. Details are in the log.` The log is `~/Library/Logs/meeting-transcriber.log`, or **File → Open Log**.
 
 **A source build stopped.** Read the last lines Terminal printed. If the Command Line Tools are missing, the installer prints `Lectern needs Apple's Command Line Tools (for Swift). Run: xcode-select --install, then this again.` Run that command, finish the dialog, then run `./install.sh` again from the `lectern` folder. If the app was built but not installed, it prints `The app was built but not installed (see above). Run app/build.sh --login when it can be.` A recording in progress also blocks a reinstall, because installing quits Lectern: `A recording is in progress`. Stop and save the recording, then run `./install.sh` again. If `git clone` fails, check the network, and that `git` is available after the Command Line Tools install.
 

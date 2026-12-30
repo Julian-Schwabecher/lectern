@@ -11,6 +11,7 @@ Each page has one Markdown source:
 | Page | Source |
 |---|---|
 | `install.html` | `sections/install.md` |
+| `intel.html` | `sections/intel.md` |
 | `first-recording.html` | `sections/first-recording.md` |
 | `recording.html` | `sections/recording.md` |
 | `classes.html` | `sections/classes.md` |
@@ -36,11 +37,13 @@ To change a page, edit only its section file:
    and in the search index. Other pages, the README, and old bookmarks link to those ids, so
    do not rename a heading that something links to. To reword a heading and keep its id, write the
    old id after it: `## New wording {#old-id}`.
-4. Link to other docs pages as `install.html`, `settings.html#advanced-settings`, and so on, and to
+4. The guide is written for Macs with Apple Silicon. What is different on an Intel Mac goes in
+   `sections/intel.md`; another page only links there, where a sentence would be false without it.
+5. Link to other docs pages as `install.html`, `settings.html#advanced-settings`, and so on, and to
    the release notes as `../releases/index.html`.
-5. Make the same change in `docs/GUIDE.md`, or in `docs/FORMAT.md` for `format.md`, if it says
+6. Make the same change in `docs/GUIDE.md`, or in `docs/FORMAT.md` for `format.md`, if it says
    the same thing. Those two are kept by hand: nothing copies text between them and these pages.
-6. Rebuild, and commit the generated files together with the Markdown. A test compares them.
+7. Rebuild, and commit the generated files together with the Markdown. A test compares them.
 
 Do not edit the generated `.html` files. The next build overwrites them.
 

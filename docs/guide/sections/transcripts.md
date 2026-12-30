@@ -109,7 +109,7 @@ A mark made while recording is its own line in the `.md` (`**Mark** [mm:ss]: did
 
 ### Study notes
 
-Study notes are `<name>.notes.md`, copied to the course folder next to the transcript. They stay off unless you turn on **Write study notes** in **Settings → General**. Then every lecture of 10 minutes or longer in a class with an `@folder:` line gets them after the accurate pass. Lectern asks Claude (`claude -p`, Sonnet, your claude.ai login) to turn the transcript into notes, using only what it says, with words that were probably misheard marked (?):
+Study notes are `<name>.notes.md`, copied to the course folder next to the transcript. They stay off unless you turn on **Write study notes** in **Settings → General**. Then every lecture of 10 minutes or longer in a class with an `@folder:` line gets them after the accurate pass, or on an [Intel Mac](intel.html) after the night's transcript. Lectern asks Claude (`claude -p`, Sonnet, your claude.ai login) to turn the transcript into notes, using only what it says, with words that were probably misheard marked (?):
 
 - a summary; key terms with the definitions given in class; formulas in LaTeX;
 - **logistics** (deadlines, tests, labs, what to prepare, room or time changes), each with the words used and when they were said;

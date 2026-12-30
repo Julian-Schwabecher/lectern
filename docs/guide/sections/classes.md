@@ -45,7 +45,7 @@ Only list misheard versions that would never be a correct word in that class. Fo
 A term with nothing after it, such as `civility`, helps Lectern tell which class a recording belongs to. What else it does depends on the model:
 
 - **Cohere**, the default for both passes, takes no hints. If it keeps getting a name wrong, add the wrong spelling after a colon.
-- **Parakeet** drafts match terms by sound. `VOCAB_MIN_SIM` (default 0.85) sets how strict that is. Lower values catch more but start swapping in ordinary words: at FluidAudio's own default, "two minutes" became "Toulmin".
+- **Parakeet** drafts match terms by sound. `VOCAB_MIN_SIM` (default 0.85) sets how strict that is. Lower values catch more but start swapping in ordinary words: at FluidAudio's own default, "two minutes" became "Toulmin". On an [Intel Mac](intel.html) Parakeet does not do this: only the misheard versions you list are replaced.
 - **Qwen3-ASR** gets up to 120 of the terms as hints.
 - **Cloud clients** get the first 40. OpenAI, Groq, and custom servers get them up to 800 characters in all, and Deepgram's Nova-3 up to about 1,000. Deepgram's older models take only the ones that are a single word, and AssemblyAI none of more than six words.
 

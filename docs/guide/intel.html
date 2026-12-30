@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0d16" media="(prefers-color-scheme: dark)">
+<title>Lectern on an Intel Mac · Lectern</title>
+<meta name="description" content="Which download to take, what is different, and what to do each night.">
+<link rel="canonical" href="https://julian-schwabecher.github.io/lectern/guide/intel.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Lectern">
+<meta property="og:title" content="Lectern on an Intel Mac · Lectern">
+<meta property="og:description" content="Which download to take, what is different, and what to do each night.">
+<meta property="og:url" content="https://julian-schwabecher.github.io/lectern/guide/intel.html">
+<meta property="og:image" content="https://julian-schwabecher.github.io/lectern/images/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lectern, a lecture recorder and transcriber for the Mac">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../images/icon-256.png">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<!-- Shared frame. Section source: sections/intel.md. Rebuild with python3 tools/build_docs.py -->
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button class="menu-btn" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  <a class="brand" href="../index.html"><img src="../images/icon-256.png" width="26" height="26" alt=""><span>Lectern</span></a>
+  <nav class="site" aria-label="Site">
+    <a href="../index.html">Website</a>
+    <a href="index.html">Docs</a>
+    <a href="../releases/index.html">Release notes</a>
+    <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+  </nav>
+  <div class="search" role="search">
+    <input id="q" type="search" role="combobox" aria-label="Search the docs" aria-autocomplete="list" aria-expanded="false" aria-controls="results" aria-keyshortcuts="/" placeholder="Search docs" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <kbd class="hint" aria-hidden="true">/</kbd>
+    <div class="results" id="results-box" tabindex="-1" hidden>
+      <div id="results" role="listbox" aria-label="Search results"></div>
+      <p class="r-empty" id="r-empty" hidden></p>
+    </div>
+  </div>
+  <a class="dl" href="../index.html#install">Download</a>
+</header>
+<p class="sr-only" id="search-status" role="status" aria-live="polite"></p>
+<div class="shell">
+  <nav class="side" id="side" aria-label="Docs"><p class="side-label">Docs</p>
+<a href="index.html">Overview</a>
+<p class="side-label">Start</p>
+<a href="install.html">Install</a>
+<a href="intel.html" aria-current="page">Lectern on an Intel Mac</a>
+<a href="first-recording.html">First recording</a>
+<p class="side-label">Use</p>
+<a href="recording.html">Recording</a>
+<a href="classes.html">Classes and word lists</a>
+<a href="schedule.html">Schedule and reminders</a>
+<a href="import.html">Import recordings</a>
+<a href="transcripts.html">Transcripts</a>
+<p class="side-label">Understand</p>
+<a href="pipeline.html">How transcription works</a>
+<a href="privacy.html">Privacy</a>
+<a href="accuracy.html">Accuracy</a>
+<a href="models.html">Models</a>
+<p class="side-label">Reference</p>
+<a href="settings.html">Settings</a>
+<a href="json.html">Transcript JSON</a>
+<a href="format.html">Transcript format</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="uninstall.html">Uninstall</a>
+<a href="platforms.html">iPhone and iPad</a>
+<div class="side-site">
+<p class="side-label">Lectern</p>
+<a href="../index.html">Website</a>
+<a href="../releases/index.html">Release notes</a>
+<a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a>
+<a href="../index.html#install">Download</a>
+</div></nav>
+  <main class="main" id="main">
+    <p class="kicker">Start · How-to</p>
+<div class="article">
+<h1>Lectern on an Intel Mac</h1>
+<p class="lede">Record by day and read the transcript the next morning: what is different on an Intel Mac, and what to do each night.</p>
+<details class="toc-inline"><summary>On this page</summary><a href="#which-download">Which download</a>
+<a href="#set-it-up">Set it up</a>
+<a href="#each-night">Each night</a>
+<a class="sub" href="#how-long-it-takes">How long it takes</a>
+<a href="#what-an-intel-mac-doesnt-have">What an Intel Mac doesn&#x27;t have</a>
+<a class="sub" href="#getting-the-accurate-pass-from-another-machine">Getting the accurate pass from another machine</a>
+<a href="#transcribe-one-file-now">Transcribe one file now</a>
+<a href="#build-it-from-source">Build it from source</a></details>
+<p>Transcribing takes an Intel Mac much longer than a Mac with an M chip. So the version for Intel Macs only records during the day. At night, while the Mac is awake and plugged in, it makes the transcripts.</p>
+<h2 id="which-download">Which download</h2>
+<p>Choose <strong>Apple menu → About This Mac</strong> and look at the line with the chip or processor.</p>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Table: Which download"><table><thead><tr><th scope="col">About This Mac says</th><th scope="col">Download</th></tr></thead><tbody><tr><td><strong>Chip</strong>: Apple M1, M2 or a later one</td><td><a href="https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg" rel="noopener noreferrer">Lectern.dmg</a></td></tr><tr><td><strong>Processor</strong>: a name with Intel in it</td><td><a href="https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern-Intel.dmg" rel="noopener noreferrer">Lectern-Intel.dmg</a></td></tr></tbody></table></div>
+<p>The same window shows the version of macOS. Both downloads need macOS 14 or later.</p>
+<ul><li><strong>On an Intel Mac</strong>, Lectern.dmg does not work.</li><li><strong>On a Mac with Apple Silicon</strong>, the Intel version can run, but it transcribes only at night there too. It then says <code>There is a faster Lectern for this Mac</code>. Download Lectern.dmg and let it replace the one in <strong>Applications</strong>. Your recordings and settings stay.</li></ul>
+<p>Each version updates itself to the next one of its own kind.</p>
+<h2 id="set-it-up">Set it up</h2>
+<ol><li>Open Lectern-Intel.dmg and drag <strong>Lectern</strong> into <strong>Applications</strong>. macOS blocks it the first time; <a href="install.html#install">Install</a> has the steps to open it.</li><li>Choose where recordings go.</li><li>On the page <strong>Transcripts are made at night</strong>, turn on <strong>Would you like this Mac to wake at 1:30 am?</strong> macOS asks for your password when you click <strong>Continue</strong>. The wake replaces any other scheduled wake.</li><li>Lectern downloads what it needs, about 0.8 GB: 105 MB of tools, 662 MB for the speech model and 33 MB for the speaker labels. You can record meanwhile.</li></ol>
+<p>If you skipped the wake, it is in <strong>Settings → General</strong> under <strong>When this Mac is asleep</strong>.</p>
+<h2 id="each-night">Each night</h2>
+<ol><li><strong>Plug the Mac in.</strong> On battery nothing is transcribed.</li><li><strong>Leave the lid open.</strong> Whether an Intel MacBook goes on with the lid shut has not been tested.</li><li><strong>Leave it awake, or let it wake at 1:30.</strong> It can go to sleep by itself in the evening if the wake is on. Don&#x27;t shut it down.</li><li><strong>Stay logged in, with Lectern&#x27;s downloads finished.</strong> <strong>Today</strong> says if something is still missing.</li></ol>
+<p>Between 1:00 and 7:00 Lectern transcribes the waiting recordings one after the other, and keeps the Mac awake while it works. The display can sleep. After 7:00 it starts no new one, but the one it has begun may finish later. In the morning the transcripts are under <strong>All Lectures</strong>.</p>
+<p>A recording that didn&#x27;t get its turn stays in the Inbox and is tried again the next night. <strong>Today</strong> then says, for example:</p>
+<p class="note">1 recording was not transcribed last night. This Mac has to be awake and plugged in between 1:00 and 7:00. It is tried again tonight.</p>
+<h3 id="how-long-it-takes">How long it takes</h3>
+<p>Lectern has been measured on one Intel Mac, a test machine at GitHub with a desktop processor (Core i7-8700B):</p>
+<ul><li>20 minutes of sound were transcribed in 160 to 223 seconds.</li><li>Telling the speakers apart in a 90-minute recording took 429 seconds.</li><li>A 5-minute recording took 177 seconds from start to end.</li></ul>
+<p>By that, five hours of lectures should take one to three hours on that machine. <strong>No laptop has been measured, and a slower one takes longer.</strong> If a night is too short for all your recordings, the rest wait for the next.</p>
+<h2 id="what-an-intel-mac-doesnt-have">What an Intel Mac doesn&#x27;t have</h2>
+<p>Recording, reminders, the timetable, word lists, sorting into classes, search, playback and imports work as in the rest of this guide. These are different:</p>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Table: What an Intel Mac doesn&#x27;t have"><table><thead><tr><th scope="col">Elsewhere in this guide</th><th scope="col">On an Intel Mac</th></tr></thead><tbody><tr><td>A live draft while you record, and a draft a few minutes after class</td><td>Neither. The recording waits for the night. So do imported files, imported text, and recordings that a <a href="models.html#cloud-clients">cloud client</a> transcribes</td></tr><tr><td>A choice of when the draft is written, and <strong>Fast drafts only</strong></td><td>Always at night. <strong>Settings → General</strong> says so</td></tr><tr><td>A second, more accurate pass overnight</td><td>None on this Mac. The night&#x27;s transcript is the only one, and is marked <strong>Final</strong></td></tr><tr><td>A choice of speech models</td><td>One: Parakeet v2, for lectures in English only</td></tr><tr><td>Word lists that help with the sound of a term</td><td>A word list replaces only the misheard versions you list after a colon</td></tr><tr><td>A choice of speaker models</td><td>One. The setting for NVIDIA Nemotron 3 changes nothing</td></tr><tr><td>A short topic in a lecture&#x27;s name</td><td>Only from <a href="transcripts.html#study-notes">study notes</a>, when they are on</td></tr></tbody></table></div>
+<p>The transcript has times for its words, and labels the voices <strong>Speaker 1</strong>, <strong>Speaker 2</strong>, and so on. What the accurate pass adds is missing:</p>
+<ul><li>chapters, and the list of questions students asked</li><li>the <strong>Instructor</strong> and <strong>Student</strong> labels</li><li><code>[unclear]</code> marks, and the rating of the audio</li><li>slide markers from the PDFs in your course folder (a deck you attach to the recording is matched)</li><li>the check for two recordings of one lecture</li></ul>
+<p><strong>Study notes do work.</strong> Once you <a href="transcripts.html#study-notes">turn them on</a>, Claude writes them from the night&#x27;s transcript, for lectures of 10 minutes or longer in a class with an <code>@folder:</code> line.</p>
+<p>The accuracy of this version has not been measured on lectures. The figures on <a href="accuracy.html">Accuracy</a> are for other models.</p>
+<h3 id="getting-the-accurate-pass-from-another-machine">Getting the accurate pass from another machine</h3>
+<p>A <a href="pipeline.html#a-gpu-machine">GPU machine</a> of yours, or a <a href="models.html#cloud-clients">cloud client</a> assigned to the accurate pass, can go over each transcript after the night has made it. That brings back what is in the list above. The recording leaves this Mac for that, so read <a href="privacy.html">Privacy</a> first.</p>
+<h2 id="transcribe-one-file-now">Transcribe one file now</h2>
+<p>A file that you name in Terminal is transcribed at once, at any hour and on battery too. <a href="settings.html#running-a-script-by-hand">Running a script by hand</a> has the lines to paste first. Then:</p>
+<pre tabindex="0"><code class="language-sh">./transcribe_meetings.py ~/Downloads/lecture.m4a</code></pre>
+<p>Keep the Mac awake until it is done.</p>
+<h2 id="build-it-from-source">Build it from source</h2>
+<p>Building needs Swift 6.3, which comes with Xcode 26.4 and needs macOS 26.2. On an Intel Mac with macOS 14 or 15, use the download. The steps are on <a href="install.html#build-from-source">Install</a>.</p>
+</div>
+    <nav class="pager" aria-label="Previous and next"><a href="install.html"><span>Previous</span>Install</a><a class="next" href="first-recording.html"><span>Next</span>First recording</a></nav>
+  </main>
+  <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
+<a href="#which-download">Which download</a>
+<a href="#set-it-up">Set it up</a>
+<a href="#each-night">Each night</a>
+<a class="sub" href="#how-long-it-takes">How long it takes</a>
+<a href="#what-an-intel-mac-doesnt-have">What an Intel Mac doesn&#x27;t have</a>
+<a class="sub" href="#getting-the-accurate-pass-from-another-machine">Getting the accurate pass from another machine</a>
+<a href="#transcribe-one-file-now">Transcribe one file now</a>
+<a href="#build-it-from-source">Build it from source</a></aside>
+</div>
+<footer class="foot">
+  <p>Lectern documentation</p>
+  <p><a href="../index.html">Website</a> · <a href="../releases/index.html">Release notes</a> · <a href="https://github.com/Julian-Schwabecher/lectern">GitHub</a> · <a href="https://github.com/Julian-Schwabecher/lectern/issues">Report a problem</a></p>
+</footer>
+<script src="docs.js" data-search="search.js" defer></script>
+</body>
+</html>

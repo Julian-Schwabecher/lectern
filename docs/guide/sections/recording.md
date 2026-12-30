@@ -4,7 +4,7 @@ Capture a lecture from the microphone, from one app's sound, or from a file you 
 
 > Many schools require the instructor's permission to record a class. Check the rules before you record.
 
-Lectern records on this Mac and saves the file in `Meetings/Inbox/`. The default folder is `iCloud Drive/Meetings` (`~/Documents/Lectern` without iCloud Drive). Set up… can point that folder somewhere else. After Stop, the transcriber picks the file up within minutes. How that draft becomes a finished transcript is on [How transcription works](pipeline.html).
+Lectern records on this Mac and saves the file in `Meetings/Inbox/`. The default folder is `iCloud Drive/Meetings` (`~/Documents/Lectern` without iCloud Drive). Set up… can point that folder somewhere else. After Stop, the transcriber picks the file up within minutes, or on an [Intel Mac](intel.html) the next night. How that draft becomes a finished transcript is on [How transcription works](pipeline.html).
 
 For the first short lecture, start with [First recording](first-recording.html). This page is the day-to-day path.
 
