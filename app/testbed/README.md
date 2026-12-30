@@ -27,6 +27,7 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `windows` | What the controls do: models, cloud clients, naming, the menu, the schedule, Set up…, Factory reset, the link to the iPhone and iPad, the reminder, and files that change while the window is open. |
 | `flow` | A real lecture clip played into the recorder, from Record to the saved file. |
 | `jobs` | Activity, Today and the draft card during a real run, and the Missed calendar. |
+| `feedback` | What Report a problem… hands to the browser: the version, macOS and the Mac, and nothing about a lecture or a person. |
 | `live` | The draft during a recording: every word once, a crash, the lid, a full stop. |
 | `fastpass` | The first draft: turns, subtitles, word lists, import, power settings, and what happens when something breaks. |
 | `questions` | What stays in a lecture transcript when students speak, and how loud the models hear a quiet recording. |

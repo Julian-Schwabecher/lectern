@@ -1,0 +1,12 @@
+# No blank issues: the forms are where the warnings about recordings, names and the log are.
+blank_issues_enabled: false
+contact_links:
+  - name: "Troubleshooting"
+    url: "https://julian-schwabecher.github.io/lectern/guide/troubleshooting.html"
+    about: "What to check when recording, transcription or sorting stops. Often the quickest answer."
+  - name: "The guide"
+    url: "https://julian-schwabecher.github.io/lectern/guide/"
+    about: "How to install Lectern, record a class, and use the transcripts."
+  - name: "Report a security problem in private"
+    url: "https://github.com/Julian-Schwabecher/lectern/security/policy"
+    about: "For a way to get at someone's recordings, files or keys. Please don't describe it in a public issue."

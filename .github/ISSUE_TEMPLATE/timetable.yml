@@ -1,0 +1,85 @@
+# A report becomes a test case in app/testdata/parser-db (its README says how): the text, and what a person reads in it.
+name: "Lectern read my timetable wrong"
+description: "A class is missing, or it has the wrong day, time, room or name."
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        With the text of your timetable and what it should say, your timetable can become a test that Lectern has to pass.
+
+        Lectern leaves out labs, practicals, studios, seminars and workshops on purpose, and tutorials unless you asked for them.
+
+        To put your own week right today, open **Schedule**, click **Show** beside **Lecture schedule**, and click the wrong class. [The guide](https://julian-schwabecher.github.io/lectern/guide/schedule.html#uploaded-timetable) says more.
+  - type: dropdown
+    id: source
+    attributes:
+      label: "How did you give it to Lectern?"
+      options:
+        - "Text I copied, with Paste schedule"
+        - "A screenshot or a photo"
+        - "A PDF"
+        - "A calendar file (.ics)"
+        - "A .csv or another file"
+    validations:
+      required: true
+  - type: input
+    id: portal
+    attributes:
+      label: "Where is the timetable from?"
+      description: "The name of the website or program, and whether it is a list or a weekly grid. You don't have to name your school."
+      placeholder: "PeopleSoft, a list"
+  - type: markdown
+    attributes:
+      value: |
+        ### Change these before you submit
+
+        **This page is public**, and older versions stay visible after you edit. Paste your timetable into the box below, and change it there before you submit. Don't delete lines or words, because Lectern also goes by the shape of the text.
+
+        - **Your name and every teacher's name:** write another name in the same way. Keep initials, commas and capitals, so `Smith, J M` becomes `Brown, J M`.
+        - **Your student number:** other digits, just as many.
+        - **Email addresses:** `someone@example.com`.
+        - **Buildings, addresses and the name of your school:** another name of the same kind and length, the same one everywhere, so `SCI 205` becomes `ART 308`.
+        - **Links, and codes to join a meeting:** `https://example.com`.
+        - **Rooms and section numbers:** other digits, just as many. Keep letters, spaces, dashes and every 0, so `205` becomes `308`, and `LEC 0102` becomes `LEC 0103`.
+
+        Leave days, times, dates and the letters of a class code as they are. Anyone can then see when you have class, and a building that you left in shows where. If you don't want to show which classes, change the digits in their codes the same way, everywhere.
+
+        **From a picture or a PDF:** select the timetable on your school's website or in the PDF, and copy it as text. Please don't add the picture itself: your name and rooms can be in it.
+
+        **From an .ics file:** open it with TextEdit. For each class that went wrong, copy from `BEGIN:VEVENT` to `END:VEVENT`. Of the lines between them, keep only those that start with `SUMMARY`, `LOCATION`, `STATUS`, `DTSTART`, `DTEND`, `RRULE` or `EXDATE`, with the indented lines right under them, and change them as above. Lectern doesn't need the others to find a class, and they can have names, email addresses, links to meetings or a place on the map.
+  - type: textarea
+    id: timetable
+    attributes:
+      label: "The timetable as text"
+      description: "All of it, with its line breaks, after you changed the names, numbers, buildings and rooms as described above."
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: "What does it really say?"
+      description: "One line for each class: days, start, end, class, room. Use the changed buildings, rooms and codes from the text above."
+      placeholder: |
+        Mon Wed Fri 9:00-9:50 MATH 101, room ART 308
+        Tue Thu 14:00-15:15 HIST 210, room HALL 1140
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: got
+    attributes:
+      label: "What did Lectern make of it?"
+      description: "Only what is wrong, for example: HIST 210 is missing, or MATH 101 is on Tuesday. If Lectern showed a message, copy it. Use the changed buildings, rooms and codes here too."
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Lectern version"
+      description: "With Lectern open, choose Lectern → About Lectern in the menu at the top of the screen."
+      placeholder: "0.0.21"
+    validations:
+      required: true

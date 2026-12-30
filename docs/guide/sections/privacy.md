@@ -21,7 +21,7 @@ With the defaults, every step from the microphone to the transcript runs on this
 
 Lectern downloads the models the current choice needs. That download is the model files, and it needs no Hugging Face token. A released Lectern also checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once an hour for a newer GitHub release. Those checks fetch an update feed. They do not send recordings.
 
-A new Lectern doesn't look at your calendar. When you choose **Use calendar**, it reads the calendars in the macOS Calendar app, and macOS asks you first. The exception is a Mac with a Google Calendar MCP sign-in in `~/.config/google-calendar-mcp/`: there Lectern reads your primary Google Calendar through Google's API, from the first launch on. That is a calendar read, used for names and reminders.
+A new Lectern doesn't look at your calendar. When you choose **Use calendar**, it reads the calendars in the macOS Calendar app, and macOS asks you first. On a Mac with a Google Calendar MCP sign-in in `~/.config/google-calendar-mcp/`, **Use calendar** reads that Google account through Google's API instead. Up to version 0.0.21, Lectern read it from the first launch on. A Mac where it already does keeps doing so, until you choose **Clear schedule** on **Schedule**. The calendar is used for names and reminders.
 
 ## Optional features that send data
 
@@ -74,6 +74,15 @@ To delete all of it:
 If the link is still on somewhere, that device writes its part again. Recordings that still wait are lost when you delete, unless your iPhone or iPad still has them.
 
 If you ever reset the encrypted data of your Apple Account, nobody can read what was there before. Lectern then deletes it and starts again. What is on this Mac stays.
+
+## Reporting a problem
+
+**Report a problem…** and **Suggest something…** in the **Help** menu, and the button at the bottom of **Activity**, open a form on GitHub in your browser. The link says which form to open, and these facts. GitHub gets them when the page opens, before you submit anything:
+
+- the version of Lectern, for example `0.0.21 (20)`
+- for a problem, also the version of macOS, the chip, and the memory, for example `27.3` and `Apple M1 Max, 64 GB`
+
+Nothing about your lectures, classes or files is in the link, nor your name, the name of your Mac, or anything from the log. Lectern itself sends nothing, and nothing is posted until you submit the form. It becomes a public page on GitHub then, under the name of your GitHub account.
 
 ## Recording permission
 

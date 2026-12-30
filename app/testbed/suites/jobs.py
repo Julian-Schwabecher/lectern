@@ -146,8 +146,9 @@ def failed_class(box: Box):
     tone(box.meetings / f"Failed/{file}", 1)
     box.json("caches/meeting-transcriber-failed.json", {file: {"reason": "no speech recognised"}})
     timetable = box.write("timetable.txt", f"{now:%A}\n00:05 - 00:10 MATH101 lecture\n")
+    # The window is open for Try again: what the look through the library finds after it is only shown at once in an open window.
     dumps = drive(box, "page Schedule", f"drop {TIMETABLE} = {timetable}", "until 10 Start of classes", "close", "refresh", "page Today", "until 5 Transcribing it failed", "dump today",
-                  "page Schedule", f"click Calculus, {now:%A} 00:05", "until 5 no speech recognised", "dump week", "page Today", "click Try again", "until 5 Recorded, not transcribed yet", "dump again")
+                  "page Schedule", f"click Calculus, {now:%A} 00:05", "until 5 no speech recognised", "dump week", "page Today", "open-window", "click Try again", "until 5 Recorded, not transcribed yet", "dump again")
     expect("Try again" in page(dumps["today"]) and "Recorded, not transcribed yet" not in page(dumps["today"]), page(dumps["today"]))
     said = [line for w in dumps["week"]["windows"] for line in w["text"].splitlines()]
     expect({"Recorded, but not transcribed: it failed", "no speech recognised", "Try again"} <= {line.strip() for line in said}, f"the class in the week: {said}")
