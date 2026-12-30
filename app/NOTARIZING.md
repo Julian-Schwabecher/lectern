@@ -35,7 +35,8 @@ With Keychain Access and the website:
    [ends on 1 February 2027](https://developer.apple.com/news/?id=w4atic4c).
 3. Download the certificate and double-click it.
 
-Or, with the full Xcode: **Settings → Accounts → Manage Certificates → + → Developer ID Application**.
+Xcode has a way too, **Settings → Accounts → Manage Certificates → + → Developer ID Application**. On 30 December 2026 it refused with
+"This operation can only be performed by the Account Holder", although the account was an individual one, and the website worked.
 
 Check that it is there, together with its key:
 
@@ -88,7 +89,10 @@ app/check-signature.sh app/build/Lectern.app
 app/notarize.sh app/build/Lectern.app
 ```
 
-This uploads the app to Apple, which scans it but publishes nothing. Most software takes
+The first time, macOS asks if `codesign` may use the key, and wants the password of your Mac. **Always Allow** asks once; with **Allow** it
+asks again for every program in the app.
+
+`app/notarize.sh` uploads the app to Apple, which scans it but publishes nothing. Most software takes
 [less than 15 minutes](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow). Then:
 
 ```sh
@@ -181,7 +185,8 @@ Push it, look at the website, and close the issue: `gh issue close 17`.
 
 ## Every year
 
-- **The certificate.** Those from G2 are [valid for one year](https://developer.apple.com/help/account/certificates/replace-developer-id-certificates).
+- **The certificate.** Those from G2 are [valid for one year](https://developer.apple.com/help/account/certificates/replace-developer-id-certificates),
+  says Apple; the first one was for 13 months. Keychain Access shows the date.
   Make the next one before it ends, as in step 2, and change `LECTERN_SIGN_IDENTITY`. Don't revoke the old one.
 - **The membership.** Renew it, and accept Apple's new agreements when it asks: notarization can stop until you do.
 
