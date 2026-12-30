@@ -462,6 +462,15 @@ var isSynced: (URL) -> Bool = { root in
         || getxattr(root.deletingLastPathComponent().path, "com.apple.file-provider-domain-id", nil, 0, 0, 0) >= 0
 }
 
+/// Another Mac or another account can have put something in this folder: iCloud Drive, a synced Documents folder, Dropbox and
+/// the like, or a disk on the network. One that can't be looked at counts as such.
+func isSharedFolder(_ dir: URL) -> Bool {
+    let real = dir.resolvingSymlinksInPath()
+    let clouds = home.appendingPathComponent("Library/CloudStorage").resolvingSymlinksInPath().path + "/"
+    return isInICloudDrive(dir) || isInICloudDrive(real) || isSynced(dir) || real.path.hasPrefix(clouds)
+        || (try? real.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal != true
+}
+
 func expandPath(_ raw: String) -> URL {
     URL(fileURLWithPath: (raw as NSString).expandingTildeInPath).standardizedFileURL
 }
@@ -505,6 +514,10 @@ func setMeetingsDirectory(_ url: URL) {
         try? FileManager.default.createDirectory(at: cleaned.appendingPathComponent(name), withIntermediateDirectories: true)
     }
 }
+
+/// How macOS may name the transcriber when it asks, and in System Settings. Every text of the app takes it from here;
+/// watchdog.sh and transcribe_meetings.py have their own.
+let transcriberProgram = "python3 (it may be shown as python3.12)"
 
 /// Makes the library's folders in `dir` and writes one file there. macOS asks about Documents, iCloud Drive and
 /// other disks at this point, so it waits for that answer: call it off the main thread. Returns the folders that
@@ -856,25 +869,17 @@ func writeWordLists(_ s: Setup, root: URL) -> [String] {
 func patchLaunchAgent(_ suffix: String, updates: [String: String], removing: [String] = [], inbox: URL?) -> Bool {
     let plist = launchAgentsDir.appendingPathComponent("com.\(NSUserName()).\(suffix).plist")
     guard FileManager.default.fileExists(atPath: plist.path),
-          var root = NSDictionary(contentsOf: plist) as? [String: Any] else { return false }
+          let old = NSDictionary(contentsOf: plist), var root = old as? [String: Any] else { return false }
     var environment = root["EnvironmentVariables"] as? [String: Any] ?? [:]
     for k in removing { environment.removeValue(forKey: k) }
     for (k, v) in updates { environment[k] = v }
     root["EnvironmentVariables"] = environment
     if let inbox, root["WatchPaths"] != nil { root["WatchPaths"] = [inbox.path] }
+    let label = "com.\(NSUserName()).\(suffix)"
+    // Loading it again ends a run that is at work, or one that macOS is asking about the recordings folder just now.
+    if old.isEqual(to: root), agentLoaded(label) { return true }
     guard (root as NSDictionary).write(to: plist, atomically: true) else { return false }
-    if env["LAUNCH_AGENTS_DIR"] == nil {
-        let label = "com.\(NSUserName()).\(suffix)"
-        let uid = getuid()
-        let bootout = Process()
-        bootout.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        bootout.arguments = ["bootout", "gui/\(uid)/\(label)"]
-        try? bootout.run(); bootout.waitUntilExit()
-        let boot = Process()
-        boot.executableURL = bootout.executableURL
-        boot.arguments = ["bootstrap", "gui/\(uid)", plist.path]
-        try? boot.run(); boot.waitUntilExit()
-    }
+    bootAgent(label, plist)
     return true
 }
 
@@ -1020,6 +1025,8 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
     var onRetryDownloads: () -> Void = {}
     /// Where the recordings are that there are already.
     var folderWithRecordings: () -> URL? = { nil }
+    /// The folder in use when what waits there does not go along to another one, and the sentence that says so.
+    var folderThatKeeps: () -> (folder: URL, said: String)? = { nil }
     var hasClassTimes: () -> Bool = { false }
     var pickTimetable: () -> URL? = { nil }
     var onTimetable: (URL, @escaping (SetupTimetable?) -> Void) -> Void = { _, done in done(nil) }
@@ -1501,10 +1508,13 @@ extension OnboardingWindow {
             return
         }
         if kind == .first {
-            note("If macOS asks to let Lectern or python3 use this folder, click Allow. python3 writes the transcripts.")
+            note("If macOS asks to let Lectern or \(transcriberProgram) use this folder, click Allow. python3 writes the transcripts.")
         }
         if let old = folderWithRecordings(), !sameFolder(old, resolvedMeetingsDirectory(normalizedSetup(setup))) {
             note("What is transcribed already stays where it is. New recordings, and any still waiting, go in the new folder.")
+        }
+        if let kept = folderThatKeeps(), !sameFolder(kept.folder, resolvedMeetingsDirectory(normalizedSetup(setup))) {
+            note(kept.said)
         }
     }
 

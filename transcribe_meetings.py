@@ -61,7 +61,9 @@ from typing import Iterator
 # Before Lectern's own files are read: Python would keep a compiled copy of each beside it, inside the app. That breaks
 # the app's signature, and macOS checks it when an update is first opened, after the agents have already run from it.
 sys.dont_write_bytecode = True
+import edits
 import import_transfer
+from edits import hms, speaker_order
 from runtime import MAX_NAME, beside, ffmpeg_bin, ffprobe_bin, fit_name, intel_mac, onnx_engine
 
 NEVER_AT_NIGHT = False   # the accurate pass has no hours: "Fast drafts only". An overnight draft keeps its own
@@ -200,6 +202,7 @@ MEETINGS_DIR = Path(
     )
 ).expanduser()
 INBOX = MEETINGS_DIR / "Inbox"
+ICLOUD = Path.home() / "Library/Mobile Documents/com~apple~CloudDocs"
 TRANSCRIPTS = MEETINGS_DIR / "Transcripts"
 PROCESSED = MEETINGS_DIR / "Processed"
 FAILED = MEETINGS_DIR / "Failed"
@@ -554,6 +557,47 @@ def being_saved(f: Path) -> bool:
             if state.startswith("ready\n") and "over" not in state and any(str(f) in m for m in json.loads(todo)["moves"]):
                 return True
     return False
+
+
+class Busy(Exception):
+    """Another run is changing a lecture and takes too long."""
+
+
+_changing = 0   # how often this run is inside changing()
+
+
+@contextlib.contextmanager
+def changing(wait: float = 60, must: bool = False) -> Iterator[None]:
+    """From reading a finished transcript until it is saved changed, no other run does the same: people change names and
+    words while the accurate pass works, and one of the two would be lost. A save that was stopped halfway is finished
+    first, or it would undo this one later. Hold it for as short as can be, because somebody may be waiting. After `wait` seconds it goes on without, or raises Busy if it `must` have it."""
+    global _changing
+    if _changing:
+        _changing += 1
+        try:
+            yield
+        finally:
+            _changing -= 1
+        return
+    CACHES.mkdir(parents=True, exist_ok=True)
+    with open(CACHES / "meeting-transcriber-edits.lock", "a") as f:
+        until = time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() > until:
+                    if must:
+                        raise Busy from None
+                    break
+                time.sleep(0.05)
+        _changing = 1
+        try:
+            finish_saves()
+            yield
+        finally:
+            _changing = 0
 
 
 def write_json(path: Path, data: dict | list, dated: Path | None = None) -> None:
@@ -3201,6 +3245,7 @@ def copy_owed(j: Path, cls: str | None) -> None:
         say_kept(old, folder, aside)
 
 
+@changing()
 def share(j: Path, cls: str | None, keep_note: bool = False) -> bool:
     """Copy a lecture that is saved already to its course folder. Where that can't be done, because
     the disk is not connected, say, only the copy waits: each later run tries again."""
@@ -3231,22 +3276,23 @@ def away() -> bool:
 def share_owed() -> None:
     """Make the copies that earlier runs could not, or were stopped before."""
     for note in sorted(OWED_COPIES.glob("*.json")) if OWED_COPIES.is_dir() else []:
-        try:
-            j = Path(json.loads(note.read_text())["lecture"])
-            d = read_lecture(j)
-            if d is None and (j.exists() or away()):  # iCloud is still fetching it, say
+        with changing():
+            try:
+                j = Path(json.loads(note.read_text())["lecture"])
+                d = read_lecture(j)
+                if d is None and (j.exists() or away()):  # iCloud is still fetching it, say
+                    continue
+                if d is None or d.get("alternate_of"):  # deleted, or it has no copy there any more
+                    note.unlink()
+                    continue
+                copy_owed(j, draft_class(j, d))
+                if is_accurate(d):  # stopped before it had looked for a second recording, perhaps
+                    pick_alternates(j)
+                note.unlink(missing_ok=True)
+                if class_folder(draft_class(j, d)):
+                    log(f"copied {j.stem} to its course folder, which it was still waiting for")
+            except (OSError, ValueError, KeyError, TypeError):  # still not there
                 continue
-            if d is None or d.get("alternate_of"):  # deleted, or it has no copy there any more
-                note.unlink()
-                continue
-            copy_owed(j, draft_class(j, d))
-            if is_accurate(d):  # stopped before it had looked for a second recording, perhaps
-                pick_alternates(j)
-            note.unlink(missing_ok=True)
-            if class_folder(draft_class(j, d)):
-                log(f"copied {j.stem} to its course folder, which it was still waiting for")
-        except (OSError, ValueError, KeyError, TypeError):  # still not there
-            continue
 
 
 def publish_all() -> int:
@@ -3864,12 +3910,6 @@ def split_selftest() -> int:
 # ---------------------------------------------------------------- output
 
 
-def hms(t: float) -> str:
-    t = int(t)
-    h, m, s = t // 3600, t // 60 % 60, t % 60
-    return f"{h}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
-
-
 # After the accurate pass: a heading at a long pause, about every few minutes, with no model.
 # Wait CHAPTER_EVERY, then cut at the next pause of CHAPTER_GAP or more; if none comes by
 # 1.5× that, cut at the next turn so a lecture with no matching slides still gets breaks.
@@ -4062,40 +4102,41 @@ def refresh_slides(paths: list[Path] | None = None, dry_run: bool = False) -> in
             log(f"slides skipped: {j} is missing")
             skipped += 1
             continue
-        d = read_lecture(j)
-        md_path = j.with_suffix(".md")
-        if d is None or not md_path.exists():
-            skipped += 1
-            continue
-        try:
-            turns = turns_from_json(d)
-            cls = draft_class(j, d)
-            audio = lecture_audio(j, d)
-            markers = slide_markers(turns, cls, j, audio=audio)
-            deck = deck_names(audio, transcript=j)
-            md = md_path.read_text()
-            new_md = replace_slide_markers(md, len(turns), markers)
-        except Exception as e:  # keep going with the other lectures
-            log(f"slides FAILED for {j.stem}: {e}")
-            skipped += 1
-            continue
-        if new_md is None:
-            log(f"slides skipped for {j.stem}: Markdown turns do not match the JSON")
-            skipped += 1
-            continue
-        old_markers = {s.get("turn"): s.get("marker") for s in d.get("slides") or [] if isinstance(s, dict)}
-        old_deck = d.get("deck") if isinstance(d.get("deck"), list) else []
-        if old_markers == markers and old_deck == deck and new_md == md:
-            continue
-        if not dry_run:
+        with changing():
+            d = read_lecture(j)
+            md_path = j.with_suffix(".md")
+            if d is None or not md_path.exists():
+                skipped += 1
+                continue
             try:
-                cls = copied_for(j, d)
-                save((md_path, new_md), *owe_copy(j, cls), (j, json.dumps(with_slides(d, markers, deck), indent=2)))
-            except OSError as e:
+                turns = turns_from_json(d)
+                cls = draft_class(j, d)
+                audio = lecture_audio(j, d)
+                markers = slide_markers(turns, cls, j, audio=audio)
+                deck = deck_names(audio, transcript=j)
+                md = md_path.read_text()
+                new_md = replace_slide_markers(md, len(turns), markers)
+            except Exception as e:  # keep going with the other lectures
                 log(f"slides FAILED for {j.stem}: {e}")
                 skipped += 1
                 continue
-            share(j, cls)
+            if new_md is None:
+                log(f"slides skipped for {j.stem}: Markdown turns do not match the JSON")
+                skipped += 1
+                continue
+            old_markers = {s.get("turn"): s.get("marker") for s in d.get("slides") or [] if isinstance(s, dict)}
+            old_deck = d.get("deck") if isinstance(d.get("deck"), list) else []
+            if old_markers == markers and old_deck == deck and new_md == md:
+                continue
+            if not dry_run:
+                try:
+                    cls = copied_for(j, d)
+                    save((md_path, new_md), *owe_copy(j, cls), (j, json.dumps(with_slides(d, markers, deck), indent=2)))
+                except OSError as e:
+                    log(f"slides FAILED for {j.stem}: {e}")
+                    skipped += 1
+                    continue
+                share(j, cls)
         n += 1
         log(f"{'would refresh' if dry_run else 'refreshed'} slides on "
             f"{j.parent.relative_to(TRANSCRIPTS) / j.stem if TRANSCRIPTS in j.parents or j.parent == TRANSCRIPTS else j.stem}")
@@ -4133,38 +4174,39 @@ def backfill_chapters(dry_run: bool) -> int:
             continue
         if chapters_settled(head, md_path):
             continue
-        d = read_lecture(j)
-        if d is None:  # deleted meanwhile
-            continue
-        try:
-            turns = turns_from_json(d)
-            existing = chapters_from_json(d)
-            md = md_path.read_text()
-            md_heads = [line[3:] for line in md.splitlines() if line.startswith("## ")]
-            if existing and md_heads == [h for _, h in sorted(existing.items())]:
+        with changing():
+            d = read_lecture(j)
+            if d is None:  # deleted meanwhile
                 continue
-            chapters = existing or chapter_breaks(turns)
-            if not chapters:
-                continue
-            new_md = insert_chapter_headings(md, len(turns), chapters)
-        except Exception as e:  # keep going with the other lectures
-            log(f"chapters FAILED for {j.stem}: {e}")
-            skipped += 1
-            continue
-        if new_md is None:
-            log(f"chapters skipped for {j.stem}: Markdown turns do not match the JSON")
-            skipped += 1
-            continue
-        if not dry_run:
-            cls = copied_for(j, d)
-            new = [] if existing else [(j, json.dumps(with_chapters(d, turns, chapters), indent=2), j)]
             try:
-                save((md_path, new_md, md_path), *owe_copy(j, cls), *new)
-            except OSError as e:
+                turns = turns_from_json(d)
+                existing = chapters_from_json(d)
+                md = md_path.read_text()
+                md_heads = [line[3:] for line in md.splitlines() if line.startswith("## ")]
+                if existing and md_heads == [h for _, h in sorted(existing.items())]:
+                    continue
+                chapters = existing or chapter_breaks(turns)
+                if not chapters:
+                    continue
+                new_md = insert_chapter_headings(md, len(turns), chapters)
+            except Exception as e:  # keep going with the other lectures
                 log(f"chapters FAILED for {j.stem}: {e}")
                 skipped += 1
                 continue
-            share(j, cls)
+            if new_md is None:
+                log(f"chapters skipped for {j.stem}: Markdown turns do not match the JSON")
+                skipped += 1
+                continue
+            if not dry_run:
+                cls = copied_for(j, d)
+                new = [] if existing else [(j, json.dumps(with_chapters(d, turns, chapters), indent=2), j)]
+                try:
+                    save((md_path, new_md, md_path), *owe_copy(j, cls), *new)
+                except OSError as e:
+                    log(f"chapters FAILED for {j.stem}: {e}")
+                    skipped += 1
+                    continue
+                share(j, cls)
         n += 1
         log(f"{'would add' if dry_run else 'added'} {len(chapters)} chapter(s) to "
             f"{j.parent.relative_to(TRANSCRIPTS) / j.stem}")
@@ -4185,14 +4227,15 @@ def backfill_math(dry_run: bool) -> int:
         version = head.get("math_version")
         if isinstance(version, int) and version >= math_latex.KEPT_VERSION:
             continue
-        d = read_lecture(j)
-        if d is None:  # deleted meanwhile
-            continue
         try:
-            math_latex.annotate_transcript(d)
-            if not dry_run:
-                cls = copied_for(j, d)
-                save(*owe_copy(j, cls), (j, json.dumps(d, indent=2), j))
+            with changing():
+                d = read_lecture(j)
+                if d is None:  # deleted meanwhile
+                    continue
+                math_latex.annotate_transcript(d)
+                if not dry_run:
+                    cls = copied_for(j, d)
+                    save(*owe_copy(j, cls), (j, json.dumps(d, indent=2), j))
         except Exception as e:  # keep going with the other lectures
             log(f"maths LaTeX FAILED for {j.stem}: {e}")
             continue
@@ -4218,6 +4261,7 @@ def markdown_edited(md: str, d: dict) -> bool:
     return turns != wrote or bool(other)
 
 
+@changing()
 def rewrite_lecture_questions(j: Path, dry_run: bool) -> bool:
     """Drop non-question speech from other speakers on one lecture already on disk.
 
@@ -4237,8 +4281,8 @@ def rewrite_lecture_questions(j: Path, dry_run: bool) -> bool:
     if _same_turns(shown, turns_from_records(d.get("turns"))) and bool(d.get("all_turns")) == (full is not None):
         return False
     rel = j.parent.relative_to(TRANSCRIPTS) if TRANSCRIPTS in j.parents else Path()
-    if markdown_edited(old_md, d):
-        log(f"left {rel / j.stem} as it is: its Markdown has been edited")
+    if edits.is_edited(d) or markdown_edited(old_md, d):
+        log(f"left {rel / j.stem} as it is: {'it' if edits.is_edited(d) else 'its Markdown'} has been edited")
         return False
     log(f"{'would keep' if dry_run else 'keeping'} student questions on {rel / j.stem}")
     if dry_run:
@@ -4393,12 +4437,6 @@ def transcript_note(engine: str) -> str:
     if not name:
         return ENGINE_NOTES.get(engine, ENGINE_NOTES["qwen3-asr"])
     return f"Accurate pass ({name}); the fast draft is kept as `{{stem}}.fast.md`"
-
-
-def speaker_order(s: str) -> tuple[int, int]:
-    """Instructor first, then Student N / Speaker N by number."""
-    last = s.split()[-1]
-    return (0 if s == "Instructor" else 1, int(last) if last.isdigit() else 0)
 
 
 def marks_sidecar(audio: Path) -> Path:
@@ -4560,6 +4598,37 @@ def load_capture(audio: Path | None) -> dict | None:
     }
 
 
+def origin_sidecar(audio: Path) -> Path:
+    """`lecture.m4a` → `lecture.origin.json`, written by the app beside a recording from your iPhone or iPad."""
+    return beside(audio, ".origin.json")
+
+
+def load_origin(audio: Path | None) -> dict | None:
+    """Which recording of your iPhone or iPad this is, {"id": UUID, "attempt": number}, or None for any other."""
+    if audio is None or not origin_sidecar(audio).is_file():
+        return None
+    try:
+        data = json.loads(origin_sidecar(audio).read_text())
+    except (OSError, ValueError):
+        log(f"could not read which recording from the iPhone or iPad {audio.name} is")
+        return None
+    # A crash can leave this file without its recording, and then another one can get the name.
+    size = data.get("size") if isinstance(data, dict) else None
+    if isinstance(size, int) and audio.is_file() and audio.stat().st_size != size:
+        return None
+    return origin_of(data)
+
+
+def origin_of(said: object) -> dict | None:
+    """The two fields of an origin, if they are what they have to be."""
+    if not isinstance(said, dict):
+        return None
+    name, attempt = said.get("id"), said.get("attempt")
+    if not isinstance(name, str) or not name.strip() or type(attempt) is not int or attempt < 1:
+        return None
+    return {"id": name, "attempt": attempt}
+
+
 def move_slides(src: Path, dest: Path) -> None:
     """Keep an attached slide deck with the audio when the recording is moved."""
     try:
@@ -4583,7 +4652,7 @@ def recording_moves(src: Path, dest: Path) -> list[tuple]:
     live = [(f(dest), f(src)) for f in (ready_sidecar, draft_sidecar, draft_pending_sidecar)]
     unlock(src, *(old for _, old in live))
     moves = [(marks_sidecar(dest), marks_sidecar(src)), (slot_sidecar(dest), slot_sidecar(src)),
-             (capture_sidecar(dest), capture_sidecar(src))]
+             (capture_sidecar(dest), capture_sidecar(src)), (origin_sidecar(dest), origin_sidecar(src))]
     done = PROCESSED in dest.parents   # then the live draft is in the transcript
     moves += [] if done else live
     import slides
@@ -4700,6 +4769,8 @@ def take_back(src: Path) -> None:
     another app's transcript and so on, which are still there."""
     if INBOX not in src.parents:
         return
+    if origin_sidecar(src).exists():   # it came with all it has: what lies under its name elsewhere is another recording's
+        return
     known = [PROCESSED, *PROCESSED.glob("*/")] if PROCESSED.is_dir() and stem_start(src.stem) else []  # a name without a date can come again
     for folder in (FAILED, *known):
         with contextlib.suppress(OSError):
@@ -4708,7 +4779,9 @@ def take_back(src: Path) -> None:
                 continue
             texts = [(src.with_name(f.name), f) for f in import_transfer.find_companions(was) if not of_failed_import(f, was)]
             unlock(*(f for _, f in texts))
-            for new, old in [*recording_moves(was, src)[:-1], *texts]:
+            moves = [*recording_moves(was, src)[:-1], *texts]
+            moves.sort(key=lambda m: m[1] == origin_sidecar(was))   # last: with it, a run that was stopped here has moved all the others
+            for new, old in moves:
                 if not new.exists():
                     move(old, new)
 
@@ -4768,15 +4841,117 @@ def _turn_record(t: Turn) -> dict:
 
 
 def write_outputs(stem: str, src: Path, turns: list[Turn], duration: float, out_dir: Path,
-                  also: list[tuple] = (), **more) -> Path:
-    """Save a lecture's .md, .srt and .json, and the steps in `also` (see save()) together with them.
-    `more` is what lecture_files() takes."""
+                  also: list[tuple] = (), was: dict | None = None, **more) -> Path:
+    """Save a lecture's .md, .srt and .json, and the steps in `also` (see save()) together with them. What somebody
+    changed in `was`, the version this one replaces, is put on this one. `more` is what lecture_files() takes."""
     md, srt, data = lecture_files(stem, src, turns, duration, out_dir, **more)
+    if was and edits.is_edited(was):
+        md, srt = with_edits(was, data, md)
     j = out_dir / f"{stem}.json"
     save(*also, (j.with_suffix(".md"), md), (j.with_suffix(".srt"), srt), *owe_copy(j, more.get("cls")),
          (j, json.dumps(data, indent=2)))
     write_index()
     return j.with_suffix(".md")
+
+
+# ---------------------------------------------------------------- changed in the app
+#
+# Somebody gives a speaker a name, or corrects a word, in Lectern. edits.py says how that changes the JSON and the page,
+# and how it gets onto the accurate version. Here it is saved: in the .md, the .srt and the .json as one, and in the
+# course folder.
+
+
+def srt_of(d: dict) -> str:
+    return subtitles(turns_from_records(d["turns"]), d.get("marks"))
+
+
+def new_maths(before: dict, after: dict) -> None:
+    """The formulas of the turns whose words are others now."""
+    import math_latex
+    for was, now in zip(before["turns"], after["turns"]):
+        if was["text"] != now["text"] and "math_version" in after:
+            math_latex.annotate_turn(now)
+
+
+def with_edits(was: dict, data: dict, md: str) -> tuple[str, str]:
+    """Put what somebody changed in `was` on `data`, the new version of the lecture. Returns its Markdown and subtitles."""
+    before = json.loads(json.dumps(data))
+    edits.carry_edits(was, data)
+    new_maths(before, data)
+    for e in data.get("unplaced_edits") or []:   # not what it says: the log is what people send when they ask for help
+        log(f"accurate pass: {data.get('title')}: a {'name' if e.get('do') == 'name' else 'correction'} from the draft could not be placed for sure, so Lectern asks")
+    return edits.patch_markdown(md, before, data)[0], srt_of(data)
+
+
+def edited_files(j: Path, before: dict, after: dict, md: Path, srt: Path) -> list[tuple]:
+    """The steps for save() that bring the edits from `before` to `after` into the .md and .srt of lecture j. They are
+    read from md and srt. What somebody changed by hand stays in the .md. Where that can't be, and for an .srt that is
+    not as Lectern writes it, the file as it was goes to Replaced/edited/ first."""
+    steps, folder = [], REPLACED / "edited" / (j.parent.relative_to(TRANSCRIPTS) if j.is_relative_to(TRANSCRIPTS) else "")
+    if md.exists():
+        text = md.read_text()
+        new, lost = edits.patch_markdown(text, before, after)
+        if lost:
+            steps.append((unique_dest(folder, f"{j.stem}.md"), text, md))
+        steps.append((j.with_suffix(".md"), new, md))
+    if srt.exists():
+        text = srt.read_text()
+        new = srt_of(after)
+        if text not in (srt_of(before), new):
+            steps.append((unique_dest(folder, f"{j.stem}.srt"), text, srt))
+        steps.append((j.with_suffix(".srt"), new, srt))
+    return steps
+
+
+def edit_lecture(j: Path, edit: dict) -> dict:
+    """Make one edit from the app: {"do": "name", "id": the lecture's, "turn": 3, "seen": {"start", "speaker", "text"},
+    "name": "Alex"}. Returns {"ok": True, "path"}, or why nothing was changed: "changed" when the transcript is no
+    longer what the person saw, "gone", "busy", or "refused" with what to tell them in "say"."""
+    try:
+        with changing(20, must=True):
+            d, wanted = read_lecture(j), edit.get("id")
+            if d is None or wanted and d.get("id") != wanted:   # renamed since it was opened, by its topic say
+                j = next((o for o, head in lecture_heads() if wanted and head.get("id") == wanted), j)
+                d = read_lecture(j)
+                if d is None or wanted and d.get("id") != wanted:
+                    return {"ok": False, "why": "gone"}
+            before = json.loads(json.dumps(d))
+            if not edits.make_edit(d, edit):
+                return {"ok": False, "why": "changed", "path": str(j)}
+            new_maths(before, d)
+            cls = copied_for(j, d)
+            # With their old dates, so that study notes newer than the transcript stay current.
+            save(*edited_files(j, before, d, j.with_suffix(".md"), j.with_suffix(".srt")), *owe_copy(j, cls),
+                 (j, json.dumps(d, indent=2), j))
+            shared = share(j, cls)
+    except edits.Refused as e:
+        return {"ok": False, "why": "refused", "say": str(e)}
+    except Busy:
+        return {"ok": False, "why": "busy"}
+    write_index()
+    return {"ok": True, "path": str(j), "shared": shared}
+
+
+def edit_cli(args: list[str]) -> int:
+    """--edit LECTURE.json [REQUEST.json]: the edit comes from that file or from stdin, and the answer is the last line."""
+    try:
+        edit = json.loads(Path(args[1]).read_text() if len(args) > 1 else sys.stdin.read())
+        answer = edit_lecture(Path(args[0]).expanduser(), edit)
+    except Exception as e:   # a full disk, a locked file, one that iCloud is still fetching
+        log(f"could not save an edit: {type(e).__name__}: {e}")
+        answer = {"ok": False, "why": "failed", "say": e.strerror if isinstance(e, OSError) and e.strerror else str(e)}
+    print(json.dumps(answer), flush=True)
+    return 0 if answer["ok"] else 1
+
+
+def subtitles(turns: list[Turn], marks: list[dict] | None) -> str:
+    """The .srt of a lecture."""
+    cues = subtitle_cues(turns) + [(m["t"], m["t"] + 1.0, f"Mark: {m['label']}") for m in marks or []]
+    cues.sort(key=lambda c: (c[0], 0 if not str(c[2]).startswith("Mark: ") else 1, c[1]))
+    srt = []
+    for i, (start, end, text) in enumerate(cues, 1):
+        srt += [str(i), f"{srt_time(start)} --> {srt_time(end)}", text, ""]
+    return "\n".join(srt)
 
 
 def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
@@ -4786,7 +4961,8 @@ def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
                   model: str | None = None, marks: list[dict] | None = None,
                   chapters: dict[int, str] | None = None, status: str = "draft",
                   acoustics: dict | None = None, slot: dict | None = None,
-                  capture: dict | None = None, all_turns: list[Turn] | None = None) -> tuple[str, str, dict]:
+                  capture: dict | None = None, all_turns: list[Turn] | None = None,
+                  origin: dict | None = None) -> tuple[str, str, dict]:
     """The Markdown, the subtitles and the JSON of a lecture that is going to be saved in out_dir.
 
     kept: for the accurate pass, how many turns kept the draft's text; quality: its rating;
@@ -4795,9 +4971,10 @@ def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
     chapters: turn index -> heading time, written as ## in the .md and as JSON entries;
     status: `draft` for the fast pass, `accurate` after the accurate pass;
     acoustics: peak, loudness, clipping, and rumble of the 16 kHz WAV;
+    origin: for a draft, which recording of your iPhone or iPad this is. The one in the JSON this replaces is kept;
     all_turns: every turn, when `turns` leaves out other speakers' side comments."""
-    speakers = sorted({t.speaker for t in turns}, key=speaker_order)
-    talk = {s: sum(t.end - t.start for t in turns if t.speaker == s) for s in speakers}
+    records = [_turn_record(t) for t in turns]
+    speakers = edits.speakers_of(records)
     pending = list(marks or [])
     mi = 0
 
@@ -4823,11 +5000,7 @@ def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
         said = sum(len(x.text.split()) for x in all_turns) - sum(len(x.text.split()) for x in turns)
         md.append(f"- Left out: {said} words from other speakers that were not questions "
                   "(kept in the JSON as `all_turns`)")
-    md.append(f"- Speakers ({len(speakers)}) — find/replace “Speaker N” to add names:")
-    for s in speakers:
-        first = next(t.text for t in turns if t.speaker == s)
-        first = first if len(first) <= 80 else first[:77] + "…"
-        md.append(f"  - **{s}** ({hms(talk[s])} talking) — first said: “{first}”")
+    md += [edits.SPEAKERS_LINE.format(len(speakers)), *edits.speaker_lines(records)]
     md += ["", "---", ""]
     for i, t in enumerate(turns):
         if chapters and i in chapters:
@@ -4842,11 +5015,6 @@ def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
             md += [f"**Mark** [{hms(m['t'])}]: {m['label']}", ""]
     for m in pending[mi:]:
         md += [f"**Mark** [{hms(m['t'])}]: {m['label']}", ""]
-    cues = subtitle_cues(turns) + [(m["t"], m["t"] + 1.0, f"Mark: {m['label']}") for m in marks or []]
-    cues.sort(key=lambda c: (c[0], 0 if not str(c[2]).startswith("Mark: ") else 1, c[1]))
-    srt = []
-    for i, (start, end, text) in enumerate(cues, 1):
-        srt += [str(i), f"{srt_time(start)} --> {srt_time(end)}", text, ""]
 
     asr_model = ASR_MODEL
     if engine == "cloud":
@@ -4858,6 +5026,9 @@ def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
     data = {"source": src.name, "duration": duration, "engine": engine, "asr_model": asr_model,
             "class": cls, "audio": stored_audio_path(audio), "speakers": speakers}
     data.update(identity_fields(stem, cls, previous))
+    origin = origin_of(previous.get("origin")) or origin
+    if origin:
+        data["origin"] = origin
     # Keep a slot field the previous JSON already has, and fill any that are missing.
     # Transcript `kind` stays class, one-off, or unsorted. Lecture vs tutorial is `meeting`.
     kept_slot = slot_fields(previous, slot)
@@ -4895,7 +5066,7 @@ def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
     if chapters:
         data["chapters"] = [{"turn": i, "start": turns[i].start, "heading": h}
                             for i, h in sorted(chapters.items())]
-    data["turns"] = [_turn_record(t) for t in turns]
+    data["turns"] = records
     # A filtered lecture keeps every speaker here: nothing said is lost, and the accurate pass rereads it all.
     if all_turns is not None:
         data["all_turns"] = [_turn_record(t) for t in all_turns]
@@ -4903,7 +5074,7 @@ def lecture_files(stem: str, src: Path, turns: list[Turn], duration: float,
     # are the same turns with formulas as LaTeX, for Lectures and other tools.
     import math_latex
     math_latex.annotate_transcript(data)
-    return "\n".join(md), "\n".join(srt), data
+    return "\n".join(md), subtitles(turns, marks), data
 
 
 # ---------------------------------------------------------------- driver
@@ -5291,6 +5462,7 @@ def renamed(data: dict, folder: Path, stem: str) -> dict:
     return data
 
 
+@changing()
 @naming()
 def rename_lecture(j: Path, new: str) -> Path:
     """Rename a transcript and everything that refers to it: its files in Transcripts/ (draft,
@@ -5508,7 +5680,7 @@ def _process_file(src: Path) -> Path:
             md = write_outputs(stem, src, shown, duration, out_dir, also, engine=draft_engine(),
                                audio=audio_home, cls=cls, marks=marks, acoustics=acoustics,
                                slot=slot, capture=load_capture(src), markers=markers,
-                               all_turns=full)
+                               all_turns=full, origin=load_origin(src))
     if INBOX in src.parents:
         move_slides(src, audio_home)
     share(md.with_suffix(".json"), cls)
@@ -5710,8 +5882,10 @@ def draft_class(j: Path, d: dict) -> str | None:
 def adopt_moved() -> None:
     """The lectures that somebody moved to another class's folder."""
     for j, head in lecture_heads():
-        if new_class(j, head) and (d := read_lecture(j)):
-            adopt(j, d)
+        if new_class(j, head):
+            with changing():
+                if d := read_lecture(j):
+                    adopt(j, d)
 
 
 def new_class(j: Path, d: dict) -> str | None:
@@ -5722,6 +5896,7 @@ def new_class(j: Path, d: dict) -> str | None:
     return cls
 
 
+@changing()
 def adopt(j: Path, d: dict) -> None:
     """Of a lecture that somebody moved to another class's folder: its JSON gets the new class, that one's course folder
     gets the copies, and those in the old one go. What was corrected in one is kept."""
@@ -5837,10 +6012,51 @@ def _process_text_import(transcript: Path, summary: Path | None = None, title: s
     return md
 
 
+def how_to_allow() -> str:
+    """Which switch opens the recordings folder for this Python. The log and the status file take these words from here;
+    watchdog.sh and app/onboarding.swift have their own at one place each."""
+    shown, program = f"python{sys.version_info[0]}.{sys.version_info[1]}", sys.executable.replace(str(Path.home()), "~")
+    return (f"In System Settings → Privacy & Security → Files & Folders, turn on this folder for python3 (it may be shown as {shown}). "
+            "If it is not listed there, or that does not help, go to Full Disk Access next to it, click +, press Command-Shift-G, "
+            f"paste {program}, press Return and click Open.")
+
+
 def closed_by_macos(e: OSError) -> str:
-    """What to do when macOS privacy keeps a folder closed. Any other fault is one Full Disk Access does not help."""
-    return (" Give Full Disk Access to Lectern's Python in System Settings → Privacy & Security."
-            if e.errno == errno.EPERM else "")
+    """What to do when macOS privacy keeps a folder closed. Any other fault is one that no switch there helps."""
+    return " " + how_to_allow() if e.errno == errno.EPERM else ""
+
+
+@contextlib.contextmanager
+def opening(mark: Path):
+    """While this run opens the recordings folder for the first time. macOS can ask somebody about it at that moment, and
+    then the run stands still until there is an answer. watchdog.sh and the app see it by this file. It only counts while
+    its run holds the lock on it, so one that a killed run left behind says nothing."""
+    f = None
+    try:
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        f = open(mark, "a")
+        for tries_left in range(4, -1, -1):
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:   # somebody is just looking whether it is locked
+                if not tries_left:    # no: another run of this pass waits there, and the file is its own
+                    raise
+                time.sleep(0.1)
+        f.truncate(0)
+        f.write(str(MEETINGS_DIR).replace(str(ICLOUD), "iCloud Drive").replace(str(Path.home()), "~") + "\n")
+        f.flush()
+    except OSError:   # never fail a run over it
+        if f:
+            f.close()
+        f = None
+    try:
+        yield
+    finally:
+        if f:
+            with contextlib.suppress(OSError):
+                mark.unlink(missing_ok=True)
+            f.close()
 
 
 def inbox_entries() -> list[Path]:
@@ -5852,8 +6068,7 @@ def inbox_entries() -> list[Path]:
         candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
         return candidates
     except PermissionError:
-        log(f"cannot read {INBOX}: Operation not permitted. "
-            "Give Full Disk Access to Lectern's Python in System Settings → Privacy & Security.")
+        log(f"cannot read {INBOX}: Operation not permitted. {how_to_allow()}")
         return []
 
 
@@ -6262,11 +6477,11 @@ def _same_turns(a: list[Turn], b: list[Turn]) -> bool:
 
 
 def draft_turns_for_accurate(d: dict) -> list[dict]:
-    """Turns the accurate pass should reread: every speaker, even when the draft hid some."""
+    """Turns the accurate pass should reread: every speaker, even when the draft hid some, each under Lectern's own
+    label. Two can have one name, and a name given while the pass runs must not make them other speakers."""
     raw = d.get("all_turns")
-    if isinstance(raw, list) and raw:
-        return raw
-    return d.get("turns") or []
+    turns = raw if isinstance(raw, list) and raw else d.get("turns") or []
+    return [{**t, "speaker": edits.own_label(t)} if "label" in t else t for t in turns]
 
 
 def recorded_span(j: Path, d: dict) -> tuple[datetime, datetime] | None:
@@ -6298,6 +6513,7 @@ def read_per_min(d: dict) -> float:
     return d["quality"]["words_per_min"] * (read / said if said else 1)
 
 
+@changing()
 def pick_alternates(j: Path) -> bool:
     """Two recordings of one lecture (phone and iPad, say): same class, overlapping by half the
     shorter one. Keep the clearer one in the course folder (more words a minute that the accurate
@@ -6446,17 +6662,19 @@ def finish(j: Path, audio: Path, raw: list[dict], duration: float, how: str,
     if acoustics is None:
         acoustics = acoustics_of_recording(audio)
     # The draft is copied, not moved, so that it is the lecture until the finished one has its place.
-    draft = [(out_dir / f"{stem}.fast{ext}", now.read_bytes(), now) for ext in (".md", ".srt") if (now := out_dir / f"{stem}{ext}").exists()]
-    draft.append((out_dir / f"{stem}.fast.json", json.dumps(stamped(d, "draft"), indent=2), j))
-    if not typed_title(stem, cls):
-        draft.append((owed_name(j), json.dumps(str(j))))
-    md = write_outputs(stem, Path(d["source"]), turns, duration, out_dir, draft,
-                       engine=engine or accurate_engine(model), audio=audio, cls=cls, kept=kept, quality=quality,
-                       markers=markers, model=model, marks=marks, chapters=chapters, status="accurate",
-                       acoustics=acoustics, slot=slot_fields(d, load_slot(audio)),
-                       capture=d.get("capture") if isinstance(d.get("capture"), dict) else load_capture(audio),
-                       all_turns=full)
-    shared = share(j, cls, keep_note=True)  # replace the draft copy in the course folder
+    with changing():
+        d = json.loads(j.read_text())   # somebody may have changed a name or a word while the recording was read
+        draft = [(out_dir / f"{stem}.fast{ext}", now.read_bytes(), now) for ext in (".md", ".srt") if (now := out_dir / f"{stem}{ext}").exists()]
+        draft.append((out_dir / f"{stem}.fast.json", json.dumps(stamped(d, "draft"), indent=2), j))
+        if not typed_title(stem, cls):
+            draft.append((owed_name(j), json.dumps(str(j))))
+        md = write_outputs(stem, Path(d["source"]), turns, duration, out_dir, draft, was=d,
+                           engine=engine or accurate_engine(model), audio=audio, cls=cls, kept=kept, quality=quality,
+                           markers=markers, model=model, marks=marks, chapters=chapters, status="accurate",
+                           acoustics=acoustics, slot=slot_fields(d, load_slot(audio)),
+                           capture=d.get("capture") if isinstance(d.get("capture"), dict) else load_capture(audio),
+                           all_turns=full)
+        shared = share(j, cls, keep_note=True)  # replace the draft copy in the course folder
     log(f"accurate done {stem}: {hms(duration)} audio, {len({t.speaker for t in turns})} speakers, "
         f"draft text kept for {kept} of {len(turns)} turns, audio {quality['rating']}, "
         f"{len(chapters)} chapter(s), {how}")
@@ -6954,10 +7172,15 @@ def accurate_version(acc: dict) -> int:
     return acc.get("pipeline") or (2 if "draft_turns_kept" in acc else 1)
 
 
-def back_to_draft(fast: dict, acc: dict, fj: Path, audio: Path | None, dest: Path) -> None:
-    """Put the draft kept as fj in the place of its accurate transcript, whose files go to dest."""
+@changing()
+def back_to_draft(fj: Path, version: int, audio: Path | None, dest: Path) -> bool:
+    """Put the draft kept as fj in the place of its accurate transcript, whose files go to dest. False, and nothing
+    changed, when that is no longer the one that this version of the pass made."""
     stem, out_dir = fj.name[:-len(".fast.json")], fj.parent
     j = out_dir / f"{stem}.json"
+    fast, acc = read_lecture(fj), read_lecture(j)   # as they are now: somebody may have changed a name since
+    if not fast or not acc or not is_accurate(acc) or accurate_version(acc) != version:
+        return False
     cls = draft_class(j, acc)
     course = class_folder(cls)
     if course:  # before anything changes: this fails while its disk is not connected, and nobody knows what was corrected there
@@ -6968,13 +7191,21 @@ def back_to_draft(fast: dict, acc: dict, fj: Path, audio: Path | None, dest: Pat
     draft = dict(fast)
     if acc.get("id"):  # the draft of an old lecture has none
         draft.setdefault("id", acc["id"])
+    if acc.get("origin"):
+        draft.setdefault("origin", acc["origin"])
     if audio:  # for the nightly run
         draft["audio"] = stored_audio_path(audio)
+    files = [(out_dir / f"{stem}{ext}", was) for ext in (".md", ".srt") if (was := out_dir / f"{stem}.fast{ext}").exists()]
+    if edits.is_edited(fast) or edits.is_edited(acc):   # what was changed in the accurate version counts for the draft too
+        draft = json.loads(json.dumps(draft))
+        edits.carry_edits(acc, draft)
+        new_maths(fast, draft)
+        files = edited_files(j, fast, draft, *(out_dir / f"{stem}.fast{ext}" for ext in (".md", ".srt"))) + [(was, None) for _, was in files]
     cls = None if acc.get("alternate_of") else cls  # a second recording of a lecture has no copy there
     # Its date is now, not when the draft was made: the watchdog counts the days from here.
-    save(*kept, *((out_dir / f"{stem}{ext}", was) for ext in (".md", ".srt") if (was := out_dir / f"{stem}.fast{ext}").exists()),
-         *owe_copy(j, cls), (j, fj.read_bytes() if draft == fast else json.dumps(draft, indent=2)), (fj, None))
+    save(*kept, *files, *owe_copy(j, cls), (j, fj.read_bytes() if draft == fast else json.dumps(draft, indent=2)), (fj, None))
     share(j, cls)
+    return True
 
 
 def redo_damaged(dry_run: bool, older: bool = False, audio_dirs: list[Path] | None = None) -> int:
@@ -7019,8 +7250,9 @@ def redo_damaged(dry_run: bool, older: bool = False, audio_dirs: list[Path] | No
             continue
         log(f"{'would redo' if dry_run else 'redo'} {name}: {why}")
         try:
-            if not dry_run:
-                back_to_draft(fast, acc, fj, audio, REPLACED / (f"v{v}" if older else "") / out_dir.relative_to(TRANSCRIPTS))
+            if not dry_run and not back_to_draft(fj, v, audio, REPLACED / (f"v{v}" if older else "") / out_dir.relative_to(TRANSCRIPTS)):
+                log(f"kept {name}: it was changed meanwhile")
+                continue
         except OSError as e:  # in iCloud only, say, or a course folder on a disk that is not connected
             if fj.exists():
                 log(f"could not redo {name}: {e}")
@@ -7562,15 +7794,19 @@ def backfill_lecture(j: Path, dry_run: bool, hear: bool) -> str:
         log(f"would fill word times for {j.stem} ({how})")
         return "filled"
 
-    steps, cls = [], copied_for(j, d)
-    if fd is not None and fill_json_words(fd, source):
-        steps.append((fast, json.dumps(fd, indent=2), fast))
-    if fill_json_words(d, source):  # with its old date: study notes newer than the transcript stay current
-        steps += [*owe_copy(j, cls), (j, json.dumps(d, indent=2), j)]
-    if not steps:
-        return "kept"
-    save(*steps)
-    share(j, cls)
+    with changing():
+        d, fd = read_lecture(j), read_lecture(fast)   # finding the times can take minutes
+        if d is None:
+            return "skipped"
+        steps, cls = [], copied_for(j, d)
+        if fd is not None and fill_json_words(fd, source):
+            steps.append((fast, json.dumps(fd, indent=2), fast))
+        if fill_json_words(d, source):  # with its old date: study notes newer than the transcript stay current
+            steps += [*owe_copy(j, cls), (j, json.dumps(d, indent=2), j)]
+        if not steps:
+            return "kept"
+        save(*steps)
+        share(j, cls)
     log(f"word times for {j.stem} ({how})")
     return "filled"
 
@@ -8028,9 +8264,24 @@ def capture_selftest() -> int:
             problems.append(f"input: {got['input']}")
         elif got["silent_spans"] != [{"start": 1.0, "end": 3.5}]:
             problems.append(f"silent spans: {got['silent_spans']}")
+        for said, want in (({"id": "6F96", "attempt": 2, "more": 1}, {"id": "6F96", "attempt": 2}), ({"id": "6F96", "attempt": True}, None),
+                           ({"id": "", "attempt": 1}, None), ({"id": "6F96", "attempt": 0}, None), (["6F96"], None)):
+            origin_sidecar(audio).write_text(json.dumps(said))
+            if load_origin(audio) != want:
+                problems.append(f"origin {said}: {load_origin(audio)}")
+        origin_sidecar(audio).write_text(json.dumps({"id": "6F96", "attempt": 1, "size": audio.stat().st_size + 1}))
+        if load_origin(audio) is not None:
+            problems.append("a recording of another size passes for the one from the iPhone or iPad")
+        origin_sidecar(audio).write_text(json.dumps({"id": "6F96", "attempt": 1, "size": audio.stat().st_size}))
+        if load_origin(audio) != {"id": "6F96", "attempt": 1}:
+            problems.append(f"origin with its size: {load_origin(audio)}")
         dest = Path(tmp) / "Processed" / "lecture.m4a"
         dest.parent.mkdir()
         save(*recording_moves(audio, dest))
+        if not origin_sidecar(dest).is_file() or origin_sidecar(audio).exists():
+            problems.append("which recording of the iPhone or iPad it is did not move with the audio")
+        if import_transfer.is_companion(origin_sidecar(dest)):
+            problems.append("which recording of the iPhone or iPad it is passes for another app's transcript")
         if not capture_sidecar(dest).is_file() or capture_sidecar(audio).exists():
             problems.append("sidecar did not move with the audio")
         capture_sidecar(dest).write_text(json.dumps({
@@ -9022,26 +9273,27 @@ def reason_so_far() -> str:
     return said if holds and any(p.suffix.lower() in AUDIO_EXTS for p in inbox_entries()) else ""
 
 
-def write_status(blocked: str = "") -> None:
+def write_status(blocked: str = "", closed: bool = False) -> None:
     """Snapshot for watchdog.sh (plain zsh under launchd, which macOS doesn't let into iCloud
     Drive): what still sits in the Inbox and which transcripts are still drafts. Lines are
     "inbox <arrived> <name>" and "draft <written> <seconds of audio> <name>", times in epoch
     seconds. The importer keeps each memo's own dates, so arrival is the inode change time.
     "blocked <sentence>" says why nothing can be transcribed right now, and "overnight" that recordings wait for the night.
     "night <first hour> <last hour> <when a recording was last done>" is a Mac with an Intel processor, whose nights can be
-    too short for all of them."""
+    too short for all of them.
+    closed: macOS has refused this run the folder already."""
     try:
         lines = [f"# {datetime.now():%Y-%m-%d %H:%M:%S} transcribe_meetings.py, read by watchdog.sh"]
+        candidates: list[Path] = []
         try:
-            candidates = sorted(INBOX.iterdir())
-            candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
+            if not closed:
+                candidates = sorted(INBOX.iterdir())
+                candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
         except PermissionError:
-            candidates = []
-            cloud = Path.home() / "Library/Mobile Documents/com~apple~CloudDocs"
-            folder, python = (str(p).replace(str(cloud), "iCloud Drive").replace(str(Path.home()), "~")
-                              for p in (MEETINGS_DIR, sys.executable))
-            blocked = (f"macOS does not let the transcriber open {folder}. In System Settings → Privacy & Security → "
-                       f"Full Disk Access, click +, press Command-Shift-G, paste {python}, press Return and click Open.")
+            candidates, closed = [], True
+        if closed:
+            folder = str(MEETINGS_DIR).replace(str(ICLOUD), "iCloud Drive").replace(str(Path.home()), "~")
+            blocked = f"macOS does not let the transcriber open {folder}. {how_to_allow()}"
         if blocked:
             lines.append(f"blocked {blocked}")
         if TRANSCRIBE_WHEN == "overnight":
@@ -9055,7 +9307,8 @@ def write_status(blocked: str = "") -> None:
             if name.startswith(".") or Path(name).suffix.lower() not in AUDIO_EXTS or not p.is_file():
                 continue
             lines.append(f"inbox {p.stat().st_ctime:.0f} {p.relative_to(INBOX).with_name(name)}")
-        waiting, heads = drafts(), dict(lecture_heads())
+        # In a closed folder even a look at one file can raise, and then the reason would not be written.
+        waiting, heads = ([], {}) if closed else (drafts(), dict(lecture_heads()))
         for j in waiting:
             duration = heads.get(j, {}).get("duration") or 0
             lines.append(f"draft {j.stat().st_mtime:.0f} {duration:.0f} {j.relative_to(TRANSCRIPTS)}")
@@ -9784,15 +10037,27 @@ def main() -> int:
     if "--write-index" in sys.argv:
         write_index()
         return 0
+    if sys.argv[1:2] == ["--edit"] and len(sys.argv) > 2:
+        return edit_cli(sys.argv[2:])
     if "--preview-import" in sys.argv or "--import-inbox" in sys.argv:
         return transfer_cli(sys.argv[1:])
+    # Lectern starts --live itself, so it may open what Lectern may, and nobody is asked.
+    first = NIGHT_LOCK_PATH if "--nightly" in sys.argv else LOCK_PATH
     try:
-        for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
-            d.mkdir(parents=True, exist_ok=True)
+        with contextlib.nullcontext() if "--live" in sys.argv else opening(first.with_suffix(".opening")):
+            for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
+                d.mkdir(parents=True, exist_ok=True)
     except OSError as e:
         log(("accurate pass skipped: " if "--nightly" in sys.argv else "") + f"cannot make {e.filename}: {e.strerror}."
             + (closed_by_macos(e) or " Is its disk connected, and may you write to it?"))
-        return 1
+        if e.errno != errno.EPERM or sys.argv[1:] not in ([], ["--nightly"]):
+            return 1
+        # The two agents. The draft pass says why, and "failed (exit 1)" beside that would only be in its way.
+        if not sys.argv[1:]:
+            import models
+            models.activate()
+            write_status(closed=True)
+        return 0
     if not onnx_engine() and not FLUIDAUDIO.exists():
         log(f"FluidAudio CLI not found at {FLUIDAUDIO}; run install.sh")
         return 1
@@ -9815,6 +10080,8 @@ def main() -> int:
     #                                                      write word times into JSON already on disk
     #   transcribe_meetings.py --math [--dry-run]           spoken maths → LaTeX on transcripts already on disk
     #   transcribe_meetings.py --questions [--dry-run]      lecture transcripts keep other speakers only for questions
+    #   transcribe_meetings.py --edit LECTURE.json [REQUEST.json]
+    #                                                        one change made in the app: edit_lecture()
     #   transcribe_meetings.py --write-index                 rewrite Transcripts/index.json
     import cloud_clients
     import models
@@ -9919,6 +10186,10 @@ def main() -> int:
             return 1
         return 0  # another run is in progress
     own_job_file(NIGHT_JOB_PATH if lock_path == NIGHT_LOCK_PATH else JOB_PATH)
+    with opening(lock_path.with_suffix(".opening")):   # a refusal is for the first one that needs the folder
+        for d in (INBOX, TRANSCRIPTS):
+            with contextlib.suppress(OSError), os.scandir(d) as names:
+                next(names, None)
     finish_saves()
     share_owed()
 
@@ -9953,7 +10224,7 @@ def main() -> int:
             # Closed looks like empty from here. The pass would throw away what a GPU host or a cloud client has
             # finished, as if somebody had deleted those drafts.
             log(f"accurate pass skipped: cannot read {TRANSCRIPTS}: {e.strerror}.{closed_by_macos(e)}")
-            return 1
+            return 0 if e.errno == errno.EPERM else 1   # the draft pass says why, and "failed" would stand above that
         asked_again()  # what was asked for up to here is this run
         status = nightly(force, audio_dirs, limit)
         write_index()

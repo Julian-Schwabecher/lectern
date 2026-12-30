@@ -182,7 +182,7 @@ final class ActivityPage: NSObject {
         if s.currentJobs.isEmpty, s.fastRunning {
             now.add(formRow(intelMac ? "Tonight's recordings" : "Draft pass", subtitle: "The transcriber is running.", icon: tile(accurate: false),
                             accessory: valueLabel("Processing")), separatorInset: 48)
-        } else if s.currentJobs.isEmpty, accurateOn {
+        } else if s.currentJobs.isEmpty, accurateOn, !s.accurateOpening {
             now.add(formRow("Accurate pass", subtitle: cloud.map { "On \($0)" } ?? (s.host.isEmpty ? "On this Mac" : "On the GPU host (\(s.host))"), icon: tile(accurate: true),
                             accessory: valueLabel("Processing")), separatorInset: 48)
         }

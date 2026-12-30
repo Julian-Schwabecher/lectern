@@ -18,17 +18,18 @@ Each lecture has `<name>.json` beside `<name>.md` and `<name>.srt`, in `Meetings
 - Other `.json` files are not transcripts, such as `<name>.marks.json` beside the recording and
   `notices.json` in `Meetings/`. A transcript is a file that has `schema_version` (or, before
   version 1, `turns`).
+- Beside a recording from your iPhone or iPad, `<name>.origin.json` says which one it is. It moves with the recording, and the transcript has the same as `origin`.
 - `Transcripts/index.json` lists the current lectures. Other tools can read it instead of walking folders.
 - While a lecture is still recording, `Meetings/live-draft.json` is the live handoff.
 
 Lectern rewrites a transcript in place: once when the accurate pass finishes, and again after a
-rename (`--rename-all`) or a redo (`--redo-damaged`, `--redo-all`). An update of Lectern does not
+rename (`--rename-all`) or a redo (`--redo-damaged`, `--redo-all`), and whenever somebody changes it in Lectern. An update of Lectern does not
 rewrite finished text; the nightly run only adds missing chapters and formulas. Key your own records
 on `id`, not on the file name.
 
 ## Fields every version-1 transcript has
 
-The last three, `all_turns`, `math_version` and `deck`, are there only when they apply.
+The last five, `all_turns`, `math_version`, `deck`, `origin` and `unplaced_edits`, are there only when they apply.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -46,11 +47,13 @@ The last three, `all_turns`, `math_version` and `deck`, are there only when they
 | `asr_model` | string | Draft model that ran |
 | `accurate_model` | string | Accurate-pass choice, or `off` |
 | `audio` | string or `null` | Meetings-relative path after processing (`Processed/…`), or an absolute path outside Meetings |
-| `speakers` | array of strings | The labels used in `turns`: `Instructor` first when there is one, then the others by number |
+| `speakers` | array of strings | The names used in `turns`: `Instructor` first when there is one, then the others by number |
 | `turns` | array | The transcript Lectern shows. Each turn has `speaker`, `start`, `end`, `text`, and `words`. Spoken maths may also carry `math` and `math_spans`. On a lecture, what students say is left out unless it is a question |
 | `all_turns` | array | Everything that was said, in the same shape as `turns` but without `math`. Present only when `turns` leaves speech out |
 | `math_version` | integer | Present after the maths pass. `turns[].text` stays the spoken words |
 | `deck` | array of strings | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
+| `origin` | object | Present only on a recording from your iPhone or iPad: the `id` it has there (a UUID) and the `attempt`, which is 1, and one more each time it was sent again. It stays through the accurate pass, renames and redos |
+| `unplaced_edits` | array | Changes made in Lectern that the accurate pass could not place for certain. See [Named speakers](#named-speakers) and [Corrected paragraphs](#corrected-paragraphs) |
 
 Read `status` and `ready` rather than inferring them from `engine` or from a `.fast.json` beside the file.
 
@@ -81,6 +84,18 @@ Read `status` and `ready` rather than inferring them from `engine` or from a `.f
 - `math_version`: converter version
 
 The Markdown and SRT stay spoken. Lectern shows `math` as notation. Tools that want the spoken words keep reading `text`.
+
+## Named speakers
+
+Somebody can give a speaker a name in Lectern. Then `turns[].speaker` is that name, and `turns[].label` is Lectern's own label for the voice, such as `Speaker 2`. The same in `all_turns`. A turn nobody named has no `label`. Two voices can have one name, so tell voices apart by `label` when it is there, and by `speaker` when it is not. To ask whether someone is the instructor or a student, look at the label.
+
+The accurate pass puts the names on its own turns. One it can't put on one speaker for certain goes to `unplaced_edits`, as `{"do": "name", "name": "Alex", "spans": [[20.0, 32.0]]}`, with the times at which that person talked. `do` can get other values later: skip those you do not know.
+
+## Corrected paragraphs
+
+Somebody can correct a paragraph in Lectern. Then `text` and `words` of that turn are the corrected ones, and `was` has its `text` and `words` as Lectern heard them. The same in `all_turns`. `start` and `end` stay. A word that was typed has `guessed: true` and `confidence: null`, and there is one entry in `words` for each word.
+
+The accurate pass puts the changed words on its own turns. One that finds no place there goes to `unplaced_edits`, as `{"do": "text", "seen": {"start": 0.0, "end": 14.0, "speaker": "Speaker 1", "text": "…"}, "text": "…"}`: `seen` is the paragraph as it was, and `text` what it was corrected to.
 
 ## Attached slides
 

@@ -17,6 +17,7 @@ Each page has one Markdown source:
 | `schedule.html` | `sections/schedule.md` |
 | `import.html` | `sections/import.md` |
 | `transcripts.html` | `sections/transcripts.md` |
+| `study-tools.html` | `sections/study-tools.md` |
 | `pipeline.html` | `sections/pipeline.md` |
 | `privacy.html` | `sections/privacy.md` |
 | `accuracy.html` | `sections/accuracy.md` |

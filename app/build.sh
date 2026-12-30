@@ -4,6 +4,7 @@
 # points its launchd agents at that copy.
 #   --login       also start it at every login
 #   --build-only  compile and sign, don't install
+#   --check-signing  build nothing, only see whether the certificate and the provisioning profile fit (app/sign.sh)
 #   --when-idle   if a recording is in progress, wait for it to finish before installing
 # Installing quits the running app, which would end a recording, so without
 # --when-idle the script refuses to install while one is in progress.
@@ -12,8 +13,9 @@
 set -euo pipefail
 HERE="${0:A:h}"
 ROOT="${HERE:h}"
-# The bundle ID is what macOS remembers microphone and calendar access by: keep it the same across rebuilds.
-BUNDLE_ID="${BUNDLE_ID:-com.$USER.meeting-recorder}"
+# The bundle ID is what macOS remembers microphone and calendar access by, and the settings: keep it the same across rebuilds.
+# It is in Info.plist, and app/bundle_id.swift takes over what was kept under the old one.
+BUNDLE_ID="${BUNDLE_ID:-$(/usr/bin/plutil -extract CFBundleIdentifier raw "$HERE/Info.plist")}"
 MODE="${1:-}"
 # A Terminal that runs in Rosetta says x86_64 on a Mac with Apple Silicon.
 MAC="$([[ "$(/usr/sbin/sysctl -in sysctl.proc_translated)" == 1 ]] && echo arm64 || uname -m)"
@@ -30,6 +32,10 @@ OLD_SUPPORT="$SUPPORT/MeetingRecorder"
 NEW_SUPPORT="$SUPPORT/Lectern"
 OUT="$HERE/build/${INTEL:+intel/}Lectern.app"
 DEST="$HOME/Applications/Lectern.app"
+
+# Before the long part, not after it.
+"$HERE/sign.sh" --check "$BUNDLE_ID"
+[[ "$MODE" != "--check-signing" ]] || exit 0
 
 rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources/Pipeline" "$OUT/Contents/Frameworks"
@@ -51,12 +57,13 @@ if [[ -n "$INTEL" ]]; then MACOS_TARGET=x86_64-apple-macos14.0; fi
 swiftc -target "$MACOS_TARGET" -O -framework Cocoa -framework AVFoundation -framework EventKit \
   -framework Vision -framework PDFKit -framework ImageIO -framework UniformTypeIdentifiers \
   -framework ScreenCaptureKit -framework CoreMedia -framework CoreGraphics -framework CoreAudio \
-  -framework Carbon -framework CryptoKit -framework Network \
+  -framework Carbon -framework CryptoKit -framework Network -framework CloudKit -framework Security \
   -F "$SPARKLE_DIR" -framework Sparkle \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
-  "$HERE/main.swift" "$HERE/window.swift" "$HERE/glass.swift" "$HERE/onboarding.swift" "$HERE/tour.swift" "$HERE/downloads.swift" "$HERE/feedback.swift" \
+  "$HERE/main.swift" "$HERE/window.swift" "$HERE/glass.swift" "$HERE/onboarding.swift" "$HERE/tour.swift" "$HERE/downloads.swift" "$HERE/feedback.swift" "$HERE/bundle_id.swift" \
   "$HERE/schedule.swift" "$HERE/schedule_ocr.swift" "$HERE/schedule_review.swift" "$HERE/missed.swift" "$HERE/advanced.swift" "$HERE/demo.swift" \
-  "$HERE/recording.swift" "$HERE/library.swift" "$HERE/today.swift" "$HERE/activity.swift" "$HERE/week.swift" "$HERE/settings_window.swift" "$HERE/more_settings.swift" "$HERE/class_colour.swift" "$HERE/math.swift" "$HERE/system_audio.swift" "$HERE/mic_input.swift" "$HERE/key_clicks.swift" "$HERE/live_draft.swift" "$HERE/unsaved.swift" "$HERE/update.swift" "$HERE/icon_picker.swift" "$HERE/menu_bar.swift" "$HERE/menu_bar_editor.swift" "$HERE/cloud_clients.swift" "$HERE/canvas.swift" "$HERE/hotkey.swift" "$HERE/dictionary.swift" "$HERE/naming_scheme.swift" "$HERE/google_calendar.swift" "$HERE/transfer.swift" "$HERE/factory_reset.swift" "$HERE/slides.swift" "$HERE/uitest.swift" \
+  "$HERE/recording.swift" "$HERE/library.swift" "$HERE/correct.swift" "$HERE/word_offer.swift" "$HERE/speaker_names.swift" "$HERE/today.swift" "$HERE/activity.swift" "$HERE/week.swift" "$HERE/settings_window.swift" "$HERE/more_settings.swift" "$HERE/class_colour.swift" "$HERE/math.swift" "$HERE/system_audio.swift" "$HERE/mic_input.swift" "$HERE/key_clicks.swift" "$HERE/live_draft.swift" "$HERE/unsaved.swift" "$HERE/update.swift" "$HERE/icon_picker.swift" "$HERE/menu_bar.swift" "$HERE/menu_bar_editor.swift" "$HERE/cloud_clients.swift" "$HERE/canvas.swift" "$HERE/hotkey.swift" "$HERE/dictionary.swift" "$HERE/naming_scheme.swift" "$HERE/google_calendar.swift" "$HERE/transfer.swift" "$HERE/hand_over.swift" "$HERE/factory_reset.swift" "$HERE/slides.swift" \
+  "$HERE/phone_link_types.swift" "$HERE/phone_link.swift" "$HERE/phone_cloud.swift" "$HERE/phone_cloud_fake.swift" "$HERE/phone_inbox.swift" "$HERE/phone_card.swift" "$HERE/uitest.swift" \
   -o "$OUT/Contents/MacOS/Lectern"
 cp "$HERE/Info.plist" "$OUT/Contents/Info.plist"
 /usr/bin/plutil -replace CFBundleIdentifier -string "$BUNDLE_ID" "$OUT/Contents/Info.plist"
@@ -71,7 +78,7 @@ cp "$HERE/icon/Lectern.icns" "$OUT/Contents/Resources/Lectern.icns"
 mkdir -p "$OUT/Contents/Resources/Icons"
 cp -R "$HERE/icon/tiles/11" "$HERE/icon/tiles/26" "$OUT/Contents/Resources/Icons/"
 cp "$HERE/icon/palettes.tsv" "$OUT/Contents/Resources/Icons/palettes.tsv"
-for f in transcribe_meetings.py import_transfer.py accurate_worker.py models.py namer.py naming.py notes.py math_latex.py slides.py cloud_clients.py runtime.py models.json watchdog.sh install-accurate.sh install-runtime.sh accurate-tools.txt; do
+for f in transcribe_meetings.py edits.py import_transfer.py accurate_worker.py models.py namer.py naming.py notes.py math_latex.py corrections.py slides.py cloud_clients.py runtime.py models.json watchdog.sh install-accurate.sh install-runtime.sh accurate-tools.txt; do
   cp "$ROOT/$f" "$OUT/Contents/Resources/Pipeline/$f"
 done
 # Speech on an Intel Mac. It is in both versions: transcribe_meetings.py names it, and is the same file in both.
@@ -178,6 +185,11 @@ if [[ "${1:-}" == "--login" ]]; then
 </dict>
 </plist>
 EOF
+  # The login item from before the app had this ID. With both, Lectern would start twice.
+  for OLD in com.julian.meeting-recorder "com.$USER.meeting-recorder"; do
+    launchctl bootout "gui/$(id -u)/$OLD" 2>/dev/null || true
+    rm -f "$HOME/Library/LaunchAgents/$OLD.plist"
+  done
   launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
   launchctl bootstrap "gui/$(id -u)" "$PLIST"
   echo "Starts at login ($LABEL)"

@@ -67,6 +67,10 @@ STATUS = "home/Library/Caches/meeting-transcriber.status"
 STATE = "home/Library/Caches/meeting-transcriber-watchdog.state"
 DRAFT_NOTE = "after 3 days: the accurate pass needs the Mac awake on power 01:00-07:00. If it had that, the log says what went wrong."
 MODEL_NOTE = "after 3 days: the overnight model is not on this Mac yet. Open Lectern to see why."
+UNLOADED = ("meeting-transcriber is not loaded. If Lectern's background items (they may be shown as python3) are off in System Settings → General → "
+            "Login Items & Extensions, turn them on. Then quit Lectern and open it again.")
+ASKS = ("macOS may be asking whether python3 (it may be shown as python3.12) may open iCloud Drive/Meetings. Look for that question, also behind other windows, "
+        "and click Allow. If there is none, the folder is slow to open.")
 HOUR = 3600
 
 
@@ -131,7 +135,8 @@ def later(box: Box, hours: float) -> None:
 AGENTS = {
     "loaded": ({}, ["All good."]),
     "running": ({"": ("4242", 0)}, ["All good."]),
-    "not-loaded": ({"": None}, ["meeting-transcriber is not loaded."]),
+    "not-loaded": ({"": None}, [UNLOADED]),
+    "none-loaded": ({"": None, ".nightly": None}, [UNLOADED, "meeting-transcriber.nightly is not loaded."]),
     "failing": ({".nightly": ("-", 1)}, ["meeting-transcriber.nightly failed (exit 1)."]),
     "failing-and-running-again": ({"": ("4242", 2)}, ["meeting-transcriber failed (exit 2)."]),
     "cannot-start": ({"": ("-", 78), ".nightly": ("-", 78)},
@@ -223,7 +228,7 @@ def second_check(box: Box):
     "A problem is written down on the first check and notified on the second, once, with every problem in one message, causes first."
     waiting = ago(300)
     mac(box, status=(f"inbox {waiting} a.m4a", f"draft {ago(9000)} 900 a.json"), jobs={"": ("-", 78), ".nightly": None})
-    problems = ["meeting-transcriber cannot start (exit 78).", "meeting-transcriber.nightly is not loaded.",
+    problems = ["meeting-transcriber cannot start (exit 78).", UNLOADED.replace("transcriber", "transcriber.nightly", 1),
                 f"1 recording has waited in Meetings/Inbox since {clock(waiting)}.", f"1 lecture is still a fast draft {DRAFT_NOTE}"]
     same([line[20:] for line in watch(box)], [f"watchdog: seen, will notify if still there next check: {p}" for p in problems], "the first check's log")
     same(notifications(box), [], "notifications after one check")
@@ -255,7 +260,7 @@ def recovery(box: Box):
     watch(box)
     same(len(notifications(box)), 1, "notifications before the second check")
     watch(box)
-    same(notifications(box), ["meeting-transcriber is not loaded."] * 2, "notifications")
+    same(notifications(box), [UNLOADED] * 2, "notifications")
 
 
 @case("watchdog", "dry-run-leaves-no-trace")
@@ -264,7 +269,7 @@ def dry_run(box: Box):
     mac(box, jobs={"": None})
     watch(box)
     before = snapshot(box.home)
-    same((health(box), health(box)), (["meeting-transcriber is not loaded."],) * 2, "what is wrong")
+    same((health(box), health(box)), ([UNLOADED],) * 2, "what is wrong")
     same((snapshot(box.home) == before, notifications(box)), (True, []), "home folder unchanged, and notifications")
 
 
@@ -282,7 +287,7 @@ def damaged_state(box: Box):
     mac(box, jobs={"": None})
     box.write(STATE, f"inbox\t{ago(90)}\t0\nagent:{AGENT}\t{str(ago(30))[:5]}")
     watch(box), watch(box)
-    same(notifications(box), ["meeting-transcriber is not loaded."], "notifications")
+    same(notifications(box), [UNLOADED], "notifications")
 
 
 def aged(box: Box, name: str, minutes: float) -> Path:
@@ -313,6 +318,96 @@ def with_pipeline(box: Box):
         same(health(box), [f"1 recording has waited in Meetings/Inbox since {clock(came)}.", f"1 lecture is still a fast draft {note}"],
              "what is wrong")
         box.put_overnight_models()
+
+
+# ---------------------------------------------------------------- the transcriber's agents, as the app loads them
+
+
+def launchd(box: Box) -> None:
+    """A launchd that knows which agents are loaded: a file for each. `refuse` says how many more times it loads none."""
+    box.env.update(LECTERN_TEST_LAUNCHCTL=str(stub(box, "launchctl", """
+at=$HOME/loaded; mkdir -p $at
+case $1 in
+  print) [[ -e $at/${2:t} ]] || exit 113 ;;
+  bootout) [[ -e $at/${2:t} ]] || exit 3; rm $at/${2:t} ;;
+  bootstrap)
+    left=$(cat $HOME/refuse 2>/dev/null)
+    if (( left > 0 )); then print $(( left - 1 )) > $HOME/refuse; exit 5; fi
+    touch $at/${3:t:r} ;;
+esac
+exit 0""")))
+
+
+def app_agents(box: Box, *args) -> list[str]:
+    """What the app has launchd do when it opens (and, with "setup", at the end of Set up…): "print", "bootstrap nightly"."""
+    log = box.calls_dir / "stubs.log"
+    log.unlink(missing_ok=True)
+    box.app("--selftest-agents", *args)
+    return [line.split()[1] + (" nightly" if ".nightly" in line else "") for line in stub_calls(box)]
+
+
+@case("install", "agents-left-alone")
+def agents_left_alone(box: Box):
+    "Agents that are loaded and unchanged are not loaded again, neither when Lectern opens nor by Set up…: that would end the run macOS is asking about."
+    launchd(box)
+    same(app_agents(box), ["bootout", "bootstrap", "bootout nightly", "bootstrap nightly"], "a first install")
+    before = {p.name: p.stat().st_ino for p in box.agents.iterdir()}
+    same(app_agents(box, "setup"), ["print", "print nightly"] * 2, "opened again, and Set up… with the same answers")
+    same({p.name: p.stat().st_ino for p in box.agents.iterdir()}, before, "their files")
+
+
+@case("install", "agents-loaded-again")
+def agents_loaded_again(box: Box):
+    "An agent that is not loaded any more is loaded when Lectern opens. When macOS refuses, that is asked once each time."
+    launchd(box)
+    app_agents(box)
+    loaded = box.home / "loaded"
+    fast = next(p for p in loaded.iterdir() if not p.name.endswith(".nightly"))
+    fast.unlink()
+    same(app_agents(box), ["print", "bootstrap", "print nightly"], "opened again")
+    expect(fast.exists(), "the agent is still not loaded")
+    fast.unlink()
+    box.write("home/refuse", "99")
+    for _ in range(2):
+        same(app_agents(box), ["print", "bootstrap", "print nightly"], "opened again while macOS refuses")
+    expect(not fast.exists(), "it was loaded all the same, so this checks nothing")
+
+
+@case("install", "agents-turned-off")
+def agents_turned_off(box: Box):
+    "An agent that somebody turned off in Login Items stays off when Lectern opens, also when an update changes it, and is loaded once it is on again."
+    launchd(box)
+    app_agents(box)
+    plist = next(p for p in box.agents.iterdir() if p.name.endswith("transcriber.plist"))
+    off, loaded = box.home / "off", box.home / "loaded" / plist.stem
+    off.mkdir()
+    (off / plist.stem).touch()
+    box.env["LECTERN_TEST_TURNED_OFF"] = str(off)
+    loaded.unlink()   # as macOS does
+    same(app_agents(box), ["print", "print nightly"], "opened again")
+    old = plistlib.loads(plist.read_bytes())
+    old["StartCalendarInterval"] = {"Hour": 5}
+    plist.write_bytes(plistlib.dumps(old))
+    same(app_agents(box, "setup"), ["bootout", "print nightly", "print", "bootout", "print nightly"], "changed, and Set up…")
+    expect(not loaded.exists(), "it was loaded all the same")
+    expect(plistlib.loads(plist.read_bytes())["StartCalendarInterval"] != {"Hour": 5}, "its file is not up to date")
+    (off / plist.stem).unlink()
+    same(app_agents(box), ["print", "bootstrap", "print nightly"], "turned on again")
+
+
+@case("install", "agents-second-try")
+def agents_second_try(box: Box):
+    "A changed agent whose old run takes a moment to end is loaded at the second try, and there is no third."
+    launchd(box)
+    app_agents(box)
+    plist = next(p for p in box.agents.iterdir() if p.name.endswith("transcriber.plist"))
+    for refusals, there in ((1, True), (9, False)):
+        old = plistlib.loads(plist.read_bytes())
+        old["StartCalendarInterval"] = {"Hour": 5}
+        plist.write_bytes(plistlib.dumps(old))
+        box.write("home/refuse", str(refusals))
+        same(app_agents(box), ["bootout", "bootstrap", "bootstrap", "print nightly"], f"with {refusals} refusals")
+        same((box.home / "loaded" / plist.stem).exists(), there, f"loaded after {refusals} refusals")
 
 
 # ---------------------------------------------------------------- the watchdog's own agent
@@ -463,6 +558,29 @@ def hung_night(box: Box):
         same(health(box), [stuck], "what is wrong with one that the app started")
     checks(box, 1)
     same(health(box), ["All good."], "when that one has ended")
+
+
+@case("watchdog", "folder-question", args=("", ""))
+@case("watchdog", "folder-question-at-night", args=("-nightly", ".nightly"))
+def folder_question(box: Box, which: str, agent: str):
+    "A run that has been opening the recordings folder for half a minute may wait for macOS's question. It is never called stuck, and a file that a killed run left says nothing."
+    mark = box.write(f"home/Library/Caches/meeting-transcriber{which}.opening", "iCloud Drive/Meetings\n")
+    mac(box, age=40, awake=40 * 60, jobs={agent: (4242, 0)})
+    stub(box, "ps", "print '1-02:14:09'")   # for a day already, which is too long for an accurate pass that is at work
+    os.utime(mark, (ago(3 * 60),) * 2)
+    if not which:
+        same(health(box), ["All good."], "with the file of a run that was killed")
+    with open(mark) as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        os.utime(mark, (time.time() - 10,) * 2)
+        same(health(box), ["All good."], "after ten seconds")
+        os.utime(mark, (time.time() - 40,) * 2)
+        same(health(box), [ASKS], "after forty seconds")
+        os.utime(mark, (ago(9 * 60),) * 2)
+        checks(box, 14)
+        same((health(box), notifications(box)), ([ASKS], [ASKS]), "after seven hours, and the notifications by then")
+    stub(box, "ps", "print '00:12:09'")
+    same(health(box), ["All good."], "after the answer")
 
 
 @case("watchdog", "unreachable-gpu-host")
@@ -1333,9 +1451,11 @@ def info_plist(box: Box):
     "The app says what it is, why it asks for the microphone, the calendar and the screen, and where its updates come from."
     made, source = info(), plistlib.loads((APP / "Info.plist").read_bytes())
     updates = SITE + {"arm64": "appcast.xml", "x86_64": "appcast-intel.xml"}[processor()]
-    same({**made, "CFBundleIdentifier": ""}, {**source, "CFBundleIdentifier": "", "SUFeedURL": updates}, "Info.plist, apart from the bundle ID")
+    same(made, {**source, "SUFeedURL": updates}, "Info.plist")
     same(source["SUFeedURL"], SITE + "appcast.xml", "the update feed of the version for Apple Silicon")
-    expect(re.fullmatch(r"com\.[\w.-]+\.meeting-recorder", made["CFBundleIdentifier"]), made["CFBundleIdentifier"])
+    # Settings, permissions and Apple's provisioning profile hang on it.
+    same(made["CFBundleIdentifier"], "com.julian.lectern", "the bundle ID")
+    expect(f'let lecternBundleID = "{made["CFBundleIdentifier"]}"' in (APP / "bundle_id.swift").read_text(), "bundle_id.swift has another ID")
     for key in ("NSMicrophoneUsageDescription", "NSCalendarsFullAccessUsageDescription", "NSCalendarsUsageDescription",
                 "NSScreenCaptureUsageDescription", "NSAudioCaptureUsageDescription"):
         expect(made.get(key, "").startswith("Lectern "), f"{key}: {made.get(key)}")
@@ -1350,6 +1470,19 @@ def version(box: Box):
     "The app's version is the newest one in the update feed, so an up-to-date Lectern does not offer itself an update."
     newest = feed()[-1]
     same((info()["CFBundleShortVersionString"], info()["CFBundleVersion"]), (newest["version"], newest["build"]), "version and build")
+
+
+@case("package", "icloud-schema")
+def icloud_schema(box: Box):
+    "The schema for Apple has the record types of the link with their fields, and nothing that opens the public database."
+    text = re.sub(r"//.*", "", (APP / "cloudkit-schema.ckdb").read_text())
+    same(re.sub(r"RECORD TYPE \w+ \([^()]*\);", "", text).split(), ["DEFINE", "SCHEMA"], "what is not a record type")
+    types = {name: dict(line.strip().split(None, 1) for line in body.split(",")) for name, body in re.findall(r"RECORD TYPE (\w+) \(([^()]*)\);", text)}
+    same(types, {
+        "Recording": {"schema": "INT64", "attempt": "INT64", "audio": "ASSET", "size": "INT64", "fileName": "ENCRYPTED STRING", "inboxFolder": "ENCRYPTED STRING",
+                      "slot": "ENCRYPTED STRING", "marks": "ENCRYPTED STRING", "startedAt": "ENCRYPTED TIMESTAMP", "timeZone": "ENCRYPTED STRING", "duration": "ENCRYPTED DOUBLE"},
+        "Result": {"attempt": "INT64", "state": "STRING", "transcript": "ASSET", "path": "ENCRYPTED STRING", "message": "ENCRYPTED STRING", "updatedAt": "TIMESTAMP", "mac": "STRING"},
+        "Mac": {"name": "ENCRYPTED STRING", "seenAt": "TIMESTAMP"}}, "record types")
 
 
 @case("package", "pipeline-is-current")
@@ -1465,9 +1598,11 @@ def release(box: Box, *, sign: str = "print c2lnbmF0dXJl", dmg: str = "", notes:
 def release_works(box: Box):
     "release.sh adds the signed zip and its notes to the feed, a notes page and the list of pages, and the zip still holds a signed app."
     command, repo, before = release(box), box.root / "repo", feed()
+    stub(box, "build.sh", 'print -r -- "profile: $LECTERN_PROVISIONING_PROFILE"', at="repo/app")
     pages = snapshot(repo / "docs/releases")
-    done = box.run([*command, "0.0.100", "99"])
+    done = box.run([*command, "0.0.100", "99"], env={"LECTERN_PROVISIONING_PROFILE": "/some/profile", "LECTERN_CLOUD_ENVIRONMENT": "Development"})
     expect("will not be notarized" in done.stderr and "step backwards" in done.stderr, done.stderr)
+    expect("profile: \n" in done.stdout, "the ad-hoc build is given a profile, which it can't have")
     zipped = repo / "app/build/Lectern-0.0.100.zip"
     same([c for c in stub_calls(box) if not c.startswith("Lectern ")],
          ["security find-generic-password -a lectern -s https://sparkle-project.org", "build.sh --build-only", "dmg.sh 0.0.100", f"sign_update --account lectern -p {zipped}"], "steps")
@@ -1568,7 +1703,8 @@ def notarized(box: Box, **env: str) -> list:
     for name in ("app/dmg.sh", "app/notarize.sh", "tools/build_releases.py"):
         copy_script(box, name)
     shutil.copy(APP / "Info.plist", repo / "app")
-    stub(box, "build.sh", """app="${0:A:h}/build/Lectern.app"
+    stub(box, "build.sh", """[[ "$1" != --check-signing ]] || { print -r -- "profile $LECTERN_PROVISIONING_PROFILE"; exit ${PROFILE_WRONG:-0}; }
+app="${0:A:h}/build/Lectern.app"
 [[ "$LECTERN_ARCH" != x86_64 ]] || app="${0:A:h}/build/intel/Lectern.app"
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS"
 cp "${0:A:h}/Info.plist" "$app/Contents/Info.plist"
@@ -1599,13 +1735,14 @@ esac""")
 def steps(box: Box) -> list[str]:
     """What was called and with which file, without the questions that change nothing."""
     names = {"xcrun notarytool submit": "submit", "xcrun notarytool wait": "wait", "xcrun stapler staple": "staple", "codesign": "codesign",
-             "build.sh": "build", "check-signature.sh": "check-signature", "sign_update": "sign_update", "hdiutil create": "hdiutil create", "spctl": "spctl"}
+             "build.sh --check-signing": "check-signing", "build.sh": "build", "check-signature.sh": "check-signature", "sign_update": "sign_update", "hdiutil create": "hdiutil create", "spctl": "spctl"}
     made = []
     for call in stub_calls(box):
         for start, name in names.items():
-            if call.startswith(start + " ") and not call.startswith("codesign -d "):
+            if f"{call} ".startswith(f"{start} ") and not call.startswith("codesign -d "):
                 file = re.search(r"([\w.-]+\.(?:app|zip|dmg))(?= |$)(?!.*\.(?:app|zip|dmg)(?: |$))", call)
                 made.append(f"{name} {file[1]}" if file else name)
+                break
     return made
 
 
@@ -1726,11 +1863,32 @@ for name, spec in {
     "a-name-of-two-identities": ({"LECTERN_SIGN_IDENTITY": "Test"}, "fits more than one identity"),
     "no-profile": ({"LECTERN_NOTARY_PROFILE": ""}, "LECTERN_NOTARY_PROFILE is not set"),
     "a-profile-that-fails": ({"LECTERN_NOTARY_PROFILE": "broken"}, "does not work"),
+    "the-development-icloud": ({"LECTERN_CLOUD_ENVIRONMENT": "Development"}, "a release uses Production"),
     "no-notarytool": ({"LACKS": "notarytool"}, "This Mac has no notarytool"),
     "no-stapler": ({"LACKS": "stapler"}, "This Mac has no stapler"),
     "no-sparkle-key": ({"NO_KEY": "44"}, "The Sparkle key is not in the keychain"),
 }.items():
     case("package", f"notarized-release-with-{name}", args=spec)(release_without_credentials)
+
+
+@case("package", "notarized-release-with-the-link")
+def release_with_link(box: Box):
+    "A profile that does not fit stops a release before the long build. Without one the release goes on, and says that it has no link."
+    command = [*notarized(box), "0.0.100", "99"]
+    link = {"LECTERN_PROVISIONING_PROFILE": "/some/profile"}
+    box.run(command, env={**link, "PROFILE_WRONG": "1"}, ok=False)
+    same(steps(box), ["check-signing"], "steps with a profile that does not fit")
+    same((box.root / "repo/app/Info.plist").read_bytes(), (APP / "Info.plist").read_bytes(), "Info.plist")
+    feed_untouched(box)
+    before = (box.root / "repo/docs/appcast.xml").read_bytes()
+    done = box.run(command, env=link)
+    expect("profile /some/profile\n" in done.stdout and "WARNING" not in done.stderr, f"{done.stdout}{done.stderr}")
+    same(steps(box)[1:4], ["check-signing", "build", "check-signature Lectern.app"], "steps with a good one")
+    for how, warns in (([], True), (["--continue"], False)):
+        (box.root / "repo/docs/appcast.xml").write_bytes(before)
+        done = box.run([*command[:2], *how, *command[2:]])
+        same("this release will have no link to the iPhone and iPad" in done.stderr, warns, f"whether it warns with {how}")
+    same(steps(box).count("check-signing"), 2, "times the profile was looked at")
 
 
 def release_waits(box: Box, late: str, first: list, then: list):
