@@ -1649,7 +1649,10 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         let editor = SpeakerNameEditor(turn, namesakes: doc.namesakes(turn)) { [weak self] name, all in
             saveEdit(json, editRequest("name", doc, turn, ["name": name, "all": all])) { answer in
                 guard let self else { return }
-                if answer.ok { popover.close(); self.wasEdited(json, answer) } else { self.nameEditor?.editor.failed(answer.problem) }
+                guard answer.ok else { self.nameEditor?.editor.failed(answer.problem); return }
+                popover.close()
+                self.nameEditor = nil
+                self.wasEdited(json, answer)
             }
         }
         popover.contentViewController = editor
@@ -2011,7 +2014,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         }
         guard let at, let link = rendered.text.attribute(.link, at: at, effectiveRange: nil) else { return "no name to click at turn \(row)" }
         _ = textView(textView, clickedOnLink: link, at: at)
-        guard let (popover, editor) = nameEditor else { return "nothing opened" }
+        guard let editor = nameEditor?.editor else { return "nothing opened" }
         guard name != nil || reset else { return "" }
         if let name {
             editor.field.stringValue = name
@@ -2021,8 +2024,8 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         guard button.isEnabled, !button.isHidden else { return "“\(button.title)” can't be clicked" }
         button.performClick(nil)
         let limit = Date().addingTimeInterval(30)
-        while !editor.field.isEnabled || editor.problem.isHidden, popover.isShown, Date() < limit { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
-        return popover.isShown ? editor.problem.stringValue : ""
+        while nameEditor != nil, editor.problem.isHidden, Date() < limit { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        return nameEditor == nil ? "" : editor.problem.isHidden ? "no answer after 30 s" : editor.problem.stringValue
     }
 
     func uitestForgetNames() {
