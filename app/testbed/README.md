@@ -39,6 +39,7 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `pipeline` | The self-tests of the pipeline's own modules. |
 | `tools` | Models and downloads, cloud clients, imports from other apps, naming schemes, maths, slides. |
 | `imports` | Transcripts as Zoom, Teams, Otter and other apps write them: the words, names and times read from each, which recording each belongs to, and what happens to one that fails. |
+| `phone_link` | The link to the iPhone and iPad, against an iCloud in a folder: a pass cut off at each of its steps, a network that goes away, two Macs, another account, a deleted zone. Afterwards the audio is in the Inbox once, and was somewhere all the time. |
 | `updates` | That the pipeline writes nothing into the app, so its signature stays valid. |
 | `signing` | How the app is signed without a certificate, with one, and with a provisioning profile for iCloud, which profiles are refused, and that `check-signature.sh` refuses what Apple would. |
 | `watchdog`, `install`, `package` | The watchdog's reports, the install scripts and `record-meeting`, and what is inside the built app. |
