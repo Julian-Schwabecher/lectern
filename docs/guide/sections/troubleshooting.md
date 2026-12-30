@@ -20,7 +20,7 @@ Record-reminder lines start with `record-reminder:`. Watchdog findings are `watc
 
 If this page doesn't help, choose **Help → Report a problem…**, or click **Report a problem…** at the bottom of **Activity**. For a wish, choose **Help → Suggest something…**. Each opens a form on GitHub in your browser. Lectern fills in its own version and, for a problem, your version of macOS, the chip and the memory. You see all of it in the form and can change it. Nothing is posted until you submit the form.
 
-You need a GitHub account, which is free. What you submit is public, so leave out names, and look through a part of the log before you paste it: the log has the names of your recordings and classes. [Privacy](privacy.html#reporting-a-problem) has the details.
+You need a GitHub account, which is free. What you submit is public, so leave out names. Paste only the few lines of the log around the problem, and read them first. The log has the names of your recordings and classes, and it can have your user name, the names of other computers, and what a lecture was about. The form says what to take out. [Privacy](privacy.html#reporting-a-problem) has the details.
 
 ## Watchdog
 

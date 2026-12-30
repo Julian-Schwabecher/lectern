@@ -52,12 +52,12 @@ Canvas keeps the access token in `~/Library/Application Support/Lectern/canvas-t
 
 ## Reporting a problem
 
-**Report a problem…** and **Suggest something…** in the **Help** menu, and the button at the bottom of **Activity**, open a form on GitHub in your browser. Lectern puts these facts in the link, and GitHub gets them when the page opens:
+**Report a problem…** and **Suggest something…** in the **Help** menu, and the button at the bottom of **Activity**, open a form on GitHub in your browser. The link says which form to open, and these facts. GitHub gets them when the page opens, before you submit anything:
 
-- the version of Lectern
-- for a problem, also the version of macOS, the chip, and the memory, for example `Apple M1 Max, 64 GB`
+- the version of Lectern, for example `0.0.21 (20)`
+- for a problem, also the version of macOS, the chip, and the memory, for example `27.3` and `Apple M1 Max, 64 GB`
 
-Nothing about your lectures, classes or files is in the link, nor your name, the name of your Mac, or anything from the log. Lectern itself sends nothing. The form becomes a public page on GitHub when you submit it, under the name of your GitHub account. If you close it instead, nothing is posted.
+Nothing about your lectures, classes or files is in the link, nor your name, the name of your Mac, or anything from the log. Lectern itself sends nothing, and nothing is posted until you submit the form. It becomes a public page on GitHub then, under the name of your GitHub account.
 
 ## Recording permission
 
