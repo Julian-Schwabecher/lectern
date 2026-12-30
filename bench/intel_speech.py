@@ -5,7 +5,7 @@
     intel_speech.py say DIR [--minutes 20]      macOS's own voices → DIR/said.wav, with its text and when each sentence begins
     intel_speech.py speakers WAV --model DIR [--threads N] [--embedding FILE] [--shift 0.1,0.25] [--apart 0.5,0.7]
     intel_speech.py speech WAV --model DIR [--threads 2,4] [--window 35]
-    intel_speech.py nano WAV --model DIR        Cohere Nano, for its speed only: it gives no times
+    intel_speech.py check FILE rtf=0.4 …        fails if a line that the last two printed has more than that
 
 `solo` is one reader, `class` that reader with short questions from four others, `talk` four readers in turn. The readers
 come from their own recordings, so telling them apart is easier than in one room: the numbers compare settings, and are
@@ -251,32 +251,19 @@ def speech(wav: str, model: str, threads: int, window: float) -> dict:
     return out
 
 
-def nano(wav: str, model: str, threads: int, window: float) -> dict:
-    import sherpa_onnx
-    folder = Path(model)
-    began = time.monotonic()
-    engine = sherpa_onnx.OfflineRecognizer.from_cohere_transcribe(
-        encoder=str(folder / "cohere-encoder.int8.onnx"), decoder=str(folder / "cohere-decoder.int8.onnx"),
-        tokens=str(folder / "tokens.txt"), language="en", num_threads=threads)
-    loaded, sound_, text, timed = time.monotonic() - began, intel_engine.samples(wav), [], 0
-    began = time.monotonic()
-    for i in range(0, len(sound_), int((window - 5) * RATE)):
-        stream = engine.create_stream()
-        stream.accept_waveform(RATE, sound_[i:i + int(window * RATE)])
-        engine.decode_stream(stream)
-        text.append(stream.result.text)
-        timed += len(stream.result.timestamps)
-    took = time.monotonic() - began
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1e6 if sys.platform == "darwin" else 1e3)
-    return {"model": "cohere-nano", "minutes": round(length(wav) / 60, 1), "threads": threads, "window": window, "load_s": round(loaded, 1),
-            "seconds": round(took), "rtf": round(took / length(wav), 3), "peak_mb": round(peak), "words": len(" ".join(text).split()),
-            "words_with_a_time": timed, "text": text[0][:200]}
+def check(path: str, limits: list[str]) -> int:
+    got, bad = [json.loads(line) for line in Path(path).read_text().splitlines()], []
+    for name, most in (limit.split("=") for limit in limits):
+        bad += [f"{name} is {row[name]}, over {most}: {row}" for row in got if row[name] > float(most)]
+    print("\n".join(bad) or f"{len(got)} result(s) within the limits")
+    return 1 if bad or not got else 0
 
 
 def main() -> int:
     ask = argparse.ArgumentParser()
-    ask.add_argument("command", choices=("make", "say", "speakers", "speech", "nano"))
+    ask.add_argument("command", choices=("make", "say", "speakers", "speech", "check"))
     ask.add_argument("what")
+    ask.add_argument("limits", nargs="*")
     ask.add_argument("--minutes", type=float, default=90)
     ask.add_argument("--model")
     ask.add_argument("--embedding")
@@ -286,6 +273,8 @@ def main() -> int:
     ask.add_argument("--window", type=numbers, default=[35.0])
     ask.add_argument("--at-once", type=int, default=1)
     a = ask.parse_args()
+    if a.command == "check":
+        return check(a.what, a.limits)
     threads = [int(n) for n in a.threads.split(",")]
     if a.command in ("make", "say"):
         (make if a.command == "make" else say)(Path(a.what), a.minutes)
@@ -305,7 +294,7 @@ def main() -> int:
         return 0
     for n in threads:
         for w in a.window:
-            print(json.dumps((speech if a.command == "speech" else nano)(a.what, a.model, n, w)), flush=True)
+            print(json.dumps(speech(a.what, a.model, n, w)), flush=True)
     return 0
 
 
