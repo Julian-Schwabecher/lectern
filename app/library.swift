@@ -1564,14 +1564,14 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         let words = NSRange(location: range.location, length: max(1, range.length - 1))
         let x = textView.textContainerOrigin.x + left - 10, width = container.size.width - left + 20
         let height = e.height(for: width), box = textView.box(words)
-        let room = max(usual, height - box.height - 8 + usual)
+        let room = max(usual, height - box.height - 5 + usual)
         if abs(style.paragraphSpacing - room) > 0.5, let wider = style.mutableCopy() as? NSMutableParagraphStyle {
             wider.paragraphSpacing = room
             storage.addAttribute(.paragraphStyle, value: wider, range: (storage.string as NSString).paragraphRange(for: words))
             textView.layoutManager?.ensureLayout(for: container)
             textView.sizeToFit()
         }
-        e.frame = NSRect(x: x, y: box.minY - 8, width: width, height: height)
+        e.frame = NSRect(x: x, y: box.minY - 5, width: width, height: height)
         textView.covered = words
     }
 

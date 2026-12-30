@@ -108,6 +108,12 @@ func alikeness(_ a: String, _ b: String) -> Double {
     return 2 * Double(row[y.count]) / Double(x.count + y.count)
 }
 
+/// Whether these words are in the text, one after the other, in capitals or not.
+private func has(_ text: String, _ words: String) -> Bool {
+    func plain(_ text: String) -> String { " " + text.split(whereSeparator: \.isWhitespace).map { bareWord(String($0)).lowercased() }.joined(separator: " ") + " " }
+    return plain(text).contains(plain(words))
+}
+
 /// What this correction could add to the class's word list, one offer for each changed term. None for a sentence that was
 /// written anew, for a small fix, and for what the list has already. `list` is the text of the class's file, `common` that of
 /// _common.txt, and `others` the terms of the other classes, in lower case.
@@ -132,7 +138,10 @@ func wordOffers(from old: String, to new: String, cls: String, list: String, com
         if [("s", ""), ("es", ""), ("ed", ""), ("ing", ""), ("", "")].contains(where: { h + $0.0 == t || t + $0.0 == h }) { return nil }
         let heardIsOrdinary = heardWords.allSatisfy(isOrdinaryWord)
         if heardIsOrdinary, termWords.allSatisfy(isOrdinaryWord) { return nil }   // "their" for "there": no list can tell them apart
-        if (own + shared).contains(where: { $0.aliases.contains { $0.lowercased() == h } }) { return nil }
+        // The list puts this right already, alone or as part of a longer line: "squeeze theorem: squeeze thm".
+        if (own + shared).contains(where: { row in
+            has(new, row.term) && has(row.term, term) && row.aliases.contains { has($0, heard) && has(old, $0) } || row.aliases.contains { $0.lowercased() == h }
+        }) { return nil }
 
         var offer = WordOffer(cls: cls, term: term, heard: heard)
         let row = own.first { $0.term.lowercased() == t }

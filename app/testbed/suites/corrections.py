@@ -4,6 +4,7 @@ from __future__ import annotations
 from bed import PIPELINE, RUN, Box, case, expect, load_json, same, tone
 from suites.edits import edit
 from suites.nightly import NEWEST, NIGHT, STEM, accurate, course, draft, night, turn
+from suites.saving import sweep
 from suites.windows import drive, reader
 
 HEARD = "Today we look at the fury a series of a function and it is even."
@@ -20,8 +21,8 @@ def texts(j, key: str = "turns") -> list[str]:
 
 
 def said(path) -> str:
-    """The words of the subtitles, one after the other."""
-    return " ".join(line for line in path.read_text().splitlines() if line and "-->" not in line and not line.isdigit())
+    """The words of the subtitles, one after the other, without who says them."""
+    return " ".join(line.split(": ", 1)[-1] for line in path.read_text().splitlines() if line and "-->" not in line and not line.isdigit())
 
 
 def fit(j) -> list[str]:
@@ -160,7 +161,7 @@ OFFERS = [   # heard, corrected, and what is offered: the line with the misheari
     ("the for year series", "the Fourier series", "Fourier: for year", "Fourier", "Careful"),
     ("your offski's rule", "Jourawski's rule", "Jourawski: your offski", "Jourawski", "Every “your offski”"),
     ("take some epsom here", "take some epsilon here", "epsilon: epsom", "epsilon", "Every “epsom”"),
-    ("a Toolman argument", "a Toulmin argument", "Toulmin: Toolman, tool man", None, "Every “Toolman”"),
+    ("a Toolmin argument", "a Toulmin argument", "Toulmin: tool man, Toolmin", None, "Every “Toolmin”"),
     ("the squeeze thm", "the Squeeze theorem", None, None, ""),            # in the list already
     ("it is their turn", "it is there turn", None, None, ""),              # both are ordinary
     ("ten kilonewton down", "ten kilonewtons down", None, None, ""),       # the same word
@@ -202,7 +203,7 @@ def list_written(box: Box):
 
     same(press("a fury a series", "a Fourier series", "both"), text + "\r\n# from: hand-edited word list\r\nFourier: fury a\r\n", "a new term")
     same(press("a fury a series", "a Fourier series", "term"), text + "\r\n# from: hand-edited word list\r\nFourier\r\n", "the word alone")
-    same(press("a Toolman argument", "a Toulmin argument", "both"), text.replace("tool man", "tool man, Toolman"), "a line that was there")
+    same(press("a Toolmin argument", "a Toulmin argument", "both"), text.replace("tool man", "tool man, Toolmin"), "a line that was there")
     same(press("a fury a series", "a Fourier series", "both", "undo"), text, "taken back")
     same(press("a fury a series", "a Fourier series"), text, "without a click")
     press("a fury a series", "a Fourier series", "both")
@@ -246,3 +247,18 @@ def typed_and_left(box: Box):
                   "open-lecture 0", "open-lecture 1", "refute Return saves", "dump")
     expect(f"00:00 {HEARD}" in reader(dumps["dump"]), str(reader(dumps["dump"])))
     same(j.read_bytes(), before, "the file")
+
+
+def stopped(box: Box, *how):
+    "Whatever happens while a correction is saved, the lecture is in the list with its text, and the same correction made again finishes it."
+    course(box)
+    j = draft(box, turns=TALK, duration=34)
+    box.pipeline("--publish-all")
+    asked = box.json("work/edit.json", {"do": "text", "id": load_json(j)["id"], "turn": 0, "text": RIGHT,
+                                        "seen": {"start": 0, "speaker": "Speaker 1", "text": HEARD}})
+    sweep(box, *how, "--edit", j, asked)
+
+
+for how in ("killed", "failed", "full", "refused"):
+    for part in (1, 2):
+        case("corrections", f"text-{how}-{part}", args=(how, (part, 2)), timeout=150)(stopped)

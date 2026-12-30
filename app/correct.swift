@@ -33,7 +33,7 @@ final class CorrectionEditor: NSView, NSTextViewDelegate {
     private let cancel = glassButton("Cancel", target: nil, action: nil)
     /// Its own, so that ⌘Z in here takes back typing and not the last correction.
     private let typing = UndoManager()
-    private static let inset = NSSize(width: 10, height: 8), foot: CGFloat = 40
+    private static let inset = NSSize(width: 10, height: 5), foot: CGFloat = 40
     private static let help = "Return saves, Esc cancels"
 
     var text: String {
