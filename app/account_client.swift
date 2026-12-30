@@ -174,7 +174,7 @@ actor AccountClient: AccountServer {
         let mine = turn
         let answer = try await send("auth/v1/verify", ["type": "email", "email": Self.trimmed(email), "token": token])
         guard answer.status == 200 else {
-            throw ["otp_expired", "validation_failed"].contains(answer.reason) ? AccountError.wrongCode : answer.signInError
+            throw ["wrong_code", "otp_expired", "validation_failed"].contains(answer.reason) ? AccountError.wrongCode : answer.signInError
         }
         let new = try Self.session(answer, before: nil)
         guard mine == turn else { throw AccountError.signedOut }     // signed out, or in again, meanwhile

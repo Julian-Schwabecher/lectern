@@ -346,7 +346,7 @@ class AccountServer:
         email = clean(args.get("email"))
         row = db.execute("select * from code where email = ?", (email,)).fetchone()
         if not row or row["used"] or row["expires"] <= time.time() or row["code"] != args.get("token"):
-            return auth_error(403, "otp_expired", "Token has expired or is invalid")
+            return auth_error(403, "wrong_code", "The code is wrong or no longer valid.")
         db.execute("update code set used = 1 where email = ?", (email,))
         db.execute("insert or ignore into person values(?, ?)", (str(uuid.uuid4()), email))
         session, refresh = str(uuid.uuid4()), secrets.token_urlsafe(16)
