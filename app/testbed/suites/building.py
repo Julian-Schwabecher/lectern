@@ -51,7 +51,7 @@ def inputs_change(box: Box):
     for name in new:
         box.write(f"repo/{name}", "new")
     (repo / "app/linked.swift").symlink_to("main.swift")
-    for name in ("README.md", "docs/new.md", "app/testbed/suites/new.py", "app/testdata/new.json", "app/testbed.sh", "app/release.sh",
+    for name in ("README.md", "docs/new.md", "app/testbed/suites/new.py", "app/testdata/new.json", "app/testbed.sh", "app/release.sh", "ci-reports/testbed.log",
                  "app/build/Lectern.app/Contents/Info.plist", ".github/workflows/mac-tests.yml", "app/__pycache__/x.pyc", "app/icon/.DS_Store"):
         box.write(f"repo/{name}", "changed")
     same(sorted(changed()), sorted(new | {"app/linked.swift"}), "what counts of new files, and of changed tests and texts")

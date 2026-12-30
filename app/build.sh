@@ -14,7 +14,8 @@ HERE="${0:A:h}"
 ROOT="${HERE:h}"
 # What the built app does not depend on. Everything else in the repo counts as an input, so a new file is one until it is
 # listed here. ci-build.sh builds with these files out of reach: a listed file that the build does use can't get in unseen.
-NOT_INPUTS=(docs README.md CONTRIBUTING.md SECURITY.md LICENSE bench examples reports research_notes recovery vendor tools/demo
+# ci-reports is where the tests on GitHub write their logs, after the app is built.
+NOT_INPUTS=(docs README.md CONTRIBUTING.md SECURITY.md LICENSE bench examples reports ci-reports research_notes recovery vendor tools/demo
   app/build app/testbed app/testdata app/testbed.sh app/selftest.sh app/uitest.sh
   app/release.sh app/dmg.sh app/notarize.sh app/check-signature.sh app/NOTARIZING.md)
 # Every input, with its checksum and its mode. The test bed compares this list with the one kept beside the app.
