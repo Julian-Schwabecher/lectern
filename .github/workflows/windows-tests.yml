@@ -25,3 +25,18 @@ jobs:
       - run: dotnet --version
       - run: dotnet build windows/app/Lectern.slnx -c Release
       - run: dotnet test windows/app/Lectern.Tests -c Release
+      # Every page with sample data, drawn far off the screen. The pictures are in the run's artifacts.
+      - name: Draw the window
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path windows/app/Lectern.App/bin/Release/net10.0-windows10.0.19041.0/win-x64/Lectern.exe).Path
+          $run = Start-Process $app -ArgumentList '--uitest', "$env:RUNNER_TEMP\window" -PassThru
+          if (-not $run.WaitForExit(600000)) { $run.Kill(); throw 'It did not end after ten minutes.' }
+          if (Test-Path "$env:RUNNER_TEMP\window\problems.txt") { Get-Content "$env:RUNNER_TEMP\window\problems.txt" }
+          if ($run.ExitCode -ne 0) { throw "exit code $($run.ExitCode)" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: window-pictures
+          path: ${{ runner.temp }}/window
+          retention-days: 5
