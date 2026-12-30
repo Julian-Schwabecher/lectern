@@ -200,5 +200,81 @@
         "blurb": "Parakeet v2 on the processor, at night: English only."
       }
     ]
+  },
+  "windows": {
+    "default_fast": "cohere-nano",
+    "fast": [
+      {
+        "id": "cohere-nano",
+        "menu": "14 languages, Cohere Nano",
+        "name": "Cohere Transcribe 2.0 Nano",
+        "ram_gb": 1.0,
+        "disk_mb": 528,
+        "for": "any PC",
+        "blurb": "The best draft on any PC, and the one the Mac makes: on 17 real lectures recorded from a student's seat it got 12.2% of the words wrong. English, Arabic, Chinese, French, German, Japanese, and eight more."
+      },
+      {
+        "id": "ultra",
+        "menu": "Parakeet Ultra",
+        "name": "Parakeet Ultra",
+        "ram_gb": 1.5,
+        "disk_mb": 672,
+        "for": "Windows",
+        "blurb": "English and 24 other European languages. On the same 17 lectures it got 16.0% of the words wrong."
+      },
+      {
+        "id": "v2",
+        "menu": "Parakeet v2, English only",
+        "name": "Parakeet v2",
+        "ram_gb": 1.5,
+        "disk_mb": 730,
+        "for": "Windows",
+        "blurb": "English only. On the same 17 lectures it got 17.3% of the words wrong."
+      }
+    ],
+    "accurate": [
+      {
+        "id": "off",
+        "menu": "Off, keep the draft",
+        "name": "off",
+        "ram_gb": 0,
+        "vram_gb": 0,
+        "for": "any PC",
+        "blurb": "No accurate pass. The draft is the transcript."
+      },
+      {
+        "id": "cohere2",
+        "menu": "Standard, Cohere 2.0",
+        "name": "Cohere Transcribe 2.0",
+        "ram_gb": 5.2,
+        "disk_mb": 4300,
+        "vram_gb": 8,
+        "for": "an NVIDIA card with 8 GB",
+        "cuda": "CohereLabs/cohere-transcribe-2.0",
+        "blurb": "14 languages. Takes about 5 GB of the graphics card's memory while it runs. On 17 real lectures it got 9.2% of the words wrong."
+      },
+      {
+        "id": "cohere2-cpu",
+        "menu": "Cohere 2.0 on the processor",
+        "name": "Cohere Transcribe 2.0 on the processor",
+        "ram_gb": 2.7,
+        "disk_mb": 2352,
+        "vram_gb": 0,
+        "for": "a PC without an NVIDIA card",
+        "cpu": "handy-computer/cohere-transcribe-2.0-gguf",
+        "blurb": "The model of the standard choice without a graphics card, and just as exact. An hour of lecture keeps the processor busy for about 12 minutes on four cores, at night. On 17 real lectures it got 9.3% of the words wrong."
+      },
+      {
+        "id": "cohere-nano",
+        "menu": "Light, Cohere Nano",
+        "name": "Cohere Transcribe 2.0 Nano",
+        "ram_gb": 1.9,
+        "disk_mb": 916,
+        "vram_gb": 4,
+        "for": "an NVIDIA card with 4 GB",
+        "cuda": "CohereLabs/cohere-transcribe-2.0-nano",
+        "blurb": "The same 14 languages, less exact. Takes about 2 GB of the graphics card's memory while it runs. On 17 real lectures it got 12.5% of the words wrong."
+      }
+    ]
   }
 }

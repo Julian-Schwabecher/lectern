@@ -32,6 +32,10 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import sys
+sys.dont_write_bytecode = True  # a compiled copy beside it would break the Mac app's signature
+import osdep
+
 AUDIO_EXTS = {
     ".m4a", ".mp3", ".wav", ".caf", ".aac", ".aiff", ".aif", ".flac", ".ogg",
     ".opus", ".webm", ".mp4", ".mov", ".3gp", ".amr", ".wma", ".mka", ".qta",
@@ -1114,7 +1118,8 @@ def _read_words(path: Path) -> Words:
     if suf in (".docx", ".doc", ".rtf"):
         with open(path, "rb"):  # textutil says nothing when it may not
             pass
-        raw = decode(subprocess.run(["textutil", "-convert", "txt", "-stdout", str(path)], capture_output=True).stdout)
+        raw = osdep.document_text(path) if osdep.WINDOWS else decode(
+            subprocess.run(["textutil", "-convert", "txt", "-stdout", str(path)], capture_output=True).stdout)
     else:
         raw = decode(path.read_bytes())
     if suf in (".json", ".csv"):
@@ -1396,6 +1401,8 @@ def _safe_extract(zf: zipfile.ZipFile, dest: Path) -> list[str]:
                 pass
         if name.startswith("__MACOSX") or Path(name).name.startswith("."):
             continue
+        if osdep.WINDOWS:
+            name = "/".join(osdep.possible_name(part) for part in re.split(r"[/\\]", name) if part not in ("", ".", ".."))
         target = (dest / name).resolve()
         if root not in target.parents and target != root:
             continue
@@ -1799,7 +1806,9 @@ def land(lec: dict, inbox: Path, source: str = "auto") -> dict:
         for p, dest in sorted(dests.items(), key=lambda kv: kv[0] == audio):  # the recording last: it is taken as soon as it is there
             done.append(dest)
             shutil.copy2(p, dest)
-            if locked := getattr(dest.stat(), "st_flags", 0) & (stat.UF_IMMUTABLE | stat.UF_APPEND):  # Finder's "Locked" is copied too
+            if osdep.WINDOWS:
+                osdep.unlock(dest)   # "Read-only" is copied too
+            elif locked := getattr(dest.stat(), "st_flags", 0) & (stat.UF_IMMUTABLE | stat.UF_APPEND):  # Finder's "Locked" is copied too
                 os.chflags(dest, dest.stat().st_flags & ~locked)
         if audio:
             done.append(dests[audio].with_name(dests[audio].name + ".ready"))
@@ -1814,11 +1823,11 @@ def land(lec: dict, inbox: Path, source: str = "auto") -> dict:
                 "summary": at["summary"],
                 "extras": [str(dests[Path(p)]) for p in lec.get("extras") or []],
             }, indent=2) + "\n")
-            done[-1].replace(job)
+            osdep.replace(done[-1], job)
             row.update(job=str(job), note=TEXT_ONLY)
     except OSError:
         for dest in done:
-            dest.unlink(missing_ok=True)
+            osdep.delete(dest)
         raise
     return row
 
