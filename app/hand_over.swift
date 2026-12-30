@@ -15,12 +15,17 @@ struct HandOverFile {
 
 /// A recording of the class with or without a transcript. Those without one are listed too, with the reason.
 struct HandOverRow {
+    /// The lecture's own id, which stays when Lectern renames it. The path of the file where there is none.
     let id: String
+    let file: String
     let title: String
     let when: String
     let day: Date?
     /// Nil for a recording that is not transcribed.
     var lecture: PipelineStatus.Lecture?
+    var imported = false        // from another app: no draft, and no final version follows
+    /// The accurate pass may still correct it.
+    var isDraft: Bool { lecture?.isFinal == false && !imported }
     var second = false          // another recording of a lecture that is listed too
     var problem = ""            // why there is no transcript
 }
@@ -112,15 +117,20 @@ enum HandOver {
     /// Everything Lectern knows of the class, oldest first: its lectures, and recordings without a transcript yet. One
     /// whose class is not known yet is listed in every class, because it may be of this one.
     static func rows(_ status: PipelineStatus, cls: String) -> [HandOverRow] {
-        var rows = status.lectures.filter { $0.cls == cls }.map { x in
-            HandOverRow(id: x.json.path, title: x.topic, when: x.when, day: x.day, lecture: x, second: x.detail == "Second recording")
+        let lectures = status.lectures.filter { $0.cls == cls }.map { (lecture: $0, facts: lectureFields($0.json) ?? [:]) }
+        let ids = Dictionary(lectures.compactMap { $0.facts["id"] as? String }.map { ($0, 1) }, uniquingKeysWith: +)
+        var rows = lectures.map { x, facts in
+            // A copy made in Finder has the id of the other one.
+            let own = (facts["id"] as? String).flatMap { !$0.isEmpty && ids[$0] == 1 ? $0 : nil }
+            return HandOverRow(id: own ?? x.json.path, file: x.json.path, title: x.topic, when: x.when, day: x.day, lecture: x,
+                               imported: facts["engine"] as? String == "import", second: x.detail == "Second recording")
         }
         func add(_ name: String, _ file: URL, _ state: String) {
             let known = classOf(file, name)
             guard known == nil || known == cls else { return }
             let stem = file.deletingPathExtension().lastPathComponent, head = recordingHeading(stem, cls: known ?? "")
             let topic = head.title.hasPrefix("\(known ?? "") – ") ? String(head.title.dropFirst((known ?? "").count + 3)) : head.title
-            rows.append(HandOverRow(id: file.path, title: topic, when: head.when, day: recordingStart(fromName: stem) ?? scheduleDay(String(stem.prefix(10))),
+            rows.append(HandOverRow(id: file.path, file: file.path, title: topic, when: head.when, day: recordingStart(fromName: stem) ?? scheduleDay(String(stem.prefix(10))),
                                     problem: state + (known == nil && !cls.isEmpty ? " Its class is not known yet." : "")))
         }
         for w in status.inboxItems { add(w.name, inbox.appendingPathComponent(w.name), "Not transcribed yet.") }
@@ -128,7 +138,7 @@ enum HandOver {
         for f in status.failed { add(f.name, f.isImport ? f.file.deletingLastPathComponent().appendingPathComponent(f.name) : f.file, "Transcribing failed.") }
         return rows.sorted { a, b in
             let (x, y) = (a.day ?? .distantFuture, b.day ?? .distantFuture)
-            return x != y ? x < y : (a.id as NSString).lastPathComponent.localizedStandardCompare((b.id as NSString).lastPathComponent) == .orderedAscending
+            return x != y ? x < y : (a.file as NSString).lastPathComponent.localizedStandardCompare((b.file as NSString).lastPathComponent) == .orderedAscending
         }
     }
 
@@ -170,7 +180,7 @@ enum HandOver {
     }
 
     private static func note(_ row: HandOverRow) -> String {
-        (row.lecture?.isFinal == false ? ", draft" : "") + (row.second ? ", second recording" : "")
+        (row.isDraft ? ", draft" : "") + (row.imported ? ", imported" : "") + (row.second ? ", second recording" : "")
     }
 
     /// `picked` with their words, oldest first. `left` is what the person sees in the window and is not in the file, with the reason.
@@ -179,12 +189,13 @@ enum HandOver {
         let blocks = picked.enumerated().map { n, x -> (text: String, words: Int) in
             var lines = [rule, "LECTURE \(n + 1) OF \(picked.count)", "Class: \(className(cls))",
                          "Date: " + (x.row.day.map { stamp($0, "EEEE") + " " } ?? "") + when(x.row), "Title: \(x.row.title)"]
-            if x.row.lecture?.isFinal == false { lines.append("Transcript: a draft, with more mistakes than a final one") }
+            if x.row.isDraft { lines.append("Transcript: a draft, with more mistakes than a final one") }
+            if x.row.imported { lines.append("Transcript: imported from another app") }
             if x.row.second { lines.append("Second recording of a lecture that was recorded twice") }
             lines += [rule, ""]
             return ((lines + [x.body, ""]).joined(separator: "\n"), words(in: lines.joined(separator: "\n")) + x.words)
         }
-        let about = ["Recognised from sound by Lectern, so some words are wrong.",
+        let about = ["Speech recognition makes mistakes, so some words are wrong.",
                      "A time in brackets, such as [12:34], is the place in the recording of that lecture. Name the lecture's date and this time when you refer to something.",
                      "\"Mark\" is a moment the student marked in class. \"▸ Slides\" names the slide that was up."]
         if separate {
@@ -487,9 +498,9 @@ final class HandOverWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, N
         cls = only?.cls ?? wanted.flatMap { classes.contains($0) ? $0 : nil } ?? status.lectures.first?.cls ?? ""
         self.status = status
         startClass()
-        if let only { picked = [only.json.path] }
+        if let only { picked = Set(rows.filter { $0.file == only.json.path }.map(\.id)) }
         fill()
-        if let only, let i = shown.firstIndex(where: { $0.id == only.json.path }) { table.scrollRowToVisible(i) }
+        if let only, let i = shown.firstIndex(where: { $0.file == only.json.path }) { table.scrollRowToVisible(i) }
         if !window.isVisible { window.center() }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
@@ -541,12 +552,12 @@ final class HandOverWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, N
 
     /// Reads what is new or changed off the main thread. Until then a lecture keeps the text it had.
     private func read() {
-        let stale = rows.compactMap(\.lecture).filter { texts[$0.json.path].map { $0.stamps } != Said.stamps($0) }
+        let stale = rows.compactMap { row in row.lecture.map { (id: row.id, lecture: $0) } }.filter { texts[$0.id].map { $0.stamps } != Said.stamps($0.lecture) }
         reading += 1
         guard !stale.isEmpty else { return }
         let turn = reading
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let said = stale.map { ($0.json.path, Said($0)) }
+            let said = stale.map { ($0.id, Said($0.lecture)) }
             DispatchQueue.main.async {
                 guard let self, self.reading == turn else { return }
                 for (id, text) in said { self.texts[id] = text }
@@ -570,7 +581,7 @@ final class HandOverWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, N
         let problem = problem(row)
         if !problem.isEmpty { return [row.when, "No transcript. \(problem)"].filter { !$0.isEmpty }.joined(separator: " · ") }
         let words = texts[row.id].map { "\(Self.number($0.words)) words" } ?? "Reading…"
-        return [row.when, row.lecture?.length ?? "", words, row.second ? "Second recording" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [row.when, row.lecture?.length ?? "", words, row.imported ? "Imported" : "", row.second ? "Second recording" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private static func number(_ n: Int) -> String {
@@ -581,7 +592,7 @@ final class HandOverWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, N
     }
 
     private func draw() {
-        let now = shown.map { "\($0.id)\u{0}\($0.title)\u{0}\(about($0))\u{0}\($0.lecture?.isFinal ?? true)\u{0}\(picked.contains($0.id))" }
+        let now = shown.map { "\($0.id)\u{0}\($0.title)\u{0}\(about($0))\u{0}\($0.isDraft)\u{0}\(picked.contains($0.id))" }
         if now != drawn {
             drawn = now
             let place = table.enclosingScrollView?.contentView.bounds.origin
@@ -599,7 +610,7 @@ final class HandOverWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, N
         count.stringValue = "\(inside.count) of \(shown.count) picked"
         var lines: [String] = []
         if !without.isEmpty { lines.append(without.count == 1 ? "1 recording has no transcript and is left out." : "\(without.count) recordings have no transcript and are left out.") }
-        let drafts = inside.filter { $0.lecture?.isFinal == false }.count
+        let drafts = inside.filter(\.isDraft).count
         if drafts > 0 { lines.append(drafts == 1 ? "1 picked lecture is a draft, which has more mistakes than a final transcript." : "\(drafts) picked lectures are drafts, which have more mistakes than final transcripts.") }
         let ready = !inside.isEmpty && !unread
         tile.ready = ready
@@ -769,7 +780,7 @@ final class HandOverWindow: NSObject, NSWindowDelegate, NSTableViewDataSource, N
         let cell = NSTableCellView()
         for v in [box, line] { v.translatesAutoresizingMaskIntoConstraints = false; cell.addSubview(v) }
         var end = cell.trailingAnchor
-        if x.lecture?.isFinal == false {
+        if x.isDraft {
             let badge = TranscriptBadge(final: false)
             cell.addSubview(badge)
             badge.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4).isActive = true

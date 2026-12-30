@@ -232,6 +232,41 @@ def kept_up(box: Box):
           "until 20 3 of 6 picked", "until 5 Sums", "switched Sums = off")
 
 
+@case("handover", "renamed")
+def renamed(box: Box):
+    "A lecture that gets another name while the window is open keeps its tick, and one that was not picked stays out. A copy with the same id is a lecture of its own."
+    noted(box)
+    folder, env = saves(box)
+    for day, title in ((8, "Limits"), (9, "Series"), (10, "Sums")):
+        lecture(box, f"Calculus/2026-09-{day:02d} 09.10 Calculus – {title}", f"About {title}.", id=f"id of {title}")
+    for title in ("Twin", "Twin copy"):
+        lecture(box, f"Calculus/2026-09-11 09.10 Calculus – {title}", f"About {title}.", id="one id")
+    rename = lambda day, a, b: "shell " + " && ".join(
+        f"mv '{box.transcripts}/Calculus/2026-09-{day} 09.10 Calculus – {a}{end}' '{box.transcripts}/Calculus/2026-09-{day} 09.10 Calculus – {b}{end}'" for end in (".json", ".md"))
+    drive(box, "page Lectures", "hand-over Calculus", "until 5 Drag it into", "rows 5", "switch Series = off", "switch Twin copy = off", "sees 3 of 5 picked",
+          rename("08", "Limits", "What a limit is"), rename("09", "Series", "What a series is"), "refresh", "until 5 What a limit is", "until 5 3 of 5 picked",
+          "switched What a limit is = on", "switched What a series is = off", "switched Twin = on", "switched Twin copy = off", "click Save…", "sees Saved:", env=env)
+    text = (folder / "Calculus.txt").read_text()
+    same(listed(text), ["1. 2026-09-08 09:10, What a limit is", "2. 2026-09-10 09:10, Sums", "3. 2026-09-11 09:10, Twin"], "in the file")
+    expect("About Limits." in text and "About Series." not in text, "the wrong words are in the file")
+
+
+@case("handover", "imported")
+def imported(box: Box):
+    "A transcript from another app is called imported, not a draft, also when it is a second recording."
+    noted(box)
+    folder, env = saves(box)
+    lecture(box, "Calculus/2026-09-08 09.10 Calculus – Limits", "Typed by hand.", engine="import")
+    lecture(box, "Calculus/2026-09-08 09.12 Calculus – Again", "Also typed.", engine="import", alternate_of="2026-09-08 09.10 Calculus – Limits")
+    lecture(box, "Calculus/2026-09-09 09.10 Calculus – Series", "Heard.", final=False)
+    dump = drive(box, "page Lectures", "hand-over Calculus", "until 5 Drag it into", "switch Again = on", "dump", "click Save…", "sees Saved:", env=env)["dump"]
+    text = (folder / "Calculus.txt").read_text()
+    same(listed(text), ["1. 2026-09-08 09:10, Limits, imported", "2. 2026-09-08 09:12, Again, imported, second recording", "3. 2026-09-09 09:10, Series, draft"], "the list at the top")
+    same([text.count("Transcript: a draft"), text.count("Transcript: imported from another app")], [1, 2], "what is said over the lectures")
+    same(["Draft" in row for row in dump["rows"]], [False, False, True], "the badges")
+    expect("1 picked lecture is a draft" in "\n".join(page(dump)), f"the window counts other drafts: {page(dump)}")
+
+
 @case("handover", "note-first")
 def note_first(box: Box):
     "Before the first file leaves the window, by a button or a drag, one note says where such tools run. Declined, nothing is made; accepted, it does not come back."
