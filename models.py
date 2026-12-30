@@ -38,6 +38,9 @@ import time
 import wave
 from pathlib import Path
 
+# Before Lectern's own files are read: Python would keep a compiled copy of each beside it, inside the app. That breaks
+# the app's signature, and macOS checks it when an update is first opened, after the agents have already run from it.
+sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 CATALOG_PATH = Path(os.environ.get("MODEL_CATALOG") or HERE / "models.json")
 SAFE_REPO = re.compile(r"[A-Za-z0-9_./+-]+")

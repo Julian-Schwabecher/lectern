@@ -3,9 +3,17 @@
 #   app/dmg.sh 0.0.15
 # Writes app/build/Lectern-$VERSION.dmg and app/build/Lectern.dmg.
 # Build first: app/build.sh --build-only
+# With LECTERN_SIGN_IDENTITY the image is signed and notarized as well, and the app in it has to be stapled already.
+#   --continue   keep an image that Apple has already, and only finish it
 set -euo pipefail
 HERE="${0:A:h}"
+CONTINUE=""
+if [[ "${1:-}" == "--continue" ]]; then
+  CONTINUE=1
+  shift
+fi
 VERSION="${1:-}"
+IDENTITY="${LECTERN_SIGN_IDENTITY:--}"
 if [[ -z "$VERSION" ]]; then
   VERSION="$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$HERE/Info.plist")"
 fi
@@ -23,6 +31,13 @@ if ! grep -q 'serve failed for' "$APP/Contents/MacOS/fluidaudiocli"; then
   echo "The fluidaudiocli in Lectern.app lacks patches/fluidaudio-cohere-serve.patch. Delete vendor/FluidAudio/.build/release/fluidaudiocli, then build again. If that says the patch did not apply, FluidAudio has changed and the patch has to follow." >&2
   exit 1
 fi
+if [[ "$IDENTITY" != "-" ]]; then
+  "$HERE/notarize.sh" --check
+  if ! xcrun stapler validate "$APP" >/dev/null; then
+    echo "Lectern.app has no ticket from Apple yet. Notarize it first: app/notarize.sh app/build/Lectern.app" >&2
+    exit 1
+  fi
+fi
 
 STAGE="$(mktemp -d)"
 DMG_RW="$HERE/build/Lectern-$VERSION.rw.dmg"
@@ -31,10 +46,25 @@ STABLE="$HERE/build/Lectern.dmg"
 cleanup() { rm -rf "$STAGE" "$DMG_RW"; }
 trap cleanup EXIT
 
+# Only a finished image gets the name that the website links to.
+finish() {
+  cp "$DMG" "$STABLE"
+  echo "Wrote $DMG"
+  echo "Wrote $STABLE"
+}
+rm -f "$STABLE"
+if [[ -n "$CONTINUE" && "$IDENTITY" != "-" && -f "$DMG" && -f "$DMG.submission" ]]; then
+  if ! xcrun stapler validate "$DMG" >/dev/null 2>&1; then
+    "$HERE/notarize.sh" --submission "$(<"$DMG.submission")" "$DMG"
+  fi
+  finish
+  exit 0
+fi
+
 ditto "$APP" "$STAGE/Lectern.app"
 ln -s /Applications "$STAGE/Applications"
 
-rm -f "$DMG_RW" "$DMG" "$STABLE"
+rm -f "$DMG_RW" "$DMG" "$DMG.submission"
 hdiutil create -volname "Lectern" -srcfolder "$STAGE" -ov -format UDRW -fs HFS+ "$DMG_RW" >/dev/null
 
 MOUNT="$(mktemp -d)"
@@ -63,6 +93,10 @@ EOF
 sync
 hdiutil detach "$MOUNT" >/dev/null
 hdiutil convert "$DMG_RW" -format UDZO -imagekey zlib-level=9 -o "$DMG" >/dev/null
-cp "$DMG" "$STABLE"
-echo "Wrote $DMG"
-echo "Wrote $STABLE"
+if [[ "$IDENTITY" == "-" ]]; then
+  echo "This disk image is not signed or notarized: LECTERN_SIGN_IDENTITY is not set."
+else
+  codesign --force --sign "$IDENTITY" --timestamp "$DMG"
+  "$HERE/notarize.sh" "$DMG"
+fi
+finish
