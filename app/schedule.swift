@@ -4624,13 +4624,16 @@ private struct CodePage {
     var times: [Bool], days: [Bool]
     var usual: [CourseCode?] = []       // the usual codes that stand where a class does
     var isUnderDays: [Bool]             // a row of a grid with the days over its columns
+    var isDated: [Bool]                 // a day or a date
     var from = 0                        // the first line under the head of the page
+    var isTimesFirst = false, isByName = false, hasTimeEach = false     // see `settle`
 
     init(_ text: [String], _ find: (String) -> [(range: NSRange, code: String)]) {
         let found = text.map(find)
         lines = zip(text, found).map { blanked($0, $1.map(\.range)) }
         times = lines.map { clockSpan(in: $0) != nil }
         days = lines.map { !weekdaySpans($0).isEmpty }
+        isDated = zip(lines, days).map { $1 || has($0, "(?i)" + writtenDate) }
         let heads = columnNames(lines)
         isUnderDays = heads.map { $0.filter { weekdayToken($0) != nil }.count > 1 }
         usual = lines.enumerated().map { i, line in
@@ -4647,6 +4650,14 @@ private struct CodePage {
         }
         let first = times.firstIndex(of: true) ?? lines.count
         from = (lines[..<first].lastIndex { has($0, frameLine) || weekdayHeading($0) != nil } ?? -1) + 1
+        settle()
+    }
+
+    /// What the whole timetable says, once for the numbers that it has now.
+    mutating func settle() {
+        isTimesFirst = areTimesFirst
+        isByName = areNamesFirst
+        hasTimeEach = isTimeUnderEach
     }
 
     func isBlank(_ i: Int) -> Bool { !has(lines[i], #"\w"#) }
@@ -4737,12 +4748,12 @@ extension CodePage {
     }
 
     /// The times stand over their classes, and nothing but a room is under the last one of those.
-    var isTimesFirst: Bool {
+    private var areTimesFirst: Bool {
         guard let time = times.firstIndex(of: true), spots.contains(where: { timeUnder($0) == nil }) else { return false }
         return !lines[...time].indices.contains { hasSpot($0) || usual[$0] != nil }
     }
     /// The classes go by their names, so what stands under a time is its room. "Alex Doe" over the first time only is whose timetable it is.
-    var isByName: Bool {
+    private var areNamesFirst: Bool {
         guard isTimesFirst, let time = times.firstIndex(of: true), (from...max(from, time)).contains(where: isName) else { return false }
         let all = lines.indices.filter { times[$0] }
         return zip(all, all.dropFirst()).allSatisfy { ($0..<$1).contains(where: isName) || $0 + 1 == $1 }
@@ -4816,20 +4827,48 @@ extension CodePage {
         }
     }
 
+    /// The last class has its time on its line or under it. Where it has none, the times could stand over their classes.
+    var endsWithTime: Bool {
+        lines.indices.last(where: isClassLine).map { times[$0...].contains(true) } == true
+    }
+
+    /// Beside usual codes a number is a class with its own title and time, "15-112 Programming" over "TR 2:00", or first on a line like theirs, "15-112 TR 2:00".
+    func isSure(_ spot: Spot) -> Bool {
+        let line = lines[spot.line] as NSString, after = line.substring(from: NSMaxRange(spot.range))
+        /// "DH 2210" behind the number and its time is the room.
+        func isRoomBehind(_ code: CourseCode) -> Bool { !isKnownSubject(subject(of: code.code)) && isBeforeTime(spot) && clockSpan(in: lines[spot.line]).map { $0.range.location < code.range.location } == true }
+        guard let time = timeUnder(spot), !(spot.line...time).contains(where: { i in usual[i].map { i != spot.line || !isRoomBehind($0) } == true }), !isBelowClass(spot), !isUnderName(spot), !has(line.substring(to: spot.range.location), #"\w"#) else { return false }
+        if has(replace(meetingWords, in: scrub(after)), "[A-Za-z]{4}"), !isOnlyPlace(after) { return true }
+        return isBeforeTime(spot) && usual.indices.contains { i in usual[i].map { isBeforeTime(Spot(line: i, range: $0.range, code: $0.code)) } == true }
+    }
+
+    /// Another class stands over it, and no time between them. "DH 2210" is the room of the one before.
+    func isBelowClass(_ spot: Spot) -> Bool {
+        lines[..<spot.line].indices.last { times[$0] || isClassLine($0) }.map { !times[$0] } == true
+    }
+    func isClassLine(_ i: Int) -> Bool { hasClass(i) || usual[i].map { isTitledBehind(Spot(line: i, range: $0.range, code: $0.code)) } == true }
+
+    /// "Calculus" stands right over it. The name of a student does so on every page.
+    func isUnderName(_ spot: Spot) -> Bool {
+        guard let over = lines[..<spot.line].indices.last(where: { !isBlank($0) }), over >= from, isName(over) else { return false }
+        return lines.filter { $0 == lines[over] }.count == 1
+    }
+
     /// The line right over this one has a time.
     func isUnder(_ i: Int, orDays: Bool = false) -> Bool {
         lines[..<i].indices.last { !isBlank($0) }.map { times[$0] || orDays && days[$0] } == true
     }
 
-    /// "CRN 12-345 CHEM 1405" and "9:00 - 9:50 26-100 MATH 1300": behind something else, and right before a class of a subject this knows. "SCI 205" can be the room.
+    /// The number of the registrar, "CRN 12-345", or a room or a section: "01-101 WRIT 1122" and "9:00 - 9:50 26-100 MATH 1300": behind something else, and right before a class of a subject this knows. "SCI 205" can be the room.
     func isBeforeCode(_ spot: Spot) -> Bool {
         let line = lines[spot.line] as NSString, end = NSMaxRange(spot.range)
+        if has(line.substring(to: spot.range.location), #"(?i)\bcrn\W*$"#) { return true }
         guard has(line.substring(to: spot.range.location), #"\w"#), let code = courseCode(in: line.substring(from: end), classes: [:]), subject(of: code.code) != "SCI" else { return false }
         return isKnownSubject(subject(of: code.code)) && !has(line.substring(with: NSRange(location: end, length: code.range.location)), #"\w"#)
     }
 
     /// Three numbers and more, each another one with its own time under it: none of them is the room of the one before.
-    var hasTimeEach: Bool { spots.count > 2 && Set(spots.map(\.code)).count == spots.count && spots.allSatisfy { timeUnder($0) != nil } }
+    var isTimeUnderEach: Bool { spots.count > 2 && Set(spots.map(\.code)).count == spots.count && spots.allSatisfy { timeUnder($0) != nil } }
 
     /// The number names a class with a time, and is not the room of one.
     func isNumberClass(_ spot: Spot) -> Bool {
@@ -4892,8 +4931,8 @@ extension CodePage {
         if isUnderDays[spot.line] { return true }
         // Its own lines go from the class before it to the one behind it.
         let first = spots.last { $0.line < spot.line }.map { $0.line + 1 } ?? 0, last = spots.first { $0.line > spot.line }?.line ?? lines.count
-        return (min(first, spot.line)..<max(last, spot.line + 1)).contains { days[$0] || has(lines[$0], "(?i)" + writtenDate) }
-            || lines[..<spot.line].indices.contains { !times[$0] && (days[$0] || has(lines[$0], "(?i)" + writtenDate)) }
+        return (min(first, spot.line)..<max(last, spot.line + 1)).contains { isDated[$0] }
+            || lines[..<spot.line].indices.contains { !times[$0] && isDated[$0] }
     }
 }
 
@@ -4904,8 +4943,10 @@ private func numberClasses(_ text: [String], _ codes: (String) -> [(range: NSRan
     // "3.00" and "1.50" are numbers of credits, and "9.00 Introduction to Psychology" a class.
     let dates = page.dates.map(\.line)
     page.spots = page.spots.filter { spot in !(has(spot.code, #"\.(?:0+|50)$"#) && !page.isTitled(spot) || couldBeWhen(spot.code) && dates.contains(spot.line) || page.isBeforeCode(spot)) }
+    page.settle()
     var classes = page.spots.filter(page.isNumberClass)
-    guard !classes.isEmpty, !page.hasUsualClass, !page.areRoomsOfNames(classes) else { return [] }
+    guard !classes.isEmpty, !page.areRoomsOfNames(classes) else { return [] }
+    if page.hasUsualClass { return !page.endsWithTime ? [] : Set(classes.filter { page.isSure($0) && (!couldBeWhen($0.code) || page.isNoTime($0)) }.map(\.code)) }
     if classes.allSatisfy({ couldBeWhen($0.code) }) {
         classes = classes.filter(page.isNoTime)
         if classes.allSatisfy({ has($0.code, "[05]$") }), page.spots.contains(where: { page.timeUnder($0) == nil && !page.isUnderTime($0) }) { return [] }
