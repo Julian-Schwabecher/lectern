@@ -311,7 +311,9 @@ def from_the_gpu(box: Box, *how):
     remote.draft(box)
     remote.night(box)
     remote.gpu(box)
-    same(len(sweep(box, *how, "--nightly", folders=("meetings", "caches", "home", "host"), env=remote.ENV)["lectures"]), 1, "lectures")
+    found = sweep(box, *how, "--nightly", folders=("meetings", "caches", "home", "host"), env=remote.ENV)
+    same(len(found["lectures"]), 1, "lectures")
+    expect(any(f.endswith(".fast.json") for f in found["files"]), f"the host's result was not filed, so this shows nothing: {found['files']}")
 
 
 @case("saving", "class-folder-gone-after-a-stop")

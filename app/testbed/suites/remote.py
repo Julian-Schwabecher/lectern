@@ -24,11 +24,11 @@ DONE = ({ONE: "accurate", f"{ONE}.fast": "draft"}, [], 0)
 # What macOS lacks, or must not really do: each writes down that it ran. bin/gpu takes the next jobs off the queue.
 PROGRAMS = {
     "bin/flock": 'echo "flock $1" >> "$HOME/steps"\n: >> "$1"\nshift\nexec "$@"',
-    "bin/nvidia-smi": '[ -s "$HOME/memory" ] || exit 0\nhead -n 1 "$HOME/memory" | tr " " "\\n"\nsed -i "" 1d "$HOME/memory"',
+    "bin/nvidia-smi": '[ -s "$HOME/memory" ] || exit 0\nhead -n 1 "$HOME/memory" | tr " " "\\n"\nsed 1d "$HOME/memory" > "$HOME/memory.new"\nmv "$HOME/memory.new" "$HOME/memory"',
     "bin/sleep": 'echo "sleep $1" >> "$HOME/steps"',
     "FOLDER/venv/bin/python": f'echo "python $*" >> "$HOME/steps"\nexec "{FAKES}/bin/venv-python" "$@"',
     "bin/gpu": f'export HOME="$(cd "$(dirname "$0")/.." && pwd)"\nexport PATH="$HOME/bin:{Path(ffmpeg.exe).parent}:/usr/bin:/bin"\n'
-               'cd\nhead -n "$1" processes > now\nsed -i "" "1,$1d" processes\nsh now',
+               'cd\nhead -n "$1" processes > now\nsed "1,$1d" processes > later\nmv later processes\nsh now',
 }
 
 
