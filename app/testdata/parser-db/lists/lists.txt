@@ -285,12 +285,13 @@ BIOL 3 Cells
 Tue 14:00
 -----
 M 10:00 MATH101
+T 14:00 BIOL3
 =====
 MATH 101 Calculus, online
 BIOL 3 Cells
 Tue 14:00 - 15:00 Hall 110
 -----
--
+T 14:00-15:00 BIOL3 @ Hall 110
 =====
 MATH 101 Calculus I
 Winter 2027, 3 credits
@@ -1090,6 +1091,7 @@ MWF 10:00 AM - 10:50 AM
 TR 11:00 AM - 12:20 PM
 -----
 MWF 10:00-10:50 ACCT215
+TR 11:00-12:20 15-112
 =====
 ACCT 215 Financial Accounting
 MWF 10:00 AM - 10:50 AM
@@ -1104,6 +1106,7 @@ MWF 10:00 AM - 10:50 AM
 TR 11:00 AM - 12:20 PM
 -----
 MWF 10:00-10:50 ACCT215
+TR 11:00-12:20 18.06
 =====
 ACCT 215 Financial Accounting
 MWF 10:00 AM - 10:50 AM
@@ -1143,7 +1146,7 @@ BILD 1 The Cell
 MWF 9:00 AM - 9:50 AM
 PCYNH 109
 -----
--
+MWF 9:00-9:50 BILD1 @ PCYNH 109
 =====
 Day	Time	Room	Class
 Mon	9:00-9:50	SCI 205	MATH 101
@@ -5033,6 +5036,7 @@ TR 11:00 AM - 12:15 PM
 CS 110 Programming
 MW 2:00 PM - 3:15 PM
 -----
+MWF 9:00-9:50 MATH1A
 MW 14:00-15:15 CS110
 TR 11:00-12:15 CHEM101
 =====
@@ -7231,6 +7235,8 @@ MWF 1:00PM - 1:50PM
 BH 235B
 -----
 MWF 9:00-9:50 MATH120
+TR 9:30-10:50 15-122 @ DH 2210
+MWF 13:00-13:50 79-101 @ BH 235B
 =====
 ## lecture list with a lab in a course the reader can't read
 BIOL 1106
@@ -7356,7 +7362,10 @@ TR 3:30 PM - 5:00 PM
 MW 11:00 AM - 12:30 PM
 4-158
 -----
-TR 15:30-17:00 CMS100
+TR 13:00-14:30 18.01 @ ?
+MW 14:30-16:00 6.1010 @ ?
+TR 15:30-17:00 CMS100 @ ?
+MW 11:00-12:30 21M.301 @ ?
 =====
 ## A term over the list, and a total under it
 Fall 2026
@@ -20175,3 +20184,3279 @@ MW 8:00-9:15 THTR182 @ LIB 234
 TR 11:00-12:15 HPE368 @ TECH 244
 F 13:00-14:50 ENGL296 @ HUMN 289
 MW 9:30-10:45 PSYC137 @ GYM 328
+=====
+## one digit: a class card from the student portal (UC Berkeley)
+MATH 1A
+Calculus
+LEC 001
+MoWeFr 9:00AM - 9:59AM
+Wheeler 150
+4 Units
+CHEM 1A
+General Chemistry
+LEC 002
+TuTh 11:00AM - 12:29PM
+Pimentel 1
+3 Units
+-----
+MWF 9:00-9:59 MATH1A @ Wheeler 150
+TR 11:00-12:29 CHEM1A @ ?
+=====
+## one digit: a lecture and its discussion, each on one line (UC Berkeley)
+MATH 1A 001 - LEC 001 MWF 10:00A-10:59A Dwinelle 155
+MATH 1A 104 - DIS 104 TuTh 2:00P-3:29P Evans 71
+PHYSICS 7A 002 - LEC 002 TuTh 8:00A-9:29A Physics Building 1
+-----
+MWF 10:00-10:59 MATH1A @ Dwinelle 155
+TR 14:00-15:29 MATH1A @ ?
+TR 8:00-9:29 PHYSICS7A @ ?
+=====
+## one digit: a lab course with L beside its lecture (UC Berkeley)
+CHEM 1A
+General Chemistry
+LEC 001
+MoWeFr 8:00AM - 8:59AM
+Pimentel 1
+CHEM 1AL
+General Chemistry Laboratory
+LAB 112
+Tu 2:00PM - 4:59PM
+Latimer 105A
+-----
+MWF 8:00-8:59 CHEM1A @ ?
+=====
+## one digit: offerings of a department as a table with tabs
+Course	Title	Days/Time	Location	Instructor	CCN
+MATH 1A 001 LEC	Calculus	TuTh 09:30AM - 10:59AM	Wheeler 150	Dana Imani	32418
+MATH 1B 002 LEC	Calculus	MoWeFr 02:00PM - 02:59PM	Dwinelle 155	Lee Moreau	32429
+-----
+TR 9:30-10:59 MATH1A @ Wheeler 150
+MWF 14:00-14:59 MATH1B @ Dwinelle 155
+=====
+## one digit: the PeopleSoft list of a student (UC Santa Cruz, Stanford)
+MATH 3 - Precalculus
+Status	Units	Grading	Grade	Deadlines
+Enrolled
+5.00
+Letter Grade
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+12375
+01
+Lecture
+MoWeFr 10:40AM - 11:45AM
+Classroom Unit 2
+Robin Ortega
+09/21/2026 - 12/04/2026
+PHIL 1 - Introduction to Philosophy
+Status	Units	Grading	Grade	Deadlines
+Enrolled
+5.00
+Letter Grade
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+12958
+01
+Lecture
+TuTh 1:30PM - 3:05PM
+Media Theater M110
+Kim Hale
+09/21/2026 - 12/04/2026
+-----
+MWF 10:40-11:45 MATH3 @ ?
+TR 13:30-15:05 PHIL1 @ ?
+=====
+## one digit: a class search result, field by field (UC Santa Cruz)
+MATH 3 - 01   Precalculus
+Class Number: 12375
+Instructor:
+Ortega, Robin L.
+Location:
+LEC: Classroom Unit 002
+Day and Time:
+MWF 10:40AM-11:45AM
+Credits: 5 Units
+-----
+MWF 10:40-11:45 MATH3 @ ?
+=====
+## one digit: a calendar file of a planner (UC Irvine)
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:MATH 2A Lec
+DESCRIPTION:CALCULUS I\nTaught by VARGA\, L.
+LOCATION:PSLH 120
+DTSTART;TZID=America/Toronto:20260914T160000
+DTEND;TZID=America/Toronto:20260914T165000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;UNTIL=20261205T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:MATH 2A Dis
+DESCRIPTION:CALCULUS I\nTaught by OKAFOR\, N.
+LOCATION:DBH 1240
+DTSTART;TZID=America/Toronto:20260915T110000
+DTEND;TZID=America/Toronto:20260915T115000
+RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261205T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:3
+SUMMARY:MATH 2A Final Exam
+DTSTART;TZID=America/Toronto:20261207T133000
+DTEND;TZID=America/Toronto:20261207T153000
+END:VEVENT
+END:VCALENDAR
+-----
+MWF 16:00-16:50 MATH2A @ PSLH 120
+T 11:00-11:50 MATH2A @ DBH 1240
+=====
+## one digit: a study list with tabs, sections called Lec 1 and Dis 1A (UCLA)
+Class	Section	Days	Time	Location	Units
+PHYSICS 1A	Lec 2	MWF	11am-11:50am	Knudsen Hall 1210B	5.0
+PHYSICS 1A	Dis 2C	R	1pm-1:50pm	Knudsen Hall 1240	0.0
+LIFESCI 7A	Lec 1	TR	2pm-3:15pm	La Kretz Hall 110	5.0
+-----
+MWF 11:00-11:50 PHYSICS1A @ ?
+R 13:00-13:50 PHYSICS1A @ ?
+TR 14:00-15:15 LIFESCI7A @ ?
+=====
+## one digit: section and number of the registrar behind the code (UC Davis)
+MAT 2A-1 51342 MWF 4:10-5:00P WELLMAN 118 Robin Fairley
+CHE 2A-3 52283 TR 10:30-11:50A ROCK 194 Alex Moreau
+-----
+MWF 16:10-17:00 MAT2A @ WELLMAN 118
+TR 10:30-11:50 CHE2A @ ROCK 194
+=====
+## one digit: building and room in two columns, LE and DI for the kinds (UC San Diego)
+Subject Course	Title	Section Code	Type	Days	Time	BLDG	Room	Units
+MATH 4C	Precalculus	A00	LE	MWF	1:00p-1:50p	CENTR	117	4.00
+CHEM 6A	General Chemistry I	B00	LE	TuTh	9:30a-10:50a	YORK	2722	4.00
+-----
+MWF 13:00-13:50 MATH4C @ ?
+TR 9:30-10:50 CHEM6A @ ?
+=====
+## one digit: a class with no letter, and no other word for the room (Stanford)
+CS 7 | Class # 5318 | Section 01 | LEC
+09/21/2026 - 12/04/2026 Tue, Thu 1:30 PM - 2:50 PM at Hewlett 200
+PHIL 1 | Class # 7246 | Section 01 | LEC
+09/21/2026 - 12/04/2026 Mon, Wed, Fri 9:30 AM - 10:20 AM at STLC114
+-----
+TR 13:30-14:50 CS7 @ Hewlett 200
+MWF 9:30-10:20 PHIL1 @ ?
+=====
+## one digit: section in the middle of its own long code, room only a number (Foothill College)
+MATH 1A
+CALCULUS
+5 units
+Section: 
+MATH-001A-03
+Course Number (CRN): 
+31207
+Dates: 
+9/21/2026 - 12/11/2026
+Type
+Room
+Day & Time
+Instructor
+Lecture
+4612
+TTh 10:00 AM-12:15 PM
+SOMERS, PAT
+-----
+TR 10:00-12:15 MATH1A @ ?
+=====
+## one digit: a student's schedule with the section behind a dot (De Anza College)
+CRN	Course	Title	Units	Days	Time	Room	Instructor
+27318	MATH 1A.05	Calculus	5.00	MTWR	8:30 am - 9:20 am	S 55	Varley, Robin
+27359	EWRT 1A.12	Composition and Reading	5.00	TR	10:30 am - 12:20 pm	L 41	Ames, Lee
+27664	CIS 3	Business Information Systems	4.50	MW	1:30 pm - 3:20 pm	ATC 203	Imani, Dana
+-----
+MTWR 8:30-9:20 MATH1A @ ?
+TR 10:30-12:20 EWRT1A @ ?
+MW 13:30-15:20 CIS3 @ ATC 203
+=====
+## one digit: the section behind a dash (De Anza College)
+MATH-1A-05 Calculus
+TTh 8:30 AM - 10:45 AM
+S 55
+CHEM-1A-02 General Chemistry
+MW 11:30 AM - 12:45 PM
+SC2208
+-----
+TR 8:30-10:45 MATH1A @ ?
+MW 11:30-12:45 CHEM1A @ ?
+=====
+## one digit: a college's mail with sentences around the list
+Hi Sam, here is what I got for fall:
+Math 1A - MWF 9:30-10:20 am, room S 34
+Chem 1A - TTh 11:30 am - 12:45 pm, room SC 1102
+See you on Monday!
+-----
+MWF 9:30-10:20 MATH1A @ ?
+TR 11:30-12:45 CHEM1A @ SC 1102
+=====
+## one digit: under headings for the days
+Monday
+9:00 AM - 9:50 AM MATH 1A Hall 1130
+1:00 PM - 1:50 PM HIST 4 Hall 205
+Tuesday
+11:00 AM - 12:15 PM CS 2 Tech 144
+Wednesday
+9:00 AM - 9:50 AM MATH 1A Hall 1130
+-----
+MW 9:00-9:50 MATH1A @ Hall 1130
+M 13:00-13:50 HIST4 @ Hall 205
+T 11:00-12:15 CS2 @ Tech 144
+=====
+## one digit: a day of a calendar, each field on its own line
+Monday
+MATH 1A Lecture
+9:00 AM - 9:50 AM
+Wheeler 150
+ENGLISH 1B
+11:00 AM - 11:50 AM
+Dwinelle 88
+Tuesday
+HISTORY 7B Lecture
+2:00 PM - 3:20 PM
+Wheeler 150
+-----
+M 9:00-9:50 MATH1A @ Wheeler 150
+M 11:00-11:50 ENGLISH1B @ Dwinelle 88
+T 14:00-15:20 HISTORY7B @ Wheeler 150
+=====
+## one digit: a table with commas
+Course,Section,Days,Start Time,End Time,Room
+MATH 1A,001,MWF,9:00 AM,9:50 AM,Wheeler 150
+CHEM 1A,002,TR,11:00 AM,12:15 PM,Pimentel 1
+CS 5,003,MW,2:00 PM,3:15 PM,Soda 306
+-----
+MWF 9:00-9:50 MATH1A @ Wheeler 150
+TR 11:00-12:15 CHEM1A @ ?
+MW 14:00-15:15 CS5 @ Soda 306
+=====
+## one digit: subject and number in two columns
+Subject	Number	Section	Days	Time	Room
+MATH	1A	001	MWF	9:00 AM - 9:50 AM	Hall 1130
+CHEM	3B	002	TR	11:00 AM - 12:15 PM	Hall 205
+-----
+MWF 9:00-9:50 MATH1A @ Hall 1130
+TR 11:00-12:15 CHEM3B @ Hall 205
+=====
+## one digit: a calendar file with a code that is only a digit
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:COSC 1 Lecture
+LOCATION:Moore Hall 100
+DTSTART;TZID=America/Toronto:20260915T101000
+DTEND;TZID=America/Toronto:20260915T120000
+RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261118T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+TR 10:10-12:00 COSC1 @ Moore Hall 100
+=====
+## one digit: codes with one and with three digits in one list
+MATH 1B Calculus
+MWF 10:00 AM - 10:50 AM
+Hall 1130
+STAT 134 Probability
+TR 9:30 AM - 10:45 AM
+Hall 205
+PHIL 2 Individual Morality
+MW 2:00 PM - 3:15 PM
+Hall 210
+-----
+MWF 10:00-10:50 MATH1B @ Hall 1130
+TR 9:30-10:45 STAT134 @ Hall 205
+MW 14:00-15:15 PHIL2 @ Hall 210
+=====
+## one digit: days and hours first, the class under them
+MWF 9:00 AM - 9:50 AM
+MATH 1A
+Hall 1130
+TR 11:00 AM - 12:15 PM
+CHEM 1A
+Hall 205
+-----
+MWF 9:00-9:50 MATH1A @ Hall 1130
+TR 11:00-12:15 CHEM1A @ Hall 205
+=====
+## one digit: words with a number that are no class, around the classes
+Fall Quarter 2026
+Week 1
+Enrolled: 2 classes, 9 units
+MATH 1A Lec 1 MWF 9:00 AM - 9:50 AM Hall 1130
+Unit 4
+CHEM 1A Lec 2 TR 11:00 AM - 12:15 PM Hall 205
+Unit 5
+Page 1
+-----
+MWF 9:00-9:50 MATH1A @ Hall 1130
+TR 11:00-12:15 CHEM1A @ Hall 205
+=====
+## one digit: rooms with one digit under classes with three
+MATH 151 Calculus
+MWF 9:00 AM - 9:50 AM
+Pimentel 1
+CS 110 Programming
+TR 11:00 AM - 12:15 PM
+Room 2
+ENGL 101 Composition
+MW 2:00 PM - 3:15 PM
+Hall 3
+-----
+MWF 9:00-9:50 MATH151 @ ?
+TR 11:00-12:15 CS110 @ ?
+MW 14:00-15:15 ENGL101 @ ?
+=====
+## one digit: lecture and discussion with their rooms, a title under each code (UCLA)
+MATH 3A
+Calculus for Life Sciences Students
+Lec 1
+MWF 8:00am-8:50am
+Haines Hall 39
+CHEM 14A
+Atomic and Molecular Structure
+Lec 2
+TR 9:30am-10:45am
+Young Hall 50
+-----
+MWF 8:00-8:50 MATH3A @ ?
+TR 9:30-10:45 CHEM14A @ ?
+=====
+## one digit: a class with a letter and its lab with the letter L in a table
+Course	Component	Days	Time	Room
+CHEM 1A	LEC	MWF	8:00 AM - 8:50 AM	Hall 120
+CHEM 1AL	LAB	T	2:00 PM - 4:50 PM	Latimer 105
+BIO 1B	LEC	TR	9:30 AM - 10:45 AM	Hall 2050
+-----
+MWF 8:00-8:50 CHEM1A @ Hall 120
+TR 9:30-10:45 BIO1B @ Hall 2050
+=====
+## one digit: a list of the codes and units over the timetable, all with one digit
+CS 1 Introduction to Computer Science 5 units
+Tue, Thu 10:10 AM - 11:50 AM
+Moore Hall 100
+MATH 3 Introduction to Calculus 5 units
+Mon, Wed, Fri 11:30 AM - 12:35 PM
+Kemeny 105
+WRIT 5 Expository Writing 5 units
+Mon, Wed, Fri 8:50 AM - 9:55 AM
+Reed 103
+-----
+TR 10:10-11:50 CS1 @ ?
+MWF 11:30-12:35 MATH3 @ Kemeny 105
+MWF 8:50-9:55 WRIT5 @ Reed 103
+=====
+## one digit: words written out, one class per line in a chat
+Math 1B mon wed fri 10am-11am Hall 1130
+Chem 1A tue thu 11am-12:15pm Hall 205
+Econ 1 mon wed 2pm-3:15pm Hall 120
+-----
+MWF 10:00-11:00 MATH1B @ Hall 1130
+TR 11:00-12:15 CHEM1A @ Hall 205
+MW 14:00-15:15 ECON1 @ Hall 120
+=====
+## one digit: the same number with two letters behind it, honours and lecture
+MATH 1AH Calculus Honors
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+PHYS 4A Physics for Scientists
+TR 11:00 AM - 12:15 PM
+Hall 205
+-----
+MWF 9:00-9:50 MATH1AH @ Hall 1130
+TR 11:00-12:15 PHYS4A @ Hall 205
+=====
+## one digit: a class without hours between two others
+MATH 1A Calculus
+MWF 9:00 AM - 9:50 AM
+Hall 1130
+HIST 4 Western Civilization
+Online
+CHEM 1A General Chemistry
+TR 11:00 AM - 12:15 PM
+Hall 205
+-----
+MWF 9:00-9:50 MATH1A @ Hall 1130
+TR 11:00-12:15 CHEM1A @ Hall 205
+=====
+## one digit: the PeopleSoft list with a section for each kind (UC Berkeley)
+MATH 1A - CALCULUS
+Status	Units	Grading
+Enrolled
+4.00
+Graded
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+32418
+001
+Lecture
+MoWeFr 10:00AM - 10:59AM
+Wheeler 150
+Dana Imani
+08/26/2026 - 12/11/2026
+32433
+104
+Discussion
+TuTh 2:00PM - 3:29PM
+Evans 71
+Lee Moreau
+08/26/2026 - 12/11/2026
+-----
+MWF 10:00-10:59 MATH1A @ Wheeler 150
+TR 14:00-15:29 MATH1A @ Evans 71
+=====
+## MATH 1A in Room 1A
+MATH 1A
+MWF 9:00 AM - 9:50 AM
+Room 1A
+CHEM 1B
+TR 11:00 AM - 12:15 PM
+Hall 1B
+-----
+MWF 9:00-9:50 MATH1A @ ?
+TR 11:00-12:15 CHEM1B @ ?
+=====
+## MATH 1A, section 1A
+MATH 1A Section 1A MWF 9:00 AM - 9:50 AM SCI 205
+-----
+MWF 9:00-9:50 MATH1A @ SCI 205
+=====
+## Codes with one digit and titles, rooms on their own line
+MATH 1A Calculus
+MWF 10:00 AM - 10:50 AM
+Wheeler 150
+CHEM 1AL General Chemistry
+TR 2:00 PM - 3:15 PM
+Marlow 1
+PHYS 7B Physics
+MW 4:00 PM - 5:15 PM
+Harmon 4
+-----
+MWF 10:00-10:50 MATH1A @ Wheeler 150
+TR 14:00-15:15 CHEM1AL @ ?
+MW 16:00-17:15 PHYS7B @ ?
+=====
+## One digit without a letter
+MATH 1 Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205
+ECON 2 Macroeconomics
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1 @ SCI 205
+TR 11:00-12:15 ECON2 @ TECH 144
+=====
+## One digit in one piece
+MATH1A MWF 9:00-9:50 SCI 205
+CHEM3B TR 11:00-12:15 TECH 144
+-----
+MWF 9:00-9:50 MATH1A @ SCI 205
+TR 11:00-12:15 CHEM3B @ TECH 144
+=====
+## A mix of usual codes and one digit, one line each
+MATH 1B MWF 9:00 AM - 9:50 AM SCI 205
+HIST 105 TR 11:00 AM - 12:15 PM HUM 130
+CS 61A MWF 2:00 PM - 2:50 PM Wheeler 150
+-----
+MWF 9:00-9:50 MATH1B @ SCI 205
+TR 11:00-12:15 HIST105 @ HUM 130
+MWF 14:00-14:50 CS61A @ Wheeler 150
+=====
+## A class with one digit has no time
+MATH 1A Calculus
+MWF 9:00 AM - 9:50 AM
+SCI 205
+CHEM 3A Organic Chemistry
+Online
+ENGL 101 Composition
+TR 11:00 AM - 12:15 PM
+HUM 130
+-----
+MWF 9:00-9:50 MATH1A @ SCI 205
+TR 11:00-12:15 ENGL101 @ HUM 130
+=====
+## The lab of a class with one digit is left out
+CHEM 1A General Chemistry
+Lecture
+MWF 9:00 AM - 9:50 AM
+Marlow 1
+Lab
+T 2:00 PM - 4:50 PM
+Corbin 105
+MATH 1B Calculus
+Lecture
+TR 11:00 AM - 12:15 PM
+Tilden 10
+-----
+MWF 9:00-9:50 CHEM1A @ ?
+TR 11:00-12:15 MATH1B @ Tilden 10
+=====
+## Times first, codes with one digit
+9:00 AM - 9:50 AM MWF
+MATH 1A Calculus
+SCI 205
+11:00 AM - 12:15 PM TR
+PHYS 4A Mechanics
+SCI 5
+-----
+MWF 9:00-9:50 MATH1A @ SCI 205
+TR 11:00-12:15 PHYS4A @ ?
+=====
+## Days as headings, one digit
+Monday
+MATH 1A
+9:00 AM - 9:50 AM
+SCI 205
+Tuesday
+CHEM 1B
+11:00 AM - 12:15 PM
+TECH 144
+-----
+M 9:00-9:50 MATH1A @ SCI 205
+T 11:00-12:15 CHEM1B @ TECH 144
+=====
+## Commas and quotes, one digit
+"Course","Credits","Days","Start Time","End Time","Room"
+"MATH 1A","4.0","MWF","9:00 AM","9:50 AM","SCI 205"
+"ENGL 1B","3.0","TR","11:00 AM","12:15 PM","HUM 130"
+-----
+MWF 9:00-9:50 MATH1A @ SCI 205
+TR 11:00-12:15 ENGL1B @ HUM 130
+=====
+## Day first with one digit and a title that ends in one
+Mon 9:00-9:50 MATH 1 Calculus 1 Room 1
+Tue 9:00-9:50 PHYS 2 Physics 2 Room 2
+-----
+M 9:00-9:50 MATH1 @ ?
+T 9:00-9:50 PHYS2 @ ?
+=====
+## MATH 1 at one o'clock
+MATH 1 MWF 1:00 PM - 1:50 PM Hall 1
+PHYS 1 TR 1 PM - 2 PM Hall 2
+-----
+MWF 13:00-13:50 MATH1 @ ?
+TR 13:00-14:00 PHYS1 @ ?
+=====
+## A single class with one digit and nothing else
+PHYS 4A
+TR 6:00 PM - 7:15 PM
+-----
+TR 18:00-19:15 PHYS4A
+=====
+## Berkeley, long subjects, rooms by name
+PHYSICS 7A - Physics for Scientists
+Lecture 001
+MWF 9:00 am - 9:59 am
+Pimentel 1
+COMPSCI 61A - Structure of Computer Programs
+Lecture 001
+MWF 10:00 am - 10:59 am
+Wheeler 150
+ENGLISH 1B
+Lecture 002
+TR 11:00 am - 12:29 pm
+Dwinelle 88
+-----
+MWF 9:00-9:59 PHYSICS7A @ ?
+MWF 10:00-10:59 COMPSCI61A @ Wheeler 150
+TR 11:00-12:29 ENGLISH1B @ Dwinelle 88
+=====
+## A single class with one digit
+MATH 1A MWF 9:00 AM - 9:50 AM
+-----
+MWF 9:00-9:50 MATH1A
+=====
+## Math 1A in small letters
+Math 1A
+MWF 9:00 AM - 9:50 AM
+Chem 1AL
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH1A
+TR 11:00-12:15 CHEM1AL
+=====
+## Dartmouth: one digit without a letter, one of them unusual
+MATH 3
+MWF 10:10 AM - 11:15 AM
+Kemeny 008
+WRIT 5
+TR 2:25 PM - 4:15 PM
+Reed 104
+ENGS 3
+MWF 12:50 PM - 1:55 PM
+Cummings 200
+-----
+MWF 10:10-11:15 MATH3 @ ?
+TR 14:25-16:15 WRIT5 @ Reed 104
+MWF 12:50-13:55 ENGS3 @ Cummings 200
+=====
+## Unusual subjects only, two of them
+PWR 1
+TTh 9:00 AM - 10:20 AM
+ESF 7
+MWF 1:30 PM - 2:20 PM
+-----
+TR 9:00-10:20 PWR1
+MWF 13:30-14:20 ESF7
+=====
+## A saved week
+Monday 09:00 MATH 1A LEC Hall 1130
+Monday 11:00 CHEM 3 LEC
+Wednesday 09:00 MATH 1A LEC Hall 1130
+-----
+MW 9:00 MATH1A @ Hall 1130
+M 11:00 CHEM3
+=====
+## Rooms called like subjects under each time of classes by name
+Calculus
+MWF 9:00 AM - 9:50 AM
+CHEM 5
+World History
+TR 11:00 AM - 12:15 PM
+MATH 2
+-----
+-
+=====
+## Hours behind a subject by its name
+MATH 9 - 9:50 AM MWF
+CHEM 1-2 PM TR
+-----
+-
+=====
+## A calendar with one digit
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+SUMMARY:MATH 1A Lecture
+LOCATION:Evans 10
+DTSTART;TZID=America/Toronto:20260914T090000
+DTEND;TZID=America/Toronto:20260914T095000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:CHEM 1AL Laboratory
+DTSTART;TZID=America/Toronto:20260915T140000
+DTEND;TZID=America/Toronto:20260915T165000
+RRULE:FREQ=WEEKLY
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:WEEK 1
+DTSTART;TZID=America/Toronto:20260914T080000
+DTEND;TZID=America/Toronto:20260914T083000
+END:VEVENT
+END:VCALENDAR
+-----
+MWF 9:00-9:50 MATH1A @ Evans 10
+=====
+## Google's table with one digit
+Subject,Start Date,Start Time,End Date,End Time,Location
+MATH 1A Lecture,09/14/2026,9:00 AM,09/14/2026,9:50 AM,Evans 10
+CHEM 3A Lecture,09/15/2026,11:00 AM,09/15/2026,12:15 PM,Pimentel 1
+-----
+M 9:00-9:50 MATH1A @ Evans 10
+T 11:00-12:15 CHEM3A @ ?
+=====
+## A lab, a discussion and a tutorial of one digit
+CHEM 1A LEC MWF 9:00-9:50
+CHEM 1A LAB T 14:00-16:50
+MATH 1B LEC TR 11:00-12:15
+MATH 1B TUT F 10:00-10:50
+-----
+MWF 9:00-9:50 CHEM1A
+TR 11:00-12:15 MATH1B
+=====
+## PeopleSoft with one digit
+MATH 1A - Calculus
+Status	Units	Grading
+Enrolled	4.00	Graded
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+1234	001	Lecture	MoWeFr 9:00AM - 9:50AM	Evans 10	Jane Smith	08/24/2026 - 12/11/2026
+CHEM 3A - Organic Chemistry
+Status	Units	Grading
+Enrolled	3.00	Graded
+Class Nbr	Section	Component	Days & Times	Room	Instructor	Start/End Date
+1240	001	Lecture	TuTh 11:00AM - 12:15PM	Pimentel 1	Lee Park	08/24/2026 - 12/11/2026
+-----
+MWF 9:00-9:50 MATH1A @ Evans 10
+TR 11:00-12:15 CHEM3A @ ?
+=====
+## WEEK 1, UNIT 2 and LEC 1 between classes with one digit
+WEEK 1
+MATH 1A
+LEC 1
+MWF 9:00 AM - 9:50 AM
+UNIT 2
+CHEM 1B
+LEC 2
+TR 11:00 AM - 12:15 PM
+HALL 1A
+-----
+MWF 9:00-9:50 MATH1A
+TR 11:00-12:15 CHEM1B @ ?
+=====
+## a dot: a calendar file of a student planner, titles like "18.06 lec" (MIT)
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:18.06 lec
+LOCATION:26-100
+DTSTART;TZID=America/Toronto:20260914T110000
+DTEND;TZID=America/Toronto:20260914T120000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;UNTIL=20261210T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:18.06 rec
+LOCATION:2-131
+DTSTART;TZID=America/Toronto:20260915T100000
+DTEND;TZID=America/Toronto:20260915T110000
+RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261210T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:3
+SUMMARY:21M.301 lec
+LOCATION:4-162
+DTSTART;TZID=America/Toronto:20260914T140000
+DTEND;TZID=America/Toronto:20260914T153000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261210T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:4
+SUMMARY:21M.301 lab
+LOCATION:4-270
+DTSTART;TZID=America/Toronto:20260918T140000
+DTEND;TZID=America/Toronto:20260918T150000
+RRULE:FREQ=WEEKLY;BYDAY=FR;UNTIL=20261210T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+MWF 11:00-12:00 18.06 @ 26-100
+T 10:00-11:00 18.06 @ 2-131
+MW 14:00-15:30 21M.301 @ 4-162
+=====
+## a dot: an event of a calendar with the title behind the code (MIT)
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:6.S081 Operating System Engineering
+LOCATION:54-100
+DTSTART;TZID=America/Toronto:20260914T130000
+DTEND;TZID=America/Toronto:20260914T143000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261210T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+MW 13:00-14:30 6.S081 @ 54-100
+=====
+## a dot: the events of a week under their days, en dashes in the hours
+Monday
+18.06 lec
+11:00 AM – 12:00 PM
+26-100
+21M.301 lec
+2:00 PM – 3:30 PM
+4-162
+Tuesday
+18.06 rec
+10:00 AM – 11:00 AM
+2-131
+-----
+M 11:00-12:00 18.06 @ ?
+M 14:00-15:30 21M.301 @ ?
+T 10:00-11:00 18.06 @ ?
+=====
+## a dot: the title behind the code, the hours in full under it
+18.06 Linear Algebra
+MWF 11:00 AM - 12:00 PM
+Room 26-100
+6.S081 Operating System Engineering
+MW 1:00 PM - 2:30 PM
+Room 54-100
+21M.301 Harmony and Counterpoint I
+TR 11:00 AM - 12:30 PM
+Room 4-162
+-----
+MWF 11:00-12:00 18.06 @ ?
+MW 13:00-14:30 6.S081 @ ?
+TR 11:00-12:30 21M.301 @ ?
+=====
+## a dot: the title under the code
+18.06
+Linear Algebra
+MWF 11:00 AM - 12:00 PM
+26-100
+8.01
+Physics I
+TR 9:30 AM - 11:00 AM
+26-152
+-----
+MWF 11:00-12:00 18.06 @ ?
+TR 9:30-11:00 8.01 @ ?
+=====
+## a dot: codes that would be a time of the day too
+8.01 Physics I
+MW 9:30 AM - 11:00 AM
+26-152
+7.012 Introductory Biology
+MWF 1:00 PM - 2:00 PM
+26-100
+9.00 Introduction to Psychological Science
+TR 11:00 AM - 12:30 PM
+10-250
+14.01 Principles of Microeconomics
+F 3:00 PM - 4:00 PM
+4-370
+-----
+MW 9:30-11:00 8.01 @ ?
+MWF 13:00-14:00 7.012 @ ?
+TR 11:00-12:30 9.00 @ ?
+F 15:00-16:00 14.01 @ ?
+=====
+## a dot: a table with commas
+Subject,Title,Days,Start,End,Room
+18.06,Linear Algebra,MWF,11:00 AM,12:00 PM,26-100
+6.1010,Fundamentals of Programming,MW,2:00 PM,3:00 PM,4-163
+21M.301,Harmony and Counterpoint I,TR,11:00 AM,12:30 PM,4-162
+-----
+MWF 11:00-12:00 18.06 @ ?
+MW 14:00-15:00 6.1010 @ ?
+TR 11:00-12:30 21M.301 @ ?
+=====
+## a dot: a calendar as a table with commas
+Subject,Start Date,Start Time,End Date,End Time,Location
+18.06 Lecture,09/14/2026,11:00 AM,09/14/2026,12:00 PM,26-100
+18.06 Recitation,09/15/2026,10:00 AM,09/15/2026,11:00 AM,2-131
+6.S081 Lecture,09/16/2026,1:00 PM,09/16/2026,2:30 PM,54-100
+-----
+M 11:00-12:00 18.06 @ 26-100
+T 10:00-11:00 18.06 @ 2-131
+W 13:00-14:30 6.S081 @ 54-100
+=====
+## a dot: a table with a column for the sections L01 and R02
+Subject	Section	Days	Time	Room	Units
+18.06	L01	MWF	11:00 AM - 12:00 PM	26-100	12
+18.06	R02	T	10:00 AM - 11:00 AM	2-131	0
+21G.101	L02	MTRF	12:00 PM - 1:00 PM	16-672	12
+-----
+MWF 11:00-12:00 18.06 @ ?
+T 10:00-11:00 18.06 @ ?
+MTRF 12:00-13:00 21G.101 @ ?
+=====
+## a dot: a chat
+my fall so far:
+18.06 MWF 11am-12pm in 26-100
+8.02 TR 9:30am-11am in 26-152
+21M.301 MW 2pm-3:30pm in 4-162
+-----
+MWF 11:00-12:00 18.06 @ ?
+TR 9:30-11:00 8.02 @ ?
+MW 14:00-15:30 21M.301 @ ?
+=====
+## a dot: under headings for the days, the hours first
+Monday
+9:30-11:00 8.02 26-152
+11:00-12:00 18.06 54-100
+Wednesday
+9:30-11:00 8.02 26-152
+11:00-12:00 18.06 54-100
+-----
+MW 9:30-11:00 8.02 @ ?
+MW 11:00-12:00 18.06 @ ?
+=====
+## a dot: hours with a dot under a code with a dot
+18.06 Linear Algebra
+Mon, Wed 9.30am - 11.00am
+26-100
+18.03 Differential Equations
+Tue, Thu 1.00pm - 2.30pm
+10-250
+-----
+MW 9:30-11:00 18.06 @ ?
+TR 13:00-14:30 18.03 @ ?
+=====
+## a dot: no hours, only units and what must come before
+18.06 Linear Algebra
+Prereq: Calculus II (GIR)
+Units: 4-0-8
+Credit cannot also be received for 6.C06, 18.700, 18.C06
+Lecture: TBA
+-----
+-
+=====
+## a dot: rooms with a letter in front (MIT)
+15.390 New Enterprises
+TR 1:00 PM - 2:30 PM
+E51-315
+6.1010 Fundamentals of Programming
+MW 2:00 PM - 3:00 PM
+32-123
+-----
+TR 13:00-14:30 15.390 @ ?
+MW 14:00-15:00 6.1010 @ ?
+=====
+## a dot: a mail to a friend, all of a class in brackets
+Hey, my classes this term are
+- 18.06 (Mon/Wed/Fri 11:00 AM - 12:00 PM, room 26-100)
+- 6.S081 (Mon/Wed 1:00 PM - 2:30 PM, room 54-100)
+Lunch on Tuesday?
+-----
+MWF 11:00-12:00 18.06 @ ?
+MW 13:00-14:30 6.S081 @ ?
+=====
+## a dot: hours in 24 hours, class and room behind them
+Monday
+11:00 - 12:00 18.06 Lecture 26-100
+14:00 - 15:30 21M.301 Lecture 4-162
+Tuesday
+10:00 - 11:00 18.06 Recitation 2-131
+-----
+M 11:00-12:00 18.06 @ ?
+M 14:00-15:30 21M.301 @ ?
+T 10:00-11:00 18.06 @ ?
+=====
+## a dot: units and dates with a dot around the classes
+Fall 2026, 09.09.2026 - 10.12.2026
+18.06 Linear Algebra 12.0 units
+MWF 11:00 AM - 12:00 PM
+26-100
+8.02 Physics II 12.0 units
+TR 9:30 AM - 11:00 AM
+26-152
+Total: 24.0 units, GPA 4.75
+-----
+MWF 11:00-12:00 18.06 @ ?
+TR 9:30-11:00 8.02 @ ?
+=====
+## a dot: a class that is said to be the same as another
+18.062 Mathematics for Computer Science
+(Same subject as 6.1200)
+TR 2:30 PM - 4:00 PM
+26-100
+18.701 Algebra I
+MWF 11:00 AM - 12:00 PM
+4-370
+-----
+TR 14:30-16:00 18.062 @ ?
+MWF 11:00-12:00 18.701 @ ?
+=====
+## a dot: a letter behind the dot, for a class of two departments (MIT)
+18.C06 Linear Algebra and Optimization
+MWF 11:00 AM - 12:00 PM
+32-123
+6.S081 Operating System Engineering
+TR 1:00 PM - 2:30 PM
+Room 105
+-----
+MWF 11:00-12:00 18.C06 @ ?
+TR 13:00-14:30 6.S081 @ Room 105
+=====
+## 18.06 with full dotted hours
+18.06 MWF 11.00-11.50 26-100
+8.01 TR 9.30-10.45 32-123
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 9:30-10:45 8.01 @ ?
+=====
+## Dotted codes that could be a time, over dotted hours
+18.02
+TR 14.15-15.45
+2-190
+18.06
+MW 14.15-15.45
+4-370
+-----
+TR 14:15-15:45 18.02 @ ?
+MW 14:15-15:45 18.06 @ ?
+=====
+## The second class has no time
+18.06 Linear Algebra
+MWF 11:00 AM - 11:50 AM
+26-100
+6.1010 Programming
+TBA
+8.02 Physics II
+TR 2:00 PM - 3:15 PM
+32-123
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 14:00-15:15 8.02 @ ?
+=====
+## No rooms, dotted codes in one line
+18.06 MWF 11:00-11:50
+6.1200 TR 14:30-16:00
+21M.301 MW 9:30-11:00
+-----
+MWF 11:00-11:50 18.06
+TR 14:30-16:00 6.1200
+MW 9:30-11:00 21M.301
+=====
+## The lab of a dotted class is left out
+7.012 Lecture MWF 11:00-11:50 26-100
+7.012 Lab T 14:00-16:50 68-074
+18.06 Lecture TR 9:30-10:45 54-100
+-----
+MWF 11:00-11:50 7.012 @ ?
+TR 9:30-10:45 18.06 @ ?
+=====
+## A section behind the dotted code
+18.06 L01 MWF 11:00 AM - 11:50 AM 26-100
+8.02 L02 TR 2:00 PM - 3:15 PM 32-082
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 14:00-15:15 8.02 @ ?
+=====
+## Days with a dotted date as headings, dotted codes
+Monday 14.09
+11:00 - 11:50
+18.06 Linear Algebra
+26-100
+Tuesday 15.09
+9:30 - 10:45
+14.01 Microeconomics
+4-370
+-----
+M 11:00-11:50 18.06 @ ?
+T 9:30-10:45 14.01 @ ?
+=====
+## A table with units like the codes
+Course	Units	Days	Time	Room
+18.06	12.0	MWF	11:00-11:50	26-100
+8.02	12.0	TR	14:00-15:15	32-082
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 14:00-15:15 8.02 @ ?
+=====
+## A table without a header, dotted codes
+18.06	Linear Algebra	MWF	11:00 AM - 11:50 AM	26-100
+21M.301	Harmony	TR	2:00 PM - 3:15 PM	4-270
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 14:00-15:15 21M.301 @ ?
+=====
+## Commas, dotted dates and dotted codes
+Course,Start Date,End Date,Days,Start Time,End Time,Room
+18.06,24.08.2026,11.12.2026,MWF,11:00 AM,11:50 AM,26-100
+18.02,24.08.2026,11.12.2026,TR,1:00 PM,2:15 PM,54-100
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 13:00-14:15 18.02 @ ?
+=====
+## A dotted room under a dotted code
+18.06 Linear Algebra
+MWF 9:00 AM - 9:50 AM
+2.105
+18.03 Differential Equations
+TR 9:30 AM - 10:45 AM
+2.110
+-----
+MWF 9:00-9:50 18.06 @ ?
+TR 9:30-10:45 18.03 @ ?
+=====
+## Units and a teacher between a dotted class and its time
+18.06 Linear Algebra
+12.0 units
+Jane Smith
+MWF 11:00 AM - 11:50 AM
+26-100
+8.02 Physics II
+12.0 units
+Lee Park
+TR 2:00 PM - 3:15 PM
+32-082
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 14:00-15:15 8.02 @ ?
+=====
+## A phone number and a grade average around dotted codes
+GPA 4.85, printed 14.09.2026
+6.1010 MW 1:00 PM - 2:15 PM 32-123
+6.1200 TR 2:30 PM - 3:45 PM 26-100
+Help desk: ext. 5-112
+-----
+MW 13:00-14:15 6.1010 @ ?
+TR 14:30-15:45 6.1200 @ ?
+=====
+## A dotted code with a letter behind the dot
+6.S081 Operating Systems
+MW 1:00 PM - 2:15 PM
+54-100
+6.S191 Deep Learning
+F 10:00 AM - 11:50 AM
+32-123
+-----
+MW 13:00-14:15 6.S081 @ ?
+F 10:00-11:50 6.S191 @ ?
+=====
+## Letters before and behind the dot, day first
+Tue 9:30-11:00 21M.301 4-270
+Wed 19:00-21:00 21W.755 14E-310
+-----
+T 9:30-11:00 21M.301 @ ?
+W 19:00-21:00 21W.755 @ ?
+=====
+## A sentence with a dotted class
+18.06 meets MWF 11:00 AM - 11:50 AM in 26-100
+-----
+MWF 11:00-11:50 18.06 @ ?
+=====
+## The last dotted class has no time and no room
+18.06 Linear Algebra
+MWF 11:00 AM - 11:50 AM
+26-100
+8.02 Physics II
+TR 2:00 PM - 3:15 PM
+32-082
+6.1010 Programming
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 14:00-15:15 8.02 @ ?
+=====
+## A single dotted class and nothing else
+18.06
+TR 6:00 PM - 7:15 PM
+-----
+TR 18:00-19:15 18.06
+=====
+## Dotted hours before names, and one time with a colon
+Monday
+9.30 Calculus
+10.30 Physics
+Office hours 2:00 PM - 3:00 PM
+-----
+-
+=====
+## Dates with a dot over names and their times
+14.09
+Mon 9:00 - 10:00 Calculus
+15.09
+Tue 10:00 - 11:00 Physics
+-----
+-
+=====
+## Dates with a dot before names on one line
+14.09 Mon 9:00 - 10:00 Calculus
+15.09 Tue 10:00 - 11:00 Physics
+-----
+-
+=====
+## Rooms with a dot under classes by name
+Calculus
+MWF 9:00 AM - 9:50 AM
+2.105
+World History
+TR 11:00 AM - 12:15 PM
+1.06
+-----
+-
+=====
+## Rooms with a dot over the times of classes by name
+Calculus
+2.105
+MWF 9:00 AM - 9:50 AM
+World History
+1.106
+TR 11:00 AM - 12:15 PM
+-----
+-
+=====
+## A saved week with a dot
+Monday 11:00 18.06 LEC 26-100
+Tuesday 09:30 8.02 LEC 32-082
+Wednesday 11:00 18.06 LEC 26-100
+-----
+MW 11:00 18.06 @ ?
+T 9:30 8.02 @ ?
+=====
+## A calendar with an hour before a name, and a number of a room
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+SUMMARY:9.30 Dentist
+DTSTART;TZID=America/Toronto:20260914T093000
+DTEND;TZID=America/Toronto:20260914T100000
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:2.105 key pickup
+DTSTART;TZID=America/Toronto:20260914T120000
+DTEND;TZID=America/Toronto:20260914T123000
+END:VEVENT
+END:VCALENDAR
+-----
+-
+=====
+## A dot: the same number behind two days is no date
+Mon 18.06 11:00-12:00
+Tue 21M.301 14:00-15:30
+Wed 18.06 11:00-12:00
+Thu 8.02 9:30-11:00
+-----
+M 11:00-12:00 18.06
+T 14:00-15:30 21M.301
+W 11:00-12:00 18.06
+R 9:30-11:00 8.02
+=====
+## Dates with a dot behind the days, and rooms
+Mon 14.09 9:00-10:00 Calculus
+Tue 15.09 11:00-12:00 Physics
+Wed 16.09 9:00-10:00 Calculus
+-----
+-
+=====
+## A dot: three bare numbers over their times, and no room behind the last one
+8.02
+MWF 9:00-9:50
+18.06
+TTh 11:00-12:15
+6.1010
+MW 2:00-3:15
+Online
+-----
+MWF 9:00-9:50 8.02
+TR 11:00-12:15 18.06
+MW 14:00-15:15 6.1010
+=====
+## Rooms with a dash under the times of classes with a dot
+18.06 Linear Algebra
+MWF 11:00-12:00
+26-100
+8.02 Physics II
+TR 9:30-11:00
+32-123
+-----
+MWF 11:00-12:00 18.06
+TR 9:30-11:00 8.02
+=====
+## a dash: number and section, then the title (Carnegie Mellon)
+15-112 1
+Fundamentals of Programming and Computer Science
+TR 2:00 PM - 3:20 PM
+DH 2210
+12.0 units
+21-120 A
+Differential and Integral Calculus
+MWF 10:00 AM - 10:50 AM
+WEH 7500
+10.0 units
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+=====
+## a dash: the columns of the schedule of classes, with a room (Carnegie Mellon)
+Course	Title	Units	Lec/Sec	Days	Begin	End	Bldg/Room	Location
+15-112	Fundamentals of Programming	12.0	Lec 1	TR	02:00PM	03:20PM	DH 2210	Pittsburgh, Pennsylvania
+21-127	Concepts of Mathematics	12.0	Lec 2	MWF	11:00AM	11:50AM	GHC 4401	Pittsburgh, Pennsylvania
+-----
+TR 14:00-15:20 15-112 @ ?
+MWF 11:00-11:50 21-127 @ ?
+=====
+## a dash: no room, only the campus, as the page of today has it (Carnegie Mellon)
+Course	Title	Units	Lec/Sec	Days	Begin	End	Location
+48-105	Architecture Fundamentals	15.0	Lec	MWF	02:00PM	04:50PM	Pittsburgh, Pennsylvania
+76-101	Interpretation and Argument	9.0	A	TR	11:00AM	12:20PM	Pittsburgh, Pennsylvania
+-----
+MWF 14:00-16:50 48-105 @ ?
+TR 11:00-12:20 76-101 @ ?
+=====
+## a dash: the semester schedule of a student, title over number and section (Carnegie Mellon)
+Title / Number & Section	Instructor	Dates	Times	Bldg/Room
+Fundamentals of Programming and Computer Science
+15-112 1	Robin Varley	T Th	2:00PM to 3:20PM	DH 2210
+Differential and Integral Calculus
+21-120 A	Dana Imani	M W F	10:00AM to 10:50AM	WEH 7500
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+=====
+## a dash: a calendar file with the title before the number (Carnegie Mellon)
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:Fundamentals of Programming and Computer Science :: 15-112 1
+LOCATION:DH 2210
+DTSTART;TZID=America/Toronto:20260915T140000
+DTEND;TZID=America/Toronto:20260915T152000
+RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261205T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:Principles of Imperative Computation :: 15-122 C
+LOCATION:WEH 5310
+DTSTART;TZID=America/Toronto:20260918T110000
+DTEND;TZID=America/Toronto:20260918T115000
+RRULE:FREQ=WEEKLY;BYDAY=FR;UNTIL=20261205T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+F 11:00-11:50 15-122 @ WEH 5310
+=====
+## a dash: a calendar file with "Lec 2" behind the number (Carnegie Mellon)
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:15-122 Lec 2
+DESCRIPTION:Principles of Imperative Computation
+LOCATION:DH 2315
+DTSTART;TZID=America/Toronto:20260915T093000
+DTEND;TZID=America/Toronto:20260915T105000
+RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261205T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+TR 9:30-10:50 15-122 @ DH 2315
+=====
+## a dash: the page of a course, its lecture and a recitation (Carnegie Mellon)
+15-213 Introduction to Computer Systems
+Lecture: Tue, Thu 12:30 PM-01:50 PM, GHC 4401
+Recitation A: Fri 10:00 AM-10:50 AM, DH 2105
+12 units
+-----
+TR 12:30-13:50 15-213 @ GHC 4401
+F 10:00-10:50 15-213 @ DH 2105
+=====
+## a dash: a section over its day and its room (Carnegie Mellon)
+15-213 Section A
+Fri 10:00 AM-10:50 AM
+DH 2105
+21-241 Section 2
+MWF 1:00 PM-1:50 PM
+PH 100
+-----
+F 10:00-10:50 15-213 @ DH 2105
+MWF 13:00-13:50 21-241 @ PH 100
+=====
+## a dash: a class in one line each
+15-112 Lec 1 TR 2:00 PM - 3:20 PM DH 2210
+15-112 A WF 9:00 AM - 9:50 AM WEH 4625
+21-120 Lec 2 MWF 10:00 AM - 10:50 AM WEH 7500
+76-101 K TR 11:00 AM - 12:20 PM PH A18B
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+WF 9:00-9:50 15-112 @ WEH 4625
+MWF 10:00-10:50 21-120 @ WEH 7500
+TR 11:00-12:20 76-101 @ PH A18B
+=====
+## a dash: under headings for the days
+Monday
+10:00 AM - 10:50 AM 21-120 WEH 7500
+1:00 PM - 1:50 PM 33-121 DH 1212
+Tuesday
+2:00 PM - 3:20 PM 15-112 DH 2210
+Wednesday
+10:00 AM - 10:50 AM 21-120 WEH 7500
+-----
+MW 10:00-10:50 21-120 @ WEH 7500
+M 13:00-13:50 33-121 @ DH 1212
+T 14:00-15:20 15-112 @ DH 2210
+=====
+## a dash: a day of a calendar, each field on its own line
+Tuesday
+15-112 Lecture
+2:00 PM - 3:20 PM
+DH 2210
+76-101
+11:00 AM - 12:20 PM
+BH A51
+Friday
+15-112 Recitation
+9:00 AM - 9:50 AM
+WEH 4625
+-----
+T 14:00-15:20 15-112 @ DH 2210
+T 11:00-12:20 76-101 @ BH A51
+F 9:00-9:50 15-112 @ WEH 4625
+=====
+## a dash: a table with commas
+Course,Title,Section,Days,Start Time,End Time,Room
+15-112,Fundamentals of Programming,1,TR,2:00 PM,3:20 PM,DH 2210
+21-120,Calculus,A,MWF,10:00 AM,10:50 AM,WEH 7500
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+=====
+## a dash: a calendar as a table with commas
+Subject,Start Date,Start Time,End Date,End Time,Location
+15-112 Lecture,09/15/2026,2:00 PM,09/15/2026,3:20 PM,DH 2210
+21-120 Lecture,09/14/2026,10:00 AM,09/14/2026,10:50 AM,WEH 7500
+-----
+T 14:00-15:20 15-112 @ DH 2210
+M 10:00-10:50 21-120 @ WEH 7500
+=====
+## a dash: a mail with the phone of an office
+Your schedule for Fall 2026:
+15-112 TR 2:00 PM - 3:20 PM DH 2210
+21-120 MWF 10:00 AM - 10:50 AM WEH 7500
+Questions? Call 412-555-0142 or 555-0100, Mon-Fri 9-5.
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+=====
+## a dash: hours with a dash and no minutes
+15-112 Fundamentals of Programming
+TR 2-3:20pm
+DH 2210
+70-100 Global Business
+MW 12-1:20pm
+TEP 1403
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MW 12:00-13:20 70-100 @ TEP 1403
+=====
+## a dash: a half semester course with its dates (Carnegie Mellon)
+Course	Section	Days	Time	Room	Dates
+94-801	A1	TR	3:30 PM - 4:50 PM	HBH 1204	08/24/2026 - 10/16/2026
+95-702	B1	MW	5:00 PM - 6:20 PM	HBH A301	08/24/2026 - 10/16/2026
+-----
+TR 15:30-16:50 94-801 @ HBH 1204
+MW 17:00-18:20 95-702 @ HBH A301
+=====
+## a dash: a final exam between the classes
+15-112 Lec 1 TR 2:00 PM - 3:20 PM DH 2210
+15-112 Final Exam Monday, December 14, 2026 1:00 PM - 4:00 PM PH 100
+21-120 Lec 1 MWF 10:00 AM - 10:50 AM WEH 7500
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+=====
+## a dash: a lab beside the lecture
+09-105 Introduction to Modern Chemistry
+Lecture
+MWF 9:00 AM - 9:50 AM
+DH 2210
+09-221 Laboratory I
+Lab
+T 1:00 PM - 4:50 PM
+DH 1302
+-----
+MWF 9:00-9:50 09-105 @ DH 2210
+=====
+## a dash: rooms and codes of the same shape on one page
+15-112 Fundamentals of Programming
+TR 2:00 PM - 3:20 PM
+26-100
+21-120 Calculus
+MWF 10:00 AM - 10:50 AM
+10-250
+-----
+TR 14:00-15:20 15-112 @ ?
+MWF 10:00-10:50 21-120 @ ?
+=====
+## a dash: a chat
+got my schedule!
+15-112 tue thu 2pm-3:20pm DH 2210
+21-120 mon wed fri 10am-10:50am WEH 7500
+80-100 mon wed 1pm-1:50pm PH 100
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+MW 13:00-13:50 80-100 @ PH 100
+=====
+## a dash: title under the number, room called by its building's name
+15-122
+Principles of Imperative Computation
+Lecture 2
+TR 9:30 AM - 10:50 AM
+Doherty Hall 2315
+76-101
+Interpretation and Argument
+Section K
+MW 11:00 AM - 12:20 PM
+Baker Hall 235
+-----
+TR 9:30-10:50 15-122 @ ?
+MW 11:00-12:20 76-101 @ ?
+=====
+## a dash: a class that also has two other numbers (Carnegie Mellon)
+15-213/15-513 Introduction to Computer Systems
+TR 12:30 PM - 1:50 PM
+GHC 4401
+21-241 Matrices and Linear Transformations
+MWF 1:00 PM - 1:50 PM
+PH 100
+-----
+TR 12:30-13:50 15-213 @ GHC 4401
+MWF 13:00-13:50 21-241 @ PH 100
+=====
+## a dash: dates of the term with a dash around the classes
+Fall 2026: 08-24 to 12-04
+15-112 Fundamentals of Programming 12.0 units
+TR 2:00 PM - 3:20 PM
+DH 2210
+21-120 Calculus 10.0 units
+MWF 10:00 AM - 10:50 AM
+WEH 7500
+Total 22.0 units
+-----
+TR 14:00-15:20 15-112 @ ?
+MWF 10:00-10:50 21-120 @ ?
+=====
+## No rooms, dashed codes
+15-112 Programming
+MWF 10:00 AM - 10:50 AM
+21-127 Concepts of Mathematics
+MWF 12:00 PM - 12:50 PM
+76-101 Writing
+TR 9:30 AM - 10:50 AM
+-----
+MWF 10:00-10:50 15-112
+MWF 12:00-12:50 21-127
+TR 9:30-10:50 76-101
+=====
+## A section with a dash behind the dashed code
+15-112-01 Programming
+MWF 10:00 AM - 10:50 AM
+DH 2210
+21-127-02 Concepts
+TR 1:00 PM - 2:20 PM
+WEH 7500
+-----
+MWF 10:00-10:50 15-112 @ DH 2210
+TR 13:00-14:20 21-127 @ WEH 7500
+=====
+## Times first, dashed codes and dashed rooms
+MWF 11:00 AM - 11:50 AM
+15-112
+26-100
+TR 2:00 PM - 3:15 PM
+21-127
+32-123
+-----
+MWF 11:00-11:50 15-112 @ ?
+TR 14:00-15:15 21-127 @ ?
+=====
+## Commas, dashed codes with a section
+Course,Section,Days,Time,Location
+15-112,A,MWF,10:00 AM - 10:50 AM,DH 2210
+76-101,B,TR,1:00 PM - 2:15 PM,BH 136
+-----
+MWF 10:00-10:50 15-112 @ DH 2210
+TR 13:00-14:15 76-101 @ BH 136
+=====
+## Room 15-112 is not the class 15-122
+15-122 MW 9:00-10:20 15-112
+-----
+MW 9:00-10:20 15-122 @ ?
+=====
+## Labels under a dashed code
+15-112 Programming
+Section: A
+Units: 12.0
+Days: MWF
+Time: 10:00 AM - 10:50 AM
+Room: DH 2210
+-----
+MWF 10:00-10:50 15-112 @ DH 2210
+=====
+## A heading, a total and page numbers around dashed codes
+Fall 2026 Schedule, Week 1
+15-112 MWF 10:00 AM - 10:50 AM DH 2210
+33-121 TR 11:00 AM - 12:20 PM DH 2315
+Total units: 24.0
+Page 1/2
+-----
+MWF 10:00-10:50 15-112 @ DH 2210
+TR 11:00-12:20 33-121 @ DH 2315
+=====
+## Office hours in the hours 15-16 under a dashed class
+15-112 MWF 10:00-10:50 DH 2210
+21-127 TR 13:00-14:15 WEH 7500
+Office hours: Tue 15-16, GHC 4401
+-----
+MWF 10:00-10:50 15-112 @ DH 2210
+TR 13:00-14:15 21-127 @ WEH 7500
+=====
+## A dashed code as a date might be, with dates under it
+08-101 Drawing
+08/24/2026 - 12/11/2026
+MWF 8:00 AM - 8:50 AM
+CFA 206
+09-105 Chemistry
+08/24/2026 - 12/11/2026
+TR 9:30 AM - 10:50 AM
+DH 2210
+-----
+MWF 8:00-8:50 08-101 @ CFA 206
+TR 9:30-10:50 09-105 @ DH 2210
+=====
+## Bars between the fields of dashed codes
+15-112 | MWF | 10:00 AM - 10:50 AM | DH 2210
+21-127 | TR | 1:00 PM - 2:15 PM | WEH 7500
+-----
+MWF 10:00-10:50 15-112 @ DH 2210
+TR 13:00-14:15 21-127 @ WEH 7500
+=====
+## Two sections of a dashed class at different hours, both of them kept
+15-112 Lecture 1 MW 10:00-10:50 DH 2210
+15-112 Lecture 2 MW 15:00-15:50 DH 2315
+-----
+MW 10:00-10:50 15-112 @ DH 2210
+MW 15:00-15:50 15-112 @ DH 2315
+=====
+## 15-112 from 15.00 to 16.00 under days
+Monday
+15.00-16.00 15-112 DH 2210
+16.00-17.00 15-122 DH 2315
+Wednesday
+15.00-16.00 15-112 DH 2210
+-----
+MW 15:00-16:00 15-112 @ DH 2210
+M 16:00-17:00 15-122 @ DH 2315
+=====
+## A dash: titles, times and rooms under them
+15-112 Fundamentals of Programming
+TR 2:00 PM - 3:20 PM
+DH 2210
+21-120 Differential and Integral Calculus
+MWF 10:00 AM - 10:50 AM
+WEH 7500
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+=====
+## A dash: bare codes, sections behind them, and all in one line
+15-112-01 TR 14:00-15:20 DH 2210
+21-120 A MWF 10:00-10:50 WEH 7500
+76-101 MW 9:00-9:50
+-----
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 10:00-10:50 21-120 @ WEH 7500
+MW 9:00-9:50 76-101
+=====
+## A dash: a class that has two numbers
+15-213/15-513 Introduction to Computer Systems
+TR 12:30 PM - 1:50 PM
+-----
+TR 12:30-13:50 15-213
+=====
+## Rooms with a dash behind the times of classes that go by their names
+Calculus Mon 9:00-10:00 26-100
+Physics Tue 11:00-12:00 32-123
+-----
+-
+=====
+## Rooms with a dash under the times of ordinary classes
+MATH 101
+MWF 11:00-12:00
+26-100
+PHYS 110
+TR 9:30-11:00
+32-123
+-----
+MWF 11:00-12:00 MATH101
+TR 9:30-11:00 PHYS110
+=====
+## A dash: days over the times, codes under the times
+Monday
+10:00-10:50
+21-120
+WEH 7500
+Tuesday
+14:00-15:20
+15-112
+DH 2210
+-----
+M 10:00-10:50 21-120 @ WEH 7500
+T 14:00-15:20 15-112 @ DH 2210
+=====
+## a dot: other classes with ordinary codes beside it (a student at two schools)
+18.06 Linear Algebra
+MWF 11:00 AM - 12:00 PM
+26-100
+ENGL 101 Composition
+TR 1:00 PM - 2:15 PM
+Hall 205
+-----
+MWF 11:00-12:00 18.06 @ ?
+TR 13:00-14:15 ENGL101 @ Hall 205
+=====
+## A mix of usual codes and dashed ones
+15-112 Programming
+MWF 10:00 AM - 10:50 AM
+DH 2210
+ENGL 210 Writing
+TR 1:00 PM - 2:15 PM
+BH 136
+-----
+MWF 10:00-10:50 15-112 @ DH 2210
+TR 13:00-14:15 ENGL210 @ BH 136
+=====
+## The three kinds together
+15-112 Programming
+MWF 10:00 AM - 10:50 AM
+SCI 205
+18.06 Linear Algebra
+TR 1:00 PM - 2:15 PM
+Hall 1130
+MATH 1A Calculus
+MW 4:00 PM - 5:15 PM
+Olin 110
+-----
+MWF 10:00-10:50 15-112 @ SCI 205
+TR 13:00-14:15 18.06 @ Hall 1130
+MW 16:00-17:15 MATH1A @ Olin 110
+=====
+## A colon behind the code
+18.06: MWF 11:00-11:50, 26-100
+15-112: TR 13:00-14:15, DH 2210
+MATH 1A: MW 15:00-16:15, Hall 1A
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 13:00-14:15 15-112 @ DH 2210
+MW 15:00-16:15 MATH1A @ ?
+=====
+## Rooms with a name behind them, between two meetings of a usual class
+MATH 101 Calculus
+MWF 9:00-9:50
+26-100 Stata Center
+T 10:00-10:50
+32-123 Stata Center
+PHYS 110 Mechanics
+TR 11:00-12:15
+2.105 Science Building
+-----
+MWF 9:00-9:50 MATH101 @ ?
+T 10:00-10:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## Sections under a usual class, each with its time
+MATH 101 Calculus
+01-101 Lecture MWF 9:00-9:50
+01-102 Discussion T 10:00-10:50
+PHYS 110 Mechanics
+02-101 Lecture TR 11:00-12:15
+-----
+MWF 9:00-9:50 MATH101
+T 10:00-10:50 MATH101
+TR 11:00-12:15 PHYS110
+=====
+## Appointments with a dot in the hour, beside usual classes
+MATH 101 Calculus
+MWF 9:00-9:50
+10.15 Coffee with Sam
+PHYS 110 Mechanics
+TR 11:00-12:15
+14.30 Dentist
+-----
+MWF 9:00-9:50 MATH101
+TR 11:00-12:15 PHYS110
+=====
+## Days with a date, beside usual classes
+14.09 Monday
+MATH 101 9:00-9:50
+15.09 Tuesday
+PHYS 110 11:00-12:15
+-----
+M 9:00-9:50 MATH101
+T 11:00-12:15 PHYS110
+=====
+## Sections of a book under a usual class
+MATH 101 Calculus
+MWF 9:00-9:50
+2.10 Limits and Continuity
+2.11 The Derivative
+-----
+MWF 9:00-9:50 MATH101
+=====
+## Usual codes and numbers, each on one line
+MATH 101 MWF 9:00-9:50 SCI 205
+15-112 TR 14:00-15:20 DH 2210
+18.06 MWF 11:00-12:00
+-----
+MWF 9:00-9:50 MATH101 @ SCI 205
+TR 14:00-15:20 15-112 @ DH 2210
+MWF 11:00-12:00 18.06
+=====
+## title ends in 1, room number with a dot
+MATH 1300
+Calculus 1
+MWF 9:00-9:50
+2.105
+PHYS 1100
+Physics 2A
+TR 11:00-12:15
+1.06
+-----
+MWF 9:00-9:50 MATH1300 @ ?
+TR 11:00-12:15 PHYS1100 @ ?
+=====
+## Intro to Chem 1 under the code
+CHEM 1406
+Intro to Chem 1
+MWF 8:00-8:50
+SCI-205
+ENG 101
+Composition 1
+TR 9:30-10:45
+E51-315
+-----
+MWF 8:00-8:50 CHEM1406 @ ?
+TR 9:30-10:45 ENG101 @ ?
+=====
+## Room 1A and Hall 1A as rooms
+BIOL 1406
+Cell Biology
+Tue 14:00-15:15
+Room 1A
+PSYC 2301
+General Psychology
+Thu 10:00-11:15
+Hall 1A
+-----
+T 14:00-15:15 BIOL1406 @ ?
+R 10:00-11:15 PSYC2301 @ ?
+=====
+## Olin 3 and Building 7
+CS 1331 Programming 1
+MWF 11:00-11:50
+Olin 3
+ECON 2301 Macroeconomics
+TR 2:00 PM - 3:15 PM
+Building 7
+PHIL 1301 Ethics
+F 13:00-15:45
+SCI 5
+-----
+MWF 11:00-11:50 CS1331 @ ?
+TR 14:00-15:15 ECON2301 @ ?
+F 13:00-15:45 PHIL1301 @ ?
+=====
+## dotted time range with both ends under the title
+STAT 3011
+Statistics, Part 2
+Mon Wed 14.15-15.45
+2.105
+MATH 2410
+Calculus 3
+Tue Thu 9.30-10.45
+26-100
+-----
+MW 14:15-15:45 STAT3011 @ ?
+TR 9:30-10:45 MATH2410 @ ?
+=====
+## credits line under each title
+FREN 1001
+French 1
+3.0
+MW 9:30-10:45
+SCI-205
+MUSC 1100
+Music Theory 1
+Credits: 3.00
+TR 16:00-17:15
+E51-315
+-----
+MW 9:30-10:45 FREN1001 @ ?
+TR 16:00-17:15 MUSC1100 @ ?
+=====
+## date range with dots under each class
+GEOG 1101
+Human Geography 1
+24.08.2026 - 11.12.2026
+TR 8:00-9:15
+1.06
+SOCI 1101
+Sociology, Unit 1
+24.08.2026 - 11.12.2026
+MWF 13:00-13:50
+Room 5B
+-----
+TR 8:00-9:15 GEOG1101 @ ?
+MWF 13:00-13:50 SOCI1101 @ ?
+=====
+## times first, titles that end in a digit
+9:00 AM - 9:50 AM MWF
+MATH 1300 Calculus 1
+2.105
+1:00 PM - 2:15 PM TR
+SPAN 1001 Spanish 1
+SCI-205
+-----
+MWF 9:00-9:50 MATH1300 @ ?
+TR 13:00-14:15 SPAN1001 @ ?
+=====
+## dotted times first
+9.30-10.45 Mon Wed
+ECON 101 Principles 1
+Room 1A
+14.15-15.45 Tue
+STAT 200 Statistics 2
+Room 5B
+-----
+MW 9:30-10:45 ECON101 @ ?
+T 14:15-15:45 STAT200 @ ?
+=====
+## times first, section 01-101 beside the class
+MW 11:00-12:15
+ENG 101 01-101
+Olin 3
+TR 8:00-9:15
+HIST 105 01-101
+Building 7
+-----
+MW 11:00-12:15 ENG101 @ ?
+TR 8:00-9:15 HIST105 @ ?
+=====
+## times first, LEC 1 behind the class
+8:30 - 9:45 Tue Thu
+ASTR 1010 LEC 1
+E51-315
+10:00 - 11:15 Tue Thu
+GEOL 1030 LEC 1
+1.06
+-----
+TR 8:30-9:45 ASTR1010 @ ?
+TR 10:00-11:15 GEOL1030 @ ?
+=====
+## times first, block and period lines
+Block 4
+Mon 13:00-14:30
+ENGL 102 Composition 2
+Room 5B
+Period 3
+Wed 10:15-11:45
+MATH 112 Precalculus
+Room 1A
+-----
+M 13:00-14:30 ENGL102 @ ?
+W 10:15-11:45 MATH112 @ ?
+=====
+## times first with week numbers under the room
+Tue 14.15-15.45
+INFO 2400 Databases 1
+SCI-205
+Week 1-12
+Fri 10.15-11.45
+INFO 2500 Networks
+2.105
+Week 1-12
+-----
+T 14:15-15:45 INFO2400 @ ?
+F 10:15-11:45 INFO2500 @ ?
+=====
+## times first, one class under each of three times
+8:00 AM - 8:50 AM MWF
+JAPN 1001 Japanese 1
+Hall 1A
+2:00 PM - 3:15 PM MW
+ENGR 1410 Statics
+E51-315
+3:30 PM - 4:45 PM TR
+BUSN 1301 Business, Unit 1
+1.06
+-----
+MWF 8:00-8:50 JAPN1001 @ ?
+MW 14:00-15:15 ENGR1410 @ ?
+TR 15:30-16:45 BUSN1301 @ ?
+=====
+## times first, phone extension under the class
+Mon 10:00-11:50
+EDUC 2100 Learning Theory
+Room 1A
+Office phone x5-112
+Thu 13:00-14:50
+EDUC 2200 Classroom Practice 2
+SCI-205
+Office phone x5-118
+-----
+M 10:00-11:50 EDUC2100 @ ?
+R 13:00-14:50 EDUC2200 @ ?
+=====
+## day headings with dotted times
+Tuesday
+9.30-10.45
+PHYS 1100
+4-370
+14.15-15.45
+CHEM 1406
+SCI-205
+Thursday
+9.30-10.45
+PHYS 1100
+4-370
+-----
+TR 9:30-10:45 PHYS1100 @ ?
+T 14:15-15:45 CHEM1406 @ ?
+=====
+## week number over the day headings
+Week 1
+Monday
+10:00 - 11:00
+BIOL 1406 Biology 1
+Hall 1A
+Thursday
+13:00 - 14:00
+BIOL 1406 Biology 1
+Room 5B
+-----
+M 10:00-11:00 BIOL1406 @ ?
+R 13:00-14:00 BIOL1406 @ ?
+=====
+## day headings with period numbers
+Monday
+Period 3
+10:00-10:45
+ENGL 1301
+Room 5B
+Period 4
+10:50-11:35
+HIST 1301
+Room 1A
+-----
+M 10:00-10:45 ENGL1301 @ ?
+M 10:50-11:35 HIST1301 @ ?
+=====
+## day headings, groups behind the class
+Tuesday
+9:00-10:30 CHEM 102 Group 2B Hall 1A
+11:00-12:30 PHYS 110 Group 2B SCI 5
+Friday
+9:00-10:30 CHEM 102 Group 2B Hall 1A
+-----
+TF 9:00-10:30 CHEM102 @ ?
+T 11:00-12:30 PHYS110 @ ?
+=====
+## day headings with a grade and group at the top
+Grade 9A
+Monday
+9:00-9:45 MATH 091 Room 5B
+10:00-10:45 ENGL 091 Hall 1A
+Tuesday
+9:00-9:45 SCIE 091 Building 7
+-----
+M 9:00-9:45 MATH091 @ ?
+M 10:00-10:45 ENGL091 @ ?
+T 9:00-9:45 SCIE091 @ ?
+=====
+## day headings, a day with no class
+Monday
+14.15-15.45 ITAL 1011 Italian 1 2.105
+Tuesday
+No classes
+Wednesday
+14.15-15.45 ITAL 1011 Italian 1 2.105
+-----
+MW 14:15-15:45 ITAL1011 @ ?
+=====
+## registrar labels with section 1A and room 26-100
+Course: MATH 1300
+Section: 1A
+Units: 4.00
+CRN: 12-345
+Days: MWF
+Time: 9:00 AM - 9:50 AM
+Room: 26-100
+Course: PHYS 1100
+Section: 1A
+Units: 4.00
+CRN: 12-346
+Days: TR
+Time: 1:00 PM - 2:15 PM
+Room: 4-370
+-----
+MWF 9:00-9:50 MATH1300 @ ?
+TR 13:00-14:15 PHYS1100 @ ?
+=====
+## linked DIS 1A label in a registrar card
+BIOL 1406 General Biology 1
+Lecture: MWF 11:00-11:50
+Room: Hall 1A
+Linked discussion: DIS 1A (time to be announced)
+Units: 4.00
+-----
+MWF 11:00-11:50 BIOL1406 @ ?
+=====
+## Level and Year labels
+Course: NURS 3010
+Level: Level 2
+Year: Year 2
+Term: Term 1
+Time: Mon 8:00-11:00
+Room: Room 1A
+Course: NURS 3020
+Level: Level 2
+Year: Year 2
+Term: Term 1
+Time: Thu 8:00-11:00
+Room: Room 5B
+-----
+M 8:00-11:00 NURS3010 @ ?
+R 8:00-11:00 NURS3020 @ ?
+=====
+## Phase and Group labels
+Module: MEDI 2001
+Phase: Phase 2
+Group: Group 2B
+When: Tue 13:00-16:00
+Where: Building 7
+Module: MEDI 2002
+Phase: Phase 2
+Group: Group 2B
+When: Fri 13:00-16:00
+Where: SCI 5
+-----
+T 13:00-16:00 MEDI2001 @ ?
+F 13:00-16:00 MEDI2002 @ ?
+=====
+## units with two decimals behind the label list
+ECON 2302
+Section: Section 2B
+Units: 4.00 units
+Days: Mon Wed
+Time: 12:00 PM - 1:15 PM
+Room: Olin 3
+STAT 2331
+Section: Section 2B
+Units: 4.00 units
+Days: Tue Thu
+Time: 3:00 PM - 4:15 PM
+Room: 2.105
+-----
+MW 12:00-13:15 ECON2302 @ ?
+TR 15:00-16:15 STAT2331 @ ?
+=====
+## dates with dots as labels
+Course: FILM 1301
+Start: 24.08.2026
+End: 11.12.2026
+Days: Wednesday
+Time: 18:00-20:45
+Room: E51-315
+Credits: 3.00
+-----
+W 18:00-20:45 FILM1301 @ ?
+=====
+## instructor phone among the labels
+Course: SOCI 3300
+Instructor: R. Vale
+Phone: 555-0112
+Days: TR
+Time: 15:30-16:45
+Room: 4-370
+Course: SOCI 3400
+Instructor: T. Brook
+Phone: x5-112
+Days: MW
+Time: 9.30-10.45
+Room: 26-100
+-----
+TR 15:30-16:45 SOCI3300 @ ?
+MW 9:30-10:45 SOCI3400 @ ?
+=====
+## building, floor and room as separate labels
+Course: CIVL 2200
+Days: MWF
+Time: 1:00 PM - 1:50 PM
+Building: Building 7
+Floor: Floor 3
+Room: 310
+Credits: 3.00
+-----
+MWF 13:00-13:50 CIVL2200 @ ?
+=====
+## lecture 1 and CRN with a dash before the hours
+CRN 12-345
+MECH 2301 Statics, Unit 1
+Lecture 1
+TR 8:00-9:15
+SCI-205
+CRN 12-346
+ELEC 2305 Circuits 1
+Lecture 1
+MWF 14:00-14:50
+1.06
+-----
+TR 8:00-9:15 MECH2301 @ ?
+MWF 14:00-14:50 ELEC2305 @ ?
+=====
+## GPA and version around a normal list
+Student Portal version 2.10
+GPA 3.75
+MATH 1300 MWF 9:00-9:50 SCI 5
+ENG 101 TR 11:00-12:15 Olin 3
+Total 6.0 credits
+-----
+MWF 9:00-9:50 MATH1300 @ ?
+TR 11:00-12:15 ENG101 @ ?
+=====
+## help desk extension under the list
+CHEM 1310 MWF 8:00-8:50 E51-315
+BIOL 1510 TR 9:30-10:45 1.06
+Questions? Registrar phone ext. 5-112
+-----
+MWF 8:00-8:50 CHEM1310 @ ?
+TR 9:30-10:45 BIOL1510 @ ?
+=====
+## printing date with dots over the list
+Printed 24.08.2026
+SPAN 2001 MWF 11:00-11:50 Room 1A
+FREN 2001 TR 14:00-15:15 Room 5B
+-----
+MWF 11:00-11:50 SPAN2001 @ ?
+TR 14:00-15:15 FREN2001 @ ?
+=====
+## week and unit banner over the list
+Week 1: welcome back
+Unit 1 starts Monday
+HIST 1302 MW 9.30-10.45 Hall 1A
+PHIL 2303 TR 10.15-11.45 Building 7
+-----
+MW 9:30-10:45 HIST1302 @ ?
+TR 10:15-11:45 PHIL2303 @ ?
+=====
+## Level 2 heading and grade point average
+Level 2 timetable
+Cumulative GPA: 3.40
+ACCT 2302 Mon Wed 16:00-17:15 SCI 5
+FINA 3310 Tue Thu 16:00-17:15 Olin 3
+-----
+MW 16:00-17:15 ACCT2302 @ ?
+TR 16:00-17:15 FINA3310 @ ?
+=====
+## app version and update line under the list
+ENGL 2311 MWF 13:00-13:50 4-370
+JOUR 1301 F 9:00-11:45 1.06
+App v3.0.1, updated 08.24
+-----
+MWF 13:00-13:50 ENGL2311 @ ?
+F 9:00-11:45 JOUR1301 @ ?
+=====
+## mail greeting with a phone number
+Hi! Here is what I have this term (Quarter 3):
+BIOL 2420 TR 8:00-9:15 SCI-205
+CHEM 2423 MWF 10:00-10:50 2.105
+Call me on 555-0112 if you want to carpool.
+-----
+TR 8:00-9:15 BIOL2420 @ ?
+MWF 10:00-10:50 CHEM2423 @ ?
+=====
+## period and grade banner, then a list with sections
+Grade 9A advisory: Period 3
+ENGL 101 1A MWF 9:00-9:50 Olin 3
+HIST 101 1A TR 9:30-10:45 E51-315
+Page 1 of 1
+-----
+MWF 9:00-9:50 ENGL101 @ ?
+TR 9:30-10:45 HIST101 @ ?
+=====
+## day headings, CRN with a dash on each line
+Monday
+CRN 12-345 CHEM 1405 9:00-10:15 26-100
+CRN 12-399 MATH 1324 11:00-12:15 2.105
+Wednesday
+CRN 12-345 CHEM 1405 9:00-10:15 26-100
+CRN 12-399 MATH 1324 11:00-12:15 2.105
+-----
+MW 9:00-10:15 CHEM1405 @ ?
+MW 11:00-12:15 MATH1324 @ ?
+=====
+## Code first with building-dash-room 26-100 and E51-315
+MATH 1300 MWF 9:00-9:50 26-100
+PHYS 110 TR 11:00-12:15 E51-315
+-----
+MWF 9:00-9:50 MATH1300 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## Code first with title ending in a digit and SCI-205
+MATH 1501 Calculus 1 MWF 10:00-10:50 SCI-205
+PHYS 2211 Physics 2A TR 12:00-13:15 SCI-118
+-----
+MWF 10:00-10:50 MATH1501 @ ?
+TR 12:00-13:15 PHYS2211 @ ?
+=====
+## Code first with units 4.00 and 3.0 credits
+CS 2110 (4.00 units) MWF 1:00pm-1:50pm TECH 144
+KIN 216, 3.0 credits, TR 8:00am-9:15am GYM 102
+COMM 101 3.0 cr W 6:00pm-8:45pm HUM 130
+-----
+MWF 13:00-13:50 CS2110 @ TECH 144
+TR 8:00-9:15 KIN216 @ GYM 102
+W 18:00-20:45 COMM101 @ HUM 130
+=====
+## Code first with Room 1A and Hall 1A
+ENG 101 Mon Wed 9:00-9:50 Room 1A
+SPAN 101 Tue Thu 10:00-11:15 Hall 1A
+MUS 110 Fri 14:00-14:50 Room 5B
+-----
+MW 9:00-9:50 ENG101 @ ?
+TR 10:00-11:15 SPAN101 @ ?
+F 14:00-14:50 MUS110 @ ?
+=====
+## Code first with CRN written 12-345
+STAT 3022 CRN 12-345 MWF 2:00pm-2:50pm SCI 302
+STAT 3032 CRN 18-061 TR 3:30pm-4:45pm SCI 304
+-----
+MWF 14:00-14:50 STAT3022 @ SCI 302
+TR 15:30-16:45 STAT3032 @ SCI 304
+=====
+## Code first with dotted times 14.15-15.45
+PHYS 110 Tue 14.15-15.45 2.105
+MATH 1300 Mon 9.30-10.15 1.06
+MATH 1300 Wed 9.30-10.15 1.06
+-----
+T 14:15-15:45 PHYS110 @ ?
+MW 9:30-10:15 MATH1300 @ ?
+=====
+## Code first with office hours 15-16 after the classes
+ECE 2020 MWF 12:00-12:50 TECH 144
+ECE 2040 TR 9:30-10:45 TECH 150
+Office hours: Tue 15-16, Thu 12-1, Room 5B
+-----
+MWF 12:00-12:50 ECE2020 @ TECH 144
+TR 9:30-10:45 ECE2040 @ TECH 150
+=====
+## Code first with price, version and GPA notes
+Degree planner v2.10, GPA 3.75
+CS 1332 MWF 3:00pm-3:50pm TECH 144
+MGMT 3101 TR 4:30pm-5:45pm Hall 1130
+Lab kit $18.06, help desk x5-112
+-----
+MWF 15:00-15:50 CS1332 @ TECH 144
+TR 16:30-17:45 MGMT3101 @ Hall 1130
+=====
+## Day first with dotted time and dotted room
+Mon 14.15-15.45 PHYS 110 2.105
+Wed 9.30-10.15 MATH 1300 1.06
+-----
+M 14:15-15:45 PHYS110 @ ?
+W 9:30-10:15 MATH1300 @ ?
+=====
+## Day first with room 4-370 and 26-100
+MW 9:00-9:50 MATH 2401 4-370
+TR 13:00-14:15 CS 2050 26-100
+-----
+MW 9:00-9:50 MATH2401 @ ?
+TR 13:00-14:15 CS2050 @ ?
+=====
+## Day first for Grade 9A school week
+Grade 9A - Term 1
+Mon 08:30-09:15 MATH 100 Building 7
+Mon 09:20-10:05 ENGL 100 Floor 3
+Wed 08:30-09:15 MATH 100 Building 7
+-----
+MW 8:30-9:15 MATH100 @ ?
+M 9:20-10:05 ENGL100 @ ?
+=====
+## Day first with lab at 15-16 beside the day
+Mon 10:00-11:00 PHYS 1100 Hall 1130
+Wed 10:00-11:00 PHYS 1100 Hall 1130
+Lab: Thu 15-16, SCI 5
+-----
+MW 10:00-11:00 PHYS1100 @ Hall 1130
+=====
+## Day first with exam dates 14.09 and 08.24
+MWF 8:00-8:50 ASTR 1010 SCI 205
+TR 15:30-16:45 PHIL 2010 HUM 130
+Quiz 14.09, add/drop ends 08.24
+-----
+MWF 8:00-8:50 ASTR1010 @ SCI 205
+TR 15:30-16:45 PHIL2010 @ HUM 130
+=====
+## Day first with date in front of each line
+24.08.2026 Mon 09:00-09:50 BIOL 1406 Olin 3
+25.08.2026 Tue 09:00-09:50 SOCI 1301 Olin 3
+-----
+M 9:00-9:50 BIOL1406 @ ?
+T 9:00-9:50 SOCI1301 @ ?
+=====
+## Day first with page number footer
+Tue 14:00-15:15 MKTG 3000 Hall 1140
+Thu 14:00-15:15 MKTG 3000 Hall 1140
+Fri 09:00-11:45 FINA 3000 Level 2
+Page 1/2
+-----
+TR 14:00-15:15 MKTG3000 @ Hall 1140
+F 9:00-11:45 FINA3000 @ ?
+=====
+## Day first with units after the room
+Mon 1:00pm-3:45pm ARCH 2016 26-100 4.00 units
+Wed 1:00pm-2:15pm ARCH 2111 2.105 3.0 units
+-----
+M 13:00-15:45 ARCH2016 @ ?
+W 13:00-14:15 ARCH2111 @ ?
+=====
+## Day first with section 01-101 before the code
+MW 9:30-10:45 01-101 WRIT 1122 Room 210
+TR 12:30-13:45 02-101 WRIT 1133 Room 205
+-----
+MW 9:30-10:45 WRIT1122 @ Room 210
+TR 12:30-13:45 WRIT1133 @ Room 205
+=====
+## Tab table with Units column 4.00
+Course	Units	Days	Time	Room
+PHYS 2211	4.00	MWF	8:00-8:50	2.105
+PHYS 2212	4.00	TR	9:30-10:45	2.110
+ENGL 1101	3.0	MW	15:00-16:15	1.06
+-----
+MWF 8:00-8:50 PHYS2211 @ ?
+TR 9:30-10:45 PHYS2212 @ ?
+MW 15:00-16:15 ENGL1101 @ ?
+=====
+## Tab table with CRN written with a dash
+CRN	Course	Days	Time	Location
+12-345	CHEM 1310	MWF	12:00 pm - 12:50 pm	SCI-205
+15-112	MATH 1554	TR	2:00 pm - 3:15 pm	SCI-118
+-----
+MWF 12:00-12:50 CHEM1310 @ ?
+TR 14:00-15:15 MATH1554 @ ?
+=====
+## Tab table without header and title Calculus 1
+MATH 1551	Calculus 1	MWF	9:00-9:50	Hall 1130
+CS 1301	Computing 1	TR	12:30-13:45	Hall 1A
+-----
+MWF 9:00-9:50 MATH1551 @ Hall 1130
+TR 12:30-13:45 CS1301 @ ?
+=====
+## Tab table with Component LEC 1 and DIS 1A
+Class	Component	Days	Time	Room
+ECON 2100	LEC 1	TR	9:30-10:45	HUM 130
+ECON 2100	DIS 1A	F	11:00-11:50	HUM 101
+MATH 1426	LEC 1	MWF	2:00pm-2:50pm	SCI 205
+-----
+TR 9:30-10:45 ECON2100 @ HUM 130
+F 11:00-11:50 ECON2100 @ HUM 101
+MWF 14:00-14:50 MATH1426 @ SCI 205
+=====
+## Tab table with Year and Term columns
+Year	Term	Course	Days	Time	Room
+Year 2	Term 1	ELEC 2104	MW	16:00-17:00	TECH 144
+Year 2	Term 1	MECH 2400	TR	10:00-11:30	TECH 150
+-----
+MW 16:00-17:00 ELEC2104 @ TECH 144
+TR 10:00-11:30 MECH2400 @ TECH 150
+=====
+## Tab table with Fee column in dollars
+Course	Days	Time	Room	Fee
+ART 1301	TR	1:00pm-3:45pm	Olin 3	$18.06
+MUSI 1306	MW	11:00am-12:15pm	SCI 5	$15.11
+-----
+TR 13:00-15:45 ART1301 @ ?
+MW 11:00-12:15 MUSI1306 @ ?
+=====
+## Tab table with Week column
+Week	Day	Time	Course	Room
+Week 1	Monday	09:00-10:00	COMP 1511	SCI 205
+Week 1	Wednesday	12:00-13:00	COMP 1521	SCI 210
+-----
+M 9:00-10:00 COMP1511 @ SCI 205
+W 12:00-13:00 COMP1521 @ SCI 210
+=====
+## Tab table with Group column and Lab row left out
+Course	Type	Group	Day	Time	Room
+COMP 2521	Lecture 1	Group 2B	Tue	14:00-16:00	26-100
+COMP 2521	Lab	Group 2B	Thu	15:00-17:00	4-370
+DESN 2000	Lecture 1	Group 1A	Fri	10:00-12:00	E51-315
+-----
+T 14:00-16:00 COMP2521 @ ?
+F 10:00-12:00 DESN2000 @ ?
+=====
+## Tab table with GPA and version lines around it
+Student Portal 2.10
+GPA	3.75
+Course	Days	Time	Room
+POLS 2305	MWF	10:00 AM - 10:50 AM	Hall 1140
+SOCI 2320	TR	3:30 PM - 4:45 PM	Hall 1150
+-----
+MWF 10:00-10:50 POLS2305 @ Hall 1140
+TR 15:30-16:45 SOCI2320 @ Hall 1150
+=====
+## CSV with Section 1A and Credits 3.0
+Course,Section,Credits,Days,Time,Room
+MATH 1300,1A,3.0,MWF,9:00 AM - 9:50 AM,SCI 205
+CS 1331,2B,4.00,TR,11:00 AM - 12:15 PM,TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## CSV with dotted rooms and dotted times
+Day,Time,Course,Room
+Monday,14.15-15.45,INFO 2040,2.105
+Tuesday,9.30-10.15,INFO 2050,1.06
+Friday,10.15-11.45,INFO 2060,2.105
+-----
+M 14:15-15:45 INFO2040 @ ?
+T 9:30-10:15 INFO2050 @ ?
+F 10:15-11:45 INFO2060 @ ?
+=====
+## CSV with CRN 12-345 column
+CRN,Course,Days,Start Time,End Time,Location
+12-345,ENGL 2010,MWF,8:00 AM,8:50 AM,HUM 130
+21-301,ENGL 2250,TR,2:00 PM,3:15 PM,HUM 201
+-----
+MWF 8:00-8:50 ENGL2010 @ HUM 130
+TR 14:00-15:15 ENGL2250 @ HUM 201
+=====
+## CSV with start and end dates in dotted form
+Course,Start Date,End Date,Days,Start Time,End Time,Room
+HLTH 1100,24.08.2026,11.12.2026,TR,09:30,10:45,SCI-205
+HLTH 1200,24.08.2026,11.12.2026,MW,12:00,13:15,SCI-210
+-----
+TR 9:30-10:45 HLTH1100 @ ?
+MW 12:00-13:15 HLTH1200 @ ?
+=====
+## CSV with Type column LEC 1 and lab left out
+Course,Type,Days,Time,Room
+CHEM 2311,LEC 1,MWF,1:00 PM - 1:50 PM,SCI 112
+CHEM 2311,Lab 1A,R,2:00 PM - 4:50 PM,SCI 5
+BCHM 3050,Lecture 1,TR,9:30 AM - 10:45 AM,SCI 118
+-----
+MWF 13:00-13:50 CHEM2311 @ SCI 112
+TR 9:30-10:45 BCHM3050 @ SCI 118
+=====
+## CSV with Grade 9A and Period columns
+Grade,Period,Day,Time,Course,Room
+9A,Period 3,Monday,10:15-11:00,MATH 109,Room 1A
+9A,Period 4,Monday,11:05-11:50,SCIE 109,Room 5B
+-----
+M 10:15-11:00 MATH109 @ ?
+M 11:05-11:50 SCIE109 @ ?
+=====
+## CSV with Olin 3 and SCI 5 rooms
+Course,Days,Time,Room
+LING 2100,MW,3:00 PM - 4:15 PM,Olin 3
+ANTH 2200,TR,12:30 PM - 1:45 PM,SCI 5
+-----
+MW 15:00-16:15 LING2100 @ ?
+TR 12:30-13:45 ANTH2200 @ ?
+=====
+## CSV with units written as 4.00 units in quotes
+"Course","Units","Days","Time","Room"
+"EECS 2030","4.00 units","MWF","11:30 AM - 12:20 PM","E51-315"
+"EECS 2101","3.00 units","TR","4:00 PM - 5:15 PM","4-370"
+-----
+MWF 11:30-12:20 EECS2030 @ ?
+TR 16:00-17:15 EECS2101 @ ?
+=====
+## CSV with separate day rows and Level 2
+Course,Day,Time,Location
+OPER 3100,Monday,8:30 AM - 9:45 AM,Level 2
+OPER 3100,Wednesday,8:30 AM - 9:45 AM,Level 2
+MGMT 3200,Friday,12:00 PM - 2:45 PM,Floor 3
+-----
+MW 8:30-9:45 OPER3100 @ ?
+F 12:00-14:45 MGMT3200 @ ?
+=====
+## Tab grid with cells that have SCI-205
+	Mon	Tue	Wed	Thu	Fri
+9:00-9:50	MATH 1300 SCI-205		MATH 1300 SCI-205		MATH 1300 SCI-205
+11:00-12:15		CS 1331 TECH 144		CS 1331 TECH 144	
+-----
+MWF 9:00-9:50 MATH1300 @ ?
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## Tab grid with dotted times 9.00-9.50
+Time	Mon	Tue	Wed
+9.00-9.50	PHYS 110	ENG 101	PHYS 110
+14.15-15.45		HIST 111	
+-----
+MW 9:00-9:50 PHYS110
+T 9:00-9:50 ENG101
+T 14:15-15:45 HIST111
+=====
+## Tab grid with Block labels and dotted rooms
+		Mon	Tue	Thu
+Block 1	09:00-10:30	COMP 1010 2.105		COMP 1010 2.105
+Block 4	14:00-15:30		STAT 1070 1.06	
+-----
+MR 9:00-10:30 COMP1010 @ ?
+T 14:00-15:30 STAT1070 @ ?
+=====
+## Comma grid under a Week 1 line
+Week 1
+Time,Monday,Tuesday,Wednesday,Thursday
+09:30-10:45,ACCT 2101 Hall 1130,MGMT 3000 Hall 1140,ACCT 2101 Hall 1130,MGMT 3000 Hall 1140
+-----
+MW 9:30-10:45 ACCT2101 @ Hall 1130
+TR 9:30-10:45 MGMT3000 @ Hall 1140
+=====
+## Chat message with x5-112 and a date 14.09
+so from 14.09 my week is this (old one ended 08.24), ping me on x5-112
+MATH 1300 is MWF 9:00-9:50 in SCI 205
+and CS 1331 is TR 11:00-12:15 in TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## Pipe list with units and Level 2
+ECON 3000 | 3.0 units | MW | 10:00-11:15 | Level 2
+FINC 3301 | 4.00 units | TR | 12:00-13:15 | Floor 3
+-----
+MW 10:00-11:15 ECON3000 @ ?
+TR 12:00-13:15 FINC3301 @ ?
+=====
+## Pipe list with section and room that look alike
+PHYS 2220 | Section 2B | MWF | 13:00-13:50 | Hall 1A
+PHYS 2221 | Group 2B | TR | 15:30-16:45 | SCI 5
+-----
+MWF 13:00-13:50 PHYS2220 @ ?
+TR 15:30-16:45 PHYS2221 @ ?
+=====
+## Middle dot list with Part 2 titles and dashed room
+BIOL 2108 Biology, Part 2 · M W F · 8:00 AM - 8:50 AM · E51-315
+GEOG 1101 World Regions 1 · T Th · 12:30 PM - 1:45 PM · 4-370
+-----
+MWF 8:00-8:50 BIOL2108 @ ?
+TR 12:30-13:45 GEOG1101 @ ?
+=====
+## Middle dot list with Unit 1 and Term 1
+Term 1 · Year 2
+ENVS 2100 · Unit 1 · Mon 10.15-11.45 · 2.105
+ENVS 2200 · Unit 1 · Thu 14.15-15.45 · Room 1A
+-----
+M 10:15-11:45 ENVS2100 @ ?
+R 14:15-15:45 ENVS2200 @ ?
+=====
+## Markdown-like pipe table with Page 1/2
+| Course | Days | Time | Room |
+| MATH 2603 | MWF | 3:00 PM - 3:50 PM | SCI-205 |
+| CS 2200 | TR | 5:00 PM - 6:15 PM | Olin 3 |
+Page 1/2
+-----
+MWF 15:00-15:50 MATH2603 @ ?
+TR 17:00-18:15 CS2200 @ ?
+=====
+## Tab grid with Grade 9A line above and SCI 5 cells
+Grade 9A
+	Monday	Tuesday	Wednesday	Thursday	Friday
+12:00-12:45	HIST 100 SCI 5	GEOG 100 Olin 3	HIST 100 SCI 5	GEOG 100 Olin 3	
+15:00-16:00					PHED 100 Building 7
+-----
+MW 12:00-12:45 HIST100 @ ?
+TR 12:00-12:45 GEOG100 @ ?
+F 15:00-16:00 PHED100 @ ?
+=====
+## Room 5B and SCI 5, hours alone below it
+KIN 216
+Exercise Physiology
+MW 12:00-13:00
+Room 5B
+NUTR 251
+Nutrition
+TR 15:00-16:00
+SCI 5
+Office hours Mon 15-16
+-----
+MW 12:00-13:00 KIN216 @ ?
+TR 15:00-16:00 NUTR251 @ ?
+=====
+## Lecture 1 and LEC 1 above the hours, hours alone below it
+ACCT 2101
+Accounting 1
+Lecture 1
+Mon 15:00-16:00
+Building 7
+FINA 3000
+Corporate Finance
+LEC 1
+Wed 12:00-13:00
+Olin 3
+Tutor is there Wed 15-16
+-----
+M 15:00-16:00 ACCT2101 @ ?
+W 12:00-13:00 FINA3000 @ ?
+=====
+## times first, DIS 1A as the linked section, hours alone below it
+MWF 12:00-13:00
+BIOL 201 Genetics
+Linked section: DIS 1A
+SCI 5
+TR 15:00-16:00
+CHEM 232 Organic Chemistry 1
+Linked section: DIS 1A
+Hall 1A
+Office hours Mon 15-16
+-----
+MWF 12:00-13:00 BIOL201 @ ?
+TR 15:00-16:00 CHEM232 @ ?
+=====
+## times first, date with dots over the list, hours alone below it
+Schedule from 14.09
+9:00-9:50 MWF
+POLS 1101 American Government
+Building 7
+12:00-13:00 TR
+PHYS 110 Astronomy, Part 2
+26-100
+Tutor is there Wed 15-16
+-----
+MWF 9:00-9:50 POLS1101 @ ?
+TR 12:00-13:00 PHYS110 @ ?
+=====
+## times first, class code and title in two lines, hours alone below it
+MWF 15:00-16:00
+LING 2001
+Phonetics 1
+SCI 5
+TR 12:00-13:00
+CLAS 1010
+Latin 1
+Room 5B
+Lunch 12-1 every day
+-----
+MWF 15:00-16:00 LING2001 @ ?
+TR 12:00-13:00 CLAS1010 @ ?
+=====
+## day headings with month and day in dots, hours alone below it
+Monday, 09.14
+8:00-8:50 ACCT 2101 Olin 3
+12:00-13:00 MKTG 3000 Building 7
+Tuesday, 09.15
+15:00-16:00 MGMT 3100 SCI 5
+Office hours: Tue 12-1
+-----
+M 8:00-8:50 ACCT2101 @ ?
+M 12:00-13:00 MKTG3000 @ ?
+T 15:00-16:00 MGMT3100 @ ?
+=====
+## day headings with block numbers, hours alone below it
+Wednesday
+Block 4
+12:00-13:00
+MATH 1314
+2.105
+Friday
+Block 4
+12:00-13:00
+GOVT 2305
+26-100
+Office hours Mon 15-16
+-----
+W 12:00-13:00 MATH1314 @ ?
+F 12:00-13:00 GOVT2305 @ ?
+=====
+## day headings with a quarter line over them, hours alone below it
+Quarter 3
+Monday
+8:30-9:20 ALGB 101 Algebra 2 Room 1A
+Thursday
+12:00-13:00 CHEM 101 Intro to Chem 1 SCI 5
+Lunch 12-1 every day
+-----
+M 8:30-9:20 ALGB101 @ ?
+R 12:00-13:00 CHEM101 @ ?
+=====
+## grade average and list version under a two-line list, hours alone below it
+My timetable v2.10
+PSYC 2314 TR 9.30-10.45 4-370
+COMM 1307 MWF 12:00-13:00 Room 1A
+Current GPA 3.75
+Page 2/2
+Lunch 12-1 every day
+-----
+TR 9:30-10:45 PSYC2314 @ ?
+MWF 12:00-13:00 COMM1307 @ ?
+=====
+## Buildings called like subjects, with one digit
+MATH 1300 MWF 9:00 AM - 9:50 AM CHEM 5
+PHYS 1100 TR 11:00 AM - 12:15 PM MATH 2
+-----
+MWF 9:00-9:50 MATH1300 @ ?
+TR 11:00-12:15 PHYS1100 @ ?
+=====
+## Day headings, the time and the dashed room before the class
+Monday
+9:00 - 9:50 26-100 MATH 1300
+Tuesday
+11:00 - 12:15 32-123 CS 1331
+-----
+M 9:00-9:50 MATH1300 @ ?
+T 11:00-12:15 CS1331 @ ?
+=====
+## Section 15-112 in a column before the class
+Class Nbr	Course	Days	Time	Room
+15-112	MATH 1300	MWF	9:00 AM - 9:50 AM	SCI 205
+18-202	CS 1331	TR	11:00 AM - 12:15 PM	TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## Total units as a decimal under the last class
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+Total Units
+18.00
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## The version of the app alone on the last line
+MATH 1300 MWF 9:00 AM - 9:50 AM SCI 205
+CS 1331 TR 11:00 AM - 12:15 PM TECH 144
+v18.06
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## A clock with a dot in the first line
+18.06
+MATH 1300 MWF 9:00 AM - 9:50 AM SCI 205
+CS 1331 TR 11:00 AM - 12:15 PM TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## A date with a dash alone in the first line
+09-14
+MATH 1300 MWF 9:00 AM - 9:50 AM SCI 205
+CS 1331 TR 11:00 AM - 12:15 PM TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## Seats taken as 15-120 and 12 of 30
+MATH 1300 Calculus I
+Seats 15-120
+MWF 9:00 AM - 9:50 AM
+SCI 205
+CS 1331 Intro to OOP
+Seats 12-100
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## An area of the degree called MATH 1
+MATH 1300 Calculus I
+Requirement: MATH 1
+MWF 9:00 AM - 9:50 AM
+SCI 205
+ENGL 1101 Composition
+Requirement: ENGL 2
+TR 11:00 AM - 12:15 PM
+HUM 130
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 ENGL1101 @ HUM 130
+=====
+## Bus 5 and Lot 4 on the way to class
+MATH 1300 MWF 9:00 AM - 9:50 AM SCI 205
+Bus 5 from Lot 4
+CS 1331 TR 11:00 AM - 12:15 PM TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## Three credits right behind the subject's name
+MATH 1300 Calculus I, Math 3 credits
+MWF 9:00 AM - 9:50 AM
+SCI 205
+BIOL 1406 Cells, Bio 4 credits
+TR 11:00 AM - 12:15 PM
+LSB 310
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 BIOL1406 @ LSB 310
+=====
+## Quiz 1 and Exam 2 with days under a class
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+SCI 205
+Quiz 1: Oct 2, Quiz 2: Oct 30
+CS 1331 Intro to OOP
+TR 11:00 AM - 12:15 PM
+TECH 144
+-----
+MWF 9:00-9:50 MATH1300 @ SCI 205
+TR 11:00-12:15 CS1331 @ TECH 144
+=====
+## An online class with Zoom 1 and a last one without a time
+MATH 1300 Calculus I
+MWF 9:00 AM - 9:50 AM
+Zoom 1
+CS 1331 Intro to OOP
+Online, Module 1
+-----
+MWF 9:00-9:50 MATH1300 @ ?
+=====
+## A room with one digit under each of two meetings
+CHEM 1211 Chemistry I
+MWF 9:00 AM - 9:50 AM
+SCI 5
+T 1:00 PM - 1:50 PM
+SCI 7
+MATH 1300 Calculus I
+TR 11:00 AM - 12:15 PM
+Hall 1A
+-----
+MWF 9:00-9:50 CHEM1211 @ ?
+T 13:00-13:50 CHEM1211 @ ?
+TR 11:00-12:15 MATH1300 @ ?
+=====
+## Two meetings of a class with dashed rooms
+CHEM 1211 Chemistry I
+MWF 9:00 AM - 9:50 AM
+26-100
+T 1:00 PM - 1:50 PM
+4-370
+MATH 1300 Calculus I
+TR 11:00 AM - 12:15 PM
+32-123
+-----
+MWF 9:00-9:50 CHEM1211 @ ?
+T 13:00-13:50 CHEM1211 @ ?
+TR 11:00-12:15 MATH1300 @ ?
+=====
+## Unusual subjects over rooms like SCI 5, times first
+MWF 9:00 AM - 9:50 AM
+KIN 216
+SCI 5
+TR 11:00 AM - 12:15 PM
+NUR 310
+GYM 1
+-----
+MWF 9:00-9:50 KIN216 @ ?
+TR 11:00-12:15 NUR310 @ ?
+=====
+## A table with the grade, the credits and a dashed room
+Course	Grade	Credits	Days	Time	Room
+KIN 216	3.70	3.00	MWF	9:00 AM - 9:50 AM	26-100
+MATH 1300	4.00	4.00	TR	11:00 AM - 12:15 PM	32-123
+-----
+MWF 9:00-9:50 KIN216 @ ?
+TR 11:00-12:15 MATH1300 @ ?
+=====
+## Hours with dots alone in the first column of a list with days
+Monday
+9.00 - 9.50 MATH 1300 Lecture 1
+11.00 - 12.15 CS 1331 Lecture 1
+Tuesday
+18.00 - 19.15 HIST 2111 Lecture 2
+-----
+M 9:00-9:50 MATH1300
+M 11:00-12:15 CS1331
+T 18:00-19:15 HIST2111
+=====
+## A free hour and a break in dotted hours
+Monday
+9.00-9.50 MATH 1300 2.105
+10.00-10.50 free
+11.00-11.50 CS 1331 1.06
+-----
+M 9:00-9:50 MATH1300 @ ?
+M 11:00-11:50 CS1331 @ ?
+=====
+## Nothing but appointments with rooms of one digit
+Mon 9:00 AM - 10:00 AM dentist, Suite 5
+Tue 6:00 PM - 7:00 PM soccer, Field 2
+Wed 5:00 PM - 6:00 PM work, Gate 1A
+-----
+-
+=====
+## A title that ends in a number before its code, with tabs
+Physics 1	PHYS 2425	MWF	9:00 AM - 9:50 AM
+Spanish 1	SPAN 1411	TR	11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 PHYS2425 @ ?
+TR 11:00-12:15 SPAN1411 @ ?
+=====
+## A title that ends in a number before its code, with tabs: in capitals on one line
+SPANISH 1 SPAN 1411 MWF 9:00 AM - 9:50 AM
+FRENCH 1 FREN 1411 TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 SPAN1411 @ ?
+TR 11:00-12:15 FREN1411 @ ?
+=====
+## A title that ends in a number before its code, with tabs: with the code in brackets
+PHYSICS 1 (PHYS 2425) MWF 9:00 AM - 9:50 AM
+SPANISH 1 (SPAN 1411) TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 PHYS2425 @ ?
+TR 11:00-12:15 SPAN1411 @ ?
+=====
+## A title that ends in a number before its code, with tabs: in a table with commas
+Class,Code,Days,Time
+Physics 1,PHYS 2425,MWF,9:00 AM - 9:50 AM
+Spanish 1,SPAN 1411,TR,11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 PHYS2425 @ ?
+TR 11:00-12:15 SPAN1411 @ ?
+=====
+## The title over the time and the code under it
+PHYSICS 1
+MWF 9:00 AM - 9:50 AM
+PHYS 2425
+SPANISH 1
+TR 11:00 AM - 12:15 PM
+SPAN 1411
+-----
+MWF 9:00-9:50 PHYS2425 @ ?
+TR 11:00-12:15 SPAN1411 @ ?
+=====
+## The title over the time and the code under it: in a calendar
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:Physics 1 PHYS 2425
+DTSTART;TZID=America/Toronto:20260914T100000
+DTEND;TZID=America/Toronto:20260914T105000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:Spanish 1 SPAN 1411
+DTSTART;TZID=America/Toronto:20260915T130000
+DTEND;TZID=America/Toronto:20260915T135000
+RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261201T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+MW 10:00-10:50 PHYS2425
+TR 13:00-13:50 SPAN1411
+=====
+## A room with one digit before the code
+SCI 5 MATH 101 MWF 9:00 AM - 9:50 AM
+SCI 6 PHYS 110 TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A room with one digit before the code: under a day
+Monday
+9:00 - 9:50 SCI 5 MATH 101
+Tuesday
+11:00 - 12:15 SCI 6 PHYS 110
+-----
+M 9:00-9:50 MATH101 @ ?
+T 11:00-12:15 PHYS110 @ ?
+=====
+## A registrar's number with a dash before the code
+12-345 MATH 101 Calculus MWF 9:00 AM - 9:50 AM Hall 2
+23-456 PHYS 110 Mechanics TR 11:00 AM - 12:15 PM Hall 3
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A registrar's number with a dash before the code: with tabs
+12-345	MATH 101	Calculus	MWF	9:00 AM - 9:50 AM	Hall 2
+23-456	PHYS 110	Mechanics	TR	11:00 AM - 12:15 PM	Hall 3
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A registrar's number with a dash before the code: with lines between
+12-345 | MATH 101 | Calculus | MWF | 9:00 AM - 9:50 AM
+23-456 | PHYS 110 | Mechanics | TR | 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A registrar's number with a dash before the code: under the heads Class and Subject
+Class,Subject,Title,Days,Time
+12-345,MATH 101,Calculus,MWF,9:00 AM - 9:50 AM
+23-456,PHYS 110,Mechanics,TR,11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A registrar's number with a dash before the code: under the heads Code and Course
+Code	Course	Title	Days	Time
+12-345	MATH 101	Calculus	MWF	9:00 AM - 9:50 AM
+23-456	PHYS 110	Mechanics	TR	11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A registrar's number with a dash before the code: with a room under each time
+24-001 PHYS 2425 University Physics
+MWF 9:00 AM - 9:50 AM
+SCI 205
+24-002 SPAN 1411 Beginning Spanish
+TR 11:00 AM - 12:15 PM
+LIB 118
+-----
+MWF 9:00-9:50 PHYS2425 @ SCI 205
+TR 11:00-12:15 SPAN1411 @ LIB 118
+=====
+## A number with a dot before the code
+2.105 MATH 101 MWF 9:00 AM - 9:50 AM
+2.106 PHYS 110 TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A room with a dash before a subject nobody knows
+MWF 9:00 AM - 9:50 AM 26-100 KIN 216
+TR 11:00 AM - 12:15 PM 12-205 QRS 205
+-----
+MWF 9:00-9:50 KIN216 @ ?
+TR 11:00-12:15 QRS205 @ ?
+=====
+## The hours of a help room under the classes, dash
+MATH 101 Calculus
+MWF 9:00 AM - 9:50 AM
+PHYS 110 Mechanics
+TR 11:00 AM - 12:15 PM
+26-100 Tutoring Center open Monday 9:00 AM - 5:00 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## The hours of a library under the classes, dash
+MATH 101 Calculus
+MWF 9:00 AM - 9:50 AM
+PHYS 110 Mechanics
+TR 11:00 AM - 12:15 PM
+12-205 Physics Library open Monday 1:00 PM - 5:00 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## The hours of a help room under the classes, one digit
+MATH 101 Calculus
+MWF 9:00 AM - 9:50 AM
+PHYS 110 Mechanics
+TR 11:00 AM - 12:15 PM
+MATH 1A Help Room open Monday 1:00 PM - 5:00 PM
+-----
+MWF 9:00-9:50 MATH101 @ ?
+TR 11:00-12:15 PHYS110 @ ?
+=====
+## A calendar with hours in the titles
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:9.30 Gym
+DTSTART;TZID=America/Toronto:20260914T090000
+DTEND;TZID=America/Toronto:20260914T095000
+RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:18.30 Band practice
+DTSTART;TZID=America/Toronto:20260914T180000
+DTEND;TZID=America/Toronto:20260914T185000
+RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:3
+SUMMARY:10.15 Bus home
+DTSTART;TZID=America/Toronto:20260915T100000
+DTEND;TZID=America/Toronto:20260915T105000
+RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:4
+SUMMARY:Dinner (6.30)
+DTSTART;TZID=America/Toronto:20260915T170000
+DTEND;TZID=America/Toronto:20260915T175000
+RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:5
+SUMMARY:Gym - 7.30
+DTSTART;TZID=America/Toronto:20260916T070000
+DTEND;TZID=America/Toronto:20260916T075000
+RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:6
+SUMMARY:Meeting - 2.105
+DTSTART;TZID=America/Toronto:20260916T140000
+DTEND;TZID=America/Toronto:20260916T145000
+RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:7
+SUMMARY:Chess club (12-205)
+DTSTART;TZID=America/Toronto:20260917T160000
+DTEND;TZID=America/Toronto:20260917T165000
+RRULE:FREQ=WEEKLY;BYDAY=TH;UNTIL=20261201T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+-
+=====
+## A calendar with a number behind what is no class
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:SOCCER 2
+DTSTART;TZID=America/Toronto:20260914T170000
+DTEND;TZID=America/Toronto:20260914T175000
+RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:DORM 3
+DTSTART;TZID=America/Toronto:20260915T190000
+DTEND;TZID=America/Toronto:20260915T195000
+RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:3
+SUMMARY:LUNCH 2
+DTSTART;TZID=America/Toronto:20260916T120000
+DTEND;TZID=America/Toronto:20260916T125000
+RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:4
+SUMMARY:GAME 1
+DTSTART;TZID=America/Toronto:20260917T180000
+DTEND;TZID=America/Toronto:20260917T185000
+RRULE:FREQ=WEEKLY;BYDAY=TH;UNTIL=20261201T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+-
+=====
+## Hours and teams in a calendar beside a class
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:MATH 101 Lecture
+DTSTART;TZID=America/Toronto:20260914T100000
+DTEND;TZID=America/Toronto:20260914T105000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:SOCCER 2
+DTSTART;TZID=America/Toronto:20260915T170000
+DTEND;TZID=America/Toronto:20260915T175000
+RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:3
+SUMMARY:9.30 Gym
+DTSTART;TZID=America/Toronto:20260918T090000
+DTEND;TZID=America/Toronto:20260918T095000
+RRULE:FREQ=WEEKLY;BYDAY=FR;UNTIL=20261201T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:4
+SUMMARY:Meeting - 2.105
+DTSTART;TZID=America/Toronto:20260916T140000
+DTEND;TZID=America/Toronto:20260916T145000
+RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20261201T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+MW 10:00-10:50 MATH101
+=====
+## a class of political science beside a number with a dot
+18.06 Linear Algebra
+MWF 9:00 AM - 9:50 AM
+POS 110 Government
+TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 18.06
+TR 11:00-12:15 POS110
+=====
+## a room with one digit before a class whose subject is also a building
+SCI 5 SCI 110 MWF 9:00 AM - 9:50 AM
+SCI 6 ENGL 210 TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 SCI110 @ ?
+TR 11:00-12:15 ENGL210 @ ?
+=====
+## a room with one digit before a class of political science
+SCI 6 POS 244 MWF 9:00 AM - 9:50 AM
+SCI 7 ENGL 210 TR 11:00 AM - 12:15 PM
+-----
+MWF 9:00-9:50 POS244 @ ?
+TR 11:00-12:15 ENGL210 @ ?

@@ -144,13 +144,22 @@ func canvasCourseCode(_ raw: String) -> String {
     let parts = raw.replacingOccurrences(of: #"_[A-Z](?=[ -]?\d)"#, with: "", options: .regularExpression).split { !$0.isLetter && !$0.isNumber }.map(String.init)
     let none = #"^(?:(?:FA|FALL|AU|AUT|WI|WN|WIN|SP|SPR|SU|SUM|FS|SS|WS|US|FW|AY|CLASS|JAN|FEB|MAR|APR|MAY|JUN|JUNE|JUL|JULY|AUG|SEP|SEPT|OCT|NOV|DEC)(?:\d{2}|20[2-9]\d)"#
         + #"|SEC(?:\d{2}|0\d+)|(?:TERM|LEC|TUT|LAB|PRA|SEM|ROOM|GRADE|YEAR|GROUP|LEVEL|UNIT|WEEK|BLOCK|OF|FOR|IN|IX)\d+)$"#
-    func usable(_ code: String) -> Bool { (isCourseCode(code) || isLongCourseCode(code)) && code.range(of: none, options: .regularExpression) == nil }
+    // "MATH 1A", and "MATH 1" when the subject is a usual one: "ALGEBRA 2" and "SPANISH 3" are the names of classes at a school.
+    let few = #"^(?!(?:TERM|LEC|TUT|LAB|DIS|PRA|SEM|SECT?|PER|HALL|COURSE|ROOM|GRADE|YEAR|GROUP|LEVEL|UNIT|WEEK|BLOCK|SECTION|PERIOD|PART|PHASE|MODULE|COHORT|CLASS|DAY|TRACK|CALC|SEMESTER|QUARTER|SPRING|SUMMER|FALL|WINTER)\d)"#
+        + #"(?:[A-Z]{2,8}[1-9][A-Z]{1,2}|(?:MATH|PHYS|CHEM|BIOL|STAT|ECON|PSYC|PSYCH|HIST|ENGL|PHIL|ASTR|GEOG|GEOL|MCB|CS)[1-9])$"#
+    func usable(_ code: String) -> Bool {
+        (isCourseCode(code) || isLongCourseCode(code)) && code.range(of: none, options: .regularExpression) == nil || code.range(of: few, options: .regularExpression) != nil
+    }
     // Two parts can be a code when none is one by itself. A word in small letters needs a number that is one of a course: "Math 101", not "Year 10" or "Psych 2026".
     let pairs = zip(parts, parts.dropFirst()).filter { word, number in
         word.count > 1 && word.allSatisfy(\.isLetter) && number.first?.isNumber == true
-            && (word == word.uppercased() || number.range(of: #"^(?!20[2-9]\d$)[1-9]\d{2,3}[A-Za-z]?$"#, options: .regularExpression) != nil)
+            && (word == word.uppercased() || number.range(of: #"^(?!20[2-9]\d$)[1-9](?:\d{2,3}[A-Za-z]?|[A-Z]{1,2})$"#, options: .regularExpression) != nil)
     }.map { $0 + $1 }
-    return (parts + pairs).map { $0.uppercased() }.first(where: usable).map(plainCourseCode) ?? ""
+    if let code = (parts + pairs).map({ $0.uppercased() }).first(where: usable) { return plainCourseCode(code) }
+    // "18.06", "6.S081 Fall 2026", "F26-15-112-A": first, or right behind the term. "12.24.2026" is a date.
+    let bare = raw.uppercased().replacingOccurrences(of: #"^\W*(?:(?:F|S|W|M|FA|FALL|SP|SPR|SPRING|SU|SUM|SUMMER|WI|WIN|WINTER|AU|AUT) ?(?:20)?\d\d|(?:20)?\d\d(?:F|S|W|FA|SP|SU|WI|AU))[-_: ]+"#, with: "", options: .regularExpression)
+    let code = bare.range(of: #"^[^-_: ]+(?:-\d{3}[A-Z]?)?(?![A-Z\d])"#, options: .regularExpression).map { String(bare[$0]) } ?? ""
+    return isNumberCourseCode(code) ? code : ""
 }
 
 func canvasClassName(code: String, name: String, id: Int, taken: Set<String>) -> String {
@@ -597,7 +606,9 @@ func selftestCanvas(base: String, token: String, folder: URL) {
     try? FileManager.default.createDirectory(at: vocabDir, withIntermediateDirectories: true)
     var lines: [String] = []
     let written = ["MATH 101", "MATH101-01", "Math-101", "F26 MATH-101-01", "FA26 MATH 101", "Fall 2026 MATH 101", "MATH.1300.201", "CS 61A", "MAT186H1 F LEC0101", "FS2026-CS-1570-101",
-                   "COMPSCI 1026A 001 FW26", "MATH 1ZA3 C01", "MATH_V 100 2026W1", "LEC 001", "Calculus I", "Grade 11 Physics", "Class of 2030"]
+                   "COMPSCI 1026A 001 FW26", "MATH 1ZA3 C01", "MATH_V 100 2026W1", "LEC 001", "Calculus I", "Grade 11 Physics", "Class of 2030",
+                   "MATH 1A", "Math 1A-LEC-001", "CHEM 1AL DIS 101", "PHYS 2 Fall 2026", "18.06", "FA26 6.S081", "21M.301 (Spring 2026)", "F26-15-112-A", "Algebra 2", "SPANISH 3", "Section 1B", "Week 3.10 notes",
+                   "12.24.2026", "2.105.1 Lab"]
     lines.append("codes: \(written.map { canvasCourseCode($0).isEmpty ? "-" : canvasCourseCode($0) }.joined(separator: " "))")
     do {
         let account = try connectCanvas(url: base, token: token)
