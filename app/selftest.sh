@@ -880,7 +880,7 @@ check "downloads: a cut model goes on where it stopped, and a recording without 
 # those are its own.
 FIRST="$OUT/first"
 OWN="$(gotp CFBundleIdentifier "${BIN:h:h}/Info.plist")"
-mkdir -p "$FIRST"/{a,c,d,e}"/Library/Mobile Documents/com~apple~CloudDocs"
+mkdir -p "$FIRST"/{a,c,d,e,f,g,h,i,j,k,l,m}"/Library/Mobile Documents/com~apple~CloudDocs"
 forget() { [[ "$OWN" == com.lectern.(selftest|testbed).* ]] && /usr/bin/defaults delete "$OWN" >/dev/null 2>&1 }
 launch() {
   local h="$FIRST/$1"
@@ -903,6 +903,22 @@ check "first launch: Lectern can quit before that answer" "$(launch d quits)" "d
 check "first launch: the next launch asks again, and those recordings still go along" "$(launch d returns)" "done"
 forget
 check "first launch: so do the recordings of version 0.0.18, which never asked" "$(launch e older)" "done"
+forget
+check "first launch: what another Mac has waiting in iCloud Drive stays there, whichever folder is chosen" "$(launch f shared)" "done"
+forget
+check "first launch: also after Not now, and when setup is finished later" "$(launch g shared-later)" "done"
+forget
+check "first launch: after an update, what waits on this Mac goes along" "$(launch h updated-local)" "done"
+forget
+check "first launch: after an update, what waits in iCloud Drive stays, and that is said" "$(launch i updated-cloud)" "done"
+forget
+check "first launch: what version 0.0.18 recorded still goes along after Not now" "$(launch j older-not-now)" "done"
+forget
+check "first launch: this Mac's recordings follow every change of the folder" "$(launch k changes)" "done"
+forget
+check "first launch: beside another Mac's recordings, only this Mac's go along" "$(launch l shared-own)" "done"
+forget
+check "first launch: also one from before the first answer" "$(launch m shared-first)" "done"
 forget
 
 # Advanced settings…: the rows, a bad number refused, and a save into setup.json and the agents.
@@ -980,6 +996,10 @@ check "system audio: the menu offers system audio beside the microphone" \
 check "system audio: permission is reported rather than captured silently" \
   "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" \
   "$([[ "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" == allowed ]] && print allowed || print needed)"
+
+# The app's ID changed after 0.0.21: settings and login item come along, once.
+"$BIN" --selftest-bundle-id "$OUT/bundle-id"
+check "bundle ID: settings kept under the old one are copied once, and its login item goes" "$(cat "$OUT/bundle-id/status.txt" 2>/dev/null)" "OK"
 
 # Global start-recording shortcut: store and read it, dump Settings, no real keypress.
 mkdir -p "$OUT/hotkey"
@@ -1238,6 +1258,26 @@ ZU="$(cat "$OUT/transfer-zoom-ui/integrations.txt" 2>/dev/null)"
 check "transfer ui: a Zoom VTT export is recognised" \
   "$([[ "$ZU" == *'Zoom'* ]] && print yes || print no) $([[ "$ZU" == *'audio_only.m4a'* ]] && print yes || print no) $([[ "$ZU" == *'.vtt'* ]] && print yes || print no)" \
   "yes yes yes"
+
+# The link to the iPhone and iPad: what Integrations says in each of its states. Nothing here reaches iCloud.
+"$BIN" --selftest-phone-card "$OUT/phone" "${SET[@]}"
+phone() { page_text "$OUT/phone/$1.txt" Integrations | sed -n '/^iPhone and iPad$/,/^Canvas$/p'; }
+pgot() { [[ "$(phone "$1")" == *"$2"* ]] && print yes || print no }
+check "phone link: a build that can't have it says why, and offers nothing else" \
+  "$(pgot unavailable "This copy of Lectern can't use the link.") $(pgot unavailable 'Check now') $(pgot unavailable 'Off until')" "yes no no"
+check "phone link: off, it says what turning it on does" \
+  "$(pgot off 'through your private iCloud and wait there until this Mac has them') $(pgot off 'asks iCloud nothing') $(pgot off 'Check now')" "yes yes no"
+check "phone link: it says so when it turned itself off" \
+  "$(pgot turned-itself-off 'Another Apple Account is signed in, so the link was turned off.') $(pgot turned-itself-off 'Check now')" "yes no"
+check "phone link: starting, iCloud has not answered yet" "$(pgot starting 'iCloud has not answered yet.') $(pgot starting 'last answered')" "yes no"
+check "phone link: on, it says when iCloud answered and what turning it off does" \
+  "$(pgot working 'iCloud last answered 5 min ago.') $(pgot working 'Check now') $(pgot working 'Waiting in iCloud') $(pgot working 'Turning this off removes this Mac from your iCloud.')" "yes yes no yes"
+check "phone link: what is on its way, and how many wait" \
+  "$(pgot arriving 'On its way to this Mac') $(pgot arriving '2026-11-04 14.10 Calculus.m4a') $(pgot arriving '3 recordings')" "yes yes yes"
+check "phone link: trouble says what is wrong and when iCloud answered last" \
+  "$(pgot trouble 'The link does not work now') $(pgot trouble 'This Mac is offline. iCloud last answered 2 h ago.') $(pgot trouble '1 recording') $(pgot trouble 'Check now')" "yes yes yes yes"
+check "phone link: Factory reset says that it goes too, when it is on" \
+  "$(sed -n 1p "$OUT/phone/reset.txt" | grep -c 'this Mac is removed from your iCloud') $(sed -n 2p "$OUT/phone/reset.txt" | grep -c 'iPhone')" "1 0"
 
 # Live draft cache and the ready marker that skips the Inbox settle wait.
 check "live draft: ready marker and cache reuse" \

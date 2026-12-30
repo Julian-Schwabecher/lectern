@@ -3,7 +3,8 @@
 # keychain, and add it to docs/appcast.xml. Write the notes first in docs/releases/<version>.md.
 #   app/release.sh 0.0.12 11
 # LECTERN_SIGN_IDENTITY names the Developer ID Application identity, LECTERN_NOTARY_PROFILE the notarytool profile.
-# app/NOTARIZING.md says how to get both.
+# LECTERN_PROVISIONING_PROFILE is the path of the Developer ID provisioning profile. Without it the release has no link to the iPhone and iPad.
+# app/NOTARIZING.md says how to get all three.
 #   --continue        go on with the app that is built, after Apple took too long: no new build, no second upload
 #   --not-notarized   a release with the ad-hoc signature, for as long as there is no Developer ID
 # Then, in this order, so that the feed never names a file that is not there:
@@ -89,10 +90,23 @@ if [[ -n "$NOTARIZE" ]]; then
     exit 1
   fi
   export LECTERN_SIGN_IDENTITY
+  if [[ "${LECTERN_CLOUD_ENVIRONMENT:-Production}" != Production ]]; then
+    echo "LECTERN_CLOUD_ENVIRONMENT is $LECTERN_CLOUD_ENVIRONMENT. That is for tests on your own Mac: a release uses Production." >&2
+    exit 1
+  fi
+  # With --continue the app is signed already, and check-signature.sh below looks at the profile in it.
+  if [[ -z "$CONTINUE" && -n "${LECTERN_PROVISIONING_PROFILE:-}" ]]; then
+    export LECTERN_PROVISIONING_PROFILE
+    "$HERE/build.sh" --check-signing
+  elif [[ -z "$CONTINUE" ]]; then
+    echo "WARNING: LECTERN_PROVISIONING_PROFILE is not set, so this release will have no link to the iPhone and iPad. If the version before it has the link, everyone who uses it loses it. app/NOTARIZING.md says how to get a profile." >&2
+  fi
   "$HERE/notarize.sh" --check
 else
   echo "This release will not be notarized: macOS blocks it until it is allowed in Privacy & Security. If a notarized Lectern is out already, do not publish this one. It would be a step backwards for everyone who has that." >&2
   export LECTERN_SIGN_IDENTITY=-
+  # An ad-hoc signature can't have the link, and sign.sh refuses a profile without a certificate.
+  unset LECTERN_PROVISIONING_PROFILE LECTERN_CLOUD_ENVIRONMENT
 fi
 if [[ -n "${SPARKLE_KEY_FILE:-}" ]]; then
   [[ -r "$SPARKLE_KEY_FILE" ]] || { echo "The file in SPARKLE_KEY_FILE can't be read." >&2; exit 1; }
