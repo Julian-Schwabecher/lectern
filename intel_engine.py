@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Speech and speaker labels without Apple's Neural Engine: sherpa-onnx on the processor.
+"""Speech and speaker labels without Apple's Neural Engine: sherpa-onnx on the processor, and transcribe.cpp for a
+speech model in a .gguf file, which is how Cohere Transcribe runs without a graphics card.
 
-transcribe_meetings.py starts this with the Python that has the sherpa_onnx package, as it starts fluidaudiocli on a
+transcribe_meetings.py starts this with the Python that has these packages, as it starts fluidaudiocli on a
 Mac with Apple Silicon. In a process of its own, because the library ends the process on some errors, and one bad
 recording must not take the night's other recordings with it.
 
@@ -23,6 +24,7 @@ import argparse
 import array
 import json
 import math
+import os
 import sys
 import time
 import wave
@@ -102,29 +104,65 @@ def recognizer(folder: Path, threads: int):
         sample_rate=RATE, feature_dim=80, decoding_method="greedy_search", model_type="nemo_transducer")
 
 
-def hear(engine, path: str) -> list[list]:
-    """The words of one short WAV."""
+def gguf(folder: Path) -> Path | None:
+    """The model's file, where this folder has one for transcribe.cpp."""
+    return next(folder.glob("*.gguf"), None)
+
+
+class Gguf:
+    """A model in transcribe.cpp, on the processor. It could use a graphics card too, but no other card than one was tried."""
+
+    def __init__(self, file: Path, threads: int) -> None:
+        import transcribe_cpp
+        self.cut_off = transcribe_cpp.OutputTruncated   # also the one for a model that goes round in circles
+        transcribe_cpp.set_log_callback(lambda level, line: level == 3 and print(line.strip(), file=sys.stderr))
+        self.model = transcribe_cpp.Model(str(file), backend="cpu")
+        self.session = self.model.session(n_threads=threads)
+
+    def read(self, sound) -> tuple[str, list[list], bool]:
+        """The text of up to 35 s of sound, its words as [text, start, end, confidence], and whether it got to the end."""
+        whole = True
+        try:
+            said = self.session.run(sound, language="en", timestamps="word", transcript_style="verbatim")
+        except self.cut_off as e:
+            said, whole = e.partial_result, False
+        if not said:
+            return "", [], whole
+        words = []
+        for w in said.words:
+            sure = [t.p for t in said.tokens[w.first_token:w.first_token + w.n_tokens] if t.p == t.p]   # not a NaN
+            if w.text.strip():
+                words.append([w.text.strip(), w.t0_ms / 1000, w.t1_ms / 1000, round(sum(sure) / len(sure), 4) if sure else None])
+        return said.text.strip(), words, whole
+
+
+def hear(engine, path: str) -> tuple[list[list], bool]:
+    """The words of one short WAV, and whether the model got to its end."""
     sound = samples(path)
     if len(sound) < RATE // 10:   # the model fails on less than a few frames, and nobody says anything in it
-        return []
+        return [], True
+    if isinstance(engine, Gguf):
+        return engine.read(sound)[1:]
     stream = engine.create_stream()
     stream.accept_waveform(RATE, sound)
     engine.decode_stream(stream)
     said = stream.result
     if len(said.timestamps) != len(said.tokens):
         raise RuntimeError("the model gave no times for its words")
-    return join_tokens(said.tokens, said.timestamps, said.durations, said.ys_log_probs)
+    return join_tokens(said.tokens, said.timestamps, said.durations, said.ys_log_probs), True
 
 
 def serve(folder: Path, threads: int) -> int:
-    engine = recognizer(folder, threads)
+    file = gguf(folder)
+    engine = Gguf(file, threads) if file else recognizer(folder, threads)
     say("READY")
     for line in sys.stdin:
         path = line.rstrip("\n")
         if not path:
             continue
         try:
-            say({"words": hear(engine, path)})
+            words, whole = hear(engine, path)
+            say({"words": words, **({} if whole else {"cut_off": True})})
         except Exception as e:  # the next clip may be fine
             say({"error": f"{type(e).__name__}: {e}"})
     return 0
@@ -163,7 +201,7 @@ def diarize(path: str, folder: Path, threads: int, speakers: int | None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ask = argparse.ArgumentParser(description="Speech and speaker labels with sherpa-onnx.")
+    ask = argparse.ArgumentParser(description="Speech and speaker labels on the processor.")
     ask.add_argument("command", choices=("serve", "diarize"))
     ask.add_argument("wav", nargs="?")
     ask.add_argument("--model", required=True, type=Path)
@@ -171,10 +209,17 @@ def main(argv: list[str] | None = None) -> int:
     ask.add_argument("--speakers", type=int)
     args = ask.parse_args(argv)
     try:
-        import sherpa_onnx  # noqa: F401
+        if args.command == "serve" and gguf(args.model):
+            import transcribe_cpp  # noqa: F401
+        else:
+            import sherpa_onnx  # noqa: F401
     except ImportError as e:
         print(f"the speech engine can't be loaded: {e}", file=sys.stderr)
         return NO_ENGINE
+    if sys.platform == "win32":   # the library opens tokens.txt by the bytes of its name, and a user's name can have an é in it
+        args.wav = args.wav and os.path.abspath(args.wav)
+        os.chdir(args.model)
+        args.model = Path(".")
     if args.command == "serve":
         return serve(args.model, args.threads)
     if not args.wav:
