@@ -119,10 +119,11 @@ The draft JSON, and the `.fast.json` kept after the accurate pass, have these fi
 | `accurate_model` | Accurate-pass choice: a catalogue id such as `cohere2`, `off` when that pass is off, or a cloud client's name and model. On a draft this is the pass that will run |
 | `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
 | `audio` | Meetings-relative path to the recording after processing (`Processed/…`), or an absolute path when the file was transcribed in place outside Meetings. Older files may still hold an absolute path. `null` if no path was stored |
-| `speakers` | The labels used in `turns`: `Instructor` first when there is one, then the others by number |
+| `speakers` | The names used in `turns`: `Instructor` first when there is one, then the others by number. A name somebody gave stands where Lectern's own label would |
 | `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, only the questions students ask are kept, and a co-lecturer or guest who speaks at length is kept in full |
 | `all_turns` | Every turn of a filtered lecture, including the speech `turns` left out, without `math`. Omitted when nothing was left out. The students who stay in `turns` are numbered again, so match the two by time, not by label. Other tools should read `turns` |
 | `math_version` | Version of the spoken-maths pass that went over `turns`. Omitted on files from before that pass. A finished transcript keeps the formulas and the version it has when the pass changes |
+| `unplaced_edits` | Names given in Lectern that the accurate pass could not put on one speaker for certain. Each has `do` (`name`), `name`, and `spans`, the `[start, end]` times at which that person talked. Omitted when there are none |
 | `acoustics` | Peak, loudness, clipping, and rumble of the recording, as a 16 kHz WAV. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
@@ -161,6 +162,7 @@ Each turn:
 | Field | Meaning |
 |---|---|
 | `speaker` | Who spoke, matching an entry in `speakers` |
+| `label` | Lectern's own label for this voice, such as `Speaker 2`, when somebody gave it a name in Lectern. `speaker` is then that name. Two voices can have one name. Omitted when nobody did |
 | `start` | When the turn starts, in seconds |
 | `end` | When the turn ends, in seconds |
 | `text` | What was said. Spoken maths stays in this field |
@@ -239,6 +241,8 @@ Each `chapters` entry:
 | `heading` | The Markdown heading, such as `12:34` |
 
 An accurate turn keeps `words`. When a Cohere model ran, those times are the accurate model's own, and `confidence` is `null` because it gives no score. When the accurate model returned text only, the draft's times are kept, aligned onto the new text if the model replaced the draft. A word whose text stayed the same keeps the draft's `confidence`. A rewritten word has `confidence: null`, because that score belonged to the old wording. A word whose time was filled in, not measured, has `guessed: true`. A sentence the accurate pass was unsure about stays its own turn, with `kept_draft: true`, and its `text` starts with `[unclear] `. Neighbouring clear sentences stay in their paragraphs. A turn whose words an alias rewrote has `alias: true`. Those two keys are omitted when they are false.
+
+A paragraph that was corrected in the app has `was`: its `text` and `words` as Lectern had them, and `kept_draft` if it had that. `text` and `words` are the corrected ones. A word that was typed has `guessed: true` and `confidence: null`. `unplaced_edits` at the top level then can also hold corrections, as `{"do": "text", "seen": {"start", "end", "speaker", "text"}, "text"}`: `seen` is the paragraph as it was, and `text` what it was corrected to.
 
 `quality`:
 

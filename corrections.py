@@ -177,7 +177,8 @@ def correct_text(data: dict, edit: dict) -> None:
     """edit["text"] is what the paragraph edit["turn"] says now. Lectern's own text again takes the correction back."""
     turn, text = data["turns"][edit["turn"]], " ".join(str(edit["text"]).split())
     if not tokens(text):
-        raise ValueError("a paragraph needs at least one word")
+        from edits import Refused
+        raise Refused("A paragraph needs at least one word.")
     full = [t for t in data.get("all_turns") or [] if isinstance(t, dict)]
     found = whole_of(turn, full)
     if found and found[0]["start"] == turn["start"] and found[0]["end"] == turn["end"] and found[0]["text"] == turn["text"]:
@@ -375,8 +376,8 @@ def selftest() -> int:
     try:
         corrected(said, "  [unclear] ")
         bad.append("an empty paragraph was taken")
-    except ValueError:
-        pass
+    except Exception as e:
+        check(str(e), "A paragraph needs at least one word.", "an empty paragraph")
 
     # A shown question that is a part of a longer turn.
     whole = _turn("I was away. What is a fury a series? Thanks.")
