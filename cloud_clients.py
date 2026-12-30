@@ -35,6 +35,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+import osdep
 from runtime import ffmpeg_bin
 
 HERE = Path(__file__).resolve().parent
@@ -83,6 +84,8 @@ PRESETS = {
 
 
 def app_support() -> Path:
+    if osdep.WINDOWS:
+        return osdep.app_support()
     new = Path.home() / "Library/Application Support/Lectern"
     old = Path.home() / "Library/Application Support/MeetingRecorder"
     if new.exists() or not old.exists():
@@ -124,7 +127,7 @@ def save_store(store: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(store, indent=2) + "\n")
-    tmp.replace(path)
+    osdep.replace(tmp, path)
 
 
 def load_keys() -> dict[str, str]:
@@ -143,7 +146,7 @@ def save_keys(keys: dict[str, str]) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(keys, indent=2) + "\n")
     os.chmod(tmp, 0o600)
-    tmp.replace(path)
+    osdep.replace(tmp, path)
     os.chmod(path, 0o600)
 
 

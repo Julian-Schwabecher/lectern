@@ -16,6 +16,8 @@ import re
 import unicodedata
 from pathlib import Path
 
+import osdep
+
 TOKENS = (
     ("date", "Date"),
     ("time", "Time"),
@@ -82,6 +84,8 @@ CONTENT_WORDS = {"content": 6, "content_2": 2, "content_3": 3, "content_4": 4}
 def app_support() -> Path:
     if os.environ.get("LECTERN_SUPPORT"):
         return Path(os.environ["LECTERN_SUPPORT"])
+    if osdep.WINDOWS:
+        return osdep.app_support()
     new = Path.home() / "Library/Application Support/Lectern"
     old = Path.home() / "Library/Application Support/MeetingRecorder"
     if new.exists() or not old.exists():
@@ -108,7 +112,9 @@ def text_token(value: str) -> str:
 
 
 def clean_text_value(value: str) -> str:
-    return value.replace("/", " ").replace(":", " ").replace("\n", " ").replace("\r", " ")
+    value = value.replace("/", " ").replace(":", " ").replace("\n", " ").replace("\r", " ")
+    core = value.rstrip(" .")   # what stands between two parts may end with a space, only the whole name may not
+    return osdep.possible_name(core) + value[len(core):] if core else value
 
 
 def is_separator_text(value: str) -> bool:

@@ -233,9 +233,10 @@ class CohereCUDAModel:
         import torch
         from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
         self.torch = torch
-        self.processor = AutoProcessor.from_pretrained(MODEL)
+        where = os.environ.get("ACCURATE_FOLDER") or MODEL   # its files, where they were not fetched by huggingface_hub
+        self.processor = AutoProcessor.from_pretrained(where)
         self.model = AutoModelForSpeechSeq2Seq.from_pretrained(
-            MODEL, dtype=torch.bfloat16, device_map="cuda:0")
+            where, dtype=torch.bfloat16, device_map="cuda:0")
 
     def transcribe(self, clips, hotwords, penalty=None):
         out, options = [], {"repetition_penalty": penalty} if penalty else {}

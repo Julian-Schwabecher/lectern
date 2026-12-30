@@ -174,5 +174,75 @@
     {"id": "24", "memory_gb": 24, "label": "24 GB Mac — Cohere 2.0", "fast": "cohere-nano", "accurate": "cohere2"},
     {"id": "gpu8", "label": "GPU 8 GB — Cohere 2.0", "fast": "cohere-nano", "accurate": "cohere2"},
     {"id": "gpu4", "label": "GPU 4 GB — Cohere Nano", "fast": "cohere-nano", "accurate": "cohere-nano"}
-  ]
+  ],
+  "intel": {
+    "default_fast": "v2",
+    "fast": [
+      {
+        "id": "v2",
+        "menu": "English, Parakeet v2",
+        "name": "Parakeet v2",
+        "ram_gb": 1.5,
+        "disk_mb": 662,
+        "for": "Macs with an Intel processor",
+        "blurb": "Parakeet v2 on the processor, at night: English only."
+      }
+    ]
+  },
+  "windows": {
+    "default_fast": "ultra",
+    "fast": [
+      {
+        "id": "ultra",
+        "menu": "Parakeet Ultra",
+        "name": "Parakeet Ultra",
+        "ram_gb": 1.5,
+        "disk_mb": 672,
+        "for": "Windows",
+        "blurb": "The better one with a distant microphone: on 17 real lectures recorded from a student's seat it got 26.6% of the words wrong, v2 got 32.8%. English and 24 other European languages."
+      },
+      {
+        "id": "v2",
+        "menu": "Parakeet v2, English only",
+        "name": "Parakeet v2",
+        "ram_gb": 1.5,
+        "disk_mb": 662,
+        "for": "Windows",
+        "blurb": "English only. A little better than Ultra on a clear recording: 3.7% against 4.4% of the words wrong in a lecture with a good microphone."
+      }
+    ],
+    "accurate": [
+      {
+        "id": "off",
+        "menu": "Off, keep the draft",
+        "name": "off",
+        "ram_gb": 0,
+        "vram_gb": 0,
+        "for": "any PC",
+        "blurb": "No accurate pass. The draft is the transcript."
+      },
+      {
+        "id": "cohere2",
+        "menu": "Standard, Cohere 2.0",
+        "name": "Cohere Transcribe 2.0",
+        "ram_gb": 5.2,
+        "disk_mb": 4300,
+        "vram_gb": 8,
+        "for": "an NVIDIA card with 8 GB",
+        "cuda": "CohereLabs/cohere-transcribe-2.0",
+        "blurb": "14 languages. Takes about 5 GB of the graphics card's memory while it runs. On 17 real lectures it got 9.2% of the words wrong."
+      },
+      {
+        "id": "cohere-nano",
+        "menu": "Light, Cohere Nano",
+        "name": "Cohere Transcribe 2.0 Nano",
+        "ram_gb": 1.9,
+        "disk_mb": 916,
+        "vram_gb": 4,
+        "for": "an NVIDIA card with 4 GB",
+        "cuda": "CohereLabs/cohere-transcribe-2.0-nano",
+        "blurb": "The same 14 languages, less exact. Takes about 2 GB of the graphics card's memory while it runs. On 17 real lectures it got 12.5% of the words wrong."
+      }
+    ]
+  }
 }

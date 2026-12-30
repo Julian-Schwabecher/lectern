@@ -14,6 +14,10 @@ status window, so the names there and the repos here cannot drift.
 
 Downloaded weights live in two caches: FluidAudio's Core ML folder for the
 draft and speaker labels, and the Hugging Face hub for the accurate pass.
+A Mac with an Intel processor has its own list of draft models ("intel" in the
+catalogue) and keeps them in the first folder too, in ONNX_FILES' folders. So does a
+Windows PC ("windows"), whose accurate pass needs an NVIDIA GPU: `choices` says
+what this one can run.
 `inventory`, `remove` and `prune` list those files and delete unused ones.
 `download` fetches the models the current choice needs: `--draft` only what a
 draft needs, `--overnight` only the rest. `status` reports which of those files
@@ -24,7 +28,6 @@ from __future__ import annotations
 
 import contextlib
 import errno
-import fcntl
 import json
 import os
 import platform
@@ -34,13 +37,18 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import wave
 from pathlib import Path
 
+import osdep
+
 # Before Lectern's own files are read: Python would keep a compiled copy of each beside it, inside the app. That breaks
 # the app's signature, and macOS checks it when an update is first opened, after the agents have already run from it.
 sys.dont_write_bytecode = True
+from runtime import onnx_engine
+
 HERE = Path(__file__).resolve().parent
 CATALOG_PATH = Path(os.environ.get("MODEL_CATALOG") or HERE / "models.json")
 SAFE_REPO = re.compile(r"[A-Za-z0-9_./+-]+")
@@ -54,6 +62,8 @@ _catalog = None
 
 def app_support() -> Path:
     """Lectern's files. A folder left from before the rename is used until the app moves it."""
+    if osdep.WINDOWS:
+        return osdep.app_support()
     new = Path.home() / "Library/Application Support/Lectern"
     old = Path.home() / "Library/Application Support/MeetingRecorder"
     if new.exists() or not old.exists():
@@ -74,6 +84,9 @@ def load_catalog() -> dict | None:
             _catalog = json.loads(CATALOG_PATH.read_text())
         except (OSError, ValueError):
             _catalog = {}
+        own = "windows" if osdep.WINDOWS else "intel"
+        if onnx_engine() and _catalog.get(own):
+            _catalog = {**_catalog, "default_accurate": "off", **_catalog[own]}
     return _catalog or None
 
 
@@ -90,8 +103,9 @@ def macos_major() -> int:
         return 99
 
 
-def activate() -> None:
-    """Read the choice file and the one-run overrides. Safe to call again."""
+def activate(host: str = "") -> None:
+    """Read the choice file and the one-run overrides. Safe to call again. `host` does the accurate pass, when the caller
+    knows of one."""
     global fast_id, accurate_id, running_fast, warnings
     warnings = []
     fast_models, acc_models = _table("fast"), _table("accurate")
@@ -118,7 +132,7 @@ def activate() -> None:
         if env_value and env_value not in table:
             warnings.append(f"unknown {key} model {env_value!r}; keeping the saved choice")
             env_value = None
-        if file_value and file_value not in table and not env_value:
+        if file_value and file_value not in table and not env_value and not (onnx_engine() and key == "fast"):
             warnings.append(f"unknown {key} model {file_value!r} in {path.name}; keeping the current one")
         value = env_value or (file_value if file_value in table else None)
         if value:
@@ -126,11 +140,53 @@ def activate() -> None:
 
     fast_id = chosen.get("fast")
     accurate_id = chosen.get("accurate")
+    if onnx_engine():   # the choice can come from a Mac with Apple Silicon, and ASR_MODEL is one of its models
+        fast_id = fast_id or load_catalog()["default_fast"]
+        accurate_id = accurate_id if host or gpu_host() or accurate_id and runs_here(accurate_id) else "off"
     running_fast = None
     if fast_id:
         running_fast, warn = resolve_fast(fast_id)
         if warn:
             warnings.append(warn)
+
+
+def local_backend() -> str:
+    """What runs the accurate pass on this machine itself."""
+    return "cuda" if osdep.WINDOWS else "mlx"
+
+
+def gpu_too_small(model_id: str) -> str:
+    """Why this PC can't run this accurate model itself, in a sentence, or nothing."""
+    spec = _table("accurate").get(model_id) or {}
+    if not spec.get("vram_gb"):
+        return ""
+    gpu = osdep.nvidia_gpu()
+    if not gpu:
+        return "This PC has no NVIDIA graphics card that Lectern can use."
+    if gpu["architecture"] < 7.5:   # Turing, 2018. PyTorch has given up the older ones
+        return f"The {gpu['name']} is too old for it."
+    if gpu["driver"] < 580:
+        return "The graphics driver is too old for it. Update it with the NVIDIA app or Windows Update."
+    if gpu["memory_gb"] + 0.3 < spec["vram_gb"]:   # an 8 GB card says 7.996
+        return f"It needs a graphics card with {spec['vram_gb']} GB of memory, and the {gpu['name']} has {gpu['memory_gb']:.0f} GB."
+    return ""
+
+
+def runs_here(model_id: str) -> bool:
+    """Whether this machine runs this accurate model itself, where that is no matter of course."""
+    return osdep.WINDOWS and model_id in _table("accurate") and not gpu_too_small(model_id)
+
+
+def gpu_host() -> str:
+    """The machine that does the accurate pass for this Mac. The draft's agent is not told, but Set up… wrote it down."""
+    import runtime
+    if os.environ.get("ACCURATE_HOST"):
+        return os.environ["ACCURATE_HOST"].strip()
+    try:
+        setup = json.loads(Path(os.environ.get("SETUP_FILE") or runtime.app_support() / "setup.json").read_text())
+        return str(setup.get("host") or "").strip()
+    except (OSError, ValueError, AttributeError):
+        return ""
 
 
 def resolve_fast(model_id: str, macos: int | None = None) -> tuple[str, str | None]:
@@ -226,6 +282,8 @@ HF_PREFIXES = (
 
 def text_repo() -> str | None:
     """Hugging Face repo for the on-device lecture namer, or None."""
+    if onnx_engine():   # it needs MLX
+        return None
     specs = (load_catalog() or {}).get("text") or []
     spec = next((m for m in specs if isinstance(m, dict) and m.get("id") == "qwen3-06b"), None)
     if spec is None and specs:
@@ -236,6 +294,8 @@ def text_repo() -> str | None:
 def fluidaudio_models_dir() -> Path:
     if os.environ.get("FLUIDAUDIO_MODELS"):
         return Path(os.environ["FLUIDAUDIO_MODELS"])
+    if osdep.WINDOWS:
+        return osdep.app_support() / "Models"
     return Path.home() / "Library/Application Support/FluidAudio/Models"
 
 
@@ -244,6 +304,8 @@ def hf_hub_dir() -> Path:
         return Path(os.environ["HUGGINGFACE_HUB_CACHE"])
     if os.environ.get("HF_HUB_CACHE"):
         return Path(os.environ["HF_HUB_CACHE"])
+    if osdep.WINDOWS:
+        return fluidaudio_models_dir() / "hub"
     home = Path(os.environ["HF_HOME"]) if os.environ.get("HF_HOME") else Path.home() / ".cache/huggingface"
     return home / "hub"
 
@@ -350,12 +412,12 @@ def _delete_unreferenced_hf_blobs(hub: Path) -> None:
             pass
 
 
-def _choice_ids(fast: str | None, accurate: str | None) -> tuple[str, str]:
+def _choice_ids(fast: str | None, accurate: str | None, host: str = "") -> tuple[str, str]:
     cat = load_catalog() or {}
     if fast is None or accurate is None:
-        activate()
+        activate(host)
     fast_id_now = fast or running_fast or os.environ.get("ASR_MODEL") or cat.get("default_fast") or "cohere-nano"
-    if fast_id_now not in FAST_DIRS and fast_id_now not in _table("fast"):
+    if fast_id_now not in _table("fast") and (onnx_engine() or fast_id_now not in FAST_DIRS):
         fast_id_now = cat.get("default_fast") or "cohere-nano"
     resolved, _warn = resolve_fast(fast_id_now) if fast_id_now in _table("fast") else (fast_id_now, None)
     acc = accurate if accurate is not None else accurate_id
@@ -367,7 +429,14 @@ def _choice_ids(fast: str | None, accurate: str | None) -> tuple[str, str]:
                     acc = spec["id"]
                     break
         acc = acc or cat.get("default_accurate") or "cohere2"
+    if onnx_engine() and not host and not runs_here(acc):
+        acc = "off"
     return resolved, acc
+
+
+def _speaker_model(kind: str | None) -> str:
+    """Which model tells the speakers apart."""
+    return "pyannote" if onnx_engine() else (kind or os.environ.get("DIARIZER") or "pyannote").strip() or "pyannote"
 
 
 def _accurate_repos_in_use(accurate: str, host: str) -> set[str]:
@@ -387,9 +456,9 @@ def inventory(fast: str | None = None, accurate: str | None = None,
     """Downloaded Lectern models, with size and whether the current choice still needs them."""
     import namer
     cat = load_catalog() or {}
-    fast_now, acc_now = _choice_ids(fast, accurate)
-    diarizer = (diarizer or os.environ.get("DIARIZER") or "pyannote").strip() or "pyannote"
     host = accurateHost(host)
+    fast_now, acc_now = _choice_ids(fast, accurate, host)
+    diarizer = _speaker_model(diarizer)
     fluid = fluidaudio_models_dir()
     hub = hf_hub_dir()
     items: list[dict] = []
@@ -544,7 +613,67 @@ def prune_unused(fast: str | None = None, accurate: str | None = None,
 
 
 def check() -> None:
-    """Catalogue and choice resolution. Raises AssertionError on failure."""
+    """Catalogue and choice resolution, for both kinds of Mac or for Windows. Raises AssertionError on failure."""
+    global _catalog
+    if osdep.WINDOWS:
+        _catalog = None
+        check_windows()
+        return
+    told = os.environ.get("LECTERN_INTEL")
+    try:
+        for kind, look in (("1", check_intel), ("0", check_apple)):
+            os.environ["LECTERN_INTEL"], _catalog = kind, None
+            look()
+    finally:
+        os.environ.pop("LECTERN_INTEL")
+        if told is not None:
+            os.environ["LECTERN_INTEL"] = told
+        _catalog = None
+
+
+def check_intel() -> None:
+    cat = load_catalog()
+    assert cat and cat["default_accurate"] == "off", "models.json has no list for Intel"
+    fast = _table("fast")
+    assert cat["default_fast"] in fast
+    for spec in fast.values():
+        assert spec.get("for") and FAST_DIRS[spec["id"]] in ONNX_FILES, spec["id"]
+        size = sum(size for _, size, _ in ONNX_FILES[FAST_DIRS[spec["id"]]].values()) / 1e6
+        assert abs(spec["disk_mb"] - size) < 2, f"{spec['id']} is {size:.0f} MB"
+
+
+def check_windows() -> None:
+    global _catalog
+    check_intel()
+    for spec in _table("accurate").values():
+        if spec["id"] == "off":
+            continue
+        size = sum(size for size, _ in HUB_FILES[spec["cuda"]][1].values()) / 1e6
+        assert abs(spec["disk_mb"] - size) < 2, f"{spec['id']} is {size:.0f} MB"
+    told = {name: os.environ.pop(name, None) for name in ("LECTERN_GPU", "MODEL_ACCURATE", "ACCURATE_HOST", "MODEL_CONFIG", "SETUP_FILE")}
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["MODEL_CONFIG"], os.environ["SETUP_FILE"] = str(Path(tmp) / "models.json"), str(Path(tmp) / "setup.json")
+            for gpu, want, runs in (("none", "cohere2", "off"), ("GeForce RTX 3060,12288,591.44,8.6", "cohere2", "cohere2"),
+                                    ("GeForce RTX 4060,8188,591.44,8.9", "cohere2", "cohere2"), ("GeForce RTX 3050,4096,591.44,8.6", "cohere2", "off"),
+                                    ("GeForce RTX 3050,4096,591.44,8.6", "cohere-nano", "cohere-nano"), ("GeForce GTX 1080,8192,580.88,6.1", "cohere-nano", "off"),
+                                    ("GeForce RTX 3060,12288,561.09,8.6", "cohere2", "off")):
+                os.environ["LECTERN_GPU"] = gpu
+                Path(os.environ["MODEL_CONFIG"]).write_text(json.dumps({"fast": "cohere-nano", "accurate": want}))
+                activate()
+                assert (fast_id, accurate_id) == (load_catalog()["default_fast"], runs), (gpu, want, fast_id, accurate_id, warnings)
+                assert _choice_ids(None, None)[1] == runs
+            os.environ.update(LECTERN_GPU="none", ACCURATE_HOST="me@gpu")
+            Path(os.environ["MODEL_CONFIG"]).write_text(json.dumps({"accurate": "cohere2"}))
+            activate()
+            assert accurate_id == "cohere2", "a GPU host does it for this PC"
+    finally:
+        for name, value in told.items():
+            os.environ.pop(name, None) if value is None else os.environ.update({name: value})
+        activate()
+
+
+def check_apple() -> None:
     global _catalog, fast_id, accurate_id, running_fast, warnings
     _catalog = None
     cat = load_catalog()
@@ -735,6 +864,108 @@ COHERE_NEEDED = (
 )
 
 
+# What intel_engine.py reads: folder -> {file: (where it is on Hugging Face, its size, its SHA-256)}. Each address names one
+# state of its repository, so what arrives is what was tested.
+_PARAKEET = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/c71fb9dd741f3f98f5149db796c59affd29341f3/"
+ONNX_FILES = {
+    "parakeet-tdt-0.6b-v2": {
+        "encoder.int8.onnx": (_PARAKEET + "encoder.int8.onnx", 652_282_309,
+                              "928beda4b0aeebed5f577a60d7047a798228073fc3d32782ed3e7526f5760353"),
+        "decoder.int8.onnx": (_PARAKEET + "decoder.int8.onnx", 7_257_753,
+                              "4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41"),
+        "joiner.int8.onnx": (_PARAKEET + "joiner.int8.onnx", 1_739_080,
+                             "77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428"),
+        "tokens.txt": (_PARAKEET + "tokens.txt", 9_384,
+                       "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d"),
+    },
+    "speaker-diarization": {
+        "segmentation.onnx": ("csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/9403a6902bb58e3d5ae8c7e77c3422de279db2e0/model.onnx",
+                              5_992_913, "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"),
+        "embedding.onnx": ("csukuangfj/speaker-embedding-models/resolve/7829dca2f727a909e19d85983779c16db91a8f98/wespeaker_en_voxceleb_resnet34_LM.onnx",
+                           26_530_589, "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b"),
+    },
+}
+
+
+_ULTRA = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8/resolve/4b0343cafa24552cee726dedd0c36d7aaf97d87d/"
+ONNX_FILES["parakeet-ultra"] = {
+    "encoder.int8.onnx": (_ULTRA + "encoder.int8.onnx", 653_312_951, "11c856ea0e80397aeff33bdb14ff80e7adf67d331da1797626a9c57b16aa1250"),
+    "decoder.int8.onnx": (_ULTRA + "decoder.int8.onnx", 11_845_274, "1fab98fe6c12aded87d2da66272cc9e148d0a0044ce3850a12fe56302ec4a922"),
+    "joiner.int8.onnx": (_ULTRA + "joiner.int8.onnx", 6_355_277, "8a71aaccfdba3d451775507a889afd2257d2e754463fd81095a8c8f290f924c2"),
+    "tokens.txt": (_ULTRA + "tokens.txt", 93_939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
+}
+# The accurate models as Windows fetches them: repository -> (its state, {file: (size, SHA-256)}). huggingface_hub needs symbolic links
+# there, which Windows gives to administrators only, and would keep every file twice.
+_COHERE_SMALL = {
+    "alignment_tokenizer/tokenizer.json": (1_639_617, "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587"),
+    "alignment_tokenizer/tokenizer_config.json": (269, "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68"),
+    "chat_template.jinja": (1_921, "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c"),
+    "generation_config.json": (250, "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4"),
+    "processor_config.json": (1_187, "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773"),
+    "special_tokens_map.json": (4_086, "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf"),
+    "tokenizer.json": (1_816_684, "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5"),
+    "tokenizer_config.json": (4_238, "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3"),
+}
+HUB_FILES = {
+    "CohereLabs/cohere-transcribe-2.0": ("e7a14c47621a0b2f905fe22e42f601ac0e218201", {
+        **_COHERE_SMALL, "config.json": (1_938, "ef82fbeab78cb16d616784ca68a0b718c1fefde75bb22de1703fb7a9fa006a68"),
+        "model.safetensors": (4_294_823_566, "fa297096a0ca09110b7d21c89a8987ed5e8bfbd377809221dd45f0da11319e30")}),
+    "CohereLabs/cohere-transcribe-2.0-nano": ("d99838e261282b5198596c33d7a106ca66230ff0", {
+        **_COHERE_SMALL, "config.json": (1_936, "257e3681520efc671c34dc065cb04efdb93cb0688ace7654ea2662e5ee506d95"),
+        "model.safetensors": (912_147_414, "4b59b6cec716eb988ac7e2e519293d42c5ddd6c615f58914849508f6d2bedc14")}),
+}
+
+
+def hub_snapshot(repo: str) -> Path:
+    return hf_repo_dir(repo) / "snapshots" / HUB_FILES[repo][0]
+
+
+def fetch_hub_model(repo: str) -> None:
+    """One of HUB_FILES into the folder where transformers looks for it. A file is there whole, or is a .part."""
+    import transcribe_meetings as tm
+    state, files = HUB_FILES[repo]
+    for name, (size, sha) in files.items():
+        tm._hf_download(f"https://huggingface.co/{repo}/resolve/{state}/{name}", hub_snapshot(repo) / name, size, sha)
+    ref = hf_repo_dir(repo) / "refs/main"
+    ref.parent.mkdir(parents=True, exist_ok=True)
+    ref.write_text(state)
+
+
+def onnx_dir(folder: str) -> Path:
+    """Beside the Core ML files of the same model, which a Mac that was moved from Apple Silicon can have."""
+    return fluidaudio_models_dir() / folder / "onnx"
+
+
+def onnx_ready(folder: str) -> bool:
+    """Every file is there in its full length, and no download was stopped halfway."""
+    dest, files = onnx_dir(folder), ONNX_FILES.get(folder) or {}
+    try:
+        return bool(files) and not (dest / DOWNLOADING).exists() and all((dest / name).stat().st_size == size for name, (_, size, _) in files.items())
+    except OSError:
+        return False
+
+
+def onnx_model(folder: str) -> Path:
+    """The folder with these models, downloaded on first use."""
+    import http.client
+    import transcribe_meetings as tm
+    dest = onnx_dir(folder)
+    if onnx_ready(folder):
+        return dest
+    with download_lock():
+        if onnx_ready(folder):  # Set up… finished it while this waited
+            return dest
+        try:
+            dest.mkdir(parents=True, exist_ok=True)
+            (dest / DOWNLOADING).touch()
+            for name, (where, size, sha) in ONNX_FILES[folder].items():
+                tm._hf_download(f"https://huggingface.co/{where}", dest / name, size, sha)
+            (dest / DOWNLOADING).unlink()
+        except (OSError, ValueError, KeyError, http.client.HTTPException, tm.ModelUnavailable) as e:
+            raise tm.ModelUnavailable(f"could not download {folder}: {e}") from e
+    return dest
+
+
 DOWNLOADING = ".downloading"  # in a draft model's folder from its first file to its last
 
 
@@ -750,7 +981,7 @@ def download_lock(folder: Path | None = None):
     folder = folder or fluidaudio_models_dir()
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / ".lectern-download.lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        osdep.lock(lock, wait=True)
         yield
 
 
@@ -808,10 +1039,10 @@ def _drop_unfinished(keep: str | None) -> None:
     """Delete what stopped downloads of the accurate models left, up to 4 GB each. The chosen model's
     own *.part stays, because that download is continued."""
     for spec in _table("accurate").values():
-        repo = spec.get("mlx")
+        repo = spec.get(local_backend())
         if not repo:
             continue
-        for path in (hf_repo_dir(repo) / "blobs").glob("*"):
+        for path in (hf_repo_dir(repo) / ("snapshots" if osdep.WINDOWS else "blobs")).glob("*/*" if osdep.WINDOWS else "*"):
             mine = path.suffix == ".part" and repo != keep
             # huggingface_hub never continues these. One written to in the last 10 minutes may be in use.
             theirs = path.suffix == ".incomplete" and time.time() - path.lstat().st_mtime > 600
@@ -860,6 +1091,8 @@ def fast_ready(model_id: str) -> bool:
     folder = FAST_DIRS.get(resolved)
     if not folder:
         return False
+    if onnx_engine():
+        return onnx_ready(folder)
     root = fluidaudio_models_dir() / folder
     spec = COHERE_FAST.get(resolved)
     if spec:
@@ -891,6 +1124,8 @@ def fluid_complete(root: Path, needed: tuple[str, ...] = ()) -> bool:
 
 def diarizer_ready(kind: str) -> bool:
     kind = kind if kind in DIARIZER_DIRS else "pyannote"
+    if onnx_engine():
+        return onnx_ready(DIARIZER_DIRS["pyannote"][0])
     fluid = fluidaudio_models_dir()
     needed = PYANNOTE_NEEDED if kind == "pyannote" else ()
     return any(fluid_complete(fluid / name, needed) for name in DIARIZER_DIRS[kind])
@@ -900,11 +1135,17 @@ def accurate_mlx_repo(accurate: str) -> str | None:
     if accurate == "off":
         return None
     spec = _table("accurate").get(accurate) or {}
-    return _repo(spec, "mlx")
+    return _repo(spec, local_backend())
 
 
 def hf_snapshot_complete(repo: str) -> bool:
     """The weights are all there. A blob still arriving is *.incomplete and has no name in snapshots/."""
+    if osdep.WINDOWS and repo in HUB_FILES:
+        try:
+            return (hf_repo_dir(repo) / "refs/main").is_file() and all(
+                (hub_snapshot(repo) / name).stat().st_size == size for name, (size, _) in HUB_FILES[repo][1].items())
+        except OSError:
+            return False
     for snap in (hf_repo_dir(repo) / "snapshots").glob("*"):
         if not (snap / "config.json").exists():
             continue
@@ -936,6 +1177,9 @@ def _download_fast(model_id: str) -> None:
         print(f"draft {resolved} already downloaded")
         return
     print(f"downloading draft model {resolved}")
+    if onnx_engine():
+        onnx_model(FAST_DIRS[resolved])
+        return
     if resolved in COHERE_FAST:
         import transcribe_meetings
         transcribe_meetings.cohere_model_dir(COHERE_FAST[resolved][0])
@@ -959,6 +1203,9 @@ def _download_diarizer(kind: str) -> None:
         print(f"speaker labels {kind} already downloaded")
         return
     print(f"downloading speaker labels {kind}")
+    if onnx_engine():
+        onnx_model(DIARIZER_DIRS["pyannote"][0])
+        return
     cli = fluid_bin()
     if not cli.is_file():
         raise FileNotFoundError(f"FluidAudio CLI not found at {cli}")
@@ -988,7 +1235,13 @@ def _download_accurate(accurate: str, host: str) -> None:
     if accurate_ready(accurate, host):
         print(f"accurate model {accurate} already downloaded")
         return
-    py = Path(os.environ.get("VENV_PYTHON") or (app_support() / "venv/bin/python"))
+    if osdep.WINDOWS:   # needs nothing of the venv, which can be on its way at the same time
+        print(f"downloading accurate model {accurate}")
+        with download_lock(hf_hub_dir() / ".locks" / hf_repo_dir(repo).name):
+            if not accurate_ready(accurate, host):
+                fetch_hub_model(repo)
+        return
+    py = Path(os.environ.get("VENV_PYTHON") or osdep.venv_python(app_support() / "venv"))
     if not py.is_file():
         print(f"accurate model {accurate} waits for the accurate pass tools")
         return
@@ -1032,9 +1285,9 @@ def download_status(fast: str | None = None, accurate: str | None = None,
                     diarizer: str | None = None, host: str | None = None,
                     draft_only: bool = False) -> dict:
     """Which of the current choice's models are already on this Mac."""
-    fast_now, acc_now = _choice_ids(fast, accurate)
-    diarizer = (diarizer or os.environ.get("DIARIZER") or "pyannote").strip() or "pyannote"
     host = accurateHost(host)
+    fast_now, acc_now = _choice_ids(fast, accurate, host)
+    diarizer = _speaker_model(diarizer)
     missing = []
     fast_ok = fast_ready(fast_now)
     diarizer_ok = diarizer_ready(diarizer)
@@ -1054,7 +1307,7 @@ def accurate_here() -> bool:
     """The model of the overnight pass is on this Mac. One of someone's own in ACCURATE_MODEL is not in the list, so
     this can't tell: the pass starts, and its worker looks for that model and fetches it."""
     now = download_status()
-    return now["accurate_ready"] or accurate_repo("mlx") != accurate_mlx_repo(now["accurate"])
+    return now["accurate_ready"] or accurate_repo(local_backend()) != accurate_mlx_repo(now["accurate"])
 
 
 def download_models(fast: str | None = None, accurate: str | None = None,
@@ -1076,11 +1329,91 @@ def download_models(fast: str | None = None, accurate: str | None = None,
         _download_diarizer(diarizer)
     if not draft_only:  # first of all: the app counts these files as free space
         _drop_unfinished(None if accurate_ready(acc_now, host) else accurate_mlx_repo(acc_now))
-    if namer or (not draft_only and _namer_cut_off()):
+    if not onnx_engine() and (namer or (not draft_only and _namer_cut_off())):
         _download_namer()
     if not draft_only:
         _download_accurate(acc_now, host)
     return download_status(fast_now, acc_now, diarizer, host, draft_only=draft_only)
+
+
+def recommended_accurate() -> str:
+    """The best accurate model this PC's graphics card has room for, or off."""
+    return next((i for i in _table("accurate") if i != "off" and not gpu_too_small(i)), "off")
+
+
+def choices(host: str | None = None) -> dict:
+    """What Settings and Set up… offer on this PC, with what fits, what is here and what is chosen."""
+    host = accurateHost(host)
+    fast_now, acc_now = _choice_ids(None, None, host)
+    best = {"fast": (load_catalog() or {}).get("default_fast"), "accurate": recommended_accurate()}
+    out: dict = {"gpu": None, "fast": [], "accurate": []}
+    gpu = osdep.nvidia_gpu()
+    if gpu:
+        out["gpu"] = {"name": gpu["name"], "memory_gb": gpu["memory_gb"]}
+    for kind, now in (("fast", fast_now), ("accurate", acc_now)):
+        for spec in _table(kind).values():
+            why = "" if kind == "fast" or host else gpu_too_small(spec["id"])
+            ready = fast_ready(spec["id"]) if kind == "fast" else spec["id"] == "off" or accurate_ready(spec["id"], "")
+            out[kind].append({"id": spec["id"], "name": "Off" if spec["id"] == "off" else spec["name"], "description": spec["blurb"],
+                              "download_bytes": spec.get("disk_mb", 0) * 1_000_000, "ready": ready, "fits": not why, "why_not": why,
+                              "selected": spec["id"] == now, "recommended": spec["id"] == best[kind]})
+    return out
+
+
+def wanted_files(data: dict, draft_only: bool, overnight_only: bool) -> list[tuple[str, Path, int]]:
+    """What download_models() will fetch here and what of it is there already: (the model's name, file, size)."""
+    files = []
+    if not overnight_only:
+        for name, folder in ((_table("fast").get(data["fast"], {}).get("name", data["fast"]), FAST_DIRS.get(data["fast"], "")),
+                             ("Speaker labels", DIARIZER_DIRS["pyannote"][0])):
+            files += [(name, onnx_dir(folder) / file, size) for file, (_, size, _) in (ONNX_FILES.get(folder) or {}).items()]
+    repo = None if draft_only or data["host"] else accurate_mlx_repo(data["accurate"])
+    if repo in HUB_FILES:
+        files += [(_table("accurate")[data["accurate"]]["name"], hub_snapshot(repo) / file, size) for file, (size, _) in HUB_FILES[repo][1].items()]
+    return files
+
+
+def download_telling(fast: str | None, accurate: str | None, host: str | None, draft_only: bool, overnight_only: bool) -> int:
+    """`download --progress`: JSON lines on standard output, for the app's progress bar. Everything else goes to standard error."""
+    out, sys.stdout = sys.stdout, sys.stderr
+    tell = lambda said: print(json.dumps(said, ensure_ascii=False), file=out, flush=True)
+    over = threading.Event()
+    files = wanted_files(download_status(fast, accurate, None, host), draft_only, overnight_only)
+
+    def there(path: Path, size: int) -> int:
+        for name in (path, path.with_name(f"{path.name}.part")):
+            with contextlib.suppress(OSError):
+                return min(size, name.stat().st_size)   # of the file, not of its folder's list, which Windows updates late
+        return 0
+
+    def watch() -> None:
+        last = None
+        while True:
+            last_time = over.wait(0.5)
+            have = [there(path, size) for _, path, size in files]
+            now = next((name for (name, _, size), got in zip(files, have) if got < size), files[-1][0] if files else "")
+            said = {"what": now, "done": sum(have), "total": sum(size for *_, size in files)}
+            if said != last:
+                tell(said)
+            last = said
+            if last_time:
+                return
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    try:
+        download_models(fast, accurate, None, host, draft_only=draft_only, overnight_only=overnight_only)
+        end: dict = {"finished": True}
+    except Exception as e:
+        print(f"models: {e}", file=sys.stderr)
+        code = _failure_code(e)
+        end = {"error": {NO_SPACE: "There is not enough room on the disk.", NO_ANSWER: "The download server can't be reached. Is this PC online?"}
+               .get(code, "The download did not work. Details are in the log."), "code": code}
+    finally:
+        over.set()
+        watcher.join(5)
+        sys.stdout = out
+    print(json.dumps(end, ensure_ascii=False), flush=True)
+    return end.get("code", 0)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1108,12 +1441,23 @@ def main(argv: list[str] | None = None) -> int:
             flags.remove(name)
         return there
 
-    as_json, dry_run, namer = flag("--json"), flag("--dry-run"), flag("--namer")
+    as_json, dry_run, namer, progress = flag("--json"), flag("--dry-run"), flag("--namer"), flag("--progress")
     draft_only, overnight_only = flag("--draft"), flag("--overnight")
     fast = take("--fast")
     accurate = take("--accurate")
     diarizer = take("--diarizer")
     host = take("--host")
+    if cmd == "choices":
+        print(json.dumps(choices(host), ensure_ascii=False, indent=None if as_json else 1))
+        return 0
+    if cmd == "download" and flags:   # the draft model can be named without --fast
+        fast = fast or flags.pop(0)
+        if flags or fast not in _table("fast"):
+            raise SystemExit(f"download does not know {' '.join([fast, *flags])}")
+    if cmd == "download" and progress:
+        if not onnx_engine():
+            raise SystemExit("--progress is for the engine of Windows and Intel Macs")
+        return download_telling(fast, accurate, host, draft_only, overnight_only)
     if cmd == "download":
         signal.signal(signal.SIGTERM, _stop)
         try:
@@ -1155,10 +1499,11 @@ def main(argv: list[str] | None = None) -> int:
         data = prune_unused(fast, accurate, diarizer, host)
         print(json.dumps(data) if as_json else f"{data['total']} still downloaded")
         return 0
-    raise SystemExit("usage: models.py [check|inventory|download|status|remove ID|prune] [--json] [--draft|--overnight] [--namer] [--dry-run] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
+    raise SystemExit("usage: models.py [check|choices|inventory|download [ID]|status|remove ID|prune] [--json] [--progress] [--draft|--overnight] [--namer] [--dry-run] [--fast ID] [--accurate ID] [--diarizer NAME] [--host NAME]")
 
 
 if __name__ == "__main__":
+    osdep.begin()
     try:
         raise SystemExit(main())
     except (FileNotFoundError, PermissionError, ValueError) as e:

@@ -1,0 +1,129 @@
+# The speech engine for Macs with an Intel processor, with its real models, on a real Intel Mac: how fast it is, how
+# much memory it takes, and that a recording becomes a transcript with words, times and speakers.
+# The speech is what macOS says, and LibriVox readers (public domain).
+name: Intel engine
+
+on:
+  push:
+    branches: ["t3/**intel**", main]
+    paths:
+      - intel_engine.py
+      - models.json
+      - models.py
+      - bench/intel_speech.py
+      - .github/workflows/intel-engine.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intel-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+jobs:
+  measure:
+    name: ${{ matrix.what }} on an Intel Mac
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [speech, speakers, pipeline]
+    env:
+      FLUIDAUDIO_MODELS: ${{ github.workspace }}/models-here
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Prepare the Mac
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.physicalcpu hw.logicalcpu hw.memsize; sw_vers; uname -m
+          sysctl -n machdep.cpu.features machdep.cpu.leaf7_features | tr ' ' '\n' | grep -E 'AVX|FMA|VNNI' | tr '\n' ' '
+          # Homebrew has no finished ffmpeg for Intel any more, and compiling it takes longer than all the rest.
+          mkdir tools-here && cd tools-here
+          for t in ffmpeg:35b3d82cccc2c1d644d49d15f5e57eb913a08ef68f798042c90eecec62c51f1e ffprobe:41ca7b7cba7992e33f1da3f1bf54db8ec103a4d387b1bfac3162062e8b1074ad; do
+            curl -fsSL -o "${t%:*}.zip" "https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/${t%:*}.zip"
+            echo "${t#*:}  ${t%:*}.zip" | shasum -a 256 -c -
+            unzip -q "${t%:*}.zip"; chmod +x "${t%:*}"
+          done
+          echo "$PWD" >> "$GITHUB_PATH"; cd ..
+          printf '%s\n' \
+            'sherpa-onnx==2.0.4 --hash=sha256:dbb49c69ee015104d1369d0a420e0b67d3b62b8ce450ac796f48af7f3662216f' \
+            'sherpa-onnx-core==2.0.4 --hash=sha256:aa987e6d3bc75b09608cb15b77d6310f5ca68e20c0ed0fd47cf973b1b3f852ca' > wheels.txt
+          python3 -m pip install --quiet --no-deps --only-binary :all: --require-hashes -r wheels.txt
+      - name: Models
+        run: |
+          time python3 models.py download --draft
+          python3 models.py download --draft
+          python3 models.py status --draft
+          find models-here -type f | xargs ls -l
+      - name: Speech
+        if: matrix.what == 'speech'
+        run: |
+          python3 bench/intel_speech.py say said --minutes 20
+          python3 bench/intel_speech.py speech said/said.wav --model models-here/parakeet-tdt-0.6b-v2/onnx --threads 4,2 | tee speech.txt
+          python3 bench/intel_speech.py check speech.txt wrong_words=0.1 first_word_off_s=0.2 last_word_off_s=0.2 out_of_order=0 no_length=0 rtf=0.4 peak_mb=3000
+      - name: Cohere Nano, once, to know what it would take
+        if: matrix.what == 'speech' && !cancelled()
+        continue-on-error: true
+        run: |
+          mkdir -p nano; for f in cohere-encoder.int8.onnx cohere-decoder.int8.onnx tokens.txt; do
+            curl -fsSL -o "nano/$f" "https://huggingface.co/csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8/resolve/e8087fbfca7657daa7b26e19b91f4c4ce4f366ac/$f"; done
+          PYTHONPATH="$PWD/bench:$PWD" python3 - <<'END'
+          from intel_speech import *
+          def nano(wav: str, model: str, threads: int, window: float) -> dict:
+              import sherpa_onnx
+              folder = Path(model)
+              began = time.monotonic()
+              engine = sherpa_onnx.OfflineRecognizer.from_cohere_transcribe(
+                  encoder=str(folder / "cohere-encoder.int8.onnx"), decoder=str(folder / "cohere-decoder.int8.onnx"),
+                  tokens=str(folder / "tokens.txt"), language="en", num_threads=threads)
+              loaded, sound_, text, timed = time.monotonic() - began, intel_engine.samples(wav), [], 0
+              began = time.monotonic()
+              for i in range(0, len(sound_), int((window - 5) * RATE)):
+                  stream = engine.create_stream()
+                  stream.accept_waveform(RATE, sound_[i:i + int(window * RATE)])
+                  engine.decode_stream(stream)
+                  text.append(stream.result.text)
+                  timed += len(stream.result.timestamps)
+              took = time.monotonic() - began
+              peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1e6 if sys.platform == "darwin" else 1e3)
+              return {"model": "cohere-nano", "minutes": round(length(wav) / 60, 1), "threads": threads, "window": window, "load_s": round(loaded, 1),
+                      "seconds": round(took), "rtf": round(took / length(wav), 3), "peak_mb": round(peak), "words": len(" ".join(text).split()),
+                      "words_with_a_time": timed, "text": text[0][:200]}
+          print(json.dumps(nano('said/said.wav', 'nano', 4, 35.0)))
+          END
+      - name: Speakers
+        if: matrix.what == 'speakers'
+        run: |
+          python3 bench/intel_speech.py make read --minutes 90
+          for w in class talk; do python3 bench/intel_speech.py speakers read/$w.wav --model models-here/speaker-diarization/onnx; done | tee speakers.txt
+          python3 bench/intel_speech.py check speakers.txt wrong=0.15 rtf=0.4 peak_mb=4000
+      - name: A lecture and a silent recording through the pipeline
+        if: matrix.what == 'pipeline'
+        run: |
+          python3 bench/intel_speech.py say said --minutes 5
+          export MEETINGS_DIR="$PWD/meetings" CACHES_DIR="$PWD/caches" LECTERN_SUPPORT="$PWD/support" NIGHT_START=0 NIGHT_END=24 SETTLE_SECONDS=0 CLASSIFIER=rules
+          mkdir -p meetings/Inbox caches support
+          cp said/said.wav "meetings/Inbox/2026-11-04 14.10 Calculus.wav"
+          ffmpeg -nostdin -v error -f lavfi -i anullsrc=r=16000:cl=mono -t 100 "meetings/Inbox/2026-11-05 14.10 Calculus.wav"
+          pmset -g batt || true
+          time python3 transcribe_meetings.py --no-notify
+          find meetings -type f; cat caches/meeting-transcriber.status
+          python3 app/testdata/check_transcript.py meetings/Transcripts/Calculus/*.json
+          head -30 meetings/Transcripts/Calculus/*11-04*.md
+          python3 - meetings/Transcripts/Calculus/*11-04*.json <<'END'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          words = [w for t in d.get("all_turns") or d["turns"] for w in t["words"]]
+          print(len(words), "words by", {t["speaker"] for t in d.get("all_turns") or d["turns"]}, "with", d["asr_model"])
+          assert d["engine"] == "parakeet" and len(words) > 500 and all(w["start"] <= w["end"] for w in words)
+          END

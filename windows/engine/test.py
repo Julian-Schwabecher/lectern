@@ -1,0 +1,749 @@
+"""Tests the engine on Windows, with the real speech models and a voice of Windows itself.
+
+    python windows/engine/test.py                everything
+    python windows/engine/test.py held disk      only the cases with one of these words in their name
+    python windows/engine/test.py --list
+
+Run it with the Python that Lectern installs (sherpa_onnx and numpy in it), and with ffmpeg and ffprobe on the PATH. The models,
+670 MB, are fetched once into LECTERN_TEST_MODELS, or .cache\\lectern-test-models in the home folder. Everything else happens in a
+temporary folder, with an é and a ü in its name. Nothing goes to Claude, and nothing of an installed Lectern is touched.
+"""
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+import wave
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(ROOT))
+if sys.platform != "win32":
+    raise SystemExit("this is for Windows; app/testbed.sh tests the engine on a Mac")
+if not sys.flags.utf8_mode:
+    raise SystemExit(subprocess.run([sys.executable, "-X", "utf8", *sys.argv]).returncode)
+
+import ctypes  # noqa: E402
+
+import osdep  # noqa: E402
+
+SAYS = ("Good morning. Today we look at the second law of thermodynamics. Heat flows from a warm body to a cold body, "
+        "and never the other way by itself. Please read chapter seven before the next lecture.")
+REPLY = ("Excuse me, I have a question. Does the entropy of a refrigerator go down, or does it go up when the motor is running all day?")
+MODELS = Path(os.environ.get("LECTERN_TEST_MODELS") or Path.home() / ".cache/lectern-test-models")
+SPEAKERS = "speaker-diarization"
+CASES: list = []
+TMP = Path()     # set in main()
+CLIPS = Path()
+
+
+class Skip(Exception):
+    pass
+
+
+def case(alone: bool = False):
+    """A test. `alone`: with nothing beside it, because it measures time or changes the machine."""
+    def keep(work):
+        work.alone = alone
+        CASES.append(work)
+        return work
+    return keep
+
+
+def same(got, want, what: str) -> None:
+    if got != want:
+        raise AssertionError(f"{what}: {str(got)[:1500]!r}, not {str(want)[:1500]!r}")
+
+
+def true(yes, what: str) -> None:
+    if not yes:
+        raise AssertionError(what)
+
+
+def until(ask, seconds: float, what: str):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        got = ask()
+        if got:
+            return got
+        time.sleep(0.05)
+    raise AssertionError(f"not within {seconds} s: {what}")
+
+
+class Box:
+    """A PC of its own: Meetings, support folder, settings."""
+
+    def __init__(self, name: str, meetings: Path | None = None, **settings: str) -> None:
+        self.root = TMP / f"{name} Zoé Müller"
+        self.support = self.root / "AppData Lectern"
+        self.meetings = meetings or self.root / "Lectern"
+        self.inbox, self.transcripts = self.meetings / "Inbox", self.meetings / "Transcripts"
+        self.caches = self.support / "Caches"
+        self.temp = self.root / "Temp"
+        for folder in (self.inbox, self.transcripts, self.support, self.temp):
+            folder.mkdir(parents=True)
+        # The models by a path with an é in it, as in the profile of somebody with such a name.
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(self.support / "Models"), str(MODELS)], check=True, capture_output=True)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("ACCURATE", "MODEL_", "LECTERN_"))}
+        self.env.update({"LECTERN_GPU": "none"}, LECTERN_SUPPORT=str(self.support), MEETINGS_DIR=str(self.meetings), PYTHONUTF8="1", TEMP=str(self.temp), TMP=str(self.temp),
+                        CLASSIFIER="rules", NOTES="0", LAUNCH_AGENTS_DIR=str(self.root / "agents"), CLAUDE_BIN="no-claude-here",
+                        ONNX_THREADS="2", **settings)
+
+    def start(self, *args: object, script: str = "transcribe_meetings.py", engine: Path = ROOT, **more) -> subprocess.Popen:
+        return subprocess.Popen([sys.executable, str(engine / script), *map(str, args)], env={**self.env, **more.pop("env", {})}, text=True, encoding="utf-8",
+                                stdout=subprocess.PIPE, stderr=more.pop("stderr", subprocess.STDOUT), creationflags=subprocess.CREATE_NO_WINDOW, **more)
+
+    def run(self, *args: object, code: int = 0, **more) -> str:
+        proc = self.start(*args, **more)
+        said = proc.communicate(timeout=600)[0]
+        if proc.returncode != code:
+            raise AssertionError(f"{args} ended with {proc.returncode}, not {code}:\n{said[-3000:]}")
+        return said
+
+    def python(self, text: str, code: int = 0) -> str:
+        """Runs some lines beside the engine's own."""
+        file = self.root / f"lines{time.time_ns()}.py"
+        file.write_text(f"import sys\nsys.path.insert(0, {str(ROOT)!r})\n{text}", encoding="utf-8")
+        done = subprocess.run([sys.executable, str(file)], env=self.env, capture_output=True, text=True, encoding="utf-8", timeout=300)
+        if done.returncode != code:
+            raise AssertionError(f"ended with {done.returncode}, not {code}: {done.stdout[-1500:]} {done.stderr[-2500:]}")
+        return done.stdout.strip()
+
+    def drop(self, name: str, clip: str = "one.m4a") -> Path:
+        """A recording as the app puts it in the Inbox."""
+        dest = self.inbox / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(CLIPS / clip, dest)
+        dest.with_name(f"{dest.name}.ready").touch()
+        return dest
+
+    def json(self, path: Path):
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def lectures(self) -> list[Path]:
+        return sorted(p for p in self.transcripts.rglob("*.json") if p.name != "index.json" and "." not in p.stem[17:])
+
+    def blocked(self) -> str:
+        said = (self.caches / "meeting-transcriber.status").read_text(encoding="utf-8")
+        return next((line[8:] for line in said.splitlines() if line.startswith("blocked ")), "")
+
+
+def spoken(text: str) -> list[str]:
+    return re.sub(r"[^a-z0-9 ]+", " ", text.lower().replace("7", "seven")).split()
+
+
+def wrong(got: str, want: str) -> float:
+    """The share of the words that are wrong."""
+    a, b = spoken(got), spoken(want)
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        last, row[0] = row[0], i
+        for j, y in enumerate(b, 1):
+            last, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, last + (x != y))
+    return row[-1] / len(b)
+
+
+def text_of(data: dict) -> str:
+    return " ".join(turn["text"] for turn in data["turns"])
+
+
+def children_of(pid: int) -> list[int]:
+    out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                          "Get-CimInstance Win32_Process | % { \"$($_.ProcessId) $($_.ParentProcessId)\" }"], capture_output=True, text=True).stdout
+    of = {int(a): int(b) for a, b in (line.split() for line in out.splitlines() if line.strip())}
+    found, more = [], [pid]
+    while more:
+        more = [p for p, parent in of.items() if parent in more and p not in found]
+        found += more
+    return found
+
+
+def alive(pid: int) -> bool:
+    handle = ctypes.windll.kernel32.OpenProcess(0x100000, False, pid)
+    if not handle:
+        return False
+    try:
+        return ctypes.windll.kernel32.WaitForSingleObject(handle, 0) != 0
+    finally:
+        ctypes.windll.kernel32.CloseHandle(handle)
+
+
+# ---------------------------------------------------------------- small things
+
+
+@case()
+def names_and_paths():
+    "Names that Windows does not take become ones it does, and a long title fits in a deep folder."
+    for name, want in (("What is entropy?", "What is entropy"), ("9:30 a/b", "9.30 a-b"), ("CON", "_CON"), ("nul.txt", "_nul.txt"), ("ends with. ", "ends with"),
+                       ('He said "no"', "He said 'no'"), ("???", "_"), ("Zoé 講義", "Zoé 講義"), ("console", "console")):
+        same(osdep.possible_name(name), want, name)
+        (TMP / f"names-{osdep.possible_name(name)}").write_text("x")
+    box = Box("names")
+    deep = box.inbox / "Calculus and Linear Algebra for Engineers"
+    title = "2026-11-04 14.10 " + "a very long title about eigenvalues " * 6
+    box.drop(f"{deep.name}/{title[:osdep.longest_name(deep) - 14].strip()}.m4a")
+    box.run()
+    lecture = box.lectures()
+    same(len(lecture), 1, "lectures from a recording with a very long name")
+    true(all(len(str(p)) < 260 for p in box.meetings.rglob("*")), "every path is one that every program can open")
+
+
+@case()
+def locks_and_open_files():
+    "A lock is for one process alone and ends with it, its file can be read meanwhile, and a shared file can be renamed."
+    folder = TMP / "locks"
+    folder.mkdir()
+    path = folder / "lock"
+    holder = subprocess.Popen([sys.executable, "-c", f"import sys,time; sys.path.insert(0,{str(ROOT)!r}); import osdep; f=open({str(path)!r},'w'); f.write('held'); f.flush(); "
+                               "osdep.lock(f); print('ok',flush=True); time.sleep(60)"], stdout=subprocess.PIPE, text=True)
+    holder.stdout.readline()
+    with open(path, "r+") as f:
+        same(f.read(), "held", "a locked file read by another process")
+        try:
+            osdep.lock(f)
+            raise AssertionError("two processes hold one lock")
+        except BlockingIOError:
+            pass
+        holder.kill()
+        until(lambda: not alive(holder.pid), 5, "the killed holder is gone")
+        osdep.lock(f, wait=True)
+    a, b = folder / "a", folder / "b"
+    a.write_text("a")
+    with osdep.open_shared(a) as f:
+        osdep.replace(a, b)
+        same(f.read(), "a", "a renamed file that is open")
+    b_open = open(b)
+    true(osdep.held(b), "a file that is open without leave to delete it is held")
+    threading.Timer(1.5, b_open.close).start()
+    osdep.replace(b, a)   # waits until it is closed
+    true(a.exists() and not osdep.held(a), "a rename waits for a file somebody else has open")
+    b_open = open(a)
+    osdep.PATIENCE, before = 0.3, osdep.PATIENCE
+    try:
+        osdep.replace(a, b)
+        raise AssertionError("a held file was renamed")
+    except OSError as e:
+        true(osdep.in_the_way(e), f"this error means that the file is held: {e!r}")
+    finally:
+        osdep.PATIENCE = before
+        b_open.close()
+
+
+@case()
+def documents_and_power():
+    "What Windows is asked by hand answers: power, network, cores, awake. A .docx and an .rtf have their text."
+    true(osdep.on_ac_power() in (True, False), "power")
+    true(osdep.on_limited_network() in (True, False), "network")
+    true(1 <= osdep.real_cores() <= (os.cpu_count() or 1), f"{osdep.real_cores()} cores of {os.cpu_count()}")
+    awake = osdep.keep_awake()
+    same(awake.poll(), None, "kept awake")
+    awake.terminate()
+    awake.wait()
+    same(awake.poll(), 0, "no longer kept awake")
+    rtf = TMP / "a.rtf"
+    rtf.write_bytes(rb"{\rtf1\ansi\ansicpg1252{\fonttbl{\f0 Arial;}}\f0 Entropy \'e9 \u8211? up\par Next}")
+    same(osdep.document_text(rtf), "Entropy é – up\nNext", "an .rtf")
+
+
+@case()
+def self_tests():
+    "The engine's own tests, those that need no program of the Mac's."
+    names = ("split", "index", "json", "slides", "acoustics", "live", "naming", "confidence", "chapters", "backfill-words", "math", "questions",
+             "publish", "redo", "transfer", "accurate", "capture")
+    box = Box("selftests", LECTERN_GPU="NVIDIA GeForce RTX 3060,12288,591.44,8.6")
+
+    def one(name: str) -> str:
+        proc = box.start(f"--selftest-{name}")
+        try:
+            said = proc.communicate(timeout=100)[0]
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            said = "stopped after 100 s: " + proc.communicate()[0]
+        return "" if proc.returncode == 0 else f"{name}: {said[-1500:]}"
+    with ThreadPoolExecutor(3) as pool:
+        bad = [said for said in pool.map(one, names) if said]
+    same("\n".join(bad), "", "self-tests that failed")
+
+
+# ---------------------------------------------------------------- models
+
+
+@case()
+def what_a_pc_is_offered():
+    "models.py knows Windows' models, and a graphics card that is too small, too old or not there is told so in a sentence."
+    box = Box("choices")
+    same(box.run("check", script="models.py").strip(), "models: OK", "models.py check")
+
+    def ask(gpu: str) -> dict:
+        return json.loads(box.run("choices", "--json", script="models.py", env={"LECTERN_GPU": gpu}))
+    without = ask("none")
+    same(without["gpu"], None, "no card")
+    same([(c["id"], c["fits"]) for c in without["accurate"]], [("off", True), ("cohere2", False), ("cohere-nano", False)], "without a card")
+    same([c["id"] for c in without["accurate"] if c["selected"]], ["off"], "chosen without a card")
+    same([(c["id"], c["selected"], c["ready"]) for c in without["fast"]], [("ultra", True, True), ("v2", False, False)], "drafts")
+    small, big = ask("NVIDIA GeForce RTX 3050,4096,591.44,8.6"), ask("NVIDIA GeForce RTX 3060,12288,591.44,8.6")
+    same([c["id"] for c in small["accurate"] if c["recommended"]], ["cohere-nano"], "for 4 GB")
+    same([c["id"] for c in big["accurate"] if c["recommended"]], ["cohere2"], "for 12 GB")
+    true("has 4 GB" in small["accurate"][1]["why_not"], small["accurate"][1]["why_not"])
+    same(json.loads(box.run("status", "--json", script="models.py"))["missing"], [], "missing models")
+
+
+@case()
+def downloads():
+    "A download that was cut off goes on where it was, tells how far it is, and one that arrived damaged is not kept."
+    box = Box("downloads", FLUIDAUDIO_MODELS=str(TMP / "fresh models"))
+    fresh = TMP / "fresh models" / SPEAKERS / "onnx"
+    lines = box.run("download", "--draft", "--progress", script="models.py", stderr=subprocess.DEVNULL, env={"FLUIDAUDIO_MODELS": str(MODELS)}).splitlines()
+    same(json.loads(lines[-1]), {"finished": True}, "with everything there")
+    fresh.mkdir(parents=True)
+    said = box.python(f"""
+import models, transcribe_meetings as tm
+from pathlib import Path
+name, (where, size, sha) = max(models.ONNX_FILES["speaker-diarization"].items(), key=lambda f: f[1][1])
+whole = Path({str(MODELS)!r}) / {SPEAKERS!r} / "onnx" / name
+dest = Path({str(fresh)!r}) / name
+part = dest.with_name(name + ".part")
+part.write_bytes(whole.read_bytes()[:size // 2])
+tm._hf_download("https://huggingface.co/" + where, dest, size, sha)
+print(dest.read_bytes() == whole.read_bytes(), part.exists())
+dest.unlink()
+part.write_bytes(bytes(size))
+try:
+    tm._hf_download("https://huggingface.co/" + where, dest, size, sha)
+except tm.ModelUnavailable as e:
+    print("arrived damaged" in str(e), dest.exists(), part.exists())
+""")
+    same(said.split("\n"), ["True False", "True False False"], "half a file, and a damaged one")
+    proc = box.start("download", "--draft", "--progress", script="models.py", stderr=subprocess.DEVNULL)
+    first = [json.loads(proc.stdout.readline()) for _ in range(2)]
+    true(all(line["total"] > 600_000_000 and 0 <= line["done"] <= line["total"] and line["what"] for line in first), f"progress: {first}")
+    proc.kill()
+    proc.wait()
+
+
+# ---------------------------------------------------------------- transcripts
+
+
+@case()
+def a_recording_becomes_a_transcript():
+    "Two voices of Windows in a recording: the words are right, at their times, by two speakers, and everything the app reads is there."
+    box = Box("whole")
+    box.drop("Physik Übung/2026-11-04 14.10 Heat.m4a", "two.m4a")
+    said = box.run()
+    true(len(box.lectures()) == 1, said)
+    j = box.lectures()[0]
+    data = box.json(j)
+    length = seconds(CLIPS / "two.wav")
+    true(wrong(text_of(data), f"{SAYS} {REPLY}") < 0.12, f"the words: {text_of(data)}")
+    true(abs(data["duration"] - length) < 0.3, f"the length: {data['duration']}, not {length}")
+    words = [w for t in data["turns"] for w in t.get("words") or []]
+    true(len(words) > 40 and all(0 <= w["start"] <= w["end"] <= length + 0.5 for w in words), "every word has its times")
+    same([w["start"] for w in words], sorted(w["start"] for w in words), "words in the order of their times")
+    turns = [t for t in data["turns"] if "refrigerator" in t["text"] or "thermodynamics" in t["text"]]
+    same(len({t["speaker"] for t in turns}), 2, f"speakers of {[(t['speaker'], t['text'][:40]) for t in data['turns']]}")
+    for end in (".md", ".srt"):
+        true(j.with_suffix(end).stat().st_size > 100, f"the {end}")
+    true(b"\r\n" not in j.read_bytes(), "the same line ends as on a Mac")
+    entry = box.json(box.transcripts / "index.json")["lectures"][0]
+    same((entry["json"], "\\" in json.dumps(entry, ensure_ascii=False)), (j.relative_to(box.transcripts).as_posix(), False), "index.json")
+    same([p.name for p in box.inbox.rglob("*") if p.is_file()], [], "left in the Inbox")
+    same([p.suffix for p in (box.meetings / "Processed").rglob("*") if p.is_file()], [".m4a"], "in Processed")
+    same(box.json(box.caches / "meeting-transcriber.ready")["transcript"], str(j), "what finished last")
+    notices = list((box.caches / "notices").glob("*.json"))
+    same([box.json(n)["title"] for n in notices], ["Meeting transcribed"], "notices")
+    same([p.name for p in box.temp.iterdir()], [], "left in the temporary folder")
+    true("this Mac" not in said and " Mac " not in said, f"the log speaks of a PC: {said}")
+
+
+@case()
+def two_runs_at_once():
+    "A second pass ends at once while the first is at work, and each recording is done once."
+    box = Box("twice")
+    for n in (1, 2):
+        box.drop(f"2026-11-0{n} 09.00 Lecture.m4a", "short.m4a")
+    first = box.start()
+    until(lambda: (box.caches / "meeting-transcriber.job").exists(), 60, "the first run is at work")
+    began = time.monotonic()
+    box.run()
+    true(first.poll() is None, "the first is still at work when the second has ended")
+    true(time.monotonic() - began < 15, "the second ends at once")
+    said = first.communicate(timeout=300)[0]
+    same((first.returncode, len(box.lectures()), said.count("processing ")), (0, 2, 2), said)
+
+
+@case()
+def stopped_at_work():
+    "A pass that is terminated takes what it started with it, loses nothing, and the next one does the recording."
+    box = Box("stopped")
+    box.drop("2026-11-04 14.10 Heat.m4a", "two.m4a")
+    proc = box.start()
+    until(lambda: box.caches.joinpath("meeting-transcriber.job").exists() and '"transcribing"' in box.caches.joinpath("meeting-transcriber.job").read_text(), 90, "it transcribes")
+    begun = until(lambda: children_of(proc.pid), 30, "it has started the speech engine")
+    proc.kill()
+    until(lambda: not any(map(alive, begun)), 10, "what it started is gone too")
+    same([p.name for p in box.inbox.iterdir() if p.suffix == ".m4a"], ["2026-11-04 14.10 Heat.m4a"], "the recording")
+    box.run()
+    same(len(box.lectures()), 1, "lectures after the next run")
+
+
+@case()
+def crash_halfway_through_a_save():
+    "Terminated at any of the steps of a save, all of its files are the old ones or, after the next run, all the new ones."
+    box = Box("crash")
+    folder = box.transcripts / "Physics"
+    ends = []
+    for step in range(12):
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        for name in ("a.json", "a.md", "gone.txt"):
+            (folder / name).write_text("old")
+        (folder / "moved.txt").write_text("moves")
+        out = subprocess.run([sys.executable, "-c", f"""
+import ctypes, sys
+from pathlib import Path
+sys.path.insert(0, {str(ROOT)!r})
+import transcribe_meetings as tm, osdep
+left = {step}
+def counted(work):
+    def do(*args):
+        global left
+        if left == 0:
+            ctypes.windll.kernel32.TerminateProcess(ctypes.c_void_p(-1), 9)
+        left -= 1
+        return work(*args)
+    return do
+osdep.replace, osdep.delete, tm.to_disk = counted(osdep.replace), counted(osdep.delete), counted(osdep.to_disk)
+f = Path({str(folder)!r})
+tm.save((f / "a.md", "new"), (f / "there.txt", f / "moved.txt"), (f / "a.json", "new"), (f / "gone.txt", None))
+"""], env=box.env, capture_output=True, text=True)
+        true(out.returncode in (0, 9), out.stderr)
+        for plan in (box.caches / "meeting-transcriber-saves").iterdir():   # an empty one is left alone for a minute
+            os.utime(plan, (time.time() - 120,) * 2)
+        box.python("import transcribe_meetings as tm\ntm.finish_saves()")
+        now = {p.name: p.read_text() for p in folder.iterdir()}
+        old = {"a.json": "old", "a.md": "old", "gone.txt": "old", "moved.txt": "moves"}
+        new = {"a.json": "new", "a.md": "new", "there.txt": "moves"}
+        true(now in (old, new), f"stopped at step {step}: {now}")
+        same(list((box.caches / "meeting-transcriber-saves").iterdir()), [], "plans that are left")
+        ends.append((out.returncode, now == new))
+        if out.returncode == 0:
+            break
+    true((9, False) in ends and (9, True) in ends and ends[-1] == (0, True), f"stopped before, in and after the save: {ends}")
+
+
+@case()
+def held_open():
+    "A recording another program has open waits while the others are done. A lecture with an open file is not renamed by half."
+    box = Box("held")
+    held = box.drop("2026-11-04 14.10 Held.m4a", "short.m4a")
+    box.drop("2026-11-05 14.10 Free.m4a", "short.m4a")
+    with open(held, "rb"):
+        proc = box.start()
+        until(lambda: len(box.lectures()) == 1, 120, "the other recording is done")
+        true(proc.poll() is None and held.exists(), "it waits for the one that is open")
+    said = proc.communicate(timeout=120)[0]
+    same((proc.returncode, len(box.lectures()), held.exists()), (0, 2, False), said)
+
+    j = box.lectures()[0]
+    before = {p.name: p.read_bytes() for p in j.parent.iterdir() if p.name.startswith(j.stem)}
+    with open(j.with_suffix(".srt")):
+        answer = json.loads(box.run("--rename", j, "Entropy: what is it?", code=1, stderr=subprocess.DEVNULL))
+        true("open" in answer["error"], f"the reason: {answer}")
+    box.run("--write-index")
+    now = {p.name: p.read_bytes() for p in j.parent.iterdir()}
+    true(all(now.get(name) == was for name, was in before.items()), f"nothing of the lecture has changed: {sorted(now)}")
+    answer = json.loads(box.run("--rename", j, "Heat: what is it?", stderr=subprocess.DEVNULL))
+    new = Path(answer["transcript"])
+    same((new.name, new.exists(), j.exists()), ("Heat. what is it.json", True, False), "the renamed lecture")
+    true(all((new.with_suffix(end)).exists() for end in (".md", ".srt")), "its other files have the name too")
+
+
+@case()
+def failed_and_again():
+    "A file without sound goes to Failed with a reason, --retry brings it back to its folder, and one that is not there is told."
+    box = Box("failed")
+    bad = box.inbox / "Physics" / "2026-11-04 14.10 broken.m4a"
+    bad.parent.mkdir()
+    bad.write_bytes(b"this is no sound" * 100)
+    bad.with_name(bad.name + ".ready").touch()
+    box.run()
+    reasons = box.json(box.caches / "meeting-transcriber-failed.json")
+    true(reasons[bad.name]["reason"], "a reason")
+    same(((box.meetings / "Failed" / bad.name).exists(), bad.exists()), (True, False), "moved to Failed")
+    answer = json.loads(box.run("--retry", bad.name, "never there.m4a", code=1, stderr=subprocess.DEVNULL))
+    same((answer["moved"], [f["name"] for f in answer["failed"]], bad.exists()), ([bad.name], ["never there.m4a"], True), "--retry")
+    os.remove(bad)
+    for left in (box.meetings / "Failed").iterdir():   # what lay beside it, and is fetched when it is read again
+        left.unlink()
+
+    # A transcript without sound that could not be imported comes back with what belongs to it.
+    failed = box.meetings / "Failed"
+    (failed / "Week 1.txt").write_text("Professor  0:00\nGood morning. Today we look at the second law of thermodynamics.\n", encoding="utf-8")
+    job = failed / "Week 1.lectern-import.json"
+    job.write_text(json.dumps({"transcript": str(box.inbox / "Week 1.txt"), "summary": None, "title": "Week 1", "source": "auto", "extras": []}), encoding="utf-8")
+    json.loads(box.run("--retry", job.name, stderr=subprocess.DEVNULL))
+    said = box.run()
+    same((len(box.lectures()), sorted(p.name for p in failed.iterdir())), (1, []), said)
+
+
+@case()
+def live_draft():
+    "A recording that grows, with a header that is behind, is heard while it runs. The pass then takes those words."
+    box = Box("live")
+    with wave.open(str(CLIPS / "two48.wav")) as w:
+        sound, rate = w.readframes(w.getnframes()), w.getframerate()
+    sound = sound * 2   # about a minute
+    growing = box.root / "2026-11-04 14.10 Heat.wav"
+    header = bytearray((CLIPS / "two48.wav").read_bytes()[:44])
+    header[40:44] = bytes(4)   # no length yet
+    cache, stop, public = box.root / "d.json", box.root / "stop", box.meetings / "live-draft.json"
+    with osdep.open_shared(growing, "x+") as f:
+        f.buffer.write(bytes(header) + sound[:rate * 2 * 5])
+        f.flush()
+        proc = box.start("--live", growing, "--cache", cache, "--stop-file", stop, "--publish", public, "--title", "Heat",
+                         "--started-at", "2026-11-04T19:10:00Z", env={"LIVE_CHUNK_S": "10", "LIVE_POLL_S": "0.2"})
+        until(public.exists, 60, "live-draft.json is there")
+        f.buffer.write(sound[rate * 2 * 5:rate * 2 * 40])
+        f.flush()
+        live = until(lambda: (d := box.json(public))["words"] and d, 90, "words while it records")
+        true(live["complete"] is False and live["committed"] < 40.5, f"while it records: {live['committed']} s")
+        f.buffer.write(sound[rate * 2 * 40:])
+    stop.touch()
+    said = proc.communicate(timeout=180)[0]
+    same(proc.returncode, 0, said)
+    draft = box.json(cache)
+    true(draft["complete"], "the draft is whole")
+    true(wrong(" ".join(w["text"] for w in draft["words"]), f"{SAYS} {REPLY} {SAYS} {REPLY}") < 0.12, " ".join(w["text"] for w in draft["words"]))
+    dest = box.inbox / growing.name
+    shutil.copyfile(growing, dest)
+    # The app writes the right header when it saves. Here the wrong one stays, as after a crash.
+    shutil.copyfile(cache, dest.with_name(f"{dest.stem}.draft.json"))
+    dest.with_name(f"{dest.name}.ready").touch()
+    said = box.run()
+    true("using the live draft" in said, said)
+    same(len(box.lectures()), 1, "lectures")
+
+    # The app is killed in the middle of a recording: its live draft ends too.
+    lone = subprocess.Popen([sys.executable, "-c", "import subprocess,sys; p=subprocess.Popen(sys.argv[1:]); print(p.pid,flush=True); p.wait()",
+                             sys.executable, str(ROOT / "transcribe_meetings.py"), "--live", str(growing), "--cache", str(cache), "--stop-file", str(box.root / "never"),
+                             "--publish", str(public)], env={**box.env, "LIVE_POLL_S": "0.2"}, stdout=subprocess.PIPE, text=True)
+    pid = int(lone.stdout.readline())
+    time.sleep(2)
+    lone.kill()
+    until(lambda: not alive(pid), 90, "the live draft ends with the app")
+
+
+@case()
+def by_night_without_a_card():
+    "Without a graphics card the accurate pass is off, and says so once, without complaint. A GPU host is asked over ssh."
+    box = Box("night")
+    box.drop("2026-11-04 14.10 Heat.m4a", "short.m4a")
+    (box.support / "models.json").write_text(json.dumps({"fast": "ultra", "accurate": "cohere2"}))
+    box.run()
+    said = box.run("--nightly", "--force")
+    true("accurate pass is off" in said and "FAILED" not in said, said)
+    true("accurate off" in (box.caches / "meeting-transcriber.status").read_text(), "the status says that it is off")
+    said = box.run("--nightly", "--force", env={"ACCURATE_HOST": "nobody@127.0.0.1"})
+    true("127.0.0.1" in said and "Traceback" not in said, said)
+    same(len(box.lectures()), 1, "the draft stands")
+
+
+@case()
+def by_night_on_a_card():
+    "With a card, the tools and the model, the worker is started as it should be, and its words replace the draft."
+    box = Box("card", LECTERN_GPU="NVIDIA GeForce RTX 3060,12288,591.44,8.6")
+    box.drop("2026-11-04 14.10 Heat.m4a", "short.m4a")
+    (box.support / "models.json").write_text(json.dumps({"fast": "ultra", "accurate": "cohere-nano"}))
+    engine = box.root / "engine"
+    engine.mkdir()
+    for file in [*ROOT.glob("*.py"), ROOT / "models.json"]:
+        shutil.copyfile(file, engine / file.name)
+    (engine / "accurate_worker.py").write_text("""
+import json, os, sys, wave
+from pathlib import Path
+repo = os.environ["ACCURATE_MODEL"]
+assert os.environ["ACCURATE_BACKEND"] == "cuda" and os.environ["HF_HUB_OFFLINE"] == "1"
+assert repo == "CohereLabs/cohere-transcribe-2.0-nano" and (Path(os.environ["ACCURATE_FOLDER"]) / "config.json").is_file()
+wave.open(sys.argv[1]).close()
+segments = json.load(open(sys.argv[2], encoding="utf-8"))["segments"]
+turns = [{"speaker": s[2], "start": s[0], "end": s[1], "text": s[3] or "", "kept_draft": False} for s in segments]
+json.dump({"model": repo, "turns": turns}, open(sys.argv[3], "w", encoding="utf-8"))
+print("1 pieces of up to 30 s; 0 failed", file=sys.stderr)
+""", encoding="utf-8")
+    # The model by its size alone, and a venv that is this Python. Neither is anybody's real one: Models is a folder of this box now.
+    os.rmdir(box.support / "Models")   # the junction, not what it leads to
+    hub = box.support / "Models"
+    hub.mkdir()
+    for folder in ("parakeet-ultra", SPEAKERS):
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(hub / folder), str(MODELS / folder)], check=True, capture_output=True)
+    box.python("""
+import models
+for repo in ("CohereLabs/cohere-transcribe-2.0-nano",):
+    for name, (size, _) in models.HUB_FILES[repo][1].items():
+        path = models.hub_snapshot(repo) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "wb") as f:
+            f.truncate(size)
+    ref = models.hf_repo_dir(repo) / "refs/main"
+    ref.parent.mkdir(parents=True)
+    ref.write_text(models.HUB_FILES[repo][0])
+""")
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(box.support / "venv")], check=True)
+    (box.support / "venv/Lib/site-packages/transformers").mkdir(parents=True)
+    box.run(engine=engine)
+    said = box.run("--nightly", "--force", engine=engine)
+    data = box.json(box.lectures()[0])
+    true("upgraded 1 transcript" in said, said)
+    same(data["engine"], "cohere-asr", "who wrote it")
+    true(box.lectures()[0].with_name(f"{box.lectures()[0].stem}.fast.json").exists(), "the draft is kept")
+
+
+@case()
+def an_import():
+    "A folder with a recording and another app's transcript goes into the Inbox as a pair, and the lecture has both."
+    box = Box("import")
+    source = box.root / "From Otter"
+    source.mkdir()
+    shutil.copyfile(CLIPS / "short.m4a", source / "Heat and Work.m4a")
+    (source / "Heat and Work.txt").write_text("Professor  0:00\nGood morning. Today we look at the second law of thermodynamics.\n", encoding="utf-8")
+    seen = json.loads(box.run("--preview-import", source, stderr=subprocess.DEVNULL))
+    same(len(seen["lectures"]), 1, f"lectures in the preview: {seen}")
+    landed = json.loads(box.run("--import-inbox", source, stderr=subprocess.DEVNULL))
+    same((len(landed["landed"]), landed["failed"]), (1, []), f"the import: {landed}")
+    said = box.run()
+    same(len(box.lectures()), 1, said)
+
+
+@case(alone=True)
+def a_full_disk():
+    "On a disk that is full the recording waits in the Inbox, whole, with the reason, and is done when there is room."
+    if not ctypes.windll.shell32.IsUserAnAdmin():
+        raise Skip("it makes a small disk, which only an administrator can")
+    image, letter = TMP / "small.vhdx", next(c for c in "ZYXWVUT" if not Path(f"{c}:/").exists())
+
+    def diskpart(*lines: str) -> None:
+        script = TMP / "diskpart.txt"
+        script.write_text("\n".join(lines))
+        done = subprocess.run(["diskpart", "/s", str(script)], capture_output=True, text=True)
+        true(done.returncode == 0, done.stdout)
+    diskpart(f'create vdisk file="{image}" maximum=64 type=expandable', f'select vdisk file="{image}"', "attach vdisk", "create partition primary",
+             "format fs=ntfs quick", f"assign letter={letter}")
+    try:
+        box = Box("disk", meetings=Path(f"{letter}:/Meetings"))
+        recording = box.drop("2026-11-04 14.10 Heat.m4a", "short.m4a")
+        whole = recording.read_bytes()
+        filler = open(f"{letter}:/filler", "wb", buffering=0)
+        with contextlib.suppress(OSError):
+            size = 1 << 20
+            while size:
+                try:
+                    filler.write(bytes(size))
+                except OSError:
+                    size //= 2
+        filler.close()
+        said = box.run()
+        true("stays in the Inbox" in said, said)
+        same((recording.read_bytes() == whole, box.lectures()), (True, []), "the recording and the lectures on the full disk")
+        true("disk is too full" in box.blocked(), f"the reason: {box.blocked()!r}")
+        same([p.name for p in box.meetings.rglob(".lectern-*")], [], "half-written files")
+        os.unlink(f"{letter}:/filler")
+        said = box.run()
+        same((len(box.lectures()), recording.exists(), box.blocked()), (1, False, ""), said)
+    finally:
+        diskpart(f'select vdisk file="{image}"', "detach vdisk")
+
+
+# ---------------------------------------------------------------- running them
+
+
+def seconds(wav: Path) -> float:
+    with wave.open(str(wav)) as w:
+        return w.getnframes() / w.getframerate()
+
+
+def make_clips() -> None:
+    """Speech from the voices every Windows has, without playing it."""
+    speak = CLIPS / "speak.ps1"
+    speak.write_text("""param($out, $a, $b)
+Add-Type -AssemblyName System.Speech
+$v = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(48000, 'Sixteen', 'Mono')
+$names = $v.GetInstalledVoices() | % { $_.VoiceInfo } | ? { $_.Culture.Name -like 'en-*' }
+$man = ($names | ? { $_.Gender -eq 'Male' } | select -First 1).Name
+$woman = ($names | ? { $_.Gender -eq 'Female' } | select -First 1).Name
+$v.SelectVoice($man); $v.SetOutputToWaveFile("$out\\a.wav", $f); $v.Speak($a)
+if ($woman) { $v.SelectVoice($woman) }
+$v.SetOutputToWaveFile("$out\\b.wav", $f); $v.Speak($b); $v.Dispose()
+""", encoding="utf-8-sig")
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(speak), str(CLIPS), SAYS, REPLY], check=True)
+    sound = b""
+    for name in ("a", "b"):
+        with wave.open(str(CLIPS / f"{name}.wav")) as w:
+            sound += w.readframes(w.getnframes()) + bytes(48000)
+    with wave.open(str(CLIPS / "two48.wav"), "wb") as w:
+        w.setparams((1, 2, 48000, 0, "NONE", None))
+        w.writeframes(sound)
+
+    def convert(source: str, dest: str, *more: str) -> None:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(CLIPS / source), *more, str(CLIPS / dest)], check=True)
+    convert("two48.wav", "two.m4a", "-c:a", "aac")
+    convert("two48.wav", "two.wav", "-ar", "16000")
+    convert("a.wav", "one.m4a", "-c:a", "aac")
+    convert("a.wav", "short.m4a", "-c:a", "aac", "-t", "6")
+
+
+def main() -> int:
+    global TMP, CLIPS
+    asked = [a for a in sys.argv[1:] if not a.startswith("--")]
+    todo = [c for c in CASES if not asked or any(a in c.__name__ for a in asked)]
+    if "--list" in sys.argv:
+        print("\n".join(f"{c.__name__}: {c.__doc__}" for c in CASES))
+        return 0
+    began = time.monotonic()
+    MODELS.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "FLUIDAUDIO_MODELS": str(MODELS), "PYTHONUTF8": "1", "LECTERN_SUPPORT": str(MODELS), "LECTERN_GPU": "none"}
+    subprocess.run([sys.executable, str(ROOT / "models.py"), "download", "ultra", "--draft"], env=env, check=True)
+    print(f"models after {time.monotonic() - began:.0f} s", flush=True)
+    results: list[tuple[str, str]] = []
+    with tempfile.TemporaryDirectory(prefix="lectern-engine-", ignore_cleanup_errors=True) as tmp:
+        TMP = Path(tmp).resolve()
+        CLIPS = TMP / "clips"
+        CLIPS.mkdir()
+        make_clips()
+
+        def one(work) -> None:
+            start = time.monotonic()
+            try:
+                work()
+                how, why = "ok", ""
+            except Skip as e:
+                how, why = "skipped", str(e)
+            except Exception as e:
+                how, why = "FAILED", "".join(traceback.format_exception(e)[-3:])
+            results.append((how, work.__name__))
+            print(f"{how:8}{work.__name__} ({time.monotonic() - start:.0f} s)" + (f"\n{why}" if why else ""), flush=True)
+        with ThreadPoolExecutor(3) as pool:
+            list(pool.map(one, [c for c in todo if not c.alone]))
+        for work in [c for c in todo if c.alone]:
+            one(work)
+        for box in TMP.glob("*/AppData Lectern"):   # the junctions first: rmtree must never go through one into the models
+            for link in (box / "Models", *(box / "Models").glob("*")):
+                if link.is_junction():
+                    os.rmdir(link)
+    bad = [name for how, name in results if how == "FAILED"]
+    print(f"{len(results) - len(bad)} of {len(results)} fine after {time.monotonic() - began:.0f} s" + (f"; FAILED: {', '.join(bad)}" if bad else ""))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
