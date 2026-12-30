@@ -2657,6 +2657,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             downloads.naming = !accurateToolsReady()
             startDownloads(savedPlan(), recheck: true)
         }
+        accountParts = .real
+        MainActor.assumeIsolated {
+            AccountController.shared.busy = { [unowned self] in self.isRecording || self.converting || !self.mayLook }
+            AccountController.shared.start()
+        }
         startReminders(test: args.contains("--test-reminder"))
         startDraftWatch()
     }
@@ -2896,9 +2901,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.informativeText = "Settings, models, naming, the menu bar, integrations, and Advanced settings go back to their defaults. Canvas, cloud keys, and Lectern's Google Calendar sign-in are forgotten. Recordings, transcripts, word lists, downloaded models, and the recordings folder stay."
         alert.addButton(withTitle: "Reset")
         alert.addButton(withTitle: "Cancel")
+        if let account = MainActor.assumeIsolated({ AccountController.shared.resetWarning }) { alert.informativeText += " " + account }
         if #available(macOS 11, *) { alert.buttons.first?.hasDestructiveAction = true }
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
+        MainActor.assumeIsolated { AccountController.shared.forgetThisMac() }
         applyFactoryReset()
     }
 

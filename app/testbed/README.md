@@ -27,6 +27,7 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `windows` | What the controls do: models, cloud clients, naming, the menu, the schedule, Set up…, Factory reset, the reminder, and files that change while the window is open. |
 | `flow` | A real lecture clip played into the recorder, from Record to the saved file. |
 | `jobs` | Activity, Today and the draft card during a real run, and the Missed calendar. |
+| `account_page` | Settings → Account: creating, signing in, the recovery key, every state, when Lectern syncs, export, signing out, deleting, and that nothing is asked of a server without an account. The server is a stand-in inside the app. |
 | `feedback` | What Report a problem… hands to the browser: the version, macOS and the Mac, and nothing about a lecture or a person. |
 | `live` | The draft during a recording: every word once, a crash, the lid, a full stop. |
 | `fastpass` | The first draft: turns, subtitles, word lists, import, power settings, and what happens when something breaks. |
@@ -132,11 +133,19 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `record`, `stop`, `mark deadline`, `wait 500` | A recording from the sound file in `LECTERN_FILE_MIC`. Without that file nothing is recorded: a script never gets to the microphone. |
 | `shell mv a b` | Runs a command, for what happens on the disk meanwhile. |
 | `quit-event`, `quit-event rsdn` | Quits as the Dock does, or as macOS does when the Mac shuts down (`rrst` restart, `rlgo` logout). Nothing after it runs. |
+| `account start` | Starts the controller of the account as a launch does, with the stand-in server. It needs an `account-server.json` in the support folder. |
+| `account set email=a@example.com \| key=1 \| account=1` | What the stand-in has: who is signed in, this Mac's key, whose key the account has, `lectures`, `waiting`, `unreadable`, `note`, how many seconds a pass `takes`, `person=no` for a refused Touch ID, and `fail pass=offline` for the next answer of a call. |
+| `account asked hello, pass` | What was asked of the stand-in since the last of these steps, all of it. `account asked-any` forgets it. |
+| `account status trouble \| says=… \| email=…` | Shows a status with nothing behind it (`UItestAccount.show`). |
+| `account times 300 10 60 1` | Seconds between two looks, after a change, before a new code, and between two checks for a recording. |
+| `account look`, `account recording on`, `account quit`, `account forget`, `account panes 7`, `account reset-warning text` | Looks as the timer does, a recording begins or ends, Lectern quits, everything starts over, how many panes Settings shows, and what Factory reset says. |
+| `delete-everywhere 0`, `delete-everywhere none` | Picks Delete everywhere… for the first lecture, or checks that it isn't offered. |
 | `quit-soon 500` | Quits after so many ms, also in the middle of a later step such as `stop`. |
 | `level moving`, `level still` | Whether the sound level on Today is drawing new bars. The note says how many there are, and how many are loud. |
 | `close` | The red button of the window in front, for any window but the main one. |
 | `resize 720x480`, `appearance dark` | The size of the window in front, and the look of every window. It is light until then. A window on screen gets no taller than the screen. The note says the size it took. |
 | `snapshot name`, `picture name`, `dump name` | A picture of the page or of the window in front, always light, or every word and control as JSON: the windows from the front, the sidebar, the draft card, the list with its headings, the words a search found in each row («bold»), and the text of the open lecture. |
+| `picture-dark name` | A picture of the window in front in dark mode. |
 | `hidden` | Checks that no window of this was or is on the screen, and that it has no focus and no place in the Dock. |
 | `audit name` | Layout faults of the window in front as JSON, with its title: text cut off or too faint, things that overlap or leave the window, buttons without a name. |
 
