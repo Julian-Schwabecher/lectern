@@ -9,7 +9,7 @@ name: Mac tests
 on:
   push:
     branches: ["**"]
-    paths-ignore: ["README.md", "docs/GUIDE.md", "docs/guide/**"]
+    paths-ignore: ["README.md", "docs/GUIDE.md", "docs/guide/**", "windows/**", ".github/workflows/windows-tests.yml"]
   workflow_dispatch:
 
 permissions:

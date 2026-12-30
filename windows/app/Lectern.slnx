@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Lectern.App/Lectern.App.csproj" />
+  <Project Path="Lectern.Core/Lectern.Core.csproj" />
+  <Project Path="Lectern.Tests/Lectern.Tests.csproj" />
+  <Project Path="Lectern.Windows/Lectern.Windows.csproj" />
+</Solution>
