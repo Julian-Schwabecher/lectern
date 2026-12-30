@@ -2656,11 +2656,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         s?.meetingsDir.isEmpty == false || !launchAgentEnv("meeting-transcriber", "MEETINGS_DIR").isEmpty
     }
 
-    /// Nobody has said where class times come from: no upload, no Google sign-in, and macOS has never been asked
+    /// Nobody has said where class times come from: no upload, no Google sign-in in Lectern, and macOS has never been asked
     /// about the calendar. Start with none. macOS asks when someone picks the calendar, not over the first launch.
+    /// The sign-in of a Google Calendar MCP is no answer: it was made for another program. Use calendar is what reads it.
     /// An update makes macOS forget what it was told, so class times that were read before count as an answer too.
     private func startWithoutSchedule(neverAsked: Bool = EKEventStore.authorizationStatus(for: .event) == .notDetermined) {
-        guard neverAsked, loadUpload() == nil, !googleCalendarConnected(workDir: workDir),
+        guard neverAsked, loadUpload() == nil, !FileManager.default.fileExists(atPath: lecternGoogleTokenURL(workDir).path),
               !FileManager.default.fileExists(atPath: slotsFile.path) else { return }
         scheduleCleared = true
         UserDefaults.standard.set(true, forKey: "scheduleIsNew")   // and nobody cleared one
@@ -4322,6 +4323,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try? fm.removeItem(at: slotsFile)
             startWithoutSchedule(neverAsked: true)
             check("a calendar that was read before an update stays the source of class times", kept && scheduleCleared)
+            let mcp = googleCalendarDir.appendingPathComponent("tokens.json"), own = lecternGoogleTokenURL(workDir)
+            if !useGoogleCalendar {
+                try? fm.createDirectory(at: googleCalendarDir, withIntermediateDirectories: true)
+                try? Data("{}".utf8).write(to: mcp)
+                scheduleCleared = false
+                startWithoutSchedule(neverAsked: true)
+                check("the Google sign-in of another program is not read until someone asks for the calendar", useGoogleCalendar && scheduleCleared)
+                try? fm.removeItem(at: mcp)
+            }
+            try? Data("{}".utf8).write(to: own)
+            scheduleCleared = false
+            startWithoutSchedule(neverAsked: true)
+            check("a Google sign-in in Lectern is an answer", !scheduleCleared)
+            try? fm.removeItem(at: own)
+            scheduleCleared = true
             decideOnboarding()
             check("nothing is said about recordings while there are none", open && !shows(goesAlong))
             /// A text without a recording, imported as Integrations does it.

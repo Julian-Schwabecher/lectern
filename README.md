@@ -120,7 +120,7 @@ Toulmin: Toolman, Tolman
 
 ## Privacy
 
-Recording, transcription, speaker labels and sorting all happen on your Mac, so no transcription service gets your lectures. The files go in the folder you chose. Unless you change it, that is your own iCloud Drive, so Apple syncs them. **This Mac only** means `Documents/Lectern`, which iCloud copies too if it syncs your Documents. By default, Lectern itself goes online only to download models and tools and to check for updates. One exception: on a Mac with a Google Calendar MCP sign-in in `~/.config/google-calendar-mcp/`, it reads that calendar from Google from the first launch on.
+Recording, transcription, speaker labels and sorting all happen on your Mac, so no transcription service gets your lectures. The files go in the folder you chose. Unless you change it, that is your own iCloud Drive, so Apple syncs them. **This Mac only** means `Documents/Lectern`, which iCloud copies too if it syncs your Documents. By default, Lectern itself goes online only to download models and tools and to check for updates.
 
 These features do send something. Each is off until you set it up:
 

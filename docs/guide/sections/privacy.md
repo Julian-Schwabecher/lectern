@@ -21,7 +21,7 @@ With the defaults, every step from the microphone to the transcript runs on this
 
 Lectern downloads the models the current choice needs. That download is the model files, and it needs no Hugging Face token. A released Lectern also checks `https://julian-schwabecher.github.io/lectern/appcast.xml` about once an hour for a newer GitHub release. Those checks fetch an update feed. They do not send recordings.
 
-A new Lectern doesn't look at your calendar. When you choose **Use calendar**, it reads the calendars in the macOS Calendar app, and macOS asks you first. The exception is a Mac with a Google Calendar MCP sign-in in `~/.config/google-calendar-mcp/`: there Lectern reads your primary Google Calendar through Google's API, from the first launch on. That is a calendar read, used for names and reminders.
+A new Lectern doesn't look at your calendar. When you choose **Use calendar**, it reads the calendars in the macOS Calendar app, and macOS asks you first. On a Mac with a Google Calendar MCP sign-in in `~/.config/google-calendar-mcp/`, **Use calendar** reads that Google account through Google's API instead. Up to version 0.0.21, Lectern read it from the first launch on. A Mac where it already does keeps doing so, until you choose **Clear schedule** on **Schedule**. The calendar is used for names and reminders.
 
 ## Optional features that send data
 
