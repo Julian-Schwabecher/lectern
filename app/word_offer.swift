@@ -32,9 +32,12 @@ private let newerWords: Set<String> = ["online", "offline", "website", "email", 
                                        "download", "upload", "workflow", "feedback", "database", "teamwork", "lifestyle", "startup", "blog", "podcast"]
 
 /// The words of /usr/share/dict/words that are not names. Read once, when the first correction is saved.
-private let dictionaryWords: Set<String> = {
-    guard let text = try? String(contentsOfFile: "/usr/share/dict/words", encoding: .utf8) else { return [] }
-    return Set(text.split(separator: "\n").lazy.filter { $0.utf8.first.map { $0 >= 0x61 } ?? false }.map(String.init))
+private let dictionaryWords = dictionary.words
+private let dictionaryNames = dictionary.names   // French, Monday; in lower case
+private let dictionary: (words: Set<String>, names: Set<String>) = {
+    let lines = (try? String(contentsOfFile: "/usr/share/dict/words", encoding: .utf8))?.split(separator: "\n") ?? []
+    let isWord = { (line: Substring) -> Bool in line.utf8.first.map { $0 >= 0x61 } ?? false }
+    return (Set(lines.lazy.filter(isWord).map(String.init)), Set(lines.lazy.filter { !isWord($0) }.map { $0.lowercased() }))
 }()
 
 func readDictionary() { _ = dictionaryWords.count }
@@ -57,6 +60,17 @@ func isOrdinaryWord(_ raw: String) -> Bool {
         return [word, word.capitalized].contains {
             NSSpellChecker.shared.checkSpelling(of: $0, startingAt: 0, language: language, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).length == 0
         }
+    }
+}
+
+/// Whether a word that was heard may have been right somewhere else in the course. Stricter than isOrdinaryWord, which also
+/// judges the term, and a term can be a name: here French, Monday, feet and doesn't are ordinary too, and any word that the
+/// spelling dictionary of the Mac has.
+func canBeRight(_ raw: String) -> Bool {
+    let word = raw.lowercased().replacingOccurrences(of: "’", with: "'")
+    if isOrdinaryWord(word) || dictionaryNames.contains(word) || word.contains("'") && !word.hasSuffix("'s") { return true }
+    return [word, word.capitalized].contains {
+        NSSpellChecker.shared.checkSpelling(of: $0, startingAt: 0, language: "en", wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).length == 0
     }
 }
 
@@ -136,7 +150,7 @@ func wordOffers(from old: String, to new: String, cls: String, list: String, com
         let (h, t) = (heard.lowercased(), term.lowercased())
         // The same word in another form: "kilonewton" would turn every "kilonewtons" into it.
         if [("s", ""), ("es", ""), ("ed", ""), ("ing", ""), ("", "")].contains(where: { h + $0.0 == t || t + $0.0 == h }) { return nil }
-        let heardIsOrdinary = heardWords.allSatisfy(isOrdinaryWord)
+        let heardIsOrdinary = heardWords.allSatisfy(canBeRight)
         if heardIsOrdinary, termWords.allSatisfy(isOrdinaryWord) { return nil }   // "their" for "there": no list can tell them apart
         // The list puts this right already, alone or as part of a longer line: "squeeze theorem: squeeze thm".
         if (own + shared).contains(where: { row in

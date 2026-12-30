@@ -160,8 +160,10 @@ OFFERS = [   # heard, corrected, and what is offered: the line with the misheari
     ("the fury series", "the Fourier series", None, "Fourier", "ordinary word"),
     ("the for year series", "the Fourier series", "Fourier: for year", "Fourier", "Careful"),
     ("your offski's rule", "Jourawski's rule", "Jourawski: your offski", "Jourawski", "Every “your offski”"),
-    ("take some epsom here", "take some epsilon here", "epsilon: epsom", "epsilon", "Every “epsom”"),
+    ("take some epsolom here", "take some epsilon here", "epsilon: epsolom", "epsilon", "Every “epsolom”"),
     ("a Toolmin argument", "a Toulmin argument", "Toulmin: tool man, Toolmin", None, "Every “Toolmin”"),
+    *((f"it is {heard} here", f"it is {term} here", None, term, "ordinary word") for heard, term in (
+        ("feet", "Feit"), ("French", "Fréchet"), ("women", "Wyman"), ("English", "Englert"), ("wasn't", "Wasserstein"))),
     ("the squeeze thm", "the Squeeze theorem", None, None, ""),            # in the list already
     ("it is their turn", "it is there turn", None, None, ""),              # both are ordinary
     ("ten kilonewton down", "ten kilonewtons down", None, None, ""),       # the same word
@@ -247,6 +249,22 @@ def typed_and_left(box: Box):
                   "open-lecture 0", "open-lecture 1", "refute Return saves", "dump")
     expect(f"00:00 {HEARD}" in reader(dumps["dump"]), str(reader(dumps["dump"])))
     same(j.read_bytes(), before, "the file")
+
+
+@case("corrections", "typed-in-two-paragraphs", timeout=180)
+def typed_in_two(box: Box):
+    "What is typed in one paragraph and not saved stays when another one is opened, saved, cancelled, put back from the menu or undone."
+    j = lecture(box)
+    typed = "retype always so = ever so"
+    back = ("sees Return saves", "enabled Save", "retype ever so = ever so")   # the second paragraph is open again, with what was typed
+    drive(box, "resize 1100x760", "page Lectures", "open-lecture 0", "correct always so", typed,
+          "correct fury", "retype fury a = Fourier", "click Save", "until 20 Corrected in", *back,
+          "click Undo", "until 20 Put back", *back,
+          "correct fury", "click Cancel", *back,
+          "correct fury", "retype fury a = Fourier", "click Save", "until 20 Corrected in", *back,
+          "correct Fourier = Put Back What Lectern Heard", "until 20 Corrected in", *back,
+          "correct Only when", "correct always so", *back, "click Save", "until 20 Corrected in", "refute Return saves")
+    same(texts(j), [HEARD, "Is that ever so?", TALK[2]["text"]], "the JSON at the end")
 
 
 def stopped(box: Box, *how):

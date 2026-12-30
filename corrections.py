@@ -25,6 +25,7 @@ KEPT = ("text", "words", "kept_draft")   # what `was` holds of a turn
 WINDOW = 2.0         # seconds around a paragraph in which another version may have its words
 SAME_MOMENT = 2.5    # two versions put a word this far apart at most
 FOUND = 0.3          # share of the words nobody changed that another version has to have too
+EDGE = 0.3           # seconds by which a paragraph can end later, or begin earlier, in another version
 SMALL_GAP = 0.12     # seconds: a word needs this much, or it takes a part of its neighbour's
 
 
@@ -200,17 +201,38 @@ def correct_text(data: dict, edit: dict) -> None:
 # ---------------------------------------------------------------- the same correction in another version
 
 
-def lined_up(old: dict, turns: list[dict]) -> dict[int, list[tuple[int, int, list[str]]]] | None:
+def shared_time(a: dict, b: dict) -> float:
+    return max(0.0, min(float(a["end"]), float(b["end"])) - max(float(a["start"]), float(b["start"])))
+
+
+def is_anothers(turn: dict, old: dict, others: list[dict]) -> bool:
+    """Whether this turn of the other version is what another turn was before, and not the corrected one."""
+    def alike(was: dict) -> float:
+        both = shared_time(turn, was)
+        return both / max(float(turn["end"]) - float(turn["start"]) + float(was["end"]) - float(was["start"]) - both, 0.01)
+    return max(map(alike, others), default=0.0) > max(0.6, alike(old))
+
+
+def words_beside(old: dict, others: list[dict]) -> tuple[list[dict], list[dict]]:
+    """The last words said before the corrected paragraph, and the first ones after it. They are not its own."""
+    start, end = float(old["start"]), float(old["end"])
+    said = sorted((w for t in others for w in heard_words(t) or []), key=lambda w: w["start"])
+    middle = lambda w: (w["start"] + w["end"]) / 2
+    return ([w for w in said if start - WINDOW <= middle(w) < start][-4:], [w for w in said if end < middle(w) <= end + WINDOW][:4])
+
+
+def lined_up(old: dict, turns: list[dict], others: list[dict] | None = None) -> dict[int, list[tuple[int, int, list[str]]]] | None:
     """Where the corrected turn `old` is in `turns`, and what has to change there: {turn: changes to its words}. None
-    when that can't be said."""
+    when that can't be said. `others` are the other turns of the version it was corrected in: what they said stays."""
     was, new = tokens(old["was"]["text"]), tokens(old["text"])
     start, end = float(old["start"]), float(old["end"])
     times = heard_words(old)
     near = SAME_MOMENT if times else max(SAME_MOMENT, (end - start) / 4)
     times = times or spread(new, start, end)
+    others = [t for t in others or [] if float(t["end"]) > start - 2 * WINDOW and float(t["start"]) < end + 2 * WINDOW]
     said = []   # (turn, place in it, word, start, end) of the other version around that time
     for t, turn in enumerate(turns):
-        if float(turn["end"]) < start - WINDOW or float(turn["start"]) > end + WINDOW:
+        if float(turn["end"]) < start - WINDOW or float(turn["start"]) > end + WINDOW or is_anothers(turn, old, others):
             continue
         text = tokens(turn["text"])
         for i, w in enumerate(heard_words(turn) or spread(text, float(turn["start"]), float(turn["end"])) if text else []):
@@ -218,16 +240,53 @@ def lined_up(old: dict, turns: list[dict]) -> dict[int, list[tuple[int, int, lis
                 said.append((t, i, w["text"], w["start"], w["end"]))
     if not said:
         return None
+    if not others:   # who talked at the same time is not known, so the words could be anybody's
+        spans = [turns[t] for t in dict.fromkeys(s[0] for s in said)]
+        if any(shared_time(a, b) > EDGE for i, a in enumerate(spans) for b in spans[i + 1:]):
+            return None
 
     edits = changes(was, new, key=str)
     touched = {j for _, _, j1, j2 in edits for j in range(j1, j2)}
-    match = {}   # words nobody changed: their place in `new` -> in `said`
-    sm = difflib.SequenceMatcher(None, [plain(w) for w in new], [plain(s[2]) for s in said], autojunk=False)
-    for j, k, size in sm.get_matching_blocks():
-        match.update({j + n: k + n for n in range(size)
-                      if j + n not in touched and abs(times[j + n]["start"] - said[k + n][3]) <= near})
-    if len(match) < FOUND * (len(new) - len(touched)):
+    before, after = words_beside(old, others)
+    line, own = [*before, *times, *after], len(before)   # the paragraph between its neighbours' words; it begins at `own`
+    spoken = [plain(w["text"]) for w in before] + [plain(w) for w in new] + [plain(w["text"]) for w in after]
+    heard = [plain(s[2]) for s in said]
+    far = lambda i, k: abs(line[i]["start"] - said[k][3])
+    mine = range(own, own + len(new))
+
+    def can_be(i: int, k: int) -> bool:
+        """Whether the word i of `line` can be the word k of `said`. A neighbour's is not one that the paragraph itself has there."""
+        return (i - own not in touched and heard[k] == spoken[i] and far(i, k) <= near
+                and (i in mine or not any(spoken[j] == spoken[i] and far(j, k) < far(i, k) for j in mine)))
+
+    pairs = {}   # words nobody changed: their place in `line` -> in `said`
+    for i, k, size in difflib.SequenceMatcher(None, spoken, heard, autojunk=False).get_matching_blocks():
+        pairs.update({i + n: k + n for n in range(size) if can_be(i + n, k + n)})
+    if sum(i in mine for i in pairs) < FOUND * (len(new) - len(touched)):
         return None
+    # "... what is that" "that fury a series": of the same word twice, the one that was said at that time.
+    for _ in range(2):
+        nexts, k = {}, len(said)
+        for i in reversed(range(len(line))):
+            nexts[i], k = k, pairs.get(i, k)
+        last = -1
+        for i in range(len(line)):
+            same = [k for k in range(last + 1, nexts[i]) if can_be(i, k)]
+            if same:
+                pairs[i] = min(same, key=lambda k: far(i, k))
+            last = pairs.get(i, last)
+    match = {i - own: k for i, k in pairs.items() if i in mine}
+    first_said = max((k + 1 for i, k in pairs.items() if i < own), default=0)   # what is between the words of the neighbours
+    last_said = min((k for i, k in pairs.items() if i >= own + len(new)), default=len(said))
+    anchored = {said[k][0] for k in match.values()}
+
+    def is_its_own(word: tuple) -> bool:
+        """Whether a word beyond the last one both versions have can be of this paragraph. Else it is a neighbour's, and stays."""
+        turn, middle = turns[word[0]], (word[3] + word[4]) / 2
+        a, b = float(turn["start"]), float(turn["end"])
+        if start <= (a + b) / 2 <= end and a >= start - 2 * EDGE and b <= end + 2 * EDGE:
+            return start - EDGE <= middle <= end + EDGE
+        return start <= middle <= end and (word[0] in anchored or shared_time(turn, old) >= (b - a) / 2)
 
     # From the last word before a correction that both versions have, to the first one after it.
     gaps: list[list] = []
@@ -240,11 +299,12 @@ def lined_up(old: dict, turns: list[dict]) -> dict[int, list[tuple[int, int, lis
     todo: dict[int, list[tuple[int, int, list[str]]]] = {}
     for left, right in gaps:
         text = new[0 if left is None else left + 1:len(new) if right is None else right]
-        since = start - 0.3 if left is None else times[left]["end"] - 1
-        until = end + 0.3 if right is None else times[right]["start"] + 1
-        first = 0 if left is None else match[left] + 1
-        last = len(said) if right is None else match[right]
-        gone = [s for s in said[first:last] if since <= (s[3] + s[4]) / 2 <= until]
+        since = start - EDGE if left is None else times[left]["end"] - 1
+        until = end + EDGE if right is None else times[right]["start"] + 1
+        first = first_said if left is None else match[left] + 1
+        last = last_said if right is None else match[right]
+        gone = [s for s in said[first:last] if since <= (s[3] + s[4]) / 2 <= until
+                and (left is not None and right is not None or is_its_own(s))]
         if [s[2] for s in gone] == text:
             continue   # it heard that by itself
         if gone:
@@ -266,11 +326,11 @@ def lined_up(old: dict, turns: list[dict]) -> dict[int, list[tuple[int, int, lis
     return todo
 
 
-def put(data: dict, old: dict) -> bool:
+def put(data: dict, old: dict, others: list[dict] | None = None) -> bool:
     """Put what was corrected in the turn `old` on this version of the lecture. False when its place is not there."""
     shown = [t for t in data.get("turns") or [] if isinstance(t, dict)]
     full = [t for t in data.get("all_turns") or [] if isinstance(t, dict)]
-    todo = lined_up(old, full or shown)
+    todo = lined_up(old, full or shown, others)
     if todo is None:
         return False
     # Found before anything changes: a shown turn is found by its words.
@@ -303,13 +363,14 @@ def place_text(data: dict, edit: dict) -> bool:
 
 def carry_text(old: dict, new: dict) -> int:
     """Put every correction of `old` on `new`. How many are in new["unplaced_edits"] now, because their place is gone."""
+    turns = [t for t in old.get("all_turns") or old.get("turns") or [] if isinstance(t, dict)]
     made = [(t, {"do": "text", "seen": {"start": t["start"], "end": t["end"], "speaker": t.get("speaker"), "text": t["was"]["text"]},
                  "text": t["text"]})
-            for t in old.get("all_turns") or old.get("turns") or [] if isinstance(t, dict) and isinstance(t.get("was"), dict)]
+            for t in turns if isinstance(t.get("was"), dict)]
     waiting = [e for e in old.get("unplaced_edits") or [] if isinstance(e, dict) and e.get("do") == "text"]
     left = []
     for turn, edit in [*made, *((None, e) for e in waiting)]:
-        if not (put(new, turn) if turn else place_text(new, edit)):
+        if not (put(new, turn, [t for t in turns if t is not turn]) if turn else place_text(new, edit)):
             left.append(edit)
     others = [e for e in new.get("unplaced_edits") or [] if e not in left]
     if others or left:
@@ -431,6 +492,41 @@ def selftest() -> int:
                            all_turns=[_turn("I was away. What is a fury a series? Thanks.")])
     check((n, text, new["all_turns"][0]["text"]), (0, ["What is a Fourier series?"], "I was away. What is a Fourier series? Thanks."),
           "a question and the turn it is from")
+    # A correction at the edge of a paragraph takes nothing from the ones beside it, however close they are.
+    def beside(first: str, right: str, again: str, *, gap: float, edit: int = 0, second: str = "Is that the one with sines?") -> tuple:
+        rows = lambda a, b: [_turn(a), {**_turn(b, len(a.split()) * .5 - .1 + gap), "speaker": "Speaker 2"}]
+        was = {"turns": rows(first, second)}
+        correct_text(was, {"turn": edit, "text": right})
+        now = {"turns": rows(*((again, second) if edit == 0 else (first, again)))}
+        for t in now["turns"]:
+            t["end"] -= .1
+        for t in was["turns"]:
+            t["end"] -= .1
+        return carry_text(was, now), [t["text"] for t in now["turns"]]
+
+    says, sines = "Today we look at the series of fury a", "Is that the one with sines?"
+    for gap in (0.0, 0.05, 0.15, 0.3, 1.0):
+        check(beside(says, "Today we look at the series of Fourier", says, gap=gap),
+              (0, ["Today we look at the series of Fourier", sines]), f"the last word, {gap} s before the next speaker")
+        check(beside(says, "Today we look at the series of Fourier", "Today we look at the series of Fourier", gap=gap),
+              (0, ["Today we look at the series of Fourier", sines]), f"heard right, {gap} s before the next speaker")
+        check(beside("and that is even uh", "and that is even", "and that is even", gap=gap, second="So what is that good for"),
+              (0, ["and that is even", "So what is that good for"]), f"a last word taken out, {gap} s before the next speaker")
+        check(beside(says, "Today we look at the series of Fourier", says, gap=gap, second="Yes."),
+              (0, ["Today we look at the series of Fourier", "Yes."]), f"{gap} s before a single word")
+        check(beside("That is all of it", "Fourier is what we need", "fury is what we need", gap=gap, edit=1, second="fury a is what we need"),
+              (0, ["That is all of it", "Fourier is what we need"]), f"the first word, {gap} s after another speaker")
+        check(beside("what is that", "that Fourier is what we need", "that fury is what we need", gap=gap, edit=1, second="that fury a is what we need"),
+              (0, ["what is that", "that Fourier is what we need"]), f"the same word on both sides of {gap} s")
+    talk = [_turn("that is small because it decays", 0.0), {**_turn("wait does it decay", 1.6), "speaker": "Speaker 2"}]
+    both = {"turns": copy.deepcopy(talk)}
+    correct_text(both, {"turn": 0, "text": "that is small because it is bounded"})
+    check(carried(*copy.deepcopy(talk), old=both)[:2], (0, ["that is small because it is bounded", "wait does it decay"]), "two who talk at once")
+    joined = {"turns": [_turn("we need the fury a"), _turn("Then we go on with it", 2.45)]}
+    correct_text(joined, {"turn": 0, "text": "we need the Fourier"})
+    check(carried(_turn("we need the fury a Then we go on with it"), old=joined)[1], ["we need the Fourier Then we go on with it"],
+          "two paragraphs that are one now")
+
     late = {"turns": [_turn("Today, we look at the fury A series of a function, and it is odd.", 0.2)]}
     edit = {"turn": 0, "seen": {"start": 0.0, "end": 7.5, "text": "today we look at the fury a series of a function and it is even"},
             "text": "today we look at the Fourier series of a function and it is even"}

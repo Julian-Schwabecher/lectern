@@ -541,7 +541,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     private var contentsPopover: NSPopover?
     /// The paragraph being corrected, and the text of others that was typed and left, by lecture. Kept until it is saved or cancelled.
     private var editor: CorrectionEditor?
-    private var unsaved: [URL: PendingCorrection] = [:]
+    private var unsaved: [URL: [PendingCorrection]] = [:]   // one for each paragraph, the last one typed in at the end
     /// Where Copy writes: the clipboard, or a private pasteboard in the self-test.
     var pasteboard = NSPasteboard.general
     var onRecord: () -> Void = {}
@@ -1121,7 +1121,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         textView.seekEnabled = player != nil && !showingNotes
         pane.needsLayout = true
         markFound(scroll: switching)
-        if !showingNotes, let left = unsaved[lecture.json] { edit(left) }
+        if !showingNotes, let left = unsaved[lecture.json]?.last { edit(left) }
     }
 
     /// Put the open lecture's text on the page at the size that is set.
@@ -1492,7 +1492,9 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         guard let turn = turn(at: place) else { return }
         if editor?.turn.index == turn.index { editor?.focus(); return }
         leaveEditor()
-        edit(PendingCorrection(turn: turn, text: turn.stored))
+        let left = openedJSON.flatMap { unsaved[$0] }?.first { $0.turn.start == turn.start && $0.turn.speaker == turn.speaker }
+        edit(left ?? PendingCorrection(turn: turn, text: turn.stored))
+        if left != nil { return }
         // The word that was clicked is the one to correct. Maths is one piece on the page and many words in the field.
         if turn.mathSpans.isEmpty, let speech = speech(of: turn), place >= speech.location, let storage = textView.textStorage {
             let before = storage.attributedSubstring(from: NSRange(location: speech.location, length: place - speech.location)).string
@@ -1533,14 +1535,13 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     }
     @objc private func putBackFromMenu(_ sender: NSMenuItem) {
         guard let place = (sender.representedObject as? NSNumber)?.intValue, let turn = turn(at: place), let was = turn.was else { return }
-        leaveEditor()
         change(turn, to: was)
     }
 
     private func edit(_ what: PendingCorrection) {
         let e = CorrectionEditor(what.turn, text: what.text, size: ReaderPref.size)
         e.onCancel = { [weak self] in self?.closeEditor() }
-        e.onSave = { [weak self] text in self?.change(what.turn, to: text) }
+        e.onSave = { [weak self, weak e] text in self?.change(what.turn, to: text, from: e) }
         e.onResize = { [weak self] in self?.placeEditor() }
         editor = e
         textView.hidePencil()
@@ -1575,11 +1576,17 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         textView.covered = words
     }
 
-    /// Nothing is lost when another lecture is opened: what was typed is there again when this one is.
+    /// Nothing is lost when another lecture or another paragraph is opened: what was typed is there again when this one is.
     private func leaveEditor() {
         guard let e = editor, let json = openedJSON else { return }
-        unsaved[json] = e.isChanged ? PendingCorrection(turn: e.turn, text: e.text) : nil
+        forgetTyped(e.turn, in: json)
+        if e.isChanged { unsaved[json, default: []].append(PendingCorrection(turn: e.turn, text: e.text)) }
         removeEditor()
+    }
+
+    private func forgetTyped(_ turn: TranscriptTurn, in json: URL) {
+        unsaved[json]?.removeAll { $0.turn.start == turn.start && $0.turn.speaker == turn.speaker }
+        if unsaved[json]?.isEmpty == true { unsaved[json] = nil }
     }
 
     private func removeEditor() {
@@ -1588,39 +1595,43 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         textView.covered = nil
     }
 
+    /// The paragraph is saved or was cancelled. What was typed in another one is there again.
     private func closeEditor() {
-        if let json = openedJSON { unsaved[json] = nil }
+        if let e = editor, let json = openedJSON { forgetTyped(e.turn, in: json) }
         removeEditor()
         openedStamp = nil   // the room the editor took, and what was written meanwhile
         if let lecture = selectedLecture { open(lecture, fresh: false) }
-        window?.makeFirstResponder(textView)
+        if editor == nil { window?.makeFirstResponder(textView) }
     }
 
-    /// Save a paragraph's new text to every file of the lecture.
-    private func change(_ turn: TranscriptTurn, to text: String, undoing: Bool = false) {
+    /// Save a paragraph's new text to every file of the lecture. `from` is the editor it was typed in. Undo and the menu
+    /// have none, and what is being typed meanwhile has nothing to do with them: it is put aside and comes back.
+    private func change(_ turn: TranscriptTurn, to text: String, undoing: Bool = false, from typed: CorrectionEditor? = nil) {
         guard let doc = openDoc, let lecture = selectedLecture, let id = openedJSON else { return }
-        editor?.isSaving = true
+        if let typed { typed.isSaving = true } else if editor?.isSaving != true { leaveEditor() }
         pane.card = nil
         let old = turn.stored
         saveEdit(lecture.json, editRequest("text", doc, turn, ["text": text])) { [weak self] answer in
             guard let self else { return }
             let problem = answer.ok ? nil : answer.problem
-            guard self.openedJSON == id else {   // another lecture is open now
-                if problem == nil { self.unsaved[id] = nil }
-                return
+            if problem == nil, typed != nil { self.forgetTyped(turn, in: id) }
+            guard self.openedJSON == id else { return }   // another lecture is open now
+            if let problem, let typed, typed === self.editor { typed.fail(problem); return }
+            if problem == nil, let typed, typed === self.editor { self.closeEditor() } else {
+                if self.editor?.isSaving != true { self.leaveEditor() }
+                self.openedStamp = nil
+                if let lecture = self.selectedLecture { self.open(lecture, fresh: false) }
             }
-            if let problem {
-                if let editor = self.editor { editor.fail(problem) } else {
-                    self.openedStamp = nil
-                    if let lecture = self.selectedLecture { self.open(lecture, fresh: false) }
-                    self.show(CorrectionCard(problem, canUndo: false, offers: []))
-                }
-                return
-            }
-            self.closeEditor()
+            if let problem { self.show(CorrectionCard(problem, canUndo: false, offers: [])); return }
             // The accurate version may have come meanwhile. Then the paragraph has other words around the correction.
             let now = self.openDoc?.turns.first { $0.stored == text && abs($0.start - turn.start) < 0.01 }
             if let now {
+                // Typed in this very paragraph before it was undone: it is about the text that is there now.
+                if let i = self.unsaved[id]?.firstIndex(where: { $0.turn.start == turn.start && $0.turn.speaker == turn.speaker }), let left = self.unsaved[id]?[i] {
+                    let again = PendingCorrection(turn: now, text: left.text)
+                    self.unsaved[id]?[i] = again
+                    if let e = self.editor, !e.isSaving, e.turn.start == turn.start, e.turn.speaker == turn.speaker { self.removeEditor(); self.edit(again) }
+                }
                 self.window?.undoManager?.registerUndo(withTarget: self) { me in me.change(now, to: old, undoing: !undoing) }
                 self.window?.undoManager?.setActionName("Correction")
             }
