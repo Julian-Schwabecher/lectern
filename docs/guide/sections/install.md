@@ -8,7 +8,7 @@ Lectern runs on a Mac with Apple Silicon (M1 or later) and macOS 14 or later. **
 
 If it shows an Intel processor, take [Lectern-Intel.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern-Intel.dmg) instead. That version records by day and transcribes only at night. It has one model, about 0.8 GB with its tools, so the table below is not for it. Read [Lectern on an Intel Mac](intel.html) next to this page.
 
-There is no iPhone or iPad app for now; see [iPhone and iPad](platforms.html).
+Lectern itself doesn't run on an iPhone or iPad, but recordings from yours can [come through iCloud](platforms.html).
 
 Lectern brings its own Python and ffmpeg and keeps them in its own folder. Homebrew and the system Python stay as they are. You do not need a Hugging Face token.
 
@@ -48,13 +48,15 @@ cd lectern
 
 `install.sh` takes no options. It checks for the Command Line Tools, builds the transcriber into the app, and installs **Lectern.app** in `~/Applications`. A second run keeps the settings already saved.
 
+A copy you build yourself can't have the [link to your iPhone and iPad](settings.html#iphone-and-ipad): iCloud lets in only an app signed by the developer account that owns the storage. Its switch is disabled.
+
 <span id="first-launch-and-set-up"></span>
 
 ## First launch
 
 Lectern asks two questions. Everything else starts at its default, and you can change it later.
 
-1. **Where should recordings go?** Recordings and transcripts go in the same folder. **iCloud Drive** is `iCloud Drive/Meetings`: iCloud keeps a copy too, and it uses your iCloud storage. **This Mac only** is `Documents/Lectern`. **Another folder** can be any folder, on an external disk too. If macOS asks to let Lectern or python3 use the folder, click **Allow**. python3 writes the transcripts.
+1. **Where should recordings go?** Recordings and transcripts go in the same folder. **iCloud Drive** is `iCloud Drive/Meetings`: iCloud keeps a copy too, and it uses your iCloud storage. **This Mac only** is `Documents/Lectern`. **Another folder** can be any folder, on an external disk too. If macOS asks to let Lectern or python3 (it may be shown as python3.12) use the folder, click **Allow**. It can ask for both. python3 writes the transcripts.
 2. **Which model?** The one recommended for this Mac is highlighted, and each choice shows the size of its download. **Draft only** makes no overnight version. The overnight version is made only while this Mac is awake and plugged in, so the page also offers to wake it at 1:30 am. That switch is off until you turn it on. If you do, macOS asks for your password when you click **Continue**, and the wake replaces any other scheduled wake.
 
 After the second question the downloads start, and a short walkthrough shows how Lectern works: your timetable, a recording, the draft, the class folders, and the overnight version. Drop a screenshot of your timetable on its first picture, or the `.ics` file from your school, and Lectern knows your classes. You can also do that later on the [Schedule](schedule.html) page.

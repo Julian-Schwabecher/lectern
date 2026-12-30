@@ -58,6 +58,7 @@
 <a href="schedule.html">Schedule and reminders</a>
 <a href="import.html">Import recordings</a>
 <a href="transcripts.html" aria-current="page">Transcripts</a>
+<a href="study-tools.html">Study tools</a>
 <p class="side-label">Understand</p>
 <a href="pipeline.html">How transcription works</a>
 <a href="privacy.html">Privacy</a>
@@ -84,6 +85,8 @@
 <p class="lede">Read, search, copy, and find the files Lectern writes for each lecture.</p>
 <details class="toc-inline"><summary>On this page</summary><a href="#reading-in-the-app">Reading in the app</a>
 <a href="#names-and-speakers">Names and speakers</a>
+<a href="#correct-a-paragraph">Correct a paragraph</a>
+<a class="sub" href="#add-the-word-to-the-classs-word-list">Add the word to the class&#x27;s word list</a>
 <a href="#slides-marks-and-notes">Slides, marks, and notes</a>
 <a class="sub" href="#slide-markers">Slide markers</a>
 <a class="sub" href="#chapter-breaks">Chapter breaks</a>
@@ -118,7 +121,10 @@
 <pre tabindex="0"><code class="language-sh">./transcribe_meetings.py --rename-all --dry-run
 ./transcribe_meetings.py --rename-all</code></pre>
 <p>Longest recordings go first, so where two land on one name the lecture keeps the plain one and a scrap gets <code> (2)</code>.</p>
-<p>After the accurate pass, in a class with an <code>@folder:</code> line, a voice with at least 60% of the talking time (true of every lecture so far) is labelled <strong>Instructor</strong>, and the others <strong>Student 1, 2, …</strong> in the order they first speak. All other recordings keep <code>Speaker N</code>. To rename speakers, find and replace <code>Speaker 2</code> → <code>Alex</code> in the Markdown.</p>
+<p>After the accurate pass, in a class with an <code>@folder:</code> line, a voice with at least 60% of the talking time (true of every lecture so far) is labelled <strong>Instructor</strong>, and the others <strong>Student 1, 2, …</strong> in the order they first speak. All other recordings keep <code>Speaker N</code>.</p>
+<p>To name a speaker, click the name in Lectern and type another. It changes in the <code>.md</code>, the <code>.srt</code> and the <code>.json</code>, and in the course folder&#x27;s copies, and it counts for that lecture only. Two speakers can have one name, for when one person was heard as two. To go back, click the name again and choose <strong>Use “Speaker 2”</strong>, or empty the field.</p>
+<p>The accurate pass keeps the names, also one you give while it runs. It can number the speakers in another way, so Lectern finds each person again by when they talked. Where that is not certain, because two people became one voice, say, it names nobody, and a line above the transcript tells you which name to set again.</p>
+<p>What you change in the <code>.md</code> by hand stays when you name a speaker in Lectern: notes, fixed words, and a name you changed in a single line. The accurate pass still writes a new <code>.md</code>, and keeps yours as <code>.fast.md</code>. An <code>.srt</code> you changed is kept in <code>Meetings/Replaced/edited/</code> first.</p>
 <p>On a lecture, the transcript keeps the instructor in full. From another speaker it keeps only the sentences that ask something, such as &quot;Does the squeeze theorem need both bounds?&quot; Speech recognition often drops the question mark, so a sentence that starts like a question is kept as well. A co-lecturer or guest who speaks at length is kept in full. Remaining students are numbered again from Student 1. Tutorials, practicals, labs, seminars, events, and meetings keep every speaker. The draft uses the same lecture cut, so the recording is readable the same day.</p>
 <p>Nothing is thrown away. The header says how many words were left out, and every turn stays in the JSON as <code>all_turns</code>.</p>
 <p>Lectures already on disk stay as they are. To apply the same cut to them, without transcribing again:</p>
@@ -126,6 +132,13 @@
 ./transcribe_meetings.py --questions</code></pre>
 <p>The first line only lists what would change. The files the second one replaces are kept in <code>Meetings/Replaced/questions/</code>, and Markdown you edited is skipped.</p>
 <p>Until the accurate pass, speakers stay as the draft labelled them. Draft vs Final is the badge under the title.</p>
+<h2 id="correct-a-paragraph">Correct a paragraph</h2>
+<p>Open the lecture on <strong>Lectures</strong>, point at a paragraph and click the pencil beside it. A right click on the paragraph and <strong>Lecture → Correct Paragraph…</strong> (⌘E) do the same. Type the right words, then press Return or <strong>Save</strong>. Esc leaves the paragraph as it was. The recording can play while you type (⌥⌘P).</p>
+<p>The new text goes into the <code>.md</code>, the <code>.srt</code> and the <code>.json</code>, and into the copies in the course folder. In the <code>.md</code> only that paragraph&#x27;s line changes, so what you wrote there by hand stays. Clicking a word still plays it: words you did not touch keep their times, and new ones share the time of what they replaced.</p>
+<ul><li><strong>Undo:</strong> press <strong>Undo</strong> on the card that appears, or ⌘Z. Later, right-click the paragraph and choose <strong>Put Back What Lectern Heard</strong>.</li><li><strong>The accurate pass keeps your correction.</strong> Only the words you changed are carried over. The rest of the paragraph is what the accurate pass heard, which may be better than the draft. It does not matter whether you save before the pass, while it runs, or after it. If the accurate version says something else at that place, Lectern does not guess. It keeps your correction in the JSON and tells you above the transcript. The draft with your correction stays beside it as <code>.fast.*</code>.</li><li><strong>Maths:</strong> you correct the words as they were said, such as <code>x squared</code>. The formula is made again from them.</li><li><strong><code>[unclear]</code>:</strong> delete the mark when you have listened and the sentence is right. Leave it, and it stays.</li><li><strong>Not in the app:</strong> a paragraph can&#x27;t be deleted, split or joined, and study notes are not written again after a correction.</li></ul>
+<h3 id="add-the-word-to-the-classs-word-list">Add the word to the class&#x27;s word list</h3>
+<p>When you replaced a misheard term, the card also offers it to the class&#x27;s word list, so that later lectures get it right. It shows the exact line, such as <code>Fourier: fury a</code>, and adds nothing until you click. Lectures you already have stay as they are.</p>
+<ul><li><strong>Not offered:</strong> a sentence you rewrote, a change of punctuation or capitals, another form of the same word, and one ordinary word for another (&quot;there&quot; for &quot;their&quot;).</li><li><strong>An ordinary word is never offered as a mishearing.</strong> Where &quot;fury&quot; stood for &quot;Fourier&quot;, the card offers only <code>Fourier</code>, because every later &quot;fury&quot; would be replaced too. With several ordinary words, such as &quot;for year&quot;, it warns you and lets you choose.</li></ul>
 <h2 id="slides-marks-and-notes">Slides, marks, and notes</h2>
 <h3 id="slide-markers">Slide markers</h3>
 <p>If you attached a PDF or PowerPoint deck to that recording (<strong>Add slides…</strong> while it is running, or later on the lecture), Lectern matches the lecture against those pages first. The files sit beside the audio as <code>&lt;name&gt;.slides/</code> and <code>&lt;name&gt;.slides.json</code>, and move with the recording into <code>Processed/</code>. An attached deck is matched on the fast draft as well as the accurate pass.</p>
@@ -159,15 +172,18 @@
 <h2 id="copy-share-and-subtitles">Copy, share, and subtitles</h2>
 <p>To use a transcript in another app:</p>
 <ul><li><strong>Copy</strong> (the page icon) puts its Markdown on the clipboard, or the notes&#x27; Markdown while the notes are showing.</li><li><strong>Share</strong> (the arrow icon) hands the <code>.md</code> file to the share menu (Mail, Messages, AirDrop, Notes, and so on).</li><li>Dragging a row out of the list drops the transcript&#x27;s <code>.md</code> file into Finder, an editor, or a chat. A recording with no <code>.md</code> drags its JSON.</li></ul>
+<p>To hand several lectures of a class to Gemini Notebook, ChatGPT or Claude at once, see <a href="study-tools.html">Study tools</a>.</p>
 <p>Copying a selection in the transcript writes the speaker and timestamp with the text, as <code>**Instructor** [00:00]: …</code>.</p>
 <p>You also get <code>.srt</code> subtitles. The <code>.srt</code> is shorter than the Markdown: one sentence or clause per cue, at most 7 seconds. A mark is a cue of its own, in time order with the speech.</p>
 <p>While a lecture is still recording, the same tools can read <code>Meetings/live-draft.json</code>. That file has the words drafted so far. Speakers and turns wait for the full recording.</p>
 </div>
-    <nav class="pager" aria-label="Previous and next"><a href="import.html"><span>Previous</span>Import recordings</a><a class="next" href="pipeline.html"><span>Next</span>How transcription works</a></nav>
+    <nav class="pager" aria-label="Previous and next"><a href="import.html"><span>Previous</span>Import recordings</a><a class="next" href="study-tools.html"><span>Next</span>Study tools</a></nav>
   </main>
   <aside class="toc" aria-label="On this page"><p class="side-label">On this page</p>
 <a href="#reading-in-the-app">Reading in the app</a>
 <a href="#names-and-speakers">Names and speakers</a>
+<a href="#correct-a-paragraph">Correct a paragraph</a>
+<a class="sub" href="#add-the-word-to-the-classs-word-list">Add the word to the class&#x27;s word list</a>
 <a href="#slides-marks-and-notes">Slides, marks, and notes</a>
 <a class="sub" href="#slide-markers">Slide markers</a>
 <a class="sub" href="#chapter-breaks">Chapter breaks</a>

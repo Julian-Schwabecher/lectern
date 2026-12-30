@@ -138,7 +138,7 @@ Drop audio or video anywhere on the main window to put it in the Inbox, or choos
 
 You can also save a QuickTime or Voice Memos recording into the Inbox folder. Common audio and video formats work: `m4a`, `mp3`, `wav`, `mp4`, `mov`, and so on. A dropped or synced file must sit unchanged for 60 seconds before it is processed. A recording Lectern itself saved skips that wait.
 
-To transcribe a recording made on another device, copy the file into `Meetings/Inbox`. iPhone and iPad recording is not supported; see [iPhone and iPad](platforms.html).
+To transcribe a recording made on another device, copy the file into `Meetings/Inbox`. Lectern itself records on a Mac only; see [iPhone and iPad](platforms.html). A recording from your iPhone or iPad can also [come through iCloud](#recordings-from-your-iphone-or-ipad).
 
 `5 people`, `5 speakers`, or `5p` in a recording's name tells the speaker labels how many voices to expect. The date and the start time in a name are not read as a number of people.
 
@@ -159,6 +159,12 @@ To transcribe a file without moving it, see [Running a script by hand](settings.
 Press **Ctrl-C** or **q** to stop and save. Closing the window does the same. If the recording can't be saved in the Inbox, the last line says where it is.
 
 `./record-meeting --list` lists the microphones, and `MIC=2 ./record-meeting "Game night"` records with number 2. The file goes to the Inbox of the folder you chose in Lectern, unless `MEETINGS_DIR` names another one.
+
+## Recordings from your iPhone or iPad
+
+With the link in **Settings → Integrations → iPhone and iPad** turned on, a recording from your iPhone or iPad waits in your private iCloud database until this Mac has it. While Lectern is open, it puts the recording in the Inbox, a one-off in its own folder there, with its class and marks. It is then transcribed like any other recording. When the audio is safely in the Inbox, it is deleted from iCloud.
+
+The state of the recording (taken, being transcribed, draft, final, or failed with the reason) and its transcript go back through iCloud. They are updated when the accurate pass finishes, or when the lecture is transcribed again or renamed. When Lectern looks, and how to turn the link on, is in [Settings](settings.html#iphone-and-ipad).
 
 ## After you stop
 

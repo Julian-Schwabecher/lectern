@@ -42,6 +42,8 @@ A comment needs a line of its own that starts with `#`. Anything else on a term'
 
 Only list misheard versions that would never be a correct word in that class. For example, list `Toolman`, never `stability`, because they are always replaced.
 
+The app can write such a line for you: [correct the word in a transcript](transcripts.html#correct-a-paragraph), and it offers to add it.
+
 A term with nothing after it, such as `civility`, helps Lectern tell which class a recording belongs to. What else it does depends on the model:
 
 - **Cohere**, the default for both passes, takes no hints. If it keeps getting a name wrong, add the wrong spelling after a colon.

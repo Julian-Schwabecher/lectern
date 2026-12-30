@@ -849,6 +849,28 @@ def onnx_model(folder: str) -> Path:
     return dest
 
 
+def onnx_damaged(folder: str) -> list[str]:
+    """The files of these models that are not what was downloaded, in the right length but with something else in them, as a
+    bad disk or a power cut leaves them. They are deleted, so that the next run fetches them again."""
+    import hashlib
+    bad = []
+    for name, (_, _, sha) in (ONNX_FILES.get(folder) or {}).items():
+        file, digest = onnx_dir(folder) / name, hashlib.sha256()
+        try:
+            with file.open("rb") as f:
+                while block := f.read(1 << 20):
+                    digest.update(block)
+            if digest.hexdigest() == sha:
+                continue
+        except FileNotFoundError:
+            continue
+        except OSError:   # a part of the disk that can't be read any more
+            pass
+        file.unlink(missing_ok=True)
+        bad.append(name)
+    return bad
+
+
 DOWNLOADING = ".downloading"  # in a draft model's folder from its first file to its last
 
 

@@ -4,6 +4,7 @@
 #     (exit 78 = launchd could not start the program at all),
 #   - that the fast pass still finishes runs (it rewrites a status file each time),
 #   - what the transcriber says stops it: macOS keeps it out of the folder, or its model is missing,
+#   - that opening the recordings folder does not take longer than OPEN_SECONDS (30): macOS may be asking about it,
 #   - that a pass that is running still gets somewhere (it rewrites a job file at each step),
 #   - recordings that sat in Meetings/Inbox for over STUCK_MINUTES (default 120).
 #     A status line "overnight" means they are only transcribed at night, so each one gets a day more.
@@ -46,6 +47,10 @@ STALE_MINUTES="${STALE_MINUTES:-60}"
 DRAFT_DAYS="${DRAFT_DAYS:-3}"
 REPEAT_HOURS="${REPEAT_HOURS:-6}"
 HUNG_HOURS=6
+OPEN_SECONDS=30
+# What to do about macOS. The names it shows are in these two sentences only.
+ASKS="macOS may be asking whether python3 (it may be shown as python3.12) may open %s. Look for that question, also behind other windows, and click Allow. If there is none, the folder is slow to open."
+UNLOADED="If Lectern's background items (they may be shown as python3) are off in System Settings → General → Login Items & Extensions, turn them on. Then quit Lectern and open it again."
 FAST=com.$U.meeting-transcriber
 AGENTS=($FAST $FAST.nightly com.$U.voicememo-import com.$U.voicememo-sync)
 
@@ -93,7 +98,7 @@ typeset -A found  # problem key -> sentence for the notification
 
 # 1. The launchd agents: loaded, and their last run exited 0.
 listing=$(launchctl list)
-fast_pid= night_pid=
+fast_pid= night_pid= told=
 for a in $AGENTS; do
   [[ -e $HOME/Library/LaunchAgents/$a.plist ]] || continue  # e.g. no phone importer installed
   line=$(print -r -- $listing | awk -F'\t' -v l=$a '$3 == l')
@@ -103,7 +108,10 @@ for a in $AGENTS; do
   name=${a#com.$U.}
   case ${row[2]} in
     0) ;;
-    '') found[agent:$a]="$name is not loaded." ;;
+    '')
+      found[agent:$a]="$name is not loaded."
+      # Lectern loads these two, not the importers. Once is enough when both are missing.
+      [[ $a == $FAST* && -z $told ]] && found[agent:$a]+=" $UNLOADED" told=1 ;;
     78) found[agent:$a]="$name cannot start (exit 78)." ;;
     77) found[agent:$a]="$name was refused access (exit 77; Full Disk Access?)." ;;
     -*) found[agent:$a]="$name was killed (signal ${row[2]#-})." ;;
@@ -149,15 +157,34 @@ night_runs() {
   lockf -s -k -t 0 $CACHES-nightly.lock true
   (( $? == 75 ))
 }
+# A pass opens the recordings folder first, and says so in a file that it keeps locked until the folder is open. While
+# macOS asks somebody whether it may, it stands still there. That run is not stuck: it goes on after the answer. The file
+# of a run that was killed has no lock.
+opens() {
+  [[ -e $1 ]] || return 1
+  lockf -s -k -n -t 0 $1 true 2>/dev/null
+  (( $? == 75 ))
+}
+typeset -A opening
+for pass in fast nightly; do
+  [[ $pass == fast ]] && mark=$CACHES.opening || mark=$CACHES-nightly.opening
+  opens $mark || continue
+  opening[$pass]=1
+  zstat -A s +mtime -- $mark 2>/dev/null || continue   # just now it was let in
+  folder=$(head -n 1 $mark 2>/dev/null)
+  (( EPOCHSECONDS - s > OPEN_SECONDS )) && found[opening]=${ASKS/\%s/${folder:-the recordings folder}}
+done
 moved=$(newest $STATUS $CACHES.job)
-if [[ -z $fast_pid ]]; then
+if [[ -z $fast_pid || -n ${opening[fast]} ]]; then
   unset 'at[fast]'
 elif hung fast $moved $fast_pid; then
   (( moved )) && since="since $(when $moved)" || since="for $HUNG_HOURS hours"
   found[hung:fast]="The transcriber is stuck: it has done nothing $since. Restart the Mac to end that run."
 fi
 moved=$(newest $CACHES-nightly.job)
-if (( moved )) && night_runs; then
+if [[ -n ${opening[nightly]} ]]; then
+  unset 'at[nightly]'
+elif (( moved )) && night_runs; then
   hung nightly $moved &&
     found[hung:nightly]="The accurate pass is stuck: it has done nothing since $(when $moved). Restart the Mac to end that run."
 else

@@ -135,6 +135,16 @@ for page in [*PAGES, *PANES]:
     ui(f"dark-{slug(page)}", ["appearance dark", f"page {page}", "audit", "appearance light"],
        "In dark mode every label still stands out from the window.", tidy)
 
+# The card about the iPhone and iPad with the most it can say, and with a sentence that is long.
+PHONE = {"trouble": "trouble | says=There is no room left in your iCloud, so transcripts can't go back. Free up some space or get more storage. | checked=7200"
+                    " | arriving=2026-11-04 14.10 Introduction to Structures and Materials with a long name.m4a | waiting=12",
+         "unavailable": "unavailable | says=This copy of Lectern can't use the link, because it is not signed for iCloud.", "off": "off"}
+for state, status in PHONE.items():
+    for look in ("light", "dark"):
+        ui(f"phone-link-{state}-{look}", [f"appearance {look}", "page Integrations", f"resize {PANE_SIZES['small']}", f"phone-link {status}", "audit",
+                                          f"resize {PANE_SIZES['large']}", "picture phone", "phone-link itself", f"resize {PANE_SIZES['default']}", "appearance light"],
+           "The card about the iPhone and iPad keeps to its place and can be read, whatever it has to say.", tidy)
+
 ui("lecture-list", ["page Lectures", f"rows {len(LECTURES)}", *(f"row {s['id']}" for s in LECTURES)],
    "Every lecture has a row.")
 SAY = [s["id"] for s in LECTURES if any("derivative" in word for word in [s["id"], *s["keywords"]])]

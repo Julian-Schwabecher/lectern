@@ -116,7 +116,8 @@ func fileRecording(_ recording: URL, as stem: String, in dir: URL, convert: Bool
     let fm = FileManager.default
     try fm.createDirectory(at: dir, withIntermediateDirectories: true)
     var free = stem, n = 2
-    while ["m4a", "caf"].contains(where: { fm.fileExists(atPath: dir.appendingPathComponent("\(free).\($0)").path) }) {
+    // origin.json: a recording from the iPhone or iPad is on its way to that name.
+    while ["m4a", "caf", "origin.json"].contains(where: { fm.fileExists(atPath: dir.appendingPathComponent("\(free).\($0)").path) }) {
         free = "\(stem) (\(n))"; n += 1
     }
     let sound = readableRecording(recording)

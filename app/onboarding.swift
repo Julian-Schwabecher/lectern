@@ -462,6 +462,15 @@ var isSynced: (URL) -> Bool = { root in
         || getxattr(root.deletingLastPathComponent().path, "com.apple.file-provider-domain-id", nil, 0, 0, 0) >= 0
 }
 
+/// Another Mac or another account can have put something in this folder: iCloud Drive, a synced Documents folder, Dropbox and
+/// the like, or a disk on the network. One that can't be looked at counts as such.
+func isSharedFolder(_ dir: URL) -> Bool {
+    let real = dir.resolvingSymlinksInPath()
+    let clouds = home.appendingPathComponent("Library/CloudStorage").resolvingSymlinksInPath().path + "/"
+    return isInICloudDrive(dir) || isInICloudDrive(real) || isSynced(dir) || real.path.hasPrefix(clouds)
+        || (try? real.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal != true
+}
+
 func expandPath(_ raw: String) -> URL {
     URL(fileURLWithPath: (raw as NSString).expandingTildeInPath).standardizedFileURL
 }
@@ -505,6 +514,10 @@ func setMeetingsDirectory(_ url: URL) {
         try? FileManager.default.createDirectory(at: cleaned.appendingPathComponent(name), withIntermediateDirectories: true)
     }
 }
+
+/// How macOS may name the transcriber when it asks, and in System Settings. Every text of the app takes it from here;
+/// watchdog.sh and transcribe_meetings.py have their own.
+let transcriberProgram = "python3 (it may be shown as python3.12)"
 
 /// Makes the library's folders in `dir` and writes one file there. macOS asks about Documents, iCloud Drive and
 /// other disks at this point, so it waits for that answer: call it off the main thread. Returns the folders that
@@ -856,25 +869,17 @@ func writeWordLists(_ s: Setup, root: URL) -> [String] {
 func patchLaunchAgent(_ suffix: String, updates: [String: String], removing: [String] = [], inbox: URL?) -> Bool {
     let plist = launchAgentsDir.appendingPathComponent("com.\(NSUserName()).\(suffix).plist")
     guard FileManager.default.fileExists(atPath: plist.path),
-          var root = NSDictionary(contentsOf: plist) as? [String: Any] else { return false }
+          let old = NSDictionary(contentsOf: plist), var root = old as? [String: Any] else { return false }
     var environment = root["EnvironmentVariables"] as? [String: Any] ?? [:]
     for k in removing { environment.removeValue(forKey: k) }
     for (k, v) in updates { environment[k] = v }
     root["EnvironmentVariables"] = environment
     if let inbox, root["WatchPaths"] != nil { root["WatchPaths"] = [inbox.path] }
+    let label = "com.\(NSUserName()).\(suffix)"
+    // Loading it again ends a run that is at work, or one that macOS is asking about the recordings folder just now.
+    if old.isEqual(to: root), agentLoaded(label) { return true }
     guard (root as NSDictionary).write(to: plist, atomically: true) else { return false }
-    if env["LAUNCH_AGENTS_DIR"] == nil {
-        let label = "com.\(NSUserName()).\(suffix)"
-        let uid = getuid()
-        let bootout = Process()
-        bootout.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        bootout.arguments = ["bootout", "gui/\(uid)/\(label)"]
-        try? bootout.run(); bootout.waitUntilExit()
-        let boot = Process()
-        boot.executableURL = bootout.executableURL
-        boot.arguments = ["bootstrap", "gui/\(uid)", plist.path]
-        try? boot.run(); boot.waitUntilExit()
-    }
+    bootAgent(label, plist)
     return true
 }
 
@@ -1020,6 +1025,8 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
     var onRetryDownloads: () -> Void = {}
     /// Where the recordings are that there are already.
     var folderWithRecordings: () -> URL? = { nil }
+    /// The folder in use when what waits there does not go along to another one, and the sentence that says so.
+    var folderThatKeeps: () -> (folder: URL, said: String)? = { nil }
     var hasClassTimes: () -> Bool = { false }
     var pickTimetable: () -> URL? = { nil }
     var onTimetable: (URL, @escaping (SetupTimetable?) -> Void) -> Void = { _, done in done(nil) }
@@ -1501,10 +1508,13 @@ extension OnboardingWindow {
             return
         }
         if kind == .first {
-            note("If macOS asks to let Lectern or python3 use this folder, click Allow. python3 writes the transcripts.")
+            note("If macOS asks to let Lectern or \(transcriberProgram) use this folder, click Allow. python3 writes the transcripts.")
         }
         if let old = folderWithRecordings(), !sameFolder(old, resolvedMeetingsDirectory(normalizedSetup(setup))) {
             note("What is transcribed already stays where it is. New recordings, and any still waiting, go in the new folder.")
+        }
+        if let kept = folderThatKeeps(), !sameFolder(kept.folder, resolvedMeetingsDirectory(normalizedSetup(setup))) {
+            note(kept.said)
         }
     }
 
@@ -2662,6 +2672,16 @@ func runIntelSelftest(_ out: URL) {
         try? fm.removeItem(at: engine)
         try? fm.createDirectory(at: engine, withIntermediateDirectories: true)
         check("with it they are ready on both", runtimeReady())
+        for tool in ["python/bin/python3", "bin/ffmpeg", "bin/ffprobe"] {
+            let file = runtime.appendingPathComponent(tool), script = try? Data(contentsOf: file)
+            var ready: [Bool] = []
+            for processor: UInt8 in [0x07, 0x0c] {   // Intel, Apple Silicon
+                fm.createFile(atPath: file.path, contents: Data([0xcf, 0xfa, 0xed, 0xfe, processor, 0, 0, 1, 3, 0]), attributes: [.posixPermissions: 0o755])
+                ready.append(runtimeReady())
+            }
+            check("and with \(tool) for this kind of Mac only", ready == [intelMac, !intelMac], ready)
+            fm.createFile(atPath: file.path, contents: script, attributes: [.posixPermissions: 0o755])
+        }
         try? fm.removeItem(at: runtime.appendingPathComponent("bin/ffprobe"))
         check("and not without ffprobe", !runtimeReady())
         try? fm.removeItem(at: runtime)
@@ -2695,6 +2715,40 @@ func runIntelSelftest(_ out: URL) {
     check("the faster version is mentioned once, and only under Rosetta",
           otherVersionNotice(translated: true, said: false) != nil && otherVersionNotice(translated: true, said: true) == nil && otherVersionNotice(translated: false, said: false) == nil)
 
+    // MARK: from the version for Intel Macs to this one
+    if !intelMac, env["LAUNCH_AGENTS_DIR"] != nil, env["SETUP_FILE"] != nil, env["MODEL_CONFIG"] != nil, let catalog = loadModelCatalog() {
+        let draft = "meeting-transcriber", night = "meeting-transcriber.nightly"
+        func answers() -> [String] {
+            let s = loadSetup()
+            return [s?.when, s?.fastModel, s?.accurateModel, savedModelChoice()?.fast, savedModelChoice()?.accurate].map { $0 ?? "?" }
+                + ["TRANSCRIBE_WHEN", "ONLY_ON_AC", "LECTERN_INTEL"].map { launchAgentEnv(draft, $0) } + [launchAgentEnv(night, "LECTERN_INTEL")]
+        }
+        func leave(mark: Bool, host: String = "", accurate: String = "off") {
+            for name in [draft, night] {
+                try? FileManager.default.removeItem(at: launchAgentsDir.appendingPathComponent("com.\(NSUserName()).\(name).plist"))
+            }
+            _ = installPipelineAgents("/usr/bin/python3", out.path)
+            for name in [draft, night] {
+                _ = patchLaunchAgent(name, updates: ["TRANSCRIBE_WHEN": "overnight", "ONLY_ON_AC": "1"].merging(mark ? ["LECTERN_INTEL": "1"] : [:]) { $1 }, inbox: nil)
+            }
+            var s = Setup()
+            (s.completed, s.when, s.fastModel, s.accurateModel, s.host) = (true, "overnight", "v2", accurate, host)
+            writeSetup(s)
+            writeModelChoice(fast: "v2", accurate: accurate, level: nil)
+        }
+        let pair = recommendedPair(catalog, host: "")
+        leave(mark: true)
+        comeFromIntel()
+        check("after the version for Intel Macs, the time and the models are a new install's",
+              answers() == ["soon", pair.fast, pair.accurate, pair.fast, pair.accurate, "soon", "0", "", ""], answers())
+        leave(mark: true, host: "lab@gpu", accurate: "cohere-nano")
+        comeFromIntel()
+        check("and another machine keeps its model", answers()[2] == "cohere-nano" && answers()[4] == "cohere-nano" && loadSetup()?.host == "lab@gpu", answers())
+        leave(mark: false)
+        comeFromIntel()
+        check("whoever chose the night on Apple Silicon keeps it", answers() == ["overnight", "v2", "off", "v2", "off", "overnight", "1", "", ""], answers())
+    }
+
     guard intelMac, env["LAUNCH_AGENTS_DIR"] != nil, env["SETUP_FILE"] != nil, env["MODEL_CONFIG"] != nil else {
         try? lines.joined(separator: "\n").write(to: out.appendingPathComponent("intel.txt"), atomically: true, encoding: .utf8)
         return
@@ -2706,7 +2760,7 @@ func runIntelSelftest(_ out: URL) {
     let nightly = ["overnight", "1", ""]
     try? FileManager.default.removeItem(at: job)
     _ = installPipelineAgents("/usr/bin/python3", out.path)
-    check("a new install transcribes at night", timing() == nightly, timing())
+    check("a new install transcribes at night, and says for which Mac it is", timing() == nightly && launchAgentEnv("meeting-transcriber", "LECTERN_INTEL") == "1", timing())
     _ = patchLaunchAgent("meeting-transcriber", updates: ["TRANSCRIBE_WHEN": "soon", "ONLY_ON_AC": "0", "FLUIDAUDIO_BIN": "/x", "DIARIZER": "nemotron", "NIGHT_START": "23"], inbox: nil)
     _ = installPipelineAgents("/usr/bin/python3", out.path)
     check("so does one that is there already, with its other settings",
