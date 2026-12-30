@@ -649,6 +649,7 @@ def tools_by_build(box: Box):
     git(box, box.root, "clone", "-q", "https://github.com/FluidInference/FluidAudio", "repo/vendor/FluidAudio")
     repo = box.root / "repo"
     script = copy_script(box, "app/build.sh")
+    copy_script(box, "app/sign.sh")
     shutil.copytree(APP / "icon", repo / "app/icon")
     shutil.copy(APP / "Info.plist", repo / "app")
     for part in BUNDLED.iterdir():
