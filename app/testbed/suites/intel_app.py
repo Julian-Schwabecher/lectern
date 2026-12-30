@@ -12,7 +12,7 @@ from suites.windows import agent, controls, drive, install_agents, page, said, s
 INTEL = {"LECTERN_INTEL": "1"}
 TODAY, OLD = "2026-11-05 14.10 Calculus.m4a", "2026-11-03 14.10 Physics.m4a"
 # At any hour the tests run: before the night, during it on power, and during it on battery.
-TONIGHT = ("Tonight, from 1:00, when this Mac is plugged in", "Tonight, when its turn comes", "Tonight, as soon as this Mac is plugged in")
+TONIGHT = ("Tonight, from 1:00, when this Mac is plugged in", "Tonight, in turn", "Tonight, as soon as this Mac is plugged in")
 
 
 def waiting(box: Box, *names: tuple[str, float]) -> None:

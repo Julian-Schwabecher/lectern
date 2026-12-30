@@ -2622,7 +2622,7 @@ func runIntelSelftest(_ out: URL) {
     check("by day the night is ahead", night.when(at("2026-11-04 14:10"), plugged: false) == "tonight, from 1:00, when this Mac is plugged in")
     check("at 0:30 too", night.when(at("2026-11-05 00:30"), plugged: true) == "tonight, from 1:00, when this Mac is plugged in")
     check("at night on battery it waits for power", night.when(at("2026-11-05 02:00"), plugged: false) == "tonight, as soon as this Mac is plugged in")
-    check("at night on power for its turn", night.when(at("2026-11-05 06:59"), plugged: true) == "tonight, when its turn comes")
+    check("at night on power for its turn", night.when(at("2026-11-05 06:59"), plugged: true) == "tonight, in turn")
     let recorded = at("2026-11-04 14:10")
     check("a recording of today is not late, nor during the night",
           !["2026-11-04 15:00", "2026-11-04 23:59", "2026-11-05 02:00", "2026-11-05 06:59"].contains { night.missed(recorded, at($0)) })

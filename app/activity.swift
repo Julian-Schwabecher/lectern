@@ -43,7 +43,7 @@ struct Night: Equatable {
     /// When a recording that waits is transcribed, after "Transcribed " or on its own with a capital.
     func when(_ now: Date = Date(), plugged: Bool = onMainsPower()) -> String {
         if !isOn(now) { return "tonight, from \(from), when this Mac is plugged in" }
-        return plugged ? "tonight, when its turn comes" : "tonight, as soon as this Mac is plugged in"
+        return plugged ? "tonight, in turn" : "tonight, as soon as this Mac is plugged in"
     }
 
     /// A whole night has gone by since then, so this Mac was asleep, on battery, or busy with others.
