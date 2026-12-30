@@ -5816,7 +5816,9 @@ def prepare(j: Path, audio: Path, tmp: Path) -> float:
     to_wav(audio, wav)
     heard = {**d, "turns": draft_turns_for_accurate(d)}
     job_stage("labeling")
-    segs = diarize(wav, tmp, speaker_hint(Path(d["source"]).stem))
+    # The speakers stay the draft's. This only finds speech the draft has no words for, and is not worth an Intel
+    # processor's hours, which can be by day here.
+    segs = [] if intel_mac() else diarize(wav, tmp, speaker_hint(Path(d["source"]).stem))
     vocab = build_vocab(draft_class(j, d), tmp / "vocab.txt", draft_otter(j).keywords or [])
     # An attached deck is this lecture's slides, so its terms always hint the accurate model.
     # Course-folder terms stay behind SLIDE_TERMS until the reference clips show they help.

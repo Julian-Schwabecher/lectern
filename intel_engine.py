@@ -37,10 +37,12 @@ SPEAKER_FILES = ("segmentation.onnx", "embedding.onnx")
 FRAME_S = 0.08        # what one step of Parakeet's encoder covers, so the shortest a word can be
 MARKS = set(".,?!;:…")
 
-# How speakers are told apart. The voices of windows of 10 s are compared, one window every WINDOW_SHIFT of that.
-WINDOW_SHIFT = 0.1
-# Two voices further apart than this are two people.
-SPEAKERS_APART = 0.5
+# How speakers are told apart: the voices in windows of 10 s are compared, one window every WINDOW_SHIFT of that. On
+# readings put together with bench/intel_speech.py, 0.1 found the same speakers as 0.5 in five times the time.
+WINDOW_SHIFT = 0.5
+# Two voices further apart than this are two people. From 0.7 to 0.9 those readings came out the same. Below that one
+# reader became several people, which costs a lecture its text: only the main speaker's turns are all kept.
+SPEAKERS_APART = 0.8
 
 
 def say(value: object) -> None:
