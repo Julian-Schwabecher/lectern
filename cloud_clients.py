@@ -35,6 +35,8 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+import sys
+sys.dont_write_bytecode = True  # a compiled copy beside it would break the Mac app's signature
 import osdep
 from runtime import ffmpeg_bin
 

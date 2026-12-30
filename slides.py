@@ -37,6 +37,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from xml.etree import ElementTree
 
+import sys
+sys.dont_write_bytecode = True  # a compiled copy beside it would break the Mac app's signature
 import osdep
 from runtime import beside
 

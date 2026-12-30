@@ -32,6 +32,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import sys
+sys.dont_write_bytecode = True  # a compiled copy beside it would break the Mac app's signature
 import osdep
 
 AUDIO_EXTS = {
