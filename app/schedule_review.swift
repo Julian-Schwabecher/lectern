@@ -577,7 +577,10 @@ final class ScheduleReviewWindow: NSObject {
     /// "MATH 1300", "MATH-1300" and "MATH-1300-01" are the course MATH1300. A class's name stays as it is.
     private func inOnePiece(_ code: String) -> String {
         let joined = code.replacingOccurrences(of: #"^([A-Z]+)[ -]?(\d[A-Z\d]*)(?:[ -]\d{1,3})?$"#, with: "$1$2", options: .regularExpression)
-        return isCourseCode(joined) || isLongCourseCode(joined) ? joined : code
+        if isCourseCode(joined) || isLongCourseCode(joined) { return joined }
+        // "MATH 1A" is MATH1A, but a name in a word list stays as it is there: "CALC 1" is the class with the name "Calc 1".
+        let isName = vocabNicknames().contains { $0.word.caseInsensitiveCompare(code) == .orderedSame }
+        return isOneDigitCourseCode(joined) && !isName ? joined : code
     }
 
     /// What a line calls a class, so that it is read as that class again: its code, or a name from the word list of one without a code.
@@ -591,7 +594,9 @@ final class ScheduleReviewWindow: NSObject {
         var seen: Set<String> = []
         var out: [(code: String, name: String)] = []
         for n in vocabNicknames() {
-            let code = n.code.isEmpty ? lineName(n.className) : inOnePiece(n.code)
+            // A class with only "18.06" in its list goes by that on a timetable that has it.
+            let read = slots.first { $0.className == n.className && (isOneDigitCourseCode($0.course) || isNumberCourseCode($0.course)) }?.course
+            let code = n.code.isEmpty ? read ?? lineName(n.className) : inOnePiece(n.code)
             if seen.insert(code).inserted { out.append((code, n.className)) }
         }
         for s in slots where seen.insert(s.course).inserted { out.append((s.course, s.className)) }

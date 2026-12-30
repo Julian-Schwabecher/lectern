@@ -430,6 +430,26 @@ def record_class_with_folder(box: Box):
     same(sorted({p.parent.name for p in box.transcripts.rglob("*.md")}), ["CHEM5"], "where its transcript is")
 
 
+for code in ("MATH1A", "18.06", "21M.301", "6.S081", "15-112"):
+    @case("windows", f"schedule-record-class-{code}", args=(code,))
+    def record_number_code(box: Box, code: str):
+        "A class whose code has a dot, a dash or one digit is recorded, gets its word list and its folder, and its lecture is found on Today and Lectures, also when it is named by its code."
+        with timetable(box, f"0, 09:00–10:00 · class · {code} lecture L1 · Some title · Room 3", "0, 08:00–08:30 · class · MATH101 lecture L1 · Calculus · Hall 1") as (env, now):
+            drive(box, *read_classes(box), "page Today", f"chosen What to record = {code}", "record", "wait 1200", "stop",
+                  env={**env, "LECTERN_FILE_MIC": tone(box.root / "tone.wav", 20)})
+            [name] = [f for f in box.files(box.inbox) if f.endswith(".m4a")]
+            same(name[17:], f"{code}.m4a", "the recording")
+            same((box.vocab / f"{code}.txt").read_text(), f"@match: {code}\n", "its word list")
+            box.json("work/models.json", {"fast": "v2", "accurate": "off"})
+            box.json("naming.json", {"preset": "course-number"})
+            box.pipeline(env={"SETTLE_SECONDS": "0", "CLASSIFIER": "rules", "NOTES": "0"})
+            same([str(p.relative_to(box.transcripts)) for p in box.transcripts.rglob("*.md")], [f"{code}/{name[:10]} {code} 01.md"], "where its transcript is, and its name")
+            dumps = drive(box, *read_classes(box), "page Today", "dump today", "page Lectures", f"class {code}", "rows 1", "open-lecture 0", "dump lectures", env=env)
+        today = page(dumps["today"], "Schedule")
+        expect(any(code in line for line in today) and not any("No recording" in line for line in today[today.index(code):]), f"Today: {today}")
+        same(dumps["lectures"]["list"], ["# Today", "01 | Draft | 09:00 · 1 s"], "its row on Lectures, with the time of the class")
+
+
 for name, earlier, made in (("recording", "Processed/Calculus/2026-09-07 10.00 MATH101.m4a", False),
                             ("transcript", "Transcripts/Calculus/2026-09-07 10.00 Calculus MATH101.md", False),
                             ("topic", "Transcripts/Calculus/2026-09-07 10.00 Calculus – MATH101 review.md", True)):
@@ -617,6 +637,19 @@ def schedule_add_a_lecture(box: Box):
         else:
             same(kept["first"], str(day(-9)), "the first day of a lecture in a term")
             expect(str(day(19)) <= kept["last"] <= str(day(25)), f"it ends on {kept['last']}, and the term's last week begins before {day(19)}")
+
+
+@case("windows", "schedule-add-a-lecture-by-its-name-in-a-list")
+def schedule_add_by_name(box: Box):
+    "A lecture is added by the name its word list has, also when that looks like a code with one digit: Calc 1 is no new course CALC1."
+    day = lambda n: f"{dt.date.today() + dt.timedelta(days=n):%A}"
+    box.write("meetings/Vocab/Honors.txt", "@match: MATH 1A\n")
+    box.write("meetings/Vocab/Calculus.txt", "@match: Calc 1, MATH101\n")
+    week = box.write("week.txt", f"{day(5)}\n10:00 - 10:50 MATH101 lecture\n")
+    add = lambda n, name: [f"fill Day = {day(n)}", "fill Time = 2 pm", f"fill Course = {name}", "answer Save", "click Add a lecture…", "dialog It repeats every week.", "answer "]
+    drive(box, "page Schedule", f"drop {TIMETABLE} = {week}", "until 10 Start of classes", *add(3, "calc 1"), *add(4, "math 1a"), "refresh")
+    same({c["className"] for c in load_json(box.work / "classes.json")}, {"Calculus", "Honors"}, "the classes")
+    same(len(load_json(box.work / "schedule-upload.json")["corrections"]), 2, "lectures that were added")
 
 
 @case("windows", "schedule-drop-on-the-sidebar")

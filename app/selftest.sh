@@ -1375,7 +1375,7 @@ cg() { grep -F -q "$1" "$C" && print yes || print no }
 check "canvas: the token lists the active classes" \
   "$(cg 'user: Ada Lovelace') $(cg 'classes: CHEM100, PHYS110') $(cg 'HIST900')" "yes yes no"
 check "canvas: a course code is read the way a timetable names it" \
-  "$(grep '^codes: ' "$C")" "codes: MATH101 MATH101 MATH101 MATH101 MATH101 MATH101 MATH1300 CS61A MAT186 CS1570 COMPSCI1026A MATH1ZA3 MATH100 - - - -"
+  "$(grep '^codes: ' "$C")" "codes: MATH101 MATH101 MATH101 MATH101 MATH101 MATH101 MATH1300 CS61A MAT186 CS1570 COMPSCI1026A MATH1ZA3 MATH100 - - - - MATH1A MATH1A CHEM1AL PHYS2 18.06 6.S081 21M.301 15-112 - - - - - -"
 check "canvas: a course that is known already keeps its class" \
   "$(grep '^known: ' "$C")" "known: General Chemistry, PHYS110"
 check "canvas: the token is stored apart from the account file" \

@@ -89,6 +89,18 @@ func isCourseCode(_ t: String) -> Bool {
     t.range(of: #"^[A-Z]{2,5} ?\d{2,4}[A-Z]?\d?$"#, options: .regularExpression) != nil
 }
 
+/// A course code with one digit: "MATH1", "MATH 1A", "CHEM 1AL". Many other words stand before one ("WEEK 1", "CALC 1"), so who asks
+/// has to rule those out.
+func isOneDigitCourseCode(_ t: String) -> Bool {
+    t.range(of: #"^[A-Z]{2,8} ?[1-9][A-Z]{0,2}$"#, options: .regularExpression) != nil
+}
+
+/// A course code that begins with a number and keeps its dot or dash: "18.06", "21M.301", "6.S081", "15-112". A time, a date, a room
+/// and a number of credits can be written like one, so who asks has to rule those out.
+func isNumberCourseCode(_ t: String) -> Bool {
+    t.range(of: #"^(?:[1-9]\d?[A-Z]{0,3}\.(?:\d{2,4}|[A-Z]{1,2}\d{2,3})[A-Z]{0,2}|\d{2}-\d{3}[A-Z]?)$"#, options: .regularExpression) != nil
+}
+
 /// Names Record for class can offer: timetable or vocab classes, not Canvas hubs,
 /// orientation modules, or titles too long to scan in the status menu.
 func isRecordableClassName(_ raw: String) -> Bool {
@@ -125,18 +137,22 @@ func vocabIsNoClass(_ text: String) -> Bool {
     listLines(text).contains { $0.trimmingCharacters(in: .whitespaces).lowercased() == "@noclass" }
 }
 
-/// Course code → the vocab class whose `@match:` names it (MATH101 → Calculus).
+/// Course code → the vocab class whose `@match:` names it (MATH101 → Calculus). "MATH 1A" can also be the name of the file.
 func vocabClasses(_ dir: URL = vocabDir) -> [String: String] {
     var out: [String: String] = [:]
     for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where f.hasSuffix(".txt") && !f.hasPrefix("_") {
         guard let text = try? String(contentsOf: dir.appendingPathComponent(f), encoding: .utf8),
-              !vocabIsNoClass(text),
-              let line = listLines(text).first(where: { $0.hasPrefix("@match:") }) else { continue }
+              !vocabIsNoClass(text) else { continue }
+        let name = String(f.dropLast(4))
+        if isOneDigitCourseCode(name), case let code = name.replacingOccurrences(of: " ", with: ""), out[code] == nil { out[code] = name }
+        guard let line = listLines(text).first(where: { $0.hasPrefix("@match:") }) else { continue }
         for token in line.dropFirst(7).split(separator: ",") {
             var t = token.trimmingCharacters(in: .whitespaces)
+            // As it is written: "Calc 1" is a name, and no course CALC1.
+            if isOneDigitCourseCode(t) || isNumberCourseCode(t) { for code in [t, t.replacingOccurrences(of: " ", with: "")] { out[code] = name } }
             if t.range(of: "^[A-Z][a-z]", options: .regularExpression) != nil { t = t.uppercased() }   // Math 101
             // A timetable's codes are read in one piece, so MATH 101 is found as MATH101 too.
-            if isCourseCode(t) { for code in [t, t.replacingOccurrences(of: " ", with: "")] { out[code] = String(f.dropLast(4)) } }
+            if isCourseCode(t) { for code in [t, t.replacingOccurrences(of: " ", with: "")] { out[code] = name } }
         }
     }
     return out
@@ -176,7 +192,8 @@ func parseSchedule(_ text: String, from start: Date, classes: [String: String], 
 }
 
 /// The vocab classes' `@match:` words with their class, course code and whether tutorials count:
-/// ("Calc", "Calculus", "MATH101", true), longest first.
+/// ("Calc", "Calculus", "MATH101", true), longest first. A class whose list has only "18.06" or "MATH 1A" goes by its name, as it did
+/// before those were read as codes: vocabClasses knows it by them.
 private let vocabNickCacheLock = NSLock()
 private var vocabNickCache: [String: (stamp: Date, value: [(word: String, className: String, code: String, tutorials: Bool)])] = [:]
 
@@ -1117,9 +1134,20 @@ func watchdogLines() -> [String] {
     return lines.isEmpty ? ["The watchdog printed nothing"] : lines
 }
 
+/// "2026-10-19 18.06 04" is lecture 4 of the class 18.06, and not one at 18:06. Before the class or a title that says nothing it
+/// is the time: "2026-10-19 18.06 18.06". As stem_parts in transcribe_meetings.py.
+func hasCodeForTime(_ stem: String, cls: String) -> Bool {
+    let clock = String(stem.dropFirst(11).prefix(5)), rest = stem.dropFirst(17).lowercased()
+    guard !cls.isEmpty, clock.count == 5, clock.dropFirst(2).first == ".", !rest.hasPrefix(cls.lowercased()), !rest.hasPrefix(clock),
+          clock == cls || clock == classCourseFolder(cls)?.deletingLastPathComponent().lastPathComponent else { return false }
+    let title = rest.components(separatedBy: " – ")[0], noTitle = #"^(?:meeting|one-off|one off|(?:new )?recording(?: \d+)?|\(\d+\)|university of\b.*|.*\bcampus(?: \d+)?|.*otter_ai.*)$"#
+    return title.range(of: noTitle, options: .regularExpression) == nil
+}
+
 /// "2026-11-04 17.14 CS – Recursion" in Transcripts/CS → ("Wed Nov 4, 17:14", "CS – Recursion").
 func lectureHeading(_ stem: String, cls: String) -> (when: String, title: String)? {
-    guard let m = stem.range(of: #"^\d{4}-\d{2}-\d{2}( \d{2}\.\d{2})?"#, options: .regularExpression) else { return nil }
+    let date = hasCodeForTime(stem, cls: cls) ? #"^\d{4}-\d{2}-\d{2}"# : #"^\d{4}-\d{2}-\d{2}( \d{2}\.\d{2})?"#
+    guard let m = stem.range(of: date, options: .regularExpression) else { return nil }
     let parts = stem[m].split(separator: " ").map(String.init)
     guard let day = stampFormatter("yyyy-MM-dd").date(from: parts[0]) else { return nil }
     let when = stamp(day, "EEE MMM d") + (parts.count > 1 ? ", " + parts[1].replacingOccurrences(of: ".", with: ":") : "")
