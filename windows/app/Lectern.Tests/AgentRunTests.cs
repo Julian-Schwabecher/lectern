@@ -12,11 +12,18 @@ public sealed class UnixFactAttribute : FactAttribute
 
 public static class Script
 {
+    /// <summary>Written by a shell of its own. A file that this process has open for writing is inherited by whatever
+    /// another test starts at that moment, and then it cannot be run: "Text file busy".</summary>
     public static string Put(string path, string body)
     {
-        Folders.Put(path, "#!/bin/sh\n" + body);
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var start = new System.Diagnostics.ProcessStartInfo("/bin/sh") { RedirectStandardInput = true };
+        foreach (var argument in new[] { "-c", "cat > \"$1\" && chmod 700 \"$1\"", "sh", path }) start.ArgumentList.Add(argument);
+        using var shell = System.Diagnostics.Process.Start(start)!;
+        shell.StandardInput.Write("#!/bin/sh\n" + body);
+        shell.StandardInput.Close();
+        shell.WaitForExit();
+        Assert.Equal(0, shell.ExitCode);
         return path;
     }
 }
@@ -31,23 +38,24 @@ public sealed class AgentRunTests : IDisposable
 {
     readonly Folders _f = new();
     readonly FakeChildren _children = new();
-    public void Dispose() => _f.Dispose();
+    readonly string? _log = Lectern.Core.Log.File;
+    // A run sets the app's log where there is none, and that must not stay on a folder that is gone.
+    public AgentRunTests() => Lectern.Core.Log.File = _f.Paths.LogFile();
+    public void Dispose()
+    {
+        Lectern.Core.Log.File = _log;
+        _f.Dispose();
+    }
 
     string Log => File.Exists(_f.Paths.LogFile()) ? File.ReadAllText(_f.Paths.LogFile()) : "";
 
     [Fact]
     public void WithoutTheRuntimeItSaysSoOnceADay()
     {
-        var was = Lectern.Core.Log.File;
-        Lectern.Core.Log.File = _f.Paths.LogFile();
-        try
-        {
-            Assert.Equal(0, AgentRun.Run("draft", _f.Paths, _children));
-            Assert.Equal(0, AgentRun.Run("draft", _f.Paths, _children));
-            Assert.Single(Log.Split('\n', StringSplitOptions.RemoveEmptyEntries));
-            Assert.Equal(0, _children.Adopted);
-        }
-        finally { Lectern.Core.Log.File = was; }
+        Assert.Equal(0, AgentRun.Run("draft", _f.Paths, _children));
+        Assert.Equal(0, AgentRun.Run("draft", _f.Paths, _children));
+        Assert.Single(Log.Split('\n'), line => line.Contains("not installed yet"));
+        Assert.Equal(0, _children.Adopted);
     }
 
     [UnixFact]
