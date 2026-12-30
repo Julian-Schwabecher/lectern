@@ -305,9 +305,12 @@ def own_folders(box: Box):
 @case("handover", "looks")
 def looks(box: Box):
     "The window has no text cut off and nothing on top of another thing, small and large, light and dark."
-    term(box)
     noted(box)
-    box.write("meetings/Inbox/2026-10-07 09.10 Calculus.m4a", "sound")
+    box.write("meetings/Vocab/Calculus.txt", "@match: Calc, MATH101\n")
+    for i, title in enumerate(("Functions and graphs", "Limits", "Continuity", "The derivative", "Chain rule", "Implicit differentiation", "Related rates")):
+        day = ("08", "10", "15", "17", "22", "24", "29")[i]
+        lecture(box, f"Calculus/2026-09-{day} 09.10 Calculus – {title}", *["word " * (170 + 9 * i)] * 45, final=i < 5)
+    box.write("meetings/Inbox/2026-10-01 09.10 Calculus.m4a", "sound")
     drive(box, "page Lectures", "hand-over Calculus", "until 5 Drag it into", "picture hand-over", "audit default", "resize 480x460", "audit small", "picture small",
           "appearance dark", "resize 800x700", "audit dark")
     folder = next(box.out.glob("window-*/go"))

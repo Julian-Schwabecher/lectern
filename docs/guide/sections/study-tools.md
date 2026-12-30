@@ -14,6 +14,8 @@ Lectern makes no quizzes, cards or summaries of its own. It puts the transcripts
 
 The first time, a note reminds you that these tools run in the cloud.
 
+<img src="images/hand-over.png" width="560" height="640" loading="lazy" alt="The Hand Over Lectures window: a class, a range of dates, a list of lectures with checkboxes, two of them drafts and one without a transcript, and the file to drag.">
+
 The file is plain text (`.txt`), because all three tools take that. Your transcripts stay as they are. If you correct a transcript later, make the file again.
 
 **What is in it.** A list of the lectures comes first. Then each lecture has its class, date and title, and the whole transcript with its times, marks and slide markers. A time such as `[12:34]` is the place in the recording: ask the tool to name the date and time with its answers, then open that lecture in Lectern and listen.
