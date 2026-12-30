@@ -313,7 +313,8 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
   in the transcript jumps there, and clicking a word plays from that word. **Contents** (⌃⌘C)
   lists the chapters, your marks, and the questions students asked; click one to go there.
   Copying a selection writes the
-  speaker and timestamp with the text, as `**Instructor** [00:00]: …`. **Show file** lists the files that
+  speaker and timestamp with the text, as `**Instructor** [00:00]: …`. Click a speaker's name to
+  change it. **Show file** lists the files that
   belong to that lecture and are still on this Mac: the transcript, the recording, notes,
   subtitles, JSON, and the copy in the course folder. Each item shows its path; pick one
   to reveal it in Finder.
@@ -791,7 +792,21 @@ After the accurate pass, two more things change:
   - Piecing together the better stretches of each is left until there are real pairs to
     tune it on.
 
-To rename speakers, find/replace `Speaker 2` → `Alex`. You also get `.srt`
+To name a speaker, click the name in Lectern and type another. It changes in the `.md`, the `.srt`
+and the `.json`, and in the course folder's copies, and it counts for that lecture only. Two
+speakers can have one name, for when one person was heard as two. To go back, click the name again
+and choose **Use “Speaker 2”**, or empty the field.
+
+The accurate pass keeps the names, also one you give while it runs. It can number the speakers in
+another way, so Lectern finds each person again by when they talked. Where that is not certain,
+because two people became one voice, say, it names nobody, and a line above the transcript tells
+you which name to set again.
+
+What you change in the `.md` by hand stays when you name a speaker in Lectern: notes, fixed words,
+and a name you changed in a single line. The accurate pass still writes a new `.md`, and keeps
+yours as `.fast.md`. An `.srt` you changed is kept in `Meetings/Replaced/edited/` first.
+
+You also get `.srt`
 (subtitles) and `.json`. Other services should read the JSON; see
 [The transcript JSON](#the-transcript-json). While a lecture is still
 recording, the same tools can read `Meetings/live-draft.json`. Each turn lists `words` with `text`,
@@ -988,10 +1003,11 @@ fields:
 | `accurate_model` | Accurate-pass choice: a catalogue id such as `cohere2`, `off` when that pass is off, or a cloud client's name and model. On a draft this is the pass that will run |
 | `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
 | `audio` | Meetings-relative path to the recording after processing (`Processed/…`), or an absolute path when the file was transcribed in place outside Meetings. Older files may still hold an absolute path. `null` if no path was stored |
-| `speakers` | The labels used in `turns`: `Instructor` first when there is one, then the others by number |
+| `speakers` | The names used in `turns`: `Instructor` first when there is one, then the others by number. A name somebody gave stands where Lectern's own label would |
 | `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, only the questions students ask are kept, and a co-lecturer or guest who speaks at length is kept in full |
 | `all_turns` | Every turn of a filtered lecture, including the speech `turns` left out, without `math`. Omitted when nothing was left out. The students who stay in `turns` are numbered again, so match the two by time, not by label. Other tools should read `turns` |
 | `math_version` | Version of the spoken-maths pass that went over `turns`. Omitted on files from before that pass |
+| `unplaced_edits` | Names given in Lectern that the accurate pass could not put on one speaker for certain. Each has `do` (`name`), `name`, and `spans`, the `[start, end]` times at which that person talked. Omitted when there are none |
 | `acoustics` | Peak, loudness, clipping, and rumble of the recording, as a 16 kHz WAV. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
@@ -1033,6 +1049,7 @@ Each turn:
 | Field | Meaning |
 |---|---|
 | `speaker` | Who spoke, matching an entry in `speakers` |
+| `label` | Lectern's own label for this voice, such as `Speaker 2`, when somebody gave it a name in Lectern. `speaker` is then that name. Two voices can have one name. Omitted when nobody did |
 | `start` | When the turn starts, in seconds |
 | `end` | When the turn ends, in seconds |
 | `text` | What was said. Spoken maths stays in this field |
@@ -1306,7 +1323,7 @@ Every recording is transcribed twice:
    from an older version back into a draft, so all of them get the improvement. The old
    versions go to `Meetings/Replaced/v<N>/`, with what you typed into them, a changed copy from
    the course folder (`<name> (course folder).md`) and a copy of the study notes. With study notes
-   turned on, new ones are written, 4 lectures per run. The command can be stopped and started again.
+   turned on, new ones are written, 4 lectures per run. Names given in Lectern go along. The command can be stopped and started again.
    `--dry-run` lists the lectures first, and `--audio-dir DIR` also looks for recordings in another
    folder. It is for all lectures at once: with a lecture's name or `--limit` it changes nothing.
    A transcript stays as it is when its recording is gone or can't be read, when the file with that

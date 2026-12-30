@@ -76,7 +76,7 @@ This turns them back into drafts for the next accurate pass:
 ./transcribe_meetings.py --redo-all
 ```
 
-Until the next accurate pass those lectures show their draft again. The old versions go to `Meetings/Replaced/v<N>/`, with any names or corrections you typed into them: those are not carried over. A copy in the course folder that you changed goes there too, as `<name> (course folder).md`, and so does a copy of the study notes. With study notes turned on, new ones are written after the accurate pass, 4 lectures per run. You can stop the command and start it again. It is for all lectures at once: with a lecture's name or `--limit` it changes nothing.
+Until the next accurate pass those lectures show their draft again. The old versions go to `Meetings/Replaced/v<N>/`, with any names or corrections you typed into the files: those are not carried over. Names you gave in Lectern are. A copy in the course folder that you changed goes there too, as `<name> (course folder).md`, and so does a copy of the study notes. With study notes turned on, new ones are written after the accurate pass, 4 lectures per run. You can stop the command and start it again. It is for all lectures at once: with a lecture's name or `--limit` it changes nothing.
 
 Add `--audio-dir DIR` when the recordings are somewhere else, such as a voice-memo folder. A transcript stays as it is when its recording is gone or can't be read, when the file with that name is not as long as the transcript, or when its course folder is on a disk that is not connected. While the accurate pass is **Off**, the command changes nothing. With **Fast drafts only**, the lectures stay drafts until you press **Run now** on **Activity**.
 

@@ -69,7 +69,7 @@
       "type": ["string", "null"]
     },
     "speakers": {
-      "description": "Speaker labels in header order.",
+      "description": "Speaker names in header order: Lectern's own labels, or the names somebody gave in Lectern.",
       "type": "array",
       "items": {"type": "string"}
     },
@@ -146,6 +146,19 @@
       "type": "array",
       "items": {"$ref": "#/$defs/turn"}
     },
+    "unplaced_edits": {
+      "description": "Changes made in Lectern that the accurate pass could not place for certain. do says what each was: name is a speaker's name, with the times at which that person talked. Skip those you do not know. Omitted when there are none.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["do"],
+        "properties": {
+          "do": {"type": "string"},
+          "name": {"type": "string"},
+          "spans": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}}
+        }
+      }
+    },
     "math_version": {
       "description": "Spoken-maths converter version. Omitted on transcripts written before that pass. turns[].text stays the spoken words.",
       "type": "integer",
@@ -189,6 +202,11 @@
         "speaker": {
           "description": "Who spoke, matching an entry in speakers.",
           "type": "string"
+        },
+        "label": {
+          "description": "Lectern's own label for this voice, such as Speaker 2, when somebody gave it a name in Lectern. speaker is that name. Omitted when nobody did.",
+          "type": "string",
+          "minLength": 1
         },
         "start": {"type": "number", "minimum": 0},
         "end": {"type": "number", "minimum": 0},

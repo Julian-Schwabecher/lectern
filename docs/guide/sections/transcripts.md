@@ -63,7 +63,13 @@ A rename moves the transcript's whole family of files and its course-folder copi
 
 Longest recordings go first, so where two land on one name the lecture keeps the plain one and a scrap gets ` (2)`.
 
-After the accurate pass, in a class with an `@folder:` line, a voice with at least 60% of the talking time (true of every lecture so far) is labelled **Instructor**, and the others **Student 1, 2, …** in the order they first speak. All other recordings keep `Speaker N`. To rename speakers, find and replace `Speaker 2` → `Alex` in the Markdown.
+After the accurate pass, in a class with an `@folder:` line, a voice with at least 60% of the talking time (true of every lecture so far) is labelled **Instructor**, and the others **Student 1, 2, …** in the order they first speak. All other recordings keep `Speaker N`.
+
+To name a speaker, click the name in Lectern and type another. It changes in the `.md`, the `.srt` and the `.json`, and in the course folder's copies, and it counts for that lecture only. Two speakers can have one name, for when one person was heard as two. To go back, click the name again and choose **Use “Speaker 2”**, or empty the field.
+
+The accurate pass keeps the names, also one you give while it runs. It can number the speakers in another way, so Lectern finds each person again by when they talked. Where that is not certain, because two people became one voice, say, it names nobody, and a line above the transcript tells you which name to set again.
+
+What you change in the `.md` by hand stays when you name a speaker in Lectern: notes, fixed words, and a name you changed in a single line. The accurate pass still writes a new `.md`, and keeps yours as `.fast.md`. An `.srt` you changed is kept in `Meetings/Replaced/edited/` first.
 
 On a lecture, the transcript keeps the instructor in full. From another speaker it keeps only the sentences that ask something, such as "Does the squeeze theorem need both bounds?" Speech recognition often drops the question mark, so a sentence that starts like a question is kept as well. A co-lecturer or guest who speaks at length is kept in full. Remaining students are numbered again from Student 1. Tutorials, practicals, labs, seminars, events, and meetings keep every speaker. The draft uses the same lecture cut, so the recording is readable the same day.
 
