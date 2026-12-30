@@ -31,6 +31,8 @@ if [[ "${1:-}" == "--key" ]]; then
   exit 0
 fi
 
+# It empties app/build, where a developer's Mac may have a release.
+[[ "${GITHUB_ACTIONS:-}" == true ]] || { echo "This is for GitHub's Macs. Here: app/build.sh --build-only" >&2; exit 1 }
 if [[ -f "$KEPT" ]]; then
   if /usr/bin/tar -xpf "$KEPT" -C "$HERE/build" && /usr/bin/codesign --verify --deep --strict "$APP" &&
     /usr/bin/cmp "$APP.inputs" <("$HERE/build.sh" --inputs); then
