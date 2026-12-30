@@ -67,6 +67,10 @@ STATUS = "home/Library/Caches/meeting-transcriber.status"
 STATE = "home/Library/Caches/meeting-transcriber-watchdog.state"
 DRAFT_NOTE = "after 3 days: the accurate pass needs the Mac awake on power 01:00-07:00. If it had that, the log says what went wrong."
 MODEL_NOTE = "after 3 days: the overnight model is not on this Mac yet. Open Lectern to see why."
+UNLOADED = ("meeting-transcriber is not loaded. Quit Lectern and open it again. If that does not help, turn on Lectern's background items (one may be shown as "
+            "python3.12) in System Settings → General → Login Items & Extensions, then open Lectern again.")
+ASKS = ("macOS may be asking whether python3 (it may be shown as python3.12) may open iCloud Drive/Meetings. Look for that question, also behind other windows, "
+        "and click Allow. If there is none, the folder is slow to open.")
 HOUR = 3600
 
 
@@ -131,7 +135,8 @@ def later(box: Box, hours: float) -> None:
 AGENTS = {
     "loaded": ({}, ["All good."]),
     "running": ({"": ("4242", 0)}, ["All good."]),
-    "not-loaded": ({"": None}, ["meeting-transcriber is not loaded."]),
+    "not-loaded": ({"": None}, [UNLOADED]),
+    "none-loaded": ({"": None, ".nightly": None}, [UNLOADED, "meeting-transcriber.nightly is not loaded."]),
     "failing": ({".nightly": ("-", 1)}, ["meeting-transcriber.nightly failed (exit 1)."]),
     "failing-and-running-again": ({"": ("4242", 2)}, ["meeting-transcriber failed (exit 2)."]),
     "cannot-start": ({"": ("-", 78), ".nightly": ("-", 78)},
@@ -223,7 +228,7 @@ def second_check(box: Box):
     "A problem is written down on the first check and notified on the second, once, with every problem in one message, causes first."
     waiting = ago(300)
     mac(box, status=(f"inbox {waiting} a.m4a", f"draft {ago(9000)} 900 a.json"), jobs={"": ("-", 78), ".nightly": None})
-    problems = ["meeting-transcriber cannot start (exit 78).", "meeting-transcriber.nightly is not loaded.",
+    problems = ["meeting-transcriber cannot start (exit 78).", UNLOADED.replace("transcriber", "transcriber.nightly", 1),
                 f"1 recording has waited in Meetings/Inbox since {clock(waiting)}.", f"1 lecture is still a fast draft {DRAFT_NOTE}"]
     same([line[20:] for line in watch(box)], [f"watchdog: seen, will notify if still there next check: {p}" for p in problems], "the first check's log")
     same(notifications(box), [], "notifications after one check")
@@ -255,7 +260,7 @@ def recovery(box: Box):
     watch(box)
     same(len(notifications(box)), 1, "notifications before the second check")
     watch(box)
-    same(notifications(box), ["meeting-transcriber is not loaded."] * 2, "notifications")
+    same(notifications(box), [UNLOADED] * 2, "notifications")
 
 
 @case("watchdog", "dry-run-leaves-no-trace")
@@ -264,7 +269,7 @@ def dry_run(box: Box):
     mac(box, jobs={"": None})
     watch(box)
     before = snapshot(box.home)
-    same((health(box), health(box)), (["meeting-transcriber is not loaded."],) * 2, "what is wrong")
+    same((health(box), health(box)), ([UNLOADED],) * 2, "what is wrong")
     same((snapshot(box.home) == before, notifications(box)), (True, []), "home folder unchanged, and notifications")
 
 
@@ -282,7 +287,7 @@ def damaged_state(box: Box):
     mac(box, jobs={"": None})
     box.write(STATE, f"inbox\t{ago(90)}\t0\nagent:{AGENT}\t{str(ago(30))[:5]}")
     watch(box), watch(box)
-    same(notifications(box), ["meeting-transcriber is not loaded."], "notifications")
+    same(notifications(box), [UNLOADED], "notifications")
 
 
 def aged(box: Box, name: str, minutes: float) -> Path:
@@ -463,6 +468,29 @@ def hung_night(box: Box):
         same(health(box), [stuck], "what is wrong with one that the app started")
     checks(box, 1)
     same(health(box), ["All good."], "when that one has ended")
+
+
+@case("watchdog", "folder-question", args=("", ""))
+@case("watchdog", "folder-question-at-night", args=("-nightly", ".nightly"))
+def folder_question(box: Box, which: str, agent: str):
+    "A run that has been opening the recordings folder for half a minute may wait for macOS's question. It is never called stuck, and a file that a killed run left says nothing."
+    mark = box.write(f"home/Library/Caches/meeting-transcriber{which}.opening", "iCloud Drive/Meetings\n")
+    mac(box, age=40, awake=40 * 60, jobs={agent: (4242, 0)})
+    stub(box, "ps", "print '1-02:14:09'")   # for a day already, which is too long for an accurate pass that is at work
+    os.utime(mark, (ago(3 * 60),) * 2)
+    if not which:
+        same(health(box), ["All good."], "with the file of a run that was killed")
+    with open(mark) as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        os.utime(mark, (time.time() - 10,) * 2)
+        same(health(box), ["All good."], "after ten seconds")
+        os.utime(mark, (time.time() - 40,) * 2)
+        same(health(box), [ASKS], "after forty seconds")
+        os.utime(mark, (ago(9 * 60),) * 2)
+        checks(box, 14)
+        same((health(box), notifications(box)), ([ASKS], [ASKS]), "after seven hours, and the notifications by then")
+    stub(box, "ps", "print '00:12:09'")
+    same(health(box), ["All good."], "after the answer")
 
 
 @case("watchdog", "unreachable-gpu-host")
