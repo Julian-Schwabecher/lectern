@@ -162,7 +162,7 @@ public sealed class Reader : Grid, IReaderState
         contents.PreviewMouseLeftButtonUp += (_, _) => { if (contents.SelectedItem is not null) Jump(); };
         side.BorderThickness = new(1, 0, 0, 0);
         side.SetResourceReference(Border.BorderBrushProperty, "DividerStrokeColorDefaultBrush");
-        side.Width = 240;
+        side.Width = 220;
         SetColumn(side, 1);
         SetRowSpan(side, 4);
         Children.Add(side);
@@ -604,7 +604,7 @@ public sealed class Reader : Grid, IReaderState
         Seek(to.Time);
     }
 
-    private bool Wide => ActualWidth >= 740;
+    private bool Wide => ActualWidth >= 680;
 
     private void ToggleContents()
     {
