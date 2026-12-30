@@ -880,7 +880,7 @@ check "downloads: a cut model goes on where it stopped, and a recording without 
 # those are its own.
 FIRST="$OUT/first"
 OWN="$(gotp CFBundleIdentifier "${BIN:h:h}/Info.plist")"
-mkdir -p "$FIRST"/{a,c,d,e}"/Library/Mobile Documents/com~apple~CloudDocs"
+mkdir -p "$FIRST"/{a,c,d,e,f,g,h,i,j,k,l,m}"/Library/Mobile Documents/com~apple~CloudDocs"
 forget() { [[ "$OWN" == com.lectern.(selftest|testbed).* ]] && /usr/bin/defaults delete "$OWN" >/dev/null 2>&1 }
 launch() {
   local h="$FIRST/$1"
@@ -903,6 +903,22 @@ check "first launch: Lectern can quit before that answer" "$(launch d quits)" "d
 check "first launch: the next launch asks again, and those recordings still go along" "$(launch d returns)" "done"
 forget
 check "first launch: so do the recordings of version 0.0.18, which never asked" "$(launch e older)" "done"
+forget
+check "first launch: what another Mac has waiting in iCloud Drive stays there, whichever folder is chosen" "$(launch f shared)" "done"
+forget
+check "first launch: also after Not now, and when setup is finished later" "$(launch g shared-later)" "done"
+forget
+check "first launch: after an update, what waits on this Mac goes along" "$(launch h updated-local)" "done"
+forget
+check "first launch: after an update, what waits in iCloud Drive stays, and that is said" "$(launch i updated-cloud)" "done"
+forget
+check "first launch: what version 0.0.18 recorded still goes along after Not now" "$(launch j older-not-now)" "done"
+forget
+check "first launch: this Mac's recordings follow every change of the folder" "$(launch k changes)" "done"
+forget
+check "first launch: beside another Mac's recordings, only this Mac's go along" "$(launch l shared-own)" "done"
+forget
+check "first launch: also one from before the first answer" "$(launch m shared-first)" "done"
 forget
 
 # Advanced settings…: the rows, a bad number refused, and a save into setup.json and the agents.

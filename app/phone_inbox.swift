@@ -15,6 +15,9 @@ func makePhoneShelf(root: URL) -> PhoneShelf {
 private final class Shelves: @unchecked Sendable { let lock = NSLock(); var last: FolderShelf? }
 private let shelves = Shelves()
 
+/// Told on the main thread of each recording that `put` has put into the Inbox: its file name, and the recordings folder.
+var phoneArrived: (String, URL) -> Void = { _, _ in }
+
 /// Why the recordings folder did not take a recording, or could not be looked at, in a sentence for the person.
 struct PhoneShelfError: LocalizedError, Equatable {
     var errorDescription: String?
@@ -170,6 +173,8 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
                 try moveNew(sound, to: Self.path(folder, "\(stem).\(ending)"))
                 try? beforeStep("done")
                 syncFolder(folder)
+                let root = root
+                DispatchQueue.main.async { phoneArrived("\(stem).\(ending)", root) }
                 return
             } catch is Crash {
                 throw Crash()

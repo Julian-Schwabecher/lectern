@@ -51,7 +51,7 @@ def go(args, stop=0):
         path = os.fsdecode(a[0])
         if event == "os.mkdir" and os.path.isdir(path):
             return   # it only asks whether the folder is there
-        if any(path.startswith(f"{f}/") for f in folders) and not path.endswith(".lock"):
+        if any(path.startswith(f"{f}/") for f in folders) and not path.endswith((".lock", ".opening")):
             if how == "full" and event in ("os.remove", "os.rename", "os.utime", "os.rmdir"):
                 return   # these take no room
             step(event, *map(str, a[:2]))
@@ -102,7 +102,7 @@ def unlike(now, want):
 
 def tree():
     return {str(p.relative_to(f.parent)): tell(p) for f in folders for p in sorted(f.rglob("*"))
-            if p.is_file() and not re.search(r"\.(lock|status|ran|job|asked)$|^meeting-transcriber\.ready$|^\.DS_Store$|notes\.failed$|-(tries|lectures)\.json$|^index\.json$|^\.(index\.json|meeting-transcriber[a-z.-]*)\.\d+$", p.name)}
+            if p.is_file() and not re.search(r"\.(lock|opening|status|ran|job|asked)$|^meeting-transcriber\.ready$|^\.DS_Store$|notes\.failed$|-(tries|lectures)\.json$|^index\.json$|^\.(index\.json|meeting-transcriber[a-z.-]*)\.\d+$", p.name)}
 
 def lectures():
     return sorted(str(j.relative_to(tm.TRANSCRIPTS)) for j, _ in tm.all_lectures())

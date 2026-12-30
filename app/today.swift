@@ -458,7 +458,7 @@ final class TodayPage: NSObject {
         let left = owner.unsaved()
         let key = [running, left.map { "\($0)" }.joined(), "\(Calendar.current.startOfDay(for: Date()))", owner.live().message, s.health.joined(), s.failed.map(\.name).joined(), "\(s.inbox) \(missed.count) \(owner.classNames())",
                    zip(slots, states).map { "\($0)\($1.key)" }.joined(), next.map { "\($0)" } ?? "",
-                   s.currentJobs.map { "\($0.name)\($0.stage)\($0.detail)" }.joined(), "\(s.fastRunning)\(s.accurateRunning)\(owner.accurateRunning())",
+                   s.currentJobs.map { "\($0.name)\($0.stage)\($0.detail)" }.joined(), "\(s.fastRunning)\(s.accurateRunning)\(s.accurateOpening)\(owner.accurateRunning())",
                    s.lectures.prefix(4).map { "\($0.json.path)\($0.title)\($0.isFinal)" }.joined(),
                    "\(owner.calendarRefused()) \(owner.hasUpload()) \(StatusWindow.reminderTime())"].joined(separator: "\n")
         console.sync()
@@ -535,7 +535,7 @@ final class TodayPage: NSObject {
                                             busy: true), click: open), separatorInset: 44, minHeight: 46)
         } else if s.fastRunning {
             card.add(clickableRow(statusRow("Drafting transcript", "The draft pass is running.", busy: true), click: open), separatorInset: 44, minHeight: 46)
-        } else if s.accurateRunning || owner.accurateRunning() {
+        } else if !s.accurateOpening, s.accurateRunning || owner.accurateRunning() {
             card.add(clickableRow(statusRow("Accurate pass", "Listening to the recordings again.", busy: true), click: open), separatorInset: 44, minHeight: 46)
         }
         if !s.failed.isEmpty {

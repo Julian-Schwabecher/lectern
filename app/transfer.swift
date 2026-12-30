@@ -175,15 +175,15 @@ func previewTransfer(paths: [URL], source: String, pairings: URL?) -> (TransferP
 }
 
 /// `later`: nobody has chosen the recordings folder yet, so a text without a recording stays in the Inbox too, and becomes a lecture where the answer says.
-func importTransfer(paths: [URL], source: String, pairings: URL?, later: Bool = false) -> (String, String) {
+func importTransfer(paths: [URL], source: String, pairings: URL?, later: Bool = false) -> (report: String, error: String, files: [String]) {
     var args = ["--import-inbox", "--from", source] + (later ? ["--later"] : [])
     if let pairings { args += ["--pairings", pairings.path] }
     args += paths.map(\.path)
     let result = runTransferPython(args)
-    if !result.ok { return ("", result.error.isEmpty ? result.output : result.error) }
+    if !result.ok { return ("", result.error.isEmpty ? result.output : result.error, []) }
     guard let data = result.output.data(using: .utf8),
           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-        return (result.output, "")
+        return (result.output, "", [])
     }
     let landed = obj["landed"] as? [[String: Any]] ?? []
     let skipped = obj["skipped"] as? [[String: Any]] ?? []
@@ -214,7 +214,7 @@ func importTransfer(paths: [URL], source: String, pairings: URL?, later: Bool = 
         let why = row["why"] as? String ?? "skipped"
         lines.append("Skipped \(title): \(why).")
     }
-    return (lines.joined(separator: " "), "")
+    return (lines.joined(separator: " "), "", landed.flatMap { $0["files"] as? [String] ?? [] })
 }
 
 func writeTransferPairings(_ lectures: [TransferLecture], to url: URL) {

@@ -216,8 +216,7 @@ Lectern you release, exactly. After a build:
 plutil -extract CFBundleIdentifier raw app/build/Lectern.app/Contents/Info.plist
 ```
 
-It contains the name of your macOS account. An ID can have [letters, digits, hyphens and periods](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleidentifier),
-so a name with an underscore can't be registered.
+It is `com.julian.lectern`, in `app/Info.plist`.
 
 1. In [Identifiers](https://developer.apple.com/account/resources/identifiers/list), click **+** and choose
    [**App IDs**, then **App**](https://developer.apple.com/help/account/identifiers/register-an-app-id/).
