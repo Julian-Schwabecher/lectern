@@ -219,7 +219,7 @@ public sealed class MainWindow : Window, IShell
     public void Say(string message, Tone tone = Tone.Info, string? action = null, Action? act = null)
     {
         messages.Children.Clear();   // the newest is what counts
-        var notice = new Notice { Tone = tone, Text = message, Margin = new(0, 8, 0, 0) };
+        var notice = new Notice { Tone = tone, Text = message };
         var solid = new Border { Child = notice, CornerRadius = new(4) };
         void Leave() => messages.Children.Remove(solid);
         var close = Ui.IconButton(Icons.Close, "Close", Leave);

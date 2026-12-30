@@ -133,7 +133,7 @@ public static class Marks
 public static class Icons
 {
     public const string Menu = "\uE700", Today = "\uE706", Schedule = "\uE787", Activity = "\uE895", Lectures = "\uE8A5", Words = "\uE82D",
-        Settings = "\uE713", Record = "\uE7C8", Stop = "\uE71A", Search = "\uE721", Microphone = "\uE720", Sound = "\uE767", Star = "\uE735",
+        Settings = "\uE713", Record = "\uE7C8", Stop = "\uE73B", Search = "\uE721", Microphone = "\uE720", Sound = "\uE767", Star = "\uE735",
         Question = "\uE9CE", Deadline = "\uE823", Warning = "\uE7BA", Error = "\uE783", Info = "\uE946", Done = "\uE73E", Close = "\uE711",
         More = "\uE712", Down = "\uE70D", Up = "\uE70E", Left = "\uE76B", Right = "\uE76C", Back = "\uE72B", Play = "\uE768", Pause = "\uE769",
         Copy = "\uE8C8", Folder = "\uE8B7", Rename = "\uE8AC", Delete = "\uE74D", Move = "\uE8DE", Contents = "\uE8FD", Add = "\uE710",

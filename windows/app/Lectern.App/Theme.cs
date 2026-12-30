@@ -13,7 +13,9 @@ public static class Theme
     /// <summary>After the colours changed. Whatever draws by itself draws again.</summary>
     public static event Action? Changed;
     /// <summary>Text that slides or fades is off when Windows' animation effects are.</summary>
-    public static bool Motion => SystemParameters.ClientAreaAnimation;
+    public static bool Motion => PretendMotion ?? SystemParameters.ClientAreaAnimation;
+    /// <summary>For pictures: a server has its animations off.</summary>
+    public static bool? PretendMotion { get; set; }
 
     private static readonly string[] fills =
     [
@@ -25,7 +27,7 @@ public static class Theme
         "RadioButtonOuterEllipseCheckedStrokePointerOver", "RadioButtonCheckOuterEllipseCheckedStrokePressed", "RadioButtonOuterEllipseCheckedFill",
         "SliderThumbBackground", "TextControlFocusedBorderBrush", "ToggleButtonBackgroundChecked", "ToggleSwitchStrokeOn", "ToggleSwitchFillOn",
         "TreeViewItemSelectionIndicatorForeground", "DatePickerFocusedBorderBrush", "SystemFillColorAttentionBrush",
-        "AccentFillColorSelectedTextBackgroundBrush", "TextControlSelectionHighlightColor", "InfoBarInformationalSeverityIconBackground",
+        "AccentFillColorSelectedTextBackgroundBrush", "TextControlSelectionHighlightColor", "AccentControlElevationBorderBrush", "AccentButtonBorderBrush", "InfoBarInformationalSeverityIconBackground",
     ];
     private static readonly string[] hovers =
     [
@@ -110,6 +112,18 @@ public static class Theme
         foreach (var (names, opacity) in new[] { (fills, 1.0), (hovers, 0.9), (presses, 0.8) })
             foreach (var name in names)
                 if (HighContrast) r.Remove(name); else r[name] = Brush(accent, opacity);
+        // A field that has the focus: the accent below, a thin line around the rest.
+        foreach (var name in new[] { "TextControlElevationBorderFocusedBrush", "TextControlBorderBrushFocused" })
+        {
+            if (HighContrast) { r.Remove(name); continue; }
+            var line = new LinearGradientBrush
+            {
+                MappingMode = BrushMappingMode.Absolute, EndPoint = new(0, 2), RelativeTransform = new ScaleTransform(1, -1, 0, 0.5),
+                GradientStops = { new(accent, 1), new(Rgb(dark ? 0x12FFFFFFu : 0x0F000000u), 1) },
+            };
+            line.Freeze();
+            r[name] = line;
+        }
         foreach (var name in texts)
             if (HighContrast) r.Remove(name); else r[name] = Brush(Rgb(dark ? 0xFFFFB287 : 0xFFA8380A));
         // Mica shows through where Windows draws it. Everywhere else the window has a colour of its own.

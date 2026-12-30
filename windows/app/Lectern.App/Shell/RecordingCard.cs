@@ -196,9 +196,9 @@ public sealed class RecordingCard : ContentControl
     {
         var on = shell.S.Schedule.Now;
         var next = shell.S.Schedule.Between(Clock.Now, Clock.Now.AddDays(14)).FirstOrDefault(x => x.Start > Clock.Now);
-        lead.Text = on is not null && classes.SelectedIndex == 0 ? $"On now, since {Format.Stamp(on.Start, "HH:mm")}"
+        lead.Text = on is not null && classes.SelectedIndex == 0 ? Format.Join($"On now, since {Format.Stamp(on.Start, "HH:mm")}", on.Room)
             : next is not null ? $"Next: {next.Class}, {Format.Inline(Format.When(next.Start))}" : "Ready";
-        var about = PickedClass is { } cls ? $"Saved as {cls}." : on is not null ? on.Room ?? "" : "Named after what is said in it.";
+        var about = PickedClass is { } cls ? $"Saved as {cls}." : on is not null ? "" : "Named after what is said in it.";
         if (MicrophoneAccess.State == Microphone.Denied) about = "Windows doesn't let Lectern use the microphone. Turn it on in Windows Settings, Privacy & security, Microphone.";
         detail.Text = about;
         detail.Visibility = about == "" ? Visibility.Collapsed : Visibility.Visible;

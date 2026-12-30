@@ -73,7 +73,7 @@ public static partial class UiTest
         Clock.Fixed = new(2026, 10, 14, 14, 24, 0);
         MicrophoneAccess.Pretend = Microphone.Allowed;
         Open.Instead = _ => { };
-        Theme.NoMica = true;
+        (Theme.NoMica, Theme.PretendMotion) = (true, true);
         var app = new LecternApp();
         app.InitializeComponent();
         app.DispatcherUnhandledException += (_, e) => { Problem(e.Exception.ToString()); e.Handled = true; };
