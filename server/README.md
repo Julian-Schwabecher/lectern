@@ -83,7 +83,7 @@ lectern-server restore-test [file]   # loads a backup, or the newest, into a thr
 lectern-server restore file          # replaces the real data; asks first, and makes a backup before
 ```
 
-After `restore`, everyone has a new epoch and has to sign in again. The new epoch is needed: the counters went back, and a Mac that keeps its old position would miss what is written next. Someone who deleted their account after that backup was made is back too, so delete them again: `delete from auth.users where email = '…'`.
+After `restore`, everyone has a new epoch with the same `key_check`, and has to sign in again. A record has the `rev` it had in the backup, which can be lower than a Mac remembers. The new epoch is needed: the counters went back, and a Mac that keeps its old position would miss what is written next. Someone who deleted their account after that backup was made is back too, so delete them again: `delete from auth.users where email = '…'`.
 
 To restore on a new computer, put the old `BACKUP_KEY` into the new secrets file first.
 
