@@ -70,7 +70,6 @@ You may use AI tools. Read and test what they wrote before you send it, and be r
 
 - Anything that sends audio, transcripts or usage data off the Mac unless the user turns it on.
 - An account, or a service that Lectern can't work without.
-- A version for Windows, Linux, iPhone or iPad. Lectern is Mac only for now.
 - A rewrite, a new framework, or reformatted files without another reason.
 
 Your contribution is published under the [MIT license](LICENSE), like the rest of Lectern.
