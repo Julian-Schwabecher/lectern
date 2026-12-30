@@ -845,12 +845,16 @@ private final class PhoneLinkTests: @unchecked Sendable {
     func records() {
         let r = CKRecord(recordType: "Recording", recordID: PhoneRecords.recordingID(a))
         same(PhoneRecords.recording(r), nil, "a recording without its fields is none")
-        (r["attempt"], r["size"], r["fileName"], r["startedAt"]) = (3, Int64(5_000_000_000), "x.m4a", Date(timeIntervalSince1970: 7))
-        (r["slot"], r["timeZone"], r["duration"], r["unheardOf"]) = ("{}", "America/Toronto", 61.5, "x")
+        (r["attempt"], r["size"], r["unheardOf"]) = (3, Int64(5_000_000_000), "x")
+        same(PhoneRecords.recording(r), nil, "nor is one without an encrypted file name")
+        let secret = r.encryptedValues
+        secret["fileName"] = "x.m4a"; secret["startedAt"] = Date(timeIntervalSince1970: 7)
+        secret["slot"] = "{}"; secret["timeZone"] = "America/Toronto"; secret["duration"] = 61.5
         same(PhoneRecords.recording(r), PhoneRecording(id: a, attempt: 3, size: 5_000_000_000, fileName: "x.m4a", inboxFolder: nil, slot: "{}", marks: nil, startedAt: Date(timeIntervalSince1970: 7),
                                                        timeZone: "America/Toronto", duration: 61.5), "a recording is read, and what is not known is ignored")
         let odd = CKRecord(recordType: "Recording", recordID: PhoneRecords.recordingID("../../x"))
-        (odd["attempt"], odd["size"], odd["fileName"]) = (1, 1, "x")
+        (odd["attempt"], odd["size"]) = (1, 1)
+        odd.encryptedValues["fileName"] = "x"
         same(PhoneRecords.recording(odd), nil, "a name that is no UUID is no recording")
         let later = CKRecord(recordType: "Recording", recordID: PhoneRecords.recordingID(b))
         later["schema"] = 2
@@ -860,7 +864,8 @@ private final class PhoneLinkTests: @unchecked Sendable {
         var result = PhoneResult(recording: a, attempt: 2, state: .final, transcript: file, path: "C/x.json", message: nil, updatedAt: Date(timeIntervalSince1970: 9), mac: "m", version: nil)
         if let sent = try? PhoneRecords.record(result) {
             same(sent.recordID.recordName, "result-" + a, "a Result has the name of its recording")
-            check((sent["transcript"] as? CKAsset)?.fileURL != nil && sent["state"] as? String == "final" && sent["path"] as? String == "C/x.json" && sent["mac"] as? String == "m", "a Result is sent with its transcript")
+            check((sent["transcript"] as? CKAsset)?.fileURL != nil && sent["state"] as? String == "final" && sent.encryptedValues["path"] as? String == "C/x.json" && sent["mac"] as? String == "m", "a Result is sent with its transcript")
+            same(Set(sent.encryptedValues.allKeys()), ["path"], "where the transcript is, is encrypted")
             result.version = PhoneRecords.version(of: sent)
             result.transcript = nil
             same(PhoneRecords.result(sent), result, "and read back as it was")
@@ -874,6 +879,7 @@ private final class PhoneLinkTests: @unchecked Sendable {
         check((try? PhoneRecords.record(result)) == nil, "a version that can't be read is not written over")
         let mac = PhoneMac(id: "m", name: "Mac", seenAt: Date(timeIntervalSince1970: 3))
         same(PhoneRecords.mac(PhoneRecords.record(mac)), mac, "a Mac is read back as it was")
+        same(PhoneRecords.record(mac).encryptedValues.allKeys(), ["name"], "and its name is encrypted")
         check(!PhoneRecords.light.contains("audio") && !PhoneRecords.light.contains("transcript"), "a look at the zone fetches no audio")
 
         func error(_ code: CKError.Code, _ info: [String: Any] = [:]) -> Error { NSError(domain: CKErrorDomain, code: code.rawValue, userInfo: info) }
@@ -887,6 +893,10 @@ private final class PhoneLinkTests: @unchecked Sendable {
         let id = PhoneRecords.resultID(a), other = PhoneRecords.macID("m")
         same(phoneCloudError(error(.partialFailure, [CKPartialErrorsByItemIDKey: [id: error(.batchRequestFailed), other: error(.serverRecordChanged)]])), .changed, "an error about one record is taken out of the others")
         same(phoneCloudError(error(.partialFailure, [CKPartialErrorsByItemIDKey: [id: error(.serverRecordChanged), PhoneRecords.zone: error(.userDeletedZone)]])), .zoneMissing, "a zone that is gone matters most")
+        let reset = error(.zoneNotFound, [CKErrorUserDidResetEncryptedDataKey: NSNumber(value: true)])
+        same(phoneCloudError(reset), .zoneMissing, "after a reset of the encrypted data the zone counts as gone")
+        check(phoneKeysWereReset(reset) && phoneKeysWereReset(error(.partialFailure, [CKPartialErrorsByItemIDKey: [PhoneRecords.zone: reset]])), "a reset is told from the rest")
+        check(!phoneKeysWereReset(error(.zoneNotFound)) && !phoneKeysWereReset(error(.userDeletedZone)) && !phoneKeysWereReset(error(.networkFailure)), "and a zone that is only missing is never deleted")
         same(phoneCloudError(NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)), .diskFull, "a full disk is told from the rest")
         same(phoneCloudError(NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))), .diskFull, "in both of its forms")
         same(PhoneCloudAccess.missing(container: "c", containers: ["c"], services: ["CloudKit"]), nil, "a build with the entitlement may use iCloud")

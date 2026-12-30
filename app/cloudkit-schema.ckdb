@@ -2,6 +2,7 @@
 // https://developer.apple.com/documentation/cloudkit/integrating-a-text-based-schema-into-your-workflow
 // app/NOTARIZING.md says how it gets to Apple. Once it is deployed to Production, nothing here can be renamed, removed or given
 // another type. A field can be added.
+// ENCRYPTED is what says something about the person or their classes. It can't be added to a field later, or taken away.
 // There is no GRANT: those are about the public database, and without one nobody can use these types there. Everything is in the
 // person's own private database. No field is QUERYABLE, because the link reads the whole zone and never searches.
 DEFINE SCHEMA
@@ -12,13 +13,13 @@ DEFINE SCHEMA
         attempt     INT64,
         audio       ASSET,
         size        INT64,
-        fileName    STRING,
-        inboxFolder STRING,
-        slot        STRING,
-        marks       STRING,
-        startedAt   TIMESTAMP,
-        timeZone    STRING,
-        duration    DOUBLE
+        fileName    ENCRYPTED STRING,
+        inboxFolder ENCRYPTED STRING,
+        slot        ENCRYPTED STRING,
+        marks       ENCRYPTED STRING,
+        startedAt   ENCRYPTED TIMESTAMP,
+        timeZone    ENCRYPTED STRING,
+        duration    ENCRYPTED DOUBLE
     );
 
     // Written by the Mac that took the recording: how far it is, and its transcript.
@@ -26,14 +27,14 @@ DEFINE SCHEMA
         attempt     INT64,
         state       STRING,
         transcript  ASSET,
-        path        STRING,
-        message     STRING,
+        path        ENCRYPTED STRING,
+        message     ENCRYPTED STRING,
         updatedAt   TIMESTAMP,
         mac         STRING
     );
 
     // Written by each Mac that has the link on.
     RECORD TYPE Mac (
-        name        STRING,
+        name        ENCRYPTED STRING,
         seenAt      TIMESTAMP
     );

@@ -589,13 +589,18 @@ how many wait in iCloud.
 
 It takes up your iCloud space, and Lectern's makers can't read it. Apple holds it as it holds
 your other iCloud data: encrypted in transit and on Apple's servers, with Apple holding the keys. If
-you use Advanced Data Protection, the audio and the transcripts are end-to-end encrypted, and Apple
-can't read them. The rest is not: file names, times, the class, marks, and this Mac's name.
+you use Advanced Data Protection, all that says something about you or your classes is end-to-end
+encrypted, and Apple can't read it: the audio, the transcripts, file names, start times, lengths, the
+class, marks, and this Mac's name. What stays readable is how big a recording is, how far it is, when
+that changed or a Mac was last seen, and the numbers that stand for recordings and Macs.
 
 To delete all of it, get the recordings that still wait onto this Mac first, turn the link off, then
 open **System Settings → your name → iCloud → Storage** (**Manage…**) **→ Lectern** and delete it. If
 the link is still on somewhere, that device writes its part again. Recordings that still wait are lost
 when you delete, unless your iPhone or iPad still has them.
+
+If you ever reset the encrypted data of your Apple Account, nobody can read what was there before.
+Lectern then deletes it and starts again. What is on this Mac stays.
 
 **When it does not work**, the card says **The link does not work now**, with what is wrong:
 

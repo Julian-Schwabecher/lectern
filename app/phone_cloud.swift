@@ -6,6 +6,9 @@ import CloudKit
 import Security
 
 /// Our structs as records, and back. What has a field missing that it can't do without is no record of ours: nil.
+/// What says something about the person or their classes is in encryptedValues: with Advanced Data Protection only their own devices can read it.
+/// The rest is numbers, states and random ids, plus when a Result changed and a Mac was seen. A field can't move from one to the other once
+/// it is in the schema.
 enum PhoneRecords {
     static let zone = CKRecordZone.ID(zoneName: PhoneLinkNames.zone, ownerName: CKCurrentUserDefaultName)
     static let recording = "Recording", result = "Result", mac = "Mac"
@@ -23,13 +26,14 @@ enum PhoneRecords {
     static func recording(_ r: CKRecord) -> PhoneRecording? {
         let schema = r["schema"] as? Int ?? 1
         guard r.recordType == recording, isUUID(r.recordID.recordName) else { return nil }
-        let attempt = r["attempt"] as? Int, size = r["size"] as? Int64, name = r["fileName"] as? String
+        let secret = r.encryptedValues
+        let attempt = r["attempt"] as? Int, size = r["size"] as? Int64, name = secret["fileName"] as? String
         // One of a later version may lack any of them. It is still a recording, so that Settings can say that Lectern is too old for it.
         guard schema > PhoneLinkNames.schema || (attempt != nil && size != nil && name != nil) else { return nil }
         return PhoneRecording(id: r.recordID.recordName, schema: schema, attempt: attempt ?? 1, size: size ?? 0, fileName: name ?? "",
-                              inboxFolder: r["inboxFolder"] as? String, slot: r["slot"] as? String, marks: r["marks"] as? String,
-                              startedAt: r["startedAt"] as? Date ?? r.creationDate ?? Date(timeIntervalSince1970: 0),
-                              timeZone: r["timeZone"] as? String ?? "", duration: r["duration"] as? Double)
+                              inboxFolder: secret["inboxFolder"] as? String, slot: secret["slot"] as? String, marks: secret["marks"] as? String,
+                              startedAt: secret["startedAt"] as? Date ?? r.creationDate ?? Date(timeIntervalSince1970: 0),
+                              timeZone: secret["timeZone"] as? String ?? "", duration: secret["duration"] as? Double)
     }
 
     static func result(_ r: CKRecord) -> PhoneResult? {
@@ -37,13 +41,13 @@ enum PhoneRecords {
         guard r.recordType == result, name.hasPrefix("result-"), isUUID(String(name.dropFirst(7))), let attempt = r["attempt"] as? Int else { return nil }
         return PhoneResult(recording: String(name.dropFirst(7)), attempt: attempt,
                            state: (r["state"] as? String).flatMap(PhoneResult.State.init) ?? .taken, transcript: nil,
-                           path: r["path"] as? String, message: r["message"] as? String,
+                           path: r.encryptedValues["path"] as? String, message: r.encryptedValues["message"] as? String,
                            updatedAt: r["updatedAt"] as? Date ?? Date(timeIntervalSince1970: 0), mac: r["mac"] as? String ?? "", version: version(of: r))
     }
 
     static func mac(_ r: CKRecord) -> PhoneMac? {
         guard r.recordType == mac, r.recordID.recordName.hasPrefix("mac-") else { return nil }
-        return PhoneMac(id: String(r.recordID.recordName.dropFirst(4)), name: r["name"] as? String ?? "",
+        return PhoneMac(id: String(r.recordID.recordName.dropFirst(4)), name: r.encryptedValues["name"] as? String ?? "",
                         seenAt: r["seenAt"] as? Date ?? Date(timeIntervalSince1970: 0))
     }
 
@@ -58,8 +62,8 @@ enum PhoneRecords {
         }
         r["attempt"] = result.attempt
         r["state"] = result.state.rawValue
-        r["path"] = result.path
-        r["message"] = result.message
+        r.encryptedValues["path"] = result.path
+        r.encryptedValues["message"] = result.message
         r["updatedAt"] = result.updatedAt
         r["mac"] = result.mac
         // Also when there is none: the one of an earlier attempt must not stay.
@@ -69,7 +73,7 @@ enum PhoneRecords {
 
     static func record(_ mac: PhoneMac) -> CKRecord {
         let r = CKRecord(recordType: self.mac, recordID: macID(mac.id))
-        r["name"] = mac.name
+        r.encryptedValues["name"] = mac.name
         r["seenAt"] = mac.seenAt
         return r
     }
@@ -123,6 +127,13 @@ func phoneCloudError(_ error: Error) -> PhoneCloudError {
     case .badContainer, .badDatabase, .missingEntitlement, .permissionFailure, .invalidArguments: return .notSetUp
     default: return e.retryAfterSeconds.map { .busy($0) } ?? .other(e.localizedDescription)
     }
+}
+
+/// Whether the person reset their encrypted data. Nobody can read what is in the zone then, and Apple wants the app to delete it.
+func phoneKeysWereReset(_ error: Error) -> Bool {
+    guard let e = error as? CKError else { return false }
+    if e.code == .partialFailure { return (e.partialErrorsByItemID ?? [:]).values.contains(where: phoneKeysWereReset) }
+    return e.code == .zoneNotFound && (e.userInfo[CKErrorUserDidResetEncryptedDataKey] as? NSNumber)?.boolValue == true
 }
 
 /// Whether this copy of Lectern may use iCloud. Asking CloudKit for a container without the entitlement ends the process, so this has to be
@@ -188,6 +199,15 @@ actor PhoneCloudKit: PhoneCloud {
 
     func makeZone() async throws {
         forget()
+        // Asked again right before: another device may have made a new zone since, and that one must stay.
+        var unreadable = false
+        do {
+            _ = try await database.configuredWith(configuration: Self.patience(60)) { try await $0.recordZone(for: PhoneRecords.zone) }
+        } catch {
+            unreadable = phoneKeysWereReset(error)
+            if !unreadable, phoneCloudError(error) != .zoneMissing { throw phoneCloudError(error) }
+        }
+        if unreadable { _ = try await ask { try await $0.deleteRecordZone(withID: PhoneRecords.zone) } }
         _ = try await ask { try await $0.save(CKRecordZone(zoneID: PhoneRecords.zone)) }
     }
 

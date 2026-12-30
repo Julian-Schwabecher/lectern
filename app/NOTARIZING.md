@@ -263,6 +263,9 @@ xcrun cktool import-schema --validate --team-id "<your Team ID>" --container-id 
 
 Or make the three types by hand in the [CloudKit Console](https://icloud.developer.apple.com), with
 [exactly these names and types](https://developer.apple.com/documentation/cloudkit/inspecting-and-editing-an-icloud-container-s-schema).
+Those that say `ENCRYPTED` have to be the encrypted types, like **Encrypted String**: Apple
+[can't convert a field](https://developer.apple.com/documentation/cloudkit/encrypting-user-data) later, and the app that sends the recordings has to
+write the same ones encrypted.
 Until step E, **Reset Environment** in the Console takes it all back, along with every record in Development.
 
 ### Try it in Development
@@ -288,7 +291,7 @@ test here. It needs a build signed for development, because a Developer ID profi
    and macOS may ask for the microphone again. Turn on the link and send a recording from your iPhone or iPad. That side has to use
    Development too: what is in Production and what is in Development never see each other.
 5. Look at the record types in the Console. Development adds a field by itself when an app saves one that is not in the schema. If there is one
-   more than in `app/cloudkit-schema.ckdb`, find out why before you go on.
+   more than in `app/cloudkit-schema.ckdb`, or one that is encrypted there and not in the Console, find out why before you go on.
 6. Turn the link off in this build before you quit it, and open your own Lectern again.
 
 ### E. Deploy the schema to Production
