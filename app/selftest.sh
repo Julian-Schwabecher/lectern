@@ -3,7 +3,7 @@
 # app/testdata) and its decisions (a made-up class, a stand-in notification). Build first: app/build.sh --build-only.
 #   app/selftest.sh            → "selftest: OK" or what failed (exit 1)
 #   app/selftest.sh setup      → only that part: schedule, upload, photo, window, setup, controls, feedback, files,
-#                                transfer, cloud, canvas, marks
+#                                transfer, cloud, canvas, marks, intel
 set -u
 HERE="${0:A:h}"
 OUT="${TMPDIR:-/tmp}"
@@ -68,7 +68,7 @@ print("\n".join(lines[start:end]))
 }
 yn() { grep -F -q "$1" "$2" && print y || print n }
 want() { /usr/bin/jq -r ".$1" "$E"; }
-gotp() { /usr/bin/plutil -extract "$1" raw "$2"; }
+gotp() { local v; v="$(/usr/bin/plutil -extract "$1" raw "$2")" && print -r -- "$v"; }   # on macOS 15 what is wrong comes out as a value
 
 # The checks run in parts that do not depend on each other. All of them run unless part names are given;
 # app/testbed.sh runs the parts side by side. A new check goes inside a part, never between two.
@@ -1862,6 +1862,24 @@ check "slot: course, lecture, room, class, and a scheduled start" \
   "$(/usr/bin/jq -r '[.course, .kind, .room, .class, (.scheduled_start | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T"))] | join(",")' "$SLOT" 2>/dev/null)" \
   "MATH101,lecture,Hall 1130,Calculus,true"
 fi  # part marks
+
+if part intel; then
+# An Intel Mac, played by LECTERN_INTEL=1: one transcript, at night. Its agents and choices are the temp copies.
+I="$OUT/intel"
+mkdir -p "$I/agents" "$I/caches"
+intel() {
+  LECTERN_INTEL="$1" SETUP_FILE="$I/setup.json" LAUNCH_AGENTS_DIR="$I/agents" MODEL_CONFIG="$I/models.json" WORK_DIR="$I/work" CACHES_DIR="$I/caches" \
+    CLOUD_CLIENTS="$I/cloud-clients.json" "$BIN" --selftest-intel "$2"
+}
+rest() { [[ -s "$1" ]] || { print "nothing written"; return }; grep -v '^ok' "$1" || print OK }
+intel 1 "$I/on"
+check "intel: the night, the jobs, Set up… and the walkthrough" "$(rest "$I/on/intel.txt")" "OK"
+check "intel: Settings → General" "$(rest "$I/on/more-intel.txt")" "OK"
+check "intel: a picture of each page" "$([[ -s "$I/on/intel-models.png" && -s "$I/on/intel-tour.png" ]] && print yes || print no)" "yes"
+intel 0 "$I/off"
+check "intel: the same rules on Apple Silicon" "$(rest "$I/off/intel.txt")" "OK"
+[[ -n "${SELFTEST_KEEP:-}" ]] && cp -R "$I/on" "$SELFTEST_KEEP"
+fi  # part intel
 
 (( fail )) && { print "selftest: FAILED"; exit 1 }
 print "selftest: OK"

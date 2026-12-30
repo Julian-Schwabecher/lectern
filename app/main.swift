@@ -620,10 +620,28 @@ struct ModelCatalog: Decodable {
     let accurate: [ModelOption]
     let levels: [HardwareLevel]
     let text: [ModelOption]?
+    /// The models of an Intel Mac, which has another engine and one pass.
+    var intel: IntelModels? = nil
     enum CodingKeys: String, CodingKey {
         case defaultFast = "default_fast"
         case defaultAccurate = "default_accurate"
-        case fast, accurate, levels, text
+        case fast, accurate, levels, text, intel
+    }
+
+    struct IntelModels: Decodable {
+        let defaultFast: String
+        let fast: [ModelOption]
+        enum CodingKeys: String, CodingKey {
+            case defaultFast = "default_fast"
+            case fast
+        }
+    }
+
+    /// What an Intel Mac can choose from. The accurate models are then only for a GPU host, and no size of Mac has one.
+    func forIntel(host: String) -> ModelCatalog {
+        let models = intel?.fast ?? fast.filter { ["cohere-nano", "v2"].contains($0.id) }
+        return ModelCatalog(defaultFast: intel?.defaultFast ?? defaultFast, defaultAccurate: host.isEmpty ? "off" : defaultAccurate,
+                            fast: models, accurate: accurate, levels: levels.filter { $0.memoryGB == nil }, text: text, intel: intel)
     }
 }
 
@@ -639,7 +657,8 @@ func modelChoiceURL() -> URL {
 
 func loadModelCatalog() -> ModelCatalog? {
     guard let data = try? Data(contentsOf: modelCatalogURL()) else { return nil }
-    return try? JSONDecoder().decode(ModelCatalog.self, from: data)
+    let catalog = try? JSONDecoder().decode(ModelCatalog.self, from: data)
+    return intelMac ? catalog?.forIntel(host: accurateHost()) : catalog
 }
 
 func machineMemoryGB() -> Int {
@@ -695,6 +714,8 @@ func savedModelChoice() -> (fast: String, accurate: String, level: String?)? {
     guard let data = try? Data(contentsOf: modelChoiceURL()),
           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let fast = obj["fast"] as? String, let accurate = obj["accurate"] as? String else { return nil }
+    // An older choice can name a model or a pass that an Intel Mac doesn't have.
+    if intelMac { return (listedDraftModel(fast), accurateHost().isEmpty ? "off" : accurate, nil) }
     return (fast, accurate, obj["level"] as? String)
 }
 
@@ -1047,12 +1068,18 @@ struct RecommendedPair {
 func recommendedPair(_ catalog: ModelCatalog, host: String = accurateHost(), gb: Int = machineMemoryGB()) -> RecommendedPair {
     let macos = machineMacOSMajor()
     if !host.isEmpty {
-        let level = catalog.levels.first { $0.id == "gpu8" } ?? catalog.levels[0]
+        guard let level = catalog.levels.first(where: { $0.id == "gpu8" }) ?? catalog.levels.first else {
+            return RecommendedPair(fast: catalog.defaultFast, accurate: catalog.defaultAccurate, level: "", reason: "")
+        }
         let fast = macos < 14 ? "v2" : level.fast
         return RecommendedPair(
             fast: fast, accurate: level.accurate, level: level.id,
             reason: "The accurate pass runs on \(host). Cohere Transcribe 2.0 is the default on a GPU with 8 GB; Nano if that GPU has 4 GB."
         )
+    }
+    if intelMac {
+        return RecommendedPair(fast: catalog.defaultFast, accurate: "off", level: "",
+                               reason: "An Intel Mac makes one transcript, at night. By day it only records.")
     }
     let levelId = thisMacLevelId(catalog.levels, gb: gb) ?? (gb >= 16 ? "16" : "8")
     let level = catalog.levels.first { $0.id == levelId } ?? catalog.levels[0]
@@ -1349,6 +1376,15 @@ func diskIsConnected(_ dir: URL) -> Bool {
     return parts.count < 3 || parts[1] != "Volumes" || FileManager.default.fileExists(atPath: "/Volumes/\(parts[2])")
 }
 
+/// The watchdog waits a day before it speaks of a recording in the Inbox. An Intel Mac's page says it the morning after, and
+/// what that Mac needs.
+func nightHealth(_ health: [String], _ inbox: [PipelineStatus.Waiting], night: Night = .saved(), now: Date = Date(),
+                 wakes: Bool = loadSetup()?.overnight == "wake") -> [String] {
+    let late = inbox.filter { $0.when.map { night.missed($0, now) } == true }.count
+    guard let line = night.missedLine(late, wakes: wakes) else { return health }
+    return health.filter { $0 != "All good." && !$0.contains("waited in Meetings/Inbox") } + [line]
+}
+
 func readPipelineStatus() -> PipelineStatus {
     var s = PipelineStatus()
     s.health = watchdogLines()
@@ -1361,6 +1397,7 @@ func readPipelineStatus() -> PipelineStatus {
     }
     if let now = inboxRecordings(known: s.inboxItems) { s.inboxItems = now }
     s.inbox = s.inboxItems.count
+    if intelMac { s.health = nightHealth(s.health, s.inboxItems) }
     s.failed = failedRecordings()
     let ran = cachesDir.appendingPathComponent("meeting-transcriber-nightly.ran")
     s.lastRun = (try? FileManager.default.attributesOfItem(atPath: ran.path))?[.modificationDate] as? Date
@@ -1438,8 +1475,15 @@ func draftModelFolder(_ id: String) -> String {
     }
 }
 
+/// The model an Intel Mac uses: `id`, or its usual one when `id` is a model of the other kind of Mac.
+func listedDraftModel(_ id: String) -> String {
+    guard let catalog = loadModelCatalog(), !catalog.fast.contains(where: { $0.id == id }) else { return id }
+    return catalog.defaultFast
+}
+
 /// The draft that actually downloads on this Mac. Redux needs macOS 15; Cohere Nano needs 14.
 func resolvedDraftModelId(_ id: String) -> String {
+    if intelMac { return listedDraftModel(id) }
     guard let option = loadModelCatalog()?.fast.first(where: { $0.id == id }),
           let need = option.minMacOS, machineMacOSMajor() < need else { return id }
     return id == "redux" ? "v3" : "v2"
@@ -1483,8 +1527,11 @@ func pipelinePython() -> String? {
 /// Said by a tool that was asked for before the private Python is here.
 let noPythonYet = "Lectern's Python is missing. Lectern downloads it after it opens, which takes a few minutes and needs the network."
 
+/// On an Intel Mac the speech engine is part of it. install-runtime.sh puts that there last, so without it the installer
+/// was cut off, or is an older one.
 func runtimeReady() -> Bool {
-    FileManager.default.isExecutableFile(atPath: runtimePython())
+    (!intelMac || (try? runtimeDir().appendingPathComponent("python/lib/python3.12/site-packages/sherpa_onnx").resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true)
+        && FileManager.default.isExecutableFile(atPath: runtimePython())
         && FileManager.default.isExecutableFile(atPath: runtimeDir().appendingPathComponent("bin/ffmpeg").path)
         && FileManager.default.isExecutableFile(atPath: runtimeDir().appendingPathComponent("bin/ffprobe").path)
 }
@@ -1684,7 +1731,11 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
     if envVars.isEmpty { envVars = defaults }
     for (k, v) in defaults where envVars[k] == nil { envVars[k] = v }
     envVars["PATH"] = pipelinePATH()
-    envVars["FLUIDAUDIO_BIN"] = fluidBinary()
+    envVars["FLUIDAUDIO_BIN"] = intelMac ? nil : fluidBinary()   // an Intel Mac has another engine
+    if intelMac, suffix == "meeting-transcriber" {   // also over what an older file says: by day this Mac only records
+        envVars["TRANSCRIBE_WHEN"] = "overnight"
+        envVars["ONLY_ON_AC"] = "1"
+    }
     envVars["VENV_PYTHON"] = venvPython()
     envVars["FFMPEG"] = ffmpegBinary()
     envVars["FFPROBE"] = runtimeTool("ffprobe", fallbacks: ["/opt/homebrew/bin/ffprobe", "/usr/local/bin/ffprobe", "/usr/bin/ffprobe"])
@@ -1704,7 +1755,7 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
         root["WatchPaths"] = [inbox]
         root["RunAtLoad"] = true
     }
-    let tracked = ["PATH": envVars["PATH"]!, "FLUIDAUDIO_BIN": envVars["FLUIDAUDIO_BIN"]!,
+    let tracked = ["PATH": envVars["PATH"]!, "FLUIDAUDIO_BIN": envVars["FLUIDAUDIO_BIN"],
                    "VENV_PYTHON": envVars["VENV_PYTHON"]!, "FFMPEG": envVars["FFMPEG"]!,
                    "FFPROBE": envVars["FFPROBE"]!, "LECTERN_SUPPORT": envVars["LECTERN_SUPPORT"]!]
     let unchanged: Bool = {
@@ -1713,6 +1764,7 @@ func installPipelineAgent(suffix: String, args: [String], interval: Int, nice: I
               (old["StartCalendarInterval"] as? [String: Int]) == nightlyWakeTime else { return false }
         let have = stringEnv(old["EnvironmentVariables"])
         if tracked.contains(where: { have[$0.key] != $0.value }) { return false }
+        if intelMac, ["TRANSCRIBE_WHEN", "ONLY_ON_AC"].contains(where: { have[$0] != envVars[$0] }) { return false }
         if watch { return (old["WatchPaths"] as? [String]) == [inbox] }
         return true
     }()
@@ -1855,7 +1907,7 @@ func refreshPipelineAgents() -> [String] {
     }
     installWatchdog()
     var notes: [String] = []
-    if !FileManager.default.isExecutableFile(atPath: fluidBinary()) {
+    if !intelMac, !FileManager.default.isExecutableFile(atPath: fluidBinary()) {
         notes.append("The draft model is missing from the Lectern app.")
     }
     if busy {
@@ -1889,6 +1941,19 @@ private func askForNightlyWake(_ on: Bool, _ done: @escaping (String) -> Void) {
         let problem = setNightlyWake(on)
         DispatchQueue.main.async { done(problem) }
     }
+}
+
+/// The Intel version on a Mac with Apple Silicon: say once that there is another one.
+private func offerOtherVersion() {
+    guard let notice = otherVersionNotice() else { return }
+    UserDefaults.standard.set(true, forKey: "otherVersionSaid")
+    let alert = NSAlert()
+    alert.messageText = notice.title
+    alert.informativeText = notice.detail
+    alert.addButton(withTitle: "Open download page")
+    alert.addButton(withTitle: "Not now")
+    NSApp.activate(ignoringOtherApps: true)
+    if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(downloadPage) }
 }
 
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -2072,6 +2137,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         w.liveDraftLine = { [unowned self] in
             guard self.isRecording else { return "" }
+            if intelMac { return "This Mac transcribes it \(Night.saved().when())." }
             let committed = self.readLiveDraft().committed
             if committed > 0 { return "Drafted \(clockStamp(committed)) of this lecture" }
             return self.liveWorker?.isRunning == true ? "Transcribing finished stretches while the class is going."
@@ -2376,6 +2442,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             runOnboardingSelftest(URL(fileURLWithPath: args[i + 1]))
             exit(0)
         }
+        // `--selftest-intel <folder>`: what an Intel Mac does and says instead. With LECTERN_INTEL=0 only the rules.
+        if let i = args.firstIndex(of: "--selftest-intel"), i + 1 < args.count {
+            runIntelSelftest(URL(fileURLWithPath: args[i + 1]))
+            exit(0)
+        }
         // `--selftest-first-launch <folder> <finish|again|not-now|later>`: a new Mac's first launches, in a home folder
         // of their own. Needs a copy with its own bundle ID: see selftest.sh.
         if let i = args.firstIndex(of: "--selftest-first-launch"), i + 2 < args.count {
@@ -2642,6 +2713,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApp.terminate(nil)
             return
         }
+        offerOtherVersion()
         // Classes from before Lectern was on this Mac are not missed ones.
         if UserDefaults.standard.object(forKey: "missedSince") == nil {
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "missedSince")
@@ -2955,8 +3027,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if mayLook, inboxRecordings(known: [])?.isEmpty == false { kickDraftAgent() }
     }
 
-    private static let whenDownloaded = "It is transcribed when the downloads are done."
-    private static let whenAnswered = "It is transcribed when you have chosen where recordings go."
+    private static let whenDownloaded = intelMac ? "It is transcribed at night, once the downloads are done." : "It is transcribed when the downloads are done."
+    private static let whenAnswered = intelMac ? "It is transcribed the night after you have chosen where recordings go." : "It is transcribed when you have chosen where recordings go."
     private var waitsForDownload: Bool { downloads.plan != nil && !downloads.draftsReady }
     /// What the recording that was just saved waits for, or nil when it is transcribed now.
     private var waitsFor: String? { folderPending ? Self.whenAnswered : waitsForDownload ? Self.whenDownloaded : nil }
@@ -3041,6 +3113,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         change(&s)
         s = normalizedSetup(s)
+        // An Intel Mac has an accurate pass only while another machine does it, so that choice comes and goes with the machine.
+        if intelMac, !s.fastModel.isEmpty, s.accurateModel != before.accurateModel || s.host != before.host {
+            writeModelChoice(fast: s.fastModel, accurate: s.accurateModel, level: nil)
+        }
         writeSetup(s)
         if setupOpen { onboarding.follow(change, wakes: wakes) }
         // Writing the jobs starts them again, so only for what they read.
@@ -3737,6 +3813,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private static let draftIsReady = intelMac ? "Transcript ready" : "Draft transcript ready"
+    private static let draftFailed = intelMac ? "Transcript failed" : "Draft failed"
+
     private func checkDraftJob() {
         let job = readCurrentJobs().first { $0.kind == "draft" }
         let ready = readReadyDraft()
@@ -3756,9 +3835,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // With another recording already being drafted, the news stays up for a minute first.
             draftReadyUntil = Date().addingTimeInterval(60)
             if let failed = ready.failed {
-                showDraftPopup(title: "Draft failed", body: "\(jobDisplayName(ready.name)): \(failed)", openTitle: nil)
+                showDraftPopup(title: Self.draftFailed, body: "\(jobDisplayName(ready.name)): \(failed)", openTitle: nil)
             } else {
-                showDraftPopup(title: "Draft transcript ready", body: ready.title, openTitle: "Open")
+                showDraftPopup(title: Self.draftIsReady, body: ready.title, openTitle: "Open")
             }
             statusWindowCache?.noteChange()
             appendLog("draft-ready: \(ready.failed == nil ? ready.title : "failed \(ready.name)")")
@@ -3766,7 +3845,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if let job {
             sawDraftJob = true
-            let showingNews = draftPopupTitle == "Draft transcript ready" || draftPopupTitle == "Draft failed"
+            let showingNews = [Self.draftIsReady, Self.draftFailed].contains(draftPopupTitle)
             if showingNews, Date() < draftReadyUntil { return }
             if draftJobName != job.name {
                 draftJobName = job.name
@@ -3774,7 +3853,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             if dismissedDraftRun != job.name {
                 let stage = jobStageTitle(job.stage)
-                let title = stage.isEmpty ? "Drafting transcript" : stage
+                let title = stage.isEmpty ? (intelMac ? "Transcribing" : "Drafting transcript") : stage
                 let body = job.detail.isEmpty ? jobDisplayName(job.name) : "\(jobDisplayName(job.name)) · \(job.detail)"
                 let changed = draftPopupTitle != title || draftPopupBody != body
                 showDraftPopup(title: title, body: body, openTitle: nil)
@@ -3786,8 +3865,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // The job ended and no ready file arrived: drop the running popup.
             sawDraftJob = false
             draftJobName = ""
-            if draftPopupOpen == nil, !draftPopupTitle.isEmpty, draftPopupTitle != "Draft transcript ready",
-               draftPopupTitle != "Draft failed" {
+            if draftPopupOpen == nil, !draftPopupTitle.isEmpty, ![Self.draftIsReady, Self.draftFailed].contains(draftPopupTitle) {
                 closeDraftPopup(dismiss: false)
             }
         }
@@ -3821,7 +3899,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func closeDraftPopup(dismiss: Bool) {
         if dismiss {
-            if draftPopupOpen != nil || draftPopupTitle == "Draft failed" || draftPopupTitle == "Draft transcript ready" {
+            if draftPopupOpen != nil || [Self.draftIsReady, Self.draftFailed].contains(draftPopupTitle) {
                 dismissedDraftReady = shownDraftReady
             } else if !draftJobName.isEmpty {
                 dismissedDraftRun = draftJobName
@@ -3936,8 +4014,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         func savesIn(_ path: String) -> Bool {
             sameFolder(meetingsDir, home.appendingPathComponent(path)) && meetingsFolders.allSatisfy { there("\(path)/\($0)") }
         }
+        /// A new Mac has no ffmpeg before the tools are here, and a recording then stays the sound as it was recorded.
+        let asRecorded = fm.isExecutableFile(atPath: ffmpegBinary()) ? ".m4a" : ".caf"
         func recordings(_ path: String) -> [String] {
-            ((try? fm.contentsOfDirectory(atPath: home.appendingPathComponent(path + "/Inbox").path)) ?? []).filter { $0.hasSuffix(".m4a") }
+            ((try? fm.contentsOfDirectory(atPath: home.appendingPathComponent(path + "/Inbox").path)) ?? []).filter { $0.hasSuffix(".m4a") || $0.hasSuffix(asRecorded) }
         }
         var open: Bool { onboarding.window.isVisible }
         /// Changes whenever one of these files is written, also with the same words in it.
@@ -4832,7 +4912,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case #selector(stopFromMenu): return isRecording
         case #selector(markDidntFollow), #selector(markThisMatters), #selector(markDeadline):
             return isRecording
-        case #selector(runAccurate): return !accuratePassRunning()
+        case #selector(runAccurate): return !onlyTranscript() && !accuratePassRunning()
         case #selector(findInTranscript(_:)), #selector(biggerText), #selector(smallerText), #selector(defaultText):
             return reader != nil
         case #selector(copyLecture):   // it copies the text that is showing
@@ -5731,7 +5811,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func startLiveDraft(audio: URL) {
         stopLiveDraft(wait: false)
         if CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") }) { return }
-        if env["LIVE_DRAFT"] == "0" { return }
+        if intelMac || env["LIVE_DRAFT"] == "0" { return }   // an Intel Mac transcribes at night only
         guard runtimeReady() else { return }
         let py = runtimePython()
         let cache = workDir.appendingPathComponent(audio.deletingPathExtension().lastPathComponent + ".draft.json")
@@ -5998,7 +6078,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let slidesLeft = "There was no room for its slides"
 
     private func saidSaved(_ dest: URL, whole: Bool = true) -> String {
-        "Saved “\(dest.lastPathComponent)”" + (whole ? "" : ". \(Self.slidesLeft): they are still in Application Support/Lectern") + (waitsFor.map { ". " + $0 } ?? "; transcribing in the background")
+        "Saved “\(dest.lastPathComponent)”" + (whole ? "" : ". \(Self.slidesLeft): they are still in Application Support/Lectern") + (waitsFor.map { ". " + $0 } ?? (intelMac ? "; transcribed \(Night.saved().when())" : "; transcribing in the background"))
     }
 
     private func findUnsaved() {
@@ -6342,7 +6422,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         e["PATH"] = pipelinePATH()
         e["FFMPEG"] = ffmpegBinary()
         e["PYTHONUNBUFFERED"] = "1"
-        e["FLUIDAUDIO_BIN"] = e["FLUIDAUDIO_BIN"] ?? fluidBinary()
+        if !intelMac { e["FLUIDAUDIO_BIN"] = e["FLUIDAUDIO_BIN"] ?? fluidBinary() }
         e["MEETINGS_DIR"] = e["MEETINGS_DIR"] ?? meetingsDir.path
         p.environment = e
         accurateOutput = ""

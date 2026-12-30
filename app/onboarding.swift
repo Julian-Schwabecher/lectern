@@ -201,6 +201,7 @@ private final class DownloadStrip: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     /// `width` is the strip's own. A page that was never on screen has no layout to ask.
+    /// A label keeps 4 points of it empty, and without them counted a line that just fits gets one row and needs two.
     func show(_ d: SetupDownloads, width: CGFloat) {
         now.stringValue = d.draftsReady || d.ready ? "Ready to record and transcribe." : "You can record now."
         if d.ready {
@@ -224,12 +225,12 @@ private final class DownloadStrip: NSView {
         retry.title = d.held ? "Download now" : "Try again"
         retry.isHidden = !stopped
         clear.isActive = stopped
-        next.preferredMaxLayoutWidth = width - 28 - (stopped ? retry.fittingSize.width + 8 : 0)
+        next.preferredMaxLayoutWidth = width - 28 - 4 - (stopped ? retry.fittingSize.width + 8 : 0)
     }
 
     /// The message is longer than its two lines. The self-test shows every message there is.
     var cut: Bool {
-        let room = NSSize(width: next.preferredMaxLayoutWidth - 4, height: .greatestFiniteMagnitude)
+        let room = NSSize(width: next.preferredMaxLayoutWidth, height: .greatestFiniteMagnitude)
         return next.attributedStringValue.boundingRect(with: room, options: .usesLineFragmentOrigin).height > next.fittingSize.height + 1
     }
 }
@@ -396,7 +397,7 @@ var setupFile: URL {
 
 func loadSetup() -> Setup? {
     guard let data = try? Data(contentsOf: setupFile) else { return nil }
-    return try? JSONDecoder().decode(Setup.self, from: data)
+    return (try? JSONDecoder().decode(Setup.self, from: data)).map { onThisKindOfMac($0) }
 }
 
 func writeSetup(_ s: Setup) {
@@ -579,6 +580,7 @@ func normalizedSetup(_ raw: Setup) -> Setup {
     var s = raw
     let host = s.host.trimmingCharacters(in: .whitespacesAndNewlines)
     s.host = validHost(host) ? host : ""
+    s = onThisKindOfMac(s)
     if s.accurateModel == "off" { s.host = "" }
     s.meetingsDir = resolvedMeetingsDirectory(s).path
     s.appearance = "app"   // Lectern is the Dock app; the mic stays in the menu bar
@@ -1158,6 +1160,7 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
 
     /// Everything `present` sets, without showing the window. The self-test uses it too.
     func begin(_ s: Setup, _ kind: Kind) {
+        let s = onThisKindOfMac(s)
         setup = s
         inUse = s.completed ? s : nil
         self.kind = kind
@@ -1518,12 +1521,15 @@ extension OnboardingWindow {
     }
 
     private func fillModelsPage() {
-        body.addArrangedSubview(heading("Which model?"))
+        body.addArrangedSubview(heading(intelMac ? "Transcripts are made at night" : "Which model?"))
         guard let catalog = loadModelCatalog() else {
             body.addArrangedSubview(wrap("The model list is missing (\(modelCatalogURL().path)). Lectern keeps its current models."))
             return
         }
-        body.addArrangedSubview(wrap("A model turns speech into text. The highlighted one is recommended for this Mac."))
+        body.addArrangedSubview(wrap(intelMac
+            ? "A model turns speech into text. That is slow on an Intel Mac, so Lectern records by day and transcribes at night, while this Mac is awake and plugged in. A lecture's transcript is there the next morning."
+            : "A model turns speech into text. The highlighted one is recommended for this Mac."))
+        if intelMac { addWakeCard() }   // first: a laptop that sleeps through the night gets no transcripts
         addChoiceCard(modelRows(catalog, recommended: recommendedPair(catalog, host: setup.host, gb: memoryGB())))
         // The choice is for this Mac. A cloud client keeps the pass it was given.
         let cloud = cloudClients()
@@ -1531,6 +1537,23 @@ extension OnboardingWindow {
         if case let sent = [client(cloud.draft, "writes the draft"), client(cloud.accurate, "makes the accurate version")].compactMap({ $0 }), !sent.isEmpty {
             body.addArrangedSubview(wrap("\(sent.joined(separator: " and ")), so the sound of every lecture goes there, whatever you pick here. Change that in Settings → Models, under Cloud clients."))
         }
+        if !intelMac { addWakeCard() }
+        if let problem {
+            warn(problem)
+        } else if kind == .first, let short = missingSpace() {
+            warn(short)
+        }
+        if intelMac {
+            if !setup.host.isEmpty { note("\(setup.host) makes a more accurate version of each transcript.") }
+            if kind == .first { note("The model downloads in the background when you click Continue. You can change this later.") }
+            return
+        }
+        note(kind == .first
+            ? "The models download in the background when you click Continue. You can change this later, and Lectern has more models to choose from."
+            : "Lectern has more models to choose from.")
+    }
+
+    private func addWakeCard() {
         if wakeHelps || wakeOn {
             let toggle = NSSwitch()
             toggle.state = wantsWake ? .on : .off
@@ -1540,6 +1563,8 @@ extension OnboardingWindow {
             wakeSwitch = toggle
             let about = wakeOn && !wantsWake ? "macOS asks for your password to remove the 1:30 wake."
                 : !wakeHelps ? "Nothing runs at night with this choice, so you can switch it off. macOS asks for your password."
+                : intelMac ? "A Mac that is asleep makes no transcripts. With this on, it wakes every night and stays awake until the work is done, if it is plugged in. Leave the lid open to be sure."
+                    + (wakeOn ? "" : " macOS asks for your password. This replaces any other scheduled wake.")
                 : "The overnight version is made only while this Mac is awake and plugged in."
                     + (wakeOn ? "" : " macOS asks for your password. This replaces any other scheduled wake.")
             let card = CardView()
@@ -1549,14 +1574,6 @@ extension OnboardingWindow {
             body.addArrangedSubview(card)
             card.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         }
-        if let problem {
-            warn(problem)
-        } else if kind == .first, let short = missingSpace() {
-            warn(short)
-        }
-        note(kind == .first
-            ? "The models download in the background when you click Continue. You can change this later, and Lectern has more models to choose from."
-            : "Lectern has more models to choose from.")
     }
 
     /// Fast drafts only, from Settings → General: this Mac makes no overnight version, whichever model is saved for it.
@@ -1572,6 +1589,7 @@ extension OnboardingWindow {
 
     /// The model pairs, named by the model that listens last. The full list stays on Models.
     private func modelRows(_ catalog: ModelCatalog, recommended: RecommendedPair) -> [ChoiceRow] {
+        if intelMac { return nightModelRows(catalog, recommended: recommended) }
         func isRecommended(_ fast: String, _ accurate: String) -> Bool { fast == recommended.fast && accurate == recommended.accurate }
         func row(_ fast: String, _ accurate: String) -> ChoiceRow {
             let name = catalog.accurate.first { $0.id == accurate }?.name ?? accurate
@@ -1606,6 +1624,22 @@ extension OnboardingWindow {
                               symbol: "hare.fill", color: .systemGray, on: setup.accurateModel == "off" || skipsNight,
                               click: { [weak self] in self?.applyModels(fast: fast, accurate: "off") }))
         return rows
+    }
+
+    /// An Intel Mac makes one transcript, so its rows are the models for that. Another machine keeps the pass it has.
+    private func nightModelRows(_ catalog: ModelCatalog, recommended: RecommendedPair) -> [ChoiceRow] {
+        let chosen = setup.fastModel.isEmpty ? recommended.fast : setup.fastModel
+        return catalog.fast.map { model in
+            let best = model.id == recommended.fast
+            let accurate = setup.host.isEmpty ? "off" : setup.accurateModel.isEmpty ? recommended.accurate : setup.accurateModel
+            // "14 languages, Cohere Nano" is what the menus call it.
+            let speaks = model.menu.components(separatedBy: ", ")[0]
+            return ChoiceRow(title: model.name,
+                             detail: "\(best && catalog.fast.count > 1 ? "Recommended for this Mac. " : "")\(speaks). About \(roundedSize(downloadTotal(fast: model.id, accurate: "off"))).",
+                             symbol: best ? "star.fill" : "waveform", color: best ? lecternAmber : .systemIndigo,
+                             on: model.id == chosen, tinted: best,
+                             click: { [weak self] in self?.applyModels(fast: model.id, accurate: accurate) })
+        }
     }
 
     private struct ChoiceRow {
@@ -1732,7 +1766,7 @@ extension OnboardingWindow {
     private func tourFacts() -> TourFacts {
         let cloud = cloudClients()
         return TourFacts(minutes: Int(reminderFrom / 60), hasClasses: timetable == nil && hasClassTimes(),
-                         soon: setup.when != "plugged" && setup.when != "overnight", draftHere: cloud.draft == nil, nightHere: setup.host.isEmpty && cloud.accurate == nil,
+                         soon: setup.when != "plugged" && setup.when != "overnight", atNight: intelMac, draftHere: cloud.draft == nil, nightHere: setup.host.isEmpty && cloud.accurate == nil,
                          better: cloud.draft != nil || cloud.accurate != nil || setup.fastModel != setup.accurateModel,
                          chosen: kind != .tour || setup.completed || savedModelChoice() != nil,
                          classes: timetable?.classes ?? [], hasDates: timetable?.hasDates ?? true)
@@ -2084,6 +2118,12 @@ func runOnboardingSelftest(_ out: URL) {
             window.showTour(TourScene.schedule, playing: false)
             if window.stripCut { cut.append(line) }
         }
+    }
+    // Text is a little wider or narrower on another macOS, so a line has to do at every width around its own.
+    let strip = DownloadStrip(), longest = downloadSentence(night: true, .disk(4_816_000_000), free: 990_000_000)
+    for width in 490...530 {
+        strip.show(SetupDownloads(failed: true, line: longest), width: CGFloat(width))
+        if strip.cut { cut.append("\(width) wide") }
     }
     save("cut.txt", cut.joined(separator: "\n"))
     window.readDownloads = { SetupDownloads(ready: true) }
@@ -2574,4 +2614,166 @@ func runOnboardingSelftest(_ out: URL) {
     save("apply.txt", applySetup(sample).joined(separator: "\n"))
 
     MoreSettings.selftest(out)
+}
+
+/// What is different on an Intel Mac, with LECTERN_INTEL=1: the rules in one place, the background jobs, and the questions
+/// and scenes of a new Mac. intel.txt has a line per check, and there is a picture of each page.
+func runIntelSelftest(_ out: URL) {
+    try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    var lines: [String] = [], pages = ""
+    func check(_ name: String, _ ok: Bool, _ got: @autoclosure () -> Any = "") { lines.append("\(ok ? "ok" : "FAILED") \(name)\(ok ? "" : ": \(got())")") }
+    func at(_ text: String) -> Date { stampFormatter("yyyy-MM-dd HH:mm").date(from: text)! }
+
+    // MARK: the night
+    let night = Night()
+    check("by day the night is ahead", night.when(at("2026-11-04 14:10"), plugged: false) == "tonight, from 1:00, when this Mac is plugged in")
+    check("at 0:30 too", night.when(at("2026-11-05 00:30"), plugged: true) == "tonight, from 1:00, when this Mac is plugged in")
+    check("at night on battery it waits for power", night.when(at("2026-11-05 02:00"), plugged: false) == "tonight, as soon as this Mac is plugged in")
+    check("at night on power for its turn", night.when(at("2026-11-05 06:59"), plugged: true) == "tonight, in turn")
+    let recorded = at("2026-11-04 14:10")
+    check("a recording of today is not late, nor during the night",
+          !["2026-11-04 15:00", "2026-11-04 23:59", "2026-11-05 02:00", "2026-11-05 06:59"].contains { night.missed(recorded, at($0)) })
+    check("the morning after it is", night.missed(recorded, at("2026-11-05 07:01")) && night.missed(recorded, at("2026-11-06 03:00")))
+    check("one that came during the night is not", !night.missed(at("2026-11-05 03:00"), at("2026-11-05 09:00")))
+    check("over midnight too", Night(start: 22, end: 5).missed(recorded, at("2026-11-05 05:01")) && !Night(start: 22, end: 5).missed(recorded, at("2026-11-05 04:00"))
+          && Night(start: 22, end: 5).isOn(at("2026-11-04 23:00")))
+    func waiting(_ when: String) -> PipelineStatus.Waiting { .init(name: "a.m4a", when: at(when), seconds: nil) }
+    let one = nightHealth(["All good."], [waiting("2026-11-04 14:10"), waiting("2026-11-05 08:00")], night: night, now: at("2026-11-05 09:00"), wakes: false)
+    check("a missed night needs attention, and says what this Mac needs",
+          one == ["1 recording was not transcribed last night. This Mac has to be awake and plugged in between 1:00 and 7:00. It is tried again tonight. Settings → General can wake it at 1:30."], one)
+    let two = nightHealth(["1 recording has waited in Meetings/Inbox since Mon 14:10.", "The log is stale."], [waiting("2026-11-04 14:10"), waiting("2026-11-04 16:10")],
+                          night: night, now: at("2026-11-05 09:00"), wakes: true)
+    check("in place of the watchdog's line, beside its others", two.count == 2 && two[0] == "The log is stale." && two[1].hasPrefix("2 recordings were not") && !two[1].contains("Settings"), two)
+    check("a recording of today leaves it alone", nightHealth(["All good."], [waiting("2026-11-05 08:00")], night: night, now: at("2026-11-05 09:00"), wakes: false) == ["All good."])
+
+    // MARK: the tools
+    if env["WORK_DIR"] != nil {
+        let fm = FileManager.default, runtime = runtimeDir()
+        for tool in ["python/bin/python3", "bin/ffmpeg", "bin/ffprobe"] {
+            let file = runtime.appendingPathComponent(tool)
+            try? fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            fm.createFile(atPath: file.path, contents: Data("#!/bin/sh\n".utf8), attributes: [.posixPermissions: 0o755])
+        }
+        let engine = runtime.appendingPathComponent("python/lib/python3.12/site-packages/sherpa_onnx")
+        check("without the speech engine the tools are ready only on Apple Silicon", runtimeReady() == !intelMac)
+        try? fm.createDirectory(at: engine.deletingLastPathComponent(), withIntermediateDirectories: true)
+        fm.createFile(atPath: engine.path, contents: nil)
+        check("a file of that name is not the engine", runtimeReady() == !intelMac)
+        try? fm.removeItem(at: engine)
+        try? fm.createDirectory(at: engine, withIntermediateDirectories: true)
+        check("with it they are ready on both", runtimeReady())
+        try? fm.removeItem(at: runtime.appendingPathComponent("bin/ffprobe"))
+        check("and not without ffprobe", !runtimeReady())
+        try? fm.removeItem(at: runtime)
+        let d = Downloads()
+        d.toolsReady = { false }
+        d.onDisk = { _, _, _ in 0 }
+        d.freeBytes = { 2_400_000_000 }
+        d.isOnline = { true }
+        d.command = { _, _, _ in let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/true"); return p }
+        d.want(DownloadPlan(fast: "v2", accurate: "off", upTo: .tools))
+        check("unpacked they take 426 MB on an Intel Mac, and 2 GB stay free", d.trouble == (intelMac ? .disk(2_426_000_000) : nil), d.trouble as Any)
+        d.stop()
+    }
+
+    // MARK: what is chosen
+    var old = Setup()
+    (old.when, old.overnight, old.fastModel, old.accurateModel) = ("soon", "skip", "v2", "cohere2")
+    let now = onThisKindOfMac(old, intel: true)
+    check("older answers become the ones an Intel Mac has", (now.when, now.overnight, now.fastModel, now.accurateModel) == ("overnight", "leave", "v2", "off"), now)
+    check("and stay on Apple Silicon", onThisKindOfMac(old, intel: false) == old)
+    old.host = "lab@gpu"
+    check("another machine keeps its pass", onThisKindOfMac(old, intel: true).accurateModel == "cohere2")
+    func catalog(_ intel: String) -> ModelCatalog? {
+        func row(_ id: String) -> String { #"{"id":"\#(id)","menu":"m","name":"\#(id)","ram_gb":1,"blurb":"b"}"# }
+        let text = #"{"default_fast":"cohere-nano","default_accurate":"cohere2","fast":[\#(row("cohere-nano")),\#(row("ultra")),\#(row("v2"))],"accurate":[\#(row("off")),\#(row("cohere2"))],"levels":[{"id":"8","label":"8","memory_gb":8,"fast":"v2","accurate":"off"},{"id":"gpu8","label":"g","fast":"v2","accurate":"cohere2"}]\#(intel)}"#
+        return try? JSONDecoder().decode(ModelCatalog.self, from: Data(text.utf8))
+    }
+    let own = catalog(#","intel":{"default_fast":"v2","fast":[{"id":"v2","menu":"m","name":"Night","ram_gb":1,"blurb":"b"}]}"#)?.forIntel(host: "")
+    check("the models are the list for Intel", own?.fast.map(\.name) == ["Night"] && own?.defaultFast == "v2" && own?.defaultAccurate == "off" && own?.levels.map(\.id) == ["gpu8"])
+    check("without that list the two with an Intel version", catalog("")?.forIntel(host: "lab@gpu").fast.map(\.id) == ["cohere-nano", "v2"] && catalog("")?.forIntel(host: "lab@gpu").defaultAccurate == "cohere2")
+    check("the faster version is mentioned once, and only under Rosetta",
+          otherVersionNotice(translated: true, said: false) != nil && otherVersionNotice(translated: true, said: true) == nil && otherVersionNotice(translated: false, said: false) == nil)
+
+    guard intelMac, env["LAUNCH_AGENTS_DIR"] != nil, env["SETUP_FILE"] != nil, env["MODEL_CONFIG"] != nil else {
+        try? lines.joined(separator: "\n").write(to: out.appendingPathComponent("intel.txt"), atomically: true, encoding: .utf8)
+        return
+    }
+
+    // MARK: the background jobs
+    let job = launchAgentsDir.appendingPathComponent("com.\(NSUserName()).meeting-transcriber.plist")
+    func timing() -> [String] { ["TRANSCRIBE_WHEN", "ONLY_ON_AC", "FLUIDAUDIO_BIN"].map { launchAgentEnv("meeting-transcriber", $0) } }
+    let nightly = ["overnight", "1", ""]
+    try? FileManager.default.removeItem(at: job)
+    _ = installPipelineAgents("/usr/bin/python3", out.path)
+    check("a new install transcribes at night", timing() == nightly, timing())
+    _ = patchLaunchAgent("meeting-transcriber", updates: ["TRANSCRIBE_WHEN": "soon", "ONLY_ON_AC": "0", "FLUIDAUDIO_BIN": "/x", "DIARIZER": "nemotron", "NIGHT_START": "23"], inbox: nil)
+    _ = installPipelineAgents("/usr/bin/python3", out.path)
+    check("so does one that is there already, with its other settings",
+          timing() == nightly && launchAgentEnv("meeting-transcriber", "DIARIZER") == "nemotron" && Night.saved() == Night(start: 23, end: 7), timing())
+    var s = Setup()
+    (s.completed, s.save, s.meetingsDir, s.when, s.fastModel, s.accurateModel) = (true, "folder", out.appendingPathComponent("meetings").path, "soon", "v2", "cohere2")
+    _ = applySetup(s)
+    check("and after Set up…", timing().prefix(2) == nightly.prefix(2) && savedModelChoice()?.fast == "v2" && savedModelChoice()?.accurate == "off" && loadSetup()?.when == "overnight", timing())
+    resetLecternAgentsToDefaults()
+    check("and after a factory reset", timing().prefix(2) == nightly.prefix(2) && factoryResetSetup().when == "overnight" && factoryResetSetup().accurateModel == "off", timing())
+
+    // MARK: downloads
+    let plan = DownloadPlan(fast: "v2", accurate: "cohere2")
+    check("only the tools and one model are downloaded", !plan.overnightHere && downloadTotal(fast: "v2", accurate: "cohere2") == downloadTotal(fast: "v2", accurate: "off"))
+
+    // MARK: Set up… and the walkthrough
+    let window = OnboardingWindow()
+    var asked: [String] = []
+    window.iCloudOn = { true }
+    window.freeBytes = { .max }
+    window.roomFor = { _, _ in 0 }
+    window.wakesNow = { nil }
+    window.cloudClients = { .empty }
+    window.hasClassTimes = { false }
+    window.onWake = { on, done in asked.append(on ? "wake" : "don't wake"); done("") }
+    window.onFinish = { s, _ in asked.append("finish \(s.fastModel) \(s.accurateModel) \(s.when) \(s.overnight)"); return [] }
+    func shot(_ name: String) {
+        pages += "--- \(name)\n\(window.plainText())\n"
+        window.dumpImage(out.appendingPathComponent("\(name).png"))
+    }
+    func shows(_ text: String) -> Bool { window.plainText().contains(text) }
+    var fresh = Setup()
+    if let pair = loadModelCatalog().map({ recommendedPair($0, host: "") }) { (fresh.fastModel, fresh.accurateModel) = (pair.fast, pair.accurate) }
+    window.begin(fresh, .first)
+    window.showPage(OnboardPage.models)
+    shot("intel-models")
+    check("the models page says when this Mac transcribes, and offers the wake",
+          shows("transcribes at night, while this Mac is awake and plugged in") && shows("wake at 1:30 am?") && shows("A Mac that is asleep makes no transcripts"))
+    check("and has nothing about a draft after class or an accurate version",
+          !["after class", "Draft only", "accurate", "overnight version", "more models"].contains { shows($0) }, window.plainText())
+    window.pick(loadModelCatalog()?.fast.last?.name ?? "?")
+    window.flip()
+    window.press("Continue")
+    check("the model, the night and the wake are what is saved", asked == ["wake", "finish \(loadModelCatalog()?.fast.last?.id ?? "?") off overnight wake"], asked)
+    var titles: [String] = []
+    for (i, title) in ["Add your timetable", "Click the microphone to record", "A transcript the next morning", "Filed under its class"].enumerated() {
+        if shows(title) { titles.append(title) }
+        if i == 2 {
+            window.showTour(TourScene.draft, playing: false)
+            shot("intel-tour")
+        }
+        if i < 3 { window.press("Continue") }
+    }
+    check("the walkthrough has four scenes, without a draft", titles.count == 4 && !shows("draft") && window.press("Open Lectern"), titles)
+    var used = fresh
+    used.completed = true
+    used.host = "lab@gpu"
+    used.accurateModel = "cohere2"
+    window.begin(used, .setup)
+    window.showPage(OnboardPage.models)
+    shot("intel-models-gpu")
+    asked = []
+    window.pick(loadModelCatalog()?.fast.last?.name ?? "?")
+    window.press("Save")
+    check("a GPU machine keeps its pass when the model here changes", asked == ["finish \(loadModelCatalog()?.fast.last?.id ?? "?") cohere2 overnight leave"], asked)
+
+    try? pages.write(to: out.appendingPathComponent("pages.txt"), atomically: true, encoding: .utf8)
+    try? lines.joined(separator: "\n").write(to: out.appendingPathComponent("intel.txt"), atomically: true, encoding: .utf8)
+    MoreSettings.selftestIntel(out)
 }
