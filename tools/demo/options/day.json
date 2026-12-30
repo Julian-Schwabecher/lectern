@@ -1,0 +1,95 @@
+{
+  "icon": "../../../app/icon/lectern-1024.png",
+  "shots": [
+    {
+      "take": "record",
+      "from": "start-1.1",
+      "to": "start+2.7",
+      "camera": [
+        [
+          "0",
+          "all"
+        ],
+        [
+          "start-0.3",
+          "330 50 740"
+        ]
+      ],
+      "caption": "10:01  Class starts. Press Record."
+    },
+    {
+      "take": "record",
+      "from": "later+0.4",
+      "to": "mark+2.4",
+      "camera": [
+        [
+          "0",
+          "338 58 724"
+        ]
+      ],
+      "caption": "10:14  \u201cWrite it down.\u201d Mark it."
+    },
+    {
+      "take": "record",
+      "from": "stop+0.9",
+      "to": "stop+2.25",
+      "camera": [
+        [
+          "0",
+          "338 58 724"
+        ]
+      ],
+      "caption": "10:50  Class ends. Press Stop."
+    },
+    {
+      "take": "record",
+      "from": "draft-0.7",
+      "to": "open+0.8",
+      "camera": [
+        [
+          "0",
+          "338 250 724"
+        ]
+      ],
+      "caption": "10:54  The draft is ready"
+    },
+    {
+      "take": "study",
+      "from": "search+0.25",
+      "to": "end",
+      "camera": [
+        [
+          "0",
+          "216 0 964"
+        ],
+        [
+          "found+0.1",
+          "216 50 560"
+        ],
+        [
+          "open+1.0",
+          "484 122 520"
+        ]
+      ],
+      "captions": [
+        [
+          "search",
+          "Before the midterm: search for it"
+        ],
+        [
+          "open+0.8",
+          "And hear it again"
+        ]
+      ],
+      "fade": 0.3
+    },
+    {
+      "card": "Lectern",
+      "under": "Free and open source, for Mac",
+      "address": "julian-schwabecher.github.io/lectern",
+      "small": "macOS 14 or later, Apple silicon",
+      "seconds": 2.8,
+      "fade": 0.3
+    }
+  ]
+}

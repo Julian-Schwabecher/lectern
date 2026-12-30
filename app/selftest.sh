@@ -2,7 +2,7 @@
 # Self-tests of Lectern.app that need no microphone or clicks: the record reminder's schedule parsing (fixtures in
 # app/testdata) and its decisions (a made-up class, a stand-in notification). Build first: app/build.sh --build-only.
 #   app/selftest.sh            → "selftest: OK" or what failed (exit 1)
-#   app/selftest.sh setup      → only that part: schedule, upload, photo, window, setup, controls, files,
+#   app/selftest.sh setup      → only that part: schedule, upload, photo, window, setup, controls, feedback, files,
 #                                transfer, cloud, canvas, marks
 set -u
 HERE="${0:A:h}"
@@ -1093,6 +1093,79 @@ else:
 PY
 )" "yes"
 fi  # part controls
+
+if part feedback; then
+# Help → Report a problem… and Suggest something…: a form on GitHub with the version, macOS and this Mac's chip and memory
+# filled in, and nothing else. What should be in it is asked of macOS and Info.plist, not of Lectern.
+# A class, a lecture and a recording that failed are there to be named, so a field that names one fails the check of either link.
+mkdir -p "$OUT/feedback-meetings/"{Vocab,Failed,Transcripts/Secretclass}
+print "@match: Secretclass" > "$OUT/feedback-meetings/Vocab/Secretclass.txt"
+print -n xxxx > "$OUT/feedback-meetings/Failed/2026-11-04 14.10 Secretclass.m4a"
+print '{"segments": []}' > "$OUT/feedback-meetings/Transcripts/Secretclass/2026-11-03 14.10 Secretclass.json"
+MEETINGS_DIR="$OUT/feedback-meetings" LECTERN_TEST_LINKS="$OUT/links.txt" "$BIN" --selftest-feedback "$OUT/feedback"
+# Each link as GitHub reads it: the address, then every field with its value, in order.
+fields_of() {
+  /usr/bin/python3 -c '
+import sys
+from urllib.parse import parse_qsl, urlsplit
+for link in open(sys.argv[1], encoding="utf-8").read().splitlines():
+    print(urlsplit(link)._replace(query="").geturl())
+    for name, value in parse_qsl(urlsplit(link).query, keep_blank_values=True):
+        print(f"  {name}: {value}")
+' "$1"
+}
+FORM="https://github.com/Julian-Schwabecher/lectern/issues/new"
+VERSION="$(gotp CFBundleShortVersionString "$HERE/Info.plist") ($(gotp CFBundleVersion "$HERE/Info.plist"))"
+MAC="$(/usr/sbin/sysctl -n machdep.cpu.brand_string), $(( ($(/usr/sbin/sysctl -n hw.memsize) + 536870912) / 1073741824 )) GB"
+check "feedback: the Help menu has the tour, the guide, and both ways to write to the developer" \
+  "$(cat "$OUT/feedback/help.txt")" \
+  $'How Lectern works…\nLectern Guide\nReport a problem…\nSuggest something…'
+check "feedback: a problem opens its form with the version, macOS and the Mac, an idea with the version, and nothing else is in either link" \
+  "$(fields_of "$OUT/links.txt")" \
+  "$FORM
+  template: problem.yml
+  version: $VERSION
+  macos: $(/usr/bin/sw_vers -productVersion)
+  mac: $MAC
+$FORM
+  template: idea.yml
+  version: $VERSION"
+check "feedback: signs that mean something in a link arrive as they are and add no field, and what is not known is left out" \
+  "$(fields_of "$OUT/feedback/odd.txt")" \
+  "$FORM
+  template: problem.yml
+  version: 1.0+2 (3)
+  macos: 27 & 3=4
+  mac: Puce é #1?/%20, 8 GB
+$FORM
+  template: idea.yml
+  version: 1.0+2 (3)
+$FORM
+  template: problem.yml"
+# GitHub fills in an input or a textarea whose id is the name in the link. It drops any other name without a word.
+forms_take() {
+  /usr/bin/python3 -c '
+import re, sys
+from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
+for link in open(sys.argv[1], encoding="utf-8").read().splitlines():
+    (_, form), *fields = parse_qsl(urlsplit(link).query)
+    path = Path(sys.argv[2]) / form
+    if not path.is_file():
+        print(f"{form}: no such form")
+        continue
+    kinds = {}
+    for block in re.split(r"(?m)^  - (?=type:)", path.read_text(encoding="utf-8"))[1:]:
+        kind, name = re.match(r"type: *(\w+)", block), re.search(r"(?m)^    id: *([\w-]+)", block)
+        if name:
+            kinds[name[1]] = kind[1]
+    print(f"{form}:", *(f"{name}={kinds.get(name)}" for name, _ in fields))
+' "$1" "$2"
+}
+check "feedback: each form in .github/ISSUE_TEMPLATE has every field of its link, as a text field that GitHub fills in" \
+  "$(forms_take "$OUT/links.txt" "$HERE/../.github/ISSUE_TEMPLATE")" \
+  $'problem.yml: version=input macos=input mac=input\nidea.yml: version=input'
+fi  # part feedback
 
 if part files; then
 # One-off events: `@noclass` vocab, Inbox folder, and a file name that carries the event.

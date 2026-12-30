@@ -1,0 +1,55 @@
+{
+  "icon": "../../../app/icon/lectern-1024.png",
+  "shots": [
+    {
+      "card": "“That is the most common mistake on the midterm.”",
+      "plain": true,
+      "seconds": 2.3,
+      "fade": 0.25
+    },
+    {
+      "card": "Which lecture was that?",
+      "plain": true,
+      "seconds": 1.7,
+      "fade": 0.25
+    },
+    {
+      "take": "study",
+      "from": "search+0.25",
+      "to": "end",
+      "camera": [
+        [
+          "0",
+          "216 0 964"
+        ],
+        [
+          "found+0.1",
+          "216 50 560"
+        ],
+        [
+          "open+1.0",
+          "484 122 520"
+        ]
+      ],
+      "captions": [
+        [
+          "search",
+          "Search every lecture you recorded"
+        ],
+        [
+          "open+0.8",
+          "Click a word to hear it again"
+        ]
+      ],
+      "fade": 0.3
+    },
+    {
+      "card": "Lectern",
+      "under": "Free and open source, for Mac",
+      "address": "julian-schwabecher.github.io/lectern",
+      "small": "macOS 14 or later, Apple silicon",
+      "seconds": 2.8,
+      "fade": 0.3
+    }
+  ]
+}

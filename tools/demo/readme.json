@@ -1,0 +1,12 @@
+{
+  "icon": "../../app/icon/lectern-1024.png",
+  "width": 1200,
+  "height": 676,
+  "fps": 12,
+  "flat": true,
+  "drift": 0,
+  "loop": 0.4,
+  "shots": [
+    {"take": "study", "from": "found+0.9", "to": "end", "captions": [["found", "Search every lecture you recorded"], ["open+0.8", "Click a word to hear it again"]], "camera": [["0", "216 50 560"], ["open+1.0", "484 122 520"]]}
+  ]
+}

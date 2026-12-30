@@ -1,0 +1,61 @@
+# The app opens this form with version, macos and mac in the address, so keep this file's name and those three ids.
+name: "Something isn't working"
+description: "Lectern does something wrong, stops, or you are stuck."
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everything you post here is public**, and older versions stay visible after you edit.
+
+        - Don't add a recording or a transcript of a class. Other people's voices and course material are in them.
+        - In a screenshot, cover the names of people, classes and lectures.
+
+        Lectern read your timetable wrong? Use [the timetable form](https://github.com/Julian-Schwabecher/lectern/issues/new?template=timetable.yml).
+  - type: textarea
+    id: what
+    attributes:
+      label: "What went wrong?"
+      description: "What did you do, what did you expect, and what happened instead? If Today or Activity shows a message about it, copy that too. Leave out names. No recordings, transcripts or slides of a class."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Lectern version"
+      description: "Open Lectern. In the menu at the top of the screen, choose Lectern → About Lectern. If it doesn't open, click Lectern in your Applications folder and choose File → Get Info."
+      placeholder: "0.0.21"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: "macOS version"
+      description: "Click the Apple logo in the top left corner, then About This Mac. Type the number here. A screenshot of that window would show your serial number."
+      placeholder: "15.2"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: "Chip and memory"
+      description: "They are in the same About This Mac window."
+      placeholder: "Apple M2, 16 GB"
+  - type: markdown
+    attributes:
+      value: |
+        ### Lines from the log, if you can
+
+        **Log** at the bottom of **Activity** opens the log. So does **File → Open Log**. Copy only the few lines from the time it went wrong, never the whole log. Then, before you post them:
+
+        - Write CLASS, LECTURE, NAME or COMPUTER over the names of classes, lectures, recordings, people, and other computers or servers. Folders can have such names too.
+        - Write NAME over your user name. It stands behind `/Users/`.
+        - Delete anything that looks like a key, a password or an email address.
+        - Leave out lines with `haiku`. They can say what a lecture was about.
+        - Leave out a line with `had no classes`, and the lines under it. They are the start of your timetable.
+  - type: textarea
+    id: log
+    attributes:
+      label: "Log lines"
+      description: "Only the few lines around the problem, with the names taken out as described above. You can leave this empty."
+      render: text

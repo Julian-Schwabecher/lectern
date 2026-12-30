@@ -110,8 +110,10 @@ an hour and downloads a newer GitHub release by itself. It installs when Lectern
 that, a window offers it. **Check for Updates…** in the Lectern menu checks immediately and can install at once. The relaunch then waits until the current recording has been saved.
 The update prompt shows that version's release notes, and an up-to-date check can open the
 full notes. Write those notes in `docs/releases/<version>.md` first.
-`app/release.sh 0.0.12 11` builds `Lectern-0.0.12.zip` and `Lectern-0.0.12.dmg`, signs the zip with the Sparkle key in the login
-keychain, and adds that version and its notes to `docs/appcast.xml`. Then commit `app/Info.plist`, `docs/appcast.xml` and
+`app/release.sh 0.0.12 11` builds `Lectern-0.0.12.zip` and `Lectern-0.0.12.dmg`, has Apple notarize them, signs the zip with the Sparkle
+key in the login keychain, and adds that version and its notes to `docs/appcast.xml`. It needs a Developer ID (see
+[NOTARIZING.md](https://github.com/Julian-Schwabecher/lectern/blob/main/app/NOTARIZING.md)). Without one, `app/release.sh --not-notarized 0.0.12 11` makes a release with the ad-hoc
+signature, as up to now. If Apple takes too long to answer, `--continue` goes on later with the same build. Then commit `app/Info.plist`, `docs/appcast.xml` and
 `docs/releases/`, push that commit to a branch and wait for the Mac tests, publish the zip and both DMGs on the GitHub
 release `v0.0.12` with its tag on that commit (`--target`), and push the same commit to `main` last, so Pages serves the
 new feed only once the files are there. The private key stays in the keychain; the public key is `SUPublicEDKey` in the app.
@@ -315,7 +317,9 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
   it had no recording for a draft, or why it did not start.
   **Last run** is when the accurate pass last ran. While a draft is running, a card at the
   top right of the window names the current step; when the draft transcript is ready,
-  that card offers **Open**.
+  that card offers **Open**. **Report a problem…** at the bottom, also in the **Help** menu
+  beside **Suggest something…**, opens a form on GitHub in your browser, with the version of Lectern and, for a
+  problem, macOS, the chip and the memory filled in. Nothing is posted until you submit it.
 - **All Lectures:** every recording, newest first, under Today, Yesterday, Last 7 days, and then
   by month, including unsorted ones. A class in the sidebar lists only its own. Pick a lecture to
   read it in the window: speakers, times, slide lines and marks.
