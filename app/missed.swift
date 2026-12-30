@@ -30,7 +30,8 @@ struct LibraryRecording {
         self.start = start
         self.names = names
         self.sidecar = sidecar
-        starts = [start, recordingStart(fromName: url.lastPathComponent)].compactMap { $0 }
+        let stem = url.deletingPathExtension().lastPathComponent, clock = String(stem.dropFirst(11).prefix(5)), isCode = names.contains(clock) && hasCodeForTime(stem, cls: clock)
+        starts = [start, isCode ? nil : recordingStart(fromName: url.lastPathComponent)].compactMap { $0 }
         scheduled = sidecar["scheduled_start"].flatMap(parseFlexibleDate)
         self.transcript = transcript
         self.failed = failed
@@ -154,13 +155,19 @@ func recordingNamesClass(_ recording: LibraryRecording, wanted: [String]) -> Boo
     return textNamesClass(hay, words: wanted)
 }
 
-/// A class name or `@match:` word in a file or folder name. Short codes need a word boundary.
+/// A class name or `@match:` word in a file or folder name. Short codes need a word boundary, and MATH1 and 18.06 are looked for
+/// as `names_class` in transcribe_meetings.py does: not in "MATH101" or "18.06.2026", and not in the time a name begins with.
 func textNamesClass(_ text: String, words: [String]) -> Bool {
     let folded = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
     for word in words.sorted(by: { $0.count > $1.count }) {
         let w = word.trimmingCharacters(in: .whitespaces)
         guard !w.isEmpty else { continue }
-        if w.count <= 3 {
+        if isOneDigitCourseCode(w) || isNumberCourseCode(w) {
+            let untimed = folded.replacingOccurrences(of: #"\b\d{4}-\d\d-\d\d \d\d\.\d\d(?!\.?\d)"#, with: " ", options: .regularExpression)
+            let name = NSRegularExpression.escapedPattern(for: w).replacingOccurrences(of: "^([A-Z]+) ?(?=[1-9])", with: "$1 ?", options: .regularExpression)
+            let end = isOneDigitCourseCode(w) ? "(?![A-Za-z0-9])" : #"(?!\.?\d)"#
+            if untimed.range(of: "(?<![A-Za-z0-9])\(name)\(end)", options: [.regularExpression, .caseInsensitive]) != nil { return true }
+        } else if w.count <= 3 {
             let escaped = NSRegularExpression.escapedPattern(for: w)
             if folded.range(of: "\\b\(escaped)\\b", options: [.regularExpression, .caseInsensitive]) != nil {
                 return true
@@ -216,7 +223,8 @@ func parseFlexibleDate(_ text: String) -> Date? {
 /// Start from a Lectern file name: `2026-11-04 14.10 Calculus`.
 func recordingStart(fromName name: String) -> Date? {
     let stem = (name as NSString).deletingPathExtension
-    guard stem.count >= 16 else { return nil }
+    // "2026-10-19 15-112 04" is a lecture of the class 15-112, not one at 15:11.
+    guard stem.count >= 16, stem.dropFirst(16).first?.isNumber != true else { return nil }
     let text = String(stem.prefix(16))
     // Lectern's own names are in the last format parseFlexibleDate would try.
     return localDateFormatters.last?.date(from: text) ?? parseFlexibleDate(text)
