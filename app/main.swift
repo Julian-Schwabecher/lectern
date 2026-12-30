@@ -2682,6 +2682,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         RecordHotKeyCenter.shared.onPress = { [weak self] in self?.recordFromHotKey() }
         RecordHotKeyCenter.shared.applyFromDefaults()
         migrateLecternSupport()
+        moveOldCloudModels()   // before the pipeline and the Models page read them
         installLoginItem()
         decideOnboarding()   // before the agents: a new install has no folder for them yet
         if runtimeReady() { installPipeline() }

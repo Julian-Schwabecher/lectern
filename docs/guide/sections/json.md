@@ -175,7 +175,7 @@ Each turn:
 | `text` | What was said. Spoken maths stays in this field |
 | `math` | The same turn with formulas as LaTeX in `$...$`. Omitted when the turn has no maths |
 | `math_spans` | Which spoken words each formula replaces: `from` and `to` (whitespace tokens in `text`) and `latex`. Omitted with `math` |
-| `words` | The words of the turn, each with `text`, `start`, `end`, and `confidence`. The fast draft uses the draft model's times. `confidence` is the draft model's score from 0 to 1 when Parakeet wrote one, and `null` when the model gave none or the word was rewritten. A word whose time was filled in, not measured, has `guessed: true`. `null` when that turn has no word times |
+| `words` | The words of the turn, each with `text`, `start`, `end`, and `confidence`. The fast draft uses the draft model's times, also under the text of a cloud model that gives none, such as OpenAI's `gpt-transcribe`. `confidence` is the draft model's score from 0 to 1 when Parakeet wrote one, and `null` when the model gave none, a cloud client wrote the text, or the word was rewritten. A word whose time was filled in, not measured, has `guessed: true`. `null` when that turn has no word times |
 | `words_from` | Where those times came from. `draft`: the draft model's own times. `aligned`: those times moved onto the accurate text. `accurate`: the accurate model's own times. Omitted when `words` is `null`, or when `--backfill-words` wrote the times |
 
 The Markdown transcript and the SRT keep the spoken words. Lectern reads `math` when it is there and draws the LaTeX as notation.
