@@ -879,3 +879,20 @@ MWF 9:00-9:50 CHEM1A @ ?
 CHEM 1AL LAB 112 Tu 2:00PM - 4:59PM Latimer 105
 -----
 -
+=====
+## a dot: other classes with ordinary codes beside it (a student at two schools)
+18.06 Linear Algebra
+MWF 11:00 AM - 12:00 PM
+26-100
+ENGL 101 Composition
+TR 1:00 PM - 2:15 PM
+Hall 205
+-----
+MWF 11:00-12:00 18.06 @ ?
+TR 13:00-14:15 ENGL101 @ Hall 205
+=====
+## Opening hours and a plan with sections of a book, no class
+Mon 9:00 AM 2.10 Limits
+Tue 9:00 AM 2.11 Continuity
+-----
+-

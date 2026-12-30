@@ -20887,3 +20887,534 @@ HALL 1A
 -----
 MWF 9:00-9:50 MATH1A
 TR 11:00-12:15 CHEM1B @ ?
+=====
+## a dot: a calendar file of a student planner, titles like "18.06 lec" (MIT)
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:18.06 lec
+LOCATION:26-100
+DTSTART;TZID=America/Toronto:20260914T110000
+DTEND;TZID=America/Toronto:20260914T120000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;UNTIL=20261210T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:2
+SUMMARY:18.06 rec
+LOCATION:2-131
+DTSTART;TZID=America/Toronto:20260915T100000
+DTEND;TZID=America/Toronto:20260915T110000
+RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20261210T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:3
+SUMMARY:21M.301 lec
+LOCATION:4-162
+DTSTART;TZID=America/Toronto:20260914T140000
+DTEND;TZID=America/Toronto:20260914T153000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261210T000000Z
+END:VEVENT
+BEGIN:VEVENT
+UID:4
+SUMMARY:21M.301 lab
+LOCATION:4-270
+DTSTART;TZID=America/Toronto:20260918T140000
+DTEND;TZID=America/Toronto:20260918T150000
+RRULE:FREQ=WEEKLY;BYDAY=FR;UNTIL=20261210T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+MWF 11:00-12:00 18.06 @ 26-100
+T 10:00-11:00 18.06 @ 2-131
+MW 14:00-15:30 21M.301 @ 4-162
+=====
+## a dot: an event of a calendar with the title behind the code (MIT)
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:1
+SUMMARY:6.S081 Operating System Engineering
+LOCATION:54-100
+DTSTART;TZID=America/Toronto:20260914T130000
+DTEND;TZID=America/Toronto:20260914T143000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261210T000000Z
+END:VEVENT
+END:VCALENDAR
+-----
+MW 13:00-14:30 6.S081 @ 54-100
+=====
+## a dot: the events of a week under their days, en dashes in the hours
+Monday
+18.06 lec
+11:00 AM – 12:00 PM
+26-100
+21M.301 lec
+2:00 PM – 3:30 PM
+4-162
+Tuesday
+18.06 rec
+10:00 AM – 11:00 AM
+2-131
+-----
+M 11:00-12:00 18.06 @ ?
+M 14:00-15:30 21M.301 @ ?
+T 10:00-11:00 18.06 @ ?
+=====
+## a dot: the title behind the code, the hours in full under it
+18.06 Linear Algebra
+MWF 11:00 AM - 12:00 PM
+Room 26-100
+6.S081 Operating System Engineering
+MW 1:00 PM - 2:30 PM
+Room 54-100
+21M.301 Harmony and Counterpoint I
+TR 11:00 AM - 12:30 PM
+Room 4-162
+-----
+MWF 11:00-12:00 18.06 @ ?
+MW 13:00-14:30 6.S081 @ ?
+TR 11:00-12:30 21M.301 @ ?
+=====
+## a dot: the title under the code
+18.06
+Linear Algebra
+MWF 11:00 AM - 12:00 PM
+26-100
+8.01
+Physics I
+TR 9:30 AM - 11:00 AM
+26-152
+-----
+MWF 11:00-12:00 18.06 @ ?
+TR 9:30-11:00 8.01 @ ?
+=====
+## a dot: codes that would be a time of the day too
+8.01 Physics I
+MW 9:30 AM - 11:00 AM
+26-152
+7.012 Introductory Biology
+MWF 1:00 PM - 2:00 PM
+26-100
+9.00 Introduction to Psychological Science
+TR 11:00 AM - 12:30 PM
+10-250
+14.01 Principles of Microeconomics
+F 3:00 PM - 4:00 PM
+4-370
+-----
+MW 9:30-11:00 8.01 @ ?
+MWF 13:00-14:00 7.012 @ ?
+TR 11:00-12:30 9.00 @ ?
+F 15:00-16:00 14.01 @ ?
+=====
+## a dot: a table with commas
+Subject,Title,Days,Start,End,Room
+18.06,Linear Algebra,MWF,11:00 AM,12:00 PM,26-100
+6.1010,Fundamentals of Programming,MW,2:00 PM,3:00 PM,4-163
+21M.301,Harmony and Counterpoint I,TR,11:00 AM,12:30 PM,4-162
+-----
+MWF 11:00-12:00 18.06 @ ?
+MW 14:00-15:00 6.1010 @ ?
+TR 11:00-12:30 21M.301 @ ?
+=====
+## a dot: a calendar as a table with commas
+Subject,Start Date,Start Time,End Date,End Time,Location
+18.06 Lecture,09/14/2026,11:00 AM,09/14/2026,12:00 PM,26-100
+18.06 Recitation,09/15/2026,10:00 AM,09/15/2026,11:00 AM,2-131
+6.S081 Lecture,09/16/2026,1:00 PM,09/16/2026,2:30 PM,54-100
+-----
+M 11:00-12:00 18.06 @ 26-100
+T 10:00-11:00 18.06 @ 2-131
+W 13:00-14:30 6.S081 @ 54-100
+=====
+## a dot: a table with a column for the sections L01 and R02
+Subject	Section	Days	Time	Room	Units
+18.06	L01	MWF	11:00 AM - 12:00 PM	26-100	12
+18.06	R02	T	10:00 AM - 11:00 AM	2-131	0
+21G.101	L02	MTRF	12:00 PM - 1:00 PM	16-672	12
+-----
+MWF 11:00-12:00 18.06 @ ?
+T 10:00-11:00 18.06 @ ?
+MTRF 12:00-13:00 21G.101 @ ?
+=====
+## a dot: a chat
+my fall so far:
+18.06 MWF 11am-12pm in 26-100
+8.02 TR 9:30am-11am in 26-152
+21M.301 MW 2pm-3:30pm in 4-162
+-----
+MWF 11:00-12:00 18.06 @ ?
+TR 9:30-11:00 8.02 @ ?
+MW 14:00-15:30 21M.301 @ ?
+=====
+## a dot: under headings for the days, the hours first
+Monday
+9:30-11:00 8.02 26-152
+11:00-12:00 18.06 54-100
+Wednesday
+9:30-11:00 8.02 26-152
+11:00-12:00 18.06 54-100
+-----
+MW 9:30-11:00 8.02 @ ?
+MW 11:00-12:00 18.06 @ ?
+=====
+## a dot: hours with a dot under a code with a dot
+18.06 Linear Algebra
+Mon, Wed 9.30am - 11.00am
+26-100
+18.03 Differential Equations
+Tue, Thu 1.00pm - 2.30pm
+10-250
+-----
+MW 9:30-11:00 18.06 @ ?
+TR 13:00-14:30 18.03 @ ?
+=====
+## a dot: no hours, only units and what must come before
+18.06 Linear Algebra
+Prereq: Calculus II (GIR)
+Units: 4-0-8
+Credit cannot also be received for 6.C06, 18.700, 18.C06
+Lecture: TBA
+-----
+-
+=====
+## a dot: rooms with a letter in front (MIT)
+15.390 New Enterprises
+TR 1:00 PM - 2:30 PM
+E51-315
+6.1010 Fundamentals of Programming
+MW 2:00 PM - 3:00 PM
+32-123
+-----
+TR 13:00-14:30 15.390 @ ?
+MW 14:00-15:00 6.1010 @ ?
+=====
+## a dot: a mail to a friend, all of a class in brackets
+Hey, my classes this term are
+- 18.06 (Mon/Wed/Fri 11:00 AM - 12:00 PM, room 26-100)
+- 6.S081 (Mon/Wed 1:00 PM - 2:30 PM, room 54-100)
+Lunch on Tuesday?
+-----
+MWF 11:00-12:00 18.06 @ ?
+MW 13:00-14:30 6.S081 @ ?
+=====
+## a dot: hours in 24 hours, class and room behind them
+Monday
+11:00 - 12:00 18.06 Lecture 26-100
+14:00 - 15:30 21M.301 Lecture 4-162
+Tuesday
+10:00 - 11:00 18.06 Recitation 2-131
+-----
+M 11:00-12:00 18.06 @ ?
+M 14:00-15:30 21M.301 @ ?
+T 10:00-11:00 18.06 @ ?
+=====
+## a dot: units and dates with a dot around the classes
+Fall 2026, 09.09.2026 - 10.12.2026
+18.06 Linear Algebra 12.0 units
+MWF 11:00 AM - 12:00 PM
+26-100
+8.02 Physics II 12.0 units
+TR 9:30 AM - 11:00 AM
+26-152
+Total: 24.0 units, GPA 4.75
+-----
+MWF 11:00-12:00 18.06 @ ?
+TR 9:30-11:00 8.02 @ ?
+=====
+## a dot: a class that is said to be the same as another
+18.062 Mathematics for Computer Science
+(Same subject as 6.1200)
+TR 2:30 PM - 4:00 PM
+26-100
+18.701 Algebra I
+MWF 11:00 AM - 12:00 PM
+4-370
+-----
+TR 14:30-16:00 18.062 @ ?
+MWF 11:00-12:00 18.701 @ ?
+=====
+## a dot: a letter behind the dot, for a class of two departments (MIT)
+18.C06 Linear Algebra and Optimization
+MWF 11:00 AM - 12:00 PM
+32-123
+6.S081 Operating System Engineering
+TR 1:00 PM - 2:30 PM
+Room 105
+-----
+MWF 11:00-12:00 18.C06 @ ?
+TR 13:00-14:30 6.S081 @ Room 105
+=====
+## 18.06 with full dotted hours
+18.06 MWF 11.00-11.50 26-100
+8.01 TR 9.30-10.45 32-123
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 9:30-10:45 8.01 @ ?
+=====
+## Dotted codes that could be a time, over dotted hours
+18.02
+TR 14.15-15.45
+2-190
+18.06
+MW 14.15-15.45
+4-370
+-----
+TR 14:15-15:45 18.02 @ ?
+MW 14:15-15:45 18.06 @ ?
+=====
+## The second class has no time
+18.06 Linear Algebra
+MWF 11:00 AM - 11:50 AM
+26-100
+6.1010 Programming
+TBA
+8.02 Physics II
+TR 2:00 PM - 3:15 PM
+32-123
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 14:00-15:15 8.02 @ ?
+=====
+## No rooms, dotted codes in one line
+18.06 MWF 11:00-11:50
+6.1200 TR 14:30-16:00
+21M.301 MW 9:30-11:00
+-----
+MWF 11:00-11:50 18.06
+TR 14:30-16:00 6.1200
+MW 9:30-11:00 21M.301
+=====
+## The lab of a dotted class is left out
+7.012 Lecture MWF 11:00-11:50 26-100
+7.012 Lab T 14:00-16:50 68-074
+18.06 Lecture TR 9:30-10:45 54-100
+-----
+MWF 11:00-11:50 7.012 @ ?
+TR 9:30-10:45 18.06 @ ?
+=====
+## A section behind the dotted code
+18.06 L01 MWF 11:00 AM - 11:50 AM 26-100
+8.02 L02 TR 2:00 PM - 3:15 PM 32-082
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 14:00-15:15 8.02 @ ?
+=====
+## Days with a dotted date as headings, dotted codes
+Monday 14.09
+11:00 - 11:50
+18.06 Linear Algebra
+26-100
+Tuesday 15.09
+9:30 - 10:45
+14.01 Microeconomics
+4-370
+-----
+M 11:00-11:50 18.06 @ ?
+T 9:30-10:45 14.01 @ ?
+=====
+## A table with units like the codes
+Course	Units	Days	Time	Room
+18.06	12.0	MWF	11:00-11:50	26-100
+8.02	12.0	TR	14:00-15:15	32-082
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 14:00-15:15 8.02 @ ?
+=====
+## A table without a header, dotted codes
+18.06	Linear Algebra	MWF	11:00 AM - 11:50 AM	26-100
+21M.301	Harmony	TR	2:00 PM - 3:15 PM	4-270
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 14:00-15:15 21M.301 @ ?
+=====
+## Commas, dotted dates and dotted codes
+Course,Start Date,End Date,Days,Start Time,End Time,Room
+18.06,24.08.2026,11.12.2026,MWF,11:00 AM,11:50 AM,26-100
+18.02,24.08.2026,11.12.2026,TR,1:00 PM,2:15 PM,54-100
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 13:00-14:15 18.02 @ ?
+=====
+## A dotted room under a dotted code
+18.06 Linear Algebra
+MWF 9:00 AM - 9:50 AM
+2.105
+18.03 Differential Equations
+TR 9:30 AM - 10:45 AM
+2.110
+-----
+MWF 9:00-9:50 18.06 @ ?
+TR 9:30-10:45 18.03 @ ?
+=====
+## Units and a teacher between a dotted class and its time
+18.06 Linear Algebra
+12.0 units
+Jane Smith
+MWF 11:00 AM - 11:50 AM
+26-100
+8.02 Physics II
+12.0 units
+Lee Park
+TR 2:00 PM - 3:15 PM
+32-082
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 14:00-15:15 8.02 @ ?
+=====
+## A phone number and a grade average around dotted codes
+GPA 4.85, printed 14.09.2026
+6.1010 MW 1:00 PM - 2:15 PM 32-123
+6.1200 TR 2:30 PM - 3:45 PM 26-100
+Help desk: ext. 5-112
+-----
+MW 13:00-14:15 6.1010 @ ?
+TR 14:30-15:45 6.1200 @ ?
+=====
+## A dotted code with a letter behind the dot
+6.S081 Operating Systems
+MW 1:00 PM - 2:15 PM
+54-100
+6.S191 Deep Learning
+F 10:00 AM - 11:50 AM
+32-123
+-----
+MW 13:00-14:15 6.S081 @ ?
+F 10:00-11:50 6.S191 @ ?
+=====
+## Letters before and behind the dot, day first
+Tue 9:30-11:00 21M.301 4-270
+Wed 19:00-21:00 21W.755 14E-310
+-----
+T 9:30-11:00 21M.301 @ ?
+W 19:00-21:00 21W.755 @ ?
+=====
+## A sentence with a dotted class
+18.06 meets MWF 11:00 AM - 11:50 AM in 26-100
+-----
+MWF 11:00-11:50 18.06 @ ?
+=====
+## The last dotted class has no time and no room
+18.06 Linear Algebra
+MWF 11:00 AM - 11:50 AM
+26-100
+8.02 Physics II
+TR 2:00 PM - 3:15 PM
+32-082
+6.1010 Programming
+-----
+MWF 11:00-11:50 18.06 @ ?
+TR 14:00-15:15 8.02 @ ?
+=====
+## A single dotted class and nothing else
+18.06
+TR 6:00 PM - 7:15 PM
+-----
+TR 18:00-19:15 18.06
+=====
+## Dotted hours before names, and one time with a colon
+Monday
+9.30 Calculus
+10.30 Physics
+Office hours 2:00 PM - 3:00 PM
+-----
+-
+=====
+## Dates with a dot over names and their times
+14.09
+Mon 9:00 - 10:00 Calculus
+15.09
+Tue 10:00 - 11:00 Physics
+-----
+-
+=====
+## Dates with a dot before names on one line
+14.09 Mon 9:00 - 10:00 Calculus
+15.09 Tue 10:00 - 11:00 Physics
+-----
+-
+=====
+## Rooms with a dot under classes by name
+Calculus
+MWF 9:00 AM - 9:50 AM
+2.105
+World History
+TR 11:00 AM - 12:15 PM
+1.06
+-----
+-
+=====
+## Rooms with a dot over the times of classes by name
+Calculus
+2.105
+MWF 9:00 AM - 9:50 AM
+World History
+1.106
+TR 11:00 AM - 12:15 PM
+-----
+-
+=====
+## A saved week with a dot
+Monday 11:00 18.06 LEC 26-100
+Tuesday 09:30 8.02 LEC 32-082
+Wednesday 11:00 18.06 LEC 26-100
+-----
+MW 11:00 18.06 @ ?
+T 9:30 8.02 @ ?
+=====
+## A calendar with an hour before a name, and a number of a room
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+SUMMARY:9.30 Dentist
+DTSTART;TZID=America/Toronto:20260914T093000
+DTEND;TZID=America/Toronto:20260914T100000
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:2.105 key pickup
+DTSTART;TZID=America/Toronto:20260914T120000
+DTEND;TZID=America/Toronto:20260914T123000
+END:VEVENT
+END:VCALENDAR
+-----
+-
+=====
+## A dot: the same number behind two days is no date
+Mon 18.06 11:00-12:00
+Tue 21M.301 14:00-15:30
+Wed 18.06 11:00-12:00
+Thu 8.02 9:30-11:00
+-----
+M 11:00-12:00 18.06
+T 14:00-15:30 21M.301
+W 11:00-12:00 18.06
+R 9:30-11:00 8.02
+=====
+## Dates with a dot behind the days, and rooms
+Mon 14.09 9:00-10:00 Calculus
+Tue 15.09 11:00-12:00 Physics
+Wed 16.09 9:00-10:00 Calculus
+-----
+-
+=====
+## A dot: three bare numbers over their times, and no room behind the last one
+8.02
+MWF 9:00-9:50
+18.06
+TTh 11:00-12:15
+6.1010
+MW 2:00-3:15
+Online
+-----
+MWF 9:00-9:50 8.02
+TR 11:00-12:15 18.06
+MW 14:00-15:15 6.1010
+=====
+## Rooms with a dash under the times of classes with a dot
+18.06 Linear Algebra
+MWF 11:00-12:00
+26-100
+8.02 Physics II
+TR 9:30-11:00
+32-123
+-----
+MWF 11:00-12:00 18.06
+TR 9:30-11:00 8.02
