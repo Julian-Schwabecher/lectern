@@ -1876,11 +1876,12 @@ func refreshPipelineAgents() -> [String] {
         return ["The transcriber is missing from the Lectern app."]
     }
     let meetings = initialMeetingsDirectory().path
-    let busy = installPipelineAgents(py, meetings)
+    // First: the draft pass starts as soon as its agent is loaded, and looks for them.
     let root = URL(fileURLWithPath: meetings)
     for name in ["Inbox", "Transcripts", "Processed", "Vocab"] {
         try? FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
     }
+    let busy = installPipelineAgents(py, meetings)
     installWatchdog()
     var notes: [String] = []
     if !FileManager.default.isExecutableFile(atPath: fluidBinary()) {
@@ -2773,8 +2774,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if start { s = withFolderInUse(s) }
         s.folderOpen = nil
         writeSetup(s)
-        folderIsChosen()
-        if start, runtimeReady() { installPipeline() }
+        guard start else { folderIsChosen(); return }
+        // As with Continue: macOS may ask Lectern about the folder now, so not on the main thread, and nothing else looks
+        // into it before the answer. The transcriber, which is asked for itself, comes after that.
+        let dir = meetingsDir
+        DispatchQueue.global(qos: .userInitiated).async {
+            let problem = makeMeetingsFolders(dir).problem
+            DispatchQueue.main.async {
+                guard sameFolder(dir, meetingsDir) else { return }   // another one was chosen meanwhile
+                self.folderIsChosen()
+                if let problem, self.status.isEmpty { self.status = problem }
+                if runtimeReady() { self.installPipeline() }
+                self.statusWindowCache?.noteChange()
+            }
+        }
     }
 
     /// Nobody has chosen the folder in use. The file says which it is all the same, or turning iCloud Drive on or off
@@ -4309,7 +4322,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             decideOnboarding()
             check("without iCloud Drive the first choice is this Mac", open && shows("iCloud Drive is turned off on this Mac.") && onboarding.setup.save == "local")
             onboarding.press("Not now")
+            let madeAtOnce = makesJobs()
             check("and what version 0.0.18 recorded there comes out of that folder", wait { recordings(local).count == 1 } && recordings(cloud + "/Meetings").isEmpty)
+            check("the jobs come when the folder is made, which happens in the background", !madeAtOnce && wait { makesJobs() } && savesIn(local))
             for file in ["Library/Mobile Documents", local + "/Inbox/2026-12-01 10.00 Meeting.m4a"] { try? fm.removeItem(at: home.appendingPathComponent(file)) }
             let left = loadSetup()
             check("Not now leaves setup unfinished, with a folder in the file, and the jobs can be made",
