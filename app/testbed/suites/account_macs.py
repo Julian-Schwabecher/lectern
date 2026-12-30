@@ -5,7 +5,6 @@ Each Mac is a sandbox of its own. The app's copy is the same, so its settings ar
 import json
 import subprocess
 import threading
-import time
 from contextlib import contextmanager
 
 from bed import Box, case, expect, load_json, same, tone, worker_app
@@ -216,16 +215,20 @@ def cut_off(box: Box):
         server.fault("put", "no_answer_after", times=2, skip=1)
         sign_in(a, EMAIL, *new()[:-len(DONE)], "until 60 Up to date")
         sign_in(b, EMAIL, *SECOND, "wait 50")          # quits while the first lectures arrive
-        there = [len(list(b.box.transcripts.rglob("*.json")))]
+        def there() -> int:
+            return len([j for j in b.box.transcripts.rglob("*.json") if j.name != "index.json"])
+        cut = []
         server.fault("changes", "cut", times=1)
-        for wait in (0.5, 0.6, 0.7, 0.8, 1.0, 1.3, 1.7, 2.2):
+        for n in (1, 3, 6, 9, 12):                     # the moment that so many lectures are there
+            if there() >= n:
+                continue
             with b.turn():
-                script = b.box.write("cut.txt", "".join(f"{s}\n" for s in [*b.start, "wait 20000"]))
-                app = b.box.start([b.box.binary, "--uitest-ui", b.box.out / f"cut-{wait}", "--script", script])
-                time.sleep(wait)
+                script = b.box.write("cut.txt", "".join(f"{s}\n" for s in [*b.start, "wait 60000"]))
+                app = b.box.start([b.box.binary, "--uitest-ui", b.box.out / f"cut-{n}", "--script", script])
+                b.box.until(f"{n} lectures on Mac B", lambda: there() >= n, 40)
                 b.box.stop(app)
-            there.append(len([j for j in b.box.transcripts.rglob("*.json") if j.name != "index.json"]))
-        expect(any(0 < n < len(first) for n in there), f"no kill came in the middle, so this shows nothing: {there} lectures after each")
+            cut.append(there())
+        expect(sum(0 < n < len(first) for n in cut) >= 2, f"hardly a kill came in the middle, so this shows nothing: {cut} lectures after each")
         b.box.pipeline(ok=None)                        # the next run finishes what a save had begun
         b.sync(); a.sync(); b.sync()
         same(b.lectures(), first, "Mac B in the end")
