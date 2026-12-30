@@ -4,7 +4,7 @@ Download Lectern on an Apple Silicon Mac, answer two questions, and record.
 
 ## Requirements
 
-Lectern runs on a Mac with Apple Silicon (M1 or later) and macOS 14 or later. There is no iPhone or iPad app for now; see [iPhone and iPad](platforms.html).
+Lectern runs on a Mac with Apple Silicon (M1 or later) and macOS 14 or later. Lectern itself doesn't run on an iPhone or iPad, but recordings from yours can [come through iCloud](platforms.html).
 
 Lectern brings its own Python and ffmpeg and keeps them in its own folder. Homebrew and the system Python stay as they are. You do not need a Hugging Face token.
 
@@ -43,6 +43,8 @@ cd lectern
 ```
 
 `install.sh` takes no options. It checks for the Command Line Tools, builds the transcriber into the app, and installs **Lectern.app** in `~/Applications`. A second run keeps the settings already saved.
+
+A copy you build yourself can't have the [link to your iPhone and iPad](settings.html#iphone-and-ipad): iCloud lets in only an app signed by the developer account that owns the storage. Its switch is disabled.
 
 <span id="first-launch-and-set-up"></span>
 

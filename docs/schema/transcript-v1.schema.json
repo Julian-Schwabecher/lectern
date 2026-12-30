@@ -127,6 +127,10 @@
       "description": "How the recording was made. Omitted when the recorder wrote no sidecar.",
       "$ref": "#/$defs/capture"
     },
+    "origin": {
+      "description": "Which recording from your iPhone or iPad this is. Omitted for any other recording.",
+      "$ref": "#/$defs/origin"
+    },
     "chapters": {
       "description": "Chapter breaks cut at a long pause. Omitted when there are none.",
       "type": "array",
@@ -274,6 +278,22 @@
               "end": {"type": "number", "minimum": 0}
             }
           }
+        }
+      }
+    },
+    "origin": {
+      "type": "object",
+      "required": ["id", "attempt"],
+      "properties": {
+        "id": {
+          "description": "The recording's UUID on the iPhone or iPad. Not the id of the transcript.",
+          "type": "string",
+          "minLength": 1
+        },
+        "attempt": {
+          "description": "1, and one more each time the recording was sent again.",
+          "type": "integer",
+          "minimum": 1
         }
       }
     },

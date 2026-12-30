@@ -311,6 +311,8 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private(set) var lastStatus = PipelineStatus(health: ["Checking…"]) { didSet { keptLectures = nil } }
     private var keptLectures: [String: PipelineStatus.Lecture]?
     private var draftToast: NSView?
+    /// What waits, failed or is transcribed is not what it was at the last look.
+    var onFilesChanged: () -> Void = {}
     var onDraftToastOpen: () -> Void = {}
     var onDraftToastClose: () -> Void = {}
     var onWindowClosed: () -> Void = {}
@@ -329,6 +331,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var classListOpen = true
     /// The Integrations Canvas class list. Open until the header is clicked; a refresh keeps that choice.
     private var canvasClassListOpen = true
+    let phoneCard = PhoneCard()
     // Canvas, kept across the 15 s refresh so a pasted token is not wiped.
     private let canvasURLField = NSTextField()
     private let canvasTokenField = NSSecureTextField()
@@ -1542,12 +1545,17 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private func fillIntegrations() {
         // A 15 s refresh must not wipe a URL or token the user is still typing,
         // or a transfer choice (source, preview, skip) they are still making.
+        phoneCard.fill()   // only itself, so it is up to date all the same
         if !canvasBusy, canvasURLField.currentEditor() != nil || canvasTokenField.currentEditor() != nil { return }
         let page = pages[.integrations]!
         page.clear()
         fillTransfer(page)
+        page.add(phoneCard.view, after: 22)
         fillCanvas(page)
     }
+
+    /// The link to the iPhone and iPad has something new to say. The rest of the page stays as it is.
+    func phoneLinkChanged() { phoneCard.fill() }
 
     private func buildTransferFields() {
         transferSourcePopup.removeAllItems()
@@ -2655,12 +2663,14 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     @objc private func factoryResetClicked() { onFactoryReset() }
 
     /// After Settings → Factory reset…: drop typed Canvas secrets and refill every page from the defaults.
-    func reloadAfterFactoryReset() {
+    /// `phoneProblem`: what could not be done when the link to the iPhone and iPad was turned off.
+    func reloadAfterFactoryReset(phoneProblem: String = "") {
         canvasURLDraft = ""
         canvasTokenDraft = ""
         canvasTokenField.stringValue = ""
         canvasURLField.stringValue = ""
         canvasNote = ""
+        phoneCard.reset(phoneProblem)
         more.reset()
         redrawMarks()
         fillAllPages()
@@ -3196,7 +3206,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     /// Fill the window from a status just read (it can take a moment, so that happens off the main thread).
     /// The page on screen updates now. Other pages wait until they are opened.
     func fill(_ s: PipelineStatus) {
+        let files = { (s: PipelineStatus) in s.inboxItems.map(\.name) + s.failed.map(\.file.path) + s.lectures.map { "\($0.json.path) \($0.isFinal)" } }
+        let moved = files(s) != files(lastStatus)
         lastStatus = s
+        if moved { onFilesChanged() }
         syncSidebar()
         if let cls = recordings.classFilter, !side.contains(where: { if case .lectures(cls, _) = $0 { return true } else { return false } }) {
             recordings.setClass(nil)   // the last lecture of the class is gone, and its row with it

@@ -24,7 +24,7 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `parser` | Every timetable in `app/testdata/parser-db`: calendars, PDFs, pasted text and photos, and more than 1,200 small lists with what a person reads in them. |
 | `lectures` | Which class a recording's name leads to, and what a search on Lectures finds. |
 | `ui` | Every page of the window and of Settings: what it says, its layout at three sizes, in light and in dark. |
-| `windows` | What the controls do: models, cloud clients, naming, the menu, the schedule, Set up…, Factory reset, the reminder, and files that change while the window is open. |
+| `windows` | What the controls do: models, cloud clients, naming, the menu, the schedule, Set up…, Factory reset, the link to the iPhone and iPad, the reminder, and files that change while the window is open. |
 | `flow` | A real lecture clip played into the recorder, from Record to the saved file. |
 | `jobs` | Activity, Today and the draft card during a real run, and the Missed calendar. |
 | `feedback` | What Report a problem… hands to the browser: the version, macOS and the Mac, and nothing about a lecture or a person. |
@@ -39,9 +39,12 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `awake` | This Mac stays awake while a pass works at night, and only then: at its end, after a crash, on battery and in the morning macOS itself is asked what is still held. |
 | `pipeline` | The self-tests of the pipeline's own modules. |
 | `tools` | Models and downloads, cloud clients, imports from other apps, naming schemes, maths, slides. |
+| `phone_inbox` | A recording from your iPhone or iPad in the recordings folder: its way into the Inbox with any name and any fault, and what the app says has become of it while the pipeline drafts it, finishes it, renames it, fails on it or does it again. |
 | `imports` | Transcripts as Zoom, Teams, Otter and other apps write them: the words, names and times read from each, which recording each belongs to, and what happens to one that fails. |
+| `phone_link` | The link to the iPhone and iPad, against an iCloud in a folder: a pass cut off at each of its steps, a network that goes away, two Macs, another account, a deleted zone. Afterwards the audio is in the Inbox once, and was somewhere all the time. |
+| `phone_trip` | The whole way of a recording from your iPhone or iPad with the real app and pipeline: Inbox, draft, night, a new name, and each state back in the iCloud in a folder. |
 | `updates` | That the pipeline writes nothing into the app, so its signature stays valid. |
-| `signing` | How the app is signed without a certificate, and that `check-signature.sh` refuses what Apple would. |
+| `signing` | How the app is signed without a certificate, with one, and with a provisioning profile for iCloud, which profiles are refused, and that `check-signature.sh` refuses what Apple would. |
 | `watchdog`, `install`, `package` | The watchdog's reports, the install scripts and `record-meeting`, and what is inside the built app. |
 | `guard` | The bed itself: nothing is written to this Mac, nothing shows on its screen, and no broken case or suite passes unnoticed. |
 | `transcribe`, `accuracy`, `hardware` | Only with `--all` or by name: the real speech models, how many words they get wrong, and the microphone. |
@@ -132,6 +135,10 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `record`, `stop`, `mark deadline`, `wait 500` | A recording from the sound file in `LECTERN_FILE_MIC`. Without that file nothing is recorded: a script never gets to the microphone. |
 | `shell mv a b` | Runs a command, for what happens on the disk meanwhile. |
 | `quit-event`, `quit-event rsdn` | Quits as the Dock does, or as macOS does when the Mac shuts down (`rrst` restart, `rlgo` logout). Nothing after it runs. |
+| `phone-link working \| checked=300 \| waiting=2` | What the card about the iPhone and iPad shows: `off`, `starting`, `working`, `trouble` or `unavailable`, with `says=`, `note=` and `arriving=`. `phone-link itself` goes back to what this build says. |
+| `phone-link-asked on, check, off` | What the card has asked of the link so far. Nothing of it reaches iCloud. |
+| `phone-link-answers never` | What turning it off answers: a sentence, nothing, or never. |
+| `phone-link-started`, `phone-link-started now` | That this run did not start the link; and starts it as any other launch does. |
 | `quit-soon 500` | Quits after so many ms, also in the middle of a later step such as `stop`. |
 | `level moving`, `level still` | Whether the sound level on Today is drawing new bars. The note says how many there are, and how many are loud. |
 | `close` | The red button of the window in front, for any window but the main one. |

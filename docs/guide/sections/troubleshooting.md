@@ -139,3 +139,21 @@ If the lecturer is faint or cut off while people near the Mac are clear, look at
 If a file lands in `Failed/`, **Activity** says why, and so does its class on **Today** and in the week on **Schedule**. **Try again** puts the recording back in the Inbox, with its marks, class, slides and another app's transcript. Moving the file back into `Inbox/` yourself does the same.
 
 A recording does not go there for a fault that passes. While its speech model is missing, the cloud client can't be reached or refuses its key, or the disk is full, it waits in the Inbox. **Today** says what it waits for, and Lectern tries again every 10 minutes. What a cloud client has already transcribed of a long recording is kept meanwhile and not sent again. This Mac's own draft, which OpenAI's `gpt-transcribe` needs for the times, is kept too. A dropped or synced file waits `SETTLE_SECONDS` (60 by default) until it is unchanged; a recording Lectern itself saved skips that wait.
+
+## The link to your iPhone and iPad
+
+When the link is on and can't work, its card in **Settings → Integrations → iPhone and iPad** shows **The link does not work now**, with what is wrong:
+
+- **No network, or iCloud doesn't answer.** Lectern tries again by itself. Nothing is lost.
+- **This Mac is not signed in to iCloud.** Sign in under System Settings.
+- **iCloud is not allowed on this Mac**, by a profile or Screen Time. Lift that restriction, or ask whoever manages this Mac.
+- **Your iCloud storage is full.** This Mac can't answer your iPhone or iPad, so it takes no new recordings from iCloud either. They stay there. Free up or buy storage, and the link goes on by itself.
+- **This Mac's disk is full.** Recordings stay in iCloud until there is room.
+- **The recordings folder can't be reached**, on an unplugged disk, say. Recordings stay in iCloud until it is back.
+- **iCloud isn't set up for this build of Lectern.** Update Lectern.
+
+Other things to check:
+
+- **The switch is grey.** A copy you build yourself can't have the link. See [iPhone and iPad](settings.html#iphone-and-ipad).
+- **The link turned itself off.** Another Apple Account is signed in on this Mac, and the card says so. Turn it on again to use that account's iCloud.
+- **A recording doesn't arrive.** Is Lectern open, and the switch on? Does the card say that a recording waits? Click **Check now**. Is the same Apple Account signed in on your iPhone or iPad and on this Mac? With two Macs that have the link on, the other one may have taken it.

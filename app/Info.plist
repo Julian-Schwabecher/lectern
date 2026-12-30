@@ -22,6 +22,8 @@
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<false/>
+	<key>LecternCloudContainer</key>
+	<string>iCloud.lectern.sync</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Lectern records the audio playing on this Mac — a class, a lecture video, or a call on headphones — into the Inbox for transcription on this Mac.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

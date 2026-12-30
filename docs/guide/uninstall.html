@@ -86,6 +86,7 @@
 <a href="#downloaded-models">Downloaded models</a></details>
 <p>Quit Lectern, unload the launchd agents, and delete the apps. Recordings, transcripts, and word lists stay in the folder Set up… chose.</p>
 <p>If this Mac wakes at 1:30 for Lectern, turn that switch off in <strong>Set up…</strong> first. Without Lectern, open Terminal and run <code>sudo pmset repeat cancel</code>. It asks for your login password and removes every repeating wake.</p>
+<p>If the <a href="settings.html#iphone-and-ipad">link to your iPhone and iPad</a> is on, turn it off first, in <strong>Settings → Integrations</strong>. That removes this Mac from iCloud. Otherwise this Mac&#x27;s name stays there.</p>
 <h2 id="stop-and-remove-the-app">Stop and remove the app</h2>
 <p>Open Terminal, paste this, and press Return:</p>
 <pre tabindex="0"><code class="language-sh">for p in $(find ~/Library/LaunchAgents -name &#x27;com.*.meeting-recorder.plist&#x27; -o -name &quot;com.$USER.meeting-transcriber*.plist&quot; -o -name &quot;com.$USER.voicememo-*.plist&quot;); do
@@ -96,6 +97,7 @@ rm -rf /Applications/Lectern.app ~/Applications/Lectern.app ~/Applications/Meeti
 <p>The first lines unload Lectern&#x27;s background jobs and its start at login. The names with <code>voicememo</code>, <code>MeetingRecorder</code>, and <code>VoiceMemoImporter</code> are from older installs; see <a href="platforms.html">iPhone and iPad</a>.</p>
 <h2 id="what-stays">What stays</h2>
 <p>Your recordings and transcripts stay where Set up… put them: <code>iCloud Drive/Meetings</code> by default, or <code>~/Documents/Lectern</code> without iCloud Drive, or the folder you chose. Word lists in <code>Vocab/</code> stay with that folder.</p>
+<p>What the link to your iPhone and iPad put in iCloud can stay too: recordings that still wait, and transcripts already sent. <a href="privacy.html#the-link-to-your-iphone-and-ipad">Privacy</a> says how to delete it.</p>
 <p>These stay too. Delete them in Finder if you want nothing left (<strong>Go → Go to Folder…</strong> takes the path):</p>
 <ul><li><code>~/Library/Application Support/Lectern/</code>: the app&#x27;s choices, its private Python and ffmpeg, the accurate pass&#x27;s tools, cloud client keys, and the Canvas and Google sign-ins. A recording that was never saved would be here as well.</li><li><code>~/Library/Logs/meeting-transcriber.log</code>, and in <code>~/Library/Caches/</code> everything that starts with <code>meeting-transcriber</code> or <code>lectern</code>: the log and the caches.</li><li>In <code>~/Library/Preferences/</code>, <code>Caches/</code>, <code>HTTPStorages/</code>, and <code>WebKit/</code>, the items with <code>meeting-recorder</code> in their names: the app&#x27;s own preferences.</li></ul>
 <h2 id="downloaded-models">Downloaded models</h2>

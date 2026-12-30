@@ -41,7 +41,7 @@ COMPANION_EXTS = {
 }
 SKIP_JSON_SUFFIXES = (
     ".marks.json", ".slot.json", ".capture.json", ".draft.json", ".slides.json",
-    ".lectern-import.json",
+    ".origin.json", ".lectern-import.json",
 )
 SKIP_NAMES = {".ds_store", "thumbs.db", "desktop.ini", "recording.conf", "playback.m3u", "zoomver.tag"}
 

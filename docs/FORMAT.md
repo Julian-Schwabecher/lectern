@@ -18,6 +18,7 @@ Each lecture has `<name>.json` beside `<name>.md` and `<name>.srt`, in `Meetings
 - Other `.json` files are not transcripts, such as `<name>.marks.json` beside the recording and
   `notices.json` in `Meetings/`. A transcript is a file that has `schema_version` (or, before
   version 1, `turns`).
+- Beside a recording from your iPhone or iPad, `<name>.origin.json` says which one it is. It moves with the recording, and the transcript has the same as `origin`.
 - `Transcripts/index.json` lists the current lectures. Other tools can read it instead of walking folders.
 - While a lecture is still recording, `Meetings/live-draft.json` is the live handoff.
 
@@ -28,7 +29,7 @@ on `id`, not on the file name.
 
 ## Fields every version-1 transcript has
 
-The last three, `all_turns`, `math_version` and `deck`, are there only when they apply.
+The last four, `all_turns`, `math_version`, `deck` and `origin`, are there only when they apply.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -51,6 +52,7 @@ The last three, `all_turns`, `math_version` and `deck`, are there only when they
 | `all_turns` | array | Everything that was said, in the same shape as `turns` but without `math`. Present only when `turns` leaves speech out |
 | `math_version` | integer | Present after the maths pass. `turns[].text` stays the spoken words |
 | `deck` | array of strings | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
+| `origin` | object | Present only on a recording from your iPhone or iPad: the `id` it has there (a UUID) and the `attempt`, which is 1, and one more each time it was sent again. It stays through the accurate pass, renames and redos |
 
 Read `status` and `ready` rather than inferring them from `engine` or from a `.fast.json` beside the file.
 

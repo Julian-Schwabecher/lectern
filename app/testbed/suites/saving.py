@@ -175,6 +175,7 @@ def new_recording(box: Box, *how):
     box.plan("fluidaudiocli", {"text": "Today we define the derivative."})
     tone(box.inbox / f"{STEM}.m4a", 2)
     box.json(f"meetings/Inbox/{STEM}.marks.json", {"marks": [{"t": 1.0, "label": "this matters"}]})
+    box.json(f"meetings/Inbox/{STEM}.origin.json", {"id": "6F9619FF-8B86-D011-B42D-00C04FC964FF", "attempt": 1})
     box.write(f"meetings/Inbox/{STEM}.m4a.ready", "")
     box.write(f"meetings/Inbox/{STEM}.draft.json", "{}")
     same(sweep(box, *how)["lectures"], [f"Calculus/{STEM}.json"], "the lecture")
@@ -195,9 +196,10 @@ def set_aside(box: Box, *how):
     box.plan("fluidaudiocli", {"fail": {"transcribe": "out of memory"}})
     tone(box.inbox / f"{STEM}.m4a", 2)
     box.json(f"meetings/Inbox/{STEM}.marks.json", {"marks": [{"t": 1.0, "label": "this matters"}]})
+    box.json(f"meetings/Inbox/{STEM}.origin.json", {"id": "6F9619FF-8B86-D011-B42D-00C04FC964FF", "attempt": 1})
     box.write(f"meetings/Inbox/{STEM}.m4a.ready", "")
     same([f for f in sweep(box, *how, env={"MODEL_FAST": "v2", "MODEL_ACCURATE": "off"})["files"] if f.startswith("meetings/Failed/")],
-         [f"meetings/Failed/{STEM}.{e}" for e in ("m4a", "m4a.ready", "marks.json")], "what is in Failed")
+         [f"meetings/Failed/{STEM}.{e}" for e in ("m4a", "m4a.ready", "marks.json", "origin.json")], "what is in Failed")
 
 
 def text_imported(box: Box, *how):

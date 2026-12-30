@@ -11,6 +11,7 @@ import Darwin
 /// taken and no sound. The windows still open, so what is in them can be checked. True when this is a test run.
 func uitestStayOutOfTheWay() -> Bool {
     guard CommandLine.arguments.contains(where: { $0.hasPrefix("--selftest") || $0.hasPrefix("--uitest") }) else { return false }
+    phoneLinkUse = UItestPhoneLink.use
     func swap(_ type: AnyClass, _ real: Selector, _ quiet: Selector) {
         guard let a = class_getInstanceMethod(type, real), let b = class_getInstanceMethod(type, quiet) else { return }
         method_exchangeImplementations(a, b)
@@ -90,6 +91,27 @@ private extension NSMenu {
 
 private extension NSSharingServicePicker {
     @objc func quietShow(relativeTo _: NSRect, of _: NSView, preferredEdge _: NSRectEdge) {}
+}
+
+/// Stands in for the link to the iPhone and iPad, so that a click on its switch in a test never reaches iCloud.
+enum UItestPhoneLink {
+    /// What the card shows. nil: what the link of this copy says about itself.
+    static var shown: PhoneLinkStatus?
+    static var asked: [String] = []
+    /// What turning it off answers. nil: iCloud never does.
+    static var says: String? = ""
+    static let use = PhoneLinkUse(
+        status: { shown ?? PhoneLinkController.shared.status },
+        turnOn: { asked.append("on"); shown = PhoneLinkStatus(phase: .starting) },
+        turnOff: { done in
+            asked.append(UserDefaults.standard.bool(forKey: PhoneLinkNames.onKey) ? "off" : "off without its key")
+            guard let says else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {   // as iCloud, not at once
+                shown = PhoneLinkStatus()
+                done(says)
+            }
+        },
+        check: { asked.append("check") })
 }
 
 /// `--uitest-ui`: a script is clicking through the windows.
@@ -453,6 +475,26 @@ extension App {
                 _ = try? quit.sendEvent(options: .noReply, timeout: 5)
                 RunLoop.current.run(until: Date().addingTimeInterval(20))
                 problems.append("Lectern did not quit")
+            case "phone-link":
+                // What the card about the iPhone and iPad shows: `phone-link working | checked=300 | waiting=2`. See phoneLinkStatus(fromTest:).
+                // `phone-link itself` goes back to what the link says.
+                let s = phoneLinkStatus(fromTest: arg)
+                if s == nil, arg != "itself" { problems.append("no such status") }
+                UItestPhoneLink.shown = s
+                window.phoneLinkChanged()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.06))
+            case "phone-link-answers":
+                // What turning it off will answer: nothing to say, a sentence, or `never`, for an iCloud that doesn't.
+                UItestPhoneLink.says = arg == "never" ? nil : arg
+                phoneLinkPatience = 0.5
+            case "phone-link-asked":
+                // What the card has asked of the link so far: `phone-link-asked on, check, off`.
+                note = UItestPhoneLink.asked.joined(separator: ", ")
+                if note != arg { problems.append("the link was asked: \(note)") }
+            case "phone-link-started":
+                // A launch for a test does not start the link. `phone-link-started now` does what any other launch does, with the real one.
+                if arg == "now" { startPhoneLink(); RunLoop.current.run(until: Date().addingTimeInterval(1)) }
+                else if phoneLink != nil { problems.append("a test run started the link") }
             case "quit-soon":
                 // Quits after so many ms, whatever Lectern is waiting for by then: `quit-soon 500`, then `stop`.
                 DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Int(arg) ?? 100)) { NSApp.terminate(nil) }

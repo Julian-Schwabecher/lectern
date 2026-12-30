@@ -25,7 +25,9 @@ the new `Vocab` folder: if your own words are missing, copy your old lists over 
 folder, the audio leaves the Mac only if you name a GPU machine in Settings → General (`ACCURATE_HOST`):
 then the accurate pass runs there, and the audio goes there over SSH. A cloud client
 in **Settings → Models** is the other way audio can leave: the pass you assign it to is
-sent to that API, and speaker labels still run on this Mac.
+sent to that API, and speaker labels still run on this Mac. The
+[link to your iPhone and iPad](#recordings-from-your-iphone-or-ipad), off until you turn it on,
+stores data in your private iCloud database, whichever recordings folder you chose.
 
 Two optional steps call out, and both are off unless you tick them on the Claude page of
 Settings → General: sorting a recording into its class with Claude Haiku (`CLASSIFIER=haiku`: about
@@ -67,9 +69,9 @@ Models run on the Apple Neural Engine through [FluidAudio](https://github.com/Fl
 Lectern downloads them in the background after the first launch's two questions. No Hugging Face
 token needed.
 
-**Mac only, for now.** Lectern is built around one MacBook that records and transcribes.
-iPhone and iPad aren't supported at the moment: see
-[Not supported for now](#not-supported-for-now-iphone-and-ipad).
+**Lectern runs on a Mac.** It is built around one MacBook that records and transcribes. A recording
+from your iPhone or iPad can come through your private iCloud: see
+[iPhone and iPad](#iphone-and-ipad).
 
 ## Install (once, on the Mac)
 
@@ -89,6 +91,9 @@ git clone https://github.com/Julian-Schwabecher/lectern.git
 cd lectern
 ./install.sh
 ```
+
+A copy you build yourself can't have the [link to your iPhone and iPad](#recordings-from-your-iphone-or-ipad):
+iCloud lets in only an app signed by the developer account that owns the storage. Its switch is disabled.
 
 `install.sh` has no options. It builds the app:
 - checks for the Command Line Tools
@@ -356,7 +361,8 @@ In **Settings**:
   check the preview, then import. **Canvas** takes the school's address and an access token (Canvas: Account → Settings →
   New Access Token), lists the classes that token can see, and writes a word list per class
   from the syllabus, files and pages. A word two classes share is left out.
-  The class list can collapse. **Remove** drops a Canvas course that is not a class.
+  The class list can collapse. **Remove** drops a Canvas course that is not a class. **iPhone and iPad**
+  has one switch, off until you turn it on: [Recordings from your iPhone or iPad](#recordings-from-your-iphone-or-ipad).
 - **Recording:** the audio input, its volume, recording quality, the microphone mode, a global shortcut that starts a
   recording, whether this Mac asks to record when a class starts,
   how long after the start it asks (10 minutes by default), and **Naming scheme**
@@ -371,7 +377,7 @@ In **Settings**:
   (**Transcription**), **Claude**, **Classes**, **Set up…**, **Advanced settings…**, **Factory reset…**, and the folders. **Rerun onboarding…**
   plays the first-launch walkthrough again, like **Help → How Lectern works…**. **Factory reset…** asks first, then puts
   every setting back to how Lectern shipped. Recordings, transcripts, word lists,
-  downloaded models, and the recordings folder stay.
+  downloaded models, and the recordings folder stay. It first turns off the link to your iPhone and iPad.
 
 The menu has no status line. A message that needs seeing, such as unsaved recordings, no
 microphone access, no permission to record system audio, a failed save, a disk that is almost full,
@@ -547,6 +553,72 @@ common audio or video format works: m4a, mp3, wav, mp4, mov, and so on.
 
 Record with the [Craig bot](https://craig.chat). It gives one track per
 person, and you can drop the mixed file into the Inbox.
+
+### Recordings from your iPhone or iPad
+
+**Settings → Integrations → iPhone and iPad** has one switch, **Recordings from your iPhone or iPad**,
+off until you turn it on. While it is off, Lectern makes no call to iCloud for it at all.
+
+While it is on, a recording from your iPhone or iPad waits in your private iCloud database until this
+Mac has it. Lectern looks when it opens, when the Mac wakes, when it comes to the front, and about
+every 2 minutes, only while Lectern is open. **Check now** looks at once. It puts the recording in the
+Inbox (a one-off in its own folder there), with its class and marks, and it is transcribed like any
+other recording. When the audio is safely in the Inbox, it is deleted from iCloud. The state of the
+recording (taken, being transcribed, draft, final, or failed with the reason) and its transcript go
+back through iCloud. They are updated when the accurate pass finishes, or when the lecture is
+transcribed again or renamed. The card shows when iCloud last answered, the recording on its way, and
+how many wait in iCloud.
+
+- Turning it off removes this Mac from iCloud. Recordings that still wait stay in iCloud, and
+  transcripts already sent stay until you delete the lecture on your iPhone or iPad. Recordings this
+  Mac already has stay on it.
+- After a change of the recordings folder, new recordings go to the new folder's Inbox. The link
+  doesn't use iCloud Drive, so it doesn't matter whether that folder is in it.
+- If another Apple Account is signed in on the Mac, the link turns itself off and the card says so.
+  Turn it on again to use the new account's iCloud.
+- With two Macs that have it on, one of them takes each recording.
+- A copy you build yourself can't have it: the switch is disabled there. It takes a build that is
+  signed for it.
+
+**What is stored** in your private iCloud database:
+
+- A recording that waits for this Mac: the audio with its file name, start time and time zone,
+  length, class slot in the timetable, and marks. This Mac deletes it once it has the recording.
+- Then its state and the transcript (JSON), written by this Mac with a number that stands for this
+  Mac, until you delete the lecture on your iPhone or iPad.
+- This Mac's name and when it was last seen, written at most once a day. This Mac deletes them when
+  you turn the link off.
+
+It takes up your iCloud space, and Lectern's makers can't read it. Apple holds it as it holds
+your other iCloud data: encrypted in transit and on Apple's servers, with Apple holding the keys. If
+you use Advanced Data Protection, all that says something about you or your classes is end-to-end
+encrypted, and Apple can't read it: the audio, the transcripts, file names, start times, lengths, the
+class, marks, and this Mac's name. What stays readable is how big a recording is, how far it is, when
+that changed or a Mac was last seen, and the numbers that stand for recordings and Macs.
+
+To delete all of it, get the recordings that still wait onto this Mac first, turn the link off, then
+open **System Settings → your name → iCloud → Storage** (**Manage…**) **→ Lectern** and delete it. If
+the link is still on somewhere, that device writes its part again. Recordings that still wait are lost
+when you delete, unless your iPhone or iPad still has them.
+
+If you ever reset the encrypted data of your Apple Account, nobody can read what was there before.
+Lectern then deletes it and starts again. What is on this Mac stays.
+
+**When it does not work**, the card says **The link does not work now**, with what is wrong:
+
+- No network, or iCloud doesn't answer: Lectern tries again by itself, and nothing is lost.
+- Not signed in to iCloud on this Mac: sign in under System Settings.
+- iCloud is not allowed on this Mac, by a profile or Screen Time: lift that restriction, or ask
+  whoever manages this Mac.
+- Your iCloud storage is full: this Mac can't answer your iPhone or iPad, so it takes no new recordings
+  from iCloud either. They stay there. Free up or buy storage, and the link goes on by itself.
+- This Mac's disk is full, or the recordings folder can't be reached, on an unplugged disk, say: the
+  recordings stay in iCloud until there is room, or the folder is back.
+- iCloud isn't set up for this build of Lectern: update Lectern.
+
+If a recording doesn't arrive, check that Lectern is open and the switch is on, look whether the card
+says that one waits, click **Check now**, and check that your iPhone or iPad and this Mac use the same
+Apple Account.
 
 ### Record reminder
 
@@ -997,6 +1069,7 @@ fields:
 | `acoustics` | Peak, loudness, clipping, and rumble of the recording, as a 16 kHz WAV. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
+| `origin` | Which recording from your iPhone or iPad this is. It stays through the accurate pass, renames and redos. Omitted for any other recording |
 | `deck` | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
 | `slides` | Slide markers, when an attached deck matched. Course PDFs are matched only on the accurate pass. Omitted when there are none |
 
@@ -1029,6 +1102,13 @@ Each mark:
 | `bitrate` | AAC bitrate of the Inbox file, in bits per second |
 | `volume` | Input volume from 0 to 1 when the microphone has a volume control. `null` otherwise |
 | `silent_spans` | Stretches quieter than the silence threshold, each with `start` and `end` in seconds |
+
+`origin`:
+
+| Field | Meaning |
+|---|---|
+| `id` | The recording's UUID on the iPhone or iPad. Not the `id` of the transcript |
+| `attempt` | `1`, and one more each time the recording was sent again |
 
 Each turn:
 
@@ -1218,8 +1298,8 @@ if the draft had none. `slides` appears only when markers were found.
 `chapters` appears when the accurate pass cut a break. `marks` appears when
 a mark was made while recording. `capture` appears when the recorder wrote
 how the file was made. `deck` appears when a PDF or PowerPoint deck was
-attached to the recording. `alternate_of` appears only on the second
-recording of a lecture.
+attached to the recording. `origin` appears on a recording from your iPhone
+or iPad. `alternate_of` appears only on the second recording of a lecture.
 
 Other tools should read `status` and `ready` rather than infer them from
 `engine` or from a `.fast.json` beside the file. `asr_model` is the draft
@@ -1623,7 +1703,8 @@ macOS 26 and later.
 to how Lectern shipped: audio, hotkeys, the menu bar, the record reminder, the naming
 scheme, Set up…, Transcription, Claude, Classes, Advanced settings…, the app icon, the recommended
 models, and the integrations (Canvas, cloud clients, and Lectern's Google Calendar
-sign-in). Recordings, transcripts, word lists, downloaded models, the private runtime,
+sign-in). It first turns off the [link to your iPhone and iPad](#recordings-from-your-iphone-or-ipad),
+the same way the switch does. Recordings, transcripts, word lists, downloaded models, the private runtime,
 and the recordings folder stay. So does the 1:30 wake: turn it off in **Set up…**.
 
 **Hotkeys** (Settings → Recording) is the same kind of preference. There is no
@@ -1734,6 +1815,9 @@ To transcribe a file by hand, without moving it anywhere:
 If this Mac wakes at 1:30 for Lectern, turn that switch off in **Set up…** first. Without Lectern,
 open Terminal and run `sudo pmset repeat cancel`. It asks for your login password and removes every repeating wake.
 
+If the [link to your iPhone and iPad](#recordings-from-your-iphone-or-ipad) is on, turn it off first, in
+**Settings → Integrations**. That removes this Mac from iCloud. Otherwise this Mac's name stays there.
+
 Open Terminal, paste this, and press Return:
 
 ```sh
@@ -1743,8 +1827,9 @@ done
 osascript -e 'quit app "Lectern"' -e 'quit app "MeetingRecorder"'
 rm -rf /Applications/Lectern.app ~/Applications/Lectern.app ~/Applications/MeetingRecorder.app ~/Applications/VoiceMemoImporter.app
 ```
-Your recordings and transcripts stay where Set up… put them. These stay too; delete them if you
-want nothing left:
+Your recordings and transcripts stay where Set up… put them. What the link to your iPhone and iPad put
+in iCloud can stay too; [this says how to delete it](#recordings-from-your-iphone-or-ipad). These
+stay as well; delete them if you want nothing left:
 
 - `~/Library/Application Support/Lectern/`: the app's choices, its private Python and ffmpeg, the
   accurate pass's tools, cloud client keys, and the Canvas and Google sign-ins. A recording that was
@@ -2059,9 +2144,10 @@ first and ends up in `Processed`. `--preview-import` prints what would be paired
 Speed is about 80 s per 47-minute lecture on an M3, so 10 hours of audio takes
 roughly 20 minutes.
 
-## Not supported for now: iPhone and iPad
+## iPhone and iPad
 
-Lectern is built around one MacBook that records and transcribes. Earlier versions had two
+Lectern itself runs only on a Mac. [Recordings from your iPhone or iPad](#recordings-from-your-iphone-or-ipad)
+can come through your private iCloud, once you turn that on. Earlier versions had two
 iPhone/iPad pieces, both removed in December 2026 and kept only in the git history:
 
 - **The Voice Memos importer** (`importer/`, `VoiceMemoImporter.app`), which copied memos
