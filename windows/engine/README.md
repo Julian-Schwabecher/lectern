@@ -93,12 +93,12 @@ process ended with another code than 0 there is no usable cache: leave it out. T
 `download` also takes the draft model's id by itself: `download --draft v2`. `--fast ID` and `--accurate ID` ask or fetch for another choice than the saved one.
 
     {"gpu": {"name": "NVIDIA GeForce RTX 3060", "memory_gb": 12.0} or null,
-     "fast":     [{"id", "name", "description", "download_bytes", "ready", "fits", "why_not", "needs_tools", "selected", "recommended"}],
+     "fast":     [{"id", "name", "description", "download_bytes", "ready", "fits", "why_not", "selected", "recommended"}],
      "accurate": [the same; the first is "off"]}
 
 `fits` is false when this PC can't run it, and `why_not` says so in a sentence. On a PC without a suitable NVIDIA GPU that is so for `cohere2` and
-`cohere-nano`, unless a GPU host is set; `cohere2-cpu` runs on every PC. `needs_tools` says whether the model needs `<support>\venv`
-(`install_accurate.py`). `cohere2-cpu` does not: never install those 3.5 GB for it.
+`cohere-nano`, unless a GPU host is set; `cohere2-cpu` runs on every PC. Only a model with a
+`cuda` entry in `models.json` needs `<support>\venv` (`install_accurate.py`): never install those 3.5 GB for `cohere2-cpu`.
 
 `download --progress` prints one JSON object per line, at most two a second:
 
@@ -121,24 +121,34 @@ Never copy into the Inbox by hand what the preview paired: the pairs would lose 
 
 ## Speech and speaker labels
 
-Both run in `intel_engine.py` on the processor, below normal priority, on as many threads as it has cores, 8 at most: Cohere Nano in
-transcribe.cpp, Parakeet and the speaker labels in sherpa-onnx.
+Both run in `intel_engine.py` on the processor, below normal priority, on as many threads as it has cores, 8 at most: Cohere and
+Parakeet v2 in transcribe.cpp, Parakeet Ultra and the speaker labels in sherpa-onnx.
 Drafts are made by day. The live draft takes half of the threads, 4 at most.
 
-Measured on a Ryzen 9 5900X that was busy with other things, with 4 threads:
+Measured on a quiet Ryzen 9 5900X:
 
-| | Time for an hour of sound | Memory | Wrong words, 17 lectures from a student's seat | Wrong words, one lecture with a good microphone |
-|---|---|---|---|---|
-| Parakeet Ultra (what a PC starts with) | 3 min | 1.4 GB | 26.6% | 4.4% |
-| Parakeet v2 | 3 min | 1.4 GB | 32.8% | 3.7% |
-| Speaker labels | 1.5 min | 1.5 GB for 90 min | | |
+| | An hour of sound, 4 threads | 8 threads | Memory | Download | Wrong words |
+|---|---|---|---|---|---|
+| Cohere Nano (what a PC starts with) | 3 min | 2 min | 1.0 GB | 528 MB | 12.2% |
+| Parakeet Ultra | 2.3 min | 1.6 min | 1.4 GB | 672 MB | 16.0% |
+| Parakeet v2 | 3.6 min | 2.1 min | 1.5 GB | 730 MB | 17.3% |
+| Cohere 2.0, by night | 11.3 min | 6.9 min | 2.9 GB | 2.35 GB | 9.3% |
+| Speaker labels | 1.5 min | | 1.5 GB for 90 min | 33 MB | |
 
-Cohere Transcribe Nano, the Mac's draft model, does not work in sherpa-onnx 2.0.4 and gives no word times there.
+Wrong words are counted as in the guide's [Accuracy](../../docs/guide/sections/accuracy.md): 17 lectures recorded from a student's seat, with the same
+reference and the same stretches left out. The Mac's draft gets 12.3% there. All but Ultra were counted with the same files on a graphics card, which is quicker.
+
+Parakeet v2 was in sherpa-onnx first, as `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8`, and got 24.1%, mostly by leaving words out. Ultra loses nothing
+there. Cohere Nano does not work in sherpa-onnx 2.0.4. In plain onnxruntime it takes 2.5 min and in torch on the processor 6.4 min for an hour, on 4 threads;
+both need far more on the disk.
 
 ## The accurate pass
 
-On this PC it needs an NVIDIA card from 2018 or later (GTX 16, RTX 20 and up), driver 580 or later, and 4 GB of its memory for Cohere Nano or 8 GB for
-Cohere 2.0. `choices` works that out. Peaks on an RTX 3090: 1.6 GB and 4.9 GB. Without such a card the choice is `off`, unless there is a GPU host.
+`cohere2-cpu` runs in `accurate_worker.py` in Lectern's own Python, with `ACCURATE_BACKEND=cpu`, and needs only its model. Five hours of lectures take it
+about an hour on 4 threads. It is recommended wherever Cohere 2.0 has no card to run on.
+
+The other two need an NVIDIA card from 2018 or later (GTX 16, RTX 20 and up), driver 580 or later, and 4 GB of its memory for Cohere Nano or 8 GB for
+Cohere 2.0. `choices` works that out. Peaks on an RTX 3090: 1.6 GB and 4.9 GB. Without such a card they become `off`, unless there is a GPU host.
 
 1. `install_accurate.py` makes `<support>\venv` from `accurate-cuda.txt`, in which every package has its hash.
 2. `models.py download --overnight --progress` fetches the model into `Models\hub`. The two can run at the same time.
@@ -149,8 +159,8 @@ Until both are there a nightly pass says so in the log and ends. It fetches a mi
 
 ## Installing
 
-The private Python (3.12, x64) has `sherpa_onnx`, `sherpa_onnx_core` and `numpy` in it, and `pypdf` for slides in a PDF: without that a PDF is kept and
-gets no slide markers. `windows/setup/build.py` puts them there with their hashes.
+The private Python (3.12, x64) has `sherpa_onnx`, `sherpa_onnx_core`, `transcribe_cpp`, `transcribe_cpp_native` and `numpy` in it, and `pypdf` for slides in a PDF: without that a PDF is kept and
+gets no slide markers. `windows/setup/build.py` puts them there with their hashes. `ggml-vulkan.dll` stays out: it needs a DLL that not every Windows has.
 
 ## Testing
 

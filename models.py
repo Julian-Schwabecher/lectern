@@ -907,6 +907,12 @@ ONNX_FILES["cohere-transcribe-2.0-nano"] = {
         "handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf",
         527_797_280, "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89"),
 }
+if osdep.WINDOWS:   # of the same lectures the ONNX file above got 24.1% of the words wrong, and this one 17.3%
+    ONNX_FILES["parakeet-tdt-0.6b-v2"] = {
+        "parakeet-tdt-0.6b-v2-Q8_0.gguf": (
+            "handy-computer/parakeet-tdt-0.6b-v2-gguf/resolve/58239cf6d0ecb0af921e7936c1e5e0a8dba91dbb/parakeet-tdt-0.6b-v2-Q8_0.gguf",
+            729_574_912, "f0d0e99cebb6d3b83f1f7069b82b5d3c2e39a54545b0da039cb4bafd9c4e5caa"),
+    }
 # The accurate models as Windows fetches them: repository -> (its state, {file: (size, SHA-256)}). huggingface_hub needs symbolic links
 # there, which Windows gives to administrators only, and would keep every file twice.
 _COHERE_SMALL = {
@@ -1371,7 +1377,6 @@ def choices(host: str | None = None) -> dict:
             ready = fast_ready(spec["id"]) if kind == "fast" else spec["id"] == "off" or accurate_ready(spec["id"], "")
             out[kind].append({"id": spec["id"], "name": "Off" if spec["id"] == "off" else spec["name"], "description": spec["blurb"],
                               "download_bytes": spec.get("disk_mb", 0) * 1_000_000, "ready": ready, "fits": not why, "why_not": why,
-                              "needs_tools": kind == "accurate" and local_backend(spec["id"]) == "cuda" and spec["id"] != "off",
                               "selected": spec["id"] == now, "recommended": spec["id"] == best[kind]})
     return out
 

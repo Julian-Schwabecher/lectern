@@ -208,16 +208,16 @@
         "ram_gb": 1.5,
         "disk_mb": 672,
         "for": "Windows",
-        "blurb": "English and 24 other European languages. Less exact than Cohere Nano where the microphone is far away."
+        "blurb": "English and 24 other European languages. On the same 17 lectures it got 16.0% of the words wrong."
       },
       {
         "id": "v2",
         "menu": "Parakeet v2, English only",
         "name": "Parakeet v2",
         "ram_gb": 1.5,
-        "disk_mb": 662,
+        "disk_mb": 730,
         "for": "Windows",
-        "blurb": "English only. Less exact than Cohere Nano where the microphone is far away."
+        "blurb": "English only. On the same 17 lectures it got 17.3% of the words wrong."
       }
     ],
     "accurate": [
@@ -250,7 +250,7 @@
         "vram_gb": 0,
         "for": "a PC without an NVIDIA card",
         "cpu": "handy-computer/cohere-transcribe-2.0-gguf",
-        "blurb": "The model of the standard choice without a graphics card, and just as exact. An hour of lecture keeps the processor busy for 12 minutes or more, at night. On 17 real lectures it got 9.2% of the words wrong."
+        "blurb": "The model of the standard choice without a graphics card, and just as exact. An hour of lecture keeps the processor busy for about 12 minutes on four cores, at night. On 17 real lectures it got 9.3% of the words wrong."
       },
       {
         "id": "cohere-nano",

@@ -5,7 +5,7 @@
     python windows/engine/test.py --list
 
 Run it with the Python that Lectern installs (sherpa_onnx, transcribe_cpp and numpy in it), and with ffmpeg and ffprobe on the PATH.
-The models, 3.6 GB, are fetched once into LECTERN_TEST_MODELS, or .cache\\lectern-test-models in the home folder. Everything else happens in a
+The models, 4.3 GB, are fetched once into LECTERN_TEST_MODELS, or .cache\\lectern-test-models in the home folder. Everything else happens in a
 temporary folder, with an é and a ü in its name. Nothing goes to Claude, and nothing of an installed Lectern is touched.
 """
 from __future__ import annotations
@@ -289,11 +289,10 @@ def what_a_pc_is_offered():
         return json.loads(box.run("choices", "--json", script="models.py", env={"LECTERN_GPU": gpu}))
     without = ask("none")
     same(without["gpu"], None, "no card")
-    same([(c["id"], c["fits"], c["needs_tools"]) for c in without["accurate"]],
-         [("off", True, False), ("cohere2", False, True), ("cohere2-cpu", True, False), ("cohere-nano", False, True)], "without a card")
+    same([(c["id"], c["fits"]) for c in without["accurate"]], [("off", True), ("cohere2", False), ("cohere2-cpu", True), ("cohere-nano", False)], "without a card")
     same([c["id"] for c in without["accurate"] if c["recommended"]], ["cohere2-cpu"], "the best without a card")
     same([c["id"] for c in without["accurate"] if c["selected"]], ["off"], "chosen without a card")
-    same([(c["id"], c["selected"], c["ready"]) for c in without["fast"]], [("cohere-nano", True, True), ("ultra", False, True), ("v2", False, False)], "drafts")
+    same([(c["id"], c["selected"], c["ready"]) for c in without["fast"]], [("cohere-nano", True, True), ("ultra", False, True), ("v2", False, True)], "drafts")
     small, big = ask("NVIDIA GeForce RTX 3050,4096,591.44,8.6"), ask("NVIDIA GeForce RTX 3060,12288,591.44,8.6")
     same([c["id"] for c in small["accurate"] if c["recommended"]], ["cohere2-cpu"], "for 4 GB")
     same([c["id"] for c in big["accurate"] if c["recommended"]], ["cohere2"], "for 12 GB")
@@ -369,15 +368,16 @@ def a_recording_becomes_a_transcript():
 
 
 @case()
-def the_other_draft_model():
-    "Parakeet, which runs in sherpa-onnx, writes a transcript too."
-    box = Box("parakeet")
-    (box.support / "models.json").write_text(json.dumps({"fast": "ultra"}))
-    box.drop("2026-11-04 14.10 Heat.m4a")
-    said = box.run()
-    data = box.json(box.lectures()[0])
-    same((data["engine"], data["asr_model"]), ("parakeet", "ultra"), said)
-    true(wrong(text_of(data), SAYS) < 0.12, f"the words: {text_of(data)}")
+def the_other_draft_models():
+    "Parakeet Ultra, which runs in sherpa-onnx, and v2 write a transcript too."
+    for model in ("ultra", "v2"):
+        box = Box(f"parakeet {model}")
+        (box.support / "models.json").write_text(json.dumps({"fast": model}))
+        box.drop("2026-11-04 14.10 Heat.m4a")
+        said = box.run()
+        data = box.json(box.lectures()[0])
+        same((data["engine"], data["asr_model"]), ("parakeet", model), said)
+        true(wrong(text_of(data), SAYS) < 0.12, f"the words of {model}: {text_of(data)}")
 
 
 @case()
@@ -744,7 +744,7 @@ def main() -> int:
     began = time.monotonic()
     MODELS.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "FLUIDAUDIO_MODELS": str(MODELS), "PYTHONUTF8": "1", "LECTERN_SUPPORT": str(MODELS), "LECTERN_GPU": "none"}
-    for model in (["ultra"], ["cohere-nano", "--accurate", "cohere2-cpu"]):
+    for model in (["ultra"], ["v2"], ["cohere-nano", "--accurate", "cohere2-cpu"]):
         subprocess.run([sys.executable, str(ROOT / "models.py"), "download", *model, *(["--draft"] if len(model) == 1 else [])], env=env, check=True)
     print(f"models after {time.monotonic() - began:.0f} s", flush=True)
     results: list[tuple[str, str]] = []
@@ -755,6 +755,7 @@ def main() -> int:
         if importlib.util.find_spec("transcribe_cpp") is None:   # an installer from before it had this package
             subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check", "--require-hashes", "--no-deps",
                             "-r", str(HERE / "speech.txt"), "--target", str(TMP / "packages")], check=True)
+            (TMP / "packages/transcribe_cpp_native/_native/ggml-vulkan.dll").unlink()   # the installer leaves it out too
             os.environ["PYTHONPATH"] = str(TMP / "packages")
         make_clips()
 
