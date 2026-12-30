@@ -4,13 +4,14 @@
     python windows/engine/test.py held disk      only the cases with one of these words in their name
     python windows/engine/test.py --list
 
-Run it with the Python that Lectern installs (sherpa_onnx and numpy in it), and with ffmpeg and ffprobe on the PATH. The models,
-670 MB, are fetched once into LECTERN_TEST_MODELS, or .cache\\lectern-test-models in the home folder. Everything else happens in a
+Run it with the Python that Lectern installs (sherpa_onnx, transcribe_cpp and numpy in it), and with ffmpeg and ffprobe on the PATH.
+The models, 4.3 GB, are fetched once into LECTERN_TEST_MODELS, or .cache\\lectern-test-models in the home folder. Everything else happens in a
 temporary folder, with an é and a ü in its name. Nothing goes to Claude, and nothing of an installed Lectern is touched.
 """
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import json
 import os
 import re
@@ -288,11 +289,12 @@ def what_a_pc_is_offered():
         return json.loads(box.run("choices", "--json", script="models.py", env={"LECTERN_GPU": gpu}))
     without = ask("none")
     same(without["gpu"], None, "no card")
-    same([(c["id"], c["fits"]) for c in without["accurate"]], [("off", True), ("cohere2", False), ("cohere-nano", False)], "without a card")
+    same([(c["id"], c["fits"]) for c in without["accurate"]], [("off", True), ("cohere2", False), ("cohere2-cpu", True), ("cohere-nano", False)], "without a card")
+    same([c["id"] for c in without["accurate"] if c["recommended"]], ["cohere2-cpu"], "the best without a card")
     same([c["id"] for c in without["accurate"] if c["selected"]], ["off"], "chosen without a card")
-    same([(c["id"], c["selected"], c["ready"]) for c in without["fast"]], [("ultra", True, True), ("v2", False, False)], "drafts")
+    same([(c["id"], c["selected"], c["ready"]) for c in without["fast"]], [("cohere-nano", True, True), ("ultra", False, True), ("v2", False, True)], "drafts")
     small, big = ask("NVIDIA GeForce RTX 3050,4096,591.44,8.6"), ask("NVIDIA GeForce RTX 3060,12288,591.44,8.6")
-    same([c["id"] for c in small["accurate"] if c["recommended"]], ["cohere-nano"], "for 4 GB")
+    same([c["id"] for c in small["accurate"] if c["recommended"]], ["cohere2-cpu"], "for 4 GB")
     same([c["id"] for c in big["accurate"] if c["recommended"]], ["cohere2"], "for 12 GB")
     true("has 4 GB" in small["accurate"][1]["why_not"], small["accurate"][1]["why_not"])
     same(json.loads(box.run("status", "--json", script="models.py"))["missing"], [], "missing models")
@@ -326,7 +328,7 @@ except tm.ModelUnavailable as e:
     same(said.split("\n"), ["True False", "True False False"], "half a file, and a damaged one")
     proc = box.start("download", "--draft", "--progress", script="models.py", stderr=subprocess.DEVNULL)
     first = [json.loads(proc.stdout.readline()) for _ in range(2)]
-    true(all(line["total"] > 600_000_000 and 0 <= line["done"] <= line["total"] and line["what"] for line in first), f"progress: {first}")
+    true(all(line["total"] > 500_000_000 and 0 <= line["done"] <= line["total"] and line["what"] for line in first), f"progress: {first}")
     proc.kill()
     proc.wait()
 
@@ -363,6 +365,19 @@ def a_recording_becomes_a_transcript():
     same([box.json(n)["title"] for n in notices], ["Meeting transcribed"], "notices")
     same([p.name for p in box.temp.iterdir()], [], "left in the temporary folder")
     true("this Mac" not in said and " Mac " not in said, f"the log speaks of a PC: {said}")
+
+
+@case()
+def the_other_draft_models():
+    "Parakeet Ultra, which runs in sherpa-onnx, and v2 write a transcript too."
+    for model in ("ultra", "v2"):
+        box = Box(f"parakeet {model}")
+        (box.support / "models.json").write_text(json.dumps({"fast": model}))
+        box.drop("2026-11-04 14.10 Heat.m4a")
+        said = box.run()
+        data = box.json(box.lectures()[0])
+        same((data["engine"], data["asr_model"]), ("parakeet", model), said)
+        true(wrong(text_of(data), SAYS) < 0.12, f"the words of {model}: {text_of(data)}")
 
 
 @case()
@@ -548,7 +563,7 @@ def by_night_without_a_card():
     "Without a graphics card the accurate pass is off, and says so once, without complaint. A GPU host is asked over ssh."
     box = Box("night")
     box.drop("2026-11-04 14.10 Heat.m4a", "short.m4a")
-    (box.support / "models.json").write_text(json.dumps({"fast": "ultra", "accurate": "cohere2"}))
+    (box.support / "models.json").write_text(json.dumps({"fast": "cohere-nano", "accurate": "cohere2"}))
     box.run()
     said = box.run("--nightly", "--force")
     true("accurate pass is off" in said and "FAILED" not in said, said)
@@ -558,12 +573,29 @@ def by_night_without_a_card():
     same(len(box.lectures()), 1, "the draft stands")
 
 
+@case(alone=True)
+def by_night_on_the_processor():
+    "Without a card and without a venv, Cohere 2.0 reads the lecture again on the processor, and its words have their times."
+    box = Box("processor")
+    box.drop("2026-11-04 14.10 Heat.m4a", "two.m4a")
+    (box.support / "models.json").write_text(json.dumps({"fast": "cohere-nano", "accurate": "cohere2-cpu"}))
+    box.env["ONNX_THREADS"] = str(osdep.real_cores())
+    box.run()
+    said = box.run("--nightly", "--force")
+    data = box.json(box.lectures()[0])
+    true("upgraded 1 transcript" in said, said)
+    same((data["engine"], data["accurate_model"]), ("cohere-asr", "cohere2-cpu"), "who wrote it")
+    true(wrong(text_of(data), f"{SAYS} {REPLY}") < 0.08, f"the words: {text_of(data)}")
+    same([t["words_from"] for t in data["turns"] if t.get("words_from") != "accurate"], [], "whose times the words have")
+    true(box.lectures()[0].with_name(f"{box.lectures()[0].stem}.fast.json").exists(), "the draft is kept")
+
+
 @case()
 def by_night_on_a_card():
     "With a card, the tools and the model, the worker is started as it should be, and its words replace the draft."
     box = Box("card", LECTERN_GPU="NVIDIA GeForce RTX 3060,12288,591.44,8.6")
     box.drop("2026-11-04 14.10 Heat.m4a", "short.m4a")
-    (box.support / "models.json").write_text(json.dumps({"fast": "ultra", "accurate": "cohere-nano"}))
+    (box.support / "models.json").write_text(json.dumps({"fast": "cohere-nano", "accurate": "cohere-nano"}))
     engine = box.root / "engine"
     engine.mkdir()
     for file in [*ROOT.glob("*.py"), ROOT / "models.json"]:
@@ -584,7 +616,7 @@ print("1 pieces of up to 30 s; 0 failed", file=sys.stderr)
     os.rmdir(box.support / "Models")   # the junction, not what it leads to
     hub = box.support / "Models"
     hub.mkdir()
-    for folder in ("parakeet-ultra", SPEAKERS):
+    for folder in ("cohere-transcribe-2.0-nano", SPEAKERS):
         subprocess.run(["cmd", "/c", "mklink", "/J", str(hub / folder), str(MODELS / folder)], check=True, capture_output=True)
     box.python("""
 import models
@@ -712,13 +744,19 @@ def main() -> int:
     began = time.monotonic()
     MODELS.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "FLUIDAUDIO_MODELS": str(MODELS), "PYTHONUTF8": "1", "LECTERN_SUPPORT": str(MODELS), "LECTERN_GPU": "none"}
-    subprocess.run([sys.executable, str(ROOT / "models.py"), "download", "ultra", "--draft"], env=env, check=True)
+    for model in (["ultra"], ["v2"], ["cohere-nano", "--accurate", "cohere2-cpu"]):
+        subprocess.run([sys.executable, str(ROOT / "models.py"), "download", *model, *(["--draft"] if len(model) == 1 else [])], env=env, check=True)
     print(f"models after {time.monotonic() - began:.0f} s", flush=True)
     results: list[tuple[str, str]] = []
     with tempfile.TemporaryDirectory(prefix="lectern-engine-", ignore_cleanup_errors=True) as tmp:
         TMP = Path(tmp).resolve()
         CLIPS = TMP / "clips"
         CLIPS.mkdir()
+        if importlib.util.find_spec("transcribe_cpp") is None:   # an installer from before it had this package
+            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check", "--require-hashes", "--no-deps",
+                            "-r", str(HERE / "speech.txt"), "--target", str(TMP / "packages")], check=True)
+            (TMP / "packages/transcribe_cpp_native/_native/ggml-vulkan.dll").unlink()   # the installer leaves it out too
+            os.environ["PYTHONPATH"] = str(TMP / "packages")
         make_clips()
 
         def one(work) -> None:

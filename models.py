@@ -149,9 +149,11 @@ def activate(host: str = "") -> None:
             warnings.append(warn)
 
 
-def local_backend() -> str:
-    """What runs the accurate pass on this machine itself."""
-    return "cuda" if osdep.WINDOWS else "mlx"
+def local_backend(accurate: str | None = None) -> str:
+    """What runs the accurate pass on this machine itself: the chosen model, or this one."""
+    if not osdep.WINDOWS:
+        return "mlx"
+    return "cpu" if (_table("accurate").get(accurate or accurate_id or "") or {}).get("cpu") else "cuda"
 
 
 def gpu_too_small(model_id: str) -> str:
@@ -224,7 +226,7 @@ def accurate_repo(backend: str) -> str | None:
         return None
     if accurate_id:
         spec = _table("accurate").get(accurate_id) or {}
-        return _repo(spec, "cuda" if backend == "cuda" else "mlx")
+        return _repo(spec, backend if backend in ("cuda", "cpu") else "mlx")
     env = os.environ.get("ACCURATE_MODEL")
     if env and SAFE_REPO.fullmatch(env):
         return env
@@ -276,6 +278,7 @@ HF_PREFIXES = (
     "mlx-community/Qwen3-0.6B",
     "Qwen/Qwen3-0.6B",
     "beshkenadze/cohere-transcribe",
+    "handy-computer/cohere-transcribe",
 )
 
 
@@ -424,7 +427,7 @@ def _choice_ids(fast: str | None, accurate: str | None, host: str = "") -> tuple
         env_acc = os.environ.get("ACCURATE_MODEL")
         if env_acc:
             for spec in (cat.get("accurate") or []):
-                if env_acc in (spec.get("mlx"), spec.get("cuda"), spec.get("id")):
+                if env_acc in (spec.get("mlx"), spec.get("cuda"), spec.get("cpu"), spec.get("id")):
                     acc = spec["id"]
                     break
         acc = acc or cat.get("default_accurate") or "cohere2"
@@ -443,7 +446,7 @@ def _accurate_repos_in_use(accurate: str, host: str) -> set[str]:
         return set()
     spec = _table("accurate").get(accurate) or {}
     repos = set()
-    for key in ("mlx", "cuda"):
+    for key in ("mlx", "cuda", "cpu"):
         repo = spec.get(key)
         if repo:
             repos.add(repo)
@@ -500,7 +503,7 @@ def inventory(fast: str | None = None, accurate: str | None = None,
 
     catalog_repos: dict[str, str] = {}
     for spec in cat.get("accurate") or []:
-        for key in ("mlx", "cuda"):
+        for key in ("mlx", "cuda", "cpu"):
             repo = spec.get(key)
             if repo:
                 catalog_repos[repo] = spec.get("name") or repo
@@ -647,13 +650,13 @@ def check_windows() -> None:
     for spec in _table("accurate").values():
         if spec["id"] == "off":
             continue
-        size = sum(size for size, _ in HUB_FILES[spec["cuda"]][1].values()) / 1e6
+        size = sum(size for size, _ in HUB_FILES[spec.get("cuda") or spec["cpu"]][1].values()) / 1e6
         assert abs(spec["disk_mb"] - size) < 2, f"{spec['id']} is {size:.0f} MB"
     told = {name: os.environ.pop(name, None) for name in ("LECTERN_GPU", "MODEL_ACCURATE", "ACCURATE_HOST", "MODEL_CONFIG", "SETUP_FILE")}
     try:
         with tempfile.TemporaryDirectory() as tmp:
             os.environ["MODEL_CONFIG"], os.environ["SETUP_FILE"] = str(Path(tmp) / "models.json"), str(Path(tmp) / "setup.json")
-            for gpu, want, runs in (("none", "cohere2", "off"), ("GeForce RTX 3060,12288,591.44,8.6", "cohere2", "cohere2"),
+            for gpu, want, runs in (("none", "cohere2", "off"), ("none", "cohere2-cpu", "cohere2-cpu"), ("GeForce RTX 3060,12288,591.44,8.6", "cohere2", "cohere2"),
                                     ("GeForce RTX 4060,8188,591.44,8.9", "cohere2", "cohere2"), ("GeForce RTX 3050,4096,591.44,8.6", "cohere2", "off"),
                                     ("GeForce RTX 3050,4096,591.44,8.6", "cohere-nano", "cohere-nano"), ("GeForce GTX 1080,8192,580.88,6.1", "cohere-nano", "off"),
                                     ("GeForce RTX 3060,12288,561.09,8.6", "cohere2", "off")):
@@ -662,6 +665,10 @@ def check_windows() -> None:
                 activate()
                 assert (fast_id, accurate_id) == (load_catalog()["default_fast"], runs), (gpu, want, fast_id, accurate_id, warnings)
                 assert _choice_ids(None, None)[1] == runs
+                assert runs == "off" or accurate_repo(local_backend()) in HUB_FILES, runs
+            for gpu, best in (("none", "cohere2-cpu"), ("GeForce RTX 3050,4096,591.44,8.6", "cohere2-cpu"), ("GeForce RTX 4060,8188,591.44,8.9", "cohere2")):
+                os.environ["LECTERN_GPU"] = gpu
+                assert recommended_accurate() == best, (gpu, recommended_accurate())
             os.environ.update(LECTERN_GPU="none", ACCURATE_HOST="me@gpu")
             Path(os.environ["MODEL_CONFIG"]).write_text(json.dumps({"accurate": "cohere2"}))
             activate()
@@ -863,7 +870,7 @@ COHERE_NEEDED = (
 )
 
 
-# What intel_engine.py reads: folder -> {file: (where it is on Hugging Face, its size, its SHA-256)}. Each address names one
+# What intel_engine.py reads, .onnx or .gguf: folder -> {file: (where it is on Hugging Face, its size, its SHA-256)}. Each address names one
 # state of its repository, so what arrives is what was tested.
 _PARAKEET = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/c71fb9dd741f3f98f5149db796c59affd29341f3/"
 ONNX_FILES = {
@@ -893,6 +900,18 @@ ONNX_FILES["parakeet-ultra"] = {
     "joiner.int8.onnx": (_ULTRA + "joiner.int8.onnx", 6_355_277, "8a71aaccfdba3d451775507a889afd2257d2e754463fd81095a8c8f290f924c2"),
     "tokens.txt": (_ULTRA + "tokens.txt", 93_939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
 }
+# For transcribe.cpp, which intel_engine.py uses for a .gguf.
+ONNX_FILES["cohere-transcribe-2.0-nano"] = {
+    "cohere-transcribe-2.0-nano-Q8_0.gguf": (
+        "handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf",
+        527_797_280, "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89"),
+}
+if osdep.WINDOWS:   # of the same lectures the ONNX file above got 24.1% of the words wrong, and this one 17.3%
+    ONNX_FILES["parakeet-tdt-0.6b-v2"] = {
+        "parakeet-tdt-0.6b-v2-Q8_0.gguf": (
+            "handy-computer/parakeet-tdt-0.6b-v2-gguf/resolve/58239cf6d0ecb0af921e7936c1e5e0a8dba91dbb/parakeet-tdt-0.6b-v2-Q8_0.gguf",
+            729_574_912, "f0d0e99cebb6d3b83f1f7069b82b5d3c2e39a54545b0da039cb4bafd9c4e5caa"),
+    }
 # The accurate models as Windows fetches them: repository -> (its state, {file: (size, SHA-256)}). huggingface_hub needs symbolic links
 # there, which Windows gives to administrators only, and would keep every file twice.
 _COHERE_SMALL = {
@@ -906,6 +925,8 @@ _COHERE_SMALL = {
     "tokenizer_config.json": (4_238, "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3"),
 }
 HUB_FILES = {
+    "handy-computer/cohere-transcribe-2.0-gguf": ("c5ee570b152bafdede71a08da15a10526d889209", {
+        "cohere-transcribe-2.0-Q8_0.gguf": (2_352_361_856, "5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca")}),
     "CohereLabs/cohere-transcribe-2.0": ("e7a14c47621a0b2f905fe22e42f601ac0e218201", {
         **_COHERE_SMALL, "config.json": (1_938, "ef82fbeab78cb16d616784ca68a0b718c1fefde75bb22de1703fb7a9fa006a68"),
         "model.safetensors": (4_294_823_566, "fa297096a0ca09110b7d21c89a8987ed5e8bfbd377809221dd45f0da11319e30")}),
@@ -1038,7 +1059,7 @@ def _drop_unfinished(keep: str | None) -> None:
     """Delete what stopped downloads of the accurate models left, up to 4 GB each. The chosen model's
     own *.part stays, because that download is continued."""
     for spec in _table("accurate").values():
-        repo = spec.get(local_backend())
+        repo = spec.get(local_backend(spec["id"]))
         if not repo:
             continue
         for path in (hf_repo_dir(repo) / ("snapshots" if osdep.WINDOWS else "blobs")).glob("*/*" if osdep.WINDOWS else "*"):
@@ -1134,7 +1155,7 @@ def accurate_mlx_repo(accurate: str) -> str | None:
     if accurate == "off":
         return None
     spec = _table("accurate").get(accurate) or {}
-    return _repo(spec, local_backend())
+    return _repo(spec, local_backend(accurate))
 
 
 def hf_snapshot_complete(repo: str) -> bool:

@@ -1263,7 +1263,7 @@ def transcribe_onnx(wav: Path, vocab: Path | None = None) -> list[Word]:
                 words, done = listen(start, end), done + 1
                 job_detail(f"{done} of {parts}")
                 return words
-            words = hear(counted, 0.0, length)
+            words = listen_again(hear(counted, 0.0, length), listen, 0.0, length)
     finally:
         session.close()
     if vocab:
@@ -4129,7 +4129,7 @@ def accurate_id_for_run(model: str | None) -> str:
         return accurate_choice_id()
     import models
     for spec in (models.load_catalog() or {}).get("accurate") or []:
-        if model in (spec.get("id"), spec.get("mlx"), spec.get("cuda")):
+        if model in (spec.get("id"), spec.get("mlx"), spec.get("cuda"), spec.get("cpu")):
             return spec["id"]
     return model
 
@@ -4943,7 +4943,11 @@ def venv_ready() -> bool:
 
 
 def overnight_tools_ready() -> bool:
-    """The venv has the overnight pass's tools too. Download beside Lecture naming makes one without them."""
+    """The venv has the overnight pass's tools too. Download beside Lecture naming makes one without them. On a PC whose
+    processor does that pass they are in Lectern's own Python."""
+    import models
+    if models.local_backend() == "cpu":
+        return importlib.util.find_spec("transcribe_cpp") is not None
     return venv_ready() and osdep.site_packages(VENV_PYTHON.parent.parent, "transformers" if osdep.WINDOWS else "mlx_audio")
 
 
@@ -6300,8 +6304,12 @@ def upgrade(j: Path, audio: Path) -> Path:
             os.environ["ACCURATE_MODEL"] = repo
         # Everything of the model is here already, so the worker asks nobody. Not for faster kernels either, which would be
         # programs from the internet, and without which transformers does not start when it may not fetch them.
+        python = VENV_PYTHON
         if osdep.WINDOWS:
-            os.environ.update(ACCURATE_BACKEND="cuda", HF_HUB_OFFLINE="1", USE_HUB_KERNELS="NO")
+            os.environ.update(ACCURATE_BACKEND=models.local_backend(), HF_HUB_OFFLINE="1", USE_HUB_KERNELS="NO")
+            if models.local_backend() == "cpu":
+                python = sys.executable
+                os.environ["ONNX_THREADS"] = str(onnx_threads())
             if repo in models.HUB_FILES:
                 os.environ["ACCURATE_FOLDER"] = str(models.hub_snapshot(repo))
         log(f"accurate pass: {j.stem} ({repo or 'default model'}, "
@@ -6311,7 +6319,7 @@ def upgrade(j: Path, audio: Path) -> Path:
             tmp = Path(tmp)
             duration = prepare(j, audio, tmp)
             job_stage("rereading")
-            told = run([VENV_PYTHON, HERE / "accurate_worker.py", tmp / "audio.wav", tmp / "segments.json",
+            told = run([python, HERE / "accurate_worker.py", tmp / "audio.wav", tmp / "segments.json",
                         tmp / "acc.json"], timeout=WORKER_TIMEOUT or max(3600, 3 * duration)).stderr
             told = [line for line in told.splitlines() if re.match(r"\d+ (pieces|sentences)\b", line)]
             if told:
