@@ -317,7 +317,7 @@ _DOWNLOAD_ERROR = re.compile(
 
 def log(msg: str) -> None:
     with contextlib.suppress(OSError):  # the app that started this run was quit, or the disk is full: the work goes on
-        print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}", flush=True)
+        print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {osdep.said_here(msg)}", flush=True)
 
 
 def notify(title: str, body: str) -> None:
@@ -1175,8 +1175,7 @@ def onnx_threads() -> int:
     """One for each real core. A second one on the same core only gets in its way."""
     if os.environ.get("ONNX_THREADS"):
         return max(1, int(os.environ["ONNX_THREADS"]))
-    said = subprocess.run(["sysctl", "-n", "hw.physicalcpu"], capture_output=True, text=True).stdout.strip()
-    return min(8, int(said)) if said.isdigit() and int(said) else max(1, (os.cpu_count() or 2) // 2)
+    return min(8, osdep.real_cores() or max(1, (os.cpu_count() or 2) // 2))
 
 
 def onnx_folder(name: str) -> Path:
@@ -1425,8 +1424,59 @@ def same_length(audio: Path, seconds: float | None) -> bool:
     return not seconds or abs(decoded_duration(audio) - seconds) < 2
 
 
+@dataclass
+class WavSound:
+    """Where the samples of a WAV are and what they are, whatever its header says about their number: Lectern for Windows
+    records one, and the header of a file that still grows, or that was cut off, is behind."""
+    begin: int
+    rate: int
+    channels: int
+    kind: str      # as ffmpeg calls it
+    frame: int     # bytes of one moment, all channels
+    said: int      # bytes of sound by the header
+    there: int     # and in the file
+
+    @property
+    def seconds(self) -> float:
+        return self.there // self.frame / self.rate
+
+
+def wav_sound(path: Path) -> WavSound | None:
+    """None for what is not a WAV, or one in a format nobody records in."""
+    try:
+        with open(path, "rb") as f:
+            size, form = os.fstat(f.fileno()).st_size, None
+            head = f.read(12)
+            if head[:4] != b"RIFF" or head[8:] != b"WAVE":
+                return None
+            while len(chunk := f.read(8)) == 8:
+                name, length = chunk[:4], int.from_bytes(chunk[4:], "little")
+                if name == b"data":
+                    if not form:
+                        return None
+                    tag, channels, rate, _, frame, bits = form
+                    kind = {(1, 16): "s16le", (1, 24): "s24le", (1, 32): "s32le", (3, 32): "f32le"}.get((tag, bits))
+                    if not kind or not rate or not channels or frame != channels * bits // 8:
+                        return None
+                    return WavSound(f.tell(), rate, channels, kind, frame, length, max(0, size - f.tell()))
+                if name == b"fmt ":
+                    raw = f.read(length)
+                    form = list(struct.unpack("<HHIIHH", raw[:16]))
+                    if form[0] == 0xFFFE:   # WAVE_FORMAT_EXTENSIBLE: the real one is further on
+                        form[0] = int.from_bytes(raw[24:26], "little")
+                    f.seek(length & 1, os.SEEK_CUR)
+                else:
+                    f.seek(length + (length & 1), os.SEEK_CUR)
+    except (OSError, struct.error):
+        pass
+    return None
+
+
 def audio_duration(path: Path) -> float:
     """Seconds of audio. A growing CAF header can lag, so also trust the file size."""
+    sound = wav_sound(path)
+    if sound:
+        return sound.seconds
     probed = probed_duration(path)
     size = path.stat().st_size if path.exists() else 0
     estimated = max(0.0, (size - 4096) / 96000.0)  # 48 kHz mono s16, CAF header
@@ -1435,7 +1485,10 @@ def audio_duration(path: Path) -> float:
 
 def most_seconds(path: Path) -> float | None:
     """The most seconds a recording can hold by its size, without starting ffprobe: never less than
-    audio_duration(). Only for the CAF that Lectern records, None for any other file."""
+    audio_duration(). Only for the CAF or WAV that Lectern records, None for any other file."""
+    sound = wav_sound(path)
+    if sound:
+        return sound.seconds
     try:
         with open(path, "rb") as f:
             head, size = f.read(52), os.fstat(f.fileno()).st_size
@@ -1455,7 +1508,8 @@ def extract_wav(src: Path, dest: Path, start: float, end: float) -> float:
     stretch: reading the recording from 0:00 would cost more the longer the lecture runs."""
     try:
         with wave.open(str(src), "rb") as r:
-            if (r.getnchannels(), r.getsampwidth(), r.getframerate()) == (1, 2, 16000):
+            if (r.getnchannels(), r.getsampwidth(), r.getframerate()) == (1, 2, 16000) and (
+                    not osdep.WINDOWS or (sound := wav_sound(src)) and sound.said <= sound.there):
                 r.setpos(min(r.getnframes(), round(start * 16000)))
                 samples = r.readframes(round((end - start) * 16000))
                 with wave.open(str(dest), "wb") as w:
@@ -1464,6 +1518,18 @@ def extract_wav(src: Path, dest: Path, start: float, end: float) -> float:
                 return len(samples) / 32000
     except (wave.Error, EOFError):
         pass
+    sound = wav_sound(src)
+    if sound and sound.said != sound.there:   # ffmpeg would believe the header, and stop before the end or find nothing
+        with open(src, "rb") as f:
+            f.seek(sound.begin + round(start * sound.rate) * sound.frame)
+            samples = f.read(round((end - start) * sound.rate) * sound.frame)
+        proc = subprocess.run([ffmpeg_bin(), "-v", "error", "-y", "-f", sound.kind, "-ar", str(sound.rate), "-ac", str(sound.channels),
+                               "-i", "pipe:0", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(dest)],
+                              input=samples[:len(samples) // sound.frame * sound.frame], capture_output=True)
+        if proc.returncode:
+            raise RuntimeError(f"ffmpeg could not read {src.name}: {proc.stderr.decode(errors='replace').strip()[-500:]}")
+        with wave.open(str(dest), "rb") as r:
+            return r.getnframes() / r.getframerate()
     run([ffmpeg_bin(), "-nostdin", "-y", "-ss", f"{start:.3f}", "-i", src, "-t", f"{end - start:.3f}",
          "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", dest])
     with wave.open(str(dest), "rb") as r:
@@ -1653,13 +1719,20 @@ def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None =
     if not fast_pass_allowed():
         log("live draft: skipped until this Mac is allowed to transcribe")
         return 0
-    session = AsrSession()
+    if osdep.WINDOWS:   # the meeting program and the recorder need the processor too
+        os.environ.setdefault("ONNX_THREADS", str(max(1, min(4, onnx_threads() // 2))))
+    try:
+        session = OnnxSession() if onnx_engine() else AsrSession()
+    except (ModelUnavailable, EngineUnavailable) as e:
+        log(f"live draft: not for {audio.name}: {e}")
+        return 1
     words: list[Word] = []
     committed = 0.0
     step = max(1.0, LIVE_CHUNK_S)
     hop = min(HOP_S, step)  # words wanted sooner come from shorter windows
     log(f"live draft: watching {audio.name}")
-    own = tempfile.TemporaryDirectory(prefix="meeting-live-")
+    # On Windows the recorder may still have the file open, and then its second name stays until sweep_temp().
+    own = tempfile.TemporaryDirectory(prefix="meeting-live-", ignore_cleanup_errors=osdep.WINDOWS)
     sound = audio
     unrepaired = False  # whether the draft on disk says it is whole, but is not repaired yet
 
@@ -2003,7 +2076,7 @@ def _live_loop_problems(folder: Path) -> list[str]:
         def close(self) -> None:
             pass
 
-    stand_ins = {"AsrSession": Ears, "audio_duration": growing, "fast_pass_allowed": lambda: True, "write_draft_cache": write_draft_cache,
+    stand_ins = {"AsrSession": Ears, "OnnxSession": Ears, "audio_duration": growing, "most_seconds": lambda _path: None, "fast_pass_allowed": lambda: True, "write_draft_cache": write_draft_cache,
                  "ASR_MODEL": next(iter(COHERE_FAST)), "LIVE_CHUNK_S": 60.0, "LIVE_POLL_S": 0.0,
                  "log": lambda *_: None}
     real = {name: globals()[name] for name in stand_ins}
@@ -4332,6 +4405,8 @@ def why_it_waits(e: BaseException) -> str:
                 "402": "Its account needs credit.", "404": "Check its model and address in Settings → Models.",
                 "429": "It had too many requests, or its credit is used up."}.get(code[1] if code else "", "Details are in the log.")
         return f"{client} takes no recordings now, so they wait in the Inbox. {hint}"
+    if osdep.in_the_way(e) and (osdep.closed(TRANSCRIPTS) or osdep.closed(PROCESSED)):
+        return CLOSED + closed_by_windows()
     cause: BaseException | None = e
     while cause:
         if isinstance(cause, OSError) and cause.errno in (errno.ENOSPC, errno.EDQUOT):
@@ -5567,8 +5642,19 @@ def _process_text_import(transcript: Path, summary: Path | None = None, title: s
     return md
 
 
+CLOSED = "Windows does not let Lectern write in "
+
+
+def closed_by_windows() -> str:
+    """The rest of that sentence. The switch is Windows' protection against ransomware, which asks nobody."""
+    return (f"{MEETINGS_DIR}. In Windows Security, Virus & threat protection, Ransomware protection, choose Allow an app "
+            f"through Controlled folder access, and add {sys.executable}.")
+
+
 def closed_by_macos(e: OSError) -> str:
     """What to do when macOS privacy keeps a folder closed. Any other fault is one Full Disk Access does not help."""
+    if osdep.WINDOWS:
+        return ""
     return (" Give Full Disk Access to Lectern's Python in System Settings → Privacy & Security."
             if e.errno == errno.EPERM else "")
 
@@ -5582,7 +5668,7 @@ def inbox_entries() -> list[Path]:
         candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
         return candidates
     except PermissionError:
-        log(f"cannot read {INBOX}: Operation not permitted. "
+        log(f"cannot read {INBOX}: access denied" if osdep.WINDOWS else f"cannot read {INBOX}: Operation not permitted. "
             "Give Full Disk Access to Lectern's Python in System Settings → Privacy & Security.")
         return []
 
@@ -6207,9 +6293,11 @@ def upgrade(j: Path, audio: Path) -> Path:
               stages=["preparing", "labeling", "rereading", "writing"], stage="preparing")
     try:
         import models
-        repo = models.accurate_repo("mlx")
+        repo = models.accurate_repo(models.local_backend())
         if repo:
             os.environ["ACCURATE_MODEL"] = repo
+        if osdep.WINDOWS:   # everything of the model is here already, so the worker asks nobody
+            os.environ.update(ACCURATE_BACKEND="cuda", HF_HUB_OFFLINE="1", HF_HUB_CACHE=str(models.hf_hub_dir()))
         log(f"accurate pass: {j.stem} ({repo or 'default model'}, "
             f"class: {draft_class(j, json.loads(j.read_text())) or '-'})")
         t0 = time.time()
@@ -8633,6 +8721,10 @@ def pending_files() -> tuple[list[Path], float]:
             log(f"waiting for {name} to settle")
             wait = max(wait, SETTLE_SECONDS - age)
             continue
+        if osdep.held(p):   # it could not be moved away when its transcript is written
+            log(f"waiting for {name}, which another program has open")
+            wait = max(wait, 5.0)
+            continue
         files.append(p)
     return files, wait
 
@@ -8725,12 +8817,12 @@ def reason_so_far() -> str:
         said = next((ln[len("blocked "):] for ln in STATUS_PATH.read_text().splitlines() if ln.startswith("blocked ")), "")
     except OSError:
         return ""
-    if said.startswith("The speech model is not on this Mac yet"):
+    if said.startswith("The speech model is not on this "):
         holds = bool(models.download_status(draft_only=True)["missing"])
     elif said.startswith(ENGINE):
-        holds = said != ENGINE_MISSING or importlib.util.find_spec("sherpa_onnx") is None
+        holds = said != osdep.said_here(ENGINE_MISSING) or importlib.util.find_spec("sherpa_onnx") is None
     else:   # write_status finds out for itself what macOS keeps closed
-        holds = said.startswith("This Mac's disk is too full") or about_the_client(said)
+        holds = said.startswith(osdep.said_here("This Mac's disk is too full")) or said.startswith(CLOSED) or about_the_client(said)
     return said if holds and any(p.suffix.lower() in AUDIO_EXTS for p in inbox_entries()) else ""
 
 
@@ -8747,6 +8839,9 @@ def write_status(blocked: str = "") -> None:
         try:
             candidates = sorted(INBOX.iterdir())
             candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
+        except PermissionError if osdep.WINDOWS else ():
+            candidates = []
+            blocked = CLOSED + closed_by_windows()
         except PermissionError:
             candidates = []
             cloud = Path.home() / "Library/Mobile Documents/com~apple~CloudDocs"
@@ -8755,7 +8850,7 @@ def write_status(blocked: str = "") -> None:
             blocked = (f"macOS does not let the transcriber open {folder}. In System Settings → Privacy & Security → "
                        f"Full Disk Access, click +, press Command-Shift-G, paste {python}, press Return and click Open.")
         if blocked:
-            lines.append(f"blocked {blocked}")
+            lines.append(f"blocked {osdep.said_here(blocked)}")
         if TRANSCRIBE_WHEN == "overnight":
             lines.append("overnight")
         if intel_mac():
@@ -9446,6 +9541,77 @@ def questions_selftest() -> int:
     return 0
 
 
+@contextlib.contextmanager
+def log_aside():
+    """For a command whose standard output is JSON: the log goes to standard error."""
+    out, sys.stdout = sys.stdout, sys.stderr
+    try:
+        yield lambda said: print(json.dumps(said, ensure_ascii=False), file=out, flush=True)
+    finally:
+        sys.stdout = out
+
+
+def rename_cli(args: list[str]) -> int:
+    """`--rename JSON NAME`, for the app: {"transcript"} or {"error"}."""
+    with log_aside() as answer:
+        try:
+            if len(args) != 2 or not args[1].strip():
+                raise ValueError("--rename needs a transcript's .json and its new name")
+            j = Path(args[0]).expanduser().resolve()
+            if TRANSCRIPTS.resolve() not in j.parents or read_lecture(j) is None:
+                raise ValueError(f"{j.name} is not a transcript of Lectern")
+            with open(NIGHT_LOCK_PATH, "w") as night, open(LOCK_PATH, "w") as day:
+                deadline = time.time() + 20
+                for held in (night, day):   # not while a pass writes this lecture. A short one is worth the wait
+                    while True:
+                        try:
+                            osdep.lock(held)
+                            break
+                        except BlockingIOError:
+                            if time.time() > deadline:
+                                raise ValueError("Lectern is transcribing now. Rename it when that is done.") from None
+                            time.sleep(0.3)
+                finish_saves()
+                answer({"transcript": str(rename_lecture(j, args[1].strip()))})
+            return 0
+        except Exception as e:
+            log(f"could not rename: {type(e).__name__}: {e}")
+            answer({"error": "Another program has a file of this lecture open. Close it and try again." if osdep.in_the_way(e) else str(e)})
+            return 1
+
+
+def retry_cli(names: list[str]) -> int:
+    """`--retry NAME...`, for the app: takes recordings from Failed back to the folder of the Inbox they were in."""
+    moved, failed = [], []
+    with log_aside() as answer:
+        notes = failed_notes()
+        for name in names:
+            src = FAILED / Path(name).name
+            try:
+                if not src.is_file():
+                    raise ValueError("it is not in Failed any more")
+                folder = INBOX / ((notes.get(src.name) or {}).get("folder") or "")
+                if INBOX not in folder.parents or ".." in folder.parts:
+                    folder = INBOX
+                folder.mkdir(parents=True, exist_ok=True)
+                dest = folder / src.name
+                if dest.exists():
+                    raise ValueError("the Inbox has a file with this name already")
+                unlock(src)
+                ready_sidecar(dest).touch()   # it has not changed for long, but moving can look like it on some disks
+                try:
+                    osdep.replace(src, dest)   # what lies beside it follows when it is read: take_back()
+                except OSError:
+                    ready_sidecar(dest).unlink(missing_ok=True)
+                    raise
+                moved.append(src.name)
+            except (OSError, ValueError) as e:
+                failed.append({"name": src.name, "why": "another program has it open" if osdep.in_the_way(e) else str(e)})
+        failed_notes()
+        answer({"moved": moved, "failed": failed})
+    return 1 if failed else 0
+
+
 def main() -> int:
     if "--selftest-semantic" in sys.argv:
         return semantic_selftest()
@@ -9496,6 +9662,10 @@ def main() -> int:
     if "--write-index" in sys.argv:
         write_index()
         return 0
+    if "--rename" in sys.argv:
+        return rename_cli(sys.argv[sys.argv.index("--rename") + 1:])
+    if "--retry" in sys.argv:
+        return retry_cli(sys.argv[sys.argv.index("--retry") + 1:])
     if "--preview-import" in sys.argv or "--import-inbox" in sys.argv:
         return transfer_cli(sys.argv[1:])
     try:
@@ -9527,6 +9697,8 @@ def main() -> int:
     #                                                      write word times into JSON already on disk
     #   transcribe_meetings.py --math [--dry-run]           spoken maths → LaTeX on transcripts already on disk
     #   transcribe_meetings.py --questions [--dry-run]      lecture transcripts keep other speakers only for questions
+    #   transcribe_meetings.py --rename JSON NAME            another name for one lecture, all its files with it
+    #   transcribe_meetings.py --retry NAME...               recordings from Failed back to the Inbox
     #   transcribe_meetings.py --write-index                 rewrite Transcripts/index.json
     import cloud_clients
     import models
@@ -9630,6 +9802,7 @@ def main() -> int:
             log("transcription is running; try again when it has finished")
             return 1
         return 0  # another run is in progress
+    osdep.sweep_temp()
     own_job_file(NIGHT_JOB_PATH if lock_path == NIGHT_LOCK_PATH else JOB_PATH)
     finish_saves()
     share_owed()
@@ -9711,6 +9884,10 @@ def main() -> int:
                 log(f"{src.name} stays in the Inbox: {e}")
                 note_waited(src)
                 waits_for.append(why)
+                return
+            if INBOX in src.parents and src.exists() and osdep.in_the_way(e):
+                log(f"{src.name} stays in the Inbox, because another program has a file open: {e}")
+                stuck.add(src)
                 return
             log(f"FAILED {src.name}: {e}")
             forget_cloud_kept()

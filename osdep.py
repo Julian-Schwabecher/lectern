@@ -88,6 +88,8 @@ def begin() -> None:
         return
     _one_job()
     _no_windows()
+    # Whoever sits at the PC comes before the transcription. The Mac's agents have that in their settings.
+    _SetPriorityClass(_GetCurrentProcess(), 0x4000)   # BELOW_NORMAL_PRIORITY_CLASS, for what it starts too
     if not sys.flags.utf8_mode:
         # Python 3.12 reads and writes files in the code page of the country otherwise, and it can only be told at its start.
         env = {**os.environ, "PYTHONUTF8": "1", "LECTERN_PARENT": os.environ.get("LECTERN_PARENT") or str(os.getppid())}
@@ -125,12 +127,6 @@ def _no_windows() -> None:
 
     subprocess.Popen.__init__ = quietly
     subprocess.Popen.lectern = True
-
-
-def in_background() -> None:
-    """Whoever sits at a PC comes before the transcription. The Mac's agents have that in their settings."""
-    if WINDOWS:
-        _SetPriorityClass(_GetCurrentProcess(), 0x4000)   # BELOW_NORMAL_PRIORITY_CLASS
 
 
 class Parent:
@@ -368,6 +364,29 @@ def held(path: Path) -> bool:
     return ctypes.get_last_error() in (32, 33)
 
 
+def closed(folder: Path) -> bool:
+    """Whether Windows keeps this program from writing here, although the folder is there: its protection against ransomware
+    does that to Documents. Never on a Mac, which says so itself."""
+    if not WINDOWS or not folder.is_dir():
+        return False
+    probe = folder / f".lectern-{os.getpid()}"
+    try:
+        probe.write_bytes(b"")
+        probe.unlink()
+    except PermissionError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
+def said_here(text: str) -> str:
+    """A sentence for the log, the app or a notification, which the engine words for a Mac."""
+    if not WINDOWS:
+        return text
+    return re.sub(r"\b([Tt]his|[Aa]) Mac\b", r"\1 PC", text).replace("in the menu bar", "in Lectern's window")
+
+
 def is_locked(path: Path | str) -> bool:
     """Locked in Finder, or read-only in Explorer."""
     st = os.lstat(path)
@@ -431,6 +450,50 @@ def on_limited_network() -> bool:
     used = re.search(r"^Network interfaces: (.+)$", says("scutil", "--nwi"), re.M)
     real = [name for name in used[1].split() if not name.startswith(("utun", "ipsec"))] if used else []  # not the VPN
     return bool(real) and re.search(r"[<,](?:EXPENSIVE|(?:ULTRA_)?CONSTRAINED)\b", says("ifconfig", "-v", real[0])) is not None
+
+
+def nvidia_gpu() -> dict | None:
+    """The NVIDIA graphics card with the most memory: its name, memory_gb, driver, and architecture (8.6 is Ampere). None without one.
+    LECTERN_GPU="GeForce RTX 3060,12288,591.44,8.6" or "none" says so for a test."""
+    global _gpu
+    said = os.environ.get("LECTERN_GPU")
+    if said is None and _gpu is None:
+        exe = shutil.which("nvidia-smi") or str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/nvidia-smi.exe")
+        try:
+            _gpu = subprocess.run([exe, "--query-gpu=name,memory.total,driver_version,compute_cap", "--format=csv,noheader,nounits"],
+                                  capture_output=True, text=True, errors="replace", timeout=30).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            _gpu = ""
+    cards = []
+    for line in (_gpu if said is None else said).splitlines():
+        try:
+            name, memory, driver, architecture = (part.strip() for part in line.rsplit(",", 3))
+            cards.append({"name": name, "memory_gb": round(float(memory) / 1024, 2), "driver": float(".".join(driver.split(".")[:2])),
+                          "architecture": float(architecture)})
+        except ValueError:
+            continue
+    return max(cards, key=lambda c: c["memory_gb"], default=None)
+
+
+_gpu: str | None = None   # what nvidia-smi said
+
+
+def real_cores() -> int:
+    """How many cores the processor has, not counting the second thread of each. 0 when that can't be told."""
+    if not WINDOWS:
+        said = subprocess.run(["sysctl", "-n", "hw.physicalcpu"], capture_output=True, text=True).stdout.strip()
+        return int(said) if said.isdigit() else 0
+    ask = _api("GetLogicalProcessorInformationEx", wintypes.BOOL, ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD))
+    size = wintypes.DWORD()
+    ask(0, None, ctypes.byref(size))   # RelationProcessorCore
+    room = ctypes.create_string_buffer(size.value or 1)
+    if not ask(0, room, ctypes.byref(size)):
+        return 0
+    at = cores = 0
+    while at < size.value:   # each entry begins with what it is and its length
+        at += int.from_bytes(room.raw[at + 4:at + 8], "little") or size.value
+        cores += 1
+    return cores
 
 
 def _network_cost() -> int:
@@ -627,6 +690,7 @@ class SoundSums:
 
 def notify(title: str, body: str) -> None:
     """Tell the person at this machine. On Windows Lectern's tray icon does, which reads and deletes these files."""
+    body = said_here(body)
     if WINDOWS:
         folder = Path(os.environ.get("CACHES_DIR") or caches_dir()) / "notices"
         with contextlib.suppress(OSError):

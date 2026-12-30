@@ -23,6 +23,7 @@ import argparse
 import array
 import json
 import math
+import os
 import sys
 import time
 import wave
@@ -173,6 +174,10 @@ def main(argv: list[str] | None = None) -> int:
     except ImportError as e:
         print(f"the speech engine can't be loaded: {e}", file=sys.stderr)
         return NO_ENGINE
+    if sys.platform == "win32":   # the library opens tokens.txt by the bytes of its name, and a user's name can have an é in it
+        args.wav = args.wav and os.path.abspath(args.wav)
+        os.chdir(args.model)
+        args.model = Path(".")
     if args.command == "serve":
         return serve(args.model, args.threads)
     if not args.wav:
