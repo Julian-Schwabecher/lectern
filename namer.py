@@ -71,6 +71,12 @@ def repo_dir(repo: str = REPO) -> Path:
     return hf_hub_dir() / ("models--" + repo.replace("/", "--"))
 
 
+def revision(repo: str = REPO) -> str | None:
+    """The commit of it that this Lectern uses. None for a model of someone's own."""
+    import models
+    return models.revision(repo)
+
+
 def weights_present(repo: str = REPO) -> bool:
     root = repo_dir(repo)
     if not root.is_dir():
@@ -149,7 +155,7 @@ def download(repo: str = REPO) -> Path:
     env["HF_HUB_DISABLE_TELEMETRY"] = "1"
     code = (
         "from huggingface_hub import snapshot_download; "
-        f"snapshot_download({repo!r})"
+        f"snapshot_download({repo!r}, revision={revision(repo)!r})"
     )
     proc = subprocess.run([str(py), "-c", code], capture_output=True, text=True, env=env)
     if proc.returncode != 0:
@@ -240,7 +246,8 @@ def generate_topic(text: str, repo: str = REPO) -> str | None:
     from mlx_lm import load, generate
     from mlx_lm.sample_utils import make_sampler
 
-    model, tokenizer = load(repo)
+    from accurate_worker import model_files
+    model, tokenizer = load(str(model_files(repo, revision(repo))))
     prompt = clip_prompt(tokenizer, spoken)
     raw = generate(model, tokenizer, prompt=prompt, max_tokens=MAX_TOKENS,
                    sampler=make_sampler(temp=0.0), verbose=False)

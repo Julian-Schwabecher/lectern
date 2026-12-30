@@ -372,9 +372,12 @@ def nemotron(box: Box):
     "The other speaker model answers in another format and takes no headcount; the turns come out the same."
     box.plan("fluidaudiocli", TWO)
     drop(box, "2026-11-04 14.10 Calculus (2 people).m4a")
+    box.put_fluid_model("nemotron-3-diarization", ("monolithic/v2/Nemotron3Diarizer_offline",), ("learnable_sil_emb.bin",))
     go(box, DIARIZER="nemotron")
     ((_, _, *args),) = heard(box, "nemotron3-diarize")
-    same((args[:3], heard(box, "process")), (["--variant", "offline", "--output"], []), "how the speaker models ran")
+    folder = box.root / "fluid-models/nemotron-3-diarization/monolithic/v2"
+    same((args[:5], heard(box, "process")), (["--variant", "offline", "--models", str(folder), "--output"], []), "how the speaker models ran")
+    same((folder / "learnable_sil_emb.bin").read_text(), "{}", "the file that belongs beside the model")
     data = load_json(next((box.transcripts / "Calculus").glob("*.json")))
     same([(t["speaker"], t["text"]) for t in data["turns"]],
          [("Speaker 1", "Welcome back. Any questions?"), ("Speaker 2", "Is it graded?"),
@@ -1108,7 +1111,8 @@ def no_model(box: Box):
 
 @case("fastpass", "no-room-for-the-model")
 def no_room(box: Box):
-    "The speech tool would fetch its model itself. Without room for it the tool is not started, the recording waits in the Inbox, and the status says why."
+    "Without room for its model the speech tool is not started, the recording waits in the Inbox, and the status says why."
+    box.draft_model = False
     drop(box)
     box.write("meetings/Vocab/Calculus.txt", CALC)
     box.json("work/models.json", {"fast": "v2", "accurate": "off"})

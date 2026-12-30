@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import threading
 import unicodedata
@@ -237,6 +238,8 @@ Q8 = {"cohere_encoder_v3.mlmodelc/coremldata.bin": 300, "cohere_encoder_v3.mlmod
       "cohere_decoder_cache_external_v5_int8.mlmodelc/model.mil": 300, "cohere_cross_kv.mlmodelc/model.mil": 300,
       "cohere_alignment_head.mlmodelc/model.mil": 300, "alignment_tokenizer.json": 20, "vocab.json": 20}
 WEIGHT = "cohere_encoder_v3.mlmodelc/weights/weight.bin"
+NANO_COMMIT = CATALOG["revisions"]["FluidInference/cohere-transcribe-2.0-nano-coreml"]
+QWEN_TREE = "mlx-community/Qwen3-ASR-0.6B-8bit/tree/" + CATALOG["revisions"]["mlx-community/Qwen3-ASR-0.6B-8bit"]
 
 
 class Hub(Server):
@@ -251,11 +254,15 @@ class Hub(Server):
 
         def answer(path, _):
             if not path.startswith("/api/"):
-                name = path.split("/resolve/main/q8/")[1]
+                name = path.split(f"/resolve/{NANO_COMMIT}/q8/")[1]
                 start = int(self.seen[-1][2].get("Range", "bytes=0-")[6:-1])
                 return self.broken.get(name) or (206 if start else 200, inside[name][start:])
             if "/tree/" not in path:   # asked after a failure: does the server answer at all?
                 return self.broken.get("list") or (200, {"id": "a model"})
+            if QWEN_TREE in path:   # nothing in it is big, so the tool in the venv gets all of it
+                return 200, []
+            if f"/tree/{NANO_COMMIT}/q8?" not in path:
+                return 404, "Invalid rev id"
             return self.broken.get("list") or (200, [{"type": "directory", "path": "q8/cohere_cross_kv.mlmodelc", "size": 0}, *(
                 {"type": "file", "path": f"q8/{f}", "size": files[f], **({"lfs": {"oid": sha256(inside[f]).hexdigest()}} if f == WEIGHT else {})}
                 for f in sorted(files))])
@@ -298,7 +305,7 @@ def download_draft(box: Box):
 
 BEFORE = sorted(f for f in Q8 if f not in (WEIGHT, "vocab.json"))   # the files that come before the weights
 for name, broken, env, code, there in (
-        ("missing", {WEIGHT: (404, "")}, {}, 1, BEFORE), ("server-error", {WEIGHT: (503, "busy")}, {}, 1, BEFORE),
+        ("missing", {WEIGHT: (404, "")}, {}, 69, BEFORE), ("commit-gone", {"list": (404, "Invalid rev id")}, {}, 69, []), ("server-error", {WEIGHT: (503, "busy")}, {}, 1, BEFORE),
         ("offline", {}, {"HUB": "http://127.0.0.1:9"}, 75, []), ("sign-in-page", {"list": (200, "<html>Welcome to Campus Wi-Fi</html>")}, {}, 75, []),
         ("disk-full", {}, {"ROOM": 400_000_000}, 28, [])):
     @case("tools", f"download-{name}", args=(broken, env, code, there))
@@ -369,22 +376,187 @@ FETCHES = '#!/bin/sh\necho "$@" >> "$HOME/asked"\nmkdir -p "$(dirname "$GETS")"\
 def download_tools(box: Box):
     "The other models come through FluidAudio and the venv; a tool that fails, or claims success and leaves nothing, is an error."
     good, quiet, none = script(box, "bin/fetch", FETCHES), script(box, "bin/quiet", "#!/bin/sh\n"), box.root / "none"
-    draft, there = "downloading draft model v3\n", "draft v3 already downloaded\nspeaker labels pyannote already downloaded\n"
+    labels, there = "draft v3 already downloaded\ndownloading speaker labels pyannote\n", "draft v3 already downloaded\nspeaker labels pyannote already downloaded\n"
+    box.put_fluid_model("parakeet-tdt-0.6b-v3", ("Preprocessor", "Encoder", "Decoder", "JointDecisionv3"), ("parakeet_vocab.json",))
     with Hub(box) as hub:
         for accurate, env, code, said, error in (
-                ("off", {"FLUIDAUDIO_BIN": none}, 1, draft, f"FluidAudio CLI not found at {none}"), ("off", {"FLUIDAUDIO_BIN": quiet}, 1, draft, "draft model v3 did not download"),
-                ("off", {"FLUIDAUDIO_BIN": good, "GETS": box.root / "fluid-models/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/coremldata.bin"}, 0,
-                 draft + "speaker labels pyannote already downloaded\naccurate pass model skipped\n", ""),
+                ("off", {"FLUIDAUDIO_BIN": none}, 1, labels, f"FluidAudio CLI not found at {none}"), ("off", {"FLUIDAUDIO_BIN": quiet}, 1, labels, "speaker labels pyannote did not download"),
+                ("off", {}, 0, there + "accurate pass model skipped\n", ""),
                 ("qwen06", {"VENV_PYTHON": none}, 0, there + "accurate model qwen06 waits for the accurate pass tools\n", ""),
                 ("qwen06", {"VENV_PYTHON": quiet}, 1, there + "downloading accurate model qwen06\n", "accurate model qwen06 did not download"),
                 ("qwen06", {"VENV_PYTHON": "/usr/bin/false"}, 1, there + "downloading accurate model qwen06\n", "accurate model qwen06 did not download"),
                 ("qwen06", {"VENV_PYTHON": good, "GETS": box.root / f"hf-hub/{QWEN}/snapshots/rev/model.safetensors"}, 0, there + "downloading accurate model qwen06\n", ""),
                 ("qwen06", {}, 0, there + "accurate model qwen06 already downloaded\n", "")):
+            if "FLUIDAUDIO_BIN" in env:
+                shutil.rmtree(box.root / "fluid-models/speaker-diarization", ignore_errors=True)
+            else:
+                speaker_labels(box)
             done = hub.run("download", "--fast", "v3", "--accurate", accurate, **env)
             same((done.returncode, done.stdout), (code, said), f"exit and output with {accurate} and {env}")
             expect(done.stderr.strip().endswith(error) and bool(done.stderr) == bool(error), f"{accurate} {env}: {done.stderr!r}")
     asked = (box.home / "asked").read_text()
-    expect("--model-version v3" in asked and "snapshot_download('mlx-community/Qwen3-ASR-0.6B-8bit')" in asked, asked)
+    repo = "mlx-community/Qwen3-ASR-0.6B-8bit"
+    expect(f"snapshot_download({repo!r}, revision={CATALOG['revisions'][repo]!r})" in asked, asked)
+
+
+PIN = f'''import hashlib, json, os, sys, urllib.request as web
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+sys.path.insert(0, {str(REPO)!r})
+import models, transcribe_meetings as t
+FOLDER = sys.argv[1]
+REPO_ID, NEEDED = models.FLUID_FILES[FOLDER]
+FILES = {{}}
+for n in NEEDED:
+    for f in [f"{{n}}/{{p}}" for p in ("coremldata.bin", "model.mil", "weights/weight.bin")] if n.endswith(".mlmodelc") else [n]:
+        FILES[f] = ("pinned " + f).encode()
+FILES["Other.mlmodelc/model.mil"] = FILES["README.md"] = b"not needed"
+asked = []
+class Hub(BaseHTTPRequestHandler):
+    def log_message(self, *_): pass
+    def do_GET(self):
+        asked.append(self.path)
+        tree, files = f"/api/models/{{REPO_ID}}/tree/{{models.revision(REPO_ID)}}?recursive=1", f"/{{REPO_ID}}/resolve/{{models.revision(REPO_ID)}}/"
+        if self.path == tree:
+            data = json.dumps([{{"type": "file", "path": f, "size": len(b), "oid": hashlib.sha1(b"blob %d\\0" % len(b) + b).hexdigest(),
+                                **({{"lfs": {{"oid": hashlib.sha256(b).hexdigest()}}}} if f.endswith("weight.bin") else {{}})}} for f, b in FILES.items()]).encode()
+        elif self.path.startswith(files):
+            data = FILES[self.path[len(files):]]
+        else:
+            return self.send_error(404)
+        self.send_response(200); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+server = ThreadingHTTPServer(("127.0.0.1", 0), Hub)
+Thread(target=server.serve_forever, daemon=True).start()
+real = web.urlopen
+def here(request, **more):
+    request.full_url = request.full_url.replace("https://huggingface.co", f"http://127.0.0.1:{{server.server_port}}")
+    return real(request, **more)
+web.urlopen = here
+t.log = lambda _: None
+root = models.fluidaudio_models_dir() / FOLDER
+def have(): return {{str(p.relative_to(root)): p.read_bytes().decode() for p in sorted(root.rglob("*")) if p.is_file()}}
+def got(): n = len([a for a in asked if "/resolve/" in a]); asked.clear(); return n
+'''
+NEEDS = {"parakeet-tdt-0.6b-v2": 13, "parakeet-tdt-0.6b-v3": 13, "parakeet-ultra": 13, "parakeet-redux": 13, "parakeet-tdt-ctc-110m": 10,
+         "parakeet-ctc-110m-coreml": 8, "nemotron-3-diarization": 4}
+
+
+@case("tools", "download-fluidaudio-models")
+def download_fluid(box: Box):
+    "Every model FluidAudio would fetch itself comes from the commit in models.json, with only the files it needs. One that is here is not asked about, whichever commit it is of."
+    box.draft_model = False
+    for folder, count in NEEDS.items():
+        first, whole, again, old = box.python(PIN + '''
+t.fluid_model(FOLDER)
+first, whole = got(), have() == {f: b.decode() for f, b in FILES.items() if b != b"not needed"} and models.fluid_ready(FOLDER)
+t.fluid_model(FOLDER)
+again = len(asked)
+for f in root.rglob("*"):
+    if f.is_file(): f.write_text("of an older commit")
+kept = have()
+t.fluid_model(FOLDER)
+out([first, whole, again, [len(asked), have() == kept]])
+''', folder)
+        same((first, whole, again, old), (count, True, 0, [0, True]), folder)
+
+
+@case("tools", "download-over-another-commit")
+def download_mixed(box: Box):
+    "Half a model of another commit is not mixed with this one: files of the same length with something else in them are replaced, the right ones are kept."
+    box.draft_model = False
+    same(box.python(PIN + '''
+t.fluid_model(FOLDER)
+right, _ = have(), got()
+(root / "Encoder.mlmodelc/weights/weight.bin").unlink()
+for name in ("Decoder.mlmodelc/weights/weight.bin", "Decoder.mlmodelc/model.mil"):
+    (root / name).write_text("X" * len(right[name]))
+(root / "Encoder.mlmodelc/weights/weight.bin.partial").write_text("half")
+(root / "Encoder.mlmodelc/weights/weight.bin.partial.etag").write_text("half")
+ready = models.fluid_ready(FOLDER)
+t.fluid_model(FOLDER)
+out([ready, got(), have() == right])
+''', "parakeet-tdt-0.6b-v2"), [False, 3, True], "ready before, files fetched, and the right files after")
+
+
+@case("tools", "fluidaudio-cannot-read-its-model")
+def fluid_damaged(box: Box):
+    "FluidAudio deletes a model it can't read, and gets no newer one: Lectern fetches its own commit once and tries again. If that is of no use either, it is about this recording and ends."
+    box.draft_model = False
+    same(box.python(PIN + '''
+import shutil
+import subprocess
+from pathlib import Path
+runs, broken, words = [], [1], Path(os.environ["HOME"]) / "words.json"
+def run(cmd, env=None):
+    runs.append(env)
+    if broken:
+        broken.pop()
+        import shutil; shutil.rmtree(root / "Encoder.mlmodelc")
+        return subprocess.CompletedProcess(cmd, 0, "", "ERROR: NSURLErrorDomain Code=-1004")
+    words.write_text("{}")
+t.run, t.ASR_MODEL = run, "v2"
+t.fluid_model(FOLDER); got()
+t.run_parakeet([t.FLUIDAUDIO, "transcribe"], words, False)
+healed = [len(runs), got(), models.fluid_ready(FOLDER)]
+words.unlink(); broken[:] = [1, 1, 1]; runs.clear()
+try: t.run_parakeet([t.FLUIDAUDIO, "transcribe"], words, False)
+except Exception as e: healed += [type(e).__name__, len(runs)]
+out([healed, runs[0]])
+''', "parakeet-tdt-0.6b-v2"), [[2, 3, True, "RuntimeError", 2], {"REGISTRY_URL": "https://127.0.0.1:9"}], "the runs, the files fetched, how it ends, and where FluidAudio may ask")
+
+
+@case("tools", "accurate-model-commit")
+def accurate_commit(box: Box):
+    "The accurate and the naming model load from a folder: the commit in models.json, else a copy that is here already, which asks nobody. Without a network the copy that is here does, and a commit that is gone is named."
+    got = box.python('''
+import types
+from pathlib import Path
+import accurate_worker as w
+hub = Path(os.environ["HUGGINGFACE_HUB_CACHE"])
+asked, fails = [], []
+class RevisionNotFoundError(Exception): pass
+def snapshot_download(repo, revision=None):
+    asked.append(revision)
+    if fails: raise fails[0]
+    return str(hub / "models--a--b/snapshots" / revision)
+lib = types.ModuleType("huggingface_hub"); lib.snapshot_download = snapshot_download
+lib.constants = types.ModuleType("huggingface_hub.constants"); lib.constants.HF_HUB_CACHE = str(hub)
+sys.modules.update({"huggingface_hub": lib, "huggingface_hub.constants": lib.constants})
+def put(name, weights=True):
+    folder = hub / "models--a--b/snapshots" / name
+    folder.mkdir(parents=True)
+    (folder / "config.json").write_text("{}")
+    if weights: (folder / "model.safetensors").write_text("x")
+def look(revision="pin"):
+    asked.clear()
+    try: found = w.model_files("a/b", revision)
+    except Exception as e: found = str(e)
+    return [getattr(found, "name", found), list(asked)]
+answers = [look(None), look()]
+fails[:] = [RevisionNotFoundError()]
+answers.append(look())
+fails[:] = [OSError("offline")]
+answers.append(look())
+put("half", weights=False)
+answers.append(look())
+put("older"); put("used")
+(hub / "models--a--b/refs").mkdir(); (hub / "models--a--b/refs/main").write_text("older")
+answers.append(look())
+put("pin")
+answers.append(look())
+out(answers)
+''')
+    gone = "Hugging Face no longer has the version of a/b that this Lectern uses (pin). An update of Lectern can bring another one."
+    same(got, [["a/b", []], ["pin", ["pin"]], [gone, ["pin"]], ["offline", ["pin"]], ["offline", ["pin"]], ["older", []], ["pin", ["pin"]]],
+         "a model of one's own, nothing here, the commit gone, no network, half a copy, older copies, and the commit here without a network")
+
+
+@case("tools", "guide-names-the-commit")
+def guide_commit(box: Box):
+    "The command in the guide that fetches the model on a GPU machine takes the commit Lectern uses."
+    repo = "CohereLabs/cohere-transcribe-2.0"
+    for page in ("docs/GUIDE.md", "docs/guide/sections/pipeline.md"):
+        expect(f"snapshot_download('{repo}', revision='{CATALOG['revisions'][repo]}')" in (REPO / page).read_text(), page)
 
 
 @case("tools", "download-accurate-halfway")
