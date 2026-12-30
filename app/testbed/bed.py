@@ -42,7 +42,8 @@ LECTURES = TESTDATA / "lectures"
 CLIPS = LECTURES / "media" / "clips"
 FAKES = BED / "fakes"
 RESULTS = Path(os.environ.get("BED_RESULTS") or BED / "results").resolve()   # elsewhere for a second run at the same time
-CACHE = BED / "cache"            # kept between runs: recognized timetable photos, coverage builds
+CACHE = BED / "cache"            # kept between runs: recognized timetable photos, compiled Python, coverage builds
+COMPILED = CACHE / "python"
 PIPELINE = REPO / "transcribe_meetings.py"
 BUILT_APP = APP / "build" / "Lectern.app"
 REAL_HOME = Path.home()
@@ -188,6 +189,20 @@ def pipeline_python() -> str:
     return str(private) if private.exists() else sys.executable
 
 
+def compile_python() -> None:
+    """Compile Python's own library, the pipeline and the fakes once. Apple's Python comes without compiled files, and a case
+    may not write any, so each of the thousands of processes in a run compiled what it imports for itself: a fake took
+    100 ms on GitHub's Macs, of which Python needs 26. A file that changed since is compiled again."""
+    code = """import compileall, re, sys, sysconfig
+unused = re.compile("/(test|tests|idlelib|lib2to3|site-packages|tkinter|turtledemo|ensurepip|distutils)/")
+compileall.compile_dir(sysconfig.get_paths()["stdlib"], quiet=2, rx=unused)
+for folder in sys.argv[1:]:
+    compileall.compile_dir(folder, maxlevels=0, quiet=2)"""
+    for python in {RUN.python, "/usr/bin/python3"}:   # the second is what the fakes start with
+        subprocess.run([python, "-c", code, str(REPO), str(FAKES)], env={**os.environ, "PYTHONPYCACHEPREFIX": str(COMPILED)},
+                       capture_output=True)   # without it everything works, only slower
+
+
 def guard_profile() -> str:
     """No write into the real home, no launchd, no notifications, no internet, no opening of other apps, no clipboard:
     a test that tries is refused.
@@ -322,6 +337,7 @@ class Box:
             "HOME": str(self.home),
             "CFFIXED_USER_HOME": str(self.home),   # what HOME is to Python, this is to Cocoa
             "PYTHONDONTWRITEBYTECODE": "1",
+            **({} if RUN.coverage else {"PYTHONPYCACHEPREFIX": str(COMPILED)}),   # see compile_python
             "PYTHONUTF8": "1",
             "BED_CALLS": str(self.calls_dir),
             "BED_PLANS": str(self.plans),
@@ -374,6 +390,13 @@ class Box:
             for name in ("config.json", "model.safetensors") if model.get("mlx") else ():
                 self.write(f"hf-hub/models--{model['mlx'].replace('/', '--')}/snapshots/bed/{name}", "{}")
 
+    def _with(self, env: dict | None) -> dict:
+        """The environment of a command, with what the case adds to it. None takes a variable away."""
+        merged = {k: str(v) for k, v in {**self.env, **(env or {})}.items() if v is not None}
+        if "PYTHONDONTWRITEBYTECODE" not in merged:
+            merged.pop("PYTHONPYCACHEPREFIX", None)   # this case looks at where Python writes them when nobody says so
+        return merged
+
     def _before_the_night(self, cmd: list) -> None:
         if self.overnight_model and any("--nightly" in str(c) for c in cmd):
             self.put_overnight_models()   # without one the night job doesn't start the stand-in for it
@@ -387,7 +410,7 @@ class Box:
             raise Skip("the run was stopped")
         self._before_the_night(cmd)
         cmd = [str(c) for c in cmd]
-        merged = {k: str(v) for k, v in {**self.env, **(env or {})}.items() if v is not None}
+        merged = self._with(env)
         full = ["/usr/bin/sandbox-exec", "-f", str(RUN.guard), *cmd] if RUN.guard else cmd
         proc = subprocess.Popen(full, env=merged, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                 errors="replace", stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
@@ -424,7 +447,7 @@ class Box:
         """Start a command in the guard and go on, for cases that interrupt it. End it with `stop`.
         What it prints is in the file `proc.said`."""
         self._before_the_night(cmd)
-        merged = {k: str(v) for k, v in {**self.env, **(env or {})}.items() if v is not None}
+        merged = self._with(env)
         said = self.root / f"started-{len(self._started) + 1}.log"
         with open(said, "wb") as log:
             proc = subprocess.Popen(["/usr/bin/sandbox-exec", "-f", str(RUN.guard), *map(str, cmd)], env=merged,
@@ -453,6 +476,13 @@ class Box:
                 return value
             time.sleep(0.05)
         raise AssertionError(f"after {seconds:.0f} s: {what}")
+
+    def cramped(self, cmd: list, kb: int, **kw) -> subprocess.CompletedProcess:
+        """Run a command on a disk where no file can grow past `kb`."""
+        # Apple's python3 only looks up the real one, and remembers it for a while. When it has forgotten, it asks xcodebuild,
+        # which dies of the limit, and then no fake starts. So it is asked just before.
+        self.run(["/usr/bin/python3", "-c", "0"])
+        return self.run(["/bin/zsh", "-fc", f'ulimit -f {kb * 2}; exec "$@"', "zsh", *cmd], **kw)
 
     def app(self, *args, **kw) -> subprocess.CompletedProcess:
         """The app under test, as its own copy with its own preferences."""

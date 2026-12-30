@@ -1,26 +1,57 @@
 # Builds Lectern and runs its tests on GitHub's Macs (free for a public repository), so they don't have to run
-# on the Mac being worked on. Every push to any branch starts it; a newer push to the same branch replaces it.
+# on the Mac being worked on. At most 5 Macs work at a time, for all branches together, so not every push gets them:
+#   a pull request that is ready     when it is opened or marked ready, and at every push to it; not one with a merge conflict
+#   main                             every push, but of those that wait for a running one only the newest
+#   by hand, any branch              gh workflow run mac-tests.yml --ref <branch>
+#   by hand, without gh              git push -f origin HEAD:refs/heads/mac-tests/<name>
+#                                    and once it has its answer: git push origin :refs/heads/mac-tests/<name>
+# A pull request that changes nothing the tests read needs no Mac (.github/mac-tests-needed.sh).
 #   gh run watch                         follow the run
 #   gh run download <run-id>             the logs, reports and window pictures
-#   gh workflow run mac-tests.yml --ref <branch>     start one by hand
 # Not here: anything that needs the speech models, a microphone, or the lecture clips.
 name: Mac tests
 
 on:
   push:
-    branches: ["**"]
-    paths-ignore: ["README.md", "docs/GUIDE.md", "docs/guide/**"]
+    branches: [main, "mac-tests/**"]
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push to a pull request ends the run of the older one. On main a run that has begun is finished: merges come
+# faster than answers, and ending it each time left main without any.
+# A pull request shares the group of its branch, so a run by hand of the same branch is not a second one. A draft
+# starts nothing and must end nothing, and a fork's branch may be called main.
 concurrency:
-  group: mac-tests-${{ github.ref }}
-  cancel-in-progress: true
+  group: >-
+    mac-tests-${{ github.event.pull_request.draft && github.run_id
+    || github.event.pull_request.head.repo.full_name == github.repository && format('refs/heads/{0}', github.head_ref)
+    || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  needed:
+    name: Are the Macs needed?
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2   # the merge and its two parents
+      - id: look
+        run: .github/mac-tests-needed.sh | tee -a "$GITHUB_OUTPUT"
+
   test:
+    needs: needed
+    # Only a clear "false" keeps the Macs out. Without a pull request the question is not asked, and if it breaks, they run.
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.needed.outputs.run != 'false' }}
     # Three Macs share the test bed, so a push has its answer in the time of one part.
     name: Build and test (${{ matrix.part }} of 3)
     strategy:
@@ -48,14 +79,38 @@ jobs:
           date; sw_vers; swiftc --version; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
           brew install --quiet ffmpeg poppler
 
+      # The app is kept under a name made from everything it is built from (app/ci-build.sh), so only the very same app is taken.
+      # A pull request (a fork's too) or a branch finds what it kept itself and what main kept. Main finds only its own.
+      - name: Name the app
+        id: app
+        run: |
+          key="$(app/ci-build.sh --key)"
+          echo "key=$key" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Look for the app
+        id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/build/app.tar
+          key: ${{ steps.app.outputs.key }}
+
       - name: Build
         id: build
-        run: app/build.sh --build-only
+        run: app/ci-build.sh
+
+      # Right after the build, so a part that starts later finds it. When two keep it at once, the second is only told so.
+      - name: Keep the app
+        if: ${{ steps.kept.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/build/app.tar
+          key: ${{ steps.app.outputs.key }}
 
       # Each group runs even when an earlier one failed, so one run shows everything that is broken.
       - name: Test bed
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: app/testbed.sh --part ${{ matrix.part }}/3 2>&1 | tee "$REPORTS/testbed.log"
+        # These Macs have 3 cores. Left to itself the bed takes half of a Mac's cores, for the person who is working on it.
+        run: app/testbed.sh --part ${{ matrix.part }}/3 --jobs 3 2>&1 | tee "$REPORTS/testbed.log"
 
       - name: Recording a file through the mic recorder
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -89,3 +144,18 @@ jobs:
     defaults:
       run:
         shell: bash -eo pipefail {0}
+
+  # One name that always reports, for a branch rule: the parts have no result of their own when no Mac was needed.
+  result:
+    name: Mac tests result
+    needs: [needed, test]
+    if: ${{ always() && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RUN: ${{ needs.needed.outputs.run }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "Macs needed: ${RUN:-yes}. Tests: $TEST."
+          [[ "$TEST" == success || ( "$RUN" == false && "$TEST" == skipped ) ]]
