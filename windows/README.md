@@ -65,11 +65,12 @@ time and goes on in the middle of a file. Its exit codes and progress lines are 
 ## Tests
 
 Every push that touches `windows/`, the engine or `models.json` runs [windows-tests.yml](../.github/workflows/windows-tests.yml) on
-three of GitHub's Windows machines:
+four of GitHub's Windows machines:
 
 | Machine | What it does |
 |---|---|
-| App | builds, `Lectern.Tests`, `Lectern.Windows.Tests`, `Lectern.exe --selftest`, `--uitest` (every page as a picture, artifact `pages`) |
+| App | builds, `Lectern.Tests`, `Lectern.exe --selftest`, `app/tests-of-the-exe.ps1`, `--uitest` (every page as a picture, artifact `pages`) |
+| Sound | `Lectern.Windows.Tests`, with a sound card made of software |
 | Engine | `engine/test.py` with the installer's own Python and ffmpeg, and `setup/test_accurate.py` |
 | Installer | builds it (artifact `Lectern-Setup`), then `setup/test_install.py` twice |
 
