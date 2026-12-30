@@ -3116,6 +3116,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Someone may come back from System Settings, where the calendar can be allowed.
     func applicationDidBecomeActive(_: Notification) {
+        // Back from System Settings, perhaps. The next run by itself could be 10 minutes away.
+        if draftsBlocked()?.hasPrefix("macOS does not let") == true { kickDraftAgent() }
         guard calendarWasRefused, !calendarRefused else { return }
         calendarWasRefused = false
         fetchSchedule()
@@ -5171,14 +5173,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if system { startSystemAudio() } else { start() }
     }
 
+    private static let micAsked = "macOS asks whether Lectern may use the microphone. Click Allow to start recording."
+
     private func start() {
         if fileMicSource() != nil { beginRecording(); return }
         if refusedInTest() { return }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: beginRecording()
         case .notDetermined:
+            status = Self.micAsked
+            statusWindowCache?.noteChange()
             AVCaptureDevice.requestAccess(for: .audio) { ok in
-                DispatchQueue.main.async { ok ? self.beginRecording() : self.micDenied() }
+                DispatchQueue.main.async {
+                    if self.status == Self.micAsked { self.status = "" }
+                    ok ? self.beginRecording() : self.micDenied()
+                }
             }
         default: micDenied()
         }
