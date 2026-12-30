@@ -568,8 +568,8 @@
   .told .tale li.past { transform: translateY(-26px); }
   .told .scr { display: block; position: relative; align-self: center; justify-self: center; width: min(100%, (100svh - 190px) * 1.5946); aspect-ratio: 1180 / 740; overflow: hidden; border-radius: 16px; background: #1c1c1e;
                box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 2px 6px rgba(10, 13, 22, .2), 0 50px 90px -34px rgba(10, 13, 22, .62); transform-origin: 50% 0; will-change: transform; }
-  .cam { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1180 / 740; transform-origin: 0 0; will-change: transform; }
-  .cam video { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; visibility: hidden; border-radius: 0; box-shadow: none; }
+  .cam { position: absolute; inset: 0; }
+  .cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; visibility: hidden; border-radius: 0; box-shadow: none; }
   .cam video.was { opacity: 1; visibility: visible; z-index: 1; }
   .cam video.on { opacity: 1; visibility: visible; z-index: 2; transition: opacity .3s ease; }
   .scr button { position: absolute; right: 12px; bottom: 12px; z-index: 3; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; background: rgba(13, 17, 28, .78); color: #fff; font-size: 1.25rem; }
@@ -979,23 +979,23 @@
         <ol class="tale" role="list">
           <li>
             <div><span class="tm">10:01 a.m.</span><h3>Class starts. Press Record.</h3><p>With your timetable in Lectern, the recording is filed under Calculus by itself.</p></div>
-            <video controls muted playsinline preload="none" width="1180" height="740" src="images/story-record.mp4" poster="images/story-record.jpg" aria-label="Pressing Record at the start of a class"></video>
+            <video controls muted playsinline preload="none" width="2560" height="1606" src="images/story-record-wide.mp4" poster="images/story-record.jpg" aria-label="Pressing Record at the start of a class"></video>
           </li>
           <li>
             <div><span class="tm">10:14 a.m.</span><h3>“Write it down.” So you mark it.</h3><p>The words come in while the class goes on. One click keeps the moment.</p></div>
-            <video controls muted playsinline preload="none" width="1180" height="740" src="images/story-mark.mp4" poster="images/story-mark.jpg" aria-label="Marking a moment while the live transcript comes in"></video>
+            <video controls muted playsinline preload="none" width="2560" height="1606" src="images/story-mark-wide.mp4" poster="images/story-mark.jpg" aria-label="Marking a moment while the live transcript comes in"></video>
           </li>
           <li>
             <div><span class="tm">10:50 a.m.</span><h3>Press Stop. Read it minutes later.</h3><p>Most of the draft was written while you were still listening.</p></div>
-            <video controls muted playsinline preload="none" width="1180" height="740" src="images/story-draft.mp4" poster="images/story-draft.jpg" aria-label="Pressing Stop, and the draft arriving"></video>
+            <video controls muted playsinline preload="none" width="2560" height="1606" src="images/story-draft-wide.mp4" poster="images/story-draft.jpg" aria-label="Pressing Stop, and the draft arriving"></video>
           </li>
           <li>
             <div><span class="tm">That night</span><h3>What did they say about the midterm?</h3><p>Search every lecture you recorded, all at once.</p></div>
-            <video controls muted playsinline preload="none" width="1180" height="740" src="images/story-search.mp4" poster="images/story-search.jpg" aria-label="Searching all lectures for the word midterm"></video>
+            <video controls muted playsinline preload="none" width="2560" height="1606" src="images/story-search-wide.mp4" poster="images/story-search.jpg" aria-label="Searching all lectures for the word midterm"></video>
           </li>
           <li>
             <div><span class="tm">Found it</span><h3>Click the word. Hear it again.</h3><p>The recording plays from that word, and your mark is right below it.</p><button class="btn" id="story-sound" type="button" hidden><svg aria-hidden="true" class="i"><use href="#i-speaker"/></svg><span>Play it with sound</span></button></div>
-            <video controls muted playsinline preload="none" width="1180" height="740" src="images/story-hear.mp4" poster="images/story-hear.jpg" aria-label="Playing the lecture from the word that is clicked"></video>
+            <video controls muted playsinline preload="none" width="2560" height="1606" src="images/story-hear-wide.mp4" poster="images/story-hear.jpg" aria-label="Playing the lecture from the word that is clicked"></video>
           </li>
         </ol>
         <div class="scr"><div class="cam"></div><button type="button" aria-label="Pause"><svg aria-hidden="true" class="i f"><use href="#i-pause"/></svg></button></div>
@@ -1655,18 +1655,21 @@ cd lectern
   (function () {
     var story = d.getElementById('story'), net = navigator.connection || {};
     if (still || !hasIO || !window.requestAnimationFrame || net.saveData) return;
-    // Where the camera is: [second of the film, left, top, width], in points of the 1180 x 740 window.
-    var WIDE = [[[0, 0, 0, 1180], [.5, 330, 50, 740]], [[0, 338, 58, 724], [.8, 342, 60, 716]], [[0, 338, 58, 724], [2.1, 338, 226, 724]],
-                [[0, 216, 0, 964], [1.5, 216, 44, 560]], [[0, 216, 44, 560], [1.1, 484, 122, 520]]];
-    var TALL = [[[0, 408, 50, 640], [.9, 640, 50, 410]], [[0, 345, 40, 700], [2, 350, 112, 440]], [[0, 392, 40, 660], [2.1, 392, 100, 640]],
-                [[0, 740, 0, 440], [1.5, 216, 44, 340]], [[0, 216, 44, 340], [1.1, 488, 130, 442]]];
     var track = story.querySelector('.track'), pane = story.querySelector('.pane'), scr = story.querySelector('.scr'), cam = story.querySelector('.cam');
     var items = all('.tale li', story), films = all('video', story), rail = all('.rail button', story), skies = all('.skies i', story);
     var b = scr.querySelector('button'), sound = d.getElementById('story-sound'), N = films.length;
     var SHARE = [1, 1.15, 1.15, 1, 1.7], sum = SHARE.reduce(function (a, b) { return a + b; });   // how much of the scrolling each one gets
-    var now = -1, near = false, running = false, last = 0, p = 0, was = 0, back = 0, seenAt = 0, sky = 0, view = null, held = false;
+    var now = -1, near = false, running = false, last = 0, p = 0, was = 0, back = 0, seenAt = 0, sky = 0, tall = null, held = false;
     story.classList.remove('wrap'); story.classList.add('told');
-    each(films, function (v) { v.controls = false; v.muted = true; v.tabIndex = -1; cam.appendChild(v); v.addEventListener('loadeddata', function () { v.removeAttribute('poster'); if (!v.currentTime) v.currentTime = .001; }, { once: true }); });
+    each(films, function (v) { v.controls = false; v.muted = true; v.tabIndex = -1; cam.appendChild(v); v.addEventListener('loadeddata', function () { v.removeAttribute('poster'); if (!v.currentTime) v.currentTime = .001; }); });
+    // The camera's moves are in the films. A phone, or a narrow window, has films of its own that go closer.
+    var fit = function () {
+      var is = scr.clientHeight > scr.clientWidth * .8;
+      if (is === tall) return;
+      tall = is;
+      each(films, function (v) { v.src = v.getAttribute('src').replace(/-(wide|tall)\./, tall ? '-tall.' : '-wide.'); if (v.preload === 'auto') v.load(); });
+    };
+    fit(); window.addEventListener('resize', fit);
     films[0].classList.add('on');
     sound.hidden = false;
 
@@ -1756,13 +1759,6 @@ cd lectern
       if (v && t - seenAt > 500) each(films, function (f) { f.classList.remove('was'); });
       pane.classList.toggle('night', night > .5);
 
-      var W = scr.clientWidth, tall = scr.clientHeight > W * .8, keys = (tall ? TALL : WIDE)[Math.max(0, now)], s = v ? v.currentTime : 0, aim = keys[0];
-      each(keys, function (k) { if (s >= k[0]) aim = k; });
-      if (!view || view.tall !== tall) { view = aim.slice(1); view.tall = tall; }
-      var ease = 1 - Math.exp(-dt * 5 * Math.max(1, v ? v.playbackRate * .7 : 1));
-      for (var j = 0; j < 3; j++) view[j] += (aim[j + 1] - view[j]) * ease;
-      var u = W / view[2];
-      cam.style.transform = 'translate(' + (-view[0] * u).toFixed(2) + 'px,' + (-view[1] * u).toFixed(2) + 'px) scale(' + (1180 / view[2]).toFixed(5) + ')';
       var up = 1 - soft(into);
       scr.style.transform = up > .001 ? 'perspective(1500px) rotateX(' + (up * 26).toFixed(2) + 'deg) scale(' + (1 - up * .14).toFixed(4) + ')' : 'none';
     };
