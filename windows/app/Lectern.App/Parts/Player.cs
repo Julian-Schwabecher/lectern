@@ -1,5 +1,6 @@
 // Plays a lecture's recording with Windows' own media player, pitch kept at every speed.
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Threading;
 using Source = global::Windows.Media.Core.MediaSource;
 using Media = global::Windows.Media.Playback.MediaPlayer;
@@ -31,13 +32,18 @@ public sealed class Player : IPlayer
 {
     public const string Missing = "The recording’s file is missing.";
     public const string Unplayable = "Windows can’t play this kind of file.";
+    public const string Silent = "There are no speakers or headphones to play on.";
+
+    // Windows calls the file unsupported when it is only the speakers that are missing.
+    [DllImport("winmm.dll")] private static extern uint waveOutGetNumDevs();
+    internal static uint Outputs => waveOutGetNumDevs();
 
     private readonly Dispatcher window = Dispatcher.CurrentDispatcher;
     // One of Windows' players for each file, so nothing late from the file before can reach this one.
     private Media? media;
     private Source? source;
     private int load;
-    private bool open, gone, started;
+    private bool open, gone, started, has;   // has: a file is open or opening
     private double? asked;   // where to be, until Windows says it is there
     private double sent;
     private readonly DispatcherTimer patience;
@@ -104,6 +110,7 @@ public sealed class Player : IPlayer
         if (gone) return;
         var mine = ++load;
         Close();
+        has = true;
         Changed?.Invoke();
         try
         {
@@ -121,7 +128,8 @@ public sealed class Player : IPlayer
             {
                 var error = e.Error;
                 Detail = $"{error} 0x{e.ExtendedErrorCode?.HResult:X8} {e.ErrorMessage}";
-                Here(() => Fail(mine, !File.Exists(file) ? Missing : error is MediaError.SourceNotSupported or MediaError.DecodingError ? Unplayable : "Windows couldn’t play this recording."));
+                Here(() => Fail(mine, !File.Exists(file) ? Missing : Outputs == 0 ? Silent
+                    : error is MediaError.SourceNotSupported or MediaError.DecodingError ? Unplayable : "Windows couldn’t play this recording."));
             };
             player.PlaybackSession.NaturalDurationChanged += (_, _) => Here(Measure);
             player.PlaybackSession.PlaybackStateChanged += (_, _) => Here(Turned);
@@ -173,7 +181,7 @@ public sealed class Player : IPlayer
 
     public void Play()
     {
-        if (gone || Playing) return;
+        if (gone || Playing || !has) return;
         if (open && Duration > 0 && Position >= Duration - 0.05) Position = 0;
         Playing = true;
         started = false;
@@ -201,7 +209,7 @@ public sealed class Player : IPlayer
     private void Close()
     {
         patience.Stop();
-        open = started = Playing = false;
+        open = started = has = Playing = false;
         asked = null;
         Duration = 0;
         media?.Dispose();

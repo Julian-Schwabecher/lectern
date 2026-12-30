@@ -1,6 +1,5 @@
 // The parts of the transcript reader, each on a page of its own: formulas, study notes, the timeline and the player.
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -255,8 +254,6 @@ public static partial class UiTest
         s.Check(middle.Told(middle.ActualWidth) == "48:00 · Problem set four", $"the tooltip at the end: {middle.Told(middle.ActualWidth)}");
     }
 
-    [DllImport("winmm.dll")] private static extern uint waveOutGetNumDevs();
-
     private static async Task<bool> Until(Func<bool> done, int milliseconds = 10_000)
     {
         for (var waited = 0; !done() && waited < milliseconds; waited += 50) await Task.Delay(50);
@@ -294,6 +291,27 @@ public static partial class UiTest
         var absent = Path.Combine(folder, "absent.m4a");
         Wave(wave);
         File.WriteAllText(wrong, "This is not a recording. " + new string('.', 2000));
+        // Needs no speakers: neither a file loaded over nor a closed player may answer later.
+        async Task LeftBehind(Player player)
+        {
+            var said = new List<string>();
+            player.Failed += said.Add;
+            player.Load(wave);
+            player.Load(absent);
+            await Task.Delay(700);
+            s.Check(player.Duration == 0 && said.SequenceEqual([Player.Missing]), "a file that was opening does not come back: " + string.Join(" ", said));
+            player.Failed -= said.Add;
+
+            var gone = new Player();
+            var late = 0;
+            gone.Load(wave);
+            gone.Changed += () => late++;
+            gone.Failed += _ => late++;
+            gone.Dispose();
+            await Task.Delay(700);
+            s.Check(late == 0 && gone.Duration == 0, "nothing comes after Dispose");
+            Note("Loading over a file and closing while one opens leave nothing behind.");
+        }
         try
         {
             using var player = new Player();
@@ -310,7 +328,7 @@ public static partial class UiTest
             if (player.Duration <= 0)
             {
                 var foundation = File.Exists(Path.Combine(Environment.SystemDirectory, "mfplat.dll"));
-                var outputs = waveOutGetNumDevs();
+                var outputs = Player.Outputs;
                 var why = $"Media Foundation {(foundation ? "is there" : "is missing")}, {outputs} sound outputs, {failed ?? "no answer in 10 s"}";
                 // Windows can read the file without playing it: then the way to it is right, and only the sound is missing.
                 string read;
@@ -325,6 +343,8 @@ public static partial class UiTest
                 s.Check(!foundation || outputs == 0, "the player opens a WAV: " + why);
                 Console.Error.WriteLine("Skipped the player: this PC cannot play sound. " + why);
                 Note("This PC cannot play sound: " + why);
+                s.Check(outputs > 0 || failed == Player.Silent, $"it says that there is nothing to play on: {failed}");
+                await LeftBehind(player);
                 return;
             }
             s.Check(Math.Abs(player.Duration - 3) < 0.1, $"three seconds, not {player.Duration}");
@@ -336,7 +356,7 @@ public static partial class UiTest
             s.Check(player.Rate == 1.5, "the speed is kept");
             Note($"A WAV of {player.Duration:0.0} s, moved to {player.Position:0.0} s.");
 
-            if (waveOutGetNumDevs() == 0) { Console.Error.WriteLine("Skipped playing: this PC has no sound output."); Note("No sound output, so nothing was played."); }
+            if (Player.Outputs == 0) { Console.Error.WriteLine("Skipped playing: this PC has no sound output."); Note("No sound output, so nothing was played."); }
             else
             {
                 player.Play();
@@ -360,20 +380,7 @@ public static partial class UiTest
             await Until(() => player.Duration > 0);
             await Task.Delay(700);
             s.Check(failed is null && Math.Abs(player.Duration - 3) < 0.1, $"the file before stays gone: {failed}");
-            player.Load(wave);
-            player.Load(absent);
-            await Task.Delay(700);
-            s.Check(player.Duration == 0 && failed == Player.Missing, "and one that was opening does not come back");
-
-            var gone = new Player();
-            var late = 0;
-            gone.Load(wave);
-            gone.Changed += () => late++;
-            gone.Failed += _ => late++;
-            gone.Dispose();
-            await Task.Delay(700);
-            s.Check(late == 0 && gone.Duration == 0, "nothing comes after Dispose");
-            Note("Loading over a file and closing while one opens leave nothing behind.");
+            await LeftBehind(player);
         }
         finally
         {

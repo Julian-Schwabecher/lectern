@@ -41,24 +41,22 @@ public sealed class Timeline : FrameworkElement
         Cursor = Cursors.Hand;
         AutomationProperties.SetName(this, "Position in the lecture");
         SetResourceReference(FocusVisualStyleProperty, "DefaultControlFocusVisualStyle");
-        var contrast = Theme.HighContrast;
-        if (!contrast)
-        {
-            SetResourceReference(RestProperty, "ControlStrongFillColorDisabledBrush");
-            SetResourceReference(PlayedProperty, "AccentFillColorDefaultBrush");
-            SetResourceReference(KnobFillProperty, "ControlSolidFillColorDefaultBrush");
-            SetResourceReference(KnobEdgeProperty, "ControlStrongStrokeColorDefaultBrush");
-        }
-        else
-        {
-            SetResourceReference(RestProperty, SystemColors.GrayTextBrushKey);
-            SetResourceReference(PlayedProperty, SystemColors.HighlightBrushKey);
-            SetResourceReference(KnobFillProperty, SystemColors.WindowBrushKey);
-            SetResourceReference(KnobEdgeProperty, SystemColors.WindowTextBrushKey);
-        }
-        SetResourceReference(AskedProperty, "StudentBrush");
+        Colours();
         tip.PlacementTarget = this;
-        Unloaded += (_, _) => tip.IsOpen = false;
+        // A contrast theme can be turned on while the line is up.
+        Loaded += (_, _) => { Theme.Changed -= Colours; Theme.Changed += Colours; Colours(); };
+        Unloaded += (_, _) => { Theme.Changed -= Colours; tip.IsOpen = false; };
+    }
+
+    private void Colours()
+    {
+        var contrast = Theme.HighContrast;
+        SetResourceReference(RestProperty, contrast ? SystemColors.GrayTextBrushKey : "ControlStrongFillColorDisabledBrush");
+        SetResourceReference(PlayedProperty, contrast ? SystemColors.HighlightBrushKey : "AccentFillColorDefaultBrush");
+        SetResourceReference(KnobFillProperty, contrast ? SystemColors.WindowBrushKey : "ControlSolidFillColorDefaultBrush");
+        SetResourceReference(KnobEdgeProperty, contrast ? SystemColors.WindowTextBrushKey : "ControlStrongStrokeColorDefaultBrush");
+        SetResourceReference(AskedProperty, "StudentBrush");
+        InvalidateVisual();   // the marks' brushes are looked up while drawing
     }
 
     public void Set(double duration, IReadOnlyList<double> chapters, IReadOnlyList<string> chapterNames,
