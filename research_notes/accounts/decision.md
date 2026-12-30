@@ -1,6 +1,8 @@
 # Should Lectern have accounts?
 
-Decision for issue #27. Status: **proposed, nothing is built.** Prices and rules were read on 2026-12-30.
+Decision for issue #27. Prices and rules were read on 2026-12-30.
+
+**Decided on 2026-12-30:** accounts will be built, although this page recommends to wait. The server is Supabase, self-hosted on a machine of the maintainer's own, so the hosting prices below are for comparison. It is not open to the public yet. The rest is as described here, and [protocol.md](protocol.md) says how the app and the server talk.
 
 ## Recommendation
 
