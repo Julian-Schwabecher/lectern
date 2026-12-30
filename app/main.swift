@@ -1316,6 +1316,15 @@ func takeAlong(from old: URL, to new: URL) -> Int? {
     return ([from, failed] + events()).reduce(0) { $0 + (visibleFiles($1) ?? []).filter(isAudio).count }
 }
 
+/// How many recordings and imports takeAlong would find in this folder.
+func waitingRecordings(in dir: URL) -> Int {
+    func isFolder(_ url: URL) -> Bool { (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
+    let from = dir.appendingPathComponent("Inbox")
+    return ([from, dir.appendingPathComponent("Failed")] + (visibleFiles(from) ?? []).filter(isFolder)).reduce(0) { sum, place in
+        sum + (visibleFiles(place) ?? []).filter { (isRecordingFile($0) || $0.lastPathComponent.hasSuffix(PipelineStatus.Failed.job)) && !isFolder($0) }.count
+    }
+}
+
 /// False for a folder on a disk that is unplugged now.
 func diskIsConnected(_ dir: URL) -> Bool {
     let parts = dir.standardizedFileURL.pathComponents
@@ -1980,6 +1989,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.readDownloads = { [unowned self] in self.setupDownloads() }
         w.onRetryDownloads = { [unowned self] in self.downloads.askAgain() }
         w.folderWithRecordings = { [unowned self] in self.mayLook && self.mayTakeAlong && recordingsOnDisk() ? meetingsDir : nil }
+        w.folderThatKeeps = { [unowned self] in self.staysBehind().map { (meetingsDir, $0) } }
         // Also in a break or after the term: a timetable dropped on the walkthrough would replace the one there is.
         w.hasClassTimes = { [unowned self] in self.uploadedName != nil || !self.timetableSlots().isEmpty }
         w.pickTimetable = { [unowned self] in self.pickSchedule() }
@@ -2011,12 +2021,23 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Lectern may look into the recordings folder. Before it is chosen that would be the moment macOS asks about it.
     private var mayLook: Bool { !folderPending || savedThere }
     /// What waits in the folder in use may go along when another one is chosen. Until setup is finished, only when something was
-    /// recorded or dropped here: a new account finds the recordings of another Mac in iCloud Drive, and those stay there.
-    /// notNow is nil in a file of version 0.0.18, which recorded there before it asked.
+    /// recorded or dropped here, or the folder is this Mac's alone: a new account finds the recordings of another Mac in iCloud
+    /// Drive, and those stay there. notNow is nil in a file of version 0.0.18, which recorded there before it asked.
     private var mayTakeAlong: Bool {
         savedThere || loadSetup().map { $0.completed || $0.notNow == nil } == true
-            || UserDefaults.standard.string(forKey: "savedBeforeSetup") == meetingsDir.standardizedFileURL.path
+            || UserDefaults.standard.string(forKey: Self.ownFolder) == meetingsDir.standardizedFileURL.path || !isSharedFolder(meetingsDir)
     }
+    /// The folder with what was recorded here before setup was finished. Empty: nothing was, and this version has been here from
+    /// the start. Not there at all: an older version opened that setup, and did not write this down.
+    private static let ownFolder = "savedBeforeSetup"
+    private func ownWaits(in folder: URL) { UserDefaults.standard.set(folder.standardizedFileURL.path, forKey: Self.ownFolder) }
+    /// Recordings that may be this Mac's or another one's, from an older version's unfinished setup. They stay, and that is said.
+    private func staysBehind() -> String? {
+        guard mayLook, UserDefaults.standard.string(forKey: Self.ownFolder) == nil, !mayTakeAlong else { return nil }
+        let n = waitingRecordings(in: meetingsDir), place = iCloudDisplayPath(meetingsDir)
+        return n == 0 ? nil : n == 1 ? "1 recording waits in \(place) and stays there." : "\(n) recordings wait in \(place) and stay there."
+    }
+    private var saidStays = ""
     private var setupFolder: (dir: URL, made: [URL])?   // chosen in this setup, and what choosing it made
     /// The files of the pair Set up… just saved are still arriving.
     var setupIsDownloading: Bool { setupOpen && downloads.running != nil }
@@ -2707,6 +2728,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// comes back until something is recorded. After that the menu offers it.
     private func decideOnboarding() {
         let saved = loadSetup()
+        if saved == nil, UserDefaults.standard.string(forKey: Self.ownFolder) == nil { UserDefaults.standard.set("", forKey: Self.ownFolder) }
         switch setupAtLaunch(saved: saved, installed: lecternWasInstalled(workDir), used: folderIsKnown(saved) && recordingsOnDisk()) {
         case .finished: break
         case .existing: seedExistingSetup()
@@ -2776,6 +2798,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard var s = loadSetup(), !s.completed else { return }
         // Not now still leaves a Lectern that records and transcribes, in the folder it starts with.
         moveFromBeforeTheQuestion(s)
+        if s.notNow == nil { ownWaits(in: meetingsDir) }   // the file doesn't tell any more that version 0.0.18 recorded
         s.notNow = true
         let start = folderPending
         if start { s = withFolderInUse(s) }
@@ -2816,7 +2839,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// the first question is open, the next launch would not know of that recording, so the file says where it is.
     private func savedBeforeSetup() {
         guard let s = loadSetup(), !s.completed else { return }
-        UserDefaults.standard.set(meetingsDir.standardizedFileURL.path, forKey: "savedBeforeSetup")
+        ownWaits(in: meetingsDir)
         if folderPending {
             savedThere = true
             var kept = withFolderInUse(s)
@@ -2860,7 +2883,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 self.setupFolder = (dir, (self.setupFolder?.made ?? []) + made)
                 if now {
-                    let old = self.mayLook && self.mayTakeAlong ? meetingsDir : dir
+                    let takes = self.mayLook && self.mayTakeAlong
+                    let old = takes ? meetingsDir : dir
+                    let stays = sameFolder(meetingsDir, dir) ? nil : self.staysBehind()
+                    // Before the move, or the next change would leave them there. One that is still under way brings some, too.
+                    if takes, !sameFolder(old, dir), self.moving > 0 || waitingRecordings(in: old) > 0 { self.ownWaits(in: dir) }
                     var s = chosen
                     s.meetingsDir = dir.path
                     s.folderOpen = nil
@@ -2873,6 +2900,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if runtimeReady() { self.installPipeline() }
                     self.folderChanged(from: old, left)
                     self.moveFromBeforeTheQuestion(chosen)
+                    if !self.saidStays.isEmpty { self.unsay(self.saidStays) }
+                    self.saidStays = stays ?? ""
+                    if let stays { self.status = stays }
                     self.statusWindowCache?.noteChange()
                 }
                 done(nil)
@@ -2889,6 +2919,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// One after the other: a folder that is changed twice gets everything the first move is still copying.
     private let moves = DispatchQueue(label: "Lectern.moves", qos: .userInitiated)
+    private var moving = 0
 
     /// The folder has changed, and the jobs with it. What was recorded so far stays in the old one, and is not missing because of that.
     private func folderChanged(from old: URL, _ made: [URL] = []) {
@@ -2901,9 +2932,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func moveWaiting(from old: URL, _ made: [URL] = []) {
         let new = meetingsDir
         guard !sameFolder(old, new) else { return }
+        moving += 1
         moves.async {
             let left = takeAlong(from: old, to: new)
             DispatchQueue.main.async {
+                self.moving -= 1
                 if !sameFolder(old, meetingsDir) {
                     // The words of the last lecture. Its transcript is made in the new folder, and nothing takes them away here.
                     if self.livePublished.map({ sameFolder($0.deletingLastPathComponent(), old) }) != true { removeLiveWords(old.appendingPathComponent("live-draft.json")) }
@@ -3945,7 +3978,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// What a new Mac goes through, with the code a launch runs and the buttons a person has. Three home folders with two
-    /// launches each, `finish` then `again`, `not-now` then `later`, and `quits` then `returns`, and `early`, `older`, `shared` and `shared-later` in one each.
+    /// launches each, `finish` then `again`, `not-now` then `later`, and `quits` then `returns`, and `early`, `older`, `shared`, `shared-later`, `updated-local`,
+    /// `updated-cloud`, `older-not-now` and `changes` in one each.
     /// <folder>/<part>.txt has a line per check, then "done".
     private func selftestFirstLaunch(_ folder: URL, _ part: String) {
         let fm = FileManager.default
@@ -4526,6 +4560,99 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 showSetup()
                 onboarding.pick("This Mac only")
                 check("and when setup is finished later with another folder", goesOn(local) && untouched() && recordings(local).isEmpty)
+            }
+
+        case "updated-local", "updated-cloud", "older-not-now", "changes":
+            isSynced = { $0.path.contains("/Library/Mobile Documents") }   // and Documents is this Mac's alone
+            let mine = ["2026-12-04 09.00 Physics.m4a", "2026-12-05 09.00 Physics.m4a"], shared = cloud + "/Meetings", other = cloud + "/Lectures"
+            /// An unfinished setup of version 0.0.21 after Not now, with two recordings that wait.
+            func updated(_ save: String, _ path: String) {
+                let into = home.appendingPathComponent(path + "/Inbox")
+                for dir in [into, setupFile.deletingLastPathComponent()] { try? fm.createDirectory(at: dir, withIntermediateDirectories: true) }
+                for name in mine { try? Data("x".utf8).write(to: into.appendingPathComponent(name)) }
+                var s = Setup()
+                s.notNow = true
+                s.save = save
+                s.meetingsDir = home.appendingPathComponent(path).path
+                writeSetup(s)
+                setMeetingsDirectory(initialMeetingsDirectory())
+                decideOnboarding()
+                showSetup()
+            }
+            func choose(_ path: String) {
+                if path == other {
+                    onboarding.setup.save = "folder"
+                    onboarding.setup.meetingsDir = home.appendingPathComponent(other).path
+                } else {
+                    onboarding.setup.meetingsDir = ""   // or iCloud Drive would mean the folder there that was picked before
+                    onboarding.pick(path == local ? "This Mac only" : "iCloud Drive")
+                }
+            }
+            func arrive(_ path: String, _ from: String) -> Bool {
+                onboarding.press("Continue")
+                return wait { shows("Which model?") && recordings(path).sorted() == mine } && recordings(from).isEmpty && savesIn(path)
+            }
+            switch part {
+            case "updated-local":
+                updated("local", local)
+                choose(shared)
+                let told = shows(goesAlong)
+                check("after an update, what waits on this Mac goes along to another folder", told && arrive(shared, local))
+                onboarding.press("Back")
+                choose(local)
+                check("and back again", shows(goesAlong) && arrive(local, shared))
+            case "updated-cloud":
+                updated("icloud", shared)
+                let stay = "2 recordings wait in iCloud Drive/Meetings and stay there."
+                let before = shows(stay)
+                choose(local)
+                let told = shows(stay) && !shows(goesAlong)
+                onboarding.press("Continue")
+                check("after an update, what waits in iCloud Drive may be another Mac's: it stays, and the page and the status say so: \(status)",
+                      !before && told && wait { shows("Which model?") } && status == stay && recordings(shared).sorted() == mine && recordings(local).isEmpty && savesIn(local))
+                onboarding.press("Back")
+                choose(shared)
+                onboarding.press("Continue")
+                check("which is not said any more when that folder is chosen after all: \(status)", wait { shows("Which model?") } && savesIn(shared) && status.isEmpty)
+            case "older-not-now":
+                beforeTheQuestion(mine)
+                setMeetingsDirectory(initialMeetingsDirectory())
+                decideOnboarding()
+                onboarding.press("Not now")
+                check("Not now leaves what version 0.0.18 recorded where it is", wait { makesJobs() } && loadSetup()?.notNow == true && recordings(shared).sorted() == mine)
+                showSetup()
+                choose(local)
+                check("and it still goes along when another folder is chosen later", shows(goesAlong) && arrive(local, shared))
+            default:
+                decideOnboarding()
+                onboarding.press("Not now")
+                _ = wait { makesJobs() }
+                for name in mine { try? Data("x".utf8).write(to: inbox.appendingPathComponent(name)) }
+                savedBeforeSetup()
+                showSetup()
+                choose(local)
+                check("what was recorded after Not now goes along", arrive(local, shared))
+                onboarding.press("Back")
+                choose(other)
+                check("and again when the folder is changed again", arrive(other, local))
+                onboarding.press("Back")
+                onboarding.press("Not now")
+                showSetup()
+                choose(shared)
+                check("also when setup was closed in between", arrive(shared, other))
+                // Both changes before the first move has begun.
+                onboarding.press("Back")
+                let hold = DispatchSemaphore(value: 0)
+                moves.async { hold.wait() }
+                choose(local)
+                onboarding.press("Continue")
+                let first = wait { shows("Which model?") }
+                onboarding.press("Back")
+                choose(other)
+                onboarding.press("Continue")
+                let second = wait { shows("Which model?") }
+                hold.signal()
+                check("and when the first move is still under way", first && second && wait { recordings(other).sorted() == mine } && recordings(local).isEmpty && recordings(shared).isEmpty)
             }
 
         default: say("FAILED unknown part \(part)")

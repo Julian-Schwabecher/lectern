@@ -461,6 +461,15 @@ var isSynced: (URL) -> Bool = { root in
         || getxattr(root.deletingLastPathComponent().path, "com.apple.file-provider-domain-id", nil, 0, 0, 0) >= 0
 }
 
+/// Another Mac or another account can have put something in this folder: iCloud Drive, a synced Documents folder, Dropbox and
+/// the like, or a disk on the network. One that can't be looked at counts as such.
+func isSharedFolder(_ dir: URL) -> Bool {
+    let real = dir.resolvingSymlinksInPath()
+    let clouds = home.appendingPathComponent("Library/CloudStorage").resolvingSymlinksInPath().path + "/"
+    return isInICloudDrive(dir) || isInICloudDrive(real) || isSynced(dir) || real.path.hasPrefix(clouds)
+        || (try? real.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal != true
+}
+
 func expandPath(_ raw: String) -> URL {
     URL(fileURLWithPath: (raw as NSString).expandingTildeInPath).standardizedFileURL
 }
@@ -1013,6 +1022,8 @@ final class OnboardingWindow: NSObject, NSWindowDelegate {
     var onRetryDownloads: () -> Void = {}
     /// Where the recordings are that there are already.
     var folderWithRecordings: () -> URL? = { nil }
+    /// The folder in use when what waits there does not go along to another one, and the sentence that says so.
+    var folderThatKeeps: () -> (folder: URL, said: String)? = { nil }
     var hasClassTimes: () -> Bool = { false }
     var pickTimetable: () -> URL? = { nil }
     var onTimetable: (URL, @escaping (SetupTimetable?) -> Void) -> Void = { _, done in done(nil) }
@@ -1497,6 +1508,8 @@ extension OnboardingWindow {
         }
         if let old = folderWithRecordings(), !sameFolder(old, resolvedMeetingsDirectory(normalizedSetup(setup))) {
             note("What is transcribed already stays where it is. New recordings, and any still waiting, go in the new folder.")
+        } else if let kept = folderThatKeeps(), !sameFolder(kept.folder, resolvedMeetingsDirectory(normalizedSetup(setup))) {
+            note(kept.said)
         }
     }
 
