@@ -609,6 +609,7 @@ def release_upstream(box: Box, models: str) -> None:
 
 
 def tools_installer(box: Box, swift: str = "") -> list:
+    box.env["LECTERN_ARCH"] = "arm64"   # an Intel Mac has no use for FluidAudio
     script = copy_script(box, "install-agents.sh")
     box.write("repo/patches/fluidaudio-cohere-serve.patch", (REPO / "patches/fluidaudio-cohere-serve.patch").read_text())
     stub(box, "swift", swift or "mkdir -p .build/release; print -r -- \"#!/bin/zsh -f\nprint 'models: $(<models)'\" > .build/release/fluidaudiocli; chmod +x .build/release/fluidaudiocli")
@@ -693,6 +694,7 @@ def build_on_intel(box: Box):
     release_upstream(box, "2.0-nano")
     agents = tools_installer(box)
     command = builder(box)
+    box.env["LECTERN_ARCH"] = None
     stub(box, "uname", "print x86_64")
     expect("nothing to build" in box.run(agents).stdout, "install-agents.sh does not say that there is nothing to do")
     box.run([*command, "--build-only"])
@@ -1422,6 +1424,8 @@ case("package", "appcast-intel", args=("appcast-intel.xml", "Lectern-Intel", 0))
 
 def release(box: Box, *, sign: str = "print c2lnbmF0dXJl", dmg: str = "", notes: str | None = "# Lectern 0.0.100\n\nFixes <b> & ]]> marks.\n\n- One\n- Two\n") -> list:
     """app/release.sh in the sandbox, with the real app as the build and stand-ins for the build itself, the disk image and the keychain."""
+    if processor() != "arm64":
+        raise Skip("it releases the built app, which has to be the one for Apple Silicon")
     repo = box.root / "repo"
     shutil.copytree(DOCS / "releases", repo / "docs/releases")
     shutil.copy(DOCS / "appcast.xml", repo / "docs")
@@ -1568,7 +1572,7 @@ print '     2 valid identities found'""")
   convert) cp "$2" "${@[$(( ${@[(i)-o]} + 1 ))]}" ;;
 esac""")
     (box.root / "apple").mkdir()
-    box.env.update({"APPLE": str(box.root / "apple"), "LACKS": "nothing", "LECTERN_SIGN_IDENTITY": IDENTITY, "LECTERN_NOTARY_PROFILE": "works", "LECTERN_RELEASE_ARCHS": "arm64", **env})
+    box.env.update({"APPLE": str(box.root / "apple"), "LACKS": "nothing", "LECTERN_SIGN_IDENTITY": IDENTITY, "LECTERN_NOTARY_PROFILE": "works", "LECTERN_RELEASE_ARCHS": "arm64", "LECTERN_ARCH": "arm64", **env})
     return ["/bin/zsh", script]
 
 
@@ -1798,6 +1802,7 @@ def notarize_zip(box: Box):
 @case("package", "disk-image-needs-the-whole-app")
 def disk_image(box: Box):
     "No disk image is made without an app, or of one that could not transcribe."
+    box.env["LECTERN_ARCH"] = "arm64"
     script = copy_script(box, "app/dmg.sh")
     stub(box, "hdiutil")
     expect("Build Lectern.app first" in box.run(["/bin/zsh", script, "1.0"], ok=False).stderr, "it does not say what is missing")
@@ -1812,6 +1817,7 @@ def disk_image(box: Box):
 @case("package", "disk-image")
 def disk_image_made(box: Box):
     "The disk image holds the app and a link to Applications to drag it to, under its version and under the name the website links to."
+    box.env["LECTERN_ARCH"] = "arm64"
     script = copy_script(box, "app/dmg.sh")
     for program in ("Lectern", "fluidaudiocli"):
         box.write(f"repo/app/build/Lectern.app/Contents/MacOS/{program}", "serve failed for").chmod(0o755)

@@ -109,13 +109,18 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           ditto "$APP" app/build/Lectern.app
-          env -u LECTERN_SUPPORT app/selftest.sh setup 2>&1 | tee "$REPORTS/selftest.log" | tail -40
+          failed=""
+          for part in schedule feedback marks files window; do
+            env -u LECTERN_SUPPORT app/selftest.sh $part > "$REPORTS/selftest-$part.log" 2>&1 || failed+=" $part"
+            grep -E '^(ok|FAIL)' "$REPORTS/selftest-$part.log" | cut -c1-200 || true
+          done
+          [[ -z "$failed" ]] || { echo "failed:$failed"; exit 1; }
 
       - name: Test bed
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           export PATH="$LECTERN_SUPPORT/runtime/bin:$PATH"
-          env -u LECTERN_SUPPORT app/testbed.sh --stale-ok install package updates feedback signing-ad-hoc signing-with-a-certificate 2>&1 | tee "$REPORTS/testbed.log"
+          env -u LECTERN_SUPPORT app/testbed.sh --stale-ok install package feedback signing-ad-hoc signing-with-a-certificate 2>&1 | tee "$REPORTS/testbed.log"
 
       - name: Sizes and failed checks
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
@@ -123,7 +128,7 @@ jobs:
           {
             echo "| | bytes |"; echo "|---|---|"
             echo "| app, zipped | $(stat -f %z Lectern-Intel.zip) |"
-            for file in "$LECTERN_SUPPORT"/runtime/cache/*.*; do echo "| ${file##*/} | $(stat -f %z "$file") |"; done
+            for file in "$LECTERN_SUPPORT"/runtime/cache/*.{gz,zip,whl}; do echo "| ${file##*/} | $(stat -f %z "$file") |"; done
             echo "| runtime on the disk, without the downloads | $(( $(du -sk "$LECTERN_SUPPORT/runtime" | cut -f1) - $(du -sk "$LECTERN_SUPPORT/runtime/cache" | cut -f1) )) KB |"
             echo; echo "### Failed checks"; echo '```'
             grep -hE '^(FAIL|FAILED)|FAILED$|^testbed:' "$REPORTS"/*.log || echo "none"
