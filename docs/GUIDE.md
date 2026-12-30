@@ -1737,7 +1737,7 @@ open Terminal and run `sudo pmset repeat cancel`. It asks for your login passwor
 Open Terminal, paste this, and press Return:
 
 ```sh
-for p in $(find ~/Library/LaunchAgents -name 'com.*.meeting-recorder.plist' -o -name "com.$USER.meeting-transcriber*.plist" -o -name "com.$USER.voicememo-*.plist"); do
+for p in $(find ~/Library/LaunchAgents -name com.julian.lectern.plist -o -name 'com.*.meeting-recorder.plist' -o -name "com.$USER.meeting-transcriber*.plist" -o -name "com.$USER.voicememo-*.plist"); do
   launchctl bootout gui/$(id -u) "$p"; rm "$p"
 done
 osascript -e 'quit app "Lectern"' -e 'quit app "MeetingRecorder"'
@@ -1752,7 +1752,7 @@ want nothing left:
 - `~/Library/Logs/meeting-transcriber.log`, and in `~/Library/Caches/` everything that starts with
   `meeting-transcriber` or `lectern`.
 - In `~/Library/Preferences/`, `Caches/`, `HTTPStorages/` and `WebKit/`, the items with
-  `meeting-recorder` in their names: the app's own preferences.
+  `com.julian.lectern` or `meeting-recorder` in their names: the app's own preferences.
 - The models. **Settings → Models** removes only those the current choice does not use. The rest are
   in `~/Library/Application Support/FluidAudio/Models/` and, in `~/.cache/huggingface/hub/`, in the
   folders with `cohere-transcribe`, `Qwen3-ASR` or `Qwen3-0.6B` in their names.

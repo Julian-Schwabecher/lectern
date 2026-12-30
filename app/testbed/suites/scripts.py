@@ -1186,8 +1186,10 @@ def minimum_macos(box: Box):
 def info_plist(box: Box):
     "The app says what it is, why it asks for the microphone, the calendar and the screen, and where its updates come from."
     made, source = info(), plistlib.loads((APP / "Info.plist").read_bytes())
-    same({**made, "CFBundleIdentifier": ""}, {**source, "CFBundleIdentifier": ""}, "Info.plist, apart from the bundle ID")
-    expect(re.fullmatch(r"com\.[\w.-]+\.meeting-recorder", made["CFBundleIdentifier"]), made["CFBundleIdentifier"])
+    same(made, source, "Info.plist")
+    # Settings, permissions and Apple's provisioning profile hang on it.
+    same(made["CFBundleIdentifier"], "com.julian.lectern", "the bundle ID")
+    expect(f'let lecternBundleID = "{made["CFBundleIdentifier"]}"' in (APP / "bundle_id.swift").read_text(), "bundle_id.swift has another ID")
     for key in ("NSMicrophoneUsageDescription", "NSCalendarsFullAccessUsageDescription", "NSCalendarsUsageDescription",
                 "NSScreenCaptureUsageDescription", "NSAudioCaptureUsageDescription"):
         expect(made.get(key, "").startswith("Lectern "), f"{key}: {made.get(key)}")

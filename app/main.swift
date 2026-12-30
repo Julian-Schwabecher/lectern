@@ -46,6 +46,7 @@ let script = pipelineDir.appendingPathComponent("transcribe_meetings.py")
 // signed app.
 let canvasURL: URL? = env["CANVAS_MCP_URL"].flatMap { $0.isEmpty ? nil : URL(string: $0) }
 // Settings, from the status window. The reminder window is in seconds after the class's calendar start.
+moveSettingsFromOldID()
 registerLecternDefaults()
 var reminderFrom: TimeInterval { TimeInterval(UserDefaults.standard.integer(forKey: "reminderMinutes") * 60) }
 var reminderUntil: TimeInterval { reminderFrom + 420 }
@@ -1770,6 +1771,7 @@ func installLoginItem() {
     let binary = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/Lectern").path
     if let root = NSDictionary(contentsOf: plist) as? [String: Any],
        let args = root["ProgramArguments"] as? [String], args == [binary] {
+        removeOldLoginItems(in: launchAgentsDir)
         return
     }
     let root: [String: Any] = [
@@ -1779,7 +1781,7 @@ func installLoginItem() {
         "KeepAlive": false,
     ]
     try? FileManager.default.createDirectory(at: launchAgentsDir, withIntermediateDirectories: true)
-    _ = (root as NSDictionary).write(to: plist, atomically: true)
+    if (root as NSDictionary).write(to: plist, atomically: true) { removeOldLoginItems(in: launchAgentsDir) }
 }
 
 /// Open the copy in Applications once this one has quit. With both running, macOS brings this one forward instead.
@@ -2528,6 +2530,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // `--selftest-menubar <folder>`: what the menu bar shows idle and while a recording is drawn.
         if let i = args.firstIndex(of: "--selftest-menubar"), i + 1 < args.count {
             selftestMenuBar(URL(fileURLWithPath: args[i + 1]))
+            return
+        }
+        // `--selftest-bundle-id <folder>`: settings and login item kept under the app's old ID.
+        if let i = args.firstIndex(of: "--selftest-bundle-id"), i + 1 < args.count {
+            selftestBundleID(URL(fileURLWithPath: args[i + 1]))
+            NSApp.terminate(nil)
             return
         }
         // `--selftest-hotkey <folder>`: store and read the start-recording shortcut, dump Settings, try Carbon.
@@ -4474,7 +4482,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ("com.apple.Safari", "Safari"),
             ("com.apple.Safari", "Safari"),
             ("com.google.Chrome", "Google Chrome"),
-            (Bundle.main.bundleIdentifier ?? "com.example.meeting-recorder", "Lectern"),
+            (Bundle.main.bundleIdentifier ?? lecternBundleID, "Lectern"),
             ("", "No ID"),
             ("us.zoom.xos", "zoom.us"),
         ])

@@ -16,6 +16,8 @@ func registerLecternDefaults() {
 func resetLecternPreferences() {
     if let domain = Bundle.main.bundleIdentifier, !domain.isEmpty {
         UserDefaults.standard.removePersistentDomain(forName: domain)
+        // Or the next start would take over the settings of the old ID.
+        if domain == lecternBundleID { UserDefaults.standard.set("reset", forKey: settingsMovedKey) }
     }
     ClassColours.reset()
     ClassIcons.reset()
