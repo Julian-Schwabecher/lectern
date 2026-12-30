@@ -477,6 +477,13 @@ class Box:
             time.sleep(0.05)
         raise AssertionError(f"after {seconds:.0f} s: {what}")
 
+    def cramped(self, cmd: list, kb: int, **kw) -> subprocess.CompletedProcess:
+        """Run a command on a disk where no file can grow past `kb`."""
+        # Apple's python3 only looks up the real one, and remembers it for a while. When it has forgotten, it asks xcodebuild,
+        # which dies of the limit, and then no fake starts. So it is asked just before.
+        self.run(["/usr/bin/python3", "-c", "0"])
+        return self.run(["/bin/zsh", "-fc", f'ulimit -f {kb * 2}; exec "$@"', "zsh", *cmd], **kw)
+
     def app(self, *args, **kw) -> subprocess.CompletedProcess:
         """The app under test, as its own copy with its own preferences."""
         if args[0] == "--uitest-ui":

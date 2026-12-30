@@ -15,6 +15,7 @@ import unicodedata
 import wave
 import zipfile
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 
 from bed import FAKES, PIPELINE, RUN, Box, case, checked, expect, ffmpeg, load_json, same, tone
@@ -40,15 +41,17 @@ def drop(box: Box, name: str = f"{REC}.m4a", seconds: float = 2, age: float = 60
     return audio
 
 
-def go(box: Box, *args, fast: str = "v2", accurate: str = "off", classes: dict | None = None, under: tuple = (), **more):
-    """One run, with the settings Lectern writes into the launch agent. More settings are in capitals; the rest goes to box.run."""
+def go(box: Box, *args, fast: str = "v2", accurate: str = "off", classes: dict | None = None, kb: int = 0, **more):
+    """One run, with the settings Lectern writes into the launch agent. More settings are in capitals; the rest goes to box.run.
+    With `kb` no file can grow past that size."""
     for name, text in (classes if classes is not None else {"Calculus": CALC}).items():
         box.write(f"meetings/Vocab/{name}.txt", text)
     box.json("work/models.json", {"fast": fast, "accurate": accurate})
-    return box.run([*under, RUN.python, PIPELINE, *args],
-                   env={"CLASSIFIER": "rules", "NOTES": "0", "DIARIZER": "pyannote", "EMBED_BIN": "/usr/bin/false",
-                        **{k: v for k, v in more.items() if k.isupper()}},
-                   **{"timeout": 40, **{k: v for k, v in more.items() if not k.isupper()}})
+    run = partial(box.cramped, kb=kb) if kb else box.run
+    return run([RUN.python, PIPELINE, *args],
+               env={"CLASSIFIER": "rules", "NOTES": "0", "DIARIZER": "pyannote", "EMBED_BIN": "/usr/bin/false",
+                    **{k: v for k, v in more.items() if k.isupper()}},
+               **{"timeout": 40, **{k: v for k, v in more.items() if not k.isupper()}})
 
 
 def tree(box: Box) -> list[str]:
@@ -1111,7 +1114,7 @@ def disk_full(box: Box):
     cohere_ready(box)
     box.plan("fluidaudiocli", {"words": say(" ".join(f"word{i}" for i in range(1500)))})   # one word 1500 times would be a loop, which goes
     drop(box)
-    go(box, fast="cohere-nano", under=("/bin/zsh", "-fc", 'ulimit -f 200; exec "$@"', "zsh"))   # no file over 100 KB
+    go(box, fast="cohere-nano", kb=100)
     same([f for f in tree(box) if f.startswith("Failed/")], [f"Failed/{REC}.m4a"], "in Failed")
     (box.meetings / f"Failed/{REC}.m4a").rename(box.inbox / f"{REC}.m4a")
     go(box, fast="cohere-nano")

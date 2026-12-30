@@ -820,7 +820,7 @@ def renamed_away(box: Box):
 
 def cramped(box: Box, *args, kb: int):
     """The pipeline on a disk where no file can grow past `kb`."""
-    return box.run(["/bin/zsh", "-fc", f'ulimit -f {kb * 2}; exec "$@"', "zsh", RUN.python, PIPELINE, *args], env=NIGHT, ok=None)
+    return box.cramped([RUN.python, PIPELINE, *args], kb, env=NIGHT, ok=None)
 
 
 @case("nightly", "disk-full-while-saving")
