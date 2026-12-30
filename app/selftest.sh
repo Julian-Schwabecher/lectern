@@ -981,6 +981,10 @@ check "system audio: permission is reported rather than captured silently" \
   "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" \
   "$([[ "$(cat "$OUT/system-audio/permission.txt" 2>/dev/null)" == allowed ]] && print allowed || print needed)"
 
+# The app's ID changed after 0.0.21: settings and login item come along, once.
+"$BIN" --selftest-bundle-id "$OUT/bundle-id"
+check "bundle ID: settings kept under the old one are copied once, and its login item goes" "$(cat "$OUT/bundle-id/status.txt" 2>/dev/null)" "OK"
+
 # Global start-recording shortcut: store and read it, dump Settings, no real keypress.
 mkdir -p "$OUT/hotkey"
 "$BIN" --selftest-hotkey "$OUT/hotkey"

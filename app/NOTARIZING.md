@@ -82,8 +82,8 @@ after a renewal. Neither value is a secret, but the name is yours, so keep both 
 A third one, `LECTERN_PROVISIONING_PROFILE`, is for [the link to your iPhone and iPad](#the-link-to-your-iphone-and-ipad). Without it, everything
 else works.
 
-Release from the same macOS account as before. The app's bundle ID contains its name, and with another ID macOS and Sparkle take
-Lectern for a different app.
+The app's bundle ID is `com.julian.lectern`, in `app/Info.plist`. Don't change it again: macOS keeps the settings and permissions by it, and
+Apple's profiles name it. Up to 0.0.21 it was `com.julian.meeting-recorder`; `app/bundle_id.swift` takes over those settings.
 
 ## 5. Try it without releasing
 

@@ -13,7 +13,7 @@ If the [link to your iPhone and iPad](settings.html#iphone-and-ipad) is on, turn
 Open Terminal, paste this, and press Return:
 
 ```sh
-for p in $(find ~/Library/LaunchAgents -name 'com.*.meeting-recorder.plist' -o -name "com.$USER.meeting-transcriber*.plist" -o -name "com.$USER.voicememo-*.plist"); do
+for p in $(find ~/Library/LaunchAgents -name com.julian.lectern.plist -o -name 'com.*.meeting-recorder.plist' -o -name "com.$USER.meeting-transcriber*.plist" -o -name "com.$USER.voicememo-*.plist"); do
   launchctl bootout gui/$(id -u) "$p"; rm "$p"
 done
 osascript -e 'quit app "Lectern"' -e 'quit app "MeetingRecorder"'
@@ -32,7 +32,7 @@ These stay too. Delete them in Finder if you want nothing left (**Go → Go to F
 
 - `~/Library/Application Support/Lectern/`: the app's choices, its private Python and ffmpeg, the accurate pass's tools, cloud client keys, and the Canvas and Google sign-ins. A recording that was never saved would be here as well.
 - `~/Library/Logs/meeting-transcriber.log`, and in `~/Library/Caches/` everything that starts with `meeting-transcriber` or `lectern`: the log and the caches.
-- In `~/Library/Preferences/`, `Caches/`, `HTTPStorages/`, and `WebKit/`, the items with `meeting-recorder` in their names: the app's own preferences.
+- In `~/Library/Preferences/`, `Caches/`, `HTTPStorages/`, and `WebKit/`, the items with `com.julian.lectern` or `meeting-recorder` in their names: the app's own preferences.
 
 ## Downloaded models
 
