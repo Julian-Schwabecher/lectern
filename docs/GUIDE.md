@@ -119,7 +119,7 @@ full notes. Write those notes in `docs/releases/<version>.md` first.
 key in the login keychain, and adds that version and its notes to `docs/appcast.xml`. It needs a Developer ID (see
 [NOTARIZING.md](https://github.com/Julian-Schwabecher/lectern/blob/main/app/NOTARIZING.md)). Without one, `app/release.sh --not-notarized 0.0.12 11` makes a release with the ad-hoc
 signature, as up to now. If Apple takes too long to answer, `--continue` goes on later with the same build. Then commit `app/Info.plist`, `docs/appcast.xml` and
-`docs/releases/`, push that commit to a branch and wait for the Mac tests, publish the zip and both DMGs on the GitHub
+`docs/releases/`, push that commit to the branch `mac-tests/<version>` and wait for the Mac tests, publish the zip and both DMGs on the GitHub
 release `v0.0.12` with its tag on that commit (`--target`), and push the same commit to `main` last, so Pages serves the
 new feed only once the files are there. The private key stays in the keychain; the public key is `SUPublicEDKey` in the app.
 
@@ -760,8 +760,9 @@ labs, office hours and the like are left out.
   install scripts, the recorder when the lid closes or the app dies, and every page
   of the window. `app/testbed/README.md` says what each suite covers and how to add
   a case.
-  GitHub runs the test bed on three of its own Macs for every push
-  (`.github/workflows/mac-tests.yml`), so it need not run on yours: `gh run watch` follows
+  GitHub runs the test bed on three of its own Macs for `main` and for every pull
+  request that is ready for review (`.github/workflows/mac-tests.yml` says how to start it
+  for another branch), so it need not run on yours: `gh run watch` follows
   a run, `gh run download` fetches its logs and pictures. The cases that play a lecture
   clip are skipped there. Models and the microphone are only tested on a real Mac.
   With Lectern quit, `open -a Lectern --args --test-reminder` shows a sample banner for

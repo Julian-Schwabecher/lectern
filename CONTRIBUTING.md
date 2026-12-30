@@ -49,11 +49,12 @@ The guide's text is in `docs/guide/sections`. [Its README](docs/guide/README.md)
 
 ### Tests on GitHub
 
-A pull request from a fork starts no tests in this repository. They run in your fork, on GitHub's Macs, once you allow it:
+A pull request that is ready for review gets the **Mac tests** on GitHub's Macs, and so does every push to it. A draft, or one that conflicts with `main`, gets none. One that changes nothing the tests read, such as only this page, is passed without a Mac. For a pull request from a fork, the maintainer may have to allow the run first.
+
+To see the result before you open a pull request, run them in your fork:
 
 1. Open the **Actions** tab of your fork and turn workflows on.
-2. Push your branch. **Mac tests** starts by itself, unless you changed only the guide's text or the README.
-3. Put the link to that run in your pull request.
+2. Push your branch, choose **Mac tests** and **Run workflow**, and pick the branch. Or from the command line: `git push -f origin HEAD:refs/heads/mac-tests/try`.
 
 A run takes about half an hour. Without a Mac, this is how you test a change to the app.
 

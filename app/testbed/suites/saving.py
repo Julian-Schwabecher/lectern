@@ -16,6 +16,8 @@ from suites.nightly import ANSWER, LONG, NEWEST, NIGHT, NOTES_ON, STEM, accurate
 SWEEP = r'''
 import errno, glob, hashlib, re, shutil, signal, time
 import transcribe_meetings as tm
+# Python's own modules that each run would load again: hundreds of runs, a good part of the time of some. Lectern's own load in every run.
+import _strptime, email.message, http.client, urllib.request
 how, start, given, command = sys.argv[1], Path(sys.argv[2]), json.loads(sys.argv[3]), sys.argv[4:]
 folders, (part, parts) = [Path(p) for p in given["folders"]], given["part"]
 said, count = start.with_name("said.txt"), start.with_name("count.txt")

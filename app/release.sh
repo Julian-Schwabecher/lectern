@@ -10,8 +10,8 @@
 # LECTERN_RELEASE_ARCHS="arm64" makes only the one for Apple Silicon, "x86_64" only the one for Intel Macs. Then it has to be
 # set for --continue too.
 # Then, in this order, so that the feed never names a file that is not there:
-#   1. Commit app/Info.plist, docs/appcast.xml, docs/appcast-intel.xml and docs/releases. Push the commit to a branch, not to main,
-#      and wait for the Mac tests.
+#   1. Commit app/Info.plist, docs/appcast.xml, docs/appcast-intel.xml and docs/releases. Push the commit to the branch
+#      mac-tests/<version>, not to main, and wait for the Mac tests: a push to another branch starts none.
 #   2. Publish the files, with the tag on that commit (without --target it lands on the main of before):
 #        gh release create "v$VERSION" "app/build/Lectern-$VERSION.zip" "app/build/Lectern-$VERSION.dmg" "app/build/Lectern.dmg" "app/build/Lectern-Intel-$VERSION.zip" "app/build/Lectern-Intel-$VERSION.dmg" "app/build/Lectern-Intel.dmg" --target "$(git rev-parse HEAD)" --title "Lectern $VERSION" --notes-file "docs/releases/$VERSION.md"
 #      Add --draft for the first notarized release, and test it as app/NOTARIZING.md says before step 3.

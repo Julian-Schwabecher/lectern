@@ -4,6 +4,8 @@
 # points its launchd agents at that copy.
 #   --login       also start it at every login
 #   --build-only  compile and sign, don't install
+#   --inputs      only list what the app is built from, with checksums
+#   --not-inputs  only list what it is not built from
 #   --check-signing  build nothing, only see whether the certificate and the provisioning profile fit (app/sign.sh)
 #   --when-idle   if a recording is in progress, wait for it to finish before installing
 # Installing quits the running app, which would end a recording, so without
@@ -13,6 +15,28 @@
 set -euo pipefail
 HERE="${0:A:h}"
 ROOT="${HERE:h}"
+# What the built app does not depend on. Everything else in the repo counts as an input, so a new file is one until it is
+# listed here. ci-build.sh builds with these files out of reach: a listed file that the build does use can't get in unseen.
+# ci-reports is where the tests on GitHub write their logs, after the app is built.
+NOT_INPUTS=(docs README.md CONTRIBUTING.md SECURITY.md LICENSE bench examples reports ci-reports research_notes recovery vendor tools/demo
+  app/build app/testbed app/testdata app/testbed.sh app/selftest.sh app/uitest.sh
+  app/release.sh app/dmg.sh app/notarize.sh app/check-signature.sh app/NOTARIZING.md)
+# Every input, with its checksum and its mode. The test bed compares this list with the one kept beside the app.
+inputs() {
+  local skip=(-path './.*' -o -name __pycache__ -o -name .DS_Store) name
+  for name in $NOT_INPUTS; do skip+=(-o -path "./$name"); done
+  (
+    cd "$ROOT"
+    # A link that leads nowhere (an editor's lock) can't be read, so it is no input.
+    files() { /usr/bin/find . \( "${skip[@]}" \) -prune -o ! -type d ! \( -type l ! -exec /bin/test -e {} \; \) -print0 | LC_ALL=C /usr/bin/sort -z }
+    files | /usr/bin/xargs -0 /usr/bin/shasum -a 256
+    files | /usr/bin/xargs -0 /usr/bin/stat -f '%Sp>%Y  %N'
+  )
+}
+case "${1:-}" in
+  --inputs) inputs; exit 0 ;;
+  --not-inputs) print -rl -- $NOT_INPUTS; exit 0 ;;
+esac
 # The bundle ID is what macOS remembers microphone and calendar access by, and the settings: keep it the same across rebuilds.
 # It is in Info.plist, and app/bundle_id.swift takes over what was kept under the old one.
 BUNDLE_ID="${BUNDLE_ID:-$(/usr/bin/plutil -extract CFBundleIdentifier raw "$HERE/Info.plist")}"
@@ -37,7 +61,9 @@ DEST="$HOME/Applications/Lectern.app"
 "$HERE/sign.sh" --check "$BUNDLE_ID"
 [[ "$MODE" != "--check-signing" ]] || exit 0
 
-rm -rf "$OUT"
+# Listed before the first file is read: one that is edited during the build makes the app an old one.
+INPUTS="$(inputs)"
+rm -rf "$OUT" "$OUT.inputs"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources/Pipeline" "$OUT/Contents/Frameworks"
 # Sparkle 2.11.0. The tarball is checked against the release checksum, then cached under app/build.
 SPARKLE_VERSION=2.11.0
@@ -54,7 +80,8 @@ fi
 # The released app has to launch on macOS 14, not only on the Mac that built it.
 MACOS_TARGET=arm64-apple-macos14.0
 if [[ -n "$INTEL" ]]; then MACOS_TARGET=x86_64-apple-macos14.0; fi
-swiftc -target "$MACOS_TARGET" -O -framework Cocoa -framework AVFoundation -framework EventKit \
+# -j compiles several files at a time. The compiler gets the same calls as without it, one after another.
+swiftc -j "$(/usr/sbin/sysctl -n hw.ncpu)" -target "$MACOS_TARGET" -O -framework Cocoa -framework AVFoundation -framework EventKit \
   -framework Vision -framework PDFKit -framework ImageIO -framework UniformTypeIdentifiers \
   -framework ScreenCaptureKit -framework CoreMedia -framework CoreGraphics -framework CoreAudio \
   -framework Carbon -framework CryptoKit -framework Network -framework CloudKit -framework Security \
@@ -100,6 +127,7 @@ swiftc -target "$MACOS_TARGET" -O -framework NaturalLanguage -o "$OUT/Contents/M
 # ditto, not cp, keeps the framework symlinks.
 ditto "$SPARKLE_DIR/Sparkle.framework" "$OUT/Contents/Frameworks/Sparkle.framework"
 "$HERE/sign.sh" "$OUT"
+print -r -- "$INPUTS" > "$OUT.inputs"
 [[ "$MODE" == "--build-only" ]] && { echo "Built $OUT"; exit 0; }
 
 # A live recording keeps its work file open. Closed leftovers from a crash, including
