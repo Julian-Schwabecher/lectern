@@ -19,10 +19,15 @@ struct TranscriptTurn {
     let words: [TranscriptWord]
     var math: String = ""
     var mathSpans: [MathSpan] = []
+    /// Lectern's own label for this voice, when somebody gave it a name.
+    var label = ""
+    /// Which turn of the JSON this is, and its text there. The page leaves out empty turns and can add [unclear].
     var index = 0
     var stored = ""
     /// What Lectern heard, when somebody corrected it.
     var was: String?
+
+    var own: String { label.isEmpty ? speaker : label }
 }
 
 let transcriptTimeKey = NSAttributedString.Key("lecternTime")
@@ -33,6 +38,8 @@ let transcriptKindKey = NSAttributedString.Key("lecternKind")
 let transcriptBlockKey = NSAttributedString.Key("lecternBlock")
 /// What Copy writes instead of the text on screen: a mark reads "This matters" and is saved as "this matters".
 let transcriptRawKey = NSAttributedString.Key("lecternRaw")
+/// A line from Lectern to the reader above the transcript. It is not copied.
+let transcriptNoticeKey = NSAttributedString.Key("lecternNotice")
 
 func jsonSeconds(_ any: Any?) -> Double? {
     if let d = any as? Double { return d }
@@ -163,8 +170,12 @@ struct TranscriptDoc {
     var marks: [TranscriptMark]
     var slides: [TranscriptSlide]
     var chapters: [TranscriptChapter]
-    var id = ""
     var body: String          // markdown fallback when the JSON has no turns
+    var id = ""
+    /// The names that the accurate version could not be given without guessing (unplaced_edits in the JSON).
+    var unplacedNames: [String] = []
+    /// The corrections that found no place there: when each was said, and what was changed.
+    var unplacedTexts: [(time: Double, change: String)] = []
 }
 
 func clockStamp(_ seconds: Double) -> String {
@@ -757,7 +768,8 @@ func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
         turns.append(.init(speaker: raw["speaker"] as? String ?? "Speaker",
                            start: start, end: jsonSeconds(raw["end"]) ?? start, text: text,
                            words: loadWords(raw["words"]), math: math, mathSpans: spans,
-                           index: index, stored: raw["text"] as? String ?? "", was: (raw["was"] as? [String: Any])?["text"] as? String))
+                           label: raw["label"] as? String ?? "", index: index, stored: raw["text"] as? String ?? "",
+                           was: (raw["was"] as? [String: Any])?["text"] as? String))
     }
     var marks: [TranscriptMark] = []
     for raw in d["marks"] as? [[String: Any]] ?? [] {
@@ -783,15 +795,18 @@ func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
     return TranscriptDoc(title: lecture.title, when: lecture.when, detail: lecture.detail,
                          duration: d["duration"] as? Double, audio: lecture.audio ?? audioURL(from: d),
                          notes: lecture.notes, markdown: lecture.transcript, turns: turns, marks: marks,
-                         slides: slides, chapters: chapters, id: d["id"] as? String ?? "", body: body)
+                         slides: slides, chapters: chapters, body: body, id: d["id"] as? String ?? "",
+                         unplacedNames: (d["unplaced_edits"] as? [[String: Any]] ?? []).filter { $0["do"] as? String == "name" }.compactMap { $0["name"] as? String },
+                         unplacedTexts: (d["unplaced_edits"] as? [[String: Any]] ?? []).filter { $0["do"] as? String == "text" }.map(unplacedText))
 }
 
 /// The instructor is the page's normal voice, so only a student's name has a colour.
-func speakerColor(_ name: String) -> NSColor {
-    isStudent(name) ? studentColor : .secondaryLabelColor
+func speakerColor(_ label: String) -> NSColor {
+    isStudent(label) ? studentColor : .secondaryLabelColor
 }
 
-func isStudent(_ name: String) -> Bool { name.hasPrefix("Student") }
+/// By Lectern's own label, so a student who got a name is still one.
+func isStudent(_ label: String) -> Bool { label.hasPrefix("Student") }
 let studentColor = textShade(light: 0x1F63C7, dark: 0x7DB2FF)
 
 private let askWords: Set<Substring> = ["who", "whom", "whose", "which", "what", "when", "where", "why", "how"]
@@ -965,6 +980,7 @@ func copiedTranscript(_ attr: NSAttributedString, range: NSRange) -> String? {
     }
     attr.enumerateAttributes(in: range, options: []) { attrs, sub, _ in
         let text = (attr.string as NSString).substring(with: sub)
+        if attrs[transcriptNoticeKey] != nil { return }
         guard let who = attrs[transcriptSpeakerKey] as? String,
               let start = (attrs[transcriptTurnKey] as? NSNumber)?.doubleValue else {
             flushTurn()
@@ -1122,7 +1138,7 @@ func renderTranscript(_ doc: TranscriptDoc, showingNotes: Bool, size: CGFloat = 
         return done()
     }
 
-    func stampText(_ t: Double, _ style: NSParagraphStyle, color: NSColor = .tertiaryLabelColor) -> [NSAttributedString.Key: Any] {
+    func stampText(_ t: Double, _ style: NSParagraphStyle, color: NSColor = .secondaryLabelColor) -> [NSAttributedString.Key: Any] {
         [.font: stampFont, .foregroundColor: color, .paragraphStyle: style, .link: URL(string: "lectern://t/\(t)")!]
     }
     var markIndex = 0
@@ -1155,6 +1171,28 @@ func renderTranscript(_ doc: TranscriptDoc, showingNotes: Bool, size: CGFloat = 
             anchors.append(.init(kind: .mark, title: markTitle(m.label), time: m.t, location: start))
         }
     }
+    if !doc.unplacedNames.isEmpty {
+        let names = doc.unplacedNames.map { "“\($0)”" }.formatted(.list(type: .and))
+        let notice: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size - 3), .foregroundColor: NSColor.secondaryLabelColor,
+                                                     .paragraphStyle: paragraph(first: gutter, after: (size * 1.2).rounded()), transcriptNoticeKey: true]
+        add("Lectern could not tell for sure who \(names) \(doc.unplacedNames.count == 1 ? "is" : "are") in the accurate version. Click a speaker’s name to set it again.  ", notice)
+        add("Dismiss", notice.merging([.link: URL(string: "lectern://forget-names")!, .foregroundColor: NSColor.controlAccentColor]) { _, new in new })
+        add("\n", notice)
+    }
+    if !doc.unplacedTexts.isEmpty {
+        let notice: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size - 3), .foregroundColor: NSColor.secondaryLabelColor,
+                                                     .paragraphStyle: paragraph(first: gutter, after: (size * 1.2).rounded()), transcriptNoticeKey: true]
+        let link = NSColor.controlAccentColor
+        add("The accurate version says something else where you corrected the draft, so Lectern left it alone. Your " + (doc.unplacedTexts.count == 1 ? "correction: " : "corrections: "), notice)
+        for (i, left) in doc.unplacedTexts.enumerated() {
+            if i > 0 { add("; ", notice) }
+            add(clockStamp(left.time), notice.merging([.link: URL(string: "lectern://t/\(left.time)")!, .foregroundColor: link]) { _, new in new })
+            add(" " + left.change, notice)
+        }
+        add(".  ", notice)
+        add("Dismiss", notice.merging([.link: URL(string: "lectern://forget-texts")!, .foregroundColor: link]) { _, new in new })
+        add("\n", notice)
+    }
     var speaking = ""
     for (i, turn) in doc.turns.enumerated() {
         if let chapter = doc.chapters.first(where: { $0.turn == i }) {
@@ -1170,17 +1208,20 @@ func renderTranscript(_ doc: TranscriptDoc, showingNotes: Bool, size: CGFloat = 
         flushMarks(before: turn.start)
         let start = out.length
         let header = turnAttributes(turn, kind: "header")
-        // The name is written once, until someone else speaks.
+        // The name is written once, until someone else speaks. Clicked, it can be changed.
         if turn.speaker != speaking {
             speaking = turn.speaker
+            let name = out.length
             add(turn.speaker + "\n", [.font: NSFont.systemFont(ofSize: size - 3, weight: .semibold),
-                                      .foregroundColor: speakerColor(turn.speaker), .paragraphStyle: speakerLine]
+                                      .foregroundColor: speakerColor(turn.own), .paragraphStyle: speakerLine]
                 .merging(header) { _, new in new })
+            out.addAttributes([.link: URL(string: "lectern://speaker/\(i)")!, .toolTip: "Change this name"],
+                              range: NSRange(location: name, length: out.length - name - 1))
         }
         add(clockStamp(turn.start), stampText(turn.start, spoken).merging(header) { _, new in new })
         add("\t", body.merging(header) { _, new in new })
         addTurnSpeech(out, turn, body: body, timed: doc.audio != nil)
-        if isStudent(turn.speaker) {
+        if isStudent(turn.own) {
             out.addAttribute(transcriptBlockKey, value: TranscriptBlock(studentColor.withAlphaComponent(0.09)),
                              range: NSRange(location: start, length: out.length - start))
             if asksSomething(turn.text) { anchors.append(.init(kind: .question, title: turn.text, time: turn.start, location: start)) }
@@ -1237,6 +1278,7 @@ func appendNotes(_ out: NSMutableAttributedString, _ markdown: String, size: CGF
                 let seconds = time.split(separator: ":").reduce(0.0) { $0 * 60 + (Double($1) ?? 0) }
                 var link = a
                 link[.font] = NSFont.monospacedDigitSystemFont(ofSize: size - 2, weight: .regular)
+                link[.foregroundColor] = NSColor.secondaryLabelColor
                 link[.link] = URL(string: "lectern://t/\(seconds)")!
                 out.append(NSAttributedString(string: String(time), attributes: link))
                 left = left[stamp.upperBound...]

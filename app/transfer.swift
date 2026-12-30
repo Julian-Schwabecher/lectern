@@ -92,7 +92,7 @@ func transferScript() -> URL {
     pipelineDir.appendingPathComponent("transcribe_meetings.py")
 }
 
-func runTransferPython(_ args: [String]) -> (ok: Bool, output: String, error: String) {
+func runTransferPython(_ args: [String], input: Data? = nil) -> (ok: Bool, output: String, error: String) {
     let script = transferScript()
     guard FileManager.default.fileExists(atPath: script.path) else {
         return (false, "", "transcribe_meetings.py is missing (\(script.path))")
@@ -108,7 +108,13 @@ func runTransferPython(_ args: [String]) -> (ok: Bool, output: String, error: St
     p.environment = e
     p.standardOutput = out
     p.standardError = err
+    let given = input.map { _ in Pipe() }
+    if let given { p.standardInput = given }
     do { try p.run() } catch { return (false, "", error.localizedDescription) }
+    if let given, let input {
+        try? given.fileHandleForWriting.write(contentsOf: input)
+        try? given.fileHandleForWriting.close()
+    }
     // Both are read before the wait. The plan of a big export is more than a pipe holds (64 KB), and Python
     // cannot finish until someone takes it.
     var errData = Data()

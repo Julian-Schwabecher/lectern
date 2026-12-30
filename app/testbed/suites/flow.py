@@ -165,12 +165,14 @@ def crash(box: Box):
 def failed_save(box: Box):
     "A recording that cannot be saved stays on Today with its marks and class until a later try works, also after a restart."
     sound = tone(box.root / "tone.wav", 30)
-    steps = ["page Today", "open-window", "record", "mark deadline", "wait 1500", "swap", "stop", "until 20 Could not save", "sees Try again", "click Try again",
-             "until 20 Could not save", "sees Try again", "swap", "click Try again", "until 20 transcribing in the background", "refute Try again"]
     away = box.root / "unplugged"
-    # A file where the Inbox was: nothing can be written there. Then the folder is back.
-    turns = iter([f"shell mv '{box.inbox}' '{away}' && touch '{box.inbox}'", f"shell rm '{box.inbox}' && mv '{away}' '{box.inbox}'"] * 2)
-    steps = [next(turns) if s == "swap" else s for s in steps]
+    # A file where the Inbox was, then a folder nothing can be written in, then the Inbox again. The second try fails for a
+    # reason of its own, so the wait for it does not end on what the first one left on the page.
+    gone = f"shell mv '{box.inbox}' '{away}' && touch '{box.inbox}'"
+    locked = f"shell rm '{box.inbox}' && mkdir -m 555 '{box.inbox}'"
+    back = f"shell rmdir '{box.inbox}' && mv '{away}' '{box.inbox}'"
+    steps = ["page Today", "open-window", "record", "mark deadline", "wait 1500", gone, "stop", "until 20 Could not save", "sees Try again", locked, "click Try again",
+             "until 20 permission", "sees Could not save", "sees Try again", back, "click Try again", "until 20 transcribing in the background", "refute Try again"]
     clicked(box, *steps, LECTERN_FILE_MIC=sound)
     saved = [f for f in box.files(box.inbox) if f.endswith((".caf", ".m4a"))]
     expect(len(saved) == 1 and len(loudness(box.inbox / saved[0])) >= 20, f"in the Inbox: {saved}")

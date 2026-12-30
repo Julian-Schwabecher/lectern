@@ -9,6 +9,7 @@ from suites.fastpass import CALC, REC, go, lecture
 from suites.nightly import NEWEST, NIGHT, STEM, accurate, course, draft, night, turn
 from suites.questions import talk
 from suites.saving import sweep
+from suites.windows import drive, reader
 
 TALKS = [turn(0, 20, "Shall we begin with the first problem."), turn(20, 32, "I did not get the second one.", "Speaker 2"),
          turn(32, 50, "Then we look at that one together."), turn(50, 58, "Mine came out as zero.", "Speaker 3")]
@@ -228,6 +229,31 @@ def after_a_redo(box: Box):
     same((load_json(j)["status"], who(j)), ("draft", ["Speaker 1", "Speaker 2", "Speaker 1", "Kim (Speaker 3)"]), "the draft")
     same(said_by(j.with_suffix(".md"), "**Kim**", "**Speaker 3**", "Old name"), [1, 0, 0], "its page")
     same(box.files(j.parent), sorted(f"{STEM}{e}" for e in (".json", ".md", ".srt")), "the files")
+
+
+@case("edits", "name-in-the-window")
+def in_the_window(box: Box):
+    "A click on a speaker's name gives it another one, on the page and in the files, and gives the label back. A name that can't be used is refused with the reason, and a student who got a name is still shown as one."
+    j = draft(box, turns=[TALKS[0], {**TALKS[1], "speaker": "Student 1", "text": "Why is that zero?"}, TALKS[2]], duration=50)
+    dumps = drive(box, "page Lectures", "open-lecture 0", "name-speaker 1 = Alex", "dump named", "refused-speaker 1 = Mark", "refused-speaker 1 = ",
+                  "name-speaker 0 = Dr. Ode", "dump both", "name-speaker 1 = (own)", "dump back")
+    names = lambda dump: [line for line in reader(dump) if not line[:1].isdigit()]
+    same(names(dumps["named"]), ["Speaker 1", "Alex", "Speaker 1"], "the page after the first name")
+    same(names(dumps["both"]), ["Dr. Ode", "Alex", "Dr. Ode"], "the page after the second")
+    same(names(dumps["back"]), ["Dr. Ode", "Student 1", "Dr. Ode"], "the page after the label came back")
+    same(who(j), ["Dr. Ode (Speaker 1)", "Student 1", "Dr. Ode (Speaker 1)"], "the JSON")
+    same(said_by(j.with_suffix(".md"), "**Dr. Ode**", "**Student 1**", "Alex", "Speaker 1"), [2, 1, 0, 0], "the Markdown")
+
+
+@case("edits", "waiting-name-in-the-window")
+def waiting_in_the_window(box: Box):
+    "A name the accurate version could not be given stands above the transcript until it is dismissed, also after another speaker was named."
+    j = draft(box, turns=TALKS, unplaced_edits=[{"do": "name", "name": n, "spans": [[0, 9]]} for n in ("Alex", "Kim")], duration=58)
+    dumps = drive(box, "page Lectures", "open-lecture 0", "dump two", "name-speaker 1 = Alex", "dump one", "forget-names", "dump none")
+    first = lambda name: reader(dumps[name])[0]
+    expect("who “Alex” and “Kim” are" in first("two"), first("two"))
+    expect("who “Kim” is" in first("one") and "Alex" not in first("one"), first("one"))
+    same((first("none"), "unplaced_edits" in load_json(j)), ("Speaker 1", False), "after Dismiss")
 
 
 def named(box: Box, *how):

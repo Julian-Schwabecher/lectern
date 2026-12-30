@@ -413,6 +413,13 @@ extension App {
                 window.uitestSelect(.lectures)
                 window.uitestOpenLecture(row: Int(arg) ?? 0)
                 note = window.uitestLectureText()
+            case "name-speaker", "refused-speaker":   // name-speaker 1 = Alex · name-speaker 1 = (its own label) · name-speaker 1 (leaves the small window open)
+                let parts = arg.components(separatedBy: " = ")
+                let said = window.uitestNameSpeaker(Int(parts[0]) ?? 0, parts.count > 1 && parts[1] != "(own)" ? parts[1] : nil, reset: parts.last == "(own)")
+                note = said
+                if said.isEmpty == (cmd == "refused-speaker") { problems.append("naming the speaker of turn \(arg): “\(said)”") }
+            case "forget-names":
+                window.uitestForgetNames()
             case "seek-word":
                 window.uitestSelect(.lectures)
                 if let t = window.uitestSeekWord() {

@@ -601,7 +601,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         textView.canCorrect = { [weak self] at in self?.turn(at: at) != nil }
         textView.postsFrameChangedNotifications = true
         textView.isAutomaticLinkDetectionEnabled = false
-        textView.linkTextAttributes = [.foregroundColor: NSColor.secondaryLabelColor, .underlineStyle: 0, .cursor: NSCursor.pointingHand]
+        textView.linkTextAttributes = [.underlineStyle: 0, .cursor: NSCursor.pointingHand]
         textView.textContainer?.lineFragmentPadding = 0
         pane.text = textView
         textScroll.documentView = textView
@@ -1147,7 +1147,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         contentsPopover?.close()
         let t = header.timeline
         t.duration = max(doc.duration ?? 0, doc.turns.last?.end ?? 0)
-        t.questions = doc.turns.filter { isStudent($0.speaker) }.map { ($0.start, $0.end) }
+        t.questions = doc.turns.filter { isStudent($0.own) }.map { ($0.start, $0.end) }
         t.chapters = anchors.filter { $0.kind == .chapter }.map { ($0.time, $0.title) }
         t.marks = doc.marks.map { .init(time: $0.t, color: markLook($0.label).color, title: markTitle($0.label)) }
         header.hasTimeline = t.duration > 0
@@ -1454,6 +1454,9 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
 
     func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
         let raw = (link as? URL)?.absoluteString ?? (link as? String) ?? ""
+        if raw.hasPrefix("lectern://speaker/"), let turn = Int(raw.dropFirst("lectern://speaker/".count)) { nameSpeaker(turn, at: charIndex); return true }
+        if raw == "lectern://forget-names" { forgetUnplaced("name"); return true }
+        if raw == "lectern://forget-texts" { forgetUnplaced("text"); return true }
         guard raw.hasPrefix("lectern://t/"), let t = Double(raw.dropFirst("lectern://t/".count)) else { return false }
         if showingNotes {   // a time in the notes: back to the transcript, at that moment
             showNotes(false)
@@ -1595,13 +1598,13 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
 
     /// Save a paragraph's new text to every file of the lecture.
     private func change(_ turn: TranscriptTurn, to text: String, undoing: Bool = false) {
-        guard let lecture = selectedLecture, let id = openedJSON else { return }
+        guard let doc = openDoc, let lecture = selectedLecture, let id = openedJSON else { return }
         editor?.isSaving = true
         pane.card = nil
         let old = turn.stored
-        saveEdit(lecture.json, ["do": "text", "id": openDoc?.id ?? "", "turn": turn.index, "text": text,
-                                "seen": ["start": turn.start, "end": turn.end, "speaker": turn.speaker, "text": old]]) { [weak self] problem in
+        saveEdit(lecture.json, editRequest("text", doc, turn, ["text": text])) { [weak self] answer in
             guard let self else { return }
+            let problem = answer.ok ? nil : answer.problem
             guard self.openedJSON == id else {   // another lecture is open now
                 if problem == nil { self.unsaved[id] = nil }
                 return
@@ -1632,6 +1635,44 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         card.onClose = { [weak self] in self?.pane.card = nil }
         card.onResize = { [weak self] in self?.pane.needsLayout = true }
         pane.card = card
+    }
+
+    // MARK: who speaks
+
+    private var nameEditor: (popover: NSPopover, editor: SpeakerNameEditor)?
+
+    private func nameSpeaker(_ row: Int, at place: Int) {
+        guard let doc = openDoc, doc.turns.indices.contains(row), let json = openedJSON else { return }
+        let turn = doc.turns[row]
+        nameEditor?.popover.close()
+        let popover = NSPopover()
+        let editor = SpeakerNameEditor(turn, namesakes: doc.namesakes(turn)) { [weak self] name, all in
+            saveEdit(json, editRequest("name", doc, turn, ["name": name, "all": all])) { answer in
+                guard let self else { return }
+                if answer.ok { popover.close(); self.wasEdited(json, answer) } else { self.nameEditor?.editor.failed(answer.problem) }
+            }
+        }
+        popover.contentViewController = editor
+        popover.behavior = .transient
+        nameEditor = (popover, editor)
+        var name = NSRange(location: place, length: 1)
+        _ = textView.textStorage?.attribute(.link, at: place, longestEffectiveRange: &name, in: NSRange(location: 0, length: rendered.text.length))
+        popover.show(relativeTo: textView.box(name), of: textView, preferredEdge: .maxY)
+    }
+
+    private func forgetUnplaced(_ kind: String) {
+        guard let doc = openDoc, let json = openedJSON else { return }
+        var request: [String: Any] = ["do": "forget", "kind": kind]
+        if !doc.id.isEmpty { request["id"] = doc.id }
+        saveEdit(json, request) { [weak self] answer in if answer.ok { self?.wasEdited(json, answer) } else { NSSound.beep() } }
+    }
+
+    /// The open lecture was changed here. Its files keep their dates, so nothing else would show that.
+    private func wasEdited(_ json: URL, _ answer: EditAnswer) {
+        guard openedJSON == json, let lecture = lectures.first(where: { $0.json == json }) else { return }
+        guard answer.json == nil || answer.json == json || FileManager.default.fileExists(atPath: json.path) else { return }   // renamed: the list follows
+        openedStamp = nil
+        open(lecture, fresh: false)
     }
 
     // MARK: what can be done with a lecture
@@ -1959,6 +2000,35 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         guard let editor, let i = openDoc?.turns.firstIndex(where: { $0.index == editor.turn.index }) else { return nil }
         guard let doc = openDoc, doc.turns.indices.contains(i + 1), let next = speech(of: doc.turns[i + 1]) else { return true }
         return textView.box(next).minY >= editor.frame.maxY
+    }
+
+    /// Click a speaker's name on the page, type another and press the button. Returns what the small window said when it
+    /// was not saved. Without a name to type, the window stays open.
+    func uitestNameSpeaker(_ row: Int, _ name: String?, reset: Bool) -> String {
+        var at: Int?
+        rendered.text.enumerateAttribute(.link, in: NSRange(location: 0, length: rendered.text.length)) { value, range, stop in
+            if (value as? URL)?.absoluteString == "lectern://speaker/\(row)" { at = range.location; stop.pointee = true }
+        }
+        guard let at, let link = rendered.text.attribute(.link, at: at, effectiveRange: nil) else { return "no name to click at turn \(row)" }
+        _ = textView(textView, clickedOnLink: link, at: at)
+        guard let (popover, editor) = nameEditor else { return "nothing opened" }
+        guard name != nil || reset else { return "" }
+        if let name {
+            editor.field.stringValue = name
+            editor.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        }
+        let button = reset ? editor.reset : editor.save
+        guard button.isEnabled, !button.isHidden else { return "“\(button.title)” can't be clicked" }
+        button.performClick(nil)
+        let limit = Date().addingTimeInterval(30)
+        while !editor.field.isEnabled || editor.problem.isHidden, popover.isShown, Date() < limit { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        return popover.isShown ? editor.problem.stringValue : ""
+    }
+
+    func uitestForgetNames() {
+        forgetUnplaced("name")
+        let limit = Date().addingTimeInterval(30)
+        while openDoc?.unplacedNames.isEmpty == false, Date() < limit { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
     }
 
     func uitestPlayerTime() -> Double { player?.currentTime ?? -1 }

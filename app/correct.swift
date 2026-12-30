@@ -10,6 +10,16 @@ struct PendingCorrection {
     var text: String
 }
 
+/// A correction the accurate version had no place for (unplaced_edits in the JSON), in a few words.
+func unplacedText(_ edit: [String: Any]) -> (time: Double, change: String) {
+    let seen = edit["seen"] as? [String: Any] ?? [:]
+    let changes = wordChanges(from: seen["text"] as? String ?? "", to: edit["text"] as? String ?? "").prefix(3).map { change in
+        let (heard, said) = (change.heard.joined(separator: " "), change.said.joined(separator: " "))
+        return heard.isEmpty ? "“\(said)” added" : said.isEmpty ? "“\(heard)” taken out" : "“\(heard)” to “\(said)”"
+    }
+    return (jsonSeconds(seen["start"]) ?? 0, changes.isEmpty ? "punctuation" : changes.joined(separator: ", "))
+}
+
 /// The paragraph as a field, with Save and Cancel under it.
 final class CorrectionEditor: NSView, NSTextViewDelegate {
     let turn: TranscriptTurn
