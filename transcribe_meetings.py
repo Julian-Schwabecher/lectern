@@ -1732,7 +1732,7 @@ def live_draft(audio: Path, cache: Path, stop_file: Path, publish: Path | None =
     hop = min(HOP_S, step)  # words wanted sooner come from shorter windows
     log(f"live draft: watching {audio.name}")
     # On Windows the recorder may still have the file open, and then its second name stays until sweep_temp().
-    own = tempfile.TemporaryDirectory(prefix="meeting-live-", ignore_cleanup_errors=osdep.WINDOWS)
+    own = tempfile.TemporaryDirectory(prefix="meeting-live-", **({"ignore_cleanup_errors": True} if osdep.WINDOWS else {}))
     sound = audio
     unrepaired = False  # whether the draft on disk says it is whole, but is not repaired yet
 
@@ -6576,7 +6576,7 @@ def submit(j: Path, audio: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="meeting-acc-") as tmp:
         tmp = Path(tmp)
         duration = prepare(j, audio, tmp)
-        (tmp / "run.sh").write_text(runner_script(), newline="\n")   # a shell there reads it
+        (tmp / "run.sh").write_bytes(runner_script().encode())   # a shell there reads it
         ssh("mkdir", "-p", on_host(rdir))
         try:
             scp(HERE / "accurate_worker.py", tmp / "segments.json", tmp / "run.sh", f"{ACCURATE_HOST}:{rdir}/")
