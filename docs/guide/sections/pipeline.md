@@ -29,6 +29,8 @@ Cohere Transcribe 2.0 Nano runs on the Neural Engine. It hears at most 35 second
 
 Now and then the model gets stuck in a window and writes one phrase over and over. It then hears the two halves of that window on their own. If a half gets stuck as well, one copy of the phrase stays. (A phrase someone really says at least four times in a row can be cut to one copy too.) And sometimes the model writes nothing although someone speaks, mostly in a very noisy recording. So a stretch of more than 10 seconds without a word is heard once more, with 10 seconds before and after it.
 
+A [cloud client](models.html#cloud-clients) assigned to the draft writes the words instead. OpenAI's model gives no times, so they come from the live draft, or from a draft this Mac makes just for them. The text is OpenAI's.
+
 When the words are there, Lectern sorts the recording into a class, unless its name or folder already says which. Then Qwen3-0.6B, a small model that also runs on this Mac, reads the words and writes a short topic for the file name. Lectern downloads that model by itself, at the latest when the first lecture needs a name, which can hold up that one draft for up to 10 minutes. With **Draft only**, or when a GPU machine does the accurate pass, click **Download** under **Lecture naming** in **Settings → Models** instead. Without the model, a lecture is finished without a topic.
 
 Last, the same pass labels who spoke when, with pyannote community-1 by default, or NVIDIA Nemotron 3 if you pick that in Advanced settings…. A headcount in the file name, such as `Game night (5 people)`, helps those labels.
