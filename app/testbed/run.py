@@ -7,7 +7,8 @@
     app/testbed.sh --failed            what failed the last time it ran
     app/testbed.sh --all               also the suites that need the models or the microphone
     app/testbed.sh --coverage          and list the code no case reaches
-    app/testbed.sh --part 1/3          every third case, so that three Macs share a run
+    app/testbed.sh --part 1/3          a third of the work, so that three Macs share a run
+    app/testbed.sh --times <folder>    learn how long each case takes from GitHub's reports
     app/testbed.sh --list
 """
 from __future__ import annotations
@@ -20,6 +21,7 @@ import os
 import re
 import shutil
 import signal
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -39,6 +41,7 @@ from bed import CACHE, CASES, RESULTS, RUN, Box, Case, judge, row, running  # no
 OPTIONAL = {"transcribe", "accuracy", "hardware"}
 STATE = RESULTS / "state.json"      # the latest result of every case, across runs
 SUMMARY = RESULTS / "summary.json"  # this run
+TIMES = bed.BED / "times.json"      # how many seconds each case takes on GitHub's Macs, see --times
 
 
 def load_suites() -> list[dict]:
@@ -91,14 +94,54 @@ def select(args: argparse.Namespace, state: dict, broken: set[str]) -> list[Case
     return chosen
 
 
+def known_times() -> dict[str, int]:
+    """{case: ms} on GitHub's Macs. It only spreads the work, so a file that is missing or damaged costs time and no case."""
+    try:
+        said = json.loads(TIMES.read_text())
+        return {i: int(s * 1000) for i, s in said.items() if type(s) in (int, float) and 0 <= s < 3600}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def expected(cases: list[Case], times: dict[str, int]) -> dict[str, int]:
+    """How long each case will take. One that nobody has timed yet counts as the middle one of its suite."""
+    suites: dict[str, list[int]] = {}
+    for c in cases:
+        if c.id in times:
+            suites.setdefault(c.suite, []).append(times[c.id])
+    middle = {name: sorted(ms)[len(ms) // 2] for name, ms in suites.items()}
+    return {c.id: times.get(c.id, middle.get(c.suite, 1000)) for c in cases}
+
+
 def share(cases: list[Case], part: str) -> list[Case]:
-    """The cases that part "2/3" of a run takes: every third one, so each part has some of every suite.
-    Counted in order of name: a suite may list its cases in another order on another Mac."""
+    """The cases that part "2/3" of a run takes. Each case, the longest first, goes to the part with the least to do.
+    Every Mac works out the same parts: only the names and times.json count, not the order in which a suite lists its cases."""
     found = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", part)
     if not found or int(found[1]) > int(found[2]):
         sys.exit(f"--part is written as 1/3, 2/3 or 3/3, not {part}.")
-    mine = set(sorted(c.id for c in cases)[int(found[1]) - 1::int(found[2])])
-    return [c for c in cases if c.id in mine]
+    ms = expected(cases, known_times())
+    work, parts = [0] * int(found[2]), [set() for _ in range(int(found[2]))]
+    for i in sorted(ms, key=lambda i: (-ms[i], i)):
+        least = min(range(len(work)), key=lambda n: (work[n], len(parts[n])))
+        parts[least].add(i)
+        work[least] += ms[i]
+    return [c for c in cases if c.id in parts[int(found[1]) - 1]]
+
+
+def learn_times(folder: Path) -> str:
+    """Write times.json anew from every summary.json in a folder: the middle time of each case there is."""
+    seen: dict[str, list[int]] = {}
+    for path in sorted(folder.rglob("summary.json")):
+        for r in json.loads(path.read_text())["results"]:
+            seen.setdefault(r["id"], []).append(r["ms"])
+    known, times = known_times(), {}
+    for c in CASES:
+        if c.id in seen:
+            times[c.id] = round(statistics.median(seen[c.id]) / 1000, 1)
+        elif c.id in known:   # the reports are of some parts only
+            times[c.id] = known[c.id] / 1000
+    TIMES.write_text(json.dumps(times, indent=0, sort_keys=True) + "\n")
+    return f"{sum(c.id in seen for c in CASES)} of {len(CASES)} cases timed, in {TIMES}"
 
 
 def stale_build() -> str:
@@ -249,6 +292,7 @@ def main() -> int:
     parser.add_argument("--known", action="store_true", help="the known bugs")
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--part", help="1/3 for the first of three Macs that share a run")
+    parser.add_argument("--times", type=Path, metavar="FOLDER", help="write times.json from the reports of GitHub's runs in this folder")
     parser.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 2))
     parser.add_argument("--build", action="store_true", help="build the app first when the code is newer")
     parser.add_argument("--stale-ok", action="store_true", help="test the app as built, even if the code is newer")
@@ -258,6 +302,9 @@ def main() -> int:
     args = parser.parse_args()
 
     broken = load_suites()
+    if args.times:
+        print(learn_times(args.times))
+        return 0
     state = read_state()
     if args.targets or args.suite or args.failed:
         for r in broken:
@@ -310,6 +357,8 @@ def main() -> int:
         recorder = coverage_run.Recorder()
         source = recorder.app
         RUN.python, RUN.env = recorder.python, recorder.env
+    else:
+        bed.compile_python()
     RUN.binary = bed.clone_app(RUN.folder, source=source)
 
     started = time.monotonic()
@@ -322,13 +371,15 @@ def main() -> int:
             if c.batch:
                 batches.setdefault(c.batch, []).append(c)
         single = [c for c in chosen if not c.batch]
-        # Longest first, so one slow case does not run alone at the end.
-        together = sorted((c for c in single if not c.serial), key=lambda c: -state.get(c.id, {}).get("ms", 0))
+        # Longest first, so one slow case does not run alone at the end. What this Mac measured itself counts before times.json.
+        ms = expected(chosen, {**known_times(), **{i: r["ms"] for i, r in state.items()}})
+        work = [(run_case, c, c.serial, ms[c.id]) for c in single]
+        work += [(run_batch, group, group[0].serial, sum(ms[c.id] for c in group)) for group in batches.values()]
+        work.sort(key=lambda w: -w[3])
         # The serial ones come after all the others, one at a time.
-        for serial, cases, workers in ((False, together, max(1, args.jobs)), (True, [c for c in single if c.serial], 1)):
+        for serial, workers in ((False, max(1, args.jobs)), (True, 1)):
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                jobs = [pool.submit(run_case, c) for c in cases]
-                jobs += [pool.submit(run_batch, group) for group in batches.values() if group[0].serial == serial]
+                jobs = [pool.submit(do, what) for do, what, alone, _ in work if alone == serial]
                 try:
                     for job in as_completed(jobs):
                         report.add(job.result())

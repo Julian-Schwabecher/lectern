@@ -109,7 +109,8 @@ jobs:
       # Each group runs even when an earlier one failed, so one run shows everything that is broken.
       - name: Test bed
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: app/testbed.sh --part ${{ matrix.part }}/3 2>&1 | tee "$REPORTS/testbed.log"
+        # These Macs have 3 cores. Left to itself the bed takes half of a Mac's cores, for the person who is working on it.
+        run: app/testbed.sh --part ${{ matrix.part }}/3 --jobs 3 2>&1 | tee "$REPORTS/testbed.log"
 
       - name: Recording a file through the mic recorder
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
