@@ -1204,6 +1204,19 @@ def version(box: Box):
     same((info()["CFBundleShortVersionString"], info()["CFBundleVersion"]), (newest["version"], newest["build"]), "version and build")
 
 
+@case("package", "icloud-schema")
+def icloud_schema(box: Box):
+    "The schema for Apple has the record types of the link with their fields, and nothing that opens the public database."
+    text = re.sub(r"//.*", "", (APP / "cloudkit-schema.ckdb").read_text())
+    same(re.sub(r"RECORD TYPE \w+ \([^()]*\);", "", text).split(), ["DEFINE", "SCHEMA"], "what is not a record type")
+    types = {name: dict(line.split() for line in body.split(",")) for name, body in re.findall(r"RECORD TYPE (\w+) \(([^()]*)\);", text)}
+    same(types, {
+        "Recording": {"schema": "INT64", "attempt": "INT64", "audio": "ASSET", "size": "INT64", "fileName": "STRING", "inboxFolder": "STRING",
+                      "slot": "STRING", "marks": "STRING", "startedAt": "TIMESTAMP", "timeZone": "STRING", "duration": "DOUBLE"},
+        "Result": {"attempt": "INT64", "state": "STRING", "transcript": "ASSET", "path": "STRING", "message": "STRING", "updatedAt": "TIMESTAMP", "mac": "STRING"},
+        "Mac": {"name": "STRING", "seenAt": "TIMESTAMP"}}, "record types")
+
+
 @case("package", "pipeline-is-current")
 def pipeline_files(box: Box):
     "The transcriber in the app is the one in this folder, and has every module and script it asks for."
@@ -1310,9 +1323,11 @@ def release(box: Box, *, sign: str = "print c2lnbmF0dXJl", dmg: str = "", notes:
 def release_works(box: Box):
     "release.sh adds the signed zip and its notes to the feed, a notes page and the list of pages, and the zip still holds a signed app."
     command, repo, before = release(box), box.root / "repo", feed()
+    stub(box, "build.sh", 'print -r -- "profile: $LECTERN_PROVISIONING_PROFILE"', at="repo/app")
     pages = snapshot(repo / "docs/releases")
-    done = box.run([*command, "0.0.100", "99"])
+    done = box.run([*command, "0.0.100", "99"], env={"LECTERN_PROVISIONING_PROFILE": "/some/profile", "LECTERN_CLOUD_ENVIRONMENT": "Development"})
     expect("will not be notarized" in done.stderr and "step backwards" in done.stderr, done.stderr)
+    expect("profile: \n" in done.stdout, "the ad-hoc build is given a profile, which it can't have")
     zipped = repo / "app/build/Lectern-0.0.100.zip"
     same([c for c in stub_calls(box) if not c.startswith("Lectern ")],
          ["security find-generic-password -a lectern -s https://sparkle-project.org", "build.sh --build-only", "dmg.sh 0.0.100", f"sign_update --account lectern -p {zipped}"], "steps")
@@ -1410,7 +1425,8 @@ def notarized(box: Box, **env: str) -> list:
     for name in ("app/dmg.sh", "app/notarize.sh", "tools/build_releases.py"):
         copy_script(box, name)
     shutil.copy(APP / "Info.plist", repo / "app")
-    stub(box, "build.sh", """app="${0:A:h}/build/Lectern.app"
+    stub(box, "build.sh", """[[ "$1" != --check-signing ]] || { print -r -- "profile $LECTERN_PROVISIONING_PROFILE"; exit ${PROFILE_WRONG:-0}; }
+app="${0:A:h}/build/Lectern.app"
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS"
 cp "${0:A:h}/Info.plist" "$app/Contents/Info.plist"
 for f in Lectern fluidaudiocli; do print 'serve failed for' > "$app/Contents/MacOS/$f"; chmod +x "$app/Contents/MacOS/$f"; done""", at="repo/app")
@@ -1436,13 +1452,14 @@ esac""")
 def steps(box: Box) -> list[str]:
     """What was called and with which file, without the questions that change nothing."""
     names = {"xcrun notarytool submit": "submit", "xcrun notarytool wait": "wait", "xcrun stapler staple": "staple", "codesign": "codesign",
-             "build.sh": "build", "check-signature.sh": "check-signature", "sign_update": "sign_update", "hdiutil create": "hdiutil create", "spctl": "spctl"}
+             "build.sh --check-signing": "check-signing", "build.sh": "build", "check-signature.sh": "check-signature", "sign_update": "sign_update", "hdiutil create": "hdiutil create", "spctl": "spctl"}
     made = []
     for call in stub_calls(box):
         for start, name in names.items():
-            if call.startswith(start + " "):
+            if f"{call} ".startswith(f"{start} "):
                 file = re.search(r"([\w.-]+\.(?:app|zip|dmg))(?= |$)(?!.*\.(?:app|zip|dmg)(?: |$))", call)
                 made.append(f"{name} {file[1]}" if file else name)
+                break
     return made
 
 
@@ -1499,11 +1516,32 @@ for name, spec in {
     "a-name-of-two-identities": ({"LECTERN_SIGN_IDENTITY": "Test"}, "fits more than one identity"),
     "no-profile": ({"LECTERN_NOTARY_PROFILE": ""}, "LECTERN_NOTARY_PROFILE is not set"),
     "a-profile-that-fails": ({"LECTERN_NOTARY_PROFILE": "broken"}, "does not work"),
+    "the-development-icloud": ({"LECTERN_CLOUD_ENVIRONMENT": "Development"}, "a release uses Production"),
     "no-notarytool": ({"LACKS": "notarytool"}, "This Mac has no notarytool"),
     "no-stapler": ({"LACKS": "stapler"}, "This Mac has no stapler"),
     "no-sparkle-key": ({"NO_KEY": "44"}, "The Sparkle key is not in the keychain"),
 }.items():
     case("package", f"notarized-release-with-{name}", args=spec)(release_without_credentials)
+
+
+@case("package", "notarized-release-with-the-link")
+def release_with_link(box: Box):
+    "A profile that does not fit stops a release before the long build. Without one the release goes on, and says that it has no link."
+    command = [*notarized(box), "0.0.100", "99"]
+    link = {"LECTERN_PROVISIONING_PROFILE": "/some/profile"}
+    box.run(command, env={**link, "PROFILE_WRONG": "1"}, ok=False)
+    same(steps(box), ["check-signing"], "steps with a profile that does not fit")
+    same((box.root / "repo/app/Info.plist").read_bytes(), (APP / "Info.plist").read_bytes(), "Info.plist")
+    feed_untouched(box)
+    before = (box.root / "repo/docs/appcast.xml").read_bytes()
+    done = box.run(command, env=link)
+    expect("profile /some/profile\n" in done.stdout and "WARNING" not in done.stderr, f"{done.stdout}{done.stderr}")
+    same(steps(box)[1:4], ["check-signing", "build", "check-signature Lectern.app"], "steps with a good one")
+    for how, warns in (([], True), (["--continue"], False)):
+        (box.root / "repo/docs/appcast.xml").write_bytes(before)
+        done = box.run([*command[:2], *how, *command[2:]])
+        same("this release will have no link to the iPhone and iPad" in done.stderr, warns, f"whether it warns with {how}")
+    same(steps(box).count("check-signing"), 2, "times the profile was looked at")
 
 
 def release_waits(box: Box, late: str, first: list, then: list):
