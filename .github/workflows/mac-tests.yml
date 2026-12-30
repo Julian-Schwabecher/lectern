@@ -161,6 +161,9 @@ jobs:
       REPORTS: ${{ github.workspace }}/ci-reports
       SWEEP_REPORT: ${{ github.workspace }}/ci-reports/sweeps.txt
       TZ: America/Toronto
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}   # or tee hides that a test failed
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
