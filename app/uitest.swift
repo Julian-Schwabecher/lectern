@@ -409,6 +409,10 @@ extension App {
                 let ticked = window.uitestClassMenu(cls, path, pick: cmd == "class-choose")
                 if ticked != path.last { problems.append("\(cls)'s menu has \(ticked ?? "nothing") for \(line)") }
                 note = ticked ?? ""
+            case "hand-over":
+                // `hand-over Calculus` from the right-click menu of the class, `hand-over 0` from that of a lecture, `hand-over toolbar`.
+                if !window.uitestHandOver(arg) { problems.append("Hand Over Lectures… is not there for \(arg)") }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.06))
             case "open-lecture":
                 window.uitestSelect(.lectures)
                 window.uitestOpenLecture(row: Int(arg) ?? 0)
@@ -791,7 +795,7 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         let (name, value) = uitestPair(arg)
         // A date beside its checkbox: `type End of classes = 2026-12-18`.
         if let picker = views.compactMap({ $0 as? NSDatePicker }).first(where: { picker in
-            picker.superview.map { uitestViews($0) }?.contains { ($0 as? NSButton).map { uitestSame($0.title, name) } == true } == true
+            uitestSame(picker.accessibilityLabel() ?? "", name) || picker.superview.map { uitestViews($0) }?.contains { ($0 as? NSButton).map { uitestSame($0.title, name) } == true } == true
         }) {
             guard picker.isEnabled else { return ("", "\(name) is disabled") }
             guard let day = scheduleDay(value) else { return ("", "\(value) is no date") }
@@ -824,6 +828,14 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
         target.onDrop(URL(fileURLWithPath: path))
         settle()
         return ("", nil)
+    case "drag-out":
+        // What a drag of the file in Hand Over Lectures gives to another app, copied into this folder. The note is their names.
+        guard let tile = views.lazy.compactMap({ $0 as? HandOverTile }).first else { return ("", "there is no file to drag") }
+        guard tile.ready else { return ("", "the file can't be dragged now") }
+        let files = tile.files()
+        settle()
+        for file in files { try? FileManager.default.copyItem(at: file, to: URL(fileURLWithPath: arg).appendingPathComponent(file.lastPathComponent)) }
+        return (files.map(\.lastPathComponent).joined(separator: " | "), nil)
     case "answer":
         uitestAnswer = arg
         return ("", nil)
