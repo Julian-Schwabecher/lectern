@@ -1979,7 +1979,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         w.onFinish = { [unowned self] chosen, kind in self.finishSetup(chosen, kind) }
         w.readDownloads = { [unowned self] in self.setupDownloads() }
         w.onRetryDownloads = { [unowned self] in self.downloads.askAgain() }
-        w.folderWithRecordings = { [unowned self] in self.mayLook && recordingsOnDisk() ? meetingsDir : nil }
+        w.folderWithRecordings = { [unowned self] in self.mayLook && self.mayTakeAlong && recordingsOnDisk() ? meetingsDir : nil }
         // Also in a break or after the term: a timetable dropped on the walkthrough would replace the one there is.
         w.hasClassTimes = { [unowned self] in self.uploadedName != nil || !self.timetableSlots().isEmpty }
         w.pickTimetable = { [unowned self] in self.pickSchedule() }
@@ -2010,6 +2010,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var waitsForAnswer: Bool { folderPending && savedThere }
     /// Lectern may look into the recordings folder. Before it is chosen that would be the moment macOS asks about it.
     private var mayLook: Bool { !folderPending || savedThere }
+    /// What waits in the folder in use may go along when another one is chosen. Until setup is finished, only when something was
+    /// recorded or dropped here: a new account finds the recordings of another Mac in iCloud Drive, and those stay there.
+    /// notNow is nil in a file of version 0.0.18, which recorded there before it asked.
+    private var mayTakeAlong: Bool {
+        savedThere || loadSetup().map { $0.completed || $0.notNow == nil } == true
+            || UserDefaults.standard.string(forKey: "savedBeforeSetup") == meetingsDir.standardizedFileURL.path
+    }
     private var setupFolder: (dir: URL, made: [URL])?   // chosen in this setup, and what choosing it made
     /// The files of the pair Set up… just saved are still arriving.
     var setupIsDownloading: Bool { setupOpen && downloads.running != nil }
@@ -2809,6 +2816,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// the first question is open, the next launch would not know of that recording, so the file says where it is.
     private func savedBeforeSetup() {
         guard let s = loadSetup(), !s.completed else { return }
+        UserDefaults.standard.set(meetingsDir.standardizedFileURL.path, forKey: "savedBeforeSetup")
         if folderPending {
             savedThere = true
             var kept = withFolderInUse(s)
@@ -2852,7 +2860,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 self.setupFolder = (dir, (self.setupFolder?.made ?? []) + made)
                 if now {
-                    let old = self.mayLook ? meetingsDir : dir
+                    let old = self.mayLook && self.mayTakeAlong ? meetingsDir : dir
                     var s = chosen
                     s.meetingsDir = dir.path
                     s.folderOpen = nil
@@ -3937,7 +3945,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// What a new Mac goes through, with the code a launch runs and the buttons a person has. Three home folders with two
-    /// launches each, `finish` then `again`, `not-now` then `later`, and `quits` then `returns`, and `early` in a fourth.
+    /// launches each, `finish` then `again`, `not-now` then `later`, and `quits` then `returns`, and `early`, `older`, `shared` and `shared-later` in one each.
     /// <folder>/<part>.txt has a line per check, then "done".
     private func selftestFirstLaunch(_ folder: URL, _ part: String) {
         let fm = FileManager.default
@@ -4480,6 +4488,45 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onboarding.press("Continue")
             check("and what that version recorded goes where the answer says",
                   wait { shows("Which model?") && recordings(local).sorted() == waiting } && recordings(cloud + "/Meetings").isEmpty && savesIn(local))
+
+        case "shared", "shared-later":
+            // A new account, or a second Mac, with the iCloud Drive of a Mac that is at work.
+            let theirs = ["Inbox/2026-12-03 09.00 Physics.m4a", "Inbox/2026-12-03 09.00 Physics.marks.json", "Failed/2026-12-02 09.00 Physics.m4a", "live-draft.json"]
+            for file in theirs {
+                let url = home.appendingPathComponent("\(cloud)/Meetings/\(file)")
+                try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? Data("x".utf8).write(to: url)
+            }
+            /// After everything that a change of the folder starts in the background.
+            func untouched() -> Bool {
+                moves.sync {}
+                let end = Date().addingTimeInterval(0.3)
+                _ = wait { Date() > end }
+                return theirs.allSatisfy { there("\(cloud)/Meetings/\($0)") }
+            }
+            func goesOn(_ path: String) -> Bool {
+                let told = shows(goesAlong)
+                onboarding.press("Continue")
+                return !told && wait { shows("Which model?") } && savesIn(path)
+            }
+            decideOnboarding()
+            if part == "shared" {
+                onboarding.pick("This Mac only")
+                check("another Mac's recordings stay in iCloud Drive after This Mac only", goesOn(local) && untouched())
+                onboarding.press("Back")
+                onboarding.pick("iCloud Drive")
+                check("and when their folder is chosen", goesOn(cloud + "/Meetings") && untouched())
+                onboarding.press("Back")
+                onboarding.setup.save = "folder"
+                onboarding.setup.meetingsDir = home.appendingPathComponent(cloud + "/Lectures").path
+                check("and when that is changed to another folder in iCloud Drive", goesOn(cloud + "/Lectures") && untouched() && recordings(cloud + "/Lectures").isEmpty)
+            } else {
+                onboarding.press("Not now")
+                check("another Mac's recordings stay in iCloud Drive after Not now", wait { makesJobs() } && savesIn(cloud + "/Meetings") && untouched())
+                showSetup()
+                onboarding.pick("This Mac only")
+                check("and when setup is finished later with another folder", goesOn(local) && untouched() && recordings(local).isEmpty)
+            }
 
         default: say("FAILED unknown part \(part)")
         }

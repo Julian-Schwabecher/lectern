@@ -880,7 +880,7 @@ check "downloads: a cut model goes on where it stopped, and a recording without 
 # those are its own.
 FIRST="$OUT/first"
 OWN="$(gotp CFBundleIdentifier "${BIN:h:h}/Info.plist")"
-mkdir -p "$FIRST"/{a,c,d,e}"/Library/Mobile Documents/com~apple~CloudDocs"
+mkdir -p "$FIRST"/{a,c,d,e,f,g}"/Library/Mobile Documents/com~apple~CloudDocs"
 forget() { [[ "$OWN" == com.lectern.(selftest|testbed).* ]] && /usr/bin/defaults delete "$OWN" >/dev/null 2>&1 }
 launch() {
   local h="$FIRST/$1"
@@ -903,6 +903,10 @@ check "first launch: Lectern can quit before that answer" "$(launch d quits)" "d
 check "first launch: the next launch asks again, and those recordings still go along" "$(launch d returns)" "done"
 forget
 check "first launch: so do the recordings of version 0.0.18, which never asked" "$(launch e older)" "done"
+forget
+check "first launch: what another Mac has waiting in iCloud Drive stays there, whichever folder is chosen" "$(launch f shared)" "done"
+forget
+check "first launch: also after Not now, and when setup is finished later" "$(launch g shared-later)" "done"
 forget
 
 # Advanced settings…: the rows, a bad number refused, and a save into setup.json and the agents.
