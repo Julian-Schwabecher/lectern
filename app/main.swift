@@ -89,6 +89,18 @@ func isCourseCode(_ t: String) -> Bool {
     t.range(of: #"^[A-Z]{2,5} ?\d{2,4}[A-Z]?\d?$"#, options: .regularExpression) != nil
 }
 
+/// A course code with one digit: "MATH1", "MATH 1A", "CHEM 1AL". Many other words stand before one ("WEEK 1", "CALC 1"), so who asks
+/// has to rule those out.
+func isOneDigitCourseCode(_ t: String) -> Bool {
+    t.range(of: #"^[A-Z]{2,8} ?[1-9][A-Z]{0,2}$"#, options: .regularExpression) != nil
+}
+
+/// A course code that begins with a number and keeps its dot or dash: "18.06", "21M.301", "6.S081", "15-112". A time, a date, a room
+/// and a number of credits can be written like one, so who asks has to rule those out.
+func isNumberCourseCode(_ t: String) -> Bool {
+    t.range(of: #"^(?:[1-9]\d?[A-Z]{0,3}\.(?:\d{2,4}|[A-Z]{1,2}\d{2,3})[A-Z]{0,2}|\d{2}-\d{3}[A-Z]?)$"#, options: .regularExpression) != nil
+}
+
 /// Names Record for class can offer: timetable or vocab classes, not Canvas hubs,
 /// orientation modules, or titles too long to scan in the status menu.
 func isRecordableClassName(_ raw: String) -> Bool {
