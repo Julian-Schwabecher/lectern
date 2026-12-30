@@ -118,6 +118,7 @@ install_sherpa() {
   fetch "$SHERPA_URL" "$CACHE/$SHERPA_WHEEL" "$SHERPA_SHA"
   fetch "$SHERPA_CORE_URL" "$CACHE/$SHERPA_CORE_WHEEL" "$SHERPA_CORE_SHA"
   rm -rf "$new" "$old"
+  mkdir -p "$site"
   # Unpacked and tried next to its place, as Python is. Nothing comes from the network here.
   "$PYTHON" -m pip install --quiet --disable-pip-version-check --no-index --no-deps --target "$new" \
     "$CACHE/$SHERPA_WHEEL" "$CACHE/$SHERPA_CORE_WHEEL" \
