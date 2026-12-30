@@ -108,6 +108,18 @@ notarization doesn't check that.
 Follow the steps at the top of `app/release.sh`, in the same Terminal window, with one change: add `--draft` to `gh release create`. Only
 people who can write to the repository see a draft, so you can test the real download before anyone gets it.
 
+The first notarized version changes the signature, and macOS remembers most permissions by that. Its notes have to say:
+
+- macOS asks for the microphone once more. Before your next class, press Record, click Allow, then stop the recording.
+- If you record system audio, turn Lectern on again in System Settings → Privacy & Security → Screen & System Audio Recording, then quit
+  and reopen Lectern. If it looks on already, turn it off and on.
+- Click Allow if macOS asks about your calendar or the folder of your recordings.
+- Later updates should not ask again.
+- Lectern installs an update when you choose Quit. Closing the window is not enough.
+
+From then on, keep the Sparkle key and the certificate's team as they are. If one ever has to change, change only that one in a release:
+Sparkle [takes an update](https://sparkle-project.org/documentation/#rotating-signing-keys) that one of the two vouches for.
+
 ## 7. Test it
 
 **A fresh install, before you publish.** Use a Mac, or a virtual one, that has never had Lectern: a Mac remembers the apps it has been told to allow.
@@ -132,9 +144,10 @@ On a Mac with 0.0.21, installed and used:
    ```
 
    Choose **Lectern → Check for Updates…** and install it. Lectern has to come back by itself, without a message that blocks it.
+   Quit it, wait a quarter of an hour so that the background jobs run from the new app, and open it again: it has to open.
    Then give it the public feed again: `defaults delete "$ID" SUFeedURL`
-2. Record from the microphone, and system audio if you use it. macOS may ask for permission once more, because the signature is a
-   different one.
+2. Record from the microphone, and system audio if you use it. The permissions have to come back as the release notes
+   say.
 3. Look at **Today** after the draft and after the night: the background jobs have to run too.
 
 If both tests are good, `gh release edit "v$VERSION" --latest`, and push the commit to main. That puts the new version in the feed.
