@@ -8,10 +8,26 @@ system binary is used only when the private copy is missing.
 from __future__ import annotations
 
 import os
+import platform
 import shutil
 from pathlib import Path
 
 import osdep
+
+
+def intel_mac() -> bool:
+    """A Mac with an Intel processor transcribes only at night, on power, and makes no draft while it records.
+    LECTERN_INTEL=1 or 0 says so for a test."""
+    told = os.environ.get("LECTERN_INTEL")
+    if told in ("0", "1"):
+        return told == "1"
+    return platform.system() == "Darwin" and platform.machine() == "x86_64"
+
+
+def onnx_engine() -> bool:
+    """Whether sherpa-onnx (intel_engine.py) hears speech and tells speakers apart here, not FluidAudio, which needs
+    Apple's Neural Engine. Without that chip there is no MLX either, so no accurate pass and no namer of this machine's own."""
+    return intel_mac() or osdep.WINDOWS
 
 
 def app_support() -> Path:

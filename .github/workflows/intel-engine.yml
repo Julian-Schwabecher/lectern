@@ -1,0 +1,124 @@
+# The speech engine for Macs with an Intel processor, with its real models, on a real Intel Mac: how fast it is, how
+# much memory it takes, and that a recording becomes a transcript with words, times and speakers.
+# The speech is what macOS says, and LibriVox readers (public domain).
+name: Intel engine
+
+on:
+  push:
+    branches: ["t3/**intel**", main]
+    paths:
+      - intel_engine.py
+      - models.json
+      - models.py
+      - bench/intel_speech.py
+      - .github/workflows/intel-engine.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intel-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+jobs:
+  measure:
+    name: ${{ matrix.what }} on an Intel Mac
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [speech, nano, speakers, pipeline]
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      FLUIDAUDIO_MODELS: ${{ github.workspace }}/models-here
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Prepare the Mac
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.physicalcpu hw.logicalcpu hw.memsize; sw_vers; uname -m
+          sysctl -n machdep.cpu.features machdep.cpu.leaf7_features | tr ' ' '\n' | grep -E 'AVX|FMA|VNNI' | tr '\n' ' '
+          command -v ffmpeg || brew install --quiet ffmpeg
+          printf '%s\n' \
+            'sherpa-onnx==2.0.4 --hash=sha256:dbb49c69ee015104d1369d0a420e0b67d3b62b8ce450ac796f48af7f3662216f' \
+            'sherpa-onnx-core==2.0.4 --hash=sha256:aa987e6d3bc75b09608cb15b77d6310f5ca68e20c0ed0fd47cf973b1b3f852ca' > wheels.txt
+          python3 -m pip install --quiet --no-deps --only-binary :all: --require-hashes -r wheels.txt
+      - name: Models
+        if: matrix.what != 'nano'
+        run: |
+          time python3 models.py download --draft
+          python3 models.py download --draft
+          python3 models.py status --draft
+          find models-here -type f | xargs ls -l
+      - name: Speech
+        if: matrix.what == 'speech'
+        run: |
+          python3 bench/intel_speech.py say said --minutes 20
+          python3 bench/intel_speech.py speech said/said.wav --model models-here/parakeet-tdt-0.6b-v2/onnx --threads 4,2,1 --window 35
+          python3 bench/intel_speech.py speech said/said.wav --model models-here/parakeet-tdt-0.6b-v2/onnx --threads 4 --window 65,125
+      - name: Cohere Nano
+        if: matrix.what == 'nano'
+        run: |
+          python3 bench/intel_speech.py say said --minutes 20
+          mkdir -p nano; for f in cohere-encoder.int8.onnx cohere-decoder.int8.onnx tokens.txt; do
+            curl -fsSL -o "nano/$f" "https://huggingface.co/csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8/resolve/e8087fbfca7657daa7b26e19b91f4c4ce4f366ac/$f"; done
+          python3 bench/intel_speech.py nano said/said.wav --model nano --threads 4
+      - name: Speakers
+        if: matrix.what == 'speakers'
+        run: |
+          python3 bench/intel_speech.py make read --minutes 20
+          python3 bench/intel_speech.py speakers read/class.wav --model models-here/speaker-diarization/onnx --threads 4,2 --shift 0.1,0.25,0.5
+      - name: A recording through the pipeline
+        if: matrix.what == 'pipeline'
+        run: |
+          python3 bench/intel_speech.py say said --minutes 5
+          export MEETINGS_DIR="$PWD/meetings" CACHES_DIR="$PWD/caches" LECTERN_SUPPORT="$PWD/support" NIGHT_START=0 NIGHT_END=24 SETTLE_SECONDS=0 CLASSIFIER=rules
+          mkdir -p meetings/Inbox caches support
+          cp said/said.wav "meetings/Inbox/2026-11-04 14.10 Calculus.wav"
+          pmset -g batt || true
+          time python3 transcribe_meetings.py --no-notify
+          python3 app/testdata/check_transcript.py meetings/Transcripts/*Calculus*.json || true
+          head -30 meetings/Transcripts/*Calculus*.md
+          cat caches/meeting-transcriber.status
+
+  # To choose the speaker settings. The answers are the same on any processor, and there are more of these machines.
+  tune:
+    name: tune ${{ matrix.embedding }} at ${{ matrix.shift }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        embedding: [wespeaker_en_voxceleb_resnet34_LM, wespeaker_en_voxceleb_CAM++_LM, 3dspeaker_speech_campplus_sv_en_voxceleb_16k, 3dspeaker_speech_eres2net_sv_en_voxceleb_16k, nemo_en_titanet_small]
+        shift: ["0.1", "0.25", "0.5"]
+    env:
+      LECTERN_INTEL: "1"
+      FLUIDAUDIO_MODELS: ${{ github.workspace }}/models-here
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - run: |
+          command -v ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg; }
+          pip install --quiet sherpa-onnx==2.0.4
+          python3 -c "import models; models.onnx_model('speaker-diarization')"
+          curl -fsSL -o "${{ matrix.embedding }}.onnx" "https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/7829dca2f727a909e19d85983779c16db91a8f98/${{ matrix.embedding }}.onnx"
+          python3 bench/intel_speech.py make read --minutes 40
+          for w in solo class talk; do
+            python3 bench/intel_speech.py speakers read/$w.wav --model models-here/speaker-diarization/onnx --embedding "${{ matrix.embedding }}.onnx" \
+              --threads 1 --at-once 4 --shift ${{ matrix.shift }} --apart 0.4,0.5,0.6,0.7,0.8,0.9
+          done
