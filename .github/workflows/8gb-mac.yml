@@ -10,8 +10,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   measure:
+    name: ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [eight-bit, eight-bit-long, others]
     runs-on: macos-26
-    timeout-minutes: 120
+    timeout-minutes: 60
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HF_HUB_DISABLE_TELEMETRY: "1"
@@ -47,14 +52,15 @@ jobs:
             done
             echo "$4  models/$1/model.safetensors" | shasum -a 256 -c -
           }
-          get cohere-transcribe-2.0-8bit mlx-community/cohere-transcribe-2.0-8bit 062c60e1cbad7fdb2591235b569fb8ba6b709f8b e9b0b6e871d69f3a79567a335775d1db33cf88c5cfec6f90f2f0f2bdb43f8571
+          if [[ ${{ matrix.part }} != others ]]; then get cohere-transcribe-2.0-8bit mlx-community/cohere-transcribe-2.0-8bit 062c60e1cbad7fdb2591235b569fb8ba6b709f8b e9b0b6e871d69f3a79567a335775d1db33cf88c5cfec6f90f2f0f2bdb43f8571; else
           get cohere-transcribe-2.0-nano CohereLabs/cohere-transcribe-2.0-nano d99838e261282b5198596c33d7a106ca66230ff0 4b59b6cec716eb988ac7e2e519293d42c5ddd6c615f58914849508f6d2bedc14
-          get cohere-transcribe-2.0 CohereLabs/cohere-transcribe-2.0 e7a14c47621a0b2f905fe22e42f601ac0e218201 fa297096a0ca09110b7d21c89a8987ed5e8bfbd377809221dd45f0da11319e30
+          get cohere-transcribe-2.0 CohereLabs/cohere-transcribe-2.0 e7a14c47621a0b2f905fe22e42f601ac0e218201 fa297096a0ca09110b7d21c89a8987ed5e8bfbd377809221dd45f0da11319e30; fi
           du -sh models/*; df -h /
       - name: Sound
         run: tools/bin/python sound.py sound
       - name: 8-bit, two minutes
         id: short
+        if: ${{ matrix.part == 'eight-bit' }}
         continue-on-error: true
         timeout-minutes: 15
         run: /usr/bin/time -l venv/bin/python probe.py full8-short models/cohere-transcribe-2.0-8bit sound/ES2004b.wav out/full8-short.json 120 2>&1 | tee out/full8-short.log
@@ -63,30 +69,30 @@ jobs:
         continue-on-error: true
         timeout-minutes: 25
         run: PROBE_CPU=1 /usr/bin/time -l venv/bin/python probe.py full8-cpu models/cohere-transcribe-2.0-8bit sound/ES2004b.wav out/full8-cpu.json 120 2>&1 | tee out/full8-cpu.log
-      - name: Nano, 15 minutes
-        if: ${{ steps.short.outcome == 'success' }}
-        continue-on-error: true
-        timeout-minutes: 15
-        run: /usr/bin/time -l venv/bin/python probe.py nano models/cohere-transcribe-2.0-nano sound/ES2004b.wav out/nano.json 2>&1 | tee out/nano.log
       - name: 8-bit, 15 minutes
         if: ${{ steps.short.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 20
         run: /usr/bin/time -l venv/bin/python probe.py full8 models/cohere-transcribe-2.0-8bit sound/ES2004b.wav out/full8.json 2>&1 | tee out/full8.log
       - name: 8-bit, 45 minutes
-        if: ${{ steps.short.outcome == 'success' }}
+        if: ${{ matrix.part == 'eight-bit-long' }}
         continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: 35
         run: /usr/bin/time -l venv/bin/python probe.py full8-long models/cohere-transcribe-2.0-8bit sound/long.wav out/full8-long.json 2>&1 | tee out/full8-long.log
-      - name: Full size, 15 minutes
-        if: ${{ steps.short.outcome == 'success' }}
+      - name: Nano, 15 minutes
+        if: ${{ matrix.part == 'others' }}
         continue-on-error: true
-        timeout-minutes: 20
+        timeout-minutes: 15
+        run: /usr/bin/time -l venv/bin/python probe.py nano models/cohere-transcribe-2.0-nano sound/ES2004b.wav out/nano.json 2>&1 | tee out/nano.log
+      - name: Full size, 15 minutes
+        if: ${{ matrix.part == 'others' }}
+        continue-on-error: true
+        timeout-minutes: 25
         run: /usr/bin/time -l venv/bin/python probe.py full models/cohere-transcribe-2.0 sound/ES2004b.wav out/full.json 2>&1 | tee out/full.log
       - name: Keep the numbers
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: numbers
+          name: numbers-${{ matrix.part }}
           path: out
           retention-days: 7
