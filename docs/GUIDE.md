@@ -220,7 +220,7 @@ Lectern, and every 10 minutes.
 
 If **Today** says `meeting-transcriber is not loaded`, quit Lectern and open it again: it loads its
 background jobs when it opens. If that does not help, they are turned off in System Settings →
-General → Login Items & Extensions. Turn them on there (one may be shown as python3.12), then open
+General → Login Items & Extensions. Turn them on there (they may be shown as python3), then open
 Lectern again.
 
 ## Recording

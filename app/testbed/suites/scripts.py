@@ -67,8 +67,8 @@ STATUS = "home/Library/Caches/meeting-transcriber.status"
 STATE = "home/Library/Caches/meeting-transcriber-watchdog.state"
 DRAFT_NOTE = "after 3 days: the accurate pass needs the Mac awake on power 01:00-07:00. If it had that, the log says what went wrong."
 MODEL_NOTE = "after 3 days: the overnight model is not on this Mac yet. Open Lectern to see why."
-UNLOADED = ("meeting-transcriber is not loaded. Quit Lectern and open it again. If that does not help, turn on Lectern's background items (one may be shown as "
-            "python3.12) in System Settings → General → Login Items & Extensions, then open Lectern again.")
+UNLOADED = ("meeting-transcriber is not loaded. Quit Lectern and open it again. If that does not help, turn on Lectern's background items (they may be shown as "
+            "python3) in System Settings → General → Login Items & Extensions, then open Lectern again.")
 ASKS = ("macOS may be asking whether python3 (it may be shown as python3.12) may open iCloud Drive/Meetings. Look for that question, also behind other windows, "
         "and click Allow. If there is none, the folder is slow to open.")
 HOUR = 3600
