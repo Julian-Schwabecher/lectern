@@ -971,6 +971,8 @@ private func uitestControl(_ cmd: String, _ arg: String, window: NSWindow, out: 
             shown.appearance = nil
             shown.window?.appearance = nil
         }
+        // Settings may be closed now and still have the light look of an earlier picture.
+        uitestSettings(window)?.appearance = nil
         settle()
         return ("", nil)
     case "dump":

@@ -113,7 +113,7 @@ case $1 in --inputs) print these files ;; --not-inputs) print docs ;; *) print B
 
     def said(files: str) -> str:
         box.write("made/Lectern.app.inputs", files + "\n")
-        shutil.rmtree(repo / "build")
+        shutil.rmtree(repo / "build", ignore_errors=True)   # the script takes it away before it builds
         (repo / "build").mkdir()
         box.run(["/usr/bin/tar", "-cf", repo / "build/app.tar", "-C", box.root / "made", "Lectern.app", "Lectern.app.inputs"])
         # The build itself can't start in here, where one sandbox holds another, so only what it says before counts.

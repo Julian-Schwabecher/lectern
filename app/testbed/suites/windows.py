@@ -1171,8 +1171,11 @@ def setup_wake(box: Box):
     set_up(box)
     models = ["page General", "click Set up…", "click Continue"]
     saved = []
-    for steps in ([f"switched {WAKE} = off", f"switch {WAKE} = on", "click Back", "click Cancel"], [f"switch {WAKE} = on", "click Save"],
-                  [f"switched {WAKE} = on", "click Draft only", "sees Nothing runs at night with this choice", f"switch {WAKE} = off", "click Save"]):
+    for steps in ([f"switched {WAKE} = off", f"switch {WAKE} = on", "click Back", "click Cancel"],
+                  # The app sets the wake in the background and saves after that. General says when it is done.
+                  [f"switch {WAKE} = on", "click Save", "until 5 This Mac wakes every night."],
+                  [f"switched {WAKE} = on", "click Draft only", "sees Nothing runs at night with this choice", f"switch {WAKE} = off", "click Save",
+                   "until 5 There is no accurate pass"]):
         drive(box, *models, *steps)
         saved.append(load_json(box.work / "setup.json").get("overnight", "leave"))
     same(saved, ["leave", "wake", "leave"], "setup.json after Cancel, and after Save with the switch on and off")
