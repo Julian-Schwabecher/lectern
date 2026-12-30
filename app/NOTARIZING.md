@@ -231,14 +231,15 @@ Its name is in one place, `app/Info.plist`. Look at it now and be sure that you 
 plutil -extract LecternCloudContainer raw app/Info.plist
 ```
 
-If the app on your iPhone was set up first, the container may be in the list already. Then go on with C. Otherwise, in
+The container may be in the list already, if it was made for your iPhone or iPad first. Then go on with C. Otherwise, in
 [Identifiers](https://developer.apple.com/account/resources/identifiers/list/cloudContainer), click **+**, choose
 [**iCloud Containers**](https://developer.apple.com/help/account/identifiers/create-an-icloud-container/), and copy the name from the
-Terminal. A typing mistake stays there for good. If the name is taken, change it in `app/Info.plist` and in the iPhone app before you register another.
+Terminal. A typing mistake stays there for good. If the name is taken, change it in `app/Info.plist`, and
+wherever else it is set, before you register another.
 
 ### C. Assign it to the App ID
 
-Open the App ID, click **Edit** (or **Configure**) next to **iCloud**, choose this container and save. The App ID of the iPhone app needs the same
+Open the App ID, click **Edit** (or **Configure**) next to **iCloud**, choose this container and save. Whatever sends the recordings needs the same
 container. [Profiles made before a change like this become invalid](https://developer.apple.com/help/account/identifiers/enable-app-capabilities/),
 so make them afterwards.
 
@@ -280,8 +281,8 @@ test here. It needs a build signed for development, because a Developer ID profi
    ```
 
 4. Quit the Lectern you use and open `app/build/Lectern.app`. It is the same app to macOS: it has the same settings and the same recordings,
-   and macOS may ask for the microphone again. Turn on the link and send a recording from an iPhone app that was started from Xcode, which uses
-   Development too. An app from TestFlight or the App Store uses Production, and the two never see each other's recordings.
+   and macOS may ask for the microphone again. Turn on the link and send a recording from your iPhone or iPad. That side has to use
+   Development too: what is in Production and what is in Development never see each other.
 5. Look at the record types in the Console. Development adds a field by itself when an app saves one that is not in the schema. If there is one
    more than in `app/cloudkit-schema.ckdb`, find out why before you go on.
 6. Turn the link off in this build before you quit it, and open your own Lectern again.
@@ -309,7 +310,7 @@ app/check-signature.sh app/build/Lectern.app
 The last line has to say that Lectern can link to the iPhone and iPad. Set this variable, with the two from step 4, in every Terminal window you release
 from. `app/release.sh` warns you when it is missing, but goes on: that release has no link.
 
-Then open this build and send a recording from an iPhone app that uses Production, before you publish. Notarization doesn't check whether the profile
+Then open this build and send a recording from your iPhone or iPad, with both sides in Production, before you publish. Notarization doesn't check whether the profile
 fits, and Lectern would not open at all if it didn't.
 
 ## Every year

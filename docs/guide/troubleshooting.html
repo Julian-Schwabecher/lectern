@@ -90,7 +90,8 @@
 <a class="sub" href="#if-only-the-m4a-is-left">If only the <code>.m4a</code> is left</a>
 <a href="#if-lectern-is-stopped-or-the-disk-is-full-while-it-saves">If Lectern is stopped, or the disk is full, while it saves</a>
 <a class="sub" href="#lectures-that-0018-and-older-lost">Lectures that 0.0.18 and older lost</a>
-<a href="#silent-or-broken-recordings">Silent or broken recordings</a></details>
+<a href="#silent-or-broken-recordings">Silent or broken recordings</a>
+<a href="#the-link-to-your-iphone-and-ipad">The link to your iPhone and iPad</a></details>
 <p>Start with the log and the watchdog. <strong>Today</strong> shows the same problems <code>watchdog.sh --dry-run</code> finds. <strong>Activity</strong> lists what is processing now and what is waiting. Thresholds for those checks are in <a href="settings.html">Settings</a>.</p>
 <h2 id="the-log">The log</h2>
 <p>The log is in <code>~/Library/Logs/meeting-transcriber.log</code>. <strong>Log</strong> at the bottom of <strong>Activity</strong> opens it.</p>
@@ -151,6 +152,11 @@ cc -O2 -w -DHAVE_STDINT_H -DPACKAGE_VERSION=&#x27;&quot;2.11.4&quot;&#x27; -Ifaa
 <p>If the lecturer is faint or cut off while people near the Mac are clear, look at <strong>Settings → Recording → Microphone mode</strong>. Voice Isolation keeps the voice nearest to the Mac and filters out the rest. Standard and Wide Spectrum keep the room.</p>
 <p>If a file lands in <code>Failed/</code>, <strong>Activity</strong> says why, and so does its class on <strong>Today</strong> and in the week on <strong>Schedule</strong>. <strong>Try again</strong> puts the recording back in the Inbox, with its marks, class, slides and another app&#x27;s transcript. Moving the file back into <code>Inbox/</code> yourself does the same.</p>
 <p>A recording does not go there for a fault that passes. While its speech model is missing, the cloud client can&#x27;t be reached or refuses its key, or the disk is full, it waits in the Inbox. <strong>Today</strong> says what it waits for, and Lectern tries again every 10 minutes. What a cloud client has already transcribed of a long recording is kept meanwhile and not sent again. A dropped or synced file waits <code>SETTLE_SECONDS</code> (60 by default) until it is unchanged; a recording Lectern itself saved skips that wait.</p>
+<h2 id="the-link-to-your-iphone-and-ipad">The link to your iPhone and iPad</h2>
+<p>When the link is on and can&#x27;t work, its card in <strong>Settings → Integrations → iPhone and iPad</strong> shows <strong>The link does not work now</strong>, with what is wrong:</p>
+<ul><li><strong>No network, or iCloud doesn&#x27;t answer.</strong> Lectern tries again by itself. Nothing is lost.</li><li><strong>This Mac is not signed in to iCloud.</strong> Sign in under System Settings.</li><li><strong>iCloud is not allowed on this Mac</strong>, by a profile or Screen Time. Lift that restriction, or ask whoever manages this Mac.</li><li><strong>Your iCloud storage is full.</strong> The state and transcripts can&#x27;t go back. Free up or buy storage. Recordings that wait still arrive.</li><li><strong>This Mac&#x27;s disk is full.</strong> Recordings stay in iCloud until there is room.</li><li><strong>The recordings folder can&#x27;t be reached</strong>, on an unplugged disk, say. Recordings stay in iCloud until it is back.</li><li><strong>iCloud isn&#x27;t set up for this build of Lectern.</strong> Update Lectern.</li></ul>
+<p>Other things to check:</p>
+<ul><li><strong>The switch is grey.</strong> A copy you build yourself can&#x27;t have the link. See <a href="settings.html#iphone-and-ipad">iPhone and iPad</a>.</li><li><strong>The link turned itself off.</strong> Another Apple Account is signed in on this Mac, and the card says so. Turn it on again to use that account&#x27;s iCloud.</li><li><strong>A recording doesn&#x27;t arrive.</strong> Is Lectern open, and the switch on? Does the card say that a recording waits? Click <strong>Check now</strong>. Is the same Apple Account signed in on your iPhone or iPad and on this Mac? With two Macs that have the link on, the other one may have taken it.</li></ul>
 </div>
     <nav class="pager" aria-label="Previous and next"><a href="format.html"><span>Previous</span>Transcript format</a><a class="next" href="uninstall.html"><span>Next</span>Uninstall</a></nav>
   </main>
@@ -164,7 +170,8 @@ cc -O2 -w -DHAVE_STDINT_H -DPACKAGE_VERSION=&#x27;&quot;2.11.4&quot;&#x27; -Ifaa
 <a class="sub" href="#if-only-the-m4a-is-left">If only the <code>.m4a</code> is left</a>
 <a href="#if-lectern-is-stopped-or-the-disk-is-full-while-it-saves">If Lectern is stopped, or the disk is full, while it saves</a>
 <a class="sub" href="#lectures-that-0018-and-older-lost">Lectures that 0.0.18 and older lost</a>
-<a href="#silent-or-broken-recordings">Silent or broken recordings</a></aside>
+<a href="#silent-or-broken-recordings">Silent or broken recordings</a>
+<a href="#the-link-to-your-iphone-and-ipad">The link to your iPhone and iPad</a></aside>
 </div>
 <footer class="foot">
   <p>Lectern documentation</p>
