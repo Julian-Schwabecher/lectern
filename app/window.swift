@@ -3572,6 +3572,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         recordings.uitestSeekWord()
     }
 
+    func uitestCorrect(_ words: String, menu line: String? = nil) -> [String]? { recordings.uitestCorrect(words, menu: line) }
+    func uitestRetype(_ old: String, _ new: String) -> Bool { recordings.uitestRetype(old, new) }
+    func uitestEditorFits() -> Bool? { recordings.uitestEditorFits() }
+
     func uitestPlayerTime() -> Double {
         recordings.uitestPlayerTime()
     }

@@ -19,6 +19,10 @@ struct TranscriptTurn {
     let words: [TranscriptWord]
     var math: String = ""
     var mathSpans: [MathSpan] = []
+    var index = 0
+    var stored = ""
+    /// What Lectern heard, when somebody corrected it.
+    var was: String?
 }
 
 let transcriptTimeKey = NSAttributedString.Key("lecternTime")
@@ -159,6 +163,7 @@ struct TranscriptDoc {
     var marks: [TranscriptMark]
     var slides: [TranscriptSlide]
     var chapters: [TranscriptChapter]
+    var id = ""
     var body: String          // markdown fallback when the JSON has no turns
 }
 
@@ -730,7 +735,7 @@ func lectureMatchesSearch(_ lecture: PipelineStatus.Lecture, query: String, read
 func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
     let d = (try? JSONSerialization.jsonObject(with: Data(contentsOf: lecture.json))) as? [String: Any] ?? [:]
     var turns: [TranscriptTurn] = []
-    for raw in d["turns"] as? [[String: Any]] ?? [] {
+    for (index, raw) in (d["turns"] as? [[String: Any]] ?? []).enumerated() {
         var text = (raw["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { continue }
         // Newer JSON keeps the spoken words and sets kept_draft. Older JSON put [unclear] in the text.
@@ -751,7 +756,8 @@ func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
         }
         turns.append(.init(speaker: raw["speaker"] as? String ?? "Speaker",
                            start: start, end: jsonSeconds(raw["end"]) ?? start, text: text,
-                           words: loadWords(raw["words"]), math: math, mathSpans: spans))
+                           words: loadWords(raw["words"]), math: math, mathSpans: spans,
+                           index: index, stored: raw["text"] as? String ?? "", was: (raw["was"] as? [String: Any])?["text"] as? String))
     }
     var marks: [TranscriptMark] = []
     for raw in d["marks"] as? [[String: Any]] ?? [] {
@@ -777,7 +783,7 @@ func loadTranscript(_ lecture: PipelineStatus.Lecture) -> TranscriptDoc {
     return TranscriptDoc(title: lecture.title, when: lecture.when, detail: lecture.detail,
                          duration: d["duration"] as? Double, audio: lecture.audio ?? audioURL(from: d),
                          notes: lecture.notes, markdown: lecture.transcript, turns: turns, marks: marks,
-                         slides: slides, chapters: chapters, body: body)
+                         slides: slides, chapters: chapters, id: d["id"] as? String ?? "", body: body)
 }
 
 /// The instructor is the page's normal voice, so only a student's name has a colour.
@@ -1345,7 +1351,23 @@ final class TranscriptTextView: NSTextView {
     /// What the search found, and the word being said. Drawn under the text like the tints.
     var foundRanges: [NSRange] = [] { didSet { needsDisplay = true } }
     var nowRange: NSRange? { didSet { if nowRange != oldValue { needsDisplay = true } } }
+    /// Correct the paragraph at this place, whether that can be done, and what its right-click menu gets for it.
+    var onCorrect: (Int) -> Void = { _ in }
+    var canCorrect: (Int) -> Bool = { _ in false }
+    var correctionMenu: (Int) -> [NSMenuItem] = { _ in [] }
+    /// The words under the editor. The pointer does not find them.
+    var covered: NSRange?
     private var hoverRange: NSRange?
+    /// Beside the paragraph under the pointer.
+    private lazy var pencil: NSButton = {
+        let b = quietButton("pencil", tip: "Correct this paragraph", size: 12)
+        b.target = self
+        b.action = #selector(pencilClicked)
+        b.isHidden = true
+        addSubview(b)
+        return b
+    }()
+    private var pencilAt: NSRange?
     private var tracking: NSTrackingArea?
 
     override func updateTrackingAreas() {
@@ -1419,14 +1441,54 @@ final class TranscriptTextView: NSTextView {
         else { super.cursorUpdate(with: event) }
     }
 
+    func hidePencil() { pencil.isHidden = true; pencilAt = nil }
+
+    @objc private func pencilClicked() {
+        guard let at = pencilAt else { return }
+        // Its first word is as good as any: the whole paragraph is what the pencil is about.
+        var word = at.location
+        while word < NSMaxRange(at) - 1, textStorage?.attribute(transcriptKindKey, at: word, effectiveRange: nil) as? String != "speech" { word += 1 }
+        onCorrect(word)
+    }
+
+    /// The pencil stands at the left of the paragraph the pointer is on, before its time.
+    private func movePencil(to point: NSPoint) {
+        if !pencil.isHidden, pencil.frame.insetBy(dx: -6, dy: -4).contains(point) { return }
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return hidePencil() }
+        let glyph = layoutManager.glyphIndex(for: NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y), in: textContainer)
+        let at = layoutManager.characterIndexForGlyph(at: min(glyph, layoutManager.numberOfGlyphs - 1))
+        guard at < textStorage.length else { return hidePencil() }
+        if let pencilAt, NSLocationInRange(at, pencilAt) { return }
+        let paragraph = (textStorage.string as NSString).paragraphRange(for: NSRange(location: at, length: 1))
+        let last = max(paragraph.location, NSMaxRange(paragraph) - 1)
+        guard textStorage.attribute(transcriptKindKey, at: last, effectiveRange: nil) as? String == "speech", canCorrect(last),
+              covered.map({ NSIntersectionRange($0, paragraph).length == 0 }) ?? true else { return hidePencil() }
+        let line = layoutManager.lineFragmentUsedRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: paragraph.location), effectiveRange: nil)
+            .offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+        pencil.frame = NSRect(x: max(0, textContainerOrigin.x - 25), y: (line.midY - 11).rounded(), width: 22, height: 22)
+        pencil.isHidden = false
+        pencilAt = paragraph
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        let items = characterIndex(at: convert(event.locationInWindow, from: nil)).map(correctionMenu) ?? []
+        guard !items.isEmpty else { return menu }
+        let ours = menu?.copy() as? NSMenu ?? NSMenu()
+        for item in ([.separator()] + items.reversed()) { ours.insertItem(item, at: 0) }
+        return ours
+    }
+
     override func mouseMoved(with event: NSEvent) {
         updateHover(at: convert(event.locationInWindow, from: nil))
+        movePencil(to: convert(event.locationInWindow, from: nil))
         if hoverRange != nil { NSCursor.pointingHand.set() }
         else { super.mouseMoved(with: event) }
     }
 
     override func mouseExited(with event: NSEvent) {
         clearHover()
+        hidePencil()
         super.mouseExited(with: event)
     }
 
@@ -1478,7 +1540,8 @@ final class TranscriptTextView: NSTextView {
     }
 
     private func wordRange(at point: NSPoint) -> NSRange? {
-        guard let index = characterIndex(at: point), let textStorage, index < textStorage.length else { return nil }
+        guard let index = characterIndex(at: point), let textStorage, index < textStorage.length,
+              covered.map({ !NSLocationInRange(index, $0) }) ?? true else { return nil }
         guard textStorage.attribute(transcriptTimeKey, at: index, effectiveRange: nil) != nil else { return nil }
         var start = index, end = index
         while start > 0, textStorage.attribute(transcriptTimeKey, at: start - 1, effectiveRange: nil) != nil { start -= 1 }

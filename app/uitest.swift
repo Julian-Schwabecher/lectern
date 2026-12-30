@@ -420,6 +420,17 @@ extension App {
                     note = String(format: "seek %.2f player %.2f", t, at)
                     if abs(at - t) > 0.3 { problems.append("a click on the word at \(t) s left the player at \(at) s") }
                 } else { problems.append("no word to click after the first second, or no audio") }
+            case "correct":
+                // `correct words` is the pencil beside them, `correct words = Put Back What Lectern Heard` a line of the right-click menu.
+                let (words, line) = uitestPair(arg)
+                if let menu = window.uitestCorrect(words, menu: line.isEmpty ? nil : line) {
+                    note = menu.joined(separator: " | ")
+                    if !line.isEmpty, !menu.contains(line) { problems.append("the menu has no \(line)") }
+                } else { problems.append("the open lecture does not say \(words)") }
+            case "retype":
+                let (old, new) = uitestPair(arg)
+                if !window.uitestRetype(old, new) { problems.append("no open paragraph says \(old)") }
+                else if window.uitestEditorFits() == false { problems.append("the field lies over the next paragraph") }
             case "sweep-list":
                 let found = window.uitestSweepList()
                 problems += found.prefix(5)

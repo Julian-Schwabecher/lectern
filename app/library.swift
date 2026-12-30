@@ -366,6 +366,14 @@ final class ReaderPane: NSView {
     let scroll = NSScrollView()
     let contents = ContentsList()
     weak var text: TranscriptTextView?
+    /// At the foot of the page, over the text: what came of a correction.
+    var card: CorrectionCard? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            if let card { card.translatesAutoresizingMaskIntoConstraints = true; addSubview(card) }
+            needsLayout = true
+        }
+    }
     static let contentsWidth: CGFloat = 224
     /// Contents is on and there is something in it. It still needs a pane wide enough to leave the text its room.
     var wantsContents = false { didSet { if wantsContents != oldValue { needsLayout = true } } }
@@ -402,6 +410,13 @@ final class ReaderPane: NSView {
             if text.textContainerInset != inset { text.textContainerInset = inset }
             if let place { text.keep(place, rewrapped: rewrapped) }
         }
+        let foot = card.map { card -> CGFloat in
+            let wide = min(560, max(200, width - 32)), tall = card.height(for: wide)
+            card.frame = NSRect(x: ((width - wide) / 2).rounded(), y: bounds.height - tall - 14, width: wide, height: tall)
+            return tall + 20
+        } ?? 0
+        // The last paragraph can be scrolled out from under it.
+        if scroll.contentInsets.bottom != foot { scroll.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: foot, right: 0) }
     }
 }
 
@@ -524,6 +539,9 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     private let split = NSSplitView()
     private var firstListWidth: NSLayoutConstraint?
     private var contentsPopover: NSPopover?
+    /// The paragraph being corrected, and the text of others that was typed and left, by lecture. Kept until it is saved or cancelled.
+    private var editor: CorrectionEditor?
+    private var unsaved: [URL: PendingCorrection] = [:]
     /// Where Copy writes: the clipboard, or a private pasteboard in the self-test.
     var pasteboard = NSPasteboard.general
     var onRecord: () -> Void = {}
@@ -578,6 +596,10 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         textView.onSeek = { [weak self] t in self?.seek(t) }
         textView.onSpace = { [weak self] in self?.togglePlay() }
         textView.onScroll = { [weak self] in self?.following = false }
+        textView.onCorrect = { [weak self] at in self?.correct(at: at) }
+        textView.correctionMenu = { [weak self] at in self?.correctionItems(at: at) ?? [] }
+        textView.canCorrect = { [weak self] at in self?.turn(at: at) != nil }
+        textView.postsFrameChangedNotifications = true
         textView.isAutomaticLinkDetectionEnabled = false
         textView.linkTextAttributes = [.foregroundColor: NSColor.secondaryLabelColor, .underlineStyle: 0, .cursor: NSCursor.pointingHand]
         textView.textContainer?.lineFragmentPadding = 0
@@ -634,6 +656,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(listResized), name: NSView.frameDidChangeNotification, object: listScroll.contentView)
         center.addObserver(self, selector: #selector(scrolledByHand), name: NSScrollView.willStartLiveScrollNotification, object: textScroll)
+        center.addObserver(self, selector: #selector(placeEditor), name: NSView.frameDidChangeNotification, object: textView)
         // A wheel mouse sends only this one.
         center.addObserver(self, selector: #selector(scrolledByHand), name: NSScrollView.didLiveScrollNotification, object: textScroll)
         split.setHoldingPriority(.defaultLow + 1, forSubviewAt: 0)
@@ -1041,6 +1064,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         }
     }
     private var openedJSON: URL?
+    private var placing = false
     /// Where the text that is not showing was left: the notes, or the transcript while the notes are up.
     private var otherOffset = NSPoint.zero
     /// The moment of the lecture at the top of the transcript while the notes are up, for when it is written again meanwhile.
@@ -1048,6 +1072,9 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
 
     private func open(_ lecture: PipelineStatus.Lecture, fresh: Bool) {
         let switching = lecture.json != openedJSON
+        if switching { leaveEditor(); pane.card = nil; window?.undoManager?.removeAllActions(withTarget: self) }
+        // Written again while somebody types: the page waits until that is saved or cancelled.
+        else if editor != nil { header.badge.set(final: lecture.isFinal); return }
         if fresh || switching {
             showingNotes = false
             otherOffset = .zero
@@ -1094,6 +1121,7 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         textView.seekEnabled = player != nil && !showingNotes
         pane.needsLayout = true
         markFound(scroll: switching)
+        if !showingNotes, let left = unsaved[lecture.json] { edit(left) }
     }
 
     /// Put the open lecture's text on the page at the size that is set.
@@ -1123,6 +1151,8 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         t.chapters = anchors.filter { $0.kind == .chapter }.map { ($0.time, $0.title) }
         t.marks = doc.marks.map { .init(time: $0.t, color: markLook($0.label).color, title: markTitle($0.label)) }
         header.hasTimeline = t.duration > 0
+        textView.hidePencil()
+        placeEditor()   // at another size of the text
     }
     /// The moment of the lecture at the top edge of the page, and how far its line sits below that edge. Other words may
     /// take its place, so a moment says where the reader was and a count of letters does not. Nil at the start, and in the notes.
@@ -1150,6 +1180,8 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     }
 
     private func showEmpty() {
+        leaveEditor()
+        pane.card = nil
         openedJSON = nil
         openDoc = nil
         header.isHidden = true
@@ -1431,12 +1463,184 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         return true
     }
 
+    // MARK: correct a paragraph
+
+    /// The paragraph whose words are at this place of the page.
+    private func turn(at place: Int) -> TranscriptTurn? {
+        guard !showingNotes, editor?.isSaving != true, let storage = textView.textStorage, place >= 0, place < storage.length,
+              storage.attribute(transcriptSpeakerKey, at: place, effectiveRange: nil) as? String != "Mark",
+              let start = (storage.attribute(transcriptTurnKey, at: place, effectiveRange: nil) as? NSNumber)?.doubleValue else { return nil }
+        return openDoc?.turns.first { $0.start == start && $0.speaker == storage.attribute(transcriptSpeakerKey, at: place, effectiveRange: nil) as? String }
+    }
+
+    /// Where the words of a paragraph are, without its time and the speaker's name.
+    private func speech(of turn: TranscriptTurn) -> NSRange? {
+        guard let storage = textView.textStorage else { return nil }
+        var found: NSRange?
+        storage.enumerateAttributes(in: NSRange(location: 0, length: storage.length)) { attrs, range, stop in
+            let same = (attrs[transcriptTurnKey] as? NSNumber)?.doubleValue == turn.start && attrs[transcriptSpeakerKey] as? String == turn.speaker
+                && attrs[transcriptKindKey] as? String == "speech"
+            if same { found = found.map { NSUnionRange($0, range) } ?? range } else if found != nil { stop.pointee = true }
+        }
+        return found
+    }
+
+    private func correct(at place: Int) {
+        guard let turn = turn(at: place) else { return }
+        if editor?.turn.index == turn.index { editor?.focus(); return }
+        leaveEditor()
+        edit(PendingCorrection(turn: turn, text: turn.stored))
+        // The word that was clicked is the one to correct. Maths is one piece on the page and many words in the field.
+        if turn.mathSpans.isEmpty, let speech = speech(of: turn), place >= speech.location, let storage = textView.textStorage {
+            let before = storage.attributedSubstring(from: NSRange(location: speech.location, length: place - speech.location)).string
+            let extra = turn.text.hasPrefix("[unclear]") && !turn.stored.hasPrefix("[unclear]") ? 1 : 0
+            editor?.select(word: max(0, wordRanges(before + "x").count - 1 - extra))
+        }
+    }
+
+    /// The Lecture menu: the paragraph that is selected, being said, or at the top of the page.
+    func correctParagraph() {
+        guard !showingNotes, let doc = openDoc, !doc.turns.isEmpty else { return }
+        let selected = textView.selectedRange()
+        let now = player?.isPlaying == true || (player?.currentTime ?? 0) > 0 ? textView.nowRange?.location : nil
+        pause()
+        let place = selected.length > 0 ? selected.location : now ?? selected.location
+        if turn(at: place) != nil { correct(at: place) } else if let first = doc.turns.first, let at = speech(of: first) { correct(at: at.location) }
+        if let turn = editor?.turn, let at = speech(of: turn) {
+            let box = textView.box(at), seen = textScroll.contentView.bounds
+            if box.minY < seen.minY || box.minY > seen.maxY - 100 { reveal(at, animated: false) }
+        }
+    }
+    var canCorrect: Bool { !showingNotes && openDoc?.turns.isEmpty == false && editor?.isSaving != true }
+
+    /// Right-click on a paragraph.
+    private func correctionItems(at place: Int) -> [NSMenuItem] {
+        guard let turn = turn(at: place) else { return [] }
+        func item(_ title: String, _ action: Selector) -> NSMenuItem {
+            let i = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            i.target = self
+            i.representedObject = NSNumber(value: place)
+            return i
+        }
+        return [item("Correct Paragraph…", #selector(correctFromMenu(_:)))]
+            + (turn.was == nil ? [] : [item("Put Back What Lectern Heard", #selector(putBackFromMenu(_:)))])
+    }
+    @objc private func correctFromMenu(_ sender: NSMenuItem) {
+        if let place = (sender.representedObject as? NSNumber)?.intValue { correct(at: place) }
+    }
+    @objc private func putBackFromMenu(_ sender: NSMenuItem) {
+        guard let place = (sender.representedObject as? NSNumber)?.intValue, let turn = turn(at: place), let was = turn.was else { return }
+        leaveEditor()
+        change(turn, to: was)
+    }
+
+    private func edit(_ what: PendingCorrection) {
+        let e = CorrectionEditor(what.turn, text: what.text, size: ReaderPref.size)
+        e.onCancel = { [weak self] in self?.closeEditor() }
+        e.onSave = { [weak self] text in self?.change(what.turn, to: text) }
+        e.onResize = { [weak self] in self?.placeEditor() }
+        editor = e
+        textView.hidePencil()
+        textView.clearHover()
+        textView.addSubview(e)
+        placeEditor()
+        DispatchQueue.global(qos: .utility).async(execute: readDictionary)   // for the offer after it is saved
+        e.focus()
+    }
+
+    /// Over its paragraph, which takes as much room as the editor needs.
+    @objc private func placeEditor() {
+        guard let e = editor, let storage = textView.textStorage, let container = textView.textContainer, !placing else { return }
+        // Written again meanwhile, its paragraph may be another one: then the one that is said at that time.
+        guard let turn = openDoc?.turns.first(where: { $0.start == e.turn.start && $0.speaker == e.turn.speaker })
+            ?? openDoc?.turns.last(where: { $0.start <= e.turn.start }) ?? openDoc?.turns.first, let range = speech(of: turn) else { return }
+        placing = true
+        defer { placing = false }
+        let style = storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle ?? .default
+        let usual = (ReaderPref.size * 0.95).rounded(), left = style.headIndent
+        let words = NSRange(location: range.location, length: max(1, range.length - 1))
+        let x = textView.textContainerOrigin.x + left - 10, width = container.size.width - left + 20
+        let height = e.height(for: width), box = textView.box(words)
+        let room = max(usual, height - box.height - 8 + usual)
+        if abs(style.paragraphSpacing - room) > 0.5, let wider = style.mutableCopy() as? NSMutableParagraphStyle {
+            wider.paragraphSpacing = room
+            storage.addAttribute(.paragraphStyle, value: wider, range: (storage.string as NSString).paragraphRange(for: words))
+            textView.layoutManager?.ensureLayout(for: container)
+            textView.sizeToFit()
+        }
+        e.frame = NSRect(x: x, y: box.minY - 8, width: width, height: height)
+        textView.covered = words
+    }
+
+    /// Nothing is lost when another lecture is opened: what was typed is there again when this one is.
+    private func leaveEditor() {
+        guard let e = editor, let json = openedJSON else { return }
+        unsaved[json] = e.isChanged ? PendingCorrection(turn: e.turn, text: e.text) : nil
+        removeEditor()
+    }
+
+    private func removeEditor() {
+        editor?.removeFromSuperview()
+        editor = nil
+        textView.covered = nil
+    }
+
+    private func closeEditor() {
+        if let json = openedJSON { unsaved[json] = nil }
+        removeEditor()
+        openedStamp = nil   // the room the editor took, and what was written meanwhile
+        if let lecture = selectedLecture { open(lecture, fresh: false) }
+        window?.makeFirstResponder(textView)
+    }
+
+    /// Save a paragraph's new text to every file of the lecture.
+    private func change(_ turn: TranscriptTurn, to text: String, undoing: Bool = false) {
+        guard let lecture = selectedLecture, let id = openedJSON else { return }
+        editor?.isSaving = true
+        pane.card = nil
+        let old = turn.stored
+        saveEdit(lecture.json, ["do": "text", "id": openDoc?.id ?? "", "turn": turn.index, "text": text,
+                                "seen": ["start": turn.start, "end": turn.end, "speaker": turn.speaker, "text": old]]) { [weak self] problem in
+            guard let self else { return }
+            guard self.openedJSON == id else {   // another lecture is open now
+                if problem == nil { self.unsaved[id] = nil }
+                return
+            }
+            if let problem {
+                if let editor = self.editor { editor.fail(problem) } else {
+                    self.openedStamp = nil
+                    if let lecture = self.selectedLecture { self.open(lecture, fresh: false) }
+                    self.show(CorrectionCard(problem, canUndo: false, offers: []))
+                }
+                return
+            }
+            self.closeEditor()
+            // The accurate version may have come meanwhile. Then the paragraph has other words around the correction.
+            let now = self.openDoc?.turns.first { $0.stored == text && abs($0.start - turn.start) < 0.01 }
+            if let now {
+                self.window?.undoManager?.registerUndo(withTarget: self) { me in me.change(now, to: old, undoing: !undoing) }
+                self.window?.undoManager?.setActionName("Correction")
+            }
+            let card = CorrectionCard(undoing ? "Put back in the transcript, the subtitles and the JSON." : "Corrected in the transcript, the subtitles and the JSON.",
+                                      canUndo: now != nil && !undoing, offers: undoing ? [] : wordOffers(from: old, to: text, cls: lecture.cls))
+            card.onUndo = { [weak self] in if let now { self?.window?.undoManager?.removeAllActions(withTarget: self as Any); self?.change(now, to: old, undoing: true) } }
+            self.show(card)
+        }
+    }
+
+    private func show(_ card: CorrectionCard) {
+        card.onClose = { [weak self] in self?.pane.card = nil }
+        card.onResize = { [weak self] in self?.pane.needsLayout = true }
+        pane.card = card
+    }
+
     // MARK: what can be done with a lecture
 
     @objc private func tabPicked() { showNotes(header.tabs.selectedSegment == 1) }
 
     private func showNotes(_ notes: Bool) {
         guard notes != showingNotes, let lecture = selectedLecture else { return }
+        leaveEditor()
         let leaving = textScroll.contentView.bounds.origin, back = otherOffset
         let place = notes ? spokenPlace().map { ($0.time, $0.below, openedStamp?.first ?? nil) } : otherPlace
         showingNotes = notes
@@ -1732,6 +1936,29 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         guard let player, let t = rendered.words.first(where: { $0.start >= 1 && $0.start < player.duration - 0.1 })?.start else { return nil }
         textView.onSeek?(t)
         return t
+    }
+
+    /// A right click on these words and the line of its menu, or without one the pencil beside them. What the menu says.
+    func uitestCorrect(_ words: String, menu line: String? = nil) -> [String]? {
+        let at = (textView.string as NSString).range(of: words)
+        guard at.location != NSNotFound else { return nil }
+        guard let line else { correct(at: at.location); return [] }
+        let items = correctionItems(at: at.location)
+        if let item = items.first(where: { $0.title == line }) { _ = item.target?.perform(item.action, with: item) }
+        return items.map(\.title)
+    }
+    /// Types in the open paragraph: this text in the place of that one. False when that is not there.
+    func uitestRetype(_ old: String, _ new: String) -> Bool {
+        guard let editor, editor.text.contains(old) else { return false }
+        editor.text = editor.text.replacingOccurrences(of: old, with: new)
+        window?.contentView?.layoutSubtreeIfNeeded()
+        return true
+    }
+    /// Where the open paragraph's field is, and that the next paragraph starts under it.
+    func uitestEditorFits() -> Bool? {
+        guard let editor, let i = openDoc?.turns.firstIndex(where: { $0.index == editor.turn.index }) else { return nil }
+        guard let doc = openDoc, doc.turns.indices.contains(i + 1), let next = speech(of: doc.turns[i + 1]) else { return true }
+        return textView.box(next).minY >= editor.frame.maxY
     }
 
     func uitestPlayerTime() -> Double { player?.currentTime ?? -1 }
