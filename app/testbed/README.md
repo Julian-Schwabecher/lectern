@@ -14,7 +14,9 @@ app/testbed.sh --known                 the bugs that cases have found and that a
 app/testbed.sh --list
 ```
 
-It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmpeg`. The first build downloads Sparkle, and the first `--coverage` coverage.py. The lecture clips come from `python3 app/testdata/lectures/fetch.py`; without them the cases that play a clip are skipped, and the report counts them. GitHub runs all of it on three of its own Macs for every push (`.github/workflows/mac-tests.yml`), without the clips.
+It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmpeg`. The first build downloads Sparkle, and the first `--coverage` coverage.py. The lecture clips come from `python3 app/testdata/lectures/fetch.py`; without them the cases that play a clip are skipped, and the report counts them. GitHub runs all of it on three of its own Macs, without the clips, for `main` and for every pull request that is ready for review; the top of `.github/workflows/mac-tests.yml` says how to start it for another branch.
+
+A pull request that changes nothing the tests read starts no Mac. `.github/mac-tests-needed.sh` has the list of those paths: a case that reads one of them has to take it off.
 
 ## What each suite covers
 
