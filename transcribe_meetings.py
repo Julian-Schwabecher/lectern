@@ -8014,7 +8014,7 @@ def publish_selftest() -> int:
     check("relative path survives cleanup", json.loads((dest / f"{stem}.json").read_text()).get("audio"),
           f"Processed/{cls}/{stem}.m4a")
     check("missing recording is not found", find_audio(published, []), None)
-    outside = Path("/tmp/lectern-outside.m4a")
+    outside = Path("/tmp/lectern-outside.m4a").absolute()   # Windows puts a drive in front
     check("path outside Meetings stays absolute", stored_audio_path(outside), str(outside))
 
     (out / f"{stem}.fast.json").write_text((out / f"{stem}.json").read_text())
@@ -9607,6 +9607,16 @@ def retry_cli(names: list[str]) -> int:
                 if dest.exists():
                     raise ValueError("the Inbox has a file with this name already")
                 unlock(src)
+                if src.name.endswith(import_transfer.IMPORT_JOB_SUFFIX):   # a transcript without sound: its texts go first
+                    with contextlib.suppress(ValueError, AttributeError, TypeError):
+                        data = json.loads(src.read_text())
+                        for p in (data.get("transcript"), data.get("summary"), *(data.get("extras") or [])):
+                            text = FAILED / Path(p).name if p else src
+                            if text != src and text.is_file() and not (folder / text.name).exists():
+                                osdep.replace(text, folder / text.name)
+                    osdep.replace(src, dest)
+                    moved.append(src.name)
+                    continue
                 ready_sidecar(dest).touch()   # it has not changed for long, but moving can look like it on some disks
                 try:
                     osdep.replace(src, dest)   # what lies beside it follows when it is read: take_back()

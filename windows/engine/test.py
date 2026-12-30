@@ -264,7 +264,11 @@ def self_tests():
 
     def one(name: str) -> str:
         proc = box.start(f"--selftest-{name}")
-        said = proc.communicate(timeout=300)[0]
+        try:
+            said = proc.communicate(timeout=100)[0]
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            said = "stopped after 100 s: " + proc.communicate()[0]
         return "" if proc.returncode == 0 else f"{name}: {said[-1500:]}"
     with ThreadPoolExecutor(3) as pool:
         bad = [said for said in pool.map(one, names) if said]
@@ -478,6 +482,21 @@ def failed_and_again():
     same(((box.meetings / "Failed" / bad.name).exists(), bad.exists()), (True, False), "moved to Failed")
     answer = json.loads(box.run("--retry", bad.name, "never there.m4a", code=1, stderr=subprocess.DEVNULL))
     same((answer["moved"], [f["name"] for f in answer["failed"]], bad.exists()), ([bad.name], ["never there.m4a"], True), "--retry")
+    os.remove(bad)
+
+    # A transcript without sound that could not be imported comes back with what belongs to it.
+    texts = box.root / "Texts"
+    texts.mkdir()
+    (texts / "Week 1.txt").write_text("Professor  0:00\nGood morning. Today we look at the second law of thermodynamics.\n", encoding="utf-8")
+    landed = json.loads(box.run("--import-inbox", texts, stderr=subprocess.DEVNULL))
+    same(landed["failed"], [], f"the import: {landed}")
+    job = next(box.inbox.glob("*.lectern-import.json"))
+    failed = box.meetings / "Failed"
+    for file in [f for f in box.inbox.iterdir() if f.is_file()]:
+        file.rename(failed / file.name)
+    json.loads(box.run("--retry", job.name, stderr=subprocess.DEVNULL))
+    said = box.run()
+    same((len(box.lectures()), sorted(p.name for p in failed.iterdir())), (1, []), said)
 
 
 @case()
