@@ -189,6 +189,7 @@ MEETINGS_DIR = Path(
     )
 ).expanduser()
 INBOX = MEETINGS_DIR / "Inbox"
+ICLOUD = Path.home() / "Library/Mobile Documents/com~apple~CloudDocs"
 TRANSCRIPTS = MEETINGS_DIR / "Transcripts"
 PROCESSED = MEETINGS_DIR / "Processed"
 FAILED = MEETINGS_DIR / "Failed"
@@ -5426,10 +5427,51 @@ def _process_text_import(transcript: Path, summary: Path | None = None, title: s
     return md
 
 
+def how_to_allow() -> str:
+    """Which switch opens the recordings folder for this Python. The log and the status file take these words from here;
+    watchdog.sh and app/onboarding.swift have their own at one place each."""
+    shown, program = f"python{sys.version_info[0]}.{sys.version_info[1]}", sys.executable.replace(str(Path.home()), "~")
+    return (f"In System Settings → Privacy & Security → Files & Folders, turn on this folder for python3 (it may be shown as {shown}). "
+            "If it is not listed there, or that does not help, go to Full Disk Access next to it, click +, press Command-Shift-G, "
+            f"paste {program}, press Return and click Open.")
+
+
 def closed_by_macos(e: OSError) -> str:
-    """What to do when macOS privacy keeps a folder closed. Any other fault is one Full Disk Access does not help."""
-    return (" Give Full Disk Access to Lectern's Python in System Settings → Privacy & Security."
-            if e.errno == errno.EPERM else "")
+    """What to do when macOS privacy keeps a folder closed. Any other fault is one that no switch there helps."""
+    return " " + how_to_allow() if e.errno == errno.EPERM else ""
+
+
+@contextlib.contextmanager
+def opening(mark: Path):
+    """While this run opens the recordings folder for the first time. macOS can ask somebody about it at that moment, and
+    then the run stands still until there is an answer. watchdog.sh and the app see it by this file. It only counts while
+    its run holds the lock on it, so one that a killed run left behind says nothing."""
+    f = None
+    try:
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        f = open(mark, "a")
+        for tries_left in range(4, -1, -1):
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:   # somebody is just looking whether it is locked
+                if not tries_left:    # no: another run of this pass waits there, and the file is its own
+                    raise
+                time.sleep(0.1)
+        f.truncate(0)
+        f.write(str(MEETINGS_DIR).replace(str(ICLOUD), "iCloud Drive").replace(str(Path.home()), "~") + "\n")
+        f.flush()
+    except OSError:   # never fail a run over it
+        if f:
+            f.close()
+        f = None
+    try:
+        yield
+    finally:
+        if f:
+            with contextlib.suppress(OSError):
+                mark.unlink(missing_ok=True)
+            f.close()
 
 
 def inbox_entries() -> list[Path]:
@@ -5441,8 +5483,7 @@ def inbox_entries() -> list[Path]:
         candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
         return candidates
     except PermissionError:
-        log(f"cannot read {INBOX}: Operation not permitted. "
-            "Give Full Disk Access to Lectern's Python in System Settings → Privacy & Security.")
+        log(f"cannot read {INBOX}: Operation not permitted. {how_to_allow()}")
         return []
 
 
@@ -8593,24 +8634,25 @@ def reason_so_far() -> str:
     return said if holds and any(p.suffix.lower() in AUDIO_EXTS for p in inbox_entries()) else ""
 
 
-def write_status(blocked: str = "") -> None:
+def write_status(blocked: str = "", closed: bool = False) -> None:
     """Snapshot for watchdog.sh (plain zsh under launchd, which macOS doesn't let into iCloud
     Drive): what still sits in the Inbox and which transcripts are still drafts. Lines are
     "inbox <arrived> <name>" and "draft <written> <seconds of audio> <name>", times in epoch
     seconds. The importer keeps each memo's own dates, so arrival is the inode change time.
-    "blocked <sentence>" says why nothing can be transcribed right now, and "overnight" that recordings wait for the night."""
+    "blocked <sentence>" says why nothing can be transcribed right now, and "overnight" that recordings wait for the night.
+    closed: macOS has refused this run the folder already."""
     try:
         lines = [f"# {datetime.now():%Y-%m-%d %H:%M:%S} transcribe_meetings.py, read by watchdog.sh"]
+        candidates: list[Path] = []
         try:
-            candidates = sorted(INBOX.iterdir())
-            candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
+            if not closed:
+                candidates = sorted(INBOX.iterdir())
+                candidates += [c for d in candidates if d.is_dir() for c in sorted(d.iterdir())]
         except PermissionError:
-            candidates = []
-            cloud = Path.home() / "Library/Mobile Documents/com~apple~CloudDocs"
-            folder, python = (str(p).replace(str(cloud), "iCloud Drive").replace(str(Path.home()), "~")
-                              for p in (MEETINGS_DIR, sys.executable))
-            blocked = (f"macOS does not let the transcriber open {folder}. In System Settings → Privacy & Security → "
-                       f"Full Disk Access, click +, press Command-Shift-G, paste {python}, press Return and click Open.")
+            candidates, closed = [], True
+        if closed:
+            folder = str(MEETINGS_DIR).replace(str(ICLOUD), "iCloud Drive").replace(str(Path.home()), "~")
+            blocked = f"macOS does not let the transcriber open {folder}. {how_to_allow()}"
         if blocked:
             lines.append(f"blocked {blocked}")
         if TRANSCRIBE_WHEN == "overnight":
@@ -8621,7 +8663,8 @@ def write_status(blocked: str = "") -> None:
             if name.startswith(".") or Path(name).suffix.lower() not in AUDIO_EXTS or not p.is_file():
                 continue
             lines.append(f"inbox {p.stat().st_ctime:.0f} {p.relative_to(INBOX).with_name(name)}")
-        waiting, heads = drafts(), dict(lecture_heads())
+        # In a closed folder even a look at one file can raise, and then the reason would not be written.
+        waiting, heads = ([], {}) if closed else (drafts(), dict(lecture_heads()))
         for j in waiting:
             duration = heads.get(j, {}).get("duration") or 0
             lines.append(f"draft {j.stat().st_mtime:.0f} {duration:.0f} {j.relative_to(TRANSCRIPTS)}")
@@ -9346,13 +9389,23 @@ def main() -> int:
         return 0
     if "--preview-import" in sys.argv or "--import-inbox" in sys.argv:
         return transfer_cli(sys.argv[1:])
+    # Lectern starts --live itself, so it may open what Lectern may, and nobody is asked.
+    first = NIGHT_LOCK_PATH if "--nightly" in sys.argv else LOCK_PATH
     try:
-        for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
-            d.mkdir(parents=True, exist_ok=True)
+        with contextlib.nullcontext() if "--live" in sys.argv else opening(first.with_suffix(".opening")):
+            for d in (INBOX, TRANSCRIPTS, PROCESSED, VOCAB):
+                d.mkdir(parents=True, exist_ok=True)
     except OSError as e:
         log(("accurate pass skipped: " if "--nightly" in sys.argv else "") + f"cannot make {e.filename}: {e.strerror}."
             + (closed_by_macos(e) or " Is its disk connected, and may you write to it?"))
-        return 1
+        if e.errno != errno.EPERM or sys.argv[1:] not in ([], ["--nightly"]):
+            return 1
+        # The two agents. The draft pass says why, and "failed (exit 1)" beside that would only be in its way.
+        if not sys.argv[1:]:
+            import models
+            models.activate()
+            write_status(closed=True)
+        return 0
     if not FLUIDAUDIO.exists():
         log(f"FluidAudio CLI not found at {FLUIDAUDIO}; run install.sh")
         return 1
@@ -9479,6 +9532,10 @@ def main() -> int:
             return 1
         return 0  # another run is in progress
     own_job_file(NIGHT_JOB_PATH if lock_path == NIGHT_LOCK_PATH else JOB_PATH)
+    with opening(lock_path.with_suffix(".opening")):   # a refusal is for the first one that needs the folder
+        for d in (INBOX, TRANSCRIPTS):
+            with contextlib.suppress(OSError), os.scandir(d) as names:
+                next(names, None)
     finish_saves()
     share_owed()
 
@@ -9513,7 +9570,7 @@ def main() -> int:
             # Closed looks like empty from here. The pass would throw away what a GPU host or a cloud client has
             # finished, as if somebody had deleted those drafts.
             log(f"accurate pass skipped: cannot read {TRANSCRIPTS}: {e.strerror}.{closed_by_macos(e)}")
-            return 1
+            return 0 if e.errno == errno.EPERM else 1   # the draft pass says why, and "failed" would stand above that
         asked_again()  # what was asked for up to here is this run
         status = nightly(force, audio_dirs, limit)
         write_index()
