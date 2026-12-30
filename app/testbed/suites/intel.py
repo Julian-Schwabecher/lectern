@@ -17,7 +17,7 @@ from suites.fastpass import ALWAYS, CALC, NEVER, REC, TALK, cohere_ready, drop, 
 from suites.nightly import NIGHT, Cloud
 from suites.nightly import draft as finished_draft
 from suites.scripts import HOUR, ago, clock, health, mac
-from suites.tools import Server, assign, gpt
+from suites.tools import REC as CLOUD_REC, Server, assign, gpt
 
 INTEL = {"LECTERN_INTEL": "1", "PYTHONPATH": str(FAKES / "intel"), "ONNX_THREADS": "3", "SETTLE_SECONDS": "0", "NAMER": "1",
          "CLASSIFIER": "rules", "NOTES": "0", "EMBED_BIN": "/usr/bin/false", "AWAKE_CHECK": "0.1"}
@@ -339,11 +339,11 @@ def cloud_draft(box: Box):
     with Server(gpt(lambda body: "Today we define the derivatives.")) as service:
         assign(box, "openai", service.url, "gpt-transcribe")
         go(box, **NEVER)
-        same((service.seen, box.calls("sherpa_onnx"), (box.inbox / f"{REC}.wav").exists()), ([], [], True), "by day")
+        same((service.seen, box.calls("sherpa_onnx"), [f.name for f in box.inbox.iterdir()]), ([], [], [f"{CLOUD_REC}.wav"]), "by day")
         go(box)
-    data = lecture(box, f"Calculus/{REC}")
+    data = lecture(box, f"Calculus/{CLOUD_REC}")
     same((data["engine"], [(w["text"], w["start"]) for t in data["turns"] for w in t["words"]]),
-         ("cloud", [("Today", 0), ("we", 0.4), ("define", 0.8), ("the", 1.2), ("derivatives.", 1.6)]), "the transcript")
+         ("cloud", [("Today", 0), ("we", 0.8), ("define", 1.6), ("the", 2.4), ("derivatives.", 3.2)]), "the transcript")
     untouched(box)
 
 
