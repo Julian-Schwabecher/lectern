@@ -9,7 +9,7 @@ app/testbed.sh 'flow-*' ui-page-models these cases
 app/testbed.sh --failed                what failed the last time it ran
 app/testbed.sh --all                   also the suites that need the speech models or the microphone
 app/testbed.sh --coverage              and list the code no case reaches
-app/testbed.sh --part 1/3              every third case, so that three Macs share a run
+app/testbed.sh --part 1/3              a third of the work, so that three Macs share a run
 app/testbed.sh --known                 the bugs that cases have found and that are not fixed yet
 app/testbed.sh --list
 ```
@@ -64,6 +64,15 @@ Everything runs in the time zone of Toronto, wherever the Mac is. `TZ=Asia/Tokyo
 | `FAIL` | It failed, crashed or ran out of time. The run goes on. |
 | `known` | Its check fails because of a bug that is written down in the case. The day it passes, the case fails until the mark is removed. A case that breaks before it gets to the check, for example because a button has a new name, is a `FAIL` and not `known`. |
 | `skip` | It could not run here, and the report says why. |
+
+## How Macs share a run
+
+`times.json` says how many seconds each case took on GitHub's Macs. `--part` gives each part the same amount of work by it, and every run starts with the longest cases. A new case counts as the middle one of its suite until it is timed. The file only decides where and when a case runs, never whether: `guard-parts-of-a-run` joins the parts and compares them with the full list, also with a file that is missing or damaged. To bring it up to date after the times have changed a lot, take the reports of a few green runs:
+
+```
+gh run download <run-id> -D /tmp/reports/<run-id>
+app/testbed.sh --times /tmp/reports
+```
 
 ## How a case is kept apart from this Mac
 

@@ -6,7 +6,8 @@
 #   app/testbed.sh --failed        what failed the last time it ran
 #   app/testbed.sh --all           also the suites that need the speech models or the microphone
 #   app/testbed.sh --coverage      and list the code no case reaches
-#   app/testbed.sh --part 1/3      every third case, so that three Macs share a run
+#   app/testbed.sh --part 1/3      a third of the work, so that three Macs share a run
+#   app/testbed.sh --times <folder> learn how long each case takes from GitHub's reports
 #   app/testbed.sh --known         the bugs that are not fixed yet
 #   app/testbed.sh --list
 # app/testbed/README.md says what each suite covers and how to add a case.

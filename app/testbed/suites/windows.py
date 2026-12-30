@@ -447,7 +447,9 @@ for code in ("MATH1A", "18.06", "21M.301", "6.S081", "15-112"):
             dumps = drive(box, *read_classes(box), "page Today", "dump today", "page Lectures", f"class {code}", "rows 1", "open-lecture 0", "dump lectures", env=env)
         today = page(dumps["today"], "Schedule")
         expect(any(code in line for line in today) and not any("No recording" in line for line in today[today.index(code):]), f"Today: {today}")
-        same(dumps["lectures"]["list"], ["# Today", "01 | Draft | 09:00 · 1 s"], "its row on Lectures, with the time of the class")
+        [length] = [load_json(p)["duration"] for p in (box.transcripts / code).glob("*.json")]   # 1.2 s, and more on a busy Mac
+        expect(1 < length < 20, f"the recording is {length} s long")
+        same(dumps["lectures"]["list"], ["# Today", f"01 | Draft | 09:00 · {int(length + 0.5)} s"], "its row on Lectures, with the time of the class")
 
 
 for name, earlier, made in (("recording", "Processed/Calculus/2026-09-07 10.00 MATH101.m4a", False),
