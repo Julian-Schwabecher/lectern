@@ -54,20 +54,48 @@ jobs:
         if: ${{ !cancelled() && steps.has.outputs.exe_tests == 'yes' }}
         timeout-minutes: 10
         run: ./windows/app/tests-of-the-exe.ps1
-      - name: Every page as a picture
-        if: ${{ !cancelled() && steps.has.outputs.uitest == 'yes' }}
-        timeout-minutes: 5
-        run: |
-          $exe = (Get-ChildItem windows/app/Lectern.App/bin/Release -Recurse -Filter Lectern.exe)[0].FullName
-          & $exe --uitest "$PWD\pages" | Out-Host
-          if ($LASTEXITCODE) { throw "--uitest ended with $LASTEXITCODE" }
-          if (-not (Get-ChildItem pages -Filter *.png)) { throw "no pictures" }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && steps.has.outputs.uitest == 'yes' }}
+
+  # Every page with sample data, drawn far off the screen. The pictures are in the run's artifacts.
+  window:
+    name: Window
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        look: [light, dark, contrast]
+        part: [1, 2]
+    env:
+      UITEST_LOOK: ${{ matrix.look }}
+      UITEST_PART: ${{ matrix.part }}/2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: pages
-          path: pages
-          if-no-files-found: ignore
+          persist-credentials: false
+      - run: dotnet build windows/app/Lectern.App -c Release
+      # As someone who needs it has it: Windows' own black contrast theme, set before Lectern starts.
+      - name: Turn on high contrast
+        if: matrix.look == 'contrast'
+        shell: pwsh
+        run: |
+          Start-Process "$env:SystemRoot\Resources\Ease of Access Themes\hcblack.theme"
+          Add-Type -AssemblyName System.Windows.Forms
+          foreach ($i in 1..30) { Start-Sleep 1; if ([System.Windows.Forms.SystemInformation]::HighContrast) { break } }
+          if (-not [System.Windows.Forms.SystemInformation]::HighContrast) { throw 'High contrast did not turn on.' }
+      - name: Draw the window
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path windows/app/Lectern.App/bin/Release/net10.0-windows10.0.19041.0/win-x64/Lectern.exe).Path
+          $run = Start-Process $app -ArgumentList '--uitest', "$env:RUNNER_TEMP\window" -PassThru -RedirectStandardError "$env:RUNNER_TEMP\said.txt"
+          if (-not $run.WaitForExit(600000)) { $run.Kill(); throw 'It did not end after ten minutes.' }
+          Get-Content "$env:RUNNER_TEMP\said.txt"
+          if ($run.ExitCode -ne 0) { throw "exit code $($run.ExitCode)" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: window-pictures-${{ matrix.look }}-${{ matrix.part }}
+          path: ${{ runner.temp }}/window
+          retention-days: 5
 
   # GitHub's machines have no sound card. VB-CABLE is one that plays into its own microphone.
   sound:
@@ -89,6 +117,17 @@ jobs:
       - name: Tests of what only Windows has
         if: steps.has.outputs.windows_tests == 'yes'
         run: dotnet test windows/app/Lectern.Windows.Tests -c Release --logger "console;verbosity=normal"
+      # The reader's own player, with a real file: plays, seeks, changes speed and stops.
+      - name: The player plays
+        if: ${{ !cancelled() && steps.has.outputs.uitest == 'yes' }}
+        env:
+          UITEST_ONLY: parts-player
+          UITEST_LOOK: light
+        run: |
+          dotnet build windows/app/Lectern.App -c Release -v quiet
+          $exe = (Get-ChildItem windows/app/Lectern.App/bin/Release -Recurse -Filter Lectern.exe)[0].FullName
+          & $exe --uitest "$env:RUNNER_TEMP\player" 2>&1 | Out-Host
+          if ($LASTEXITCODE) { Get-Content "$env:RUNNER_TEMP\player\problems*.txt"; throw "--uitest ended with $LASTEXITCODE" }
 
   engine:
     name: Engine
