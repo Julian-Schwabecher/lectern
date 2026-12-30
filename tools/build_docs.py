@@ -160,7 +160,14 @@ PAGES = [
         "title": "iPhone and iPad",
         "group": "Reference",
         "kind": "Explanation",
-        "blurb": "Lectern is Mac only for now; copy a file from another device into the Inbox.",
+        "blurb": "There is no iPhone or iPad app for now; copy a file from another device into the Inbox.",
+    },
+    {
+        "slug": "windows",
+        "title": "Windows",
+        "group": "Reference",
+        "kind": "How-to",
+        "blurb": "A test version for Windows 10 and 11: what it does, how to install it, and what it leaves out.",
     },
 ]
 
