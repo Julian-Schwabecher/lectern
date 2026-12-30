@@ -29,14 +29,19 @@ public sealed record SilentSpan(double Start, double End);
 public sealed record CaptureInfo(bool App, string? InputName, string? InputId, bool Automatic, IReadOnlyList<SilentSpan> Silent, int BitRate = 96_000);
 
 /// <summary>The files of recordings on their way from the work folder to the Inbox.</summary>
-public sealed class RecordingFiles(LecternPaths paths, ISoundEncoder encoder)
+public sealed class RecordingFiles(Func<LecternPaths> where, ISoundEncoder encoder)
 {
+    public RecordingFiles(LecternPaths paths, ISoundEncoder encoder) : this(() => paths, encoder) { }
+
+    // Asked each time: another folder chosen in Settings counts for the recording that runs, or the engine would not find it.
+    LecternPaths Paths => where();
+
     static readonly string[] Sidecars = [".marks.json", ".slot.json", ".capture.json"];
 
     public string NewRecording()
     {
-        Directory.CreateDirectory(paths.Work());
-        return Path.Combine(paths.Work(), $"meeting-{Guid.NewGuid():N}.wav");
+        Directory.CreateDirectory(Paths.Work());
+        return Path.Combine(Paths.Work(), $"meeting-{Guid.NewGuid():N}.wav");
     }
 
     public static string Beside(string audio, string end) => Path.Combine(Path.GetDirectoryName(audio)!, Path.GetFileNameWithoutExtension(audio) + end);
@@ -90,7 +95,7 @@ public sealed class RecordingFiles(LecternPaths paths, ISoundEncoder encoder)
     {
         if (AlreadySaved(wav, ticket) is { } there) return Finish(wav, there);
         Wav.Repair(wav);
-        var folder = ticket.Event is { } name ? Path.Combine(paths.Inbox, Files.SafeName(name)) : paths.Inbox;
+        var folder = ticket.Event is { } name ? Path.Combine(Paths.Inbox, Files.SafeName(name)) : Paths.Inbox;
         Directory.CreateDirectory(folder);
 
         var sound = wav;
@@ -124,7 +129,7 @@ public sealed class RecordingFiles(LecternPaths paths, ISoundEncoder encoder)
             catch (Exception e) when (Files.IsBusy(e)) { Log.Write($"record: could not take {Path.GetFileName(from)} along: {e.Message}"); }
         }
         // The engine waits a minute for a file that is still arriving. This one is whole.
-        try { if (dest.StartsWith(paths.Inbox, StringComparison.OrdinalIgnoreCase) && File.Exists(dest)) File.WriteAllBytes(dest + ".ready", []); }
+        try { if (dest.StartsWith(Paths.Inbox, StringComparison.OrdinalIgnoreCase) && File.Exists(dest)) File.WriteAllBytes(dest + ".ready", []); }
         catch (Exception e) when (Files.IsBusy(e)) { }
         // The sound goes last but for its ticket: without the ticket a left-over sound would be saved again. When the live
         // draft or a virus scanner holds it, the ticket stays too, and it is thrown away later.
@@ -175,16 +180,16 @@ public sealed class RecordingFiles(LecternPaths paths, ISoundEncoder encoder)
         var name = Path.GetFileName(dest);
         bool Whole(string file) => (Path.GetExtension(file) == ".wav" ? Wav.Seconds(file) : Mp4Seconds(file)) > Wav.Seconds(wav) - 2;
         if (File.Exists(dest)) return Whole(dest) ? dest : null;
-        if (!Directory.Exists(paths.Processed)) return null;
-        return Directory.EnumerateFiles(paths.Processed, name, SearchOption.AllDirectories).FirstOrDefault(Whole);
+        if (!Directory.Exists(Paths.Processed)) return null;
+        return Directory.EnumerateFiles(Paths.Processed, name, SearchOption.AllDirectories).FirstOrDefault(Whole);
     }
 
     /// <summary>Every recording in the work folder that no Lectern is writing. One without any sound is thrown away.</summary>
     public IReadOnlyList<(string Wav, RecordingTicket Ticket, double Seconds)> Unsaved()
     {
         var found = new List<(string, RecordingTicket, double)>();
-        if (!Directory.Exists(paths.Work())) return found;
-        foreach (var wav in Directory.EnumerateFiles(paths.Work(), "*.wav"))
+        if (!Directory.Exists(Paths.Work())) return found;
+        foreach (var wav in Directory.EnumerateFiles(Paths.Work(), "*.wav"))
         {
             if (IsHeld(wav)) continue;
             var ticket = ReadTicket(wav) ?? new RecordingTicket { StartedAt = File.GetCreationTime(wav) };
@@ -260,8 +265,8 @@ public sealed class RecordingFiles(LecternPaths paths, ISoundEncoder encoder)
     {
         try
         {
-            Directory.CreateDirectory(paths.Work());
-            return SecondsThatFit(new DriveInfo(Path.GetFullPath(paths.Work())).AvailableFreeSpace);
+            Directory.CreateDirectory(Paths.Work());
+            return SecondsThatFit(new DriveInfo(Path.GetFullPath(Paths.Work())).AvailableFreeSpace);
         }
         catch (Exception e) when (Files.IsBusy(e) || e is ArgumentException) { return double.PositiveInfinity; }
     }

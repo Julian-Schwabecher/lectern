@@ -269,6 +269,18 @@ public class RecorderTests : RecorderTestBase
     }
 
     [Fact]
+    public async Task AnotherMeetingsFolderCountsForTheRecordingThatRuns()
+    {
+        var folder = _place.Paths.Meetings;
+        using var r = new Recorder(_place.Paths, _devices, _power, _encoder, _timetable, where: () => _place.Paths with { Meetings = folder });
+        await r.StartAsync(new("Physics", null));
+        _devices.Last.Say(2);
+        folder = Path.Combine(_place.Root, "Other");
+        Assert.StartsWith(Path.Combine(folder, "Inbox"), await r.StopAsync());
+        Assert.Empty(_place.Inbox);
+    }
+
+    [Fact]
     public async Task NothingIsEverWrittenOverAnotherRecording()
     {
         var r = New();

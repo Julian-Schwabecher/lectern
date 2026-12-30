@@ -39,7 +39,8 @@ public sealed class Recorder : IRecorder, IDisposable
         public bool Reopening;
     }
 
-    readonly LecternPaths _paths;
+    readonly Func<LecternPaths> _where;
+    LecternPaths _paths => _where();
     readonly ISoundDevices _devices;
     readonly IPower _power;
     readonly RecordingFiles _files;
@@ -66,10 +67,10 @@ public sealed class Recorder : IRecorder, IDisposable
     public event Action<CutShort>? WasCutShort;
 
     public Recorder(LecternPaths paths, ISoundDevices devices, IPower power, ISoundEncoder encoder, ITimetable timetable,
-        Func<string?>? chosenMicrophone = null, TimeProvider? clock = null)
+        Func<string?>? chosenMicrophone = null, TimeProvider? clock = null, Func<LecternPaths>? where = null)
     {
-        (_paths, _devices, _power, _timetable) = (paths, devices, power, timetable);
-        _files = new RecordingFiles(paths, encoder);
+        (_where, _devices, _power, _timetable) = (where ?? (() => paths), devices, power, timetable);
+        _files = new RecordingFiles(_where, encoder);
         _chosenMicrophone = chosenMicrophone ?? (() => null);
         _clock = clock ?? TimeProvider.System;
         _power.Changed += PowerChanged;
