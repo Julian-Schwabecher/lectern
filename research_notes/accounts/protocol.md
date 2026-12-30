@@ -74,7 +74,7 @@ Settled while the server was built:
 
 The Mac calls `hello` again and tries its key on `key_check`.
 
-- **The key fits:** the server was restored from a backup, which gives everyone a new `epoch` with the same `key_check`. The Mac reads everything again from `seq` 0 and keeps what it remembers. A record with a lower `rev` than the Mac remembers is an older version: the Mac sends its own again, and repeats its deletions. Nothing on the Mac is deleted or replaced by an older version.
+- **The key fits:** the server was restored from a backup, which gives everyone a new `epoch` with the same `key_check`. The Mac reads everything again from `seq` 0 and keeps what it remembers. A record with a lower `rev` than the Mac remembers is usually an older version: the Mac sends its own again, and repeats its deletions. But another Mac may have changed the record since the restore, so `rev` alone doesn't decide. The Mac compares `write_id`s with those it remembers, and keeps both versions when it can't tell. Nothing on the Mac is deleted or replaced by an older version.
 - **It doesn't:** another Mac has reset the account. This Mac stops and asks for the new recovery key.
 
 ## Sealing
