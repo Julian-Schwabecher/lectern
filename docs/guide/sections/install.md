@@ -13,10 +13,10 @@ How much it downloads depends on the model you choose. About 0.6 GB of that come
 | Which model? | Recommended for | Download |
 |---|---|---|
 | Cohere Transcribe 2.0 | a Mac with 16 GB of memory or more | about 5.4 GB |
-| Cohere Transcribe 2.0 Nano | a Mac with 8 GB | about 2 GB |
+| Cohere Transcribe 2.0 8-bit | a Mac with 8 GB | about 3.7 GB |
 | Draft only | when the draft is enough | about 0.6 GB |
 
-The models are described on [Models](models.html). On an 8 GB Mac one model does both steps, and its overnight version gets about as many words wrong as the draft, so **Draft only** is a fair choice there.
+The models are described on [Models](models.html). The 8-bit one is the same model with its numbers stored in less space: it needs less memory, and it got as many words right in [Lectern's comparison](accuracy.html#in-8-bits).
 
 ## Install
 

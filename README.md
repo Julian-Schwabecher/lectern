@@ -96,7 +96,7 @@ Lectern records your lectures, transcribes them on your own Mac and files them b
 
 ## Install
 
-You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models are a one-time download: about 2 GB on a Mac with 8 GB of memory, 5.4 GB with 16 GB or more.
+You need an Apple Silicon Mac (M1 or later) with macOS 14 or later. The models are a one-time download: about 3.7 GB on a Mac with 8 GB of memory, 5.4 GB with 16 GB or more.
 
 1. Download [Lectern.dmg](https://github.com/Julian-Schwabecher/lectern/releases/latest/download/Lectern.dmg), open it, and drag **Lectern** into **Applications**.
 2. Open Lectern. macOS blocks it the first time, because it is not notarized: Apple hasn't checked it. Close the message (don't move Lectern to the Trash), open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** and enter your password. The button is there for about an hour. If it is gone, open Lectern again and it comes back. See [Apple's instructions](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
@@ -141,12 +141,12 @@ It depends mostly on the room and on how close you sit. There is no human transc
 | | Words that differ |
 |---|---|
 | Draft, a few minutes after class | 12.3% |
-| Second pass on a Mac with 16 GB of memory or more | 9.2% |
-| Second pass on a Mac with 8 GB | 12.5% |
+| Second pass, Cohere Transcribe 2.0 | 9.2% |
+| Second pass, the smaller Cohere Transcribe 2.0 Nano | 12.5% |
 
-So on an 8 GB Mac the second pass gets about as many words wrong as the draft, and **Draft only** is a fair choice in setup.
+A Mac with 8 GB of memory runs Cohere Transcribe 2.0 in 8 bits. That build was not part of this measurement. On 26 other recordings, 6.5 hours of public lectures and meetings with human transcripts, it got as many words wrong as the full-size model: 10.4%, against 12.9% for Nano.
 
-Take these as a rough guide. Nobody has checked the five models' text by ear, and one of the five is the model of the 16 GB second pass. Nearly all the lectures are from two courses. Stretches where only the laptop heard someone speak are left out; with them it is 15.9% for the draft and 13.3% for the 16 GB second pass. The second pass was scored on a GPU machine. Four of the lectures were also run on a Mac with the 16 GB model and came out about the same (5.0% against 5.1%). The [accuracy notes](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) have the method, the models' published scores and what was tried on the sound.
+Take these as a rough guide. Nobody has checked the five models' text by ear, and one of the five is the model of the second pass. Nearly all the lectures are from two courses. Stretches where only the laptop heard someone speak are left out; with them it is 15.9% for the draft and 13.3% for the second pass with Cohere Transcribe 2.0. The second pass was scored on a GPU machine. Four of the lectures were also run on a Mac with the same model and came out about the same (5.0% against 5.1%). The [accuracy notes](https://julian-schwabecher.github.io/lectern/guide/accuracy.html) have the method, the models' published scores and what was tried on the sound.
 
 ## How it works
 

@@ -10,11 +10,11 @@ The default is Cohere Transcribe 2.0 Nano for the draft and Cohere Transcribe 2.
 
 Open **Settings → Models** (⌘,). The page shows this Mac's chip, memory, and macOS, then the pair recommended for those specs:
 
-- **8 GB** uses Cohere Nano for both passes. The second pass then gets about as many words wrong as the draft: 12.5% against 12.3% on 17 real lectures ([Accuracy](accuracy.html)).
+- **8 GB** uses Nano for the draft and Cohere 2.0 in 8 bits overnight. It is the same model, stored in less space, and it was as accurate as the full-size one on 26 public recordings ([Accuracy](accuracy.html#in-8-bits)).
 - **16 GB** and **24 GB** use Nano for the draft and Cohere 2.0 overnight.
 - With a GPU host, Lectern recommends Cohere 2.0, which needs about 8 GB of GPU memory. It does not check the GPU: for one with 4 GB, choose Cohere Nano yourself.
 
-**Use recommended** applies that pair. An 8 GB Mac can run the Nano draft and the Nano accurate pass. 16 GB fits Cohere Transcribe 2.0 overnight.
+**Use recommended** applies that pair. A Mac that was set up before the 8-bit build was added keeps the model it has until you do that, or choose another in **Set up…**.
 
 The choice is saved to `~/Library/Application Support/Lectern/models.json`. The next pipeline run reads it. The app downloads that model. Transcripts already finished stay as they are.
 
@@ -40,15 +40,16 @@ The window tags an accurate model **tight** when less than 6 GB would be left af
 | Accurate pass | On this Mac | On a GPU host | What it is |
 |---|---|---|---|
 | Off | — | — | The draft stands. The watchdog does not call a draft late |
-| Light, Cohere Nano | ~1.9 GB | Nano bf16, ~4 GB | Same 14 languages as 2.0, smaller. Fits an 8 GB Mac. 12.5% of the words wrong on 17 real lectures, [measured roughly](accuracy.html#on-real-lectures) |
+| Light, Cohere Nano | ~1.9 GB | Nano bf16, ~4 GB | Same 14 languages as 2.0, smaller and less exact. 12.5% of the words wrong on 17 real lectures, [measured roughly](accuracy.html#on-real-lectures) |
 | Standard, Cohere 2.0 | ~5 GB | 2.0 bf16, ~8 GB | Default on a 16 GB Mac and on a GPU host. 9.2% of the words wrong on 17 real lectures, [measured roughly](accuracy.html#on-real-lectures) |
+| Compact, Cohere 2.0 8-bit | up to ~4 GB | 2.0 bf16, ~8 GB | Default on an 8 GB Mac. As accurate as 2.0 on 26 public recordings, [with human transcripts](accuracy.html#in-8-bits) |
 | Smallest, 0.6B 4-bit | ~0.5 GB | 0.6B bf16, ~4 GB | Clean-English sample 2.37% vs 2.33% for 8-bit 0.6B. Not scored here |
 | Light, 0.6B | ~1 GB | 0.6B bf16, ~4 GB | Same sample 2.33%, against 1.94% for 1.7B. Fits an 8 GB Mac |
 | Compact, 1.7B 4-bit | ~2.5 GB | 1.7B bf16, ~8 GB | Faster than 8-bit. Not the build measured on TED and AMI |
 | Standard, 1.7B 8-bit | ~3.3 GB | 1.7B bf16, ~8 GB | Measured here: TED-LIUM 2.06%, AMI distant mic 19.86%. 1.7B got 18.3% of the words wrong on 17 real lectures, [measured roughly](accuracy.html#on-real-lectures) |
 | Full, 1.7B | ~5 GB | 1.7B bf16, ~8 GB | Same weights as the host. TED 2.04% there, against 2.06% for 8-bit |
 
-The memory of the two Cohere rows is the most the whole pass took on an M3 Mac, on lectures of up to 51 minutes for Nano and 87 for 2.0. The figures for Qwen3-ASR come from short clips, and a whole lecture takes more: the 0.6B 4-bit build took 2.8 GB.
+The memory of the Nano and 2.0 rows is the most the whole pass took on an M3 Mac, on lectures of up to 51 minutes for Nano and 87 for 2.0. The 8-bit build took 3.7 GB on a recording of two hours on an M1 Max, and 4.1 GB on one of 45 minutes on a virtual Mac with 7 GB, where nothing was moved to disk. The figures for Qwen3-ASR come from short clips, and a whole lecture takes more: the 0.6B 4-bit build took 2.8 GB.
 
 The languages in these rows are what each model can read. Which of them Lectern asks for English is under [Languages](#languages).
 
@@ -103,7 +104,7 @@ The audio leaves the Mac for the assigned pass. Check your school's rules before
 
 Lectern downloads the models the current choice needs in the background, after the first launch's two questions and after a later change on this page. With a cloud client on the accurate pass it keeps the accurate model here too, so this Mac can take that pass over. You can record meanwhile. Without its draft model a recording waits in the Inbox, and without the accurate model the draft stays until that model is here. A download that stops goes on where it stopped. No Hugging Face token is needed.
 
-The models take storage. The download is about 5.4 GB on a 16 GB Mac and about 2 GB on an 8 GB Mac, and the Python tools in it take at least half a GB more once they are unpacked. Your recordings come on top, about 45 MB an hour, kept in `Meetings/Processed/` until you delete them. To free storage, remove model downloads the current choice does not need, or recordings you no longer want to play. Keep the recording of a lecture that is still a draft: the accurate pass needs it.
+The models take storage. The download is about 5.4 GB on a 16 GB Mac and about 3.7 GB on an 8 GB Mac, and the Python tools in it take at least half a GB more once they are unpacked. Your recordings come on top, about 45 MB an hour, kept in `Meetings/Processed/` until you delete them. To free storage, remove model downloads the current choice does not need, or recordings you no longer want to play. Keep the recording of a lecture that is still a draft: the accurate pass needs it.
 
 Download sizes differ from the memory figures in the accurate-pass table. Cohere Transcribe 2.0 downloads 4.3 GB. Nano downloads 0.5 GB for the draft and another 0.9 GB for the accurate pass.
 

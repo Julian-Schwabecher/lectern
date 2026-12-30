@@ -1615,7 +1615,7 @@ the levels:
 |---|---|---|---|
 | Fast draft, Cohere Nano | 13.5% | 12.3% | −1.2 (−2.0 to −0.6) |
 | Accurate pass, Cohere 2.0 | 15.2% | 9.2% | −6.0 (−8.5 to −4.4) |
-| Accurate pass, Cohere Nano (on 8 GB Macs) | 18.8% | 12.5% | −6.4 (−7.5 to −5.2) |
+| Accurate pass, Cohere Nano (then the model for 8 GB Macs) | 18.8% | 12.5% | −6.4 (−7.5 to −5.2) |
 
 80 of 1,883 stretches, where only the laptop heard someone speak, are left out. With them the draft
 gets 15.9% wrong and the accurate pass with Cohere 2.0 13.3%.
@@ -1631,8 +1631,8 @@ macOS 14, which is also what the Nano draft needs.
 
 Switch in **Settings → Models**. The page is a marketplace: this Mac's
 chip, memory and macOS at the top, then the pair recommended for those specs.
-**8 GB** uses Cohere Nano for both passes; the second pass then gets about as many words
-wrong as the draft. **16 GB** and **24 GB** use Nano for the draft and Cohere 2.0 overnight.
+**8 GB** uses Nano for the draft and Cohere 2.0 in 8 bits overnight, which was as accurate as the
+full-size build on 26 public recordings. **16 GB** and **24 GB** use Nano for the draft and Cohere 2.0 overnight.
 With a GPU host, Lectern recommends Nano for the draft and 2.0 for the accurate pass. **Use recommended**
 applies the recommended pair. Lectern does not check the memory of the GPU: 2.0 needs about 8 GB, so for a GPU
 with 4 GB choose Nano for the accurate pass yourself. The draft marketplace is the fast
@@ -1726,8 +1726,9 @@ on the Neural Engine, so the tag is about the accurate pass.
 | Accurate pass | On this Mac | On a GPU host | What it is |
 |---|---|---|---|
 | Off | — | — | The draft stands. The watchdog does not call a draft late |
-| Light, Cohere Nano | ~1.9 GB | Nano bf16, ~4 GB | Same 14 languages as 2.0, smaller. Fits an 8 GB Mac |
+| Light, Cohere Nano | ~1.9 GB | Nano bf16, ~4 GB | Same 14 languages as 2.0, smaller and less exact |
 | Standard, Cohere 2.0 | ~5 GB | 2.0 bf16, ~8 GB | Default on a 16 GB Mac and on a GPU host |
+| Compact, Cohere 2.0 8-bit | up to ~4 GB | 2.0 bf16, ~8 GB | Default on an 8 GB Mac. As accurate as 2.0 on 26 public recordings |
 | Smallest, 0.6B 4-bit | ~0.5 GB | 0.6B bf16, ~4 GB | Clean-English sample 2.37% vs 2.33% for 8-bit 0.6B. Not scored here |
 | Light, 0.6B | ~1 GB | 0.6B bf16, ~4 GB | Same sample 2.33%, against 1.94% for 1.7B. Fits an 8 GB Mac |
 | Compact, 1.7B 4-bit | ~2.5 GB | 1.7B bf16, ~8 GB | Faster than 8-bit. Not the build measured on TED and AMI |
@@ -1737,8 +1738,8 @@ on the Neural Engine, so the tag is about the accurate pass.
 Sources for the rows that are not this pipeline's own table: FluidAudio's Parakeet Ultra and
 Redux notes and the 110M model card; mlx-qwen3-asr's 100-clip LibriSpeech sample (Sept 2026);
 an M5 MLX memory benchmark for the 1.7B peaks (4-bit 2.5 GB, 8-bit 3.3 GB, bf16 4.8 GB).
-An 8 GB Mac can run the Nano draft and the Nano accurate pass. 16 GB fits
-Cohere Transcribe 2.0 overnight.
+An 8 GB Mac can run the Nano draft and Cohere Transcribe 2.0 in 8 bits overnight. 16 GB fits
+the full-size build.
 
 ### Languages
 

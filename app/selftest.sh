@@ -777,13 +777,18 @@ check "onboarding: without iCloud Drive the page says so, and starts on this Mac
 check "onboarding: a folder Lectern can't save in is named there" \
   "$(says first-save-refused "Lectern can't save in this folder." 'Files & Folders')" "yes"
 check "onboarding: then which model, with the size of each choice and the 1:30 wake" \
-  "$(says first-models 'Which model?' 'Cohere Transcribe 2.0 Nano' 'Draft only' 'About 5.4 GB.' 'About 2 GB.' 'About 0.6 GB.' 'wake at 1:30 am?' 'awake and plugged in' 'download in the background')" "yes"
+  "$(says first-models 'Which model?' 'Cohere Transcribe 2.0 8-bit' 'Draft only' 'About 5.4 GB.' 'About 3.7 GB.' 'About 0.6 GB.' 'wake at 1:30 am?' 'awake and plugged in' 'download in the background')" "yes"
 check "onboarding: the recommendation follows this Mac's memory" \
-  "$(under first-models 'Cohere Transcribe 2.0' | cut -c1-25) $(under first-models-8gb 'Cohere Transcribe 2.0 Nano' | cut -c1-25) $(under first-models-8gb 'Cohere Transcribe 2.0')" \
-  "Recommended for this Mac. Recommended for this Mac. More accurate, but made for Macs with 16 GB of memory. About 5.4 GB."
+  "$(under first-models 'Cohere Transcribe 2.0' | cut -c1-25) $(under first-models-8gb 'Cohere Transcribe 2.0 8-bit' | cut -c1-25) $(under first-models-8gb 'Cohere Transcribe 2.0')" \
+  "Recommended for this Mac. Recommended for this Mac. The same model in full size, made for Macs with 16 GB of memory. It gets no more of the words right. About 5.4 GB."
+check "onboarding: a Mac with 8 GB gets a more accurate version overnight too" \
+  "$(says first-models-8gb 'then a more accurate version overnight') $(says tour-8gb 'A more accurate version overnight' 'corrects the draft')" "yes yes"
 check "onboarding: a Mac that uses one model twice is not promised better words" \
-  "$(says first-models-8gb 'then a second look overnight') $(omits first-models-8gb 'more accurate version') $(says tour-8gb 'A second look overnight') $(omits tour-8gb 'more accurate' 'corrects the draft')" "yes yes yes yes"
+  "$(says setup-models-nano-twice 'The same model writes the draft and listens again overnight.') $(omits setup-models-nano-twice 'this model the overnight version') $(says tour-nano-twice 'A second look overnight') $(omits tour-nano-twice 'more accurate' 'corrects the draft')" "yes yes yes yes"
 check "onboarding: with a GPU machine nothing waits for the night" "$(says setup-models-gpu 'then a more accurate version from your GPU machine.')" "yes"
+check "onboarding: and its page has the model for a small GPU, not the one for a small Mac" \
+  "$(under setup-models-gpu 'Cohere Transcribe 2.0 Nano' | cut -c1-55) $(omits setup-models-gpu '8-bit')" \
+  "The same two steps with a smaller, less accurate model. yes"
 check "onboarding: too little space is said before the download" \
   "$(says first-models-little-space 'This Mac has 3.1 GB free. This choice needs about 6.1 GB.')" "yes"
 check "onboarding: a wake without the password is said, and setup can go on" \

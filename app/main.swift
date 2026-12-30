@@ -1089,7 +1089,7 @@ func recommendedPair(_ catalog: ModelCatalog, host: String = accurateHost(), gb:
     var fast = level.fast
     var reason: String
     if gb <= 8 {
-        reason = "This Mac has \(gb) GB. Cohere Nano for the draft and the accurate pass keeps both jobs inside memory."
+        reason = "This Mac has \(gb) GB. Nano drafts in minutes; Cohere Transcribe 2.0 in 8 bits makes the accurate version and leaves room for the rest."
     } else {
         reason = "This Mac has \(gb) GB. Nano drafts in minutes; Cohere Transcribe 2.0 makes the accurate version."
     }

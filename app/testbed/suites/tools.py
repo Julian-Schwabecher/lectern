@@ -124,7 +124,7 @@ def model_ids(box: Box):
 def by_memory(box: Box):
     "Each size of Mac is offered the pair the guide promises, and the pair leaves the Mac 4 GB or more for the rest."
     same({lv["id"]: (lv["fast"], lv["accurate"]) for lv in CATALOG["levels"]},
-         {"8": ("cohere-nano", "cohere-nano"), "16": ("cohere-nano", "cohere2"), "24": ("cohere-nano", "cohere2"),
+         {"8": ("cohere-nano", "cohere2-8bit"), "16": ("cohere-nano", "cohere2"), "24": ("cohere-nano", "cohere2"),
           "gpu8": ("cohere-nano", "cohere2"), "gpu4": ("cohere-nano", "cohere-nano")}, "recommended pairs")
     for lv in CATALOG["levels"]:
         room = lv["memory_gb"] - 4 if "memory_gb" in lv else int(lv["id"][3:])
@@ -195,6 +195,22 @@ def clean_up(box: Box):
     same([*box.files(box.root / "fluid-models"), *sorted(p.name for p in (box.root / "hf-hub").iterdir())], [
         "cohere-transcribe-2.0-nano/q8/vocab.json", "kokoro/voice.bin", *(f"speaker-diarization/{f}" for f in SPEAKERS), COHERE, "models--intfloat--e5"],
         "what is left")
+
+
+@case("tools", "models-full-size-after-8-bit")
+def full_size_unused(box: Box):
+    "With the 8-bit build chosen, the full-size one is unused under its own name, though a GPU machine would run it."
+    downloads(box)
+    box.json("work/models.json", {"fast": "cohere-nano", "accurate": "cohere2-8bit"})
+    same(tool(box, "models.py", "download", "--dry-run", "--fast", "v2").stdout, "missing accurate:cohere2-8bit\n", "what is missing")
+    small = "models--mlx-community--cohere-transcribe-2.0-8bit"
+    put(box.root / "hf-hub" / small / "snapshots/rev/model.safetensors", 900_000)
+    put(box.root / "hf-hub" / small / "snapshots/rev/config.json", 100)
+    listed = [line for line in tool(box, "models.py", "inventory").stdout.splitlines() if "Accurate pass" in line and "Cohere" in line]
+    same([line.split(None, 2)[2].split("  ")[0].strip() + ": " + line.split("Accurate pass")[1].strip() for line in listed],
+         ["In use: Cohere Transcribe 2.0 8-bit", "Unused: Cohere Transcribe 2.0"], "the list")
+    tool(box, "models.py", "prune")
+    same(sorted(p.name for p in (box.root / "hf-hub").iterdir() if "cohere" in p.name.lower()), [small], "what is left")
 
 
 @case("tools", "models-other-speaker-model")
@@ -401,13 +417,13 @@ def this_mac(box: Box):
     catalog = json.loads(json.dumps(CATALOG))
     for level, memory in zip(catalog["levels"], (gb, gb + 8, gb + 16)):   # this Mac becomes the smallest one
         level["memory_gb"] = memory
-    free = (9, 3.9, 4, 5.9, 6, 7, 8)
+    free = (9, 3.9, 4, 5.9, 6, 7, 8, 9)
     for model, left in zip((m for m in catalog["accurate"] if m["id"] != "off"), free):
         model["ram_gb"] = round(gb - left, 1)
     box.app("--selftest-status", box.out, env={"MODEL_CATALOG": box.json("catalog.json", catalog)})
     rows = [r.split(" · ") for r in (box.out / "status.txt").read_text().splitlines() if " GB memory · " in r]
-    same([r[-1] for r in rows], ["fits this Mac"] * len(FAST) + ["fits this Mac", "too big", "tight", "tight"] + ["fits this Mac"] * 3, "what each model says")
-    same([i for i, r in enumerate(rows) if r[0] == "Recommended"], [0, len(FAST)], "the recommended rows (Nano for both)")
+    same([r[-1] for r in rows], ["fits this Mac"] * len(FAST) + ["fits this Mac", "too big", "tight", "tight"] + ["fits this Mac"] * 4, "what each model says")
+    same([i for i, r in enumerate(rows) if r[0] == "Recommended"], [0, len(FAST) + [m for m in ACCURATE if m != "off"].index("cohere2-8bit")], "the recommended rows")
 
 
 # ---------------------------------------------------------------- where the tools are found

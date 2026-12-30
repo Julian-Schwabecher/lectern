@@ -14,7 +14,7 @@ WER does not say whether a name was the one that mattered, or whether a formula 
 
 ## Published model scores
 
-The default accurate pass is [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) on a 16 GB Mac or a GPU host, and [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) on an 8 GB Mac. Both are Apache 2.0. Published scores:
+The default accurate pass is [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) on a 16 GB Mac or a GPU host, and [the same model in 8 bits](https://huggingface.co/mlx-community/cohere-transcribe-2.0-8bit) on an 8 GB Mac. The draft is [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano). All are Apache 2.0. Published scores:
 
 | Set | Recording the score assumes | Cohere 2.0 | Nano |
 |---|---|---|---|
@@ -47,7 +47,7 @@ So read the differences between two versions of Lectern, not the levels, and exp
 |---|---|---|---|---|
 | Fast draft, Cohere Nano | 13.5% | 12.3% | −1.2 (−2.0 to −0.6) | 16 of 17 |
 | Accurate pass, Cohere 2.0 | 15.2% | 9.2% | −6.0 (−8.5 to −4.4) | 17 of 17 |
-| Accurate pass, Cohere Nano (on 8 GB Macs) | 18.8% | 12.5% | −6.4 (−7.5 to −5.2) | 17 of 17 |
+| Accurate pass, Cohere Nano (then the model for 8 GB Macs) | 18.8% | 12.5% | −6.4 (−7.5 to −5.2) | 17 of 17 |
 
 The same with the 80 stretches counted:
 
@@ -92,6 +92,18 @@ On clean talks Cohere, Qwen3-ASR, and Granite are within 1.3 points of each othe
 A public test of models at a distance, the [far-field leaderboard](https://huggingface.co/spaces/treble-technologies/ffasr) ([Saini et al., 2026](https://arxiv.org/abs/2609.38897)), also has Cohere 2.0 and Nano ahead of these four, but the order of the four differs from the one here.
 
 On 18 public university lectures with captions written by people (14 hours, most with a microphone close to the lecturer), the draft went from 7.8% to 7.4% and the accurate pass from 7.7% to 7.3%. Good recordings leave less to gain. (Both ran on the GPU machine. The captions' sentences stood in for the draft's, and 0.0.18's pass ran without its loudness step.)
+
+### In 8 bits
+
+A Mac with little memory runs Cohere 2.0 in 8 bits: the same model, with its numbers stored in less space. It was compared with the full-size build and with Nano against human transcripts, on 26 recordings of up to 15 minutes, 6.5 hours together: parts of 11 lectures from MIT OpenCourseWare, six of these again in two simulated halls each, and three meetings from the AMI corpus. All three models went through Lectern's accurate pass on a Mac, without a draft to check them against.
+
+| | Words wrong |
+|---|---|
+| Cohere 2.0 | 10.4% |
+| Cohere 2.0 in 8 bits | 10.4% |
+| Cohere 2.0 Nano | 12.9% |
+
+The difference between the first two is 0.00 points (95% interval −0.05 to +0.06). The build in that comparison was made with the same settings as the published one that Lectern downloads. The published one wrote the same words on the 15-minute recording it was checked on. How it does on a real Mac of that size with other apps open has not been measured.
 
 ### What was tried on the sound
 
