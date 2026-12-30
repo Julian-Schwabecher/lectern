@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Sound, power, Task Scheduler, notifications and shortcuts: what only Windows has. No windows of its own. -->
-  <PropertyGroup><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework></PropertyGroup>
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <ItemGroup><ProjectReference Include="../Lectern.Core/Lectern.Core.csproj" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Lectern.Windows.Tests" /></ItemGroup>
 </Project>

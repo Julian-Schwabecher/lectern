@@ -14,7 +14,10 @@ public static class PathsOf
         Env("TRANSCRIBER") is { } script ? Path.GetDirectoryName(Path.GetFullPath(script))! : Path.Combine(AppContext.BaseDirectory, "engine"));
 
     // Below the support folder, as the engine has them.
-    public static string Runtime(this LecternPaths p) => Path.Combine(p.Support, "runtime");
+    /// <summary>Setup puts Python and ffmpeg in the usual place, whatever LECTERN_SUPPORT says.</summary>
+    public static string Runtime(this LecternPaths p) =>
+        Path.Combine(p.Support, "runtime") is var own && Directory.Exists(own) ? own
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lectern", "runtime");
     public static string Python(this LecternPaths p) => Path.Combine(p.Runtime(), "python", "python.exe");
     public static string VenvPython(this LecternPaths p) => Path.Combine(p.Support, "venv", "Scripts", "python.exe");
     public static string Tool(this LecternPaths p, string name) => Path.Combine(p.Runtime(), "bin", name + ".exe");
