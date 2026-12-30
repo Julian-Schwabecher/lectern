@@ -445,7 +445,7 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
 
         for side in done.flatMap(\.sides) where side.audio != nil {
             // Between the move and the transcript there is a moment, and after a run that was stopped there, all the time until the next.
-            found.held[side.ticket] = Date().timeIntervalSince1970 - side.changed < 60 || isBeingSaved(side.file) != nil ? .transcribing : .nowhere
+            found.held[side.ticket] = Date().timeIntervalSince1970 - side.changed < 60 || isBeingSaved(side) != nil ? .transcribing : .nowhere
         }
         for side in failed.sides {
             guard let audio = side.audio else { continue }
@@ -458,7 +458,7 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
                 guard let audio = folder.audio.first(where: { Self.stem($0) == side.stem }), fits(audio, in: place, side.size), !folder.sides.contains(where: { $0.stem == side.stem }) else { continue }
                 found.held[side.ticket] = inInbox(audio)
             }
-            if found.held[side.ticket] == nil, let audio = isBeingSaved(side.file) { found.held[side.ticket] = inInbox(audio) }
+            if found.held[side.ticket] == nil, let audio = isBeingSaved(side) { found.held[side.ticket] = inInbox(audio) }
         }
         for side in waiting.flatMap(\.sides) { if let audio = side.audio { found.held[side.ticket] = inInbox(audio) } }
         return found
@@ -597,8 +597,9 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
     }
 
     /// Whether a save that moves this side file was stopped or is under way, and the name of the recording that moves with it, which
-    /// is in the one place or in the other. See save() in transcribe_meetings.py.
-    private func isBeingSaved(_ side: URL) -> String? {
+    /// is in the one place or in the other. One of another size only has its name. See save() in transcribe_meetings.py.
+    private func isBeingSaved(_ about: Listing.Side) -> String? {
+        let side = about.file
         let plans = cachesDir.appendingPathComponent("meeting-transcriber-saves")
         func same(_ path: String) -> Bool {
             let a = URL(fileURLWithPath: path).pathComponents.suffix(2), b = side.pathComponents.suffix(2)
@@ -612,7 +613,8 @@ final class FolderShelf: PhoneShelf, @unchecked Sendable {
             let paths = moves.map { $0.compactMap { $0 as? String } }
             guard paths.contains(where: { $0.contains(where: same) }) else { continue }
             for move in paths where move.count == 2 && isRecordingFile(URL(fileURLWithPath: move[1])) {
-                if move.contains(where: { exists(URL(fileURLWithPath: $0)) }) { return (move[0] as NSString).lastPathComponent }
+                guard let here = move.map({ URL(fileURLWithPath: $0) }).first(where: exists) else { continue }
+                if fits(here.lastPathComponent, in: here.deletingLastPathComponent(), about.size) { return (move[0] as NSString).lastPathComponent }
             }
         }
         return nil
@@ -876,6 +878,19 @@ func phoneInboxSelftest(_ folder: URL) -> Int32 {
         // A crash left its side files, and then a recording of this Mac took the name.
         write("the Mac's own", root, "Inbox/a.m4a"); write(#"{"id": "\#(id)", "attempt": 1, "size": \#(r.size)}"#, root, "Inbox/a.origin.json")
         check("a recording of another size is not this one", state(r, shelf) == "nowhere" && (try? shelf.has(ticket(r))) == false)
+        // The pipeline is just moving that one, and its side files went first.
+        let saves = cachesDir.appendingPathComponent("meeting-transcriber-saves"), plan = saves.appendingPathComponent("selftest-\(getpid())")
+        try? fm.createDirectory(at: root.appendingPathComponent("Processed"), withIntermediateDirectories: true)
+        try? fm.moveItem(at: root.appendingPathComponent("Inbox/a.origin.json"), to: root.appendingPathComponent("Processed/a.origin.json"))
+        try? fm.createDirectory(at: saves, withIntermediateDirectories: true)
+        let moves = ["a.origin.json", "a.m4a"].map { [root.path + "/Inbox/" + $0, root.path + "/Processed/" + $0] }
+        if let line = try? JSONSerialization.data(withJSONObject: ["parts": [String](), "moves": moves] as [String: Any]) {
+            try? (String(decoding: line, as: UTF8.self) + "\nready\n").write(to: plan, atomically: true, encoding: .utf8)
+        }
+        check("nor while it is being moved", state(r, shelf) == "nowhere" && (try? shelf.has(ticket(r))) == false)
+        try? Data(count: Int(r.size)).write(to: root.appendingPathComponent("Inbox/a.m4a"))
+        check("and one of its size is", (try? shelf.has(ticket(r))) == true)
+        try? fm.removeItem(at: plan); try? fm.removeItem(at: root.appendingPathComponent("Processed"))
         try? fm.removeItem(at: root.appendingPathComponent("Inbox/a.m4a")); try? fm.removeItem(at: root.appendingPathComponent("Inbox/a.origin.json"))
         write("sound", root, "Processed/Calculus/a.m4a"); write(side, root, "Processed/Calculus/a.origin.json")
         check("just moved to Processed, its transcript is about to come", state(r, shelf) == "transcribing")

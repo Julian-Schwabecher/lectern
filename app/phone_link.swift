@@ -754,7 +754,8 @@ final class PhoneLinkController {
         pass = Task { @MainActor [weak self] in
             // A download can take minutes, and macOS slows down an app that nobody looks at.
             let busy = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Getting recordings from iCloud")
-            let out = try? await e.sync(now: now)
+            var out = try? await e.sync(now: now)
+            if Task.isCancelled, out?.turnedOff != true { out = nil }   // CloudKit says of a call that was cut off that there is no network
             ProcessInfo.processInfo.endActivity(busy)
             // Turned off meanwhile: turnOff waits for this, and has said already how things are.
             guard let self, self.engine === e else { return }
