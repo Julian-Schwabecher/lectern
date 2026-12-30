@@ -4,7 +4,7 @@ Lectern itself runs on a Mac. How a recording from another device gets there, an
 
 ## Lectern runs on a Mac
 
-Lectern is built around one MacBook that records and transcribes. Recording, the live draft, speaker labels, and the accurate pass all run on that Mac. See [Install](install.html) for the Mac you need: Apple Silicon, macOS 14 or later. There is a test version for [Windows](windows.html).
+Lectern is built around one MacBook that records and transcribes. Recording, the live draft, speaker labels, and the accurate pass all run on that Mac. See [Install](install.html) for the Mac you need: Apple Silicon, macOS 14 or later.
 
 You need the Mac awake to record and to write the fast draft. The overnight accurate pass also needs the Mac plugged in, unless another machine runs that pass. See [How transcription works](pipeline.html).
 

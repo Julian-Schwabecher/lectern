@@ -71,8 +71,7 @@ token needed.
 
 **Lectern runs on a Mac.** It is built around one MacBook that records and transcribes. A recording
 from your iPhone or iPad can come through your private iCloud: see
-[iPhone and iPad](#iphone-and-ipad). A
-[test version for Windows](https://julian-schwabecher.github.io/lectern/guide/windows.html) is being made.
+[iPhone and iPad](#iphone-and-ipad).
 
 ## Install (once, on the Mac)
 

@@ -42,7 +42,7 @@
   <a href="https://julian-schwabecher.github.io/lectern/images/lectern-tour.mp4">Watch the whole tour</a> (half a minute, no sound), or just <a href="https://julian-schwabecher.github.io/lectern/images/lectern-record.mp4">recording a class</a> or <a href="https://julian-schwabecher.github.io/lectern/images/lectern-search.mp4">searching</a>. On <a href="https://julian-schwabecher.github.io/lectern/#watch">the website</a> it plays as you scroll.
 </p>
 
-Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no account, no subscription and no limit on minutes. It is made for lectures in English ([other languages](https://julian-schwabecher.github.io/lectern/guide/models.html#languages)) and runs on the Mac. A [test version for Windows](https://julian-schwabecher.github.io/lectern/guide/windows.html) is being made.
+Lectern records your lectures, transcribes them on your own Mac and files them by class. It is free and open source, with no account, no subscription and no limit on minutes. It is made for lectures in English ([other languages](https://julian-schwabecher.github.io/lectern/guide/models.html#languages)) and is [Mac only](https://julian-schwabecher.github.io/lectern/guide/platforms.html) for now.
 
 ## What it does for you
 

@@ -28,7 +28,6 @@ Each page has one Markdown source:
 | `troubleshooting.html` | `sections/troubleshooting.md` |
 | `uninstall.html` | `sections/uninstall.md` |
 | `platforms.html` | `sections/platforms.md` |
-| `windows.html` | `sections/windows.md` |
 
 To change a page, edit only its section file:
 

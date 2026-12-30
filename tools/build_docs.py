@@ -169,13 +169,6 @@ PAGES = [
         "kind": "Explanation",
         "blurb": "Lectern itself runs on a Mac. How a recording from another device gets there, and what was removed.",
     },
-    {
-        "slug": "windows",
-        "title": "Windows",
-        "group": "Reference",
-        "kind": "How-to",
-        "blurb": "A test version for Windows 10 and 11: what it does, how to install it, and what it leaves out.",
-    },
 ]
 
 GROUPS = [

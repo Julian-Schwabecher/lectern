@@ -1,7 +1,7 @@
 # Lectern for Windows
 
 A native app for Windows 10 (2004 and later) and 11 on x64, with the same Python engine as the Mac app. It is a test version:
-nothing here is released. The page for users is [docs/guide/sections/windows.md](../docs/guide/sections/windows.md).
+nothing here is released. The guide gets a page about it when there is a release.
 
 ## What is where
 
@@ -66,7 +66,7 @@ time and goes on in the middle of a file. Its exit codes and progress lines are 
 ### Credits
 
 `setup/build.py` writes `licences\README.txt` with the credits of every speech model (`MODEL_CREDITS`). CC BY 4.0 asks for them, so a model that is
-added to `models.json` needs its line there and in the guide's [Windows page](../docs/guide/sections/windows.md). Settings → About opens the file.
+added to `models.json` needs its line there. Settings → About opens the file.
 
 ## Tests
 
