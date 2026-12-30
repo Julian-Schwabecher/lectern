@@ -30,6 +30,8 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `feedback` | What Report a problem… hands to the browser: the version, macOS and the Mac, and nothing about a lecture or a person. |
 | `live` | The draft during a recording: every word once, a crash, the lid, a full stop. |
 | `fastpass` | The first draft: turns, subtitles, word lists, import, power settings, and what happens when something breaks. |
+| `edits` | What somebody changes in a transcript in the app: that it is in every file and in the course folder, and that the accurate pass keeps it. |
+| `corrections` | A corrected paragraph: every file has it, a click on a word still finds it, the accurate pass keeps it, and only a changed term is offered to the word list. |
 | `questions` | What stays in a lecture transcript when students speak, and how loud the models hear a quiet recording. |
 | `classify` | Which class a recording is filed under: name, folder, time slot, content, Claude. |
 | `privacy` | That nothing is sent to Claude, by any way there is, unless its box is ticked. |
@@ -130,6 +132,9 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `search text`, `find text` | Searches on Lectures, or in the toolbar from whatever page is up. |
 | `start-search text`, `finish-search` | Searches on Lectures without waiting for the lectures to be read, and waits for that. What is between them sees the list of that moment. |
 | `open-lecture 0`, `seek-word` | Opens a lecture, and clicks one of its words. |
+| `name-speaker 1 = Alex`, `name-speaker 1 = (own)`, `name-speaker 1` | Clicks the name above that turn and gives it another one, Lectern's own label again, or leaves the small window open. `refused-speaker 1 = Mark` wants it to be refused. `forget-names` clicks Dismiss. |
+| `correct the fury`, `correct the fury = Put Back What Lectern Heard` | Presses the pencil of the paragraph that says this, or picks a line of the menu a right click on it opens. |
+| `retype fury = Fourier` | Replaces these words in the paragraph being corrected, and checks that the field lies over nothing else. It doesn't save. |
 | `scroll-reader text` | Scrolls the open lecture until this text is at the top edge. A `dump` says what is there in `readerTop`, and whether the recording plays. |
 | `sweep-list` | Drags the edge of the list over all its widths and checks the rows at each. |
 | `record`, `stop`, `mark deadline`, `wait 500` | A recording from the sound file in `LECTERN_FILE_MIC`. Without that file nothing is recorded: a script never gets to the microphone. |

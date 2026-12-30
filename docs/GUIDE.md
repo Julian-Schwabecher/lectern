@@ -338,7 +338,8 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
   in the transcript jumps there, and clicking a word plays from that word. **Contents** (⌃⌘C)
   lists the chapters, your marks, and the questions students asked; click one to go there.
   Copying a selection writes the
-  speaker and timestamp with the text, as `**Instructor** [00:00]: …`. **Show file** lists the files that
+  speaker and timestamp with the text, as `**Instructor** [00:00]: …`. Click a speaker's name to
+  change it. **Show file** lists the files that
   belong to that lecture and are still on this Mac: the transcript, the recording, notes,
   subtitles, JSON, and the copy in the course folder. Each item shows its path; pick one
   to reveal it in Finder.
@@ -883,7 +884,21 @@ After the accurate pass, two more things change:
   - Piecing together the better stretches of each is left until there are real pairs to
     tune it on.
 
-To rename speakers, find/replace `Speaker 2` → `Alex`. You also get `.srt`
+To name a speaker, click the name in Lectern and type another. It changes in the `.md`, the `.srt`
+and the `.json`, and in the course folder's copies, and it counts for that lecture only. Two
+speakers can have one name, for when one person was heard as two. To go back, click the name again
+and choose **Use “Speaker 2”**, or empty the field.
+
+The accurate pass keeps the names, also one you give while it runs. It can number the speakers in
+another way, so Lectern finds each person again by when they talked. Where that is not certain,
+because two people became one voice, say, it names nobody, and a line above the transcript tells
+you which name to set again.
+
+What you change in the `.md` by hand stays when you name a speaker in Lectern: notes, fixed words,
+and a name you changed in a single line. The accurate pass still writes a new `.md`, and keeps
+yours as `.fast.md`. An `.srt` you changed is kept in `Meetings/Replaced/edited/` first.
+
+You also get `.srt`
 (subtitles) and `.json`. Other services should read the JSON; see
 [The transcript JSON](#the-transcript-json). While a lecture is still
 recording, the same tools can read `Meetings/live-draft.json`. Each turn lists `words` with `text`,
@@ -897,6 +912,45 @@ and a `marks` entry in the `.json` (`t` in seconds, `label`, and `turn`).
 After processing, originals move to `Processed/`. Files that fail move to
 `Failed/`, and you get a macOS notification either way. A recording that only misses its speech
 model waits in the Inbox until the model has arrived.
+
+### Correct a paragraph
+
+Open the lecture on **Lectures**, point at a paragraph and click the pencil beside it. A right
+click on the paragraph and **Lecture → Correct Paragraph…** (⌘E) do the same. Type the right
+words, then press Return or **Save**. Esc leaves the paragraph as it was. The recording can play
+while you type (⌥⌘P).
+
+The new text goes into the `.md`, the `.srt` and the `.json`, and into the copies in the course
+folder. In the `.md` only that paragraph's line changes, so what you wrote there by hand stays.
+Clicking a word still plays it: words you did not touch keep their times, and new ones share the
+time of what they replaced.
+
+- **Undo:** press **Undo** on the card that appears, or ⌘Z. Later, right-click the paragraph and
+  choose **Put Back What Lectern Heard**.
+- **The accurate pass keeps your correction.** Only the words you changed are carried over. The
+  rest of the paragraph is what the accurate pass heard, which may be better than the draft. It
+  does not matter whether you save before the pass, while it runs, or after it. If the accurate
+  version says something else at that place, Lectern does not guess. It keeps your correction in
+  the JSON and tells you above the transcript. The draft with your correction stays beside it as
+  `.fast.*`.
+- **Maths:** you correct the words as they were said, such as `x squared`. The formula is made
+  again from them.
+- **`[unclear]`:** delete the mark when you have listened and the sentence is right. Leave it,
+  and it stays.
+- **Not in the app:** a paragraph can't be deleted, split or joined, and study notes are not
+  written again after a correction.
+
+#### Add the word to the class's word list
+
+When you replaced a misheard term, the card also offers it to the class's word list, so that
+later lectures get it right. It shows the exact line, such as `Fourier: fury a`, and adds
+nothing until you click. Lectures you already have stay as they are.
+
+- **Not offered:** a sentence you rewrote, a change of punctuation or capitals, another form of
+  the same word, and one ordinary word for another ("there" for "their").
+- **An ordinary word is never offered as a mishearing.** Where "fury" stood for "Fourier", the
+  card offers only `Fourier`, because every later "fury" would be replaced too. With several
+  ordinary words, such as "for year", it warns you and lets you choose.
 
 ### If Lectern is stopped, or the disk is full, while it saves
 
@@ -1080,10 +1134,11 @@ fields:
 | `accurate_model` | Accurate-pass choice: a catalogue id such as `cohere2`, `off` when that pass is off, or a cloud client's name and model. On a draft this is the pass that will run |
 | `class` | Class name, the vocab file's name. `null` when the recording stayed unsorted |
 | `audio` | Meetings-relative path to the recording after processing (`Processed/…`), or an absolute path when the file was transcribed in place outside Meetings. Older files may still hold an absolute path. `null` if no path was stored |
-| `speakers` | The labels used in `turns`: `Instructor` first when there is one, then the others by number |
+| `speakers` | The names used in `turns`: `Instructor` first when there is one, then the others by number. A name somebody gave stands where Lectern's own label would |
 | `turns` | The conversation, in time order. One speaker per turn, split at sentence ends into paragraphs of about a minute. On a lecture, only the questions students ask are kept, and a co-lecturer or guest who speaks at length is kept in full |
 | `all_turns` | Every turn of a filtered lecture, including the speech `turns` left out, without `math`. Omitted when nothing was left out. The students who stay in `turns` are numbered again, so match the two by time, not by label. Other tools should read `turns` |
 | `math_version` | Version of the spoken-maths pass that went over `turns`. Omitted on files from before that pass |
+| `unplaced_edits` | Names given in Lectern that the accurate pass could not put on one speaker for certain. Each has `do` (`name`), `name`, and `spans`, the `[start, end]` times at which that person talked. Omitted when there are none |
 | `acoustics` | Peak, loudness, clipping, and rumble of the recording, as a 16 kHz WAV. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
@@ -1133,6 +1188,7 @@ Each turn:
 | Field | Meaning |
 |---|---|
 | `speaker` | Who spoke, matching an entry in `speakers` |
+| `label` | Lectern's own label for this voice, such as `Speaker 2`, when somebody gave it a name in Lectern. `speaker` is then that name. Two voices can have one name. Omitted when nobody did |
 | `start` | When the turn starts, in seconds |
 | `end` | When the turn ends, in seconds |
 | `text` | What was said. Spoken maths stays in this field |
@@ -1221,6 +1277,12 @@ Each `chapters` entry:
 | `heading` | The Markdown heading, such as `12:34` |
 
 An accurate turn keeps `words`. When a Cohere model ran, those times are the accurate model's own, and `confidence` is `null` because it gives no score. When the accurate model returned text only, the draft's times are kept, aligned onto the new text if the model replaced the draft. A word whose text stayed the same keeps the draft's `confidence`. A rewritten word has `confidence: null`, because that score belonged to the old wording. A word whose time was filled in, not measured, has `guessed: true`. A sentence the accurate pass was unsure about stays its own turn, with `kept_draft: true`, and its `text` starts with `[unclear] `. Neighbouring clear sentences stay in their paragraphs. A turn whose words an alias rewrote has `alias: true`. Those two keys are omitted when they are false.
+
+A paragraph that was corrected in the app has `was`: its `text` and `words` as Lectern had them,
+and `kept_draft` if it had that. `text` and `words` are the corrected ones. A word that was
+typed has `guessed: true` and `confidence: null`. `unplaced_edits` at the top level then can
+also hold corrections, as `{"do": "text", "seen": {"start", "end", "speaker", "text"}, "text"}`:
+`seen` is the paragraph as it was, and `text` what it was corrected to.
 
 `quality`:
 
@@ -1406,7 +1468,7 @@ Every recording is transcribed twice:
    from an older version back into a draft, so all of them get the improvement. The old
    versions go to `Meetings/Replaced/v<N>/`, with what you typed into them, a changed copy from
    the course folder (`<name> (course folder).md`) and a copy of the study notes. With study notes
-   turned on, new ones are written, 4 lectures per run. The command can be stopped and started again.
+   turned on, new ones are written, 4 lectures per run. Names given in Lectern go along. The command can be stopped and started again.
    `--dry-run` lists the lectures first, and `--audio-dir DIR` also looks for recordings in another
    folder. It is for all lectures at once: with a lecture's name or `--limit` it changes nothing.
    A transcript stays as it is when its recording is gone or can't be read, when the file with that
@@ -1895,6 +1957,9 @@ part of the term.
 
 **Only list misheard versions that would never be a correct word in that class.** For example,
 list "Toolman", never "stability", because they are always replaced.
+
+The app can write such a line for you: [correct the word in a transcript](#correct-a-paragraph), and it
+offers to add it.
 
 A term with nothing after it, such as `civility`, helps Lectern tell which class a recording
 belongs to. What else it does depends on the model. Cohere, the default for both passes, takes no

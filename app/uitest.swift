@@ -435,6 +435,13 @@ extension App {
                 window.uitestSelect(.lectures)
                 window.uitestOpenLecture(row: Int(arg) ?? 0)
                 note = window.uitestLectureText()
+            case "name-speaker", "refused-speaker":   // name-speaker 1 = Alex · name-speaker 1 = (its own label) · name-speaker 1 (leaves the small window open)
+                let parts = arg.components(separatedBy: " = ")
+                let said = window.uitestNameSpeaker(Int(parts[0]) ?? 0, parts.count > 1 && parts[1] != "(own)" ? parts[1].replacingOccurrences(of: "(nothing)", with: "") : nil, reset: parts.last == "(own)")
+                note = said
+                if said.isEmpty == (cmd == "refused-speaker") { problems.append("naming the speaker of turn \(arg): “\(said)”") }
+            case "forget-names":
+                window.uitestForgetNames()
             case "seek-word":
                 window.uitestSelect(.lectures)
                 if let t = window.uitestSeekWord() {
@@ -442,6 +449,17 @@ extension App {
                     note = String(format: "seek %.2f player %.2f", t, at)
                     if abs(at - t) > 0.3 { problems.append("a click on the word at \(t) s left the player at \(at) s") }
                 } else { problems.append("no word to click after the first second, or no audio") }
+            case "correct":
+                // `correct words` is the pencil beside them, `correct words = Put Back What Lectern Heard` a line of the right-click menu.
+                let (words, line) = uitestPair(arg)
+                if let menu = window.uitestCorrect(words, menu: line.isEmpty ? nil : line) {
+                    note = menu.joined(separator: " | ")
+                    if !line.isEmpty, !menu.contains(line) { problems.append("the menu has no \(line)") }
+                } else { problems.append("the open lecture does not say \(words)") }
+            case "retype":
+                let (old, new) = uitestPair(arg)
+                if !window.uitestRetype(old, new) { problems.append("no open paragraph says \(old)") }
+                else if window.uitestEditorFits() == false { problems.append("the field lies over the next paragraph") }
             case "sweep-list":
                 let found = window.uitestSweepList()
                 problems += found.prefix(5)

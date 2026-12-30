@@ -2735,6 +2735,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             selftestCloudClientsRemoved(out)
             exit(0)
         }
+        // `--selftest-word-offer <cases.json> <out.json>`: what a correction offers the class's word list.
+        if let i = args.firstIndex(of: "--selftest-word-offer"), i + 2 < args.count {
+            selftestWordOffer(URL(fileURLWithPath: args[i + 1]), URL(fileURLWithPath: args[i + 2]))
+            exit(0)
+        }
         // `--selftest-dictionary <folder>`: list each class dictionary, refresh from documents, dump the Dictionary page.
         if let i = args.firstIndex(of: "--selftest-dictionary"), i + 1 < args.count {
             let out = URL(fileURLWithPath: args[i + 1])
@@ -5239,6 +5244,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item("Previous Mark", #selector(previousMark), up, [.command, .option], target: self),
             .separator(),
             item("Copy Transcript", #selector(copyLecture), "c", [.command, .shift], target: self),
+            item("Correct Paragraph…", #selector(correctParagraph), "e", target: self),
         ])
         let window = [item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
                       item("Zoom", #selector(NSWindow.performZoom(_:))),
@@ -5286,6 +5292,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func nextMark() { reader?.jumpMark(1) }
     @objc private func previousMark() { reader?.jumpMark(-1) }
     @objc private func copyLecture() { reader?.copyShown() }
+    @objc private func correctParagraph() { reader?.correctParagraph() }
     @objc private func recordFromMenu() { if !isRecording { startAutomatic(system: false) } }
     /// Global shortcut: start a microphone recording, or stop and save if one is already running.
     private func recordFromHotKey() {
@@ -5330,6 +5337,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case #selector(copyLecture):   // it copies the text that is showing
             menuItem.title = reader?.showingNotes == true ? "Copy Notes" : "Copy Transcript"
             return reader != nil
+        case #selector(correctParagraph): return reader?.canCorrect ?? false
         case #selector(toggleContents):
             return reader?.hasContents ?? false
         case #selector(playLecture):

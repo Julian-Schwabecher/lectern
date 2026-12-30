@@ -63,7 +63,13 @@ A rename moves the transcript's whole family of files and its course-folder copi
 
 Longest recordings go first, so where two land on one name the lecture keeps the plain one and a scrap gets ` (2)`.
 
-After the accurate pass, in a class with an `@folder:` line, a voice with at least 60% of the talking time (true of every lecture so far) is labelled **Instructor**, and the others **Student 1, 2, …** in the order they first speak. All other recordings keep `Speaker N`. To rename speakers, find and replace `Speaker 2` → `Alex` in the Markdown.
+After the accurate pass, in a class with an `@folder:` line, a voice with at least 60% of the talking time (true of every lecture so far) is labelled **Instructor**, and the others **Student 1, 2, …** in the order they first speak. All other recordings keep `Speaker N`.
+
+To name a speaker, click the name in Lectern and type another. It changes in the `.md`, the `.srt` and the `.json`, and in the course folder's copies, and it counts for that lecture only. Two speakers can have one name, for when one person was heard as two. To go back, click the name again and choose **Use “Speaker 2”**, or empty the field.
+
+The accurate pass keeps the names, also one you give while it runs. It can number the speakers in another way, so Lectern finds each person again by when they talked. Where that is not certain, because two people became one voice, say, it names nobody, and a line above the transcript tells you which name to set again.
+
+What you change in the `.md` by hand stays when you name a speaker in Lectern: notes, fixed words, and a name you changed in a single line. The accurate pass still writes a new `.md`, and keeps yours as `.fast.md`. An `.srt` you changed is kept in `Meetings/Replaced/edited/` first.
 
 On a lecture, the transcript keeps the instructor in full. From another speaker it keeps only the sentences that ask something, such as "Does the squeeze theorem need both bounds?" Speech recognition often drops the question mark, so a sentence that starts like a question is kept as well. A co-lecturer or guest who speaks at length is kept in full. Remaining students are numbered again from Student 1. Tutorials, practicals, labs, seminars, events, and meetings keep every speaker. The draft uses the same lecture cut, so the recording is readable the same day.
 
@@ -79,6 +85,25 @@ Lectures already on disk stay as they are. To apply the same cut to them, withou
 The first line only lists what would change. The files the second one replaces are kept in `Meetings/Replaced/questions/`, and Markdown you edited is skipped.
 
 Until the accurate pass, speakers stay as the draft labelled them. Draft vs Final is the badge under the title.
+
+## Correct a paragraph
+
+Open the lecture on **Lectures**, point at a paragraph and click the pencil beside it. A right click on the paragraph and **Lecture → Correct Paragraph…** (⌘E) do the same. Type the right words, then press Return or **Save**. Esc leaves the paragraph as it was. The recording can play while you type (⌥⌘P).
+
+The new text goes into the `.md`, the `.srt` and the `.json`, and into the copies in the course folder. In the `.md` only that paragraph's line changes, so what you wrote there by hand stays. Clicking a word still plays it: words you did not touch keep their times, and new ones share the time of what they replaced.
+
+- **Undo:** press **Undo** on the card that appears, or ⌘Z. Later, right-click the paragraph and choose **Put Back What Lectern Heard**.
+- **The accurate pass keeps your correction.** Only the words you changed are carried over. The rest of the paragraph is what the accurate pass heard, which may be better than the draft. It does not matter whether you save before the pass, while it runs, or after it. If the accurate version says something else at that place, Lectern does not guess. It keeps your correction in the JSON and tells you above the transcript. The draft with your correction stays beside it as `.fast.*`.
+- **Maths:** you correct the words as they were said, such as `x squared`. The formula is made again from them.
+- **`[unclear]`:** delete the mark when you have listened and the sentence is right. Leave it, and it stays.
+- **Not in the app:** a paragraph can't be deleted, split or joined, and study notes are not written again after a correction.
+
+### Add the word to the class's word list
+
+When you replaced a misheard term, the card also offers it to the class's word list, so that later lectures get it right. It shows the exact line, such as `Fourier: fury a`, and adds nothing until you click. Lectures you already have stay as they are.
+
+- **Not offered:** a sentence you rewrote, a change of punctuation or capitals, another form of the same word, and one ordinary word for another ("there" for "their").
+- **An ordinary word is never offered as a mishearing.** Where "fury" stood for "Fourier", the card offers only `Fourier`, because every later "fury" would be replaced too. With several ordinary words, such as "for year", it warns you and lets you choose.
 
 ## Slides, marks, and notes
 

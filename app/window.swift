@@ -3581,9 +3581,16 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         return recordings.uitestSweepList { select(.today); select(.lectures) }
     }
 
+    func uitestNameSpeaker(_ row: Int, _ name: String?, reset: Bool) -> String { recordings.uitestNameSpeaker(row, name, reset: reset) }
+    func uitestForgetNames() { recordings.uitestForgetNames() }
+
     func uitestSeekWord() -> Double? {
         recordings.uitestSeekWord()
     }
+
+    func uitestCorrect(_ words: String, menu line: String? = nil) -> [String]? { recordings.uitestCorrect(words, menu: line) }
+    func uitestRetype(_ old: String, _ new: String) -> Bool { recordings.uitestRetype(old, new) }
+    func uitestEditorFits() -> Bool? { recordings.uitestEditorFits() }
 
     func uitestPlayerTime() -> Double {
         recordings.uitestPlayerTime()

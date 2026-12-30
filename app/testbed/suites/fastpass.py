@@ -185,7 +185,7 @@ def two_speakers(box: Box):
 - Length: 00:02  ·  Transcribed NOW
 - Fast draft (Parakeet v2); the accurate pass is off, so this is the transcript
 - Left out: 1 words from other speakers that were not questions (kept in the JSON as `all_turns`)
-- Speakers (2) — find/replace “Speaker N” to add names:
+- Speakers (2) — click a name in Lectern to change it:
   - **Speaker 1** (00:05 talking) — first said: “Welcome back. Any questions?”
   - **Speaker 2** (00:01 talking) — first said: “Is it graded?”
 

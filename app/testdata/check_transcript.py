@@ -341,6 +341,33 @@ def run_checks(t, root: Path, choice: Path) -> list[str]:
     check("draft-only has no class or start", (only["class"], only["started_at"], only["kind"]),
           (None, None, "unsorted"))
 
+    # A speaker who got a name in the app, and one whose name finds two people in one voice in the next version.
+    two = [t.Turn("Speaker 1", 0.0, 8.0, "We take the limit."), t.Turn("Speaker 2", 8.0, 16.0, "Of which one?")]
+    quiet(t.write_outputs, "named", Path("named.m4a"), two, 16.0, t.TRANSCRIPTS, engine="parakeet")
+    named = t.TRANSCRIPTS / "named.json"
+    first = json.loads(named.read_text())["turns"][0]
+    quiet(t.edit_lecture, named, {"do": "name", "turn": 0, "seen": first, "name": "Alex"})
+    was = take("a named speaker", named)
+    check("the name and Lectern's own label", [(x["speaker"], x.get("label")) for x in was["turns"]], [("Alex", "Speaker 1"), ("Speaker 2", None)])
+    quiet(t.write_outputs, "named", Path("named.m4a"), [t.Turn("Speaker 1", 0.0, 16.0, "We take the limit. Of which one?")], 16.0,
+          t.TRANSCRIPTS, engine="parakeet", was=was)
+    check("a name that fits nobody", [e["name"] for e in take("a name that waits", named).get("unplaced_edits", [])], ["Alex"])
+
+    # A corrected paragraph, and a correction that finds no place in the next version.
+    unsure = turn("Speaker 1", 0.0, "Then we take the lopital rule here.")
+    unsure.text, unsure.kept_draft, unsure.words[0].guessed = f"[unclear] {unsure.text}", True, True
+    quiet(t.write_outputs, "fixed", Path("fixed.m4a"), [unsure], 4.0, t.TRANSCRIPTS, engine="parakeet")
+    fixed = t.TRANSCRIPTS / "fixed.json"
+    first = json.loads(fixed.read_text())["turns"][0]
+    quiet(t.edit_lecture, fixed, {"do": "text", "turn": 0, "seen": first, "text": "Then we take L'Hôpital's rule here."})
+    was = take("a corrected paragraph", fixed)
+    check("the paragraph and what Lectern heard", [(x["text"], x["was"]["text"]) for x in was["turns"]],
+          [("Then we take L'Hôpital's rule here.", "[unclear] Then we take the lopital rule here.")])
+    quiet(t.write_outputs, "fixed", Path("fixed.m4a"), [turn("Speaker 1", 0.0, "Nobody said any such thing at all.")], 4.0, t.TRANSCRIPTS,
+          engine="parakeet", was=was)
+    check("a correction without a place", [e["text"] for e in take("a correction that waits", fixed).get("unplaced_edits", [])],
+          ["Then we take L'Hôpital's rule here."])
+
     # 5. A rewrite, a rename, and a status stamp all set the current schema_version.
     def rename(path: Path, stem: str) -> None:
         path.write_text(json.dumps(t.renamed(json.loads(path.read_text()), path.parent, stem)))
