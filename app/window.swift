@@ -296,7 +296,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         w.onDrop = { [weak self] url in self?.onFile(url) }
         settingsMade = w
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w.window, queue: .main) { [weak self] _ in
-            guard let self, !self.window.isVisible, !self.window.isMiniaturized else { return }
+            guard let self, !self.window.isVisible, !self.window.isMiniaturized, self.handOverWindow?.window.isVisible != true else { return }
             self.timer?.invalidate(); self.timer = nil
         }
         watchSight(of: w.window)
@@ -318,6 +318,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     var onWindowClosed: () -> Void = {}
     var onWindowShown: () -> Void = {}
     private var recordItem: NSMenuToolbarItem?
+    private var handOverItem: NSToolbarItem?
     private var searchItem: NSSearchToolbarItem?
     private var recordShown: String?
     /// First day of the week Schedule shows. Nil means this one.
@@ -414,6 +415,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private static let delays = [0, 2, 5, 10, 15]
     private static let recordID = NSToolbarItem.Identifier("record")
     private static let searchID = NSToolbarItem.Identifier("search")
+    private static let handOverID = NSToolbarItem.Identifier("handOver")
 
     /// What only the app knows: the recording in progress, its last message, the next class.
     var live: () -> (recording: String, message: String, next: String) = { ("", "", "") }
@@ -523,6 +525,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         window.toolbar = toolbar
 
         recordings.onRecord = { [weak self] in self?.recordHere() }
+        recordings.onHandOver = { [weak self] lecture in self?.handOver(only: lecture) }
         let holder = WindowDrop()
         holder.onDrop = { [weak self] url in self?.onFile(url) }
         detail.view = holder
@@ -769,6 +772,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         item("Record \(cls)", #selector(recordNamed(_:)), cls, in: menu).isEnabled = !recording
         menu.autoenablesItems = false
         _ = item("Word List", #selector(openWords(_:)), cls, in: menu)
+        if lastStatus.lectures.contains(where: { $0.cls == cls }) { _ = item("Hand Over Lectures…", #selector(handOverClass(_:)), cls, in: menu) }
         menu.addItem(.separator())
         let colours = NSMenu()
         for (i, colour) in ClassColours.palette.enumerated() {
@@ -796,6 +800,23 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         iconHolder.submenu = icons
         menu.addItem(iconHolder)
     }
+
+    /// Transcripts of a class in a file for a study tool (hand_over.swift): of this class, or of the one that is open.
+    private var handOverWindow: HandOverWindow?
+    func handOver(_ cls: String? = nil, only: PipelineStatus.Lecture? = nil) {
+        let made = handOverWindow ?? HandOverWindow()
+        if handOverWindow == nil {
+            handOverWindow = made
+            watchSight(of: made.window)
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: made.window, queue: .main) { [weak self] _ in
+                guard let self, !self.window.isVisible, !self.window.isMiniaturized, self.settingsMade?.window.isVisible != true else { return }
+                self.timer?.invalidate(); self.timer = nil
+            }
+        }
+        made.show(lastStatus.lectures.isEmpty ? readPipelineStatus() : lastStatus, cls: cls ?? recordings.classFilter ?? recordings.openClass, only: only)
+    }
+    @objc private func handOverClass(_ sender: NSMenuItem) { handOver(sender.representedObject as? String) }
+    @objc private func handOverClicked() { handOver() }
 
     @objc private func recordNamed(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
@@ -851,7 +872,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         markSidebar()
         syncTitle()
         // Today has the button on the page itself, larger and with the class it is for.
-        if #available(macOS 15, *) { recordItem?.isHidden = page == .today }
+        if #available(macOS 15, *) {
+            recordItem?.isHidden = page == .today
+            handOverItem?.isHidden = page != .lectures
+        }
     }
 
     /// The lectures of one class, or all of them.
@@ -881,7 +905,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     // MARK: toolbar
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, Self.searchID, Self.recordID]
+        [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, Self.handOverID, Self.searchID, Self.recordID]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -899,6 +923,18 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
             item.preferredWidthForSearchField = 220
             item.searchField.widthAnchor.constraint(lessThanOrEqualToConstant: 240).isActive = true
             searchItem = item
+            return item
+        case Self.handOverID:
+            let item = NSToolbarItem(itemIdentifier: id)
+            item.label = "Hand Over Lectures"
+            item.toolTip = "Hand over lectures to a study tool"
+            item.image = NSImage(systemSymbolName: "square.and.arrow.up.on.square", accessibilityDescription: item.label)
+            item.isBordered = true
+            item.target = self
+            item.action = #selector(handOverClicked)
+            item.visibilityPriority = .low
+            handOverItem = item
+            if #available(macOS 15, *) { item.isHidden = current != .lectures }
             return item
         case Self.recordID:
             let item = NSMenuToolbarItem(itemIdentifier: id)
@@ -3217,6 +3253,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         }
         fillVisiblePage()
         syncTitle()
+        handOverWindow?.reload(s)
         if let settingsMade, settingsMade.window.isVisible { fillPage(settingsMade.current) }
     }
 
@@ -3315,7 +3352,7 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private var canBeSeen: Bool {
         if stayingOutOfTheWay, let forced = env["LECTERN_TEST_COVERED"], !forced.isEmpty,
            forced == "1" || (try? String(contentsOfFile: forced, encoding: .utf8))?.hasPrefix("covered") == true { return false }
-        return [window, settingsMade?.window].compactMap { $0 }.contains { $0.isVisible && (stayingOutOfTheWay || $0.occlusionState.contains(.visible)) }
+        return [window, settingsMade?.window, handOverWindow?.window].compactMap { $0 }.contains { $0.isVisible && (stayingOutOfTheWay || $0.occlusionState.contains(.visible)) }
     }
     /// What the timers owe, once a window can be seen: at their tick, or as soon as one is back.
     private func catchUp() {
@@ -3326,8 +3363,10 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
     private func watchSight(of window: NSWindow) {
         NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in self?.catchUp() }
     }
-    /// Settings is up and the main window is not.
-    var onlySettingsShown: Bool { settingsMade?.window.isVisible == true && !window.isVisible }
+    /// Settings or Hand Over Lectures is up and the main window is not.
+    var onlySettingsShown: Bool { otherShown && !window.isVisible }
+    /// Settings or Hand Over Lectures is up. Both show what the refresh reads.
+    private var otherShown: Bool { settingsMade?.window.isVisible == true || handOverWindow?.window.isVisible == true }
 
     func show(_ page: Page? = nil) {
         if let page, page.inSettings { showSettings(page); return }
@@ -3350,14 +3389,14 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
 
     /// Rebuild after something the app did, such as an accurate pass starting or finishing.
     func noteChange() {
-        guard window.isVisible || settingsMade?.window.isVisible == true else { return }
+        guard window.isVisible || otherShown else { return }
         refresh()
     }
 
     func windowWillClose(_: Notification) {
         today.console.stopMeter()
         recordings.pause()
-        if settingsMade?.window.isVisible != true { timer?.invalidate(); timer = nil }
+        if !otherShown { timer?.invalidate(); timer = nil }
         liveTimer?.invalidate(); liveTimer = nil
         hideDraftToast()
         onWindowClosed()
@@ -3510,6 +3549,20 @@ final class StatusWindow: NSObject, NSWindowDelegate, NSToolbarDelegate, NSTable
         guard line >= 0 else { return nil }
         if pick { lines.performActionForItem(at: line) }
         return submenu()?.items.filter { $0.state == .on }.map(\.title).joined(separator: ", ")
+    }
+
+    /// The ways to Hand Over Lectures: the right-click menu of a class, that of a lecture (by its row), or the toolbar.
+    func uitestHandOver(_ from: String) -> Bool {
+        let menu = NSMenu()
+        if from == "toolbar" {
+            guard let item = handOverItem, let action = item.action else { return false }
+            return NSApp.sendAction(action, to: item.target, from: item)
+        }
+        if let row = Int(from) { recordings.uitestRowMenu(row, menu) } else { fillClassMenu(menu, from) }
+        let line = menu.indexOfItem(withTitle: "Hand Over Lectures…")
+        guard line >= 0 else { return false }
+        menu.performActionForItem(at: line)
+        return true
     }
 
     /// Self-test: the Lectures page's Copy, drag and Share, and the Draft/Final badges (RecordingBrowser.selftestActions).

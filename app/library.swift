@@ -877,6 +877,21 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
         lecture(atRow: row).flatMap(dragFile).map { $0 as NSURL }
     }
 
+    /// Hand Over Lectures…, with this one ticked.
+    var onHandOver: (PipelineStatus.Lecture) -> Void = { _ in }
+    /// The class of the lecture that is open.
+    var openClass: String? { selectedLecture?.cls }
+    @objc private func handOverClickedRow() {
+        if let x = lecture(atRow: menuRow) { onHandOver(x) }
+    }
+    /// The row the right-click menu is for. A test has no mouse and names it.
+    private var uitestRow: Int?
+    private var menuRow: Int { uitestRow ?? table.clickedRow }
+    func uitestRowMenu(_ index: Int, _ menu: NSMenu) {
+        uitestRow = shown.indices.contains(index) ? tableRow(index) : -1
+        menuNeedsUpdate(menu)
+    }
+
     private func dragFile(_ lecture: PipelineStatus.Lecture) -> URL? {
         [lecture.transcript, lecture.json].first { FileManager.default.fileExists(atPath: $0.path) }
     }
@@ -1046,8 +1061,8 @@ final class RecordingBrowser: NSView, NSTableViewDataSource, NSTableViewDelegate
     /// Right-click a lecture.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        guard lecture(atRow: table.clickedRow) != nil else { return }
-        for (title, action) in [("Copy Transcript", #selector(copyClickedRow)), ("Show in Finder", #selector(revealClickedRow))] {
+        guard lecture(atRow: menuRow) != nil else { return }
+        for (title, action) in [("Copy Transcript", #selector(copyClickedRow)), ("Hand Over Lectures…", #selector(handOverClickedRow)), ("Show in Finder", #selector(revealClickedRow))] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
             menu.addItem(item)

@@ -354,6 +354,18 @@ item stays **Record**, **Record system audio**, **Record for class**, **One-off 
   transcript's `.md` file into Finder, an editor or a chat; a recording with no `.md` drags
   its JSON.
 
+  **Hand Over Lectures…** puts several lectures of a class into one `.txt` for Gemini Notebook,
+  ChatGPT or Claude. It is in the right-click menu of a class and of a lecture, in the
+  **Lecture** menu, and beside the search field on the lecture pages. Pick the class, the dates
+  and the lectures, then drag the file out, or use **Save…** or **Share…**. Each lecture starts
+  with its class, date and title, and keeps its times, marks and slide markers. Drafts are
+  marked. Recordings without a transcript, and lectures of these dates that you didn't pick,
+  are listed at the top. **One file per lecture** makes one `.txt` for each. A file that would
+  come near the 500,000 words Gemini Notebook takes is split between two lectures. The
+  transcripts themselves are not changed. These tools run in the cloud, and some courses
+  forbid uploading; a note says so before the first file. Lectern itself sends nothing. The
+  steps for each tool are in [the guide](https://julian-schwabecher.github.io/lectern/guide/study-tools.html).
+
 Drop audio or video anywhere on the window to put it in the Inbox, or choose it with **File →
 Add Recording or Timetable…** (⌘O); a photo, PDF, or calendar file is read as a timetable.
 Attach lecture slides with **Add slides…**, not by dropping a PDF. The Transcripts and Inbox

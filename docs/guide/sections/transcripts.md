@@ -182,6 +182,8 @@ To use a transcript in another app:
 - **Share** (the arrow icon) hands the `.md` file to the share menu (Mail, Messages, AirDrop, Notes, and so on).
 - Dragging a row out of the list drops the transcript's `.md` file into Finder, an editor, or a chat. A recording with no `.md` drags its JSON.
 
+To hand several lectures of a class to Gemini Notebook, ChatGPT or Claude at once, see [Study tools](study-tools.html).
+
 Copying a selection in the transcript writes the speaker and timestamp with the text, as `**Instructor** [00:00]: …`.
 
 You also get `.srt` subtitles. The `.srt` is shorter than the Markdown: one sentence or clause per cue, at most 7 seconds. A mark is a cue of its own, in time order with the speech.

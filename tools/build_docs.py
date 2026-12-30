@@ -93,6 +93,13 @@ PAGES = [
         "blurb": "Read, search, copy, and find the files Lectern writes for each lecture.",
     },
     {
+        "slug": "study-tools",
+        "title": "Study tools",
+        "group": "Use",
+        "kind": "How-to",
+        "blurb": "Hand a class's lectures to Gemini Notebook, ChatGPT, or Claude in one file.",
+    },
+    {
         "slug": "pipeline",
         "title": "How transcription works",
         "group": "Understand",

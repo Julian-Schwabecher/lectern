@@ -5245,6 +5245,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .separator(),
             item("Copy Transcript", #selector(copyLecture), "c", [.command, .shift], target: self),
             item("Correct Paragraph…", #selector(correctParagraph), "e", target: self),
+            item("Hand Over Lectures…", #selector(handOverLectures), target: self),
         ])
         let window = [item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
                       item("Zoom", #selector(NSWindow.performZoom(_:))),
@@ -5293,6 +5294,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func previousMark() { reader?.jumpMark(-1) }
     @objc private func copyLecture() { reader?.copyShown() }
     @objc private func correctParagraph() { reader?.correctParagraph() }
+    @objc private func handOverLectures() { statusWindow().show(); statusWindow().handOver() }
     @objc private func recordFromMenu() { if !isRecording { startAutomatic(system: false) } }
     /// Global shortcut: start a microphone recording, or stop and save if one is already running.
     private func recordFromHotKey() {
@@ -5338,6 +5340,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menuItem.title = reader?.showingNotes == true ? "Copy Notes" : "Copy Transcript"
             return reader != nil
         case #selector(correctParagraph): return reader?.canCorrect ?? false
+        case #selector(handOverLectures): return statusWindowCache.map { !$0.lastStatus.lectures.isEmpty } ?? true
         case #selector(toggleContents):
             return reader?.hasContents ?? false
         case #selector(playLecture):

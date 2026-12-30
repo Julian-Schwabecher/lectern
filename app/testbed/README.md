@@ -25,6 +25,7 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `lectures` | Which class a recording's name leads to, and what a search on Lectures finds. |
 | `ui` | Every page of the window and of Settings: what it says, its layout at three sizes, in light and in dark. |
 | `windows` | What the controls do: models, cloud clients, naming, the menu, the schedule, Set up…, Factory reset, the link to the iPhone and iPad, the reminder, and files that change while the window is open. |
+| `handover` | Hand Over Lectures: what is in the file for a study tool, what it says is missing, names, sizes and dates, the note before the first one, and that the transcripts stay as they are. |
 | `flow` | A real lecture clip played into the recorder, from Record to the saved file. |
 | `jobs` | Activity, Today and the draft card during a real run, and the Missed calendar. |
 | `feedback` | What Report a problem… hands to the browser: the version, macOS and the Mac, and nothing about a lecture or a person. |
@@ -116,11 +117,12 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `drop Calculus · No recording = /path` | Drops a file on the area whose text has all these words. |
 | `switch Row title = off`, `switched Row title = off` | Sets a switch, or checks it. |
 | `choose Quality = Standard (96 kbps)`, `chosen …` | Picks from a menu, or checks what is picked. |
-| `type Canvas URL = https://…`, `type End of classes = 2026-12-18` | Fills in a field, or the date beside a checkbox. |
+| `type Canvas URL = https://…`, `type End of classes = 2026-12-18` | Fills in a field, or a date by its name or the checkbox beside it. |
 | `answer Reset`, `dialog text` | Names the button that closes the next dialog (it is cancelled otherwise), or checks what the dialog of the step before said. |
 | `fill Time = 14:00` | What the field or menu with this name gets in the next dialog, before its button is pressed. |
 | `sees text`, `refute text`, `until 5 text` | The page, sheet or window in front says this, or will within 5 seconds; `refute`: no window does. The sidebar does not count: it says the same beside every page. |
 | `open-window` | Opens the window as a click on the Dock icon does, still out of sight. It then keeps itself up to date and shows the draft card. With `LECTERN_TEST_COVERED=1`, or a file that says `covered`, it lies behind another window: the timers wait until the file says something else. |
+| `close-main` | The red button of the main window, with other windows still open. |
 | `timetable` | Reads the classes that were kept, which a test copy otherwise leaves alone. |
 | `refresh` | What the window does every 15 seconds while it is open. |
 | `remind`, `remind Record` | Asks about the class that is on, if it is time to, and presses a button of the banner. |
@@ -131,6 +133,8 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `class-choose Calculus = Icon > Atom`, `class-chosen …` | Picks from the menu a right click on a class opens, or checks which line has the tick. |
 | `search text`, `find text` | Searches on Lectures, or in the toolbar from whatever page is up. |
 | `start-search text`, `finish-search` | Searches on Lectures without waiting for the lectures to be read, and waits for that. What is between them sees the list of that moment. |
+| `hand-over Calculus`, `hand-over 0`, `hand-over toolbar` | Hand Over Lectures… from the menu of a class, of a lecture in the list, or from the toolbar. |
+| `drag-out /path` | Copies into this folder what a drag of the file in that window would give. |
 | `open-lecture 0`, `seek-word` | Opens a lecture, and clicks one of its words. |
 | `name-speaker 1 = Alex`, `name-speaker 1 = (own)`, `name-speaker 1` | Clicks the name above that turn and gives it another one, Lectern's own label again, or leaves the small window open. `refused-speaker 1 = Mark` wants it to be refused. `forget-names` clicks Dismiss. |
 | `correct the fury`, `correct the fury = Put Back What Lectern Heard` | Presses the pencil of the paragraph that says this, or picks a line of the menu a right click on it opens. |
