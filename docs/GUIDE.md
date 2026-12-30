@@ -68,7 +68,7 @@ Lectern downloads them in the background after the first launch's two questions.
 token needed.
 
 **Mac only, for now.** Lectern is built around one MacBook that records and transcribes.
-iPhone and iPad aren't supported at the moment: see
+A [test version for Windows](https://julian-schwabecher.github.io/lectern/guide/windows.html) is being made. iPhone and iPad aren't supported at the moment: see
 [Not supported for now](#not-supported-for-now-iphone-and-ipad).
 
 ## Install (once, on the Mac)
