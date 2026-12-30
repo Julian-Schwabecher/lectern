@@ -995,6 +995,7 @@ fields:
 | `acoustics` | Peak, loudness, clipping, and rumble of the recording, as a 16 kHz WAV. Omitted when the measurement failed |
 | `marks` | Marks made while recording. Omitted when there were none |
 | `capture` | How the recording was made: mode, input, bitrate, volume, silent spans. Omitted when the recorder wrote no sidecar |
+| `origin` | Which recording from your iPhone or iPad this is. It stays through the accurate pass, renames and redos. Omitted for any other recording |
 | `deck` | File names of the PDF or PowerPoint decks attached to this recording. Omitted when none were attached |
 | `slides` | Slide markers, when an attached deck matched. Course PDFs are matched only on the accurate pass. Omitted when there are none |
 
@@ -1027,6 +1028,13 @@ Each mark:
 | `bitrate` | AAC bitrate of the Inbox file, in bits per second |
 | `volume` | Input volume from 0 to 1 when the microphone has a volume control. `null` otherwise |
 | `silent_spans` | Stretches quieter than the silence threshold, each with `start` and `end` in seconds |
+
+`origin`:
+
+| Field | Meaning |
+|---|---|
+| `id` | The recording's UUID on the iPhone or iPad. Not the `id` of the transcript |
+| `attempt` | `1`, and one more each time the recording was sent again |
 
 Each turn:
 
@@ -1216,8 +1224,8 @@ if the draft had none. `slides` appears only when markers were found.
 `chapters` appears when the accurate pass cut a break. `marks` appears when
 a mark was made while recording. `capture` appears when the recorder wrote
 how the file was made. `deck` appears when a PDF or PowerPoint deck was
-attached to the recording. `alternate_of` appears only on the second
-recording of a lecture.
+attached to the recording. `origin` appears on a recording from your iPhone
+or iPad. `alternate_of` appears only on the second recording of a lecture.
 
 Other tools should read `status` and `ready` rather than infer them from
 `engine` or from a `.fast.json` beside the file. `asr_model` is the draft

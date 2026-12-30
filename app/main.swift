@@ -1172,6 +1172,9 @@ private func failedNotes() -> [String: Any] {
         .flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
 }
 
+/// What the transcriber noted about one recording in Failed, for phone_inbox.swift. Empty when it noted nothing.
+func phoneFailedReason(_ name: String) -> String { (failedNotes()[name] as? [String: Any])?["reason"] as? String ?? "" }
+
 /// What is in Failed: recordings, and imports of a transcript without sound, which left what Lectern noted for them.
 func failedRecordings() -> [PipelineStatus.Failed] {
     let dir = meetingsDir.appendingPathComponent("Failed")
@@ -1282,6 +1285,10 @@ func takeAlong(from old: URL, to new: URL) -> Int? {
         try? fm.createDirectory(at: into, withIntermediateDirectories: true)
         try? fm.copyItem(at: old.appendingPathComponent("Vocab/\(name).txt"), to: into.appendingPathComponent("\(name).txt"))
     }
+    /// Which recording of the iPhone or iPad one is stands in one file for its name, whatever its ending: two can't have it.
+    func hasOrigin(_ recording: URL, in dir: URL) -> Bool {
+        fm.fileExists(atPath: dir.appendingPathComponent(recording.deletingPathExtension().lastPathComponent + FolderShelf.origin).path)
+    }
     func empty(_ from: URL, into: URL) {
         let here = visibleFiles(from) ?? [], audio = here.filter(isAudio)
         let texts = here.filter { companions.contains($0.pathExtension.lowercased()) && !isFolder($0) }
@@ -1289,7 +1296,7 @@ func takeAlong(from old: URL, to new: URL) -> Int? {
         if audio.isEmpty && imports.isEmpty { return }
         try? fm.createDirectory(at: into, withIntermediateDirectories: true)
         // Where the name is taken, the recording stays, with what is named after it.
-        let stays = audio.filter { fm.fileExists(atPath: into.appendingPathComponent($0.lastPathComponent).path) }
+        let stays = audio.filter { fm.fileExists(atPath: into.appendingPathComponent($0.lastPathComponent).path) || hasOrigin($0, in: from) && hasOrigin($0, in: into) }
         func named(after list: [URL], _ file: URL) -> Bool {
             list.contains { file.lastPathComponent.hasPrefix($0.deletingPathExtension().lastPathComponent + ".") }
         }
@@ -1308,6 +1315,22 @@ func takeAlong(from old: URL, to new: URL) -> Int? {
     takeWordLists(from: old, to: new)
     let from = old.appendingPathComponent("Inbox"), into = new.appendingPathComponent("Inbox"), failed = old.appendingPathComponent("Failed")
     if !diskIsConnected(old) { return nil }
+    // After Try again a recording is in the Inbox and its marks, class and origin are still in Failed. The run that would have fetched
+    // them looks in the new folder.
+    let retried = (visibleFiles(from) ?? []) + (visibleFiles(from) ?? []).filter(isFolder).flatMap { visibleFiles($0) ?? [] }
+    let waiting = Set(retried.filter(isAudio).map { $0.deletingPathExtension().lastPathComponent })
+    let failedHere = visibleFiles(failed) ?? [], stillFailed = Set(failedHere.filter(isAudio).map { $0.deletingPathExtension().lastPathComponent })
+    let theirs = failedHere.filter { file in
+        guard let end = [".marks.json", ".slot.json", ".capture.json", ".slides.json", ".slides", FolderShelf.origin].first(where: file.lastPathComponent.hasSuffix) else { return false }
+        let stem = String(file.lastPathComponent.dropLast(end.count))
+        return waiting.contains(stem) && !stillFailed.contains(stem)
+    }
+    if !theirs.isEmpty {   // before the recordings, which can be taken as soon as they are there
+        let into = new.appendingPathComponent("Failed")
+        try? fm.createDirectory(at: into, withIntermediateDirectories: true)
+        for file in theirs { move(file, into) }
+    }
+    makePhoneShelf(root: old).tidy(keeping: [])   // what was still on its way comes again, to the new folder
     func events() -> [URL] { (visibleFiles(from) ?? []).filter(isFolder) }
     empty(from, into: into)
     for event in events() { empty(event, into: into.appendingPathComponent(event.lastPathComponent)) }

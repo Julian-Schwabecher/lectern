@@ -38,6 +38,7 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `awake` | This Mac stays awake while a pass works at night, and only then: at its end, after a crash, on battery and in the morning macOS itself is asked what is still held. |
 | `pipeline` | The self-tests of the pipeline's own modules. |
 | `tools` | Models and downloads, cloud clients, imports from other apps, naming schemes, maths, slides. |
+| `phone_inbox` | A recording from your iPhone or iPad in the recordings folder: its way into the Inbox with any name and any fault, and what the app says has become of it while the pipeline drafts it, finishes it, renames it, fails on it or does it again. |
 | `imports` | Transcripts as Zoom, Teams, Otter and other apps write them: the words, names and times read from each, which recording each belongs to, and what happens to one that fails. |
 | `phone_link` | The link to the iPhone and iPad, against an iCloud in a folder: a pass cut off at each of its steps, a network that goes away, two Macs, another account, a deleted zone. Afterwards the audio is in the Inbox once, and was somewhere all the time. |
 | `updates` | That the pipeline writes nothing into the app, so its signature stays valid. |
