@@ -1166,6 +1166,26 @@ check "transfer ui: a Zoom VTT export is recognised" \
   "$([[ "$ZU" == *'Zoom'* ]] && print yes || print no) $([[ "$ZU" == *'audio_only.m4a'* ]] && print yes || print no) $([[ "$ZU" == *'.vtt'* ]] && print yes || print no)" \
   "yes yes yes"
 
+# The link to the iPhone and iPad: what Integrations says in each of its states. Nothing here reaches iCloud.
+"$BIN" --selftest-phone-card "$OUT/phone" "${SET[@]}"
+phone() { page_text "$OUT/phone/$1.txt" Integrations | sed -n '/^iPhone and iPad$/,/^Canvas$/p'; }
+pgot() { [[ "$(phone "$1")" == *"$2"* ]] && print yes || print no }
+check "phone link: a build that can't have it says why, and offers nothing else" \
+  "$(pgot unavailable "This copy of Lectern can't use the link.") $(pgot unavailable 'Check now') $(pgot unavailable 'Off until')" "yes no no"
+check "phone link: off, it says what turning it on does" \
+  "$(pgot off 'through your private iCloud and wait there until this Mac has them') $(pgot off 'asks iCloud nothing') $(pgot off 'Check now')" "yes yes no"
+check "phone link: it says so when it turned itself off" \
+  "$(pgot turned-itself-off 'Another Apple Account is signed in, so the link was turned off.') $(pgot turned-itself-off 'Check now')" "yes no"
+check "phone link: starting, iCloud has not answered yet" "$(pgot starting 'iCloud has not answered yet.') $(pgot starting 'last answered')" "yes no"
+check "phone link: on, it says when iCloud answered and what turning it off does" \
+  "$(pgot working 'iCloud last answered 5 min ago.') $(pgot working 'Check now') $(pgot working 'Waiting in iCloud') $(pgot working 'Turning this off removes this Mac from your iCloud.')" "yes yes no yes"
+check "phone link: what is on its way, and how many wait" \
+  "$(pgot arriving 'On its way to this Mac') $(pgot arriving '2026-11-04 14.10 Calculus.m4a') $(pgot arriving '3 recordings')" "yes yes yes"
+check "phone link: trouble says what is wrong and when iCloud answered last" \
+  "$(pgot trouble 'The link does not work now') $(pgot trouble 'This Mac is offline. iCloud last answered 2 h ago.') $(pgot trouble '1 recording') $(pgot trouble 'Check now')" "yes yes yes yes"
+check "phone link: Factory reset says that it goes too, when it is on" \
+  "$(sed -n 1p "$OUT/phone/reset.txt" | grep -c 'this Mac is removed from your iCloud') $(sed -n 2p "$OUT/phone/reset.txt" | grep -c 'iPhone')" "1 0"
+
 # Live draft cache and the ready marker that skips the Inbox settle wait.
 check "live draft: ready marker and cache reuse" \
   "$(MEETINGS_DIR="$OUT/meetings" /usr/bin/python3 "$HERE/../transcribe_meetings.py" --selftest-live)" "OK"

@@ -24,7 +24,7 @@ It needs macOS 15 or later (for `/usr/bin/jq`), the Command Line Tools and `ffmp
 | `parser` | Every timetable in `app/testdata/parser-db`: calendars, PDFs, pasted text and photos, and more than 1,200 small lists with what a person reads in them. |
 | `lectures` | Which class a recording's name leads to, and what a search on Lectures finds. |
 | `ui` | Every page of the window and of Settings: what it says, its layout at three sizes, in light and in dark. |
-| `windows` | What the controls do: models, cloud clients, naming, the menu, the schedule, Set up…, Factory reset, the reminder, and files that change while the window is open. |
+| `windows` | What the controls do: models, cloud clients, naming, the menu, the schedule, Set up…, Factory reset, the link to the iPhone and iPad, the reminder, and files that change while the window is open. |
 | `flow` | A real lecture clip played into the recorder, from Record to the saved file. |
 | `jobs` | Activity, Today and the draft card during a real run, and the Missed calendar. |
 | `live` | The draft during a recording: every word once, a crash, the lid, a full stop. |
@@ -132,6 +132,10 @@ The self-tests in `app/selftest.sh` run in the `selftest` suite, one process for
 | `record`, `stop`, `mark deadline`, `wait 500` | A recording from the sound file in `LECTERN_FILE_MIC`. Without that file nothing is recorded: a script never gets to the microphone. |
 | `shell mv a b` | Runs a command, for what happens on the disk meanwhile. |
 | `quit-event`, `quit-event rsdn` | Quits as the Dock does, or as macOS does when the Mac shuts down (`rrst` restart, `rlgo` logout). Nothing after it runs. |
+| `phone-link working \| checked=300 \| waiting=2` | What the card about the iPhone and iPad shows: `off`, `starting`, `working`, `trouble` or `unavailable`, with `says=`, `note=` and `arriving=`. `phone-link itself` goes back to what this build says. |
+| `phone-link-asked on, check, off` | What the card has asked of the link so far. Nothing of it reaches iCloud. |
+| `phone-link-answers never` | What turning it off answers: a sentence, nothing, or never. |
+| `phone-link-started`, `phone-link-started now` | That this run did not start the link; and starts it as any other launch does. |
 | `quit-soon 500` | Quits after so many ms, also in the middle of a later step such as `stop`. |
 | `level moving`, `level still` | Whether the sound level on Today is drawing new bars. The note says how many there are, and how many are loud. |
 | `close` | The red button of the window in front, for any window but the main one. |

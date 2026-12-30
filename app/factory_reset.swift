@@ -1,6 +1,7 @@
 // Settings → Factory reset… puts Lectern's choices back to the defaults it shipped with.
 // Recordings, transcripts, word lists, downloaded models, the private runtime, and the
 // recordings folder stay. Canvas, cloud keys, and Lectern's own Google Calendar sign-in go.
+// The link to the iPhone and iPad is turned off before this, by the app: iCloud has to answer.
 import Cocoa
 
 /// The registered defaults Settings reads when a key has never been saved.
@@ -10,6 +11,31 @@ func registerLecternDefaults() {
     UserDefaults.standard.register(defaults: AudioPref.defaults)
     UserDefaults.standard.register(defaults: KeyClickPref.defaults)
     UserDefaults.standard.register(defaults: HotkeyPref.defaults)
+}
+
+/// What the dialog says before anything is reset.
+func factoryResetQuestion(phoneLinkOn: Bool) -> String {
+    ["Settings, models, naming, the menu bar, integrations, and Advanced settings go back to their defaults. Canvas, cloud keys, and Lectern's Google Calendar sign-in are forgotten.",
+     phoneLinkOn ? "The link to your iPhone and iPad is turned off, and this Mac is removed from your iCloud." : nil,
+     "Recordings, transcripts, word lists, downloaded models, and the recordings folder stay."].compactMap { $0 }.joined(separator: " ")
+}
+
+/// How long a factory reset waits for iCloud, in seconds. A test makes it shorter.
+var phoneLinkPatience = 30.0
+
+/// Turns the link off and answers once, with what could not be done or "". Without the network iCloud may never answer, and a reset
+/// can't wait for that.
+func turnPhoneLinkOff(_ done: @escaping (String) -> Void) {
+    var answered = false
+    func answer(_ problem: String) {
+        guard !answered else { return }
+        answered = true
+        done(problem)
+    }
+    phoneLinkUse.turnOff(answer)
+    DispatchQueue.main.asyncAfter(deadline: .now() + phoneLinkPatience) {
+        answer("iCloud did not answer, so this Mac can still be listed in your iCloud. The link is off all the same.")
+    }
 }
 
 /// Drop every saved preference, then put the registered defaults back.
@@ -118,6 +144,7 @@ func runFactoryResetSelftest(_ out: URL) {
     HotkeyPref.save(RecordHotKey(keyCode: 15, modifiers: [.control, .option, .command]))
     defaults.set(true, forKey: "scheduleCleared")
     defaults.set("com.apple.Safari", forKey: SystemAudioApps.lastKey)
+    defaults.set(true, forKey: PhoneLinkNames.onKey)
     ClassColours.set("Calculus", 3)
     ClassIcons.set("Calculus", "function")
 
@@ -198,6 +225,7 @@ func runFactoryResetSelftest(_ out: URL) {
     flag("menu bar mic", MenuBarPref.iconID == "mic")
     flag("hotkey none", HotkeyPref.stored == nil)
     flag("system audio last gone", SystemAudioApps.lastBundleID == nil)
+    flag("phone link off", !defaults.bool(forKey: PhoneLinkNames.onKey))
     flag("class colours gone", ClassColours.index("Calculus") == 0)
     flag("class icons gone", ClassIcons.symbol("Calculus") == nil)
     flag("schedule not cleared", !defaults.bool(forKey: "scheduleCleared"))

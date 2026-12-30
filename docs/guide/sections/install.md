@@ -44,6 +44,8 @@ cd lectern
 
 `install.sh` takes no options. It checks for the Command Line Tools, builds the transcriber into the app, and installs **Lectern.app** in `~/Applications`. A second run keeps the settings already saved.
 
+A copy you build yourself can't have the [link to your iPhone and iPad](settings.html#iphone-and-ipad): iCloud lets in only an app signed by the developer account that owns the storage. Its switch is disabled.
+
 <span id="first-launch-and-set-up"></span>
 
 ## First launch
