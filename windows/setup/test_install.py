@@ -88,9 +88,9 @@ def installed(exe: Path, log: Path) -> None:
     check("nothing is left of the unpacking", not list(SUPPORT.glob("runtime.*")))
     link = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Lectern.lnk"
     check("the Start menu has it", link.is_file())
-    code = "import ssl, sqlite3, ctypes, venv, ensurepip, numpy, sherpa_onnx, pypdf; print(sherpa_onnx.__version__, numpy.__version__)"
+    code = "import ssl, sqlite3, ctypes, venv, ensurepip, numpy, sherpa_onnx, transcribe_cpp, pypdf; print(sherpa_onnx.__version__, numpy.__version__)"
     done = run(PYTHON, "-c", code, env=BARE)
-    check("Python starts, with sherpa-onnx, numpy and pypdf", done.returncode == 0, done.stderr[-800:])
+    check("Python starts, with sherpa-onnx, transcribe.cpp, numpy and pypdf", done.returncode == 0, done.stderr[-800:])
     sound = SUPPORT / "test tone é.m4a"
     done = run(RUNTIME / "bin/ffmpeg.exe", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=2", "-c:a", "aac", sound, env=BARE)
     check("ffmpeg writes AAC", done.returncode == 0, done.stderr[-800:])

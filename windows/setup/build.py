@@ -48,6 +48,13 @@ PINS = {
     "sherpa_onnx_core.whl": (PYPI + "17/1c/c257f40d17c228c627961f7d65fbb2aa4397c7393cb6779b99eeb32f9947/"
                              "sherpa_onnx_core-2.0.4-py3-none-win_amd64.whl",
                              "c4ae7a06bedc35b52f1278c2dbddd5d33758ae0573a11357bcf87577c8502574"),
+    # Cohere Transcribe on the processor. The same two are in windows/engine/speech.txt.
+    "transcribe_cpp.whl": (PYPI + "a0/92/2350316ca99dde116d9e596161ad06df46899e982db027a5da379b22cb34/"
+                           "transcribe_cpp-0.6.0-py3-none-any.whl",
+                           "332a5bd73a62b6d63d6b2f06e4b52d9b3c2322de3674ba34609e75947cfae6b1"),
+    "transcribe_cpp_native.whl": (PYPI + "c1/f5/ec28c26e2b922bf108620beff7526b222820f6ed9608ab3216de38f7cb8f/"
+                                  "transcribe_cpp_native-0.6.0-py3-none-win_amd64.whl",
+                                  "962831b15077339d2b2fbf3a70d8ade163e67941577f5ffbee3797e5a7d20d4f"),
     # sherpa-onnx takes sound as numpy arrays, and does not name numpy among what it needs.
     "numpy.whl": (PYPI + "3c/a1/accf6d4f0c80c5d9ba9735d6b1550e444180599f34dec69ca01360f717ad/"
                   "numpy-2.5.3-cp312-cp312-win_amd64.whl",
@@ -65,6 +72,24 @@ PINS = {
     "onnxruntime-ThirdPartyNotices.txt": (
         "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.28.2/ThirdPartyNotices.txt", "0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2"),
 }
+# CC BY 4.0 asks for the name, the licence, a link to both and what was changed. The engine downloads these; none is in the installer.
+MODEL_CREDITS = """The speech models that Lectern downloads, none of which is in this folder:
+
+Parakeet Ultra by Moondream (https://huggingface.co/moondream/parakeet-ultra), made from Parakeet TDT 0.6B v3 by NVIDIA
+(https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3). Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
+Changed: converted to ONNX with 8-bit weights by the sherpa-onnx project.
+
+Parakeet TDT 0.6B v2 by NVIDIA (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2). Licence: CC BY 4.0,
+https://creativecommons.org/licenses/by/4.0/. Changed: converted to GGUF with 8-bit weights by handy-computer.
+
+WeSpeaker ResNet34-LM, trained on VoxCeleb, by the WeSpeaker project (https://github.com/wenet-e2e/wespeaker). Licence: CC BY 4.0,
+https://creativecommons.org/licenses/by/4.0/. Changed: converted to ONNX.
+
+Cohere Transcribe 2.0 and 2.0 Nano by Cohere and Cohere Labs (https://huggingface.co/CohereLabs). Licence: Apache 2.0.
+Changed: converted to GGUF with 8-bit weights by handy-computer, for PCs without an NVIDIA card.
+
+pyannote segmentation 3.0 by pyannote (https://huggingface.co/pyannote/segmentation-3.0). Licence: MIT.
+"""
 INNO = (GITHUB + "jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe",
         "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0")
 
@@ -146,7 +171,8 @@ def unzip(archive: Path, dest: Path, keep) -> None:
 
 def wheel_file(name: str) -> str | None:
     # *.data holds second copies of the DLLs for a command line nobody uses here.
-    if ".data/" in name or name.endswith((".lib", ".h", ".pdb")) or "/tests/" in name:
+    # Lectern does not use a graphics card through Vulkan, and that DLL needs one that not every Windows has.
+    if ".data/" in name or name.endswith((".lib", ".h", ".pdb", "/ggml-vulkan.dll")) or "/tests/" in name:
         return None
     return name
 
@@ -164,7 +190,7 @@ def make_runtime(dest: Path, files: dict[str, Path]) -> None:
     for cache in list(python.rglob("__pycache__")):
         shutil.rmtree(cache)
     packages = python / "Lib/site-packages"
-    for wheel in ("sherpa_onnx.whl", "sherpa_onnx_core.whl", "numpy.whl", "pypdf.whl"):
+    for wheel in ("sherpa_onnx.whl", "sherpa_onnx_core.whl", "transcribe_cpp.whl", "transcribe_cpp_native.whl", "numpy.whl", "pypdf.whl"):
         unzip(files[wheel], packages, wheel_file)
     unzip(files["msvc_runtime.whl"], python,
           lambda n: Path(n).name if ".data/data/" in n and "/Scripts/" not in n and Path(n).name in MSVC else None)
@@ -178,6 +204,8 @@ def make_licences(dest: Path, runtime: Path, files: dict[str, Path]) -> None:
     shutil.copyfile(runtime / "python/LICENSE.txt", dest / "Python.txt")
     unzip(files["ffmpeg.zip"], dest, lambda n: "ffmpeg.txt" if n.count("/") == 1 and n.endswith("LICENSE.txt") else None)
     unzip(files["sherpa_onnx.whl"], dest, lambda n: "sherpa-onnx.txt" if n.endswith("licenses/LICENSE") else None)
+    unzip(files["transcribe_cpp_native.whl"], dest,
+          lambda n: "transcribe.cpp/" + n.split("/licenses/")[1].replace("/", "-") if "/licenses/" in n else None)
     unzip(files["numpy.whl"], dest,
           lambda n: "numpy/" + n.split("/licenses/")[1].replace("/", "-") if "/licenses/" in n else None)
     unzip(files["pypdf.whl"], dest, lambda n: "pypdf.txt" if n.endswith("licenses/LICENSE") else None)
@@ -194,7 +222,8 @@ def make_licences(dest: Path, runtime: Path, files: dict[str, Path]) -> None:
         "ffmpeg and ffprobe are used under the LGPL, as separate programs with their own DLLs, which you may replace.\n"
         f"The build: {PINS['ffmpeg.zip'][0]}\n"
         "Its source: https://github.com/FFmpeg/FFmpeg at commit b19b76de55, built with\n"
-        "https://github.com/BtbN/FFmpeg-Builds at tag autobuild-2026-11-30-12-45.\n", "utf-8")
+        "https://github.com/BtbN/FFmpeg-Builds at tag autobuild-2026-11-30-12-45.\n\n"
+        + MODEL_CREDITS, "utf-8")
 
 
 def pe_imports(file: Path) -> list[str]:

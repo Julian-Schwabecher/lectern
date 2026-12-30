@@ -405,8 +405,13 @@ public sealed class Engine : IEngine, IDisposable
     const long ToolsBytes = 2_100_000_000;
 
     /// <summary>Whether this choice still needs the tools that run its model on this PC. A GPU host has its own.</summary>
-    bool LacksTools(string accurate) => accurate is not ("off" or "") && !File.Exists(_paths.VenvPython()) && File.Exists(ToolsScript)
+    bool LacksTools(string accurate) => accurate is not ("off" or "") && !OnProcessor(accurate) && !File.Exists(_paths.VenvPython()) && File.Exists(ToolsScript)
         && AgentFiles.Read(AgentFiles.Nightly(_paths))?.GetValueOrDefault("ACCURATE_HOST") is not { Length: > 0 };
+
+    /// <summary>A model that runs on the processor, in Lectern's own Python, and needs no more than its file.</summary>
+    bool OnProcessor(string accurate) =>
+        (Files.ReadObject(Path.Combine(_paths.Engine, "models.json"))?["windows"]?["accurate"] as JsonArray ?? [])
+            .OfType<JsonObject>().Any(model => Text(model, "id") == accurate && Text(model, "cpu") is not null);
 
     string ToolsScript => Path.Combine(_paths.Engine, "install_accurate.py");
 
