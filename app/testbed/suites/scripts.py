@@ -1302,7 +1302,8 @@ def release(box: Box, *, sign: str = "print c2lnbmF0dXJl", dmg: str = "", notes:
     stub(box, "build.sh", at="repo/app")
     stub(box, "dmg.sh", dmg, at="repo/app")
     stub(box, "sign_update", sign, at="repo/app/build/sparkle-2.11.0/bin")
-    return ["/bin/zsh", script]
+    stub(box, "security")
+    return ["/bin/zsh", script, "--not-notarized"]
 
 
 @case("package", "release")
@@ -1310,10 +1311,11 @@ def release_works(box: Box):
     "release.sh adds the signed zip and its notes to the feed, a notes page and the list of pages, and the zip still holds a signed app."
     command, repo, before = release(box), box.root / "repo", feed()
     pages = snapshot(repo / "docs/releases")
-    box.run([*command, "0.0.100", "99"])
+    done = box.run([*command, "0.0.100", "99"])
+    expect("will not be notarized" in done.stderr and "step backwards" in done.stderr, done.stderr)
     zipped = repo / "app/build/Lectern-0.0.100.zip"
     same([c for c in stub_calls(box) if not c.startswith("Lectern ")],
-         ["build.sh --build-only", "dmg.sh 0.0.100", f"sign_update --account lectern -p {zipped}"], "steps")
+         ["security find-generic-password -a lectern -s https://sparkle-project.org", "build.sh --build-only", "dmg.sh 0.0.100", f"sign_update --account lectern -p {zipped}"], "steps")
     *others, new = feed(repo / "docs/appcast.xml")
     same(others, before, "the releases before it")
     expect(abs(time.time() - new.pop("at").timestamp()) < 120, "its date is not now")
@@ -1373,6 +1375,221 @@ for name, spec in {
     "with-an-older-version": (("0.0.3", "99"), {}, "is not newer than"),
 }.items():
     case("package", f"release-{name}", args=spec)(release_refused)
+
+
+# What Apple's tools do to a notarized release, with files: a ticket is a file in the app or a last line of the disk image.
+# $APPLE/<id> holds what Apple says of an upload, Accepted unless a case writes something else there.
+APP_ID, DMG_ID = "11111111-aaaa-4bbb-8ccc-000000000001", "11111111-aaaa-4bbb-8ccc-000000000002"
+IDENTITY = "Developer ID Application: Test (TEST)"
+XCRUN = f"""ticket() {{ if [[ -d "$1" ]]; then [[ -f "$1/Contents/CodeResources" ]]; else [[ "$(tail -1 "$1")" == ticket ]]; fi }}
+says() {{ if [[ -f "$APPLE/$1" ]]; then cat "$APPLE/$1"; else print Accepted; fi }}
+case "$1 $2" in
+  "--find $LACKS") exit 72 ;;
+  "--find "*) print "/usr/bin/$2" ;;
+  "notarytool history") [[ "$4" == works ]] || {{ print -u2 "Error: No Keychain password item found for profile: $4"; exit 69; }} ;;
+  "notarytool submit")
+    [[ -f "$APPLE/offline" ]] && {{ print -u2 "Error: no connection"; exit 69; }}
+    id={APP_ID}; [[ "$3" == *.dmg ]] && id={DMG_ID}
+    print "Submission ID received\\n  id: $id"
+    [[ "$(says $id)" != "In Progress" ]] || {{ print -u2 "Timeout reached"; exit 1; }} ;;
+  "notarytool wait") [[ "$(says $3)" != "In Progress" ]] ;;
+  "notarytool info") print -r -- "<plist version=\\"1.0\\"><dict><key>id</key><string>$3</string><key>status</key><string>$(says $3)</string></dict></plist>" ;;
+  "notarytool log") print '{{"issues": [{{"message": "The signature does not include a secure timestamp."}}]}}' ;;
+  "stapler staple") if [[ -d "$3" ]]; then print ticket > "$3/Contents/CodeResources"; else print ticket >> "$3"; fi ;;
+  "stapler validate") ticket "$3" ;;
+esac"""
+
+
+def notarized(box: Box, **env: str) -> list:
+    """app/release.sh with app/dmg.sh and app/notarize.sh in the sandbox, a small app, and stand-ins for Apple's tools. Needs no built app."""
+    repo = box.root / "repo"
+    shutil.copytree(DOCS / "releases", repo / "docs/releases")
+    shutil.copy(DOCS / "appcast.xml", repo / "docs")
+    box.write("repo/docs/releases/0.0.100.md", "# Lectern 0.0.100\n\n- One\n")
+    script = copy_script(box, "app/release.sh")
+    for name in ("app/dmg.sh", "app/notarize.sh", "tools/build_releases.py"):
+        copy_script(box, name)
+    shutil.copy(APP / "Info.plist", repo / "app")
+    stub(box, "build.sh", """app="${0:A:h}/build/Lectern.app"
+rm -rf "$app"; mkdir -p "$app/Contents/MacOS"
+cp "${0:A:h}/Info.plist" "$app/Contents/Info.plist"
+for f in Lectern fluidaudiocli; do print 'serve failed for' > "$app/Contents/MacOS/$f"; chmod +x "$app/Contents/MacOS/$f"; done""", at="repo/app")
+    stub(box, "check-signature.sh", at="repo/app")
+    stub(box, "sign_update", 'shasum -a 256 "${@[-1]}" | cut -d " " -f 1', at="repo/app/build/sparkle-2.11.0/bin")
+    stub(box, "security", f"""[[ "$1" == find-generic-password ]] && exit ${{NO_KEY:-0}}
+print '  1) {"A" * 40} "{IDENTITY}"'
+print '  2) {"B" * 40} "Apple Development: Test (OTHER)"'
+print '     2 valid identities found'""")
+    stub(box, "xcrun", XCRUN)
+    stub(box, "codesign", 'print signed >> "${@[-1]}"')
+    stub(box, "spctl", 'print -u2 "${@[-1]}: accepted\nsource=${GATEKEEPER:-Notarized Developer ID}"')
+    stub(box, "osascript", "exit 1")
+    stub(box, "hdiutil", """case $1 in
+  create) stage="${@[$(( ${@[(i)-srcfolder]} + 1 ))]}"; (cd "$stage" && find . | sort) > "${@[-1]}" ;;
+  convert) cp "$2" "${@[$(( ${@[(i)-o]} + 1 ))]}" ;;
+esac""")
+    (box.root / "apple").mkdir()
+    box.env.update({"APPLE": str(box.root / "apple"), "LACKS": "nothing", "LECTERN_SIGN_IDENTITY": IDENTITY, "LECTERN_NOTARY_PROFILE": "works", **env})
+    return ["/bin/zsh", script]
+
+
+def steps(box: Box) -> list[str]:
+    """What was called and with which file, without the questions that change nothing."""
+    names = {"xcrun notarytool submit": "submit", "xcrun notarytool wait": "wait", "xcrun stapler staple": "staple", "codesign": "codesign",
+             "build.sh": "build", "check-signature.sh": "check-signature", "sign_update": "sign_update", "hdiutil create": "hdiutil create", "spctl": "spctl"}
+    made = []
+    for call in stub_calls(box):
+        for start, name in names.items():
+            if call.startswith(start + " "):
+                file = re.search(r"([\w.-]+\.(?:app|zip|dmg))(?= |$)(?!.*\.(?:app|zip|dmg)(?: |$))", call)
+                made.append(f"{name} {file[1]}" if file else name)
+    return made
+
+
+APP_STEPS = ["submit Lectern.zip", "staple Lectern.app"]
+DMG_STEPS = ["submit Lectern-0.0.100.dmg", "staple Lectern-0.0.100.dmg"]
+MAKE_DMG = ["hdiutil create Lectern-0.0.100.rw.dmg", "codesign Lectern-0.0.100.dmg"]
+LAST_STEPS = ["spctl Lectern.app", "spctl Lectern-0.0.100.dmg", "sign_update Lectern-0.0.100.zip"]
+
+
+def finished(box: Box) -> None:
+    """The release is whole: tickets in the zip and in both disk images, and the feed describes that zip."""
+    built = box.root / "repo/app/build"
+    zipped = built / "Lectern-0.0.100.zip"
+    with zipfile.ZipFile(zipped) as z:
+        expect("Lectern.app/Contents/CodeResources" in z.namelist(), "the app in the zip has no ticket")
+    image = (built / "Lectern-0.0.100.dmg").read_text().splitlines()
+    expect("./Lectern.app/Contents/CodeResources" in image, "the app in the disk image has no ticket")
+    same(image[-2:], ["signed", "ticket"], "the end of the disk image")
+    same((built / "Lectern.dmg").read_text().splitlines(), image, "Lectern.dmg")
+    new = feed(box.root / "repo/docs/appcast.xml")[-1]
+    same((new["version"], new["signature"], new["length"]), ("0.0.100", sha256(zipped.read_bytes()).hexdigest(), str(zipped.stat().st_size)), "the zip in the feed")
+
+
+def feed_untouched(box: Box) -> None:
+    same((box.root / "repo/docs/appcast.xml").read_bytes(), (DOCS / "appcast.xml").read_bytes(), "the feed")
+
+
+@case("package", "notarized-release")
+def notarized_release(box: Box):
+    "A release is notarized in the one order that works: the app gets its ticket before it goes in the zip and the disk image, and the zip is signed for Sparkle last."
+    box.run([*notarized(box), "0.0.100", "99"])
+    same(steps(box), ["build", "check-signature Lectern.app", *APP_STEPS, *MAKE_DMG, *DMG_STEPS, *LAST_STEPS], "steps")
+    calls = stub_calls(box)
+    expect(any(c.startswith(f"codesign --force --sign {IDENTITY} --timestamp /") for c in calls), "the disk image is not signed with the identity and a timestamp")
+    for sent in (c for c in calls if c.startswith("xcrun notarytool submit ")):
+        expect(sent.endswith(" --keychain-profile works --wait --timeout 1h"), sent)
+    finished(box)
+
+
+def release_without_credentials(box: Box, env: dict, says: str):
+    "Without what a notarized release needs, release.sh says what is missing before it builds or changes anything, and never goes on with an ad-hoc one."
+    done = box.run([*notarized(box, **env), "0.0.100", "99"], ok=False)
+    expect(says in done.stderr, done.stderr)
+    same(steps(box), [], "steps")
+    same((box.root / "repo/app/Info.plist").read_bytes(), (APP / "Info.plist").read_bytes(), "Info.plist")
+    feed_untouched(box)
+
+
+for name, spec in {
+    "no-identity": ({"LECTERN_SIGN_IDENTITY": ""}, "app/release.sh --not-notarized 0.0.100 99"),
+    "the-ad-hoc-identity": ({"LECTERN_SIGN_IDENTITY": "-"}, "LECTERN_SIGN_IDENTITY is not set"),
+    "an-identity-that-is-not-there": ({"LECTERN_SIGN_IDENTITY": "Developer ID Application: Nobody"}, "is not in the keychain"),
+    "an-identity-of-another-kind": ({"LECTERN_SIGN_IDENTITY": "Apple Development: Test"}, "is not a Developer ID Application identity"),
+    "a-name-of-two-identities": ({"LECTERN_SIGN_IDENTITY": "Test"}, "fits more than one identity"),
+    "no-profile": ({"LECTERN_NOTARY_PROFILE": ""}, "LECTERN_NOTARY_PROFILE is not set"),
+    "a-profile-that-fails": ({"LECTERN_NOTARY_PROFILE": "broken"}, "does not work"),
+    "no-notarytool": ({"LACKS": "notarytool"}, "This Mac has no notarytool"),
+    "no-stapler": ({"LACKS": "stapler"}, "This Mac has no stapler"),
+    "no-sparkle-key": ({"NO_KEY": "44"}, "The Sparkle key is not in the keychain"),
+}.items():
+    case("package", f"notarized-release-with-{name}", args=spec)(release_without_credentials)
+
+
+def release_waits(box: Box, late: str, first: list, then: list):
+    "When Apple takes too long, release.sh says how to go on, and going on neither builds nor uploads again."
+    command = notarized(box)
+    box.write(f"apple/{late}", "In Progress")
+    done = box.run([*command, "0.0.100", "99"], ok=False)
+    same(done.returncode, 75, "exit status")
+    expect(f"app/notarize.sh --submission {late} " in done.stderr and "app/release.sh --continue 0.0.100 99" in done.stderr, done.stderr)
+    same(steps(box), ["build", "check-signature Lectern.app", *first], "steps")
+    feed_untouched(box)
+    expect(not (box.root / "repo/app/build/Lectern.dmg").exists(), "there is a Lectern.dmg before it is notarized")
+    (box.root / f"apple/{late}").unlink()
+    (box.calls_dir / "stubs.log").unlink()
+    box.run([*command, "--continue", "0.0.100", "99"])
+    same(steps(box), ["check-signature Lectern.app", *then, *LAST_STEPS], "steps when it goes on")
+    finished(box)
+
+
+for name, spec in {
+    "app": (APP_ID, APP_STEPS[:1], ["wait", "staple Lectern.app", *MAKE_DMG, *DMG_STEPS]),
+    "disk-image": (DMG_ID, [*APP_STEPS, *MAKE_DMG, DMG_STEPS[0]], ["wait", DMG_STEPS[1]]),
+}.items():
+    case("package", f"notarized-release-waits-for-the-{name}", args=spec)(release_waits)
+
+
+def release_fails_halfway(box: Box, given: dict, says: str, last: str):
+    "A notarized release that is refused or stops halfway leaves the feed alone, and works from the start once the cause is gone."
+    command = notarized(box, **given.get("env", {}))
+    for name, text in given.get("apple", {}).items():
+        box.write(f"apple/{name}", text)
+    for name in given.get("stubs", ()):
+        stub(box, name, "print -u2 'not signed as it should be'; exit 1", at="repo/app")
+    done = box.run([*command, "0.0.100", "99"], ok=False)
+    expect(says in done.stderr, done.stderr)
+    same(steps(box)[-1], last, "the last step")
+    expect("sign_update Lectern-0.0.100.zip" not in steps(box), "it signed the zip for Sparkle")
+    feed_untouched(box)
+    if "Apple refused" in says:
+        expect("does not include a secure timestamp" in done.stderr, "Apple's log is not shown")
+        expect("--continue" not in done.stderr, "it offers to go on with what Apple refused")
+    for name in given.get("apple", {}):
+        (box.root / f"apple/{name}").unlink()
+    for name in given.get("stubs", ()):
+        stub(box, name, at="repo/app")
+    box.run([*command, "0.0.100", "99"], env={"GATEKEEPER": None})
+    finished(box)
+
+
+for name, spec in {
+    "refused-app": ({"apple": {APP_ID: "Invalid"}}, "Apple refused Lectern.app (Invalid)", APP_STEPS[0]),
+    "refused-disk-image": ({"apple": {DMG_ID: "Rejected"}}, "Apple refused Lectern-0.0.100.dmg (Rejected)", DMG_STEPS[0]),
+    "failed-upload": ({"apple": {"offline": ""}}, "The upload of Lectern.app failed", APP_STEPS[0]),
+    "wrong-signature": ({"stubs": ["check-signature.sh"]}, "not signed as it should be", "check-signature Lectern.app"),
+    "gatekeeper": ({"env": {"GATEKEEPER": "Developer ID"}}, "Gatekeeper does not take Lectern.app as notarized", LAST_STEPS[0]),
+}.items():
+    case("package", f"notarized-release-{name}", args=spec)(release_fails_halfway)
+
+
+@case("package", "notarized-release-continue-needs-its-app")
+def continue_needs_app(box: Box):
+    "Going on with a release that was never built, or with the app of another version, stops before anything changes."
+    command = notarized(box)
+    expect("There is nothing to continue" in box.run([*command, "--continue", "0.0.100", "99"], ok=False).stderr, "it does not say why it stops")
+    box.run(["/bin/zsh", box.root / "repo/app/build.sh"])
+    expect("There is nothing to continue" in box.run([*command, "--continue", "0.0.100", "99"], ok=False).stderr, "it does not say why it stops")
+    same(steps(box), ["build"], "steps")   # the one of this case
+    feed_untouched(box)
+
+
+@case("package", "disk-image-needs-a-stapled-app")
+def disk_image_needs_ticket(box: Box):
+    "With an identity, dmg.sh makes no disk image of an app that has no ticket."
+    notarized(box)
+    box.run(["/bin/zsh", box.root / "repo/app/build.sh"])
+    expect("has no ticket from Apple yet" in box.run(["/bin/zsh", box.root / "repo/app/dmg.sh", "0.0.100"], ok=False).stderr, "it does not say what is missing")
+    expect(not any(c.startswith("hdiutil") for c in stub_calls(box)), "it made a disk image")
+
+
+@case("package", "notarize-a-zip")
+def notarize_zip(box: Box):
+    "A zip is notarized but can't be stapled, and notarize.sh says so."
+    notarized(box)
+    zipped = box.write("repo/app/build/some.zip", "")
+    expect("can't hold a ticket" in box.run(["/bin/zsh", box.root / "repo/app/notarize.sh", zipped]).stdout, "it does not say so")
+    same(steps(box), ["submit some.zip"], "steps")
 
 
 @case("package", "disk-image-needs-the-whole-app")
