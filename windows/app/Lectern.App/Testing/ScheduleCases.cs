@@ -91,6 +91,8 @@ public static partial class UiTest
             s.Check(s.Fakes.Schedule.Times.Count == whole - 1, "Save replaces the times with what was checked");
             var added = new ScheduleDraft(Fakes.Sample.Times, review: true) { Replace = false };
             s.Check(added.Result(s.Fakes.Schedule.Times).Count == whole, "Add to them keeps no time twice");
+            s.Fakes.Schedule.Save(Fakes.Sample.Times);
+            await Stage.Settle();
             var count = s.Fakes.Schedule.Times.Count;
             await s.Press("Edit times…");
             await s.Press("Change Calculus, Monday 14:10");
