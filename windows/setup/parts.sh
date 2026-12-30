@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Which parts of Lectern for Windows this branch has, as name=yes|no for the workflow's steps. A part that is missing
 # is a notice on the run's page, not a failure.
 cd "$(dirname "$0")/../.."
