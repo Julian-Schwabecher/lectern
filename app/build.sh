@@ -111,6 +111,9 @@ for f in account_shelf.py transcribe_meetings.py edits.py import_transfer.py acc
 done
 # Speech on an Intel Mac. It is in both versions: transcribe_meetings.py names it, and is the same file in both.
 if [[ -f "$ROOT/intel_engine.py" ]]; then cp "$ROOT/intel_engine.py" "$OUT/Contents/Resources/Pipeline/"; fi
+# A file where Python would make its folder for compiled files, which would break the app's signature. The scripts turn these
+# files off, but a pass of an older Lectern that runs during an update does not, and it goes on importing from the new app.
+print "Not a folder, so that Python can't write compiled files into the app." > "$OUT/Contents/Resources/Pipeline/__pycache__"
 chmod +x "$OUT/Contents/Resources/Pipeline/watchdog.sh" "$OUT/Contents/Resources/Pipeline/install-accurate.sh" \
   "$OUT/Contents/Resources/Pipeline/install-runtime.sh" \
   "$OUT/Contents/Resources/Pipeline/transcribe_meetings.py"
