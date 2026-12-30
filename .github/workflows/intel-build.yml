@@ -110,7 +110,7 @@ jobs:
         run: |
           ditto "$APP" app/build/Lectern.app
           failed=""
-          for part in schedule feedback marks files window; do
+          for part in setup intel schedule feedback marks files window; do
             env -u LECTERN_SUPPORT app/selftest.sh $part > "$REPORTS/selftest-$part.log" 2>&1 || failed+=" $part"
             grep -E '^(ok|FAIL)' "$REPORTS/selftest-$part.log" | cut -c1-200 || true
           done

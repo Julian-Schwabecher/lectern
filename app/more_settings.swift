@@ -114,7 +114,7 @@ final class MoreSettings: NSObject, NSTextFieldDelegate {
         add("Sort recordings with Claude Haiku", to: claude, IconTile("tray.2.fill", color: .systemOrange), sortSwitch)
         add("Write study notes", to: claude, IconTile("note.text", color: .systemYellow), notesSwitch)
         about["Sort recordings with Claude Haiku"]?.stringValue = "When a recording's name and folder don't say its class, about 1,000 words of its transcript go to Claude to pick one. Without it, the timetable and the word lists sort on their own."
-        about["Write study notes"]?.stringValue = "After the accurate pass\(intelMac ? ", which another machine has to do for an Intel Mac" : ""), the transcript goes to Claude Sonnet, which writes notes next to it."
+        about["Write study notes"]?.stringValue = (intelMac ? "The night's transcript goes" : "After the accurate pass, the transcript goes") + " to Claude Sonnet, which writes notes next to it."
         fillClasses()
         page.section("Transcription", transcription, footnote: transcriptionNote)
         page.section("Claude", claude, footnote: claudeNote)
@@ -641,6 +641,7 @@ extension MoreSettings {
         check("when it transcribes is a statement, not a menu", more.whenPopup.superview == nil && more.about["Draft"] == nil && says(atNight, "transcribes at night, between"))
         check("no pass on this Mac is offered", more.hostPopup.itemTitles == ["None", elsewhere] && more.hostPopup.titleOfSelectedItem == "None" && says(host, "is the only one"))
         check("the wake is, and Fast drafts only is not", more.sleepPopup.itemTitles == [sleeps, wakes] && !more.sleepPopup.isHidden && says(sleep, "A Mac that is asleep makes no transcripts."))
+        check("study notes come from the only transcript", says("Write study notes", "The night's transcript goes to Claude Sonnet"))
         more.sleepPopup.selectItem(withTitle: wakes)
         more.pickSleep()
         check("the wake is saved", asked == ["wake", "save"] && saved.overnight == "wake" && says(sleep, "wakes every night at 1:30"))
