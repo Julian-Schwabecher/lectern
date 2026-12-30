@@ -146,7 +146,10 @@ def packed(item: dict) -> dict:
 def rank(item: dict) -> int:
     if item["kind"] != "lecture":
         return 0
-    d = json.loads(item["text"])
+    return rank_of(json.loads(item["text"]))
+
+
+def rank_of(d: dict) -> int:
     if tm.is_accurate(d):
         return 3
     return 2 if d.get("status") == "draft-only" or not tm.is_draft(d) else 1
@@ -271,6 +274,10 @@ def numbered(name: str) -> str:
     return re.sub(r" \(\d+\)$", "", name)
 
 
+KNOWN = ("lectures", "words", "chosen")
+ARRIVES = 3600   # so many seconds after a file came, the rest of its lecture may still be on its way from iCloud
+
+
 class Shelf:
     def __init__(self) -> None:
         support = app_support()
@@ -282,9 +289,9 @@ class Shelf:
         self.owes_index = self.known_changed = False
         try:
             kept = json.loads(self.known_file.read_text())
-            self.known = {k: dict(kept[k]) for k in ("lectures", "words")} if kept["version"] == 1 else {"lectures": {}, "words": {}}
-        except (OSError, ValueError, KeyError, TypeError):
-            self.known = {"lectures": {}, "words": {}}
+            self.known = {k: dict(kept.get(k) or {}) if kept["version"] == 1 else {} for k in KNOWN}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            self.known = {k: {} for k in KNOWN}
 
     # what is there
 
@@ -390,15 +397,93 @@ class Shelf:
         if entries != seen:
             self.known["lectures"], self.known_changed = entries, True
         out: dict[str, tuple[Path, str]] = {}
-        for rel in sorted(entries, key=lambda r: (len(r), r)):   # of two with one id, as after Duplicate in Finder, the shorter name
+        with_id: dict[str, list[str]] = {}
+        for rel in sorted(entries, key=lambda r: (len(r), r)):
+            with_id.setdefault(entries[rel]["id"], []).append(rel)
+        for key, rels in with_id.items():
+            rel = self.pick(key, rels, seen)
+            if rel is None:
+                continue
             e = entries[rel]
             j = tm.TRANSCRIPTS / rel
             cls = tm.draft_class(j, {"class": e["class"]})
-            out.setdefault(e["id"], (j, tm.digest(compact([rel, cls, {k: m[2] for k, m in e["files"].items()}]).encode())))
+            out[key] = (j, tm.digest(compact([rel, cls, {k: m[2] for k, m in e["files"].items()}]).encode()))
         self.where = {key: j for key, (j, _) in out.items()}
         if nameless:
             self.give_ids(nameless)
         return out
+
+    def pick(self, key: str, rels: list[str], seen: dict) -> str | None:
+        """Which of the files with this id is the lecture: Duplicate in Finder makes two, and so can a slow iCloud. It stays the
+        same one, whatever it is called. None: that one is gone, and what is left may be an old copy, which must not replace the
+        lecture on the other Macs."""
+        was, chosen = self.known["chosen"].get(key), None
+        if was and was["at"] in rels:
+            chosen = was["at"]
+        else:
+            new = [r for r in rels if r not in seen] if was and was["text"] else rels   # it was renamed. Or it was never read here
+            may = new or [r for r in rels if self.text_at(r, key) == was["text"]]
+            best = min(may, key=lambda r: (-self.worth(r)[0], self.worth(r)[1], len(r), r), default=None)
+            if best is None or was and was["text"] and len(rels) > 1 and self.worth(best)[0] < was["rank"]:
+                return None
+            chosen = best
+        mark = (self.known["lectures"][chosen]["files"].get(".json") or [None, None, None])[2]
+        if not was or was["at"] != chosen or was["mark"] != mark:
+            self.chose(key, tm.TRANSCRIPTS / chosen, self.worth(chosen)[0], mark)
+        return chosen
+
+    def chose(self, key: str, j: Path, rank: int, mark: str | None = None) -> None:
+        self.where[key] = j
+        text = (self.known["chosen"].get(key) or {}).get("text")
+        self.known["chosen"][key] = {"at": str(j.relative_to(tm.TRANSCRIPTS)), "mark": mark, "rank": rank, "text": text}
+        self.known_changed = True
+
+    def in_cloud(self, rel: str) -> bool:
+        """Its contents are not on this Mac, and reading them would download it."""
+        st = (self.known["lectures"][rel]["files"].get(".json") or [None])[0]
+        return not st or bool(st[4])
+
+    def worth(self, rel: str) -> tuple[int, bool]:
+        """(its rank, whether it came from another Mac)"""
+        head = None if self.in_cloud(rel) else tm.lecture_head(tm.TRANSCRIPTS / rel)
+        return (rank_of(head), tm.made_elsewhere(head)) if head else (3, False)
+
+    def text_at(self, rel: str, key: str) -> str | None:
+        if self.in_cloud(rel):
+            return None
+        try:
+            return tm.digest(self.read_at(tm.TRANSCRIPTS / rel, key)[0]["text"])
+        except (Trouble, OSError):
+            return None
+
+    def others(self, key: str, j: Path | None) -> list[str]:
+        """The other files with the id of this lecture, as they are now."""
+        self.lectures()
+        return [r for r, e in self.known["lectures"].items() if e["id"] == key and tm.TRANSCRIPTS / r != j]
+
+    def is_there(self, item: dict, others: list[str]) -> bool:
+        """Whether one of these is the item already: iCloud was faster. Then that is the lecture from now on."""
+        for rel in others:
+            with contextlib.suppress(Trouble, OSError):
+                j = tm.TRANSCRIPTS / rel
+                if not self.in_cloud(rel) and alike(self.read_at(j, item["id"])[0], item):
+                    self.chose(item["id"], j, rank(item))
+                    return True
+        return False
+
+    @staticmethod
+    def came_just_now(p: Path) -> bool:
+        try:
+            return time.time() - p.stat().st_ctime < ARRIVES
+        except OSError:
+            return False
+
+    def arriving(self, item: dict) -> bool:
+        """Files of this name without their .json, which came a moment ago: iCloud is still bringing the lecture itself."""
+        folder = tm.TRANSCRIPTS / item["class"] if item["class"] else tm.TRANSCRIPTS
+        stem = self.short(item["name"])
+        parts = [folder / f"{stem}{ending}" for ending in (".md", ".srt")]   # each lecture has these. Notes can be all that is left of one
+        return not (folder / f"{stem}.json").exists() and any(self.came_just_now(p) for p in parts)
 
     def give_ids(self, lectures: list[tuple[Path, str]]) -> None:
         """Written down, or the accurate pass would make up another one."""
@@ -492,7 +577,11 @@ class Shelf:
                 if m and not m[1] and m[0] and m[0][:2] == [st.st_size, st.st_mtime_ns]:
                     m[1], self.known_changed = tm.digest(text if text is not None else paths[ending].read_bytes()), True
         try:
-            return item_at(j, key, d, raw), d
+            item = item_at(j, key, d, raw)
+            c = self.known["chosen"].get(key)
+            if c and tm.TRANSCRIPTS / c["at"] == j and c["text"] != (text := tm.digest(item["text"])):
+                c["text"], self.known_changed = text, True
+            return item, d
         except (TypeError, ValueError, AttributeError, KeyError):   # not as Lectern writes it
             raise Trouble("damaged") from None
 
@@ -514,6 +603,11 @@ class Shelf:
             if j is None:
                 if over is not None:
                     return False
+                others = self.others(item["id"], None)
+                if self.is_there(item, others):
+                    return True
+                if any(map(self.in_cloud, others)) or self.arriving(item):
+                    return False
                 self.create(item)
                 return True
             if alike(self.read_at(j, item["id"])[0], item):
@@ -524,7 +618,13 @@ class Shelf:
                 now, d = self.read_at(j, item["id"])
                 if not alike(now, over):
                     return False
-                if now["name"] != item["name"] or now["class"] != item["class"]:   # more than one save: see recover()
+                if now["name"] != item["name"] or now["class"] != item["class"]:
+                    others = self.others(item["id"], j)   # iCloud may have brought it under its new name, and not taken the old one away yet
+                    if self.is_there(item, others):
+                        return True
+                    if any(self.came_just_now(tm.TRANSCRIPTS / r) for r in others):
+                        return False
+                    # More than one save: see recover()
                     tm.save((self.pending_file, json.dumps({"item": packed(item), "over": packed(over)})))
                 self.change(j, d, now, item)
                 self.pending_file.unlink(missing_ok=True)
@@ -621,7 +721,7 @@ class Shelf:
             data, files = self.built(item, j, None, audio)
             cls = None if data.get("alternate_of") else item["class"]
             tm.save(*((j.with_name(j.stem + ending), text) for ending, text in files.items()), *tm.owe_copy(j, cls), (j, json.dumps(data, indent=2)))
-        self.where[item["id"]] = j
+        self.chose(item["id"], j, rank(item))
         self.owes_index = True
         tm.share(j, cls)
         return j
@@ -640,7 +740,7 @@ class Shelf:
                     stem = self.free_stem(folder, other, but=j)
             if stem != tm.nfc(j.stem):
                 j = tm.rename_lecture(j, stem)
-                self.where[item["id"]] = j
+                self.chose(item["id"], j, rank_of(d))
         if moves:
             if not self.pay(j) and (course := tm.class_folder(d.get("class"))) and course.is_dir():
                 raise PermissionError(errno.EACCES, "its copies in the course folder can't be changed", str(course))
@@ -649,7 +749,7 @@ class Shelf:
                 family = [ending for ending in FAMILY if ending != ".json" and os.path.lexists(j.with_name(j.stem + ending))]
                 tm.save(*((folder / (j.stem + ending), j.with_name(j.stem + ending)) for ending in [*family, ".json"]))
                 j = folder / j.name
-                self.where[item["id"]] = j
+                self.chose(item["id"], j, rank_of(d))
         d = json.loads(j.read_text())
         if moves or tm.nfc(str(d.get("class") or "")) != (item["class"] or ""):   # or a run was stopped right here
             tm.adopt(j, d, to=item["class"])
@@ -663,6 +763,9 @@ class Shelf:
         if better:   # the draft is kept beside it, as finish() does
             steps += [(p.with_name(f"{j.stem}.fast{ending}"), p.read_bytes(), p) for ending in (".md", ".srt") if (p := j.with_name(j.stem + ending)).exists()]
             steps.append((j.with_name(f"{j.stem}.fast.json"), json.dumps(tm.stamped(d, "draft"), indent=2), j))
+        if tm.is_accurate(d) and not tm.is_accurate(data):   # hardly meant: the better one can be had back
+            steps += [(tm.unique_dest(tm.REPLACED / "account" / rel, p.name), p.read_bytes())
+                      for ending in (".json", ".md", ".srt") if (p := j.with_name(j.stem + ending)).exists()]
         for ending in TEXTS:
             p = j.with_name(j.stem + ending)
             if ending in files:
@@ -675,6 +778,7 @@ class Shelf:
         cls = None if data.get("alternate_of") else item["class"]
         dated = [] if better else [j]   # study notes newer than the transcript stay current
         tm.save(*steps, *tm.owe_copy(j, cls), (j, json.dumps(data, indent=2), *dated))
+        self.chose(item["id"], j, rank(item))
         tm.share(j, cls)
 
     @staticmethod
@@ -756,13 +860,22 @@ class Shelf:
 
     # deleting
 
-    def trash(self, kind: str, key: str, over: dict | None, everywhere: bool = False) -> bool:
+    def trash(self, kind: str, key: str, over: dict | None, everywhere: bool = False, at: str | None = None) -> bool:
         """Put the thing's files in a folder of their own in Replaced/Deleted, which the app moves to the Trash. The recording stays
         in Processed: it can't be made again, no server has it, and the person who deleted the lecture may have been on a Mac
-        that never had it."""
+        that never had it. `at`: the file that the person chose. If another one has the same id, only this one goes, and
+        nothing is deleted on other Macs."""
         with alone():
             self.recover()
             path = self.list_file(key) if kind == "words" else self.find(key)
+            if at and kind == "lecture":
+                files = [tm.TRANSCRIPTS / r for r in self.others(key, None)]
+                path = next((p for p in files if p.exists() and os.path.samefile(p, at)), None) if os.path.exists(at) else None
+                if path is None:
+                    return False
+                noted = len(files) == 1
+            else:
+                noted = everywhere
             if path is None:
                 return not everywhere or {"kind": kind, "id": key} in self.deletions()
             with passes_rest() as free:
@@ -786,10 +899,11 @@ class Shelf:
                         steps += [(folder / "Course folder" / p.name, p.read_bytes(), p) for p in copies]
                         gone += [(p, None) for p in (*copies, tm.made_copies(course, path.stem))]
                     gone += [(p, None) for p in (tm.owed_copy(path), tm.owed_name(path))]
-                if everywhere:   # in the same save, so that one never happens without the other
+                if noted:   # in the same save, so that one never happens without the other
                     steps.append((self.deleted_file, compact([*self.deletions(), {"kind": kind, "id": key}])))
                 tm.save(*steps, *gone)
-                self.where.pop(key, None)
+                if self.where.get(key) == path:
+                    self.where.pop(key)
                 self.owes_index = True
                 return True
 
@@ -838,11 +952,11 @@ def list_lines(raw: bytes) -> tuple[list[str], str]:
 
 
 def names_folder(line: str) -> bool:
-    return re.match(r"[\s\ufeff#]*@folder\s*:", line, re.I) is not None   # also one that was switched off with a #
+    return re.match(r"[\s\ufeff#]*@(folder|sources)\s*:", line, re.I) is not None   # also one that was switched off with a #
 
 
 def without_folder(raw: bytes) -> bytes:
-    """A word list without the line that names a folder of this Mac, and otherwise untouched."""
+    """A word list without the lines that name a folder of this Mac, and otherwise untouched."""
     lines, how = list_lines(raw)
     if not any(map(names_folder, lines)):
         return raw
@@ -851,7 +965,7 @@ def without_folder(raw: bytes) -> bytes:
 
 
 def with_folder(text: bytes, was: bytes) -> bytes:
-    """The new text with this Mac's own @folder line where it was."""
+    """The new text with this Mac's own @folder and @sources lines where they were."""
     old, _ = list_lines(was)
     mine = [i for i, line in enumerate(old) if names_folder(line)]
     if not mine:
@@ -932,7 +1046,7 @@ def answer(shelf: Shelf, asked: dict) -> dict:
     if do == "trash":
         return {"done": over is not None and shelf.trash(ref["kind"], ref["id"], over), "to_trash": shelf.to_trash()}
     if do == "delete":
-        return {"done": shelf.trash(ref["kind"], ref["id"], None, everywhere=True), "to_trash": shelf.to_trash()}
+        return {"done": shelf.trash(ref["kind"], ref["id"], None, everywhere=True, at=asked.get("path")), "to_trash": shelf.to_trash()}
     if do == "deletions":
         shelf.recover()
         return {"refs": shelf.deletions()}

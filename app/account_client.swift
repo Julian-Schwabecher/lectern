@@ -319,6 +319,9 @@ actor AccountClient: AccountServer {
         }
     }
 
+    /// Higher than any number gets by counting. Near the end of Int64 the next one would crash Lectern, at each start again.
+    private static let most: Int64 = 1 << 53
+
     /// Postgres puts a line break after every 76 characters.
     private static func bytes(_ base64: String) -> Data? { Data(base64Encoded: base64, options: .ignoreUnknownCharacters) }
 
@@ -344,7 +347,7 @@ actor AccountClient: AccountServer {
         let said = try await call("put", ["epoch": epoch, "id": id, "base_rev": baseRev, "write_id": writeID, "deleted": body == nil,
                                           "body": body?.base64EncodedString() ?? NSNull()])
         switch (said.status, said.rev, said.seq) {
-        case ("saved", let rev?, let seq?): return .saved(rev: rev, seq: seq)
+        case ("saved", let rev?, let seq?) where rev == baseRev + 1 && seq < Self.most: return .saved(rev: rev, seq: seq)
         case ("conflict", let rev?, _): return .conflict(rev: rev)
         default: throw AccountWire.unreadable
         }
@@ -356,7 +359,7 @@ actor AccountClient: AccountServer {
         var last = after
         return AccountChanges(records: try records.map { record in
             // Out of order, one could be missed for good.
-            guard record.seq > last, record.rev > 0 else { throw AccountWire.unreadable }
+            guard record.seq > last, record.rev > 0, record.seq < Self.most, record.rev < Self.most else { throw AccountWire.unreadable }
             last = record.seq
             // A body that is missing or unreadable is an empty one, which no key opens: one broken record must not hold up the rest.
             return AccountRecord(id: record.id, rev: record.rev, seq: record.seq, writeID: record.write_id, deleted: record.deleted,

@@ -86,9 +86,9 @@ index 10b3d48..e4bca27 100644
 +is noticed at once.
 +
 +**What syncs.** Before anything on a Mac goes up, Lectern says how many lectures that is and asks.
-+**Not now** leaves everything as it is, and nothing is synced until you say yes. It asks again when
++**Not now** leaves everything as it is, and nothing is uploaded until you say yes. It asks again when
 +another account is signed in. Transcripts, titles, classes, marks, word lists and a few chosen
-+settings sync. Audio, slides, Canvas files, folder paths, model choices, API keys and your other
++settings sync. Audio, slide files, Canvas files, folder paths, model choices, API keys and your other
 +sign-ins never do. Lectern syncs when it opens, when the Mac wakes, when the network comes back,
 +shortly after something changed, and every five minutes, but not during a recording. **Sync now**
 +does it at once. The page shows the last sync, how many changes wait, and the space used. If two
@@ -109,7 +109,7 @@ index 10b3d48..e4bca27 100644
 +you pick, in Lectern's usual files. **Sign out…** leaves the lectures on the Mac and forgets the key
 +on this Mac. **Delete account** offers the export first, asks for a new code, and deletes the
 +account and everything on the server. The lectures stay on this Mac, and the server's backups are
-+gone within 7 days. If the server can't confirm, Lectern says so and doesn't claim that it is done.
++gone after about a week. If the server can't confirm, Lectern says so and doesn't claim that it is done.
 +
 +**Privacy.** The server sees your email address, your IP address, when a Mac syncs, how many records
 +there are, how big they are and when they change. It can't read what is in them. The person who
@@ -165,13 +165,13 @@ index 0000000..ef924e9
 +
 +## The first upload
 +
-+Before anything on a Mac goes up, Lectern says how many lectures that is and asks. **Not now** leaves everything as it is, and nothing is synced until you say yes. It asks again when another account is signed in.
++Before anything on a Mac goes up, Lectern says how many lectures that is and asks. **Not now** leaves everything as it is, and nothing is uploaded until you say yes. It asks again when another account is signed in.
 +
 +## What syncs
 +
 +| Syncs | Never syncs |
 +|---|---|
-+| Transcripts, titles, classes, marks, word lists and a few chosen settings | Audio, slides, Canvas files, folder paths, model choices, API keys and your other sign-ins |
++| Transcripts, titles, classes, marks, word lists and a few chosen settings | Audio, slide files, Canvas files, folder paths, model choices, API keys and your other sign-ins |
 +
 +Lectern syncs when it opens, when the Mac wakes, when the network comes back, shortly after something changed, and every five minutes. It doesn't sync during a recording. **Sync now** does it at once. The page shows the last sync, how many changes wait, and how much space you use.
 +
@@ -197,7 +197,7 @@ index 0000000..ef924e9
 +
 +## Delete the account
 +
-+**Delete account** offers the export first, then asks for a new code. It deletes the account and everything on the server. The lectures stay on this Mac. The server's backups are gone within 7 days. If the server can't confirm the deletion, Lectern says so and doesn't claim that it is done.
++**Delete account** offers the export first, then asks for a new code. It deletes the account and everything on the server. The lectures stay on this Mac. The server's backups are gone after about a week. If the server can't confirm the deletion, Lectern says so and doesn't claim that it is done.
 +
 +What the server can see, and who runs it, is on [Privacy](privacy.html#lectern-account).
 diff --git a/docs/guide/sections/privacy.md b/docs/guide/sections/privacy.md
@@ -229,7 +229,7 @@ index fb06efc..d7bae85 100644
 +
 +The account is optional. It is under **Settings → Account**, which is only there in a copy of Lectern that knows a server. Without an account, Lectern sends that server nothing. [Account](account.html) explains how to use it.
 +
-+**What is stored.** Your email address, and your transcripts, titles, classes, marks, word lists and a few chosen settings. All but the address is encrypted on your Mac before it is sent. The audio, slides, Canvas files, folder paths, model choices, API keys and your other sign-ins are never sent.
++**What is stored.** Your email address, and your transcripts, titles, classes, marks, word lists and a few chosen settings. All but the address is encrypted on your Mac before it is sent. The audio, slide files, Canvas files, folder paths, model choices, API keys and your other sign-ins are never sent.
 +
 +**What the server can see.** Your email address, your IP address, when a Mac syncs, how many records there are, how big they are and when they change. It can't read transcripts, titles, class names, marks, word lists or settings.
 +
@@ -237,7 +237,7 @@ index fb06efc..d7bae85 100644
 +
 +**Export.** **Export…** writes everything the server has, decrypted on your Mac, into a folder you pick, in Lectern's usual files.
 +
-+**Deletion.** **Delete account** deletes the account and everything on the server. The lectures stay on your Macs. The server's backups are gone within 7 days.
++**Deletion.** **Delete account** deletes the account and everything on the server. The lectures stay on your Macs. The server's backups are gone after about a week.
 +
 +**Who runs it.** The person who makes Lectern runs it. To reach them, use the [issues page on GitHub](https://github.com/Julian-Schwabecher/lectern/issues). What you write there is public.
 +

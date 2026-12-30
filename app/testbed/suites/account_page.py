@@ -180,7 +180,7 @@ def lost_answer(box: Box):
 @acct("asks-first", "Nothing goes up before yes, not after a while or a change either. Yes is kept, until the account has another key.")
 def asks_first(box: Box):
     library(box)
-    run(box, [*IN, "account times 0.3 0.1 60 0.1", "account start", "page Account", "until 5 Upload 3 lectures?", "sees Nothing is synced until you say yes",
+    run(box, [*IN, "account times 0.3 0.1 60 0.1", "account start", "page Account", "until 5 Upload 3 lectures?", "sees Nothing is uploaded until you say yes",
               "account asked pass", f"shell touch '{box.transcripts}/Calculus/new'", "wait 1200", "click Not now", "refute Not now",
               "sees Upload 3 lectures?", "wait 600", "account asked", "page Lectures", "delete-everywhere none", "page Account",
               "click Upload", "until 5 Up to date", "account quit"])
@@ -199,7 +199,7 @@ def another_account(box: Box):
 
 @acct("no-lectures-here", "A Mac without lectures is asked too, because word lists and settings would go up.")
 def no_lectures_here(box: Box):
-    run(box, [*IN, "account set lectures=0", "account start", "page Account", "until 5 Sync this Mac?", "sees Word lists or settings of this Mac are new to it",
+    run(box, [*IN, "account set lectures=0", "account start", "page Account", "until 5 Sync this Mac?", "sees New lectures, word lists and a few settings go to it from now on",
               "click Sync", "until 5 Up to date"])
 
 
@@ -298,19 +298,20 @@ def sign_out(box: Box):
     before = sorted(str(p) for p in box.transcripts.rglob("*"))
     run(box, [*IN, *AGREED, "account set fail pass=not-allowed | waiting=2", "click Sync now", "until 5 2 changes",
               "click Sign out…", "dialog The lectures stay on this Mac", "sees Signed in on this Mac", "account asked pass, pass, pass",
-              "answer Sign out", "click Sign out…", "dialog 2 changes of this Mac are not on the server yet. If this is your only Mac",
-              "until 5 You don't need an account", "wait 200", "account asked sign out, forget key",
+              "account set fail forget key=other", "answer Sign out", "click Sign out…", "until 5 Keychain didn't let go of your key", "sees Signed in on this Mac",
+              "wait 300", "account asked forget key", "click Sign out…", "dialog 2 changes of this Mac are not on the server yet. If this is your only Mac",
+              "until 5 You don't need an account", "wait 200", "account asked forget key, sign out",
               "account times 0.2 0.1 60 0.1", "wait 800", "page Lectures", "delete-everywhere none", "account asked"])
     same(sorted(str(p) for p in box.transcripts.rglob("*")), before, "the lectures")
 
 
 @acct("delete-account", "Deleting asks, offers the export, needs a new code, and says what stays and for how long.")
 def delete_account(box: Box):
-    run(box, [*IN, *AGREED, "account asked pass, pass", "click Delete…", "dialog The server's backups are gone within 7 days",
+    run(box, [*IN, *AGREED, "account asked pass, pass", "click Delete…", "dialog The server's backups are gone after about a week",
               "account asked", "answer Export first…", "click Delete…", "until 5 Exported 3 lectures", "wait 300", "account asked export, pass",
               "answer Send code", "click Delete…", "until 5 Delete your account", f"sees {EMAIL}", "sees The lectures stay on this Mac",
               "type Six-digit code = 111111", "until 5 That code doesn't work", "account asked code for sam@example.com, sign in sam@example.com 111111",
-              "type Six-digit code = 123456", "until 5 Your account is deleted", "sees within 7 days", "sees Create an account or sign in", "wait 200",
+              "type Six-digit code = 123456", "until 5 Your account is deleted", "sees after about a week", "sees Create an account or sign in", "wait 200",
               "account asked sign in sam@example.com 123456, delete account, sign out, forget account, forget key"])
 
 

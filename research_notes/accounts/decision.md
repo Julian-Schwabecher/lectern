@@ -27,7 +27,7 @@ If accounts are wanted anyway, the rest of this page is the version to build.
 
 **In the first version:** create an account, sign in and out, get back in, export, delete everything. It syncs transcripts, titles, classes, marks, word lists and a few chosen settings between two Macs.
 
-**Left out:** audio, slides, Canvas files, course folder paths, model choices, sharing, a web page. API keys and the sign-ins for Canvas, Google and cloud clients are never synced.
+**Left out:** audio, slide files, Canvas files, course folder paths, model choices, sharing, a web page. API keys and the sign-ins for Canvas, Google and cloud clients are never synced.
 
 ## Sign-in
 
@@ -89,7 +89,7 @@ A domain comes on top. Supabase is $25 with 8 GB of database, then $0.125 per GB
 
 ## Export and deletion
 
-**Export** writes a folder with everything the server has, decrypted on the Mac, in Lectern's usual files. **Delete account** removes the account and all its records at once. They leave the server's backups after 7 days.
+**Export** writes a folder with everything the server has, decrypted on the Mac, in Lectern's usual files. **Delete account** removes the account and all its records at once. They leave the server's backups after about a week.
 
 ## What the person running this takes on
 

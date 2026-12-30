@@ -57,10 +57,10 @@ struct AccountParts {
     /// What a launch uses.
     static var real: AccountParts {
         let shelf = LecternShelf()
-        return .with(shelf, delete: { try shelf.deleteEverywhere($0) }, exportInto: { LecternShelf(.lectern(meetings: $0)) })
+        return .with(shelf, delete: { try shelf.deleteEverywhere($0, at: $1) }, exportInto: { LecternShelf(.lectern(meetings: $0)) })
     }
 
-    static func with(_ shelf: AccountShelf, delete: @escaping @Sendable (AccountRef) throws -> Bool,
+    static func with(_ shelf: AccountShelf, delete: @escaping @Sendable (AccountRef, URL) throws -> Bool,
                      exportInto: @escaping @Sendable (URL) -> AccountShelf) -> AccountParts {
         var parts = AccountParts(secrets: accountSecrets())
         parts.engine = { server, key in
@@ -74,7 +74,7 @@ struct AccountParts {
         parts.deleteLecture = { file in
             guard let data = try? Data(contentsOf: file), let all = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let id = all["id"] as? String, !id.isEmpty else { return false }
-            return try delete(AccountRef(kind: .lecture, id: id))
+            return try delete(AccountRef(kind: .lecture, id: id), file)
         }
         return parts
     }
@@ -129,9 +129,11 @@ private func accountConfirmPerson(_ why: String) async -> Bool {
 
 private func accountCopy(_ text: String) {
     let board = NSPasteboard.general
-    board.clearContents()
+    board.prepareForNewContents(with: .currentHostOnly)   // not to the person's iPhone and other Macs
     board.setString(text, forType: .string)
     board.setString("", forType: .init("org.nspasteboard.ConcealedType"))   // clipboard managers leave it out
+    let count = board.changeCount
+    DispatchQueue.main.asyncAfter(deadline: .now() + 300) { if board.changeCount == count { board.clearContents() } }
 }
 
 private func accountPrint(_ text: String) {
@@ -172,7 +174,7 @@ enum AccountText {
     static let lecturesStay = "The lectures stay on this Mac."
     static let plainly = "Without this key and without a Mac that is signed in, nobody can read what is on the server. That includes the people who make Lectern."
     static let ifLast = "If this is your only Mac with the account and you haven't saved the recovery key, nobody can read what is on the server any more."
-    static let backups = "The server's backups are gone within 7 days."
+    static let backups = "The server's backups are gone after about a week."
 
     static func count(_ n: Int, _ one: String, _ more: String? = nil) -> String { "\(n) \(n == 1 ? one : more ?? one + "s")" }
 
@@ -587,12 +589,18 @@ final class AccountController {
     }
 
     /// The memory of the engine stays, and is used again only for the same account.
-    func signOut() async {
-        _ = try? await alone {
+    /// Throws when the Keychain keeps something: nobody should think that this Mac has forgotten a key that it still has. The key goes first,
+    /// so that the person is still signed in then and can try again.
+    func signOut() async throws {
+        let secrets = accountParts.secrets
+        let kept = AccountError.other("This Mac's Keychain didn't let go of your key, so you are still signed in. Unlock the Keychain and sign out again.")
+        try await alone {
+            do { try await offMain { try secrets.remove(.key) } } catch { throw kept }
             await server?.signOut()
-            await forgetKey()
         }
+        let left = try? await offMain { try secrets.read(.session) != nil }
         end()
+        if left != false { throw AccountError.other("The key is gone from this Mac, but its Keychain kept the sign-in. Quit Lectern, open it and sign out again.") }
     }
 
     private func forgetKey() async {
@@ -913,9 +921,9 @@ final class AccountCard: NSObject, NSTextFieldDelegate {
         case .asksToUpload(let n):
             let upload = button(n == 0 ? "Sync" : "Upload", role: .primary, #selector(upload))
             let answers = controller.declined ? upload : hstack([button("Not now", #selector(notNow)), upload])
-            let rest = "Word lists and a few settings go too. Nothing is synced until you say yes."
+            let rest = "Word lists and a few settings go too. Nothing is uploaded until you say yes."
             return n == 0
-                ? ("Sync this Mac?", "This account has every lecture of this Mac. Word lists or settings of this Mac are new to it. Nothing is synced until you say yes.", "questionmark", .systemBlue, answers)
+                ? ("Sync this Mac?", "This account has every lecture of this Mac. New lectures, word lists and a few settings go to it from now on, encrypted first. Nothing is uploaded until you say yes.", "questionmark", .systemBlue, answers)
                 : ("Upload \(AccountText.count(n, "lecture"))?", "This account hasn't had \(n == 1 ? "it" : "them") yet. \(n == 1 ? "It is" : "They are") encrypted first. \(rest)", "arrow.up", .systemBlue, answers)
         case .syncing:
             now.isEnabled = false
@@ -1262,7 +1270,7 @@ final class AccountCard: NSObject, NSTextFieldDelegate {
                                  waiting > 0 ? "\(AccountText.count(waiting, "change")) of this Mac \(waiting == 1 ? "is" : "are") not on the server yet." : nil,
                                  AccountText.ifLast].compactMap { $0 }.joined(separator: " ")
         guard Self.confirm(alert, "Sign out") else { return }
-        run("Signing out.") { [self] in await controller.signOut() }
+        run("Signing out.") { [self] in try await controller.signOut() }
     }
 
     @objc private func exportAll() {
@@ -1364,7 +1372,7 @@ enum UItestAccount {
     /// The real client, key and engine, for a server of the test bed on this Mac. The lectures are made up.
     private static func connectReal() {
         let shelf = StandInShelf(lectures: 3)
-        accountParts = .with(shelf, delete: { try shelf.trash($0, over: AccountItem(ref: $0)) }, exportInto: { StandInShelf(folder: $0) })
+        accountParts = .with(shelf, delete: { ref, _ in try shelf.trash(ref, over: AccountItem(ref: ref)) }, exportInto: { StandInShelf(folder: $0) })
         accountParts.newKey = { AccountStandIn.key(7) }
         thisMac()
     }
@@ -1378,7 +1386,7 @@ enum UItestAccount {
             try FileManager.default.moveItem(at: item, to: trash.appendingPathComponent(item.lastPathComponent))
         }
         let shelf = LecternShelf(place)
-        accountParts = .with(shelf, delete: { try shelf.deleteEverywhere($0) }, exportInto: { LecternShelf(.lectern(meetings: $0)) })
+        accountParts = .with(shelf, delete: { try shelf.deleteEverywhere($0, at: $1) }, exportInto: { LecternShelf(.lectern(meetings: $0)) })
         accountParts.newKey = { AccountStandIn.key(key) }
         thisMac()
     }
@@ -1495,7 +1503,7 @@ final class AccountStandIn: AccountServer, AccountSecrets, @unchecked Sendable {
 
     func read(_ secret: AccountSecret) throws -> Data? { read { $0.key } }
     func write(_ secret: AccountSecret, _ value: Data) throws { change { $0.key = value } }
-    func remove(_ secret: AccountSecret) throws { change { $0.key = nil; $0.log.append("forget key") } }
+    func remove(_ secret: AccountSecret) throws { try call("forget key"); change { $0.key = nil } }
 
     private func call(_ name: String, _ detail: String = "") throws {
         let error: AccountError? = change {

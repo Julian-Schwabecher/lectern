@@ -13,23 +13,34 @@ struct ShelfPlace {
     var defaults: UserDefaults
     var namingFile: URL
     var trashItem: (URL) throws -> Void
+    var scratch: URL?                           // goes with the shelf
 
     /// Where Lectern itself keeps things. `meetings`: another folder than the one in use, for an export.
     static func lectern(meetings: URL? = nil) -> ShelfPlace {
-        ShelfPlace(
+        // What the helper remembers is about one recordings folder. An export has a memory of its own, or each would take the other's.
+        let own = meetings.map { _ in FileManager.default.temporaryDirectory.appendingPathComponent("lectern-export-\(UUID().uuidString)") }
+        return ShelfPlace(
             python: { pipelinePython() },
             script: pipelineDir.appendingPathComponent("account_shelf.py"),
             environment: {
                 var e = env
                 e["PATH"] = pipelinePATH()
                 e["LECTERN_SUPPORT"] = lecternSupportDir.path
+                if let own {
+                    for (name, folder) in [("LECTERN_SUPPORT", "support"), ("CACHES_DIR", "caches")] {
+                        let folder = own.appendingPathComponent(folder)
+                        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                        e[name] = folder.path
+                    }
+                }
                 return e
             },
             meetings: { meetings ?? meetingsDir },
             log: logURL,
             defaults: .standard,
             namingFile: namingConfigURL(),
-            trashItem: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) })
+            trashItem: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) },
+            scratch: own)
     }
 }
 
@@ -49,7 +60,10 @@ final class LecternShelf: AccountShelf, @unchecked Sendable {
 
     convenience init() { self.init(.lectern()) }
 
-    deinit { helper?.end() }
+    deinit {
+        helper?.end()
+        if let scratch = place.scratch { try? FileManager.default.removeItem(at: scratch) }
+    }
 
     /// For the self-test.
     var helperPID: pid_t? {
@@ -98,11 +112,12 @@ final class LecternShelf: AccountShelf, @unchecked Sendable {
         return answer.done
     }
 
-    /// The command for the person: this lecture, or word list, goes to the Trash here and is to be deleted everywhere.
+    /// The command for the person: this lecture, or word list, goes to the Trash here and is to be deleted everywhere. `at`: its
+    /// transcript JSON. When there is another one with the same id, only this one goes to the Trash.
     @discardableResult
-    func deleteEverywhere(_ ref: AccountRef) throws -> Bool {
+    func deleteEverywhere(_ ref: AccountRef, at file: URL? = nil) throws -> Bool {
         guard ref.kind != .settings else { return false }
-        let answer: ShelfTrashed = try ask("delete", ref: ref)
+        let answer: ShelfTrashed = try ask("delete", ref: ref, path: file?.path)
         discard(answer.to_trash)
         return answer.done
     }
@@ -125,7 +140,7 @@ final class LecternShelf: AccountShelf, @unchecked Sendable {
 
     // MARK: the helper
 
-    private func ask<Answer: Decodable>(_ op: String, ref: AccountRef? = nil, item: AccountItem? = nil, over: AccountItem? = nil,
+    private func ask<Answer: Decodable>(_ op: String, ref: AccountRef? = nil, item: AccountItem? = nil, over: AccountItem? = nil, path: String? = nil,
                                         within: TimeInterval? = nil) throws -> Answer {
         helperLock.lock(); defer { helperLock.unlock() }
         let meetings = place.meetings().standardizedFileURL.path
@@ -138,7 +153,7 @@ final class LecternShelf: AccountShelf, @unchecked Sendable {
         sent += 1
         defer { restLater() }
         do {
-            var line = try JSONEncoder().encode(ShelfRequest(n: sent, op: op, ref: ref, item: item, over: over))
+            var line = try JSONEncoder().encode(ShelfRequest(n: sent, op: op, ref: ref, item: item, over: over, path: path))
             line.append(10)
             let answer = try running.exchange(line, within: within ?? limit)
             let head = try JSONDecoder().decode(ShelfHead.self, from: answer)
@@ -506,13 +521,15 @@ private struct ShelfRequest: Encodable {
     var ref: AccountRef?
     var item: AccountItem?
     var over: AccountItem?
-    enum CodingKeys: String, CodingKey { case n, op = "do", ref, item, over }
+    var path: String?
+    enum CodingKeys: String, CodingKey { case n, op = "do", ref, item, over, path }
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(n, forKey: .n)
         try c.encode(op, forKey: .op)
         try c.encodeIfPresent(ref, forKey: .ref)
         try c.encodeIfPresent(item, forKey: .item)
+        try c.encodeIfPresent(path, forKey: .path)
         if op == "write" || op == "trash" { try c.encode(over, forKey: .over) }   // null when there is none
     }
 }

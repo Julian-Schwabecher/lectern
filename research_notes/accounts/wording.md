@@ -11,7 +11,7 @@ Only needed if accounts are built (see [decision.md](decision.md)). Nothing here
 | `docs/index.html:1179–1210`, the privacy switches | (no switch) | **Sync with a Lectern account** · Transcripts, titles, classes and marks go to our server, encrypted so that only you can read them. The audio stays on your Mac. |
 | `docs/index.html:1314` | The optional extras use accounts of your own: … | Stays true for Claude and transcription services. Add what an account costs, once that is decided. |
 | `docs/guide/sections/privacy.md:5` | Lectern has no server of its own for those files. There is no subscription and no Lectern account. | Without a Lectern account, none of those files goes to a server of ours. The account is optional, and there is no subscription. |
-| `docs/guide/sections/privacy.md`, table of features that send data | (no row) | The README's row, and a section of its own: what is stored, what the server can see, the recovery key, export, deletion, backups for 7 days, who runs it and how to reach them. |
+| `docs/guide/sections/privacy.md`, table of features that send data | (no row) | The README's row, and a section of its own: what is stored, what the server can see, the recovery key, export, deletion, backups for about a week, who runs it and how to reach them. |
 | `app/Info.plist:28` and `:30`, the calendar question | Nothing is changed or sent anywhere. | Lectern doesn't change your calendar. (The class, room and time of a calendar event end up in the transcript, and that would sync.) |
 
 `docs/GUIDE.md`, `docs/guide/*.html` and `docs/guide/search.js` repeat the guide's sentences and change with it.

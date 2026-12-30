@@ -45,7 +45,7 @@ struct AccountRecord: Equatable, Sendable {
     var rev: Int64
     var seq: Int64
     var writeID: String
-    var deleted: Bool
+    var deleted: Bool               // never sent by this app: a deletion is a sealed item too, see AccountItem.deleted
     var body: Data?                 // sealed
 }
 
@@ -98,10 +98,22 @@ struct AccountItem: Codable, Equatable, Sendable {
     var ref: AccountRef
     /// lecture: name, class, marks. settings: one for each setting. words: none. Each value is JSON with sorted keys.
     var fields: [String: String] = [:]
-    /// lecture: the transcript's JSON without those fields and without paths of this Mac. words: the list without its @folder line.
+    /// lecture: the transcript's JSON without those fields and without paths of this Mac. words: the list without its @folder and @sources lines.
     var text: Data?
     /// A text with a higher rank replaces one with a lower: 1 draft, 2 draft-only, 3 accurate. 0 for the rest.
     var rank = 0
+    /// The thing was deleted, and nothing else is in here. Sealed like everything, so the server can't make one up.
+    var deleted = false
+}
+
+extension AccountItem {
+    /// `deleted` may be left out: account_shelf.py never says it.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(format: try c.decode(Int.self, forKey: .format), ref: try c.decode(AccountRef.self, forKey: .ref),
+                  fields: try c.decode([String: String].self, forKey: .fields), text: try c.decodeIfPresent(Data.self, forKey: .text),
+                  rank: try c.decode(Int.self, forKey: .rank), deleted: try c.decodeIfPresent(Bool.self, forKey: .deleted) ?? false)
+    }
 }
 
 /// Lectures, word lists and settings on this Mac. Called off the main thread.
@@ -129,7 +141,7 @@ struct AccountStatus: Equatable, Sendable {
         case hidden                 // no server is configured
         case none                   // no account on this Mac
         case needsKey               // signed in, and the recovery key is missing on this Mac
-        case asksToUpload(Int)      // signed in, with this many lectures here that this account has not had. Nothing goes until yes
+        case asksToUpload(Int)      // signed in, with this many lectures here that this account has not had. Nothing goes up until yes
         case syncing
         case working                // up to date, or waiting for the next look
         case paused(String)         // stopped until the person does something, with the sentence that says what

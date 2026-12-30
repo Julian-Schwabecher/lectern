@@ -253,7 +253,7 @@ private final class World {
     func onServer(_ key: String = "key") -> [AccountRef: AccountItem] {
         var out: [AccountRef: AccountItem] = [:]
         for r in server.now.records.values where !r.deleted {
-            if let i = try? FakeAccountSealer(key: key).open(r.body!, id: r.id, rev: r.rev) { out[i.ref] = i }
+            if let i = try? FakeAccountSealer(key: key).open(r.body!, id: r.id, rev: r.rev), !i.deleted { out[i.ref] = i }
         }
         return out
     }
@@ -306,7 +306,7 @@ private final class AccountSyncChecks {
     func same<T: Equatable>(_ got: T, _ want: T, _ what: String) { check(got == want, got == want ? what : "\(what): expected \(want), got \(got)") }
 
     var parts: [(String, () async -> Void)] {
-        [("basics", basics), ("edits", edits), ("deletions", deletions), ("agreeing", agreeing), ("epochs", epochs), ("records", records),
+        [("basics", basics), ("edits", edits), ("deletions", deletions), ("agreeing", agreeing), ("epochs", epochs), ("records", records), ("lies", lies),
          ("network", network), ("memory", memory), ("cuts", cuts), ("cuts-lost", cutsLost), ("random", random), ("random-restored", randomRestored)]
     }
 
@@ -527,6 +527,17 @@ private final class AccountSyncChecks {
         same(w.differs(), "", "then everything goes")
         same(b.shelf.items.count, 3, "with both versions")
 
+        // Nothing here that the account hasn't: what comes later is asked about all the same
+        w = await pair([lecture("theirs")], names: ["a"])
+        let new = Mac("new", w)
+        w.macs.append(new)
+        out = await new.sync()
+        same(out?.status.phase, .asksToUpload(0), "a Mac with nothing new asks too")
+        new.shelf.set(lecture("later"))
+        out = await new.sync()
+        same(out?.status.phase, .asksToUpload(1), "and again with a new lecture")
+        same(w.onServer().count, 1, "which stays here until yes")
+
         // Another account on the same Mac
         let other = World(folder, [])
         let again = Mac("b", other, shelf: b.shelf)
@@ -560,7 +571,7 @@ private final class AccountSyncChecks {
         slow.key = "key"
         slow.restart()
         out = await slow.sync()
-        same(out?.status.phase, .working, "and goes on with it")
+        same(out?.status.phase, .asksToUpload(0), "and goes on with it")
 
         w = World(folder)
         w.server.loseStart = true
@@ -627,6 +638,44 @@ private final class AccountSyncChecks {
         w.macs[1].restart()
         await w.macs[1].sync()
         same(w.macs[1].shelf.items, w.onServer("new key"), "and goes on with it, without a second copy")
+    }
+
+    /// A server that lies, or was put back without a new epoch.
+    func lies() async {
+        for bare in [true, false] {
+            let what = bare ? "a deletion that nobody sealed" : "an old version shown again"
+            let w = await pair(), id = FakeAccountSealer(key: "key").recordID(ref("one"))
+            let old = w.server.now.records[id]!
+            w.macs[0].edit("one") { $0.text = Data("newer".utf8) }
+            _ = await w.quiet()
+            var s = w.server.now, r = bare ? s.records[id]! : old
+            s.last += 1
+            r.seq = s.last
+            if bare { (r.rev, r.writeID, r.deleted, r.body) = (r.rev + 1, "w", true, nil) }
+            s.records[id] = r
+            w.server.now = s
+            _ = await w.quiet()
+            for m in w.macs {
+                same(m.shelf.items[ref("one")]?.text, Data("newer".utf8), "\(what) changes nothing")
+                same(m.shelf.trashed.count, 0, "\(what) puts nothing in the Trash")
+                same(m.memory.notes["damaged"], 1, "\(what) is reported")
+            }
+        }
+        // A real deletion from before the lecture came back
+        let w = await pair(), id = FakeAccountSealer(key: "key").recordID(ref("one")), one = w.macs[0].shelf.items[ref("one")]!
+        w.macs[0].shelf.delete(ref("one"))
+        _ = await w.quiet()
+        let deletion = w.server.now.records[id]!
+        same(deletion.deleted, false, "a deletion goes sealed")
+        w.macs[0].shelf.set(one)
+        _ = await w.quiet()
+        var s = w.server.now, r = deletion
+        s.last += 1
+        r.seq = s.last
+        s.records[id] = r
+        w.server.now = s
+        _ = await w.quiet()
+        same(w.macs.map { $0.shelf.items.count }, [1, 1], "an old deletion shown again deletes nothing")
     }
 
     func records() async {

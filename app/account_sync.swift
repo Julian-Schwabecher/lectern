@@ -257,12 +257,12 @@ final class AccountEngine: @unchecked Sendable {
         if again { soon = true }
         retriedBlocked = true
         for e in memory.entries.values where e.needsYes && e.open { if let r = e.ref { askFor.insert(Self.key(r)) } }
-        // The account has all there is here, so there was nothing to ask. Not when something could not be compared.
-        let compared = trouble == nil && !memory.entries.values.contains { $0.open || $0.blocked != nil }
-        if askFor.isEmpty, compared { memory.agreed = true }
         try at("tidy")
         try remember(flush: true)
-        if !memory.agreed, !askFor.isEmpty { return .asksToUpload(askFor.filter { $0.hasPrefix(AccountRef.Kind.lecture.rawValue) }.count) }
+        // Also when the account has all there is here: what is recorded later would go up without having been asked about.
+        // Not when something could not be read or compared: then `trouble` says so, and nothing goes up either.
+        let compared = trouble == nil && !memory.entries.values.contains { $0.open || $0.blocked != nil }
+        if !memory.agreed, !askFor.isEmpty || compared { return .asksToUpload(askFor.filter { $0.hasPrefix(AccountRef.Kind.lecture.rawValue) }.count) }
         return nil
     }
 
@@ -345,7 +345,7 @@ final class AccountEngine: @unchecked Sendable {
         }
         if let p = e.pending.first(where: { $0.writeID == r.writeID }) {   // ours, and the answer was lost
             settle(&e, r, p.content)
-            e.mine = r.deleted
+            e.mine = p.content == nil
             memory.entries[r.id] = e
             return
         }
@@ -355,10 +355,12 @@ final class AccountEngine: @unchecked Sendable {
             return
         }
         try at("take")
-        if r.deleted { return try takeDeletion(r, e) }
         let item: AccountItem
         do {
-            guard let body = r.body else { throw AccountError.damaged }
+            // A version only ever gets a higher number. One that doesn't is an old one, shown again by a server that is broken or
+            // lies: opening it would work, and would undo what was changed since. Nor does its bare word count that a thing was deleted.
+            if !e.adrift, r.rev < e.rev || (r.rev == e.rev && r.writeID != e.writeID) { throw AccountError.damaged }
+            guard !r.deleted, let body = r.body else { throw AccountError.damaged }
             item = try sealer.open(body, id: r.id, rev: r.rev)
             if item.format > 1 { throw AccountError.newer }
         } catch {
@@ -372,6 +374,7 @@ final class AccountEngine: @unchecked Sendable {
         }
         let ref = item.ref, there = Print(item)
         e.ref = ref
+        if item.deleted { return try takeDeletion(r, e) }
         guard let local = try read(ref) else { return try takeMissing(r, item, there, e) }
         let mineNow = Print(local)
         if mineNow == there {
@@ -396,7 +399,7 @@ final class AccountEngine: @unchecked Sendable {
         }
         let result = Print(merged.item)
         if result != mineNow { guard try write(merged.item, over: local, r, e) else { return } }
-        if merged.conflict, ref.kind == .settings, e.base != nil { tell(.settings) }   // the first time the account's simply count
+        if merged.conflict, ref.kind == .settings { tell(.settings) }
         settle(&e, r, there)
         memory.entries[r.id] = e
         if result == there { same.insert(r.id) } else { same.remove(r.id) }
@@ -431,7 +434,6 @@ final class AccountEngine: @unchecked Sendable {
 
     private func takeDeletion(_ r: AccountRecord, _ entry: Entry) throws {
         var e = entry
-        if e.ref == nil { e.ref = here.keys.first { sealer.recordID($0) == r.id } }
         guard let ref = e.ref, let local = try read(ref) else {
             settle(&e, r, nil)
             memory.entries[r.id] = e
@@ -658,12 +660,13 @@ final class AccountEngine: @unchecked Sendable {
         return true
     }
 
-    /// `item` nil: a deletion. false: the server has another version by now, or does not take this one.
+    /// `item` nil: a deletion, which goes as a sealed record that says so. false: the server has another version by now, or does not take this one.
     private func put(_ id: String, _ epoch: String, item: AccountItem?, stamp: String?) async throws -> Bool {
         var e = memory.entries[id]!
         let content = item.map { Print($0) }, base = e.rev
-        let body: Data?
-        do { body = try item.map { try sealer.seal($0, rev: base + 1) } } catch {
+        guard let whole = item ?? e.ref.map({ AccountItem(ref: $0, deleted: true) }) else { return false }
+        let body: Data
+        do { body = try sealer.seal(whole, rev: base + 1) } catch {
             try Self.passOn(error)
             throw Later(why: "Something on this Mac could not be prepared for your account. Lectern tries again by itself.")
         }
@@ -831,8 +834,9 @@ final class AccountEngine: @unchecked Sendable {
             let page = try await server.changes(epoch: epoch, after: after, max: 10)
             for r in page.records {
                 after = max(after, r.seq)
-                if r.deleted { continue }
-                guard let body = r.body, let item = try? sealer.open(body, id: r.id, rev: r.rev), item.format <= 1 else { out.unreadable += 1; continue }
+                guard !r.deleted, let body = r.body, let item = try? sealer.open(body, id: r.id, rev: r.rev), item.format <= 1
+                else { out.unreadable += 1; continue }
+                if item.deleted { continue }
                 try hand(item)
                 if seen.insert(r.id).inserted { out.items += 1 }
             }
@@ -921,7 +925,7 @@ final class AccountEngine: @unchecked Sendable {
             case .twoVersions: return (one ? "Something was" : "\(n) things were") + " changed on two Macs at once. Both versions were kept, side by side."
             case .cameBack: return (one ? "Something you deleted is" : "\(n) things you deleted are") + " back, because it may have been changed on another Mac since."
             case .keptFromDeletion: return (one ? "Something was" : "\(n) things were") + " deleted on another Mac and changed on this one, so it was kept."
-            case .settings: return "A setting was changed on two Macs at once. The one that reached your account first counts."
+            case .settings: return "A setting was different on two Macs. The one that reached your account first counts."
             case .newer: return (one ? "Something in your account was" : "\(n) things in your account were") + " made by a newer Lectern. Update Lectern on this Mac to get it."
             case .damaged: return (one ? "Something in your account" : "\(n) things in your account") + " can't be read. What is on this Mac stays as it is."
             case .tooBig: return (one ? "Something on this Mac is" : "\(n) things on this Mac are") + " too big for your account and only here."

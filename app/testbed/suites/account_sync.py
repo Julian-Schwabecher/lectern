@@ -3,7 +3,7 @@ import re
 
 from bed import Box, case, expect, same
 
-PARTS = ("basics", "edits", "deletions", "agreeing", "epochs", "records", "network", "memory", "cuts", "cuts-lost", "random", "random-restored")
+PARTS = ("basics", "edits", "deletions", "agreeing", "epochs", "records", "lies", "network", "memory", "cuts", "cuts-lost", "random", "random-restored")
 
 
 def engine(box: Box, part: str):

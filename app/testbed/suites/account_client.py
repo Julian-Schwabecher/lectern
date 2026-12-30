@@ -242,7 +242,8 @@ def nonsense(box: Box):
         ok = {"status": "ok", "more": False}
         for name, answer in {"an old seq": {**ok, "records": [{**record, "seq": 4}]}, "out of order": {**ok, "records": [record, {**record, "seq": 5}]},
                              "more of nothing": {"status": "ok", "more": True, "records": []}, "another status": {**ok, "status": "fine", "records": []},
-                             "no records": ok, "a list": [], "rev 0": {**ok, "records": [{**record, "rev": 0}]}, "a word": "ok"}.items():
+                             "no records": ok, "a list": [], "rev 0": {**ok, "records": [{**record, "rev": 0}]},
+                             "a rev near the end": {**ok, "records": [{**record, "rev": 2**63 - 1}]}, "a seq near the end": {**ok, "records": [{**record, "seq": 2**63 - 1}]}, "a word": "ok"}.items():
             says.append(answer)
             same(mac.one("changes", "e", 4, 9), UNREADABLE, name)
         says.append({**ok, "records": [{**record, "body": None}, {**record, "seq": 6, "body": "?"}, {**record, "seq": 7}]})

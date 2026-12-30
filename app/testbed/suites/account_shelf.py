@@ -183,6 +183,82 @@ def there_and_back(box: Box):
     same([(a.transcripts / (here + e)).read_bytes() == (b.transcripts / (here + e)).read_bytes() for e in (".md", ".srt", ".notes.md")], [True] * 3, "and the other files")
 
 
+def twice(box: Box) -> tuple[Mac, str, dict]:
+    """A Mac with an accurate lecture and an old draft of it beside it, both with one id."""
+    a = Mac(box, "a")
+    key = full(a)
+    a.list()
+    item = a.read(key)
+    folder = a.transcripts / "Calculus"
+    old = {**a.json(f"Calculus/{STEM}"), "engine": "cohere", "status": "draft"}
+    old["turns"] = [{**old["turns"][0], "text": "The old draft."}]
+    for ending in (".json", ".md", ".srt"):
+        (folder / f"{STEM} (2){ending}").write_text(json.dumps(old) if ending == ".json" else "The old draft.\n")
+    return a, key, item
+
+
+@case("account_shelf", "two-files-with-one-id")
+def two_with_one_id(box: Box):
+    "Of two files with one id the lecture stays the one it was, also under a longer name. When it is gone, the old copy doesn't take its place."
+    a, key, item = twice(box)
+    a.list()
+    same(a.read(key), item, "with a copy beside it")
+    box.python("import transcribe_meetings as t\nt.rename_lecture(Path(sys.argv[1]), sys.argv[2])", a.transcripts / f"Calculus/{STEM}.json", f"{STEM} – Slopes and tangents", env=a.env)
+    expect(key in a.list(), "the renamed lecture is not in the list")
+    same(body(a.read(key))["turns"], body(item)["turns"], "the lecture under its longer name")
+    for f in (a.transcripts / "Calculus").glob(f"{STEM} – Slopes*"):
+        f.rename(box.root / f.name)
+    same((a.list(), a.read(key)), ({}, None), "with only the old copy left")
+    same((a.write(item), body(a.read(key))["turns"]), (True, body(item)["turns"]), "fetched again")
+    expect((a.transcripts / f"Calculus/{STEM} (2).json").exists(), "the copy is gone")
+    # Without a memory of it
+    (a.root / "work/account-shelf.json").unlink()
+    a.list()
+    same(body(a.read(key))["turns"], body(item)["turns"], "the better one counts")
+
+
+@case("account_shelf", "deletes-the-file-that-was-chosen")
+def deletes_chosen(box: Box):
+    "Delete everywhere on a second file with the same id takes that file only, and is no deletion for the other Macs."
+    a, key, item = twice(box)
+    a.list()
+    ref = {"kind": "lecture", "id": key}
+    same(a.one("delete", ref=ref, path=str(a.transcripts / f"Calculus/{STEM} (2).json")), True, "the copy")
+    same((a.read(key), a.one("deletions")), (item, []), "the lecture, and what the others are told")
+    same(a.one("delete", ref=ref, path=str(a.transcripts / "Calculus/elsewhere.json")), False, "a file that isn't there")
+    same(a.one("delete", ref=ref, path=str(a.transcripts / f"Calculus/{STEM}.json")), True, "the lecture itself")
+    same((a.read(key), a.one("deletions")), (None, [ref]), "then it is gone everywhere")
+
+
+@case("account_shelf", "a-shared-folder-that-is-slow")
+def slow_folder(box: Box):
+    "A lecture that iCloud is just bringing, or has brought under its new name, is waited for and not made twice."
+    a, b = Mac(box, "a"), Mac(box, "b")
+    key = full(a)
+    item = a.read(key)
+    folder = b.transcripts / "Calculus"
+    folder.mkdir()
+    shutil.copy(a.transcripts / f"Calculus/{STEM}.md", folder)
+    same((b.write(item), b.files()), (False, [f"Calculus/{STEM}.md"]), "with only the page there")
+    for ending in (".json", ".srt", ".notes.md"):
+        shutil.copy(a.transcripts / f"Calculus/{STEM}{ending}", folder)
+    same((b.write(item), b.read(key)), (True, item), "when all is there")
+    before = b.files()
+    # The new name came, and the old files are still there
+    new = changed(item, name=f"{STEM} – Limits")
+    same(a.write(new, over=item), True, "a new name")
+    shutil.copy(a.transcripts / f"Calculus/{STEM} – Limits.json", folder)
+    b.list()
+    same((b.write(new, over=item), len([f for f in b.files() if f.endswith(".json")])), (False, 2), "with half of the new files there")
+    for ending in (".md", ".srt", ".notes.md"):
+        shutil.copy(a.transcripts / f"Calculus/{STEM} – Limits{ending}", folder)
+    same(b.write(new, over=item), True, "with all of them")
+    for f in before:
+        (b.meetings / "Transcripts" / f).unlink()
+    b.list()
+    same((b.read(key), b.files()), (new, sorted(f.replace(STEM, f"{STEM} – Limits") for f in before)), "when the old ones are gone")
+
+
 @case("account_shelf", "marks-in-their-places")
 def marks_places(box: Box):
     "Marks that change by themselves stand in the page and the subtitles where Lectern would have put them."
@@ -236,7 +312,7 @@ def draft_elsewhere(box: Box):
 def nothing_leaves(box: Box):
     "Paths, the microphone, the course folder and the home folder are in nothing that is read for the account, wherever a file has them."
     a = Mac(box, "a")
-    a.words("Calculus", f"\ufeff@folder: /Volumes/{SECRET}/x\n# @folder: ~/{SECRET}\nderivative\n@Folder:/Users/{SECRET}\n@match: Calc\n")
+    a.words("Calculus", f"\ufeff@folder: /Volumes/{SECRET}/x\n# @folder: ~/{SECRET}\n@sources: /Users/{SECRET}/files\nderivative\n@Folder:/Users/{SECRET}\n@match: Calc\n")
     a.words("Physics", f"@folder: /Users/{SECRET}\nüber\n".encode("utf-16"))
     a.words("Chemistry", f"caf\xe9\r\n@folder: /Users/{SECRET}\r\n".encode("latin-1"))
     j = accurate(box)

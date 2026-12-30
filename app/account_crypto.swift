@@ -72,6 +72,7 @@ struct AccountKey: AccountSealer, CustomStringConvertible, CustomReflectable {
         var id: String
         var fields: [String: String]
         var rank: Int
+        var deleted: Bool?         // only there when true
         var text: Bool             // false: the item has none, which is not the same as an empty one
     }
 
@@ -121,7 +122,8 @@ struct AccountKey: AccountSealer, CustomStringConvertible, CustomReflectable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         guard let header = try? encoder.encode(Header(format: item.format, kind: item.ref.kind.rawValue, id: item.ref.id,
-                                                      fields: item.fields, rank: item.rank, text: item.text != nil))
+                                                      fields: item.fields, rank: item.rank, deleted: item.deleted ? true : nil,
+                                                      text: item.text != nil))
         else { throw AccountError.other("A record could not be packed.") }
         let whole = length(header.count) + header + (item.text ?? Data())
         guard whole.count <= mostUnpacked else { throw AccountError.tooBig }
@@ -170,7 +172,7 @@ struct AccountKey: AccountSealer, CustomStringConvertible, CustomReflectable {
               header.text || text.isEmpty
         else { throw AccountError.damaged }
         return AccountItem(format: format, ref: AccountRef(kind: kind, id: header.id), fields: header.fields,
-                           text: header.text ? text : nil, rank: header.rank)
+                           text: header.text ? text : nil, rank: header.rank, deleted: header.deleted ?? false)
     }
 }
 

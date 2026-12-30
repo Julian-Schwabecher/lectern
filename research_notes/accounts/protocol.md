@@ -81,6 +81,11 @@ The Mac calls `hello` again and tries its key on `key_check`.
 
 AES-GCM with CryptoKit. The person's key is 32 random bytes, and separate keys for ids, for `key_check` and for records are derived from it with HKDF. Each version of a record gets a random key of its own, which is stored with it, locked with the person's key. The record's `id` and `rev` are authenticated with it, so the server can't swap records or pass one version off as another.
 
+Two more things the app doesn't take the server's word for:
+
+- **Deletions.** The app sends a deletion as a normal record with a sealed body that says so (`"deleted": true` in the header). The server's own `deleted` stays false, and a record that comes with `deleted: true` counts as damaged: nothing on the Mac is deleted for it.
+- **Old versions.** Within one epoch a `rev` that isn't higher than the one the Mac remembers, with another `write_id`, counts as damaged too. After a restored backup the rules above apply.
+
 ## Errors of the server
 
 A body `{code, message}` with: 401 `signed_out` or `wrong_apikey`, 403 `wrong_code` or `not_allowed`, 413 for a request that is too big, 429 `too_many_requests` with `Retry-After`, 503 `unavailable`. 502, 503 and 504 mean: try again later.

@@ -108,6 +108,7 @@ def sign_in(mac: Mac, email: str, *then: str):
 def new(n: int = 7) -> list[str]:
     return ["until 9 Save your recovery key", "click I saved it", f"type Part of the recovery key = {recovery(n).split('-')[2]}", "until 15 Upload", "click Upload", *DONE]
 SECOND = ["until 9 Enter your recovery key", f"type Recovery key = {KEY}"]
+YES = ["until 40 Sync this Mac?", "click Sync", *DONE]          # it has nothing that the account hasn't, and asks all the same
 
 
 @contextmanager
@@ -136,13 +137,20 @@ def a_term(box: Box):
         first = a.lectures()
         sign_in(a, EMAIL, *new())
         same(a.lectures(), first, "Mac A after its first upload")
-        sign_in(b, EMAIL, *SECOND, *DONE)
+        sign_in(b, EMAIL, *SECOND, *YES)
         same(b.lectures(), first, "what arrived on Mac B")
         words = (b.box.vocab / "Calculus.txt").read_text()
         expect("derivative" in words and "@folder" not in words and "someone" not in words, f"the word list on Mac B: {words}")
         seen = json.dumps(server.state(EMAIL), default=str)
         for secret in ("derivative", "Calculus", "Torque", "someone", KEY):
             expect(secret not in seen, f"the server can read {secret}")
+
+        a.open(*DONE, "click Export…", "until 30 Exported 3 lectures")
+        out = next(a.box.root.rglob("Lectern export *"))
+        same(sorted(p.stem for p in out.glob("Transcripts/*/*.md")), [A, B, C], "the lectures in the export")
+        expect("derivative" in (out / "Vocab/Calculus.txt").read_text(), "the word list is not in the export")
+        a.sync()
+        same(a.lectures(), first, "Mac A after an export")
 
         # Different edits of one lecture on the two Macs, and one of another.
         one, two, three = (f"id of {s}" for s in (A, B, C))
@@ -191,7 +199,7 @@ def deleted_everywhere(box: Box):
     three_lectures(box)
     with two_macs(box) as (a, b, server):
         sign_in(a, EMAIL, *new())
-        sign_in(b, EMAIL, *SECOND, *DONE)
+        sign_in(b, EMAIL, *SECOND, *YES)
         before = set(a.lectures())
         a.open(*DONE, "page Lectures", "answer Delete everywhere", "delete-everywhere 0", "wait 1500", "page Account", *DONE)
         gone = before - set(a.lectures())
@@ -230,7 +238,7 @@ def cut_off(box: Box):
             cut.append(there())
         expect(sum(0 < n < len(first) for n in cut) >= 2, f"hardly a kill came in the middle, so this shows nothing: {cut} lectures after each")
         b.box.pipeline(ok=None)                        # the next run finishes what a save had begun
-        b.sync(); a.sync(); b.sync()
+        b.open(*YES); a.sync(); b.sync()
         same(b.lectures(), first, "Mac B in the end")
         same(a.lectures(), first, "Mac A in the end")
 
