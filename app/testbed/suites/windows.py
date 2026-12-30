@@ -1238,7 +1238,9 @@ def factory_reset(box: Box):
                   *CHOICES, "page Models", "page Today")
     same({n: (box.root / n).read_bytes() for n in box.files() if n.startswith(kept)}, before, "recordings, transcripts, word lists and downloads")
     same(box.files(box.work), ["2026-12-01 10.00.caf", "models.json", "setup.json"], "Lectern's own files")
-    same([choices(dumps), page(dumps["General"], "App icon")[0], saved_settings(box)], [{**SHIPPED, **FROM_SETUP}, "Amber", {}], "Settings")
+    # As on a new Mac, the Google sign-in of another program (see drive) is not read until someone asks for the calendar.
+    same([choices(dumps), page(dumps["General"], "App icon")[0], saved_settings(box)],
+         [{**SHIPPED, **FROM_SETUP, "Class times": "Not yet"}, "Amber", {"scheduleCleared": True, "scheduleIsNew": True}], "Settings")
     same(load_json(box.root / "naming.json"), {"preset": "current"}, "the naming scheme")
     shipped = {"CLASSIFIER": "rules", "NOTES": "0"}
     same([{k: v for k, v in agent(box, n).items() if k in keys} for n, keys in
