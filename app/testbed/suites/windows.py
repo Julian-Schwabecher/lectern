@@ -1306,7 +1306,7 @@ def reset_phone_link(box: Box):
           "dialog The link to your iPhone and iPad is turned off, and this Mac is removed from your iCloud.", "phone-link-asked off",
           "page Recording", "chosen Quality = High (160 kbps)", "until 5 Standard (96 kbps)", "phone-link-asked off",
           "page Integrations", f"switched {PHONE_SWITCH} = off", "sees Off until you turn it on")
-    same(saved_settings(box), {}, "Settings")
+    same(saved_settings(box), {"scheduleCleared": True, "scheduleIsNew": True}, "Settings, as on a new Mac")
     preset(box, "phoneLinkOn", "-bool", "YES")
     drive(box, "phone-link working | checked=0", "phone-link-answers never", "page Recording", "choose Quality = High (160 kbps)", "page General",
           "answer Reset", "click Reset…", "page Recording", "until 5 Standard (96 kbps)", "page Integrations", "phone-link off",
